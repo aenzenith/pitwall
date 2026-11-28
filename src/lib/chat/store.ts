@@ -28,6 +28,7 @@ import {
   type ChatExit,
   type ChatFrame,
   type ChatInfo,
+  type ChatOutgoing,
   type ChatPending,
   type ChatSettings,
   type ChatState,
@@ -294,6 +295,9 @@ type Inner = {
   taskList: Map<string, TodoItem>;
   /** Pictures of queued messages, until they come out of the queue (page memory only). */
   pendingUsers: Map<string, { images: { mediaType: string; data: string }[]; documents: number }>;
+  /** A `!` run ended since the last message: the core puts what it printed before the next one's
+   * text, which the window never sees, so that message can't be sent again whole. */
+  carried: boolean;
 };
 
 const models = shallowReactive(new Map<number, ChatModel>());
@@ -336,6 +340,7 @@ function freshInner(): Inner {
     fetching: null,
     taskList: new Map(),
     pendingUsers: new Map(),
+    carried: false,
   };
 }
 
@@ -491,9 +496,10 @@ function ended(exit: ChatExit): void {
 }
 
 /** The process is gone: nothing waits on the user, nothing it held runs on, and what waited in its
- * queue will never run. */
+ * queue will never run. A message held to be edited isn't lost: its words go into the composer. */
 function closeOut(model: ChatModel, inner: Inner): void {
   model.pending = [];
+  for (const each of model.queued) if (each.held !== undefined) keepInDraft(model.id, each.held);
   model.queued = [];
   inner.pendingUsers.clear();
   settleAll(model, inner, "exited");
@@ -707,10 +713,12 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
       const documents = (Array.isArray(message.documents) ? message.documents.length : 0) + all.length - images.length;
       const priority = (str(message.priority) ?? "next") as QueuedMessage["priority"];
       model.suggestion = null;
+      const carried = inner.carried;
+      inner.carried = false;
       // Sent while a turn runs (now, or at that point of the frames read again): it waits in the
       // CLI's queue until its lifecycle says it began.
       if ((model.state === "running" || model.state === "requires_action") && priority !== "now" && !inner.users.has(uuid)) {
-        if (!model.queued.some((each) => each.uuid === uuid)) model.queued.push({ uuid, text, priority });
+        if (!model.queued.some((each) => each.uuid === uuid)) model.queued.push({ uuid, text, priority, editable: !documents && !carried });
         inner.pendingUsers.set(uuid, { images, documents });
         return;
       }
@@ -761,7 +769,8 @@ function unsent(model: ChatModel, inner: Inner, frame: { [key: string]: unknown 
 /** A queued message began (or was taken into the turn): out of the queue, into the conversation. */
 function unqueue(model: ChatModel, inner: Inner, uuid: string, time: number | null): void {
   const at = model.queued.findIndex((each) => each.uuid === uuid);
-  if (at < 0) return;
+  // One held to be edited is out of the CLI's queue: nothing the CLI says of it moves it.
+  if (at < 0 || model.queued[at].held !== undefined) return;
   const [queued] = model.queued.splice(at, 1);
   const extra = inner.pendingUsers.get(uuid);
   inner.pendingUsers.delete(uuid);
@@ -775,6 +784,44 @@ export function dropQueued(id: number, uuids: string[]): void {
   model.queued = model.queued.filter((each) => !uuids.includes(each.uuid));
   const inner = inners.get(id);
   for (const uuid of uuids) inner?.pendingUsers.delete(uuid);
+}
+
+/** A queued message the CLI gave back to be edited (`cancel_async_message` said `cancelled`): it
+ * stays where it stood over the composer, out of the CLI's queue so it can't go unedited, until it
+ * is sent again (`releaseHeld`). Page memory only. Whether it was still there to hold. */
+export function holdQueued(id: number, uuid: string): boolean {
+  const row = models.get(id)?.queued.find((each) => each.uuid === uuid);
+  if (!row) return false;
+  if (row.held === undefined) row.held = row.text;
+  return true;
+}
+
+/** A held message's words, as they are edited. */
+export function editHeld(id: number, uuid: string, text: string): void {
+  const row = models.get(id)?.queued.find((each) => each.uuid === uuid);
+  if (row && row.held !== undefined) row.held = text;
+}
+
+/** A held message let go: out of the queue, and the message to send in its place, with `text` (its
+ * own words when null), its pictures and its priority. */
+export function releaseHeld(id: number, uuid: string, text: string | null): ChatOutgoing | null {
+  const model = models.get(id);
+  const inner = inners.get(id);
+  const row = model?.queued.find((each) => each.uuid === uuid);
+  if (!model || !inner || !row || row.held === undefined) return null;
+  model.queued = model.queued.filter((each) => each.uuid !== uuid);
+  const extra = inner.pendingUsers.get(uuid);
+  inner.pendingUsers.delete(uuid);
+  return { text: text ?? row.text, images: extra?.images ?? [], documents: [], priority: row.priority, pasted: false };
+}
+
+/** Words that didn't go back in the composer before what it holds, as `unsent` puts them, unless
+ * it holds them already. */
+export function keepInDraft(id: number, text: string): void {
+  if (!text.trim()) return;
+  const draft = draftOf(id);
+  if (draft.text.includes(text)) return;
+  draft.text = draft.text.trim() ? `${text}\n\n${draft.text}` : text;
 }
 
 function addUser(model: ChatModel, inner: Inner, from: { uuid: string | null; text: string; images: UserEntry["images"]; attached: number; time: number | null }): UserEntry | null {
@@ -1657,6 +1704,8 @@ function shell(model: ChatModel, inner: Inner, frame: Record<string, unknown>): 
   const text = str(frame.text);
   if (text) command.stdout = (command.stdout + text).slice(-SHELL_KEEP);
   if (frame.done === true) {
+    // The core keeps what it printed for the next message, as it says it ended.
+    inner.carried = true;
     const code = num(frame.code);
     command.code = code;
     command.ended = Date.now();

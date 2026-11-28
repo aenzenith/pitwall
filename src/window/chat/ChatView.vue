@@ -23,12 +23,16 @@ import {
   contextFor,
   draftFor,
   dropQueued,
+  editHeld,
+  holdQueued,
+  keepInDraft,
   limitClosed,
   limitKey,
   loadChat,
   markUsed,
   noteControl,
   registerComposer,
+  releaseHeld,
   type ChangeEntry,
   type DetailTab,
   type ChatEntry,
@@ -874,14 +878,16 @@ function fail(error: unknown, terminal = false): void {
   notice.value = { text: text ? t("chat.notice.failedWhy", { why: text }) : t("chat.notice.failed"), terminal };
 }
 
-async function send(message: ChatOutgoing): Promise<void> {
+async function send(message: ChatOutgoing): Promise<boolean> {
   markUsed(path.value, id.value);
   notice.value = null;
   if (settings.value.scrollOnSend) followSent();
   try {
     await api.chatSend(id.value, message);
+    return true;
   } catch (error) {
     fail(error);
+    return false;
   }
 }
 
@@ -923,6 +929,36 @@ async function cancelQueued(uuid: string): Promise<void> {
   } catch (error) {
     fail(error);
   }
+}
+
+/** The queued messages the CLI is being asked to give back, until it answers. */
+const taking = new Set<string>();
+
+/** A queued message double-clicked: the CLI is asked to give it back, and only once it did
+ * (`cancelled`) does its row turn into its editor, out of the CLI's queue, so it can't go unedited
+ * while the user writes. One the turn took meanwhile moves into the conversation by itself. */
+async function editQueued(uuid: string): Promise<void> {
+  const chat = id.value;
+  if (taking.has(uuid)) return;
+  taking.add(uuid);
+  const text = model.value.queued.find((each) => each.uuid === uuid)?.text ?? "";
+  try {
+    const reply = await api.chatControl<{ cancelled?: unknown } | null>(chat, { kind: "cancelQueued", message: uuid });
+    // Out of the queue with nowhere to stand (the process ended meanwhile): its words are kept.
+    if (reply?.cancelled === true && !holdQueued(chat, uuid)) keepInDraft(chat, text);
+  } catch (error) {
+    fail(error);
+  } finally {
+    taking.delete(uuid);
+  }
+}
+
+/** A held message goes again, edited or as it was: behind the turn under way, else starting one.
+ * Words that couldn't go are put back in the composer. */
+async function releaseQueued(uuid: string, text: string | null): Promise<void> {
+  const chat = id.value;
+  const message = releaseHeld(chat, uuid, text);
+  if (message && !(await send(message))) keepInDraft(chat, message.text);
 }
 
 /** The cards whose answer is on its way (a second click waits for the first). */
@@ -1495,6 +1531,9 @@ const retryText = computed(() => {
           @dialog="openDialog"
           @control="control"
           @cancel-queued="cancelQueued"
+          @edit-queued="editQueued"
+          @held-input="(uuid, text) => editHeld(id, uuid, text)"
+          @release-queued="releaseQueued"
           @terminal="(command) => (confirmTerminal = command)"
           @settings="emit('settings')"
         />

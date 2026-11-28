@@ -53,7 +53,7 @@ import {
   type VoiceProblem,
 } from "../../lib/chat/voice";
 import { draftTakes, isDraft } from "../../lib/chat/draft";
-import { MODE_ICONS, type ComposerApi, type ComposerEmits, type ComposerProps, type TerminalRef } from "../../lib/chat/ui";
+import { MODE_ICONS, type ComposerApi, type ComposerEmits, type ComposerProps, type QueuedMessage, type TerminalRef } from "../../lib/chat/ui";
 import { voiceDelayOf } from "../../lib/chat/wire";
 import type { Shot } from "../../lib/cardImages";
 import { sizeText } from "../../lib/explorer";
@@ -1270,6 +1270,90 @@ watch(
   },
 );
 
+/* ---------- the queue ---------- */
+
+/** The queued message double-clicked last: its editor takes the keyboard once the CLI gave it
+ * back (`QueuedMessage.held`). */
+const editingQueued = ref<string | null>(null);
+
+watch(
+  () => editingQueued.value !== null && props.queued.find((each) => each.uuid === editingQueued.value)?.held !== undefined,
+  (held) => {
+    const uuid = editingQueued.value;
+    if (!held || !uuid) return;
+    editingQueued.value = null;
+    void nextTick(() => {
+      const editor = root.value?.querySelector<HTMLTextAreaElement>(`textarea[data-held="${CSS.escape(uuid)}"]`);
+      if (!editor) return;
+      // As tall as its words, up to its cap (CSS), then it scrolls.
+      if (editor.scrollHeight > editor.clientHeight) editor.style.height = `${editor.scrollHeight}px`;
+      editor.focus();
+      editor.setSelectionRange(editor.value.length, editor.value.length);
+    });
+  },
+);
+
+const onQx = (event: Event) => event.target instanceof Element && !!event.target.closest(".qx");
+
+/** A double-click edits a queued message, without the word it would select flashing first. One
+ * whose attachments can't go again is left as it is, its words as selectable as any. */
+function queuedDown(each: QueuedMessage, event: MouseEvent): void {
+  if (event.detail > 1 && each.editable && !props.disabled && !onQx(event)) event.preventDefault();
+}
+
+function queuedDouble(each: QueuedMessage, event: MouseEvent): void {
+  if (!each.editable || props.disabled || onQx(event)) return;
+  window.getSelection()?.removeAllRanges();
+  editingQueued.value = each.uuid;
+  emit("editQueued", each.uuid);
+}
+
+/** ⌘C over a queued message's words copies them as they were written, line breaks too: the row
+ * draws them on one line, and the web view would copy what it draws. A drag past the row's end
+ * ends the selection outside the words; one that holds nothing else is still theirs. */
+function copyQueued(event: ClipboardEvent): void {
+  const words = event.currentTarget as HTMLElement;
+  const selection = window.getSelection();
+  if (!event.clipboardData || !selection || selection.rangeCount !== 1) return;
+  const range = selection.getRangeAt(0);
+  const all = document.createRange();
+  all.selectNodeContents(words);
+  const part = range.cloneRange();
+  if (part.compareBoundaryPoints(Range.START_TO_START, all) < 0) part.setStart(all.startContainer, all.startOffset);
+  if (part.compareBoundaryPoints(Range.END_TO_END, all) > 0) part.setEnd(all.endContainer, all.endOffset);
+  const text = part.toString();
+  if (!text || text.replace(/\s+/g, "") !== selection.toString().replace(/\s+/g, "")) return;
+  event.preventDefault();
+  event.clipboardData.setData("text/plain", text);
+}
+
+function heldInput(each: QueuedMessage, event: Event): void {
+  emit("heldInput", each.uuid, (event.target as HTMLTextAreaElement).value);
+}
+
+/** A held message goes again: saved with its words edited, or (`asIs`) as it was; the keyboard goes
+ * back to the field. */
+function releaseQueued(each: QueuedMessage, asIs: boolean): void {
+  const text = each.held?.trim();
+  if (!asIs && !text) return;
+  emit("releaseQueued", each.uuid, asIs ? null : text!);
+  field.value?.focus();
+}
+
+/** Its editor's keys, as an edited message's (ChatTurn): ⌘↩ (Ctrl+Enter) saves, Esc leaves it as it
+ * was, Enter is a new line. */
+function heldKey(each: QueuedMessage, event: KeyboardEvent): void {
+  if (event.isComposing) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    releaseQueued(each, true);
+  } else if (event.key === "Enter" && (isMac ? event.metaKey : event.ctrlKey)) {
+    event.preventDefault();
+    releaseQueued(each, false);
+  }
+}
+
 onMounted(() => {
   if (field.value) field.value.value = draft.value.text;
   fit(true);
@@ -1311,11 +1395,24 @@ onBeforeUnmount(() => {
 <template>
   <div ref="root" :class="['composer', { off: disabled }]">
     <div v-if="queued.length" class="queue" role="list" :aria-label="t('chatInput.queue')">
-      <div v-for="each in queued" :key="each.uuid" class="qrow" role="listitem">
-        <span class="qtag">{{ t(each.priority === "now" ? "chatInput.queue.now" : each.priority === "later" ? "chatInput.queue.later" : "chatInput.queue") }}</span>
-        <span class="qtext">{{ each.text }}</span>
-        <button class="qx" type="button" :title="t('chatInput.queue.cancel')" :aria-label="t('chatInput.queue.cancel')" @click="emit('cancelQueued', each.uuid)"><Icon name="close" :size="12" /></button>
-      </div>
+      <template v-for="each in queued" :key="each.uuid">
+        <!-- Taken back from the CLI's queue to be edited: an edited message's editor (ChatTurn),
+             where its row stood. -->
+        <div v-if="each.held !== undefined" class="qedit" role="listitem">
+          <textarea :data-held="each.uuid" class="selectable" rows="3" :value="each.held" :aria-label="t('chatInput.queue.edit')" @input="heldInput(each, $event)" @keydown="heldKey(each, $event)"></textarea>
+          <div class="qfoot">
+            <span class="qhint">{{ t("chatInput.queue.hint", { keys: isMac ? "⌘↩" : "Ctrl+Enter" }) }}</span>
+            <span class="qgrow"></span>
+            <button type="button" class="qbtn" @click="releaseQueued(each, true)">{{ t("common.cancel") }}</button>
+            <button type="button" class="qbtn primary" :disabled="!each.held.trim()" @click="releaseQueued(each, false)">{{ t("chatInput.queue.save") }}</button>
+          </div>
+        </div>
+        <div v-else class="qrow" role="listitem" :title="t(each.editable ? 'chatInput.queue.editTip' : 'chatInput.queue.noEditTip')" @mousedown="queuedDown(each, $event)" @dblclick="queuedDouble(each, $event)">
+          <span class="qtag">{{ t(each.priority === "now" ? "chatInput.queue.now" : each.priority === "later" ? "chatInput.queue.later" : "chatInput.queue") }}</span>
+          <span class="qtext selectable" @copy="copyQueued">{{ each.text }}</span>
+          <button class="qx" type="button" :title="t('chatInput.queue.cancel')" :aria-label="t('chatInput.queue.cancel')" @click="emit('cancelQueued', each.uuid)"><Icon name="close" :size="12" /></button>
+        </div>
+      </template>
     </div>
 
     <!-- The speech model, offered at the first press without it and fetched here (SMK). -->
@@ -1612,6 +1709,7 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-soft);
+  cursor: text;
 }
 
 .qx {
@@ -1630,6 +1728,75 @@ onBeforeUnmount(() => {
 .qx:hover {
   background: var(--bg-icon-hover);
   color: var(--text-strong);
+}
+
+/* A queued message being edited: an edited message's editor (ChatTurn's `.edit-box`). */
+.qedit {
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-input);
+}
+
+.qedit textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 70px;
+  max-height: 220px;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+}
+
+.qfoot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 8px 12px;
+}
+
+.qhint {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.qgrow {
+  flex: 1;
+}
+
+.qbtn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-control);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 12px;
+}
+
+.qbtn:hover:not(:disabled) {
+  background: var(--bg-control-hover);
+}
+
+.qbtn.primary {
+  border-color: var(--btn-primary-line);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+.qbtn.primary:hover:not(:disabled) {
+  background: var(--btn-primary-hover);
+}
+
+.qbtn:disabled {
+  opacity: 0.5;
 }
 
 /* ---- the box ---- */

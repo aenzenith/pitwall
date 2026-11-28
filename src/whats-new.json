@@ -2,6 +2,27 @@
   "since": "1.27.1",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Edit a queued message before it goes",
+        "tr": "Sıradaki mesaj artık düzenlenebiliyor",
+        "de": "Wartende Nachrichten bearbeiten",
+        "es": "Edita un mensaje en cola antes de que salga",
+        "ru": "Сообщение в очереди можно изменить",
+        "ja": "待機中のメッセージを送信前に編集",
+        "zh-Hans": "排队中的消息可以先改再发"
+      },
+      "body": {
+        "en": "Double-click a message waiting in the chat's queue and change it before Claude gets it. You can select and copy its text now, too.",
+        "tr": "Sohbette sırada bekleyen bir mesaja çift tıklarsan, Claude'a gitmeden önce değiştirebilirsin. Yazısını seçip kopyalayabilirsin de.",
+        "de": "Doppelklicke im Chat auf eine wartende Nachricht und ändere sie, bevor Claude sie bekommt. Ihren Text kannst du jetzt auch markieren und kopieren.",
+        "es": "Haz doble clic en un mensaje que espera en la cola del chat y cámbialo antes de que le llegue a Claude. Ahora también puedes seleccionar y copiar su texto.",
+        "ru": "Дважды нажмите на сообщение, которое ждёт в очереди чата, и измените его, пока оно не ушло к Claude. Его текст теперь можно выделить и скопировать.",
+        "ja": "チャットで待機中のメッセージをダブルクリックすると、Claude に届く前に書き直せます。テキストの選択やコピーもできるようになりました。",
+        "zh-Hans": "在聊天里双击排队中的消息，就能在 Claude 收到之前修改它。现在也可以选中并复制它的文字了。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "The chat's status shimmer runs smoothly",

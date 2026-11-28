@@ -56,7 +56,17 @@ export type ChatDialogEmits = {
 };
 
 /** A message waiting in the queue (sent while a turn ran), drawn over the composer. */
-export type QueuedMessage = { uuid: string; text: string; priority: "next" | "now" | "later" };
+export type QueuedMessage = {
+  uuid: string;
+  text: string;
+  priority: "next" | "now" | "later";
+  /** Whatever goes with it can be sent again from the page (its pictures' data, no document and
+   * no `!` run's output), so a double-click may edit it. */
+  editable?: boolean;
+  /** Taken back out of the CLI's queue to be edited: its words as they are being edited. It goes
+   * again only when it is saved or left as it was (page memory only). */
+  held?: string;
+};
 
 /** A terminal tab of the same project, offered as context in the composer's attach menu. */
 export type TerminalRef = { id: number; name: string };
@@ -97,6 +107,12 @@ export type ComposerEmits = {
   /** A control, and the message to send once it is through (`/plan <task>`), if any. */
   control: [control: import("./wire").ChatControl, then?: import("./wire").ChatOutgoing];
   cancelQueued: [uuid: string];
+  /** A queued message double-clicked: to be taken back from the CLI's queue and edited. */
+  editQueued: [uuid: string];
+  /** A held message's words as they are edited. */
+  heldInput: [uuid: string, text: string];
+  /** A held message goes again: with the words edited (`text`), or as it was (null). */
+  releaseQueued: [uuid: string, text: string | null];
   terminal: [command: string];
   settings: [];
   /** The empty panel's chat box (lib/chat/draft): a line only a chat runs (a dialog of the chat's,
