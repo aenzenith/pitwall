@@ -6,7 +6,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::core::{Action, Origin, Snapshot};
 use crate::i18n::t;
-use crate::settings::{ProjectSettings, Settings, TrackSettings};
+use crate::settings::{ProjectSettings, Settings};
 use crate::{apply_shortcut, tray, AppState, POPOVER, SWITCHER};
 use tauri::Manager;
 
@@ -639,12 +639,6 @@ pub fn set_projects_column(state: State<'_, AppState>, on: bool) {
 #[tauri::command]
 pub fn set_terminal_start(state: State<'_, AppState>, kind: String) {
     state.core.set_terminal_start(&kind);
-}
-
-/// The Track page's own settings: its circuit, what the cars carry, how much moves.
-#[tauri::command]
-pub fn set_track(state: State<'_, AppState>, track: TrackSettings) {
-    state.core.set_track(track);
 }
 
 #[tauri::command]

@@ -100,12 +100,11 @@ impl Core {
     }
 
     /// The Settings page's form takes hold. Project overrides, the list order, the shortcut
-    /// keys, the projects folder, the board shown last, how it is drawn, the Track page's
-    /// settings, the teams, what is told and when (the notifications, quiet, the muted
-    /// projects), the team radio and what the core notes for itself (the version seen, the
-    /// first run, the folders known) have their own commands: those stay as they are here,
-    /// whatever the form holds of them, which may be older. Taken and put back under one lock,
-    /// so nothing changes in between.
+    /// keys, the projects folder, the board shown last, how it is drawn, the teams, what is told
+    /// and when (the notifications, quiet, the muted projects), the team radio and what the core
+    /// notes for itself (the version seen, the first run, the folders known) have their own
+    /// commands: those stay as they are here, whatever the form holds of them, which may be
+    /// older. Taken and put back under one lock, so nothing changes in between.
     pub fn set_settings_form(self: &Arc<Self>, form: Settings) {
         let language = form.language.clone();
         let unnamed = {
@@ -125,7 +124,6 @@ impl Core {
                 projects_column: kept.projects_column,
                 favourites_only: kept.favourites_only,
                 added: kept.added,
-                track: kept.track,
                 teams: kept.teams,
                 seen_version: kept.seen_version,
                 update_told: kept.update_told,
@@ -291,21 +289,6 @@ impl Core {
                 return;
             }
             inner.settings.terminal_start = Some(kind.to_string());
-        }
-
-        self.save_settings();
-        self.notify();
-    }
-
-    /// The Track page's own settings (its circuit, what the cars carry, how much moves), kept for
-    /// its next opening.
-    pub fn set_track(&self, track: TrackSettings) {
-        {
-            let mut inner = self.lock();
-            if inner.settings.track.as_ref() == Some(&track) {
-                return;
-            }
-            inner.settings.track = Some(track);
         }
 
         self.save_settings();

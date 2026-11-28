@@ -33,7 +33,7 @@ import {
 } from "../lib/panes";
 import { SHELL_LABELS, shellIcon } from "../lib/shells";
 import { CODEX_MODELS, MODEL_LABELS, MODELS, projectChoice, projectCodexChoice } from "../lib/start";
-import { attach, fitView, tabAccountLabel, terminalTip } from "../lib/terminals";
+import { attach, fitView, lent, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
 import type { AgentStartChoice, Project, Shell, ShellChoice, TerminalView } from "../lib/types";
 
@@ -202,6 +202,17 @@ watch(
 );
 // Zoomed or back: the pane's size changed.
 watch(zoom, () => void nextTick(() => fitAll(true)));
+
+// A tab the Overview's call held comes back: its view goes into its pane again and is fitted. Back
+// too when another is lent in the same moment.
+watch(lent, (now, was) => {
+  if (was === null || was === now) return;
+  for (const [key, terminal] of [...attached]) if (terminal === was) attached.delete(key);
+  void nextTick(() => {
+    attachAll();
+    fitAll(true);
+  });
+});
 
 /* ---------- picking a pane ---------- */
 
@@ -583,7 +594,7 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
         <!-- A chat draws itself where a terminal's xterm would go (no PTY, nothing to size). A tab
              the core's list doesn't show yet (just opened) waits for it: until then nobody knows
              whether it is a chat, and a chat's id must never get an xterm. -->
-        <ChatView v-if="views.get(pane.leaf.terminal)?.kind === 'chat'" :key="pane.leaf.terminal" class="chat-pane" :view="views.get(pane.leaf.terminal)!" @settings="emit('settings')" />
+        <ChatView v-if="views.get(pane.leaf.terminal)?.kind === 'chat' && pane.leaf.terminal !== lent" :key="pane.leaf.terminal" class="chat-pane" :view="views.get(pane.leaf.terminal)!" @settings="emit('settings')" />
         <template v-else-if="views.has(pane.leaf.terminal)">
           <div :ref="(el) => hostRef(pane.leaf.key, el as Element | null)" class="host" :data-pane="pane.leaf.key"></div>
           <TerminalFind :id="pane.leaf.terminal" />
@@ -900,7 +911,7 @@ body.grabbing .head {
 .drop span {
   padding: 3px 9px;
   border-radius: 6px;
-  background: var(--bg-lit);
+  background: var(--bg-lit-solid);
   font-size: 12px;
   color: var(--text-strong);
   white-space: nowrap;
@@ -969,7 +980,7 @@ body.grabbing .head {
   height: 22px;
   padding: 0 8px;
   border-radius: 6px;
-  background: var(--bg-lit);
+  background: var(--bg-lit-solid);
   box-shadow: var(--shadow-menu);
   font-size: 12px;
   color: var(--text-strong);

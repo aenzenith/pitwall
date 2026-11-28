@@ -4,12 +4,13 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./styles/tokens.css";
+import "./styles/night.css";
 
 import { holdWhileWindowMoves } from "./lib/holding";
 import { language } from "./lib/i18n";
 import { isWindows, platform } from "./lib/platform";
 import { connect, visible } from "./lib/store";
-import { followTheme } from "./lib/theme";
+import { followGround, followTheme } from "./lib/theme";
 import Popover from "./popover/Popover.vue";
 import Switcher from "./switcher/Switcher.vue";
 import TerminalsApp from "./terminals/TerminalsApp.vue";
@@ -28,6 +29,10 @@ document.documentElement.dataset.platform = platform;
 // dark | light: the token set every surface is drawn with (tokens.css), from Settings › General
 // or the system, and again whenever either changes.
 followTheme();
+
+// scene | frozen | plain: what the main window stands on in the dark theme (styles/night.css,
+// window/night/NightGround).
+if (label === "main") followGround();
 
 // WebView2 answers browser keys a desktop app doesn't have: reload, print, find, save, view
 // source, caret browsing. Keys the page uses itself (the switcher's Ctrl+P, a terminal's Ctrl+R)

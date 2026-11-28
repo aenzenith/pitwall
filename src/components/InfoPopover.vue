@@ -236,6 +236,8 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line-bold);
   border-radius: var(--radius-card);
   background: var(--bg-tip);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-tip);
   font-size: 12px;
   font-weight: 400;

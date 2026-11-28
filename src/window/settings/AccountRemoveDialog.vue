@@ -85,6 +85,8 @@ function onBackdrop(event: MouseEvent): void {
   border: 1px solid var(--line-dialog);
   border-radius: 12px;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   color: var(--text);
   font-size: 13px;
   box-shadow: var(--shadow-dialog);

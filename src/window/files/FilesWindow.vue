@@ -356,7 +356,7 @@ function winLeave(el: Element, done: () => void): void {
     <section
       v-if="shown && project && files"
       ref="root"
-      :class="['files-win', { max: win.maximized, zooming }]"
+      :class="['files-win', 'night-glass', { max: win.maximized, zooming }]"
       :style="[style, { zIndex: win.z }]"
       :aria-label="t('files.window', { name: project.name })"
       @keydown="onKey"
@@ -428,6 +428,13 @@ function winLeave(el: Element, done: () => void): void {
   /* Not `hidden`: that makes the window a scroll box of the few pixels its edges reach out, which
      a `scrollIntoView` inside would scroll. */
   overflow: clip;
+}
+
+/* On the night's road (styles/night.css) the window is glass that holds (`night-glass`), its bar,
+   its files' list and the strip of its tabs over it; the file shown keeps the code's own ground. */
+:root[data-surface="main"][data-theme="dark"] .files-win {
+  --bg-files-activity: var(--bg-glass);
+  background: var(--bg-dialog);
 }
 
 .bar {

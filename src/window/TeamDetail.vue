@@ -346,7 +346,7 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
 .member.dragging {
   position: relative;
   z-index: 2;
-  background: var(--bg-selected);
+  background: var(--bg-selected-solid);
   box-shadow:
     0 14px 22px -14px var(--shade-drag),
     inset 0 0 0 1px var(--line-selected);

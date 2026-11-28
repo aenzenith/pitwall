@@ -6,7 +6,7 @@ import type { Project } from "./types";
 /** The project list's filters. */
 export type Filter = "all" | "running" | "favourites" | "waiting";
 /** A page of the window other than the project list. */
-export type View = "track" | "day" | "sessions" | "board" | "laps" | "fuel" | "deps";
+export type View = "overview" | "day" | "sessions" | "board" | "laps" | "fuel" | "deps";
 /** A sidebar entry: `add` asks for a folder, `settings` opens over the page shown. */
 export type Page = Filter | View | "add" | "settings";
 
@@ -18,8 +18,8 @@ export const filters: Array<{ id: Filter; label: Key; icon: "grid" | "pulse" | "
 ];
 
 /** At work: its server up or on its way, a command of it running, Claude at work or waiting there.
- * With the favourites, all the Track page draws, and part of what the list's "Favourites and open"
- * shows. */
+ * With the favourites (and a crashed server), the Overview's lanes (lib/overview), and part of what
+ * the list's "Favourites and open" shows. */
 export function atWork(project: Project): boolean {
   return (
     project.status === "running" ||
@@ -41,17 +41,17 @@ export function openOrAtWork(project: Project): boolean {
 export type PageEntry = {
   id: Page;
   label: Key;
-  icon: "grid" | "pulse" | "star" | "chat" | "flag" | "calendar" | "sparkles" | "board" | "laps" | "fuel" | "tools" | "plus" | "settings";
+  icon: "gauge" | "grid" | "pulse" | "star" | "chat" | "calendar" | "sparkles" | "board" | "laps" | "fuel" | "tools" | "plus" | "settings";
   test?: (p: Project) => boolean;
 };
 
 export const pages: PageEntry[] = [
+  { id: "overview", label: "overview.nav", icon: "gauge" },
   ...filters,
   { id: "day", label: "day.nav", icon: "calendar" },
   { id: "sessions", label: "sessions.nav", icon: "sparkles" },
   { id: "board", label: "board.nav", icon: "board" },
   { id: "laps", label: "laps.nav", icon: "laps" },
-  { id: "track", label: "track.nav", icon: "flag" },
   { id: "fuel", label: "fuel.nav", icon: "fuel" },
   { id: "deps", label: "deps.nav", icon: "tools" },
   { id: "add", label: "window.addProject", icon: "plus" },

@@ -351,7 +351,7 @@ function giveMenu(event: Event): void {
 /* The image under the pointer while dragging. */
 .bcard.ghost {
   pointer-events: none;
-  background: var(--bg-hover);
+  background: var(--bg-hover-solid);
   border-color: var(--line-card-on);
   box-shadow: var(--shadow-menu);
 }
@@ -484,6 +484,7 @@ function giveMenu(event: Event): void {
 
 .bmark.waiting {
   background: var(--claude);
+  box-shadow: var(--glow-claude);
 }
 
 .bmark.working {
@@ -719,7 +720,7 @@ function giveMenu(event: Event): void {
 
 /* Dragged: solid, as a done row is. */
 .bcard.row.ghost {
-  background: var(--bg-hover);
+  background: var(--bg-hover-solid);
   border-color: var(--line-card-on);
 }
 
@@ -811,7 +812,7 @@ function giveMenu(event: Event): void {
 
 /* Dragged: solid like any card under the pointer, so the rows it passes don't show through. */
 .bcard.done.ghost {
-  background: var(--bg-hover);
+  background: var(--bg-hover-solid);
   border-color: var(--line-card-on);
 }
 

@@ -2106,8 +2106,10 @@ span.cbody,
   padding: 0;
   border: none;
   border-radius: 4px;
-  background: var(--bg-control);
-  box-shadow: -6px 0 6px var(--bg-control);
+  /* It covers the chip's end: on the night's road a chip's ground is see-through, so the cover is
+     that ground made solid (styles/night.css: `--bg-control-solid`). */
+  background: var(--bg-control-solid, var(--bg-control));
+  box-shadow: -6px 0 6px var(--bg-control-solid, var(--bg-control));
   color: var(--text-muted);
   opacity: 0;
   transform: translateY(-50%);

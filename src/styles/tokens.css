@@ -4,8 +4,8 @@
 
    `.night` puts the dark set back on whatever is drawn for a dark ground and stays so in the
    light theme: a picture shown large, a badge laid on a picture. Everything in it keeps reading
-   the same tokens. The Track page's stage and the Fuel page's cluster are not among them: each
-   has its own roles below, drawn for the night in the dark set and for the day in the light one. */
+   the same tokens. The Fuel page's cluster is not among them: it has its own roles below, drawn
+   for the night in the dark set and for the day in the light one. */
 :root,
 .night {
   /* Grounds. */
@@ -224,25 +224,6 @@
   --find-on-bg: #7a6a1c;
   --find-on-text: #fff6c9;
 
-  /* The Track page's stage: the ground the circuit lies in, a shade under the window's as the
-     output panel's is, and the patch of light behind the circuit. What the circuit itself is
-     drawn with (the road, the lights and their trails) is the canvas's own: lib/circuit, `LOOKS`. */
-  --bg-stage: #0b0c0f;
-  --stage-sky: #171b22;
-  /* What is laid over the stage, the circuit showing through a little: a tag, the tower (and the
-     same colour whole, which rings a row's corner dot), the selected project's card. */
-  --bg-stage-tag: rgba(17, 19, 23, 0.88);
-  --bg-stage-tower: rgba(19, 21, 26, 0.9);
-  --bg-stage-tower-whole: #13151a;
-  --bg-stage-card: rgba(22, 24, 29, 0.94);
-  /* A tower row under the pointer: told from the tower's own ground, not the window's. */
-  --bg-stage-row-hover: #1b1e24;
-  /* A tag's edge by its state: a crashed server's, and under the pointer or selected, Claude's
-     and a crashed server's. */
-  --tag-crash-line: #4a2626;
-  --tag-claude-line-on: #6b4a30;
-  --tag-crash-line-on: #7a3434;
-
   /* The first run (SetupView), a night in either theme, so the light set has none of these: the
      patch of light the road lies in, the card a step is laid on, and the white button that starts
      the steps and ends them, as the site's own. */
@@ -453,20 +434,6 @@
   --find-bg: #fbeeb0;
   --find-on-bg: #f2c200;
   --find-on-text: #1b1e24;
-
-  /* The stage by day: a shade under the window's ground, the patch behind the circuit lighter
-     than it. --text-faint (the pit wall's name) is 4.55:1 on it, --text-subtle 5.05:1. */
-  --bg-stage: #e6e9ed;
-  --stage-sky: #f4f6f8;
-  --bg-stage-tag: rgba(247, 248, 249, 0.9);
-  --bg-stage-tower: rgba(244, 245, 246, 0.92);
-  --bg-stage-tower-whole: #f3f4f5;
-  --bg-stage-card: rgba(244, 245, 246, 0.94);
-  /* Half way to a selected row (--bg-selected); --text-faint is 4.76:1 on it. */
-  --bg-stage-row-hover: #ebeef1;
-  --tag-crash-line: #efc6c6;
-  --tag-claude-line-on: #d9b08a;
-  --tag-crash-line-on: #de9c9c;
 
   /* Frosted glass by day: white, the backdrop's warmth seen through it; its edge and its bezel
      in ink, the shadow a pod casts a light one. */

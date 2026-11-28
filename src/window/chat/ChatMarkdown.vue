@@ -453,6 +453,16 @@ function onKey(event: KeyboardEvent): void {
   color: var(--text);
 }
 
+/* Over the code on the night's ground: the button's see-through fill laid on the code's own, so the
+   lines under it don't show through. */
+:root[data-surface="main"][data-theme="dark"] .chat-md .md-copy {
+  background: linear-gradient(var(--bg-control), var(--bg-control)), var(--bg-log);
+}
+
+:root[data-surface="main"][data-theme="dark"] .chat-md .md-copy:hover {
+  background: linear-gradient(var(--bg-control-hover), var(--bg-control-hover)), var(--bg-log);
+}
+
 .chat-md .md-copy.done {
   color: var(--run-text);
 }

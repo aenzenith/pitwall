@@ -1751,8 +1751,11 @@ const lastUsed = new Map<string, number>();
  * it is of: one context is in force at a time, the last one sent. */
 const context = ref<ChatContext>(null);
 
-export function registerComposer(id: number, composer: ComposerApi | null): void {
+export function registerComposer(id: number, composer: ComposerApi | null, was?: ComposerApi): void {
   if (!composer) {
+    // Two views of one chat may swap (the panel's and the call's): only the one that registered
+    // last may remove its entry.
+    if (was && composers.get(id) !== was) return;
     composers.delete(id);
     return;
   }

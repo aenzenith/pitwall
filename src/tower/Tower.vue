@@ -28,8 +28,7 @@ import { language, t } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
 import { openFromOutside } from "../lib/open";
 import { api, connectFuel, fuel, now, snapshot } from "../lib/store";
-import { towerRows, towerSession, towerSettings, towerState } from "../lib/tower";
-import { codes } from "../lib/track";
+import { codes, towerRows, towerSession, towerSettings, towerState } from "../lib/tower";
 import type { Agent, Project, UsageState } from "../lib/types";
 
 const settings = computed(() => towerSettings(snapshot.value?.settings.tower));
@@ -42,7 +41,7 @@ const projects = computed(() => snapshot.value?.projects ?? []);
 const unfolded = ref(false);
 const rows = computed(() => towerRows(projects.value, settings.value.hideStopped));
 const listed = computed(() => (unfolded.value && !strip.value ? [...rows.value.shown, ...rows.value.idle] : rows.value.shown));
-/** Each project's three letters, the Track page's: told from every project there is, so a code
+/** Each project's three letters (lib/tower: `codes`): told from every project there is, so a code
  * stays the same whichever are shown. */
 const letters = computed(() => codes(projects.value));
 

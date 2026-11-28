@@ -295,12 +295,14 @@ const FOOT_FADE = 5;
 let footer: HTMLElement | null = null;
 let lastMeasured = 0;
 
-/** A colour token as 0–1 RGB; the tokens are `#rrggbb`. Read where the canvas stands: the set of
- * the theme in use. */
-function token(name: string): [number, number, number] {
-  const hex = getComputedStyle(canvas.value ?? document.documentElement).getPropertyValue(name).trim().replace("#", "");
+/** A colour token as 0–1 RGB, read where the canvas stands (the set of the theme in use); null for
+ * anything but an opaque `#rgb` or `#rrggbb`. The night's glass tokens are see-through `rgba(…)`
+ * (styles/night.css): a ground like that has no colour of its own to draw the smoke on. */
+function token(name: string): [number, number, number] | null {
+  const raw = getComputedStyle(canvas.value ?? document.documentElement).getPropertyValue(name).trim();
+  if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw)) return null;
+  const hex = raw.slice(1);
   const value = Number.parseInt(hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex, 16);
-  if (Number.isNaN(value)) return [0, 0, 0];
   return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
 }
 
@@ -354,14 +356,16 @@ function setUp(target: HTMLCanvasElement): Scene | null {
   return { gl, programs: { [theme]: first }, uniforms: first?.uniforms ?? null };
 }
 
-/** The colours of the theme in use, and its program. */
+/** The colours of the theme in use, and its program. A ground that isn't one opaque colour (the
+ * night's glass) is drawn as one whose program can't be made: not at all. */
 function colour(): void {
-  base = token("--bg-detail");
-  tintTo = token(props.stale ? "--idle-ring" : low.value ? "--crash" : "--claude");
+  const ground = token("--bg-detail");
+  base = ground ?? [0, 0, 0];
+  tintTo = token(props.stale ? "--idle-ring" : low.value ? "--crash" : "--claude") ?? [0, 0, 0];
   if (!scene) return;
   const theme = resolvedTheme.value;
   if (!(theme in scene.programs)) scene.programs[theme] = build(scene.gl, theme);
-  const made = scene.programs[theme] ?? null;
+  const made = ground ? (scene.programs[theme] ?? null) : null;
   scene.uniforms = made?.uniforms ?? null;
   if (made) scene.gl.useProgram(made.program);
 }

@@ -9,7 +9,7 @@ import type { Project } from "../../lib/types";
 import SwapLabel from "../team/SwapLabel.vue";
 
 /**
- * The dev server's address line, in the project's details and on the Track page's card: the
+ * The dev server's address line, in the project's details and in the Overview's lane panel: the
  * address is the way to the browser, as a link's row is (`null`: unknown, the button says what it
  * does instead); the server's own buttons close the line. `compact`: the card's smaller sizes.
  */

@@ -21,7 +21,16 @@ export function messageState(row: SessionRow | null, now: number): string {
  * is none. Asked again whenever `state()` changes; another session's text never shows meanwhile.
  */
 export function useLastMessage(session: () => string | null, state: () => string): ComputedRef<string> {
+  return useLastMessageRead(session, state).text;
+}
+
+/**
+ * `useLastMessage`, and whether the core has answered for the session yet (`read`): a view that
+ * says "nothing yet" only once it knows, a spinner before.
+ */
+export function useLastMessageRead(session: () => string | null, state: () => string): { text: ComputedRef<string>; read: ComputedRef<boolean> } {
   const said = ref<{ session: string; text: string } | null>(null);
+  const answered = ref<string | null>(null);
   const wanted = computed(() => {
     const id = session();
     return id ? `${id} ${state()}` : null;
@@ -39,12 +48,16 @@ export function useLastMessage(session: () => string | null, state: () => string
       void api
         .lastMessage(id)
         .then((text) => {
-          if (wanted.value === key) said.value = text ? { session: id, text } : null;
+          if (wanted.value !== key) return;
+          said.value = text ? { session: id, text } : null;
+          answered.value = id;
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (wanted.value === key) answered.value = id;
+        });
     },
     { immediate: true },
   );
 
-  return computed(() => said.value?.text ?? "");
+  return { text: computed(() => said.value?.text ?? ""), read: computed(() => !!session() && answered.value === session()) };
 }

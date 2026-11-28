@@ -1,0 +1,1134 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
+
+import AgentMark from "../../components/AgentMark.vue";
+import Icon from "../../components/Icon.vue";
+import Markdown from "../../components/Markdown.vue";
+import Spinner from "../../components/Spinner.vue";
+import { agentOf } from "../../lib/agents";
+import { chatModel, loadChat } from "../../lib/chat/store";
+import type { ChatAnswer, ChatPending } from "../../lib/chat/wire";
+import { useBackdropClose } from "../../lib/dialog";
+import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
+import { filesWindowOf, showFiles, type GitMark } from "../../lib/explorer";
+import { agentKey } from "../../lib/format";
+import { t } from "../../lib/i18n";
+import type { LapView } from "../../lib/laps";
+import { messageState, useLastMessageRead } from "../../lib/lastMessage";
+import { lanes, type LaneAgent } from "../../lib/overview";
+import { panelMeasure, revealTab } from "../../lib/panel";
+import { closeChord, terminalChord } from "../../lib/platform";
+import { api, board, now, sessions, snapshot } from "../../lib/store";
+import { teleportTarget } from "../../lib/teleport";
+import { fitView, giveBack, lend, lent } from "../../lib/terminals";
+import type { Agent, Card, SessionRow } from "../../lib/types";
+import { asks, reveal, reviewOnBoard, sessionTab, type Call } from "./acts";
+import { useChatAsk, useScreenAsk } from "./askCall";
+import CallAsk from "./CallAsk.vue";
+import { useLapCall } from "./lapCall";
+
+/**
+ * The call (GB, "terminali açmaya gerek kalmadan"): what a click on the Overview opens to be
+ * answered or looked at, the prototype's floating tab (Gece dili: `.float`) at the top of the page,
+ * with no veil over the rest, no terminal panel opened and no other page gone to. Its head names
+ * what it is of and its project; its body:
+ * - a session that waits on a permission or a question in one of Pitwall's tabs (acts: `bring`;
+ *   any other session is brought up where it runs, never here): that prompt alone, in the call's
+ *   own look (CallAsk; askCall: a chat's card from the chat's store, a terminal's dialog read off
+ *   its screen), never the chat or the terminal around it. A terminal whose screen can't be read
+ *   is lent from the panel instead (lib/terminals: `lend`), the keyboard on it, so that the dialog
+ *   it shows is answered right here. Once the session no longer waits, the call closes (a lent tab
+ *   goes back). A chat whose wait the call doesn't draw (Claude's plan, an MCP server's form, a
+ *   dialog of the CLI's) is opened in the panel instead. "Put in the panel" brings the tab up
+ *   there.
+ * - a card in review: what its agent last said, the files Git sees changed in its project (the
+ *   Files window's own `explorer_status`), and Move to Done, Give again (the Board's move into the
+ *   agent's column), Show changes (the Files window on Source control) and the card on the Board;
+ * - a lap's run: how it went and what it left (lapCall); while it goes, its state alone (its
+ *   terminal is the laps' own, never lent here).
+ * What was said is read when asked and held here only. Whatever goes meanwhile (the card leaving
+ * review) leaves what was shown.
+ */
+const props = defineProps<{ call: Call; page: HTMLElement | null; lap: LapView | null; elsewhere: boolean }>();
+const emit = defineEmits<{ close: [] }>();
+
+const dialog = ref<HTMLDialogElement | null>(null);
+/** Where a popup of what the call shows goes: inside the call, since `<body>` draws behind a
+ * modal dialog. */
+const pops = ref<HTMLElement | null>(null);
+provide(teleportTarget, () => pops.value);
+useReturnFocus();
+
+/* ---------- where it stands: the top of the page, centred over it ---------- */
+
+const WIDTH = 620;
+const TOP = 84;
+/** The room kept free round it, at the window's edges. */
+const EDGE = 16;
+const BOTTOM = 24;
+/** A terminal body's height, at most. */
+const TERM = 380;
+
+const at = ref({ left: 0, top: TOP, width: WIDTH });
+
+/** Its place, from the page's own box (right of the sidebar, under the window's top). */
+function locate(): void {
+  const box = props.page?.getBoundingClientRect() ?? { left: 0, top: 0, width: window.innerWidth };
+  const width = Math.min(WIDTH, window.innerWidth - 2 * EDGE);
+  const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, EDGE), window.innerWidth - EDGE - width);
+  at.value = { left: Math.round(left), top: Math.round(box.top + TOP), width };
+}
+
+const placeStyle = computed(() => ({ left: `${at.value.left}px`, top: `${at.value.top}px`, width: `${at.value.width}px`, "--call-top": `${at.value.top}px` }));
+
+/** A terminal body's height: `TERM`, or what the window leaves under the head. */
+const termHeight = (): number => Math.max(120, Math.min(TERM, window.innerHeight - at.value.top - BOTTOM - 2 - 36));
+
+const pageObserver = new ResizeObserver(locate);
+watch(
+  () => props.page,
+  (el, old) => {
+    if (old) pageObserver.unobserve(old);
+    if (el) pageObserver.observe(el);
+    locate();
+  },
+  { immediate: true },
+);
+
+/* ---------- its coming and going ---------- */
+
+const LEAVE_MS = 200;
+const still = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const leaving = ref(false);
+let leaveTimer: number | undefined;
+
+/** It fades out, then the dialog closes (its close event lets the page drop it). */
+function dismiss(): void {
+  const el = dialog.value;
+  if (!el?.open || leaving.value) return;
+  if (still()) return el.close();
+  leaving.value = true;
+  leaveTimer = window.setTimeout(() => el.close(), LEAVE_MS);
+}
+
+const backdrop = useBackdropClose(dialog, dismiss);
+
+/* ---------- what the call is of ---------- */
+
+/** The card as last seen on the board: kept when it leaves it. */
+const card = ref<Card | null>(null);
+const liveCard = computed(() => {
+  const asked = props.call;
+  return asked.kind === "review" ? ((board.value ?? []).find((each) => each.id === asked.card) ?? null) : null;
+});
+watch(
+  liveCard,
+  (found) => {
+    if (found) card.value = found;
+  },
+  { immediate: true },
+);
+
+const sessionId = computed(() => (props.call.kind === "session" ? props.call.session : props.call.kind === "review" ? (card.value?.session ?? null) : null));
+const path = computed(() => (props.call.kind === "session" ? props.call.path : props.call.kind === "review" ? (card.value?.path ?? null) : null));
+
+/** The session's row as last seen in the sessions' list: kept when it leaves it. */
+const row = ref<SessionRow | null>(null);
+watch(
+  () => (sessionId.value ? ((sessions.value?.sessions ?? []).find((each) => each.id === sessionId.value) ?? null) : null),
+  (found) => {
+    if (found) row.value = found;
+  },
+  { immediate: true },
+);
+
+/** The session as its lane has it now. */
+const laneAgent = computed<LaneAgent | null>(() => {
+  const id = sessionId.value;
+  if (!id) return null;
+  return lanes.value.find((lane) => lane.path === path.value)?.agents.find((each) => each.session === id) ?? null;
+});
+
+const agent = computed<Agent>(() => laneAgent.value?.agent ?? row.value?.agent ?? agentOf(card.value?.start?.agent));
+
+const projectName = computed(() => {
+  if (props.call.kind === "lap") return props.lap ? (props.lap.project ?? props.lap.folder) : "";
+  return snapshot.value?.projects.find((each) => each.path === path.value)?.name ?? row.value?.project ?? "";
+});
+
+/** A card's title; a lap's name; a session's name, else the card it was given, else its project's. */
+const title = computed(() => {
+  if (props.call.kind === "lap") return props.lap?.name ?? t("laps.title");
+  if (props.call.kind === "review") return card.value?.title ?? projectName.value;
+  const given = sessionId.value ? (board.value ?? []).find((each) => each.session === sessionId.value && each.column !== "done") : undefined;
+  return row.value?.title ?? given?.title ?? projectName.value;
+});
+
+/* ---------- a session that waits: its tab, or its chat's card ---------- */
+
+/** The Pitwall tab the session runs in, while it is open. */
+const tab = computed(() => (props.call.kind === "session" && sessionId.value ? sessionTab(sessionId.value) : null));
+
+/** It still waits on an answer, as its lane says it (else its row). */
+const waits = computed(() => {
+  if (laneAgent.value) return asks(laneAgent.value.state);
+  const r = row.value;
+  return !!r && r.phase === "waiting" && asks(r.turn?.kind);
+});
+
+/** A chat's model, for a chat's tab: what waits on the user is in it. */
+const chat = computed(() => (tab.value?.kind === "chat" ? chatModel(tab.value.id) : null));
+/** The chat's first card waiting on the user (a later one comes up once it is answered). */
+const chatAsk = computed<ChatPending | null>(() => chat.value?.pending[0] ?? null);
+/** A chat's wait the call doesn't draw, opened in the panel: Claude's plan (a screen of its own in
+ * the chat), an MCP server's form, a dialog of the CLI's. */
+const chatElsewhere = computed(() => {
+  const request = chatAsk.value?.request;
+  return !!request && (request.subtype !== "can_use_tool" || request.tool_name === "ExitPlanMode");
+});
+/** The chat has been read, so that what waits in it is known. */
+const chatRead = ref(false);
+/** A card of the chat's was shown here: once none is left, it was answered. */
+const chatAsked = ref(false);
+watch(
+  chatAsk,
+  (pending) => {
+    if (pending && !chatElsewhere.value) chatAsked.value = true;
+  },
+  { immediate: true },
+);
+
+/** The tab in the terminal panel, the call closed: the dock, and a wait the call can't draw. */
+function toPanel(): void {
+  const view = tab.value;
+  if (held !== null) giveBack(held);
+  held = null;
+  heldIn = null;
+  if (view?.kind === "chat") revealTab(view.path, view.id);
+  else if (sessionId.value && path.value) reveal(path.value, sessionId.value);
+  dismiss();
+}
+
+/** The cards whose answer is on its way (a second click waits for the first). */
+const answering = new Set<string>();
+
+/** A chat's card answered, as the chat answers it (ChatView: `answer`). */
+async function answerChat(pending: ChatPending, given: ChatAnswer): Promise<void> {
+  const view = tab.value;
+  if (!view || answering.has(pending.requestId)) return;
+  answering.add(pending.requestId);
+  error.value = "";
+  try {
+    await api.chatAnswer(view.id, pending.requestId, given);
+    const model = chatModel(view.id);
+    model.pending = model.pending.filter((each) => each.requestId !== pending.requestId);
+  } catch (failure) {
+    error.value = String(failure);
+    void loadChat(view.id, true);
+  } finally {
+    answering.delete(pending.requestId);
+  }
+}
+
+/** A chat's card, in the call's own look. */
+const chatSource = useChatAsk({
+  pending: () => (chatElsewhere.value ? null : chatAsk.value),
+  path: () => tab.value?.path ?? path.value ?? "",
+  answer: answerChat,
+});
+
+/** The tool the session waits to use, as the hook names it (never its input). */
+const waitTool = computed(() => laneAgent.value?.tool ?? row.value?.tool ?? null);
+/** The session waits on a question, not a permission. */
+const waitsQuestion = computed(() => (laneAgent.value?.state ?? row.value?.turn?.kind) === "asking" || waitTool.value === "AskUserQuestion");
+
+/** A terminal's dialog, read off its screen; Claude's plan (the plan itself above its choices) is
+ * left to the terminal. */
+const screenSource = useScreenAsk({
+  id: () => (props.call.kind === "session" && tab.value && tab.value.kind !== "chat" && waitTool.value !== "ExitPlanMode" ? tab.value.id : null),
+  agent: () => agent.value,
+  tool: () => waitTool.value,
+  question: () => waitsQuestion.value,
+});
+
+/** What the call shows of the wait, and where its answers go. */
+const asking = computed(() => (tab.value?.kind === "chat" ? chatSource : screenSource));
+
+// Answered: the session no longer waits (a chat: its card shown here is gone), the tab goes back,
+// the call closes. A chat whose wait the call doesn't draw, or one with no card to draw while it
+// still waits, opens in the panel instead.
+watch(
+  () => {
+    if (props.call.kind !== "session") return "open";
+    if (!tab.value) return "gone";
+    // A terminal's: also once the answer given here took its dialog off the screen (Codex still
+    // counts a permission as waiting while the command it allowed runs).
+    if (tab.value.kind !== "chat") return waits.value && !screenSource.taken.value ? "open" : "gone";
+    if (!chatRead.value) return "open";
+    if (chatElsewhere.value) return "panel";
+    if (chatAsk.value) return "open";
+    return !chatAsked.value && waits.value ? "panel" : "gone";
+  },
+  (now) => {
+    if (now === "gone") {
+      if (held !== null) giveBack(held);
+      held = null;
+      dismiss();
+    } else if (now === "panel") toPanel();
+  },
+);
+
+/* ---------- a lap's run ---------- */
+
+const lapRun = reactive(
+  useLapCall({
+    run: () => (props.call.kind === "lap" ? props.call.run : null),
+    lap: () => props.lap,
+    elsewhere: () => props.elsewhere,
+    close: dismiss,
+  }),
+);
+
+/* ---------- the bodies ---------- */
+
+/** What a session waits on in the call's own look, its terminal lent when its screen can't be
+ * read (or shows Claude's plan), or what was said (a lap's: how its run went). */
+const body = computed<"terminal" | "ask" | "said">(() => {
+  if (props.call.kind !== "session") return "said";
+  if (tab.value?.kind === "chat") return "ask";
+  return waitTool.value === "ExitPlanMode" || screenSource.lost.value ? "terminal" : "ask";
+});
+
+/** What the agent last said of a card in review: asked again as its state moves. */
+const { text: said, read } = useLastMessageRead(
+  () => (props.call.kind === "review" ? sessionId.value : null),
+  () => (row.value ? messageState(row.value, now.value) : `${laneAgent.value?.state ?? ""} ${laneAgent.value?.since ?? ""} ${card.value?.movedAt ?? ""}`),
+);
+
+/** The files Git sees changed in a card's project, as the Files window reads them; none: no list. */
+const changes = ref<GitMark[] | null>(null);
+const FILES_SHOWN = 8;
+watch(
+  () => (props.call.kind === "review" ? path.value : null),
+  (where) => {
+    changes.value = null;
+    if (!where) return;
+    api
+      .explorerStatus(where)
+      .then((list) => {
+        if (path.value !== where) return;
+        changes.value = (list ?? []).filter((each) => each.mark !== "I").sort((a, b) => a.path.localeCompare(b.path));
+      })
+      .catch(() => undefined);
+  },
+  { immediate: true },
+);
+const filesShown = computed(() => (changes.value ?? []).slice(0, FILES_SHOWN));
+const filesMore = computed(() => Math.max(0, (changes.value?.length ?? 0) - FILES_SHOWN));
+const TONE: Record<GitMark["mark"], string> = { M: "mod", R: "mod", A: "new", U: "new", D: "del", "!": "del", I: "" };
+
+/* ---------- the tab, lent ---------- */
+
+const host = ref<HTMLElement | null>(null);
+/** The tab this call holds, until it is given back, and where it put it. */
+let held: number | null = null;
+let heldIn: HTMLElement | null = null;
+
+/** The user was typing in the call's own field when its screen turned unreadable: the tab lent in
+ * its place doesn't take the keyboard, or the next keys meant for that field would answer the
+ * terminal's dialog (a digit picks a choice there). */
+let typingInAsk = false;
+watch(
+  () => screenSource.lost.value,
+  (now) => {
+    const active = document.activeElement;
+    typingInAsk = now && !!active?.matches("input, textarea") && !!dialog.value?.querySelector(".cask")?.contains(active);
+  },
+  { flush: "sync" },
+);
+
+/** A waiting session's terminal tab lent into the body, any other given back. */
+function lendTab(): void {
+  const view = body.value === "terminal" && !leaving.value ? tab.value : null;
+  const id = view?.id ?? null;
+  if (held !== null && held !== id) {
+    giveBack(held);
+    held = null;
+    heldIn = null;
+  }
+  if (!view || !dialog.value?.open || !host.value) return;
+  if (held === view.id && lent.value === view.id && heldIn === host.value) return;
+  lend(view.id, host.value, !typingInAsk);
+  typingInAsk = false;
+  held = view.id;
+  heldIn = host.value;
+}
+
+watch([body, () => tab.value?.id ?? null, host], lendTab, { flush: "post" });
+
+const observer = new ResizeObserver(() => {
+  if (held !== null) fitView(held);
+});
+watch(
+  host,
+  (el, old) => {
+    if (old) observer.unobserve(old);
+    if (el) observer.observe(el);
+  },
+  { flush: "post" },
+);
+
+onMounted(() => {
+  window.addEventListener("resize", locate);
+  locate();
+  openUnfocused(dialog.value);
+  // The ask came up with the call (a chat read already): the keyboard back on it.
+  dialog.value?.querySelector<HTMLElement>(".cask")?.focus({ preventScroll: true });
+  lendTab();
+  lapRun.start();
+  const view = tab.value;
+  if (view?.kind === "chat") {
+    void loadChat(view.id).finally(() => {
+      chatRead.value = true;
+    });
+  }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("resize", locate);
+  window.clearTimeout(leaveTimer);
+  pageObserver.disconnect();
+  observer.disconnect();
+  if (held !== null) giveBack(held);
+  held = null;
+});
+
+/* ---------- the keys ---------- */
+
+/** ⌘W closes the call and nothing behind it; ⌘T takes no keyboard to the panel while it is up. */
+function onKey(event: KeyboardEvent): void {
+  if (closeChord(event)) {
+    event.preventDefault();
+    if (!event.repeat) dismiss();
+  } else if (terminalChord(event) && event.code === "KeyT") {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}
+
+/** The key that opened the call (the radio's Return), still held: its repeats reach nothing, where
+ * in the terminal they would answer the dialog shown there. Let go once a key comes up. */
+let opening = true;
+function onKeyFirst(event: KeyboardEvent): void {
+  // A new press: no key that opened it is held (a call opened by a click had none).
+  if (!event.repeat) opening = false;
+  else if (opening) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}
+
+function letGo(): void {
+  opening = false;
+}
+
+/** Esc is the prompt's (a permission's "No", Claude's interrupt) while the terminal or the chat's
+ * card has the keyboard; elsewhere it closes the call, fading as a click outside does. */
+function onCancel(event: Event): void {
+  event.preventDefault();
+  const active = document.activeElement;
+  if (active && dialog.value?.querySelector(".screen, .ask")?.contains(active)) return;
+  dismiss();
+}
+
+/* ---------- a card's buttons ---------- */
+
+const busy = ref<"done" | "again" | null>(null);
+const error = ref("");
+
+/** Move to Done: the card to Done, as the Board's move does. */
+async function toDone(): Promise<void> {
+  const c = liveCard.value;
+  if (!c || busy.value) return;
+  busy.value = "done";
+  error.value = "";
+  try {
+    await api.boardMove(c.id, "done", 0);
+    dismiss();
+  } catch (failure) {
+    error.value = String(failure);
+  } finally {
+    busy.value = null;
+  }
+}
+
+/** Give again: as the Board gives a card in review back, moved into its agent's column (its
+ * session goes on: the core follows one that still runs and opens one that has ended again). */
+async function giveAgain(): Promise<void> {
+  const c = liveCard.value;
+  if (!c || busy.value) return;
+  busy.value = "again";
+  error.value = "";
+  try {
+    await api.boardGive(c.id, "continue", panelMeasure.size());
+    dismiss();
+  } catch (failure) {
+    error.value = String(failure);
+  } finally {
+    busy.value = null;
+  }
+}
+
+/** Show changes: the project's Files window, on its Source control tab. */
+function showChanges(): void {
+  const where = path.value;
+  if (!where) return;
+  showFiles(where);
+  const win = filesWindowOf(where);
+  if (win) win.side = "scm";
+  dismiss();
+}
+
+function onBoard(): void {
+  const c = liveCard.value ?? card.value;
+  if (c) reviewOnBoard(c);
+}
+
+const inReview = computed(() => liveCard.value?.column === "review");
+const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((each) => each.path === path.value));
+</script>
+
+<template>
+  <dialog
+    ref="dialog"
+    :class="['call-float', { leaving }]"
+    :style="placeStyle"
+    :aria-label="title"
+    @close="emit('close')"
+    @cancel="onCancel"
+    @keydown.capture="onKeyFirst"
+    @keydown="onKey"
+    @keyup.capture="letGo"
+    @pointerdown="backdrop.down"
+    @click="backdrop.click"
+  >
+    <div class="fhd">
+      <AgentMark v-if="call.kind === 'session'" :agent="agent" :size="12" />
+      <Icon v-else :name="call.kind === 'review' ? 'board' : 'laps'" :size="12" class="fic" />
+      <span class="fnm">{{ title }}</span>
+      <span v-if="projectName && projectName !== title" class="fpj">{{ projectName }}</span>
+      <span class="sp"></span>
+      <button v-if="call.kind === 'session' && tab" type="button" class="ib" :aria-label="t('overview.call.dock')" :title="t('overview.call.dock')" @click="toPanel">
+        <Icon name="panel-dock" :size="13" />
+      </button>
+      <button type="button" class="ib" :aria-label="t('common.close')" :title="t('common.close')" @click="dismiss">
+        <Icon name="close" :size="13" />
+      </button>
+    </div>
+
+    <!-- A waiting session's terminal whose screen can't be read, lent from the panel while it shows
+         here: its dialog. -->
+    <div v-if="body === 'terminal'" class="fterm" :style="{ height: `${termHeight()}px` }">
+      <div class="screen">
+        <div ref="host" class="viewport"></div>
+      </div>
+    </div>
+
+    <!-- What the session waits on, in the call's own look: neither the chat nor the terminal. -->
+    <div v-else-if="body === 'ask'" class="fbody ask">
+      <CallAsk
+        v-if="asking.ask.value"
+        :key="asking.ask.value.id"
+        :ask="asking.ask.value"
+        :sent="asking.sent.value"
+        @pick="asking.pick"
+        @toggle="asking.toggle"
+        @submit="asking.submit"
+        @esc="asking.esc"
+        @go="asking.go"
+        @words="asking.words"
+      />
+      <p v-else class="loading"><Spinner :size="13" /></p>
+      <p v-if="error" class="ferr" role="alert">{{ error }}</p>
+    </div>
+
+    <!-- A lap's run: how it went and what it left; while it goes, its state. -->
+    <div v-else-if="call.kind === 'lap'" class="fbody">
+      <div v-if="lapRun.going" class="said-h">{{ lapRun.label }}</div>
+      <template v-else-if="lapRun.result && lapRun.run">
+        <div class="said-h">{{ lapRun.label }}</div>
+        <p v-if="lapRun.gateLine || lapRun.why" class="why">{{ lapRun.gateLine ?? lapRun.why }}</p>
+        <template v-if="lapRun.saidShown">
+          <div v-if="lapRun.scriptShown" class="said-h sub">{{ t(agentKey("laps.result.said", lapRun.agent ?? "claude")) }}</div>
+          <p v-if="lapRun.result.gone" class="hint">{{ t("laps.result.gone") }}</p>
+          <div v-else-if="lapRun.said" class="said selectable"><Markdown :text="lapRun.said" /></div>
+          <p v-else-if="!lapRun.why" class="hint">{{ t(agentKey("laps.result.saidNone", lapRun.agent ?? "claude")) }}</p>
+        </template>
+        <template v-if="lapRun.scriptShown">
+          <div v-if="lapRun.saidShown" class="said-h sub">{{ t("laps.result.script") }}</div>
+          <pre v-if="lapRun.lines !== null && (!lapRun.blank || lapRun.command)" class="output selectable"><span v-if="lapRun.command" class="command">{{ lapRun.command + (lapRun.blank ? "" : "\n") }}</span><template v-if="!lapRun.blank">{{ lapRun.output }}</template><span v-if="lapRun.tail" class="tail">{{ "\n\n" + lapRun.tail }}</span></pre>
+          <p v-if="lapRun.lines !== null && lapRun.blank && lapRun.run.script" class="hint">{{ t("laps.result.noOutput") }}</p>
+          <p v-else-if="lapRun.lines === null && lapRun.run.script" class="hint">{{ t("laps.result.outputGone") }}</p>
+        </template>
+        <div class="facts">
+          <button type="button" class="mb" :disabled="!lapRun.copyText" @click="lapRun.copy">
+            <Icon :name="lapRun.copied ? 'check' : 'copy'" :size="11" />{{ t("laps.result.copy") }}
+          </button>
+          <button v-if="lapRun.canAgain" type="button" class="mb" :disabled="lapRun.busy" :aria-busy="lapRun.busy" @click="lapRun.again">
+            <Spinner v-if="lapRun.busy" :size="11" />
+            <Icon v-else name="restart" :size="11" />{{ t("laps.result.again") }}
+          </button>
+        </div>
+      </template>
+      <p v-else-if="!lapRun.error" class="loading"><Spinner :size="13" /></p>
+      <p v-if="lapRun.error" class="ferr" role="alert">{{ lapRun.error }}</p>
+    </div>
+
+    <!-- A card in review: what its agent last said (read when the call opens and as its state
+         moves, held here only), the files changed, and what to do with it. -->
+    <div v-else class="fbody">
+      <p v-if="!sessionId" class="hint">{{ t("overview.call.noSession") }}</p>
+      <template v-else>
+        <div class="said-h">{{ t(agentKey("overview.call.saidHead", agent)) }}</div>
+        <p v-if="!read && !said" class="loading"><Spinner :size="13" /></p>
+        <div v-else-if="said" class="said selectable"><Markdown :text="said" /></div>
+        <p v-else class="hint">{{ t(agentKey("overview.call.saidNone", agent)) }}</p>
+      </template>
+
+      <div v-if="filesShown.length" class="files">
+        <div v-for="file in filesShown" :key="file.path" class="fr" :title="file.path">
+          <span :class="['fk', TONE[file.mark]]">{{ file.mark }}</span><span class="fp">{{ file.path }}</span>
+        </div>
+        <div v-if="filesMore" class="fr more">{{ t("overview.call.moreFiles", { count: filesMore }) }}</div>
+      </div>
+
+      <div class="facts">
+        <button type="button" class="mb rn" :disabled="!inReview || busy !== null" :aria-busy="busy === 'done'" @click="toDone">
+          <Spinner v-if="busy === 'done'" :size="11" />
+          <Icon v-else name="check" :size="11" />{{ t("overview.call.toDone") }}
+        </button>
+        <button type="button" class="mb cl" :disabled="!inReview || !listed || busy !== null" :aria-busy="busy === 'again'" @click="giveAgain">
+          <Spinner v-if="busy === 'again'" :size="11" />{{ t("board.giveAgain") }}
+        </button>
+        <button type="button" class="mb" :disabled="!listed" @click="showChanges"><Icon name="source-control" :size="11" />{{ t("overview.call.changes") }}</button>
+        <span class="sp"></span>
+        <button type="button" class="flink" :disabled="!card" @click="onBoard">{{ t("overview.call.onBoard") }}</button>
+      </div>
+      <p v-if="error" class="ferr" role="alert">{{ error }}</p>
+    </div>
+
+    <!-- A popup of what the call shows, over the call and taking clicks. -->
+    <div ref="pops" class="pops"></div>
+  </dialog>
+</template>
+
+<style scoped>
+/* The prototype's floating tab (Gece dili: `.float`), at the top of the page and centred over it
+   (`locate`). Its blur is a layer of its own under the content rather than the dialog's own
+   `backdrop-filter`, which would make the dialog the frame of a chat's popups placed on the window
+   (`position: fixed`), and they would open in the wrong place (styles/night.css: `.night-glass`). */
+.call-float {
+  --fl-bg: rgba(9, 11, 14, 0.94);
+  --fl-line: #2f343d;
+  --fl-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+  --fl-head: #101216;
+  --fl-head-line: #23262d;
+  --fl-ink: #e6e8eb;
+  --fl-project: #80868f;
+  --fl-label: #7f8794;
+  --fl-files: #aab0ba;
+  --fl-ib: #9aa0aa;
+  --fl-ib-hover: #262a33;
+  --fl-ib-hover-ink: #fff;
+  --fl-code: rgba(255, 255, 255, 0.07);
+  --fl-cmd: rgba(255, 255, 255, 0.035);
+  --fl-cmd-line: rgba(255, 255, 255, 0.07);
+  --fl-row-hover: rgba(255, 255, 255, 0.04);
+  --fl-row-on: rgba(255, 255, 255, 0.06);
+  --fl-row-ring: rgba(255, 255, 255, 0.13);
+  --fl-key: rgba(255, 255, 255, 0.07);
+  --fl-box: rgba(255, 255, 255, 0.3);
+  --fl-send: rgba(255, 255, 255, 0.05);
+  --fl-send-hover: rgba(255, 255, 255, 0.1);
+  --fl-send-line: rgba(255, 255, 255, 0.1);
+  --fl-blur: blur(24px) saturate(1.2);
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  max-height: calc(100vh - var(--call-top, 84px) - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--fl-line);
+  border-radius: 12px;
+  background: var(--fl-bg);
+  box-shadow: var(--fl-shadow);
+  color: var(--fl-ink);
+  font-family: var(--font);
+  animation:
+    call-fade 0.25s ease backwards,
+    call-rise 0.35s cubic-bezier(0.2, 0.9, 0.2, 1) backwards;
+}
+
+.call-float::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--fl-blur);
+  backdrop-filter: var(--fl-blur);
+  pointer-events: none;
+}
+
+.call-float.leaving {
+  pointer-events: none;
+  animation:
+    call-fade-out 0.18s ease forwards,
+    call-sink 0.2s ease forwards;
+}
+
+/* No veil: the page behind stays as it is (the user's word, 28 Nov: "siyah overlaya gerek yok").
+   The backdrop is still there, clear, for a click outside to close the call. */
+.call-float::backdrop {
+  background: transparent;
+}
+
+/* The light theme: frosted white glass. */
+:root[data-theme="light"] .call-float {
+  --fl-bg: rgba(255, 255, 255, 0.84);
+  --fl-line: var(--line-dialog);
+  --fl-shadow: 0 24px 64px rgba(15, 17, 20, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --fl-head: rgba(246, 247, 249, 0.82);
+  --fl-head-line: var(--line);
+  --fl-ink: var(--text);
+  --fl-project: var(--text-faint);
+  --fl-label: var(--text-subtle);
+  --fl-files: var(--text-muted);
+  --fl-ib: var(--text-muted);
+  --fl-ib-hover: var(--bg-icon-hover);
+  --fl-ib-hover-ink: var(--text-strong);
+  --fl-code: rgba(15, 17, 20, 0.06);
+  --fl-cmd: rgba(15, 17, 20, 0.035);
+  --fl-cmd-line: rgba(15, 17, 20, 0.08);
+  --fl-row-hover: rgba(15, 17, 20, 0.04);
+  --fl-row-on: rgba(15, 17, 20, 0.06);
+  --fl-row-ring: rgba(15, 17, 20, 0.13);
+  --fl-key: rgba(15, 17, 20, 0.06);
+  --fl-box: rgba(15, 17, 20, 0.3);
+  --fl-send: rgba(255, 255, 255, 0.8);
+  --fl-send-hover: #fff;
+  --fl-send-line: var(--line-strong);
+  --fl-blur: blur(28px) saturate(1.4);
+}
+
+@keyframes call-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes call-rise {
+  from {
+    transform: translateY(-8px) scale(0.985);
+  }
+}
+
+@keyframes call-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes call-sink {
+  to {
+    transform: translateY(-8px) scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .call-float {
+    animation: none;
+  }
+}
+
+/* ---------- the head ---------- */
+
+.fhd {
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--fl-head-line);
+  background: var(--fl-head);
+  font-size: 12.5px;
+  color: var(--fl-ink);
+}
+
+.fic {
+  flex-shrink: 0;
+}
+
+.fnm {
+  min-width: 0;
+  max-width: 360px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fpj {
+  min-width: 0;
+  flex-shrink: 1;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--fl-project);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp {
+  flex: 1 1 auto;
+}
+
+.ib {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fl-ib);
+  cursor: pointer;
+}
+
+.ib:hover:not(:disabled) {
+  background: var(--fl-ib-hover);
+  color: var(--fl-ib-hover-ink);
+}
+
+.ib:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- the bodies ---------- */
+
+.fbody {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 18px 16px;
+  font-size: 12.5px;
+  line-height: 1.62;
+  overflow: hidden;
+}
+
+.said-h {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fl-label);
+}
+
+.said-h.sub {
+  margin-top: 14px;
+}
+
+.said {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-top: 6px;
+  overflow-y: auto;
+}
+
+.said :deep(.md) {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--fl-ink);
+}
+
+.said :deep(.md code) {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--fl-code);
+}
+
+.hint,
+.why {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--fl-label);
+}
+
+.why {
+  color: var(--fl-files);
+}
+
+.fbody > .hint:first-child {
+  margin-top: 0;
+}
+
+.loading {
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  padding: 18px 0 6px;
+  color: var(--fl-label);
+}
+
+.ferr {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--crash-text);
+}
+
+/* The files Git sees changed: its mark, then the path, as the prototype lists them. */
+.files {
+  flex-shrink: 0;
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.62;
+  color: var(--fl-files);
+}
+
+.fr {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.fr.more {
+  padding-left: 18px;
+  color: var(--fl-label);
+}
+
+.fp {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fk {
+  flex-shrink: 0;
+  width: 18px;
+  font-weight: 600;
+}
+
+.fk.mod {
+  color: var(--warn);
+}
+
+.fk.new {
+  color: var(--run);
+}
+
+.fk.del {
+  color: var(--crash);
+}
+
+/* A script's kept output, as a terminal's screen looks. */
+.output {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-inset);
+  border-radius: 8px;
+  background: var(--bg-log);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-log);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+
+.output .command {
+  color: var(--text-faint);
+}
+
+.output .tail {
+  color: var(--text-faint);
+}
+
+/* ---------- the actions ---------- */
+
+.facts {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.mb {
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #d7dae0;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mb:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.mb.cl {
+  border-color: rgba(240, 136, 62, 0.35);
+  background: rgba(240, 136, 62, 0.13);
+  color: var(--claude-text);
+}
+
+.mb.cl:hover:not(:disabled) {
+  background: rgba(240, 136, 62, 0.22);
+  color: var(--claude-text);
+}
+
+.mb.rn {
+  border-color: rgba(115, 201, 145, 0.3);
+  background: rgba(115, 201, 145, 0.1);
+  color: var(--run-text);
+}
+
+.mb.rn:hover:not(:disabled) {
+  background: rgba(115, 201, 145, 0.18);
+  color: var(--run-text);
+}
+
+.mb:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:root[data-theme="light"] .mb {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--text-soft);
+}
+
+:root[data-theme="light"] .mb:hover:not(:disabled) {
+  background: #fff;
+  color: var(--text-strong);
+}
+
+:root[data-theme="light"] .mb.cl {
+  border-color: rgba(234, 88, 12, 0.3);
+  background: rgba(234, 88, 12, 0.08);
+  color: var(--claude-text);
+}
+
+:root[data-theme="light"] .mb.cl:hover:not(:disabled) {
+  background: rgba(234, 88, 12, 0.14);
+}
+
+:root[data-theme="light"] .mb.rn {
+  border-color: rgba(22, 163, 74, 0.28);
+  background: rgba(22, 163, 74, 0.07);
+  color: var(--run-text);
+}
+
+:root[data-theme="light"] .mb.rn:hover:not(:disabled) {
+  background: rgba(22, 163, 74, 0.13);
+}
+
+/* The card on the Board: a word, not a button among the three. */
+.flink {
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--fl-label);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.flink:hover:not(:disabled) {
+  color: var(--fl-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.flink:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- a waiting session's terminal: the head sits on it ---------- */
+
+.fterm {
+  flex: 0 0 auto;
+  min-height: 0;
+  display: flex;
+}
+
+/* As the panel draws one (TerminalPanel: `.screen`, `.viewport`). */
+.screen {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  padding: 8px 4px 8px 10px;
+  background: var(--bg-log);
+  overflow: clip;
+}
+
+.viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+}
+
+.viewport :deep(.terminal-host),
+.viewport :deep(.xterm) {
+  height: 100%;
+}
+
+/* xterm paints its scroll area black; below the last row it would show as a strip. */
+.viewport :deep(.xterm-viewport) {
+  background-color: var(--bg-log) !important;
+}
+
+/* Takes no room: what lands in it is placed on the window. */
+.pops {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+</style>

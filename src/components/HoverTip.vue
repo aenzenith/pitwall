@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from "vue";
+import { useTeleportTarget } from "../lib/teleport";
+
+const teleportTo = useTeleportTarget();
 
 /**
  * A tooltip drawn by the page (lib/hoverTip says when): over its anchor, centred on it, and under
@@ -40,7 +43,7 @@ watch(
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport :to="teleportTo()">
     <div
       ref="el"
       class="hover-tip"
@@ -68,6 +71,8 @@ watch(
   border: 1px solid var(--line-bold);
   border-radius: 7px;
   background: var(--bg-tip);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-tip);
   font-size: 12px;
   line-height: 1.35;

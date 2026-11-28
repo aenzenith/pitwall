@@ -6,6 +6,9 @@ import { MODE_ICONS, type PlanMode } from "../../lib/chat/ui";
 import { t, type Key } from "../../lib/i18n";
 import ChatIcon from "./ChatIcon.vue";
 import { useChipMenu } from "./dialogs/shared";
+import { useTeleportTarget } from "../../lib/teleport";
+
+const teleportTo = useTeleportTarget();
 
 /**
  * The modes a plan can start in, as a menu over the split button (PlanStart), in the mode chip's
@@ -46,7 +49,7 @@ function onKey(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport :to="teleportTo()">
     <div ref="menu" class="chip-menu" tabindex="-1" role="menu" :aria-label="t('chatInput.plan.modes')" :style="{ width: `${WIDTH}px`, ...place }" @keydown="onKey">
       <div class="list">
         <button

@@ -210,7 +210,6 @@ fn a_settings_form_leaves_what_has_a_command_of_its_own() {
     core.set_projects_dir(Some(fx.project.clone()));
     core.set_board_scope("all".into());
     core.set_board_view("list".into());
-    core.set_track(TrackSettings { circuit: "oval".into(), ..Default::default() });
     core.team_create("Race", vec![fx.project.clone()]).unwrap();
     core.set_onboarded();
     core.dismiss_suggestion(&fx.project);
@@ -233,10 +232,10 @@ fn a_settings_form_leaves_what_has_a_command_of_its_own() {
     assert_eq!((held.flag.at_quit, held.tower.place, held.cli.links), (false, Some([300, 382, 248, 184]), true));
     assert_eq!((held.notify, held.fuel_alert, held.notifications.muted.len(), held.notifications.quiet.is_some()), (false, false, 1, true));
 
-    // A form that knows none of it.
-    core.set_settings_form(Settings { script: "serve".into(), ..Settings::default() });
+    // A form that knows none of it, but for the preferences it is for.
+    core.set_settings_form(Settings { script: "serve".into(), ground: "plain".into(), ..Settings::default() });
 
-    let expected = Settings { script: "serve".into(), ..held };
+    let expected = Settings { script: "serve".into(), ground: "plain".into(), ..held };
     assert_eq!(core.settings(), expected);
     assert_eq!(Settings::load(&fx._tmp.path().join("settings.json")), expected, "and the file");
 }

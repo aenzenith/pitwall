@@ -51,7 +51,7 @@ import { language, t } from "../../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../../lib/nativeMenu";
 import { revealTab } from "../../lib/panel";
 import { api, snapshot, visible } from "../../lib/store";
-import { FIND_LIMIT, findOptions, finds, hostChat } from "../../lib/terminals";
+import { FIND_LIMIT, findOptions, finds, hostChat, type ChatHost } from "../../lib/terminals";
 import type { TerminalView } from "../../lib/types";
 import ImageLightbox from "../board/ImageLightbox.vue";
 import TerminalFind from "../TerminalFind.vue";
@@ -1189,8 +1189,10 @@ watch(
 
 const finder = new ChatFind(() => thread.value, FIND_LIMIT);
 
+let registered: ChatHost | null = null;
+let registeredComposer: ComposerApi | null = null;
 onMounted(() => {
-  hostChat(id.value, {
+  registered = {
     focus: () => composer.value?.focus(),
     selection: () => finder.selection(),
     search: (query, options, step) => {
@@ -1205,13 +1207,15 @@ onMounted(() => {
       return found;
     },
     clear: () => finder.clear(),
-  });
+  };
+  hostChat(id.value, registered);
+  registeredComposer = composer.value;
   registerComposer(id.value, composer.value);
 });
 onBeforeUnmount(() => {
   finder.clear();
-  hostChat(id.value, null);
-  registerComposer(id.value, null);
+  hostChat(id.value, null, registered ?? undefined);
+  registerComposer(id.value, null, registeredComposer ?? undefined);
 });
 
 /** Set for a moment after a search made the whole page be drawn: the search is made again as the
@@ -1930,6 +1934,8 @@ const retryText = computed(() => {
   border: 1px solid var(--line-dialog);
   border-radius: 50%;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-menu);
   color: var(--text-muted);
 }

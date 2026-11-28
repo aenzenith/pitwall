@@ -4,6 +4,9 @@ import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import Icon from "../../components/Icon.vue";
 import type { TerminalRef } from "../../lib/chat/ui";
 import { t } from "../../lib/i18n";
+import { useTeleportTarget } from "../../lib/teleport";
+
+const teleportTo = useTeleportTarget();
 
 /**
  * The composer's paperclip (V46): a file or folder (the `@` menu), a picture (pasted or dropped),
@@ -159,7 +162,7 @@ onBeforeUnmount(hide);
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport :to="teleportTo()">
     <template v-if="open">
       <div ref="list" class="menu" role="menu" tabindex="-1" :aria-label="t('chatInput.attach')" :style="place" @keydown="onKey" @mousedown.prevent>
         <div
@@ -209,6 +212,8 @@ onBeforeUnmount(hide);
   border: 1px solid var(--line-dialog);
   border-radius: 10px;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-menu);
   font-size: 13px;
   color: var(--text);

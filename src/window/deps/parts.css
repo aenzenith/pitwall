@@ -12,10 +12,12 @@
 
 .dep-mark.warn {
   background: var(--warn);
+  box-shadow: var(--glow-warn);
 }
 
 .dep-mark.bad {
   background: var(--crash);
+  box-shadow: var(--glow-crash);
 }
 
 .dep-mark.ok {

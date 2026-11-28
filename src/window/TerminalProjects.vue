@@ -364,6 +364,8 @@ defineExpose({ focus, clear });
   padding: 10px 8px 8px;
   border-radius: 8px;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   border: 1px solid var(--line-dialog);
   box-shadow: var(--shadow-menu);
 }
@@ -537,6 +539,11 @@ defineExpose({ focus, clear });
   background: var(--bg-seg-on);
 }
 
+/* The project shown, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
+:root[data-surface="main"][data-theme="dark"] .row.on {
+  box-shadow: inset 0 0 0 1px var(--line-selected);
+}
+
 .mark {
   width: 13px;
   flex-shrink: 0;
@@ -555,10 +562,12 @@ defineExpose({ focus, clear });
 
 .dot.on {
   background: var(--run);
+  box-shadow: var(--glow-run);
 }
 
 .dot.bad {
   background: var(--crash);
+  box-shadow: var(--glow-crash);
 }
 
 .dot.busy {

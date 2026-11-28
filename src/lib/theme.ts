@@ -1,7 +1,7 @@
 import { computed, ref, watchEffect } from "vue";
 
 import { snapshot } from "./store";
-import type { Theme } from "./types";
+import type { Ground, Theme } from "./types";
 
 /**
  * How the app is drawn. Settings › General picks it (`settings.theme`): as the system is, dark, or
@@ -11,7 +11,7 @@ import type { Theme } from "./types";
 export type ResolvedTheme = "dark" | "light";
 
 /** What is drawn for a dark ground and stays so in the light theme (styles/tokens.css): a picture
- * shown large, a badge laid on a picture. The Track and Fuel pages are not: they have a day. */
+ * shown large, a badge laid on a picture. The Overview and the Fuel page are not: they have a day. */
 export const NIGHT = "night";
 
 const systemQuery = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: light)") : null;
@@ -36,4 +36,21 @@ export function themeAt(element: Element | null): ResolvedTheme {
 /** Keeps the page's root on the theme in use, from now on (main.ts, once for each surface). */
 export function followTheme(): void {
   watchEffect(() => (document.documentElement.dataset.theme = resolvedTheme.value));
+}
+
+/** `ground` as it is drawn: anything unknown, or none from an older core, is the road in motion. */
+export function resolveGround(ground: Ground | undefined): Ground {
+  return ground === "frozen" || ground === "plain" ? ground : "scene";
+}
+
+/**
+ * What the main window stands on (window/night/NightGround), Settings › General's Zemin: the road
+ * in motion, a still frame of it, or a plain night. The dark theme's only: the light one always
+ * stands on its own plain ground, and the Overview draws the day's road over it.
+ */
+export const ground = computed<Ground>(() => resolveGround(snapshot.value?.settings.ground));
+
+/** Keeps the main window's root on the ground in use (`data-ground`), from now on (main.ts). */
+export function followGround(): void {
+  watchEffect(() => (document.documentElement.dataset.ground = ground.value));
 }

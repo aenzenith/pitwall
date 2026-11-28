@@ -28,8 +28,10 @@ defineProps<{ live?: { phase: "waiting" | "working"; text: string } | null }>();
   background: var(--claude-idle);
 }
 
+/* Waiting on you: on the night's road it glows a little (styles/night.css). */
 .waiting {
   background: var(--claude);
+  box-shadow: var(--glow-claude);
 }
 
 .working {

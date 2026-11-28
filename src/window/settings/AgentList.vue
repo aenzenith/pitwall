@@ -101,6 +101,11 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
   background: var(--bg-rail-on);
 }
 
+/* The agent shown, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
+:root[data-surface="main"][data-theme="dark"] .agent-row.on {
+  box-shadow: inset 0 0 0 1px var(--line-selected);
+}
+
 .agent-row.faded {
   opacity: 0.55;
 }

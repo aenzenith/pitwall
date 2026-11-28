@@ -152,6 +152,8 @@ watch(() => find.value?.focus, take);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-control);
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-menu);
   color: var(--text-subtle);
 }

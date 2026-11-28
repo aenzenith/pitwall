@@ -512,6 +512,14 @@ mark.on {
   cursor: default;
 }
 
+/* On the night's road (styles/night.css) a control's ground is see-through; floating, this one is
+   glass that holds. */
+:root[data-surface="main"][data-theme="dark"] .menu {
+  background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
+}
+
 .menu.above {
   top: auto;
   bottom: 100%;
@@ -564,5 +572,14 @@ mark.on {
 
 .pill:hover {
   background: var(--bg-control-hover);
+}
+
+/* Over the output's lines on the night's ground: its see-through fill laid on the output's own. */
+:root[data-surface="main"][data-theme="dark"] .pill {
+  background: linear-gradient(var(--bg-control), var(--bg-control)), var(--bg-log);
+}
+
+:root[data-surface="main"][data-theme="dark"] .pill:hover {
+  background: linear-gradient(var(--bg-control-hover), var(--bg-control-hover)), var(--bg-log);
 }
 </style>

@@ -27,7 +27,7 @@ use crate::ports::Reservations;
 use crate::process::{self, kill_tree};
 use crate::registry::{now_ms, same_path, Favourite, Issue, PidEntry, Registry, WindowRecord};
 use crate::resolve::PackageManager;
-use crate::settings::{ProjectSettings, Settings, TrackSettings};
+use crate::settings::{ProjectSettings, Settings};
 
 mod accounts;
 mod activity;

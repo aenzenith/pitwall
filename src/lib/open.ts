@@ -13,7 +13,7 @@ import { api, snapshot } from "./store";
 import type { OpenSettings, OpenTarget } from "./types";
 
 /** A double click or ↵ on its row in the list (`list`), a double click on it on the window's
- * other pages (`pages`: the Track page, the Today page), and from outside the window (`outside`:
+ * other pages (`pages`: the Overview, the Today page), and from outside the window (`outside`:
  * the menu bar's popover, the quick switcher, the mini tower). */
 export type OpenFrom = keyof OpenSettings;
 
@@ -33,7 +33,7 @@ export const listRequest = ref<{ path: string; at: number } | null>(null);
 /**
  * A project brought up on its terminal from outside the window (the popover, the quick switcher,
  * the mini tower, a Claude session brought up): the page shown selects it too, where it lists it
- * (the Projects page's list, the Track page's tower, the Today page's lanes, the Garage's list),
+ * (the Projects page's list, the Overview's lanes, the Today page's lanes, the Garage's list),
  * so its details show beside the terminal. The page stays the one it is; only the page shown at
  * that moment takes it. The Projects page's list, filtered away from it, goes to every project.
  */

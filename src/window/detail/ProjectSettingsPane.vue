@@ -8,7 +8,7 @@ import { projectSettings, updateProjectSettings } from "../../lib/projectSetting
 import { agentName, agentOf, agentsOn, multiAgent } from "../../lib/agents";
 import { CODEX_MODE_LABELS, CODEX_MODELS, CODEX_MODES, codexModelLabel, MODE_LABELS, MODEL_LABELS, MODELS, MODES, projectChoice, projectCodexChoice } from "../../lib/start";
 import { api, snapshot } from "../../lib/store";
-import { codes } from "../../lib/track";
+import { codes } from "../../lib/tower";
 import type { Agent, ClaudeMode, ClaudeModel, CodexMode, CodexModel, Project } from "../../lib/types";
 
 const props = defineProps<{ project: Project }>();
@@ -111,8 +111,8 @@ function setCodexMode(value: string): void {
   void updateProjectSettings(props.project.path, (s) => ({ ...s, codexMode: mode satisfies CodexMode | undefined }));
 }
 
-/** The three letters the Track page and the mini tower write for the project when none is set:
- * told from its name, beside the others' (lib/track). */
+/** The three letters the mini tower writes for the project when none is set: told from its name,
+ * beside the others' (lib/tower). */
 const nameCode = computed(() => {
   const projects = (snapshot.value?.projects ?? []).map((project) => (project.path === props.project.path ? { ...project, settings: { ...project.settings, code: undefined } } : project));
   return codes(projects).get(props.project.path) ?? "";
@@ -262,8 +262,8 @@ function setOpen(from: OpenFrom, value: string): void {
       </div>
     </section>
 
-    <section class="group" :aria-label="t('track.nav')">
-      <div class="section-label">{{ t("track.nav") }}</div>
+    <section class="group" :aria-label="t('detail.codeHeading')">
+      <div class="section-label">{{ t("detail.codeHeading") }}</div>
       <div class="picks">
         <label class="pick">
           <span class="pick-name">{{ t("detail.code") }}</span>

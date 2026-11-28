@@ -1,4 +1,4 @@
-//! A click on a Claude session (the day view, the Sessions and Track pages; the popover, the
+//! A click on a Claude session (the day view, the Sessions page, the Overview; the popover, the
 //! switcher and a notification, which name only its project: `open_claude`) brings it up where
 //! it runs. In one of Pitwall's own terminals, the main window shows that terminal (the board
 //! card it was given from, else the project's terminal panel). Elsewhere the project's

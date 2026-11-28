@@ -558,6 +558,11 @@ input[type="search"]::placeholder {
   color: var(--text-strong);
 }
 
+/* The tab shown, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
+:root[data-surface="main"][data-theme="dark"] .deps-tabs button.on {
+  box-shadow: inset 0 0 0 1px var(--line-selected);
+}
+
 .deps-tab-label {
   min-width: 0;
   overflow: hidden;

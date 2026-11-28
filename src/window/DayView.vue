@@ -185,6 +185,8 @@ onBeforeUnmount(() => window.clearInterval(timer));
   padding: 9px 11px;
   border-radius: 9px;
   background: var(--bg-tip);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   border: 1px solid var(--line-bold);
   box-shadow: var(--shadow-tip);
   font-size: 12px;

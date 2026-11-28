@@ -41,6 +41,7 @@ import {
   openRequest,
   outputErrorsOnly,
   panelAsks,
+  plusRequest,
   outputFrom,
   panelFocus,
   panelMeasure,
@@ -118,7 +119,7 @@ import { useTabReorder } from "../lib/tabReorder";
 import { useTabScroll, type Reveal } from "../lib/tabScroll";
 import { firstPick, SEND_KEY, sendBox, sendCounts, sendKey, sendLocks, type Skipped } from "../lib/terminalSend";
 import { doubleClickAgent, terminalSettings } from "../lib/terminalSettings";
-import { attach, findKey, finds, findStep, fitView, focusView, measure, openFind, paneKeys, showTabs, tabAccountLabel, terminalTip } from "../lib/terminals";
+import { attach, findKey, finds, findStep, fitView, focusView, lent, measure, openFind, paneKeys, showTabs, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
 import type { Agent, AgentStartChoice, ChatStartChoice, CustomCommand, Project, Shell, ShellChoice, TerminalView } from "../lib/types";
 import AddMenu from "./AddMenu.vue";
@@ -1635,6 +1636,15 @@ watch(panesOn, async (on) => {
   if (id !== undefined && viewport.value) attach(id, viewport.value, !collapsed.value && !animating.value, panelTyping.value && !collapsed.value);
 });
 
+// A tab the Overview's call held comes back: the one shown goes into the viewport again (a chat's
+// ChatView mounts by itself). Back too when another is lent in the same moment.
+watch(lent, async (now, was) => {
+  if (was === null || was === now || panesOn.value) return;
+  await nextTick();
+  if (active.value?.id !== was || !viewport.value) return;
+  attach(was, viewport.value, !collapsed.value && !animating.value, false);
+});
+
 // Panes that need more room than the panel has: it grows to hold them, as far as it can.
 watch(
   () => (layout.value ? minSize(layout.value.tree).h : 0),
@@ -1811,13 +1821,16 @@ const panesView = ref<InstanceType<typeof TerminalPanes> | null>(null);
  * panes each pane's (a pane that fills the room: its own alone); none while the panel is folded
  * (once it has slid shut), an output stands in the terminal's place or the window is off screen.
  */
-const seenTabs = computed<number[]>(() => {
+const panelSeen = computed<number[]>(() => {
   if (!visible.value || showsOutput.value || (collapsed.value && !animating.value)) return [];
   const now = layout.value;
   // Panes not drawn yet: all of them, rather than one too few.
   if (now) return panesView.value?.seen ?? leaves(now.tree).flatMap((pane) => (pane.terminal === null ? [] : [pane.terminal]));
   return active.value ? [active.value.id] : [];
 });
+/** With the tab the Overview's call holds (lib/terminals: `lent`), which is on screen there: its
+ * output comes at once, as the user types into it and as the call reads its dialog. */
+const seenTabs = computed<number[]>(() => (lent.value !== null && visible.value ? [...panelSeen.value, lent.value] : panelSeen.value));
 /** The panel is this page's to speak for: in its own window, while the core says it stands there
  * (that window's page lives a moment longer than its panel's stay); in Pitwall's window, always
  * (there this panel is only drawn while it stands in it). */
@@ -2848,6 +2861,23 @@ watch(
   { immediate: true },
 );
 
+// A lane's "Yeni oturum" on the Overview (lib/panel: plusRequest): opened as "+" opens it, once the
+// project it names is this panel's.
+watch(
+  () => [plusRequest.value, props.project.path] as const,
+  ([request, path]) => {
+    if (!request) return;
+    if (Date.now() - request.at > REQUEST_MS) {
+      plusRequest.value = null;
+      return;
+    }
+    if (request.path !== path) return;
+    plusRequest.value = null;
+    void openFromMenu(path, request.what);
+  },
+  { immediate: true },
+);
+
 // No terminal opens on its own: a project starts with its dev server's output until you open one.
 
 /* ---------- the keyboard in the panel ---------- */
@@ -2872,13 +2902,13 @@ function onFocusAnywhere(event: FocusEvent): void {
 /* ---------- a press outside ---------- */
 
 /**
- * A press anywhere on the page (its bar, its lists, the Track page's stage), the panel open, folds
+ * A press anywhere on the page (its bar, its lists, the Overview's road), the panel open, folds
  * it to its tab row (a card into its sidebar entry) as soon as the press is over: on something a double click opens (`data-dblopen`:
- * a project on the Track and Today pages, a session, a card's state) only once a double click is out
- * of the question (the Track page's rule, every page's since the user's
- * word, 2026-10-22), unless Settings › General turns it off. The sidebar, dialogs, floating
- * windows and what picks a project (`data-picks-project`: the list's rows, the Track page's
- * standings and tags; the panel turns to it) don't. Nor does a press that asks
+ * a project in the Overview's tower and on the Today page, a session, a card's state) only once a
+ * double click is out of the question (every page's rule since the user's word, 2026-10-22),
+ * unless Settings › General turns it off. The sidebar, dialogs, floating
+ * windows and what picks a project (`data-picks-project`: the list's rows, the Overview's tower;
+ * the panel turns to it) don't. Nor does a press that asks
  * the panel for something of its own ("Show in terminal", a command's output: lib/panel
  * `panelAsks`): it stays open for that.
  */
@@ -2888,7 +2918,7 @@ function onPressAnywhere(event: PointerEvent): void {
   if (!(docked.value || floating.value) || collapsed.value || event.button !== 0 || snapshot.value?.settings.panelFoldOutside === false) return;
   const target = event.target instanceof Element ? event.target : null;
   if (!target?.closest(".page") || panel.value?.contains(target)) return;
-  // A project picked (the list's row, the Track page's standings and tags): the panel turns to it
+  // A project picked (the list's row, the Overview's tower): the panel turns to it
   // and stays as it is (the user's word).
   if (target.closest("[data-picks-project]")) return;
   const asks = panelAsks.value;
@@ -3035,7 +3065,7 @@ defineExpose({ openTerminal, closeShown });
 <template>
   <section
     ref="panel"
-    :class="['term-panel', stand, { animated: !dragging && !moving, collapsed, leaving: dropTo === 'window', tucked }]"
+    :class="['term-panel', 'night-glass', stand, { animated: !dragging && !moving, collapsed, leaving: dropTo === 'window', tucked }]"
     :style="{ ...panelStyle, ...morph, '--edge': `${edge}px`, '--projects-width': `${PROJECTS_WIDTH}px` }"
     :aria-label="t('terminal.panel', { name: project.name })"
     @focusin="onFocusIn"
@@ -3282,7 +3312,7 @@ defineExpose({ openTerminal, closeShown });
         <div v-show="!panesOn" :class="['screen', { away: showsOutput, arriving }]">
           <div ref="viewport" :class="['viewport', { covered: active?.kind === 'chat' }]" @pointerdown="pressScreen"></div>
           <!-- A chat has no xterm: drawn over the viewport, which keeps its size to be measured. -->
-          <ChatView v-if="active?.kind === 'chat' && !panesOn" :key="active.id" class="chat-host" :view="active" @pointerdown="pressScreen" @settings="emit('openSettings')" />
+          <ChatView v-if="active?.kind === 'chat' && !panesOn && active.id !== lent" :key="active.id" class="chat-host" :view="active" @pointerdown="pressScreen" @settings="emit('openSettings')" />
           <TerminalFind v-if="active && !panesOn && active.kind !== 'chat'" :key="active.id" :id="active.id" />
           <Transition name="empty-go" :css="emptyGoing" @after-leave="emptyLeft">
             <div v-if="!active" class="empty" @pointerdown="overlayOpen = false; columnOverlay = false">
@@ -3503,6 +3533,17 @@ defineExpose({ openTerminal, closeShown });
   flex-direction: column;
   border-top: 1px solid var(--line);
   box-shadow: var(--shadow-rise);
+}
+
+/* On the night's road (styles/night.css) the panel is a dark glass (`night-glass`, blurred a little
+   less than a dialog), darker while it is open over the page; its terminals keep their own ground. */
+:root[data-surface="main"][data-theme="dark"] .term-panel {
+  --night-glass-blur: var(--dock-blur);
+  background: var(--bg-dock);
+}
+
+:root[data-surface="main"][data-theme="dark"] .term-panel:not(.collapsed) {
+  background: var(--bg-dock-open);
 }
 
 /* A card over the page (lib/panel: `panelStand`): its own box, wherever it was left, over what the
@@ -3743,7 +3784,7 @@ defineExpose({ openTerminal, closeShown });
 .tab.dragging {
   position: relative;
   z-index: 2;
-  background: var(--bg-lit);
+  background: var(--bg-lit-solid);
   color: var(--text-strong);
   transition: none;
 }
@@ -3868,6 +3909,12 @@ defineExpose({ openTerminal, closeShown });
 
 .tab.on {
   color: var(--text-lit);
+}
+
+/* On the night's road the tab shown also stands on a faint fill in a hairline, as a selected row. */
+:root[data-surface="main"][data-theme="dark"] .tab.on:not(.dragging) {
+  background: var(--bg-selected);
+  box-shadow: inset 0 0 0 1px var(--line-selected);
 }
 
 .x {
@@ -4227,7 +4274,7 @@ defineExpose({ openTerminal, closeShown });
 .drop-out {
   padding: 3px 9px;
   border-radius: 6px;
-  background: var(--bg-lit);
+  background: var(--bg-lit-solid);
   font-size: 12px;
   color: var(--text-strong);
   white-space: nowrap;
@@ -4453,7 +4500,7 @@ defineExpose({ openTerminal, closeShown });
 .landing span {
   padding: 3px 9px;
   border-radius: 6px;
-  background: var(--bg-lit);
+  background: var(--bg-lit-solid);
   font-size: 12px;
   color: var(--text-strong);
   white-space: nowrap;
@@ -4481,7 +4528,7 @@ defineExpose({ openTerminal, closeShown });
   height: 22px;
   padding: 0 8px;
   border-radius: 6px;
-  background: var(--bg-lit);
+  background: var(--bg-lit-solid);
   box-shadow: var(--shadow-menu);
   font-size: 12px;
   color: var(--text-strong);

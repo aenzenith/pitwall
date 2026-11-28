@@ -38,12 +38,15 @@ const server = computed(() => serverLines(props.project, props.address, now.valu
 .state-dot.running {
   border: 0;
   background: var(--run);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--run) 15%, transparent);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--run) 15%, transparent),
+    var(--glow-run);
 }
 
 .state-dot.crashed {
   border: 0;
   background: var(--crash);
+  box-shadow: var(--glow-crash);
 }
 
 .state-dot.busy {

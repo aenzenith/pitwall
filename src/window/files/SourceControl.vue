@@ -231,7 +231,7 @@ const branch = computed(() => props.project.git);
                 :cx="x(line.row.lane)"
                 :cy="MID"
                 :r="line.kind === 'work' || (files.history?.head && line.kind === 'commit' && line.commit.id === files.history.head) ? 4 : 3.5"
-                :fill="line.kind === 'work' ? 'var(--bg-sidebar)' : colour(line.row.colour)"
+                :fill="line.kind === 'work' ? 'var(--mark-ring, var(--bg-sidebar))' : colour(line.row.colour)"
                 :stroke="colour(line.row.colour)"
                 :stroke-width="line.kind === 'work' ? 1.6 : 0"
               />

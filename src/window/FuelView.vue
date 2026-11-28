@@ -17,6 +17,7 @@ import { openInPanel } from "../lib/panel";
 import { dragRegion } from "../lib/platform";
 import { stillMotion } from "../lib/slide";
 import { api, fuel, now, visible } from "../lib/store";
+import { resolvedTheme } from "../lib/theme";
 import type { Agent, ClaudeAccount, UsageWindow } from "../lib/types";
 import AccountNote from "./fuel/AccountNote.vue";
 import AccountPanel from "./fuel/AccountPanel.vue";
@@ -411,9 +412,11 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
 
     <!-- Between the bars, the page's body on its own ground: the smoke, lit round the dials. An
          instrument panel, drawn for both themes: smoked glass over embers in the dark one, frosted
-         glass over a warm haze in the light one (the cluster's own roles in styles/tokens.css). -->
+         glass over a warm haze in the light one (the cluster's own roles in styles/tokens.css). In
+         the dark theme the window stands on the night's road (window/night/NightGround), which is
+         the page's ground there: the smoke isn't drawn and holds no canvas. -->
     <div class="stage">
-      <FuelBackdrop ref="backdrop" :window="lead" :read-at="limits?.fetchedAt ?? now" :stale="stale" />
+      <FuelBackdrop v-if="resolvedTheme !== 'dark'" ref="backdrop" :window="lead" :read-at="limits?.fetchedAt ?? now" :stale="stale" />
       <!-- The page's lower part on a ground of its own, from the bottom up to the trip computer's
            top: the trip computer, the session's pace and the foot stand on it, parted by lines. -->
       <div v-if="shade" class="shade" :style="{ height: `${shade}px` }" aria-hidden="true"></div>
@@ -533,7 +536,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
 }
 
 /* The same height and line as the projects toolbar, so switching never moves them; the gear where
-   a project's settings button sits, as on the Track page. */
+   a project's settings button sits. */
 .bar {
   height: 56px;
   flex-shrink: 0;

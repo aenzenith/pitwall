@@ -719,6 +719,8 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
   border: 1px solid var(--line-dialog);
   border-radius: 7px;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-menu);
   opacity: 0;
   pointer-events: none;

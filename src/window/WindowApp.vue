@@ -34,10 +34,13 @@ import { rowKeys } from "../lib/rows";
 import { needsAttention } from "../lib/deps";
 import { api, board, connectBoard, connectDeps, connectFuel, connectLaps, connectSessions, connectUpdate, deps, fuel, laps, loadBoard, loadSessions, now, sessions, snapshot, update, visible } from "../lib/store";
 import { lapAsked } from "../lib/laps";
+import { radio } from "../lib/overview";
 import { applyDrop, claudeNotes, createTeam, deleteTeam, leaveTeam, looseProjects, membersOf, moveToTeam, nudgeTeam, orderTeams, renameTeam, startTeam, stopTeam, teamAsk, teamOf, teams, teamState } from "../lib/teams";
 import type { Agent, Card, Project, Team } from "../lib/types";
 import BoardView from "./BoardView.vue";
 import DayView from "./DayView.vue";
+import NightGround from "./night/NightGround.vue";
+import OverviewView from "./overview/OverviewView.vue";
 import DepsView from "./DepsView.vue";
 import FuelView from "./FuelView.vue";
 import LapsView from "./LapsView.vue";
@@ -49,7 +52,6 @@ import SetupView from "./SetupView.vue";
 import TeamDetail from "./TeamDetail.vue";
 import TerminalPanel from "./TerminalPanel.vue";
 import SettingsView from "./SettingsView.vue";
-import TrackView from "./TrackView.vue";
 import UpdateDialog from "./UpdateDialog.vue";
 import FlagDialog from "./FlagDialog.vue";
 import FilesWindows from "./files/FilesWindows.vue";
@@ -63,9 +65,9 @@ import StartChatDialog from "./chat/StartChatDialog.vue";
 import { chatAsks } from "../lib/chat/open";
 
 const filter = ref<Filter>("all");
-/** The project list, the track they run on, the day's timeline, Claude's sessions, the board of
- * cards, Claude's fuel, or the projects' dependencies. */
-const view = ref<"projects" | View>("projects");
+/** The Overview (where the window opens), the project list, the day's timeline, Claude's sessions,
+ * the board of cards, the laps, Claude's fuel, or the projects' dependencies. */
+const view = ref<"projects" | View>("overview");
 
 /** The sidebar's "26% left" beside Fuel: the session's share left (the week's on a reading without
  * one), red when low, grey when stale; of the agent the Fuel page shows (`fuelShown`). */
@@ -156,21 +158,25 @@ const depsBadge = computed(() => {
   return (deps.value ?? []).filter((report) => listed.has(report.path) && needsAttention(report)).length;
 });
 
-// The sessions' only once a page showing them (Sessions, Board, Track) first opens: until then the
-// core doesn't work them out. The Sessions page asks for a fresh look itself on each opening; the
-// board's cards follow their sessions, so the Board page's opening asks for both here; the Track
-// page names a project's sessions on its card. The terminal panel needs them for its tabs alone
-// (`panelTabs`).
-watch(view, (shown) => {
-  if (shown === "sessions" || shown === "board" || shown === "track") {
-    if (!sessionsLink) sessionsLink = connectSessions();
-    else if (shown !== "sessions") void loadSessions();
-  }
-  if (shown === "board") {
-    if (!boardLink) boardLink = connectBoard();
-    else void loadBoard();
-  }
-});
+// The sessions' only once a page showing them (Overview, Sessions, Board) first opens: until
+// then the core doesn't work them out. The Sessions page asks for a fresh look itself on each
+// opening; the board's cards follow their sessions, so the Board page's opening asks for both here;
+// the Overview names a lane's sessions and lays the board's cards on its road. The terminal panel
+// needs them for its tabs alone (`panelTabs`). The window opens on the Overview: at once.
+watch(
+  view,
+  (shown) => {
+    if (shown === "sessions" || shown === "board" || shown === "overview") {
+      if (!sessionsLink) sessionsLink = connectSessions();
+      else if (shown !== "sessions") void loadSessions();
+    }
+    if (shown === "board" || shown === "overview") {
+      if (!boardLink) boardLink = connectBoard();
+      else void loadBoard();
+    }
+  },
+  { immediate: true },
+);
 
 onBeforeUnmount(() => {
   unlistenFuel?.();
@@ -182,8 +188,8 @@ onBeforeUnmount(() => {
 // up if it is shown.
 watch(visible, (on) => {
   if (!on) return;
-  if (view.value === "sessions" || view.value === "board" || view.value === "track" || panelTabs.value) void loadSessions();
-  if (view.value === "board") void loadBoard();
+  if (view.value === "sessions" || view.value === "board" || view.value === "overview" || panelTabs.value) void loadSessions();
+  if (view.value === "board" || view.value === "overview") void loadBoard();
 });
 const settingsOpen = ref(false);
 /** Settings opens on this tab: the Sessions page's "Add hook" opens it on Claude's, the popover's
@@ -989,6 +995,9 @@ function server(project: Project): string {
 
 <template>
   <div :class="['shell', { fullscreen }]">
+    <!-- What the window stands on (the night's road, in the dark theme): behind everything, the
+         Overview's own page looks at it, every other page lays glass over it. -->
+    <NightGround :page="view" :panel="panelDocked ? COLLAPSED_HEIGHT + panelOver : 0" />
     <!-- Windows: Pitwall's own title bar across the top, the brand in it (the system's is off). -->
     <TitleBar
       v-if="isWindows"
@@ -1028,6 +1037,14 @@ function server(project: Project): string {
       <!-- The filters, the teams and the pages: in a window too short for them all, they scroll
            between the brand and the foot. -->
       <div class="side-scroll">
+        <!-- Where the window opens: the Overview, first of all. -->
+        <nav :aria-label="t('overview.nav')" class="nav home">
+          <button type="button" :class="{ on: view === 'overview' }" :aria-current="view === 'overview' ? 'page' : undefined" @click="turnTo('overview')">
+            <Icon name="gauge" /> <span class="nav-label">{{ t("overview.nav") }}</span>
+            <!-- What calls for you on the Overview's radio: waits, crashes, cards to review, held commands. -->
+            <span v-if="radio.length" class="count hot">{{ radio.length }}</span>
+          </button>
+        </nav>
         <nav :aria-label="t('window.filters')" class="nav">
           <button
             v-for="f in filters"
@@ -1098,7 +1115,6 @@ function server(project: Project): string {
             <span v-if="lapsDot" :class="['laps-dot', { going: lapsGoing > 0 }]" role="img" :aria-label="lapsDot" :title="lapsDot"></span>
             <span v-if="lapsBadge" class="laps-badge" :aria-label="t('laps.failing', { count: lapsBadge })">{{ lapsBadge }}</span>
           </button>
-          <button type="button" :class="{ on: view === 'track' }" :aria-current="view === 'track' ? 'page' : undefined" @click="turnTo('track')"><Icon name="flag" /> {{ t("track.nav") }}</button>
           <button type="button" :class="{ on: view === 'fuel' }" :aria-current="view === 'fuel' ? 'page' : undefined" @click="turnTo('fuel')">
             <Icon name="fuel" /> <span class="nav-label">{{ t("fuel.nav") }}</span>
             <span v-if="fuelBadge" :class="['fuel-badge', { low: fuelBadge.low, stale: fuelBadge.stale }]">{{ fuelBadge.text }}</span>
@@ -1152,8 +1168,8 @@ function server(project: Project): string {
          keeps the panel's tab row free (`COLLAPSED_HEIGHT`); open, the panel lies over it. -->
     <div class="pages" :inert="setupOpen">
     <div class="page" :style="{ marginBottom: panelDocked ? `${COLLAPSED_HEIGHT}px` : undefined, '--panel-over': `${panelOver}px` }">
-    <DayView v-if="view === 'day'" />
-    <TrackView v-else-if="view === 'track'" @open-project="revealProject" />
+    <OverviewView v-if="view === 'overview'" @open-project="revealProject" @open-page="turnTo" />
+    <DayView v-else-if="view === 'day'" />
     <FuelView v-else-if="view === 'fuel'" :terminal-project="panelHere ? (panelProject?.path ?? null) : null" @open-settings="(part, agent) => openSettings('claude', part, agent)" />
     <SessionsView
       v-else-if="view === 'sessions'"
@@ -1466,6 +1482,15 @@ function server(project: Project): string {
   overflow: clip;
 }
 
+/* On the night's road (window/night/NightGround) the shell and the sheet the pages lie in are
+   see-through: the road shows under the title bar and the pages, the sidebar's glass over it. */
+:root[data-surface="main"][data-theme="dark"][data-platform="windows"] .shell,
+:root[data-surface="main"][data-theme="dark"][data-platform="windows"] .pages {
+  background: transparent;
+}
+
+/* Glass over the night's road in the dark theme (styles/night.css: `--glass-blur`), a ground of its
+   own in the light one. */
 .sidebar {
   width: 232px;
   flex-shrink: 0;
@@ -1474,6 +1499,8 @@ function server(project: Project): string {
   padding: 0 10px 14px;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--line);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 /* No traffic lights: the brand moves up, level with the toolbar heading. So it is on Windows and
@@ -1564,6 +1591,11 @@ function server(project: Project): string {
   color: var(--text-strong);
 }
 
+/* The page shown, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
+:root[data-surface="main"][data-theme="dark"] .nav button.on:not(.dragging) {
+  box-shadow: inset 0 0 0 1px var(--line-selected);
+}
+
 .count {
   margin-left: auto;
   font-size: 12px;
@@ -1652,7 +1684,7 @@ function server(project: Project): string {
 .team-list button.dragging {
   position: relative;
   z-index: 2;
-  background: var(--bg-lit);
+  background: var(--bg-lit-solid);
   color: var(--text-strong);
   box-shadow: 0 10px 18px -12px var(--shade-drag);
   transition: none;
@@ -2281,7 +2313,8 @@ function server(project: Project): string {
 .trow.dragging {
   position: relative;
   z-index: 2;
-  background: var(--bg-selected);
+  /* Solid, so the rows it passes over don't show through. */
+  background: var(--bg-selected-solid);
   box-shadow:
     0 14px 22px -14px var(--shade-drag),
     inset 0 0 0 1px var(--line-selected);
@@ -2291,7 +2324,7 @@ function server(project: Project): string {
 .tbody.reordering .carried:not(.trow.dragging) {
   position: relative;
   z-index: 2;
-  background: var(--bg-app);
+  background: var(--bg-solid);
 }
 
 .tbody.reordering .carried {
@@ -2482,5 +2515,17 @@ function server(project: Project): string {
   flex-shrink: 0;
   background: var(--bg-detail);
   border-left: 1px solid var(--line);
+}
+
+/* The Overview (window/overview): on Windows in the light theme the sheet the pages lie in, and the
+   shell under it, let the day's road through (window/night/NightGround) while it shows, as the
+   dark theme's do the night's; the title bar keeps its own ground. */
+:root[data-surface="main"][data-theme="light"][data-platform="windows"] .shell:has(.overview),
+:root[data-surface="main"][data-theme="light"][data-platform="windows"] .pages:has(.overview) {
+  background: transparent;
+}
+
+:root[data-surface="main"][data-theme="light"][data-platform="windows"] .shell:has(.overview) .title-row {
+  background: var(--bg-sidebar);
 }
 </style>

@@ -59,6 +59,7 @@ export type PanelAsk =
   | { kind: "reveal"; path: string; id: number }
   | { kind: "new"; path: string; claude: boolean; account: string | null; agent: Agent }
   | { kind: "shell"; path: string }
+  | { kind: "plus"; path: string; what: "chat" | Agent }
   /** ⌘T in the main window: the keyboard into the panel there (`focusPanel`). */
   | { kind: "focus" };
 
@@ -87,8 +88,8 @@ export const TAB_CHROME = 77;
 export const TAB_ROOM = { width: 1280 - 232 - 56, height: PANEL_DEFAULT - TAB_CHROME };
 
 /**
- * The panel's project: the one the page shown last followed (the list's selection, the Track
- * page's tower, the Sessions page's session, the Board page's card) or the one picked in the
+ * The panel's project: the one the page shown last followed (the list's selection, the
+ * Overview's lane, the Sessions page's session, the Board page's card) or the one picked in the
  * panel itself. Kept while Pitwall runs; a page with no project of its own (Today, Fuel, Garage)
  * leaves it as it is.
  */
@@ -248,6 +249,18 @@ export function openInPanel(path: string, claude: boolean, account: string | nul
   panelAsks.value++;
   panelPath.value = path;
   openRequest.value = { path, claude, account, agent, at: Date.now() };
+}
+
+/** A new session asked for from a lane of the Overview (its "Yeni oturum"): the panel's project
+ * becomes `path` and opens it as its "+" menu would, a Claude or Codex terminal or a chat. Whoever
+ * opens it clears it. */
+export const plusRequest = ref<{ path: string; what: "chat" | Agent; at: number } | null>(null);
+
+export function openAsPlus(path: string, what: "chat" | Agent): void {
+  if (panelAway()) return askAway({ kind: "plus", path, what }, true);
+  panelAsks.value++;
+  panelPath.value = path;
+  plusRequest.value = { path, what, at: Date.now() };
 }
 
 /** The size a new tab gets in the panel, measured by the panel (`register`): the Board page gives

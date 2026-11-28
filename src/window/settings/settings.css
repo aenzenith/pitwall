@@ -1,6 +1,6 @@
 /* What Settings' tabs share: the dialog's own (SettingsView) and the tabs and parts that are
    components of their own (settings/NotificationsPage, PhoneSection and RadioSection,
-   track/TrackOptions, backup/BackupSection). Each takes this as a scoped style
+   backup/BackupSection). Each takes this as a scoped style
    (`<style scoped src>`) before its own, as with backup/dialog.css. The small switch is every
    surface's (styles/tokens.css). */
 

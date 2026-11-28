@@ -13,6 +13,9 @@ import type { ChatPermissionMode } from "../../../lib/chat/wire";
 import ChatIcon from "../ChatIcon.vue";
 import NotAnswered from "./NotAnswered.vue";
 import { send, useChipMenu, useListNav, type DialogProps } from "./shared";
+import { useTeleportTarget } from "../../../lib/teleport";
+
+const teleportTo = useTeleportTarget();
 
 /**
  * The permission mode (B5), as a menu over the composer's mode chip, as the model's opens (the
@@ -106,7 +109,7 @@ const rowId = (index: number) => `chat-mode-${props.id}-${index}`;
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport :to="teleportTo()">
     <div ref="menu" class="chip-menu" tabindex="-1" :style="{ width: `${WIDTH}px`, ...place }" role="dialog" :aria-label="t('chatDialog.mode.title')" @keydown="onKey">
     <div class="cap">{{ t("chatDialog.mode.title") }}</div>
     <div ref="listEl" class="scroll list" role="listbox" tabindex="0" :aria-label="t('chatDialog.mode.title')" :aria-activedescendant="rowId(nav.active.value)">

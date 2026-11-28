@@ -239,7 +239,25 @@ function toggle(): void {
 
 /* In hand: the pill lifts, the shadow below only. */
 .ghead.dragging .pill {
-  background: var(--bg-selected);
+  background: var(--bg-selected-solid);
   box-shadow: 0 10px 18px -10px var(--shade-drag);
+}
+
+/* On the night's road (styles/night.css) the pill is glass, a faint fill in its line, and the
+   team's button lies bare on the line's faded end; in hand the pill stays solid (above). */
+:root[data-surface="main"][data-theme="dark"] .pill {
+  background: var(--bg-glass);
+}
+
+:root[data-surface="main"][data-theme="dark"] .ghead.dragging .pill {
+  background: var(--bg-selected-solid);
+}
+
+:root[data-surface="main"][data-theme="dark"] .act {
+  background: transparent;
+}
+
+:root[data-surface="main"][data-theme="dark"] .act:hover:not(:disabled) {
+  background: var(--bg-icon-hover);
 }
 </style>

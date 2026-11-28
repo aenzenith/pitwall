@@ -59,7 +59,7 @@ export type ProjectSettings = {
   codexModel?: CodexModel;
   /** The mode such a session starts in; unset: normal. */
   codexMode?: CodexMode;
-  /** The three letters the Track page and the mini tower write for it; unset: told from its name. */
+  /** The three letters the mini tower writes for it; unset: told from its name. */
   code?: string;
   /** Where it opens from each place, in place of Pitwall's choice (`Settings.open`); a place
    * left out takes Pitwall's. Read leniently (lib/open). */
@@ -104,6 +104,10 @@ export type Team = {
 
 /** How the app is drawn: as the system is, dark, or light. */
 export type Theme = "system" | "dark" | "light";
+
+/** What the main window stands on in the dark theme (lib/theme: `ground`): the road in motion, the
+ * road as a still frame, or a plain night. */
+export type Ground = "scene" | "frozen" | "plain";
 
 export type Project = {
   path: string;
@@ -208,10 +212,10 @@ export type Settings = {
   /** Where the terminal panel stands and the places it was left at; this Mac's own, changed
    * through its own commands only (lib/panelStand). */
   terminalPlace?: TerminalPlace;
-  /** The Track page's own settings (lib/track: TrackSettings), read leniently. */
-  track?: { circuit?: string; labels?: string; motion?: string; glow?: boolean };
   /** How the app is drawn (lib/theme). */
   theme: Theme;
+  /** What the main window stands on in the dark theme (lib/theme); none from an older core. */
+  ground?: Ground;
   /** The list's teams, in the order they are drawn; changed through the `team*` commands only. */
   teams?: Team[];
   /** What was open at the last quit, at the next start: asked for, put back, or left. */

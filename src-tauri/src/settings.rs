@@ -74,8 +74,8 @@ pub struct ProjectSettings {
     /// The mode such a session starts in.
     #[serde(skip_serializing_if = "CodexMode::is_normal", deserialize_with = "crate::start::codex_mode_or_normal")]
     pub codex_mode: CodexMode,
-    /// The three letters the Track page and the mini tower write for the project, in place of
-    /// those told from its name (`codes` in `src/lib/track.ts`).
+    /// The three letters the mini tower writes for the project, in place of those told from its
+    /// name (`codes` in `src/lib/tower.ts`).
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "code_or_none")]
     pub code: Option<String>,
     /// Where the project opens from each place, in place of Pitwall's own choice
@@ -205,8 +205,9 @@ impl ProjectSettings {
         (real.is_dir() && real.starts_with(fs::canonicalize(root).ok()?)).then_some(dir)
     }
 
-    /// An older file's double click as the places it reached then: the list's row and the Track
-    /// page's tower; a place already chosen keeps its choice.
+    /// An older file's double click as the places it reached then: the list's row and the
+    /// window's other pages (`pages`, then the Track page's tower alone); a place already chosen
+    /// keeps its choice.
     pub fn upgraded(mut self) -> Self {
         if let Some(target) = self.double_click.take() {
             self.open = ProjectOpen { list: self.open.list.or(Some(target.clone())), pages: self.open.pages.or(Some(target)), ..self.open };
@@ -218,7 +219,7 @@ impl ProjectSettings {
 /// Where a project opens from each place (Settings › Projects): `list`, a double click or Return
 /// on its row in the list (`terminal`, its terminal in the terminal panel, the keyboard in it;
 /// `files`, its Files window, or `editor`); `pages`, a double click on it on the window's other
-/// pages (the Track page, the Today page), and `outside`, a click in the menu bar's popover or the
+/// pages (the Overview, the Today page), and `outside`, a click in the menu bar's popover or the
 /// tray's menu (`tray.rs`), Return in the quick switcher or a double click in the mini tower
 /// (`terminal`, `list`, the project in the list, `editor` or `files`). `terminal` is every place's
 /// default. A project may choose its own (`ProjectOpen`). The window and the tray's menu read them
@@ -273,28 +274,6 @@ impl Default for Sounds {
             server_ready: "lightsout".into(),
             command_done: String::new(),
         }
-    }
-}
-
-/// The Track page's own settings. The page reads them leniently (src/lib/track.ts:
-/// `trackSettings`): a value it doesn't know falls back to its default there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct TrackSettings {
-    /// A circuit (`street`, `night`, `oval`, `eight`, `straight`), or `shuffle`: another one each
-    /// time the page opens.
-    pub circuit: String,
-    /// What a car carries: `code` (its project's three letters), `name`, or `hover`.
-    pub labels: String,
-    /// `full`, `calm` (half speed, short trails) or `still`.
-    pub motion: String,
-    /// The lights' soft glow.
-    pub glow: bool,
-}
-
-impl Default for TrackSettings {
-    fn default() -> Self {
-        Self { circuit: "street".into(), labels: "code".into(), motion: "full".into(), glow: true }
     }
 }
 
@@ -727,11 +706,13 @@ pub struct Settings {
     /// that isn't one of them. This Mac's own, in no backup.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "terminal_start_or_none")]
     pub terminal_start: Option<String>,
-    /// The Track page's own settings. None until one is changed.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub track: Option<TrackSettings>,
     /// How the app is drawn: `system` (as the system is), `dark` or `light`.
     pub theme: String,
+    /// What the main window's pages stand on in the dark theme (Settings › General, `GROUNDS`):
+    /// `scene`, the night road in motion; `frozen`, one still frame of it; `plain`, a gradient
+    /// with no scene. A file before it, or a word that isn't one of them, reads as `scene`.
+    #[serde(deserialize_with = "ground_or_scene")]
+    pub ground: String,
     /// The list's teams, in the order they are drawn (`core/teams.rs`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub teams: Vec<Team>,
@@ -788,6 +769,16 @@ pub struct Settings {
     /// Settings › Terminal's own choices, in backups like the others; the window alone reads them.
     #[serde(default)]
     pub terminal: TerminalSettings,
+}
+
+/// What the main window can stand on (`Settings::ground`), the scene first: the default.
+pub const GROUNDS: [&str; 3] = ["scene", "frozen", "plain"];
+
+/// The ground as a file, the form or a backup has it: one of `GROUNDS`, the scene for anything
+/// else.
+pub(crate) fn ground_or_scene<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(value.as_str().filter(|ground| GROUNDS.contains(ground)).unwrap_or(GROUNDS[0]).to_string())
 }
 
 /// What the empty terminal panel's box can open (`Settings::terminal_start`).
@@ -929,8 +920,8 @@ impl Default for Settings {
             panes_height: None,
             terminal_place: TerminalPlace::default(),
             terminal_start: None,
-            track: None,
             theme: "system".into(),
+            ground: GROUNDS[0].into(),
             teams: Vec::new(),
             resume: "ask".into(),
             seen_version: None,
@@ -1400,5 +1391,41 @@ mod tests {
         assert!(settings.agents.codex.accounts.others.is_empty(), "the account that doesn't parse goes");
         assert!(!settings.agents.is_on(Agent::Codex, true));
         assert_eq!(Settings::load(&file), settings, "and is written back so");
+    }
+
+    /// A file written while the Track page was there still carries that page's settings. Were it
+    /// refused for them, the first start of this version would set every preference in it aside;
+    /// it is read whole, and only what was the page's is dropped.
+    #[test]
+    fn a_file_with_the_track_pages_settings_still_loads_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mut settings = Settings { script: "serve".into(), theme: "light".into(), ground: "frozen".into(), favourites_only: true, onboarded: true, ..Settings::default() };
+        settings.projects.insert("/a".into(), ProjectSettings { port: Some(4000), code: Some("PDK".into()), ..Default::default() });
+        let mut older = serde_json::to_value(&settings).unwrap();
+        older["track"] = json!({ "circuit": "oval", "labels": "name", "motion": "calm", "glow": false });
+        fs::write(&file, older.to_string()).unwrap();
+
+        assert_eq!(Settings::load(&file), settings);
+        let names: Vec<_> = fs::read_dir(dir.path()).unwrap().flatten().map(|entry| entry.file_name()).collect();
+        assert_eq!(names, ["settings.json"], "nothing was set aside");
+    }
+
+    /// The ground a file names is the one drawn; a file of a version before it, or a word this
+    /// version doesn't know, stands on the scene and keeps the rest.
+    #[test]
+    fn the_ground_is_the_scene_unless_the_file_names_another() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+
+        fs::write(&file, r#"{ "script": "serve" }"#).unwrap();
+        assert_eq!(Settings::load(&file).ground, "scene");
+        fs::write(&file, r#"{ "script": "serve", "ground": "lava" }"#).unwrap();
+        let read = Settings::load(&file);
+        assert_eq!((read.script.as_str(), read.ground.as_str()), ("serve", "scene"));
+
+        let frozen = Settings { ground: "frozen".into(), ..Settings::default() };
+        frozen.save(&file);
+        assert_eq!(Settings::load(&file), frozen);
     }
 }

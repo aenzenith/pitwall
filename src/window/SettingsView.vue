@@ -19,9 +19,10 @@ import { isMac, keys, shortcutModifiers } from "../lib/platform";
 import { recordingEnded, recordingStarts } from "../lib/shortcutRecording";
 import { api, now, snapshot, update } from "../lib/store";
 import { tabKey } from "../lib/tabs";
+import { resolveGround, resolvedTheme } from "../lib/theme";
 import { DOUBLE_CLICKS, doubleClickAgent, readTerminal, type DoubleClick, type TerminalSettings } from "../lib/terminalSettings";
 import { agentOn, agents } from "../lib/agents";
-import type { Agent, AgentDetail, ExtensionStatus, OpenTarget, Settings, Theme } from "../lib/types";
+import type { Agent, AgentDetail, ExtensionStatus, Ground, OpenTarget, Settings, Theme } from "../lib/types";
 import BackupSection from "./backup/BackupSection.vue";
 import NotificationsPage from "./settings/NotificationsPage.vue";
 import AccountsSection from "./settings/AccountsSection.vue";
@@ -206,6 +207,13 @@ const RESUME: Array<{ id: Settings["resume"]; label: Key }> = [
   { id: "ask", label: "settings.resume.ask" },
   { id: "always", label: "settings.resume.always" },
   { id: "never", label: "settings.resume.never" },
+];
+
+/** What the main window stands on in the dark theme (lib/theme: `ground`). */
+const GROUNDS: Array<{ id: Ground; label: Key }> = [
+  { id: "scene", label: "settings.ground.scene" },
+  { id: "frozen", label: "settings.ground.frozen" },
+  { id: "plain", label: "settings.ground.plain" },
 ];
 
 /** Which projects the menu bar's window lists: every one, or the favourites and those at work. */
@@ -675,10 +683,19 @@ function setTheme(theme: Theme): void {
   form.theme = theme;
   void save();
 }
+
+/** The ground the form holds, as it is drawn: none, or one it doesn't know, is the road in motion. */
+const groundShown = computed(() => resolveGround(form.ground));
+
+function setGround(choice: Ground): void {
+  if (groundShown.value === choice) return;
+  form.ground = choice;
+  void save();
+}
 </script>
 
 <template>
-  <dialog ref="dialog" class="settings" :aria-label="t('common.settings')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog ref="dialog" class="settings night-glass" :aria-label="t('common.settings')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <div class="head">
       <div class="heading">{{ t("common.settings") }}</div>
       <button type="button" class="close" :aria-label="t('settings.close')" :title="t('common.close')" @click="dialog?.close()">
@@ -1066,6 +1083,25 @@ function setTheme(theme: Theme): void {
           <div class="theme" role="group" aria-labelledby="settings-appearance" @change.stop>
             <ThemeSwitch :model-value="form.theme" @update:model-value="setTheme" />
           </div>
+          <!-- The dark theme's alone: in the light one it can't be picked, the ground there is plain. -->
+          <div :class="['hook', { off: resolvedTheme === 'light' }]">
+            <div class="hook-text">
+              <span id="ground-mode">{{ t("settings.ground") }}</span>
+              <small>{{ t("settings.groundHint") }}</small>
+            </div>
+            <span class="seg" role="group" aria-labelledby="ground-mode">
+              <button
+                v-for="choice in GROUNDS"
+                :key="choice.id"
+                type="button"
+                :aria-pressed="groundShown === choice.id"
+                :disabled="resolvedTheme === 'light'"
+                @click="setGround(choice.id)"
+              >
+                {{ t(choice.label) }}
+              </button>
+            </span>
+          </div>
 
           <label class="field section">
             <span>{{ t("settings.language") }}</span>
@@ -1235,6 +1271,24 @@ function setTheme(theme: Theme): void {
   display: flex;
   flex-direction: column;
   animation: pop 0.16s ease-out;
+}
+
+/* On the night's road (styles/night.css): a sheet of glass over the window (`night-glass`: the blur
+   is a layer of its own, so the (i) popovers inside it still open where they are asked to), lit
+   along its top edge; its tabs' rail a shade lighter, the tab shown on a faint fill in a hairline. */
+:root[data-surface="main"][data-theme="dark"] .settings {
+  box-shadow:
+    var(--shadow-dialog),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+:root[data-surface="main"][data-theme="dark"] .rail {
+  border-bottom-left-radius: 11px;
+  background: var(--bg-glass);
+}
+
+:root[data-surface="main"][data-theme="dark"] .rail button.on {
+  box-shadow: inset 0 0 0 1px var(--line-selected);
 }
 
 .head {

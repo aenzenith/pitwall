@@ -260,6 +260,11 @@ function squareLabel(mark: RunMark): string {
   background: var(--bg-selected);
 }
 
+/* The job shown, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
+:root[data-surface="main"][data-theme="dark"] .tower-row.on:not(.dragging) {
+  box-shadow: inset 0 0 0 1px var(--line-selected);
+}
+
 .tower-row:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
@@ -287,7 +292,7 @@ function squareLabel(mark: RunMark): string {
 /* The shadow falls below the row only: sideways it would be cut at the list's edges. */
 .tower-row.dragging {
   z-index: 2;
-  background: var(--bg-selected);
+  background: var(--bg-selected-solid);
   box-shadow:
     0 14px 22px -14px var(--shade-drag),
     inset 0 0 0 1px var(--line-selected);

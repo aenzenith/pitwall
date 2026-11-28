@@ -4,6 +4,9 @@ import { computed, nextTick, ref, watch } from "vue";
 import Icon from "../../components/Icon.vue";
 import { SECTIONS, type MenuCommand } from "../../lib/chat/commands";
 import { t } from "../../lib/i18n";
+import { useTeleportTarget } from "../../lib/teleport";
+
+const teleportTo = useTeleportTarget();
 
 /**
  * The composer's `/` menu (C3, V53–V55): the commands the CLI lists, sectioned (built-in, skills
@@ -52,7 +55,7 @@ watch(
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport :to="teleportTo()">
     <div :id="id" ref="list" class="pop" role="listbox" :aria-label="t('chatInput.menu.commands')" :style="place" @mousedown.prevent>
       <div v-if="!items.length" class="empty">{{ t("chatInput.menu.noCommand") }}</div>
       <template v-for="row in rows" :key="row.key">
@@ -87,6 +90,8 @@ watch(
   border: 1px solid var(--line-dialog);
   border-radius: 10px;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-menu);
   font-size: 13px;
   color: var(--text);

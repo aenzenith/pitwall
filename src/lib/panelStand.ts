@@ -10,6 +10,7 @@ import {
   followProject,
   followTab,
   historyWidth,
+  openAsPlus,
   openInPanel,
   openPanelOn,
   outputErrorsOnly,
@@ -207,6 +208,9 @@ function doAsk(ask: PanelAsk): void {
       return openInPanel(ask.path, ask.claude, ask.account, ask.agent);
     case "shell":
       shellRequest.value = { path: ask.path, at: Date.now() };
+      return;
+    case "plus":
+      if (ask.what === "chat" || ask.what === "claude" || ask.what === "codex") openAsPlus(ask.path, ask.what);
       return;
     case "focus":
       return focusPanel();

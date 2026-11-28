@@ -1,0 +1,190 @@
+/* The night ground (Gece dili): the main window in the dark theme stands on the road
+   (window/night/NightGround), and what lies over it is glass, hairlines and faint fills, rather
+   than grey boxes. Only the main window and only the dark set: the light theme keeps its own
+   grounds, and the other windows (the popover, the switcher, the mini tower, the terminals'
+   window) take only the softer lines at the end of this file.
+
+   The roles are the same as tokens.css's, so every page follows without a word of its own. A few
+   stay solid on purpose:
+   - `--bg-app`: a ring cut out round a mark and the text on a chip are drawn in it, so it is the
+     night's own deep colour and never see-through. Nothing large is painted with it any more.
+   - `--bg-log`: terminals, the chat, code and output; sticky gutters and the chat's own message
+     lie on it, and xterm draws with it (lib/terminals).
+   - `--bg-solid`: what is lifted and dragged (a card, a row, a tab), which must hide what it
+     passes over.
+   `.night` (a picture shown large, a badge on a picture) keeps tokens.css's values: it is not
+   selected here. */
+:root[data-surface="main"][data-theme="dark"] {
+  /* Grounds. */
+  --bg-app: #07090d;
+  --bg-solid: #0e1117;
+  /* What is lifted, in a state's fill: that fill laid over `--bg-solid`, worked out, so a dragged
+     card, row or tab stays one colour that hides what it passes over. */
+  --bg-hover-solid: #1b1e24;
+  --bg-selected-solid: #1f2227;
+  --bg-lit-solid: #1f2227;
+  /* A pane of glass: a faint fill, and one that has to hold over a busy ground (a menu, a sheet,
+     a card that floats). */
+  --bg-glass: rgba(255, 255, 255, 0.025);
+  --bg-glass-strong: rgba(13, 16, 22, 0.78);
+  --bg-panel: rgba(255, 255, 255, 0.02);
+  --bg-sidebar: rgba(8, 11, 16, 0.42);
+  --bg-detail: rgba(255, 255, 255, 0.016);
+  --bg-footer: rgba(255, 255, 255, 0.014);
+  --bg-input: rgba(0, 0, 0, 0.24);
+  --bg-log: #06080b;
+  --bg-pane-head: #0b0d11;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-selected: rgba(255, 255, 255, 0.07);
+  --bg-control: rgba(255, 255, 255, 0.045);
+  --bg-control-hover: rgba(255, 255, 255, 0.085);
+  --bg-control-on: rgba(255, 255, 255, 0.095);
+  --bg-row-hover: rgba(255, 255, 255, 0.045);
+  --bg-nav-hover: rgba(255, 255, 255, 0.045);
+  --bg-lit: rgba(255, 255, 255, 0.07);
+  --bg-icon-hover: rgba(255, 255, 255, 0.07);
+  --bg-dialog: rgba(14, 17, 23, 0.8);
+  --bg-rail-hover: rgba(255, 255, 255, 0.045);
+  --bg-rail-on: rgba(255, 255, 255, 0.075);
+  --bg-tip: rgba(24, 27, 34, 0.96);
+  --bg-card: rgba(255, 255, 255, 0.035);
+  --bg-card-hover: rgba(255, 255, 255, 0.05);
+  --bg-tile: rgba(255, 255, 255, 0.03);
+  --bg-well: rgba(255, 255, 255, 0.055);
+  --bg-tag: rgba(255, 255, 255, 0.065);
+  --bg-key: rgba(255, 255, 255, 0.05);
+  --bg-slot: rgba(255, 255, 255, 0.025);
+  --bg-seg: rgba(0, 0, 0, 0.22);
+  --bg-seg-on: rgba(255, 255, 255, 0.1);
+  --switch-off: rgba(255, 255, 255, 0.16);
+
+  /* How strongly glass blurs what lies under it: a sidebar's, a menu's or sheet's. */
+  --glass-blur: blur(22px) saturate(1.3);
+  --glass-blur-strong: blur(30px) saturate(1.35);
+
+  /* The terminal panel along the bottom (TerminalPanel): a darker glass than a page's, darker
+     still while it is open over the page; its terminals keep `--bg-log`. */
+  --bg-dock: rgba(6, 8, 12, 0.58);
+  --bg-dock-open: rgba(6, 8, 12, 0.74);
+  --dock-blur: blur(20px) saturate(1.2);
+
+  /* Lines: white, faint, so they hold on whatever the road shows under them. */
+  --line-soft: rgba(255, 255, 255, 0.045);
+  --line-inset: rgba(255, 255, 255, 0.05);
+  --line: rgba(255, 255, 255, 0.07);
+  --line-card: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.11);
+  --line-panel: rgba(255, 255, 255, 0.11);
+  --line-selected: rgba(255, 255, 255, 0.12);
+  --line-dialog: rgba(255, 255, 255, 0.12);
+  --line-card-on: rgba(255, 255, 255, 0.16);
+  --line-bold: rgba(255, 255, 255, 0.17);
+  --line-lit: rgba(255, 255, 255, 0.2);
+  --line-heavy: rgba(255, 255, 255, 0.26);
+  --line-picked: rgba(255, 255, 255, 0.32);
+  --line-dotted: rgba(255, 255, 255, 0.34);
+  --team-line: rgba(255, 255, 255, 0.1);
+  --team-line-hover: rgba(255, 255, 255, 0.22);
+
+  /* A state's box: its colour, faint, rather than a grey of its own. */
+  --run-bg: rgba(115, 201, 145, 0.09);
+  --run-line: rgba(115, 201, 145, 0.26);
+  --crash-bg: rgba(241, 76, 76, 0.08);
+  --crash-line: rgba(241, 76, 76, 0.26);
+  --warn-bg: rgba(204, 167, 0, 0.07);
+  --warn-line: rgba(204, 167, 0, 0.24);
+  --claude-bg: rgba(240, 136, 62, 0.075);
+  --claude-bg-hover: rgba(240, 136, 62, 0.14);
+  --claude-line: rgba(240, 136, 62, 0.24);
+  --claude-well: rgba(240, 136, 62, 0.16);
+  --btn-primary-bg: rgba(115, 201, 145, 0.12);
+  --btn-primary-line: rgba(115, 201, 145, 0.3);
+  --btn-primary-hover: rgba(115, 201, 145, 0.18);
+  --btn-claude-bg: rgba(240, 136, 62, 0.1);
+  --btn-claude-line: rgba(240, 136, 62, 0.3);
+  --btn-claude-hover: rgba(240, 136, 62, 0.16);
+
+  /* The day's timeline. */
+  --bg-lane-hover: rgba(255, 255, 255, 0.025);
+  --bg-lane-on: rgba(255, 255, 255, 0.04);
+  --bg-timeline: rgba(255, 255, 255, 0.025);
+  --bg-timeline-on: rgba(255, 255, 255, 0.05);
+  --grid: rgba(255, 255, 255, 0.04);
+  --grid-major: rgba(255, 255, 255, 0.065);
+
+  /* A control's ground (`--bg-control`) as it shows on the terminals' and the chat's ground, solid:
+     for what has to cover a chip's end (TerminalEmpty, the chat's Composer). */
+  --bg-control-solid: #111316;
+
+  /* The ring cut out round a mark's corner dot (StatusIcon), and a hollow dot's inside: the grounds
+     round a mark are see-through here, so it is the night's own colour wherever the mark stands. */
+  --mark-ring: var(--bg-app);
+
+  /* A state's light glows a little, as the road's do. */
+  --glow-run: 0 0 0 3px rgba(115, 201, 145, 0.1), 0 0 10px rgba(115, 201, 145, 0.55);
+  --glow-crash: 0 0 0 3px rgba(241, 76, 76, 0.12), 0 0 10px rgba(241, 76, 76, 0.6);
+  --glow-warn: 0 0 10px rgba(204, 167, 0, 0.5);
+  --glow-claude: 0 0 8px rgba(240, 136, 62, 0.85);
+}
+
+/* The light set and the other windows have the new roles too, as what they stand for there. */
+:root {
+  --bg-solid: var(--bg-app);
+  --bg-hover-solid: var(--bg-hover);
+  --bg-selected-solid: var(--bg-selected);
+  --bg-lit-solid: var(--bg-lit);
+  --bg-glass: var(--bg-panel);
+  --bg-glass-strong: var(--bg-dialog);
+  --glass-blur: none;
+  --glass-blur-strong: none;
+  /* No glow: a shadow that draws nothing rather than `none`, so a glow can join a mark's other
+     shadows (a ring cut out round it) in one list. */
+  --glow-run: 0 0 #0000;
+  --glow-crash: 0 0 #0000;
+  --glow-warn: 0 0 #0000;
+  --glow-claude: 0 0 #0000;
+}
+
+/* Glass that holds, for what floats over a page (a dialog, a sheet, a menu that hosts a picker):
+   its own ground (`--bg-dialog` and the like, see-through here) over what lies under it, blurred
+   strongly. The blur is a layer of its own under the content rather than the element's own
+   `backdrop-filter`, which would make the element the frame of every popover inside it that is
+   placed on the window (`position: fixed`: InfoPopover, ProjectPicker, GivePanel…), and those
+   would open in the wrong place. The element is positioned already (a dialog, a fixed menu); one
+   that blurs less says so with `--night-glass-blur`. */
+:root[data-surface="main"][data-theme="dark"] .night-glass {
+  isolation: isolate;
+}
+
+:root[data-surface="main"][data-theme="dark"] .night-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--night-glass-blur, var(--glass-blur-strong));
+  backdrop-filter: var(--night-glass-blur, var(--glass-blur-strong));
+  pointer-events: none;
+}
+
+/* The chat stands on the terminals' solid ground (`--bg-log`), and its cards are raised on it as
+   they were: a question's, a dialog's, the plan's, the list of tasks and the details card that lies
+   over the conversation, which must hide what it covers. */
+:root[data-surface="main"][data-theme="dark"] .chat-view {
+  --bg-panel: #16181d;
+}
+
+/* The window's own ground is the road (NightGround, behind everything); with the ground plain or
+   no WebGL 2, NightGround draws a still night instead. */
+html[data-surface="main"][data-theme="dark"] body {
+  background: #05070b;
+}
+
+/* The other windows in the dark set: the same faint white lines; their grounds stay as they are. */
+:root:not([data-surface="main"])[data-theme="dark"] {
+  --line-soft: rgba(255, 255, 255, 0.05);
+  --line: rgba(255, 255, 255, 0.075);
+  --line-card: rgba(255, 255, 255, 0.085);
+  --line-strong: rgba(255, 255, 255, 0.11);
+  --line-selected: rgba(255, 255, 255, 0.12);
+}

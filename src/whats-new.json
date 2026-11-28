@@ -4,6 +4,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "A new look that opens on the Overview",
+        "tr": "Yeni görünüm ve Genel bakış",
+        "de": "Neuer Look mit der Übersicht",
+        "es": "Un aspecto nuevo con el Resumen",
+        "ru": "Новый облик и Обзор",
+        "ja": "新しい見た目と概要ページ",
+        "zh-Hans": "全新外观与概览页"
+      },
+      "body": {
+        "en": "The window sits on a night road under glass now, and opens on the Overview: each project is a lane, and you see at a glance who's waiting on you and what's coming. Track lives there now.",
+        "tr": "Pencere artık gece yolunun üstünde, camın ardında duruyor ve Genel bakış ile açılıyor. Her proje bir şerit; seni kimin beklediğini, sırada ne olduğunu tek bakışta görüyorsun. Pist de artık orada.",
+        "de": "Das Fenster liegt jetzt wie Glas über einer nächtlichen Straße und öffnet mit der Übersicht: Jedes Projekt ist eine Spur, und du siehst sofort, wer auf dich wartet und was ansteht. Die Strecke wohnt jetzt dort.",
+        "es": "La ventana ahora descansa sobre una carretera nocturna bajo cristal y se abre en el Resumen: cada proyecto es un carril y ves de un vistazo quién te espera y qué viene. La Pista vive ahí ahora.",
+        "ru": "Окно теперь лежит стеклом над ночной дорогой и открывается на Обзоре: каждый проект — своя полоса, и сразу видно, кто вас ждёт и что впереди. Трасса теперь живёт там.",
+        "ja": "ウィンドウは夜の道路の上にガラスのように重なり、概要ページから開くようになりました。プロジェクトごとにレーンがあり、誰があなたを待っているか、次に何が来るかがひと目でわかります。コースもここに入りました。",
+        "zh-Hans": "窗口现在像一层玻璃铺在夜色公路之上，打开就是概览页：每个项目一条车道，谁在等你、接下来有什么，一眼就能看到。赛道也搬到了这里。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Edit a queued message before it goes",
         "tr": "Sıradaki mesaj artık düzenlenebiliyor",
         "de": "Wartende Nachrichten bearbeiten",

@@ -4,7 +4,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { listen } from "@tauri-apps/api/event";
 import { Terminal, type ITheme, type IWindowsPty } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { computed, reactive, watch } from "vue";
+import { computed, reactive, ref, watch, type Ref } from "vue";
 
 import { accountLabel, accountName, codexAccounts } from "./accounts";
 import { t } from "./i18n";
@@ -82,6 +82,17 @@ const THEMES: Record<ResolvedTheme, ITheme> = {
   },
 };
 
+/** The main window's dark set stands on the night's road (styles/night.css), whose `--bg-log` is a
+ *  deeper night than the other windows'; its terminals take that ground with it. */
+const NIGHT_LOG = "#06080b";
+
+/** What a terminal of this window is drawn with in `theme`: THEMES, on the night's ground in the
+ *  main window's dark set. */
+function palette(theme: ResolvedTheme): ITheme {
+  const base = THEMES[theme];
+  return theme === "dark" && document.documentElement.dataset.surface === "main" ? { ...base, background: NIGHT_LOG, cursorAccent: NIGHT_LOG } : base;
+}
+
 /**
  * The least contrast text keeps with the terminal's ground. A program that colours its output
  * for a dark terminal (true colour, near white) would vanish on the light one: there xterm
@@ -133,7 +144,7 @@ void listen<number>("terminal-exit", (event) => dispose(event.payload));
 
 /**
  * Draws `view` in the theme of where it stands: the app's, or the dark one inside a night
- * (lib/theme: `themeAt`; no terminal stands in one today, the Track page's follow the theme).
+ * (lib/theme: `themeAt`; no terminal stands in one today: they follow the theme).
  * Set only when it changes: xterm draws everything anew.
  */
 function paint(view: View): void {
@@ -151,7 +162,7 @@ function paint(view: View): void {
  * keyboard is out of the terminal, in the search's field.
  */
 function colours(view: View): ITheme {
-  const theme = THEMES[view.theme];
+  const theme = palette(view.theme);
   return finds.has(view.id) ? { ...theme, selectionInactiveBackground: FIND[view.theme].activeMatchBackground } : theme;
 }
 
@@ -275,7 +286,7 @@ function create(id: number): View {
   // The app's theme for now; `attach` looks again once it stands in its panel.
   const theme = resolvedTheme.value;
   const hint = linkHint(element);
-  const term = new Terminal({ ...options, windowsPty, theme: THEMES[theme], minimumContrastRatio: CONTRAST[theme], linkHandler: { activate: openLink, ...hint } });
+  const term = new Terminal({ ...options, windowsPty, theme: palette(theme), minimumContrastRatio: CONTRAST[theme], linkHandler: { activate: openLink, ...hint } });
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.loadAddon(new WebLinksAddon(openLink, hint));
@@ -377,6 +388,8 @@ function create(id: number): View {
  * shell isn't squeezed to its tab row.
  */
 export function attach(id: number, host: HTMLElement, fit = true, focus = true): void {
+  // A tab the Overview's call holds stays where the call put it: the panel can't take it back.
+  if (lent.value === id && host !== lentHost) return;
   // A chat has no xterm and no PTY: it draws itself (ChatView), and only takes the keyboard.
   if (isChatTab(id)) {
     if (focus) chatHosts.get(id)?.focus();
@@ -389,6 +402,68 @@ export function attach(id: number, host: HTMLElement, fit = true, focus = true):
   paint(view);
   if (fit) fitView(id);
   if (focus) view.term.focus();
+}
+
+/** The tab whose view the Overview's call holds for now (null: none). */
+export const lent: Ref<number | null> = ref(null);
+let lentHost: HTMLElement | null = null;
+
+/** The tab's view into `host` (fitted to it, the keyboard with it unless `focus` is false): the panel shows nothing of it until it is given back. A chat tab is never lent: it has no view to move, and the call draws nothing of a chat (its ChatView stays in the panel). */
+export function lend(id: number, host: HTMLElement | null, focus = true): void {
+  if (isChatTab(id)) return;
+  lent.value = id;
+  lentHost = host;
+  if (host && !isChatTab(id)) attach(id, host, true, focus);
+}
+
+/** The tab back to the panel (no-op unless it is the one lent): the panel puts its view back where it shows it and fits it again. */
+export function giveBack(id: number): void {
+  if (lent.value !== id) return;
+  lent.value = null;
+  lentHost = null;
+}
+
+/* ---------- a tab's screen, read (the Overview's call: lib/screenAsk) ---------- */
+
+/** A screen read: its rows, top first, and of a row the text drawn on a ground of its own (a
+ * TUI's highlighted tab), every other cell a space. */
+export type Screen = { lines: string[]; lit: (row: number) => string };
+
+/** The rows a terminal tab's screen shows now: its foot, wherever its view is scrolled; null for a
+ * tab with no view in this page (a chat, one not followed yet). Read when asked, kept by no one. */
+export function screenOf(id: number): Screen | null {
+  const view = views.get(id);
+  if (!view) return null;
+  const buffer = view.term.buffer.active;
+  const top = buffer.baseY;
+  const lines: string[] = [];
+  for (let y = top; y < top + view.term.rows; y++) lines.push(buffer.getLine(y)?.translateToString(true) ?? "");
+  const lit = (row: number): string => {
+    const line = buffer.getLine(top + row);
+    if (!line) return "";
+    let text = "";
+    for (let x = 0; x < line.length; x++) {
+      const cell = line.getCell(x);
+      if (!cell || cell.getWidth() === 0) continue;
+      text += cell.isBgDefault() ? " ".repeat(cell.getWidth()) : cell.getChars() || " ";
+    }
+    return text;
+  };
+  return { lines, lit };
+}
+
+/** `change` after each write the tab's screen took, until what it returns is called. A tab this
+ * page has no view of yet gets one, at `size` (the panel's, which the core gave the tab it
+ * opened), so that its history draws as its program drew it. Nothing for a chat. */
+export function followScreen(id: number, size: { cols: number; rows: number } | null, change: () => void): () => void {
+  if (isChatTab(id)) return () => undefined;
+  let view = views.get(id);
+  if (!view) {
+    view = create(id);
+    if (size && size.cols > 0 && size.rows > 0) view.term.resize(size.cols, size.rows);
+  }
+  const listener = view.term.onWriteParsed(change);
+  return () => listener.dispose();
 }
 
 export function focusView(id: number): void {
@@ -414,6 +489,8 @@ export function fitView(id: number, tell = true): void {
 }
 
 export function dispose(id: number): void {
+  // A tab that closes while lent leaves nothing to give back.
+  if (lent.value === id) giveBack(id);
   if (chatHosts.has(id)) finds.delete(id);
   const view = views.get(id);
   if (!view) return;
@@ -492,9 +569,12 @@ export function isChatTab(id: number): boolean {
 }
 
 /** A chat's view comes up (its host) or goes (null). */
-export function hostChat(id: number, host: ChatHost | null): void {
+export function hostChat(id: number, host: ChatHost | null, was?: ChatHost): void {
   if (host) chatHosts.set(id, host);
   else {
+    // Two views of one chat may swap (the panel's and the call's): only the one that registered
+    // last may remove its entry.
+    if (was && chatHosts.get(id) !== was) return;
     chatHosts.delete(id);
     finds.delete(id);
   }

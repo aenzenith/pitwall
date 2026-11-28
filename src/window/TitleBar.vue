@@ -158,7 +158,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* `TITLE_BAR` tall (lib/platform). Over the Files windows' layer (FilesWindows, 40), under the
-   menus a page opens. */
+   menus a page opens. On the night's road (styles/night.css: `--glass-blur`) it is the sidebar's
+   glass, the road showing through it. */
 .title-bar {
   position: relative;
   z-index: 45;
@@ -166,6 +167,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: stretch;
   background: var(--bg-sidebar);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 /* It takes the room left over, so what follows it stands at the bar's end. */

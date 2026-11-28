@@ -291,6 +291,11 @@ function rehome(event: MouseEvent, path: string): void {
   background: var(--bg-sidebar);
 }
 
+/* On the night's road (styles/night.css) a faint fill rather than the sidebar's darker glass. */
+:root[data-surface="main"][data-theme="dark"] .blane.current {
+  background: var(--bg-lane-on);
+}
+
 .blane-project {
   display: flex;
   flex-direction: column;

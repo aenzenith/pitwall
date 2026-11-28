@@ -4,6 +4,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t } from "../../lib/i18n";
+import { useTeleportTarget } from "../../lib/teleport";
+
+const teleportTo = useTeleportTarget();
 
 /** A row of the `@` menu: a file or a folder of the project, or one of Claude's agents. */
 export type MentionItem = { kind: "file" | "dir" | "agent"; key: string; label: string; detail: string };
@@ -62,7 +65,7 @@ function parts(label: string): { name: string; folder: string } {
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport :to="teleportTo()">
     <div :id="id" ref="list" class="pop" role="listbox" :aria-label="t('chatInput.mention.title')" :style="{ ...place, height: height === null ? undefined : `${height}px` }" @mousedown.prevent>
       <div ref="inner">
       <div v-if="!items.length" class="empty">
@@ -107,6 +110,8 @@ function parts(label: string): { name: string; folder: string } {
   border: 1px solid var(--line-dialog);
   border-radius: 10px;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-menu);
   font-size: 13px;
   color: var(--text);

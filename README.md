@@ -70,13 +70,15 @@ its terminal in Pitwall.
 
 ### The whole race in one window
 
-A board per project, whose cards you hand to Claude or Codex and get back to review. A track where
-projects lap a circuit and the ones that need you wait at the pit wall. The day's timeline, every
+A board per project, whose cards you hand to Claude or Codex and get back to review. The Overview
+puts your favourites and the projects at work on a night road, one lane each: a click on the light
+of a session that waits on you brings up its question or permission, and the icons under a lane
+start a session, open a terminal or the project's files, or add a card. The day's timeline, every
 session, what is left of Claude's and Codex's limits and each project's dependencies are a click
 away.
 
 <img src=".github/readme/board.png" alt="The Board page: a project's cards in Up next, With Claude, To review and Done, and the selected card's session">
-<img src=".github/readme/track.png" alt="The Track page: projects lapping a circuit, servers in green, Claude in orange, the ones that need you at the pit wall">
+<img src=".github/readme/overview.png" alt="The Overview: projects as lanes on a night road, pitlane-docs waiting on a Bash permission with its lane picked and its icons under it, a crashed server and sessions at work on the other lanes">
 
 ### Laps: jobs on a schedule
 

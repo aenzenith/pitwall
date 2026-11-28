@@ -144,8 +144,11 @@ struct General {
     favourites_only: bool,
     panel_fold_outside: bool,
     files_fold_outside: bool,
-    track: Option<TrackSettings>,
     theme: String,
+    /// A backup of a version before the night ground has none: the ground here stays. A word
+    /// that isn't one of `GROUNDS` is the scene, as in the settings' file.
+    #[serde(deserialize_with = "crate::settings::ground_or_scene")]
+    ground: String,
     resume: String,
     suggest_projects: bool,
     git_fetch: bool,
@@ -163,8 +166,8 @@ impl General {
         // backups or kept out of them on purpose.
         let Settings {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside, track,
-            theme, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
+            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
             // This Mac's own: its registration with the system, and what it has shown so far.
             launch_at_login: _, seen_version: _, update_told: _, onboarded: _, seen_folders: _, board_scope: _,
             // The projects part.
@@ -187,8 +190,8 @@ impl General {
 
         Self {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside, track,
-            theme, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
+            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
         }
     }
 
@@ -212,14 +215,14 @@ impl General {
 
         let Self {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside, track,
-            theme, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
+            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
         } = serde_json::from_value(Value::Object(fields))?;
 
         Ok(Settings {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside, track,
-            theme, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
+            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
             ..settings.clone()
         })
     }
@@ -1688,5 +1691,35 @@ mod tests {
             fs::write(&file, backup(json!({ "projects": part }))).unwrap();
             assert_eq!(core.backup_read(&file).unwrap().has_projects, has, "{part}");
         }
+    }
+
+    /// The night ground travels as the theme does. A backup of a version that had the Track page
+    /// still carries that page's settings: it is read all the same and its other preferences
+    /// arrive, and, being from before the ground, it leaves the ground here as it was.
+    #[test]
+    fn the_ground_travels_and_an_older_backups_track_page_is_dropped() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let preferences = BackupParts { settings: true, projects: false, board: false, activity: false, laps: false };
+        let read = |core: &Core| {
+            let settings = core.settings();
+            [settings.script, settings.theme, settings.ground]
+        };
+
+        let from = core_in(a.path());
+        from.set_settings(Settings { theme: "light".into(), ground: "frozen".into(), ..from.settings() });
+        let file = a.path().join("pitwall-backup.json");
+        from.backup_write(&file, preferences).unwrap();
+
+        let to = core_in(b.path());
+        assert!(to.backup_import(&file, preferences).unwrap().settings);
+        assert_eq!(read(&to), ["dev", "light", "frozen"]);
+        assert_eq!(Settings::load(&b.path().join("config/settings.json")).ground, "frozen", "and on disk");
+
+        let older = b.path().join("older.json");
+        let track = json!({ "circuit": "oval", "labels": "name", "motion": "calm", "glow": false });
+        fs::write(&older, backup(json!({ "settings": { "script": "serve", "theme": "dark", "track": track } }))).unwrap();
+        assert!(to.backup_read(&older).unwrap().settings);
+        assert!(to.backup_import(&older, preferences).unwrap().settings);
+        assert_eq!(read(&to), ["serve", "dark", "frozen"], "the ground here stays");
     }
 }

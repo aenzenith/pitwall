@@ -509,6 +509,14 @@ defineExpose({ openFind, goTo, findAt });
   box-shadow: var(--shadow-tip);
 }
 
+/* On the night's road (styles/night.css) a control's ground is see-through; floating, this one is
+   glass that holds. */
+:root[data-surface="main"][data-theme="dark"] .find {
+  background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
+}
+
 .find input {
   width: 160px;
   border: 0;

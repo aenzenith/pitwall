@@ -411,6 +411,14 @@ onBeforeUnmount(hide);
   box-shadow: var(--shadow-menu);
 }
 
+/* On the night's road (styles/night.css) a control's ground is see-through; floating, this one is
+   glass that holds. */
+:root[data-surface="main"][data-theme="dark"] .ppick-pop {
+  background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
+}
+
 /* The terminal column's search, a size smaller. */
 .ppick-search {
   height: 28px;

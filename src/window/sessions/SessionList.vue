@@ -225,6 +225,7 @@ const keyHint = (): string => t("sessions.rowKeys", { open: keys("mod+Enter"), c
 
 .mark.waiting {
   background: var(--claude);
+  box-shadow: var(--glow-claude);
 }
 
 .mark.working {

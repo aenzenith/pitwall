@@ -43,7 +43,6 @@ import type {
   UpdateView,
 } from "./types";
 import { dayName } from "./day";
-import { trackSettings, type TrackSettings } from "./track";
 import type { PhoneConfig, PhoneView } from "./types";
 import type { CalendarDay, DayRow, Lap, LapKind, LapResult, LapRun, LapsState, LapTerminal, LapWhen } from "./laps";
 import type { Found } from "./explorer";
@@ -493,8 +492,6 @@ export const api = {
   setTerminalStart: (kind: "shell" | "chat" | "claude" | "codex") => invoke("set_terminal_start", { kind }),
   /** The list's "Only favourites and open". */
   setFavouritesOnly: (on: boolean) => invoke("set_favourites_only", { on }),
-  /** The Track page's own settings: its circuit, what the cars carry, how much moves. */
-  setTrack: (track: TrackSettings) => invoke("set_track", { track }),
   setShortcut: (keys: string) => invoke("set_shortcut", { keys }),
   suspendShortcut: () => invoke("suspend_shortcut"),
   resumeShortcut: () => invoke("resume_shortcut"),
@@ -842,15 +839,3 @@ export const api = {
   lapPickFolder: () => invoke<{ path: string; shown: string } | null>("lap_pick_folder"),
 };
 
-/** The Track page's settings as just picked, on the page or in Settings: shown at once, the core
- * keeps them for the next opening. */
-const trackPicked = ref<TrackSettings | null>(null);
-
-/** The Track page's settings as they show. */
-export const track = computed(() => trackPicked.value ?? trackSettings(snapshot.value?.settings.track));
-
-export function setTrack(next: TrackSettings): void {
-  trackPicked.value = next;
-  // An older core doesn't know the command: the choice then lasts as long as the window.
-  void api.setTrack(next).catch(() => undefined);
-}

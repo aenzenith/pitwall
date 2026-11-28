@@ -74,6 +74,8 @@ onMounted(() => void nextTick(() => box.value?.focus()));
   border: 1px solid var(--line-dialog);
   border-radius: 10px;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-dialog);
   outline: none;
 }

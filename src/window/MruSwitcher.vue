@@ -307,6 +307,8 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line-dialog);
   border-radius: 10px;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-menu);
   font-size: 13px;
   color: var(--text);
@@ -408,6 +410,11 @@ onBeforeUnmount(() => {
 
 .row.on {
   background: var(--bg-lit);
+}
+
+/* The tab picked, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
+:root[data-surface="main"][data-theme="dark"] .row.on {
+  box-shadow: inset 0 0 0 1px var(--line-selected);
 }
 
 .shell {

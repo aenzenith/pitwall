@@ -521,6 +521,8 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line-dialog);
   border-radius: 12px;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   color: var(--text);
   font-size: 13px;
   box-shadow: var(--shadow-dialog);
@@ -653,12 +655,14 @@ onBeforeUnmount(() => {
   width: 8px;
   height: 8px;
   background: var(--claude);
+  box-shadow: var(--glow-claude);
 }
 
 .dot.running {
   width: 9px;
   height: 9px;
   background: var(--run);
+  box-shadow: var(--glow-run);
 }
 
 .name,

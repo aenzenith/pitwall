@@ -386,6 +386,8 @@ function dayLabel(cell: Cell): string {
   border: 1px solid var(--line-dialog);
   border-radius: 12px;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-popover);
   overflow: hidden;
   animation: rise 0.14s ease-out;

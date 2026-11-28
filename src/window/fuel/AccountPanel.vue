@@ -386,6 +386,8 @@ function manage(): void {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-panel);
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   box-shadow: var(--shadow-popover);
   cursor: default;
 }

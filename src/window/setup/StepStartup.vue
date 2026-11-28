@@ -108,7 +108,7 @@ function setForm(form: TowerSettings["form"]): void {
 <style scoped src="./setup.css"></style>
 
 <style scoped>
-/* Rows under hairlines, as Settings' Track tab has its own. */
+/* Rows under hairlines, as Settings' tabs have their own. */
 .options {
   gap: 0;
   padding: 0;

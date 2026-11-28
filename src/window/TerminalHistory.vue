@@ -488,6 +488,8 @@ defineExpose({ focus, openDropped });
   padding: 10px 8px 8px;
   border-radius: 8px;
   background: var(--bg-dialog);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   border: 1px solid var(--line-dialog);
   box-shadow: var(--shadow-menu);
 }
@@ -566,6 +568,11 @@ defineExpose({ focus, openDropped });
 }
 .row.picked {
   background: var(--bg-seg-on);
+}
+
+/* The session picked, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
+:root[data-surface="main"][data-theme="dark"] .row.picked {
+  box-shadow: inset 0 0 0 1px var(--line-selected);
 }
 .row .dim {
   opacity: 0.55;

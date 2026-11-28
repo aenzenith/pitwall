@@ -41,7 +41,7 @@ const SWEEP_ONE_IN: u64 = 100;
 /// call that finishes after a prompt answers it; `PreToolUse` only for the tools that ask.
 /// `PermissionRequest` comes the moment a permission dialog opens, with the tool's name;
 /// `Notification` reports the same dialog only 6 s later and stays for older Claude Codes.
-/// `SubagentStart` and `SubagentStop` tell which subagents are at work (the Track page's dots).
+/// `SubagentStart` and `SubagentStop` tell which subagents are at work (the Overview's dots).
 const EVENTS: [(&str, Option<&str>); 10] = [
     ("SessionStart", Some("")),
     ("UserPromptSubmit", None),

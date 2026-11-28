@@ -35,6 +35,11 @@ withDefaults(defineProps<{ tag: string; title: string; icon?: "claude" | "info" 
   border: 1px solid var(--line);
 }
 
+/* On the night's road (styles/night.css) a faint fill, as the other boxes of a page. */
+:root[data-surface="main"][data-theme="dark"] .notice {
+  background: var(--bg-glass);
+}
+
 .notice.compact {
   gap: 12px;
   padding: 12px 14px;

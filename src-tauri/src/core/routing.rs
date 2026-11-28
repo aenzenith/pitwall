@@ -43,7 +43,7 @@ impl Action {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Origin {
-    /// A click: the list's row, the details, the Track page, a team's start, the popover, the
+    /// A click: the list's row, the details, the Overview, a team's start, the popover, the
     /// mini tower, the quick switcher; a VS Code window's work order.
     User,
     /// A team that starts with Pitwall.

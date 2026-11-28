@@ -10,6 +10,9 @@ import { noteControl, peekChat } from "../../../lib/chat/store";
 import type { ChatEffort, ChatModelInfo } from "../../../lib/chat/wire";
 import NotAnswered from "./NotAnswered.vue";
 import { modelRow, send, useAsk, useChipMenu, useListNav, type DialogProps } from "./shared";
+import { useTeleportTarget } from "../../../lib/teleport";
+
+const teleportTo = useTeleportTarget();
 
 /**
  * The model (B5), as a menu over the composer's model chip (the user's word, 14 Nov: as the VS Code
@@ -225,7 +228,7 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport :to="teleportTo()">
     <div ref="menu" class="chip-menu" tabindex="-1" :style="{ width: `${WIDTH}px`, ...place }" role="dialog" :aria-label="t('chatDialog.model.title')" @keydown="onKey">
       <div class="cap">{{ t("chatDialog.model.pick") }}</div>
 
