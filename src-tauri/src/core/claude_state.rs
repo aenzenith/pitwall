@@ -12,17 +12,27 @@ use crate::claude::TurnKind;
 const NOTIFY_AFTER: Duration = Duration::from_secs(4);
 
 impl Core {
-    /// The project looked at: what Claude waits on you with there counts as seen, up to a
-    /// permission prompt or a question still open in a session that runs, which waits until it is
-    /// answered (`ClaudeWatch::mark_seen`), and so does whatever came after it.
+    /// The whole project looked at (its "Mark as seen", its editor's window brought up): what
+    /// Claude waits on you with there counts as seen, up to a permission prompt or a question
+    /// still open in a session that runs, which waits until it is answered
+    /// (`ClaudeWatch::mark_seen`), and so does whatever came after it. One session brought up is
+    /// no look at its project: that is `mark_session_seen`.
     pub fn mark_seen(&self, path: &str) {
+        self.mark_seen_held(path, None, None);
+    }
+
+    /// `mark_seen`, held back also before `held`, the earliest turn that still waits in the
+    /// project after one of its sessions was looked at (`mark_session_seen`), as a prompt still
+    /// open holds the look back, and written no later than `upto`, that session's own finished
+    /// turn.
+    fn mark_seen_held(&self, path: &str, held: Option<u64>, upto: Option<u64>) {
         // Before the watch is locked: it may read the process table.
         let running: Option<HashSet<String>> = self.running_cached().map(|running| running.into_keys().collect());
         // Codex's permission requests still open there wait as Claude's do; the seen book is
         // shared, so a look clears both agents' finished turns.
-        let codex_open = self.codex_open_prompt(path);
+        let elsewhere = self.codex_open_prompt(path).into_iter().chain(held).min();
         let seen = match self.claude.lock() {
-            Ok(mut watch) => watch.mark_seen_before(path, running.as_ref(), codex_open),
+            Ok(mut watch) => watch.mark_seen_before(path, running.as_ref(), elsewhere, upto),
             Err(_) => now_ms(),
         };
         let unseen = |turn: Option<Turn>| turn.is_some_and(|turn| turn.at > seen);
@@ -50,13 +60,54 @@ impl Core {
         self.notify();
     }
 
-    /// A session's own tab looked at: its finished turn counts as seen, though a permission
-    /// prompt or a question still open in another session of the project holds the project's
-    /// look back (`mark_seen`; the seen book has one moment per project). Only a finished turn no
-    /// later than the look goes (`looked_at`); a prompt never does. Of either agent.
+    /// One session looked at, its tab picked or the session brought up (`reveal_claude`): its
+    /// finished turn counts as seen, and the project's other sessions keep waiting on you until
+    /// they are looked at too. Only a finished turn no later than the look goes (`looked_at`); a
+    /// prompt never does. Of either agent.
+    ///
+    /// The look is kept in memory, and the seen book (one moment per project, shared with the
+    /// extension) is written as far as it can go without hiding anything else: up to the earliest
+    /// turn that still waits in the project, held back as before a prompt still open
+    /// (`mark_seen`), and never past the session's own finished turn, so the turn stays seen after
+    /// a restart. Never further: the watch hears of a file's change a moment late, and another
+    /// session's turn that ended just before the look, not read yet, would be written past
+    /// unseen. A session with no finished turn the last scan has, or one the scan doesn't have,
+    /// writes nothing.
     pub fn mark_session_seen(&self, id: &str) {
-        self.lock().looked.insert(id.to_string(), now_ms());
-        self.refresh_claude();
+        let finished = {
+            let mut inner = self.lock();
+            let now = now_ms();
+            inner.looked.insert(id.to_string(), now);
+            inner
+                .scanned
+                .iter()
+                .find(|session| session.id == id && session.phase == SessionPhase::Waiting)
+                .and_then(|session| session.turn)
+                .filter(|turn| turn.kind == TurnKind::Finished && turn.at <= now)
+                .map(|turn| turn.at)
+        };
+        if !self.refresh_claude() {
+            return;
+        }
+        let Some(finished) = finished else {
+            return;
+        };
+        let (path, held) = {
+            let inner = self.lock();
+            let Some(looked) = inner.scanned.iter().find(|session| session.id == id) else {
+                return;
+            };
+            // Its project, else the folder it runs in when that isn't listed, as `mark_seen` has it.
+            let Some(path) = (if looked.path.is_empty() { looked.folder.clone() } else { Some(looked.path.clone()) }) else {
+                return;
+            };
+            let here = |session: &SessionState| if session.path.is_empty() { session.folder.as_deref().is_some_and(|folder| same_path(folder, &path)) } else { session.path == path };
+            // What still waits there after the look: the others', and this one's prompt or a turn
+            // that ended after it.
+            let waits = inner.scanned.iter().filter(|session| session.phase == SessionPhase::Waiting && here(session)).filter_map(|session| session.turn).map(|turn| turn.at).min();
+            (path, waits)
+        };
+        self.mark_seen_held(&path, held, Some(finished));
     }
 
     /// A waiting turn's notification falls due before the next heartbeat.

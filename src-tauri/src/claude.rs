@@ -1119,16 +1119,18 @@ impl ClaudeWatch {
     /// Returns the moment written.
     #[cfg(test)]
     pub fn mark_seen(&mut self, folder_path: &str, running: Option<&HashSet<String>>) -> u64 {
-        self.mark_seen_before(folder_path, running, None)
+        self.mark_seen_before(folder_path, running, None, None)
     }
 
     /// `mark_seen`, held back also by a prompt another agent's session has open there since
-    /// `elsewhere` (Codex's permission request: `CodexWatch::open_prompt`).
-    pub fn mark_seen_before(&mut self, folder_path: &str, running: Option<&HashSet<String>>, elsewhere: Option<u64>) -> u64 {
+    /// `elsewhere` (Codex's permission request: `CodexWatch::open_prompt`), and written no later
+    /// than `upto` (one session's finished turn looked at: `Core::mark_session_seen`).
+    pub fn mark_seen_before(&mut self, folder_path: &str, running: Option<&HashSet<String>>, elsewhere: Option<u64>, upto: Option<u64>) -> u64 {
         let now = now_ms();
         let open = running.and_then(|running| self.open_prompt(folder_path, running));
         let open = open.into_iter().chain(elsewhere).min();
         let at = open.map_or(now, |opened| opened.saturating_sub(PROMPT_LEAD_MS).min(now));
+        let at = upto.map_or(at, |upto| at.min(upto));
         let mut paths = HashMap::new();
         paths.insert(folder_path.to_string(), at);
         self.write_seen(SeenBook { since: self.read_seen().since, paths });

@@ -25,6 +25,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "Switching to a session leaves the others waiting",
+        "tr": "Bir oturuma geçince ötekilerin de görülmüş sayılması düzeltildi",
+        "de": "Beim Wechsel zu einer Sitzung warten die anderen weiter",
+        "es": "Al cambiar a una sesión, las demás siguen esperando",
+        "ru": "Переход к одной сессии не гасит остальные",
+        "ja": "1 つのセッションを開いても、ほかは待機のままです",
+        "zh-Hans": "切换到一个会话，不再把其他会话也算作已读"
+      },
+      "body": {
+        "en": "When a project has several sessions waiting on you, opening one now counts only that one as seen. The others keep waiting until you get to them.",
+        "tr": "Bir projede seni bekleyen birkaç oturum varken birine geçtiğinde artık yalnızca o oturum görüldü sayılıyor. Ötekiler sen onlara bakana kadar beklemeye devam ediyor.",
+        "de": "Warten in einem Projekt mehrere Sitzungen auf dich, gilt beim Öffnen nur die eine als gesehen. Die anderen warten weiter, bis du bei ihnen bist.",
+        "es": "Cuando un proyecto tiene varias sesiones esperándote, al abrir una ahora solo cuenta como vista esa. Las demás siguen esperando hasta que llegues a ellas.",
+        "ru": "Если в проекте вас ждут несколько сессий, при открытии одной просмотренной теперь считается только она. Остальные продолжают ждать, пока вы до них не дойдёте.",
+        "ja": "1 つのプロジェクトで複数のセッションがあなたを待っているとき、1 つを開くと、既読になるのはそのセッションだけになりました。ほかのセッションは、開くまで待機のままです。",
+        "zh-Hans": "一个项目里有好几个会话在等你时，打开其中一个，现在只有这一个会被算作已读。其他的会继续等着，直到你去看它们。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "The chat's status shimmer runs smoothly",
         "tr": "Sohbetteki durum yazısının parıltısındaki takılma düzeltildi",
         "de": "Der Schimmer in der Chat-Statuszeile läuft flüssig",

@@ -533,7 +533,7 @@ watch(dragging, (id) => {
 
 /**
  * Brought up. In one of Pitwall's terminals: here, its tab in the terminal panel, the keyboard in
- * it and its project seen (the board stays on screen). Anywhere else: where its session runs. A
+ * it and its session seen, the project's others still waiting (the board stays on screen). Anywhere else: where its session runs. A
  * Claude session that runs nowhere goes on in a chat while Settings › Terminal says so.
  */
 function reveal(id: string): void {
@@ -544,7 +544,7 @@ function reveal(id: string): void {
   if (terminal) {
     selectedId.value = id;
     opened.value = id;
-    void api.markSeen(card.path).catch(() => undefined);
+    if (session) void api.markSessionSeen(session).catch(() => undefined);
     revealTab(card.path, terminal.id);
   } else if (session && chatsInstead(card, session)) void run(id, "reveal", () => startChat(card.path, { session }));
   else if (session) void run(id, "reveal", () => api.revealClaude(card.path, session));

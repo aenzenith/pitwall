@@ -177,14 +177,17 @@ fn finished_window<'a>(path: &str, peers: &'a [WindowRecord]) -> Option<&'a Wind
 
 impl Core {
     /// Brings a Claude session up where it runs (see the top of this file). `path` is its
-    /// project, or the folder it runs in when that isn't listed.
+    /// project, or the folder it runs in when that isn't listed. That session alone is looked at
+    /// (`mark_session_seen`), first and off the calling thread: the project's other sessions keep
+    /// waiting on you.
     pub fn reveal_claude(self: &Arc<Self>, path: &str, session: &str) {
-        self.mark_seen(path);
-
         let core = Arc::clone(self);
         let (path, session) = (path.to_string(), session.to_string());
 
-        thread::spawn(move || core.reveal_now(&path, &session));
+        thread::spawn(move || {
+            core.mark_session_seen(&session);
+            core.reveal_now(&path, &session);
+        });
     }
 
     /// A project whose Claude waits on you, opened where no one session is named (the popover,

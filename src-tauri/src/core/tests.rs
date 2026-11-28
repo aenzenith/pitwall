@@ -755,3 +755,117 @@ fn an_added_project_stays_listed_without_its_star_until_it_is_removed() {
     let core = Core::new(config(), Arc::new(|_| {}));
     assert_eq!(listed(&core), [garage, pit_lane], "the list is made once");
 }
+
+/// A project with Claude's logs and an empty seen book, for the looks at one session: the core,
+/// the project's path, its log folder, and the watch's folder and the registry, as the next start
+/// reads them.
+struct Paddock {
+    _tmp: tempfile::TempDir,
+    core: Arc<Core>,
+    path: String,
+    logs: std::path::PathBuf,
+    claude: std::path::PathBuf,
+    registry: std::path::PathBuf,
+}
+
+impl Paddock {
+    fn new() -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let (claude, registry) = (tmp.path().join("claude").join("projects"), tmp.path().join("registry"));
+        let project = tmp.path().join("paddock");
+        fs::create_dir_all(&project).unwrap();
+        let path = project.to_string_lossy().into_owned();
+        let logs = claude.join(crate::claude::encode_project_path(&path));
+        fs::create_dir_all(&logs).unwrap();
+        fs::create_dir_all(&registry).unwrap();
+        fs::write(registry.join("claude-seen.json"), r#"{"since":0,"paths":{}}"#).unwrap();
+        let core = Core::new(
+            CoreConfig {
+                registry_dir: registry.clone(),
+                claude_dir: claude.clone(),
+                codex_home: tmp.path().join("codex"),
+                settings_file: tmp.path().join("config").join("settings.json"),
+                claude_settings: tmp.path().join("claude").join("settings.json"),
+                legacy_registries: Vec::new(),
+                title: "Pitwall".into(),
+            },
+            Arc::new(|_| {}),
+        );
+        core.add_project(&path).unwrap();
+        Self { _tmp: tmp, core, path, logs, claude, registry }
+    }
+
+    /// Session `id`'s log: one turn that finished at `at`.
+    fn finished(&self, id: &str, at: &str) {
+        let line = serde_json::json!({"type": "assistant", "timestamp": at, "cwd": self.path, "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Done."}]}});
+        fs::write(self.logs.join(format!("{id}.jsonl")), format!("{line}\n")).unwrap();
+    }
+
+    /// The logs read as the watch reads them, and where Claude stands worked out.
+    fn read(&self) {
+        self.core.poll_files();
+        self.core.follow_agents();
+        self.core.refresh_claude();
+    }
+
+    fn waiting(&self) -> Vec<String> {
+        let inner = self.core.lock();
+        let mut ids: Vec<String> = inner.claude_sessions.get(&self.path).into_iter().flatten().filter(|session| session.phase == SessionPhase::Waiting).map(|session| session.id.clone()).collect();
+        ids.sort();
+        ids
+    }
+
+    /// As the next start finds them, from the seen book on disk.
+    fn waiting_after_a_restart(&self) -> Vec<String> {
+        let mut ids: Vec<String> = ClaudeWatch::new(self.claude.clone(), &self.registry).scan(std::slice::from_ref(&self.path)).sessions.into_iter().filter(|session| session.phase == SessionPhase::Waiting).map(|session| session.id).collect();
+        ids.sort();
+        ids
+    }
+}
+
+const SESSION_A: &str = "6f1c2a4e-1b2c-4d3e-8f90-1234567890aa";
+const SESSION_B: &str = "6f1c2a4e-1b2c-4d3e-8f90-1234567890bb";
+
+/// Bringing one session up looks at that session alone (`reveal_claude` looks at it as
+/// `mark_session_seen` does, before it brings it up): another session of the project that waits
+/// with a finished turn keeps its dot, after a restart too, since the seen book is written only
+/// up to that turn. Once nothing else waits there, the look is written past the turn, as a look
+/// at the whole project is.
+#[test]
+fn a_session_looked_at_leaves_the_projects_other_sessions_waiting() {
+    let (a, b) = (SESSION_A, SESSION_B);
+    let paddock = Paddock::new();
+    paddock.finished(a, "2026-09-24T17:33:00.000Z");
+    paddock.finished(b, "2026-09-24T17:34:00.000Z");
+    paddock.read();
+    assert_eq!(paddock.waiting(), [a, b]);
+
+    paddock.core.mark_session_seen(a);
+    assert_eq!(paddock.waiting(), [b], "the other session keeps its dot");
+    assert_eq!(paddock.waiting_after_a_restart(), [b], "and so after a restart, the look at the first one kept");
+
+    paddock.core.mark_session_seen(b);
+    assert_eq!(paddock.waiting(), [] as [&str; 0]);
+    assert_eq!(paddock.waiting_after_a_restart(), [] as [&str; 0], "nothing else waits: the look is written down");
+}
+
+/// A session's turn that ended just before another session was looked at, while the watch hadn't
+/// read it yet (it hears of a file's change a moment late), still waits once it is read: one
+/// session looked at writes the seen book no further than that session's own finished turn.
+#[test]
+fn a_session_looked_at_never_hides_a_turn_the_scan_has_not_read_yet() {
+    let (a, b) = (SESSION_A, SESSION_B);
+    let paddock = Paddock::new();
+    paddock.finished(a, "2026-09-24T17:33:00.000Z");
+    paddock.read();
+    assert_eq!(paddock.waiting(), [a]);
+
+    // The other session finishes a moment before the look; its log isn't read yet.
+    let ended = chrono::Utc::now() - chrono::Duration::milliseconds(300);
+    paddock.finished(b, &ended.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+    paddock.core.mark_session_seen(a);
+
+    paddock.read();
+    assert_eq!(paddock.waiting(), [b], "the turn the look never saw still waits");
+    assert_eq!(paddock.waiting_after_a_restart(), [b], "and so after a restart");
+}
