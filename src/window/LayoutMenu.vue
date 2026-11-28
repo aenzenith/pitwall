@@ -22,7 +22,8 @@ const props = defineProps<{
   fits: (id: PresetId) => boolean;
   /** Equalize means something: panes are on. */
   panes: boolean;
-  /** A narrow row (a small card, a narrow window): the mark and the count alone. */
+  /** A narrow row (a small card, a narrow window): the mark alone, as wide as the row's other
+   *  marks (its name and count still read out). */
   compact?: boolean;
 }>();
 
@@ -186,9 +187,10 @@ onBeforeUnmount(hide);
     <button
       ref="button"
       type="button"
-      :class="['lmenu-button', { on: open }]"
+      :class="['lmenu-button', { on: open, compact }]"
       aria-haspopup="menu"
       :aria-expanded="open"
+      :aria-label="compact ? `${t('panes.layoutTitle')}, ${count}` : undefined"
       :title="t('panes.layoutTitle')"
       @click="open ? hide() : show()"
       @keydown.down.prevent="show"
@@ -196,7 +198,7 @@ onBeforeUnmount(hide);
       <Icon name="layout" :size="13" />
       <span v-if="!compact" class="lmenu-text">{{ t("panes.layout") }}</span>
       <!-- One width whatever it says: the widest it can say sets it. -->
-      <span class="lmenu-count">
+      <span v-if="!compact" class="lmenu-count">
         <span class="lmenu-sizer" aria-hidden="true">{{ t("panes.single") }}</span>
         <span class="lmenu-sizer" aria-hidden="true">8/8</span>
         <span>{{ count }}</span>
@@ -279,6 +281,14 @@ onBeforeUnmount(hide);
 
 .lmenu-button.on {
   color: var(--text-lit);
+}
+
+/* A narrow row: the mark alone, in the row's 24 × 24 place for a mark, as "History" is. */
+.lmenu-button.compact {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  justify-content: center;
 }
 
 .lmenu-count {
