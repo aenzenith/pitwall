@@ -514,18 +514,23 @@ const WORKING = { phase: "working", text: "" } as const;
 /* A yes or no of its own: every frame moves `lastFrame`, and the line is worked out again only
    when the answer changes, not at each word that streams in. */
 const silent = computed(() => tick.value - model.value.lastFrame > 60_000);
+/* `turn`: one of the three words a turn goes back and forth between, which share one width. */
 const phase = computed(() => {
   if (!busy.value || cards.value.length) return null;
   const m = model.value;
   const working = m.commands.some((each) => each.state === "running" && !each.background) || m.tasks.some((each) => each.state === "running" && !each.background);
-  if (silent.value && !working) return { text: t("chat.status.silent"), stuck: true };
-  if (m.status === "compacting") return { text: t("chat.status.compacting"), stuck: false };
+  if (silent.value && !working) return { text: t("chat.status.silent"), stuck: true, turn: false };
+  if (m.status === "compacting") return { text: t("chat.status.compacting"), stuck: false, turn: false };
   const last = m.entries[m.entries.length - 1];
-  if (last?.kind === "thinking" && last.streaming && !last.ended) return { text: t("chat.status.thinking"), stuck: false };
-  if (last?.kind === "text" && last.streaming) return { text: t("chat.status.writing"), stuck: false };
-  if (working || (last?.kind === "tool" && !last.result)) return { text: t("chat.status.working"), stuck: false };
-  return { text: t("chat.status.thinking"), stuck: false };
+  if (last?.kind === "thinking" && last.streaming && !last.ended) return { text: t("chat.status.thinking"), stuck: false, turn: true };
+  if (last?.kind === "text" && last.streaming) return { text: t("chat.status.writing"), stuck: false, turn: true };
+  if (working || (last?.kind === "tool" && !last.result)) return { text: t("chat.status.working"), stuck: false, turn: true };
+  return { text: t("chat.status.thinking"), stuck: false, turn: true };
 });
+/** The turn's words, laid under the one shown: it takes the widest one's width. The light sweeps
+ * over that width, so it goes on where it was as the words change many times a turn; words of
+ * another width moved it and set it apart from the words under it. */
+const turnWords = computed(() => [t("chat.status.thinking"), t("chat.status.writing"), t("chat.status.working")]);
 
 const elapsed = computed(() => {
   const started = model.value.turnStarted;
@@ -1370,10 +1375,15 @@ const retryText = computed(() => {
           <div v-if="phase" :class="['phase', { stuck: phase.stuck }]" role="status">
             <Icon v-if="phase.stuck" name="info" :size="12" />
             <ClaudeDot v-else :live="WORKING" />
-            <span :class="['words', { shimmer: !phase.stuck }]"
-              >{{ phase.text
-              }}<span v-if="!phase.stuck" class="band" aria-hidden="true"><span class="lit">{{ phase.text }}</span></span></span
-            >
+            <span :class="['words', { shimmer: !phase.stuck }]">
+              <template v-if="phase.turn"
+                ><span v-for="each in turnWords" :key="each" class="width" aria-hidden="true">{{ each }}</span></template
+              >
+              <span class="text">{{ phase.text }}</span>
+              <!-- A new width (the words of a compaction coming or going) starts the light again
+                   from the left, never from where the other width had it. -->
+              <span v-if="!phase.stuck" :key="phase.turn ? 'turn' : 'alone'" class="band" aria-hidden="true"><span class="lit">{{ phase.text }}</span></span>
+            </span>
             <span class="faint">{{ elapsed }}</span>
             <button v-if="phase.stuck" type="button" class="control small" @click="interrupt">{{ t("chat.status.stop") }}</button>
           </div>
@@ -1747,7 +1757,10 @@ const retryText = computed(() => {
    again while it sweeps. (A gradient clipped to the text and moved by `background-position` drew
    the words anew at every frame: 15 points of a core for one chat at work, measured 17 Nov.)
    The numbers keep that gradient's look: a band 0.9 of the words wide, from wholly before them
-   to wholly after them in 2 s. */
+   to wholly after them in 2 s.
+   Those numbers are shares of the words' box, so the box keeps one width while the words change
+   (`turnWords`): WebKit set both slides up again at a new width, the band leapt along and the
+   words in it stood apart from those under it for a moment, many times a turn (28 Nov). */
 .shimmer {
   position: relative;
   color: color-mix(in srgb, var(--claude-text) 50%, transparent);
@@ -2085,9 +2098,23 @@ const retryText = computed(() => {
 }
 
 .status-line .phase .words {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The words shown and the turn's words under them share one cell, as wide as the widest; each
+   one cut at the end as the line narrows, as the band's are. */
+.status-line .phase .words > .text,
+.status-line .phase .words > .width {
+  grid-area: 1 / 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.status-line .phase .words > .width {
+  visibility: hidden;
 }
 
 .status-line {

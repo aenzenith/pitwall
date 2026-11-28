@@ -4,6 +4,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "The chat's status shimmer runs smoothly",
+        "tr": "Sohbetteki durum yazısının parıltısındaki takılma düzeltildi",
+        "de": "Der Schimmer in der Chat-Statuszeile läuft flüssig",
+        "es": "El brillo del estado del chat ya no da saltos",
+        "ru": "Блик в строке состояния чата больше не дёргается",
+        "ja": "チャットの状態表示の光がなめらかに",
+        "zh-Hans": "聊天状态文字的光效不再卡顿"
+      },
+      "body": {
+        "en": "As Claude moves between thinking, working and writing, the light over its words keeps going instead of jumping back.",
+        "tr": "Claude düşünmekle çalışmak ve yazmak arasında geçiş yaparken yazının üstündeki ışık artık geri sıçramıyor, kaldığı yerden akmaya devam ediyor.",
+        "de": "Wenn Claude zwischen Nachdenken, Arbeiten und Schreiben wechselt, springt das Licht über den Worten nicht mehr zurück, sondern läuft einfach weiter.",
+        "es": "Cuando Claude pasa de pensar a trabajar o a escribir, la luz sobre sus palabras ya no vuelve atrás: sigue su camino.",
+        "ru": "Когда Claude переходит от размышлений к работе и письму, свет над словами больше не прыгает назад, а спокойно идёт дальше.",
+        "ja": "Claude が考える・作業する・書くを切り替えても、文字の上を流れる光は途中で戻らず、そのまま流れ続けます。",
+        "zh-Hans": "Claude 在思考、工作和撰写之间切换时，文字上的光不再跳回去，而是接着往前流动。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Tabs no longer get cut off in a narrow terminal",
         "tr": "Dar terminalde sekmelerin kesilmesi düzeltildi",
         "de": "Tabs im schmalen Terminal werden nicht mehr abgeschnitten",
