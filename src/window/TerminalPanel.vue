@@ -115,6 +115,7 @@ import { useHoverTip } from "../lib/hoverTip";
 import { distinctNames } from "../lib/tabs";
 import { tabStates } from "../lib/tabStates";
 import { useTabReorder } from "../lib/tabReorder";
+import { useTabScroll, type Reveal } from "../lib/tabScroll";
 import { firstPick, SEND_KEY, sendBox, sendCounts, sendKey, sendLocks, type Skipped } from "../lib/terminalSend";
 import { doubleClickAgent, terminalSettings } from "../lib/terminalSettings";
 import { attach, findKey, finds, findStep, fitView, focusView, measure, openFind, paneKeys, showTabs, tabAccountLabel, terminalTip } from "../lib/terminals";
@@ -2508,6 +2509,8 @@ function pickRecent(path: string, id: number): void {
   if (active.value) lookedAt(active.value.id);
   lookedAt(id);
   revealTab(path, id);
+  // The tab shown already, out of sight: it comes into sight all the same.
+  if (path === props.project.path) void nextTick(() => showTab(id));
 }
 
 const tablist = ref<HTMLElement | null>(null);
@@ -2525,6 +2528,16 @@ const tabDrag = useTabReorder(
   },
   tabElsewhere,
   tabDragEnded,
+);
+
+/** More tabs than the row holds, narrowed to their floors: the row scrolls sideways, fading out
+ * where tabs are out of sight (lib/tabScroll). A drag stops the row where it stands. */
+const tabScroll = useTabScroll(tablist, () => tabDrag.dragging.value !== null);
+watch(
+  () => tabDrag.dragging.value,
+  (id) => {
+    if (id !== null) tabScroll.stop();
+  },
 );
 
 /* ---------- a tab's tooltip ---------- */
@@ -2610,13 +2623,20 @@ let stayOnTabs = false;
 /** A tab closed from the keyboard: once it is gone, the focus goes to the tab shown next. */
 let refocus: number | null = null;
 
+/** The keyboard on a tab, which comes into sight as the row glides to it (not the browser's jump to
+ * its edge, under the fade). */
 function focusTab(id: number | undefined): void {
-  if (id !== undefined) tablist.value?.querySelector<HTMLElement>(`[data-tab="${id}"]`)?.focus();
+  if (id === undefined) return;
+  const label = tablist.value?.querySelector<HTMLElement>(`[data-tab="${id}"]`);
+  label?.focus({ preventScroll: true });
+  if (label) tabScroll.reveal(label.closest<HTMLElement>(".tab"), "glide");
 }
 
-/** More tabs than the row holds even narrowed: the one shown comes into sight. */
-function showTab(id: number | undefined): void {
-  if (id !== undefined) tablist.value?.querySelector(`[data-tab="${id}"]`)?.closest(".tab")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+/** More tabs than the row holds even narrowed: the one shown comes whole into sight, clear of the
+ * fades (lib/tabScroll); another project's tabs from their start. */
+function showTab(id: number | undefined, how: Reveal = "glide"): void {
+  const tab = id === undefined ? null : (tablist.value?.querySelector(`[data-tab="${id}"]`)?.closest<HTMLElement>(".tab") ?? null);
+  tabScroll.reveal(tab, how);
 }
 
 /**
@@ -2698,7 +2718,7 @@ watch(
     // Another project's, or the tab a page follows to: without the keyboard, unless asked for (a
     // project picked in the list). One shown in the place of a tab that closed takes it.
     const quiet = !wanted && (moved ? !arrived : followed);
-    showTab(id);
+    showTab(id, moved ? "anew" : "glide");
     // With panes, every terminal stands in its own pane (TerminalPanes): only the keyboard moves.
     if (id !== undefined && panesOn.value) {
       if (!onTabs && !collapsed.value && !quiet) focusView(id);
@@ -2931,7 +2951,7 @@ onMounted(() => {
     if (active.value && !collapsed.value && !animating.value && !panesOn.value) fitView(active.value.id, !sliding.value);
   });
   if (viewport.value) observer.observe(viewport.value);
-  tabsObserver = new ResizeObserver(() => showTab(active.value?.id));
+  tabsObserver = new ResizeObserver(() => showTab(active.value?.id, "keep"));
   if (tablist.value) tabsObserver.observe(tablist.value);
   const measure = (): void => {
     panelWidth.value = panel.value?.clientWidth ?? 0;
@@ -3083,7 +3103,15 @@ defineExpose({ openTerminal, closeShown });
            moves it. A press leaves the keyboard where it is: Tab alone brings it to the tabs. -->
       <!-- With panes the names of the terminals in them are on the panes: the row lists the others,
            waiting to be clicked or dragged into one. -->
-      <div ref="tablist" :class="['tablist', { some: rowTabs.length }, tabDrag.listClass()]" role="tablist" :aria-label="t('terminal.tabs')" @scroll="tabTip.hide()">
+      <div
+        ref="tablist"
+        :class="['tablist', { some: rowTabs.length }, tabDrag.listClass(), tabScroll.listClass()]"
+        role="tablist"
+        :aria-label="t('terminal.tabs')"
+        @scroll="tabTip.hide(); tabScroll.onScroll()"
+        @wheel="tabScroll.onWheel"
+        @click="tabScroll.onClick"
+      >
         <TransitionGroup :key="project.path" :css="false" @enter="tabEnter" @leave="tabLeave">
         <!-- A pinned tab: first in the row, its mark alone (its name in the tooltip), no close
              button; a middle click and Delete leave it, its menu closes it. -->
@@ -3637,20 +3665,74 @@ defineExpose({ openTerminal, closeShown });
   min-width: 0;
 }
 
-/* More tabs than the row holds: they narrow, their names cut (well before the project's is), and
-   the buttons on the right stay where they are; the one shown keeps in sight (one tab's room at
-   least). */
+/* More tabs than the row holds: they narrow first, their names cut (well before the project's is),
+   each down to its own width or 100 px (lib/tabScroll); past that the tabs scroll sideways, their
+   scrollbar hidden. The buttons on the right stay where they are; the one shown keeps in sight
+   (one tab's room at least). */
 .tablist {
+  /* The fade at a side whose tabs are out of sight: lib/tabScroll has the same. */
+  --tab-fade: min(24px, 18%);
   flex: 0 100000 auto;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 2px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.tablist::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .tablist.some {
   min-width: 56px;
+}
+
+/* The side that hides tabs fades out, coming and going in a moment; the pinned tabs' line and the
+   shown tab's box are cut by nothing while the row stands at its start. */
+@property --tab-fade-start {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --tab-fade-end {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.tablist.overflows {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-fade-start), #000 calc(100% - var(--tab-fade-end)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-fade-start), #000 calc(100% - var(--tab-fade-end)), transparent 100%);
+  transition:
+    --tab-fade-start 150ms ease,
+    --tab-fade-end 150ms ease;
+}
+
+.tablist.fade-start {
+  --tab-fade-start: var(--tab-fade);
+}
+
+.tablist.fade-end {
+  --tab-fade-end: var(--tab-fade);
+}
+
+/* Each tab's own width, measured for its floor (lib/tabScroll), for no longer than a frame. */
+.tablist.measuring > .tab:not(.pinned) {
+  flex-shrink: 0 !important;
+  min-width: 0 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tablist.overflows {
+    transition: none;
+  }
 }
 
 /* Drag to reorder (lib/tabReorder): the tab lifts and follows the pointer, the others slide

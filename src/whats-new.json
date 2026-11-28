@@ -1,67 +1,25 @@
 {
-  "since": "1.27.0",
+  "since": "1.27.1",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "Interrupting a chat answer isn't an error",
-        "tr": "Yanıt kesilince çıkan hata düzeltildi",
-        "de": "Unterbrechen ist kein Fehler mehr",
-        "es": "Interrumpir una respuesta ya no es un error",
-        "ru": "Прерванный ответ больше не ошибка",
-        "ja": "回答の中断がエラー扱いされなくなりました",
-        "zh-Hans": "中断回答不再算作出错"
+        "en": "Tabs no longer get cut off in a narrow terminal",
+        "tr": "Dar terminalde sekmelerin kesilmesi düzeltildi",
+        "de": "Tabs im schmalen Terminal werden nicht mehr abgeschnitten",
+        "es": "Las pestañas ya no se cortan en un terminal estrecho",
+        "ru": "Вкладки в узком терминале больше не обрезаются",
+        "ja": "狭いターミナルでタブが切れる問題を修正",
+        "zh-Hans": "修复窄终端里标签页被截断的问题"
       },
       "body": {
-        "en": "When you interrupt Claude's answer in a chat, it now just says you did, without the red error box under it.",
-        "tr": "Sohbette Claude'un yanıtını yarıda kestiğinde artık altında kırmızı hata kutusu çıkmıyor, yalnızca yanıtı kestiğin yazıyor.",
-        "de": "Unterbrichst du Claudes Antwort im Chat, steht dort jetzt nur noch, dass du sie unterbrochen hast, ohne roten Fehlerkasten darunter.",
-        "es": "Si interrumpes la respuesta de Claude en un chat, ahora solo verás que la interrumpiste, sin el recuadro rojo de error debajo.",
-        "ru": "Если прервать ответ Claude в чате, теперь там просто сказано, что вы его прервали, и красного окна с ошибкой под ним больше нет.",
-        "ja": "チャットで Claude の回答を中断すると、中断したことだけが表示され、その下に赤いエラー表示は出なくなりました。",
-        "zh-Hans": "在对话里中断 Claude 的回答后，只会显示你中断了它，下面不再出现红色的错误框。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Clicking a recent tab opens it",
-        "tr": "Son bakılanlar listesinde tıklama düzeltildi",
-        "de": "Ein Klick öffnet den zuletzt angesehenen Tab",
-        "es": "Un clic en «Vistas hace poco» abre la pestaña",
-        "ru": "Щелчок в «Недавних вкладках» открывает вкладку",
-        "ja": "最近見たタブがクリックで開くようになりました",
-        "zh-Hans": "点击“最近查看”里的标签即可打开"
-      },
-      "body": {
-        "en": "A click in the ⌃Tab list now opens that tab instead of reaching what's behind it. Each tab shows its project underneath, and this project's tabs come first.",
-        "tr": "⌃Tab listesinde bir sekmeye tıklayınca artık arkadaki şey değil o sekme açılıyor. Her sekmenin altında projesi yazıyor, açık projenin sekmeleri de en üstte duruyor.",
-        "de": "Ein Klick in der ⌃Tab-Liste öffnet jetzt den Tab, statt durchzurutschen. Unter jedem Tab steht sein Projekt, und die Tabs des aktuellen Projekts kommen zuerst.",
-        "es": "Un clic en la lista de ⌃Tab ya abre esa pestaña en vez de llegar a lo que hay detrás. Cada pestaña muestra su proyecto debajo, y las del proyecto abierto van primero.",
-        "ru": "Щелчок в списке ⌃Tab теперь открывает вкладку, а не то, что под списком. Под каждой вкладкой виден её проект, а вкладки открытого проекта идут первыми.",
-        "ja": "⌃Tab の一覧でタブをクリックすると、後ろにあるものではなくそのタブが開くようになりました。各タブの下にプロジェクト名が出て、今のプロジェクトのタブが先頭に並びます。",
-        "zh-Hans": "在 ⌃Tab 列表里点击标签，现在会打开这个标签，而不是点到后面的内容。每个标签下方会显示所属项目，当前项目的标签排在最前面。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "One title bar on the terminals window",
-        "tr": "Terminaller penceresindeki çift çubuk düzeltildi",
-        "de": "Nur noch eine Titelleiste im Terminalfenster",
-        "es": "Una sola barra en la ventana de terminales",
-        "ru": "У окна терминалов одна строка заголовка",
-        "ja": "ターミナルのウィンドウのバーが 1 本になりました",
-        "zh-Hans": "终端窗口只剩一条标题栏"
-      },
-      "body": {
-        "en": "On Windows, the terminals' own window no longer stacks two bars. It wears Pitwall's title bar like the main window, with Always on top and Back to Pitwall right in it.",
-        "tr": "Windows'ta terminallerin ayrı penceresinde artık üst üste iki çubuk çıkmıyor. Pencere, ana pencere gibi Pitwall'ın kendi çubuğunu kullanıyor; Hep üstte ve Pitwall'a geri al da o çubukta duruyor.",
-        "de": "Unter Windows zeigt das eigene Terminalfenster keine zwei Leisten mehr übereinander. Es trägt jetzt wie das Hauptfenster Pitwalls Titelleiste, mit „Immer im Vordergrund“ und „Zurück zu Pitwall“ direkt darin.",
-        "es": "En Windows, la ventana propia de los terminales ya no muestra dos barras una encima de otra. Lleva la barra de título de Pitwall, como la ventana principal, con «Siempre encima» y «Volver a Pitwall» dentro.",
-        "ru": "В Windows у отдельного окна терминалов больше нет двух полос друг над другом. У него теперь заголовок Pitwall, как у главного окна, и в нём же «Поверх всех окон» и «Вернуть в Pitwall».",
-        "ja": "Windows では、ターミナル専用ウィンドウにバーが 2 本重なって出なくなりました。メインウィンドウと同じ Pitwall のタイトルバーになり、「常に手前」と「Pitwall に戻す」もそこに並びます。",
-        "zh-Hans": "在 Windows 上，终端的独立窗口不再叠着两条栏。它和主窗口一样用上了 Pitwall 自己的标题栏，“始终置顶”和“放回 Pitwall”也都在这条栏里。"
+        "en": "When tabs don't fit, they narrow first and then scroll sideways. The side hiding tabs fades out, and your mouse wheel scrolls the row.",
+        "tr": "Sekmeler sığmayınca önce daralıyor, sonra yana kayıyor. Gizli sekme olan kenar hafifçe soluyor, fare tekerleği de satırı kaydırıyor.",
+        "de": "Passen die Tabs nicht mehr hin, werden sie erst schmaler und lassen sich dann seitlich scrollen. Die Seite mit verdeckten Tabs blendet sanft aus, und das Mausrad scrollt die Leiste.",
+        "es": "Cuando las pestañas no caben, primero se estrechan y luego se desplazan de lado. El borde que oculta pestañas se desvanece y la rueda del ratón mueve la fila.",
+        "ru": "Если вкладки не помещаются, они сначала сужаются, а потом прокручиваются вбок. Край со скрытыми вкладками плавно гаснет, а колесо мыши листает ряд.",
+        "ja": "タブが収まらないときは、まず幅が縮み、それでも足りなければ横にスクロールします。隠れたタブがある側はふわっと薄くなり、マウスホイールでも列を動かせます。",
+        "zh-Hans": "标签页放不下时，会先变窄，再横向滚动。藏着标签页的那一侧会淡出，用鼠标滚轮也能滚动这一排。"
       }
     }
   ]
