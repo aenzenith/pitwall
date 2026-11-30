@@ -22,6 +22,7 @@ import AccountNote from "./fuel/AccountNote.vue";
 import AccountPanel from "./fuel/AccountPanel.vue";
 import FuelFooter from "./fuel/FuelFooter.vue";
 import FuelGauge from "./fuel/FuelGauge.vue";
+import FuelToday from "./fuel/FuelToday.vue";
 import FuelNotice from "./fuel/FuelNotice.vue";
 import SessionPace from "./fuel/SessionPace.vue";
 import TripComputer from "./fuel/TripComputer.vue";
@@ -530,6 +531,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
         :last-read="isCodex && limits?.fetchedAt ? { at: limits.fetchedAt, now } : null"
       />
       </div>
+      <FuelToday v-if="!firstLoad && !unreadOnly" class="today" :agent="agent" :today="today" :stale="stale" />
     </div>
     <AccountRenewDialog v-if="renewing" :account="renewing" @close="renewing = null" />
   </div>
@@ -606,6 +608,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
+  container: fuel-stage / inline-size;
 }
 
 /* The page's own column: the scrolling part and the foot under it. */
@@ -615,6 +618,19 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* Today's side, as tall as the page, its bottom where the foot's is. */
+.today {
+  flex: 0 0 clamp(280px, 25%, 340px);
+  margin: 16px 16px 12px 2px;
+}
+
+/* A narrow window keeps its room for the dials. */
+@container fuel-stage (max-width: 900px) {
+  .today {
+    display: none;
+  }
 }
 
 /* Over the backdrop, under the page. */

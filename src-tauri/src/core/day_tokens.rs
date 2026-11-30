@@ -42,6 +42,12 @@ pub struct DaySpend {
     pub tokens: u64,
     pub week: Option<f64>,
     pub estimated: bool,
+    /// The day's count as it stood through the day, `[t, tokens]` (ms, the day's tokens until
+    /// then), oldest first: each time it was written down (every few minutes while it changed),
+    /// and today's last look after them. Counts and times only, for the Fuel page's hours; what
+    /// was used while Pitwall was closed is in the first count after it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub samples: Vec<(u64, u64)>,
 }
 
 /// One project's part of them.
@@ -51,8 +57,8 @@ pub struct ProjectSpend {
     pub tokens: u64,
     pub week: Option<f64>,
     /// Its API-equivalent cost in USD, of the models that have a price; none when none has, or
-    /// for a day written down before it was kept. A CSV export's alone (`export.rs`).
-    #[serde(skip)]
+    /// for a day written down before it was kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub cost: Option<f64>,
 }
 
@@ -167,18 +173,19 @@ impl Core {
     }
 
     /// Today's tokens as the logs were last looked at, if that look is of `date`: in all, and per
-    /// project path. `owners`: the project each session of the day's file was written down under;
-    /// `listed`: the listed projects' paths.
+    /// project path, the look's time and count its one sample. `owners`: the project each session
+    /// of the day's file was written down under; `listed`: the listed projects' paths.
     pub(super) fn tokens_today(&self, date: &str, owners: &HashMap<String, String>, listed: &[String]) -> (Option<DaySpend>, BTreeMap<String, ProjectSpend>) {
         self.held_today(Agent::Claude, date, owners, listed)
     }
 
     fn held_today(&self, agent: Agent, date: &str, owners: &HashMap<String, String>, listed: &[String]) -> (Option<DaySpend>, BTreeMap<String, ProjectSpend>) {
         let held = self.day_tokens(agent);
-        let Some((_, fuel)) = held.latest.as_ref().filter(|(_, fuel)| fuel.date == date && (agent.is_claude() || fuel.tokens > 0)) else {
+        let Some((at, fuel)) = held.latest.as_ref().filter(|(_, fuel)| fuel.date == date && (agent.is_claude() || fuel.tokens > 0)) else {
             return (None, BTreeMap::new());
         };
-        (Some(DaySpend { tokens: fuel.tokens, week: fuel.week, estimated: fuel.estimated }), split(agent, fuel, owners, listed))
+        let spend = DaySpend { tokens: fuel.tokens, week: fuel.week, estimated: fuel.estimated, samples: vec![(*at, fuel.tokens)] };
+        (Some(spend), split(agent, fuel, owners, listed))
     }
 
     /// `tokens_today` of `agent`'s tokens: Claude's as above; Codex's as its rollouts were last

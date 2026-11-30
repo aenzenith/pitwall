@@ -655,7 +655,7 @@ fn a_past_days_tokens_come_from_its_file_split_by_project() {
     let day = 24 * 60 * 60 * 1000;
     let yesterday = crate::clock::day_name(now_ms() - day);
     let before = crate::clock::day_name(now_ms() - 2 * day);
-    let (start, _) = activity::day_bounds(&yesterday).unwrap();
+    let (start, end) = activity::day_bounds(&yesterday).unwrap();
     let (earlier, _) = activity::day_bounds(&before).unwrap();
 
     // Written by a version without tokens: the day shows as it did, with none. The path goes in as
@@ -695,7 +695,8 @@ fn a_past_days_tokens_come_from_its_file_split_by_project() {
     assert_eq!(fx.core.week_marks(&yesterday), (vec![first, refill], Some(40.0)));
 
     let past = fx.core.day_summary(Some(&yesterday));
-    assert_eq!(past.spend, Some(DaySpend { tokens: 4_000_000, week: Some(6.0), estimated: false }));
+    // Its count through the day: the one written down, at the day's last moment it could be.
+    assert_eq!(past.spend, Some(DaySpend { tokens: 4_000_000, week: Some(6.0), estimated: false, samples: vec![(end - 1, 4_000_000)] }));
     let project = past.projects.iter().find(|p| p.path == fx.project).expect("listed project");
     assert_eq!(project.spend, Some(ProjectSpend { tokens: 3_000_000, week: Some(3.0), cost: Some(3.0) }));
     assert!(past.projects.iter().all(|p| !p.path.is_empty()), "the projects not listed are in the total alone");

@@ -25,6 +25,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Today's breakdown on the Fuel page",
+        "tr": "Yakıt sayfası bugünü ayrıntılı gösteriyor",
+        "de": "Der Tank zeigt den heutigen Tag im Detail",
+        "es": "Combustible muestra el día de hoy en detalle",
+        "ru": "«Топливо» подробно показывает сегодняшний день",
+        "ja": "燃料ページで今日の内訳がわかります",
+        "zh-Hans": "燃料页可以看今天的明细"
+      },
+      "body": {
+        "en": "Beside the gauges you see today's tokens and their API-equivalent cost by model and by project, hour by hour.",
+        "tr": "Göstergelerin yanında bugünkü token'ları ve API karşılığı maliyeti modele, projeye ve saate göre görürsün.",
+        "de": "Neben den Anzeigen siehst du die heutigen Tokens und ihren API-Gegenwert nach Modell, nach Projekt und Stunde für Stunde.",
+        "es": "Junto a los indicadores ves los tokens de hoy y su equivalente en API por modelo, por proyecto y hora a hora.",
+        "ru": "Рядом с приборами видно сегодняшние токены и их стоимость по ценам API — по моделям, по проектам и по часам.",
+        "ja": "メーターの横に、今日のトークンと API 換算のコストがモデル別・プロジェクト別・時間ごとに表示されます。",
+        "zh-Hans": "仪表旁边会按模型、按项目、按小时列出今天的 token 和 API 等价费用。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Edit a queued message before it goes",
         "tr": "Sıradaki mesaj artık düzenlenebiliyor",
         "de": "Wartende Nachrichten bearbeiten",

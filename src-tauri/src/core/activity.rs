@@ -524,6 +524,8 @@ impl Core {
         let tokens_of = |agent: Agent| if today { self.tokens_today_of(agent, &day_name(start), &owners, &listed) } else { spend_of(&events, agent, start, end) };
         let (spend, mut parts) = tokens_of(Agent::Claude);
         let (codex_spend, mut codex_parts) = tokens_of(Agent::Codex);
+        let spend = spend.map(|spend| sampled(spend, &events, Agent::Claude, start, end));
+        let codex_spend = codex_spend.map(|spend| sampled(spend, &events, Agent::Codex, start, end));
         for path in parts.keys().chain(codex_parts.keys()).filter(|path| !path.is_empty()) {
             day.project(path);
         }
@@ -722,10 +724,25 @@ fn spend_of(events: &[Event], agent: Agent, start: u64, end: u64) -> (Option<Day
         return (None, BTreeMap::new());
     };
 
-    let spend = DaySpend { tokens, week: event.week, estimated: event.state == "estimated" };
+    let spend = DaySpend { tokens, week: event.week, estimated: event.state == "estimated", samples: Vec::new() };
     let cost = |path: &String| event.costs.as_ref().and_then(|costs| costs.get(path)).copied();
     let parts = event.projects.iter().flatten().map(|(path, (tokens, week))| (path.clone(), ProjectSpend { tokens: *tokens, week: *week, cost: cost(path) })).collect();
     (Some(spend), parts)
+}
+
+/// `spend` with the day's count of `agent`'s tokens through the day: each of its `spend` events
+/// between `start` and `end`, then what `spend` held already (today's last look) when it came after
+/// them. Times and counts alone.
+fn sampled(mut spend: DaySpend, events: &[Event], agent: Agent, start: u64, end: u64) -> DaySpend {
+    let held = std::mem::take(&mut spend.samples);
+    spend.samples = events
+        .iter()
+        .filter(|event| event.kind == agent.spend_kind() && (start..end).contains(&event.t))
+        .filter_map(|event| Some((event.t, event.tokens?)))
+        .collect();
+    let last = spend.samples.last().map(|(t, _)| *t);
+    spend.samples.extend(held.into_iter().filter(|(t, _)| last.is_none_or(|last| *t > last)));
+    spend
 }
 
 /// The day's agent, server and command events folded into each project's spans, cut to the
