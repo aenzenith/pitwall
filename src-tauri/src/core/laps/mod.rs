@@ -552,7 +552,7 @@ impl Core {
                     let runs = laps.runs.get(&lap.id).map(Vec::as_slice).unwrap_or_default();
                     let last = runs[runs.len().saturating_sub(10)..].iter().map(|run| RunMark { id: run.id.clone(), due: run.due, result: run.result, unread: run.unread }).collect();
                     let running = laps.going.get(&lap.id).map(|going| {
-                        (LapRunning { run: going.run.clone(), started_at: going.started_at, phase: going.phase, tab: going.tab, permission: None }, going.session.clone())
+                        (LapRunning { run: going.run.clone(), started_at: going.started_at, phase: going.phase, tab: going.tab, permission: None, asking: false }, going.session.clone())
                     });
                     let last_failed = runs.iter().rev().find(|run| run.ended_at.is_some()).is_some_and(|run| run.result == Some(RunResult::Failed));
                     let no_reading = lap.kind.has_agent() && laps.fuel_of(lap).is_none();
@@ -563,8 +563,9 @@ impl Core {
             (rows, laps.elsewhere)
         };
 
-        // A permission a run's session waits on: its tool's name, as the hook told it.
-        let waits: HashMap<String, String> = {
+        // What a run's session waits on: a permission, by its tool's name as the hook told it (None:
+        // a question).
+        let waits: HashMap<String, Option<String>> = {
             let sessions: Vec<&String> = rows.iter().filter_map(|row| row.running.as_ref()?.1.as_ref()).collect();
             if sessions.is_empty() {
                 HashMap::new()
@@ -575,8 +576,11 @@ impl Core {
                     .iter()
                     .chain(&inner.scanned)
                     .filter(|state| sessions.contains(&&state.id) && state.phase == SessionPhase::Waiting)
-                    .filter(|state| state.turn.is_some_and(|turn| turn.kind == crate::claude::TurnKind::Permission))
-                    .filter_map(|state| Some((state.id.clone(), state.tool.clone()?)))
+                    .filter_map(|state| match state.turn?.kind {
+                        crate::claude::TurnKind::Permission => Some((state.id.clone(), Some(state.tool.clone()?))),
+                        crate::claude::TurnKind::Asking => Some((state.id.clone(), None)),
+                        crate::claude::TurnKind::Finished => None,
+                    })
                     .collect()
             }
         };
@@ -589,7 +593,9 @@ impl Core {
                 let path = row.lap.place.path().to_string();
                 let project = matches!(row.lap.place, Place::Project { .. }).then(|| self.project_name(&path));
                 let running = row.running.map(|(mut running, session)| {
-                    running.permission = session.and_then(|session| waits.get(&session).cloned());
+                    let wait = session.and_then(|session| waits.get(&session).cloned());
+                    running.asking = matches!(wait, Some(None));
+                    running.permission = wait.flatten();
                     running
                 });
                 LapView { git: Path::new(&path).join(".git").exists(), folder: shown(&path), project, last: row.last, running, no_reading: row.no_reading, unread: row.unread, lap: row.lap }

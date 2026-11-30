@@ -134,6 +134,8 @@ export type LapRunning = {
   tab: number | null;
   /** A permission it waits on: the tool's name only. */
   permission: string | null;
+  /** It waits on a question (absent from a core that doesn't tell it). */
+  asking?: boolean;
 };
 
 export type LapView = Lap & {
@@ -461,6 +463,7 @@ export function reasonText(run: Pick<LapRun, "reason" | "code" | "result">, gate
  * `İzin bekliyor: Bash`, `Dolumu bekliyor`. */
 export function phaseText(running: LapRunning, lap: Lap): string {
   if (running.permission) return t("laps.phase.permission", { tool: running.permission });
+  if (running.asking) return t("laps.phase.asking");
   if (running.phase === "waiting") return t(lap.fuel?.then === "wait" ? "laps.phase.refill" : "laps.phase.waiting");
   if (running.phase === "retry") return t("laps.phase.retry");
   return t("laps.phase.running");
@@ -470,6 +473,7 @@ export function phaseText(running: LapRunning, lap: Lap): string {
  * says it whole (a permission names its tool there). */
 export function phaseShort(running: LapRunning, lap: Lap): string {
   if (running.permission) return t("laps.phase.short.permission");
+  if (running.asking) return t("laps.phase.short.asking");
   if (running.phase === "waiting") return t(lap.fuel?.then === "wait" ? "laps.phase.short.refill" : "laps.phase.short.waiting");
   if (running.phase === "retry") return t("laps.phase.short.retry");
   return t("laps.phase.running");
@@ -478,7 +482,7 @@ export function phaseShort(running: LapRunning, lap: Lap): string {
 /** Whether a run in progress waits on the user or on something else (the waiting colour), or
  * works (the working one). */
 export function phaseTone(running: LapRunning): "waiting" | "working" {
-  return running.permission || running.phase === "waiting" ? "waiting" : "working";
+  return running.permission || running.asking || running.phase === "waiting" ? "waiting" : "working";
 }
 
 /* ---------- the core's errors ---------- */

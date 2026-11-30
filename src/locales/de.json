@@ -2683,6 +2683,8 @@
   "laps.phase.short.refill": "Tank",
   "laps.phase.short.waiting": "Wartet",
   "laps.phase.short.retry": "Erneut",
+  "laps.phase.short.asking": "Frage",
+  "laps.phase.asking": "Wartet auf deine Antwort",
   "laps.failing": {
     "one": "{count} Aufgabe fehlgeschlagen",
     "other": "{count} Aufgaben fehlgeschlagen"

@@ -77,10 +77,10 @@ export function useLapCall(asked: Asked) {
    * or a question. An agent in the background has no tab, and nothing to answer here. */
   const waits = computed(() => {
     const r = running.value;
-    return !!r && r.tab !== null && r.permission !== null;
+    return !!r && r.tab !== null && (r.permission !== null || r.asking === true);
   });
   const tool = computed(() => running.value?.permission ?? null);
-  const question = computed(() => tool.value === "AskUserQuestion");
+  const question = computed(() => running.value?.asking === true || tool.value === "AskUserQuestion");
   const waiter = computed<Agent>(() => {
     const lap = asked.lap();
     return lap ? lapAgent(lap) : "claude";

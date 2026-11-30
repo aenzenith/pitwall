@@ -428,6 +428,9 @@ pub struct LapRunning {
     pub tab: Option<u64>,
     /// A permission it waits on: the tool's name only.
     pub permission: Option<String>,
+    /// It waits on a question (Claude's AskUserQuestion, an MCP server's form): the Overview's call
+    /// answers it off its tab's screen, as a permission.
+    pub asking: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

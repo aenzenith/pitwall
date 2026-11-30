@@ -2577,6 +2577,8 @@
   "laps.phase.short.refill": "回復待ち",
   "laps.phase.short.waiting": "順番待ち",
   "laps.phase.short.retry": "再試行",
+  "laps.phase.short.asking": "質問",
+  "laps.phase.asking": "回答待ち",
   "laps.failing": {
     "other": "{count} 件のタスクが失敗"
   },

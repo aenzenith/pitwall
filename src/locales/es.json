@@ -2750,6 +2750,8 @@
   "laps.phase.short.refill": "Recarga",
   "laps.phase.short.waiting": "En cola",
   "laps.phase.short.retry": "Reintento",
+  "laps.phase.short.asking": "Pregunta",
+  "laps.phase.asking": "Esperando tu respuesta",
   "laps.failing": {
     "one": "{count} tarea falló",
     "many": "{count} tareas fallaron",

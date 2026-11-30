@@ -2577,6 +2577,8 @@
   "laps.phase.short.refill": "等待恢复",
   "laps.phase.short.waiting": "排队中",
   "laps.phase.short.retry": "将重试",
+  "laps.phase.short.asking": "提问",
+  "laps.phase.asking": "等待你的回答",
   "laps.failing": {
     "other": "{count} 个任务失败"
   },

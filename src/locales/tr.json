@@ -2666,6 +2666,8 @@
   "laps.phase.short.refill": "Dolum",
   "laps.phase.short.waiting": "Sırada",
   "laps.phase.short.retry": "Tekrar",
+  "laps.phase.short.asking": "Soru",
+  "laps.phase.asking": "Yanıtını bekliyor",
   "laps.failing": {
     "one": "{count} iş hata verdi",
     "other": "{count} iş hata verdi"

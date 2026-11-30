@@ -2895,6 +2895,8 @@
   "laps.phase.short.refill": "Пополнение",
   "laps.phase.short.waiting": "В очереди",
   "laps.phase.short.retry": "Повтор",
+  "laps.phase.short.asking": "Вопрос",
+  "laps.phase.asking": "Ждёт твоего ответа",
   "laps.failing": {
     "one": "{count} задача с ошибкой",
     "few": "{count} задачи с ошибкой",

@@ -2683,6 +2683,8 @@
   "laps.phase.short.refill": "Refill",
   "laps.phase.short.waiting": "In line",
   "laps.phase.short.retry": "Retry",
+  "laps.phase.short.asking": "Question",
+  "laps.phase.asking": "Waiting for your answer",
   "laps.failing": {
     "one": "{count} job failed",
     "other": "{count} jobs failed"

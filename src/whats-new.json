@@ -46,6 +46,18 @@
     {
       "kind": "new",
       "title": {
+        "en": "Answer a lap's question from the Overview",
+        "tr": "Turun sorusu artık Genel bakıştan yanıtlanıyor",
+        "de": "Fragen einer Runde in der Übersicht beantworten",
+        "es": "Responde desde el Resumen a lo que pregunta una vuelta",
+        "ru": "На вопрос круга можно ответить из Обзора",
+        "ja": "ラップからの質問に概要ページで答えられます",
+        "zh-Hans": "圈次提出的问题可以在概览页直接回答"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Edit a queued message before it goes",
         "tr": "Sıradaki mesaj artık düzenlenebiliyor",
         "de": "Wartende Nachrichten bearbeiten",
