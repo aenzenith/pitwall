@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.28.0](https://github.com/aenzenith/pitwall/compare/v1.27.1...v1.28.0) (2026-11-30)
+
+
+### Features
+
+* **chat:** a queued message could be double-clicked and edited before it went ([7f2825a](https://github.com/aenzenith/pitwall/commit/7f2825a422c7392f1b47213e58b7d0024b7786e8))
+* **fuel:** the Fuel page showed today's tokens and cost by model, project and hour ([21b44d1](https://github.com/aenzenith/pitwall/commit/21b44d1b55ca87955656f1388b7c380698e41c5f))
+* **laps:** a lap waiting on Claude's question could be answered from the Overview ([b61ac2b](https://github.com/aenzenith/pitwall/commit/b61ac2bfc3b58e23b248b6834326e52ad2b639cc))
+* **window:** every page, panel and dialog took the night road's HUD look ([0d3326e](https://github.com/aenzenith/pitwall/commit/0d3326e462cd519a7770b433a72f76bc917c67de))
+* **window:** the window moved onto a night road under glass, and the Overview took the Track page's place ([0698dc1](https://github.com/aenzenith/pitwall/commit/0698dc146b7fe387dd1604a61048a91dc1e8c0ec))
+
+
+### Bug Fixes
+
+* **chat:** the status line's shimmer leapt each time a turn's words changed ([c83c964](https://github.com/aenzenith/pitwall/commit/c83c96476fdee67fe2004c74a5317b4ab78f212e))
+* **sessions:** looking at one session marked the project's other sessions seen ([c207acc](https://github.com/aenzenith/pitwall/commit/c207acc3e80e7f2c44e892a496615bde05a541a0))
+* **terminal:** tabs that didn't fit a narrow row were cut off, where they now narrow and then scroll ([50be4ef](https://github.com/aenzenith/pitwall/commit/50be4efd04c8e343db4b53c20b3c6cdd372a773a))
+
+
+### Performance
+
+* **window:** the main window drew at the screen's own rate, 120 Hz on ProMotion ([f994b78](https://github.com/aenzenith/pitwall/commit/f994b787ebfbaf0595a264a9265633b71936be6f))
+
 ## [1.27.1](https://github.com/aenzenith/pitwall/compare/v1.27.0...v1.27.1) (2026-11-26)
 
 
