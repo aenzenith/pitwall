@@ -51,8 +51,9 @@ const SIGN = { add: "+", del: "−", context: " ", hunk: "" } as const;
   overflow: auto;
   background: var(--bg-log);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 19px;
+  scrollbar-width: thin;
 }
 
 .lines {
@@ -61,10 +62,17 @@ const SIGN = { add: "+", del: "−", context: " ", hunk: "" } as const;
   padding: 4px 0 40px;
 }
 
+/* A hunk's head: a band of the current line's tone, as wide as the screen. */
 .hunk {
-  padding: 6px 16px 4px;
-  font-size: 11.5px;
-  color: var(--text-faint);
+  position: sticky;
+  left: 0;
+  height: 26px;
+  margin-top: 4px;
+  padding: 0 14px;
+  font-size: 11px;
+  line-height: 26px;
+  color: var(--text-subtle);
+  background: var(--bg-code-line);
   -webkit-user-select: none;
   user-select: none;
 }
@@ -109,11 +117,11 @@ const SIGN = { add: "+", del: "−", context: " ", hunk: "" } as const;
 }
 
 .add .sign {
-  color: var(--run);
+  color: var(--run-text);
 }
 
 .del .sign {
-  color: var(--crash);
+  color: var(--crash-text);
 }
 
 .code {
@@ -123,6 +131,6 @@ const SIGN = { add: "+", del: "−", context: " ", hunk: "" } as const;
 }
 
 .del .code {
-  color: var(--text-muted);
+  opacity: 0.82;
 }
 </style>

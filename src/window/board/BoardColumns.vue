@@ -104,8 +104,32 @@ useSlide(root, order);
 
 <template>
   <!-- As a list the whole board scrolls; as columns each of them does. -->
-  <div ref="root" :class="['bcols', layout]" :data-column-body="layout === 'list' ? '' : undefined">
-    <section v-for="(col, x) in columns" :key="col.column" :class="['bcol', col.column]" :data-column="col.column" :data-colx="x" :aria-labelledby="`bcol-${col.column}`">
+  <!-- The HUD (lib/hud): as columns, each one a sheet (the first one's top free to rise toward the
+       sidebar) in one list, so the selection's light glides from card to card across them; as a
+       list, one sheet that scrolls, each column's cards a list of rows. -->
+  <div
+    ref="root"
+    :class="['bcols', layout]"
+    :data-column-body="layout === 'list' ? '' : undefined"
+    :data-h="layout === 'list' ? 'sheet' : 'list'"
+    :data-bend="layout === 'list' ? 'left' : undefined"
+    :data-cut="layout === 'list' ? '4 12 4 12' : undefined"
+    :data-hclip="layout === 'list' ? '' : undefined"
+  >
+    <section
+      v-for="(col, x) in columns"
+      :key="col.column"
+      :class="['bcol', col.column]"
+      :data-column="col.column"
+      :data-colx="x"
+      :aria-labelledby="`bcol-${col.column}`"
+      :data-h="layout === 'list' ? undefined : 'sheet'"
+      :data-bend="layout === 'list' ? undefined : x === 0 ? 'left' : 'none'"
+      :data-cut="layout === 'list' ? undefined : x === 0 ? '4 12 4 12' : '12 12 4 4'"
+      :data-grid="layout === 'list' ? undefined : x === 0 ? '0 0 48 40' : '0 0 0 0'"
+      :data-delay="layout === 'list' ? undefined : (x * 0.05).toFixed(2)"
+    >
+      <div v-if="layout === 'list' && x > 0" class="bcol-rule" data-h="rule" data-fade="both" data-k=".7"></div>
       <div class="bcol-top">
         <h2 :id="`bcol-${col.column}`" class="bcol-head">
           <span class="bcol-mark">
@@ -118,15 +142,16 @@ useSlide(root, order);
           <span class="bcol-name">{{ label(col.column) }}</span>
           <span class="bcol-count">{{ col.count }}</span>
         </h2>
-        <button v-if="col.column === 'queued'" type="button" class="badd" :title="t('board.addShortTitle')" :aria-label="t('board.addShortTitle')" @click="emit('add')">
+        <button v-if="col.column === 'queued'" type="button" class="badd" :title="t('board.addShortTitle')" :aria-label="t('board.addShortTitle')" data-h="btn" data-ghostbtn @click="emit('add')">
           <Icon name="plus" :size="12" />
           <span class="badd-text">{{ t("board.addShort") }}</span>
         </button>
       </div>
-      <div :class="['bcol-body', { none: !col.entries.length }]" :data-column-body="layout === 'columns' ? '' : undefined" data-slide-box>
-        <div class="bcol-list" role="list" :aria-labelledby="`bcol-${col.column}`">
+      <div v-if="layout === 'columns'" class="bcol-rule" data-h="rule" data-fade="right" data-k=".8"></div>
+      <div :class="['bcol-body', { none: !col.entries.length }]" :data-column-body="layout === 'columns' ? '' : undefined" :data-hclip="layout === 'columns' ? '' : undefined" data-slide-box>
+        <div class="bcol-list" role="list" :aria-labelledby="`bcol-${col.column}`" :data-h="layout === 'list' ? 'list' : undefined">
           <template v-for="entry in col.entries" :key="entry.key">
-            <div v-if="!entry.card" :class="['bslot', col.column]" :style="{ height: slotHeight(col.column, col.cards) }" data-slot aria-hidden="true"></div>
+            <div v-if="!entry.card" :class="['bslot', col.column]" :style="{ height: slotHeight(col.column, col.cards) }" data-slot aria-hidden="true" data-h="btn" data-ghostbtn data-alpha=".9" :data-cut="col.column === 'done' || layout === 'list' ? '4' : '6'"></div>
             <BoardCard
               v-else
               :data-slide="slideKey(col.column, entry.card.id)"
@@ -148,6 +173,7 @@ useSlide(root, order);
   </div>
 </template>
 
+<style scoped src="./reset.css"></style>
 <style scoped>
 /* Four lanes side by side, each as tall as the board; a long one scrolls on its own. */
 .bcols {
@@ -157,19 +183,7 @@ useSlide(root, order);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-rows: minmax(0, 1fr);
-  padding: 0 8px;
-}
-
-/* The line under the lanes' heads, the board's whole width: level with the one under the
-   details' head (100px: the bar's 56 and a head's 44). */
-.bcols.columns::before {
-  content: "";
-  position: absolute;
-  top: 43px;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: var(--line);
+  gap: 10px;
 }
 
 .bcol {
@@ -179,10 +193,6 @@ useSlide(root, order);
   flex-direction: column;
 }
 
-.columns .bcol + .bcol {
-  border-left: 1px solid var(--line-soft);
-}
-
 .bcol-top {
   container-type: inline-size;
   flex-shrink: 0;
@@ -190,8 +200,14 @@ useSlide(root, order);
   align-items: center;
   gap: 8px;
   min-width: 0;
-  height: 44px;
-  padding: 0 12px;
+  height: 42px;
+  padding: 0 8px 0 15px;
+}
+
+/* The hairline under a column's head (as a list, over each head but the first). */
+.bcol-rule {
+  flex-shrink: 0;
+  margin: 0 10px;
 }
 
 .bcol-head {
@@ -201,9 +217,9 @@ useSlide(root, order);
   gap: 8px;
   min-width: 0;
   margin: 0;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-subtle);
   white-space: nowrap;
@@ -243,17 +259,10 @@ useSlide(root, order);
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px;
+  padding: 10px 10px 18px;
   overflow-x: hidden;
   overflow-y: auto;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: calc(10px + var(--panel-over, 0px));
-  scroll-padding-bottom: var(--panel-over, 0px);
-}
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.bcol-body::-webkit-scrollbar-track {
-  margin-bottom: var(--panel-over, 0px);
+  scrollbar-width: none;
 }
 
 
@@ -273,17 +282,10 @@ useSlide(root, order);
 .bcols.list {
   display: flex;
   flex-direction: column;
-  padding: 0 0 12px;
+  padding: 4px 0 12px;
   overflow-x: hidden;
   overflow-y: auto;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: calc(12px + var(--panel-over, 0px));
-  scroll-padding-bottom: var(--panel-over, 0px);
-}
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.bcols.list::-webkit-scrollbar-track {
-  margin-bottom: var(--panel-over, 0px);
+  scrollbar-width: none;
 }
 
 
@@ -293,10 +295,6 @@ useSlide(root, order);
 
 .list .bcol-top {
   padding: 0 20px;
-}
-
-.list .bcol + .bcol .bcol-top {
-  border-top: 1px solid var(--line);
 }
 
 .list .bcol-body {
@@ -321,32 +319,21 @@ useSlide(root, order);
   padding-right: 8px;
 }
 
-/* Where a dragged card would land. */
+/* Where a dragged card would land: a plate of its own, lit (lib/hud). */
 .bslot {
   flex-shrink: 0;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-card);
-  background: var(--bg-slot);
-}
-
-.list .bslot {
-  border-radius: var(--radius-control);
+  display: block;
+  pointer-events: none;
 }
 
 /* A done row's room: its padding and one line of its text. */
 .bslot.done {
   padding: 8px 6px;
-  border-radius: var(--radius-control);
   font-size: 12.5px;
 }
 
 .bslot.done::before {
   content: "\200b";
-}
-
-.bslot.claude {
-  border-color: var(--claude-line);
-  background: var(--claude-bg);
 }
 
 /* At the right end of Up next's head, in both layouts: a card is written from there. It looks as
@@ -359,15 +346,11 @@ useSlide(root, order);
   min-width: 0;
   height: 24px;
   padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
   font-size: 12px;
   color: var(--text-muted);
 }
 
 .badd:hover {
-  background: var(--bg-icon-hover);
   color: var(--text-strong);
 }
 

@@ -991,6 +991,10 @@ export type LabelItem = {
    * `leadFrom` (its light, in the world). */
   alts?: ReadonlyArray<readonly [number, number]>;
   leadFrom?: [number, number, number];
+  /** The word (by id) it goes to stand under, their right edges together, when its own place meets
+   * a panel: a sign at now, off the road's left edge, where a tall tower stands. The road is fitted
+   * to whichever of its two places is clear. */
+  under?: string;
   /** Where across its point stands once the lanes are in their places, while they move (lib/night/
    * layout): it is weighed against the other words there, so it neither steps aside nor hides for a
    * neighbour only passing or a sub-lane still opening. */
@@ -1210,9 +1214,11 @@ export function labelItems(road: Road, look: Look, words: Words): LabelItem[] {
       cls: `gy at ${g.kind}${g.kind === "wait" ? ` ${g.agent}` : ""}${hot}`,
       act: `lap:${g.lap}`,
       // A sign at now stands still on the road: the road is fitted to it, and kept clear of the
-      // panels and the page's edge.
+      // panels and the page's edge. Where the tower covers its place it stands under now's word,
+      // and the road keeps its size.
       keep: true,
       fixed: true,
+      under: "now",
       html: `<span class="l1">${esc(g.name)}</span><span class="l2">${state}</span>`,
     });
   }

@@ -444,4 +444,23 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
   background: var(--bg-control-hover);
   color: var(--text-faint);
 }
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   The side panel keeps the conversation's solid ground (it hides the conversation under it, where
+   the kit's drawing wouldn't show): its look follows the kit's in CSS, square, a question on a line
+   at its left as the user's message is in the conversation, the box a hairline. */
+:root.h-gl :is(.close, .add:focus-visible, .send) {
+  border-radius: 0;
+}
+
+:root.h-gl .asked {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 2px 0 0 var(--off);
+}
+
+:root.h-gl .box {
+  border-color: var(--line);
+  border-radius: 0;
+}
 </style>

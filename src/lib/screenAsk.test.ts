@@ -169,6 +169,46 @@ describe("a terminal's dialog, read off its screen", () => {
     expect(reviewed.answers).toEqual(["Which colour do you like? → Blue", "Which size do you like? → Small"]);
   });
 
+  // A command of many lines (a `python3 -c` script) makes Claude Code's dialog taller than the tab:
+  // its top goes into the scrollback, or off the screen altogether. The call showed the choices
+  // with no command (30 Nov).
+  const script = [' grep -rn "KeyP" src-tauri/src/settings.rs | head; python3 -c "', " import json", " d=json.load(open('src/locales/en.json'))", " def walk(o,p=''):", "   if isinstance(o,dict):", "     for k,v in o.items(): yield from walk(v,p+'.'+k if p else k)", "   else: yield p,o", " keys=list(walk(d))", " print(len(keys))", " for k,v in keys:", "   if k.count('.')<=1 and len(str(v))<40: pass", " top=sorted(set(k.split('.')[0] for k,_ in keys))", " print(top)", ' "'];
+  const tall = [
+    RULE,
+    " Bash command",
+    " Default switcher shortcut and locale top-level keys",
+    DASHES,
+    ...script,
+    DASHES,
+    " Do you want to proceed?",
+    " ❯ 1. Yes",
+    "   2. Yes, and don't ask again for: python3 -c '*",
+    "   3. Yes, and switch to auto mode · auto mode handles these prompts for you",
+    "   4. No",
+    "",
+    " Esc to cancel · Tab to amend",
+  ];
+  const command = script.map((line) => line.slice(1)).join("\n");
+
+  it("reads a permission whose command runs over many lines, its top in the scrollback", () => {
+    const ask = readScreenAsk(["⏺ Listing the keys.", "", ...tall, "", ""], false)!;
+    expect(ask.rows.map((row) => row.label)).toEqual(["Yes", "Yes, and don't ask again for: python3 -c '*", "Yes, and switch to auto mode", "No"]);
+    expect(ask.command).toBe(command);
+    expect(ask.note).toBe("Default switcher shortcut and locale top-level keys");
+    // Longer still: more than 24 rows over its choices.
+    const more = Array.from({ length: 8 }, (_, i) => ` print(${i})`);
+    const longer = readScreenAsk([...tall.slice(0, 5), ...more, ...tall.slice(5)], false)!;
+    expect(longer.command).toBe([script[0].slice(1), ...more.map((line) => line.slice(1)), ...script.slice(1).map((line) => line.slice(1))].join("\n"));
+    expect(longer.note).toBe("Default switcher shortcut and locale top-level keys");
+  });
+
+  it("reads what is left of a command whose top went off the screen", () => {
+    const ask = readScreenAsk(tall.slice(9), false)!;
+    expect(ask.rows).toHaveLength(4);
+    expect(ask.command).toBe(["…", ...script.slice(5).map((line) => line.slice(1))].join("\n"));
+    expect(ask.note).toBe("");
+  });
+
   it("reads nothing where it can't be sure", () => {
     // A form whose tab shown can't be told (no tab drawn on a ground of its own).
     expect(readScreenAsk(question.map((line) => (line === " ☐ Colour" ? "←  ☐ Colour  ☐ Size  ✔ Submit  →" : line)), true)).toBeNull();

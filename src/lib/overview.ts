@@ -10,6 +10,7 @@ import { computed, ref } from "vue";
 
 import { agentName, agentOf, agentOn, agentsOn } from "./agents";
 import { codexFuel, codexRefillAt } from "./codexFuel";
+import { keepDay } from "./dayCache";
 import { leadOf, left, pace } from "./fuel";
 import { hasAgent, lapAgent, type LapView, type RunMark, type RunResult } from "./laps";
 import { atWork } from "./pages";
@@ -283,7 +284,10 @@ export async function loadToday(): Promise<void> {
   if (asking) return;
   asking = true;
   try {
-    today.value = dayMarks(await api.daySummary(null));
+    const summary = await api.daySummary(null);
+    // Kept for the Today page too, which shows it at once (lib/dayCache).
+    keepDay(null, summary);
+    today.value = dayMarks(summary);
   } catch {
     // Kept as it was.
   } finally {

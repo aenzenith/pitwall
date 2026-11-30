@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
     <!-- One row: the glyph, each project's mark and letters, the fuel left. Dragged by anything but
          a project. -->
     <template v-if="strip">
-      <span class="grip" @mousedown="drag"><PitwallGlyph :size="15" lamps="var(--run)" /></span>
+      <span class="grip" @mousedown="drag"><PitwallGlyph :size="15" /></span>
       <ul class="chips" :aria-label="t('common.projects')" @mousedown.self="drag">
         <li
           v-for="project in chips"
@@ -344,7 +344,7 @@ onBeforeUnmount(() => {
     <template v-else>
       <!-- The head: the window is dragged by it. -->
       <header class="head" @mousedown="drag">
-        <span class="glyph"><PitwallGlyph :size="15" lamps="var(--run)" /></span>
+        <span class="glyph"><PitwallGlyph :size="15" /></span>
         <span v-if="running" class="count run" role="img" :aria-label="t('popover.running', { count: running })">{{ running }}</span>
         <span v-if="working" class="count claude" role="img" :aria-label="workingLabel">{{ working }}</span>
         <span class="grow"></span>

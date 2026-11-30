@@ -99,7 +99,7 @@ function onBackdrop(event: MouseEvent): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog import" :aria-label="t('backup.importTitle')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop">
+  <dialog data-h="pane" data-hroot="dialog" data-modal data-z="84" ref="dialog" class="dialog import" :aria-label="t('backup.importTitle')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop">
     <div class="body">
       <div class="head">
         <div class="title">{{ t("backup.importTitle") }}</div>
@@ -109,7 +109,7 @@ function onBackdrop(event: MouseEvent): void {
 
       <div class="checks">
         <label v-for="row in rows" :key="row.id" :class="['check', { lacks: !has[row.id] }]">
-          <input v-model="parts[row.id]" type="checkbox" :disabled="!has[row.id] || busy" />
+          <input v-model="parts[row.id]" type="checkbox" data-h="check" :disabled="!has[row.id] || busy" />
           <span class="check-text">
             <span class="check-name">{{ row.name }}</span>
             <small v-if="!has[row.id]">{{ t("backup.missingPart") }}</small>
@@ -122,8 +122,8 @@ function onBackdrop(event: MouseEvent): void {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
 
       <div class="actions">
-        <button ref="cancelButton" type="button" class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button type="button" class="control primary" :disabled="busy || nothing" :aria-busy="busy" @click="run">
+        <button ref="cancelButton" type="button" data-h="btn" class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+        <button type="button" data-h="btn" data-primary class="control primary" :disabled="busy || nothing" :aria-busy="busy" @click="run">
           <span :class="{ hidden: busy }">{{ t("backup.importDo") }}</span>
           <Spinner v-if="busy" class="over" :size="12" />
         </button>
@@ -134,6 +134,7 @@ function onBackdrop(event: MouseEvent): void {
 
 <style scoped src="./dialog.css"></style>
 
+<style scoped src="../dialog.css"></style>
 <style scoped>
 .import {
   width: 420px;
@@ -146,13 +147,13 @@ function onBackdrop(event: MouseEvent): void {
 }
 
 .check.lacks .check-name {
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .note {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 </style>

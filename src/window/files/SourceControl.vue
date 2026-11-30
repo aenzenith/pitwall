@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { changesOf, loadHistory, openCommit, openDiff, refreshFiles, type Commit, type ProjectFiles } from "../../lib/explorer";
 import { layout, type GraphRow } from "../../lib/gitGraph";
+import { KIT } from "../../lib/hud/kit";
 import { language, t } from "../../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../../lib/nativeMenu";
 import { api, now } from "../../lib/store";
@@ -61,6 +62,34 @@ const x = (lane: number) => LANE / 2 + 3 + lane * LANE;
 const path = (from: number, to: number, top: number, bottom: number) =>
   from === to ? `M ${x(from)} ${top} V ${bottom}` : `M ${x(from)} ${top} C ${x(from)} ${(top + bottom) / 2} ${x(to)} ${(top + bottom) / 2} ${x(to)} ${bottom}`;
 const colour = (index: number) => `var(--lane-${index})`;
+/** The history's nodes glow (the kit's painter, GL only): the branch's newest brightest, the
+ * working tree a ring; only the rows in sight, from the first row's place and the rows' height. */
+const historyList = ref<HTMLElement | null>(null);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function paintGraph(g: any): void {
+  const list = historyList.value;
+  const first = list?.querySelector<HTMLElement>(".commit");
+  if (!list || !first) return;
+  const box = list.getBoundingClientRect();
+  const top = first.getBoundingClientRect();
+  const all = lines.value;
+  const from = Math.max(0, Math.floor((box.top - top.top) / ROW));
+  const to = Math.min(all.length, Math.ceil((box.bottom - top.top) / ROW) + 1);
+  for (let i = from; i < to; i++) {
+    const line = all[i];
+    const cx = top.left + x(line.row.lane);
+    const cy = top.top + i * ROW + MID;
+    if (line.kind === "work") g.put(2, cx, cy, 5, 5, g.ink, 0.35 * g.ent, 0.35, 0, 0);
+    else if (isHead(line)) g.put(6, cx, cy, 13, 13, g.lock, 0.85 * g.ent, 2.6, 4, 0, 0, 0, 9);
+    else g.put(6, cx, cy, 9, 9, g.ink, (0.35 - 0.1 * Math.min(line.row.lane, 2)) * g.ent, 1.6, 2.4, 0, 0, 0, 6);
+  }
+}
+watch(historyList, (now, was) => {
+  if (was) KIT.paint(was, null);
+  if (now) KIT.paint(now, paintGraph);
+});
+onBeforeUnmount(() => historyList.value && KIT.paint(historyList.value, null));
+const isHead = (line: Line) => !!props.files.history?.head && line.kind === "commit" && line.commit.id === props.files.history.head;
 
 /** A ref as a chip: the branch checked out stands out, a tag says so. */
 function chips(commit: Commit): Array<{ text: string; current: boolean; tag: boolean }> {
@@ -169,11 +198,13 @@ const branch = computed(() => props.project.git);
           <span class="group-name">{{ t("scm.changes") }}</span>
           <span class="count">{{ changes.length }}</span>
         </button>
-        <div v-if="changesOpen" class="list">
+        <div v-if="changesOpen" class="list" data-h="list" data-hclip>
           <div v-if="!changes.length" class="note">{{ t("scm.noChanges") }}</div>
           <div
             v-for="change in changes"
             :key="change.path"
+            data-h="row"
+            :aria-selected="change.path === files.active"
             :class="['change', TONE[change.mark], { on: change.path === files.active }]"
             :title="change.path"
             @click="$event.detail < 2 && openDiff(files, change.path)"
@@ -211,12 +242,14 @@ const branch = computed(() => props.project.git);
           <Icon :name="historyOpen ? 'chevron-down' : 'chevron'" :size="12" class="ico" />
           <span class="group-name">{{ t("scm.history") }}</span>
         </button>
-        <div v-if="historyOpen" class="list" @scroll.passive="onScroll">
+        <div v-if="historyOpen" ref="historyList" class="list" data-h="list" data-hclip @scroll.passive="onScroll">
           <div v-if="files.history?.loading && !files.history.commits.length" class="note"><Spinner /> {{ t("files.loading") }}</div>
           <div v-else-if="files.history && !files.history.commits.length" class="note">{{ t("scm.noCommits") }}</div>
           <div
             v-for="(line, i) in lines"
             :key="line.kind === 'work' ? 'work' : line.commit.id"
+            data-h="row"
+            :aria-selected="line.kind === 'commit' && files.active === `commit:${line.commit.id}`"
             :class="['commit', { on: line.kind === 'commit' && files.active === `commit:${line.commit.id}`, work: line.kind === 'work' }]"
             :title="line.kind === 'commit' ? `${line.commit.subject}\n${line.commit.author} · ${clock.full.format(new Date(line.commit.time * 1000))} · ${line.commit.id.slice(0, 7)}` : undefined"
             @click="line.kind === 'commit' && $event.detail < 2 && openCommit(files, line.commit.id)"
@@ -230,10 +263,12 @@ const branch = computed(() => props.project.git);
               <circle
                 :cx="x(line.row.lane)"
                 :cy="MID"
-                :r="line.kind === 'work' || (files.history?.head && line.kind === 'commit' && line.commit.id === files.history.head) ? 4 : 3.5"
-                :fill="line.kind === 'work' ? 'var(--mark-ring, var(--bg-sidebar))' : colour(line.row.colour)"
-                :stroke="colour(line.row.colour)"
-                :stroke-width="line.kind === 'work' ? 1.6 : 0"
+                :class="{ head: isHead(line) }"
+                :r="line.kind === 'work' || isHead(line) ? 4 : 3.5"
+                :fill="line.kind === 'work' ? 'none' : isHead(line) ? 'var(--text-lit)' : 'var(--bg-log)'"
+                :stroke="isHead(line) ? 'var(--text-lit)' : colour(line.row.colour)"
+                :stroke-dasharray="line.kind === 'work' ? '2 2' : undefined"
+                stroke-width="1.4"
               />
             </svg>
             <template v-if="line.kind === 'work'">
@@ -241,7 +276,7 @@ const branch = computed(() => props.project.git);
             </template>
             <template v-else>
               <span class="subject">{{ line.commit.subject }}</span>
-              <span v-for="chip in chips(line.commit)" :key="chip.text" :class="['chip', { current: chip.current, tag: chip.tag }]">{{ chip.text }}</span>
+              <span v-for="chip in chips(line.commit)" :key="chip.text" data-h="seg" :class="['chip', { current: chip.current, tag: chip.tag }]">{{ chip.text }}</span>
               <span class="when">{{ when(line.commit.time) }}</span>
             </template>
             <span v-if="i === lines.length - 1 && files.history?.loading" class="more"><Spinner /></span>
@@ -256,18 +291,24 @@ const branch = computed(() => props.project.git);
       <span class="branch-name">{{ branch.branch }}</span>
       <span v-if="branch.ahead || branch.behind" class="sync">↑{{ branch.ahead }} ↓{{ branch.behind }}</span>
       <span class="grow"></span>
-      <button type="button" class="icon" :aria-label="t('scm.refresh')" :title="t('scm.refresh')" @click="refreshFiles(files)"><Icon name="restart" :size="12" /></button>
+      <button type="button" class="icon" data-h="btn" data-quiet :aria-label="t('scm.refresh')" :title="t('scm.refresh')" @click="refreshFiles(files)"><Icon name="restart" :size="12" /></button>
     </div>
   </aside>
 </template>
 
 <style scoped src="../detail/detail.css"></style>
 <style scoped>
+/* On the pane's glass. The history's lanes are greys, the one in front brightest: a colour of
+   their own would say a state they don't have. */
 .scm {
+  --lane-0: color-mix(in srgb, var(--text-soft) 55%, transparent);
+  --lane-1: color-mix(in srgb, var(--text-subtle) 60%, transparent);
+  --lane-2: color-mix(in srgb, var(--text-faint) 60%, transparent);
+  --lane-3: var(--lane-2);
+  --lane-4: var(--lane-2);
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--bg-sidebar);
 }
 
 .panes {
@@ -282,7 +323,7 @@ const branch = computed(() => props.project.git);
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 4px 4px 0;
+  padding: 4px 6px 0;
 }
 
 .pane.open {
@@ -303,7 +344,8 @@ const branch = computed(() => props.project.git);
   z-index: 1;
   flex-shrink: 0;
   height: 1px;
-  background: var(--line-soft);
+  margin: 0 10px;
+  background: var(--line);
   transition: background-color 0.12s ease;
 }
 
@@ -320,7 +362,7 @@ const branch = computed(() => props.project.git);
 .sash.live:hover,
 .sash.dragging,
 .sash:focus-visible {
-  background: var(--line-selected);
+  background: var(--text-subtle);
   transition-delay: 0.15s;
 }
 
@@ -332,19 +374,18 @@ const branch = computed(() => props.project.git);
   outline: none;
 }
 
-/* As the file's status bar (FileViewer): one bar along the window's foot. */
+/* As the file's status bar (FileViewer): one bar along the pane's foot, level with it. */
 .foot {
-  height: 28px;
+  height: 32px;
   flex-shrink: 0;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 7px;
   padding: 0 4px 0 12px;
-  border-top: 1px solid var(--line-soft);
-  background: var(--bg-files-bar);
+  border-top: 1px solid var(--line);
   font-size: 11.5px;
-  color: var(--text-soft);
+  color: var(--text-subtle);
   white-space: nowrap;
 }
 
@@ -358,6 +399,7 @@ const branch = computed(() => props.project.git);
 }
 
 .branch-name {
+  color: var(--text-soft);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -385,8 +427,13 @@ const branch = computed(() => props.project.git);
   font: inherit;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--text-soft);
+  letter-spacing: 0.02em;
+  color: var(--text-subtle);
   text-align: left;
+}
+
+.group:hover {
+  color: var(--text-soft);
 }
 
 .group-name {
@@ -399,11 +446,12 @@ const branch = computed(() => props.project.git);
   box-sizing: border-box;
   padding: 0 5px;
   border-radius: 8px;
-  background: var(--bg-control-on);
-  font-size: 10px;
+  background: var(--files-tint);
+  font-size: 10.5px;
+  font-weight: 500;
   line-height: 16px;
   text-align: center;
-  color: var(--text);
+  color: var(--text-faint);
 }
 
 .ico {
@@ -427,20 +475,20 @@ const branch = computed(() => props.project.git);
 }
 
 .change {
-  height: 22px;
+  height: 24px;
   padding: 0 8px 0 22px;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
-.change:hover,
-.commit:hover {
-  background: var(--bg-row-hover);
+/* The kit's row lights the one pointed at and the one picked. */
+.change:hover .name,
+.commit:hover .subject {
+  color: var(--text);
 }
 
-.change.on,
-.commit.on {
-  background: var(--bg-selected);
-  box-shadow: inset 0 0 0 1px var(--line-selected);
+.change.on .name,
+.commit.on .subject {
+  color: var(--text-strong);
 }
 
 .name {
@@ -502,7 +550,8 @@ const branch = computed(() => props.project.git);
 
 .lanes path {
   fill: none;
-  stroke-width: 1.6;
+  stroke-width: 1.4;
+  stroke-linecap: round;
 }
 
 .subject {
@@ -511,7 +560,7 @@ const branch = computed(() => props.project.git);
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 12.5px;
-  color: var(--text);
+  color: var(--text-soft);
 }
 
 .work .subject {
@@ -519,26 +568,25 @@ const branch = computed(() => props.project.git);
   color: var(--text-muted);
 }
 
+/* A ref on the kit's segment plate. */
 .chip {
+  display: inline-block;
   flex-shrink: 0;
-  max-width: 84px;
+  max-width: 96px;
   overflow: hidden;
   text-overflow: ellipsis;
-  height: 16px;
+  height: 18px;
   padding: 0 6px;
-  border-radius: 8px;
-  background: var(--bg-control-on);
   font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 16px;
-  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 18px;
+  color: var(--text-soft);
 }
 
 /* The branch checked out (a modifier of its own: a shared name like `.head` once laid it out
    as a flex box, and its "…" went). */
 .chip.current {
   color: var(--text-strong);
-  box-shadow: inset 0 0 0 1px var(--line-selected);
 }
 
 .when {
@@ -563,5 +611,15 @@ const branch = computed(() => props.project.git);
 
 .state {
   padding: 16px 14px;
+}
+
+/* The kit's button over detail.css's: under GL its plate and light are the kit's, so the app's own
+   ground and frame step back. */
+:root.h-gl .icon[data-h="btn"],
+:root.h-gl .icon[data-h="btn"]:hover:not(:disabled),
+:root.h-gl .control[data-h="btn"],
+:root.h-gl .control[data-h="btn"]:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
 }
 </style>

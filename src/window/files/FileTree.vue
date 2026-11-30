@@ -381,7 +381,7 @@ defineExpose({ focusSearch });
 
 <template>
   <div class="tree-pane" @mousedown.capture="onPaneDown" @click.capture="onPaneClick" @dblclick.capture="onPaneDouble">
-    <label class="search">
+    <label class="search" data-h="field">
       <Icon name="search" :size="12" />
       <input
         ref="search"
@@ -398,6 +398,10 @@ defineExpose({ focusSearch });
           v-for="option in (['case', 'word', 'regex'] as const)"
           :key="option"
           type="button"
+          data-h="btn"
+          data-cut="3"
+          :data-primary="files.searchOptions[option] ? '' : undefined"
+          :data-quiet="files.searchOptions[option] ? undefined : ''"
           :class="['option', option, { on: files.searchOptions[option] }]"
           :aria-pressed="files.searchOptions[option]"
           :aria-label="t(`files.option.${option}`)"
@@ -410,12 +414,13 @@ defineExpose({ focusSearch });
       </span>
     </label>
 
-    <div v-if="query.trim()" ref="box" class="results" role="listbox" :aria-label="t('files.search')">
+    <div v-if="query.trim()" ref="box" class="results" data-h="list" data-hclip role="listbox" :aria-label="t('files.search')">
       <template v-for="row in results" :key="row.key">
         <button
           v-if="row.kind === 'head'"
           type="button"
           tabindex="-1"
+          data-h="row"
           class="group"
           :aria-expanded="row.open"
           @click="row.section === 'names' ? (namesFolded = !namesFolded) : (textFolded = !textFolded)"
@@ -427,6 +432,7 @@ defineExpose({ focusSearch });
         </button>
         <div
           v-else-if="row.kind === 'name'"
+          data-h="row"
           role="option"
           :aria-selected="row.at === picked"
           :class="['hit', { on: row.at === picked }]"
@@ -448,6 +454,7 @@ defineExpose({ focusSearch });
         </div>
         <div
           v-else-if="row.kind === 'file'"
+          data-h="row"
           role="option"
           :aria-selected="row.at === picked"
           :aria-expanded="row.open"
@@ -464,6 +471,7 @@ defineExpose({ focusSearch });
         </div>
         <div
           v-else-if="row.kind === 'line'"
+          data-h="row"
           role="option"
           :aria-selected="row.at === picked"
           :class="['hit', 'found-line', { on: row.at === picked }]"
@@ -477,10 +485,11 @@ defineExpose({ focusSearch });
       </template>
     </div>
 
-    <div v-else ref="list" class="rows" role="tree" :aria-label="t('files.tree')" @keydown="onKey">
+    <div v-else ref="list" class="rows" data-h="list" data-hclip role="tree" :aria-label="t('files.tree')" @keydown="onKey">
       <template v-for="row in rows" :key="row.path">
         <div
           v-if="row.kind === 'entry'"
+          data-h="row"
           role="treeitem"
           :aria-level="row.depth + 1"
           :aria-expanded="row.dir ? row.open : undefined"
@@ -525,27 +534,23 @@ defineExpose({ focusSearch });
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--bg-sidebar);
 }
 
-/* The box is the band itself: as tall as the tab strip beside it and level with it, no frame of
-   its own; a step lighter while it has the keyboard. */
+/* The kit's field at the pane's top (lit while it has the keyboard), its three switches inside. */
 .search {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 34px;
+  gap: 6px;
+  height: 28px;
   box-sizing: border-box;
-  padding: 0 10px 0 12px;
-  border-bottom: 1px solid var(--line-soft);
-  background: var(--bg-code-tabs);
+  margin: 8px 8px 6px;
+  padding: 0 3px 0 9px;
   color: var(--text-faint);
   flex-shrink: 0;
   cursor: text;
 }
 
 .search:focus-within {
-  background: var(--bg-input);
   color: var(--text-subtle);
 }
 
@@ -561,19 +566,18 @@ defineExpose({ focusSearch });
   outline: none;
 }
 
-/* VS Code's three switches at the box's end: lit while on. */
+/* VS Code's three switches at the box's end: the kit's buttons, primary while on. */
 .options {
   display: flex;
-  gap: 2px;
+  gap: 1px;
   flex-shrink: 0;
 }
 
 .option {
   width: 22px;
-  height: 20px;
+  height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
   background: transparent;
   font-family: var(--font-mono);
   font-size: 11px;
@@ -582,7 +586,6 @@ defineExpose({ focusSearch });
 }
 
 .option:hover {
-  background: var(--bg-row-hover);
   color: var(--text-soft);
 }
 
@@ -592,8 +595,6 @@ defineExpose({ focusSearch });
 }
 
 .option.on {
-  background: var(--bg-selected);
-  box-shadow: inset 0 0 0 1px var(--line-selected);
   color: var(--text-strong);
 }
 
@@ -602,7 +603,7 @@ defineExpose({ focusSearch });
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 4px 4px 8px;
+  padding: 4px 6px 12px;
 }
 
 /* The picked row is kept in view by its offset from here. */
@@ -616,17 +617,18 @@ defineExpose({ focusSearch });
   display: flex;
   align-items: center;
   height: 22px;
-  padding-right: 8px;
+  padding-right: 6px;
   border-radius: 5px;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--text-soft);
   cursor: pointer;
   white-space: nowrap;
 }
 
+/* The kit's row lights the one pointed at and the one picked; the words step up with it. */
 .row:hover,
 .hit:hover {
-  background: var(--bg-row-hover);
+  color: var(--text);
 }
 
 /* The global ring (tokens.css), drawn inside: the list clips what goes past its edges. */
@@ -636,8 +638,7 @@ defineExpose({ focusSearch });
 
 .row.active,
 .hit.on {
-  background: var(--bg-selected);
-  box-shadow: inset 0 0 0 1px var(--line-selected);
+  color: var(--text-strong);
 }
 
 .guide {
@@ -645,7 +646,7 @@ defineExpose({ focusSearch });
   top: 0;
   bottom: 0;
   width: 1px;
-  background: var(--line-soft);
+  background: var(--files-guide);
 }
 
 .twisty {
@@ -706,11 +707,11 @@ defineExpose({ focusSearch });
   margin-left: 6px;
   padding: 0 5px;
   border-radius: 8px;
-  background: var(--bg-control-on);
-  font-size: 10px;
+  background: var(--files-tint);
+  font-size: 10.5px;
   line-height: 16px;
   text-align: center;
-  color: var(--text);
+  color: var(--text-subtle);
 }
 
 /* A line found: under its file, its number at the end; what matched on the find colour. */
@@ -733,8 +734,9 @@ defineExpose({ focusSearch });
 
 .found {
   border-radius: 2px;
-  background: var(--find-bg);
-  color: var(--text-strong);
+  background: var(--bg-code-hit);
+  box-shadow: 0 0 0 1px var(--bg-code-hit);
+  color: var(--text-lit);
 }
 
 .line-no {
@@ -757,9 +759,10 @@ defineExpose({ focusSearch });
   border-radius: 5px;
   background: transparent;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--text-soft);
+  letter-spacing: 0.02em;
+  color: var(--text-subtle);
   text-align: left;
 }
 
@@ -889,7 +892,7 @@ defineExpose({ focusSearch });
 }
 
 .more:hover {
-  background: var(--bg-row-hover);
+  color: var(--text);
 }
 
 .state {

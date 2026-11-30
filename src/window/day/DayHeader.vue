@@ -49,7 +49,7 @@ const subtitle = computed(() => {
     <!-- The days as a CSV file (day/DayExportDialog), from the day shown. In a narrow bar it is its
          glyph alone, as the flag is. Its dialog lives outside the bar, whose ground drags the
          window. -->
-    <button type="button" class="export" :aria-label="t('day.export')" :title="t('day.export')" @click="exporting = true">
+    <button type="button" class="export" data-h="btn" :aria-label="t('day.export')" :title="t('day.export')" @click="exporting = true">
       <Icon name="download" :size="14" /> <span class="export-text">{{ t("day.export") }}</span>
     </button>
     <Teleport to="body">
@@ -58,7 +58,7 @@ const subtitle = computed(() => {
     <!-- The chequered flag: what is still open (window/FlagDialog). It reads the projects' Git
          state again first, so the button spins until the dialog is up. In a narrow bar it is its
          glyph alone: its words stay its name and its tooltip. -->
-    <button type="button" class="flag" :aria-label="t('flag.day')" :title="t('flag.day')" :disabled="flagOpening" :aria-busy="flagOpening" @click="openFlag()">
+    <button type="button" class="flag" data-h="btn" :aria-label="t('flag.day')" :title="t('flag.day')" :disabled="flagOpening" :aria-busy="flagOpening" @click="openFlag()">
       <span :class="['flag-label', { hidden: flagOpening }]"><Icon name="flag" :size="13" /> <span class="flag-text">{{ t("flag.day") }}</span></span>
       <Spinner v-if="flagOpening" class="over" :size="12" />
     </button>
@@ -67,14 +67,14 @@ const subtitle = computed(() => {
 
 <style scoped>
 /* The same height and line as the projects toolbar, so switching never moves them. */
+/* The HUD's page head (the canvas's Today): no line under it, the sheets stand below. */
 .bar {
-  height: 56px;
+  height: 62px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 16px 0 22px;
   container-type: inline-size;
 }
 
@@ -87,7 +87,7 @@ const subtitle = computed(() => {
 }
 
 .title {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -111,17 +111,15 @@ const subtitle = computed(() => {
   flex-shrink: 0;
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  border: 0;
   font-size: 13px;
 }
 
-.flag:hover:not(:disabled),
-.export:hover {
-  background: var(--bg-control-hover);
+/* The HUD draws the buttons' plates (lib/hud: data-h="btn"); the app's button ground steps back. */
+:root.h-gl .flag,
+:root.h-gl .export {
+  background: transparent;
 }
-
 .export {
   display: inline-flex;
   align-items: center;

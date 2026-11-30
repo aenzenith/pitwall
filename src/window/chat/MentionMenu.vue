@@ -66,7 +66,7 @@ function parts(label: string): { name: string; folder: string } {
 
 <template>
   <Teleport :to="teleportTo()">
-    <div :id="id" ref="list" class="pop" role="listbox" :aria-label="t('chatInput.mention.title')" :style="{ ...place, height: height === null ? undefined : `${height}px` }" @mousedown.prevent>
+    <div :id="id" ref="list" class="pop" data-hroot="menu" data-h="pane" data-cut="6 6 6 6" role="listbox" :aria-label="t('chatInput.mention.title')" :style="{ ...place, height: height === null ? undefined : `${height}px` }" @mousedown.prevent>
       <div ref="inner">
       <div v-if="!items.length" class="empty">
         <Spinner v-if="loading" :size="12" />
@@ -78,6 +78,7 @@ function parts(label: string): { name: string; folder: string } {
           v-else
           :id="`${id}-${row.index}`"
           role="option"
+          data-h="row"
           :aria-selected="active === row.index"
           :class="['row', { hv: active === row.index }]"
           @mouseenter="emit('hover', row.index)"
@@ -190,5 +191,20 @@ function parts(label: string): { name: string; folder: string } {
   gap: 8px;
   padding: 8px 10px;
   color: var(--text-faint);
+}
+/* ---- the HUD kit (lib/hud: `h-gl` on the root): the menu is the kit's (a menu root, lit row by
+   row), so its own ground, frame, blur and shadow and the row's fill step back. */
+:root.h-gl .pop[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root.h-gl .row[data-h] {
+  border-radius: 0;
+  background: transparent;
 }
 </style>

@@ -106,6 +106,7 @@ const rowId = (i: number) => `chat-hook-${props.id}-${i}`;
               role="option"
               :aria-selected="index(hook) === nav.active.value"
               :aria-expanded="opened === index(hook)"
+              data-h="row"
               :class="['row', { active: index(hook) === nav.active.value, dim: hook.disabled }]"
               @click="
                 nav.active.value = index(hook);
@@ -138,7 +139,7 @@ const rowId = (i: number) => `chat-hook-${props.id}-${i}`;
     </template>
 
     <template #foot>
-      <button type="button" class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
+      <button type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
     </template>
   </DialogFrame>
 </template>

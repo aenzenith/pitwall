@@ -68,7 +68,7 @@ function onBackdrop(event: MouseEvent): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog export" :aria-label="t('backup.exportTitle')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop">
+  <dialog data-h="pane" data-hroot="dialog" data-modal data-z="84" ref="dialog" class="dialog export" :aria-label="t('backup.exportTitle')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop">
     <div class="body">
       <div class="head">
         <div class="title">{{ t("backup.exportTitle") }}</div>
@@ -77,7 +77,7 @@ function onBackdrop(event: MouseEvent): void {
 
       <div class="checks">
         <label v-for="row in rows" :key="row.id" class="check">
-          <input v-model="parts[row.id]" type="checkbox" :disabled="busy" />
+          <input v-model="parts[row.id]" type="checkbox" data-h="check" :disabled="busy" />
           <span class="check-text">{{ t(row.label) }}</span>
         </label>
       </div>
@@ -85,8 +85,8 @@ function onBackdrop(event: MouseEvent): void {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
 
       <div class="actions">
-        <button type="button" class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button ref="exportButton" type="button" class="control primary" :disabled="busy || nothing" :aria-busy="busy" @click="save">
+        <button type="button" data-h="btn" class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+        <button ref="exportButton" type="button" data-h="btn" data-primary class="control primary" :disabled="busy || nothing" :aria-busy="busy" @click="save">
           <span :class="{ hidden: busy }">{{ t("backup.exportDo") }}</span>
           <Spinner v-if="busy" class="over" :size="12" />
         </button>
@@ -97,6 +97,7 @@ function onBackdrop(event: MouseEvent): void {
 
 <style scoped src="./dialog.css"></style>
 
+<style scoped src="../dialog.css"></style>
 <style scoped>
 .export {
   width: 400px;

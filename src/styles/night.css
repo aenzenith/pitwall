@@ -14,6 +14,15 @@
      passes over.
    `.night` (a picture shown large, a badge on a picture) keeps tokens.css's values: it is not
    selected here. */
+
+/* How far the docked terminal panel lies over the page: written onto the few elements that make
+   room for it (lib/panelRoom, `v-panel-room`) and never inherited, so a frame of the panel's slide
+   or drag restyles those elements alone rather than the whole page under them. */
+@property --panel-over {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 :root[data-surface="main"][data-theme="dark"] {
   /* Grounds. */
   --bg-app: #07090d;
@@ -165,6 +174,12 @@
   -webkit-backdrop-filter: var(--night-glass-blur, var(--glass-blur-strong));
   backdrop-filter: var(--night-glass-blur, var(--glass-blur-strong));
   pointer-events: none;
+}
+
+/* An element the HUD kit draws as a sheet or pane (data-h) has its glass from the kit while it draws
+   (lib/hud/kit, the root's h-gl): no second blur under it. Without the kit, night-glass stays. */
+:root.h-gl .night-glass[data-h]::before {
+  display: none;
 }
 
 /* The chat stands on the terminals' solid ground (`--bg-log`), and its cards are raised on it as

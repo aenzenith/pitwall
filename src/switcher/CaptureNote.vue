@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 
 import Icon from "../components/Icon.vue";
 import type { Shot } from "../lib/cardImages";
+import { lift, liftAttr } from "../lib/hud/lift";
 import { t } from "../lib/i18n";
 import type { Project } from "../lib/types";
 import CardImages from "../window/board/CardImages.vue";
@@ -37,6 +38,10 @@ async function toggle(): Promise<void> {
   hang.value = null;
   if (listing.value) {
     await nextTick();
+    // Over the note and the foot in the top layer, as the main window's pickers open (lib/hud/lift):
+    // the panel's words under it are masked as under any pane of the kit's. Lifted first: a popover
+    // not yet shown has no height to measure.
+    lift(list.value);
     const from = button.value?.getBoundingClientRect();
     if (from && list.value) {
       const top = Math.round(from.bottom) + 4;
@@ -116,6 +121,8 @@ defineExpose({
           type="button"
           tabindex="-1"
           :class="['note-project', { on: listing }]"
+          data-h="btn"
+          data-sel
           aria-haspopup="listbox"
           :aria-expanded="listing"
           aria-labelledby="capture-project-label capture-project"
@@ -125,10 +132,17 @@ defineExpose({
           <span class="note-project-name">{{ name }}</span>
           <Icon name="chevron-down" :size="12" />
         </button>
+        <!-- A menu of the kit's over the note (its own root, above the switcher's, lifted into the top
+             layer), its rows a list whose light glides to the project picked. -->
         <ul
           v-if="listing"
           ref="list"
           class="note-projects"
+          :popover="liftAttr"
+          data-hroot="menu"
+          data-z="95"
+          data-h="pane"
+          data-cut="6 6 6 6"
           role="listbox"
           aria-labelledby="capture-project-label"
           :style="hang ? { top: `${hang.top}px`, left: `${hang.left}px`, maxHeight: `${hang.height}px` } : { visibility: 'hidden' }"
@@ -137,6 +151,7 @@ defineExpose({
             v-for="project in projects"
             :key="project.path"
             :class="['note-option', { on: project.path === path }]"
+            data-h="row"
             role="option"
             :aria-selected="project.path === path"
             @mousedown.prevent
@@ -152,6 +167,7 @@ defineExpose({
       ref="field"
       v-model="note"
       class="note-text"
+      data-h="field"
       rows="1"
       maxlength="8000"
       spellcheck="false"
@@ -205,6 +221,7 @@ defineExpose({
   border: 1px solid var(--line-strong);
   border-radius: 7px;
   background: var(--bg-control);
+  box-shadow: none;
   font-size: 12px;
   color: var(--text);
 }
@@ -222,6 +239,11 @@ defineExpose({
 }
 
 /* Over the note and the footer, placed in the window itself (`hang`): nothing here cuts it. */
+.note-projects[popover] {
+  inset: auto;
+  color: inherit;
+}
+
 .note-projects {
   position: fixed;
   z-index: 1;
@@ -263,6 +285,7 @@ defineExpose({
 .note-text {
   flex-shrink: 0;
   box-sizing: border-box;
+  box-shadow: none;
   width: 100%;
   min-height: 96px;
   max-height: 200px;
@@ -281,5 +304,25 @@ defineExpose({
 
 .note-shots {
   flex-shrink: 0;
+}
+
+/* While the kit draws (lib/hud), the picker's plate, the list's pane and its lock, and the note's
+   lit field are its light: their CSS grounds and lines step back. */
+:root.h-gl .note-project,
+:root.h-gl .note-project:hover,
+:root.h-gl .note-project.on,
+:root.h-gl .note-text {
+  border-color: transparent;
+  background: transparent;
+}
+
+:root.h-gl .note-projects {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root.h-gl .note-option:hover {
+  background: transparent;
 }
 </style>

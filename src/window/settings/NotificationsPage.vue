@@ -108,16 +108,16 @@ function pickProject(event: MouseEvent): void {
              label of its own, so a press on a length is never a press on the switch. -->
         <div v-if="event.id === 'longTurn'" class="row">
           <label id="notif-long-turn" for="notif-long-turn-on" class="name">{{ t(labelOf(event.label)) }}</label>
-          <span :class="['seg', { off: !eventOn(event.id) }]" role="group" aria-labelledby="notif-long-turn">
+          <span data-h="seg" :class="['seg', { off: !eventOn(event.id) }]" role="group" aria-labelledby="notif-long-turn">
             <button v-for="minutes in LONG_TURN_MINUTES" :key="minutes" type="button" :aria-pressed="turnMinutes === minutes" @click="setTurnMinutes(minutes)">
               {{ t("notifications.longTurnMinutes", { minutes }) }}
             </button>
           </span>
-          <input id="notif-long-turn-on" type="checkbox" role="switch" :checked="eventOn(event.id)" @change="setEvent($event, event.id)" />
+          <input id="notif-long-turn-on" type="checkbox" role="switch" data-h="switch" :checked="eventOn(event.id)" @change="setEvent($event, event.id)" />
         </div>
         <label v-else class="row">
           <span class="name">{{ t(labelOf(event.label)) }}</span>
-          <input type="checkbox" role="switch" :checked="eventOn(event.id)" @change="setEvent($event, event.id)" />
+          <input type="checkbox" role="switch" data-h="switch" :checked="eventOn(event.id)" @change="setEvent($event, event.id)" />
         </label>
       </template>
     </div>
@@ -133,19 +133,19 @@ function pickProject(event: MouseEvent): void {
         <div class="row">
           <label for="notif-hours" class="name">{{ t("notifications.quietHours") }}</label>
           <span :class="['times', { off: !hours.on }]">
-            <input v-model="from" type="time" data-quiet="from" :aria-label="t('notifications.from')" :disabled="!hours.on" @change="saveHours()" @blur="onTimeBlur" />
+            <input data-h="field" v-model="from" type="time" data-quiet="from" :aria-label="t('notifications.from')" :disabled="!hours.on" @change="saveHours()" @blur="onTimeBlur" />
             <span aria-hidden="true">–</span>
-            <input v-model="to" type="time" data-quiet="to" :aria-label="t('notifications.to')" :disabled="!hours.on" @change="saveHours()" @blur="onTimeBlur" />
+            <input data-h="field" v-model="to" type="time" data-quiet="to" :aria-label="t('notifications.to')" :disabled="!hours.on" @change="saveHours()" @blur="onTimeBlur" />
           </span>
-          <input id="notif-hours" type="checkbox" role="switch" :checked="hours.on" @change="flip($event, saveHours, () => hours.on)" />
+          <input id="notif-hours" type="checkbox" role="switch" data-h="switch" :checked="hours.on" @change="flip($event, saveHours, () => hours.on)" />
         </div>
-        <label class="row">
+        <label data-h="row" class="row">
           <span class="name">{{ t("quiet.questions") }}</span>
-          <input type="checkbox" role="switch" :checked="notifications.questionsThrough" @change="flip($event, (on) => api.quietOption('questions', on), () => notifications.questionsThrough)" />
+          <input type="checkbox" role="switch" data-h="switch" :checked="notifications.questionsThrough" @change="flip($event, (on) => api.quietOption('questions', on), () => notifications.questionsThrough)" />
         </label>
-        <label class="row">
+        <label data-h="row" class="row">
           <span class="name">{{ t("quiet.sounds") }}</span>
-          <input type="checkbox" role="switch" :checked="notifications.soundsToo" @change="flip($event, (on) => api.quietOption('sounds', on), () => notifications.soundsToo)" />
+          <input type="checkbox" role="switch" data-h="switch" :checked="notifications.soundsToo" @change="flip($event, (on) => api.quietOption('sounds', on), () => notifications.soundsToo)" />
         </label>
       </div>
     </div>
@@ -184,16 +184,14 @@ function pickProject(event: MouseEvent): void {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .times input {
+  outline: none;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
+  color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
 }
@@ -201,20 +199,20 @@ function pickProject(event: MouseEvent): void {
 /* The hours don't count: their times are there to read, out of reach. One dimming in every
    engine (WebKit greys a disabled field's text by itself, on top of any other). */
 .times.off {
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .times input:disabled {
   opacity: 1;
-  color: var(--text-faint);
-  -webkit-text-fill-color: var(--text-faint);
+  color: var(--faint);
+  -webkit-text-fill-color: var(--faint);
 }
 
 /* A long turn's minutes while its switch is off: there to read and to pick, counting for nothing
    yet. */
 .seg.off button,
 .seg.off button[aria-pressed="true"] {
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .chips {
@@ -254,12 +252,12 @@ function pickProject(event: MouseEvent): void {
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
 .chip-off:hover {
   background: var(--bg-control-hover);
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
 /* A way to pick, not a setting: no ground of its own until the pointer is on it. */
@@ -270,12 +268,12 @@ function pickProject(event: MouseEvent): void {
   border-radius: 13px;
   background: transparent;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
 .add:hover:not(:disabled) {
   background: var(--bg-icon-hover);
-  color: var(--text);
+  color: var(--ink);
 }
 
 .add:disabled {

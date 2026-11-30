@@ -110,6 +110,7 @@ const rowId = (i: number) => `chat-skill-${props.id}-${i}`;
   <DialogFrame ref="frame" :title="t('chatDialog.skills.title')" :sub="projectName(path)" :width="520" @close="emit('close')" @key="nav.onKey">
     <input
       v-model="query"
+      data-h="field"
       class="search"
       type="search"
       data-focus
@@ -137,6 +138,7 @@ const rowId = (i: number) => `chat-skill-${props.id}-${i}`;
         :data-row="i"
         role="option"
         :aria-selected="i === nav.active.value"
+        data-h="row"
         :class="['row', 'tall', { active: i === nav.active.value, still: !item.row.command }]"
         @click="
           nav.active.value = i;
@@ -163,11 +165,11 @@ const rowId = (i: number) => `chat-skill-${props.id}-${i}`;
 
     <template #foot>
       <span class="grow note">{{ t("chatDialog.skills.note") }}</span>
-      <button type="button" class="control" :disabled="reloading" :aria-busy="reloading" @click="reload">
+      <button type="button" data-h="btn" data-ghostbtn class="control" :disabled="reloading" :aria-busy="reloading" @click="reload">
         <span :class="{ hidden: reloading }">{{ t("chatDialog.skills.reload") }}</span>
         <Spinner v-if="reloading" class="over" :size="12" />
       </button>
-      <button type="button" class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
+      <button type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
     </template>
   </DialogFrame>
 </template>

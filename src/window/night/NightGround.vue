@@ -1,22 +1,23 @@
 <script setup lang="ts">
-// What the main window stands on: the night's road (lib/night), behind the sidebar and every page.
-// The Overview looks at it: there it is the page's own content, drawn sharp and in full, and always
-// drawn, whatever Settings › General's Zemin says: moving on Sahne, and on Donmuş and Sade a still
-// frame drawn again at each change of what it shows (Reduce Motion stills it on Sahne too). Every
-// other page in the dark theme lays glass over it: the camera eases up towards the horizon, the
-// canvas is blurred and a scrim darkens it, and Zemin says whether it keeps moving (at half the
-// frames and half the pixels), stands still once the camera has settled, or isn't drawn at all (a
-// plain night). The light theme draws the day's road on the Overview only;
-// its other pages stand on their own plain ground, as they always did. With no WebGL 2 there is no
-// road, silently: the plain night shows, and the Overview's panels work without it.
+// What the main window stands on: the night's road (lib/night), behind the sidebar and every page,
+// and the HUD kit's glass (lib/hud/kit) drawn in the same pass. The Overview looks at it: there it is
+// the page's own content, drawn sharp and in full, and always drawn, whatever Settings › General's
+// Zemin says: moving on Sahne, and on Donmuş and Sade a still frame drawn again at each change of what
+// it shows (Reduce Motion stills it on Sahne too). On every other page the camera eases up towards
+// the horizon and the kit draws its sheets, rows and lights over the road, sharp, in both themes (the
+// light one is the dusk); Zemin says whether it keeps moving (at fewer frames), stands still once the
+// camera has settled, or isn't drawn at all (Sade: a plain ground, and the kit's CSS glass). With no
+// WebGL 2 there is no road, silently: the plain ground and the CSS glass show, and the Overview's
+// panels work without it.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
-import { fit as fitted, flyBack, look, horizon, landed, lean, liveScene, framed, setWaker } from "../../lib/night/live";
+import { fit as fitted, flyBack, look, horizon, landed, lean, liveScene, framed, overlayNow, setWaker } from "../../lib/night/live";
 import { ground as lanesAcross, laneSpan } from "../../lib/night/layout";
 import { DAY, dryStretch, KP, laneX, minutes, NIGHT, paint, zOf, type Look } from "../../lib/night/paint";
 import { momentOf, road } from "../../lib/night/road";
-import { FAR, Scene } from "../../lib/night/scene";
+import { FAR, Scene, type Frame } from "../../lib/night/scene";
 import { busy as pace, NORMAL, share as particleShare, tunnel, working } from "../../lib/night/tunnel";
+import { KIT } from "../../lib/hud/kit";
 import { panelOver } from "../../lib/panel";
 import { loadToday } from "../../lib/overview";
 import { isWindows } from "../../lib/platform";
@@ -25,9 +26,15 @@ import { now, visible } from "../../lib/store";
 const props = defineProps<{
   /** The page shown: the Overview, or any other. */
   page: string;
-  /** How high the terminal panel stands along the bottom, in CSS pixels (0 when it doesn't). */
+  /** How high the docked terminal panel's folded bar stands along the bottom, in CSS pixels (0
+   * when it isn't docked); how far the panel stands open over the page is lib/panel's `panelOver`,
+   * read here rather than through this prop, so the window's shell isn't drawn again for each frame
+   * of the panel's slide. */
   panel: number;
 }>();
+
+/** How high the terminal panel stands along the bottom, open or folded (0 when it isn't docked). */
+const panelHeight = (): number => (props.panel ? props.panel + panelOver.value : 0);
 
 /** The sidebar's width, and Windows' own title bar over everything: the page's room is what is
  * left, and the road is centred on it (the lens is shifted, the canvas still covers the window). */
@@ -38,8 +45,12 @@ const TOP = isWindows ? 36 : 0;
  * horizon, so the glass lies over the road's lights far away. */
 const PAGE_CAMERA = { ey: -2.2, ez: 4, ay: 3.2, az: -20 };
 
-/** Frames a second while another page keeps the road moving under its glass. */
-const PAGE_FPS = 30;
+/** Frames a second while another page keeps the road moving under its glass (as near as the
+ * screen's own frames come to it). */
+const PAGE_FPS = 60;
+/** Frames a second while only the HUD kit's breathing (a pulse on a still or held road) asks for
+ * them: what the kit asks of the road (lib/hud/kit). */
+const BREATH_FPS = 30;
 
 const onOverview = computed(() => props.page === "overview");
 
@@ -65,7 +76,7 @@ const dark = computed(() => theme.value !== "light");
 
 /** A canvas at all: the Overview always (the day's road in the light theme); another page in the
  * dark theme unless the ground is plain. */
-const drawn = computed(() => onOverview.value || (dark.value && ground.value !== "plain"));
+const drawn = computed(() => onOverview.value || ground.value !== "plain");
 
 /** The road moves by itself: the ground is a scene and the system doesn't ask for less motion.
  * Otherwise it is drawn as still frames, while the camera moves and when what it shows changes. */
@@ -100,6 +111,8 @@ let lastDrawn = 0;
 let time = 0;
 /** Something changed that a still frame has to show. */
 let dirty = true;
+/** The last frame drawn was asked for by the kit's breathing alone: nothing moved or eased. */
+let breathing = false;
 
 /** The road under way (M3 · Hız tüneli, lib/night/tunnel): how far it has come (world units), its
  * speed now and how many of its particles come, both eased towards what the sessions at work ask
@@ -109,7 +122,8 @@ const run = { flow: 0, v: 0, share: 0, hours: 0, primed: false };
 const workingNow = computed(() => working(road.value));
 
 function scale(): number {
-  return onOverview.value ? Math.min(2, window.devicePixelRatio || 1) : 0.5;
+  // Every page at the screen's pixels: the HUD kit's lines lie on the road's own picture.
+  return Math.min(2, window.devicePixelRatio || 1);
 }
 
 function fit(): void {
@@ -127,6 +141,7 @@ function lost(event: Event): void {
   event.preventDefault();
   liveScene.value = null;
   scene = null;
+  KIT.detach();
   cancel();
 }
 
@@ -142,12 +157,22 @@ function make(target: HTMLCanvasElement): void {
     // made all the same is let go, with whatever the scene had built in it.
     scene = null;
     target.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+    KIT.detach();
     return;
   }
   born = performance.now();
   liveScene.value = scene;
+  KIT.attach(scene, hudHost);
   fit();
 }
+
+/** What the HUD kit (lib/hud/kit) asks of the road: the page's room, a frame, how far off the
+ * Overview the camera is. */
+const hudHost = {
+  lens: () => ({ x: SIDEBAR, y: TOP, w: Math.max(1, window.innerWidth - SIDEBAR), h: Math.max(1, window.innerHeight - TOP - panelHeight()) }),
+  wake: () => wakeUp(),
+  page: () => cam.pg,
+};
 
 function attach(target: HTMLCanvasElement): void {
   target.addEventListener("webglcontextlost", lost);
@@ -159,6 +184,7 @@ function detach(target: HTMLCanvasElement | null): void {
   target?.removeEventListener("webglcontextlost", lost);
   target?.removeEventListener("webglcontextrestored", restored);
   if (liveScene.value === scene) liveScene.value = null;
+  if (scene) KIT.detach();
   scene?.dispose();
   scene = null;
   cancel();
@@ -173,6 +199,131 @@ watch(
   },
   { flush: "post" },
 );
+
+/* ---------- the cadence ---------- */
+
+// The road draws on the screen's own frames: each one on the Overview (120 a second on a ProMotion
+// screen), under another page's glass as many as come nearest PAGE_FPS. When its frames don't keep up
+// it steps down to every second one of them by itself, so it moves evenly instead of stumbling, and
+// tries again after a while; a try that fails soon waits twice as long for the next. Not keeping up is
+// frames coming unevenly, some on time and some a frame late: frames that come evenly but slower (a
+// ProMotion screen follows the frames it is given) are left as they are. The Overview and the other
+// pages each keep their own step: what one asks of the screen, the other may not.
+
+/** How long the frames are judged at a time (ms) and how many of them at the least; a span is bad
+ * when UNEVEN of its gaps or more stand further than OFF of the middle one from it, and BAD bad spans
+ * in a row step down. A stall (a gap STALL times the middle one: a page built, a shader made) is not
+ * counted: fewer frames wouldn't cure it. */
+const SPAN = 500;
+const LEAST = 8;
+const UNEVEN = 0.25;
+const OFF = 0.4;
+const BAD = 2;
+const STALL = 4;
+/** The longest gap (ms) a step down may leave between drawn frames: never fewer frames than the road
+ * drew before it kept a cadence, 60 a second on the Overview (on a 60 Hz screen it never steps down)
+ * and 30 under a page's glass. */
+const SLOWEST = { overview: 1000 / 55, page: 1000 / 28 };
+/** How long a step down lasts before the next try (ms), at first and at the most; a step down within
+ * HELD of a try waits twice as long as the one before, a later one as long as the first. */
+const WAIT = 4000;
+const WAIT_MOST = 60_000;
+const HELD = 10_000;
+
+/** A page's step: 1, every one of the frames asked for; 2, every second one. When it tries every
+ * one again, how long it waits after the next step down, and when it last tried. */
+type Step = { step: number; retry: number; wait: number; tried: number };
+const firstStep = (): Step => ({ step: 1, retry: 0, wait: WAIT, tried: -Infinity });
+
+const cadence = {
+  /** The screen's frame (ms), from the gaps between frames of each half-second, counted and summed
+   * by the millisecond: the mean of the three next to each other that hold the most, once they hold
+   * half of the gaps at the least. WebKit stamps a frame when it gets to it, so one gap tells little
+   * (a late one is followed by a short one); frames on time share one gap, late ones spread over
+   * many, so a half-second with too many of those leaves the screen's frame as it was. */
+  frame: 1000 / 60,
+  gaps: new Uint16Array(100),
+  sums: new Float64Array(100),
+  heard: 0,
+  spanAt: 0,
+  /** The frames that came since the last one drawn: due once there are as many as asked for, or as
+   * much time has gone by (a frame a screen's frame late comes in place of two). */
+  passed: 0,
+  overview: firstStep(),
+  page: firstStep(),
+  /** The gaps between the frames drawn since `since`, on the Overview or not (`ov`), and the bad
+   * spans in a row before it. */
+  drawn: [] as number[],
+  since: 0,
+  ov: true,
+  bad: 0,
+};
+
+/** The gap (ms) since the frame before, 0 after a rest: what tells the screen's own frame. */
+function heardFrame(stamp: number, gap: number): void {
+  // No screen gives more than 250 frames a second, and a gap of a tenth of a second is a stall.
+  const ms = Math.round(gap);
+  if (ms >= 4 && ms < cadence.gaps.length - 1) {
+    cadence.gaps[ms]++;
+    cadence.sums[ms] += gap;
+    cadence.heard++;
+  }
+  if (stamp - cadence.spanAt < SPAN) return;
+  const { gaps, sums } = cadence;
+  let most = 0;
+  let at = 0;
+  for (let i = 4; i < gaps.length - 1; i++) {
+    const n = gaps[i - 1] + gaps[i] + gaps[i + 1];
+    if (n > most) [most, at] = [n, i];
+  }
+  if (cadence.heard >= LEAST && most * 2 >= cadence.heard)
+    cadence.frame = (sums[at - 1] + sums[at] + sums[at + 1]) / most;
+  gaps.fill(0);
+  sums.fill(0);
+  cadence.heard = 0;
+  cadence.spanAt = stamp;
+}
+
+/** The screen's frames that come nearest `every` ms, one at the least. */
+function framesNear(every: number): number {
+  return Math.max(1, Math.round(every / cadence.frame));
+}
+
+/** How many of the screen's frames go by between two drawn ones: those that come nearest `every` ms
+ * (0: each one), twice as many while the step is down. */
+function framesApart(ov: boolean, every: number): number {
+  return framesNear(every) * (ov ? cadence.overview : cadence.page).step;
+}
+
+/** A frame drawn `gap` ms after the one before, which was meant to be `frames` of the screen's (0:
+ * at once, after a rest): the step comes down or tries again. A frame of a passage (`passing`: the
+ * fly-in, the fade-in, the camera on its way between the Overview and a page) is not judged, nor are
+ * the frames before it: a page being built is no measure of what the road asks of the screen. */
+function drawnFrame(stamp: number, ov: boolean, frames: number, gap: number, passing: boolean): void {
+  if (!frames || passing || ov !== cadence.ov) {
+    Object.assign(cadence, { drawn: [], since: stamp, ov, bad: 0 });
+    return;
+  }
+  cadence.drawn.push(gap);
+  if (stamp - cadence.since < SPAN) return;
+  const own = ov ? cadence.overview : cadence.page;
+  const gaps = cadence.drawn.sort((a, b) => a - b);
+  const middle = gaps[gaps.length >> 1];
+  const counted = gaps.filter((g) => g < middle * STALL);
+  const uneven = counted.filter((g) => Math.abs(g - middle) > middle * OFF).length;
+  cadence.bad = counted.length >= LEAST && uneven >= counted.length * UNEVEN ? cadence.bad + 1 : 0;
+  if (own.step === 1 && cadence.bad >= BAD && frames * 2 * cadence.frame <= (ov ? SLOWEST.overview : SLOWEST.page)) {
+    own.wait = stamp - own.tried < HELD ? Math.min(WAIT_MOST, own.wait * 2) : WAIT;
+    own.retry = stamp + own.wait;
+    own.step = 2;
+    cadence.bad = 0;
+  } else if (own.step === 2 && stamp >= own.retry) {
+    own.step = 1;
+    own.tried = stamp;
+    cadence.bad = 0;
+  }
+  Object.assign(cadence, { drawn: [], since: stamp });
+}
 
 /* ---------- the loop ---------- */
 
@@ -216,10 +367,12 @@ function frame(stamp: number): void {
   // Moved to a screen of another scale (the window's size the same): the canvas at its pixels.
   if (sc.scale !== scale()) fit();
   const real = last ? Math.min(0.25, (stamp - last) / 1000) : 0;
+  const gap = last ? stamp - last : 0;
   last = stamp;
+  heardFrame(stamp, gap);
   const dt = Math.min(0.05, real);
   const ov = onOverview.value;
-  const live = moving.value;
+  const live = moving.value && !KIT.held();
   if (live) time += real;
   // The road's speed eases to where it is heading (about two seconds), so more sessions at work
   // never make it jump; under another page's glass it comes at half of it, and on a still ground
@@ -246,7 +399,7 @@ function frame(stamp: number): void {
   // The Overview's road stands still under the terminal panel, which only covers it (the user's
   // word, 2026-11-28): its camera and its fit never follow the panel's height, only its folded bar.
   // Another page's room ends at the panel.
-  const tHTo = ov ? props.panel - panelOver.value : props.panel;
+  const tHTo = ov ? props.panel : panelHeight();
   const hzTo = horizon.target;
   const focus = ov ? laneOf(look.focus) : -1;
   const cxTo = focus >= 0 ? laneX(road.value, focus) : 0;
@@ -315,11 +468,17 @@ function frame(stamp: number): void {
     playing ||
     fade < 1;
 
-  // Under another page's glass the road moves at half the frames.
-  if (!ov && live && !busy && !dirty && stamp - lastDrawn < 1000 / PAGE_FPS - 2) {
+  // Under another page's glass the road moves at PAGE_FPS, on any page at every second frame while
+  // its step is down (the cadence); what only breathes, on any page, at BREATH_FPS. A frame after a
+  // rest is drawn at once.
+  const breath = breathing && !live && !busy && !dirty;
+  const frames = !gap ? 0 : breath ? framesNear(1000 / BREATH_FPS) : framesApart(ov, !ov && live && !busy && !dirty ? 1000 / PAGE_FPS : 0);
+  if (frames > 1 && ++cadence.passed < frames && stamp - lastDrawn < (frames - 0.5) * cadence.frame) {
     schedule();
     return;
   }
+  cadence.passed = 0;
+  drawnFrame(stamp, ov, frames, stamp - lastDrawn, breath || playing || fade < 1 || !settled(cam.pg, pgTo));
   lastDrawn = stamp;
   dirty = false;
 
@@ -385,7 +544,7 @@ function frame(stamp: number): void {
   });
   const span = (i: number): [number, number] => (i >= 0 && i < r.lanes.length ? laneSpan(r, i) : [1, 0]);
   const dropAt = span(heldLane);
-  sc.draw({
+  const args: Frame = {
     time,
     intro: fade,
     now: nowMin,
@@ -406,12 +565,23 @@ function frame(stamp: number): void {
     pool,
     poolAt: across.poolAt,
     pools: across.pools,
-  });
+  };
+  // What the Overview lays over the road on this context (its cockpit's sheets): it reads the road
+  // first, small, and draws after it. Off the Overview, nothing.
+  // The HUD kit's light (lib/hud/kit), on every page, after the cockpit's.
+  const over = ov ? overlayNow() : null;
+  over?.before(sc, args);
+  KIT.before(sc, args);
+  sc.draw(args);
+  const cockpit = over ? over.after(sc, live, reduce.value) : false;
+  const more = KIT.after() || cockpit;
   // The Overview fits the road to its words only once the lanes stand in their places.
   framed(sc, frameLook, !busy && !across.shifting);
 
-  // A light turning into its new look wants frames until it is done, on a still ground too.
-  if (live || busy || turning) schedule();
+  // A light turning into its new look wants frames until it is done, on a still ground too; so does
+  // the cockpit while something on it moves.
+  breathing = more && !live && !busy && !turning;
+  if (live || busy || turning || more) schedule();
   // Stopped: the next frame, woken however long after, starts the clock again instead of easing the
   // camera by the whole pause at once.
   else last = 0;
@@ -422,7 +592,7 @@ function frame(stamp: number): void {
 setWaker(wakeUp);
 
 // What the road shows changed, or where it is looked from: a still ground draws it once more.
-watch([road, () => props.panel, onOverview, moving, now], wakeUp);
+watch([road, () => props.panel, panelOver, onOverview, moving, now], wakeUp);
 watch(() => [look.focus, look.hot, look.fly, look.hotGate, look.held?.target, look.held?.path], wakeUp);
 watch(visible, (on) => (on ? wakeUp() : cancel()));
 // The Overview draws at the screen's pixels, another page at half its own.
@@ -450,6 +620,7 @@ function onScale(): void {
 }
 
 onMounted(() => {
+  KIT.start();
   attributes.observe(root, { attributes: true, attributeFilter: ["data-theme", "data-ground"] });
   motionQuery?.addEventListener("change", onMotion);
   followScale();
@@ -473,7 +644,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="box" :class="['night-ground', { day: !dark, overview: onOverview, plain: !drawn }]" aria-hidden="true">
-    <canvas v-if="drawn" :key="theme" ref="canvas" :class="['road', { blur: !onOverview }]"></canvas>
+    <canvas v-if="drawn" :key="theme" ref="canvas" class="road"></canvas>
     <div class="vign"></div>
     <div class="scrim"></div>
   </div>
@@ -497,8 +668,9 @@ onBeforeUnmount(() => {
   background: radial-gradient(110% 70% at 62% 0%, #0e1420 0, #080b11 55%, #05070b 100%);
 }
 
-:root[data-surface="main"][data-theme="light"] .night-ground.overview {
+:root[data-surface="main"][data-theme="light"] .night-ground {
   display: block;
+  background: #4a4f5c;
 }
 
 .road {
@@ -510,13 +682,6 @@ onBeforeUnmount(() => {
   transition:
     filter 0.6s ease,
     transform 0.6s ease;
-}
-
-/* Under another page's glass: blurred on the canvas itself (a backdrop filter over a live canvas
-   would blur it again every frame), a little larger so its edges don't fade in. */
-.road.blur {
-  filter: blur(7px);
-  transform: scale(1.03);
 }
 
 /* The night's edges darker, and the sky's top, where the Overview's bar lies. */
@@ -535,7 +700,10 @@ onBeforeUnmount(() => {
     linear-gradient(180deg, rgba(30, 35, 48, 0.42) 0, rgba(30, 35, 48, 0) 90px);
 }
 
-.night-ground.plain .vign {
+/* While the road is drawn the HUD kit dims it behind a page and its glass blurs what is under it
+   (lib/hud/kit): the CSS vignette and scrim are only the plain ground's, as in the approved canvas. */
+.night-ground:not(.plain) .vign,
+.night-ground:not(.plain) .scrim {
   display: none;
 }
 

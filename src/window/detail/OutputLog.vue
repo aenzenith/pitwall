@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, shallowRef, watch } from "vue";
+import { nextTick, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, shallowRef, watch } from "vue";
 
 import ClaudeLogo from "../../components/ClaudeLogo.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { clock } from "../../lib/day";
+import { canLift, lift, liftAttr } from "../../lib/hud/lift";
 import { language, t } from "../../lib/i18n";
 import { cardDraft, errorBlock, runEnd, segments, type FileRef, type Marker, type OutputLine, type Range, type Segment } from "../../lib/outputLines";
 import type { Hit } from "../../lib/outputSearch";
@@ -93,6 +94,7 @@ function onScroll(): void {
   setFollowing(atEnd(el));
   // A menu goes with its line: out of view, it would only be there for Esc to close.
   if (menu.value && !inView(el, menu.value.id)) closeMenu();
+  else if (menu.value) placeMenu();
 }
 
 function follow(): void {
@@ -198,6 +200,20 @@ function closeMenu(): void {
   menu.value = null;
 }
 
+/** In the top layer (lib/hud/lift) the menu is the kit's pane, placed by hand under its line (over it
+ * with `above`) as the lines scroll; where nothing lifts it, it stays in its line's flow. */
+function placeMenu(): void {
+  const el = scroller.value;
+  const box = el?.querySelector<HTMLElement>(".menu");
+  const row = menu.value && el?.querySelector<HTMLElement>(`[data-id="${menu.value.id}"]`);
+  if (!canLift || !el || !box || !row) return;
+  const [view, at] = [el.getBoundingClientRect(), row.getBoundingClientRect()];
+  box.style.left = `${Math.round(Math.max(view.left, at.left))}px`;
+  box.style.maxWidth = `${Math.round(view.right - Math.max(view.left, at.left))}px`;
+  if (menu.value?.above) [box.style.top, box.style.bottom] = ["auto", `${Math.round(window.innerHeight - at.top + 3)}px`];
+  else [box.style.top, box.style.bottom] = [`${Math.round(at.bottom + 3)}px`, "auto"];
+}
+
 /** Whether any of the line's row is in the view. */
 function inView(el: HTMLElement, id: number): boolean {
   const row = el.querySelector<HTMLElement>(`[data-id="${id}"]`);
@@ -229,6 +245,10 @@ function onClick(event: MouseEvent): void {
 
   window.clearTimeout(missingTimer);
   menu.value = { id: line.id, file, card: !!line.level, busy: false, missing: false, above };
+  void nextTick(() => {
+    placeMenu();
+    lift(scroller.value?.querySelector<HTMLElement>(".menu"));
+  });
 }
 
 async function openFile(): Promise<void> {
@@ -264,6 +284,7 @@ function onDocumentKey(event: KeyboardEvent): void {
 function unlisten(): void {
   document.removeEventListener("pointerdown", onDocumentDown, true);
   document.removeEventListener("keydown", onDocumentKey, true);
+  window.removeEventListener("resize", closeMenu);
 }
 
 // Only while a menu is open: a press outside the output or Esc closes it.
@@ -274,6 +295,7 @@ watch(
     if (!shown) return;
     document.addEventListener("pointerdown", onDocumentDown, true);
     document.addEventListener("keydown", onDocumentKey, true);
+    window.addEventListener("resize", closeMenu);
   },
 );
 
@@ -336,15 +358,23 @@ defineExpose({
           <template v-if="line.marker"><i></i><ClaudeLogo v-if="CLAUDE.has(line.marker.kind)" :size="11" color="var(--claude)" /><span class="what">{{ markerText(line.marker) }}</span><i></i></template>
           <template v-else>
             <template v-for="(part, k) in parts(line)" :key="k"><mark v-if="part.hit >= 0" :class="{ on: current?.id === line.id && current.k === part.hit, ref: part.ref }">{{ part.text }}</mark><span v-else-if="part.ref" class="ref">{{ part.text }}</span><template v-else>{{ part.text }}</template></template>
-            <span v-if="menu?.id === line.id" :class="['menu', { above: menu.above }]">
+            <span
+              v-if="menu?.id === line.id"
+              :class="['menu', { above: menu.above }]"
+              :popover="liftAttr"
+              data-hroot="menu"
+              data-h="pane"
+              data-plain
+              data-cut="5 5 5 5"
+            >
               <span v-if="menu.missing" class="missing" role="status">{{ t("output.notInProject") }}</span>
               <template v-else>
-                <button v-if="menu.file" type="button" :disabled="menu.busy" @click="openFile">
+                <button v-if="menu.file" type="button" data-h="row" :disabled="menu.busy" @click="openFile">
                   <Spinner v-if="menu.busy" :size="11" />
                   <Icon v-else name="editor" :size="13" />
                   {{ t("common.openInEditor") }}
                 </button>
-                <button v-if="menu.card" type="button" @click="toCard">
+                <button v-if="menu.card" type="button" data-h="row" @click="toCard">
                   <Icon name="board" :size="13" />
                   {{ t("output.toCard") }}
                 </button>
@@ -373,6 +403,20 @@ defineExpose({
   background: var(--bg-log);
   border: 1px solid var(--line-inset);
   overflow: hidden;
+}
+
+/* While the kit draws, the box is the canvas's screen (`.scr`) in the output's pane: solid, so nothing
+   drawn under the panel shows through its lines, nearly square, its edge a hairline inside it. */
+:root.h-gl .log {
+  border: 0;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 0 0 1px var(--glass-edge),
+    inset 0 0 48px rgba(0, 0, 0, 0.45);
+}
+
+:root.h-gl[data-theme="light"] .log {
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
 }
 
 /* Its own place is kept by hand while it stands still (`held`): the browser's anchoring would
@@ -542,6 +586,36 @@ mark.on {
   color: var(--text);
 }
 
+/* In the top layer (lib/hud/lift): placed by hand (placeMenu), not by the UA's centring. */
+.menu[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: visible;
+}
+
+/* While the kit draws, its pane and the lit row are the kit's: their own grounds step back, and the
+   corners are its cut ones. */
+:root.h-gl .menu,
+:root.h-gl[data-surface][data-theme] .menu {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl .menu button,
+:root.h-gl .menu button:hover:not(:disabled) {
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .menu button:hover:not(:disabled) {
+  color: var(--lit);
+}
+
 .missing {
   display: inline-flex;
   align-items: center;
@@ -550,6 +624,8 @@ mark.on {
   color: var(--text-muted);
 }
 
+/* "New lines" at the foot: it stands over the lines, so its plate is solid; its corners are cut as
+   the kit's plates are, never rounded. */
 .pill {
   position: absolute;
   left: 50%;
@@ -560,26 +636,22 @@ mark.on {
   align-items: center;
   gap: 6px;
   height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--line-dialog);
-  border-radius: 13px;
-  background: var(--bg-control);
-  box-shadow: var(--shadow-tip);
+  padding: 0 12px;
+  border: 0;
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+  background: linear-gradient(var(--fill), var(--fill)), var(--bg-log);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--text);
+  color: var(--soft);
 }
 
 .pill:hover {
-  background: var(--bg-control-hover);
+  color: var(--lit);
+  box-shadow: inset 0 0 0 1px var(--soft);
 }
 
-/* Over the output's lines on the night's ground: its see-through fill laid on the output's own. */
-:root[data-surface="main"][data-theme="dark"] .pill {
-  background: linear-gradient(var(--bg-control), var(--bg-control)), var(--bg-log);
-}
-
-:root[data-surface="main"][data-theme="dark"] .pill:hover {
-  background: linear-gradient(var(--bg-control-hover), var(--bg-control-hover)), var(--bg-log);
+:root.h-gl .lines:focus-visible {
+  border-radius: 3px;
 }
 </style>

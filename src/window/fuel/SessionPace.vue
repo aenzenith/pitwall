@@ -51,6 +51,21 @@ const strip = computed(() => {
   };
 });
 
+/** The strip as the kit draws it (`data-h="spark"` spans, in tenths of a percent of the window):
+ * what is gone in the agent's colour, what is ahead as a wait, from the moment it runs dry in red. */
+const spans = computed(() => {
+  const at = strip.value;
+  if (!at) return null;
+  const tone = props.stale ? "idle" : (props.agent ?? "claude");
+  const n = Math.round(at.now * 10);
+  const parts = [`0-${n}:${tone}`];
+  if (at.empty !== null) {
+    const e = Math.max(n, Math.round(at.empty * 10));
+    parts.push(`${n}-${e}:${tone}!`, `${e}-1000:${props.stale ? "idle" : "bad"}!`);
+  } else parts.push(`${n}-1000:${tone}!`);
+  return { spans: parts.join(","), now: String(n) };
+});
+
 const SENTENCES = { idle: "fuel.pace.idle", empty: "fuel.pace.empty", early: "fuel.pace.early", out: "fuel.pace.out", lasts: "fuel.pace.lasts" } as const;
 /** Codex's, where the sentence names the agent. */
 const CODEX_SENTENCES = { ...SENTENCES, idle: "fuel.pace.idle.codex", empty: "fuel.pace.empty.codex", out: "fuel.pace.out.codex" } as const;
@@ -69,7 +84,8 @@ const sentence = computed(() => {
 </script>
 
 <template>
-  <section :class="['pace', { stale }]" :aria-label="title">
+  <!-- A plate of the HUD's glass under the trip computer, level on top. -->
+  <section :class="['pace', { stale }]" :aria-label="title" data-h="sheet" data-bend="none" data-top="flat" data-cut="4 12 4 12" data-delay="0.2">
     <div class="head">
       <span class="card-title caps">{{ title }}</span>
       <p :class="['sentence', { out: sentence.out }]" data-swap>
@@ -86,11 +102,7 @@ const sentence = computed(() => {
     <div v-if="strip" class="strip" aria-hidden="true" data-swap>
       <div class="track">
         <span class="tag" :style="label(strip.now)">{{ t("fuel.strip.now", { time: clock(now) }) }}</span>
-        <span class="rail"></span>
-        <span class="gone" :style="{ width: `${strip.now}%` }"></span>
-        <span v-if="strip.now < 100" class="ahead" :style="{ left: `${strip.now}%` }"></span>
-        <span v-if="strip.empty !== null" class="mark out" :style="{ left: `${strip.empty}%` }"></span>
-        <span class="mark now" :style="{ left: `${strip.now}%` }"></span>
+        <i v-if="spans" class="spans" data-h="spark" data-domain="0-1000" :data-spans="spans.spans" :data-now="spans.now"></i>
       </div>
       <div class="hours">
         <span v-for="at in strip.hours" :key="at">{{ clock(at) }}</span>
@@ -100,14 +112,13 @@ const sentence = computed(() => {
 </template>
 
 <style scoped>
-/* On the page's lower ground, under a line that parts it from the trip computer. */
+/* A plate of its own under the trip computer. */
 .pace {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
-  padding: 16px;
-  border-top: 1px solid var(--line);
+  padding: 16px 20px 10px;
 }
 
 /* Title, the pace in words, the window's span; only the words may take a second line. */
@@ -174,60 +185,13 @@ const sentence = computed(() => {
   white-space: nowrap;
 }
 
-.rail,
-.gone,
-.ahead {
+/* The kit's spans, under "now". */
+.spans {
   position: absolute;
+  left: 0;
+  right: 0;
   top: 24px;
-  height: 8px;
-}
-
-.rail {
-  left: 0;
-  right: 0;
-  border-radius: 4px;
-  background: var(--line);
-}
-
-.gone {
-  left: 0;
-  border-radius: 4px 0 0 4px;
-  background: var(--claude);
-}
-
-/* What is still ahead, dashed: the one gradient allowed. */
-.ahead {
-  right: 0;
-  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--claude) 38%, transparent) 0 6px, transparent 6px 10px);
-}
-
-.stale .gone {
-  background: var(--idle-ring);
-}
-
-.stale .ahead {
-  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--idle-ring) 45%, transparent) 0 6px, transparent 6px 10px);
-}
-
-.mark {
-  position: absolute;
-  top: 20px;
-  width: 2px;
-  height: 16px;
-  margin-left: -1px;
-  border-radius: 1px;
-}
-
-.mark.now {
-  background: var(--text);
-}
-
-.mark.out {
-  background: var(--crash);
-}
-
-.stale .mark.out {
-  background: var(--idle-ring);
+  height: 7px;
 }
 
 /* Every hour (every day in the week) from the start to the refill, the first and last at the ends. */

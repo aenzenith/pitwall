@@ -176,20 +176,20 @@ function onBackdrop(event: MouseEvent): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog day-export" :aria-label="t('day.export.title')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop">
+  <dialog ref="dialog" class="dialog day-export" data-hroot="dialog" data-modal data-h="pane" data-cut="12 12 12 12" :aria-label="t('day.export.title')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop">
     <div class="body">
       <div class="title">{{ t("day.export.title") }}</div>
 
       <template v-if="saved === null">
         <div class="field">
           <span id="day-export-range" class="label">{{ t("day.export.range") }}</span>
-          <div class="seg" role="group" aria-labelledby="day-export-range">
+          <div class="seg" data-h="seg" role="group" aria-labelledby="day-export-range">
             <button v-for="each in modes" :key="each.id" type="button" :aria-pressed="mode === each.id" :disabled="busy" @click="mode = each.id">{{ t(each.label) }}</button>
           </div>
           <div v-if="mode === 'custom'" class="dates">
-            <input class="date" type="date" :min="oldest" :max="today" :value="customFrom" :aria-label="t('day.export.from')" :disabled="busy" @change="setDate('from', $event)" />
+            <input class="date" data-h="field" type="date" :min="oldest" :max="today" :value="customFrom" :aria-label="t('day.export.from')" :disabled="busy" @change="setDate('from', $event)" />
             <span class="dash" aria-hidden="true">–</span>
-            <input class="date" type="date" :min="oldest" :max="today" :value="customTo" :aria-label="t('day.export.to')" :disabled="busy" @change="setDate('to', $event)" />
+            <input class="date" data-h="field" type="date" :min="oldest" :max="today" :value="customTo" :aria-label="t('day.export.to')" :disabled="busy" @change="setDate('to', $event)" />
           </div>
           <span class="meta" aria-live="polite">{{ meta }}</span>
         </div>
@@ -204,8 +204,8 @@ function onBackdrop(event: MouseEvent): void {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
 
         <div class="actions">
-          <button type="button" class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-          <button ref="saveButton" type="button" class="control primary" :disabled="busy || nothing" :aria-busy="busy" @click="save">
+          <button type="button" class="control" data-h="btn" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+          <button ref="saveButton" type="button" class="control primary" data-h="btn" data-primary :disabled="busy || nothing" :aria-busy="busy" @click="save">
             <span :class="{ hidden: busy }">{{ t("day.export.save") }}</span>
             <Spinner v-if="busy" class="over" :size="12" />
           </button>
@@ -218,8 +218,8 @@ function onBackdrop(event: MouseEvent): void {
           <span class="saved-text">{{ t("day.export.saved", { file: saved }) }}</span>
         </p>
         <div class="actions">
-          <button type="button" class="control" @click="reveal">{{ revealLabel }}</button>
-          <button ref="doneButton" type="button" class="control primary" @click="dialog?.close()">{{ t("day.export.done") }}</button>
+          <button type="button" class="control" data-h="btn" @click="reveal">{{ revealLabel }}</button>
+          <button ref="doneButton" type="button" class="control primary" data-h="btn" data-primary @click="dialog?.close()">{{ t("day.export.done") }}</button>
         </div>
       </template>
     </div>
@@ -297,6 +297,37 @@ function onBackdrop(event: MouseEvent): void {
   font-size: 12.5px;
 }
 
+/* Under the kit (lib/hud: h-gl) the HUD draws the dialog, its segment and its fields: their own
+   grounds and lines step back; the CSS glass keeps them. */
+:root.h-gl .day-export {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root.h-gl .seg,
+:root.h-gl .date {
+  border-color: transparent;
+  background: transparent;
+}
+/* The shared dialog.css leaves the buttons to the kit: their size stays here, the UA ground goes
+   where the kit draws them. */
+.control {
+  position: relative;
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  font-size: 13px;
+}
+:root.h-gl .control {
+  background: transparent;
+}
+:root.h-gl .seg button[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
+}
 .dash {
   color: var(--text-subtle);
 }

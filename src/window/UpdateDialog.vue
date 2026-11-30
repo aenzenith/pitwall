@@ -110,7 +110,7 @@ function onBackdrop(event: MouseEvent): void {
 </script>
 
 <template>
-  <dialog ref="dialog" :class="['dialog', { wide: groups.length }]" :aria-label="title" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop">
+  <dialog data-h="pane" data-hroot="dialog" data-modal ref="dialog" :class="['dialog', { wide: groups.length }]" :aria-label="title" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop">
     <div class="body">
       <div class="head">
         <div class="title">{{ title }}</div>
@@ -144,9 +144,9 @@ function onBackdrop(event: MouseEvent): void {
       <div class="actions">
         <!-- Always there, so the buttons keep to the right. -->
         <span class="note" :title="note || undefined">{{ note }}</span>
-        <button ref="laterButton" type="button" class="control" :disabled="installing" @click="dialog?.close()">{{ t("update.later") }}</button>
-        <button v-if="manual" type="button" class="control primary" @click="openPage">{{ t("update.openPage") }}</button>
-        <button v-else type="button" class="control primary" :disabled="installing || !plan || update.status !== 'ready'" :aria-busy="installing" @click="install">
+        <button ref="laterButton" type="button" data-h="btn" class="control" :disabled="installing" @click="dialog?.close()">{{ t("update.later") }}</button>
+        <button v-if="manual" type="button" data-h="btn" data-primary class="control primary" @click="openPage">{{ t("update.openPage") }}</button>
+        <button v-else type="button" data-h="btn" data-primary class="control primary" :disabled="installing || !plan || update.status !== 'ready'" :aria-busy="installing" @click="install">
           <!-- The label keeps its room under the spinner: the button never changes width. -->
           <span :class="{ hidden: installing }">{{ t("common.restart") }}</span>
           <Spinner v-if="installing" class="over" :size="12" />
@@ -156,20 +156,15 @@ function onBackdrop(event: MouseEvent): void {
   </dialog>
 </template>
 
+<style scoped src="./dialog.css"></style>
 <style scoped>
 /* The same look as the command dialog; wider when it lists what a restart does. */
 .dialog {
   width: 400px;
   max-width: calc(100vw - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .dialog.wide {
@@ -204,7 +199,7 @@ function onBackdrop(event: MouseEvent): void {
   min-height: 36px;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
 /* A link in the text's flow: the release notes. */
@@ -213,14 +208,14 @@ function onBackdrop(event: MouseEvent): void {
   border: 0;
   border-radius: 3px;
   background: transparent;
-  color: var(--text);
+  color: var(--ink);
   text-decoration: underline;
-  text-decoration-color: var(--text-subtle);
+  text-decoration-color: var(--muted);
   text-underline-offset: 3px;
 }
 
 .notes:hover {
-  color: var(--text-strong);
+  color: var(--strong);
   text-decoration-color: currentColor;
 }
 
@@ -252,7 +247,7 @@ function onBackdrop(event: MouseEvent): void {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
 .what {
@@ -265,7 +260,7 @@ function onBackdrop(event: MouseEvent): void {
 
 .name {
   font-weight: 500;
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
 .name,
@@ -277,7 +272,7 @@ function onBackdrop(event: MouseEvent): void {
 
 .sub {
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .outcome {
@@ -285,7 +280,7 @@ function onBackdrop(event: MouseEvent): void {
   flex-shrink: 0;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--text-soft);
+  color: var(--soft);
   text-align: right;
 }
 
@@ -293,7 +288,7 @@ function onBackdrop(event: MouseEvent): void {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--crash-text);
+  color: var(--bad-text);
 }
 
 .actions {
@@ -307,39 +302,10 @@ function onBackdrop(event: MouseEvent): void {
   flex-grow: 1;
   min-width: 0;
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.control {
-  position: relative;
-  flex-shrink: 0;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-}
-
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-}
-
-.control:disabled {
-  opacity: 0.5;
 }
 
 .hidden {

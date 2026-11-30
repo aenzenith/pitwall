@@ -22,10 +22,9 @@ defineProps<{ agents?: boolean }>();
   display: flex;
   flex-wrap: wrap;
   gap: 8px 18px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line-soft);
+  padding-top: 8px;
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--text-muted);
 }
 
 .legend span {

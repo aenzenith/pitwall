@@ -36,7 +36,9 @@ defineExpose({
 </script>
 
 <template>
-  <div class="find" role="search">
+  <!-- The kit's pane, as a terminal's search bar is (TerminalFind): it stands on the output's own
+       pane, above the lines' solid ground, so it needs no lift. -->
+  <div class="find" data-h="pane" data-plain data-cut="5 5 5 5" role="search">
     <Icon name="search" :size="13" />
     <input
       ref="field"
@@ -52,13 +54,13 @@ defineExpose({
       @keydown="onKey"
     />
     <span v-if="query" class="count" aria-live="polite">{{ position + 1 }} / {{ count }}</span>
-    <button type="button" class="step" :disabled="!count" :aria-label="t('output.searchPrevious')" :title="t('output.searchPrevious')" @click="emit('step', -1)">
+    <button type="button" data-h="btn" data-quiet class="step" :disabled="!count" :aria-label="t('output.searchPrevious')" :title="t('output.searchPrevious')" @click="emit('step', -1)">
       <Icon name="chevron-down" :size="13" class="up" />
     </button>
-    <button type="button" class="step" :disabled="!count" :aria-label="t('output.searchNext')" :title="t('output.searchNext')" @click="emit('step', 1)">
+    <button type="button" data-h="btn" data-quiet class="step" :disabled="!count" :aria-label="t('output.searchNext')" :title="t('output.searchNext')" @click="emit('step', 1)">
       <Icon name="chevron-down" :size="13" />
     </button>
-    <button type="button" class="step" :aria-label="t('output.searchClose')" :title="t('output.searchClose')" @click="emit('close')">
+    <button type="button" data-h="btn" data-quiet class="step" :aria-label="t('output.searchClose')" :title="t('output.searchClose')" @click="emit('close')">
       <Icon name="close" :size="13" />
     </button>
   </div>
@@ -132,5 +134,15 @@ defineExpose({
 
 .step .up {
   transform: rotate(180deg);
+}
+
+/* While the kit draws, its pane and its buttons are the kit's: their own grounds step back. */
+:root.h-gl .find {
+  border-color: transparent;
+  background: transparent;
+}
+
+:root.h-gl .step:hover:not(:disabled) {
+  background: transparent;
 }
 </style>

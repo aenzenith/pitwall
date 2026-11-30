@@ -151,18 +151,23 @@ function openFuel(agent?: Agent): void {
 <template>
   <!-- Claude's and Codex's halves, side by side: each its own button. -->
   <footer v-if="halves" class="fuelstrip">
+    <i class="fuelstrip-edge" data-h="rule" aria-hidden="true"></i>
     <span class="fuelstrip-halves">
       <template v-for="(half, at) in halves" :key="half.agent">
-        <span v-if="at > 0" class="fuelstrip-rule" aria-hidden="true"></span>
+        <span v-if="at > 0" class="fuelstrip-rule" data-h="rule" aria-hidden="true"></span>
         <button
           type="button"
           :class="['fuelstrip-open', 'half', { stale: half.stale }]"
+          data-h="btn"
+          data-quiet
+          data-ghostbtn
+          data-cut="5"
           :aria-label="t('popover.fuel.open')"
           :title="account && half.agent === 'claude' ? `${account} · ${half.tip}` : half.tip"
           :aria-describedby="`fuelstrip-${half.agent}`"
           @click="openFuel(half.agent)"
         >
-          <FuelDial variant="big" :left="half.left" :name="half.name" :stale="half.stale" />
+          <FuelDial variant="big" :left="half.left" :name="half.name" :stale="half.stale" :agent="half.agent" />
           <span :id="`fuelstrip-${half.agent}`" class="fuelstrip-lead">
             <span class="fuelstrip-top">
               <AgentMark :agent="half.agent" :size="12" />
@@ -177,9 +182,14 @@ function openFuel(agent?: Agent): void {
   </footer>
   <!-- The foot itself: with nothing to show there is none, and the panel ends at its list. -->
   <footer v-else-if="single" class="fuelstrip">
+    <i class="fuelstrip-edge" data-h="rule" aria-hidden="true"></i>
     <button
       type="button"
       :class="['fuelstrip-open', single.strip.kind]"
+      data-h="btn"
+      data-quiet
+      data-ghostbtn
+      data-cut="5"
       :aria-label="t('popover.fuel.open')"
       :title="t('popover.fuel.open')"
       aria-describedby="fuelstrip-says"
@@ -187,7 +197,7 @@ function openFuel(agent?: Agent): void {
     >
       <span v-if="single.strip.kind === 'dials'" id="fuelstrip-says" :class="['fuelstrip-body', { stale: single.strip.stale }]">
         <span class="fuelstrip-row">
-          <FuelDial variant="big" :left="single.strip.lead.left" :name="single.strip.lead.name" :stale="single.strip.stale" />
+          <FuelDial variant="big" :left="single.strip.lead.left" :name="single.strip.lead.name" :stale="single.strip.stale" :agent="single.agent" />
           <span class="fuelstrip-lead">
             <span :class="['fuelstrip-top', { marked: single.marked }]">
               <template v-if="single.marked">
@@ -200,11 +210,11 @@ function openFuel(agent?: Agent): void {
             <span class="fuelstrip-note">{{ single.strip.lead.name }} · {{ single.strip.lead.caption }}</span>
           </span>
           <template v-if="single.strip.rest.length">
-            <span class="fuelstrip-rule" aria-hidden="true"></span>
+            <span class="fuelstrip-rule" data-h="rule" aria-hidden="true"></span>
             <span class="fuelstrip-rest">
               <!-- A line has no room for its refill: it is the line's tip. -->
               <span v-for="dial in single.strip.rest" :key="dial.key" class="fuelstrip-line" :title="`${dial.name} · ${dial.caption}`">
-                <FuelDial variant="mini" :left="dial.left" :name="dial.name" :stale="single.strip.stale" />
+                <FuelDial variant="mini" :left="dial.left" :name="dial.name" :stale="single.strip.stale" :agent="single.agent" />
                 <span class="fuelstrip-name" aria-hidden="true">{{ dial.name }}</span>
                 <span :class="['fuelstrip-part', { low: dial.low }]" aria-hidden="true">{{ dial.share }}</span>
               </span>
@@ -233,7 +243,7 @@ function openFuel(agent?: Agent): void {
 .fuelstrip-open.half {
   flex: 1 1 0;
   min-width: 0;
-  display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 10px;
 }
@@ -245,34 +255,50 @@ function openFuel(agent?: Agent): void {
 }
 
 .fuelstrip-share.empty {
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .fuelstrip-halves .fuelstrip-rule {
   margin: 8px 0;
 }
 
+/* The foot of the popover's pane: a rule over it (the kit's), no ground of its own. */
 .fuelstrip {
+  position: relative;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  padding: 6px 8px;
-  border-top: 1px solid var(--line);
-  background: var(--bg-footer);
+  padding: 6px 8px 8px;
 }
 
-/* No box of its own: it stands on the foot's ground, its dial starting where the rows' icons
-   start. Pointed at, it lights as a row does. */
+.fuelstrip-edge {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 0;
+}
+
+/* No box of its own: the kit lights it when pointed at, as a quiet button, its dial starting where
+   the rows' marks start. */
 .fuelstrip-open {
-  padding: 6px 8px;
+  width: 100%;
+  height: auto;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
   border: 0;
-  border-radius: var(--radius-control);
   background: transparent;
+  font-size: 13px;
+  color: var(--ink);
+  white-space: normal;
   text-align: left;
 }
 
 .fuelstrip-open:hover {
-  background: var(--bg-hover);
+  color: var(--ink);
 }
 
 .fuelstrip-body {
@@ -324,17 +350,17 @@ function openFuel(agent?: Agent): void {
   white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-soft);
+  color: var(--soft);
 }
 
 .stale .fuelstrip-account {
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .fuelstrip-note {
   font-size: 11px;
   line-height: 1.2;
-  color: var(--text-muted);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -343,9 +369,10 @@ function openFuel(agent?: Agent): void {
 
 .fuelstrip-rule {
   width: 1px;
+  height: auto;
   align-self: stretch;
   flex-shrink: 0;
-  background: var(--line);
+  margin: 4px 0;
 }
 
 /* As wide as its longest line, within bounds: a long name (Extra usage) is cut, never the share. */
@@ -355,13 +382,13 @@ function openFuel(agent?: Agent): void {
   max-width: 128px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 9px;
 }
 
 .fuelstrip-line {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
 }
 
@@ -369,7 +396,7 @@ function openFuel(agent?: Agent): void {
   flex: 1 1 auto;
   min-width: 0;
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -386,25 +413,25 @@ function openFuel(agent?: Agent): void {
 
 .fuelstrip-share.low,
 .fuelstrip-part.low {
-  color: var(--crash-text);
+  color: var(--bad-text);
 }
 
 /* An older reading: no state colour, as its dials. */
 .stale .fuelstrip-share,
 .stale .fuelstrip-part {
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .stale .fuelstrip-note,
 .stale .fuelstrip-name {
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 /* Why the dials are grey, in the middle under them. */
 .fuelstrip-why {
   font-size: 11px;
   text-align: center;
-  color: var(--text-subtle);
+  color: var(--faint);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
@@ -413,11 +440,11 @@ function openFuel(agent?: Agent): void {
 
 /* No reading: what is wrong at the left, where a click leads at the right. */
 .fuelstrip-open.line {
-  display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .fuelstrip-text {
@@ -432,6 +459,6 @@ function openFuel(agent?: Agent): void {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--text-soft);
+  color: var(--soft);
 }
 </style>

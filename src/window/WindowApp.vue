@@ -4,7 +4,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AgentMark from "../components/AgentMark.vue";
-import ClaudeDot from "../components/ClaudeDot.vue";
 import Icon from "../components/Icon.vue";
 import Marquee from "../components/Marquee.vue";
 import MutedMark from "../components/MutedMark.vue";
@@ -14,7 +13,7 @@ import StatusIcon from "../components/StatusIcon.vue";
 import { connectAccounts } from "../lib/accounts";
 import { agentOf } from "../lib/agents";
 import { codexFuel, fuelPicked, fuelShown } from "../lib/codexFuel";
-import { claudeState, gitLine, meta, namesAgent, rowAgent } from "../lib/format";
+import { claudeState, gitLine, homePath, meta, namesAgent, rowAgent } from "../lib/format";
 import { isLow, isStale, leadOf, left, percentText } from "../lib/fuel";
 import { searchProjects } from "../lib/fuzzy";
 import { language, t } from "../lib/i18n";
@@ -23,7 +22,7 @@ import { onBoard } from "../lib/board";
 import { headKey, hintKey, parseKey, rowKey, useGroupReorder } from "../lib/groupReorder";
 import { useReorder } from "../lib/reorder";
 import { useNativeMenu, type MenuEntry, type MenuPoint } from "../lib/nativeMenu";
-import { askAway, cardRequest, COLLAPSED_HEIGHT, focusPanel, foldPanel, followProject, openInPanel, panelAway, panelOver, panelPath, panelStand, panelTyping, revealTab, showOutput, terminalCollapsed } from "../lib/panel";
+import { askAway, cardRequest, COLLAPSED_HEIGHT, focusPanel, foldPanel, followProject, openInPanel, panelAway, panelPath, panelStand, panelTyping, revealTab, showOutput, terminalCollapsed } from "../lib/panel";
 import { followStand, listenPanelState, standPanel } from "../lib/panelStand";
 import { shellRequest } from "../lib/flag";
 import { closeChord, dragRegion, isMac, isWindows, keys, terminalChord } from "../lib/platform";
@@ -35,7 +34,7 @@ import { needsAttention } from "../lib/deps";
 import { api, board, connectBoard, connectDeps, connectFuel, connectLaps, connectSessions, connectUpdate, deps, fuel, laps, loadBoard, loadSessions, now, sessions, snapshot, update, visible } from "../lib/store";
 import { lapAsked } from "../lib/laps";
 import { radio } from "../lib/overview";
-import { applyDrop, claudeNotes, createTeam, deleteTeam, leaveTeam, looseProjects, membersOf, moveToTeam, nudgeTeam, orderTeams, renameTeam, startTeam, stopTeam, teamAsk, teamOf, teams, teamState } from "../lib/teams";
+import { applyDrop, claudeNotes, type ClaudeNote, createTeam, deleteTeam, leaveTeam, looseProjects, membersOf, moveToTeam, nudgeTeam, orderTeams, renameTeam, startTeam, stopTeam, teamAsk, teamOf, teams, teamState } from "../lib/teams";
 import type { Agent, Card, Project, Team } from "../lib/types";
 import BoardView from "./BoardView.vue";
 import DayView from "./DayView.vue";
@@ -55,6 +54,8 @@ import SettingsView from "./SettingsView.vue";
 import UpdateDialog from "./UpdateDialog.vue";
 import FlagDialog from "./FlagDialog.vue";
 import FilesWindows from "./files/FilesWindows.vue";
+import { KIT } from "../lib/hud/kit";
+import { projectTick } from "../lib/hud/tick";
 import WhatsNewDialog from "./WhatsNewDialog.vue";
 import TeamDeleteDialog from "./team/TeamDeleteDialog.vue";
 import TeamHead from "./team/TeamHead.vue";
@@ -63,6 +64,7 @@ import TitleBar from "./TitleBar.vue";
 import AgentFound from "./settings/AgentFound.vue";
 import StartChatDialog from "./chat/StartChatDialog.vue";
 import { chatAsks } from "../lib/chat/open";
+import { vPanelRoom } from "../lib/panelRoom";
 
 const filter = ref<Filter>("all");
 /** The Overview (where the window opens), the project list, the day's timeline, Claude's sessions,
@@ -265,6 +267,17 @@ const selectedTeamId = ref<string | null>(null);
 const tbody = ref<HTMLElement | null>(null);
 /** Drag to reorder: a row in its group or into another, a team's head among the teams. */
 const drag = useGroupReorder(tbody, applyDrop);
+// A dragged row moves by a transform the kit can't hear: it measures each frame while the drag goes,
+// and for the slide into place after it.
+const dragFrames = () => KIT.touch(250);
+watch(drag.dragging, (key) => {
+  if (key !== null) addEventListener("pointermove", dragFrames, { passive: true });
+  else {
+    removeEventListener("pointermove", dragFrames);
+    KIT.touch(400);
+  }
+});
+onBeforeUnmount(() => removeEventListener("pointermove", dragFrames));
 /** The team the pointer is on, on its head or one of its rows: its lines light up and its head
  * shows the team's start or stop. */
 const litTeam = ref<string | null>(null);
@@ -321,6 +334,21 @@ const looseNav = computed(() => ({
   running: looseProjects.value.filter((project) => project.status === "running").length,
   claude: claudeNotes(looseProjects.value),
 }));
+
+/** A team entry's light (the kit's dot, before its count), as the canvas has it: what its agents
+ * are at, what waits on you first, breathing while something does. Its rows may be folded away.
+ * Its tone is the agent's whose state it shows: of the projects' agents at work, one waiting on
+ * you before one at work, Claude's when both stand alike (each project by its row, `rowAgent`). */
+function teamLight(notes: ClaudeNote[], projects: Project[]): Record<string, string | undefined> {
+  const text = notes.map((note) => note.text).join(" · ");
+  const at = projects.flatMap((project) => {
+    const agent = rowAgent(project);
+    return agent ? [{ agent, waiting: !!project.claude }] : [];
+  });
+  const lead = at.some((one) => one.waiting) ? at.filter((one) => one.waiting) : at;
+  const tone: Agent = lead.some((one) => one.agent === "claude") ? "claude" : (lead[0]?.agent ?? "claude");
+  return { title: text, "aria-label": text, "data-tone": tone, "data-pulse": notes[0]?.phase === "waiting" ? "" : undefined };
+}
 
 /** The sidebar's team entries, dragged into order as the list's rows are (lib/reorder): the
  * teams' own order, the same one their heads are dragged into in the list. */
@@ -997,7 +1025,7 @@ function server(project: Project): string {
   <div :class="['shell', { fullscreen }]">
     <!-- What the window stands on (the night's road, in the dark theme): behind everything, the
          Overview's own page looks at it, every other page lays glass over it. -->
-    <NightGround :page="view" :panel="panelDocked ? COLLAPSED_HEIGHT + panelOver : 0" />
+    <NightGround :page="view" :panel="panelDocked ? COLLAPSED_HEIGHT : 0" />
     <!-- Windows: Pitwall's own title bar across the top, the brand in it (the system's is off). -->
     <TitleBar
       v-if="isWindows"
@@ -1008,11 +1036,13 @@ function server(project: Project): string {
       :installing="installing"
       @update="updateOpen = true"
     />
-    <aside class="sidebar" :inert="setupOpen">
+    <!-- The sidebar: one sheet of the HUD kit's glass (lib/hud/kit), flush to the window, its right
+         line alone; under a modal its words dim and its glass stays (data-hglass). -->
+    <aside class="sidebar" :inert="setupOpen" data-hroot="side" data-hglass data-h="sheet" data-bend="left" data-grid="0 0 0 0" data-cut="0 0 0 0" data-edge="r">
       <!-- "deep": the logo and name drag the window too; so does the strip under the traffic lights.
            macOS only (lib/platform: dragRegion): Linux has the system's title bar, Windows its own. -->
       <div v-if="!isWindows" class="brand" :data-tauri-drag-region="dragRegion">
-        <PitwallGlyph :size="30" lamps="var(--run)" />
+        <PitwallGlyph :size="28" />
         <span>Pitwall</span>
         <!-- Across from the logo: the installed version, and at the far right the way to a new one.
              The version drags the window with the rest; the button takes its own click (Tauri
@@ -1036,17 +1066,17 @@ function server(project: Project): string {
       </div>
       <!-- The filters, the teams and the pages: in a window too short for them all, they scroll
            between the brand and the foot. -->
-      <div class="side-scroll">
+      <div class="side-scroll" data-h="list">
         <!-- Where the window opens: the Overview, first of all. -->
         <nav :aria-label="t('overview.nav')" class="nav home">
-          <button type="button" :class="{ on: view === 'overview' }" :aria-current="view === 'overview' ? 'page' : undefined" @click="turnTo('overview')">
+          <button data-h="row" type="button" :class="{ on: view === 'overview' }" :aria-current="view === 'overview' ? 'page' : undefined" @click="turnTo('overview')">
             <Icon name="gauge" /> <span class="nav-label">{{ t("overview.nav") }}</span>
             <!-- What calls for you on the Overview's radio: waits, crashes, cards to review, held commands. -->
             <span v-if="radio.length" class="count hot">{{ radio.length }}</span>
           </button>
         </nav>
         <nav :aria-label="t('window.filters')" class="nav">
-          <button
+          <button data-h="row"
             v-for="f in filters"
             :key="f.id"
             type="button"
@@ -1063,13 +1093,13 @@ function server(project: Project): string {
         <nav :aria-label="t('team.section')" class="nav team-nav">
           <div class="team-nav-head">
             <span class="section-label">{{ t("team.section") }}</span>
-            <button type="button" class="team-add" :aria-label="t('team.new')" :title="t('team.new')" @click="teamAsk = { kind: 'create', projects: [], show: true }">
+            <button type="button" class="team-add" data-h="btn" data-quiet :aria-label="t('team.new')" :title="t('team.new')" @click="teamAsk = { kind: 'create', projects: [], show: true }">
               <Icon name="plus" :size="13" />
             </button>
           </div>
           <!-- Dragged into order, or moved with ⌥↑ and ⌥↓; a press that doesn't travel is a click. -->
           <div ref="teamList" :class="['team-list', teamDrag.listClass()]">
-            <button
+            <button data-h="row"
               v-for="entry in teamNav"
               :key="entry.team.id"
               type="button"
@@ -1085,12 +1115,12 @@ function server(project: Project): string {
             >
               <Icon name="users" /> <span class="nav-label">{{ entry.team.name }}</span>
               <!-- What Claude is at in the team, what waits on you first: its rows may be folded away. -->
-              <ClaudeDot v-if="entry.claude.length" :live="{ phase: entry.claude[0].phase, text: entry.claude.map((note) => note.text).join(' · ') }" />
+              <span v-if="entry.claude.length" class="nav-dot" data-h="dot" role="img" v-bind="teamLight(entry.claude, membersOf(entry.team))"></span>
               <span :class="['team-count', { live: entry.running > 0 }]" :aria-label="t('team.runningOf', { running: entry.running, total: entry.total })">{{ entry.running }}/{{ entry.total }}</span>
             </button>
           </div>
           <!-- The projects in no team, last and never dragged: there while there is a team. -->
-          <button
+          <button data-h="row"
             v-if="teams.length"
             type="button"
             :class="{ on: view === 'projects' && looseShown }"
@@ -1098,28 +1128,28 @@ function server(project: Project): string {
             @click="pickLoose"
           >
             <Icon name="user" /> <span class="nav-label">{{ t("team.loose") }}</span>
-            <ClaudeDot v-if="looseNav.claude.length" :live="{ phase: looseNav.claude[0].phase, text: looseNav.claude.map((note) => note.text).join(' · ') }" />
+            <span v-if="looseNav.claude.length" class="nav-dot" data-h="dot" role="img" v-bind="teamLight(looseNav.claude, looseProjects)"></span>
             <span :class="['team-count', { live: looseNav.running > 0 }]" :aria-label="t('team.runningOf', { running: looseNav.running, total: looseNav.total })">{{ looseNav.running }}/{{ looseNav.total }}</span>
           </button>
         </nav>
         <div class="nav today">
-          <button type="button" :class="{ on: view === 'day' }" :aria-current="view === 'day' ? 'page' : undefined" @click="turnTo('day')"><Icon name="calendar" /> {{ t("day.nav") }}</button>
-          <button type="button" :class="{ on: view === 'sessions' }" :aria-current="view === 'sessions' ? 'page' : undefined" @click="turnTo('sessions')">
+          <button data-h="row" type="button" :class="{ on: view === 'day' }" :aria-current="view === 'day' ? 'page' : undefined" @click="turnTo('day')"><Icon name="calendar" /> {{ t("day.nav") }}</button>
+          <button data-h="row" type="button" :class="{ on: view === 'sessions' }" :aria-current="view === 'sessions' ? 'page' : undefined" @click="turnTo('sessions')">
             <Icon name="sparkles" /> <span class="nav-label">{{ t("sessions.nav") }}</span>
           </button>
-          <button type="button" :class="{ on: view === 'board' }" :aria-current="view === 'board' ? 'page' : undefined" @click="turnTo('board')">
+          <button data-h="row" type="button" :class="{ on: view === 'board' }" :aria-current="view === 'board' ? 'page' : undefined" @click="turnTo('board')">
             <Icon name="board" /> <span class="nav-label">{{ t("board.nav") }}</span>
           </button>
-          <button type="button" :class="{ on: view === 'laps' }" :aria-current="view === 'laps' ? 'page' : undefined" @click="turnTo('laps')">
+          <button data-h="row" type="button" :class="{ on: view === 'laps' }" :aria-current="view === 'laps' ? 'page' : undefined" @click="turnTo('laps')">
             <Icon name="laps" /> <span class="nav-label">{{ t("laps.nav") }}</span>
-            <span v-if="lapsDot" :class="['laps-dot', { going: lapsGoing > 0 }]" role="img" :aria-label="lapsDot" :title="lapsDot"></span>
+            <span v-if="lapsDot" class="nav-dot" data-h="dot" data-tone="lap" :data-pulse="lapsGoing > 0 ? '' : undefined" role="img" :aria-label="lapsDot" :title="lapsDot"></span>
             <span v-if="lapsBadge" class="laps-badge" :aria-label="t('laps.failing', { count: lapsBadge })">{{ lapsBadge }}</span>
           </button>
-          <button type="button" :class="{ on: view === 'fuel' }" :aria-current="view === 'fuel' ? 'page' : undefined" @click="turnTo('fuel')">
+          <button data-h="row" type="button" :class="{ on: view === 'fuel' }" :aria-current="view === 'fuel' ? 'page' : undefined" @click="turnTo('fuel')">
             <Icon name="fuel" /> <span class="nav-label">{{ t("fuel.nav") }}</span>
             <span v-if="fuelBadge" :class="['fuel-badge', { low: fuelBadge.low, stale: fuelBadge.stale }]">{{ fuelBadge.text }}</span>
           </button>
-          <button type="button" :class="{ on: view === 'deps' }" :aria-current="view === 'deps' ? 'page' : undefined" @click="turnTo('deps')">
+          <button data-h="row" type="button" :class="{ on: view === 'deps' }" :aria-current="view === 'deps' ? 'page' : undefined" @click="turnTo('deps')">
             <Icon name="tools" /> <span class="nav-label">{{ t("deps.nav") }}</span>
             <span v-if="depsBadge" class="deps-badge" :aria-label="t('deps.group.attention', { count: depsBadge })">{{ depsBadge }}</span>
           </button>
@@ -1129,7 +1159,7 @@ function server(project: Project): string {
         <!-- The floating terminal card, as a Files window: its entry while the panel floats, where a
              minimised card waits, by the terminal's mark and its project's name. -->
         <nav v-if="cardEntry" :aria-label="t('terminal.cardEntry', { name: cardEntry.name })" class="nav files-nav card-nav">
-          <button
+          <button data-h="row"
             type="button"
             data-terminal-card
             :aria-label="t('terminal.cardEntry', { name: cardEntry.name })"
@@ -1142,7 +1172,7 @@ function server(project: Project): string {
           </button>
         </nav>
         <nav v-if="openFiles.length" :aria-label="t('files.openWindows')" class="nav files-nav">
-          <button
+          <button data-h="row"
             v-for="entry in openFiles"
             :key="entry.win.path"
             type="button"
@@ -1159,15 +1189,15 @@ function server(project: Project): string {
         </nav>
       </div>
       <div class="nav foot">
-        <button type="button" @click="api.pickFolder()"><Icon name="plus" /> {{ t("window.addProject") }}</button>
-        <button type="button" :class="{ on: settingsOpen }" @click="openSettings()"><Icon name="settings" /> {{ t("common.settings") }}</button>
+        <button data-h="row" type="button" @click="api.pickFolder()"><Icon name="plus" /> {{ t("window.addProject") }}</button>
+        <button data-h="row" type="button" :class="{ on: settingsOpen }" @click="openSettings()"><Icon name="settings" /> {{ t("common.settings") }}</button>
       </div>
     </aside>
 
     <!-- The page shown, and along its bottom the terminal panel, the same on every page: the page
          keeps the panel's tab row free (`COLLAPSED_HEIGHT`); open, the panel lies over it. -->
     <div class="pages" :inert="setupOpen">
-    <div class="page" :style="{ marginBottom: panelDocked ? `${COLLAPSED_HEIGHT}px` : undefined, '--panel-over': `${panelOver}px` }">
+    <div class="page" data-hroot="page" :style="{ marginBottom: panelDocked ? `${COLLAPSED_HEIGHT}px` : undefined }">
     <OverviewView v-if="view === 'overview'" @open-project="revealProject" @open-page="turnTo" />
     <DayView v-else-if="view === 'day'" />
     <FuelView v-else-if="view === 'fuel'" :terminal-project="panelHere ? (panelProject?.path ?? null) : null" @open-settings="(part, agent) => openSettings('claude', part, agent)" />
@@ -1188,13 +1218,13 @@ function server(project: Project): string {
         <div class="toolbar" :data-tauri-drag-region="dragRegion">
           <div class="heading">{{ heading }}</div>
           <!-- Every project, or the favourites and those open or at work: the one shown is lit. -->
-          <div class="list-scope" role="group" :aria-label="t('window.favouritesOnly')">
+          <div class="list-scope" data-h="seg" role="group" :aria-label="t('window.favouritesOnly')">
             <button type="button" :class="{ on: !favouritesOnly }" :aria-pressed="!favouritesOnly" @click="setFavouritesOnly(false)">{{ t("window.scopeAll") }}</button>
             <button type="button" :class="{ on: favouritesOnly }" :aria-pressed="favouritesOnly" :title="t('window.favouritesOnly')" @click="setFavouritesOnly(true)">
               <Icon :name="favouritesOnly ? 'star-filled' : 'star'" :size="13" class="scope-icon" /><span class="scope-text">{{ t("window.scopeOpen") }}</span>
             </button>
           </div>
-          <label class="list-search">
+          <label class="list-search" data-h="field">
             <Icon name="search" :size="13" />
             <input id="search" v-model="query" type="search" :placeholder="t('common.searchProjects')" :aria-label="t('common.searchProjects')" @keydown.down.prevent="focusSelected" />
           </label>
@@ -1209,7 +1239,7 @@ function server(project: Project): string {
         </span>
         <!-- The list is one Tab stop: the selected row (or team's head) takes the focus; ↑/↓ move
              it along rows and heads, ←/→ reach a line's buttons. -->
-        <div v-if="listShown" class="table" role="grid" :aria-label="heading" aria-describedby="rows-keys">
+        <div v-if="listShown" class="table" data-h="sheet" data-bend="left" data-cut="4 14 4 14" role="grid" :aria-label="heading" aria-describedby="rows-keys">
           <div :class="['thead', { grouped }]" role="row">
             <span role="columnheader">{{ t("window.col.project") }}</span>
             <span role="columnheader">{{ t("window.col.branch") }}</span>
@@ -1218,10 +1248,13 @@ function server(project: Project): string {
             <span role="columnheader">{{ t(namesAgent ? "window.col.agent" : "window.col.claude") }}</span>
             <span role="columnheader" :aria-label="t('window.col.actions')"></span>
           </div>
+          <i class="thead-rule" data-h="rule" data-fade="right" aria-hidden="true"></i>
           <!-- Heads, rows and the line of an empty team are all the list's own children, one under
                the other: the keyboard (lib/rows) and the drag (lib/groupReorder) count on it. -->
           <div
             ref="tbody"
+            v-panel-room
+            data-h="list"
             :class="['tbody', { grouped }, drag.listClass()]"
             role="rowgroup"
             @keydown="onTableKey"
@@ -1255,6 +1288,10 @@ function server(project: Project): string {
                 :aria-selected="project.path === shown?.path"
                 :tabindex="tabStop === rowKey(project.path) ? 0 : -1"
                 :data-path="project.path"
+                data-h="row"
+                data-tick="5"
+                :data-state="projectTick(project).state"
+                :data-agent="projectTick(project).agent"
                 data-picks-project
                 :data-zone="zone(project)"
                 :data-team="section.team?.id"
@@ -1288,7 +1325,7 @@ function server(project: Project): string {
                       </span>
                       <span v-if="project.terminals.length" class="term-badge" role="img" :aria-label="t('window.openTerminals', { count: project.terminals.length })" :title="t('window.openTerminals', { count: project.terminals.length })">>_ <span class="badge-count">{{ project.terminals.length }}</span></span>
                     </span>
-                    <span class="path">{{ project.path }}</span>
+                    <span class="path" :title="project.path">{{ homePath(project.path) }}</span>
                   </span>
                 </span>
                 <span :class="['cell-git', { dirty: project.git?.changes }]" role="gridcell">{{ gitLine(project.git) || "—" }}</span>
@@ -1302,6 +1339,8 @@ function server(project: Project): string {
                   <button
                     type="button"
                     class="icon"
+                    data-h="btn"
+                    data-quiet
                     tabindex="-1"
                     :aria-label="t(project.favourite ? 'window.unfavouriteName' : 'window.favouriteName', { name: project.name })"
                     :title="t(project.favourite ? 'window.favourite' : 'window.addFavourite')"
@@ -1312,6 +1351,8 @@ function server(project: Project): string {
                   <button
                     type="button"
                     class="icon"
+                    data-h="btn"
+                    data-quiet
                     tabindex="-1"
                     :disabled="project.status === 'busy'"
                     :aria-label="t(project.status === 'running' ? 'common.stopName' : 'common.startName', { name: project.name })"
@@ -1339,7 +1380,7 @@ function server(project: Project): string {
         </div>
 
         <section v-else class="empty">
-          <PitwallGlyph :size="44" lamps="var(--idle-ring)" />
+          <PitwallGlyph :size="44" />
           <template v-if="hiddenCount && !query.trim()">
             <p>{{ t("window.favouritesHidden") }}</p>
           </template>
@@ -1373,7 +1414,20 @@ function server(project: Project): string {
          up where it stands, rather than going or coming at once (the user's word; TerminalPanel's
          `stand-*` styles). -->
     <Transition name="stand">
-      <TerminalPanel v-if="panelShown && panelProject" ref="terminalPanel" :project="panelProject" :stand="panelStand" @open-settings="openSettings('terminal')" />
+      <!-- The HUD kit's panel root: docked, one band flush to the sidebar and the window's foot and
+           right edge, its top line alone; floating, a pane of its own with its cuts. -->
+      <TerminalPanel
+        v-if="panelShown && panelProject"
+        ref="terminalPanel"
+        data-hroot="panel"
+        data-h="pane"
+        :data-edge="panelDocked ? 't' : undefined"
+        :data-cut="panelDocked ? '0 0 0 0' : '8 8 8 8'"
+        :data-float="panelDocked ? undefined : '1'"
+        :project="panelProject"
+        :stand="panelStand"
+        @open-settings="openSettings('terminal')"
+      />
     </Transition>
     </div>
 
@@ -1412,11 +1466,13 @@ function server(project: Project): string {
 </template>
 
 <style scoped>
+/* No clip of its own: the body clips the window (styles/tokens.css), and a clip here would be
+   the HUD kit's scroller for the sidebar's and the docked panel's glass, faded along the window's
+   edges. */
 .shell {
   position: relative;
   height: 100%;
   display: flex;
-  overflow: clip;
 }
 
 /* Right of the sidebar: the page, and along its bottom the terminal panel (TerminalPanel). */
@@ -1474,12 +1530,18 @@ function server(project: Project): string {
   border-right: 0;
 }
 
+/* The page clips itself round that corner (`.page` clips already): the sheet doesn't, since the
+   docked terminal panel lies in it and the HUD kit would take its clip for a scroller, fading the
+   panel's glass out along the window's foot. */
 :root[data-platform="windows"] .pages {
   border-top: 1px solid var(--line);
   border-left: 1px solid var(--line);
   border-top-left-radius: 10px;
   background: var(--bg-app);
-  overflow: clip;
+}
+
+:root[data-platform="windows"] .page {
+  border-top-left-radius: 9px;
 }
 
 /* On the night's road (window/night/NightGround) the shell and the sheet the pages lie in are
@@ -1771,39 +1833,18 @@ function server(project: Project): string {
   color: var(--crash-text);
 }
 
-/* Runs whose result wasn't opened yet, beside Turlar: the laps' orange (their ring, their
-   countdown), as a dot; before the failures' count when both show. While a run goes it blinks,
-   and stays lit once its result waits to be read. */
-.laps-dot {
-  flex-shrink: 0;
-  box-sizing: border-box;
-  width: 6px;
-  height: 6px;
+/* An entry's state light, as the canvas has it: the kit's dot (data-h="dot", drawn by the kit,
+   the CSS glass's own without it), right before the entry's count. A team's: what its agents are
+   at, breathing while one waits on you. Turlar's: a run going (breathing) or a result not opened
+   yet, before the failures' count when both show. */
+.nav-dot {
+  width: 7px;
+  height: 7px;
   margin-left: auto;
-  border-radius: 50%;
-  background: var(--claude);
 }
 
-.laps-dot.going {
-  animation: laps-blink 1.2s ease-in-out infinite;
-}
-
-@keyframes laps-blink {
-  50% {
-    opacity: 0.15;
-  }
-}
-
-/* Without the motion, a run going is the ring the tower draws for one. */
-@media (prefers-reduced-motion: reduce) {
-  .laps-dot.going {
-    animation: none;
-    border: 1.5px solid var(--claude);
-    background: none;
-  }
-}
-
-.laps-dot + .laps-badge {
+.nav-dot + .team-count,
+.nav-dot + .laps-badge {
   margin-left: 0;
 }
 
@@ -2092,6 +2133,7 @@ function server(project: Project): string {
 /* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
    shorter (WindowApp: `--panel-over`). */
 .tbody::-webkit-scrollbar-track {
+  --panel-over: inherit;
   margin-bottom: var(--panel-over, 0px);
 }
 
@@ -2527,5 +2569,210 @@ function server(project: Project): string {
 
 :root[data-surface="main"][data-theme="light"][data-platform="windows"] .shell:has(.overview) .title-row {
   background: var(--bg-sidebar);
+}
+
+/* ---------- The HUD kit's look (lib/hud/kit, styles/hud.css; the approved canvas's shell) ----------
+   The sidebar is one sheet of the kit's glass, flush to the window with its right line alone; its
+   rows' light (a hover, the page shown) is the kit's. While the kit draws (the root's `h-gl`) the CSS
+   here keeps places and words only; without it the CSS glass of hud.css stands in. */
+.sidebar {
+  padding: 0 16px 16px;
+}
+
+.brand {
+  margin: 0 -16px;
+  padding-left: 24px;
+  padding-right: 24px;
+  font-size: 14px;
+  color: var(--strong);
+}
+
+.version {
+  font: 11px var(--font-mono);
+  color: var(--dim);
+}
+
+.side-scroll {
+  margin-right: -16px;
+  scrollbar-width: none;
+}
+
+.side-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.side-scroll > .nav {
+  width: 200px;
+}
+
+/* Under a modal the sidebar's words dim and its glass stays (the kit's fade sets --hw). */
+.sidebar[data-hglass] > * {
+  opacity: var(--hw, 1);
+}
+
+.nav button {
+  height: 30px;
+  gap: 9px;
+  padding: 0 9px 0 10px;
+  color: var(--soft);
+}
+
+.nav button :deep(svg) {
+  color: var(--muted);
+}
+
+.nav button:hover,
+.nav button.on {
+  color: var(--strong);
+}
+
+.nav button:hover :deep(svg),
+.nav button.on :deep(svg) {
+  color: var(--soft);
+}
+
+.nav button.on :deep(svg) {
+  color: var(--strong);
+}
+
+.count {
+  font: 11.5px var(--font-mono);
+  color: var(--dim);
+}
+
+.count.hot {
+  color: var(--claude-text);
+  font-weight: 600;
+}
+
+.team-nav-head {
+  margin-top: 12px;
+  padding: 0 6px 0 10px;
+}
+
+.team-nav-head .section-label {
+  font: 600 10.5px var(--font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.foot {
+  border-top: 1px solid var(--line);
+}
+
+:root.h-gl .sidebar {
+  background: none;
+  border-right-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl .nav button,
+:root.h-gl .nav button:hover,
+:root.h-gl .nav button.on,
+:root[data-surface="main"].h-gl .nav button.on:not(.dragging) {
+  background: none;
+  box-shadow: none;
+}
+
+:root.h-gl .foot {
+  border-top-color: transparent;
+}
+
+/* The projects page as the canvas has it: the list a sheet under the page's head, its rows the kit's
+   (their light, the selection's lock, the state's tick), the details a sheet beside it. */
+.main .toolbar {
+  border-bottom: 0;
+}
+
+.table {
+  margin: 4px 16px 12px 12px;
+}
+
+.thead {
+  border-bottom: 0;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+.thead-rule {
+  display: block;
+  flex-shrink: 0;
+  height: 1px;
+  margin: 0 8px;
+}
+
+/* The kit lights the row under the pointer and locks the selected one; the CSS glass keeps the
+   list's own. */
+:root.h-gl .trow:hover,
+:root.h-gl .trow.selected:not(.dragging) {
+  background: none;
+  box-shadow: none;
+}
+
+.trow .cell-actions .icon {
+  padding: 0;
+}
+
+.detail-empty {
+  margin: 60px 12px 12px 0;
+  background: none;
+  border-left: 0;
+}
+
+/* The head's choices and search: the kit's seg and field (their trough and glass). */
+:root.h-gl .list-scope,
+:root.h-gl .list-search {
+  border-color: transparent;
+  background: transparent;
+}
+
+:root.h-gl .list-scope button.on {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Teams as the canvas has them: a bare head (team/TeamHead) and no tree line through the rows; each
+   row carries its state's tick instead. The rows keep their place (the drag counts on it). */
+.trow.branch::before,
+.trow.branch::after,
+.ghint::before {
+  content: none;
+}
+
+/* A team's line for its missing projects: its words where a row's name stands. */
+.ghint {
+  padding-left: 36px;
+  color: var(--faint);
+}
+
+/* A row's words as the canvas's: the name, its terminals as a faint ›_ count, the folder in mono. */
+.trow .name-text {
+  color: var(--ink);
+}
+
+.trow.selected .name-text,
+.tbody:not(.reordering) > .trow:hover .name-text {
+  color: var(--lit);
+}
+
+.trow .term-badge {
+  padding: 0;
+  background: none;
+  color: var(--faint);
+}
+
+.trow .path {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--faint);
+}
+
+/* The server's dot as small as the canvas's, its agent's mark beside it as before. */
+.trow :deep(.status .dot) {
+  width: 7px;
+  height: 7px;
 }
 </style>

@@ -42,6 +42,7 @@ const summary = computed(() => rowSummary(props.report, props.hidden, props.now)
 <template>
   <div
     role="option"
+    data-h="row"
     :data-path="project.path"
     :tabindex="focusable ? 0 : -1"
     :aria-selected="selected"
@@ -73,20 +74,13 @@ const summary = computed(() => rowSummary(props.report, props.hidden, props.now)
   grid-template-columns: 16px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
-  height: 48px;
+  height: 54px;
   padding: 0 12px;
   border-radius: 8px;
   cursor: pointer;
 }
 
-.dep-row:hover:not(.selected) {
-  background: var(--bg-row-hover);
-}
-
-.dep-row.selected {
-  background: var(--bg-selected);
-  box-shadow: inset 0 0 0 1px var(--line-selected);
-}
+/* Hover and the selected row are the kit's: its light under the pointer, the lock's brackets. */
 
 /* The keyboard's row: the ring inside, so neighbours and the list's edge never cut it. */
 .dep-row:focus-visible {
@@ -114,7 +108,8 @@ const summary = computed(() => rowSummary(props.report, props.hidden, props.now)
 }
 
 .dep-name {
-  font-weight: 500;
+  font-size: 13px;
+  color: var(--text);
 }
 
 /* What is to do reads plain; a last scan with nothing to do, and "not watched", fainter. */

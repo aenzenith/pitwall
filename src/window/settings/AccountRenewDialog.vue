@@ -135,7 +135,7 @@ function onKey(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="renew-dialog" :aria-label="t('accounts.renew.title', { name })" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop" @keydown="onKey">
+  <dialog data-h="pane" data-hroot="dialog" data-modal data-z="84" ref="dialog" class="renew-dialog" :aria-label="t('accounts.renew.title', { name })" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop" @keydown="onKey">
     <div v-if="step === 'waiting'" class="body">
       <div class="title">{{ t("accounts.renew.title", { name }) }}</div>
       <div class="waiting" role="status"><Spinner :size="16" />{{ t("accounts.add.waiting") }}</div>
@@ -143,7 +143,7 @@ function onKey(event: KeyboardEvent): void {
       <div class="actions">
         <button v-if="url" type="button" class="link" @click="openBrowser">{{ t("accounts.add.openBrowser") }}</button>
         <span class="grow"></span>
-        <button type="button" class="control" @click="cancel">{{ t("common.cancel") }}</button>
+        <button type="button" data-h="btn" class="control" @click="cancel">{{ t("common.cancel") }}</button>
       </div>
     </div>
 
@@ -151,27 +151,22 @@ function onKey(event: KeyboardEvent): void {
       <div class="title">{{ t("accounts.add.failedTitle") }}</div>
       <p class="text" role="alert">{{ failText() }}</p>
       <div class="actions">
-        <button type="button" class="control" @click="dialog?.close()">{{ t("common.close") }}</button>
-        <button type="button" class="control primary" @click="renew">{{ t("accounts.retry") }}</button>
+        <button type="button" data-h="btn" class="control" @click="dialog?.close()">{{ t("common.close") }}</button>
+        <button type="button" data-h="btn" data-primary class="control primary" @click="renew">{{ t("accounts.retry") }}</button>
       </div>
     </div>
   </dialog>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped>
 /* The same look as the add dialog's sign-in step. */
 .renew-dialog {
   width: 400px;
   max-width: calc(100vw - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .renew-dialog[open] {
@@ -205,20 +200,20 @@ function onKey(event: KeyboardEvent): void {
 }
 
 .waiting > .spinner {
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
 .note {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .text {
   margin: 0;
   line-height: 1.5;
-  color: var(--text-soft);
+  color: var(--soft);
   overflow-wrap: anywhere;
 }
 
@@ -232,32 +227,6 @@ function onKey(event: KeyboardEvent): void {
 
 .grow {
   flex-grow: 1;
-}
-
-.control {
-  position: relative;
-  flex-shrink: 0;
-  height: 30px;
-  padding: 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
 }
 
 /* A web address in the browser: a link's look. */

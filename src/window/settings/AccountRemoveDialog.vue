@@ -53,6 +53,10 @@ function onBackdrop(event: MouseEvent): void {
 
 <template>
   <dialog
+    data-h="pane"
+    data-hroot="dialog"
+    data-modal
+    data-z="84"
     ref="dialog"
     class="remove"
     :aria-label="t('accounts.remove.title', { name: accountName(account) })"
@@ -66,8 +70,8 @@ function onBackdrop(event: MouseEvent): void {
       <p class="text">{{ t("accounts.remove.body") }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="actions">
-        <button ref="cancelButton" type="button" class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button type="button" class="control danger" :disabled="busy" :aria-busy="busy" @click="remove">
+        <button ref="cancelButton" type="button" data-h="btn" class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+        <button type="button" data-h="btn" data-tone="bad" class="control danger" :disabled="busy" :aria-busy="busy" @click="remove">
           <span :class="{ hidden: busy }">{{ t("accounts.remove.confirm") }}</span>
           <Spinner v-if="busy" class="over" :size="12" />
         </button>
@@ -76,20 +80,15 @@ function onBackdrop(event: MouseEvent): void {
   </dialog>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped>
 /* The same look as the team's delete dialog. */
 .remove {
   width: 360px;
   max-width: calc(100vw - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .remove[open] {
@@ -112,14 +111,14 @@ function onBackdrop(event: MouseEvent): void {
 .text {
   margin: 0;
   line-height: 1.5;
-  color: var(--text-soft);
+  color: var(--soft);
 }
 
 .error {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--crash-text);
+  color: var(--bad-text);
   overflow-wrap: anywhere;
 }
 
@@ -128,28 +127,6 @@ function onBackdrop(event: MouseEvent): void {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 6px;
-}
-
-.control {
-  position: relative;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-}
-
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.control:disabled {
-  opacity: 0.5;
-}
-
-.control.danger {
-  color: var(--crash-text);
 }
 
 /* A busy button's label stays, unseen, under its spinner: the button never changes width. */

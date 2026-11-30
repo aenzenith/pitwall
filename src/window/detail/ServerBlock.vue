@@ -12,13 +12,16 @@ import AddressLine from "./AddressLine.vue";
 const props = defineProps<{ project: Project; address: string | null }>();
 
 const server = computed(() => serverLines(props.project, props.address, now.value));
+/** The state's light, in the kit's tones (the canvas's `.pd-srv .sd`). */
+const TONES: Record<string, string> = { running: "run", crashed: "bad", busy: "warn" };
+const tone = computed(() => TONES[props.project.status] ?? "idle");
 </script>
 
 <template>
   <section class="block" :aria-label="t('common.devServer')">
     <div class="section-label">{{ t("common.devServer") }}</div>
     <div class="server-text">
-      <span class="server-title"><span :class="['state-dot', project.status]"></span>{{ server.title }}</span>
+      <span class="server-title"><span class="state-dot" data-h="dot" data-ring :data-tone="tone"></span>{{ server.title }}</span>
       <span :class="['server-sub', { bad: project.status === 'crashed' }]"><Marquee :text="server.sub" /></span>
     </div>
     <AddressLine :project="project" :address="address" />
@@ -27,31 +30,11 @@ const server = computed(() => serverLines(props.project, props.address, now.valu
 
 <style scoped src="./detail.css"></style>
 <style scoped>
+/* The kit's state light with its ring; without WebGL, hud.css's round light. */
 .state-dot {
-  width: 9px;
-  height: 9px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  border: 1.5px solid var(--idle-ring);
-}
-
-.state-dot.running {
-  border: 0;
-  background: var(--run);
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--run) 15%, transparent),
-    var(--glow-run);
-}
-
-.state-dot.crashed {
-  border: 0;
-  background: var(--crash);
-  box-shadow: var(--glow-crash);
-}
-
-.state-dot.busy {
-  border-top-color: transparent;
-  animation: spin 0.8s linear infinite;
+  width: 8px;
+  height: 8px;
+  margin: 0 0.5px;
 }
 
 .server-text {
@@ -81,11 +64,5 @@ const server = computed(() => serverLines(props.project, props.address, now.valu
 
 .server-sub.bad {
   color: var(--crash-text);
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 </style>

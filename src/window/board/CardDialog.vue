@@ -332,7 +332,7 @@ function onNoteArea(event: MouseEvent): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="card-dialog" :aria-label="heading" @close="emit('close')" @cancel="onCancel" @pointerdown="backdrop.down" @click="backdrop.click" @keydown="onKey">
+  <dialog data-hroot="dialog" data-modal data-h="pane" data-cut="8 8 8 8" ref="dialog" class="card-dialog" :aria-label="heading" @close="emit('close')" @cancel="onCancel" @pointerdown="backdrop.down" @click="backdrop.click" @keydown="onKey">
     <form class="cd-body" @submit.prevent="submit">
       <div class="cd-top">
         <Icon name="folder" :size="13" />
@@ -360,7 +360,7 @@ function onNoteArea(event: MouseEvent): void {
           <label v-if="picksProject" class="cd-prop">
             <span class="cd-label"><Icon name="folder" :size="14" />{{ t("window.col.project") }}</span>
             <span class="cd-value">
-              <select v-model="draft.path" class="cd-select">
+              <select v-model="draft.path" data-h="field" class="cd-select">
                 <option v-for="p in projects" :key="p.path" :value="p.path">{{ p.name }}</option>
               </select>
             </span>
@@ -387,23 +387,24 @@ function onNoteArea(event: MouseEvent): void {
           </div>
         </div>
 
-        <div class="cd-rule"></div>
+        <div class="cd-rule" data-h="rule" data-fade="both" data-k=".7"></div>
         <div ref="noteHost" class="cd-note" @mousedown="onNoteArea"></div>
         <p v-if="error" class="cd-error" role="alert">{{ error }}</p>
       </div>
 
+      <div class="cd-foot-rule" data-h="rule" data-fade="both" data-k=".7"></div>
       <div class="cd-foot">
         <template v-if="asking">
           <span class="cd-ask" role="alert"><span class="cd-ask-dot" aria-hidden="true"></span>{{ t("board.dialog.unsaved") }}</span>
-          <button type="button" class="cd-control" @click="cancel">{{ t("board.dialog.discard") }}</button>
+          <button type="button" class="cd-control" data-h="btn" @click="cancel">{{ t("board.dialog.discard") }}</button>
         </template>
         <template v-else>
           <span class="cd-hints">
             <span class="cd-key">/</span>{{ t("board.dialog.hintBlocks") }}<span class="cd-dot" aria-hidden="true">·</span><span class="cd-key">{{ pasteKeys }}</span>{{ t("board.dialog.hintPaste") }}
           </span>
-          <button type="button" class="cd-control" @click="cancel">{{ t("common.cancel") }}</button>
+          <button type="button" class="cd-control" data-h="btn" @click="cancel">{{ t("common.cancel") }}</button>
         </template>
-        <button type="submit" class="cd-control primary" :disabled="saving">
+        <button type="submit" class="cd-control primary" data-h="btn" data-primary :disabled="saving">
           <Spinner v-if="saving" :size="11" />
           {{ t(card ? "common.save" : "board.dialog.add") }}
           <span class="cd-keys" aria-hidden="true">{{ saveKeys }}</span>
@@ -415,6 +416,9 @@ function onNoteArea(event: MouseEvent): void {
   </dialog>
 </template>
 
+<style scoped src="./reset.css"></style>
+<style scoped src="../dialog.css"></style>
+
 <style scoped>
 /* A page over the board: wide, its note read as written, one scroll for all of it. */
 .card-dialog {
@@ -422,14 +426,8 @@ function onNoteArea(event: MouseEvent): void {
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 64px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
   color: var(--text);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
   /* The block menu may reach past the dialog's edge. */
   overflow: visible;
 }
@@ -564,10 +562,13 @@ function onNoteArea(event: MouseEvent): void {
   height: 26px;
   min-width: 0;
   max-width: 320px;
-  padding: 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  padding: 0 26px 0 10px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 11px) 50%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
   color: var(--text);
   font: inherit;
   font-size: 12.5px;
@@ -576,7 +577,6 @@ function onNoteArea(event: MouseEvent): void {
 .cd-rule {
   height: 1px;
   margin: 2px 0 16px;
-  background: var(--line-card);
 }
 
 .cd-note {
@@ -591,6 +591,11 @@ function onNoteArea(event: MouseEvent): void {
   overflow-wrap: anywhere;
 }
 
+.cd-foot-rule {
+  flex-shrink: 0;
+  margin: 0 14px;
+}
+
 .cd-foot {
   height: 52px;
   flex-shrink: 0;
@@ -598,7 +603,6 @@ function onNoteArea(event: MouseEvent): void {
   align-items: center;
   gap: 8px;
   padding: 0 14px 0 20px;
-  border-top: 1px solid var(--line);
   white-space: nowrap;
 }
 
@@ -652,24 +656,11 @@ function onNoteArea(event: MouseEvent): void {
   height: 30px;
   flex-shrink: 0;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   font-size: 13px;
 }
 
-.cd-control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
 .cd-control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
   color: var(--btn-primary-text);
-}
-
-.cd-control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
 }
 
 .cd-control:disabled {

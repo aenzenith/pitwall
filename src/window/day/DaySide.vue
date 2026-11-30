@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import ClaudeDot from "../../components/ClaudeDot.vue";
@@ -46,10 +46,19 @@ const selectedSpan = computed(() => {
 const tiles = computed(() => (props.selected ? projectTiles(props.selected, props.spend, props.codexSpend ?? null, props.agents) : []));
 
 const commits = computed(() => [...(props.selected?.commits ?? [])].reverse());
+
+/** The sessions, commits and commands under the tiles come a frame after the side does, so a busy
+ * project's long lists don't hold up the page's first frame. */
+const settled = ref(false);
+let frame = requestAnimationFrame(() => {
+  frame = 0;
+  settled.value = true;
+});
+onBeforeUnmount(() => cancelAnimationFrame(frame));
 </script>
 
 <template>
-  <aside class="side" :aria-label="selected?.name">
+  <aside class="side" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 0 0 0" :aria-label="selected?.name">
     <!-- Full height like the project details; its header line meets the toolbar's. -->
     <!-- Always drawn, so its line doesn't pop in when the day arrives. -->
     <div class="side-head" :data-tauri-drag-region="dragRegion">
@@ -69,12 +78,16 @@ const commits = computed(() => [...(props.selected?.commits ?? [])].reverse());
           </div>
         </div>
 
-        <section v-if="selected.sessions.length" class="group">
+        <section v-if="settled && selected.sessions.length" class="group">
           <span class="section-label group-title">{{ t(agents ? "day.sessions.agents" : "day.sessions") }}</span>
           <div
             v-for="session in selected.sessions"
             :key="session.id"
             class="session"
+            data-h="row"
+            :data-state="liveSessions.get(session.id)?.phase === 'waiting' ? 'wait' : liveSessions.get(session.id)?.phase === 'working' ? 'work' : 'idle'"
+            :data-agent="session.agent ?? 'claude'"
+            data-tick="3"
             role="button"
             tabindex="0"
             :title="t('day.sessionTitle')"
@@ -100,7 +113,7 @@ const commits = computed(() => [...(props.selected?.commits ?? [])].reverse());
           </div>
         </section>
 
-        <section v-if="commits.length" class="group">
+        <section v-if="settled && commits.length" class="group">
           <span class="section-label group-title">{{ t("day.commits") }}</span>
           <div v-for="commit in commits" :key="commit.at + commit.subject" class="line">
             <span class="mono">{{ clock(commit.at) }}</span>
@@ -108,7 +121,7 @@ const commits = computed(() => [...(props.selected?.commits ?? [])].reverse());
           </div>
         </section>
 
-        <section v-if="selected.commands.length" class="group">
+        <section v-if="settled && selected.commands.length" class="group">
           <span class="section-label group-title">{{ t("day.commands") }}</span>
           <div v-for="command in selected.commands" :key="command.name" class="line">
             <span class="line-text">{{ command.name }}</span>
@@ -122,19 +135,17 @@ const commits = computed(() => [...(props.selected?.commits ?? [])].reverse());
 </template>
 
 <style scoped>
-/* As wide as the project details and as tall, so the panel line stays where it was. */
+/* The HUD's side sheet (the canvas's Today): its glass is the kit's, so no ground or line here. */
 .side {
-  width: 380px;
+  position: relative;
+  width: clamp(268px, calc((100vw - 232px) * 0.25), 330px);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-detail);
-  border-left: 1px solid var(--line);
 }
 
-/* The toolbar's height and line, so the two bottom lines meet. */
 .side-head {
-  height: 56px;
+  min-height: 62px;
   flex-shrink: 0;
   box-sizing: border-box;
   display: flex;
@@ -142,8 +153,7 @@ const commits = computed(() => [...(props.selected?.commits ?? [])].reverse());
   justify-content: center;
   gap: 1px;
   min-width: 0;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--line);
+  padding: 16px 20px 4px 22px;
 }
 
 .side-body {
@@ -152,23 +162,16 @@ const commits = computed(() => [...(props.selected?.commits ?? [])].reverse());
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: 18px 20px;
+  padding: 10px 20px 16px 22px;
   overflow-y: auto;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: calc(18px + var(--panel-over, 0px));
-  scroll-padding-bottom: var(--panel-over, 0px);
-}
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.side-body::-webkit-scrollbar-track {
-  margin-bottom: var(--panel-over, 0px);
 }
 
 
 .side-name {
   min-width: 0;
+  font-family: var(--font-mono);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -192,10 +195,8 @@ const commits = computed(() => [...(props.selected?.commits ?? [])].reverse());
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 10px 12px;
-  border-radius: var(--radius-card);
-  background: var(--bg-tile);
-  border: 1px solid var(--line);
+  /* Flat figures on the glass, as the canvas has them. */
+  padding: 4px 0;
 }
 
 .tile-label {
@@ -204,7 +205,7 @@ const commits = computed(() => [...(props.selected?.commits ?? [])].reverse());
 }
 
 .tile-value {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: var(--text-strong);
 }
@@ -242,12 +243,7 @@ const commits = computed(() => [...(props.selected?.commits ?? [])].reverse());
   align-items: center;
   gap: 10px;
   margin: 0 -10px;
-  padding: 4px 10px;
-  border-radius: 6px;
-}
-
-.session:hover {
-  background: var(--bg-hover);
+  padding: 5px 10px;
 }
 
 .session:focus-visible {

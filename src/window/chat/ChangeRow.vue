@@ -135,7 +135,7 @@ function showInFiles(): void {
 <template>
   <div :class="['change-row', { open, bare }]">
     <div v-if="!bare" class="line-wrap">
-      <button type="button" class="line" :aria-expanded="open" :title="file" @click="emit('toggle')">
+      <button type="button" data-h="row" class="line" :aria-expanded="open" :title="file" @click="emit('toggle')">
         <span :class="['chev', { down: open }]"><Icon name="chevron" :size="11" /></span>
         <span class="icon"><Spinner v-if="sum.running" :size="10" /><ChatIcon v-else name="file" :size="13" /></span>
         <span class="name" data-find><span class="folder">{{ folder }}</span>{{ name }}</span>
@@ -143,21 +143,21 @@ function showInFiles(): void {
       </button>
       <!-- The ways out of the row, sliding in over its right end while it is hovered. -->
       <div v-if="inside" class="overlay" data-nofind>
-        <button type="button" class="out" @click="openInEditor()"><Icon name="editor" :size="12" />{{ t("chat.change.openEditor") }}</button>
-        <button type="button" class="out" @click="showInFiles"><Icon name="files" :size="12" />{{ t("chat.change.showFiles") }}</button>
+        <button type="button" data-h="btn" data-quiet class="out" @click="openInEditor()"><Icon name="editor" :size="12" />{{ t("chat.change.openEditor") }}</button>
+        <button type="button" data-h="btn" data-quiet class="out" @click="showInFiles"><Icon name="files" :size="12" />{{ t("chat.change.showFiles") }}</button>
       </div>
     </div>
     <Collapse :show="bare || open">
       <div class="body">
         <div v-if="inside" class="bar">
-          <div class="since">
+          <div class="since" data-h="seg">
             <button type="button" :class="['seg', { on: !sinceCommit }]" :aria-pressed="!sinceCommit" @click="sinceCommit && toggleSince()">{{ t("chat.change.thisSession") }}</button>
             <button type="button" :class="['seg', { on: sinceCommit }]" :aria-pressed="sinceCommit" @click="!sinceCommit && toggleSince()">{{ t("chat.change.sinceCommit") }}</button>
           </div>
           <template v-if="bare">
             <span class="grow"></span>
-            <button type="button" class="out" @click="openInEditor()"><Icon name="editor" :size="12" />{{ t("chat.change.openEditor") }}</button>
-            <button type="button" class="out" @click="showInFiles"><Icon name="files" :size="12" />{{ t("chat.change.showFiles") }}</button>
+            <button type="button" data-h="btn" data-quiet class="out" @click="openInEditor()"><Icon name="editor" :size="12" />{{ t("chat.change.openEditor") }}</button>
+            <button type="button" data-h="btn" data-quiet class="out" @click="showInFiles"><Icon name="files" :size="12" />{{ t("chat.change.showFiles") }}</button>
           </template>
         </div>
         <template v-if="sinceCommit">
@@ -396,5 +396,46 @@ function showInFiles(): void {
 
 .bare .body {
   padding-bottom: 6px;
+}
+
+/* The kit's quiet width is an icon's; these hold words too. */
+.out[data-h] {
+  width: auto;
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   The row is the kit's, the ways out of it quiet (words and an icon, no frame: the user's word,
+   29 Nov), the two sources the kit's seg; the ways out slide in over a frosted end of the row. */
+:root.h-gl .line-wrap:hover .line[data-h] {
+  background: transparent;
+}
+
+:root.h-gl .overlay {
+  background: linear-gradient(to right, transparent, var(--chat-frost) 40px);
+}
+
+:root.h-gl .out[data-h],
+:root.h-gl .out[data-h]:hover {
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .since[data-h],
+:root.h-gl .since[data-h] .seg.on {
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .seg {
+  border-radius: 0;
+}
+
+:root.h-gl .diff {
+  border-radius: 0;
+}
+
+/* The CSS glass keeps the sources' own trough: no frame round it. */
+:root:not(.h-gl) .since[data-h] {
+  box-shadow: none;
 }
 </style>

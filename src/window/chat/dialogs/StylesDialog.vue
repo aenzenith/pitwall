@@ -78,6 +78,7 @@ const rowId = (i: number) => `chat-style-${props.id}-${i}`;
         role="option"
         :aria-selected="i === nav.active.value"
         :aria-checked="style === current"
+        data-h="row"
         :class="['row', { active: i === nav.active.value }]"
         @click="
           nav.active.value = i;

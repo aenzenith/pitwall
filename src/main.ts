@@ -5,8 +5,10 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./styles/tokens.css";
 import "./styles/night.css";
+import "./styles/hud.css";
 
 import { holdWhileWindowMoves } from "./lib/holding";
+import { mountBare } from "./lib/hud/bare";
 import { language } from "./lib/i18n";
 import { isWindows, platform } from "./lib/platform";
 import { connect, visible } from "./lib/store";
@@ -71,6 +73,10 @@ document.addEventListener("contextmenu", (event) => {
   if (!field && !selected) event.preventDefault();
 });
 const surfaces = { popover: Popover, switcher: Switcher, tower: Tower, terminals: TerminalsApp } as const;
+
+// The popover and the quick switcher draw the HUD kit on a canvas of their own (no road): made before
+// their page mounts, so its first show finds the light ready (lib/hud/bare).
+if (label === "popover" || label === "switcher") mountBare();
 
 createApp(surfaces[label as keyof typeof surfaces] ?? WindowApp).mount("#app");
 void connect();

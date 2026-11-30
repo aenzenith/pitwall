@@ -164,7 +164,7 @@ onBeforeUnmount(() => watcher?.disconnect());
           <template v-if="where"><span class="head">{{ parts.head }}</span><span class="tail">{{ parts.tail }}</span></template>
           <template v-else>{{ t("cli.missing") }}</template>
         </span>
-        <button type="button" class="control" :disabled="busy || !asked" :aria-busy="busy" @click="turn">
+        <button type="button" data-h="btn" class="control" :disabled="busy || !asked" :aria-busy="busy" @click="turn">
           <!-- Both labels keep their room, one over the other: the button is one width installed
                or not, and under its spinner. -->
           <span :class="['labels', { hidden: busy }]">
@@ -175,9 +175,9 @@ onBeforeUnmount(() => watcher?.disconnect());
         </button>
       </div>
       <!-- The whole row is the switch's. -->
-      <label class="row">
+      <label data-h="row" class="row">
         <span class="name">{{ t("cli.links") }}</span>
-        <input type="checkbox" role="switch" :checked="links" @change="setLinks" />
+        <input type="checkbox" role="switch" data-h="switch" :checked="links" @change="setLinks" />
       </label>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -212,7 +212,7 @@ onBeforeUnmount(() => watcher?.disconnect());
   white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .where .head {
@@ -301,12 +301,12 @@ onBeforeUnmount(() => watcher?.disconnect());
 }
 
 .commands tbody th code {
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
 .example code {
   display: block;
-  color: var(--text);
+  color: var(--ink);
   -webkit-user-select: all;
   user-select: all;
 }
@@ -318,10 +318,10 @@ onBeforeUnmount(() => watcher?.disconnect());
 /* The project they take, said once under them. */
 .project {
   margin: 8px 0 0;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .project code {
-  color: var(--text-muted);
+  color: var(--soft);
 }
 </style>

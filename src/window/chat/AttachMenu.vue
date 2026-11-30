@@ -164,11 +164,13 @@ onBeforeUnmount(hide);
 <template>
   <Teleport :to="teleportTo()">
     <template v-if="open">
-      <div ref="list" class="menu" role="menu" tabindex="-1" :aria-label="t('chatInput.attach')" :style="place" @keydown="onKey" @mousedown.prevent>
+      <div ref="list" class="menu" data-hroot="menu" data-h="pane" data-cut="6 6 6 6" role="menu" tabindex="-1" :aria-label="t('chatInput.attach')" :style="place" @keydown="onKey" @mousedown.prevent>
         <div
           v-for="(row, i) in rows"
           :key="row.id"
           role="menuitem"
+          data-h="row"
+          :data-on="active === i || (row.sub && subOpen) ? '1' : undefined"
           :aria-haspopup="row.sub ? 'menu' : undefined"
           :aria-expanded="row.sub ? subOpen : undefined"
           :class="['mi', { hv: active === i || (row.sub && subOpen) }]"
@@ -183,12 +185,14 @@ onBeforeUnmount(hide);
           <Icon v-if="row.sub" name="chevron" :size="13" class="ch" />
         </div>
       </div>
-      <div v-if="subOpen" ref="subList" class="menu" role="menu" tabindex="-1" :aria-label="t('chatInput.attach.terminal')" :style="subPlace" @keydown="onKey" @mousedown.prevent>
+      <div v-if="subOpen" ref="subList" class="menu" data-hroot="menu" data-h="pane" data-cut="6 6 6 6" role="menu" tabindex="-1" :aria-label="t('chatInput.attach.terminal')" :style="subPlace" @keydown="onKey" @mousedown.prevent>
         <div v-if="!terminals.length" class="none">{{ t("chatInput.attach.noTerminal") }}</div>
         <div
           v-for="(terminal, j) in terminals"
           :key="terminal.id"
           role="menuitem"
+          data-h="row"
+          :data-on="subActive === j ? '1' : undefined"
           :class="['mi', { hv: subActive === j }]"
           @mouseenter="subActive = j"
           @click="pickTerminal(j)"
@@ -260,5 +264,20 @@ onBeforeUnmount(hide);
   padding: 7px 10px;
   color: var(--text-faint);
   white-space: nowrap;
+}
+/* ---- the HUD kit (lib/hud: `h-gl` on the root): the menu is the kit's (a menu root, lit row by
+   row), so its own ground, frame, blur and shadow and the row's fill step back. */
+:root.h-gl .menu[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root.h-gl .mi[data-h] {
+  border-radius: 0;
+  background: transparent;
 }
 </style>

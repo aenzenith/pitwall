@@ -323,7 +323,6 @@ function onKey(event: KeyboardEvent): void {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: var(--bg-log);
   outline: none;
 }
 
@@ -342,11 +341,11 @@ function onKey(event: KeyboardEvent): void {
 .md-page {
   contain: layout paint;
   position: relative;
-  max-width: 880px;
+  max-width: 720px;
   margin: 0 auto;
-  padding: 22px 32px 48px;
-  font-size: 14px;
-  line-height: 1.65;
+  padding: 18px 30px 36px;
+  font-size: 13.5px;
+  line-height: 1.62;
   color: var(--text);
   overflow-wrap: break-word;
 }
@@ -368,19 +367,22 @@ function onKey(event: KeyboardEvent): void {
 }
 
 .md-page h1 {
-  padding-bottom: 0.3em;
-  border-bottom: 1px solid var(--line-soft);
-  font-size: 1.9em;
+  margin-bottom: 12px;
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 
 .md-page h2 {
-  padding-bottom: 0.3em;
-  border-bottom: 1px solid var(--line-soft);
-  font-size: 1.45em;
+  margin: 26px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
 }
 
 .md-page h3 {
-  font-size: 1.2em;
+  margin: 20px 0 6px;
+  font-size: 14px;
 }
 
 .md-page h4 {
@@ -429,27 +431,30 @@ function onKey(event: KeyboardEvent): void {
   width: 13px;
   height: 13px;
   margin: 0 0.45em 0 -1.5em;
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
+  border: 1px solid var(--text-subtle);
+  border-radius: 4px;
   vertical-align: -1px;
 }
 
+/* A done task: the box filled in the words' own tone, its tick cut out of it. */
 .md-page .task-list-item .md-check.done {
-  border-color: var(--run);
-  background:
-    no-repeat center / 9px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E"),
-    var(--run);
+  border-color: var(--text-soft);
+  background: var(--text-soft);
+  -webkit-mask: no-repeat center / 9px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E"), linear-gradient(#000, #000);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
 }
 
 .md-page [data-href] {
-  color: var(--text-link);
-  text-decoration: none;
+  color: var(--text-strong);
+  text-decoration: underline;
+  text-decoration-color: var(--text-faint);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
 .md-page [data-href]:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-color: var(--text-soft);
 }
 
 .md-page strong {
@@ -459,38 +464,43 @@ function onKey(event: KeyboardEvent): void {
 
 .md-page hr {
   height: 1px;
-  margin: 1.6em 0;
+  margin: 20px 0;
   border: 0;
-  background: var(--line-soft);
+  background: var(--line);
 }
 
 .md-page blockquote {
-  padding: 0 1em;
-  border-left: 3px solid var(--line-strong);
-  color: var(--text-soft);
+  padding: 2px 0 2px 14px;
+  border-left: 2px solid var(--line);
+  color: var(--text-subtle);
 }
 
 .md-page code {
-  padding: 0.15em 0.4em;
-  border-radius: 5px;
-  background: var(--bg-tag);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--files-tint);
+  box-shadow: inset 0 0 0 1px var(--line);
   font-family: var(--font-mono);
-  font-size: 0.86em;
+  font-size: 12px;
+  color: var(--text-soft);
 }
 
+/* A block of code on a screen of its own, as the file's code stands. */
 .md-page pre {
   overflow: auto;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: var(--bg-code-head);
-  box-shadow: inset 0 0 0 1px var(--line-soft);
-  line-height: 1.5;
+  padding: 11px 14px;
+  border-radius: 5px;
+  background: var(--bg-log);
+  box-shadow: inset 0 0 0 1px var(--files-edge);
+  line-height: 1.6;
 }
 
 .md-page pre code {
   padding: 0;
   background: none;
-  font-size: 12.5px;
+  box-shadow: none;
+  font-size: 12px;
+  color: var(--text);
   white-space: pre;
 }
 
@@ -517,18 +527,23 @@ function onKey(event: KeyboardEvent): void {
 
 .md-page th,
 .md-page td {
-  padding: 6px 12px;
-  border: 1px solid var(--line-soft);
+  padding: 6px 16px 6px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.md-page table {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .md-page th {
   font-weight: 600;
-  background: var(--bg-code-head);
-  color: var(--text-strong);
+  color: var(--text-subtle);
 }
 
-.md-page tr:nth-child(2n) td {
-  background: color-mix(in srgb, var(--bg-code-head) 55%, transparent);
+.md-page td {
+  color: var(--text-soft);
 }
 
 .md-page img {
@@ -541,7 +556,7 @@ function onKey(event: KeyboardEvent): void {
 .md-page img.reading {
   min-width: 48px;
   min-height: 24px;
-  background: var(--bg-tag);
+  background: var(--files-tint);
 }
 
 .md-page .md-picture-off {
@@ -550,7 +565,7 @@ function onKey(event: KeyboardEvent): void {
   gap: 6px;
   padding: 2px 8px;
   border-radius: 5px;
-  background: var(--bg-tag);
+  background: var(--files-tint);
   font-size: 12px;
   color: var(--text-subtle);
 }
@@ -568,10 +583,13 @@ function onKey(event: KeyboardEvent): void {
   margin-top: 2em;
 }
 
-/* GitHub's alerts: the edge and the title in the alert's own colour. */
+/* GitHub's alerts: a tint on the glass, the edge and the mark in the alert's tone (a colour only
+   where it says a warning or a danger). */
 .md-page .markdown-alert {
-  padding: 8px 16px;
-  border-left: 3px solid var(--md-alert);
+  padding: 9px 14px 10px;
+  border-left: 2px solid var(--md-alert);
+  border-radius: 0 6px 6px 0;
+  background: var(--files-tint);
 }
 
 .md-page .markdown-alert > :last-child {
@@ -582,25 +600,20 @@ function onKey(event: KeyboardEvent): void {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: var(--md-alert);
+  color: var(--text-strong);
 }
 
 .md-page .markdown-alert-title svg {
-  fill: currentColor;
+  fill: var(--md-alert);
 }
 
-.md-page .markdown-alert-note {
-  --md-alert: var(--lane-0);
-}
-
-.md-page .markdown-alert-tip {
-  --md-alert: var(--run);
-}
-
+.md-page .markdown-alert-note,
+.md-page .markdown-alert-tip,
 .md-page .markdown-alert-important {
-  --md-alert: var(--lane-1);
+  --md-alert: var(--text-soft);
 }
 
 .md-page .markdown-alert-warning {

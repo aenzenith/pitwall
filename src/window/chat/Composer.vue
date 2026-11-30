@@ -1293,7 +1293,13 @@ watch(
   },
 );
 
-const onQx = (event: Event) => event.target instanceof Element && !!event.target.closest(".qx");
+/** M1 (the user's pick, 29 Nov): in the main window, where the HUD kit runs, the queued messages are
+ * small numbered plates of the kit's under a line that says how they go, each with its pencil; the
+ * terminals window keeps its rows. */
+const onKit = document.documentElement.dataset.surface === "main";
+
+/** A press on a queued message's own button, not on its words. */
+const onQx = (event: Event) => event.target instanceof Element && !!event.target.closest(".qx, .qe");
 
 /** A double-click edits a queued message, without the word it would select flashing first. One
  * whose attachments can't go again is left as it is, its words as selectable as any. */
@@ -1302,7 +1308,13 @@ function queuedDown(each: QueuedMessage, event: MouseEvent): void {
 }
 
 function queuedDouble(each: QueuedMessage, event: MouseEvent): void {
-  if (!each.editable || props.disabled || onQx(event)) return;
+  if (onQx(event)) return;
+  editQueuedRow(each);
+}
+
+/** A queued message edited where it stands: double-clicked, or its pencil pressed (M1). */
+function editQueuedRow(each: QueuedMessage): void {
+  if (!each.editable || props.disabled) return;
   window.getSelection()?.removeAllRanges();
   editingQueued.value = each.uuid;
   emit("editQueued", each.uuid);
@@ -1394,29 +1406,48 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" :class="['composer', { off: disabled }]">
+    <!-- M1: how the queued messages go, over their plates. -->
+    <div v-if="onKit && queued.length" class="qhead">
+      <span class="qcap">{{ t("chatInput.queue") }}</span>
+      <span class="qcount">{{ queued.length }}</span>
+      <span class="qwhen">{{ t("chatInput.queue.order") }}</span>
+      <span class="qgrow"></span>
+      <span v-if="!disabled && queued.some((each) => each.editable && each.held === undefined)" class="qdbl">{{ t("chatInput.queue.dblHint") }}</span>
+    </div>
     <div v-if="queued.length" class="queue" role="list" :aria-label="t('chatInput.queue')">
-      <template v-for="each in queued" :key="each.uuid">
+      <template v-for="(each, i) in queued" :key="each.uuid">
         <!-- Taken back from the CLI's queue to be edited: an edited message's editor (ChatTurn),
              where its row stood. -->
-        <div v-if="each.held !== undefined" class="qedit" role="listitem">
+        <div v-if="each.held !== undefined" data-h="pane" data-plain data-cut="7 7 7 7" class="qedit" role="listitem">
           <textarea :data-held="each.uuid" class="selectable" rows="3" :value="each.held" :aria-label="t('chatInput.queue.edit')" @input="heldInput(each, $event)" @keydown="heldKey(each, $event)"></textarea>
           <div class="qfoot">
             <span class="qhint">{{ t("chatInput.queue.hint", { keys: isMac ? "⌘↩" : "Ctrl+Enter" }) }}</span>
             <span class="qgrow"></span>
-            <button type="button" class="qbtn" @click="releaseQueued(each, true)">{{ t("common.cancel") }}</button>
-            <button type="button" class="qbtn primary" :disabled="!each.held.trim()" @click="releaseQueued(each, false)">{{ t("chatInput.queue.save") }}</button>
+            <button type="button" data-h="btn" data-ghostbtn class="qbtn" @click="releaseQueued(each, true)">{{ t("common.cancel") }}</button>
+            <button type="button" data-h="btn" data-primary class="qbtn primary" :disabled="!each.held.trim()" @click="releaseQueued(each, false)">{{ t("chatInput.queue.save") }}</button>
           </div>
         </div>
-        <div v-else class="qrow" role="listitem" :title="t(each.editable ? 'chatInput.queue.editTip' : 'chatInput.queue.noEditTip')" @mousedown="queuedDown(each, $event)" @dblclick="queuedDouble(each, $event)">
-          <span class="qtag">{{ t(each.priority === "now" ? "chatInput.queue.now" : each.priority === "later" ? "chatInput.queue.later" : "chatInput.queue") }}</span>
+        <div
+          v-else
+          class="qrow"
+          role="listitem"
+          :data-h="onKit ? 'card' : undefined"
+          :data-cut="onKit ? '5' : undefined"
+          :title="t(each.editable ? 'chatInput.queue.editTip' : 'chatInput.queue.noEditTip')"
+          @mousedown="queuedDown(each, $event)"
+          @dblclick="queuedDouble(each, $event)"
+        >
+          <span v-if="onKit" class="qn">{{ i + 1 }}</span>
+          <span v-if="!onKit || each.priority !== 'next'" class="qtag">{{ t(each.priority === "now" ? "chatInput.queue.now" : each.priority === "later" ? "chatInput.queue.later" : "chatInput.queue") }}</span>
           <span class="qtext selectable" @copy="copyQueued">{{ each.text }}</span>
-          <button class="qx" type="button" :title="t('chatInput.queue.cancel')" :aria-label="t('chatInput.queue.cancel')" @click="emit('cancelQueued', each.uuid)"><Icon name="close" :size="12" /></button>
+          <button v-if="onKit && each.editable && !disabled" class="qe" type="button" data-h="btn" data-quiet :title="t('chatInput.queue.edit')" :aria-label="t('chatInput.queue.edit')" @click="editQueuedRow(each)"><Icon name="pencil" :size="12" /></button>
+          <button class="qx" type="button" data-h="btn" data-quiet :title="t('chatInput.queue.cancel')" :aria-label="t('chatInput.queue.cancel')" @click="emit('cancelQueued', each.uuid)"><Icon name="close" :size="12" /></button>
         </div>
       </template>
     </div>
 
     <!-- The speech model, offered at the first press without it and fetched here (SMK). -->
-    <div v-if="card" class="vcard" role="group" :aria-label="t('chatInput.voice.card.title')">
+    <div v-if="card" data-h="pane" data-plain data-cut="7 7 7 7" class="vcard" role="group" :aria-label="t('chatInput.voice.card.title')">
       <div class="vhead">
         <Spinner v-if="cardDownload" :size="13" />
         <ChatIcon v-else name="mic" :size="15" class="vic" />
@@ -1424,6 +1455,8 @@ onBeforeUnmount(() => {
         <button
           class="vx"
           type="button"
+          data-h="btn"
+          data-quiet
           :title="t(cardDownload ? 'chatInput.voice.card.stop' : 'chatInput.voice.card.close')"
           :aria-label="t(cardDownload ? 'chatInput.voice.card.stop' : 'chatInput.voice.card.close')"
           @click="closeCard"
@@ -1441,10 +1474,10 @@ onBeforeUnmount(() => {
       <template v-else>
         <p>{{ cardFailed ? t(DOWNLOAD_PROBLEMS[cardFailed]) : t("chatInput.voice.card.body", { size: cardSize }) }}</p>
         <div class="vacts">
-          <button class="vbtn pri" type="button" @click="downloadModel(voiceModel)">
+          <button class="vbtn pri" type="button" data-h="btn" data-primary @click="downloadModel(voiceModel)">
             <Icon name="download" :size="13" />{{ t(cardFailed ? "chatInput.voice.card.retry" : "chatInput.voice.card.download") }}
           </button>
-          <button class="vbtn ghost" type="button" @click="closeCard">{{ t("chatInput.voice.card.notNow") }}</button>
+          <button class="vbtn ghost" type="button" data-h="btn" data-ghostbtn @click="closeCard">{{ t("chatInput.voice.card.notNow") }}</button>
           <span class="vwhere">{{ t("chatInput.voice.card.where") }}</span>
         </div>
       </template>
@@ -1457,7 +1490,7 @@ onBeforeUnmount(() => {
       <span class="g">· {{ t("chatInput.voice.soonHint") }}</span>
     </div>
 
-    <div ref="box" :class="['box', { shell, dropping }]" @dragover="onDragOver" @dragleave="dropping = false" @drop="onDrop">
+    <div ref="box" data-h="pane" data-plain data-cut="7 7 7 7" :class="['box', { shell, dropping }]" @dragover="onDragOver" @dragleave="dropping = false" @drop="onDrop">
       <!-- What goes with the message stands over it, a line under it (the user's word, 14 Nov, from
            the VS Code extension's), the pasted block unfolded under its chip. -->
       <div :class="['refs', { shown: hasRefs, still: refsStill }]" :style="{ height: `${refsHeight}px` }">
@@ -1465,11 +1498,11 @@ onBeforeUnmount(() => {
           <TransitionGroup tag="div" name="chipf" class="atts" @before-leave="pinChip">
             <!-- Each as a small chip (the user's word, 14 Nov, from the VS Code extension's): an image's
                  thumbnail or the kind's icon, its name, and what it holds fainter beside it; × on hover. -->
-            <span v-if="draft.stash" key="stash" class="chip faint" :title="t('chatInput.stash.title')">
+            <span v-if="draft.stash" key="stash" data-h="btn" data-ghostbtn class="chip faint" :title="t('chatInput.stash.title')">
               <Icon name="pause" :size="11" class="cic" />
               <span class="cname">{{ t("chatInput.stash") }}</span>
             </span>
-            <span v-if="contextOn" key="context" class="chip" :title="t('chatInput.contextFile.title')">
+            <span v-if="contextOn" key="context" data-h="btn" class="chip" :title="t('chatInput.contextFile.title')">
               <span class="cbody">
                 <Icon name="file" :size="12" class="cic" />
                 <span class="cname">{{ contextFile.name }}</span>
@@ -1478,7 +1511,7 @@ onBeforeUnmount(() => {
               <button class="cx" type="button" :aria-label="t('chatInput.remove')" :title="t('chatInput.remove')" @click="draft.contextOff = contextToken"><Icon name="close" :size="10" /></button>
             </span>
             <template v-for="each in draft.attachments" :key="each.key">
-              <span v-if="each.kind === 'image'" class="chip" :data-n="attachedImages.indexOf(each) + 1" :title="each.scaled ? t('chatInput.image.scaled') : each.name">
+              <span v-if="each.kind === 'image'" data-h="btn" class="chip" :data-n="attachedImages.indexOf(each) + 1" :title="each.scaled ? t('chatInput.image.scaled') : each.name">
                 <button type="button" class="cbody" :aria-label="each.name" @click="shotShown = attachedImages.indexOf(each) + 1">
                   <img class="cthumb" :src="`data:${each.mediaType};base64,${each.data}`" alt="" draggable="false" @load="sized(each.key, $event)" />
                   <span class="cname">{{ each.name }}</span>
@@ -1486,7 +1519,7 @@ onBeforeUnmount(() => {
                 </button>
                 <button class="cx" type="button" :aria-label="t('chatInput.remove')" :title="t('chatInput.remove')" @click="remove(each.key)"><Icon name="close" :size="10" /></button>
               </span>
-              <span v-else-if="each.kind === 'pdf'" class="chip" :title="each.name">
+              <span v-else-if="each.kind === 'pdf'" data-h="btn" class="chip" :title="each.name">
                 <span class="cbody">
                   <Icon name="file" :size="12" class="cic" />
                   <span class="cname">{{ each.name }}</span>
@@ -1494,7 +1527,7 @@ onBeforeUnmount(() => {
                 </span>
                 <button class="cx" type="button" :aria-label="t('chatInput.remove')" :title="t('chatInput.remove')" @click="remove(each.key)"><Icon name="close" :size="10" /></button>
               </span>
-              <span v-else :class="['chip', { on: opened === each.key }]">
+              <span v-else data-h="btn" :class="['chip', { on: opened === each.key }]">
                 <button class="cbody" type="button" :aria-expanded="opened === each.key" @click="opened = opened === each.key ? null : each.key">
                   <Icon :name="each.name ? 'terminal' : 'copy'" :size="12" class="cic" />
                   <span class="cname">{{ each.name ?? t("chatInput.pasted") }}</span>
@@ -1503,7 +1536,7 @@ onBeforeUnmount(() => {
                 <button class="cx" type="button" :aria-label="t('chatInput.remove')" :title="t('chatInput.remove')" @click="remove(each.key)"><Icon name="close" :size="10" /></button>
               </span>
             </template>
-            <span v-if="readingShown" key="reading" class="chip faint">
+            <span v-if="readingShown" key="reading" data-h="btn" data-ghostbtn class="chip faint">
               <Spinner :size="11" />
               <span class="cname">{{ t("chatInput.reading") }}</span>
             </span>
@@ -1569,7 +1602,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div ref="chipsRow" :class="['chips', { narrow }]">
-        <button ref="clip" class="chip-btn icon" type="button" :disabled="disabled" :title="t('chatInput.attach')" :aria-label="t('chatInput.attach')" @click="attachMenu?.show(clip!)" @keydown.enter.prevent="attachMenu?.show(clip!, true)">
+        <button ref="clip" class="chip-btn icon" type="button" data-h="btn" data-ghostbtn :disabled="disabled" :title="t('chatInput.attach')" :aria-label="t('chatInput.attach')" @click="attachMenu?.show(clip!)" @keydown.enter.prevent="attachMenu?.show(clip!, true)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
         </button>
         <!-- A line that starts with "!": a pill of the others' form, which only says so (the user's
@@ -1577,6 +1610,8 @@ onBeforeUnmount(() => {
         <span
           v-if="shell"
           class="chip-btn shell-chip"
+          data-h="btn"
+          data-ghostbtn
           :title="t('chatInput.shell.title')"
           :role="narrow ? 'img' : undefined"
           :aria-label="narrow ? t('chatInput.shell') : undefined"
@@ -1589,6 +1624,8 @@ onBeforeUnmount(() => {
         <button
           class="chip-btn model-chip"
           type="button"
+          data-h="btn"
+          data-ghostbtn
           :data-chat-model-chip="id"
           :disabled="disabled"
           :title="narrow ? modelTitle : t('chatInput.model.title')"
@@ -1605,6 +1642,8 @@ onBeforeUnmount(() => {
         <button
           class="chip-btn mode-chip"
           type="button"
+          data-h="btn"
+          data-ghostbtn
           :data-chat-mode-chip="id"
           :disabled="disabled"
           :title="narrow ? modeLabel : t('chatInput.mode.title')"
@@ -1615,19 +1654,23 @@ onBeforeUnmount(() => {
           <span v-if="!narrow" class="lbl">{{ modeLabel }}</span>
         </button>
         <span class="grow"></span>
-        <button v-if="contextShare !== null" class="ctx" type="button" :disabled="disabled" :title="t('chatInput.context.title', { share: contextText })" @click="emit('dialog', { kind: 'context' })">
+        <button v-if="contextShare !== null" class="ctx" type="button" data-h="btn" data-quiet :disabled="disabled" :title="t('chatInput.context.title', { share: contextText })" @click="emit('dialog', { kind: 'context' })">
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
             <circle cx="7" cy="7" r="5" class="track" />
             <circle cx="7" cy="7" r="5" :class="['arc', ring.tone]" :stroke-dasharray="ring.dash" transform="rotate(-90 7 7)" />
           </svg>
           <span>{{ narrow ? contextText : t("chatInput.context", { share: contextText }) }}</span>
         </button>
-        <!-- Tapped, the take ends once you are quiet; held, when you let go (SM2). -->
+        <!-- Tapped, the take ends once you are quiet; held, when you let go (SM2). A quiet icon at rest;
+             recording, a plate of the kit's in the crash's red, a button as Send beside it is. -->
         <button
           v-if="micShown"
           ref="micBtn"
           :class="['mic', { rec: recording }]"
           type="button"
+          data-h="btn"
+          :data-quiet="recording ? undefined : ''"
+          :data-tone="recording ? 'bad' : undefined"
           :disabled="disabled || writing"
           :title="micTitle"
           :aria-label="micTitle"
@@ -1647,6 +1690,9 @@ onBeforeUnmount(() => {
         <button
           :class="['send', { stop: running && !hasContent }]"
           type="button"
+          data-h="btn"
+          data-primary
+          :data-tone="shell || (running && !hasContent) ? undefined : 'claude'"
           :disabled="disabled || (!running && !hasContent)"
           :title="running && !hasContent ? t('chatInput.stop') : t('chatInput.send')"
           :aria-label="running && !hasContent ? t('chatInput.stop') : t('chatInput.send')"
@@ -2022,6 +2068,8 @@ onBeforeUnmount(() => {
   max-width: 260px;
   height: 22px;
   box-sizing: border-box;
+  /* The kit's button (data-h) gives none of its own padding here. */
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--bg-control);
@@ -2045,6 +2093,11 @@ onBeforeUnmount(() => {
 
 .chip.on {
   border-color: var(--line-lit);
+}
+
+/* Without the kit's drawing a chip keeps its own line: no second one from the kit's CSS glass. */
+:root:not(.h-gl) .chip[data-h] {
+  box-shadow: none;
 }
 
 .cbody {
@@ -2672,5 +2725,211 @@ button.chip-btn:hover:not(:disabled) {
   .vprog i {
     transition: none;
   }
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   While the kit draws, the box is its pane, the chips and the buttons under it its own (ghost chips,
+   quiet icons, the send button primary in Claude's colour) and the queued messages the canvas's: a
+   line at their left, no frame. Their own grounds, frames and round ends step back; the words keep
+   their colours, and so do a box a file is dropped on, a shell line's box and a mic that records.
+   The same chips stand in the terminal panel's empty box (TerminalEmpty.vue's `.chatbox`). */
+:root.h-gl .box[data-h],
+:root.h-gl .box[data-h]:focus-within {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .box[data-h].shell {
+  border-color: var(--warn-line);
+}
+
+:root.h-gl .box[data-h].dropping {
+  border-color: var(--claude-line);
+  background: var(--claude-bg);
+}
+
+:root.h-gl .chip[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .chip[data-h] .cx {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root.h-gl .chip[data-h]:is(:hover, :focus-within) .cbody {
+  -webkit-mask-image: linear-gradient(to left, transparent 0 20px, #000 32px);
+  mask-image: linear-gradient(to left, transparent 0 20px, #000 32px);
+}
+
+:root.h-gl :is(.cthumb, .mark.mention, .mark.skill, .pasted) {
+  border-radius: 0;
+}
+
+:root.h-gl .chip-btn[data-h],
+:root.h-gl button.chip-btn[data-h]:hover:not(:disabled) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .chip-btn.icon[data-h],
+:root.h-gl :is(.ctx, .mic, .qx, .qe, .vx)[data-h],
+:root.h-gl :is(.ctx, .mic, .qx, .qe, .vx)[data-h]:hover:not(:disabled) {
+  border-radius: 0;
+  background: transparent;
+}
+
+/* The kit's quiet width is an icon's; the ring's button holds its share's words too. */
+.ctx[data-h] {
+  width: auto;
+}
+
+:root.h-gl .send[data-h],
+:root.h-gl .send[data-h]:hover:not(:disabled),
+:root.h-gl .send[data-h]:disabled {
+  border-radius: 0;
+  background: transparent;
+  color: var(--strong);
+}
+
+:root.h-gl .send[data-h]:disabled {
+  color: var(--text-faint);
+}
+
+/* ---- M1: the queued messages are the kit's small numbered plates (the user's pick, 29 Nov) ----
+   In the main window, where the HUD kit runs (with WebGL, `h-gl`, or as its CSS glass), each queued
+   message is a plate of its own (`data-h="card"`) with its place in the line, its words on one line,
+   its pencil and its cross; over them a line says how they go. A double-click or the pencil edits
+   one where it stands (the kit's pane, `.qedit`). */
+.qhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  margin-bottom: -2px;
+  padding: 0 4px 0 6px;
+  font-size: 11.5px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.qcap {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.qcount {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.qwhen,
+.qdbl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qdbl {
+  flex-shrink: 1000;
+}
+
+:root[data-surface="main"] .queue {
+  gap: 4px;
+  padding: 0;
+}
+
+:root[data-surface="main"] .qrow {
+  gap: 10px;
+  height: 34px;
+  padding: 0 5px 0 12px;
+  border: 0;
+  border-radius: 0;
+  color: var(--soft);
+}
+
+/* Without WebGL, the kit's CSS glass card (lib/hud's own, which the row's frame would hide). */
+:root[data-surface="main"]:not(.h-gl) .qrow {
+  border-radius: 7px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+:root[data-surface="main"]:not(.h-gl) .qrow:hover {
+  box-shadow: inset 0 0 0 1px var(--soft);
+}
+
+.qn {
+  flex-shrink: 0;
+  min-width: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+:root[data-surface="main"] .qtext {
+  color: var(--soft);
+}
+
+:root[data-surface="main"] :is(.qx, .qe) {
+  width: 26px;
+  height: 26px;
+  color: var(--dim);
+}
+
+:root[data-surface="main"] :is(.qx, .qe):hover {
+  color: var(--lit);
+}
+
+.qe {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.qe:hover {
+  border-radius: 5px;
+  background: var(--bg-icon-hover);
+}
+
+:root.h-gl :is(.qedit, .vcard)[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl :is(.qbtn, .vbtn)[data-h],
+:root.h-gl :is(.qbtn, .vbtn)[data-h]:hover:not(:disabled) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl :is(.qbtn.primary, .vbtn.pri)[data-h] {
+  color: var(--strong);
+}
+
+:root.h-gl :is(.vprog, .vprog i) {
+  border-radius: 0;
+}
+
+/* Without the kit's drawing the composer's buttons keep their own look: no second frame from the
+   kit's CSS glass. */
+:root:not(.h-gl) :is(.chip-btn, .send, .qbtn, .vbtn)[data-h] {
+  box-shadow: none;
 }
 </style>

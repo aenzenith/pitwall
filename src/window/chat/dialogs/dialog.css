@@ -311,3 +311,62 @@
 .switch-row input[role="switch"] {
   margin-top: 2px;
 }
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   In a chat dialog (DialogFrame, a kit pane) or a chip's menu (menu.css, a kit menu): the rows are
+   the kit's (lit under the pointer; the one the keys rest on keeps a faint plate), the buttons, the
+   seg and the search field its own, a tag a hairline, a block of text on the code's ground. Their
+   grounds, frames and round corners step back; the words keep their colours. */
+:root.h-gl .row[data-h],
+:root.h-gl .row[data-h]:hover,
+:root.h-gl .row.still {
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .row[data-h].active {
+  background: var(--fill);
+}
+
+:root.h-gl .tag {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:root.h-gl .control[data-h],
+:root.h-gl .control[data-h]:hover:not(:disabled) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .control.primary[data-h] {
+  color: var(--strong);
+}
+
+:root.h-gl .seg[data-h],
+:root.h-gl .seg[data-h] button,
+:root.h-gl .seg[data-h] button[aria-pressed="true"] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root.h-gl .search[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .block {
+  border-radius: 0;
+  background: var(--chat-code, var(--bg-log));
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Without the kit's drawing the buttons and the seg keep their own look: no second frame. */
+:root:not(.h-gl) :is(.control, .seg)[data-h] {
+  box-shadow: none;
+}

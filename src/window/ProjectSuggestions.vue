@@ -59,7 +59,7 @@ async function answer(candidate: Candidate, what: "add" | "dismiss"): Promise<vo
 </script>
 
 <template>
-  <section v-if="shown.length" class="suggest" :aria-label="t('suggest.label')">
+  <section v-if="shown.length" class="suggest" data-h="sheet" data-cut="4 4 4 4" :aria-label="t('suggest.label')">
     <div v-for="candidate in shown" :key="candidate.path" class="row">
       <Icon name="folder" :size="14" />
       <span class="what" :title="candidate.path">
@@ -70,6 +70,7 @@ async function answer(candidate: Candidate, what: "add" | "dismiss"): Promise<vo
       <button
         type="button"
         class="act add"
+        data-h="btn"
         :disabled="busy.has(candidate.path)"
         :aria-busy="busy.get(candidate.path) === 'add'"
         :aria-label="t('suggest.addName', { name: candidate.name })"
@@ -83,6 +84,7 @@ async function answer(candidate: Candidate, what: "add" | "dismiss"): Promise<vo
       <button
         type="button"
         class="act"
+        data-h="btn"
         :disabled="busy.has(candidate.path)"
         :aria-busy="busy.get(candidate.path) === 'dismiss'"
         :aria-label="t('suggest.dismissName', { name: candidate.name })"
@@ -233,5 +235,19 @@ async function answer(candidate: Candidate, what: "add" | "dismiss"): Promise<vo
     justify-content: center;
     padding: 0;
   }
+}
+
+/* A thin sheet under the list's (the kit's ground and edges; the CSS glass without WebGL). */
+.suggest {
+  margin: -4px 16px 12px 12px;
+  padding: 4px 14px;
+  border-top: 0;
+}
+
+/* The kit draws their plates. */
+:root.h-gl .act {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
 }
 </style>

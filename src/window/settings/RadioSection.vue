@@ -74,8 +74,7 @@ const TEXT: Record<string, Key> = {
   tab_keep_awake: "radio.tool.tab_keep_awake",
 };
 
-/** `stacked`: in Settings › Agents' narrower part, what the radio is goes under its name, not
- * beside it. */
+/** `stacked`: in Settings › Agents' part, under its own name there: no margin of its own. */
 const props = withDefaults(defineProps<{ agent?: Agent; stacked?: boolean }>(), { agent: "claude", stacked: false });
 const codex = computed(() => props.agent === "codex");
 
@@ -165,21 +164,21 @@ onBeforeUnmount(() => watcher?.disconnect());
 </script>
 
 <template>
-  <!-- A part of the Claude tab, its head a row as the hook's above it. -->
-  <div ref="root" class="section radio" @change.stop>
+  <!-- A part of the Claude tab (as Agents, under its name: no margin of its own), its head a row
+       as the canvas's: its name, what it is and how it stands on one line, what it does under
+       them, and at the row's end the one thing to do. -->
+  <div ref="root" :class="['radio', { section: !stacked }]" @change.stop>
     <div class="hook">
       <div class="hook-text">
-        <!-- Stacked: how it stands stays beside its name, under it when the line is short, and
-             what it is goes under both. -->
-        <span :class="['hook-title', { wraps: stacked }]">
+        <span class="hook-title wraps">
           {{ t("radio.title") }}
-          <span v-if="!stacked" class="kind">{{ t(codex ? "radio.kind.codex" : "radio.kind") }}</span>
+          <span class="kind">{{ t(codex ? "radio.kind.codex" : "radio.kind") }}</span>
           <span :class="['badge', { on }]">{{ badge }}</span>
         </span>
-        <small v-if="stacked" class="kind">{{ t(codex ? "radio.kind.codex" : "radio.kind") }}</small>
         <small>{{ t(codex ? "radio.hint.codex" : "radio.hint") }}</small>
       </div>
-      <button type="button" class="control" :disabled="busy" :aria-busy="busy" @click="turn(!on)">
+      <!-- Off, turning it on is the thing to do: lit. -->
+      <button type="button" data-h="btn" :data-primary="on ? undefined : ''" class="control" :disabled="busy" :aria-busy="busy" @click="turn(!on)">
         <!-- Both labels keep their room, one over the other: the button is one width on or off,
              and under its spinner. -->
         <span :class="['labels', { hidden: busy }]">
@@ -193,18 +192,18 @@ onBeforeUnmount(() => watcher?.disconnect());
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="mine?.missing" class="note">{{ t(codex ? "radio.missing.codex" : "radio.missing") }}</p>
 
-    <div v-if="tools.length" class="part" role="group" :aria-labelledby="`radio-tools-${agent}`">
+    <div v-if="tools.length" class="tools" role="group" :aria-labelledby="`radio-tools-${agent}`">
       <div class="tools-head">
         <span :id="`radio-tools-${agent}`">{{ t(codex ? "radio.tools.codex" : "radio.tools") }}</span>
         <small>{{ t("radio.scope") }}</small>
       </div>
-      <!-- The whole row is the switch's. -->
+      <!-- The whole row is the switch's: its name, what it does, whether it reads or acts. -->
       <div class="rows">
-        <label v-for="tool in tools" :key="tool.name" :class="['row', { off: !allowed(tool.name) }]">
+        <label v-for="tool in tools" :key="tool.name" data-h="row" :class="['tool', { off: !allowed(tool.name) }]">
           <span class="tool-name">{{ tool.name }}</span>
           <span class="tool-text">{{ TEXT[tool.name] ? t(TEXT[tool.name]) : "" }}</span>
-          <span :class="['badge', { acts: tool.acts }]">{{ t(tool.acts ? "radio.acts" : "radio.reads") }}</span>
-          <input type="checkbox" role="switch" :checked="allowed(tool.name)" @change="setTool(tool.name, $event)" />
+          <span :class="['tool-kind', { acts: tool.acts }]">{{ t(tool.acts ? "radio.acts" : "radio.reads") }}</span>
+          <input type="checkbox" role="switch" data-h="switch" :checked="allowed(tool.name)" @change="setTool(tool.name, $event)" />
         </label>
       </div>
     </div>
@@ -216,20 +215,29 @@ onBeforeUnmount(() => watcher?.disconnect());
 .radio {
   display: flex;
   flex-direction: column;
-  gap: 16px;
   font-size: 13px;
 }
 
-/* What the radio is to Claude Code, beside its name. */
+/* The canvas's radio-h: a little closer to its name above than a row. */
+.radio > .hook {
+  padding: 10px 0 2px;
+  gap: 16px;
+}
+
+.hook-title {
+  column-gap: 12px;
+}
+
+/* What the radio is to the agent, beside its name. */
 .kind {
-  font-size: 12px;
-  color: var(--text-subtle);
+  font-family: var(--mono, var(--font-mono));
+  font-size: 11px;
+  color: var(--faint);
   white-space: nowrap;
 }
 
-/* Under its name, in Settings › Agents. */
-small.kind {
-  white-space: normal;
+.radio > .hook .control {
+  white-space: nowrap;
 }
 
 .labels {
@@ -244,50 +252,78 @@ small.kind {
   visibility: hidden;
 }
 
-.note {
-  margin: 0;
-  font-size: 13px;
+.note,
+.radio > .error {
+  margin: 6px 0 0;
+  font-size: 12.5px;
   overflow-wrap: anywhere;
 }
 
-/* What the list is and, at the line's end, how far it reaches. */
+.tools {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* What the list is and, under it, how far it reaches. */
 .tools-head {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0 8px;
+  font-size: 13px;
+  color: var(--ink);
 }
 
 .tools-head small {
-  flex-grow: 1;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--text-subtle);
-  text-align: right;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* A tool a line: its name, what it does, whether it reads or acts, its switch. */
+.tool {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr) auto 36px;
+  align-items: center;
+  gap: 14px;
+  min-height: 36px;
+  margin: 0 -12px;
+  padding: 5px 12px;
+}
+
+.tool > input {
+  justify-self: end;
 }
 
 .tool-name {
-  width: 124px;
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-family: var(--mono, var(--font-mono));
+  font-size: 11.5px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tool-text {
-  flex-grow: 1;
-  min-width: 0;
   font-size: 12px;
-  line-height: 1.45;
-  color: var(--text-soft);
+  line-height: 1.4;
+  color: var(--soft);
 }
 
-.row.off .tool-name,
-.row.off .tool-text {
-  color: var(--text-subtle);
+.tool.off .tool-text {
+  color: var(--muted);
 }
 
-/* Reads or acts. The second is Claude doing something: its colour. */
-.badge.acts {
-  background: var(--btn-claude-bg);
-  color: var(--claude-soft);
+/* Reads or acts, in words: acting a shade brighter. */
+.tool-kind {
+  font-family: var(--mono, var(--font-mono));
+  font-size: 10.5px;
+  color: var(--faint);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tool-kind.acts {
+  color: var(--muted);
 }
 </style>

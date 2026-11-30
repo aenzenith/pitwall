@@ -47,7 +47,8 @@ function focusPart(event: FocusEvent, part: SplitPart): void {
           :key="part.path"
           class="part"
           :data-part="part.path"
-          :style="{ flexGrow: part.grow, background: part.color }"
+          :class="{ on: part.path === selected }"
+          :style="{ flexGrow: part.grow }"
           @pointerenter="tooltip.show($event, part.tip)"
           @pointerleave="tooltip.hide()"
           @click="emit('select', part.path)"
@@ -65,7 +66,7 @@ function focusPart(event: FocusEvent, part: SplitPart): void {
           @focus="focusPart($event, part)"
           @blur="tooltip.hide()"
         >
-          <i :style="{ background: part.color }"></i>{{ part.name }}<span class="share">{{ part.share }}</span>
+          <i></i>{{ part.name }}<span class="share">{{ part.share }}</span>
         </button>
       </div>
     </template>
@@ -92,18 +93,26 @@ function focusPart(event: FocusEvent, part: SplitPart): void {
 }
 
 /* Square like the timeline's blocks; slivers stay visible. */
+/* The HUD's split (the canvas's Today): light only for state, so the parts are one quiet tone and
+   the project picked is lit. */
 .split {
   display: flex;
-  gap: 2px;
-  height: 8px;
-  margin-top: 4px;
-  background: var(--bg-timeline);
+  gap: 3px;
+  height: 5px;
+  margin-top: 6px;
 }
 
 .part {
   flex: 0 1 0;
   min-width: 3px;
   cursor: pointer;
+  background: var(--text-faint);
+  opacity: 0.55;
+}
+.part.on {
+  background: var(--text-strong);
+  opacity: 1;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--text-strong) 45%, transparent);
 }
 
 .part:hover {
@@ -138,9 +147,10 @@ function focusPart(event: FocusEvent, part: SplitPart): void {
 }
 
 .split-legend i {
-  width: 8px;
-  height: 8px;
-  flex-shrink: 0;
+  display: none;
+}
+.split-legend button {
+  font-family: var(--font-mono);
 }
 
 .share {

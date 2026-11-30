@@ -41,7 +41,7 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog delete" :aria-label="t('laps.deleteAsk.title')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog data-hroot="dialog" data-modal data-h="pane" data-cut="8 8 8 8" ref="dialog" class="dialog delete" :aria-label="t('laps.deleteAsk.title')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <div class="body">
       <div class="head">
         <span class="dialog-title">{{ t("laps.deleteAsk.title") }}</span>
@@ -51,8 +51,8 @@ async function remove(): Promise<void> {
       <p v-if="running" class="hint">{{ t("laps.deleteAsk.running") }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="actions">
-        <button ref="cancelButton" type="button" class="control" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button type="button" class="control delete-button" :disabled="deleting" :aria-busy="deleting" @click="remove">
+        <button data-h="btn" ref="cancelButton" type="button" class="control" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+        <button data-h="btn" data-tone="bad" type="button" class="control delete-button" :disabled="deleting" :aria-busy="deleting" @click="remove">
           <span :class="{ hidden: deleting }">{{ t("common.delete") }}</span>
           <Spinner v-if="deleting" class="over" :size="12" />
         </button>
@@ -61,6 +61,7 @@ async function remove(): Promise<void> {
   </dialog>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped src="./laps.css"></style>
 
 <style scoped>

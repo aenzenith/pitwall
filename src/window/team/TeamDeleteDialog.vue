@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 
+import Icon from "../../components/Icon.vue";
 import { useBackdropClose } from "../../lib/dialog";
 import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
 import { t } from "../../lib/i18n";
@@ -28,7 +29,7 @@ function remove(): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="delete-dialog" :aria-label="t('team.delete.title')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog data-hroot="dialog" data-modal data-h="pane" data-cut="8 8 8 8" ref="dialog" class="delete-dialog" :aria-label="t('team.delete.title')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <div class="dd-body">
       <div class="dd-head">
         <div class="dd-title">{{ t("team.delete.title") }}</div>
@@ -36,27 +37,24 @@ function remove(): void {
       </div>
       <p class="dd-text">{{ t("team.delete.body") }}</p>
       <div class="dd-actions">
-        <button ref="cancelButton" type="button" class="dd-control" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button type="button" class="dd-control danger" @click="remove">{{ t("common.delete") }}</button>
+        <button ref="cancelButton" type="button" class="dd-control" data-h="btn" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+        <button type="button" class="dd-control danger" data-h="btn" data-primary data-tone="bad" @click="remove">
+          <Icon name="trash" :size="12" />{{ t("common.delete") }}
+        </button>
       </div>
     </div>
   </dialog>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped>
-/* The same look as the board's delete dialog. */
+/* The same look as the board's delete dialog: the kit's pane (its cut corners and glass), drawn by the
+   kit or, without WebGL, hud.css's CSS glass. */
 .delete-dialog {
   width: 360px;
   max-width: calc(100vw - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .delete-dialog[open] {
@@ -82,14 +80,14 @@ function remove(): void {
 }
 
 .dd-team {
-  color: var(--text-muted);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
 .dd-text {
   margin: 0;
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--faint);
 }
 
 .dd-actions {
@@ -100,20 +98,21 @@ function remove(): void {
 }
 
 .dd-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   font-size: 13px;
+  color: var(--soft);
 }
 
 .dd-control:hover {
-  background: var(--bg-control-hover);
+  color: var(--lit);
 }
 
 .dd-control.danger {
-  color: var(--crash-text);
+  color: var(--bad-text);
 }
 
 @keyframes dd-pop {

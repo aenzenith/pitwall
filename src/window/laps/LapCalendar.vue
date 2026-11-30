@@ -251,6 +251,16 @@ function offText(row: SwitchRow): string {
 
 const popover = ref<HTMLElement | null>(null);
 
+/* It lies in the body, over the page, so that the kit masks the page's words under it: placed
+   under its button, their right edges level. */
+const place = ref<Record<string, string>>({ top: "0px", right: "0px", visibility: "hidden" });
+
+function placeIt(): void {
+  const box = props.anchor?.getBoundingClientRect();
+  if (!box) return;
+  place.value = { top: `${Math.round(box.bottom + 8)}px`, right: `${Math.max(8, Math.round(window.innerWidth - box.right))}px` };
+}
+
 function onPress(event: PointerEvent): void {
   const target = event.target as Node | null;
   if (!target) return;
@@ -268,13 +278,16 @@ function onKey(event: KeyboardEvent): void {
 }
 
 onMounted(() => {
+  placeIt();
   document.addEventListener("pointerdown", onPress, true);
   window.addEventListener("keydown", onKey);
+  window.addEventListener("resize", placeIt);
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener("pointerdown", onPress, true);
   window.removeEventListener("keydown", onKey);
+  window.removeEventListener("resize", placeIt);
   clearTimeout(again);
 });
 
@@ -284,24 +297,26 @@ function dayLabel(cell: Cell): string {
 </script>
 
 <template>
-  <div ref="popover" class="calendar" role="dialog" :aria-label="t('laps.cal.title')">
+  <Teleport to="body">
+  <div ref="popover" class="calendar" data-hroot="menu" data-h="pane" data-cut="8 8 8 8" role="dialog" :aria-label="t('laps.cal.title')" :style="place">
     <div class="month">
       <div class="month-head">
         <span class="month-title">{{ title }}</span>
         <span class="grow"></span>
-        <button type="button" class="icon-button" :aria-label="t('laps.cal.previous')" :title="t('laps.cal.previous')" @click="shift(-1)">
+        <button data-h="btn" data-quiet type="button" class="icon-button" :aria-label="t('laps.cal.previous')" :title="t('laps.cal.previous')" @click="shift(-1)">
           <Icon name="back" :size="14" />
         </button>
-        <button type="button" class="icon-button" :aria-label="t('laps.cal.next')" :title="t('laps.cal.next')" @click="shift(1)">
+        <button data-h="btn" data-quiet type="button" class="icon-button" :aria-label="t('laps.cal.next')" :title="t('laps.cal.next')" @click="shift(1)">
           <Icon name="chevron" :size="14" />
         </button>
       </div>
-      <div class="grid">
+      <div class="grid" data-h="list">
         <span v-for="name in weekdays" :key="name" class="weekday">{{ name }}</span>
         <template v-for="(cell, i) in cells" :key="cell?.date ?? `blank-${i}`">
           <button
             v-if="cell"
             type="button"
+            data-h="row"
             :class="['day', { today: cell.date === today, picked: cell.date === picked, past: cell.date < today }]"
             :aria-label="dayLabel(cell)"
             :aria-pressed="cell.date === picked"
@@ -318,9 +333,9 @@ function dayLabel(cell: Cell): string {
       </div>
     </div>
 
-    <div class="rule"></div>
+    <div class="rule" data-h="rule" data-fade="both" data-k=".7"></div>
 
-    <div class="day-list">
+    <div class="day-list" data-h="list" data-hclip>
       <div class="day-head">
         <!-- One label, so that the space before the count is the one inside the head. -->
         <span class="section-label">{{ head }} <span class="faint">· {{ count }}</span></span>
@@ -328,7 +343,7 @@ function dayLabel(cell: Cell): string {
 
       <p v-if="!resultRows.length && !switchRows.length" class="hint none">{{ t("laps.cal.empty") }}</p>
 
-      <button v-for="row in resultRows" :key="row.key" type="button" class="row result-row" :disabled="row.result === null" @click="emit('openRun', row.lap, row.run)">
+      <button v-for="row in resultRows" :key="row.key" type="button" class="row result-row" data-h="row" :disabled="row.result === null" @click="emit('openRun', row.lap, row.run)">
         <LapMark :result="row.result" :size="18" />
         <span class="row-text">
           <span class="row-name">{{ row.name }}</span>
@@ -344,7 +359,7 @@ function dayLabel(cell: Cell): string {
       </div>
 
       <div v-for="row in switchRows" :key="row.lap" class="row switch-row">
-        <input
+        <input data-h="switch"
           type="checkbox"
           role="switch"
           :checked="row.on && asking?.lap !== row.lap"
@@ -368,27 +383,21 @@ function dayLabel(cell: Cell): string {
 
     <DayOffDialog v-if="asking" :lap="asking.lap" :name="asking.name" :date="picked" :at="asking.at" :weekly="asking.weekly" @close="asked" />
   </div>
+  </Teleport>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped src="./laps.css"></style>
 
 <style scoped>
 .calendar {
-  position: absolute;
-  top: 52px;
-  right: 14px;
+  position: fixed;
   z-index: 30;
   width: 430px;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 120px);
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  box-shadow: var(--shadow-popover);
   overflow: hidden;
   animation: rise 0.14s ease-out;
 }
@@ -431,6 +440,7 @@ function dayLabel(cell: Cell): string {
 }
 
 .day {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -439,7 +449,6 @@ function dayLabel(cell: Cell): string {
   height: 42px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
   background: transparent;
   color: var(--text);
   font-size: 13px;
@@ -450,24 +459,27 @@ function dayLabel(cell: Cell): string {
   color: var(--text-muted);
 }
 
-.day:hover:not(.today):not(.picked) {
-  background: var(--bg-row-hover);
+.day.today {
+  color: var(--text-strong);
+  font-weight: 600;
 }
 
-.day.today {
-  background: var(--claude);
-  color: var(--on-claude);
-  font-weight: 600;
+/* Today: a short line of the laps' colour over its number. */
+.day.today::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 16px;
+  height: 1.5px;
+  margin-left: -8px;
+  border-radius: 1px;
+  background: var(--lap);
 }
 
 .day.picked {
-  box-shadow: inset 0 0 0 1.5px var(--text-strong);
-  font-weight: 600;
-}
-
-.day.picked:not(.today) {
-  background: var(--bg-lit);
   color: var(--text-strong);
+  font-weight: 600;
 }
 
 .dots {
@@ -524,9 +536,7 @@ function dayLabel(cell: Cell): string {
 
 .rule {
   flex-shrink: 0;
-  height: 1px;
   margin: 0 14px;
-  background: var(--line);
 }
 
 .day-list {
@@ -560,10 +570,6 @@ function dayLabel(cell: Cell): string {
   border: 0;
   background: transparent;
   text-align: left;
-}
-
-.result-row:hover:not(:disabled) {
-  background: var(--bg-row-hover);
 }
 
 .result-row:disabled {

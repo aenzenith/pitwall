@@ -1,0 +1,98 @@
+/* What the dialogs over the window share on the HUD: the kit draws a dialog's pane (`data-h="pane"`
+   on the <dialog>), its buttons' plates, its fields' outlines and its boxes; what is left here is the
+   words and the room. Each dialog takes this as a scoped style (`<style scoped src>`) before its own,
+   whose rules keep its sizes and its layout. */
+dialog[data-h="pane"] {
+  border: 0;
+  color: var(--ink);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* A button is the kit's plate; a busy one keeps its label's room under its spinner. */
+[data-h="btn"].control {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* A field's outline is the kit's; the text inside it is plain and selectable. */
+input[data-h="field"],
+textarea[data-h="field"] {
+  height: 28px;
+  padding: 0 10px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+textarea[data-h="field"] {
+  height: auto;
+  padding: 7px 10px;
+}
+
+input[data-h="field"]::placeholder,
+textarea[data-h="field"]::placeholder {
+  color: var(--faint);
+}
+
+input[data-h="field"].mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* A dialog's button without the kit's kind (no `data-h`): a size and a look of its own, as the app's
+   dialogs had them before the HUD. One with `data-h="btn"` takes the kit's size and plate (hud.css,
+   WebGL or its CSS glass), the browser's ground taken off it by the layer below. */
+.control:not([data-h]) {
+  position: relative;
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-control);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.control:not([data-h]):hover:not(:disabled) {
+  background: var(--bg-control-hover);
+}
+
+.control.primary:not([data-h]) {
+  border-color: var(--btn-primary-line);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+.control.primary:not([data-h]):hover:not(:disabled) {
+  background: var(--btn-primary-hover);
+}
+
+.control.danger:not([data-h]) {
+  color: var(--bad-text);
+}
+
+.control:not([data-h]):disabled {
+  opacity: 0.5;
+}
+
+/* Under every rule of the app (a cascade layer of its own): the browser's own ground and edge taken
+   off the kit's elements, so they show the kit's light (WebGL) or, without it, hud.css's glass, whose
+   :where() rules this layer never outweighs. */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button,
+  input[data-h],
+  select[data-h],
+  textarea[data-h],
+  dialog[data-h] {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}

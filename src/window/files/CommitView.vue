@@ -58,10 +58,11 @@ watch(
     <div v-if="opened?.files === undefined" class="state"><Spinner /></div>
     <div v-else-if="opened.files === null" class="state">{{ t("files.unreadable") }}</div>
     <template v-else>
-      <div class="list" role="listbox" :aria-label="t('scm.commitFiles', { count: opened.files.length })">
+      <div class="list" data-h="list" data-hclip role="listbox" :aria-label="t('scm.commitFiles', { count: opened.files.length })">
         <div
           v-for="file in opened.files"
           :key="file.path"
+          data-h="row"
           role="option"
           :aria-selected="file.path === opened.picked"
           :class="['row', TONE[file.mark], { on: file.path === opened.picked }]"
@@ -86,15 +87,14 @@ watch(
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-log);
 }
 
 .head {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 14px 18px 12px;
+  gap: 4px;
+  padding: 10px 12px 8px;
 }
 
 .subject {
@@ -108,7 +108,7 @@ watch(
 .meta {
   display: flex;
   gap: 6px;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-subtle);
   white-space: nowrap;
 }
@@ -119,10 +119,16 @@ watch(
 
 .list {
   flex-shrink: 0;
-  max-height: 38%;
+  max-height: 34%;
   overflow: auto;
-  padding: 0 10px 8px;
-  border-bottom: 1px solid var(--line-soft);
+  padding: 0 4px 8px;
+}
+
+/* Its changes on a screen of their own, under the list on the glass. */
+.commit-view > :deep(.diff-view) {
+  margin: 0 2px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--files-edge);
 }
 
 .row {
@@ -132,18 +138,19 @@ watch(
   height: 24px;
   padding: 0 8px;
   border-radius: 5px;
-  font-size: 13px;
+  font-size: 12.5px;
+  color: var(--text-soft);
   cursor: pointer;
   white-space: nowrap;
 }
 
+/* The kit's row lights the one pointed at and the one picked. */
 .row:hover {
-  background: var(--bg-row-hover);
+  color: var(--text);
 }
 
 .row.on {
-  background: var(--bg-selected);
-  box-shadow: inset 0 0 0 1px var(--line-selected);
+  color: var(--text-strong);
 }
 
 /* A file's own icon (FileIcon, 16 px): the name where it was beside the 13 px glyph. */

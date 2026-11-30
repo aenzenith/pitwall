@@ -50,7 +50,7 @@ function onKey(event: KeyboardEvent): void {
 
 <template>
   <Teleport :to="teleportTo()">
-    <div ref="menu" class="chip-menu" tabindex="-1" role="menu" :aria-label="t('chatInput.plan.modes')" :style="{ width: `${WIDTH}px`, ...place }" @keydown="onKey">
+    <div ref="menu" class="chip-menu" data-hroot="menu" data-h="pane" data-cut="6 6 6 6" tabindex="-1" role="menu" :aria-label="t('chatInput.plan.modes')" :style="{ width: `${WIDTH}px`, ...place }" @keydown="onKey">
       <div class="list">
         <button
           v-for="each in modes"
@@ -59,6 +59,7 @@ function onKey(event: KeyboardEvent): void {
           role="menuitemradio"
           :aria-checked="each === mode"
           :aria-disabled="off(each) || undefined"
+          data-h="row"
           :class="['row', 'tall', { off: off(each) }]"
           @click="choose(each)"
         >
@@ -111,5 +112,8 @@ function onKey(event: KeyboardEvent): void {
 
 .row.tall .mark.end {
   align-self: center;
+}
+:root.h-gl .row.tall[data-h]:hover:not(.off) {
+  background: transparent;
 }
 </style>

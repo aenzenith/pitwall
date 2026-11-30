@@ -19,6 +19,7 @@ import LapDetail from "./laps/LapDetail.vue";
 import LapEditDialog from "./laps/LapEditDialog.vue";
 import LapResultDialog from "./laps/LapResultDialog.vue";
 import LapTower from "./laps/LapTower.vue";
+import { vPanelRoom } from "../lib/panelRoom";
 
 /**
  * Turlar (TN1): the jobs that run on a schedule while Pitwall runs. Left the tower, in the user's
@@ -280,6 +281,8 @@ function move(moved: string, beside: string, after: boolean): void {
         ref="calendarButton"
         type="button"
         :class="['control', { pressed: calendarOpen }]"
+        data-h="btn"
+        :data-sel="calendarOpen ? '1' : '0'"
         aria-haspopup="dialog"
         :aria-expanded="calendarOpen"
         :disabled="!state"
@@ -304,10 +307,10 @@ function move(moved: string, beside: string, after: boolean): void {
 
     <div v-else-if="!ordered.length" class="center empty">
       <p class="empty-text">{{ t("laps.empty") }}</p>
-      <button type="button" class="control primary" @click="editing = { lap: null }"><Icon name="plus" :size="13" />{{ t("laps.edit.new") }}</button>
+      <button data-h="btn" data-primary type="button" class="control primary" @click="editing = { lap: null }"><Icon name="plus" :size="13" />{{ t("laps.edit.new") }}</button>
     </div>
 
-    <div v-else class="body">
+    <div v-else v-panel-room class="body">
       <LapTower
         :laps="ordered"
         :selected="selectedId"
@@ -319,7 +322,17 @@ function move(moved: string, beside: string, after: boolean): void {
         @new="editing = { lap: null }"
         @move="move"
         @menu="(id, at) => void towerMenu(id, at)"
-      />
+      >
+        <template #foot>
+          <footer class="legend">
+            <span class="key"><i class="square ok"></i>{{ t("laps.result.ok") }}</span>
+            <span class="key"><i class="square bad"></i>{{ t("laps.result.failed") }}</span>
+            <span class="key"><i class="square grey"></i>{{ t("laps.legend.grey") }}</span>
+            <span class="grow"></span>
+            <span class="legend-note"><Icon name="moon" :size="11" />{{ t("laps.legend.note") }}</span>
+          </footer>
+        </template>
+      </LapTower>
       <LapDetail
         v-if="selected"
         ref="detail"
@@ -331,14 +344,6 @@ function move(moved: string, beside: string, after: boolean): void {
         @open-run="(run) => selected && openRun(selected.id, run)"
       />
     </div>
-
-    <footer v-if="state && ordered.length" class="legend">
-      <span class="key"><i class="square ok"></i>{{ t("laps.result.ok") }}</span>
-      <span class="key"><i class="square bad"></i>{{ t("laps.result.failed") }}</span>
-      <span class="key"><i class="square grey"></i>{{ t("laps.legend.grey") }}</span>
-      <span class="grow"></span>
-      <span class="legend-note"><Icon name="moon" :size="11" />{{ t("laps.legend.note") }}</span>
-    </footer>
 
     <LapEditDialog
       v-if="editing"
@@ -374,8 +379,7 @@ function move(moved: string, beside: string, after: boolean): void {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 18px 0 22px;
 }
 
 /* The title, and the subtitle on the line under it, as the other pages' heads have them. */
@@ -416,10 +420,6 @@ function move(moved: string, beside: string, after: boolean): void {
   color: var(--text-muted);
 }
 
-.control.pressed {
-  background: var(--bg-control-on);
-}
-
 .faint {
   color: var(--text-faint);
 }
@@ -443,20 +443,23 @@ function move(moved: string, beside: string, after: boolean): void {
   color: var(--text-muted);
 }
 
+/* The tower and the detail, two sheets, end above the terminal panel that lies over the page. */
 .body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
+  gap: 12px;
+  padding: 8px 12px calc(10px + var(--panel-over, 0px));
 }
 
 .legend {
   flex-shrink: 0;
-  height: 34px;
+  height: 36px;
+  margin-top: auto;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 0 20px;
-  border-top: 1px solid var(--line);
+  gap: 14px;
+  padding: 0 18px 2px;
   font-size: 11.5px;
   color: var(--text-faint);
   white-space: nowrap;
@@ -469,8 +472,8 @@ function move(moved: string, beside: string, after: boolean): void {
 }
 
 .square {
-  width: 8px;
-  height: 12px;
+  width: 9px;
+  height: 9px;
   border-radius: 2px;
 }
 

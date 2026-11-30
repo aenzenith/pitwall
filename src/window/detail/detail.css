@@ -146,3 +146,115 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* In the kit's sheet the sections part by a fading rule of the kit's (the canvas's `.pd-label`), not a
+   full line: the line steps back while it draws. */
+:root.h-gl .block {
+  border-bottom-color: transparent;
+}
+
+/* Each section's label runs on in a rule that fades rightward, as the canvas's do. */
+:root.h-gl .detail .section-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root.h-gl .detail .section-label::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: linear-gradient(90deg, var(--glass-edge), transparent);
+}
+
+:root.h-gl .detail .commands-head .section-label {
+  flex: 1 1 auto;
+  margin-right: 10px;
+}
+
+/* ---------- the kit's buttons in the details (`data-h="btn"`) ----------
+   The kit draws their plates (cut corners, no rounding); without WebGL, hud.css's CSS glass does. So
+   none has a UA ground or border of its own, and each says its colour itself: the app's `button`
+   rule (colour: inherit) outweighs the kit's zero-weight ones. */
+
+/* An icon with no plate until pointed at (`data-quiet`, the canvas's `.ib`). */
+.k-icon {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.k-icon:hover:not(:disabled),
+.k-icon:focus-visible {
+  color: var(--lit);
+}
+
+:root:not(.h-gl) .k-icon:hover:not(:disabled) {
+  background: var(--fill);
+  border-radius: 6px;
+}
+
+/* A word on a plate (the canvas's `.tb`, `.tg`, `.mb`): its tone is a state's, never a decoration. */
+.k-btn {
+  height: 26px;
+  padding: 0 11px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  font-size: 12px;
+  color: var(--soft);
+  white-space: nowrap;
+}
+
+:root.h-gl .k-btn {
+  background: transparent;
+}
+
+.k-btn:hover:not(:disabled) {
+  color: var(--lit);
+}
+
+.k-btn[data-primary] {
+  color: var(--strong);
+  font-weight: 500;
+}
+
+.k-btn[data-tone="run"] {
+  color: var(--run-text);
+}
+
+.k-btn[data-tone="bad"] {
+  color: var(--bad-text);
+}
+
+.k-btn[data-tone="warn"] {
+  color: var(--warn-text);
+}
+
+.k-btn[data-tone="claude"] {
+  color: var(--claude-text);
+}
+
+.k-btn[data-tone="codex"] {
+  color: var(--codex-text);
+}
+
+/* A section's "Add" and a found address to add: the kit's ghost plate with its small cut (the
+   canvas's add chip), smaller than a button. */
+.k-add {
+  height: 22px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}

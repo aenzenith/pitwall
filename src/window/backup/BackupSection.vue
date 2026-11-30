@@ -65,8 +65,8 @@ function onImported(report: ImportReport): void {
   <div class="backup">
     <span class="text">{{ t("backup.text") }}</span>
     <div class="buttons">
-      <button type="button" class="control" @click="exporting = true">{{ t("backup.export") }}</button>
-      <button type="button" class="control" :disabled="picking" :aria-busy="picking" @click="pick">
+      <button type="button" data-h="btn" class="control" @click="exporting = true">{{ t("backup.export") }}</button>
+      <button type="button" data-h="btn" class="control" :disabled="picking" :aria-busy="picking" @click="pick">
         <!-- The label keeps its room under the spinner: the button never changes width. -->
         <span :class="{ hidden: picking }">{{ t("backup.import") }}</span>
         <Spinner v-if="picking" class="over" :size="12" />
@@ -97,7 +97,7 @@ function onImported(report: ImportReport): void {
 .text {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .buttons {
@@ -109,7 +109,7 @@ function onImported(report: ImportReport): void {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
 /* One line: the words stay, the path gives way. */
@@ -124,7 +124,7 @@ function onImported(report: ImportReport): void {
 }
 
 .result.bad {
-  color: var(--crash-text);
+  color: var(--bad-text);
   overflow-wrap: anywhere;
 }
 </style>

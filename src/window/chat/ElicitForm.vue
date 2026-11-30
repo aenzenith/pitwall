@@ -96,7 +96,7 @@ defineExpose({ key });
   <p class="cc-text selectable">{{ request.message }}</p>
 
   <template v-if="isUrl">
-    <button class="address" type="button" :title="t('chatInput.elicit.open')" @click="openAddress">
+    <button class="address" type="button" data-h="row" :title="t('chatInput.elicit.open')" @click="openAddress">
       <Icon name="external" :size="13" />
       <span class="cc-path">{{ request.url }}</span>
     </button>
@@ -106,12 +106,12 @@ defineExpose({ key });
   <form v-else-if="fields.length" class="form" @submit.prevent="send('accept')">
     <div v-for="each in fields" :key="each.name" class="row">
       <label v-if="each.kind === 'boolean'" class="check">
-        <input v-model="flags[each.name]" type="checkbox" role="switch" :disabled="!!sent" />
+        <input v-model="flags[each.name]" type="checkbox" role="switch" data-h="switch" :disabled="!!sent" />
         <span class="name">{{ each.label }}</span>
       </label>
       <template v-else>
         <label class="name" :for="`el-${each.name}`">{{ each.label }}<span v-if="each.required" class="req" :title="t('chatInput.elicit.required')"> *</span></label>
-        <select v-if="each.kind === 'enum'" :id="`el-${each.name}`" v-model="texts[each.name]" class="cc-select" :disabled="!!sent">
+        <select v-if="each.kind === 'enum'" :id="`el-${each.name}`" v-model="texts[each.name]" data-h="field" class="cc-select" :disabled="!!sent">
           <option v-if="!each.required" value="">{{ t("chatInput.elicit.none") }}</option>
           <option v-else value="" disabled>{{ t("chatInput.elicit.choose") }}</option>
           <option v-for="option in each.options" :key="option" :value="option">{{ option }}</option>
@@ -120,6 +120,7 @@ defineExpose({ key });
           v-else
           :id="`el-${each.name}`"
           v-model="texts[each.name]"
+          data-h="field"
           :class="['cc-input', { bad: problem(each) && !!String(texts[each.name] ?? '').trim() }]"
           :type="each.kind === 'text' ? 'text' : 'number'"
           :step="each.kind === 'integer' ? 1 : 'any'"
@@ -132,12 +133,12 @@ defineExpose({ key });
   </form>
 
   <div class="cc-actions">
-    <button class="cc-btn primary" type="button" :disabled="!!sent || (!isUrl && !valid)" @click="send('accept')">
+    <button class="cc-btn primary" type="button" data-h="btn" data-primary data-tone="claude" :disabled="!!sent || (!isUrl && !valid)" @click="send('accept')">
       <Spinner v-if="sent === 'accept'" :size="11" />{{ isUrl ? t("chatInput.elicit.done") : t("chatInput.elicit.accept") }}
     </button>
-    <button class="cc-btn" type="button" :disabled="!!sent" @click="send('decline')"><Spinner v-if="sent === 'decline'" :size="11" />{{ t("chatInput.elicit.decline") }}</button>
+    <button class="cc-btn" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="send('decline')"><Spinner v-if="sent === 'decline'" :size="11" />{{ t("chatInput.elicit.decline") }}</button>
     <span class="cc-gap"></span>
-    <button class="cc-btn quiet" type="button" :disabled="!!sent" @click="send('cancel')">
+    <button class="cc-btn quiet" type="button" data-h="btn" data-quiet :disabled="!!sent" @click="send('cancel')">
       <Spinner v-if="sent === 'cancel'" :size="11" /><span v-else class="cc-k">esc</span>{{ t("chatInput.elicit.cancel") }}
     </button>
   </div>
@@ -192,6 +193,17 @@ defineExpose({ key });
 }
 
 .cc-input.bad {
+  border-color: var(--crash-line);
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root): the address is the kit's row, no box of its own. */
+:root.h-gl .address[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .cc-input.bad[data-h] {
   border-color: var(--crash-line);
 }
 </style>

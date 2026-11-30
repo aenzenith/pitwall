@@ -35,7 +35,7 @@ function run(): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="migrate-dialog" :aria-label="t('deps.migrateConfirm')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog ref="dialog" class="migrate-dialog" data-h="pane" data-hroot="dialog" data-modal :aria-label="t('deps.migrateConfirm')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <div class="md-body">
       <div class="md-head">
         <div class="md-title">{{ t("deps.migrateConfirm") }}</div>
@@ -52,12 +52,14 @@ function run(): void {
         <span v-if="line.note" class="md-database" :title="line.note">{{ line.note }}</span>
       </div>
       <div class="md-actions">
-        <button ref="cancelButton" type="button" class="md-control" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button type="button" class="md-control primary" :disabled="installing" :title="installing ? t('deps.migrateAfterInstall') : undefined" @click="run">{{ t("common.run") }}</button>
+        <button ref="cancelButton" type="button" class="md-control" data-h="btn" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+        <button type="button" class="md-control primary" data-h="btn" data-primary :disabled="installing" :title="installing ? t('deps.migrateAfterInstall') : undefined" @click="run">{{ t("common.run") }}</button>
       </div>
     </div>
   </dialog>
 </template>
+
+<style scoped src="../dialog.css"></style>
 
 <style scoped>
 /* The same look as the app's other small dialogs. */
@@ -65,14 +67,7 @@ function run(): void {
   width: 360px;
   max-width: calc(100vw - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .migrate-dialog[open] {
@@ -146,25 +141,10 @@ function run(): void {
 .md-control {
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  color: var(--text);
   font-size: 13px;
 }
 
-.md-control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.md-control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.md-control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-}
 
 .md-control:disabled {
   opacity: 0.5;

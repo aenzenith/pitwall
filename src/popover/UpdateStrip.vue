@@ -34,9 +34,10 @@ function open(): void {
 
 <template>
   <section v-if="line" class="updatestrip" :aria-label="line">
+    <i class="updatestrip-edge" data-h="rule" aria-hidden="true"></i>
     <Icon name="download" :size="14" class="updatestrip-mark" />
     <span class="updatestrip-line" :title="line">{{ line }}</span>
-    <button type="button" class="updatestrip-open" :disabled="installing" :aria-busy="installing" @click="open">
+    <button type="button" class="updatestrip-open" data-h="btn" data-cut="4" :disabled="installing" :aria-busy="installing" @click="open">
       <!-- The label keeps its room under the spinner: the button never changes width. -->
       <span :class="{ 'updatestrip-hidden': installing }">{{ t("update.button") }}</span>
       <Spinner v-if="installing" class="updatestrip-over" :size="11" />
@@ -45,19 +46,26 @@ function open(): void {
 </template>
 
 <style scoped>
+/* Over the pane's foot, a rule over it (the kit's), no ground of its own. */
 .updatestrip {
+  position: relative;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 8px 7px 16px;
-  border-top: 1px solid var(--line);
-  background: var(--bg-footer);
+  padding: 8px 8px 8px 16px;
+}
+
+.updatestrip-edge {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 0;
 }
 
 .updatestrip-mark {
   flex-shrink: 0;
-  color: var(--text-soft);
+  color: var(--soft);
 }
 
 /* Gives way to the button beside it. */
@@ -65,7 +73,7 @@ function open(): void {
   flex: 1 1 auto;
   min-width: 0;
   font-size: 12px;
-  color: var(--text);
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -76,18 +84,14 @@ function open(): void {
   flex-shrink: 0;
   height: 26px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  border: 0;
+  background: transparent;
   font-size: 12px;
+  color: var(--soft);
 }
 
 .updatestrip-open:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.updatestrip-open:disabled {
-  opacity: 0.6;
+  color: var(--lit);
 }
 
 .updatestrip-hidden {

@@ -119,7 +119,7 @@ async function latest(): Promise<void> {
 
 <template>
   <div :class="['command-row', { open, waiting, bare, failed: command.state === 'failed' }]">
-    <button v-if="!bare" type="button" class="line" :aria-expanded="open" @click="emit('toggle')">
+    <button v-if="!bare" type="button" data-h="row" class="line" :aria-expanded="open" @click="emit('toggle')">
       <span class="state" aria-hidden="true">
         <span v-if="waiting" class="ring"></span>
         <Spinner v-else-if="running" :size="10" />
@@ -139,14 +139,14 @@ async function latest(): Promise<void> {
         <pre v-if="command.stderr" class="out err selectable" data-find>{{ command.stderr.replace(/\n$/, "") }}</pre>
         <div v-if="!outputCut && !command.stderr && !running && !waiting" class="none">{{ t("chat.command.noOutput") }}</div>
         <div v-if="outputLong || canBackground || canStop || (command.background && running)" class="tools">
-          <button v-if="outputLong" type="button" class="control" @click="emit('long', command.command, output)">{{ t("chat.showAll") }}</button>
-          <button v-if="canBackground" type="button" class="control" :disabled="!!busy" @click="toBackground">
+          <button v-if="outputLong" type="button" data-h="btn" data-quiet class="control" @click="emit('long', command.command, output)">{{ t("chat.showAll") }}</button>
+          <button v-if="canBackground" type="button" data-h="btn" data-quiet class="control" :disabled="!!busy" @click="toBackground">
             <Spinner v-if="busy === 'background'" :size="10" />{{ t("chat.command.toBackground") }}
           </button>
-          <button v-if="command.background && running" type="button" class="control" :disabled="!!busy" @click="latest">
+          <button v-if="command.background && running" type="button" data-h="btn" data-quiet class="control" :disabled="!!busy" @click="latest">
             <Spinner v-if="busy === 'output'" :size="10" /><Icon v-else name="restart" :size="11" />{{ t("chat.command.latest") }}
           </button>
-          <button v-if="canStop" type="button" class="control" :disabled="!!busy" @click="stop">
+          <button v-if="canStop" type="button" data-h="btn" data-quiet class="control" :disabled="!!busy" @click="stop">
             <Spinner v-if="busy === 'stop'" :size="10" /><Icon v-else name="stop" :size="11" />{{ t("chat.command.stop") }}
           </button>
         </div>
@@ -338,5 +338,33 @@ async function latest(): Promise<void> {
 
 .control:disabled {
   opacity: 0.5;
+}
+
+/* The kit's quiet width is an icon's; these hold words too. */
+.control[data-h] {
+  width: auto;
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   As TaskRow: the row the kit's, its small actions quiet, an output on the code's ground, square. */
+:root.h-gl .command-row.open:not(.bare) {
+  background: transparent;
+}
+
+:root.h-gl .line[data-h]:hover {
+  background: transparent;
+}
+
+:root.h-gl .control[data-h],
+:root.h-gl .control[data-h]:hover:not(:disabled) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .bare .out {
+  border-radius: 0;
+  background: var(--chat-code);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 </style>

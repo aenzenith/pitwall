@@ -23,9 +23,9 @@ function set(event: Event): void {
     <div id="flag-quit" class="section-label">{{ t("flag.settings.section") }}</div>
     <!-- The whole row is the switch's. -->
     <div class="rows" role="group" aria-labelledby="flag-quit">
-      <label class="row">
+      <label data-h="row" class="row">
         <span class="name">{{ t("flag.settings.atQuit") }}</span>
-        <input type="checkbox" role="switch" :checked="atQuit" @change="set" />
+        <input type="checkbox" role="switch" data-h="switch" :checked="atQuit" @change="set" />
       </label>
     </div>
   </div>

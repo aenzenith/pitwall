@@ -160,6 +160,7 @@ const rowId = (index: number) => `chat-mcp-${props.id}-${index}`;
           role="option"
           :aria-selected="i === nav.active.value"
           :aria-expanded="opened === server.name"
+          data-h="row"
           :class="['row', { active: i === nav.active.value }]"
           @click="
             nav.active.value = i;
@@ -179,6 +180,7 @@ const rowId = (index: number) => `chat-mcp-${props.id}-${index}`;
           <input
             type="checkbox"
             role="switch"
+            data-h="switch"
             :aria-label="t('chatDialog.mcp.on', { name: server.name })"
             :checked="server.status !== 'disabled'"
             :disabled="!!busy"
@@ -194,17 +196,17 @@ const rowId = (index: number) => `chat-mcp-${props.id}-${index}`;
             {{ [server.transport, server.serverInfo?.name && server.serverInfo?.version ? `${server.serverInfo.name} ${server.serverInfo.version}` : ""].filter(Boolean).join(" · ") }}
           </p>
           <div class="buttons">
-            <button v-if="server.status !== 'disabled'" type="button" class="control small" :disabled="!!busy" :aria-busy="busy === `${server.name}:reconnect`" @click="reconnect(server)">
+            <button v-if="server.status !== 'disabled'" type="button" data-h="btn" data-ghostbtn class="control small" :disabled="!!busy" :aria-busy="busy === `${server.name}:reconnect`" @click="reconnect(server)">
               <span :class="{ hidden: busy === `${server.name}:reconnect` }">{{ t("chatDialog.mcp.reconnect") }}</span>
               <Spinner v-if="busy === `${server.name}:reconnect`" class="over" :size="11" />
             </button>
-            <button v-if="canSignIn(server)" type="button" class="control small" :disabled="!!busy" :aria-busy="busy === `${server.name}:auth`" @click="signIn(server)">
+            <button v-if="canSignIn(server)" type="button" data-h="btn" data-ghostbtn class="control small" :disabled="!!busy" :aria-busy="busy === `${server.name}:auth`" @click="signIn(server)">
               <span :class="{ hidden: busy === `${server.name}:auth` }">{{ t("chatDialog.mcp.signIn") }}</span>
               <Spinner v-if="busy === `${server.name}:auth`" class="over" :size="11" />
             </button>
           </div>
           <div v-if="addresses[server.name]" class="auth">
-            <button type="button" class="control small" @click="api.openUrl(addresses[server.name])">
+            <button type="button" data-h="btn" data-ghostbtn class="control small" @click="api.openUrl(addresses[server.name])">
               <Icon name="external" :size="12" />
               {{ t("chatDialog.mcp.openSignIn") }}
             </button>
@@ -220,7 +222,7 @@ const rowId = (index: number) => `chat-mcp-${props.id}-${index}`;
     <p class="note">{{ t("chatDialog.mcp.note") }}</p>
 
     <template #foot>
-      <button type="button" class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
+      <button type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
     </template>
   </DialogFrame>
 </template>

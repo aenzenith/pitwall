@@ -69,15 +69,15 @@ function cancel(): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-label="title" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog data-h="pane" data-hroot="dialog" data-modal ref="dialog" class="dialog" :aria-label="title" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <form class="body" @submit.prevent="submit">
       <div class="head">
         <div class="title">{{ title }}</div>
         <div class="project">{{ projectName }}</div>
       </div>
       <div class="fields">
-        <label class="field">{{ t("link.name") }} <input ref="nameInput" v-model="draft.name" :placeholder="t('link.namePlaceholder')" spellcheck="false" /></label>
-        <label class="field">{{ t("link.address") }} <input v-model="draft.url" class="mono" placeholder="https://staging.example.com" spellcheck="false" /></label>
+        <label class="field">{{ t("link.name") }} <input data-h="field" ref="nameInput" v-model="draft.name" :placeholder="t('link.namePlaceholder')" spellcheck="false" /></label>
+        <label class="field">{{ t("link.address") }} <input data-h="field" v-model="draft.url" class="mono" placeholder="https://staging.example.com" spellcheck="false" /></label>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
 
@@ -88,33 +88,28 @@ function cancel(): void {
           <span class="found-name">{{ s.name }}</span>
           <span class="found-url" :title="s.url">{{ bareUrl(s.url) }}</span>
           <span class="found-source">{{ s.source }}</span>
-          <button type="button" class="control small" @click="emit('save', { name: s.name, url: s.url })">{{ t("link.use") }}</button>
+          <button type="button" data-h="btn" class="control small" @click="emit('save', { name: s.name, url: s.url })">{{ t("link.use") }}</button>
         </div>
       </div>
 
       <div class="actions">
-        <button v-if="link" type="button" class="control danger" @click="emit('remove')">{{ t("common.delete") }}</button>
+        <button v-if="link" type="button" data-h="btn" data-tone="bad" class="control danger" @click="emit('remove')">{{ t("common.delete") }}</button>
         <span class="grow"></span>
-        <button type="button" class="control" @click="cancel">{{ t("common.cancel") }}</button>
-        <button type="submit" class="control primary">{{ t(link ? "common.save" : "link.add") }}</button>
+        <button type="button" data-h="btn" class="control" @click="cancel">{{ t("common.cancel") }}</button>
+        <button type="submit" data-h="btn" data-primary class="control primary">{{ t(link ? "common.save" : "link.add") }}</button>
       </div>
     </form>
   </dialog>
 </template>
 
+<style scoped src="./dialog.css"></style>
 <style scoped>
 .dialog {
   width: 520px;
   max-width: calc(100vw - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .dialog[open] {
@@ -142,7 +137,7 @@ function cancel(): void {
 .project {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .fields {
@@ -157,30 +152,13 @@ function cancel(): void {
   gap: 4px;
   min-width: 0;
   font-size: 12px;
-  color: var(--text-muted);
-}
-
-.field input {
-  height: 30px;
-  min-width: 0;
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-}
-
-.field input.mono {
-  font-family: var(--font-mono);
-  font-size: 12px;
+  color: var(--soft);
 }
 
 .error {
   margin: 0;
   font-size: 12px;
-  color: var(--crash-text);
+  color: var(--bad-text);
 }
 
 .found {
@@ -195,7 +173,7 @@ function cancel(): void {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 :lang(zh) .caps,
@@ -226,7 +204,7 @@ function cancel(): void {
   min-width: 0;
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -236,7 +214,7 @@ function cancel(): void {
   flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .actions {
@@ -248,39 +226,6 @@ function cancel(): void {
 
 .grow {
   flex-grow: 1;
-}
-
-.control {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-}
-
-.control:hover {
-  background: var(--bg-control-hover);
-}
-
-.control.small {
-  height: 26px;
-  padding: 0 10px;
-  font-size: 12px;
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover {
-  background: var(--btn-primary-hover);
-}
-
-.control.danger {
-  color: var(--crash-text);
 }
 
 @keyframes pop {

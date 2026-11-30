@@ -5,6 +5,7 @@ import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import type { Shot } from "../../lib/cardImages";
 import { skillSegments } from "../../lib/chat/composer";
+import { KIT } from "../../lib/hud/kit";
 import type { ChangeEntry, ChatEntry, CommandEntry, ResultEntry, TaskEntry, ToolEntry, UserEntry } from "../../lib/chat/store";
 import { compactNumber, exitMeta, QUIET_TOOLS, VERBS } from "../../lib/chat/tools";
 import { CHAT_ROW } from "../../lib/chat/ui";
@@ -165,6 +166,12 @@ const groupRunning = (tools: ToolEntry[]) => tools.some((tool) => !tool.result &
 
 /* ---------- the user's message ---------- */
 
+/** M1 (the user's pick, 29 Nov): in the main window, where the HUD kit runs (with WebGL or its CSS
+ * glass), the message is the kit's own plate, its words from the first line, its time in a column of
+ * its own at its top right and its pictures small cards under the words. Another window (the
+ * terminals') keeps the bubble. */
+const onKit = document.documentElement.dataset.surface === "main";
+
 const LONG_LINES = 14;
 const LONG_CHARS = 1600;
 const userLong = computed(() => {
@@ -219,6 +226,13 @@ watch(userRow, (row) => {
   userWatch.observe(row);
 });
 
+/* M1: the kit draws a plate as tall as its element, never as a clip leaves it, so a long message's
+   plate stands apart from its words (`.plate`, under them): it ends where the message is cut
+   (`--show`), as the words do. A short one is never cut, and its words are the plate's own. */
+const plateApart = computed(() => onKit && tail.value > 0);
+const plateKit = { "data-h": "card", "data-primary": "", "data-cut": "8" };
+const bubbleKit = computed(() => (onKit && !plateApart.value ? plateKit : {}));
+
 /** Where a long message is cut: written on the row itself, as the conversation scrolls, with no
  * render of the turn. The row is its turn's first, so its own place is the turn's top. */
 let scroller: HTMLElement | null = null;
@@ -230,20 +244,58 @@ function cut() {
   const show = tail.value ? Math.round(Math.min(height, Math.max(STICK_MOST, row.parentElement!.getBoundingClientRect().top + height - row.getBoundingClientRect().top))) : height;
   if (show === cutAt) return;
   cutAt = show;
-  row.style.setProperty("--show", `${show}px`);
-  if (show < height) row.dataset.cut = "";
-  else delete row.dataset.cut;
+  /* A whole message writes nothing and reads no box: `--show` is read under `[data-cut]` alone, and
+     only a message that was cut has pictures faded to give back. Every turn's first size came with
+     such a write, which had the next turn's read of its height lay the page out again, a turn at a
+     time, as a chat's turns were drawn (measured 29 Nov). */
+  const whole = show >= height;
+  const fade = onKit && (!whole || row.dataset.cut !== undefined) ? fadeCut(row, show, height) : null;
+  if (!whole) {
+    row.style.setProperty("--show", `${show}px`);
+    row.dataset.cut = "";
+  } else if (row.dataset.cut !== undefined) delete row.dataset.cut;
+  if (fade?.()) KIT.dirty();
 }
+
+/** Where the cut's words have faded out, above the cut (the words' mask, `.user[data-cut] .bubble`). */
+const CUT_FADE = 12;
+
+/** M1: the kit draws a cut message's pictures under the page, where the words' mask doesn't reach:
+ * they fade where the words do and are gone under the cut (`data-alpha`). Read before the cut is
+ * written, written after it; true when any changed. */
+function fadeCut(row: HTMLElement, show: number, height: number): () => boolean {
+  const shots = [...row.querySelectorAll<HTMLElement>(".bubble [data-h]")];
+  const end = shots.length && show < height ? row.getBoundingClientRect().top + show - CUT_FADE : 0;
+  const next = shots.map((el) => {
+    // Whole, it fades nothing: no box is read for it.
+    if (show >= height) return { el, value: undefined };
+    const box = el.getBoundingClientRect();
+    const alpha = Math.max(0, Math.min(1, (end - box.top) / Math.max(1, box.height)));
+    return { el, value: alpha >= 0.995 ? undefined : String(Math.round(alpha * 20) / 20) };
+  });
+  return () => {
+    let changed = false;
+    for (const { el, value } of next) {
+      if (el.dataset.alpha === value) continue;
+      if (value === undefined) delete el.dataset.alpha;
+      else el.dataset.alpha = value;
+      changed = true;
+    }
+    return changed;
+  };
+}
+// Captured, so that the cut is written on a scroll before the conversation reads it there (ChatView's
+// `underStuck`, listening on the same box).
 watch([userRow, tail], ([row, long]) => {
-  scroller?.removeEventListener("scroll", cut);
+  scroller?.removeEventListener("scroll", cut, { capture: true });
   scroller = long && row ? row.closest<HTMLElement>(".scroll") : null;
-  scroller?.addEventListener("scroll", cut, { passive: true });
+  scroller?.addEventListener("scroll", cut, { passive: true, capture: true });
   cutAt = -1;
   cut();
 });
 onBeforeUnmount(() => {
   userWatch?.disconnect();
-  scroller?.removeEventListener("scroll", cut);
+  scroller?.removeEventListener("scroll", cut, { capture: true });
 });
 
 const editing = ref<string | null>(null);
@@ -277,6 +329,9 @@ function onEditKey(event: KeyboardEvent): void {
 }
 
 /* ---------- times ---------- */
+
+/** The message's time, as Settings › Sohbet says. */
+const clockShown = computed(() => props.timestamps && !!props.turn.user?.time);
 
 function clock(at: number | null): string {
   if (!at) return "";
@@ -326,6 +381,7 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
     <!-- The user's message. -->
     <div v-if="turn.user" ref="userRow" :class="['user', { command: userCommand || userShell, editing: editing !== null }]" :style="tail ? { marginBottom: `-${tail}px` } : undefined">
       <div v-if="editing === null" class="bubble-wrap">
+        <span v-if="plateApart" class="plate" v-bind="plateKit" aria-hidden="true"></span>
         <div class="actions" data-nofind>
           <button type="button" :class="['act', { done: copied }]" :title="t(copied ? 'chat.copied' : 'chat.action.copy')" :aria-label="t('chat.action.copy')" @click="copyOut(turn.user.text)">
             <Icon v-if="copied" name="check" :size="13" />
@@ -352,151 +408,171 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
             <ChatIcon :name="bookmarked ? 'bookmark-on' : 'bookmark'" :size="13" />
           </button>
         </div>
-        <div class="bubble">
-          <span v-if="bookmarked" class="mark" :title="t('chat.bookmarked')"><ChatIcon name="bookmark-on" :size="11" /></span>
-          <!-- Its pictures as the composer showed them (the user's word, 15 Nov): small chips over a line. -->
+        <div class="bubble" v-bind="bubbleKit">
+          <!-- M1: its time in a column of its own at its top right, its bookmark beside it; the words
+               never run under them. -->
+          <span v-if="onKit && (bookmarked || clockShown)" class="meta" data-nofind>
+            <span v-if="bookmarked" class="mark" :title="t('chat.bookmarked')"><ChatIcon name="bookmark-on" :size="11" /></span>
+            <span v-if="clockShown" class="when">{{ clock(turn.user.time) }}</span>
+          </span>
+          <span v-else-if="bookmarked && !onKit" class="mark" :title="t('chat.bookmarked')"><ChatIcon name="bookmark-on" :size="11" /></span>
+          <!-- Its pictures as the composer showed them (the user's word, 15 Nov): small chips over a line;
+               M1's small cards under the words. -->
           <div v-if="pictures.length" :class="['shots', { alone: !turn.user.text }]">
-            <button v-for="picture in pictures" :key="picture.n" type="button" class="shot" :data-shot="shotKey(picture.n)" @click="emit('picture', shotKey(picture.n))">
+            <button
+              v-for="picture in pictures"
+              :key="picture.n"
+              type="button"
+              :data-h="onKit ? 'card' : 'btn'"
+              :data-cut="onKit ? '4' : undefined"
+              class="shot"
+              :data-shot="shotKey(picture.n)"
+              @click="emit('picture', shotKey(picture.n))"
+            >
               <img class="sthumb" :src="picture.src ?? ''" alt="" draggable="false" @load="sized(picture.n, $event)" />
               <span class="sname">{{ t("board.image", { n: picture.n }) }}</span>
               <span v-if="shotSizes[picture.n]" class="smeta">{{ shotSizes[picture.n] }}</span>
             </button>
           </div>
           <div v-if="turn.user.attached" class="attached" data-nofind>{{ t("chat.user.attached", { count: turn.user.attached }) }}</div>
-          <div :class="['text', 'selectable', { clamp: userLong }]" data-find><template v-for="(part, i) in userParts" :key="i"><span v-if="part.kind === 'skill'" class="skill">{{ part.text }}</span><template v-else>{{ part.text }}</template></template></div>
+          <div :class="['text', 'selectable', { clamp: userLong, none: !turn.user.text }]" data-find><template v-for="(part, i) in userParts" :key="i"><span v-if="part.kind === 'skill'" class="skill">{{ part.text }}</span><template v-else>{{ part.text }}</template></template></div>
           <button v-if="userLong" type="button" class="link" data-nofind @click="emit('long', t('chat.user.title'), turn.user.text)">{{ t("chat.showAll") }}</button>
         </div>
-        <div v-if="timestamps && turn.user.time" class="when">{{ clock(turn.user.time) }}</div>
+        <div v-if="clockShown && !onKit" class="when">{{ clock(turn.user.time) }}</div>
       </div>
-      <div v-else class="edit-box">
+      <div v-else data-h="pane" data-plain data-cut="7 7 7 7" class="edit-box">
         <textarea ref="editor" v-model="editing" class="selectable" rows="3" :aria-label="t('chat.action.edit')" @keydown="onEditKey"></textarea>
         <div class="edit-foot">
           <span class="hint">{{ t("chat.edit.hint", { keys: isMac ? "⌘↩" : "Ctrl+Enter" }) }}</span>
           <span class="grow"></span>
-          <button type="button" class="control" @click="editing = null">{{ t("common.cancel") }}</button>
-          <button type="button" class="control primary" :disabled="!editing?.trim()" @click="sendEdit">{{ t("chat.edit.send") }}</button>
+          <button type="button" data-h="btn" data-ghostbtn class="control" @click="editing = null">{{ t("common.cancel") }}</button>
+          <button type="button" data-h="btn" data-primary class="control primary" :disabled="!editing?.trim()" @click="sendEdit">{{ t("chat.edit.send") }}</button>
         </div>
       </div>
     </div>
     <div v-if="tail" class="user-tail" :style="{ height: `${tail - TURN_GAP}px` }" aria-hidden="true"></div>
 
-    <template v-for="item in items" :key="item.key">
-      <!-- Lookups folded together. -->
-      <div v-if="item.kind === 'group'" class="group">
-        <button type="button" class="group-line" :aria-expanded="expanded.has(item.key)" @click="emit('toggle', item.key)">
-          <span :class="['icon', { breath: groupRunning(item.tools) }]"><ChatIcon name="search" :size="14" /></span>
-          <span class="verb">{{ t("chat.tool.group", { count: item.tools.length }) }}</span>
-          <span class="arg">{{ groupLine(item.tools) }}</span>
-          <span class="grow"></span>
-          <span :class="['chev', { down: expanded.has(item.key) }]"><Icon name="chevron" :size="12" /></span>
-        </button>
-        <Collapse :show="expanded.has(item.key)">
-          <div class="group-body">
-            <ToolRow
-              v-for="tool in item.tools"
-              :key="tool.key"
-              :tool="tool"
-              :project="project"
-              :open="expanded.has(tool.key)"
-              :waiting="waiting.has(tool.id)"
-              @toggle="emit('toggle', tool.key)"
-              @long="(title, text) => emit('long', title, text)"
-              @picture="(key) => emit('picture', key)"
-            />
-          </div>
-        </Collapse>
-      </div>
-      <!-- Focus view: the steps between two answers, in one fold; opened, they follow its line. -->
-      <div v-else-if="item.kind === 'steps'" class="group steps">
-        <button type="button" class="group-line" :aria-expanded="expanded.has(item.key)" @click="emit('toggle', item.key)">
-          <span class="icon"><ChatIcon name="list" :size="14" /></span>
-          <span class="verb">{{ t("chat.focus.steps", { count: item.entries.length }) }}</span>
-          <span class="grow"></span>
-          <span :class="['chev', { down: expanded.has(item.key) }]"><Icon name="chevron" :size="12" /></span>
-        </button>
-      </div>
-      <div v-else :class="['entry', { 'in-steps': item.inSteps }]">
-        <ChatMarkdown v-if="item.entry.kind === 'text'" class="answer selectable" :entry="item.entry" :project="project" />
-        <ToolRow
-          v-else-if="item.entry.kind === 'tool'"
-          :tool="item.entry"
-          :project="project"
-          :change="changeOf(item.entry)"
-          :command="commandOf(item.entry)"
-          :task="taskOf(item.entry)"
-          :open="expanded.has(item.entry.key)"
-          :waiting="waiting.has(item.entry.id)"
-          @toggle="emit('toggle', item.entry.key)"
-          @long="(title, text) => emit('long', title, text)"
-          @picture="(key) => emit('picture', key)"
-        />
-        <div v-else-if="item.entry.kind === 'thinking'" class="thinking">
-          <button type="button" class="think-line" :aria-expanded="expanded.has(item.entry.key)" @click="emit('toggle', item.entry.key)">
-            <ChatIcon name="brain" :size="13" />
-            <span>{{ item.entry.streaming && !item.entry.ended ? t("chat.thinking.now") : thinkingLine(item.entry) }}</span>
-            <span :class="['chev', { down: expanded.has(item.entry.key) }]"><Icon name="chevron" :size="11" /></span>
-          </button>
-          <Collapse :show="expanded.has(item.entry.key)">
-            <div class="think-text selectable" data-find>{{ item.entry.text }}</div>
-          </Collapse>
-        </div>
-        <div v-else-if="item.entry.kind === 'error'" class="error-card" role="alert">
-          <div class="error-head">
-            <Icon name="info" :size="13" />
-            <span>{{ errorText(item.entry) }}</span>
-          </div>
-          <div v-if="item.entry.text" class="error-text selectable" data-find>{{ item.entry.text }}</div>
-          <div class="error-actions" data-nofind>
-            <button v-if="turn.user && turn.last" type="button" class="control" @click="emit('resend', turn.user.text)">{{ t("chat.error.retry") }}</button>
-            <button v-if="item.entry.text" type="button" class="control" @click="emit('copy', item.entry.text)">{{ t("chat.action.copy") }}</button>
-          </div>
-        </div>
-        <div v-else-if="item.entry.kind === 'compact'" class="compact">
-          <ChatIcon name="compact" :size="13" />
-          <span>{{ item.entry.trigger === "auto" ? t("chat.compact.auto") : t("chat.compact.manual") }}</span>
-          <span v-if="item.entry.pre" class="faint">
-            {{ item.entry.post ? t("chat.compact.tokens", { pre: compactNumber(item.entry.pre), post: compactNumber(item.entry.post) }) : t("chat.compact.from", { pre: compactNumber(item.entry.pre) }) }}
-          </span>
-        </div>
-        <div v-else-if="item.entry.kind === 'reset'" class="divider" role="separator">
-          <span>{{ item.entry.trigger === "clear" ? t("chat.reset.clear") : t("chat.reset.new") }}</span>
-        </div>
-        <div v-else-if="item.entry.kind === 'notice'" :class="['notice', item.entry.level]">
-          <pre v-if="item.entry.level === 'output'" class="selectable" data-find>{{ item.entry.text }}</pre>
-          <template v-else>
-            <Icon name="info" :size="13" />
-            <span class="selectable" data-find>{{ item.entry.text }}</span>
-          </template>
-        </div>
-        <div v-else-if="item.entry.kind === 'shell' && runs.get(item.entry.run)" class="group">
-          <button type="button" class="group-line" :aria-expanded="expanded.has(item.entry.key)" @click="emit('toggle', item.entry.key)">
-            <span :class="['icon', { breath: runs.get(item.entry.run)!.state === 'running' }]"><ChatIcon name="terminal" :size="14" /></span>
-            <span class="verb">{{ t("chat.shell.ran") }}</span>
-            <span class="arg mono" data-find>{{ runs.get(item.entry.run)!.command }}</span>
+    <!-- What Claude did and said, in a box of its own: while the message sticks over it, the
+         conversation masks this box as deep as the message stands (M1, ChatView's `underStuck`). -->
+    <div v-if="items.length" class="flow">
+      <template v-for="item in items" :key="item.key">
+        <!-- Lookups folded together. -->
+        <div v-if="item.kind === 'group'" class="group">
+          <button type="button" data-h="row" class="group-line" :aria-expanded="expanded.has(item.key)" @click="emit('toggle', item.key)">
+            <span :class="['icon', { breath: groupRunning(item.tools) }]"><ChatIcon name="search" :size="14" /></span>
+            <span class="verb">{{ t("chat.tool.group", { count: item.tools.length }) }}</span>
+            <span class="arg">{{ groupLine(item.tools) }}</span>
             <span class="grow"></span>
-            <span :class="['meta', { error: runs.get(item.entry.run)!.state === 'failed' }]">{{ exitMeta(runs.get(item.entry.run)!) }}</span>
-            <span :class="['chev', { down: expanded.has(item.entry.key) }]"><Icon name="chevron" :size="12" /></span>
+            <span :class="['chev', { down: expanded.has(item.key) }]"><Icon name="chevron" :size="12" /></span>
           </button>
-          <Collapse :show="!!row && expanded.has(item.entry.key)">
-            <CommandRow
-              v-if="row"
-              :id="row.id.value"
-              bare
-              :path="project"
-              :command="runs.get(item.entry.run)!"
-              :open="true"
-              :now="row.now.value"
-              :pending="null"
-              @long="(title, text) => emit('long', title, text)"
-            />
+          <Collapse :show="expanded.has(item.key)">
+            <div class="group-body">
+              <ToolRow
+                v-for="tool in item.tools"
+                :key="tool.key"
+                :tool="tool"
+                :project="project"
+                :open="expanded.has(tool.key)"
+                :waiting="waiting.has(tool.id)"
+                @toggle="emit('toggle', tool.key)"
+                @long="(title, text) => emit('long', title, text)"
+                @picture="(key) => emit('picture', key)"
+              />
+            </div>
           </Collapse>
         </div>
-        <div v-else-if="item.entry.kind === 'interrupt'" class="interrupt">{{ t("chat.interrupted") }}</div>
-        <div v-else-if="item.entry.kind === 'result' && !focus" class="turn-end">
-          <span>{{ resultLine(item.entry) }}</span>
+        <!-- Focus view: the steps between two answers, in one fold; opened, they follow its line. -->
+        <div v-else-if="item.kind === 'steps'" class="group steps">
+          <button type="button" data-h="row" class="group-line" :aria-expanded="expanded.has(item.key)" @click="emit('toggle', item.key)">
+            <span class="icon"><ChatIcon name="list" :size="14" /></span>
+            <span class="verb">{{ t("chat.focus.steps", { count: item.entries.length }) }}</span>
+            <span class="grow"></span>
+            <span :class="['chev', { down: expanded.has(item.key) }]"><Icon name="chevron" :size="12" /></span>
+          </button>
         </div>
-      </div>
-    </template>
+        <div v-else :class="['entry', { 'in-steps': item.inSteps }]">
+          <ChatMarkdown v-if="item.entry.kind === 'text'" class="answer selectable" :entry="item.entry" :project="project" />
+          <ToolRow
+            v-else-if="item.entry.kind === 'tool'"
+            :tool="item.entry"
+            :project="project"
+            :change="changeOf(item.entry)"
+            :command="commandOf(item.entry)"
+            :task="taskOf(item.entry)"
+            :open="expanded.has(item.entry.key)"
+            :waiting="waiting.has(item.entry.id)"
+            @toggle="emit('toggle', item.entry.key)"
+            @long="(title, text) => emit('long', title, text)"
+            @picture="(key) => emit('picture', key)"
+          />
+          <div v-else-if="item.entry.kind === 'thinking'" class="thinking">
+            <button type="button" data-h="row" class="think-line" :aria-expanded="expanded.has(item.entry.key)" @click="emit('toggle', item.entry.key)">
+              <ChatIcon name="brain" :size="13" />
+              <span>{{ item.entry.streaming && !item.entry.ended ? t("chat.thinking.now") : thinkingLine(item.entry) }}</span>
+              <span :class="['chev', { down: expanded.has(item.entry.key) }]"><Icon name="chevron" :size="11" /></span>
+            </button>
+            <Collapse :show="expanded.has(item.entry.key)">
+              <div class="think-text selectable" data-find>{{ item.entry.text }}</div>
+            </Collapse>
+          </div>
+          <div v-else-if="item.entry.kind === 'error'" data-h="pane" data-plain data-cut="7 7 7 7" data-warm=".04 .12 .4 150" data-warm-tone="bad" class="error-card" role="alert">
+            <div class="error-head">
+              <Icon name="info" :size="13" />
+              <span>{{ errorText(item.entry) }}</span>
+            </div>
+            <div v-if="item.entry.text" class="error-text selectable" data-find>{{ item.entry.text }}</div>
+            <div class="error-actions" data-nofind>
+              <button v-if="turn.user && turn.last" type="button" data-h="btn" data-ghostbtn class="control" @click="emit('resend', turn.user.text)">{{ t("chat.error.retry") }}</button>
+              <button v-if="item.entry.text" type="button" data-h="btn" data-ghostbtn class="control" @click="emit('copy', item.entry.text)">{{ t("chat.action.copy") }}</button>
+            </div>
+          </div>
+          <div v-else-if="item.entry.kind === 'compact'" class="compact">
+            <ChatIcon name="compact" :size="13" />
+            <span>{{ item.entry.trigger === "auto" ? t("chat.compact.auto") : t("chat.compact.manual") }}</span>
+            <span v-if="item.entry.pre" class="faint">
+              {{ item.entry.post ? t("chat.compact.tokens", { pre: compactNumber(item.entry.pre), post: compactNumber(item.entry.post) }) : t("chat.compact.from", { pre: compactNumber(item.entry.pre) }) }}
+            </span>
+          </div>
+          <div v-else-if="item.entry.kind === 'reset'" class="divider" role="separator">
+            <span>{{ item.entry.trigger === "clear" ? t("chat.reset.clear") : t("chat.reset.new") }}</span>
+          </div>
+          <div v-else-if="item.entry.kind === 'notice'" :class="['notice', item.entry.level]">
+            <pre v-if="item.entry.level === 'output'" class="selectable" data-find>{{ item.entry.text }}</pre>
+            <template v-else>
+              <Icon name="info" :size="13" />
+              <span class="selectable" data-find>{{ item.entry.text }}</span>
+            </template>
+          </div>
+          <div v-else-if="item.entry.kind === 'shell' && runs.get(item.entry.run)" class="group">
+            <button type="button" data-h="row" class="group-line" :aria-expanded="expanded.has(item.entry.key)" @click="emit('toggle', item.entry.key)">
+              <span :class="['icon', { breath: runs.get(item.entry.run)!.state === 'running' }]"><ChatIcon name="terminal" :size="14" /></span>
+              <span class="verb">{{ t("chat.shell.ran") }}</span>
+              <span class="arg mono" data-find>{{ runs.get(item.entry.run)!.command }}</span>
+              <span class="grow"></span>
+              <span :class="['meta', { error: runs.get(item.entry.run)!.state === 'failed' }]">{{ exitMeta(runs.get(item.entry.run)!) }}</span>
+              <span :class="['chev', { down: expanded.has(item.entry.key) }]"><Icon name="chevron" :size="12" /></span>
+            </button>
+            <Collapse :show="!!row && expanded.has(item.entry.key)">
+              <CommandRow
+                v-if="row"
+                :id="row.id.value"
+                bare
+                :path="project"
+                :command="runs.get(item.entry.run)!"
+                :open="true"
+                :now="row.now.value"
+                :pending="null"
+                @long="(title, text) => emit('long', title, text)"
+              />
+            </Collapse>
+          </div>
+          <div v-else-if="item.entry.kind === 'interrupt'" class="interrupt">{{ t("chat.interrupted") }}</div>
+          <div v-else-if="item.entry.kind === 'result' && !focus" class="turn-end">
+            <span>{{ resultLine(item.entry) }}</span>
+          </div>
+        </div>
+      </template>
+    </div>
   </section>
 </template>
 
@@ -810,6 +886,13 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
 
 /* ---- Claude's side ---- */
 
+/* Its rows in a box of their own, as they stood in the turn. */
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .answer {
   padding: 2px 2px;
 }
@@ -1115,5 +1198,285 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
 
 .control:disabled {
   opacity: 0.5;
+}
+
+/* ---- M1: the main window's message is the kit's plate (the user's pick, 29 Nov) ----
+   Where the HUD kit runs (the main window, with WebGL, `h-gl`, or as its CSS glass without it) the
+   message is a plate of its own (`data-h="card"`: cut corners, a corner's light; no line at its
+   left, no dark ground). Its words begin on its first line, its time and bookmark stand faint in a
+   column of their own at its top right, its pictures are small cards under its words. Stuck at the
+   top it is the same plate where it stands, with no ground and no word of its own: what scrolls
+   under it is masked in its turn's box (`.flow[data-under]`, ChatView's `underStuck`) as deep as the
+   message stands, so it fades into the panel's glass there, and the next message pushes it up. */
+:root[data-surface="main"] .user {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-surface="main"] .user::after {
+  display: none;
+}
+
+:root[data-surface="main"] .bubble {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  padding: 10px 12px 11px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Without WebGL, the kit's CSS glass card (lib/hud's own, which the bubble's ground would hide). */
+:root[data-surface="main"]:not(.h-gl) .bubble[data-h] {
+  border-radius: 7px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+:root[data-surface="main"]:not(.h-gl) .bubble[data-h]:hover {
+  box-shadow: inset 0 0 0 1px var(--soft);
+}
+
+/* The words first, then "Show all", the pictures and the attachments; the time beside the words'
+   first line, in its own column. */
+:root[data-surface="main"] .bubble > * {
+  grid-column: 1;
+}
+
+:root[data-surface="main"] .text {
+  order: 1;
+}
+
+:root[data-surface="main"] .text.none {
+  display: none;
+}
+
+:root[data-surface="main"] .link {
+  order: 2;
+  justify-self: start;
+}
+
+:root[data-surface="main"] .shots {
+  order: 3;
+}
+
+:root[data-surface="main"] .attached {
+  order: 4;
+  margin: 6px 0 0;
+}
+
+:root[data-surface="main"] .bubble > .meta {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: 14px;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--dim);
+  transition: opacity 0.12s;
+}
+
+.meta .mark {
+  position: static;
+  display: inline-flex;
+  align-self: center;
+}
+
+.meta .when {
+  align-self: auto;
+  margin: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* The actions stand where the time is (`.actions`, at the plate's top right): while they show, the
+   time goes out under them, so the two never read over each other. Apart, as the actions' own. */
+.bubble-wrap:hover .meta {
+  opacity: 0;
+}
+
+.bubble-wrap:has(.actions :focus-visible) .meta {
+  opacity: 0;
+}
+
+:root.h-still .meta {
+  transition: none;
+}
+
+/* A long message's plate, apart from its words (`plateApart`): the whole message, down to the cut
+   while it is cut. The kit lights it under them. */
+.plate {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+:root[data-surface="main"] .user[data-cut] .plate {
+  bottom: auto;
+  height: var(--show);
+}
+
+/* Cut, the plate ends at the cut and the words are wiped out inside it, into the plate (a mask:
+   there is no ground to fade into); under the cut the row lets what lies there show and take the
+   clicks. */
+:root[data-surface="main"] .user[data-cut] {
+  clip-path: inset(-8px 0 calc(100% - var(--show)) 0);
+  background: none;
+}
+
+:root[data-surface="main"] .user[data-cut] .bubble {
+  clip-path: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--show) - 72px), transparent calc(var(--show) - 12px));
+  mask-image: linear-gradient(to bottom, #000 calc(var(--show) - 72px), transparent calc(var(--show) - 12px));
+}
+
+:root[data-surface="main"] .user[data-cut] .bubble::before,
+:root[data-surface="main"] .user[data-cut] .bubble::after {
+  display: none;
+}
+
+/* What scrolls under the stuck message fades into the glass where it stands (`--under`, from the
+   box's top; ChatView's `underStuck`). */
+:root[data-surface="main"] .flow[data-under] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent var(--under), #000 calc(var(--under) + 16px));
+  mask-image: linear-gradient(to bottom, transparent 0, transparent var(--under), #000 calc(var(--under) + 16px));
+}
+
+/* Its pictures: small cards under the words, a thumbnail of the picture, its name and size. */
+:root[data-surface="main"] .shots {
+  gap: 6px;
+  margin: 9px 0 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+:root[data-surface="main"] .shots.alone {
+  margin: 0;
+}
+
+:root[data-surface="main"] .shot {
+  gap: 9px;
+  max-width: 300px;
+  height: 32px;
+  padding: 0 11px 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+:root[data-surface="main"]:not(.h-gl) .shot {
+  border-radius: 6px;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+
+:root[data-surface="main"]:not(.h-gl) .shot:hover {
+  box-shadow: inset 0 0 0 1px var(--soft);
+}
+
+:root[data-surface="main"] .sthumb {
+  width: 54px;
+  height: 24px;
+  border-radius: 0;
+}
+
+:root[data-surface="main"]:not(.h-gl) .sthumb {
+  border-radius: 3px;
+}
+
+:root[data-surface="main"] .smeta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   The conversation stands on its screen's glass (ChatView). The kit's rows, panes and buttons
+   (data-h) draw their own ground and edge, so theirs step back here; the words keep their colours. */
+:root.h-gl .text .skill {
+  border-radius: 0;
+}
+
+/* Over the message's words: a frosted strip of its own, cut as the kit cuts. */
+:root.h-gl .actions {
+  border: 0;
+  border-radius: 0;
+  background: var(--chat-frost);
+  box-shadow: inset 0 0 0 1px var(--line);
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+
+:root.h-gl .act {
+  border-radius: 0;
+}
+
+:root.h-gl .act:hover {
+  background: var(--fill);
+}
+
+:root.h-gl .edit-box[data-h],
+:root.h-gl .error-card[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* A fold of lookups: no box of its own, its steps on a line under its row, as the canvas's. */
+:root.h-gl .group {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .group-body {
+  margin-left: 16px;
+  padding-left: 10px;
+  box-shadow: inset 1px 0 0 var(--line);
+}
+
+:root.h-gl :is(.group-line, .think-line)[data-h] {
+  border-radius: 0;
+}
+
+:root.h-gl :is(.group-line, .think-line)[data-h]:hover {
+  background: transparent;
+}
+
+:root.h-gl .entry.in-steps,
+:root.h-gl .think-text {
+  border-left-width: 1px;
+  border-left-color: var(--line);
+}
+
+:root.h-gl .compact {
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: inset 2px 0 0 var(--off);
+}
+
+:root.h-gl .notice pre {
+  border-radius: 0;
+  background: var(--chat-code);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:root.h-gl .control[data-h],
+:root.h-gl .control[data-h]:hover:not(:disabled) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .control.primary[data-h] {
+  color: var(--strong);
 }
 </style>

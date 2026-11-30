@@ -181,8 +181,8 @@ function insertCompact(): void {
 
     <template #foot>
       <span class="grow note">{{ t("chatDialog.context.compactNote") }}</span>
-      <button type="button" class="control" @click="insertCompact">{{ t("chatDialog.context.compact") }}</button>
-      <button type="button" class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
+      <button type="button" data-h="btn" data-ghostbtn class="control" @click="insertCompact">{{ t("chatDialog.context.compact") }}</button>
+      <button type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
     </template>
   </DialogFrame>
 </template>

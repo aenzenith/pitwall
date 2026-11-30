@@ -143,38 +143,38 @@ onBeforeUnmount(() => {
   <div ref="root" class="section part tower-part">
     <div id="tower-part" class="section-label">{{ t("tower.title") }}</div>
     <div class="rows" role="group" aria-labelledby="tower-part">
-      <label class="row">
+      <label data-h="row" class="row">
         <span class="name">{{ t("tower.show") }}</span>
-        <input type="checkbox" role="switch" :checked="tower.on" @change="flip($event, api.towerShow, () => tower.on)" />
+        <input type="checkbox" role="switch" data-h="switch" :checked="tower.on" @change="flip($event, api.towerShow, () => tower.on)" />
       </label>
       <div class="row boxed">
         <span id="tower-form" class="name">{{ t("tower.form") }}</span>
-        <span class="seg" role="group" aria-labelledby="tower-form">
+        <span data-h="seg" class="seg" role="group" aria-labelledby="tower-form">
           <button v-for="form in FORMS" :key="form.id" type="button" :aria-pressed="tower.form === form.id" @click="setForm(form.id)">{{ t(form.name) }}</button>
         </span>
       </div>
-      <label class="row">
+      <label data-h="row" class="row">
         <span class="name">{{ t("tower.hideStopped") }}</span>
-        <input type="checkbox" role="switch" :checked="tower.hideStopped" @change="flip($event, (on) => api.towerOption('hideStopped', on), () => tower.hideStopped)" />
+        <input type="checkbox" role="switch" data-h="switch" :checked="tower.hideStopped" @change="flip($event, (on) => api.towerOption('hideStopped', on), () => tower.hideStopped)" />
       </label>
       <!-- Desktops of this kind are macOS's. -->
-      <label v-if="isMac" class="row">
+      <label v-if="isMac" data-h="row" class="row">
         <span class="name">{{ t("tower.allSpaces") }}</span>
-        <input type="checkbox" role="switch" :checked="tower.allSpaces" @change="flip($event, (on) => api.towerOption('allSpaces', on), () => tower.allSpaces)" />
+        <input type="checkbox" role="switch" data-h="switch" :checked="tower.allSpaces" @change="flip($event, (on) => api.towerOption('allSpaces', on), () => tower.allSpaces)" />
       </label>
       <div class="row boxed">
         <label for="tower-shortcut" class="name">{{ t("settings.shortcut") }}</label>
         <!-- One width, whatever it reads: the keys, those held, or the call to press some. -->
         <button
           type="button"
-          :class="['recorder', 'keys', { live: recording }]"
+          data-h="field" :class="['recorder', 'keys', { live: recording }]"
           :aria-label="t(recording ? 'settings.shortcutRecording' : 'settings.shortcutChange')"
           @click="recording ? cancelRecording() : startRecording()"
         >
           <span class="keys-sizer" aria-hidden="true">{{ t("settings.shortcutPress") }}</span>
           <span class="keys-text">{{ recording ? held || t("settings.shortcutPress") : shortcutLabel(tower.shortcutKeys) }}</span>
         </button>
-        <input id="tower-shortcut" type="checkbox" role="switch" :checked="tower.shortcut" @change="flip($event, (on) => api.towerOption('shortcut', on), () => tower.shortcut)" />
+        <input id="tower-shortcut" type="checkbox" role="switch" data-h="switch" :checked="tower.shortcut" @change="flip($event, (on) => api.towerOption('shortcut', on), () => tower.shortcut)" />
       </div>
     </div>
     <small v-if="recording" class="keys-hint">{{ t("settings.shortcutHint", { ...shortcutModifiers(), esc: keys("Escape") }) }}</small>
@@ -224,7 +224,7 @@ onBeforeUnmount(() => {
 
 .keys-hint {
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
   line-height: 1.5;
 }
 </style>

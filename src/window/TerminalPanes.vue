@@ -528,7 +528,7 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
     <div
       v-for="pane in placed.panes"
       :key="pane.leaf.key"
-      :class="['pane', { on: pane.leaf.key === layout.focus, empty: pane.leaf.terminal === null, elevated: pane.leaf.terminal !== null && views.get(pane.leaf.terminal)?.elevated, lifted: moving?.started && moving.key === pane.leaf.key, targeted: dropping?.key === pane.leaf.key }]"
+      data-h="pane" data-plain data-cut="5 5 5 5" :class="['pane', { on: pane.leaf.key === layout.focus, empty: pane.leaf.terminal === null, elevated: pane.leaf.terminal !== null && views.get(pane.leaf.terminal)?.elevated, lifted: moving?.started && moving.key === pane.leaf.key, targeted: dropping?.key === pane.leaf.key }]"
       :style="paneStyle(pane)"
       @pointerdown.capture="press(pane.leaf.key, $event)"
       @focusin="focusIn(pane.leaf.key)"
@@ -554,7 +554,7 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
           <span class="tools">
             <button
               type="button"
-              class="tool"
+              data-h="btn" data-quiet class="tool"
               :class="{ off: !splits(pane.leaf.key, 'row') }"
               :aria-disabled="!splits(pane.leaf.key, 'row') || opening"
               :aria-label="t('panes.splitRight')"
@@ -566,7 +566,7 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
             </button>
             <button
               type="button"
-              class="tool"
+              data-h="btn" data-quiet class="tool"
               :class="{ off: !splits(pane.leaf.key, 'col') }"
               :aria-disabled="!splits(pane.leaf.key, 'col') || opening"
               :aria-label="t('panes.splitDown')"
@@ -578,7 +578,7 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
             </button>
             <button
               type="button"
-              class="tool"
+              data-h="btn" data-quiet class="tool"
               :aria-pressed="zoom === pane.leaf.key"
               :aria-label="t(zoom === pane.leaf.key ? 'panes.unzoom' : 'panes.zoom')"
               :title="`${t(zoom === pane.leaf.key ? 'panes.unzoom' : 'panes.zoom')} (${PANE_KEYS.zoom})`"
@@ -848,6 +848,7 @@ body.grabbing .head {
 /* A terminal's search bar: under the pane's head as far as it stands in from the pane's top
    corner with one terminal at a time. */
 .pane > .term-find {
+  --find-top: 32px;
   top: 32px;
 }
 
@@ -986,5 +987,29 @@ body.grabbing .head {
   color: var(--text-strong);
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* While the HUD kit draws (lib/hud, `h-gl` on the root), a pane's glass and frame are its: the
+   pane's ground and resting hairline step back, its terminal keeps its solid ground, and the pane
+   with the keyboard or an administrator's shell keeps its line. */
+:root.h-gl .pane {
+  background: transparent;
+}
+
+:root.h-gl .pane:not(.on, .elevated) {
+  border-color: transparent;
+}
+
+/* A pane's head reads as the tab row does (the canvas's pane head): no ground or line of its own,
+   the name bright on the pane with the keyboard, its state by its dot alone, and its marks the
+   kit's quiet buttons, lit only under the pointer. */
+:root.h-gl .head {
+  background: transparent;
+  border-bottom-color: transparent;
+}
+
+:root.h-gl .tool:hover:not(.off),
+:root.h-gl .x:hover {
+  background: transparent;
 }
 </style>

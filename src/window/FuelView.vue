@@ -11,23 +11,22 @@ import { agentName, multiAgent } from "../lib/agents";
 import { codexFuel, fuelAgents, fuelPicked as picked, fuelShown as agent } from "../lib/codexFuel";
 import { duration } from "../lib/day";
 import { ago } from "../lib/format";
-import { clockText, cluster, errorKeys, isStale } from "../lib/fuel";
+import { clockText, cluster, errorKeys, isStale, leftAtRefill, pace as paceOf } from "../lib/fuel";
 import { language, t } from "../lib/i18n";
 import { openInPanel } from "../lib/panel";
 import { dragRegion } from "../lib/platform";
 import { stillMotion } from "../lib/slide";
 import { api, fuel, now, visible } from "../lib/store";
-import { resolvedTheme } from "../lib/theme";
 import type { Agent, ClaudeAccount, UsageWindow } from "../lib/types";
 import AccountNote from "./fuel/AccountNote.vue";
 import AccountPanel from "./fuel/AccountPanel.vue";
-import FuelBackdrop from "./fuel/FuelBackdrop.vue";
 import FuelFooter from "./fuel/FuelFooter.vue";
 import FuelGauge from "./fuel/FuelGauge.vue";
 import FuelNotice from "./fuel/FuelNotice.vue";
 import SessionPace from "./fuel/SessionPace.vue";
 import TripComputer from "./fuel/TripComputer.vue";
 import AccountRenewDialog from "./settings/AccountRenewDialog.vue";
+import { vPanelRoom } from "../lib/panelRoom";
 
 /** `terminalProject`: the project the terminal panel shows, where "Open Claude with <account>"
  * opens its tab; null when there is none. */
@@ -93,6 +92,9 @@ function until(window: UsageWindow): string | null {
   return window.resetsAt !== null && window.resetsAt > now.value ? duration(window.resetsAt - now.value) : null;
 }
 
+/** When the reading was taken: the pace and the ghost needles are worked out from it. */
+const readAt = computed(() => limits.value?.fetchedAt ?? now.value);
+
 /** The cluster's dials, left to right: the week, the session (big), the side one; without a
  * session the week is the big one. `name` goes in the pod, under the figure; `caption` under the
  * pod; `until`: how long until it refills, after the caption (the big dial only). `place`: the big
@@ -103,8 +105,10 @@ const dials = computed(() => {
   const big = gauges.value.dials.findIndex((dial) => dial.size === "big");
   return gauges.value.dials.map((dial, index) => ({
     ...dial,
-    place: index === big ? "big" : index < big ? "left" : "right",
+    place: (index === big ? "big" : index < big ? "left" : "right") as "big" | "left" | "right",
     until: dial.size === "big" && dial.window ? until(dial.window) : null,
+    ghost: dial.window ? leftAtRefill(dial.window, readAt.value) : null,
+    short: dial.window ? ["out", "empty"].includes(paceOf(dial.window, readAt.value).kind) : false,
   }));
 });
 
@@ -262,7 +266,8 @@ const agentIndex = computed(() => Math.max(0, fuelAgents.value.indexOf(agent.val
  * off at once, settled in under half a second, never past its mark. */
 const SPRING = 16;
 
-const backdrop = ref<InstanceType<typeof FuelBackdrop> | null>(null);
+/** The smoke the light theme once drew under the dials; the road is the ground of both themes now. */
+const backdrop = ref<{ step(at: number): void; lead(on: boolean): void } | null>(null);
 const pages = ref<HTMLElement | null>(null);
 
 /** Where along the strip of the agents' dials the view stands, in pages (0: the first agent's),
@@ -401,11 +406,11 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
            agent it goes beside the agent picker. -->
       <AccountPanel v-if="severalAccounts && !multi" @add="emit('open-settings', 'addAccount')" @manage="emit('open-settings', 'accounts')" />
       <span v-if="readAgo" class="ago">{{ readAgo }}</span>
-      <button type="button" class="refresh" :aria-label="t('fuel.refresh')" :title="t('fuel.refresh')" :aria-busy="spinning" @click="refresh">
+      <button type="button" class="refresh" data-h="btn" data-quiet :aria-label="t('fuel.refresh')" :title="t('fuel.refresh')" :aria-busy="spinning" @click="refresh">
         <Spinner v-if="spinning" />
         <Icon v-else name="restart" :size="16" />
       </button>
-      <button type="button" class="options" :aria-label="t(isCodex ? 'fuel.options.codex' : 'fuel.options')" :title="t(isCodex ? 'fuel.options.codex' : 'fuel.options')" @click="openSettings()">
+      <button type="button" class="options" data-h="btn" data-quiet :aria-label="t(isCodex ? 'fuel.options.codex' : 'fuel.options')" :title="t(isCodex ? 'fuel.options.codex' : 'fuel.options')" @click="openSettings()">
         <Icon name="settings" :size="16" />
       </button>
     </header>
@@ -416,24 +421,24 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
          the dark theme the window stands on the night's road (window/night/NightGround), which is
          the page's ground there: the smoke isn't drawn and holds no canvas. -->
     <div class="stage">
-      <FuelBackdrop v-if="resolvedTheme !== 'dark'" ref="backdrop" :window="lead" :read-at="limits?.fetchedAt ?? now" :stale="stale" />
       <!-- The page's lower part on a ground of its own, from the bottom up to the trip computer's
            top: the trip computer, the session's pace and the foot stand on it, parted by lines. -->
-      <div v-if="shade" class="shade" :style="{ height: `${shade}px` }" aria-hidden="true"></div>
 
-      <div ref="scroller" class="scroll" @scroll.passive="measureShade">
+      <!-- The cluster, its computer and the foot; beside them, what the agent used today. -->
+      <div class="main">
+      <div ref="scroller" v-panel-room class="scroll" @scroll.passive="measureShade">
         <div class="content">
           <!-- The Claude plan, top left on the page's ground, behind Claude's mark. -->
           <div v-if="!multi && limits?.plan" class="plan"><ClaudeLogo :size="32" />{{ t("fuel.plan", { plan: limits.plan }) }}</div>
           <!-- With more than one agent: each by its mark and name, the picked one bright; beside
                them the picked one's account in use with its plan, opening its accounts. -->
           <div v-else-if="multi" class="agents">
-            <span class="picker" role="group" :aria-label="t('fuel.agents')">
+            <span class="picker" data-h="seg" role="group" :aria-label="t('fuel.agents')">
               <button v-for="each in fuelAgents" :key="each" type="button" :class="['pick', { on: each === agent }]" :aria-pressed="each === agent" @click="pick(each)">
-                <span class="pick-mark"><AgentMark :agent="each" :size="18" /></span>{{ agentName(each) }}
+                <span class="pick-mark"><AgentMark :agent="each" :size="13" /></span>{{ agentName(each) }}
               </button>
             </span>
-            <span class="rule-v" aria-hidden="true"></span>
+            <span class="rule-v" data-h="rule" aria-hidden="true"></span>
             <AccountPanel :key="agent" :agent="agent" plan data-swap @add="openSettings('addAccount')" @manage="openSettings('accounts')" />
           </div>
           <!-- Across from it, for a moment after a switch: what new sessions open with, and how its
@@ -455,10 +460,10 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
                   <template v-else>{{ notice.body }}</template>
                   <span v-if="stale" class="dimmed">{{ t("fuel.state.dimmed") }}</span>
                   <template v-if="notice.renew" #actions>
-                    <button type="button" class="control" @click="renewing = notice.renew ?? null">{{ t("accounts.loginEnd.renew") }}</button>
+                    <button type="button" class="control" data-h="btn" @click="renewing = notice.renew ?? null">{{ t("accounts.loginEnd.renew") }}</button>
                   </template>
                   <template v-else-if="notice.account && terminalProject" #actions>
-                    <button type="button" class="control" @click="openClaude(notice.account.id)">{{ t("accounts.openClaude", { name: notice.account.name }) }}</button>
+                    <button type="button" class="control" data-h="btn" @click="openClaude(notice.account.id)">{{ t("accounts.openClaude", { name: notice.account.name }) }}</button>
                   </template>
                 </FuelNotice>
 
@@ -482,12 +487,15 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
                       v-for="dial in dials"
                       :key="dial.place"
                       :size="dial.size"
+                      :place="dial.place"
+                      :agent="agent"
                       :left="dial.left"
+                      :ghost="dial.ghost"
+                      :short="dial.short"
                       :name="dial.name"
                       :caption="dial.caption"
                       :until="dial.until"
                       :stale="stale"
-                      :ring="`${agent}-${dial.place}`"
                     />
                   </TransitionGroup>
                 </section>
@@ -499,7 +507,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
                computer and the leading window's pace, parted by a line, the foot under them. They stay
                where they are at a switch, their words fading in. -->
           <div v-if="(windows.length || today) && !unreadOnly" class="lower">
-            <TripComputer ref="trip" :window="lead" :read-at="limits?.fetchedAt ?? now" :today="today" :stale="stale" />
+            <TripComputer ref="trip" :window="lead" :read-at="limits?.fetchedAt ?? now" :today="today" :stale="stale" :agent="agent" />
             <Transition :css="false" @enter="paceIn" @leave="paceOut">
               <SessionPace v-if="lead" ref="pace" :window="lead" :read-at="limits?.fetchedAt ?? now" :now="now" :stale="stale" :agent="isCodex ? agent : undefined" />
             </Transition>
@@ -521,12 +529,25 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
         :stale="stale"
         :last-read="isCodex && limits?.fetchedAt ? { at: limits.fetchedAt, now } : null"
       />
+      </div>
     </div>
     <AccountRenewDialog v-if="renewing" :account="renewing" @close="renewing = null" />
   </div>
 </template>
 
 <style scoped>
+/* The UA's ground and border of a kit button step back in a layer, so the kit's own plates (its CSS
+   glass without WebGL, unlayered) still win over them. */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
 .fuel {
   flex-grow: 1;
   min-width: 0;
@@ -544,7 +565,6 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
   align-items: center;
   gap: 12px;
   padding: 0 16px 0 20px;
-  border-bottom: 1px solid var(--line);
 }
 
 /* The page's name alone, as the projects toolbar shows its own. */
@@ -571,15 +591,12 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 0;
   border-radius: var(--radius-control);
-  background: transparent;
   color: var(--text-muted);
 }
 
 .refresh:hover,
 .options:hover {
-  background: var(--bg-icon-hover);
   color: var(--text-strong);
 }
 
@@ -589,8 +606,15 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
+}
+
+/* The page's own column: the scrolling part and the foot under it. */
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
   flex-direction: column;
-  background: var(--bg-detail);
 }
 
 /* Over the backdrop, under the page. */
@@ -621,6 +645,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
 /* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
    shorter (WindowApp: `--panel-over`). */
 .scroll::-webkit-scrollbar-track {
+  --panel-over: inherit;
   margin-bottom: var(--panel-over, 0px);
 }
 
@@ -646,28 +671,30 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
   max-width: 100%;
 }
 
+/* The agents as the kit's seg: its plate, the picked one lit. */
 .picker {
+  height: 30px;
   display: inline-flex;
   align-items: center;
-  gap: 14px;
+  gap: 2px;
+  padding: 2px;
 }
 
 .pick {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--text-faint);
+  height: 26px;
+  gap: 7px;
+  padding: 0 10px 0 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
   white-space: nowrap;
   transition: color 0.2s ease;
 }
 
 .pick:hover {
-  color: var(--text-muted);
+  color: var(--text);
 }
 
 .pick.on {
@@ -677,7 +704,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
 /* The others' marks faint with their names; the picked one's in its own colours. */
 .pick-mark {
   display: inline-flex;
-  opacity: 0.4;
+  opacity: 0.55;
   transition: opacity 0.2s ease;
 }
 
@@ -689,7 +716,6 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
   width: 1px;
   height: 18px;
   flex-shrink: 0;
-  background: var(--line-strong);
 }
 
 /* Codex's limits not written down yet: in the middle of the page, as the dials would be. */
@@ -742,7 +768,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
  * side by side allow, as tall as the cards under them leave room for.
  */
 .dials {
-  --dial: clamp(170px, min(40cqw - 60px, 100cqh - 376px), 600px);
+  --dial: clamp(170px, min(40cqw - 60px, 100cqh - 404px), 600px);
   --dial-gap: clamp(16px, 4cqw, 56px);
   margin-block: auto;
   /* The room between the pods is theirs, half on each side (below), so one coming or going brings
@@ -816,13 +842,12 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
   flex-shrink: 0;
 }
 
-/* From one edge of the page to the other. Its parts and the foot share one measure: their words
-   stand as far from the page's edges as the trip computer's from the lines between its parts,
-   each part has the same room above and below, a line between two of them. */
+/* The trip computer and the session's pace, each on a plate of its own, inside the page's edges. */
 .lower {
   display: flex;
   flex-direction: column;
-  margin-inline: -20px;
+  gap: 14px;
+  padding-bottom: 10px;
 }
 
 /* On a line of its own: no space to guess between sentences in Chinese and Japanese. */
@@ -834,16 +859,9 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
 .control {
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   color: var(--text);
   font-size: 13px;
   white-space: nowrap;
-}
-
-.control:hover {
-  background: var(--bg-control-hover);
 }
 
 .loading {
@@ -876,13 +894,9 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
   initial-value: 32px;
 }
 
+/* A plate of the HUD's glass drawn by the kit (`data-h="sheet"`): nothing of its own. */
 .fuel .glass {
   position: relative;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--bg-tile) 72%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
 }
 
 .fuel .caps {

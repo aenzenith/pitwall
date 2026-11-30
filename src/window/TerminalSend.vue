@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
 import Spinner from "../components/Spinner.vue";
+import { follow } from "../lib/hud/follow";
+import { lift, liftAttr } from "../lib/hud/lift";
 import { t } from "../lib/i18n";
 import { shellIcon } from "../lib/shells";
 import { api } from "../lib/store";
@@ -170,23 +172,48 @@ function focus(): void {
   field.value?.focus();
 }
 
-onMounted(focus);
+// In the top layer (lib/hud/lift), the kit's window pane over the terminals, placed in the dimmed
+// box it stands in (lib/hud/follow): nothing of a terminal shows through it.
+const shade = ref<HTMLElement | null>(null);
+let unfollow = (): void => {};
+
+onMounted(() => {
+  lift(windowEl.value);
+  unfollow = follow(windowEl.value, () => shade.value);
+  focus();
+});
+
+onBeforeUnmount(() => unfollow());
 
 defineExpose({ focus });
 </script>
 
 <template>
   <!-- The terminals darkened behind it; a click there closes it, what is typed kept. -->
-  <div class="send-shade" @pointerdown.self.prevent="emit('done')">
-    <div ref="windowEl" class="send-window" role="dialog" aria-modal="true" :aria-label="t('terminal.send.title')" @keydown="keys">
+  <div ref="shade" class="send-shade" @pointerdown.self.prevent="emit('done')">
+    <div
+      ref="windowEl"
+      class="send-window"
+      :popover="liftAttr"
+      data-hroot="window"
+      data-h="pane"
+      data-plain
+      data-cut="9 9 9 9"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('terminal.send.title')"
+      @keydown="keys"
+    >
       <header class="head">
         <Icon name="fan-out" :size="13" class="head-mark" />
         <span class="title">{{ t("terminal.send.title") }}</span>
-        <button type="button" class="x" :aria-label="t('common.close')" :title="t('common.close')" @click="emit('done')">×</button>
+        <button type="button" data-h="btn" data-quiet class="x" :aria-label="t('common.close')" :title="t('common.close')" @click="emit('done')">
+          <Icon name="close" :size="10" />
+        </button>
       </header>
       <div class="body">
         <div class="list">
-          <div class="seg" role="group" :aria-label="t('terminal.send.scope')">
+          <div class="seg" data-h="seg" role="group" :aria-label="t('terminal.send.scope')">
             <button type="button" :aria-pressed="box.scope === 'project'" @click="pickScope('project')">
               {{ t("terminal.send.scopeProject") }}<span class="count">{{ counts.project }}</span>
             </button>
@@ -198,35 +225,37 @@ defineExpose({ focus });
           <button
             v-if="groups.length"
             type="button"
+            data-h="row"
             class="row all"
             role="checkbox"
             :aria-checked="allPicked === 'all' ? 'true' : allPicked === 'some' ? 'mixed' : 'false'"
             :disabled="!pickable.length"
             @click="toggleAll"
           >
-            <span :class="['pick', { on: allPicked !== 'none' }]"><Icon v-if="allPicked !== 'none'" :name="allPicked === 'all' ? 'check' : 'minus'" :size="9" /></span>
+            <span data-h="check" :class="['pick', { on: allPicked === 'all', some: allPicked === 'some' }]"><Icon v-if="allPicked === 'some'" name="minus" :size="9" /></span>
             <span class="name">{{ t("terminal.send.all") }}</span>
           </button>
-          <div class="rows">
+          <div class="rows" data-h="list" data-hclip>
             <p v-if="!groups.length" class="empty">{{ t("terminal.send.noTabs") }}</p>
             <template v-for="group in groups" :key="group.path">
               <div v-if="box.scope === 'all'" class="group-head">
                 <span class="group-name">{{ group.name }}</span><span class="count">{{ group.agents.length + group.shells.length }}</span>
               </div>
               <template v-for="(part, at) in [group.agents, group.shells]" :key="at">
-                <div v-if="at === 1 && part.length && group.agents.length" class="rule" aria-hidden="true"></div>
+                <div v-if="at === 1 && part.length && group.agents.length" class="rule" data-h="rule" aria-hidden="true"></div>
                 <button
                   v-for="row in part"
                   :key="row.term.id"
                   type="button"
-                  :class="['row', { on: box.picked.has(row.term.id), locked: locks.has(row.term.id) }]"
+                  data-h="row"
+                  :class="['row', { picked: box.picked.has(row.term.id), locked: locks.has(row.term.id) }]"
                   role="checkbox"
                   :aria-checked="!locks.has(row.term.id) && box.picked.has(row.term.id)"
                   :aria-disabled="locks.has(row.term.id)"
                   @click="toggle(row)"
                 >
                   <span v-if="locks.has(row.term.id)" class="pick lock"><Icon name="lock" :size="10" /></span>
-                  <span v-else :class="['pick', { on: box.picked.has(row.term.id) }]"><Icon v-if="box.picked.has(row.term.id)" name="check" :size="9" /></span>
+                  <span v-else data-h="check" :class="['pick', { on: box.picked.has(row.term.id) }]"></span>
                   <span class="mark">
                     <AgentMark v-if="row.term.kind !== 'shell'" :agent="row.term.kind === 'chat' ? 'claude' : row.term.kind" :size="11" />
                     <Icon v-else :name="shellIcon(row.term.shell)" :size="11" />
@@ -245,6 +274,7 @@ defineExpose({ focus });
             ref="field"
             v-model="box.draft"
             class="input"
+            data-h="field"
             spellcheck="false"
             :placeholder="t('terminal.send.placeholder')"
             :aria-label="t('terminal.send.placeholder')"
@@ -266,7 +296,7 @@ defineExpose({ focus });
             </span>
             <span class="grow"></span>
             <kbd class="key" aria-hidden="true"><Icon name="enter" :size="10" /></kbd>
-            <button type="button" class="go" :disabled="!ready" @click="send">
+            <button type="button" data-h="btn" data-primary class="go" :disabled="!ready" @click="send">
               <Spinner v-if="sending" :size="11" />
               <template v-else>{{ t("terminal.send.send") }}</template>
             </button>
@@ -369,13 +399,13 @@ defineExpose({ focus });
   border-right: 1px solid var(--line);
 }
 
+/* The kit's seg: its trough and the plate under the scope picked are drawn by it (hud.css without
+   WebGL). */
 .seg {
   flex: none;
   display: flex;
+  height: auto;
   padding: 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--bg-seg);
 }
 
 .seg button {
@@ -398,8 +428,6 @@ defineExpose({ focus });
 }
 
 .seg button[aria-pressed="true"] {
-  background: var(--bg-seg-on);
-  box-shadow: var(--shadow-seg-on);
   color: var(--text-strong);
 }
 
@@ -485,35 +513,25 @@ defineExpose({ focus });
   background: var(--bg-control-hover);
 }
 
-.row.on {
-  background: var(--bg-control);
-}
-
 .row.locked {
   cursor: default;
 }
 
+/* A tab's box: the kit's check (its plate lit and its tick drawn when picked; hud.css without
+   WebGL); "Select all" shows a dash while only some are picked. */
 .pick {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 13px;
-  height: 13px;
-  margin-top: 2px;
-  border: 1px solid var(--line-heavy);
-  border-radius: 3px;
-  color: var(--bg-app);
-}
-
-.pick.on {
-  border-color: var(--text-strong);
-  background: var(--text-strong);
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  color: var(--text-strong);
 }
 
 .pick.lock {
-  border: 0;
   color: var(--text-faint);
 }
 
@@ -563,13 +581,14 @@ defineExpose({ focus });
   padding: 10px 10px 8px 12px;
 }
 
+/* The kit's field, lit while it has the keyboard. */
 .input {
   flex: 1;
   box-sizing: border-box;
   min-height: 0;
   width: 100%;
   margin: 0;
-  padding: 0;
+  padding: 9px 12px;
   border: none;
   outline: none;
   resize: none;
@@ -594,7 +613,6 @@ defineExpose({ focus });
   min-width: 0;
   height: 30px;
   padding-top: 8px;
-  border-top: 1px solid var(--line);
 }
 
 .foot-mark {
@@ -637,36 +655,61 @@ defineExpose({ focus });
   height: 18px;
   padding: 0 3px;
   box-sizing: border-box;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
   font-family: var(--font);
   color: var(--text-faint);
 }
 
+/* The kit's primary button: its plate is drawn by it, dimmed while nothing can go. */
 .go {
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   min-width: 64px;
-  height: 26px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--text-strong);
+  height: 28px;
+  padding: 0 14px;
   font-size: 12px;
-  font-weight: 600;
-  color: var(--bg-app);
-}
-
-.go:hover:not(:disabled) {
-  background: var(--text-lit);
-}
-
-.go:disabled {
-  background: var(--bg-control-hover);
-  color: var(--text-faint);
   cursor: default;
+}
+
+/* In the top layer (lib/hud/lift): placed in the dimmed box it stands in, from that box's place
+   (lib/hud/follow), as the shade's centring put it. */
+.send-window[popover] {
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+}
+
+.send-window:popover-open {
+  --send-w: min(780px, var(--fw) - 24px);
+  --send-h: min(500px, var(--fh) - 24px);
+  left: calc(var(--fx) + (var(--fw) - var(--send-w)) / 2);
+  top: calc(var(--fy) + (var(--fh) - var(--send-h)) / 2);
+  width: var(--send-w);
+  height: var(--send-h);
+}
+
+/* While the kit draws, the window's pane, its buttons, rows and field are the kit's; their own
+   grounds step back. */
+:root.h-gl .send-window {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Without WebGL, the CSS glass's plate under the scope picked. */
+:root:not(.h-gl) .seg button[aria-pressed="true"] {
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+:root[data-theme="light"]:not(.h-gl) .seg button[aria-pressed="true"] {
+  background: rgba(20, 24, 32, 0.08);
+}
+
+:root.h-gl .x:hover,
+:root.h-gl .row:hover:not(.locked) {
+  background: transparent;
 }
 
 @keyframes send-shade-in {

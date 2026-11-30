@@ -2,14 +2,18 @@
 // (LapResultDialog) reads of a run that has ended, in the call's own look. Its result is read when
 // the call opens and held here only: what the agent last said (read from its session's own log),
 // the script's kept output, or why the agent wasn't called. A run that still goes is told by its
-// state and since when it runs, nothing more: its terminal is the laps' own and stays where it is
-// (the Laps page's dialog shows it), never lent here.
+// state and since when it runs. One whose agent waits in its tab on a permission or a question is
+// answered here as a session's terminal tab is (askCall: its dialog read off the tab's screen, the
+// keys picked written to it as typed, or the tab itself shown when its screen can't be read): the
+// tab is the laps' own, taken as the Laps page's dialog takes it (`lap_terminal`) and let go when
+// the call closes (`lap_terminal_left`), in no panel and never lent to one.
 
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
-import { phaseText, reasonText, refusalText, resultLabel, runDay, runLength, type LapResult, type LapView } from "../../lib/laps";
+import { lapAgent, phaseText, reasonText, refusalText, resultLabel, runDay, runLength, type LapResult, type LapView } from "../../lib/laps";
 import { t } from "../../lib/i18n";
 import { api, now } from "../../lib/store";
+import type { Agent } from "../../lib/types";
 
 type Asked = {
   /** The run the call is of; null: no lap call. */
@@ -19,6 +23,8 @@ type Asked = {
   elsewhere: () => boolean;
   /** The call closes (the job runs again). */
   close: () => void;
+  /** The size the call shows a terminal at. */
+  size: () => { cols: number; rows: number } | null;
 };
 
 export function useLapCall(asked: Asked) {
@@ -40,9 +46,11 @@ export function useLapCall(asked: Asked) {
       .catch((reason) => (error.value = refusalText(reason)));
   }
 
-  /** Called once the call is up: a run that has ended is read. */
+  /** Called once the call is up: a run that has ended is read; one that waits in its tab, its tab
+   * taken. */
   function start(): void {
     if (asked.run() && !going.value) loadResult();
+    if (waits.value) void takeTab();
   }
 
   // The run ended while its call was open: its result.
@@ -62,6 +70,65 @@ export function useLapCall(asked: Asked) {
     },
     { immediate: true },
   );
+
+  /* ---------- a wait in its tab ---------- */
+
+  /** The run's agent waits on the user in its tab: a permission (its tool, as the hook names it)
+   * or a question. An agent in the background has no tab, and nothing to answer here. */
+  const waits = computed(() => {
+    const r = running.value;
+    return !!r && r.tab !== null && r.permission !== null;
+  });
+  const tool = computed(() => running.value?.permission ?? null);
+  const question = computed(() => tool.value === "AskUserQuestion");
+  const waiter = computed<Agent>(() => {
+    const lap = asked.lap();
+    return lap ? lapAgent(lap) : "claude";
+  });
+
+  /** The run's tab, as the core gave it to the call; held until the call closes. */
+  const tab = ref<number | null>(null);
+  let taking = false;
+  let closed = false;
+
+  /** The tab given back to the laps, which close it once its agent has left. */
+  function leave(id: number | null): void {
+    if (id !== null) void api.lapTerminalLeft(id).catch(() => undefined);
+  }
+
+  /** The tab the run waits in, as the laps' state has it. */
+  const wanted = (): number | null => (waits.value ? (running.value?.tab ?? null) : null);
+
+  /** The run's tab, as the Laps page's dialog asks for it, one ask at a time; one that came after
+   * the call closed, or that another took the place of, is let go. */
+  async function takeTab(): Promise<void> {
+    const r = asked.run();
+    if (!r || taking) return;
+    taking = true;
+    const askedFor = wanted();
+    try {
+      const got = await api.lapTerminal(r, asked.size());
+      if (got.kind === "tab") {
+        if (closed) leave(got.id);
+        else {
+          if (tab.value !== got.id) leave(tab.value);
+          tab.value = got.id;
+        }
+      }
+    } catch {
+      // No tab to show: the call says the run's state alone.
+    } finally {
+      taking = false;
+    }
+    // The run moved to another tab meanwhile: that one.
+    const moved = wanted();
+    if (!closed && moved !== null && moved !== askedFor && moved !== tab.value) void takeTab();
+  }
+
+  // A run that waits in its tab (and one whose tab changed): its tab, to read its dialog off.
+  watch(wanted, (id) => {
+    if (id !== null && id !== tab.value) void takeTab();
+  });
 
   const run = computed(() => result.value?.run ?? null);
   const agent = computed(() => run.value?.agent ?? null);
@@ -160,11 +227,19 @@ export function useLapCall(asked: Asked) {
   onBeforeUnmount(() => {
     clearTimeout(copiedTimer);
     window.clearInterval(ticker);
+    // The call let go of the run's tab: the laps close it once its agent has left.
+    closed = true;
+    leave(tab.value);
   });
 
   return {
     start,
     going,
+    waits,
+    tool,
+    question,
+    waiter,
+    tab,
     result,
     error,
     run,

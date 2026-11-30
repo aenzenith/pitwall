@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import { clock, hourTicks, pct, type Lane, type Live, type TimeRange } from "../../lib/day";
 import { t } from "../../lib/i18n";
@@ -20,7 +20,32 @@ watch(axis, (element, old) => {
   if (element) axisObserver.observe(element);
 });
 
-onBeforeUnmount(() => axisObserver.disconnect());
+/** The lanes drawn: at first one more than the window can show under the head, the totals and the
+ * axis (about 280 px; a lane is about 60 px high), then that many more each frame until all are,
+ * so a day of many projects doesn't hold up the page's first frame. Once all are drawn, all stay
+ * drawn (a project that comes later, another day). */
+const FIRST = Math.max(4, Math.ceil((window.innerHeight - 280) / 60) + 1);
+const shown = ref(FIRST);
+let growing = 0;
+function grow(): void {
+  growing = 0;
+  if (shown.value >= props.lanes.length) {
+    shown.value = Infinity;
+    return;
+  }
+  growing = requestAnimationFrame(() => {
+    shown.value += FIRST;
+    grow();
+  });
+}
+const drawn = computed(() => (shown.value >= props.lanes.length ? props.lanes : props.lanes.slice(0, shown.value)));
+
+onMounted(grow);
+
+onBeforeUnmount(() => {
+  axisObserver.disconnect();
+  cancelAnimationFrame(growing);
+});
 
 const ticks = computed(() => hourTicks(props.range, axisWidth.value, props.day.today ? props.day.now : null));
 const nowLeft = computed(() => (props.day.today ? `${pct(props.day.now, props.range)}%` : null));
@@ -33,9 +58,10 @@ const nowLeft = computed(() => (props.day.today ? `${pct(props.day.now, props.ra
       <span v-if="nowLeft" class="now-pill" :style="{ left: nowLeft }"><i></i>{{ clock(day.now) }}</span>
     </div>
 
-    <div class="lanes">
+    <!-- The kit's list (lib/hud): its selection light glides from lane to lane, cut by the box as it scrolls. -->
+    <div class="lanes" data-h="list" data-hclip>
       <DayLane
-        v-for="lane in lanes"
+        v-for="lane in drawn"
         :key="lane.project.path"
         :lane="lane"
         :on="lane.project.path === selected"
@@ -85,16 +111,16 @@ const nowLeft = computed(() => (props.day.today ? `${pct(props.day.now, props.ra
   align-items: center;
   gap: 5px;
   padding: 0 7px;
-  border-radius: 9px;
-  background: var(--run-bg);
-  border: 1px solid var(--run-line);
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--run-text);
+  font-weight: 600;
+  /* The canvas's now: lit words on the glass, no pill. */
+  color: var(--text-strong);
   white-space: nowrap;
 }
 
 .now-pill i {
+  display: none;
   position: relative;
   width: 6px;
   height: 6px;
@@ -133,15 +159,14 @@ const nowLeft = computed(() => (props.day.today ? `${pct(props.day.now, props.ra
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: var(--panel-over, 0px);
-  scroll-padding-bottom: var(--panel-over, 0px);
-}
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.lanes::-webkit-scrollbar-track {
-  margin-bottom: var(--panel-over, 0px);
+  gap: 2px;
+  /* The kit draws the selected lane's brackets and its light on the lane's edges (lib/hud), and a
+     box that scrolls cuts what lies past it: this one reaches 4 px past the lanes above and below
+     (into the gap under the axis and the one over the legend) and 6 px at their sides (into the
+     sheet's own room), so a lane's light stays whole while the lanes stand where the axis has them. */
+  margin: -4px -6px;
+  padding: 4px 6px;
+  /* The sheet ends above the terminal panel (DayView: `--panel-over`), so the lanes need no room for it. */
 }
 
 </style>

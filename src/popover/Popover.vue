@@ -4,20 +4,22 @@ import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
+import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
 import Marquee from "../components/Marquee.vue";
 import MutedMark from "../components/MutedMark.vue";
 import Spinner from "../components/Spinner.vue";
-import StatusIcon from "../components/StatusIcon.vue";
-import { agentKey, claudeLine, gitLine, meta, rowAgent, shortcutLabel } from "../lib/format";
+import { agentKey, ago, claudeLine, gitLine, meta, namesAgent, rowAgent, rowSession, shortcutLabel } from "../lib/format";
 import { rowKey, useGroupReorder } from "../lib/groupReorder";
+import { useHudWindow } from "../lib/hud/bare";
+import { projectTick } from "../lib/hud/tick";
 import { t } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
 import { openFromOutside, openTarget } from "../lib/open";
 import { atWork } from "../lib/pages";
 import { missed, notifications, quiet, quietLine, waits } from "../lib/quiet";
 import { rowKeys } from "../lib/rows";
-import { api, connectFuel, connectUpdate, fuel, now, snapshot, update } from "../lib/store";
+import { api, connectFuel, connectUpdate, fuel, now, snapshot, update, visible } from "../lib/store";
 import { applyDrop, teamOf, teams } from "../lib/teams";
 import type { Project } from "../lib/types";
 import FuelStrip from "./FuelStrip.vue";
@@ -34,6 +36,14 @@ const LIST_KEEPS = 146;
 const SCREEN_GAP = 16;
 
 const panel = ref<HTMLElement | null>(null);
+const platform = document.documentElement.dataset.platform;
+/** The pane's cut corners (the kit's `data-cut`); on Linux the window is opaque and square. */
+const cut = platform === "linux" ? "0 0 0 0" : "10 10 10 10";
+// The pane comes in at every show as a menu opens in the main window, the kit's own entrance (the
+// glass whole from the first frame, the rim drawn round, the frontier sweeping, the rows after their
+// `data-delay`). On macOS the system fades the window in (tray.rs), so only the light comes in here;
+// elsewhere glass and words fade in over the menus' POP_IN as well (lib/hud/bare).
+useHudWindow(panel, { windowFades: platform === "mac" });
 const strip = ref<InstanceType<typeof FuelStrip> | null>(null);
 const list = ref<HTMLElement | null>(null);
 /** Drag to reorder, as the window's list drawn without its heads. */
@@ -70,6 +80,54 @@ function openRow(project: Project): void {
 function openProject(project: Project): void {
   if (project.claude) void api.openClaude(project.path);
   else openFromOutside(project.path);
+}
+
+/** The rows' light comes in one after another as the pane opens (`data-delay`, seconds), a step
+ * apart; the eighth row on comes with the eighth. */
+const rowDelay = (at: number): string => (Math.min(at, 8) * 0.025).toFixed(3);
+
+/** A row's mark in the kit's tones: the server running (amber with an issue), crashed, or a ring
+ * while it is stopped. */
+function dotTone(project: Project): string {
+  if (project.status === "running") return project.issue ? "warn" : "run";
+  return project.status === "crashed" ? "bad" : "idle";
+}
+
+/** What VoiceOver reads for a row's mark: the server's state, and the agent's when it waits or works
+ * (StatusIcon's words). */
+function statusLabel(project: Project): string {
+  const status = t(`status.${project.status}`);
+  const agent = namesAgent.value ? (rowAgent(project) ?? "claude") : "claude";
+  if (project.claude) return t(agentKey("status.claudeWaiting", agent), { status });
+  if (project.claudeWorking) return t(agentKey("status.claudeWorking", agent), { status });
+  return status;
+}
+
+/** The row's state tick (the kit's `data-state`): an agent that waits, works or is done, a crash. A
+ * server's own state is its mark's. */
+const TICKED = new Set(["wait", "work", "review", "crash"]);
+function rowTick(project: Project): { state: string | undefined; agent: string | undefined } {
+  const tick = projectTick(project);
+  return TICKED.has(tick.state) ? { state: tick.state, agent: tick.state === "crash" ? undefined : tick.agent } : { state: undefined, agent: undefined };
+}
+
+/** Whose card waits: one agent's tone, Claude's while more than one waits. */
+const waitTone = computed(() => {
+  const who = new Set(waiting.value.map((project) => rowAgent(project) ?? "claude"));
+  return who.size === 1 && who.has("codex") ? "codex" : "claude";
+});
+
+/** Stands in for a tool's name while its sentence is put together (no name ever holds it). */
+const TOOL = "\uE000";
+
+/** A permission's wait names its tool (the hook's `tool_name`, nothing more), apart from the words
+ * round it; any other wait is its line as before. */
+function waitParts(project: Project): { before: string; tool: string; after: string } | null {
+  const turn = project.claude;
+  const tool = turn?.kind === "permission" ? rowSession(project)?.tool : undefined;
+  if (!turn || !tool) return null;
+  const [before = "", after = ""] = t("sessions.status.permissionTool", { tool: TOOL, duration: ago(turn.at, now.value) }).split(TOOL);
+  return { before, tool, after };
 }
 
 const ROW_TITLES = { terminal: "popover.rowTitleTerminal", list: "popover.rowTitleList", editor: "popover.rowTitle", files: "popover.rowTitleFiles" } as const;
@@ -125,8 +183,12 @@ function toggleFrom(event: MouseEvent, project: Project): void {
   if (event.detail === 0) ((event.currentTarget as HTMLElement).closest("[data-path]") as HTMLElement | null)?.focus();
 }
 
-/** The row the keyboard is on: the list's one Tab stop (the first row until the arrows move it). */
+/** The row the keyboard is on: the list's one Tab stop (the first row until the arrows move it), and
+ * the row the kit's selection light locks on. A show starts with none. */
 const focusedPath = ref<string | null>(null);
+watch(visible, (on) => {
+  if (!on) focusedPath.value = null;
+});
 const tabStop = computed(() => (projects.value.some((p) => p.path === focusedPath.value) ? focusedPath.value : (projects.value[0]?.path ?? null)));
 
 /** ↑/↓ move between rows, ↵ does what a click does, Space starts or stops. */
@@ -154,7 +216,7 @@ async function fitWindow(): Promise<void> {
   await nextTick();
   const el = panel.value;
   if (!el) return;
-  // Every part at its own height with its margins, plus the border...
+  // Every part at its own height with its margins, plus the pane's own room at its foot...
   const outer = (Array.from(el.children) as HTMLElement[]).reduce((sum, part) => {
     const style = getComputedStyle(part);
     return sum + part.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
@@ -206,7 +268,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="panel" class="panel">
+  <!-- The pane (the kit's, as a menu of the main window is: data-hroot="menu"): the whole window. -->
+  <div ref="panel" class="panel" data-hroot="menu" data-h="pane" :data-cut="cut">
     <header class="head">
       <div class="titles">
         <div class="title">Pitwall</div>
@@ -217,6 +280,9 @@ onBeforeUnmount(() => {
       <button
         type="button"
         class="icon"
+        data-h="btn"
+        data-quiet
+        data-cut="4"
         :aria-label="t('common.searchProjects')"
         :title="snapshot?.settings.shortcut ? t('popover.searchWithShortcut', { shortcut: shortcutLabel(snapshot.settings.shortcutKeys) }) : t('common.searchProjects')"
         @click="api.showSwitcher()"
@@ -227,6 +293,9 @@ onBeforeUnmount(() => {
         ref="bell"
         type="button"
         :class="['icon', { on: quiet }]"
+        data-h="btn"
+        data-quiet
+        data-cut="4"
         aria-haspopup="menu"
         :aria-label="quiet ? quietLine(quiet, now) : t('quiet.bell')"
         :title="quiet ? quietLine(quiet, now) : t('quiet.bell')"
@@ -234,10 +303,10 @@ onBeforeUnmount(() => {
       >
         <Icon :name="quiet ? 'bell-off' : 'bell'" :size="16" />
       </button>
-      <button type="button" class="icon" :aria-label="t('common.openWindow')" :title="t('common.openWindow')" @click="api.openWindow()">
+      <button type="button" class="icon" data-h="btn" data-quiet data-cut="4" :aria-label="t('common.openWindow')" :title="t('common.openWindow')" @click="api.openWindow()">
         <Icon name="window" :size="16" />
       </button>
-      <button type="button" class="icon" :aria-label="t('common.quit')" :title="t('common.quit')" @click="api.quit()">
+      <button type="button" class="icon" data-h="btn" data-quiet data-cut="4" :aria-label="t('common.quit')" :title="t('common.quit')" @click="api.quit()">
         <Icon name="power" :size="16" />
       </button>
     </header>
@@ -250,15 +319,22 @@ onBeforeUnmount(() => {
          the snapshot, which fits the window again. -->
     <ResumeBanner v-if="snapshot?.resume" />
 
-    <section v-if="waiting.length" class="claude" data-scrolls :aria-label="waitingLabel">
-      <div class="claude-label"><span class="claude-dot" aria-hidden="true"></span>{{ waitingLabel }}</div>
-      <button v-for="project in waiting" :key="project.path" type="button" class="claude-row" @click="api.openClaude(project.path)">
-        <span class="claude-text">
-          <span class="claude-name">{{ project.name }}</span>
-          <span class="claude-what">{{ claudeLine(project, now) }}</span>
-        </span>
-        <span class="claude-open">{{ t("common.open") }} <Icon name="chevron" :size="12" /></span>
-      </button>
+    <!-- Who waits on you: the kit's card in the agent's tone, its dot breathing. -->
+    <section v-if="waiting.length" class="claude" data-h="card" :data-tone="waitTone" data-cut="6" data-scrolls :aria-label="waitingLabel">
+      <div :class="['claude-label', { 'is-codex': waitTone === 'codex' }]"><span data-h="dot" :data-tone="waitTone" data-pulse aria-hidden="true"></span>{{ waitingLabel }}</div>
+      <div class="claude-rows" data-h="list">
+        <button v-for="project in waiting" :key="project.path" type="button" class="claude-row" data-h="row" @click="api.openClaude(project.path)">
+          <span :class="['claude-mark', { 'is-codex': rowAgent(project) === 'codex' }]" aria-hidden="true"><AgentMark :agent="rowAgent(project) ?? 'claude'" :size="13" /></span>
+          <span class="claude-text">
+            <span class="claude-name">{{ project.name }}</span>
+            <span :class="['claude-what', { 'is-codex': rowAgent(project) === 'codex' }]">
+              <template v-if="waitParts(project)">{{ waitParts(project)?.before }}<span class="tool">{{ waitParts(project)?.tool }}</span>{{ waitParts(project)?.after }}</template>
+              <template v-else>{{ claudeLine(project, now) }}</template>
+            </span>
+          </span>
+          <span :class="['claude-open', { 'is-codex': rowAgent(project) === 'codex' }]">{{ t("common.open") }} <Icon name="chevron" :size="12" /></span>
+        </button>
+      </div>
     </section>
 
     <!-- What wasn't told while it was quiet. -->
@@ -266,10 +342,13 @@ onBeforeUnmount(() => {
 
     <template v-if="projects.length">
       <div class="section-label label">{{ t("common.projects") }}</div>
-      <!-- One Tab stop: ↑/↓ move between rows, ←/→ reach a row's buttons. -->
+      <!-- One Tab stop: ↑/↓ move between rows, ←/→ reach a row's buttons. The kit's list: its
+           selection light springs to the keyboard's row. -->
       <ul
         ref="list"
         :class="['list', reorder.listClass()]"
+        data-h="list"
+        data-hclip
         data-scrolls
         role="grid"
         :aria-label="t('common.projects')"
@@ -277,12 +356,18 @@ onBeforeUnmount(() => {
         @keydown="onListKey"
       >
         <li
-          v-for="project in projects"
+          v-for="(project, at) in projects"
           :key="project.path"
           role="row"
           :tabindex="project.path === tabStop ? 0 : -1"
+          :aria-selected="project.path === focusedPath"
           :data-path="project.path"
           :data-zone="zone(project)"
+          data-h="row"
+          data-tick="2"
+          :data-state="rowTick(project).state"
+          :data-agent="rowTick(project).agent"
+          :data-delay="rowDelay(at)"
           :class="['row', reorder.lineClass(rowKey(project.path))]"
           :style="reorder.lineStyle(rowKey(project.path))"
           :title="t(ROW_TITLES[openTarget(project.path, 'outside')], { name: project.name })"
@@ -291,9 +376,18 @@ onBeforeUnmount(() => {
           @click="openRow(project)"
           @contextmenu="rowMenu($event, project)"
         >
-          <span class="cell-status" role="gridcell"><StatusIcon :project="project" /></span>
+          <span class="cell-status" role="gridcell">
+            <span class="status" role="img" :aria-label="statusLabel(project)">
+              <Spinner v-if="project.status === 'busy'" :size="12" />
+              <span v-else data-h="dot" :data-tone="dotTone(project)" :data-ring="project.status === 'running' || project.status === 'crashed' ? undefined : ''"></span>
+            </span>
+          </span>
           <div class="text" role="gridcell">
-            <div class="name">{{ project.name }}<MutedMark v-if="project.muted" class="name-mark" /></div>
+            <div class="name">
+              <span class="name-text">{{ project.name }}</span>
+              <span v-if="rowAgent(project)" :class="['name-agent', { 'is-codex': rowAgent(project) === 'codex' }]" aria-hidden="true"><AgentMark :agent="rowAgent(project) ?? 'claude'" :size="11" /></span>
+              <MutedMark v-if="project.muted" class="name-mark" />
+            </div>
             <div :class="['meta', { bad: project.status === 'crashed' }]">
               <Marquee :text="[meta(project, now), gitLine(project.git)].filter(Boolean).join(' · ')" />
             </div>
@@ -303,6 +397,9 @@ onBeforeUnmount(() => {
               v-if="project.status === 'running'"
               type="button"
               class="icon"
+              data-h="btn"
+              data-quiet
+              data-cut="4"
               tabindex="-1"
               :aria-label="t('popover.openInBrowserName', { name: project.name })"
               :title="t('common.openInBrowser')"
@@ -313,6 +410,9 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="icon"
+              data-h="btn"
+              data-quiet
+              data-cut="4"
               tabindex="-1"
               :disabled="project.status === 'busy'"
               :aria-label="t(project.status === 'running' ? 'common.stopName' : 'common.startName', { name: project.name })"
@@ -333,7 +433,7 @@ onBeforeUnmount(() => {
     </section>
     <section v-else class="empty">
       <p>{{ t("popover.empty") }}</p>
-      <button type="button" class="primary" @click="api.pickFolder()">{{ t("common.addProject") }}</button>
+      <button type="button" class="primary" data-h="btn" data-primary data-cut="5" @click="api.pickFolder()">{{ t("common.addProject") }}</button>
     </section>
 
     <!-- Over the foot, while a new version waits for the user: the way to its dialog. -->
@@ -345,14 +445,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* The kit draws the pane (its glass, rim and cut corners; without WebGL, the CSS glass) over the
+   window's ground (lib/hud/bare); the panel only places the words. */
 .panel {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg-panel);
-  /* The window is see-through and casts no shadow: this line is the panel's edge on any wallpaper. */
-  border: 1px solid var(--line-panel);
-  border-radius: var(--radius-panel);
+  padding-bottom: 2px;
+  color: var(--ink);
   overflow: hidden;
 }
 
@@ -371,8 +471,8 @@ onBeforeUnmount(() => {
 .head {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 14px 10px 12px 16px;
+  gap: 2px;
+  padding: 13px 10px 10px 16px;
 }
 
 .titles {
@@ -380,46 +480,45 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 2px;
   flex-grow: 1;
+  min-width: 0;
 }
 
 .title {
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.01em;
+  color: var(--strong);
 }
 
 .summary {
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .icon {
   width: 28px;
   height: 28px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   border: 0;
-  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
-.icon:hover:not(:disabled) {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
-}
-
-.icon:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-/* The bell while it is quiet: lit, as a button that is on. */
+/* The kit's colours for a quiet button (hud.css), which the page's `button { color: inherit }`
+   would otherwise win over. */
+.icon:hover:not(:disabled),
 .icon.on {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
+  color: var(--lit);
+}
+
+/* The bell while it is quiet: on, as the kit locks a button that is (without WebGL, a fill). */
+:root:not(.h-gl) .icon.on {
+  border-radius: 6px;
+  background: var(--fill);
 }
 
 /* Out of room, the popover's parts give way in turn, each scrolling inside itself: the projects
@@ -436,21 +535,23 @@ onBeforeUnmount(() => {
   min-height: 91px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: var(--claude-bg);
-  border: 1px solid var(--claude-line);
-  border-radius: var(--radius-card);
 }
 
 .claude-label {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 4px 8px 6px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--claude-text);
+}
+
+.claude-label [data-h="dot"] {
+  width: 6px;
+  height: 6px;
 }
 
 :lang(zh) .claude-label,
@@ -458,26 +559,26 @@ onBeforeUnmount(() => {
   letter-spacing: 0;
 }
 
-.claude-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--claude);
+.claude-rows {
+  display: flex;
+  flex-direction: column;
 }
 
 .claude-row {
+  position: relative;
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px;
+  padding: 7px 8px;
   border: 0;
-  border-radius: var(--radius-control);
   background: transparent;
   text-align: left;
 }
 
-.claude-row:hover {
-  background: var(--claude-bg-hover);
+.claude-mark {
+  display: inline-flex;
+  flex-shrink: 0;
 }
 
 .claude-text {
@@ -491,24 +592,58 @@ onBeforeUnmount(() => {
 .claude-name {
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
 .claude-what {
   font-size: 12px;
-  color: var(--claude-muted);
+  color: var(--claude-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A permission's tool, apart from the words round it. */
+.tool {
+  margin: 0 1px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--fill);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--strong);
 }
 
 .claude-open {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
   font-size: 12px;
   color: var(--claude-text);
 }
 
+.claude-label.is-codex,
+.claude-what.is-codex,
+.claude-open.is-codex {
+  color: var(--codex-text);
+}
+
+.claude-mark,
+.name-agent {
+  color: var(--claude-mark);
+}
+
+.claude-mark.is-codex,
+.name-agent.is-codex {
+  color: var(--codex);
+}
+
 .label {
-  padding: 6px 16px 4px;
+  padding: 6px 16px 5px;
+  font-size: 10.5px;
+  letter-spacing: 0.09em;
+  color: var(--faint);
 }
 
 .list {
@@ -525,21 +660,24 @@ onBeforeUnmount(() => {
 }
 
 .row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+  height: 46px;
+  padding: 0 6px 0 12px;
   cursor: pointer;
-  padding: 6px 4px 6px 8px;
-  border-radius: var(--radius-control);
 }
 
-.row:hover {
-  background: var(--bg-hover);
-}
-
-/* The keyboard's row: the ring inside, so the list's edge never cuts it. */
+/* The keyboard's row: the ring inside, so the list's edge never cuts it; with the kit's light, the
+   light it springs to is the ring. */
 .row:focus-visible {
   outline-offset: -2px;
+}
+
+:root.h-gl .row:focus-visible {
+  outline: none;
 }
 
 .cell-status {
@@ -547,11 +685,19 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-/* The row's buttons, as far apart as the row's other parts. */
+.status {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The row's buttons, side by side. */
 .cell-actions {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 2px;
   flex-shrink: 0;
 }
 
@@ -561,15 +707,10 @@ onBeforeUnmount(() => {
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.list.reordering .row:hover:not(.dragging) {
-  background: transparent;
-}
-
 /* The shadow falls below the row only: sideways it would be cut at the list's edges. */
 .row.dragging {
-  position: relative;
   z-index: 2;
-  background: var(--bg-hover);
+  background: var(--fill);
   box-shadow: 0 12px 20px -12px var(--shade-drag);
 }
 
@@ -595,34 +736,51 @@ onBeforeUnmount(() => {
 .text {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   flex-grow: 1;
   min-width: 0;
 }
 
 .name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-name);
+  color: var(--strong);
+}
+
+.name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name-agent {
+  display: inline-flex;
+  flex-shrink: 0;
 }
 
 /* A muted project's mark, on the name's line. */
 .name-mark {
-  margin-left: 6px;
-  vertical-align: -1px;
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--dim);
 }
 
 .meta {
   font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--text-subtle);
+  font-size: 11.5px;
+  color: var(--faint);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .meta.bad {
-  color: var(--crash-text);
+  color: var(--bad-text);
 }
 
 .empty {
@@ -630,9 +788,9 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  padding: 28px 32px;
+  padding: 24px 32px 26px;
   text-align: center;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .empty p {
@@ -641,15 +799,12 @@ onBeforeUnmount(() => {
 }
 
 .primary {
-  height: 32px;
+  height: 30px;
   padding: 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  border: 0;
+  background: transparent;
   font-size: 13px;
-}
-
-.primary:hover {
-  background: var(--bg-hover);
+  font-weight: 500;
+  color: var(--strong);
 }
 </style>

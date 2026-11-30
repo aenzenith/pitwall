@@ -400,6 +400,9 @@ onBeforeUnmount(hide);
       <div
         ref="list"
         class="menu"
+        data-hroot="menu"
+        data-h="pane"
+        data-cut="6 6 6 6"
         role="menu"
         tabindex="-1"
         :aria-label="target?.kind === 'folder' ? target.folder.name : project?.name"
@@ -414,7 +417,7 @@ onBeforeUnmount(hide);
             <span class="mh-label">{{ t("common.devServer") }} · {{ entry.label }}</span>
             <span v-if="entry.meta" class="meta">{{ entry.meta }}</span>
           </div>
-          <div v-else-if="entry.kind === 'sep'" class="msep" role="separator"></div>
+          <div v-else-if="entry.kind === 'sep'" class="msep" data-h="rule" role="separator"></div>
           <div
             v-else
             role="menuitem"
@@ -422,6 +425,8 @@ onBeforeUnmount(hide);
             :aria-haspopup="entry.sub ? 'menu' : undefined"
             :aria-expanded="entry.sub ? subOf === i : undefined"
             :aria-disabled="!entry.enabled || undefined"
+            data-h="row"
+            :data-on="active === i || subOf === i ? '1' : undefined"
             :class="['mi', { hv: active === i || subOf === i, off: !entry.enabled, danger: entry.danger }]"
             @mouseenter="hoverRow(i)"
             @click="pick(i)"
@@ -438,6 +443,9 @@ onBeforeUnmount(hide);
         v-if="subOf !== null && subEntries.length"
         ref="subList"
         class="menu"
+        data-hroot="menu"
+        data-h="pane"
+        data-cut="6 6 6 6"
         role="menu"
         tabindex="-1"
         :aria-label="(entries[subOf] as Item | undefined)?.label"
@@ -448,11 +456,13 @@ onBeforeUnmount(hide);
         @mouseenter="keepSub"
       >
         <template v-for="(entry, j) in subEntries" :key="entry.key">
-          <div v-if="entry.kind === 'sep'" class="msep" role="separator"></div>
+          <div v-if="entry.kind === 'sep'" class="msep" data-h="rule" role="separator"></div>
           <div
             v-else
             role="menuitem"
             :aria-disabled="!entry.enabled || undefined"
+            data-h="row"
+            :data-on="subActive === j ? '1' : undefined"
             :class="['mi', 'si', { hv: subActive === j, off: !entry.enabled, asking: !!asking && entry.key === `command-${asking}` }]"
             @mouseenter="entry.enabled && (subActive = j)"
             @mouseleave="subActive === j && (subActive = -1)"
@@ -645,5 +655,23 @@ onBeforeUnmount(hide);
   .dot.busy {
     animation: none;
   }
+}
+
+/* The kit's menu (a root of its own over every other): its pane, the lit row and the rules are drawn
+   while it draws; without WebGL, the CSS glass. Its own ground steps back then. */
+:root.h-gl .menu {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl .mi.hv {
+  background: transparent;
+}
+
+:root.h-gl .msep {
+  background: transparent;
 }
 </style>

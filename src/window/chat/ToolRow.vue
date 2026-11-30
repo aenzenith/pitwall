@@ -105,7 +105,7 @@ const inputs = computed(() => inputLines(props.tool.input));
 
 <template>
   <div ref="rowEl" :class="['tool-row', { open, failed: look.tone === 'error', waiting }]" :data-plan-row="plan ? tool.id : undefined">
-    <button type="button" class="line" :aria-expanded="opens ? open : undefined" :disabled="!opens" @click="click">
+    <button type="button" :data-h="opens ? 'row' : undefined" class="line" :aria-expanded="opens ? open : undefined" :disabled="!opens" @click="click">
       <!-- At work, its own icon breathes instead of a spinner (the user's word, 15 Nov). -->
       <span :class="['icon', { breath: running }]" :data-shot="picture ? pictureKey : undefined">
         <img v-if="picture" class="pthumb" :src="picture" alt="" draggable="false" @load="sized" />
@@ -382,5 +382,36 @@ const inputs = computed(() => inputLines(props.tool.input));
 
 .link:hover {
   text-decoration: underline;
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   A call is the canvas's row (the kit's, lit under the pointer when it opens) with no box of its
+   own; one that waits on the user keeps Claude's colour as a line at its left. Its result stands on
+   the code's ground, square. */
+:root.h-gl .tool-row {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .tool-row.waiting {
+  box-shadow: inset 2px 0 0 var(--claude);
+}
+
+:root.h-gl .line {
+  border-radius: 0;
+}
+
+:root.h-gl .line:not(:disabled):hover {
+  background: transparent;
+}
+
+:root.h-gl :is(.result, .pthumb) {
+  border-radius: 0;
+}
+
+:root.h-gl .result {
+  background: var(--chat-code);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 </style>

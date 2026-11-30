@@ -116,6 +116,16 @@ const buttons = computed<"give" | "waiting" | "closed" | "review" | "bringUp" | 
   return null;
 });
 
+/* The HUD (lib/hud): a card is the kit's card (lit when pointed at, a bracket while selected), a
+   row or a done row is its row, the dragged one a pane over the page. Its session's state is the
+   tick on its left: at work, waiting on you (the one that pulses), or finished and not seen. */
+const kind = computed(() => (props.ghost ? "pane" : props.variant === "full" || props.variant === "compact" ? "card" : "row"));
+const tick = computed(() => {
+  const status = props.status;
+  if (!status || status.closed || props.ghost) return undefined;
+  return status.mark === "waiting" ? "wait" : status.mark === "working" ? "work" : status.unseen ? "review" : undefined;
+});
+
 const root = ref<HTMLElement | null>(null);
 
 // Its buttons come and go with the selection, an error with what they did: the card grows to hold
@@ -160,6 +170,12 @@ function giveMenu(event: Event): void {
     :tabindex="ghost ? undefined : selected ? 0 : -1"
     :aria-current="selected ? 'true' : undefined"
     :aria-hidden="ghost ? 'true' : undefined"
+    :data-h="kind"
+    :data-cut="variant === 'full' || ghost ? '6' : '4'"
+    :data-on="selected ? '1' : undefined"
+    :data-state="tick"
+    :data-agent="tick ? cardAgent(card) : undefined"
+    data-tick="1"
     :title="ghost ? undefined : t(draggable ? 'board.cardTitleDrag' : 'board.cardTitle')"
     @pointerdown="onPress"
     @click="onClick"
@@ -202,7 +218,9 @@ function giveMenu(event: Event): void {
         data-dblopen
       >
         <AgentMark v-if="statusAgent" :agent="statusAgent" :size="11" />
-        <span v-if="status.mark" :class="['bmark', status.mark]" aria-hidden="true"></span>
+        <Spinner v-if="status.mark === 'working'" :size="11" class="bmark-spin" />
+        <span v-else-if="status.mark === 'waiting'" class="bmark waiting" data-h="dot" :data-tone="cardAgent(card)" data-pulse aria-hidden="true"></span>
+        <span v-else-if="status.mark" :class="['bmark', status.mark]" aria-hidden="true"></span>
         <span class="bcard-status-text">{{ status.text }}</span>
       </component>
 
@@ -219,7 +237,7 @@ function giveMenu(event: Event): void {
             <!-- One button in two parts: giving it as the project starts its sessions, and the
                  panel of other ways. -->
             <span class="bsplit">
-              <button type="button" class="bbtn claude" :disabled="busy === 'give'" :title="giveKeys" @click.stop="actions.give(card.id, 'new')">
+              <button type="button" class="bbtn claude" :disabled="busy === 'give'" :title="giveKeys" data-h="btn" :data-tone="giveAgent" data-cut="4" @click.stop="actions.give(card.id, 'new')">
                 <Spinner v-if="busy === 'give'" :size="11" />
                 <AgentMark v-else :agent="giveAgent" :size="12" />
                 <span class="bbtn-text">{{ t(giveAgent === "codex" ? "board.give.codex" : "board.give") }}</span>
@@ -228,6 +246,10 @@ function giveMenu(event: Event): void {
                 type="button"
                 :class="['bbtn', 'claude', 'square', { open: actions.panelFor() === card.id }]"
                 data-give-more
+                data-h="btn"
+                :data-tone="giveAgent"
+                data-cut="4"
+                :data-sel="actions.panelFor() === card.id ? '1' : '0'"
                 aria-haspopup="dialog"
                 :aria-expanded="actions.panelFor() === card.id"
                 :aria-label="t(giveAgent === 'codex' ? 'board.giveOptions.codex' : 'board.giveOptions')"
@@ -243,33 +265,33 @@ function giveMenu(event: Event): void {
           </template>
 
           <template v-else-if="buttons === 'waiting'">
-            <button type="button" class="bbtn quiet strong" :disabled="!!busy" :title="giveKeys" @click.stop="actions.giveNow(card.id)">
+            <button type="button" class="bbtn quiet strong" :disabled="!!busy" :title="giveKeys" data-h="btn" data-ghostbtn @click.stop="actions.giveNow(card.id)">
               <Spinner v-if="busy === 'give'" :size="11" class="bbtn-over" />
               <span :class="['bbtn-text', { unseen: busy === 'give' }]">{{ t("start.giveNow") }}</span>
             </button>
-            <button type="button" class="bbtn quiet" :disabled="!!busy" @click.stop="actions.unschedule(card.id)">
+            <button type="button" class="bbtn quiet" :disabled="!!busy" data-h="btn" data-ghostbtn @click.stop="actions.unschedule(card.id)">
               <span class="bbtn-text">{{ t("common.cancel") }}</span>
             </button>
           </template>
 
           <template v-else-if="buttons === 'closed'">
-            <button v-if="givable" type="button" class="bbtn claude" :disabled="busy === 'give'" @click.stop="actions.giveAgain(card.id)">
+            <button v-if="givable" type="button" class="bbtn claude" :disabled="busy === 'give'" data-h="btn" :data-tone="giveAgent" data-cut="4" @click.stop="actions.giveAgain(card.id)">
               <Spinner v-if="busy === 'give'" :size="11" />
               <span class="bbtn-text">{{ t("board.giveAgain") }}</span>
             </button>
-            <button type="button" class="bbtn" :disabled="busy === 'done'" @click.stop="actions.done(card.id)">
+            <button type="button" class="bbtn" :disabled="busy === 'done'" data-h="btn" data-cut="4" @click.stop="actions.done(card.id)">
               <Spinner v-if="busy === 'done'" :size="11" />
               <span class="bbtn-text">{{ t("board.markDone") }}</span>
             </button>
           </template>
 
           <template v-else-if="buttons === 'review'">
-            <button v-if="revealable" type="button" class="bbtn" :disabled="busy === 'reveal'" :title="t('sessions.action.bringUpTitle')" @click.stop="actions.reveal(card.id)">
+            <button v-if="revealable" type="button" class="bbtn" :disabled="busy === 'reveal'" :title="t('sessions.action.bringUpTitle')" data-h="btn" data-cut="4" @click.stop="actions.reveal(card.id)">
               <Spinner v-if="busy === 'reveal'" :size="11" />
               <Icon v-else name="external" :size="12" />
               <span class="bbtn-text">{{ t("board.openSession") }}</span>
             </button>
-            <button type="button" class="bbtn" :disabled="busy === 'done'" @click.stop="actions.done(card.id)">
+            <button type="button" class="bbtn" :disabled="busy === 'done'" data-h="btn" data-cut="4" @click.stop="actions.done(card.id)">
               <Spinner v-if="busy === 'done'" :size="11" />
               <Icon v-else name="check" :size="12" />
               <span class="bbtn-text">{{ t("board.markDone") }}</span>
@@ -277,7 +299,7 @@ function giveMenu(event: Event): void {
           </template>
 
           <template v-else-if="buttons === 'bringUp'">
-            <button type="button" class="bbtn claude" :disabled="busy === 'reveal'" :title="t('sessions.action.bringUpTitle')" @click.stop="actions.reveal(card.id)">
+            <button type="button" class="bbtn claude" :disabled="busy === 'reveal'" :title="t('sessions.action.bringUpTitle')" data-h="btn" :data-tone="cardAgent(card)" data-cut="4" @click.stop="actions.reveal(card.id)">
               <Spinner v-if="busy === 'reveal'" :size="11" />
               <span class="bbtn-text">{{ t("sessions.action.bringUp") }}</span>
             </button>
@@ -292,6 +314,7 @@ function giveMenu(event: Event): void {
   </div>
 </template>
 
+<style scoped src="./reset.css"></style>
 <style scoped>
 .bcard {
   position: relative;
@@ -299,20 +322,8 @@ function giveMenu(event: Event): void {
   flex-direction: column;
   gap: 7px;
   min-width: 0;
-  padding: 10px 12px;
-  border-radius: var(--radius-card);
-  background: var(--bg-card);
-  border: 1px solid var(--line-card);
+  padding: 10px 12px 11px 15px;
   cursor: pointer;
-}
-
-.bcard:hover {
-  background: var(--bg-card-hover);
-}
-
-.bcard.selected {
-  background: var(--bg-hover);
-  border-color: var(--line-card-on);
 }
 
 /* The keyboard's card: the ring inside, so the column's edge never cuts it. */
@@ -332,8 +343,7 @@ function giveMenu(event: Event): void {
 
 .bcard.compact {
   gap: 4px;
-  padding: 7px 10px;
-  border-radius: var(--radius-control);
+  padding: 7px 10px 7px 13px;
 }
 
 /* On a card the title and note, and where it runs and its buttons, are lines of the card itself;
@@ -351,9 +361,6 @@ function giveMenu(event: Event): void {
 /* The image under the pointer while dragging. */
 .bcard.ghost {
   pointer-events: none;
-  background: var(--bg-hover-solid);
-  border-color: var(--line-card-on);
-  box-shadow: var(--shadow-menu);
 }
 
 .bcard-title {
@@ -398,19 +405,15 @@ function giveMenu(event: Event): void {
   gap: 5px;
   max-width: 100%;
   height: 20px;
-  padding: 0 8px;
-  border-radius: 10px;
-  background: var(--bg-well);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  font-size: 11px;
-  font-weight: 500;
+  padding: 0 7px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 11.5px;
   color: var(--text-soft);
   white-space: nowrap;
 }
 
 .btag.clock {
-  background: var(--claude-bg);
-  box-shadow: inset 0 0 0 1px var(--claude-line);
   color: var(--claude-text);
 }
 
@@ -482,32 +485,15 @@ function giveMenu(event: Event): void {
   height: 7px;
 }
 
-.bmark.waiting {
-  background: var(--claude);
-  box-shadow: var(--glow-claude);
-}
-
-.bmark.working {
-  border: 1.5px solid var(--claude);
-  animation: bcard-breathe 1.6s ease-in-out infinite;
+/* A wait on you is the kit's dot, breathing slowly (lib/hud); work is a spinner. */
+.bmark-spin {
+  flex-shrink: 0;
 }
 
 .bmark.idle {
   width: 7px;
   height: 7px;
   border: 1.5px solid var(--idle-ring);
-}
-
-@keyframes bcard-breathe {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bmark.working {
-    animation: none;
-  }
 }
 
 .bcard-where {
@@ -543,17 +529,21 @@ function giveMenu(event: Event): void {
   margin-top: 4px;
 }
 
+/* Two buttons side by side (a review's Open session and Done): when the card is too narrow for
+   both, the second goes to a line of its own rather than cut its words. */
+.bcard-actions:has(> .bbtn + .bbtn) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
 /* A label never wraps; a narrow card shortens it. */
 .bbtn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  height: 26px;
+  padding: 0 10px 0 9px;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -561,10 +551,6 @@ function giveMenu(event: Event): void {
 .compact .bbtn {
   height: 26px;
   padding: 0 9px;
-}
-
-.bbtn:hover:not(:disabled) {
-  background: var(--bg-control-hover);
 }
 
 .bbtn:disabled {
@@ -584,13 +570,11 @@ function giveMenu(event: Event): void {
 
 /* Claude's: its colours, as everything that belongs to Claude. */
 .bbtn.claude {
-  border-color: var(--btn-claude-line);
-  background: var(--btn-claude-bg);
   color: var(--claude-soft);
 }
 
-.bbtn.claude:hover:not(:disabled) {
-  background: var(--btn-claude-hover);
+.bbtn.claude[data-tone="codex"] {
+  color: var(--text-soft);
 }
 
 .bbtn.square {
@@ -603,30 +587,19 @@ function giveMenu(event: Event): void {
 /* "Give to Claude" and the arrow that opens its panel: one button in two parts. */
 .bsplit {
   display: inline-flex;
+  gap: 2px;
   min-width: 0;
 }
 
-.bsplit > .bbtn:first-child {
-  border-right: 0;
-  border-radius: var(--radius-control) 0 0 var(--radius-control);
-}
-
 .bsplit > .bbtn.square {
-  width: 26px;
-  border-radius: 0 var(--radius-control) var(--radius-control) 0;
-}
-
-.bsplit > .bbtn.square.open {
-  background: var(--btn-claude-hover);
+  width: 24px;
 }
 
 /* A waiting card's own: no box, as the links of a line are. The first is the one to press. */
 .bbtn.quiet {
   position: relative;
-  height: 26px;
+  height: 24px;
   padding: 0 8px;
-  border-color: transparent;
-  background: transparent;
   color: var(--text-muted);
 }
 
@@ -658,7 +631,6 @@ function giveMenu(event: Event): void {
 }
 
 .bbtn.quiet:hover:not(:disabled) {
-  background: var(--bg-icon-hover);
   color: var(--text-strong);
 }
 
@@ -679,6 +651,18 @@ function giveMenu(event: Event): void {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-subtle);
+}
+
+/* A card too narrow for the give button and its keys keeps the button whole: the keys stay in its
+   tooltip. */
+.bcard.full {
+  container-type: inline-size;
+}
+
+@container (max-width: 168px) {
+  .bcard-keys {
+    display: none;
+  }
 }
 
 .bcard-error {
@@ -703,25 +687,8 @@ function giveMenu(event: Event): void {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  min-height: 36px;
-  padding: 3px 8px;
-  border-color: transparent;
-  border-radius: var(--radius-control);
-  background: transparent;
-}
-
-.bcard.row:hover {
-  background: var(--bg-row-hover);
-}
-
-.bcard.row.selected {
-  background: var(--bg-selected);
-}
-
-/* Dragged: solid, as a done row is. */
-.bcard.row.ghost {
-  background: var(--bg-hover-solid);
-  border-color: var(--line-card-on);
+  min-height: 44px;
+  padding: 5px 12px 5px 16px;
 }
 
 .row .bcard-text {
@@ -793,27 +760,9 @@ function giveMenu(event: Event): void {
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  padding: 8px 6px;
-  border-color: transparent;
-  border-radius: var(--radius-control);
-  background: transparent;
+  padding: 8px 8px 7px 12px;
   font-size: 12.5px;
   color: var(--text-muted);
-}
-
-.bcard.done:hover {
-  background: var(--bg-row-hover);
-}
-
-.bcard.done.selected {
-  background: var(--bg-selected);
-  border-color: var(--line-selected);
-}
-
-/* Dragged: solid like any card under the pointer, so the rows it passes don't show through. */
-.bcard.done.ghost {
-  background: var(--bg-hover-solid);
-  border-color: var(--line-card-on);
 }
 
 .bcard.done .bcard-spin {

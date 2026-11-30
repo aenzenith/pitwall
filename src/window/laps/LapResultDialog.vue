@@ -439,7 +439,7 @@ const canAgain = computed(() => !!props.lap && props.lap.kind === "script" && !p
 </script>
 
 <template>
-  <dialog
+  <dialog data-hroot="dialog" data-modal data-h="pane" data-cut="8 8 8 8"
     ref="dialog"
     :class="['dialog', 'result', { tall: body === 'terminal' }]"
     :aria-label="lap?.name ?? t('laps.title')"
@@ -473,19 +473,19 @@ const canAgain = computed(() => !!props.lap && props.lap.kind === "script" && !p
         </span>
       </div>
       <span class="grow"></span>
-      <div v-if="switchShown" class="seg small" role="tablist">
+      <div data-h="seg" v-if="switchShown" class="seg small" role="tablist">
         <button type="button" role="tab" :aria-selected="body === 'result'" :class="{ on: body === 'result' }" @click="switchTo('result')">{{ t("laps.result.tabResult") }}</button>
         <button type="button" role="tab" :aria-selected="body === 'terminal'" :class="{ on: body === 'terminal' }" @click="switchTo('terminal')">
           <Icon name="terminal" :size="12" />{{ t("laps.result.tabTerminal") }}
         </button>
       </div>
-      <button type="button" class="icon-button" :aria-label="t('common.close')" :title="t('common.close')" @click="dialog?.close()">
+      <button data-h="btn" data-quiet type="button" class="icon-button" :aria-label="t('common.close')" :title="t('common.close')" @click="dialog?.close()">
         <Icon name="close" :size="14" />
       </button>
     </div>
 
     <div v-if="body === 'result' && parts.length" class="tabs">
-      <div class="seg small" role="tablist">
+      <div data-h="seg" class="seg small" role="tablist">
         <button
           v-for="one in parts"
           :key="one"
@@ -552,27 +552,28 @@ const canAgain = computed(() => !!props.lap && props.lap.kind === "script" && !p
       </span>
       <span v-else class="grow"></span>
       <template v-if="body === 'result'">
-        <button type="button" class="control small" :disabled="!copyText" @click="copy">
+        <button data-h="btn" type="button" class="control small" :disabled="!copyText" @click="copy">
           <Icon :name="copied ? 'check' : 'copy'" :size="12" />{{ t("laps.result.copy") }}
         </button>
-        <button v-if="canOpen" type="button" class="control small agent" :disabled="busy !== null" :aria-busy="busy === 'open'" @click="openSession">
+        <button data-h="btn" data-primary :data-tone="agent" v-if="canOpen" type="button" class="control small agent" :disabled="busy !== null" :aria-busy="busy === 'open'" @click="openSession">
           <span :class="['label-row', { hidden: busy === 'open' }]"><Icon name="terminal" :size="12" />{{ t("laps.result.open") }}</span>
           <Spinner v-if="busy === 'open'" class="over" :size="12" />
         </button>
-        <button v-if="canAgain" type="button" class="control small" :disabled="busy !== null || elsewhere" :aria-busy="busy === 'again'" @click="again">
+        <button data-h="btn" v-if="canAgain" type="button" class="control small" :disabled="busy !== null || elsewhere" :aria-busy="busy === 'again'" @click="again">
           <span :class="['label-row', { hidden: busy === 'again' }]"><Icon name="restart" :size="12" />{{ t("laps.result.again") }}</span>
           <Spinner v-if="busy === 'again'" class="over" :size="12" />
         </button>
       </template>
-      <button v-else-if="going" type="button" class="control small stop" :disabled="elsewhere || busy !== null" :aria-busy="busy === 'stop'" @click="stop">
+      <button data-h="btn" data-tone="bad" v-else-if="going" type="button" class="control small stop" :disabled="elsewhere || busy !== null" :aria-busy="busy === 'stop'" @click="stop">
         <span :class="['label-row', { hidden: busy === 'stop' }]"><Icon name="stop" :size="11" />{{ t("common.stop") }}</span>
         <Spinner v-if="busy === 'stop'" class="over" :size="12" />
       </button>
-      <button ref="closeButton" type="button" class="control small primary" @click="dialog?.close()">{{ t("common.close") }}</button>
+      <button data-h="btn" data-primary ref="closeButton" type="button" class="control small primary" @click="dialog?.close()">{{ t("common.close") }}</button>
     </div>
   </dialog>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped src="./laps.css"></style>
 
 <style scoped>
@@ -662,9 +663,8 @@ const canAgain = computed(() => !!props.lap && props.lap.kind === "script" && !p
   min-height: 0;
   overflow-y: auto;
   padding: 14px 18px 8px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--bg-well);
+  border-radius: 6px;
+  background: var(--fill);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -685,9 +685,8 @@ const canAgain = computed(() => !!props.lap && props.lap.kind === "script" && !p
   margin: 0;
   overflow: auto;
   padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--bg-log);
+  border-radius: 6px;
+  background: var(--fill);
   color: var(--text-log);
   font-family: var(--font-mono);
   font-size: 12px;

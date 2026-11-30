@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 
 import Icon from "../components/Icon.vue";
+import { lift, liftAttr } from "../lib/hud/lift";
 import { t } from "../lib/i18n";
 
 /** An output of the project: the dev server's (`id` null), a command's or a Garage job's, and what
@@ -56,7 +57,10 @@ function show(keyed = false): void {
   window.addEventListener("pointerdown", onOutside, true);
   window.addEventListener("blur", hide);
   window.addEventListener("resize", hide);
-  void nextTick(() => list.value?.focus());
+  void nextTick(() => {
+    lift(list.value);
+    list.value?.focus();
+  });
 }
 
 function hide(): void {
@@ -123,7 +127,7 @@ onBeforeUnmount(hide);
     <button
       ref="button"
       type="button"
-      :class="['omenu-button', { on: shown !== undefined, open }]"
+      data-h="row" :class="['omenu-button', { on: shown !== undefined, open }]"
       aria-haspopup="menu"
       :aria-expanded="open"
       aria-keyshortcuts="ArrowDown"
@@ -136,12 +140,31 @@ onBeforeUnmount(hide);
       <Icon name="chevron-down" :size="11" />
     </button>
 
-    <div v-if="open" ref="list" class="omenu-list" role="menu" tabindex="-1" :aria-label="t('detail.output')" :style="place" @keydown="onKey" @mousedown.prevent>
+    <!-- In the top layer while it shows (lib/hud/lift), the kit's menu pane: nothing of the
+         terminal under it shows through, and no frame of the panel's clips it. -->
+    <div
+      v-if="open"
+      ref="list"
+      class="omenu-list"
+      :popover="liftAttr"
+      data-hroot="menu"
+      data-h="pane"
+      data-plain
+      data-cut="6 6 6 6"
+      role="menu"
+      tabindex="-1"
+      :aria-label="t('detail.output')"
+      :style="place"
+      @keydown="onKey"
+      @mousedown.prevent
+    >
       <div
         v-for="(item, i) in items"
         :key="item.id ?? 'server'"
         role="menuitemradio"
         :aria-checked="item.id === shown"
+        data-h="row"
+        :data-on="i === active ? '1' : undefined"
         :class="['row', { hv: i === active, checked: item.id === shown }]"
         @mousemove="active = i"
         @click="pick(i)"
@@ -270,5 +293,25 @@ onBeforeUnmount(hide);
 .row-check {
   flex-shrink: 0;
   color: var(--text-muted);
+}
+
+/* In the top layer (lib/hud/lift): placed by its own top and right, not the UA's centring. */
+.omenu-list[popover] {
+  inset: auto;
+  margin: 0;
+  color: var(--text);
+}
+
+/* While the kit draws, its pane and the lit row are the kit's; their own grounds step back. */
+:root.h-gl .omenu-list {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl .row.hv {
+  background: transparent;
 }
 </style>

@@ -46,7 +46,7 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <dialog ref="dialog" class="delete-dialog" :aria-label="t('board.delete.title')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog data-hroot="dialog" data-modal data-h="pane" data-cut="8 8 8 8" ref="dialog" class="delete-dialog" :aria-label="t('board.delete.title')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <div class="dd-body">
       <div class="dd-head">
         <div class="dd-title">{{ t("board.delete.title") }}</div>
@@ -56,8 +56,8 @@ async function remove(): Promise<void> {
       <p v-if="running" class="dd-text">{{ t(cardAgent(card) === "codex" ? "board.delete.running.codex" : "board.delete.running") }}</p>
       <p v-if="error" class="dd-error" role="alert">{{ error }}</p>
       <div class="dd-actions">
-        <button ref="cancelButton" type="button" class="dd-control" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button type="button" class="dd-control danger" :disabled="deleting" @click="remove">
+        <button ref="cancelButton" type="button" class="dd-control" data-h="btn" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+        <button type="button" class="dd-control danger" data-h="btn" data-tone="bad" :disabled="deleting" @click="remove">
           <Spinner v-if="deleting" :size="11" />
           {{ t("common.delete") }}
         </button>
@@ -66,19 +66,15 @@ async function remove(): Promise<void> {
   </dialog>
 </template>
 
+<style scoped src="./reset.css"></style>
+<style scoped src="../dialog.css"></style>
+
 <style scoped>
 .delete-dialog {
   width: 360px;
   max-width: calc(100vw - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .delete-dialog[open] {
@@ -134,14 +130,7 @@ async function remove(): Promise<void> {
   gap: 7px;
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   font-size: 13px;
-}
-
-.dd-control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
 }
 
 .dd-control.danger {

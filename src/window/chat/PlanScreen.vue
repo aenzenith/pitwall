@@ -1073,4 +1073,26 @@ function onKey(event: KeyboardEvent): void {
     padding: 14px 16px 24px 40px;
   }
 }
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   The plan screen keeps its solid ground: it hides the conversation under it, and the kit draws
+   under the page, so nothing of the kit's would show on it. Its look follows the kit's in CSS: square
+   corners, hairlines, a faint plate under the pointer, colour only for what is Claude's (the heading
+   shown, the comments). Its buttons are in ChatCard's block. */
+:root.h-gl :is(.ps-toc-btn, .ps-icon-btn, .ps-o, .ps-o.on::before, .ps-mark::before, .ps-chip, .ps-chip-x) {
+  border-radius: 0;
+}
+
+:root.h-gl :is(.ps-icon-btn, .ps-o, .ps-chip-x):hover:not(:disabled) {
+  background: var(--fill);
+}
+
+:root.h-gl .ps-o.on {
+  background: var(--fill);
+}
+
+:root.h-gl .ps-toc-pop {
+  border-color: var(--line);
+  border-radius: 0;
+}
 </style>

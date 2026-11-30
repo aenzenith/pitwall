@@ -1,5 +1,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 
+import { frameClock } from "./frameTime";
+
 /** A tab narrows to its own width or this, whichever is less, before the row scrolls (about
  * eight letters of its name and the ellipsis). */
 export const TAB_FLOOR = 100;
@@ -10,7 +12,7 @@ const FADE_MAX = 24;
 /** A wheel's step that reads as a mouse's notch (whole pixels, this many at least) rather than a
  * trackpad's stream. */
 const NOTCH = 50;
-/** How much of the way to its target the row goes each frame while it glides. */
+/** How much of the way to its target the row goes each 60th of a second while it glides. */
 const GLIDE = 0.22;
 /** A glide gives up after this long and stands where it should (ms). */
 const GLIDE_MAX_MS = 1500;
@@ -34,8 +36,11 @@ function clamp(value: number, low: number, high: number): number {
  * (`listClass`: the CSS draws it), a plain wheel turned over the row moves it sideways (a sideways
  * swipe is the browser's own), and the shown tab is brought whole into sight, clear of the fades.
  *
- * Each tab's floor is a rule of a sheet of its own (`data-tab-id`), since the tab's own style is
- * the drag's (lib/tabReorder). `held` says a tab is being dragged: the wheel moves nothing then.
+ * Each tab carries its floor as `data-floor`, which one rule per floor, of a sheet of its own
+ * written once, turns into its `min-width`. The tab's own style is the drag's (lib/tabReorder,
+ * whose end takes it off whole), and a sheet rewritten as the tabs change would have WebKit restyle
+ * the whole page each time (another project's tabs shown, a tab added, closed or renamed): a changed
+ * attribute restyles its tab alone. `held` says a tab is being dragged: the wheel moves nothing then.
  */
 export function useTabScroll(list: Ref<HTMLElement | null>, held: () => boolean) {
   const overflows = ref(false);
@@ -87,8 +92,10 @@ export function useTabScroll(list: Ref<HTMLElement | null>, held: () => boolean)
     row.classList.add("measuring");
     const widths = counted.map((tab) => Math.ceil(tab.getBoundingClientRect().width));
     row.classList.remove("measuring");
-    const rules = counted.map((tab, i) => `.tablist > .tab[data-tab-id="${Number(tab.dataset.tabId)}"]:not(.pinned) { min-width: ${Math.min(widths[i], TAB_FLOOR)}px; }`).join("\n");
-    if (sheet.textContent !== rules) sheet.textContent = rules;
+    counted.forEach((tab, i) => {
+      const floor = String(Math.min(widths[i], TAB_FLOOR));
+      if (tab.dataset.floor !== floor) tab.dataset.floor = floor;
+    });
     edges();
   }
 
@@ -115,8 +122,9 @@ export function useTabScroll(list: Ref<HTMLElement | null>, held: () => boolean)
     if (!row) return;
     if (frame) cancelAnimationFrame(frame);
     const started = performance.now();
+    const frames = frameClock();
     let at = row.scrollLeft;
-    const step = (): void => {
+    const step = (stamp: number): void => {
       const to = target();
       if (to === null || !row.isConnected) return stop();
       const left = to - at;
@@ -126,7 +134,9 @@ export function useTabScroll(list: Ref<HTMLElement | null>, held: () => boolean)
         wheelTo = null;
         return;
       }
-      at += Math.sign(left) * Math.min(Math.abs(left), Math.max(1, Math.abs(left) * GLIDE));
+      // GLIDE of the way and a pixel at the least a 60th of a second, at any frame rate.
+      const n = frames(stamp);
+      at += Math.sign(left) * Math.min(Math.abs(left), Math.max(n, Math.abs(left) * (1 - (1 - GLIDE) ** n)));
       row.scrollLeft = at;
       frame = requestAnimationFrame(step);
     };
@@ -247,6 +257,8 @@ export function useTabScroll(list: Ref<HTMLElement | null>, held: () => boolean)
   onMounted(() => {
     sheet = document.createElement("style");
     sheet.dataset.pitwall = "tab-floors";
+    // Every floor a tab can have, a whole pixel from none to TAB_FLOOR (a pinned tab has none).
+    sheet.textContent = Array.from({ length: TAB_FLOOR + 1 }, (_, floor) => `.tablist > .tab[data-floor="${floor}"]:not(.pinned) { min-width: ${floor}px; }`).join("\n");
     document.head.appendChild(sheet);
     if (list.value) {
       sizes.observe(list.value);

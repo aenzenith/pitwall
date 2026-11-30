@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import ClaudeSpark from "../../components/ClaudeSpark.vue";
@@ -8,14 +8,15 @@ import Markdown from "../../components/Markdown.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agentName } from "../../lib/agents";
 import { clock, duration } from "../../lib/day";
-import { agentsKey, ago, editorName, namesAgent } from "../../lib/format";
+import { agentsKey, ago, editorName, homePath, namesAgent } from "../../lib/format";
 import type { Shot } from "../../lib/cardImages";
 import { compactText, moneyText } from "../../lib/fuel";
+import { KIT } from "../../lib/hud/kit";
 import { language, t } from "../../lib/i18n";
 import { revealTab } from "../../lib/panel";
 import { stamp, type Period } from "../../lib/period";
 import { dragRegion, isMac, isWindows } from "../../lib/platform";
-import { endedAt, finishedWaits, lastActive, modelsText, runsElsewhere, sessionTerminal, sessionTitle, unlinkedEditor } from "../../lib/sessions";
+import { bringKeys, endedAt, finishedWaits, lastActive, modelsText, runsElsewhere, sessionTerminal, sessionTitle, unlinkedEditor } from "../../lib/sessions";
 import { snapshot } from "../../lib/store";
 import type { SessionRow, TerminalView } from "../../lib/types";
 import CardImages from "../board/CardImages.vue";
@@ -23,6 +24,7 @@ import OriginLabel from "./OriginLabel.vue";
 import RadioCalls from "./RadioCalls.vue";
 import SessionDay from "./SessionDay.vue";
 import SessionNotice from "./SessionNotice.vue";
+import { vPanelRoom } from "../../lib/panelRoom";
 
 /**
  * One session: what it is doing, its day and its tokens, what Claude last said in it, and when it
@@ -53,35 +55,172 @@ const props = defineProps<{
   period?: Period;
   chat?: boolean;
   chatBusy?: boolean;
+  /** The Sessions page's row of ways under the card: bring it up (or open it again) and its project,
+   * as the row's menu does (`bringBusy` while it comes up). The board shows its own. */
+  actions?: boolean;
+  bringBusy?: boolean;
+  /** Nothing selected on the Sessions page: the sheet stays, its face blank (`row`: the session it
+   * showed last), so that it turns over as one sheet, as the canvas's does. */
+  blank?: boolean;
 }>();
-const emit = defineEmits<{ markSeen: []; chat: [] }>();
+const emit = defineEmits<{ markSeen: []; chat: []; bring: []; project: [] }>();
 
-const title = computed(() => sessionTitle(props.row));
+/* ---------- the sheet turning over (the canvas's pages/sessions.js: pick, goDay) ---------- */
+
+/** What the sheet shows: the props as they were until the sheet stands edge on. Another session (or
+ * other days) picked on the Sessions page turns the sheet over its middle (KIT.fold, 0.3 s; 0.42 s for
+ * the days), the old face fading as it turns and the new one put in at the half; the day's track and
+ * the fuel's split then draw in again from that moment (`sweep`, the kit's clock). Anything else
+ * (a tick of the clock, the session's own state) goes straight in. The board's details don't turn. */
+const sheet = ref<HTMLElement | null>(null);
+const scroller = ref<HTMLElement | null>(null);
+const take = () => ({ ...props });
+const face = shallowRef(take());
+/** When the sheet last turned, on the kit's clock (-9: never, the sheet's own entrance reveals). */
+const sweep = ref(-9);
+let folding = false;
+let swapped = false;
+let again = false;
+let alive = true;
+/** The sheet turns with the page's days (`turnDays`) and hasn't reached its half. */
+let following = false;
+
+function swap(): void {
+  swapped = true;
+  const turned = face.value.row.id !== props.row.id || !!face.value.blank !== !!props.blank;
+  face.value = take();
+  sweep.value = KIT.time;
+  if (turned) void nextTick(() => scroller.value?.scrollTo({ top: 0 }));
+}
+
+function ended(): void {
+  folding = false;
+  following = false;
+  if (again && alive) {
+    again = false;
+    swap();
+  }
+}
+
+watch(take, (next) => {
+  const was = face.value;
+  // Another session, or none: the sheet turns as for a pick.
+  const other = next.row.id !== was.row.id || !!next.blank !== !!was.blank;
+  const turn = other || next.period !== was.period;
+  if (folding) {
+    // Turning with the page's days, the new ones go straight in: the page puts them in at the
+    // list's half, while this face stands faded (the canvas's goDay draws the details with the list).
+    if (following) {
+      face.value = next;
+      if (turn) sweep.value = KIT.time;
+      if (other) void nextTick(() => scroller.value?.scrollTo({ top: 0 }));
+      return;
+    }
+    // Before the half the swap takes the latest; after it, a new pick is put in when the turn ends.
+    if (swapped) {
+      if (turn) again = true;
+      else face.value = next;
+    }
+    return;
+  }
+  const el = sheet.value;
+  if (!turn || !props.actions || !el || !KIT.started) {
+    face.value = next;
+    return;
+  }
+  folding = true;
+  swapped = false;
+  KIT.fold(el, swap, { dur: other ? 0.3 : 0.42, done: ended });
+});
+onBeforeUnmount(() => (alive = false));
+
+/** The Sessions page turning over to other days (the canvas's goDay): this sheet turns with the
+ * list's, over `dur`, and takes the days as the page puts them in. A sheet turning already goes on
+ * as it is, and takes them as any turn does. */
+function turnDays(dur: number): void {
+  const el = sheet.value;
+  if (folding || !props.actions || !el || !KIT.started) return;
+  folding = true;
+  swapped = false;
+  following = true;
+  KIT.fold(
+    el,
+    () => {
+      swapped = true;
+      following = false;
+    },
+    { dur, done: ended },
+  );
+}
+defineExpose({ turnDays });
+
+/* ---------- the fuel's split (the canvas's splitPainter) ---------- */
+
+const out3 = (x: number): number => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
+
+/** Input, output, cache written, cache read: their shares as the fuel's split, each a step fainter. */
+const parts = computed(() => {
+  const s = face.value.row.spend;
+  if (!s || s.tokens.total <= 0) return [];
+  return [s.tokens.input, s.tokens.output, s.tokens.cacheWrite, s.tokens.cacheRead].map((v, k) => ({ k, v: Math.max(0, v) })).filter((p) => p.v > 0);
+});
+const SHADE = [0.95, 0.75, 0.5, 0.26];
+
+const split = ref<HTMLElement | null>(null);
+/** The split grows from the left, a quarter second after the sheet turned or came in, over 0.6 s. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function paintSplit(g: any): void {
+  const list = parts.value;
+  if (!list.length) return;
+  const { put, R, ent, time, still } = g;
+  const total = list.reduce((n, p) => n + p.v, 0);
+  const rev = still ? 1 : out3((time - Math.max(g.born, sweep.value) - 0.25) / 0.6);
+  if (rev < 1) g.animate();
+  const cy = R.y + R.h / 2;
+  const gap = 2;
+  let x = R.x;
+  for (const p of list) {
+    const w = Math.max(2, (p.v / total) * R.w * rev);
+    put(0, x + w / 2, cy, Math.max(0.6, w / 2 - gap / 2), R.h / 2, face.value.row.agent, SHADE[p.k] * 0.62 * ent, 0, 0, 0.4, 0, 0, 3);
+    x += w;
+  }
+}
+watch(split, (now, was) => {
+  if (was) KIT.paint(was, null);
+  if (now) KIT.paint(now, paintSplit);
+});
+onBeforeUnmount(() => split.value && KIT.paint(split.value, null));
+
+/** What bringing it up does, in the menu's words, and the mark beside them. */
+const bring = computed(() => bringKeys(face.value.row));
+const bringIcon = computed(() => (bring.value.label === "sessions.action.reopenTerminal" ? "terminal" : bring.value.label === "common.openInEditor" ? "editor" : "arrow-up-right"));
+
+const title = computed(() => sessionTitle(face.value.row));
 /** Only Pitwall's own terminals are shown from here; a session running anywhere else stays a summary. */
-const ownTerminal = computed(() => (props.terminal === undefined ? sessionTerminal(props.row, snapshot.value?.projects ?? []) : props.terminal));
+const ownTerminal = computed(() => (face.value.terminal === undefined ? sessionTerminal(face.value.row, snapshot.value?.projects ?? []) : face.value.terminal));
 
 /** Its tab in the terminal panel, open, the keyboard in it. */
 function showTerminal(): void {
   const id = ownTerminal.value?.id;
   if (id === undefined) return;
   const project = (snapshot.value?.projects ?? []).find((p) => p.terminals.some((term) => term.id === id));
-  revealTab(project?.path ?? props.row.path ?? props.row.folder, id);
+  revealTab(project?.path ?? face.value.row.path ?? face.value.row.folder, id);
 }
-const waiting = computed(() => props.row.phase === "waiting");
-const permission = computed(() => waiting.value && props.row.turn?.kind === "permission");
-const elsewhere = computed(() => runsElsewhere(props.row));
+const waiting = computed(() => face.value.row.phase === "waiting");
+const permission = computed(() => waiting.value && face.value.row.turn?.kind === "permission");
+const elsewhere = computed(() => runsElsewhere(face.value.row));
 /** Where it runs isn't known, and it isn't ended (an ended one reopens either way): with no
  * process running it, it opens again in a Pitwall terminal. */
-const unknown = computed(() => props.row.origin.kind === "unknown" && props.row.phase !== "ended");
+const unknown = computed(() => face.value.row.origin.kind === "unknown" && face.value.row.phase !== "ended");
 
-const spark = computed(() => (waiting.value ? "waiting" : props.row.phase === "working" ? "working" : "quiet"));
+const spark = computed(() => (waiting.value ? "waiting" : face.value.row.phase === "working" ? "working" : "quiet"));
 
-const codex = computed(() => props.row.agent === "codex");
+const codex = computed(() => face.value.row.agent === "codex");
 /** Its agent's section: Claude's as it always was, Codex's by its name. */
 const section = computed(() => (codex.value ? agentName("codex") : t("window.col.claude")));
 
 const cardTitle = computed(() => {
-  const row = props.row;
+  const row = face.value.row;
   if (codex.value) {
     switch (row.phase) {
       case "waiting": {
@@ -115,8 +254,8 @@ const cardTitle = computed(() => {
 });
 
 const cardSub = computed(() => {
-  const row = props.row;
-  const now = props.now;
+  const row = face.value.row;
+  const now = face.value.now;
   switch (row.phase) {
     case "waiting": {
       const at = row.turn?.at ?? row.since;
@@ -142,14 +281,14 @@ const cardSub = computed(() => {
 /** What "Mark as seen" does to the project's other waiting sessions: said only beside that button. */
 /** "Mark as seen" is offered on a finished turn only: an open question or permission prompt keeps
  * waiting through it. */
-const seeable = computed(() => finishedWaits(props.row, props.rows));
-const seenHint = computed(() => (seeable.value && props.others > 0 ? t("sessions.seenOthers", { count: props.others, project: props.row.project }) : ""));
+const seeable = computed(() => finishedWaits(face.value.row, face.value.rows));
+const seenHint = computed(() => (seeable.value && face.value.others > 0 ? t("sessions.seenOthers", { count: face.value.others, project: face.value.row.project }) : ""));
 
 /** Why it can't be brought up: an editor window without the extension, or another app. Codex's
  * (never by its name: where it runs is known only in Pitwall's own tabs) opens in a new tab here
  * all the same. */
 const elsewhereNotice = computed(() => {
-  const origin = props.row.origin;
+  const origin = face.value.row.origin;
   if (codex.value) return { tag: t("sessions.elsewhere.tag"), title: t("sessions.elsewhere.titleUnnamed"), body: t("sessions.elsewhere.body.codex") };
   if (unlinkedEditor(origin)) {
     return { tag: t("sessions.unlinked.tag"), title: t("sessions.unlinked.title", { editor: editorName(snapshot.value?.settings.editor) }), body: t("sessions.unlinked.body") };
@@ -162,7 +301,7 @@ const system = isWindows ? "Windows" : "Linux";
 
 /* ---------- fuel ---------- */
 
-const spend = computed(() => (props.row.spend && props.row.spend.tokens.total > 0 ? props.row.spend : null));
+const spend = computed(() => (face.value.row.spend && face.value.row.spend.tokens.total > 0 ? face.value.row.spend : null));
 
 const fuel = computed(() => {
   const s = spend.value;
@@ -180,29 +319,33 @@ const fuel = computed(() => {
 </script>
 
 <template>
-  <section class="detail" :aria-label="t('sessions.details')">
+  <section ref="sheet" class="detail" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 0 0 0" :aria-label="t('sessions.details')">
     <!-- 100px: its line meets the line under the list's filter bar.
-         The name and lines under it drag the window. -->
+         The name and lines under it drag the window. Blank (nothing selected), the head and the body
+         stay, empty: a turning sheet's fold styles its children, and new ones would show unturned. -->
     <header class="head" :data-tauri-drag-region="dragRegion">
+      <template v-if="!face.blank">
       <div class="name" :title="title">{{ title }}</div>
       <div class="where">
-        <span class="project">{{ row.project }}</span>
-        <span v-if="!row.path" class="outside">{{ t("sessions.outside") }}</span>
+        <span class="project">{{ face.row.project }}</span>
+        <span v-if="!face.row.path" class="outside">{{ t("sessions.outside") }}</span>
         <span class="dot" aria-hidden="true">·</span>
         <template v-if="namesAgent">
-          <span class="agent"><AgentMark :agent="row.agent" :size="12" />{{ agentName(row.agent) }}</span>
+          <span class="agent"><AgentMark :agent="face.row.agent" :size="12" />{{ agentName(face.row.agent) }}</span>
           <span class="dot" aria-hidden="true">·</span>
         </template>
-        <OriginLabel :origin="row.origin" :project="row.project" :agent="row.agent" long />
+        <OriginLabel :origin="face.row.origin" :project="face.row.project" :agent="face.row.agent" long />
       </div>
-      <div class="path" :title="row.folder">{{ row.folder }}</div>
+      <div class="path" :title="face.row.folder">{{ homePath(face.row.folder) }}</div>
+      </template>
     </header>
 
-    <div class="body">
+    <div ref="scroller" v-panel-room class="body">
+      <template v-if="!face.blank">
       <section class="block" :aria-label="section">
         <div class="section-label">{{ section }}</div>
-        <div :class="['card', { hot: waiting }]">
-          <ClaudeSpark :agent="row.agent" :state="spark" :lock="permission" />
+        <div :class="['card', { hot: waiting }]" data-h="pane" data-cut="4 4 4 4" :data-state="waiting ? 'wait' : 'idle'" :data-agent="face.row.agent">
+          <ClaudeSpark :agent="face.row.agent" :state="spark" :lock="permission" />
           <div class="card-text">
             <span class="card-title">{{ cardTitle }}</span>
             <span v-if="cardSub" class="card-sub">{{ cardSub }}</span>
@@ -211,7 +354,8 @@ const fuel = computed(() => {
             v-if="seeable"
             type="button"
             class="seen"
-            :title="t(agentsKey('sessions.seenTitle'), { project: row.project })"
+            data-h="btn"
+            :title="t(agentsKey('sessions.seenTitle'), { project: face.row.project })"
             :aria-describedby="seenHint ? 'session-seen-hint' : undefined"
             @click="emit('markSeen')"
           >
@@ -219,10 +363,18 @@ const fuel = computed(() => {
           </button>
         </div>
         <p v-if="seenHint" id="session-seen-hint" class="hint">{{ seenHint }}</p>
-        <button v-if="ownTerminal" type="button" class="text-button to-terminal" @click="showTerminal"><Icon name="terminal" :size="12" />{{ t("sessions.showTerminal") }}</button>
-        <button v-if="chat" type="button" class="text-button to-terminal" :disabled="chatBusy" :aria-busy="chatBusy" :title="t('chatSurface.openInChatTitle')" @click="emit('chat')">
-          <Spinner v-if="chatBusy" :size="12" /><Icon v-else name="chat" :size="12" />{{ t("chatSurface.openInChat") }}
-        </button>
+        <!-- Its ways, as the row's menu has them: its own tab, else up where it runs (or open again);
+             a chat; its project. -->
+        <div v-if="ownTerminal || face.chat || face.actions" class="acts">
+          <button v-if="ownTerminal" type="button" class="act" data-h="btn" @click="showTerminal"><Icon name="terminal" :size="13" />{{ t("sessions.showTerminal") }}</button>
+          <button v-else-if="face.actions" type="button" class="act" data-h="btn" data-primary :disabled="face.bringBusy" :aria-busy="face.bringBusy" :title="t(bring.title)" @click="emit('bring')">
+            <Spinner v-if="face.bringBusy" :size="12" /><Icon v-else :name="bringIcon" :size="13" />{{ t(bring.label) }}
+          </button>
+          <button v-if="face.chat" type="button" class="act" data-h="btn" :disabled="face.chatBusy" :aria-busy="face.chatBusy" :title="t('chatSurface.openInChatTitle')" @click="emit('chat')">
+            <Spinner v-if="face.chatBusy" :size="12" /><Icon v-else name="chat" :size="13" />{{ t("chatSurface.openInChat") }}
+          </button>
+          <button v-if="face.actions && face.row.path" type="button" class="act" data-h="btn" @click="emit('project')"><Icon name="folder-open" :size="13" />{{ t("sessions.openProject") }}</button>
+        </div>
 
         <SessionNotice v-if="elsewhere" compact icon="info" :tag="elsewhereNotice.tag" :title="elsewhereNotice.title">{{ elsewhereNotice.body }}</SessionNotice>
         <template v-else-if="unknown">
@@ -231,21 +383,26 @@ const fuel = computed(() => {
         </template>
       </section>
 
-      <section v-if="note" class="block" :aria-label="t('board.dialog.note')">
+      <section v-if="face.note" class="block" :aria-label="t('board.dialog.note')">
         <div class="section-label">{{ t("board.dialog.note") }}</div>
-        <Markdown :text="note" />
-        <CardImages v-if="images?.length" :images="images" />
+        <Markdown :text="face.note" />
+        <CardImages v-if="face.images?.length" :images="face.images" />
       </section>
 
       <!-- The hours are kept for the listed projects only. -->
-      <SessionDay v-if="row.today" :row="row" :now="now" :period="period ?? null" />
+      <SessionDay v-if="face.row.today" :row="face.row" :now="face.now" :period="face.period ?? null" :sweep="sweep" />
 
-      <section v-if="!period" class="block" :aria-label="t('fuel.title')">
+      <section v-if="!face.period" class="block" :aria-label="t('fuel.title')">
         <div class="section-label">{{ t("fuel.title") }}</div>
         <template v-if="fuel">
           <div class="fuel-line">
             <span :class="['models', { ids: codex }]" :title="fuel.models">{{ fuel.models }}</span>
             <span class="mono">{{ fuel.total }}</span>
+          </div>
+          <!-- The canvas's split: the tokens' kinds side by side, drawn by the kit (paintSplit);
+               without WebGL, these bars. -->
+          <div v-if="parts.length" ref="split" class="split" data-h="spark" aria-hidden="true">
+            <i v-for="p in parts" :key="p.k" :class="['part', face.row.agent, `k${p.k}`]" :style="{ flexGrow: p.v }"></i>
           </div>
           <span class="note">{{ fuel.breakdown }}</span>
           <span class="note">{{ t(codex ? "sessions.fuel.api.codex" : "sessions.fuel.api") }}</span>
@@ -254,15 +411,16 @@ const fuel = computed(() => {
         <span v-else class="note">{{ t("sessions.fuel.none") }}</span>
       </section>
 
-      <RadioCalls v-if="!period" :session="row.id" />
+      <RadioCalls v-if="!face.period" :session="face.row.id" />
 
       <!-- What Claude last said, with its terminal or without. A terminal shows the conversation
            itself, so the line on what is shown of it goes. -->
-      <section v-if="lastMessage" class="block" :aria-label="t('sessions.lastMessage')">
+      <section v-if="face.lastMessage" class="block" :aria-label="t('sessions.lastMessage')">
         <div class="section-label">{{ t("sessions.lastMessage") }}</div>
-        <Markdown :text="lastMessage" />
+        <Markdown :text="face.lastMessage" />
       </section>
       <p v-if="!ownTerminal" class="privacy"><Icon name="lock" :size="12" />{{ t(codex ? "sessions.privacy.codex" : "sessions.privacy") }}</p>
+      </template>
     </div>
   </section>
 </template>
@@ -270,6 +428,45 @@ const fuel = computed(() => {
 <style scoped src="../detail/detail.css"></style>
 <style scoped src="./panel.css"></style>
 <style scoped>
+/* The HUD's details sheet (the canvas's Sessions): its glass, rim and cuts are the kit's, so the
+   shared panel's ground, line and fixed head (detail/panel.css) give way here. */
+.detail {
+  position: relative;
+  width: var(--detail-w, 380px);
+  background: transparent;
+  border-left: 0;
+}
+.head {
+  height: auto;
+  padding: 18px 22px 12px;
+  border-bottom: 0;
+}
+/* The sheet ends above the terminal panel (SessionsView: --panel-over), so the scroll needs no room for it. */
+.body {
+  padding-bottom: 20px;
+  scroll-padding-bottom: 0;
+}
+.body::-webkit-scrollbar-track {
+  margin-bottom: 0;
+}
+.card {
+  padding: 12px 14px;
+}
+/* The kit's own button sizes, so the three sit on one line as the canvas has them. */
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.act {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 0;
+  font-size: 12.5px;
+}
 .outside {
   flex-shrink: 0;
   padding: 0 6px;
@@ -328,22 +525,21 @@ const fuel = computed(() => {
 }
 
 /* Waiting on you: the project card's button (detail/ClaudeCard), filled in Claude's colour. */
+/* Waiting on you: a HUD button lit in Claude's colour, as the canvas's "Öne getir". */
 .seen {
   flex-shrink: 0;
   height: 28px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-control);
-  background: var(--claude);
-  color: var(--on-claude);
   font-size: 12px;
   font-weight: 600;
+  color: var(--claude-text);
 }
 
-.seen:hover {
-  background: var(--claude-text);
+:root.h-gl .seen,
+:root.h-gl .act {
+  background: transparent;
 }
-
 .hint {
   margin: 0;
   font-size: 12px;
@@ -386,6 +582,42 @@ const fuel = computed(() => {
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-subtle);
+}
+
+/* The canvas's split (.dt-split): 5px, between the totals and their breakdown. The kit draws it
+   with WebGL; the bars are the fallback, as the canvas's body.nogl has them. */
+.split {
+  display: flex;
+  gap: 2px;
+  height: 5px;
+  margin: 0 0 -2px;
+}
+
+.part {
+  flex-basis: 0;
+  min-width: 2px;
+  border-radius: 1px;
+  background: var(--claude);
+}
+
+.part.codex {
+  background: var(--codex);
+}
+
+.part.k1 {
+  opacity: 0.75;
+}
+
+.part.k2 {
+  opacity: 0.5;
+}
+
+.part.k3 {
+  opacity: 0.28;
+}
+
+:root.h-gl .part {
+  visibility: hidden;
 }
 
 .privacy {

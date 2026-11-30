@@ -47,6 +47,9 @@ watch(
     <div
       ref="el"
       class="hover-tip"
+      data-hroot="tip"
+      :data-h="place ? 'pane' : undefined"
+      data-cut="5 5 5 5"
       role="tooltip"
       :style="place ? { left: `${place.left}px`, top: `${place.top}px` } : { visibility: 'hidden' }"
     >
@@ -90,5 +93,15 @@ watch(
 .line {
   font-size: 11.5px;
   color: var(--text-muted);
+}
+
+/* The kit's tip (a pane over every root, drawn once it has its place); its own glass steps back while
+   the kit draws. */
+:root.h-gl .hover-tip {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 </style>

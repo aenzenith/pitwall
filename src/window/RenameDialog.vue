@@ -38,7 +38,7 @@ function cancel(): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-label="t('terminal.renameName', { name })" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog data-h="pane" data-hroot="dialog" data-modal data-z="84" ref="dialog" class="dialog" :aria-label="t('terminal.renameName', { name })" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <form class="body" @submit.prevent="submit">
       <div class="head">
         <div class="title">{{ t("terminal.renameName", { name }) }}</div>
@@ -46,30 +46,25 @@ function cancel(): void {
       </div>
       <label class="field">
         {{ t("command.name") }}
-        <input ref="input" v-model="draft" maxlength="200" spellcheck="false" />
+        <input data-h="field" ref="input" v-model="draft" maxlength="200" spellcheck="false" />
       </label>
       <div class="actions">
-        <button type="button" class="control" @click="cancel">{{ t("common.cancel") }}</button>
-        <button type="submit" class="control primary">{{ t("common.save") }}</button>
+        <button type="button" data-h="btn" class="control" @click="cancel">{{ t("common.cancel") }}</button>
+        <button type="submit" data-h="btn" data-primary class="control primary">{{ t("common.save") }}</button>
       </div>
     </form>
   </dialog>
 </template>
 
+<style scoped src="./dialog.css"></style>
 <style scoped>
 /* The same look as the command dialog, smaller. */
 .dialog {
   width: 360px;
   max-width: calc(100vw - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .dialog[open] {
@@ -97,7 +92,7 @@ function cancel(): void {
 .project {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .field {
@@ -105,18 +100,7 @@ function cancel(): void {
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
-  color: var(--text-muted);
-}
-
-.field input {
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
+  color: var(--soft);
 }
 
 .actions {
@@ -124,29 +108,6 @@ function cancel(): void {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
-}
-
-.control {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-}
-
-.control:hover {
-  background: var(--bg-control-hover);
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover {
-  background: var(--btn-primary-hover);
 }
 
 @keyframes pop {

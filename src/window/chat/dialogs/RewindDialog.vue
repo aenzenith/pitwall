@@ -178,6 +178,7 @@ const choiceId = (i: number) => `chat-rewind-choice-${props.id}-${i}`;
           :data-row="i"
           role="option"
           :aria-selected="i === rows.active.value"
+          data-h="row"
           :class="['row', { active: i === rows.active.value }]"
           @click="
             rows.active.value = i;
@@ -206,6 +207,7 @@ const choiceId = (i: number) => `chat-rewind-choice-${props.id}-${i}`;
           role="option"
           :aria-selected="i === choices.active.value"
           :aria-disabled="(choice.id !== 'fork' && turnRuns) || undefined"
+          data-h="row"
           :class="['row', 'tall', { active: i === choices.active.value, off: choice.id !== 'fork' && turnRuns }]"
           @click="
             choices.active.value = i;
@@ -259,18 +261,18 @@ const choiceId = (i: number) => `chat-rewind-choice-${props.id}-${i}`;
 
     <template #foot>
       <template v-if="step === 'choose'">
-        <button type="button" class="control" :disabled="busy" @click="back">{{ t("common.back") }}</button>
+        <button type="button" data-h="btn" data-ghostbtn class="control" :disabled="busy" @click="back">{{ t("common.back") }}</button>
       </template>
       <template v-else-if="step === 'check' && dry">
-        <button type="button" class="control" :disabled="busy" @click="back">{{ t("common.back") }}</button>
-        <button v-if="nothing && plan === 'both'" type="button" class="control primary" @click="forkOnly">{{ t("chatDialog.rewind.forkOnly") }}</button>
-        <button v-else-if="!nothing && dry.canRewind !== false" type="button" class="control primary" :disabled="busy || turnRuns" :aria-busy="busy" @click="rewind">
+        <button type="button" data-h="btn" data-ghostbtn class="control" :disabled="busy" @click="back">{{ t("common.back") }}</button>
+        <button v-if="nothing && plan === 'both'" type="button" data-h="btn" data-primary class="control primary" @click="forkOnly">{{ t("chatDialog.rewind.forkOnly") }}</button>
+        <button v-else-if="!nothing && dry.canRewind !== false" type="button" data-h="btn" data-primary class="control primary" :disabled="busy || turnRuns" :aria-busy="busy" @click="rewind">
           <span :class="{ hidden: busy }">{{ t(plan === "both" ? "chatDialog.rewind.yesBoth" : "chatDialog.rewind.yes") }}</span>
           <Spinner v-if="busy" class="over" :size="12" />
         </button>
       </template>
-      <button v-else-if="step === 'done'" type="button" class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
-      <button v-else type="button" class="control" @click="frame?.close()">{{ t("common.cancel") }}</button>
+      <button v-else-if="step === 'done'" type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
+      <button v-else type="button" data-h="btn" data-ghostbtn class="control" @click="frame?.close()">{{ t("common.cancel") }}</button>
     </template>
   </DialogFrame>
 </template>

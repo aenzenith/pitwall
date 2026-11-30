@@ -118,9 +118,11 @@ const keyHint = (): string => t("sessions.rowKeys", { open: keys("mod+Enter"), c
 <template>
   <span id="session-keys" class="sr-only">{{ keyHint() }}</span>
   <div :class="['grid', { plain }]" role="grid" :aria-label="label" aria-describedby="session-keys">
+    <!-- The kit's list (lib/hud: data-h="list"): its selection light glides from row to row. -->
     <div
       class="rows"
       role="rowgroup"
+      data-h="list"
       @keydown="onKey"
       @pointerenter="onPointer(true)"
       @pointerleave="onPointer(false)"
@@ -139,6 +141,9 @@ const keyHint = (): string => t("sessions.rowKeys", { open: keys("mod+Enter"), c
           :tabindex="item.id === selected ? 0 : -1"
           :aria-selected="item.id === selected"
           :class="['srow', item.section, { selected: item.id === selected, unread: item.unread }]"
+          data-h="row"
+          :data-state="item.row.phase === 'waiting' ? 'wait' : item.row.phase === 'working' ? 'work' : item.row.phase === 'ended' ? 'off' : 'idle'"
+          :data-agent="item.row.agent"
           :title="t('sessions.rowTitle')"
           @click="emit('select', item.id)"
           @dblclick="emit('bringUp', item.id)"
@@ -194,18 +199,10 @@ const keyHint = (): string => t("sessions.rowKeys", { open: keys("mod+Enter"), c
   gap: 12px;
   align-items: center;
   padding: 8px 12px;
-  border-radius: 8px;
   cursor: pointer;
 }
-
-.srow:hover {
-  background: var(--bg-row-hover);
-}
-
-.srow.selected {
-  background: var(--bg-selected);
-  box-shadow: inset 0 0 0 1px var(--line-selected);
-}
+/* The HUD lights the row under the pointer and brackets the one picked (lib/hud: data-h="row",
+   aria-selected). */
 
 /* The keyboard's row: the ring inside, so neighbours and the list's edge never cut it. */
 .srow:focus-visible {

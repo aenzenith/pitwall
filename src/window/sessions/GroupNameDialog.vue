@@ -33,7 +33,7 @@ const title = props.name === null ? t("chatSurface.groups.newTitle") : t("chatSu
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-label="title" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog ref="dialog" class="dialog" data-hroot="dialog" data-modal data-h="pane" data-cut="12 12 12 12" :aria-label="title" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <form class="body" @submit.prevent="submit">
       <div class="head">
         <div class="title">{{ title }}</div>
@@ -41,11 +41,11 @@ const title = props.name === null ? t("chatSurface.groups.newTitle") : t("chatSu
       </div>
       <label class="field">
         {{ t("command.name") }}
-        <input ref="input" v-model="draft" maxlength="80" spellcheck="false" />
+        <input ref="input" v-model="draft" data-h="field" maxlength="80" spellcheck="false" />
       </label>
       <div class="actions">
-        <button type="button" class="control" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button type="submit" class="control primary" :disabled="!draft.trim()">{{ t("common.save") }}</button>
+        <button type="button" class="control" data-h="btn" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+        <button type="submit" class="control primary" data-h="btn" data-primary :disabled="!draft.trim()">{{ t("common.save") }}</button>
       </div>
     </form>
   </dialog>
@@ -65,6 +65,21 @@ const title = props.name === null ? t("chatSurface.groups.newTitle") : t("chatSu
   color: var(--text);
   font-size: 13px;
   box-shadow: var(--shadow-dialog);
+}
+
+/* Under the kit (lib/hud: h-gl) the HUD draws the dialog, its field and its buttons; their own
+   grounds and lines step back, the CSS glass keeps them. */
+:root.h-gl .dialog {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root.h-gl .dialog input,
+:root.h-gl .control {
+  border-color: transparent;
+  background: transparent;
 }
 
 .dialog[open] {
@@ -121,31 +136,12 @@ const title = props.name === null ? t("chatSurface.groups.newTitle") : t("chatSu
   margin-top: 4px;
 }
 
+/* The kit draws the buttons (lib/hud: data-h="btn"), its CSS glass without WebGL; only their size stays. */
 .control {
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  border: 0;
   font-size: 13px;
-}
-
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.control:disabled {
-  opacity: 0.5;
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
 }
 
 @keyframes pop {
@@ -156,7 +152,22 @@ const title = props.name === null ? t("chatSurface.groups.newTitle") : t("chatSu
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dialog[open] {
+  /* Under the kit (lib/hud: h-gl) the HUD draws the dialog, its field and its buttons; their own
+   grounds and lines step back, the CSS glass keeps them. */
+:root.h-gl .dialog {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root.h-gl .dialog input,
+:root.h-gl .control {
+  border-color: transparent;
+  background: transparent;
+}
+
+.dialog[open] {
     animation: none;
   }
 }

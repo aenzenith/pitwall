@@ -118,10 +118,13 @@ void main(){
   c += vec3(.050, .072, .110) * graze * (road ? .9 : .5);
 #endif
   if (road) {
+    // The nearest line between lanes, four lines at a time; those past the last one count as far.
     float ds = 1e3;
-    for (int i = 0; i < 32; i++) {
-      if (float(i) >= uEdges) break;
-      ds = min(ds, abs(x - uEdge[i >> 2][i & 3]));
+    for (int j = 0; j < 8; j++) {
+      float at = float(j * 4);
+      if (at >= uEdges) break;
+      vec4 d = mix(abs(x - uEdge[j]), vec4(1e3), greaterThanEqual(vec4(at, at + 1., at + 2., at + 3.), vec4(uEdges)));
+      ds = min(ds, min(min(d.x, d.y), min(d.z, d.w)));
     }
     float sep = line(ds, .014, fwx);
     float de = min(x - uRoad.x, uRoad.y - x);
@@ -145,11 +148,12 @@ void main(){
     const float DIV_FAR = 5.5;
     if (uDivs > 0. && z > -DIV_FAR && z < uDivNear) {
       float dv = 0.;
-      for (int i = 0; i < 32; i++) {
-        if (float(i) >= uDivs) break;
-        vec4 p = uDiv[i >> 1];
-        vec2 d = (i & 1) == 0 ? p.xy : p.zw;
-        dv = max(dv, line(abs(x - d.x), .008, fwx) * d.y);
+      for (int j = 0; j < 16; j++) {
+        float at = float(j * 2);
+        if (at >= uDivs) break;
+        vec4 p = uDiv[j];
+        dv = max(dv, line(abs(x - p.x), .008, fwx) * p.y);
+        if (at + 1. < uDivs) dv = max(dv, line(abs(x - p.z), .008, fwx) * p.w);
       }
       float near = smoothstep(-DIV_FAR, -.5, z) * (1. - smoothstep(.15, uDivNear, z));
 #ifdef DAY
@@ -183,16 +187,24 @@ void main(){
     if (focus) c += vec3(.024, .030, .044);
 #endif
   }
-  for (int i = 0; i < 8; i++) {
-    if (float(i) >= uPools) break;
-    vec4 p = uPool[i];
-    if (p.a <= 0.) continue;
-    vec2 q = vec2((vW.x - uPoolAt[i].x) / uPoolAt[i].y, (z + .25) * .5);
+  // A pool falls off as exp(-1.5 |q|²): from |q|² 16 on it adds less than a fortieth of a float's
+  // smallest step at the colour under it (.009 at the least), so it isn't worked out there, along
+  // the road or across it, and the colour comes out the same to the bit.
+  float qz = (z + .25) * .5;
+  if (qz * qz < 16.) {
+    for (int i = 0; i < 8; i++) {
+      if (float(i) >= uPools) break;
+      vec4 p = uPool[i];
+      if (p.a <= 0.) continue;
+      vec2 q = vec2((vW.x - uPoolAt[i].x) / uPoolAt[i].y, qz);
+      float e = dot(q, q);
+      if (e >= 16.) continue;
 #ifdef DAY
-    c += p.rgb * p.a * exp(-dot(q, q) * 1.5) * .26;
+      c += p.rgb * p.a * exp(-e * 1.5) * .26;
 #else
-    c += p.rgb * p.a * exp(-dot(q, q) * 1.5) * .20;
+      c += p.rgb * p.a * exp(-e * 1.5) * .20;
 #endif
+    }
   }
   float dn = abs(z);
   float onRoad = road ? 1. : 0.;
@@ -210,36 +222,90 @@ void main(){
 #endif
 }`;
 
+// What a pixel can't show: the canvas (and the HUD kit's copy of it) holds bytes, and light that
+// adds less than half a step to a pixel is rounded away. A sprite whose brightest point adds less
+// than SEEN isn't drawn, and one whose glow falls under it before its square's edge is drawn only
+// as far as it reaches: the same pixels lit by the same amounts, fewer of them worked out.
+const SEEN = `const float SEEN = .4 / 255.;`;
+
 const SPR_VS = `in vec4 aP; in vec4 aC;
-uniform mat4 uVP; uniform float uScale, uMirror, uFar, uIntro, uMaxPx; uniform vec3 uEye;
-out vec4 vC; out float vM;
+uniform mat4 uVP; uniform float uScale, uFar, uIntro, uMaxPx; uniform vec3 uEye;
+out vec4 vC; out float vF;
+${SEEN}
 void main(){
   vec3 p = aP.xyz; float a = aC.a; float size = abs(aP.w);
-  if (uMirror > .5) { a *= .30 * exp(-p.y * .32); p.y = -p.y; }
 #ifdef DAY
-  // The dusk's road is lit already: a little less of each light, and half the night's mirror.
-  a *= uMirror > .5 ? .35 : .76;
+  // The dusk's road is lit already: a little less of each light.
+  a *= .76;
 #endif
   gl_Position = uVP * vec4(p, 1.);
   float w = max(gl_Position.w, .001);
   float px = size * uScale / w;
-  if (uMirror > .5) px *= 1.3;
   a *= min(1., px * px / 9.);
   px = clamp(px, 3., uMaxPx);
   if (aP.w >= 0.) a *= 1. - smoothstep(uFar * .42, uFar, length(p - uEye));
-  gl_PointSize = px;
   a *= uIntro;
-  vC = vec4(aC.rgb * a, a); vM = uMirror;
+  vC = vec4(aC.rgb * a, a);
+  float peak = max(max(vC.r, vC.g), vC.b);
+  if (peak < SEEN) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 1.; vF = 1.; return; }
+  // The share of its square its glow reaches across before it falls under SEEN.
+  float reach = sqrt(log(peak / SEEN) / 4.6);
+  float drawn = reach < 1. ? max(px * reach, 1.) : px;
+  gl_PointSize = drawn;
+  vF = drawn / px;
 }`;
 
 const SPR_FS = `precision mediump float;
-in vec4 vC; in float vM; out vec4 o;
+in vec4 vC; in float vF; out vec4 o;
 void main(){
-  vec2 q = gl_PointCoord - .5;
-  // A reflection is drawn long down its square; its light runs out before the square's top and
-  // bottom, so no edge of the square shows across the glow.
-  float edge = 1.;
-  if (vM > .5) { edge = 1. - smoothstep(.15, 1., abs(q.y) * 2.); q.y *= .42; }
+  vec2 q = (gl_PointCoord - .5) * vF;
+  float r = length(q) * 2.;
+  float a = exp(-r * r * 4.6) * (1. - smoothstep(.85, 1., r));
+  o = vec4(vC.rgb * a, vC.a * a);
+}`;
+
+// The wet road's mirror of a sprite: stretched and long down its square, as wide as the sprite's
+// own square was, so it is drawn as a rectangle (one of four corners, gl_VertexID, a sprite to each
+// instance) only as wide as its glow reaches across, its whole height down. Placed and lit as a
+// point would be, and like one left out when its middle is behind the camera or past the far plane,
+// but not when it is only off the screen's side (a point isn't, here either).
+const MIR_VS = `in vec4 aP; in vec4 aC;
+uniform mat4 uVP; uniform float uScale, uFar, uIntro, uMaxPx; uniform vec3 uEye; uniform vec2 uView;
+out vec4 vC; out vec2 vQ;
+${SEEN}
+void main(){
+  vec3 p = aP.xyz; float a = aC.a; float size = abs(aP.w);
+  a *= .30 * exp(-p.y * .32); p.y = -p.y;
+#ifdef DAY
+  // Half the night's mirror at dusk, on a road lit already.
+  a *= .35;
+#endif
+  vec4 at = uVP * vec4(p, 1.);
+  float w = max(at.w, .001);
+  float px = size * uScale / w * 1.3;
+  a *= min(1., px * px / 9.);
+  px = clamp(px, 3., uMaxPx);
+  if (aP.w >= 0.) a *= 1. - smoothstep(uFar * .42, uFar, length(p - uEye));
+  a *= uIntro;
+  vC = vec4(aC.rgb * a, a);
+  float peak = max(max(vC.r, vC.g), vC.b);
+  vQ = vec2(0.);
+  if (peak < SEEN || at.w <= 0. || abs(at.z) > at.w) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  float reach = sqrt(log(peak / SEEN) / 4.6);
+  float across = reach < 1. ? max(px * reach, 1.) / px : 1.;
+  vec2 k = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) - .5;
+  vQ = k * vec2(across, 1.);
+  gl_Position = at + vec4(k * vec2(px * across, px) / uView * 2. * at.w, 0., 0.);
+}`;
+
+const MIR_FS = `precision mediump float;
+in vec4 vC; in vec2 vQ; out vec4 o;
+void main(){
+  vec2 q = vQ;
+  // Its light runs out before the square's top and bottom, so no edge of the square shows across
+  // the glow.
+  float edge = 1. - smoothstep(.15, 1., abs(q.y) * 2.);
+  q.y *= .42;
   float r = length(q) * 2.;
   float a = exp(-r * r * 4.6) * (1. - smoothstep(.85, 1., r)) * edge;
   o = vec4(vC.rgb * a, vC.a * a);
@@ -284,7 +350,8 @@ export type Frame = {
   pools: number;
 };
 
-type Program = { program: WebGLProgram; at: (name: string) => WebGLUniformLocation | null };
+/** A linked program and its uniforms by name (kept once asked for). */
+export type Program = { program: WebGLProgram; at: (name: string) => WebGLUniformLocation | null };
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
   const shader = gl.createShader(type);
@@ -301,7 +368,7 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string): WebG
 
 /** A program from its two sources, the day's with `DAY` defined (after the version line, which must
  * come first). */
-function program(gl: WebGL2RenderingContext, vertex: string, fragment: string, day: boolean): Program {
+export function program(gl: WebGL2RenderingContext, vertex: string, fragment: string, day: boolean): Program {
   const head = `#version 300 es\n${day ? "#define DAY\n" : ""}`;
   const vs = compile(gl, gl.VERTEX_SHADER, head + vertex);
   const fs = compile(gl, gl.FRAGMENT_SHADER, head + fragment);
@@ -436,6 +503,9 @@ export class Scene {
   /** How near the lens draws: below 1 the whole picture is smaller about the lens's centre, the
    * road and its lights alike (the Overview fits the road into the room its panels leave). */
   zoom = 1;
+  /** The HUD kit (lib/hud/kit) may have put its opaque sheets into the depth buffer: the road is then
+   * drawn at the far end of it and never where they stand. On the canvas only, never `into`. */
+  depthTest = false;
   eye: number[] = [0, 5, 13];
   private vp: Float32Array = new Float32Array(16);
   private inv: Float32Array = new Float32Array(16);
@@ -444,21 +514,36 @@ export class Scene {
   private sky: Program;
   private road: Program;
   private sprites: Program;
+  private mirror: Program;
   private skyArray: WebGLVertexArrayObject;
   private roadArray: WebGLVertexArrayObject;
   private spriteArray: WebGLVertexArrayObject;
+  /** The same sprites, a sprite to each instance of the mirror's rectangle. */
+  private mirrorArray: WebGLVertexArrayObject;
   private spriteBuffer: WebGLBuffer;
   private buffers: WebGLBuffer[] = [];
   private maxPx: number;
   private data = new Float32Array(CAPACITY * 8);
   private count = 0;
+  /** How many of the sprites the GPU has as they are now (-1: none): a frame drawn more than once
+   * (the cockpit's small copy under its sheets, lib/night/holo) sends them once. */
+  private sent = -1;
   /** The sprites the wet road mirrors: those put before `unmirrored` was called (all, without). */
   private mirrored = -1;
+  /** What each uniform was last set to: a program keeps its uniforms, so a frame drawn twice (the
+   * HUD kit's small copy, then the canvas) or one where little moved sends only what changed. */
+  private kept = new Map<WebGLUniformLocation, number | Float64Array>();
+  /** The target's size in pixels, for the mirror's rectangles (MIR_VS `uView`). */
+  private view = new Float32Array(2);
 
   /** Throws when the machine gives no WebGL 2, or a program can't be made: the caller draws no
    * scene then. */
   constructor(canvas: HTMLCanvasElement, day: boolean) {
-    const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+    // No multisampling: every edge drawn here is smoothed in its own shader (the road's lines by
+    // `fwidth`, the sprites soft, the HUD kit's sheets and marks by their distance fields), so a
+    // multisampled canvas only cost the GPU (13 ms → 5 ms a frame on the Overview, 29 Nov) and
+    // changed no pixel beyond what two identical frames differ by.
+    const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
     if (!gl) throw new Error("night: no WebGL 2");
     this.gl = gl;
     this.canvas = canvas;
@@ -466,6 +551,7 @@ export class Scene {
     this.sky = program(gl, SKY_VS, SKY_FS, day);
     this.road = program(gl, ROAD_VS, ROAD_FS, day);
     this.sprites = program(gl, SPR_VS, SPR_FS, day);
+    this.mirror = program(gl, MIR_VS, MIR_FS, day);
     const range = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array | null;
     this.maxPx = Math.min(420, range?.[1] || 64);
 
@@ -494,21 +580,29 @@ export class Scene {
     const far = 22;
     this.roadArray = array(this.road, new Float32Array([-X, near, X, near, X, far, -X, near, X, far, -X, far]));
 
-    const vao = gl.createVertexArray();
     const buffer = gl.createBuffer();
-    if (!vao || !buffer) throw new Error("night: no sprite buffer");
-    this.spriteArray = vao;
+    if (!buffer) throw new Error("night: no sprite buffer");
     this.spriteBuffer = buffer;
-    gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
-    const position = gl.getAttribLocation(this.sprites.program, "aP");
-    const colour = gl.getAttribLocation(this.sprites.program, "aC");
-    gl.enableVertexAttribArray(position);
-    gl.vertexAttribPointer(position, 4, gl.FLOAT, false, 32, 0);
-    gl.enableVertexAttribArray(colour);
-    gl.vertexAttribPointer(colour, 4, gl.FLOAT, false, 32, 16);
-    gl.bindVertexArray(null);
+    const sprites = (made: Program, each: number): WebGLVertexArrayObject => {
+      const vao = gl.createVertexArray();
+      if (!vao) throw new Error("night: no sprite buffer");
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      const position = gl.getAttribLocation(made.program, "aP");
+      const colour = gl.getAttribLocation(made.program, "aC");
+      gl.enableVertexAttribArray(position);
+      gl.vertexAttribPointer(position, 4, gl.FLOAT, false, 32, 0);
+      gl.vertexAttribDivisor(position, each);
+      gl.enableVertexAttribArray(colour);
+      gl.vertexAttribPointer(colour, 4, gl.FLOAT, false, 32, 16);
+      gl.vertexAttribDivisor(colour, each);
+      gl.bindVertexArray(null);
+      return vao;
+    };
+    this.spriteArray = sprites(this.sprites, 0);
+    this.mirrorArray = sprites(this.mirror, 1);
   }
 
   /** The canvas's size in CSS pixels, and how many of its own pixels to each. */
@@ -575,6 +669,7 @@ export class Scene {
   begin(): void {
     this.count = 0;
     this.mirrored = -1;
+    this.sent = -1;
   }
 
   /** The sprites put from here on aren't mirrored by the wet road: a line across the road near now
@@ -610,70 +705,125 @@ export class Scene {
       if (x < x0 || x > x1 || z < z0 || z > z1) continue;
       d[o + 7] *= f;
     }
+    this.sent = -1;
   }
 
-  draw(u: Frame): void {
+  /** The frame, on the canvas or, with `into`, on another target of that size in pixels (bound by the
+   * caller) at `scale` pixels to a CSS pixel: the same picture, smaller. */
+  draw(u: Frame, into?: { width: number; height: number; scale: number }): void {
     const gl = this.gl;
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.disable(gl.DEPTH_TEST);
+    gl.viewport(0, 0, into?.width ?? this.canvas.width, into?.height ?? this.canvas.height);
+    const depth = this.depthTest && !into;
+    if (depth) {
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(false);
+      gl.depthRange(1, 1);
+    } else gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
 
     const sky = this.sky;
     gl.useProgram(sky.program);
-    gl.uniformMatrix4fv(sky.at("uInv"), false, this.inv);
-    gl.uniform3fv(sky.at("uEye"), this.eye);
-    gl.uniform1f(sky.at("uTime"), u.time);
-    gl.uniform1f(sky.at("uIntro"), u.intro);
+    this.many(sky, "uInv", this.inv, 16);
+    this.many(sky, "uEye", this.eye, 3);
+    this.one(sky, "uTime", u.time);
+    this.one(sky, "uIntro", u.intro);
     gl.bindVertexArray(this.skyArray);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const road = this.road;
     gl.useProgram(road.program);
-    gl.uniformMatrix4fv(road.at("uVP"), false, this.vp);
-    gl.uniform3fv(road.at("uEye"), this.eye);
-    gl.uniform1f(road.at("uNow"), u.now);
-    gl.uniform1f(road.at("uK"), u.k);
-    gl.uniform1f(road.at("uKp"), u.kp);
-    gl.uniform2fv(road.at("uRoad"), u.road);
-    gl.uniform4fv(road.at("uEdge[0]"), u.edges);
-    gl.uniform1f(road.at("uEdges"), u.edgeCount);
-    gl.uniform4fv(road.at("uDiv[0]"), u.divs);
-    gl.uniform1f(road.at("uDivs"), u.divCount);
-    gl.uniform1f(road.at("uDivNear"), u.divNear);
-    gl.uniform1f(road.at("uIntro"), u.intro);
-    gl.uniform2fv(road.at("uHot"), u.hot);
-    gl.uniform2fv(road.at("uFocus"), u.focus);
-    gl.uniform1f(road.at("uFar"), FAR);
-    gl.uniform4fv(road.at("uDrop"), u.drop);
-    gl.uniform3fv(road.at("uDropCol"), u.dropCol);
-    gl.uniform2fv(road.at("uPads"), u.pads);
-    gl.uniform3fv(road.at("uDry"), u.dry);
-    gl.uniform4fv(road.at("uPool[0]"), u.pool);
-    gl.uniform2fv(road.at("uPoolAt[0]"), u.poolAt);
-    gl.uniform1f(road.at("uPools"), u.pools);
+    this.many(road, "uVP", this.vp, 16);
+    this.many(road, "uEye", this.eye, 3);
+    this.one(road, "uNow", u.now);
+    this.one(road, "uK", u.k);
+    this.one(road, "uKp", u.kp);
+    this.many(road, "uRoad", u.road, 2);
+    this.many(road, "uEdge[0]", u.edges, 4);
+    this.one(road, "uEdges", u.edgeCount);
+    this.many(road, "uDiv[0]", u.divs, 4);
+    this.one(road, "uDivs", u.divCount);
+    this.one(road, "uDivNear", u.divNear);
+    this.one(road, "uIntro", u.intro);
+    this.many(road, "uHot", u.hot, 2);
+    this.many(road, "uFocus", u.focus, 2);
+    this.one(road, "uFar", FAR);
+    this.many(road, "uDrop", u.drop, 4);
+    this.many(road, "uDropCol", u.dropCol, 3);
+    this.many(road, "uPads", u.pads, 2);
+    this.many(road, "uDry", u.dry, 3);
+    this.many(road, "uPool[0]", u.pool, 4);
+    this.many(road, "uPoolAt[0]", u.poolAt, 2);
+    this.one(road, "uPools", u.pools);
     gl.bindVertexArray(this.roadArray);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
     gl.enable(gl.BLEND);
     // Light added to the road, the night's and the dusk's alike.
     gl.blendFunc(gl.ONE, gl.ONE);
+    if (this.sent !== this.count) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.spriteBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data, 0, this.count * 8);
+      this.sent = this.count;
+    }
+    const scale = (this.h * (into?.scale ?? this.scale) * this.zoom) / (2 * Math.tan(FOV / 2));
+    // The wet road's mirror first, under what it mirrors (fainter at dusk: MIR_VS).
+    const mirror = this.mirror;
+    gl.useProgram(mirror.program);
+    this.lights(mirror, u, scale);
+    this.view[0] = into?.width ?? this.canvas.width;
+    this.view[1] = into?.height ?? this.canvas.height;
+    this.many(mirror, "uView", this.view, 2);
+    gl.bindVertexArray(this.mirrorArray);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.mirrored < 0 ? this.count : this.mirrored);
     const sprites = this.sprites;
     gl.useProgram(sprites.program);
-    gl.uniformMatrix4fv(sprites.at("uVP"), false, this.vp);
-    gl.uniform3fv(sprites.at("uEye"), this.eye);
-    gl.uniform1f(sprites.at("uScale"), (this.h * this.scale * this.zoom) / (2 * Math.tan(FOV / 2)));
-    gl.uniform1f(sprites.at("uFar"), FAR);
-    gl.uniform1f(sprites.at("uIntro"), u.intro);
-    gl.uniform1f(sprites.at("uMaxPx"), this.maxPx);
+    this.lights(sprites, u, scale);
     gl.bindVertexArray(this.spriteArray);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.spriteBuffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data, 0, this.count * 8);
-    // The wet road's mirror first, under what it mirrors (fainter at dusk: SPR_VS).
-    gl.uniform1f(sprites.at("uMirror"), 1);
-    gl.drawArrays(gl.POINTS, 0, this.mirrored < 0 ? this.count : this.mirrored);
-    gl.uniform1f(sprites.at("uMirror"), 0);
     gl.drawArrays(gl.POINTS, 0, this.count);
     gl.bindVertexArray(null);
+    if (depth) {
+      gl.disable(gl.DEPTH_TEST);
+      gl.depthRange(0, 1);
+    }
+  }
+
+  /** What the sprites and their mirror are drawn with: `scale`, their size on the target. */
+  private lights(p: Program, u: Frame, scale: number): void {
+    this.many(p, "uVP", this.vp, 16);
+    this.many(p, "uEye", this.eye, 3);
+    this.one(p, "uScale", scale);
+    this.one(p, "uFar", FAR);
+    this.one(p, "uIntro", u.intro);
+    this.one(p, "uMaxPx", this.maxPx);
+  }
+
+  /** A float uniform of the program in use, sent only when it isn't what the program has. */
+  private one(p: Program, name: string, value: number): void {
+    const at = p.at(name);
+    if (!at || this.kept.get(at) === value) return;
+    this.kept.set(at, value);
+    this.gl.uniform1f(at, value);
+  }
+
+  /** A uniform of `size` floats to an element (a vec2, vec3 or vec4, or a 4×4 matrix: 16), one or
+   * an array of them, likewise. */
+  private many(p: Program, name: string, value: Float32Array | readonly number[], size: 2 | 3 | 4 | 16): void {
+    const at = p.at(name);
+    if (!at) return;
+    const was = this.kept.get(at);
+    if (was instanceof Float64Array && was.length === value.length) {
+      let i = 0;
+      while (i < value.length && was[i] === value[i]) i++;
+      if (i === value.length) return;
+      was.set(value);
+    } else this.kept.set(at, Float64Array.from(value));
+    const gl = this.gl;
+    const list = value as Float32Array | number[];
+    if (size === 16) gl.uniformMatrix4fv(at, false, list);
+    else if (size === 4) gl.uniform4fv(at, list);
+    else if (size === 3) gl.uniform3fv(at, list);
+    else gl.uniform2fv(at, list);
   }
 
   /** Everything the scene made, let go, and the context with it: nothing of it lives on. */
@@ -683,9 +833,11 @@ export class Scene {
       gl.deleteProgram(this.sky.program);
       gl.deleteProgram(this.road.program);
       gl.deleteProgram(this.sprites.program);
+      gl.deleteProgram(this.mirror.program);
       gl.deleteVertexArray(this.skyArray);
       gl.deleteVertexArray(this.roadArray);
       gl.deleteVertexArray(this.spriteArray);
+      gl.deleteVertexArray(this.mirrorArray);
       gl.deleteBuffer(this.spriteBuffer);
       for (const buffer of this.buffers) gl.deleteBuffer(buffer);
     }

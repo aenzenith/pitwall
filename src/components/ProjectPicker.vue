@@ -7,6 +7,7 @@ import Icon from "./Icon.vue";
 import { WAIT_LABELS } from "../lib/board";
 import { agentKey, namesAgent, rowAgent } from "../lib/format";
 import { fuzzy } from "../lib/fuzzy";
+import { lift, liftAttr } from "../lib/hud/lift";
 import { t, type Key } from "../lib/i18n";
 import type { Agent, Project, Turn } from "../lib/types";
 
@@ -110,6 +111,8 @@ const list = ref<HTMLElement | null>(null);
 const field = ref<HTMLInputElement | null>(null);
 
 const open = ref(false);
+/** Opened from the terminal panel: the kit's plain menu (no slant), as the canvas's are there. */
+const inPanel = ref(false);
 /** The option under the pointer or the keyboard. */
 const active = ref(0);
 /** Above or under the picker; no taller than the window leaves. */
@@ -150,7 +153,9 @@ function show(): void {
   window.addEventListener("pointerdown", onOutside, true);
   window.addEventListener("blur", hide);
   window.addEventListener("resize", hide);
+  inPanel.value = !!button.value?.closest('[data-hroot="panel"]');
   void nextTick(() => {
+    lift(pop.value);
     fit();
     // Opened above, it keeps the height it opened with: a list cut short by what is typed never
     // pulls the search field down under the pointer.
@@ -246,6 +251,8 @@ onBeforeUnmount(hide);
       ref="button"
       type="button"
       class="ppick-button"
+      data-h="btn"
+      :data-quiet="plain ? '' : undefined"
       aria-haspopup="listbox"
       :aria-expanded="open"
       :aria-label="label"
@@ -264,7 +271,18 @@ onBeforeUnmount(hide);
     </button>
 
     <!-- A press on an option leaves the keyboard in the search. -->
-    <div v-if="open" ref="pop" class="ppick-pop" :style="place" @mousedown="keepField">
+    <div
+      v-if="open"
+      ref="pop"
+      class="ppick-pop"
+      :popover="liftAttr"
+      data-hroot="menu"
+      data-h="pane"
+      data-cut="6 6 6 6"
+      :data-plain="inPanel ? '' : undefined"
+      :style="place"
+      @mousedown="keepField"
+    >
       <label class="ppick-search">
         <Icon name="search" :size="13" />
         <input
@@ -287,10 +305,11 @@ onBeforeUnmount(hide);
         <li v-if="typed && !listed.length" class="ppick-none" role="presentation">{{ t("switcher.noMatch", { query: typed }) }}</li>
         <template v-for="(option, i) in listed" :key="option.path ?? ''">
           <!-- Every project, then a line, then the projects. -->
-          <li v-if="every && !typed && i === 1" class="ppick-line" role="presentation"></li>
+          <li v-if="every && !typed && i === 1" class="ppick-line" data-h="rule" role="presentation"></li>
           <li
             :id="optionId(i)"
             :class="['ppick-option', { on: i === active }]"
+            data-h="row"
             role="option"
             :aria-selected="option.path === scope"
             :aria-label="option.label"
@@ -356,6 +375,7 @@ onBeforeUnmount(hide);
 }
 
 .ppick.plain .ppick-button {
+  width: auto;
   gap: 5px;
   height: 22px;
   padding: 0 6px;
@@ -370,6 +390,16 @@ onBeforeUnmount(hide);
 .ppick.plain .ppick-button[aria-expanded="true"] {
   background: var(--bg-icon-hover);
   color: var(--text-strong);
+}
+
+/* While the HUD kit draws (lib/hud/kit), a quiet button: no plate at rest, the kit's plate under the
+   pointer or the keyboard's focus; its words lit while its menu is open. */
+/* While the kit draws, its button is the picker's plate (a quiet one in the panel's head). */
+:root.h-gl .ppick-button,
+:root.h-gl .ppick-button:hover,
+:root.h-gl .ppick-button[aria-expanded="true"] {
+  border-color: transparent;
+  background: transparent;
 }
 
 .ppick.plain .ppick-mark {
@@ -513,5 +543,26 @@ onBeforeUnmount(hide);
   height: 1px;
   margin: 4px 6px;
   background: var(--line-strong);
+}
+
+/* In the top layer (lib/hud/lift): placed by its own left/top, not the UA's centring. */
+.ppick-pop[popover] {
+  inset: auto;
+  margin: 0;
+  color: inherit;
+}
+
+/* The kit's menu pane while it draws (lifted, the page under it is masked); its own glass else. */
+:root.h-gl .ppick-pop[popover] .ppick-option.on,
+:root.h-gl .ppick-pop[popover] .ppick-line {
+  background: transparent;
+}
+
+:root.h-gl .ppick-pop[popover] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 </style>

@@ -7,7 +7,7 @@ import { reactive, ref, shallowRef } from "vue";
 
 import type { Agent } from "../types";
 import type { Look } from "./paint";
-import type { Scene } from "./scene";
+import type { Frame, Scene } from "./scene";
 
 /** The scene drawing now: null while there is none (another page on a plain ground, the light
  * theme off the Overview, no WebGL 2). */
@@ -103,4 +103,25 @@ export function setWaker(wake: () => void): void {
 /** Something the road shows has moved: frames until the camera settles again. */
 export function wake(): void {
   waker();
+}
+
+/** What the Overview draws over the road on the road's own context (its cockpit, lib/night/cockpit):
+ * `before` the road's pass, with what it is about to be drawn with; `after` it, true while what it
+ * draws is still moving and wants frames on a still ground. `idle`: the ground moves by itself;
+ * `reduce`: the system asks for less motion. */
+export type Overlay = {
+  before(scene: Scene, frame: Frame): void;
+  after(scene: Scene, idle: boolean, reduce: boolean): boolean;
+};
+
+let overlay: Overlay | null = null;
+
+/** The overlay the ground draws on the Overview from now on (null: none). */
+export function setOverlay(next: Overlay | null): void {
+  overlay = next;
+  waker();
+}
+
+export function overlayNow(): Overlay | null {
+  return overlay;
 }

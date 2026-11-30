@@ -104,24 +104,24 @@ async function ask(event: MouseEvent, path: string | null): Promise<void> {
            Each button holds, unseen, the label of the one it trades places with (`width`): the
            two are as wide, and the row's buttons stay where they are. -->
       <template v-if="asking === project.path">
-        <button type="button" class="btn danger" :disabled="!!busy[project.path]" :aria-busy="busy[project.path] === 'forget'" @click="act(project.path, 'forget')">
+        <button type="button" data-h="btn" data-tone="bad" class="btn danger" :disabled="!!busy[project.path]" :aria-busy="busy[project.path] === 'forget'" @click="act(project.path, 'forget')">
           <span :class="{ hidden: busy[project.path] === 'forget' }">{{ t("missing.forget") }}</span>
           <span class="width" aria-hidden="true">{{ t("missing.rehome") }}</span>
           <Spinner v-if="busy[project.path] === 'forget'" class="over" :size="11" />
         </button>
-        <button type="button" class="btn" data-focus :disabled="!!busy[project.path]" @click="ask($event, null)">
+        <button type="button" data-h="btn" class="btn" data-focus :disabled="!!busy[project.path]" @click="ask($event, null)">
           <span>{{ t("common.cancel") }}</span>
           <span class="width" aria-hidden="true">{{ t("missing.forget") }}</span>
         </button>
       </template>
       <template v-else>
-        <button type="button" class="btn" :disabled="!!busy[project.path]" :aria-busy="busy[project.path] === 'rehome'" @click="act(project.path, 'rehome')">
+        <button type="button" data-h="btn" class="btn" :disabled="!!busy[project.path]" :aria-busy="busy[project.path] === 'rehome'" @click="act(project.path, 'rehome')">
           <!-- The label keeps its room under the spinner: the button never changes width. -->
           <span :class="{ hidden: busy[project.path] === 'rehome' }">{{ t("missing.rehome") }}</span>
           <span class="width" aria-hidden="true">{{ t("missing.forget") }}</span>
           <Spinner v-if="busy[project.path] === 'rehome'" class="over" :size="11" />
         </button>
-        <button type="button" class="btn quiet" data-focus :disabled="!!busy[project.path]" @click="ask($event, project.path)">
+        <button type="button" data-h="btn" data-ghostbtn class="btn quiet" data-focus :disabled="!!busy[project.path]" @click="ask($event, project.path)">
           <span>{{ t("missing.forget") }}</span>
           <span class="width" aria-hidden="true">{{ t("common.cancel") }}</span>
         </button>
@@ -181,7 +181,7 @@ async function ask(event: MouseEvent, path: string | null): Promise<void> {
 }
 
 .bad {
-  color: var(--crash-text);
+  color: var(--bad-text);
   overflow-wrap: anywhere;
 }
 
@@ -194,34 +194,19 @@ async function ask(event: MouseEvent, path: string | null): Promise<void> {
   justify-items: center;
   height: 26px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   font-size: 12px;
 }
 
-.btn:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
 
 .btn.quiet {
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
-.btn.quiet:hover:not(:disabled) {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
-}
 
 .btn.danger {
-  color: var(--crash-text);
+  color: var(--bad-text);
 }
 
-.btn:disabled {
-  opacity: 0.5;
-}
 
 .btn > span {
   grid-area: 1 / 1;

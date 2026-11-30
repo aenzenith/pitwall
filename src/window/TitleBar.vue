@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
   <!-- "deep": the logo, the name and the version drag the window too; the buttons never do. -->
   <header :class="['title-bar', { blurred: !focused }]" data-tauri-drag-region="deep">
     <div class="brand">
-      <PitwallGlyph :size="20" lamps="var(--run)" />
+      <PitwallGlyph :size="20" />
       <span class="name">Pitwall</span>
       <template v-if="label">
         <span class="label-line" aria-hidden="true"></span>

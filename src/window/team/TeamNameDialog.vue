@@ -46,49 +46,44 @@ function cancel(): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-label="t(title)" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog data-h="pane" data-hroot="dialog" data-modal data-cut="8 8 8 8" ref="dialog" class="dialog" :aria-label="t(title)" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <form class="body" @submit.prevent="submit">
       <div class="title">{{ t(title) }}</div>
       <label class="field">
         {{ t("team.name") }}
         <!-- As long as the core keeps a name (core/teams.rs: NAME_LENGTH). -->
-        <input ref="input" v-model="draft" maxlength="40" spellcheck="false" />
+        <input data-h="field" ref="input" v-model="draft" maxlength="40" spellcheck="false" />
       </label>
       <!-- A new team's projects: the ones in no team yet, ticked to take them in. A plain group,
            not a fieldset: WebKit lays a flex fieldset out a legend too tall until its next
            layout, which left a gap over the buttons. -->
       <div v-if="choices" class="pick" role="group" :aria-labelledby="pickLabel">
         <span :id="pickLabel" class="pick-label">{{ t("common.projects") }}</span>
-        <div v-if="choices.length" class="pick-list">
-          <label v-for="choice in choices" :key="choice.path" class="pick-row" :title="choice.path">
-            <input v-model="chosen" type="checkbox" :value="choice.path" />
+        <div v-if="choices.length" class="pick-list" data-hclip>
+          <label v-for="choice in choices" :key="choice.path" class="pick-row" data-h="row" :title="choice.path">
+            <input v-model="chosen" type="checkbox" data-h="check" :value="choice.path" />
             <span class="pick-name">{{ choice.name }}</span>
           </label>
         </div>
         <p v-else class="pick-none">{{ t("team.pickNone") }}</p>
       </div>
       <div class="actions">
-        <button type="button" class="control" @click="cancel">{{ t("common.cancel") }}</button>
-        <button type="submit" class="control primary" :disabled="!draft.trim()">{{ t(name === null ? "team.create" : "common.save") }}</button>
+        <button type="button" data-h="btn" class="control" @click="cancel">{{ t("common.cancel") }}</button>
+        <button type="submit" data-h="btn" data-primary class="control primary" :disabled="!draft.trim()">{{ t(name === null ? "team.create" : "common.save") }}</button>
       </div>
     </form>
   </dialog>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped>
-/* The same look as the terminal's rename dialog. */
+/* The same look as the terminal's rename dialog: the kit's pane, field and plates (dialog.css). */
 .dialog {
   width: 360px;
   max-width: calc(100vw - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .dialog[open] {
@@ -112,18 +107,7 @@ function cancel(): void {
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
-  color: var(--text-muted);
-}
-
-.field input {
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
+  color: var(--soft);
 }
 
 /* The projects to take in: a box of its own that scrolls inside, the dialog never does. */
@@ -137,39 +121,31 @@ function cancel(): void {
 /* As the name field's label. */
 .pick-label {
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
+/* The kit's rows, one a project, in a list that scrolls inside; the kit lights the one pointed at. */
 .pick-list {
   max-height: 192px;
   overflow-y: auto;
-  padding: 4px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
+  margin: 0 -8px;
 }
 
-/* The whole line ticks its box. */
+/* The whole line ticks its box (the kit's box to tick, hud.css). */
 .pick-row {
   display: flex;
   align-items: center;
   gap: 10px;
   height: 30px;
   padding: 0 8px;
-  border-radius: 6px;
   cursor: pointer;
 }
 
-.pick-row:hover {
-  background: var(--bg-row-hover);
-}
-
 .pick-row input {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
   margin: 0;
-  accent-color: var(--run);
 }
 
 .pick-name {
@@ -182,7 +158,7 @@ function cancel(): void {
 .pick-none {
   margin: 0;
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--faint);
 }
 
 .actions {
@@ -190,33 +166,6 @@ function cancel(): void {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
-}
-
-.control {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-}
-
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-}
-
-.control:disabled {
-  opacity: 0.5;
 }
 
 @keyframes pop {

@@ -1,5 +1,6 @@
 import { nextTick, onBeforeUnmount, ref, type Ref } from "vue";
 
+import { frameClock, pixelSteps } from "./frameTime";
 import { stillMotion } from "./slide";
 
 /** Pixels the pointer must travel before a press becomes a drag; less is a click. */
@@ -11,8 +12,8 @@ export const SETTLE_MS = 160;
 const SCROLL_ZONE = 40;
 const SCROLL_SPEED = 12;
 
-/** How far a drag scrolls in a frame, the pointer at `at` between the edges `start` and `end`:
- * back near the first, on near the second, not at all in between. */
+/** How far a drag scrolls in a 60th of a second, the pointer at `at` between the edges `start` and
+ * `end`: back near the first, on near the second, not at all in between. */
 function edgeStep(at: number, start: number, end: number): number {
   const before = start + SCROLL_ZONE - at;
   const after = at - (end - SCROLL_ZONE);
@@ -49,6 +50,10 @@ export function useCardDrag(root: Ref<HTMLElement | null>, drop: (id: string, ta
   let press: { id: string; x: number; y: number; dx: number; dy: number; width: number; height: number; origin: DropTarget } | null = null;
   let pointer = { x: 0, y: 0 };
   let frame = 0;
+  /** The drag's frames in 60ths of a second, and the pixels each way it scrolls by in them. */
+  let frames = frameClock();
+  let across = pixelSteps();
+  let along = pixelSteps();
   let timer = 0;
   let swallowClick = false;
 
@@ -77,6 +82,9 @@ export function useCardDrag(root: Ref<HTMLElement | null>, drop: (id: string, ta
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < THRESHOLD) return;
       dragging.value = press.id;
       document.body.classList.add("grabbing");
+      frames = frameClock();
+      across = pixelSteps();
+      along = pixelSteps();
       frame = requestAnimationFrame(autoScroll);
     }
     place();
@@ -120,15 +128,17 @@ export function useCardDrag(root: Ref<HTMLElement | null>, drop: (id: string, ta
   }
 
   /** Held near the top or bottom of a column that scrolls (or of what scrolls them all), it
-   * scrolls; near the left or right of a board that scrolls sideways (`root`), the board. */
-  function autoScroll(): void {
+   * scrolls; near the left or right of a board that scrolls sideways (`root`), the board. As fast
+   * at any frame rate. */
+  function autoScroll(stamp: number): void {
     if (!dragging.value) return;
+    const n = frames(stamp);
     let scrolled = false;
     const board = root.value;
     if (board && board.scrollWidth > board.clientWidth) {
       const box = board.getBoundingClientRect();
       const before = board.scrollLeft;
-      board.scrollLeft = before + edgeStep(pointer.x, box.left, box.right);
+      board.scrollLeft = before + across(edgeStep(pointer.x, box.left, box.right), n);
       if (board.scrollLeft !== before) scrolled = true;
     }
     const column = columnAt();
@@ -136,7 +146,7 @@ export function useCardDrag(root: Ref<HTMLElement | null>, drop: (id: string, ta
     if (body && body.scrollHeight > body.clientHeight) {
       const box = body.getBoundingClientRect();
       const before = body.scrollTop;
-      body.scrollTop = before + edgeStep(pointer.y, box.top, box.bottom);
+      body.scrollTop = before + along(edgeStep(pointer.y, box.top, box.bottom), n);
       if (body.scrollTop !== before) scrolled = true;
     }
     if (scrolled) place();

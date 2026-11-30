@@ -50,7 +50,7 @@ const rows = computed<Row[]>(() => {
     <li v-for="row in rows" :key="row.id" class="row">
       <span class="name" :title="row.name">{{ row.name }}</span>
       <span class="bar" aria-hidden="true">
-        <span v-if="row.bar !== null" :class="['level', { low: row.low }]" :style="{ width: `${row.bar}%` }"></span>
+        <i v-if="row.bar !== null" class="level" data-h="bar" data-max="100" data-seg="16" :data-v="Math.round(row.bar)" :data-tone="stale ? 'idle' : row.low ? 'bad' : 'claude'"></i>
       </span>
       <span :class="['amount', { low: row.low, off: row.off }]">{{ row.amount }}</span>
       <span class="note">{{ row.note }}</span>
@@ -86,27 +86,14 @@ const rows = computed<Row[]>(() => {
   text-overflow: ellipsis;
 }
 
+/* The kit's bar: its segments, lit as far as is left. */
 .bar {
-  height: 8px;
-  border-radius: 4px;
-  background: var(--line);
-  overflow: hidden;
+  height: 6px;
 }
 
 .level {
   display: block;
   height: 100%;
-  border-radius: 4px;
-  background: var(--claude);
-  transition: width 0.6s ease;
-}
-
-.level.low {
-  background: var(--crash);
-}
-
-.stale .level {
-  background: var(--idle-ring);
 }
 
 .amount {

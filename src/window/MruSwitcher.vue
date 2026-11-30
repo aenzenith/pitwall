@@ -5,6 +5,7 @@ import AgentMark from "../components/AgentMark.vue";
 import ClaudeDot from "../components/ClaudeDot.vue";
 import Icon from "../components/Icon.vue";
 import { ago } from "../lib/format";
+import { lift, liftAttr } from "../lib/hud/lift";
 import { t } from "../lib/i18n";
 import { recentTabs } from "../lib/panel";
 import { keys } from "../lib/platform";
@@ -48,6 +49,9 @@ const items = ref<Item[]>([]);
 /** The row picked. */
 const at = ref(0);
 const list = ref<HTMLElement | null>(null);
+/** The dim and the list over it: in the top layer while shown (lib/hud/lift), over the panel's
+ * lifted popups too; the list is the kit's modal pane, the roots under it dimmed by the kit. */
+const scrim = ref<HTMLElement | null>(null);
 let showing: ReturnType<typeof setTimeout> | undefined;
 /** ⌃ is down, as the window last heard: WebKit can hand over a quick ⌃ let go (a flag change)
  * before the ⇥ pressed under it (a key), measured in a bare WKWebView at 10 ms apart. */
@@ -99,6 +103,7 @@ function show(): void {
   clearTimeout(showing);
   if (!held.value || shown.value) return;
   shown.value = true;
+  void nextTick(() => lift(scrim.value));
 }
 
 function end(): void {
@@ -258,17 +263,18 @@ onBeforeUnmount(() => {
     <!-- Over the whole window, dimmed, the list in its middle: a press beside the list lands here,
          never on what stands under it (onPress). It comes in as the quick switcher does and goes at
          once. -->
-    <div v-if="shown" class="scrim">
-      <div ref="list" class="recent" role="listbox" :aria-label="t('terminal.recent')">
+    <div v-if="shown" ref="scrim" class="scrim" :popover="liftAttr">
+      <div ref="list" class="recent" data-hroot="dialog" data-modal data-h="pane" data-cut="8 8 8 8" role="listbox" :aria-label="t('terminal.recent')">
         <div class="head" aria-hidden="true">{{ t("terminal.recent") }}</div>
         <div class="rows">
           <template v-for="(item, i) in items" :key="item.term.id">
             <!-- The line between the panel's project's tabs and the others'. -->
-            <div v-if="i > 0 && item.path !== path && items[i - 1].path === path" class="sep" aria-hidden="true"></div>
+            <div v-if="i > 0 && item.path !== path && items[i - 1].path === path" class="sep" data-h="rule" aria-hidden="true"></div>
             <div
               role="option"
               :aria-selected="i === at"
               :data-recent="i"
+              data-h="row"
               :class="['row', { on: i === at }]"
               @mouseenter="at = i"
             >
@@ -386,6 +392,7 @@ onBeforeUnmount(() => {
 .row {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   justify-content: center;
   gap: 1px;
   height: 40px;
@@ -467,6 +474,44 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--line-strong);
   font-size: 11.5px;
   color: var(--text-faint);
+}
+
+/* In the top layer (lib/hud/lift): the window's whole box, as before. */
+.scrim[popover] {
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  color: var(--text);
+}
+
+/* While the kit draws, the list's pane, the row picked and the dim are the kit's (a modal root dims
+   every root under it); their own grounds step back. */
+:root.h-gl .scrim::before {
+  background: transparent;
+}
+
+:root.h-gl .recent {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl[data-surface][data-theme] .row.on {
+  background: transparent;
+  box-shadow: none;
+}
+
+:root.h-gl .sep {
+  background: transparent;
 }
 
 kbd {

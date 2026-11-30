@@ -110,7 +110,7 @@ const rowId = (index: number) => `chat-mode-${props.id}-${index}`;
 
 <template>
   <Teleport :to="teleportTo()">
-    <div ref="menu" class="chip-menu" tabindex="-1" :style="{ width: `${WIDTH}px`, ...place }" role="dialog" :aria-label="t('chatDialog.mode.title')" @keydown="onKey">
+    <div ref="menu" class="chip-menu" data-hroot="menu" data-h="pane" data-cut="6 6 6 6" tabindex="-1" :style="{ width: `${WIDTH}px`, ...place }" role="dialog" :aria-label="t('chatDialog.mode.title')" @keydown="onKey">
     <div class="cap">{{ t("chatDialog.mode.title") }}</div>
     <div ref="listEl" class="scroll list" role="listbox" tabindex="0" :aria-label="t('chatDialog.mode.title')" :aria-activedescendant="rowId(nav.active.value)">
       <div
@@ -122,6 +122,7 @@ const rowId = (index: number) => `chat-mode-${props.id}-${index}`;
         :aria-selected="i === nav.active.value"
         :aria-checked="mode.id === current"
         :aria-disabled="off(mode) || undefined"
+        data-h="row"
         :class="['row', 'tall', { active: i === nav.active.value, off: off(mode) }]"
         @click="
           nav.active.value = i;

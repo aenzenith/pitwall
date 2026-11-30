@@ -51,6 +51,8 @@ import { language, t } from "../../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../../lib/nativeMenu";
 import { revealTab } from "../../lib/panel";
 import { api, snapshot, visible } from "../../lib/store";
+import { KIT } from "../../lib/hud/kit";
+import { canLift } from "../../lib/hud/lift";
 import { FIND_LIMIT, findOptions, finds, hostChat, type ChatHost } from "../../lib/terminals";
 import type { TerminalView } from "../../lib/types";
 import ImageLightbox from "../board/ImageLightbox.vue";
@@ -253,12 +255,16 @@ async function cover(): Promise<void> {
   else fillSoon(60);
 }
 
-/** The whole page at once: something is about to look through all of it. */
-async function drawAll(): Promise<void> {
-  clearTimeout(filler);
-  filler = undefined;
-  if (!whole.value) await drawMore(shownCount.value);
-  settle();
+/** The turns a search looks through: the page, and what a trim took out of it (`trimSoon`), so a
+ * search finds what was drawn before the view went back to its end. */
+function searchReach(): number {
+  return trimmedFrom === null ? shownCount.value : Math.max(shownCount.value, turns.value.length - trimmedFrom);
+}
+
+/** The whole of that drawn for a search: step by step (`fill`), never in a single frame. */
+function drawAll(): void {
+  shownCount.value = searchReach();
+  fillSoon(0);
 }
 
 // A turn that comes while the page still fills joins what is drawn: counted from the end, it would
@@ -560,8 +566,11 @@ let barHeld = false;
 function userScrolls(): void {
   userMoved = Date.now();
   if (held) held.want = null;
+  cancelTrim();
+  trimSoon();
 }
 function pressScroller(event: PointerEvent): void {
+  cancelTrim();
   // A press on the scroller itself, not on what it holds: its scroll bar.
   if (event.target !== scroller.value) return;
   barHeld = true;
@@ -583,6 +592,7 @@ function onScroll(): void {
   ui.value.scroll = scroller.value?.scrollTop ?? null;
   keepPlace();
   measureUnder();
+  stickTop();
   // The top of what is drawn comes near while older turns are still to come: they come now.
   const box = scroller.value;
   if (box && !whole.value && box.scrollTop < box.clientHeight) {
@@ -590,12 +600,19 @@ function onScroll(): void {
     filler = undefined;
     void fill();
   }
+  if (atEnd()) trimSoon();
+  else cancelTrim();
+}
+
+// Reading direct children avoids WebKit matching :scope against the whole transcript per frame.
+function turnElements(): HTMLElement[] {
+  return [...(thread.value?.children ?? [])].filter((el): el is HTMLElement => el instanceof HTMLElement && el.hasAttribute("data-turn"));
 }
 
 /** The turn at the view's top, kept for the next time this chat is shown (`places`). */
 function keepPlace(): void {
   const box = scroller.value;
-  const list = following ? null : thread.value?.querySelectorAll<HTMLElement>(":scope > [data-turn]");
+  const list = following ? null : turnElements();
   if (!box || !list?.length) {
     places.delete(ui.value);
     return;
@@ -611,14 +628,136 @@ function keepPlace(): void {
   places.set(ui.value, { key: list[low].dataset.turn ?? "", offset: edge - list[low].getBoundingClientRect().top });
 }
 
+/* Which message stands stuck at the conversation's top (ChatTurn's sticky `.user`, `top: 8px`), or
+   is about to: the one of the turn across that edge, and of a turn whose top is less than
+   `STICK_EARLY` under it, marked `data-stuck` on the row itself; in the main window what scrolls
+   under it is masked (`underStuck`). Told in the frame the view moves in (on its scroll,
+   and as the thread's size changes), never a frame late as an observer's word comes, and a little
+   before the message sticks, as WebKit moves the view in a thread of its own a frame before the
+   page hears of it: else, for that frame, the words under it showed through. */
+const STICK_EDGE = 8;
+const STICK_EARLY = 32;
+let stuckRows: HTMLElement[] = [];
+function stickTop(): void {
+  const box = scroller.value;
+  const list = turnElements();
+  const rows: HTMLElement[] = [];
+  if (box && list?.length) {
+    const edge = box.getBoundingClientRect().top + STICK_EDGE;
+    let low = 0;
+    let high = list.length - 1;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (list[mid].getBoundingClientRect().bottom > edge) high = mid;
+      else low = mid + 1;
+    }
+    for (let i = low; i < list.length && list[i].getBoundingClientRect().top < edge + STICK_EARLY; i++) {
+      const row = [...list[i].children].find((el): el is HTMLElement => el instanceof HTMLElement && el.classList.contains("user"));
+      if (row) rows.push(row);
+    }
+  }
+  if (ON_KIT) underStuck(rows);
+  if (rows.length === stuckRows.length && rows.every((row, i) => row === stuckRows[i])) return;
+  for (const row of stuckRows) if (!rows.includes(row)) delete row.dataset.stuck;
+  for (const row of rows) row.dataset.stuck = "";
+  stuckRows = rows;
+}
+
+/* M1 (the user's pick, 29 Nov): in the main window, where the HUD kit draws, the stuck message has
+   no ground of its own. What scrolls under it is masked in its turn's box (ChatTurn's `.flow`,
+   `data-under`) down to where the message ends (`--under`, from the box's top; a cut one's cut) and
+   fades in under it, so it goes into the panel's glass there; the kit's own plates and frames in
+   that box, drawn under the page where no mask reaches, fade with it (`data-alpha`). A message about
+   to stick is told too, and while the user scrolls the band reaches as much further down as the
+   view last moved (`lead`): the view moves on in a thread of its own a frame before the page hears
+   of it, and for that frame the words under the message's end showed through it. Once the view
+   rests the band is told again without it. ChatTurn cuts a long message on the same scroll before
+   this reads it (its listener captures). */
+const ON_KIT = document.documentElement.dataset.surface === "main";
+/** How far under the message what scrolls under it fades in (ChatTurn's `.flow[data-under]`). */
+const UNDER_FADE = 16;
+const LEAD_MOST = 120;
+let underBoxes: HTMLElement[] = [];
+let underFaded = new Set<HTMLElement>();
+let underTop = 0;
+let underRest: ReturnType<typeof setTimeout> | undefined;
+function underStuck(rows: HTMLElement[]): void {
+  const box = scroller.value;
+  const top = box?.scrollTop ?? 0;
+  const moving = barHeld || Date.now() - userMoved < 300;
+  const lead = moving ? Math.max(0, Math.min(LEAD_MOST, top - underTop)) : 0;
+  underTop = top;
+  clearTimeout(underRest);
+  if (lead)
+    underRest = setTimeout(() => {
+      underTop = scroller.value?.scrollTop ?? 0;
+      stickTop();
+    }, 120);
+  // Read first, then written: nothing is laid out twice in a frame.
+  const boxes: { flow: HTMLElement; under: number }[] = [];
+  const fades: { el: HTMLElement; value: string | undefined }[] = [];
+  for (const row of rows) {
+    const flow = row.parentElement && [...row.parentElement.children].find((el): el is HTMLElement => el instanceof HTMLElement && el.classList.contains("flow"));
+    if (!flow) continue;
+    const at = row.getBoundingClientRect();
+    const shown = row.dataset.cut !== undefined ? parseFloat(row.style.getPropertyValue("--show")) : NaN;
+    const end = (Number.isFinite(shown) ? at.top + shown : at.bottom) + lead;
+    const under = end - flow.getBoundingClientRect().top;
+    if (under <= -UNDER_FADE) continue;
+    boxes.push({ flow, under });
+    for (const el of flow.querySelectorAll<HTMLElement>("[data-h]")) {
+      const r = el.getBoundingClientRect();
+      if (r.top > end + 4 * UNDER_FADE) break;
+      const alpha = Math.max(0, Math.min(1, (r.bottom - end) / Math.max(1, Math.min(r.height, 60))));
+      fades.push({ el, value: alpha >= 0.995 ? undefined : String(Math.round(alpha * 20) / 20) });
+    }
+  }
+  for (const flow of underBoxes) {
+    if (boxes.some((each) => each.flow === flow)) continue;
+    delete flow.dataset.under;
+    flow.style.removeProperty("--under");
+  }
+  for (const { flow, under } of boxes) {
+    const value = `${under.toFixed(1)}px`;
+    if (flow.style.getPropertyValue("--under") !== value) flow.style.setProperty("--under", value);
+    if (flow.dataset.under === undefined) flow.dataset.under = "";
+  }
+  underBoxes = boxes.map((each) => each.flow);
+  let changed = false;
+  const faded = new Set<HTMLElement>();
+  for (const { el, value } of fades) {
+    if (value !== undefined) faded.add(el);
+    if (el.dataset.alpha === value) continue;
+    if (value === undefined) delete el.dataset.alpha;
+    else el.dataset.alpha = value;
+    changed = true;
+  }
+  for (const el of underFaded) {
+    if (faded.has(el) || el.dataset.alpha === undefined) continue;
+    delete el.dataset.alpha;
+    changed = true;
+  }
+  underFaded = faded;
+  if (changed) KIT.dirty();
+}
+
 /** How much of the conversation lies under its bottom edge, up to the fade's height: the fade over
  * the foot shows as much of itself, so the conversation goes under the status line softly and its
  * last row, scrolled to the end, is never dimmed (the user's word, 16 Nov: "sert geçiş yok"). */
 const FADE = 28;
-const under = ref(0);
+/* Written straight onto the two elements that read it, and only when it changes: the scroller's
+   mask (`--chat-fade`, registered as not inherited) and the foot's fade (`--fade`, the foot's
+   `::before`). Set on the view's column and inherited, each change restyled every turn under it,
+   about 45 ms in WebKit with forty turns drawn, and it changed twice each time older turns were
+   drawn over the top (measured 29 Nov: the chat's tab coming up stuttered for over a second). */
+let fadeShown = -1;
 function measureUnder(): void {
   const box = scroller.value;
-  under.value = box ? Math.min(FADE, Math.max(0, box.scrollHeight - box.scrollTop - box.clientHeight)) : 0;
+  const fade = (box ? Math.min(FADE, Math.max(0, box.scrollHeight - box.scrollTop - box.clientHeight)) : 0) / FADE;
+  if (fade === fadeShown) return;
+  fadeShown = fade;
+  box?.style.setProperty("--chat-fade", String(fade));
+  footBox.value?.style.setProperty("--fade", String(fade));
 }
 
 function toEnd(smooth = false): void {
@@ -672,6 +811,44 @@ const placed = placeAt >= 0 && turns.value.length - placeAt < PAGE;
 if (placed) drawn.value = Math.max(FIRST, turns.value.length - placeAt + 1);
 else if (!ui.value.stuck && ui.value.scroll !== null) drawn.value = PAGE;
 
+// Finished turns keep their measured height and DOM (search, selection and actions included).
+// The current turn stays uncontained: WebKit must repaint every new streamed line.
+const canContain = typeof Element.prototype.checkVisibility === "function" && CSS.supports("content-visibility", "auto") && CSS.supports("contain-intrinsic-block-size", "auto 1px");
+const containLongChat = computed(() => canContain && turns.value.length > PAGE);
+let containTimer: ReturnType<typeof setTimeout> | undefined;
+/** Whether any turn was contained: a page that never was is never looked through for one. */
+let contained = false;
+function containSoon(): void {
+  if (!containLongChat.value || containTimer !== undefined || gone) return;
+  containTimer = setTimeout(() => {
+    containTimer = undefined;
+    const last = turns.value[turns.value.length - 1]?.key;
+    const rows = turnElements()
+      .filter((row) => !row.hasAttribute("data-hcontent") && row.dataset.turn !== last && [...row.querySelectorAll(".chat-md")].every((md) => md.hasChildNodes()));
+    // Read every box before writing any style. No estimated heights or per-turn observers.
+    const sizes = rows.map((row) => row.getBoundingClientRect().height);
+    rows.forEach((row, i) => {
+      row.style.containIntrinsicBlockSize = `auto ${sizes[i]}px`;
+      row.dataset.hcontent = "";
+    });
+    if (rows.length) contained = true;
+  }, 250);
+}
+watch([containLongChat, shownTurns], () => {
+  if (containLongChat.value) containSoon();
+  else {
+    clearTimeout(containTimer);
+    containTimer = undefined;
+    if (!contained) return;
+    contained = false;
+    for (const row of thread.value?.querySelectorAll<HTMLElement>("[data-hcontent]") ?? []) {
+      delete row.dataset.hcontent;
+      row.style.removeProperty("contain-intrinsic-block-size");
+    }
+  }
+}, { flush: "post" });
+onBeforeUnmount(() => clearTimeout(containTimer));
+
 let grower: ResizeObserver | null = null;
 onMounted(() => {
   following = ui.value.stuck;
@@ -687,11 +864,14 @@ onMounted(() => {
     void cover();
   });
   grower = new ResizeObserver(() => {
+    containSoon();
     if (following) toEnd();
     keepHeld();
-    if (lookAgain !== undefined) refind();
+    if (lookAgain !== undefined) refindSoon();
+    trimSoon();
     measureBar();
     measureUnder();
+    stickTop();
   });
   if (thread.value) grower.observe(thread.value);
   // The view's own room too: the foot grows (the status line comes, the composer takes lines) and
@@ -791,6 +971,54 @@ onMounted(() => {
 watch([lineBox, () => ui.value.card], () => void nextTick(measureLine));
 onBeforeUnmount(() => liner?.disconnect());
 
+/** The card lifted into the top layer (lib/hud/lift, DetailCard) stands where it stood in the foot:
+ * on the line, as wide as it, followed each frame while it shows (a floating panel moves without a
+ * resize), and as faded as the panel is while that folds, since the top layer escapes its opacity. */
+const cardPlace = ref<Record<string, string> | undefined>(undefined);
+let cardFollow = 0;
+function placeCard(): void {
+  const line = lineBox.value;
+  if (!line || !canLift) {
+    cardPlace.value = undefined;
+    return;
+  }
+  const box = line.getBoundingClientRect();
+  const panel = line.closest<HTMLElement>("[data-hroot]");
+  const fade = panel ? Number(getComputedStyle(panel).opacity) : 1;
+  const next: Record<string, string> = { left: `${Math.round(box.left)}px`, width: `${Math.round(box.width)}px`, bottom: `${Math.round(window.innerHeight - box.top + 6)}px` };
+  if (box.width === 0) next.visibility = "hidden";
+  if (fade < 1) next.opacity = String(fade);
+  const was = cardPlace.value;
+  if (!was || Object.keys(next).length !== Object.keys(was).length || Object.entries(next).some(([key, value]) => was[key] !== value)) cardPlace.value = next;
+}
+function followCard(): void {
+  placeCard();
+  cardFollow = ui.value.card ? requestAnimationFrame(followCard) : 0;
+}
+watch(
+  () => ui.value.card,
+  (open) => {
+    cancelAnimationFrame(cardFollow);
+    cardFollow = 0;
+    if (open) followCard();
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => cancelAnimationFrame(cardFollow));
+
+/** The card's way out (`card-leave-active`, 0.16 s): while the HUD kit runs, the hole the card cuts
+ * in the view under it is the kit's, and with WebGL its pane and frames too, and the kit reads no CSS
+ * opacity: they fade with its words through the kit (`kit-fade`), else they stood whole as the words
+ * went and dropped at the end, a frame sliding down and gone at once (the user's word, 29 Nov). The
+ * slide stays CSS's, and the fade begins in the frame it does: Vue puts `card-leave-to` on two frames
+ * after the leave began. */
+const CARD_LEAVE = 0.16;
+function cardLeave(el: Element): void {
+  if (!KIT.started || !(el instanceof HTMLElement) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  el.classList.add("kit-fade");
+  requestAnimationFrame(() => requestAnimationFrame(() => KIT.fade(el, 0, CARD_LEAVE)));
+}
+
 /** Esc shuts the card first, wherever the keyboard is in this view (the composer too), unless a
  * dialog over it has the key. */
 function escCard(event: KeyboardEvent): void {
@@ -844,6 +1072,51 @@ function lightThumb(n: number): HTMLElement | null {
   const key = lightShots.value[n - 1]?.key;
   return key ? (root.value?.querySelector<HTMLElement>(`[data-shot="${CSS.escape(key)}"] img`) ?? null) : null;
 }
+
+/* Older pages are kept while they are being read. Once the end has stood still for two seconds,
+   only the latest page needs DOM. Entries, bookmarks and expanded rows stay in the model. */
+let trimTimer: ReturnType<typeof setTimeout> | undefined;
+/** The oldest turn drawn before a trim, by its place in the conversation (`searchReach`). */
+let trimmedFrom: number | null = null;
+function cancelTrim(): void {
+  clearTimeout(trimTimer);
+  trimTimer = undefined;
+}
+function trimSoon(): void {
+  if (gone || shownCount.value <= PAGE || !following || trimTimer !== undefined) return;
+  trimTimer = setTimeout(() => {
+    trimTimer = undefined;
+    const box = scroller.value;
+    if (!box || !following || !atEnd() || barHeld || filling || !whole.value || held ||
+      finds.has(id.value) || dialog.value || long.value || lightStart.value !== null || planVisible.value || ui.value.card) return;
+    const picked = getSelection();
+    if (picked && !picked.isCollapsed && [...Array(picked.rangeCount).keys()].some((i) => picked.getRangeAt(i).intersectsNode(thread.value!))) return;
+    const older = turnElements().slice(0, -PAGE);
+    // Never remove a visible turn, an editor (even blurred), or a command/diff with local state.
+    if (!older.length || older[older.length - 1].getBoundingClientRect().bottom > box.getBoundingClientRect().top ||
+      older.some((row) => row.contains(document.activeElement) || row.querySelector(".editing, .command-row.open, .command-row.bare, .change-row"))) return;
+    trimmedFrom = Math.min(trimmedFrom ?? Infinity, Math.max(0, turns.value.length - shownCount.value));
+    shownCount.value = PAGE;
+    drawn.value = PAGE;
+    void nextTick(() => {
+      if (gone) return;
+      if (following) pin(box);
+      ui.value.scroll = box.scrollTop;
+      keepPlace();
+      measureUnder();
+      stickTop();
+    });
+  }, 2000);
+}
+watch([shownCount, whole, () => finds.has(id.value), dialog, long, lightStart, planVisible, () => ui.value.card], () => {
+  cancelTrim();
+  trimSoon();
+}, { flush: "post" });
+onMounted(() => document.addEventListener("selectionchange", trimSoon));
+onBeforeUnmount(() => {
+  cancelTrim();
+  document.removeEventListener("selectionchange", trimSoon);
+});
 
 const terminals = computed<TerminalRef[]>(() => {
   const project = snapshot.value?.projects.find((each) => each.path === path.value);
@@ -1188,6 +1461,8 @@ watch(
 /* ---------- the panel's hold on it: the keyboard, ⌘F ---------- */
 
 const finder = new ChatFind(() => thread.value, FIND_LIMIT);
+let pendingFind = "";
+let findSteps: Array<"next" | "previous"> = [];
 
 let registered: ChatHost | null = null;
 let registeredComposer: ComposerApi | null = null;
@@ -1196,17 +1471,31 @@ onMounted(() => {
     focus: () => composer.value?.focus(),
     selection: () => finder.selection(),
     search: (query, options, step) => {
-      const found = finder.search(query, options, step);
-      // Older turns of the page still to be drawn: all of them now, and the search once more
-      // where it stands as they get their words, so it counts what it always counted.
-      if (query && !whole.value) {
-        clearTimeout(lookAgain);
-        lookAgain = setTimeout(() => (lookAgain = undefined), 500);
-        void drawAll().then(refind);
+      const drawing = !!query && (shownCount.value < searchReach() || !whole.value || lookAgain !== undefined);
+      // A new query's step only says where to begin (the newest match), and the finder takes it
+      // now; a step on the same query moves, and waits for the turns still to be drawn.
+      const request = JSON.stringify([query, options]);
+      const same = request === pendingFind;
+      pendingFind = request;
+      const found = finder.search(query, options, drawing && same ? null : step);
+      if (!same || !drawing || found.invalid) findSteps = [];
+      if (drawing && !found.invalid) {
+        if (step && same) findSteps.push(step);
+        // The match took the view from its end: it stays there while older turns come in above.
+        if (!atEnd()) following = false;
+        drawAll();
+        refindSoon();
       }
       return found;
     },
-    clear: () => finder.clear(),
+    clear: () => {
+      clearTimeout(lookAgain);
+      lookAgain = undefined;
+      findSteps = [];
+      pendingFind = "";
+      finder.clear();
+      trimSoon();
+    },
   };
   hostChat(id.value, registered);
   registeredComposer = composer.value;
@@ -1218,18 +1507,38 @@ onBeforeUnmount(() => {
   registerComposer(id.value, null, registeredComposer ?? undefined);
 });
 
-/** Set for a moment after a search made the whole page be drawn: the search is made again as the
- * conversation's height changes (the new turns' Markdown coming in). */
+/** Search again after the older pages and their Markdown have settled. */
 let lookAgain: ReturnType<typeof setTimeout> | undefined;
 onBeforeUnmount(() => clearTimeout(lookAgain));
+function refindSoon(): void {
+  clearTimeout(lookAgain);
+  lookAgain = setTimeout(() => {
+    lookAgain = undefined;
+    if (gone || !finds.get(id.value)?.query) return;
+    if (!whole.value) return refindSoon();
+    clearTimeout(letGo);
+    held = null;
+    refind();
+    // Brought to an older message: the view stays there as what is left to come in grows the
+    // conversation, rather than following its end.
+    if (!atEnd()) {
+      following = false;
+      ui.value.stuck = false;
+    }
+  }, 100);
+}
 
 /** The open search, found again where it stands. */
 function refind(): void {
   const find = finds.get(id.value);
   if (!find?.query || gone) return;
-  const found = finder.search(find.query, findOptions, null);
+  if (!whole.value) return refindSoon();
+  let found = finder.search(find.query, findOptions, null);
+  for (const step of findSteps) found = finder.search(find.query, findOptions, step);
+  findSteps = [];
   find.index = found.index;
   find.count = found.count;
+  find.invalid = found.invalid;
 }
 
 // New words while the search is open: found again where it stands.
@@ -1299,7 +1608,7 @@ const retryText = computed(() => {
 </script>
 
 <template>
-  <div ref="root" class="chat-view" @keydown="onKey">
+  <div ref="root" class="chat-view" @keydown="onKey" @focusin="trimSoon">
     <div ref="mainBox" class="main">
       <TerminalFind :id="id" class="find" />
       <!-- A click on the conversation keeps the keyboard in the view (⌘F, the panes' keys, the arrows). -->
@@ -1324,7 +1633,7 @@ const retryText = computed(() => {
             <div v-if="!starting" class="examples">
               <template v-for="(text, i) in exampleRows" :key="i">
                 <!-- Written in place: the return key's mark where the arrow was, green. -->
-                <div v-if="editing && editing.at === i" class="example editing">
+                <div v-if="editing && editing.at === i" data-h="field" class="example editing">
                   <input
                     :ref="holdEditBox"
                     v-model="editing.text"
@@ -1336,22 +1645,22 @@ const retryText = computed(() => {
                     @keydown="onExampleKey"
                     @blur="saveExample"
                   />
-                  <button type="button" class="example-save" :title="t('common.save')" :aria-label="t('common.save')" @mousedown.prevent @click="saveExample">
+                  <button type="button" data-h="btn" data-quiet class="example-save" :title="t('common.save')" :aria-label="t('common.save')" @mousedown.prevent @click="saveExample">
                     <Icon name="enter" :size="13" />
                   </button>
                 </div>
-                <button v-else type="button" class="example" @click="useExample(text)" @contextmenu="examplesMenuAt($event, i)">
+                <button v-else type="button" data-h="row" class="example" @click="useExample(text)" @contextmenu="examplesMenuAt($event, i)">
                   <span class="example-text">{{ text }}</span>
                   <Icon name="arrow-right" :size="13" class="example-go" />
                 </button>
               </template>
               <div v-if="!editing && roomForMore" class="example-tools">
-                <button type="button" class="example-tool" @click="editExample(chatExamples.length)"><Icon name="plus" :size="10" />{{ t("chat.empty.add") }}</button>
+                <button type="button" data-h="btn" data-quiet class="example-tool" @click="editExample(chatExamples.length)"><Icon name="plus" :size="10" />{{ t("chat.empty.add") }}</button>
               </div>
             </div>
             <Spinner v-else :size="14" />
           </div>
-          <button v-if="hiddenTurns && whole" type="button" class="earlier" @click="showEarlier">{{ t("chat.earlier", { count: hiddenTurns }) }}</button>
+          <button v-if="hiddenTurns && whole" type="button" data-h="btn" data-quiet class="earlier" @click="showEarlier">{{ t("chat.earlier", { count: hiddenTurns }) }}</button>
           <ChatTurn
             v-for="turn in shownTurns"
             :key="turn.key"
@@ -1381,15 +1690,15 @@ const retryText = computed(() => {
             @picture="showPicture"
           />
           <!-- The process ended: why, and the two ways on. -->
-          <div v-if="exited" class="state-card" role="alert">
+          <div v-if="exited" data-h="pane" data-plain data-cut="7 7 7 7" class="state-card" role="alert">
             <div class="state-head">
               <AgentMark agent="claude" :size="14" />
               <span>{{ exitText }}</span>
             </div>
             <pre v-if="model.exit?.stderr" class="stderr selectable">{{ model.exit.stderr }}</pre>
             <div class="state-actions">
-              <button v-if="model.exit?.reason !== 'notFound'" type="button" class="control primary" @click="restart"><Icon name="restart" :size="12" />{{ t("chat.exit.restart") }}</button>
-              <button v-if="session" type="button" class="control" @click="toTerminal"><Icon name="terminal" :size="12" />{{ t("chat.exit.terminal") }}</button>
+              <button v-if="model.exit?.reason !== 'notFound'" type="button" data-h="btn" data-primary class="control primary" @click="restart"><Icon name="restart" :size="12" />{{ t("chat.exit.restart") }}</button>
+              <button v-if="session" type="button" data-h="btn" data-ghostbtn class="control" @click="toTerminal"><Icon name="terminal" :size="12" />{{ t("chat.exit.terminal") }}</button>
             </div>
           </div>
         </div>
@@ -1402,8 +1711,8 @@ const retryText = computed(() => {
       </Transition>
 
       <!-- Over the composer: the status line, then notices, the to-do list, the cards waiting on the user. -->
-      <div ref="footBox" class="foot" :style="{ '--bar': `${bar}px`, '--fade': under / FADE }">
-        <button v-if="!ui.stuck && !empty" type="button" class="to-end" :title="t('chat.toEnd')" :aria-label="t('chat.toEnd')" @click="toEnd(true)">
+      <div ref="footBox" class="foot" :style="{ '--bar': `${bar}px` }">
+        <button v-if="!ui.stuck && !empty" type="button" data-h="btn" class="to-end" :title="t('chat.toEnd')" :aria-label="t('chat.toEnd')" @click="toEnd(true)">
           <Icon name="chevron-down" :size="14" />
         </button>
         <!-- Always the foot's top row, over the notices, the to-do list and the cards (the user's
@@ -1425,7 +1734,7 @@ const retryText = computed(() => {
               <span v-if="!phase.stuck" :key="phase.turn ? 'turn' : 'alone'" class="band" aria-hidden="true"><span class="lit">{{ phase.text }}</span></span>
             </span>
             <span class="faint">{{ elapsed }}</span>
-            <button v-if="phase.stuck" type="button" class="control small" @click="interrupt">{{ t("chat.status.stop") }}</button>
+            <button v-if="phase.stuck" type="button" data-h="btn" data-ghostbtn class="control small" @click="interrupt">{{ t("chat.status.stop") }}</button>
           </div>
           <span class="grow"></span>
           <div class="ghosts" role="group" :aria-label="t('chat.side.title')">
@@ -1434,6 +1743,8 @@ const retryText = computed(() => {
             <button
               v-if="btwLine"
               type="button"
+              data-h="btn"
+              data-quiet
               :class="['ghost', { on: btwLine.open }]"
               :aria-pressed="btwLine.open"
               :aria-label="btwLine.label"
@@ -1447,6 +1758,8 @@ const retryText = computed(() => {
               v-for="ghost in ghosts"
               :key="ghost.tab"
               type="button"
+              data-h="btn"
+              data-quiet
               :class="['ghost', { on: ui.card === ghost.tab }]"
               :aria-pressed="ui.card === ghost.tab"
               :aria-label="ghost.state ? `${ghost.label}, ${ghost.state}` : ghost.label"
@@ -1462,7 +1775,7 @@ const retryText = computed(() => {
             </button>
           </div>
           <!-- The card stands on the line, as wide as the composer (CK3, the user's pick of 16 Nov). -->
-          <Transition name="card">
+          <Transition name="card" @leave="cardLeave">
             <DetailCard
               v-if="ui.card"
               :id="id"
@@ -1473,6 +1786,7 @@ const retryText = computed(() => {
               :pending-by-tool="pendingByTool"
               :tab="ui.card"
               :most="cardMost"
+              :style="cardPlace"
               @tab="(tab) => (ui.card = tab)"
               @close="ui.card = null"
               @long="(title, text) => (long = { title, text })"
@@ -1480,27 +1794,27 @@ const retryText = computed(() => {
             />
           </Transition>
         </div>
-        <div v-if="rateText" :class="['banner', { bad: model.rateLimit?.status === 'rejected' }]">
+        <div v-if="rateText" data-h="pane" data-plain data-cut="6 6 6 6" :data-warm-tone="model.rateLimit?.status === 'rejected' ? 'bad' : 'warn'" data-warm=".02 .5 .35 260" :class="['banner', { bad: model.rateLimit?.status === 'rejected' }]">
           <Icon name="fuel" :size="12" /><span class="grow">{{ rateText }}</span>
-          <button type="button" class="x" :aria-label="t('common.close')" @click="closeLimit">×</button>
+          <button type="button" data-h="btn" data-quiet class="x" :aria-label="t('common.close')" @click="closeLimit">×</button>
         </div>
-        <div v-if="retryText" class="banner"><Spinner :size="11" /><span>{{ retryText }}</span></div>
-        <div v-if="notice" class="banner bad">
+        <div v-if="retryText" data-h="pane" data-plain data-cut="6 6 6 6" data-warm-tone="warn" data-warm=".02 .5 .35 260" class="banner"><Spinner :size="11" /><span>{{ retryText }}</span></div>
+        <div v-if="notice" data-h="pane" data-plain data-cut="6 6 6 6" data-warm-tone="bad" data-warm=".02 .5 .35 260" class="banner bad">
           <span class="grow">{{ notice.text }}</span>
-          <button v-if="notice.terminal && session" type="button" class="control small" @click="toTerminal">{{ t("chat.exit.terminal") }}</button>
-          <button type="button" class="x" :aria-label="t('common.close')" @click="notice = null">×</button>
+          <button v-if="notice.terminal && session" type="button" data-h="btn" data-ghostbtn class="control small" @click="toTerminal">{{ t("chat.exit.terminal") }}</button>
+          <button type="button" data-h="btn" data-quiet class="x" :aria-label="t('common.close')" @click="notice = null">×</button>
         </div>
-        <div v-if="confirmTerminal !== null" class="banner ask" role="alertdialog">
+        <div v-if="confirmTerminal !== null" data-h="pane" data-plain data-cut="6 6 6 6" class="banner ask" role="alertdialog">
           <span class="grow">{{ t("chat.terminal.ask", { command: confirmTerminal }) }}</span>
-          <button type="button" class="control small" @click="confirmTerminal = null">{{ t("common.cancel") }}</button>
-          <button type="button" class="control small primary" @click="toTerminal">{{ t("chat.exit.terminal") }}</button>
+          <button type="button" data-h="btn" data-ghostbtn class="control small" @click="confirmTerminal = null">{{ t("common.cancel") }}</button>
+          <button type="button" data-h="btn" data-primary class="control small primary" @click="toTerminal">{{ t("chat.exit.terminal") }}</button>
         </div>
         <!-- The to-do list and the card scroll inside their own room, so the conversation keeps some. -->
         <div v-if="model.todos?.length || (cards.length && !planCard) || planBarShown" class="pinned">
           <TodoList v-if="model.todos?.length" :todos="model.todos" :folded="ui.todosFolded" @fold="ui.todosFolded = !ui.todosFolded" />
           <ChatCard v-if="cards.length && !planCard" :id="id" :key="cards[0].requestId" :path="path" :pending="cards[0]" :more="cards.length - 1" :compact="false" @answer="(given) => answer(cards[0], given)" @terminal="toTerminal" />
           <!-- Claude's plan folded away: it waits here, opened again or approved as it is. -->
-          <div v-if="planBarShown" ref="planBar" class="plan-bar">
+          <div v-if="planBarShown" ref="planBar" data-h="pane" data-plain data-cut="7 7 7 7" data-warm=".04 .12 .45 150" data-warm-tone="claude" class="plan-bar">
             <ChatIcon name="plan" :size="14" class="plan-bar-icon" />
             <div class="plan-bar-q">
               <b>{{ t("chatInput.plan.waiting") }}</b>
@@ -1508,7 +1822,7 @@ const retryText = computed(() => {
             </div>
             <span v-if="cards.length > 1" class="cc-more">{{ t("chatInput.card.more", { count: cards.length - 1 }) }}</span>
             <div class="plan-bar-acts">
-              <button type="button" class="cc-btn" @click="unfoldPlan(planBar)"><Icon name="maximize" :size="12" />{{ t("chatInput.plan.open") }}</button>
+              <button type="button" data-h="btn" data-ghostbtn class="cc-btn" @click="unfoldPlan(planBar)"><Icon name="maximize" :size="12" />{{ t("chatInput.plan.open") }}</button>
               <PlanStart :id="id" :mode="ui.planMode" :sending="planBarSending" @start="startPlan" @pick="(picked) => (ui.planMode = picked)" />
             </div>
           </div>
@@ -1600,6 +1914,12 @@ const retryText = computed(() => {
 }
 .scroll:focus {
   outline: none;
+}
+
+/* Only measured, finished turns in long chats. Eight pixels keep the sticky row's shadow whole. */
+.thread > [data-hcontent] {
+  content-visibility: auto;
+  overflow-clip-margin: 8px;
 }
 
 .thread {
@@ -2278,6 +2598,17 @@ const retryText = computed(() => {
   transform: translateY(6px);
 }
 
+/* The kit fades the card on its way out (cardLeave): its opacity is the kit's alone, written each
+   frame, which a transition would chase a beat behind and whose first frame, at 1, is left to the
+   class. The slide alone is CSS's. */
+.card-leave-active.kit-fade {
+  transition: transform 0.16s ease;
+}
+
+.card-leave-to.kit-fade {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .card-enter-active,
   .card-leave-active,
@@ -2304,11 +2635,117 @@ const retryText = computed(() => {
 .scrim-leave-to {
   opacity: 0;
 }
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   While the kit draws, the chat stands on its screen's glass (the terminal panel's pane), as the
+   canvas's does, rather than on the terminals' solid ground: the kit draws under the page, so a
+   solid ground would hide every pane, plate and light of it here. The fades that were drawn in
+   that ground are masks now (the conversation's edges, and under the stuck message: ChatTurn's M1,
+   `underStuck`). The
+   cards, notices, buttons and rows are the kit's (data-h): their own grounds, frames and round
+   corners step back, the words keep their colours. Without the kit (CSS glass) nothing changes. */
+/* The code's own ground (lib/codeThemes), the one its colours read on at 4.5:1 at least
+   (ChatMarkdown's code blocks): a command or an output shown in the chat stands on it too. */
+.chat-view {
+  --chat-code: #080a0e;
+}
+
+:root[data-theme="light"] .chat-view {
+  --chat-code: #fbfbfc;
+}
+
+:root.h-gl .chat-view {
+  --bg-panel: transparent;
+  --chat-frost: rgba(9, 12, 17, 0.95);
+  background: transparent;
+}
+
+/* The ground is the glass's tone as it is drawn at the conversation's top (measured off the dusk
+   panel; the kit's own `--shade` is a step lighter, a band there). */
+:root.h-gl[data-theme="light"] .chat-view {
+  --chat-frost: rgba(246, 247, 249, 0.96);
+}
+
+/* The conversation fades out at its top, under the sticky message's edge, and into the foot as far
+   as there is conversation under it (--chat-fade, the scroller's own: `measureUnder`), under the
+   button that goes to its end too. */
+:root.h-gl .scroll {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 44px), rgb(0 0 0 / calc(1 - var(--chat-fade, 0))) 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 44px), rgb(0 0 0 / calc(1 - var(--chat-fade, 0))) 100%);
+}
+
+:root.h-gl .foot::before {
+  display: none;
+}
+
+:root.h-gl :is(.state-card, .plan-bar, .banner, .banner.bad, .banner.ask, .example, .example.editing)[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .example:hover {
+  background: transparent;
+}
+
+:root.h-gl .examples {
+  gap: 2px;
+}
+
+:root.h-gl .stderr {
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:root.h-gl :is(.control, .control.small, .control.primary, .earlier, .example-tool, .example-save, .x, .cc-btn)[data-h],
+:root.h-gl :is(.control, .control.primary, .earlier, .example-save, .cc-btn)[data-h]:hover:not(:disabled) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .control.primary[data-h] {
+  color: var(--strong);
+}
+
+:root.h-gl .x[data-h] {
+  width: 22px;
+  height: 22px;
+}
+
+/* Over the conversation's end: the kit's plate, on a frosted ground of its own cut as the kit cuts
+   it, so nothing that scrolls under it shows through. */
+:root.h-gl .to-end[data-h] {
+  border: 0;
+  border-radius: 0;
+  background: var(--chat-frost);
+  box-shadow: none;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+
+/* The status line's buttons and the small ones in the thread are the kit's quiet ones, words and
+   an icon with no frame, lit only under the pointer or the keyboard (the user's word, 29 Nov:
+   "çerçevesi olmasın"); the kit's quiet width is an icon's, so theirs is their words'. */
+:is(.ghost, .earlier, .example-tool)[data-h] {
+  width: auto;
+}
+
+:root.h-gl :is(.ghost, .earlier, .example-tool)[data-h] {
+  border-radius: 0;
+}
 </style>
 
 <!-- The search's marks (lib/chat/find: the CSS Custom Highlight API), in the terminal search's
-     colours. Not scoped: highlights are named for the whole page. -->
+     colours, and the scroller's fade registered. Not scoped: highlights and registered properties
+     are named for the whole page. -->
 <style>
+/* The scroller's fade into the foot (`measureUnder`): never inherited, so a change of it restyles the
+   scroller alone, not every turn it holds. */
+@property --chat-fade {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
 ::highlight(chat-find) {
   background-color: var(--find-bg);
 }

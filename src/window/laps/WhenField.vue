@@ -261,7 +261,7 @@ const next = computed(() => (moments.value.length ? t("laps.when.next", { moment
 
 <template>
   <div class="when-field">
-    <div class="seg small" role="radiogroup" :aria-label="t('laps.fact.when')">
+    <div data-h="seg" class="seg small" role="radiogroup" :aria-label="t('laps.fact.when')">
       <button v-for="one in PRESETS" :key="one.id" type="button" role="radio" :aria-checked="preset === one.id" :class="{ on: preset === one.id }" @click="pick(one.id)">
         {{ t(one.label) }}
       </button>
@@ -269,33 +269,33 @@ const next = computed(() => (moments.value.length ? t("laps.when.next", { moment
 
     <div class="line">
       <template v-if="when.kind === 'daily'">
-        <input class="input num time" maxlength="5" :value="when.at" :aria-label="t('laps.when.time')" @change="setTime('at', $event)" />
+        <input data-h="field" class="input num time" maxlength="5" :value="when.at" :aria-label="t('laps.when.time')" @change="setTime('at', $event)" />
       </template>
 
       <template v-else-if="when.kind === 'every'">
         <span>{{ t("laps.when.everyLead") }}</span>
-        <input class="input num" inputmode="numeric" maxlength="4" :value="figure" :aria-label="t('laps.when.every')" @change="setFigure" />
-        <select class="select small-select" :value="unit" :aria-label="t('laps.when.unit')" @change="setUnit">
+        <input data-h="field" class="input num" inputmode="numeric" maxlength="4" :value="figure" :aria-label="t('laps.when.every')" @change="setFigure" />
+        <select data-h="field" class="select small-select" :value="unit" :aria-label="t('laps.when.unit')" @change="setUnit">
           <option value="minutes">{{ t("laps.when.unit.minutes") }}</option>
           <option value="hours">{{ t("laps.when.unit.hours") }}</option>
         </select>
-        <input class="input num time" maxlength="5" :value="when.from ?? ''" placeholder="00:00" :aria-label="t('laps.when.from')" @change="setTime('from', $event)" />
+        <input data-h="field" class="input num time" maxlength="5" :value="when.from ?? ''" placeholder="00:00" :aria-label="t('laps.when.from')" @change="setTime('from', $event)" />
         <span>–</span>
-        <input class="input num time" maxlength="5" :value="when.to ?? ''" placeholder="23:59" :aria-label="t('laps.when.to')" @change="setTime('to', $event)" />
+        <input data-h="field" class="input num time" maxlength="5" :value="when.to ?? ''" placeholder="23:59" :aria-label="t('laps.when.to')" @change="setTime('to', $event)" />
       </template>
 
       <template v-else-if="when.kind === 'once'">
-        <input class="input date" type="date" :value="onceDate" :aria-label="t('laps.when.date')" @change="setDate" />
-        <input class="input num time" maxlength="5" :value="clock(when.at)" :aria-label="t('laps.when.time')" @change="setTime('at', $event)" />
+        <input data-h="field" class="input date" type="date" :value="onceDate" :aria-label="t('laps.when.date')" @change="setDate" />
+        <input data-h="field" class="input num time" maxlength="5" :value="clock(when.at)" :aria-label="t('laps.when.time')" @change="setTime('at', $event)" />
       </template>
 
       <span v-else-if="when.kind === 'refill'" class="hint">{{ t(agentKey("laps.when.refill.hint", agent)) }}</span>
 
       <template v-else-if="when.kind === 'cron'">
-        <input class="input mono cron" spellcheck="false" :value="when.expr" placeholder="0 9 * * 1-5" :aria-label="t('laps.when.cron')" @change="setCron" />
+        <input data-h="field" class="input mono cron" spellcheck="false" :value="when.expr" placeholder="0 9 * * 1-5" :aria-label="t('laps.when.cron')" @change="setCron" />
       </template>
 
-      <div v-if="days !== null" class="seg small days" role="group" :aria-label="t('laps.when.days')">
+      <div data-h="seg" v-if="days !== null" class="seg small days" role="group" :aria-label="t('laps.when.days')">
         <button v-for="day in DAYS" :key="day" type="button" :aria-pressed="dayOn(day)" :class="{ on: dayOn(day) }" @click="toggleDay(day)">{{ weekdayShort(day) }}</button>
       </div>
     </div>
@@ -307,6 +307,7 @@ const next = computed(() => (moments.value.length ? t("laps.when.next", { moment
   </div>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped src="./laps.css"></style>
 
 <style scoped>

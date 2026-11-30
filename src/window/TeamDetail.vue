@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 
 import Icon from "../components/Icon.vue";
 import { parseKey, rowKey, useGroupReorder } from "../lib/groupReorder";
+import { KIT } from "../lib/hud/kit";
 import { t } from "../lib/i18n";
 import { useNativeMenu } from "../lib/nativeMenu";
 import { dragRegion, keys } from "../lib/platform";
@@ -11,6 +12,7 @@ import { launchTeam, membersOf, setTeamProjects, startTeam, stopTeam, teamAsk, t
 import type { Team } from "../lib/types";
 import SwapLabel from "./team/SwapLabel.vue";
 import TeamClaude from "./team/TeamClaude.vue";
+import { vPanelRoom } from "../lib/panelRoom";
 
 /**
  * A team's details, in the pane a project's take: its name, starting and stopping it, the order
@@ -37,6 +39,17 @@ const stopLabels = computed(() => [{ id: "stop", text: t("team.stop"), icon: "st
 const list = ref<HTMLElement | null>(null);
 const drag = useGroupReorder(list, (change) => void setTeamProjects(props.team.id, change.keys.map((key) => parseKey(key).id)));
 const menu = useNativeMenu();
+// A dragged project moves by a transform the kit can't hear: it measures each frame while the drag
+// goes, and for the slide into place after it (as the project list does, WindowApp).
+const dragFrames = () => KIT.touch(250);
+watch(drag.dragging, (key) => {
+  if (key !== null) addEventListener("pointermove", dragFrames, { passive: true });
+  else {
+    removeEventListener("pointermove", dragFrames);
+    KIT.touch(400);
+  }
+});
+onBeforeUnmount(() => removeEventListener("pointermove", dragFrames));
 
 /** The listed projects that aren't in this team: what "Add project" offers. */
 const others = computed(() => (snapshot.value?.projects ?? []).filter((project) => !props.team.projects.includes(project.path)));
@@ -81,13 +94,13 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
 </script>
 
 <template>
-  <section class="detail" :aria-label="t('team.details')">
+  <section class="detail" data-h="sheet" data-bend="right" data-cut="14 4 14 4" :aria-label="t('team.details')">
     <!-- The name and the line under it drag the window; the rename button stays clickable. -->
     <header class="head" :data-tauri-drag-region="dragRegion">
       <div class="title-row">
         <div class="name">{{ team.name }}</div>
-        <button type="button" class="icon" :aria-label="t('team.rename')" :title="t('team.rename')" @click="teamAsk = { kind: 'rename', team }">
-          <Icon name="pencil" :size="16" />
+        <button type="button" class="k-icon" data-h="btn" data-quiet :aria-label="t('team.rename')" :title="t('team.rename')" @click="teamAsk = { kind: 'rename', team }">
+          <Icon name="pencil" :size="15" />
         </button>
       </div>
       <div class="sub">
@@ -95,14 +108,17 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
         <TeamClaude :notes="state.claude" />
       </div>
     </header>
+    <i class="head-rule" data-h="rule" data-fade="right" aria-hidden="true"></i>
 
-    <div class="sections">
+    <div v-panel-room class="sections" data-hclip>
       <!-- Each spins until the servers are really up or down; a start can be stopped on its way. -->
       <section class="block" :aria-label="t('common.devServer')">
         <div class="run">
           <button
             type="button"
-            class="control start"
+            class="k-btn run-control"
+            data-h="btn"
+            data-tone="run"
             :disabled="state.busy || !state.total || state.running === state.total"
             :aria-busy="state.starting"
             :aria-label="state.starting ? t('team.start') : undefined"
@@ -112,7 +128,8 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
           </button>
           <button
             type="button"
-            class="control stop"
+            class="k-btn run-control"
+            data-h="btn"
             :disabled="state.stopping || (!state.running && !state.starting)"
             :aria-busy="state.stopping"
             :aria-label="state.stopping ? t('team.stop') : undefined"
@@ -126,7 +143,7 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
       <section class="block" :aria-label="t('team.order')">
         <div class="commands-head">
           <div class="section-label">{{ t("team.order") }}</div>
-          <button type="button" class="text-button" :disabled="!others.length" @click="addMenu">{{ t("team.addProject") }}</button>
+          <button type="button" class="k-btn k-add" data-h="btn" data-ghostbtn data-cut="3" :disabled="!others.length" @click="addMenu">{{ t("team.addProject") }}</button>
         </div>
         <p v-if="!members.length" class="empty-commands">{{ t("team.noMembers") }}</p>
         <template v-else>
@@ -138,6 +155,8 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
               :key="project.path"
               tabindex="0"
               :data-path="project.path"
+              data-h="row"
+              data-tick="0"
               :class="['member', drag.lineClass(rowKey(project.path))]"
               :style="drag.lineStyle(rowKey(project.path))"
               @pointerdown="drag.down($event, rowKey(project.path))"
@@ -147,7 +166,7 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
               <span class="member-index">{{ i + 1 }}</span>
               <span class="member-name">{{ project.name }}</span>
               <!-- Shown under the pointer or the keyboard. -->
-              <button type="button" class="icon small member-remove" data-no-drag :aria-label="t('team.removeName', { name: project.name })" :title="t('team.leave')" @click="remove(project.path)">
+              <button type="button" class="k-icon member-remove" data-h="btn" data-quiet data-no-drag :aria-label="t('team.removeName', { name: project.name })" :title="t('team.leave')" @click="remove(project.path)">
                 <Icon name="close" :size="13" />
               </button>
             </li>
@@ -157,14 +176,16 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
       </section>
 
       <section class="block">
-        <label class="switch-row">
+        <label class="switch-row" data-h="row">
           <span class="switch-name">{{ t("team.launch") }}</span>
-          <input type="checkbox" role="switch" :checked="team.startAtLaunch" @change="launchTeam(team.id, ($event.target as HTMLInputElement).checked)" />
+          <input type="checkbox" role="switch" data-h="switch" :checked="team.startAtLaunch" @change="launchTeam(team.id, ($event.target as HTMLInputElement).checked)" />
         </label>
       </section>
 
       <section class="block">
-        <button type="button" class="text-button danger" @click="teamAsk = { kind: 'delete', team }">{{ t("team.delete") }}</button>
+        <button type="button" class="k-btn delete" data-h="btn" data-tone="bad" @click="teamAsk = { kind: 'delete', team }">
+          <Icon name="trash" :size="12" />{{ t("team.delete") }}
+        </button>
       </section>
     </div>
   </section>
@@ -192,7 +213,13 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  border-bottom: 1px solid var(--line);
+}
+
+/* Under the head, the kit's rule fading rightward (the canvas's `.ghr`), where the list's head has
+   its own. */
+.head-rule {
+  flex-shrink: 0;
+  margin: 0 8px;
 }
 
 .title-row {
@@ -248,6 +275,7 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
 /* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
    shorter (WindowApp: `--panel-over`). */
 .sections::-webkit-scrollbar-track {
+  --panel-over: inherit;
   margin-bottom: var(--panel-over, 0px);
 }
 
@@ -263,12 +291,15 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
   gap: 8px;
 }
 
-.run .control {
-  flex-shrink: 0;
+/* The start and stop plates, as wide as their words; the kit's plate dims while one can't be pressed. */
+.run-control {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12.5px;
 }
 
-.text-button:disabled {
-  opacity: 0.4;
+.run-control:disabled {
+  opacity: 0.42;
 }
 
 /* The start order: one line a project, close like a list. */
@@ -287,11 +318,6 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
   min-height: 36px;
   margin: 0 -8px;
   padding: 0 4px 0 8px;
-  border-radius: var(--radius-control);
-}
-
-.member:hover {
-  background: var(--bg-row-hover);
 }
 
 .member:focus-visible {
@@ -335,17 +361,16 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.order.reordering .member:hover:not(.dragging) {
-  background: transparent;
-}
 
 .order.reordering .member:not(.dragging) .member-remove {
   opacity: 0;
 }
 
+/* Solid and square, so the rows it passes over don't show through; the kit's light goes with it. */
 .member.dragging {
   position: relative;
   z-index: 2;
+  border-radius: 0;
   background: var(--bg-selected-solid);
   box-shadow:
     0 14px 22px -14px var(--shade-drag),
@@ -378,11 +403,15 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
   color: var(--text-subtle);
 }
 
-/* A setting and its switch, on one line; a long name gives way. */
+/* A setting and its switch, on one line, the whole row the switch's (as Settings' are); a long name
+   gives way. */
 .switch-row {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 34px;
+  margin: 0 -8px;
+  padding: 0 8px;
 }
 
 .switch-name {
@@ -394,14 +423,20 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
   text-overflow: ellipsis;
 }
 
-/* Deleting is quiet until asked for: its text alone says what it is, its edge on the block's. */
-.text-button.danger {
+/* Deleting: the kit's plate in its danger tone, at the block's edge; the dialog asks first. */
+.k-btn.delete {
   align-self: flex-start;
-  margin-left: -8px;
-  color: var(--crash-text);
 }
 
-.text-button.danger:hover {
-  color: var(--crash-text);
+.k-btn.delete:hover {
+  color: var(--bad-text);
+}
+
+/* A sheet beside the list's, level with its top (the kit draws its ground and edges; without WebGL,
+   the CSS glass). */
+.detail {
+  margin: 60px 12px 12px 0;
+  background: none;
+  border-left: 0;
 }
 </style>

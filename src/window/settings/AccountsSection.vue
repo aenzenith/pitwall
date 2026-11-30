@@ -4,7 +4,7 @@ import { computed, onMounted, ref } from "vue";
 import Icon from "../../components/Icon.vue";
 import { accountName, accountsOf, loginEndView, switchAccount, type LoginEndView } from "../../lib/accounts";
 import { t } from "../../lib/i18n";
-import { useNativeMenu } from "../../lib/nativeMenu";
+import { useNativeMenu, type MenuPoint } from "../../lib/nativeMenu";
 import { isMac, isWindows } from "../../lib/platform";
 import { api, now } from "../../lib/store";
 import type { Agent, ClaudeAccount } from "../../lib/types";
@@ -45,19 +45,16 @@ const ends = computed<Record<string, LoginEndView | null>>(() =>
   Object.fromEntries(accounts.value.map((account) => [account.id, other || account.missing ? null : loginEndView(account.id, now.value)])),
 );
 
-/** Its folder, plan and settings, as one line under its name. */
-function details(account: ClaudeAccount): string[] {
-  const parts: string[] = [];
-  if (account.limits.plan) parts.push(account.limits.plan);
-  if (!account.main) parts.push(t(account.shared ? "accounts.sharedSettings" : "accounts.ownSettings"));
-  return parts;
+/** Its settings, beside its name: shared with the main account's or its own (none for the main). */
+function settingsTag(account: ClaudeAccount): string {
+  return account.main ? "" : t(account.shared ? "accounts.sharedSettings" : "accounts.ownSettings");
 }
 
 const revealLabel = computed(() => t(isMac ? "accounts.menu.revealMac" : isWindows ? "accounts.menu.revealWindows" : "accounts.menu.revealLinux"));
 
 const menu = useNativeMenu();
 
-function rowMenu(event: MouseEvent, account: ClaudeAccount): void {
+function rowMenu(event: MouseEvent | MenuPoint, account: ClaudeAccount): void {
   error.value = "";
   void menu.popup(event, [
     { text: t("accounts.menu.use"), enabled: !account.inUse && !account.missing, action: () => void use(account) },
@@ -66,6 +63,12 @@ function rowMenu(event: MouseEvent, account: ClaudeAccount): void {
     // The main account is never removed: no line for it.
     ...(account.main ? [] : ["separator" as const, { text: t("accounts.menu.remove"), action: () => (removing.value = account) }]),
   ]);
+}
+
+/** The row's ⋯: the same menu, under the button. */
+function moreMenu(event: MouseEvent, account: ClaudeAccount): void {
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  rowMenu({ clientX: box.left, clientY: box.bottom + 4 }, account);
 }
 
 /** A command whose failure is told under the list. */
@@ -109,41 +112,66 @@ onMounted(() => {
 </script>
 
 <template>
+  <!-- The canvas's accounts: a row an account, the one in use ticked; its name with how it stands
+       and its settings, under them its folder, plan and when its sign-in ends; at the row's end what
+       can be done to it, the rest in its menu (⋯, or a right-click). -->
   <div class="section accounts" role="group" :aria-labelledby="other ? `accounts-section-${agent}` : 'accounts-section'" @change.stop @submit.stop>
     <div :id="other ? `accounts-section-${agent}` : 'accounts-section'" class="section-label">{{ t("accounts.title") }}</div>
     <!-- The main account is there all the same with none added; nothing before the core says. -->
     <div v-if="accounts.length" class="list">
-      <div v-for="account in accounts" :key="account.id" :class="['account', { missing: account.missing }]" @contextmenu.prevent="rowMenu($event, account)">
+      <div
+        v-for="account in accounts"
+        :key="account.id"
+        data-h="row"
+        :data-state="account.inUse ? 'run' : undefined"
+        :data-tick="account.inUse ? '2' : undefined"
+        :class="['account', { missing: account.missing }]"
+        @contextmenu.prevent="rowMenu($event, account)"
+      >
         <span class="account-text">
-          <span class="account-name">{{ accountName(account) }}</span>
+          <span class="account-head">
+            <span class="account-name">{{ accountName(account) }}</span>
+            <span v-if="account.inUse" class="in-use">{{ t("accounts.inUse") }}</span>
+            <span v-if="settingsTag(account)" class="tag">{{ settingsTag(account) }}</span>
+          </span>
           <span class="account-sub">
             <span class="dir">{{ account.dir }}</span>
-            <template v-if="account.missing"> · <span class="gone">{{ t("accounts.missing") }}</span></template>
-            <template v-for="part in details(account)" :key="part"> · {{ part }}</template>
+            <span v-if="account.missing" class="gone">{{ t("accounts.missing") }}</span>
+            <span v-if="account.limits.plan">{{ account.limits.plan }}</span>
+            <span v-if="ends[account.id]" :class="['account-end', ends[account.id]?.level]" :title="ends[account.id]?.title ?? undefined">{{ ends[account.id]?.text }}</span>
           </span>
-          <span v-if="ends[account.id]" :class="['account-end', ends[account.id]?.level]" :title="ends[account.id]?.title ?? undefined">{{ ends[account.id]?.text }}</span>
         </span>
-        <button
-          v-if="ends[account.id]?.renew"
-          type="button"
-          class="control renew"
-          :aria-label="t('accounts.loginEnd.renewFor', { name: accountName(account) })"
-          @click="
-            error = '';
-            renewing = account;
-          "
-        >
-          {{ t("accounts.loginEnd.renew") }}
-        </button>
-        <span v-if="account.inUse" class="badge">{{ t("accounts.inUse") }}</span>
-        <!-- The whole label is the switch's. -->
-        <label v-if="!account.main" class="sync">
-          {{ t("accounts.syncOnSwitch") }}
-          <input type="checkbox" role="switch" :checked="account.sync" :aria-label="t('accounts.syncOnSwitchFor', { name: accountName(account) })" @change="setSync(account, $event)" />
-        </label>
+        <span class="account-acts">
+          <!-- Its sign-in over: renewing it is the thing to do, lit. -->
+          <button
+            v-if="ends[account.id]?.renew"
+            type="button"
+            data-h="btn"
+            :data-primary="ends[account.id]?.level === 'near' ? undefined : ''"
+            class="control renew"
+            :aria-label="t('accounts.loginEnd.renewFor', { name: accountName(account) })"
+            @click="
+              error = '';
+              renewing = account;
+            "
+          >
+            {{ t("accounts.loginEnd.renew") }}
+          </button>
+          <button v-if="!account.inUse && !account.missing" type="button" data-h="btn" class="control" @click="use(account)">{{ t("accounts.menu.use") }}</button>
+          <!-- The whole label is the switch's. -->
+          <label v-if="!account.main" class="sync">
+            {{ t("accounts.syncOnSwitch") }}
+            <input type="checkbox" role="switch" data-h="switch" :checked="account.sync" :aria-label="t('accounts.syncOnSwitchFor', { name: accountName(account) })" @change="setSync(account, $event)" />
+          </label>
+          <button type="button" data-h="btn" data-quiet class="more" aria-haspopup="menu" :aria-label="t('laps.more')" :title="t('laps.more')" @click="moreMenu($event, account)">
+            <Icon name="more" :size="14" />
+          </button>
+        </span>
       </div>
     </div>
-    <button type="button" class="control add" @click="openAdd"><Icon name="plus" :size="13" />{{ t("accounts.addMenu") }}</button>
+    <div class="foot">
+      <button type="button" data-h="btn" class="control add" @click="openAdd"><Icon name="plus" :size="13" />{{ t("accounts.addMenu") }}</button>
+    </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
     <AccountAddDialog v-if="adding" :agent="other ? agent : undefined" @close="adding = false" />
@@ -165,27 +193,30 @@ onMounted(() => {
 .accounts {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   font-size: 13px;
+}
+
+/* Its name, as a tab's part's, a little closer to its rows. */
+.accounts > .section-label {
+  margin-bottom: 4px;
 }
 
 .list {
   display: flex;
   flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
 }
 
+/* A row a little wider than its words, the kit's tick at its start for the one in use. */
 .account {
-  min-height: 52px;
-  padding: 7px 0;
+  min-height: 54px;
+  margin: 0 -12px;
+  padding: 8px 12px 8px 18px;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 12px;
-  border-top: 1px solid var(--line-soft);
-}
-
-.list > .account:first-child {
-  border-top: 0;
 }
 
 .account-text {
@@ -193,52 +224,75 @@ onMounted(() => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+}
+
+.account-head {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
 }
 
 .account-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.in-use {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--run-text);
+}
+
+.tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--faint);
+  white-space: nowrap;
 }
 
 .account-sub {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.account-sub > span {
+  flex-shrink: 0;
+}
+
+.account-sub > .account-end {
+  flex-shrink: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--text-subtle);
 }
 
 .dir {
-  font-family: var(--font-mono);
+  font-family: var(--mono, var(--font-mono));
+  color: var(--faint);
 }
 
 /* When its sign-in ends: plain while far, in the warning's colour within three days, the crash's
    once past. */
-.account-end {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--text-subtle);
-}
-
 .account-end.near {
   color: var(--warn-text);
 }
 
 .account-end.ended,
 .account-end.out {
-  color: var(--crash-text);
-}
-
-.renew {
-  flex-shrink: 0;
-  height: 26px;
-  padding: 0 10px;
-  font-size: 12px;
+  color: var(--bad-text);
 }
 
 .gone {
@@ -246,25 +300,50 @@ onMounted(() => {
 }
 
 .account.missing .account-name {
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
-.sync {
+.account-acts {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
+  gap: 8px;
+}
+
+.sync {
+  display: inline-flex;
+  align-items: center;
   gap: 10px;
+  margin-left: 4px;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--soft);
   white-space: nowrap;
 }
 
+.more {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--soft);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .add {
-  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 30px;
-  padding: 0 12px;
+}
+
+.accounts > .error {
+  margin-top: 8px;
 }
 </style>

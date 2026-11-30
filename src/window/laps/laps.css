@@ -2,6 +2,22 @@
    pills and dialogs, in the app's own look (the board's and the backup's). Each part takes this as
    a scoped style (`<style scoped src>`) before its own, as backup/dialog.css is taken. */
 
+/* The browser's own edge and ground step off the kit's elements, so they show the kit's light (WebGL)
+   or, without it, hud.css's glass, whose unlayered :where() rules this layer never outweighs. */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button,
+  input[data-h],
+  select[data-h],
+  textarea[data-h],
+  dialog[data-h] {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
 /* ---------- buttons ---------- */
 
 .control {
@@ -13,15 +29,8 @@
   gap: 7px;
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   font-size: 13px;
   white-space: nowrap;
-}
-
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
 }
 
 .control:disabled {
@@ -36,42 +45,22 @@
 
 /* The one a dialog is for. */
 .control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
   color: var(--btn-primary-text);
-}
-
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
 }
 
 /* Hands something to an agent, or brings its session up. */
 .control.agent {
-  background: var(--btn-claude-bg);
-  border-color: var(--btn-claude-line);
   color: var(--claude-text);
 }
 
-.control.agent:hover:not(:disabled) {
-  background: var(--btn-claude-hover);
-}
-
 .control.stop {
-  background: var(--crash-bg);
-  border-color: var(--crash-line);
   color: var(--btn-stop-text);
 }
 
 /* "İşi sil": red words with no box. */
 .control.danger {
-  border-color: transparent;
-  background: transparent;
   color: var(--crash-text);
   padding-left: 4px;
-}
-
-.control.danger:hover:not(:disabled) {
-  background: var(--crash-bg);
 }
 
 /* A square button with an icon alone (⋯, ✕). */
@@ -83,24 +72,11 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: transparent;
   color: var(--text-muted);
 }
 
 .icon-button:hover:not(:disabled) {
-  background: var(--bg-icon-hover);
   color: var(--text);
-}
-
-.icon-button.boxed {
-  border-color: var(--line-strong);
-  background: var(--bg-control);
-}
-
-.icon-button.boxed:hover:not(:disabled) {
-  background: var(--bg-control-hover);
 }
 
 /* A busy button's label stays, unseen, under its spinner: the button never changes width. */
@@ -122,9 +98,6 @@
   max-width: 100%;
   padding: 2px;
   gap: 2px;
-  border-radius: var(--radius-control);
-  background: var(--bg-seg);
-  border: 1px solid var(--line);
 }
 
 .seg > button {
@@ -133,9 +106,6 @@
   gap: 6px;
   height: 26px;
   padding: 0 10px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
   color: var(--text-muted);
   font-size: 12.5px;
 }
@@ -145,8 +115,6 @@
 }
 
 .seg > button.on {
-  background: var(--bg-seg-on);
-  box-shadow: var(--shadow-seg-on);
   color: var(--text-strong);
 }
 
@@ -215,9 +183,6 @@
 .textarea {
   min-width: 0;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
   color: var(--text);
   font: inherit;
   font-size: 13px;
@@ -228,9 +193,15 @@
   height: 30px;
 }
 
+/* A pick: its value and a small chevron; the menu is the system's own. */
 .select {
-  padding: 0 6px;
-  background: var(--bg-control);
+  padding: 0 26px 0 10px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 11px) 50%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
 }
 
 .textarea {
@@ -289,14 +260,8 @@
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
   color: var(--text);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
 
@@ -313,7 +278,6 @@
   align-items: center;
   gap: 10px;
   padding: 0 14px 0 20px;
-  border-bottom: 1px solid var(--line);
 }
 
 .dialog-title {
@@ -329,7 +293,32 @@
   align-items: center;
   gap: 8px;
   padding: 0 16px 0 20px;
-  border-top: 1px solid var(--line);
+}
+
+
+/* The kit draws a dialog's pane; its head and foot keep a hairline, faded at both ends. */
+.dialog-head,
+.dialog-foot {
+  position: relative;
+}
+
+.dialog-head::after,
+.dialog-foot::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line) 18%, var(--line) 82%, transparent);
+  pointer-events: none;
+}
+
+.dialog-head::after {
+  bottom: 0;
+}
+
+.dialog-foot::before {
+  top: 0;
 }
 
 .grow {

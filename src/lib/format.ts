@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { agentInfo, agentOn, multiAgent } from "./agents";
 import { language, t, type Key } from "./i18n";
 import { keys } from "./platform";
-import { snapshot } from "./store";
+import { home, snapshot } from "./store";
 import type { Agent, CommandView, GitInfo, HeldBy, Project, Turn } from "./types";
 
 /** Every agent but Claude: each one's sentences are its own (`<key>.codex`). */
@@ -175,6 +175,17 @@ export function heldLine(held: HeldBy): string {
 /** An address without its scheme and trailing slash, as a link row shows it. */
 export function bareUrl(url: string): string {
   return url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/\/$/, "");
+}
+
+/** A folder as it is shown: under the home folder `~/projects/orbit-web` (`~\projects\orbit-web` on
+ * Windows), anything else whole; until the core told the home folder, the path itself (it follows
+ * `home`). A tooltip keeps the whole path. */
+export function homePath(path: string): string {
+  const base = home.value?.replace(/[\\/]+$/, "");
+  if (!base || !path.startsWith(base)) return path;
+  const rest = path.slice(base.length);
+  if (!rest) return "~";
+  return rest[0] === "/" || rest[0] === "\\" ? `~${rest}` : path;
 }
 
 /** What Claude waits on you with, and since when: `Finished · 2 min ago`. */

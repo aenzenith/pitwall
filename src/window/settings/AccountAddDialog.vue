@@ -325,20 +325,20 @@ function onKey(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="add-dialog" :aria-label="t(codex ? 'accounts.add.codex' : 'accounts.add')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop" @keydown="onKey">
+  <dialog data-h="pane" data-hroot="dialog" data-modal data-z="84" ref="dialog" class="add-dialog" :aria-label="t(codex ? 'accounts.add.codex' : 'accounts.add')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="onBackdrop" @keydown="onKey">
     <!-- 1 · Name and folder -->
     <form v-if="step === 'form'" class="body" @submit.prevent="login">
       <div :class="['title', { marked: codex }]"><AgentMark v-if="codex" agent="codex" :size="16" />{{ t(codex ? "accounts.add.codex" : "accounts.add") }}</div>
       <label class="field">
         {{ t("accounts.add.name") }}
-        <input ref="input" v-model="name" maxlength="60" spellcheck="false" autocomplete="off" :disabled="busy" />
+        <input data-h="field" ref="input" v-model="name" maxlength="60" spellcheck="false" autocomplete="off" :disabled="busy" />
       </label>
       <div class="field">
         <span id="account-folder">{{ t("accounts.add.folder") }}</span>
         <div class="folder">
-          <span class="seg" role="radiogroup" aria-labelledby="account-folder">
-            <button type="button" role="radio" :aria-checked="folderMode === 'new'" :disabled="busy" @click="folderMode = 'new'">{{ t("accounts.add.folderNew") }}</button>
-            <button type="button" role="radio" :aria-checked="folderMode === 'pick'" :aria-busy="picking" :disabled="busy || picking" @click="pickFolder">
+          <span data-h="seg" class="seg" role="radiogroup" aria-labelledby="account-folder">
+            <button type="button" role="radio" :aria-checked="folderMode === 'new'" :class="{ on: folderMode === 'new' }" :disabled="busy" @click="folderMode = 'new'">{{ t("accounts.add.folderNew") }}</button>
+            <button type="button" role="radio" :aria-checked="folderMode === 'pick'" :class="{ on: folderMode === 'pick' }" :aria-busy="picking" :disabled="busy || picking" @click="pickFolder">
               {{ t("accounts.add.folderPick") }}
             </button>
           </span>
@@ -352,7 +352,7 @@ function onKey(event: KeyboardEvent): void {
           <span>{{ t("accounts.add.shared") }}</span>
           <small>{{ t(codex ? "accounts.add.sharedHint.codex" : "accounts.add.sharedHint") }}</small>
         </span>
-        <input v-model="shared" type="checkbox" role="switch" :disabled="busy" />
+        <input v-model="shared" type="checkbox" role="switch" data-h="switch" :disabled="busy" />
       </label>
       <!-- Whatever the switch says: the core links the main account's session logs (and the
            projects' memory) into every account's folder, Pitwall follows sessions through them. -->
@@ -360,8 +360,8 @@ function onKey(event: KeyboardEvent): void {
       <p class="note">{{ t(codex ? "accounts.add.keeps.codex" : isMac ? "accounts.add.keepsMac" : "accounts.add.keepsFolder") }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="actions">
-        <button type="button" class="control" @click="cancelLogin">{{ t("common.cancel") }}</button>
-        <button type="submit" class="control primary" :disabled="!ready || busy || picking" :aria-busy="busy">
+        <button type="button" data-h="btn" class="control" @click="cancelLogin">{{ t("common.cancel") }}</button>
+        <button type="submit" data-h="btn" data-primary class="control primary" :disabled="!ready || busy || picking" :aria-busy="busy">
           <span :class="{ hidden: busy }">{{ t("accounts.add.signIn") }}</span>
           <Spinner v-if="busy" class="over" :size="12" />
         </button>
@@ -380,7 +380,7 @@ function onKey(event: KeyboardEvent): void {
         <button v-if="codex" type="button" class="link" :aria-expanded="terminal" @click="terminal = !terminal">{{ t(terminal ? "accounts.add.hideTerminal" : "accounts.add.showTerminal") }}</button>
         <button v-if="url" type="button" class="link" @click="openBrowser">{{ t("accounts.add.openBrowser") }}</button>
         <span class="grow"></span>
-        <button type="button" class="control" @click="cancelLogin">{{ t("common.cancel") }}</button>
+        <button type="button" data-h="btn" class="control" @click="cancelLogin">{{ t("common.cancel") }}</button>
       </div>
     </div>
 
@@ -399,16 +399,16 @@ function onKey(event: KeyboardEvent): void {
       <div class="switches">
         <label class="switch-row ruled">
           <span class="switch-text">{{ t("accounts.add.autoSync") }}</span>
-          <input v-model="autoSync" type="checkbox" role="switch" :disabled="applying" />
+          <input v-model="autoSync" type="checkbox" role="switch" data-h="switch" :disabled="applying" />
         </label>
         <label class="switch-row">
           <span class="switch-text">{{ t("accounts.add.switchNow", { name: addedName }) }}</span>
-          <input v-model="switchNow" type="checkbox" role="switch" :disabled="applying" />
+          <input v-model="switchNow" type="checkbox" role="switch" data-h="switch" :disabled="applying" />
         </label>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="actions">
-        <button type="button" class="control primary" :disabled="applying" :aria-busy="applying" @click="finish">
+        <button type="button" data-h="btn" data-primary class="control primary" :disabled="applying" :aria-busy="applying" @click="finish">
           <span :class="{ hidden: applying }">{{ t("accounts.add.ok") }}</span>
           <Spinner v-if="applying" class="over" :size="12" />
         </button>
@@ -421,8 +421,8 @@ function onKey(event: KeyboardEvent): void {
       <p class="text">{{ failText }}</p>
       <p v-if="failure?.reason === 'error' && failure.error" class="note detail">{{ failure.error }}</p>
       <div class="actions">
-        <button type="button" class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button type="button" class="control primary" :disabled="busy" :aria-busy="busy" @click="login">
+        <button type="button" data-h="btn" class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+        <button type="button" data-h="btn" data-primary class="control primary" :disabled="busy" :aria-busy="busy" @click="login">
           <span :class="{ hidden: busy }">{{ t("accounts.retry") }}</span>
           <Spinner v-if="busy" class="over" :size="12" />
         </button>
@@ -431,6 +431,7 @@ function onKey(event: KeyboardEvent): void {
   </dialog>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped>
 /* The same look as the command dialog. */
 .add-dialog {
@@ -438,14 +439,8 @@ function onKey(event: KeyboardEvent): void {
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .add-dialog[open] {
@@ -483,7 +478,7 @@ function onKey(event: KeyboardEvent): void {
   flex-shrink: 0;
   font-size: 13px;
   font-weight: 400;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .field {
@@ -491,23 +486,12 @@ function onKey(event: KeyboardEvent): void {
   flex-direction: column;
   gap: 6px;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
 .field small {
   font-size: 12px;
-  color: var(--text-subtle);
-}
-
-.field input {
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
+  color: var(--muted);
 }
 
 .folder {
@@ -522,30 +506,19 @@ function onKey(event: KeyboardEvent): void {
   flex-shrink: 0;
   display: inline-flex;
   padding: 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--bg-seg);
 }
 
 .seg button {
   height: 24px;
   padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
+  color: var(--soft);
   font-size: 12px;
   white-space: nowrap;
 }
 
-.seg button:hover:not([aria-checked="true"]):not(:disabled) {
-  color: var(--text);
-}
 
 .seg button[aria-checked="true"] {
-  background: var(--bg-seg-on);
-  box-shadow: var(--shadow-seg-on);
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
 .folder-path {
@@ -557,7 +530,7 @@ function onKey(event: KeyboardEvent): void {
   text-align: left;
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--text-soft);
+  color: var(--soft);
 }
 
 .switch-row {
@@ -591,14 +564,14 @@ function onKey(event: KeyboardEvent): void {
 
 .switch-text small {
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .note {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 /* Right under the switch it qualifies. */
@@ -614,7 +587,7 @@ function onKey(event: KeyboardEvent): void {
 .text {
   margin: 0;
   line-height: 1.5;
-  color: var(--text-soft);
+  color: var(--soft);
 }
 
 .waiting {
@@ -637,7 +610,7 @@ function onKey(event: KeyboardEvent): void {
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.5;
-  color: var(--text-muted);
+  color: var(--soft);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -645,7 +618,7 @@ function onKey(event: KeyboardEvent): void {
 }
 
 .waiting > .spinner {
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
 .checks {
@@ -677,14 +650,14 @@ function onKey(event: KeyboardEvent): void {
 }
 
 .check.failed > svg {
-  color: var(--crash-text);
+  color: var(--bad-text);
 }
 
 .error {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--crash-text);
+  color: var(--bad-text);
   overflow-wrap: anywhere;
 }
 
@@ -698,36 +671,6 @@ function onKey(event: KeyboardEvent): void {
 
 .grow {
   flex-grow: 1;
-}
-
-.control {
-  position: relative;
-  flex-shrink: 0;
-  height: 30px;
-  padding: 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-}
-
-.control:disabled {
-  opacity: 0.5;
 }
 
 /* A web address in the browser: a link's look. */

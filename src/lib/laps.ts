@@ -161,7 +161,8 @@ export type LapResult = { run: LapRun; command: string | null; script: string[] 
 
 /**
  * What a run's dialog shows in its terminal body (core: `lap_terminal`): the laps' own tab its
- * agent runs in (in no panel: the dialog alone shows it); none while its agent runs in the
+ * agent runs in (in no panel: the dialog alone shows it, and the Overview's call of a run that
+ * waits in it); none while its agent runs in the
  * background, or before it has one (the script, a wait); none either for a session that runs
  * elsewhere, which was brought up there.
  */

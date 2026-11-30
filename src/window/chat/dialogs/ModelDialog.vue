@@ -229,7 +229,7 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
 
 <template>
   <Teleport :to="teleportTo()">
-    <div ref="menu" class="chip-menu" tabindex="-1" :style="{ width: `${WIDTH}px`, ...place }" role="dialog" :aria-label="t('chatDialog.model.title')" @keydown="onKey">
+    <div ref="menu" class="chip-menu" data-hroot="menu" data-h="pane" data-cut="6 6 6 6" tabindex="-1" :style="{ width: `${WIDTH}px`, ...place }" role="dialog" :aria-label="t('chatDialog.model.title')" @keydown="onKey">
       <div class="cap">{{ t("chatDialog.model.pick") }}</div>
 
       <div v-if="!models.length" class="state">
@@ -247,6 +247,7 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
           :aria-selected="i === nav.active.value"
           :aria-checked="row.value === current"
           :aria-disabled="row.disabled || undefined"
+          data-h="row"
           :class="['row', { active: i === nav.active.value, off: row.disabled }]"
           @mouseenter="nav.active.value = i"
           @click="pick(row)"
@@ -297,13 +298,13 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
         <label v-if="!draft && currentRow?.supportsThinkingOff" class="option">
           <span class="option-name">{{ t("chatDialog.model.thinking") }}</span>
           <Spinner v-if="busy === 'thinking'" :size="11" />
-          <input type="checkbox" role="switch" :checked="thinking" :disabled="!!busy" @change="setThinking" />
+          <input type="checkbox" role="switch" data-h="switch" :checked="thinking" :disabled="!!busy" @change="setThinking" />
         </label>
 
         <label v-if="!draft" class="option" :title="t('chatDialog.model.ultracodeNote')">
           <span class="option-name">{{ t("chatDialog.model.ultracode") }}</span>
           <Spinner v-if="busy === 'ultracode'" :size="11" />
-          <input type="checkbox" role="switch" :checked="ultracode" :disabled="!!busy" @change="setUltracode" />
+          <input type="checkbox" role="switch" data-h="switch" :checked="ultracode" :disabled="!!busy" @change="setUltracode" />
         </label>
       </div>
 

@@ -394,7 +394,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" :class="['dialog', { bare: !wide }]" :aria-label="t('flag.title')" @close="closed" @cancel="keep" @keydown.esc="keep" @pointerdown="backdrop.down" @click="quitting || backdrop.click($event)">
+  <dialog data-h="pane" data-hroot="dialog" data-modal ref="dialog" :class="['dialog', { bare: !wide }]" :aria-label="t('flag.title')" @close="closed" @cancel="keep" @keydown.esc="keep" @pointerdown="backdrop.down" @click="quitting || backdrop.click($event)">
     <div class="head">
       <Icon name="flag" :size="18" class="glyph" />
       <span class="title">{{ t("flag.title") }}</span>
@@ -405,7 +405,7 @@ onBeforeUnmount(() => {
     <template v-if="parts.length">
       <span id="flag-keys" class="sr-only">{{ t("flag.keys") }}</span>
       <div class="parts" role="grid" :aria-label="t('flag.title')" aria-describedby="flag-keys" :inert="quitting">
-        <div ref="list" class="rows" role="rowgroup" @keydown="onKey">
+        <div ref="list" class="rows" data-h="list" role="rowgroup" @keydown="onKey">
           <template v-for="part in parts" :key="part.key ?? part.id">
             <div class="part-head" role="row">
               <span role="columnheader" class="section-label">{{ part.label }}</span>
@@ -414,6 +414,7 @@ onBeforeUnmount(() => {
             <div
               v-for="row in part.rows"
               :key="row.key"
+              data-h="row"
               role="row"
               :data-path="row.key"
               :tabindex="row.key === current ? 0 : -1"
@@ -442,7 +443,7 @@ onBeforeUnmount(() => {
                 <span class="sub" role="gridcell" :title="row.branch">{{ row.branch }}</span>
                 <span class="grow"></span>
                 <span class="count" role="gridcell">{{ row.count }}</span>
-                <button type="button" class="icon" tabindex="-1" :aria-label="row.label" :title="row.label" :disabled="busy === row.key" :aria-busy="busy === row.key" @click.stop="run(row)">
+                <button type="button" data-h="btn" data-quiet class="icon" tabindex="-1" :aria-label="row.label" :title="row.label" :disabled="busy === row.key" :aria-busy="busy === row.key" @click.stop="run(row)">
                   <Spinner v-if="busy === row.key" :size="12" />
                   <Icon v-else :name="row.part === 'commit' ? 'editor' : 'terminal'" :size="13" />
                 </button>
@@ -458,7 +459,7 @@ onBeforeUnmount(() => {
                   </template>
                   <template v-else>{{ row.status }}</template>
                 </span>
-                <button type="button" class="act" tabindex="-1" :aria-label="row.label" :disabled="busy === row.key" :aria-busy="busy === row.key" @click.stop="run(row)">
+                <button type="button" data-h="btn" class="act" tabindex="-1" :aria-label="row.label" :disabled="busy === row.key" :aria-busy="busy === row.key" @click.stop="run(row)">
                   <!-- The label keeps its room under the spinner: the button never changes width. -->
                   <span :class="{ hidden: busy === row.key }">{{ t("sessions.action.bringUp") }}</span>
                   <Spinner v-if="busy === row.key" class="over" :size="12" />
@@ -468,7 +469,7 @@ onBeforeUnmount(() => {
               <template v-else-if="row.part === 'review' || row.part === 'scheduled'">
                 <span class="grow"></span>
                 <span class="count" role="gridcell">{{ row.count }}</span>
-                <button type="button" class="icon" tabindex="-1" :aria-label="row.label" :title="row.label" :disabled="busy === row.key" :aria-busy="busy === row.key" @click.stop="run(row)">
+                <button type="button" data-h="btn" data-quiet class="icon" tabindex="-1" :aria-label="row.label" :title="row.label" :disabled="busy === row.key" :aria-busy="busy === row.key" @click.stop="run(row)">
                   <Spinner v-if="busy === row.key" :size="12" />
                   <Icon v-else name="chevron" :size="13" />
                 </button>
@@ -477,7 +478,7 @@ onBeforeUnmount(() => {
               <template v-else-if="row.part === 'running'">
                 <span v-if="row.sub" class="sub" role="gridcell" :title="row.sub">{{ row.sub }}</span>
                 <span class="grow"></span>
-                <button type="button" class="act" tabindex="-1" :disabled="stopAsked > 0" :aria-busy="stopAsked > 0" @click.stop="stopAll">
+                <button type="button" data-h="btn" class="act" tabindex="-1" :disabled="stopAsked > 0" :aria-busy="stopAsked > 0" @click.stop="stopAll">
                   <span :class="{ hidden: stopAsked > 0 }">{{ t("common.stopAll") }}</span>
                   <Spinner v-if="stopAsked > 0" class="over" :size="12" />
                 </button>
@@ -492,24 +493,25 @@ onBeforeUnmount(() => {
     <div class="foot">
       <template v-if="mode === 'quit'">
         <label class="check">
-          <input type="checkbox" :checked="atQuit" :disabled="quitting" @change="setAtQuit" />
+          <input data-h="check" type="checkbox" :checked="atQuit" :disabled="quitting" @change="setAtQuit" />
           <span>{{ t("flag.atQuit") }}</span>
         </label>
         <span class="grow"></span>
-        <button ref="cancelButton" type="button" class="control" :disabled="quitting" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button type="button" class="control primary" :disabled="quitting" :aria-busy="quitting" @click="quit">
+        <button ref="cancelButton" type="button" data-h="btn" class="control" :disabled="quitting" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+        <button type="button" data-h="btn" data-primary class="control primary" :disabled="quitting" :aria-busy="quitting" @click="quit">
           <span :class="{ hidden: quitting }">{{ t("flag.quitAnyway") }}</span>
           <Spinner v-if="quitting" class="over" :size="12" />
         </button>
       </template>
       <template v-else>
         <span class="grow"></span>
-        <button ref="closeButton" type="button" class="control primary" @click="dialog?.close()">{{ t("common.close") }}</button>
+        <button ref="closeButton" type="button" data-h="btn" data-primary class="control primary" @click="dialog?.close()">{{ t("common.close") }}</button>
       </template>
     </div>
   </dialog>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped>
 /* The same look as the command dialog, wider for its rows. As tall as what is open, up to the
    window: past that the parts scroll, never the dialog. */
@@ -518,14 +520,8 @@ onBeforeUnmount(() => {
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
 
@@ -550,7 +546,7 @@ onBeforeUnmount(() => {
 
 .glyph {
   flex-shrink: 0;
-  color: var(--text-soft);
+  color: var(--soft);
 }
 
 .title {
@@ -564,7 +560,7 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -609,7 +605,7 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-subtle);
+  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -627,9 +623,6 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.row:not(.running):hover {
-  background: var(--bg-rail-hover);
-}
 
 /* Inside the row: the list's edge would cut a ring drawn around it. */
 .row:focus-visible {
@@ -644,7 +637,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .dot {
@@ -683,7 +676,7 @@ onBeforeUnmount(() => {
   flex: 0 10 auto;
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .grow {
@@ -700,7 +693,7 @@ onBeforeUnmount(() => {
 }
 
 .count {
-  color: var(--text-soft);
+  color: var(--soft);
 }
 
 /* What Claude waits with has the room the project's name leaves, and stands at its right end.
@@ -736,43 +729,23 @@ onBeforeUnmount(() => {
   width: 26px;
   height: 26px;
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 /* Over the hovered row's own ground: a step further than that one. */
-.icon:hover:not(:disabled),
-.row:hover .icon:not(:disabled) {
-  background: var(--bg-rail-on);
-  color: var(--text);
-}
 
 .act {
   position: relative;
   flex-shrink: 0;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   font-size: 12px;
 }
 
-.act:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
 
 .none {
   flex-shrink: 0;
   margin: 0;
   padding: 0 20px 16px;
-  color: var(--text-soft);
+  color: var(--soft);
 }
 
 .foot {
@@ -780,9 +753,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--line);
-  background: var(--bg-footer);
+  padding: 12px 20px 16px;
 }
 
 .check {
@@ -790,15 +761,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 9px;
-  color: var(--text-soft);
-}
-
-.check input {
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  flex-shrink: 0;
-  accent-color: var(--run);
+  color: var(--soft);
 }
 
 .check span {
@@ -806,31 +769,6 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.control {
-  position: relative;
-  flex-shrink: 0;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-}
-
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
 }
 
 .control:disabled,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Icon from "../../components/Icon.vue";
 import { filesShown, toggleFiles } from "../../lib/explorer";
-import { editorName, gitLine } from "../../lib/format";
+import { editorName, gitLine, homePath } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { dragRegion, keys } from "../../lib/platform";
 import { api, snapshot } from "../../lib/store";
@@ -18,8 +18,8 @@ const emit = defineEmits<{ toggle: [] }>();
          Settings: same height as the list's toolbar, so both bottom lines run as one. -->
     <div class="name">{{ t("detail.settingsHeading") }}</div>
     <!-- Same spot as the settings button, so it toggles in place. -->
-    <button type="button" class="icon" :aria-label="t('detail.backToDetails')" :title="t('common.back')" @click="emit('toggle')">
-      <Icon name="back" :size="16" />
+    <button type="button" class="k-icon" data-h="btn" data-quiet :aria-label="t('detail.backToDetails')" :title="t('common.back')" @click="emit('toggle')">
+      <Icon name="back" :size="15" />
     </button>
   </header>
 
@@ -30,32 +30,39 @@ const emit = defineEmits<{ toggle: [] }>();
       <!-- The project in the editor Settings › Editor names: it opens the project, not its server. -->
       <button
         type="button"
-        class="icon"
+        class="k-icon"
+        data-h="btn"
+        data-quiet
         :aria-label="t('detail.openInEditorName', { editor: editorName(snapshot?.settings.editor) })"
         :title="t('detail.openInEditorName', { editor: editorName(snapshot?.settings.editor) })"
         @click="api.openEditor(project.path)"
       >
-        <Icon name="editor" :size="16" />
+        <Icon name="editor" :size="15" />
       </button>
       <!-- The project's files in their floating window (files/FilesWindow); pressed while it shows them. -->
       <button
         type="button"
-        :class="['icon', { on: filesShown(project.path) }]"
+        :class="['k-icon', { on: filesShown(project.path) }]"
+        data-h="btn"
+        data-quiet
+        :data-sel="filesShown(project.path) ? '1' : '0'"
         :aria-pressed="filesShown(project.path)"
         data-files-toggle
         :aria-label="t('files.title')"
         :title="t('files.toggle', { keys: keys('mod+Shift+E') })"
         @click="toggleFiles(project.path)"
       >
-        <Icon name="folder" :size="16" />
+        <Icon name="folder" :size="15" />
       </button>
-      <button type="button" class="icon" :aria-label="t('detail.projectSettings')" :title="t('detail.projectSettings')" @click="emit('toggle')">
-        <Icon name="settings" :size="16" />
+      <button type="button" class="k-icon" data-h="btn" data-quiet :aria-label="t('detail.projectSettings')" :title="t('detail.projectSettings')" @click="emit('toggle')">
+        <Icon name="settings" :size="15" />
       </button>
     </div>
-    <div class="path" :title="project.path">{{ project.path }}</div>
+    <div class="path" :title="project.path">{{ homePath(project.path) }}</div>
     <div v-if="project.git" class="git">{{ gitLine(project.git) }}</div>
   </header>
+  <!-- Under the head, the kit's rule fading rightward (the canvas's `.ghr`). -->
+  <i class="head-rule" data-h="rule" data-fade="right" aria-hidden="true"></i>
 </template>
 
 <style scoped src="./detail.css"></style>
@@ -69,7 +76,11 @@ const emit = defineEmits<{ toggle: [] }>();
   display: flex;
   flex-direction: column;
   gap: 3px;
-  border-bottom: 1px solid var(--line);
+}
+
+.head-rule {
+  flex-shrink: 0;
+  margin: 0 8px;
 }
 
 /* Settings header matches the list toolbar (56px with its line), so the two bottom lines meet. */
@@ -79,7 +90,6 @@ const emit = defineEmits<{ toggle: [] }>();
   align-items: center;
   gap: 8px;
   padding: 0 16px 0 20px;
-  border-bottom: 1px solid var(--line);
 }
 
 .title-row {
@@ -88,9 +98,15 @@ const emit = defineEmits<{ toggle: [] }>();
   gap: 4px;
 }
 
-.icon.on {
-  background: var(--bg-control-on);
-  color: var(--text-strong);
+/* The Files window shows this project: the kit keeps the plate lit (`data-sel`); the CSS glass
+   draws it here. */
+.k-icon.on {
+  color: var(--strong);
+}
+
+:root:not(.h-gl) .k-icon.on {
+  background: var(--fill);
+  border-radius: 6px;
 }
 
 .name {

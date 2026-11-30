@@ -49,6 +49,9 @@ function onKey(event: KeyboardEvent): void {
   <button
     type="button"
     :class="['lane', { on }]"
+    data-h="row"
+    :data-state="live?.phase === 'waiting' ? 'wait' : live?.phase === 'working' ? 'work' : 'idle'"
+    data-agent="claude"
     :aria-pressed="on"
     :aria-describedby="lane.blocks.length ? 'lane-keys' : undefined"
     @click="emit('select')"
@@ -98,19 +101,16 @@ function onKey(event: KeyboardEvent): void {
   margin: 0;
   padding: 6px 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
 }
 
-.lane:hover {
-  background: var(--bg-lane-hover);
-}
-
-.lane.on {
-  background: var(--bg-lane-on);
+/* The HUD lights the row and brackets the one picked (lib/hud: data-h="row", aria-pressed). */
+.lane.on .name {
+  color: var(--text-strong);
 }
 
 /* The ring inside: the list clips anything past its sides. */
@@ -145,8 +145,10 @@ function onKey(event: KeyboardEvent): void {
 
 .name {
   min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -154,8 +156,8 @@ function onKey(event: KeyboardEvent): void {
 
 .lane-total {
   font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-subtle);
+  font-size: 10.5px;
+  color: var(--text-faint);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -175,17 +177,12 @@ function onKey(event: KeyboardEvent): void {
 }
 
 /* Square, like the blocks on it. */
+/* The canvas's track: no box, its hours faint lines on the glass, its floor a hairline. */
 .track {
   position: relative;
   flex-grow: 1;
   height: 46px;
-  background: var(--bg-timeline);
-  box-shadow: inset 0 0 0 1px var(--line-soft);
-}
-
-.lane.on .track {
-  background: var(--bg-timeline-on);
-  box-shadow: inset 0 0 0 1px var(--line-selected);
+  box-shadow: inset 0 -1px 0 var(--line-soft);
 }
 
 .grid {
@@ -203,11 +200,12 @@ function onKey(event: KeyboardEvent): void {
 
 .now {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--run);
+  top: -4px;
+  bottom: -4px;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: var(--text-strong);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--text-strong) 50%, transparent);
   opacity: 0.85;
   pointer-events: none;
 }
@@ -304,15 +302,7 @@ function onKey(event: KeyboardEvent): void {
   height: 8px;
   border-radius: 50%;
   background: var(--text-strong);
-  box-shadow:
-    0 0 0 2px var(--bg-timeline),
-    0 0 0 3px var(--line-heavy);
-}
-
-.lane.on .block.commit::before {
-  box-shadow:
-    0 0 0 2px var(--bg-timeline-on),
-    0 0 0 3px var(--line-heavy);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--text-strong) 55%, transparent);
 }
 
 .block.crash {

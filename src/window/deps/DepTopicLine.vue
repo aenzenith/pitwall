@@ -63,6 +63,7 @@ async function recheck(): Promise<void> {
           v-if="line.installing"
           type="button"
           class="dep-btn"
+          data-h="btn"
           :aria-label="t('deps.showOutputName', { name: project.name })"
           @click="emit('openOutput', installJob(line.ecosystem))"
         >
@@ -73,6 +74,7 @@ async function recheck(): Promise<void> {
           v-else-if="line.command !== null"
           type="button"
           class="dep-btn"
+          data-h="btn"
           :disabled="installing"
           :title="installing ? t('deps.migrateAfterInstall') : line.command"
           :aria-label="t('deps.installName', { command: line.command, name: project.name })"
@@ -86,6 +88,7 @@ async function recheck(): Promise<void> {
         v-else-if="line.kind === 'migration' && line.pending.length"
         type="button"
         class="dep-btn"
+        data-h="btn"
         :disabled="installing || line.migrating || line.blocked"
         :aria-busy="line.migrating"
         :title="installing ? t('deps.migrateAfterInstall') : line.command"
@@ -93,7 +96,7 @@ async function recheck(): Promise<void> {
       >
         <span class="dep-btn-text">{{ t("deps.migrate") }}</span>
       </button>
-      <button v-else-if="line.kind === 'missing'" type="button" class="dep-btn" :disabled="rechecking" :aria-busy="rechecking" @click="recheck">
+      <button v-else-if="line.kind === 'missing'" type="button" class="dep-btn" data-h="btn" :disabled="rechecking" :aria-busy="rechecking" @click="recheck">
         <Spinner v-if="rechecking" :size="11" />
         <span class="dep-btn-text">{{ t("deps.recheck") }}</span>
       </button>

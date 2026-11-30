@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AgentMark from "../components/AgentMark.vue";
 import ClaudeDot from "../components/ClaudeDot.vue";
@@ -10,6 +10,8 @@ import { agentOn, agentsOn, multiAgent } from "../lib/agents";
 import { startChat } from "../lib/chat/open";
 import { clock, dayName } from "../lib/day";
 import { fuzzy } from "../lib/fuzzy";
+import { follow } from "../lib/hud/follow";
+import { lift, liftAttr } from "../lib/hud/lift";
 import { t } from "../lib/i18n";
 import { useNativeMenu } from "../lib/nativeMenu";
 import { periodLabel } from "../lib/period";
@@ -298,6 +300,19 @@ function stopDrag(): void {
 
 onBeforeUnmount(stopDrag);
 
+// A narrow panel's, over the terminal: in the top layer (lib/hud/lift), the kit's window pane, so
+// nothing of the terminal shows through it; its CSS places it in the panel's body it stands in,
+// whose box it follows (lib/hud/follow).
+const root = ref<HTMLElement | null>(null);
+let unfollow = (): void => {};
+onMounted(() => {
+  if (!props.overlay || !root.value) return;
+  const el = root.value;
+  lift(el);
+  unfollow = follow(el, () => el.parentElement);
+});
+onBeforeUnmount(() => unfollow());
+
 /** An ended Claude session goes on in a chat at a click (↵) while Settings › Terminal says so; the
  * row's button and ⌥↵ take it the other way. */
 const chatFirst = computed(() => sessionsOpenInChat());
@@ -397,8 +412,21 @@ defineExpose({ focus, openDropped });
 </script>
 
 <template>
-  <div :class="['history', { overlay }]" :role="overlay ? 'dialog' : undefined" :aria-label="title">
-    <label class="search">
+  <div
+    ref="root"
+    :data-hroot="overlay ? 'window' : undefined"
+    :data-hwhole="overlay ? '' : undefined"
+    :data-z="overlay ? 50 : undefined"
+    :data-h="overlay ? 'pane' : 'sheet'"
+    data-plain
+    :data-bend="overlay ? undefined : 'right'"
+    :data-cut="overlay ? '6 6 6 6' : '10 2 2 10'"
+    :popover="overlay ? liftAttr : undefined"
+    :class="['history', { overlay }]"
+    :role="overlay ? 'dialog' : undefined"
+    :aria-label="title"
+  >
+    <label data-h="field" class="search">
       <Icon name="search" :size="13" />
       <input
         ref="field"
@@ -416,7 +444,7 @@ defineExpose({ focus, openDropped });
         @keydown="onKey"
       />
     </label>
-    <div :id="`past-${project.path}`" ref="listbox" class="rows" role="listbox" :aria-label="title">
+    <div :id="`past-${project.path}`" ref="listbox" data-h="list" data-hclip class="rows" role="listbox" :aria-label="title">
       <div v-if="shown === null" class="note"><Spinner :size="13" /></div>
       <div v-else-if="!shown.length" class="note">{{ t("terminal.historyEmpty") }}</div>
       <div v-else-if="!items.length" class="note">{{ t("terminal.historyNoMatch", { query: query.trim() }) }}</div>
@@ -426,7 +454,7 @@ defineExpose({ focus, openDropped });
           v-for="item in group.items"
           :id="rowId(item.session.id)"
           :key="item.session.id"
-          :class="['row', { picked: picked === item.session.id, failed: failed[item.session.id] }]"
+          data-h="row" :class="['row', { picked: picked === item.session.id, failed: failed[item.session.id] }]"
           role="option"
           :aria-selected="picked === item.session.id"
           :title="item.name"
@@ -649,5 +677,43 @@ defineExpose({ focus, openDropped });
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A narrow panel's, in the top layer (lib/hud/lift): over the right side of the panel's body it
+   stands in (its frame, lib/hud/follow), where it stood. */
+.history.overlay[popover] {
+  margin: 0;
+  color: var(--text);
+}
+
+.history.overlay:popover-open {
+  inset: auto;
+  top: calc(var(--fy) + 6px);
+  bottom: calc(var(--fb) + 20px);
+  right: calc(var(--fr) + 20px);
+  height: auto;
+  width: min(var(--history-width, 296px), var(--fw) - 80px);
+}
+
+/* While the HUD kit draws (lib/hud, `h-gl` on the root), the column beside the terminal is its
+   sheet and a narrow panel's its window pane: the overlay's ground, the search's ground and frame,
+   a row's hover and the session picked are drawn by it. */
+:root.h-gl .history.overlay {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl .history .search {
+  background: transparent;
+  border-color: transparent;
+}
+
+:root.h-gl .history .row:hover,
+:root.h-gl[data-surface][data-theme] .history .row.picked {
+  background: transparent;
+  box-shadow: none;
 }
 </style>

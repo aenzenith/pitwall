@@ -45,14 +45,16 @@ function gate(item: AheadItem): string {
 </script>
 
 <template>
-  <section v-if="shown.length" class="glass ahead" :aria-label="t('overview.ahead')">
+  <div v-if="shown.length" class="ahead">
     <div class="gh">
       <span>{{ t("overview.ahead") }}</span><span>{{ t("overview.hours", { count: look.hours }) }}</span>
     </div>
+    <i class="ghr" data-h="rule" data-fade="right" aria-hidden="true"></i>
     <button
       v-for="item in shown"
       :key="item.key"
       type="button"
+      data-h="row"
       :class="['arow', item.kind, item.kind === 'lap' ? '' : item.agent, { on: look.fly === item.key }]"
       @mouseenter="look.hotGate = gate(item)"
       @mouseleave="look.hotGate = null"
@@ -71,5 +73,5 @@ function gate(item: AheadItem): string {
       </span>
       <span class="ax"><b>{{ text(item) }}</b><small>{{ sub(item) }}</small></span>
     </button>
-  </section>
+  </div>
 </template>

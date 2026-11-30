@@ -3,18 +3,19 @@ import { computed } from "vue";
 
 import { burnRate, clockText, compactText, dayClockText, LOW_LEFT, leftAtRefill, moneyText, pace, percentText } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
-import type { SpendToday, UsageWindow } from "../../lib/types";
+import type { Agent, SpendToday, UsageWindow } from "../../lib/types";
 
 /**
  * The cluster's trip computer: the big dial's burn rate (the session's, or the week's on a reading
  * without one), what is left when it refills (or when it runs out first), and today's tokens with
  * what the API would have charged. `readAt`: when `window` was read.
  */
-const props = defineProps<{ window: UsageWindow | null; readAt: number; today: SpendToday | null; stale: boolean }>();
+const props = defineProps<{ window: UsageWindow | null; readAt: number; today: SpendToday | null; stale: boolean; agent?: Agent }>();
 
 const NONE = "—";
 
-type Cell = { key: string; value: string; label: string; hot: boolean };
+/** `meter`: a share (0–100) drawn as a bar under the value (what is left at the refill). */
+type Cell = { key: string; value: string; label: string; hot: boolean; meter?: number };
 
 const cells = computed<Cell[]>(() => {
   const lang = language.value;
@@ -34,6 +35,7 @@ const cells = computed<Cell[]>(() => {
           value: atRefill === null ? NONE : `~${percentText(atRefill, lang)}`,
           label: t("fuel.trip.atRefill"),
           hot: atRefill !== null && atRefill <= LOW_LEFT,
+          meter: atRefill ?? undefined,
         };
 
   return [
@@ -46,11 +48,18 @@ const cells = computed<Cell[]>(() => {
 </script>
 
 <template>
-  <dl :class="['trip', { stale }]">
-    <div v-for="cell in cells" :key="cell.key" class="cell">
-      <dt class="label caps" :title="cell.label">{{ cell.label }}</dt>
-      <dd :class="['value', { hot: cell.hot, none: cell.value === NONE }]" data-swap>{{ cell.value }}</dd>
-    </div>
+  <!-- A plate of the HUD's glass under the dials: level on top (the dials stand above it). -->
+  <dl :class="['trip', { stale }]" data-h="sheet" data-bend="none" data-top="flat" data-cut="4 12 4 12" data-delay="0.16">
+    <template v-for="(cell, i) in cells" :key="cell.key">
+      <i v-if="i" class="rule" data-h="rule" aria-hidden="true"></i>
+      <div class="cell">
+        <dt class="label caps" :title="cell.label">{{ cell.label }}</dt>
+        <dd :class="['value', { hot: cell.hot, none: cell.value === NONE }]" data-swap>
+          <span class="figure">{{ cell.value }}</span>
+          <i v-if="cell.meter !== undefined" class="meter" data-h="bar" data-max="100" data-seg="12" :data-v="Math.round(cell.meter)" :data-tone="stale ? 'idle' : cell.hot ? 'bad' : (agent ?? 'claude')" aria-hidden="true"></i>
+        </dd>
+      </div>
+    </template>
   </dl>
 </template>
 
@@ -60,35 +69,51 @@ const cells = computed<Cell[]>(() => {
    from a line. */
 .trip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 1fr);
+  align-items: stretch;
   margin: 0;
+  padding: 4px 8px;
 }
 
-/* The value over its label, as on a car's display; the label comes first for VoiceOver. */
+/* The hairlines between the parts, drawn by the kit. */
+.rule {
+  align-self: stretch;
+  margin-block: 14px;
+}
+
+/* Its label in capitals over the value, as on a car's display. */
 .cell {
   display: flex;
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  gap: 3px;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
   min-width: 0;
-  padding: 16px;
-}
-
-.cell + .cell {
-  border-left: 1px solid var(--line);
+  padding: 18px 20px;
 }
 
 /* Set like the dials' figures. */
 .value {
   margin: 0;
-  font-size: clamp(18px, 1.5cqw, 24px);
-  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: clamp(18px, 1.6cqw, 26px);
+  font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.figure {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
+}
+
+.meter {
+  display: block;
+  width: min(150px, 80%);
+  height: 4px;
 }
 
 .value.hot {
@@ -101,6 +126,7 @@ const cells = computed<Cell[]>(() => {
 
 .label {
   color: var(--text-muted);
+  letter-spacing: 0.12em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -113,7 +139,7 @@ const cells = computed<Cell[]>(() => {
 /* A narrow window: smaller figures, so a long one ("~20:14 に枯渇") still fits its cell. */
 @container (max-width: 720px) {
   .cell {
-    padding: 10px 12px;
+    padding: 12px 12px;
   }
 
   .value {

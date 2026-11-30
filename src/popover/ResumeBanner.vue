@@ -47,7 +47,7 @@ async function answer(what: "restore" | "dismiss"): Promise<void> {
 <template>
   <!-- Padding, not a margin: the popover adds up its parts' heights to size its window. -->
   <section v-if="offer" class="resume" :aria-label="t('resume.title')">
-    <div class="card">
+    <div class="card" data-h="card" data-cut="6">
       <Icon name="clock" :size="15" class="mark" />
       <span class="text">
         <span class="line" :title="t('resume.banner', { count: offer.projects.length })">{{ t("resume.banner", { count: offer.projects.length }) }}</span>
@@ -55,12 +55,12 @@ async function answer(what: "restore" | "dismiss"): Promise<void> {
         <span v-else class="sub" :title="names">{{ names }}</span>
       </span>
       <span class="actions">
-        <button type="button" class="restore" :disabled="!!busy" :aria-busy="busy === 'restore'" @click="answer('restore')">
+        <button type="button" class="restore" data-h="btn" data-cut="4" :disabled="!!busy" :aria-busy="busy === 'restore'" @click="answer('restore')">
           <!-- The label keeps its room under the spinner: the button never changes width. -->
           <span :class="{ hidden: busy === 'restore' }">{{ t("resume.restore") }}</span>
           <Spinner v-if="busy === 'restore'" class="over" :size="11" />
         </button>
-        <button type="button" class="dismiss" :disabled="!!busy" :aria-busy="busy === 'dismiss'" :aria-label="t('resume.dismiss')" :title="t('resume.dismiss')" @click="answer('dismiss')">
+        <button type="button" class="dismiss" data-h="btn" data-quiet data-cut="4" :disabled="!!busy" :aria-busy="busy === 'dismiss'" :aria-label="t('resume.dismiss')" :title="t('resume.dismiss')" @click="answer('dismiss')">
           <Spinner v-if="busy === 'dismiss'" :size="11" />
           <Icon v-else name="close" :size="14" />
         </button>
@@ -80,14 +80,11 @@ async function answer(what: "restore" | "dismiss"): Promise<void> {
   align-items: center;
   gap: 10px;
   padding: 9px 8px 9px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-card);
-  background: var(--bg-control);
 }
 
 .mark {
   flex-shrink: 0;
-  color: var(--text-soft);
+  color: var(--soft);
 }
 
 /* Gives way to the buttons beside it. */
@@ -108,15 +105,16 @@ async function answer(what: "restore" | "dismiss"): Promise<void> {
 
 .line {
   font-weight: 500;
+  color: var(--strong);
 }
 
 .sub {
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .sub.bad {
-  color: var(--crash-text);
+  color: var(--bad-text);
 }
 
 .actions {
@@ -130,36 +128,23 @@ async function answer(what: "restore" | "dismiss"): Promise<void> {
   position: relative;
   height: 26px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-icon-hover);
+  border: 0;
+  background: transparent;
   font-size: 12px;
-}
-
-.restore:hover:not(:disabled) {
-  background: var(--bg-control-hover);
+  color: var(--soft);
 }
 
 .dismiss {
   width: 26px;
   height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   border: 0;
-  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
+.restore:hover:not(:disabled),
 .dismiss:hover:not(:disabled) {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
-}
-
-.restore:disabled,
-.dismiss:disabled {
-  opacity: 0.6;
+  color: var(--lit);
 }
 
 .hidden {

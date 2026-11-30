@@ -73,6 +73,7 @@ const rowId = (i: number) => `chat-agent-${props.id}-${i}`;
         role="option"
         :aria-selected="i === nav.active.value"
         :aria-checked="agent.name === chosen"
+        data-h="row"
         :class="['row', 'tall', { active: i === nav.active.value }]"
         @click="
           nav.active.value = i;

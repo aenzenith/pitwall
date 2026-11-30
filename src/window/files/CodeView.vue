@@ -374,6 +374,7 @@ defineExpose({ openFind, goTo, findAt });
   flex: 1;
   min-height: 0;
   display: flex;
+  overflow: hidden;
   background: var(--bg-log);
   /* Git's colours in the gutter and the map. */
   --g-add: var(--run);
@@ -387,14 +388,15 @@ defineExpose({ openFind, goTo, findAt });
   overflow: auto;
   outline: none;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 19px;
+  scrollbar-width: thin;
 }
 
 .lines {
   width: max-content;
   min-width: 100%;
-  padding: 4px 0 40px;
+  padding: 6px 0 40px;
 }
 
 .ln {
@@ -437,14 +439,17 @@ defineExpose({ openFind, goTo, findAt });
 .gm {
   width: 3px;
   margin-right: 12px;
+  border-radius: 1px;
 }
 
 .gm.add {
   background: var(--g-add);
+  opacity: 0.75;
 }
 
 .gm.mod {
   background: var(--g-mod);
+  opacity: 0.7;
 }
 
 /* Lines removed just above: a small wedge at the line's top. */
@@ -466,15 +471,15 @@ defineExpose({ openFind, goTo, findAt });
 .here {
   border-radius: 2px;
   background: var(--bg-code-here);
-  box-shadow: 0 0 0 1px var(--warn);
+  box-shadow: 0 0 0 1px var(--text-faint);
 }
 
 .minimap {
   position: relative;
   width: 64px;
   flex-shrink: 0;
-  border-left: 1px solid var(--line-soft);
   color: var(--text-subtle);
+  opacity: 0.9;
   cursor: pointer;
 }
 
@@ -489,10 +494,13 @@ defineExpose({ openFind, goTo, findAt });
   position: absolute;
   left: 0;
   right: 0;
-  background: var(--bg-code-slider);
+  border-radius: 2px;
+  background: var(--files-tint);
+  box-shadow: inset 0 0 0 1px var(--files-edge);
   pointer-events: none;
 }
 
+/* Over the screen, where the kit's glass doesn't reach: a plate of the screen's own, a step up. */
 .find {
   position: absolute;
   top: 8px;
@@ -503,18 +511,17 @@ defineExpose({ openFind, goTo, findAt });
   gap: 2px;
   height: 30px;
   padding: 0 4px 0 8px;
-  border-radius: 8px;
-  background: var(--bg-control);
-  border: 1px solid var(--line-dialog);
-  box-shadow: var(--shadow-tip);
+  border-radius: 6px;
+  background: var(--bg-code-line);
+  box-shadow:
+    inset 0 0 0 1px var(--files-edge),
+    0 6px 18px rgba(0, 0, 0, 0.32);
 }
 
-/* On the night's road (styles/night.css) a control's ground is see-through; floating, this one is
-   glass that holds. */
-:root[data-surface="main"][data-theme="dark"] .find {
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
+:root[data-theme="light"] .find {
+  box-shadow:
+    inset 0 0 0 1px var(--files-edge),
+    0 6px 18px rgba(20, 24, 32, 0.12);
 }
 
 .find input {

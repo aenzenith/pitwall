@@ -5,8 +5,9 @@ import Icon from "../../components/Icon.vue";
 import StatusIcon from "../../components/StatusIcon.vue";
 import { agentOn } from "../../lib/agents";
 import { attachToChat, useChatLink } from "../../lib/chat/filesLink";
-import { absolutePath, changesOf, closeFiles, closeShownTab, COMMIT_TAB, followGit, forgetFiles, minimizeFiles, peekFiles, raiseFiles, refreshFiles, type FilesWin, type Rect } from "../../lib/explorer";
+import { absolutePath, changesOf, closeFiles, closeShownTab, COMMIT_TAB, filesWindows, followGit, forgetFiles, minimizeFiles, peekFiles, raiseFiles, refreshFiles, type FilesWin, type Rect } from "../../lib/explorer";
 import { gitLine } from "../../lib/format";
+import { KIT } from "../../lib/hud/kit";
 import { holding, moving } from "../../lib/holding";
 import { t } from "../../lib/i18n";
 import { useNativeMenu, type MenuEntry, type MenuPoint } from "../../lib/nativeMenu";
@@ -77,6 +78,7 @@ let zoomTimer: number | undefined;
 function toggleMax(): void {
   clearTimeout(zoomTimer);
   zooming.value = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  KIT.touch(300);
   win.maximized = !win.maximized;
   zoomTimer = window.setTimeout(() => (zooming.value = false), 260);
 }
@@ -209,6 +211,7 @@ onBeforeUnmount(() => {
   clearTimeout(timer);
   clearTimeout(follow);
   clearTimeout(zoomTimer);
+  if (root.value) KIT.paint(root.value, null);
 });
 
 /* ---------- menus and keys ---------- */
@@ -234,6 +237,43 @@ const viewer = ref<InstanceType<typeof FileViewer> | null>(null);
 /** The window's link to the chat (lib/chat/filesLink): its file and lines, "Sohbete ekle", ⌥K. */
 const root = ref<HTMLElement | null>(null);
 const chat = useChatLink(win, root);
+
+/** The kit's order of roots: a window's layer (60, under dialogs and menus), the one raised last
+ * on top of the others by its rank among them. */
+const kitZ = computed(() => 60 + filesWindows.filter((other) => other.z < win.z).length / 100);
+
+/* ---------- the window's own light (the kit's painter) ---------- */
+
+/** Brackets of light round the room the file takes, a flash as another file comes in, and the
+ * status bar's hairline, faint. Drawn by the kit (GL only); nothing under its CSS glass. */
+let flashPending = false;
+let flashAt = -1;
+watch(() => files.value?.active, (now, was) => (flashPending = !!now && now !== was));
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function paintWindow(g: any): void {
+  const el = root.value;
+  if (!el) return;
+  const crumbs = el.querySelector<HTMLElement>(".viewer .crumbs");
+  const status = el.querySelector<HTMLElement>(".viewer .status");
+  if (!crumbs || !status) return;
+  const c = crumbs.getBoundingClientRect();
+  const s = status.getBoundingClientRect();
+  const w = s.width - 4;
+  const h = s.top - c.bottom - 2;
+  if (w < 40 || h < 40) return;
+  if (flashPending) {
+    flashPending = false;
+    flashAt = g.time;
+  }
+  const fl = g.still || flashAt < 0 ? 0 : Math.max(0, 1 - (g.time - flashAt) / 0.6);
+  if (fl > 0) g.animate();
+  g.put(3, s.left + 2 + w / 2, c.bottom + 2 + h / 2, w / 2, h / 2, g.ink, (0.5 + 0.4 * fl) * g.ent, 2.5 + 3 * fl * fl, fl * 0.8, 15, 0, 0, 10);
+  g.put(0, s.left + s.width / 2, s.top, s.width / 2, 0.25, g.ink, 0.12 * g.ent, 0, 1, 0);
+}
+watch(root, (now, was) => {
+  if (was) KIT.paint(was, null);
+  if (now) KIT.paint(now, paintWindow);
+});
 
 function onKey(event: KeyboardEvent): void {
   if (chat.key(event)) return;
@@ -300,6 +340,26 @@ function toward(from: DOMRect, to: DOMRect): string {
   return `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width}, ${to.height / from.height})`;
 }
 
+/** The kit's glass and light follow the window's own motion: its rect, measured each frame while
+ * the motion runs, and its opacity as the root's alpha (`_hA`; `_hLeave` while it goes). */
+type KitRoot = HTMLElement & { _hA?: number; _hLeave?: boolean };
+function followKit(el: Element, motion: Animation, leaving: boolean): void {
+  const root = el as KitRoot;
+  root._hLeave = leaving;
+  KIT.touch(400);
+  const tick = () => {
+    if (motion.playState !== "running") {
+      if (!leaving) delete root._hA;
+      KIT.dirty();
+      return;
+    }
+    root._hA = Number(getComputedStyle(root).opacity);
+    KIT.touch(120);
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
 function winEnter(el: Element, done: () => void): void {
   const growing = fromSide;
   fromSide = false;
@@ -323,6 +383,7 @@ function winEnter(el: Element, done: () => void): void {
       );
   motion.onfinish = done;
   motion.oncancel = done;
+  followKit(el, motion, false);
 }
 
 function winLeave(el: Element, done: () => void): void {
@@ -347,6 +408,7 @@ function winLeave(el: Element, done: () => void): void {
         );
   motion.onfinish = done;
   motion.oncancel = done;
+  followKit(el, motion, true);
 }
 </script>
 
@@ -356,8 +418,12 @@ function winLeave(el: Element, done: () => void): void {
     <section
       v-if="shown && project && files"
       ref="root"
-      :class="['files-win', 'night-glass', { max: win.maximized, zooming }]"
+      :class="['files-win', { max: win.maximized, zooming }]"
       :style="[style, { zIndex: win.z }]"
+      data-hroot="window"
+      data-h="pane"
+      :data-cut="win.maximized ? '0' : '10 10 10 10'"
+      :data-z="kitZ"
       :aria-label="t('files.window', { name: project.name })"
       @keydown="onKey"
       @contextmenu="chat.menu"
@@ -365,27 +431,27 @@ function winLeave(el: Element, done: () => void): void {
       @focusin="raiseFiles(win)"
     >
       <header class="bar" @pointerdown="begin($event, 'move')" @pointermove="move" @pointerup="end" @pointercancel="end" @dblclick="toggleMax">
-        <StatusIcon :project="project" ring="var(--bg-files-bar)" />
+        <StatusIcon :project="project" ring="transparent" />
         <span class="title">{{ project.name }}</span>
         <span class="sub">{{ t("files.title") }}</span>
         <span v-if="project.git" class="branch">{{ gitLine(project.git) }}</span>
         <span class="grow"></span>
-        <button type="button" class="icon small" :aria-label="t('files.minimize')" :title="t('files.minimize')" @click="minimizeFiles(win)"><Icon name="minus" :size="14" /></button>
-        <button type="button" class="icon small" :aria-label="t('common.close')" :title="t('common.close')" @click="closeFiles(win.path)"><Icon name="close" :size="13" /></button>
+        <button type="button" class="icon small" data-h="btn" data-quiet :aria-label="t('files.minimize')" :title="t('files.minimize')" @click="minimizeFiles(win)"><Icon name="minus" :size="14" /></button>
+        <button type="button" class="icon small" data-h="btn" data-quiet :aria-label="t('common.close')" :title="t('common.close')" @click="closeFiles(win.path)"><Icon name="close" :size="13" /></button>
       </header>
 
       <div class="body">
-        <nav class="activity" :aria-label="t('scm.sideTabs')">
-          <button type="button" :class="['side-tab', { on: win.side === 'files' }]" :aria-pressed="win.side === 'files'" :aria-label="t('files.title')" :title="t('files.title')" @click="pickSide('files')">
+        <nav class="activity" data-h="list" :aria-label="t('scm.sideTabs')">
+          <button type="button" data-h="row" :class="['side-tab', { on: win.side === 'files' }]" :aria-pressed="win.side === 'files'" :aria-label="t('files.title')" :title="t('files.title')" @click="pickSide('files')">
             <Icon name="files" :size="19" />
           </button>
-          <button type="button" :class="['side-tab', { on: win.side === 'scm' }]" :aria-pressed="win.side === 'scm'" :aria-label="t('scm.title')" :title="t('scm.title')" @click="pickSide('scm')">
+          <button type="button" data-h="row" :class="['side-tab', { on: win.side === 'scm' }]" :aria-pressed="win.side === 'scm'" :aria-label="t('scm.title')" :title="t('scm.title')" @click="pickSide('scm')">
             <Icon name="source-control" :size="19" />
             <span v-if="changeCount" class="badge" aria-hidden="true">{{ changeCount > 99 ? "99+" : changeCount }}</span>
           </button>
         </nav>
-        <FileTree v-if="win.side === 'files'" ref="tree" :files="files" :style="{ width: `${win.tree}px` }" class="tree" @menu="(at, file, dir) => itemMenu(at, file, dir)" />
-        <SourceControl v-else-if="win.side === 'scm'" :files="files" :project="project" :style="{ width: `${win.tree}px` }" v-model:split="win.scmSplit" class="tree" @menu="(event, file) => itemMenu(event, file, false)" />
+        <FileTree v-if="win.side === 'files'" ref="tree" :files="files" :style="{ width: `${win.tree}px` }" class="tree" data-h="pane" data-cut="7 7 7 7" @menu="(at, file, dir) => itemMenu(at, file, dir)" />
+        <SourceControl v-else-if="win.side === 'scm'" :files="files" :project="project" :style="{ width: `${win.tree}px` }" v-model:split="win.scmSplit" class="tree" data-h="pane" data-cut="7 7 7 7" @menu="(event, file) => itemMenu(event, file, false)" />
         <div
           v-if="win.side"
           class="split"
@@ -413,39 +479,51 @@ function winLeave(el: Element, done: () => void): void {
 
 <style scoped src="../detail/detail.css"></style>
 <style scoped>
+/* A pane of the kit's glass (`data-h="pane"`, cut 10): its ground, edge and light are the kit's, in
+   GL or in its CSS glass. The code inside stands on a screen of its own (`--bg-log` here), in the
+   night's or the dusk's muted tones. */
 .files-win {
-  --bg-files-bar: var(--bg-panel);
-  --bg-files-activity: var(--bg-code-tabs);
+  --bg-log: #080a0e;
+  --bg-diff-add: #0c1712;
+  --bg-diff-del: #180d0e;
+  --bg-code-line: #0f1115;
+  --bg-code-hit: rgba(255, 255, 255, 0.15);
+  --bg-code-here: rgba(255, 255, 255, 0.3);
+  --files-edge: rgba(190, 205, 235, 0.1);
+  --files-guide: rgba(255, 255, 255, 0.05);
+  --files-tint: rgba(255, 255, 255, 0.055);
+  --files-badge: rgba(226, 179, 64, 0.15);
   position: fixed;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
-  background: var(--bg-log);
-  box-shadow:
-    0 0 0 1px var(--line-dialog),
-    var(--shadow-dialog);
+  color: var(--text);
   /* Not `hidden`: that makes the window a scroll box of the few pixels its edges reach out, which
      a `scrollIntoView` inside would scroll. */
   overflow: clip;
 }
 
-/* On the night's road (styles/night.css) the window is glass that holds (`night-glass`), its bar,
-   its files' list and the strip of its tabs over it; the file shown keeps the code's own ground. */
-:root[data-surface="main"][data-theme="dark"] .files-win {
-  --bg-files-activity: var(--bg-glass);
-  background: var(--bg-dialog);
+:root[data-theme="light"] .files-win {
+  --bg-log: #fbfbfc;
+  --bg-diff-add: #e8f5ec;
+  --bg-diff-del: #fbeceb;
+  --bg-code-line: #f2f3f4;
+  --bg-code-hit: rgba(20, 24, 32, 0.1);
+  --bg-code-here: rgba(20, 24, 32, 0.2);
+  --files-edge: rgba(20, 24, 32, 0.1);
+  --files-guide: rgba(20, 24, 32, 0.07);
+  --files-tint: rgba(20, 24, 32, 0.06);
+  --files-badge: rgba(201, 138, 0, 0.13);
 }
 
+/* The head is plain: no ground and no line of its own under it. */
 .bar {
   height: 38px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 6px 0 14px;
-  background: var(--bg-files-bar);
-  border-bottom: 1px solid var(--line-soft);
+  padding: 0 8px 0 15px;
   cursor: grab;
   white-space: nowrap;
 }
@@ -463,6 +541,8 @@ function winLeave(el: Element, done: () => void): void {
 }
 
 .title {
+  flex-shrink: 0;
+  max-width: 34%;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-strong);
@@ -476,14 +556,18 @@ function winLeave(el: Element, done: () => void): void {
   color: var(--text-subtle);
 }
 
+.sub {
+  white-space: nowrap;
+}
+
 .branch {
   min-width: 0;
+  flex-shrink: 1;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-left: 4px;
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--text-subtle);
+  font-size: 11px;
+  color: var(--text-faint);
 }
 
 .grow {
@@ -494,14 +578,25 @@ function winLeave(el: Element, done: () => void): void {
   flex: 1;
   min-height: 0;
   display: flex;
+  padding: 0 10px 10px 4px;
 }
 
+/* The list of the tree's pane, on the window's glass beside it (cut 7). */
 .tree {
   flex-shrink: 0;
-  border-right: 1px solid var(--line-soft);
+  min-width: 0;
 }
 
-/* VS Code's activity bar: a tab on a ground of its own when shown, never an edge of colour. */
+/* The kit's CSS glass (Sade, no WebGL 2): a pane inside the window is a tint, not glass again. */
+:root:not(.h-gl) .tree {
+  background: var(--fill);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  border-radius: 6px;
+}
+
+/* VS Code's activity bar as a list of the kit's: the one shown takes its light. */
 .activity {
   width: 46px;
   flex-shrink: 0;
@@ -509,9 +604,7 @@ function winLeave(el: Element, done: () => void): void {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 8px 0;
-  background: var(--bg-files-activity);
-  border-right: 1px solid var(--line-soft);
+  padding: 4px 0;
 }
 
 .side-tab {
@@ -523,17 +616,16 @@ function winLeave(el: Element, done: () => void): void {
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
-  color: var(--text-faint);
+  color: var(--text-subtle);
 }
 
 .side-tab:hover {
-  color: var(--text-soft);
+  color: var(--text);
 }
 
 .side-tab.on {
-  background: var(--bg-control-on);
   color: var(--text-strong);
 }
 
@@ -542,28 +634,45 @@ function winLeave(el: Element, done: () => void): void {
   top: 3px;
   right: 1px;
   min-width: 15px;
-  height: 15px;
+  height: 14px;
   box-sizing: border-box;
   padding: 0 4px;
-  border-radius: 8px;
-  background: var(--line-selected);
-  box-shadow: 0 0 0 2px var(--bg-files-activity);
+  border-radius: 7px;
+  background: var(--files-badge);
   font-size: 9.5px;
-  font-weight: 700;
-  line-height: 15px;
-  color: var(--text-strong);
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  color: var(--warn-text);
 }
 
+/* The tree's edge to drag: a line only under the pointer or the keyboard. */
 .split {
-  width: 5px;
-  margin: 0 -3px 0 -2px;
+  position: relative;
+  width: 7px;
   flex-shrink: 0;
   z-index: 1;
   cursor: col-resize;
 }
 
+.split::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: transparent;
+  transition: background 0.15s;
+}
+
+.split:hover::after,
+.split:focus-visible::after {
+  background: var(--line);
+}
+
 .split:focus-visible {
-  outline-offset: -2px;
+  outline: none;
 }
 
 .edge {
@@ -633,5 +742,15 @@ function winLeave(el: Element, done: () => void): void {
   bottom: -4px;
   right: -4px;
   cursor: nwse-resize;
+}
+
+/* The kit's button over detail.css's: under GL its plate and light are the kit's, so the app's own
+   ground and frame step back. */
+:root.h-gl .icon[data-h="btn"],
+:root.h-gl .icon[data-h="btn"]:hover:not(:disabled),
+:root.h-gl .control[data-h="btn"],
+:root.h-gl .control[data-h="btn"]:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
 }
 </style>

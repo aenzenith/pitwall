@@ -167,7 +167,7 @@ function close(): void {
 }
 
 function onOutside(event: PointerEvent): void {
-  if (!(event.target instanceof Node && root.value?.contains(event.target))) hide();
+  if (!(event.target instanceof Node && (root.value?.contains(event.target) || panel.value?.contains(event.target)))) hide();
 }
 
 onBeforeUnmount(hide);
@@ -242,6 +242,8 @@ function manage(): void {
       ref="button"
       type="button"
       :class="['chip', { on: open }]"
+      data-h="btn"
+      data-ghostbtn
       aria-haspopup="dialog"
       :aria-expanded="open"
       :aria-label="t('accounts.chip', { name: chip.name })"
@@ -255,12 +257,16 @@ function manage(): void {
       <Icon name="chevron-down" :size="12" class="chip-chevron" />
     </button>
 
-    <div v-if="open" ref="panel" class="panel" role="dialog" :aria-label="t(agent === 'codex' ? 'accounts.title.codex' : 'accounts.title')" :style="place" @keydown="onKey" @focusout="onFocusOut">
+    <!-- On the body: a root isn't masked by a pane in its own DOM, so the page's words would show
+         through the panel if it were the page's. -->
+    <Teleport to="body">
+    <div v-if="open" ref="panel" class="panel" data-hroot="menu" data-h="pane" data-cut="8 8 8 8" role="dialog" :aria-label="t(agent === 'codex' ? 'accounts.title.codex' : 'accounts.title')" :style="place" @keydown="onKey" @focusout="onFocusOut">
       <span class="panel-label section-label" aria-hidden="true">{{ t(agent === "codex" ? "accounts.title.codex" : "accounts.title") }}</span>
       <div v-for="row in rows" :key="row.account.id" class="slot">
         <button
           type="button"
           :class="['row', { on: row.account.inUse, stale: row.stale }]"
+          data-h="row"
           :aria-pressed="row.account.inUse"
           :disabled="row.account.missing"
           :aria-busy="switching === row.account.id"
@@ -284,7 +290,7 @@ function manage(): void {
                 <span class="bar-label">{{ each.label }}</span>
                 <span :class="['bar-share', { low: each.low }]">{{ each.share }}</span>
               </span>
-              <span class="bar-track"><span :class="['bar-fill', { low: each.low }]" :style="{ width: `${each.fill}%` }"></span></span>
+              <i class="bar-track" data-h="bar" data-max="100" data-seg="12" :data-v="Math.round(each.fill)" :data-tone="row.stale ? 'idle' : each.low ? 'bad' : agent"></i>
             </span>
           </span>
           <span v-if="agent === 'claude' && row.account.running > 0 && !row.account.missing" class="row-running">
@@ -303,22 +309,35 @@ function manage(): void {
             <span v-if="row.login.renew" class="renew-room" aria-hidden="true">{{ t("accounts.loginEnd.renew") }}</span>
           </span>
         </button>
-        <button v-if="row.login?.renew" type="button" class="renew" :aria-label="t('accounts.loginEnd.renewFor', { name: row.name })" @click="renew(row.account)">
+        <button v-if="row.login?.renew" type="button" class="renew" data-h="btn" :aria-label="t('accounts.loginEnd.renewFor', { name: row.name })" @click="renew(row.account)">
           {{ t("accounts.loginEnd.renew") }}
         </button>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <div class="rule" aria-hidden="true"></div>
+      <div class="rule" data-h="rule" aria-hidden="true"></div>
       <div class="foot">
-        <button type="button" class="foot-button" @click="add"><Icon name="plus" :size="13" />{{ t("accounts.add") }}</button>
-        <button type="button" class="foot-button manage" @click="manage">{{ t("accounts.manage") }}</button>
+        <button type="button" class="foot-button" data-h="btn" @click="add"><Icon name="plus" :size="13" />{{ t("accounts.add") }}</button>
+        <button type="button" class="foot-button manage" data-h="btn" @click="manage">{{ t("accounts.manage") }}</button>
       </div>
     </div>
+    </Teleport>
     <AccountRenewDialog v-if="renewing" :account="renewing" @close="renewing = null" />
   </div>
 </template>
 
 <style scoped>
+/* The UA's ground and border of a kit button step back in a layer, so the kit's own plates (its CSS
+   glass without WebGL, unlayered) still win over them. */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
 .accounts {
   display: flex;
   flex-shrink: 1;
@@ -334,17 +353,11 @@ function manage(): void {
   align-items: center;
   gap: 8px;
   padding: 0 8px 0 9px;
-  border: 0;
   border-radius: var(--radius-control);
-  background: transparent;
   color: var(--text);
   white-space: nowrap;
 }
 
-.chip:hover,
-.chip.on {
-  background: var(--bg-icon-hover);
-}
 
 .chip > :deep(svg) {
   flex-shrink: 0;
@@ -383,12 +396,7 @@ function manage(): void {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-panel);
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  box-shadow: var(--shadow-popover);
+  /* Its pane is the kit's, over the page (data-hroot="menu"). */
   cursor: default;
 }
 
@@ -400,23 +408,14 @@ function manage(): void {
 .row {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 10px;
   padding: 10px 12px;
-  border: 0;
   border-radius: 8px;
-  background: transparent;
   color: var(--text);
   text-align: left;
 }
 
-.row:hover:not(:disabled),
-.row:focus-visible {
-  background: var(--bg-hover);
-}
-
-.row.on {
-  background: var(--bg-control-on);
-}
 
 .row:disabled {
   opacity: 0.55;
@@ -518,36 +517,22 @@ function manage(): void {
   font-variant-numeric: tabular-nums;
 }
 
+/* The kit's bar: its segments, lit as far as is left. */
 .bar-track {
-  position: relative;
+  display: block;
   height: 4px;
-  border-radius: 2px;
-  background: var(--line-strong);
-  overflow: hidden;
-}
-
-.bar-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: var(--claude);
 }
 
 .bar-share.low {
   color: var(--crash-text);
 }
 
-.bar-fill.low {
-  background: var(--crash);
-}
 
 /* An older reading: no state colour, as the page's dials. */
 .row.stale .bar-share {
   color: var(--text-muted);
 }
 
-.row.stale .bar-fill {
-  background: var(--idle-ring);
-}
 
 /* A row and, over its bottom right corner, its "Renew sign-in" (a button can't hold one). */
 .slot {
@@ -608,15 +593,7 @@ function manage(): void {
   position: absolute;
   right: 12px;
   bottom: 10px;
-  border-color: var(--line-strong);
-  border-radius: 6px;
-  background: var(--bg-control);
   color: var(--text);
-}
-
-.renew:hover,
-.renew:focus-visible {
-  background: var(--bg-control-hover);
 }
 
 .row-foot {
@@ -659,7 +636,6 @@ function manage(): void {
 .rule {
   height: 1px;
   margin: 4px;
-  background: var(--line);
 }
 
 .foot {
@@ -675,9 +651,7 @@ function manage(): void {
   align-items: center;
   gap: 7px;
   padding: 0 10px;
-  border: 0;
   border-radius: var(--radius-control);
-  background: transparent;
   color: var(--text-soft);
   white-space: nowrap;
 }
@@ -689,7 +663,6 @@ function manage(): void {
 
 .foot-button:hover,
 .foot-button:focus-visible {
-  background: var(--bg-hover);
   color: var(--text-strong);
 }
 

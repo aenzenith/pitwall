@@ -8,13 +8,10 @@ import { startTeam, stopTeam } from "../../lib/teams";
 import type { Team } from "../../lib/types";
 
 /**
- * A team's head in the project list: no band of its own, a pill on the line that ties the team's
- * projects together. The pill holds the name in capitals and how many of its projects run; a team
- * of one project shows the count alone (its name is the pill's title and its spoken label). From
- * the pill's left end the line turns down with a round corner into the axis the rows' branches
- * leave (WindowApp: `.trow.branch`), and from its right end it runs on across the list, fading
- * out. Under the pointer anywhere on the team (`lit`), while it is selected or holds the
- * keyboard, the team's start or stop shows at the line's far right, over the rows' own.
+ * A team's head in the project list, as the canvas has it: no band, no frame and no line of its own,
+ * the name in small capitals and how many of its projects run beside it. Under the pointer anywhere
+ * on the team (`lit`), while it is selected or holds the keyboard, the team's start or stop (a quiet
+ * kit button) shows at the far right, over the rows' own.
  *
  * `team` null: the place where the projects in no team begin. It draws nothing and takes no
  * keyboard; it is there so a row dragged below it leaves its team (lib/groupReorder counts the
@@ -53,18 +50,17 @@ function toggle(): void {
     @keydown.space.self.prevent="emit('select')"
   >
     <div class="ghead-box" role="gridcell" aria-colspan="5">
-      <span class="tie" aria-hidden="true"></span>
       <span class="pill" :title="name">
-        <span v-if="total !== 1" class="pill-name">{{ name }}</span>
-        <span v-else class="sr">{{ name }}</span>
+        <span class="pill-name">{{ name }}</span>
         <span :class="['pill-count', { live: running > 0 }]" :aria-label="t('team.runningOf', { running, total })">{{ count }}</span>
       </span>
-      <span class="trail" aria-hidden="true"></span>
       <!-- At the line's far end, over the rows' own start and stop. Reached with ←/→ from the
            head, like a row's buttons. -->
       <button
         type="button"
         class="act"
+        data-h="btn"
+        data-quiet
         data-no-drag
         tabindex="-1"
         :disabled="busy || !total"
@@ -81,23 +77,12 @@ function toggle(): void {
 </template>
 
 <style scoped>
-/* The lines' colour: faint at rest, a step up while the pointer is on the team, bright while it is
-   selected. The rows of the team take the same (WindowApp: `.trow.branch`). */
 .ghead {
-  --tie: var(--team-line);
   position: relative;
   height: 40px;
   padding-top: 10px;
   box-sizing: border-box;
   cursor: pointer;
-}
-
-.ghead.lit {
-  --tie: var(--team-line-hover);
-}
-
-.ghead.selected {
-  --tie: var(--team-line-selected);
 }
 
 /* The projects in no team begin here: the room between groups, and nothing drawn. */
@@ -111,39 +96,24 @@ function toggle(): void {
   outline: none;
 }
 
+/* The name stands over the rows' ticks. */
 .ghead-box {
   height: 30px;
   display: flex;
-  align-items: flex-start;
-  padding-left: 42px;
-}
-
-/* From the pill's left end, round down into the axis at x 8; the first row carries it on. */
-.tie {
-  position: absolute;
-  left: 7px;
-  top: 21px;
-  bottom: 0;
-  width: 37px;
-  box-sizing: border-box;
-  border-left: 2px solid var(--tie);
-  border-top: 2px solid var(--tie);
-  border-top-left-radius: 10px;
+  align-items: center;
+  padding-left: 16px;
 }
 
 .pill {
   position: relative;
   min-width: 0;
-  height: 20px;
-  margin-top: 2px;
+  height: 22px;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 0 9px;
-  border: 2px solid var(--tie);
-  border-radius: 10px;
-  background: var(--bg-app);
+  border-radius: 6px;
 }
 
 /* A long name gives way; the count never does. */
@@ -152,11 +122,11 @@ function toggle(): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--text-nav);
+  color: var(--muted);
 }
 
 :lang(zh) .pill-name,
@@ -164,38 +134,39 @@ function toggle(): void {
   letter-spacing: 0;
 }
 
+.ghead.lit .pill-name {
+  color: var(--ink);
+}
+
 .ghead.selected .pill-name {
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
 .pill-count {
   flex-shrink: 0;
-  font-family: var(--font-mono);
   font-size: 10.5px;
-  color: var(--text-subtle);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
   white-space: nowrap;
+}
+
+.ghead.lit .pill-count {
+  color: var(--soft);
 }
 
 .pill-count.live {
   color: var(--run-text);
 }
 
-.sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* The team's start or stop at the line's far end, centred over the rows' own (a row's is 30px,
-   its middle 25px from the row's right edge): only while the team is under the pointer,
-   selected, holds the keyboard or is starting or stopping. The line runs on under it. */
+/* The team's start or stop at the far right, centred over the rows' own (a row's is 30px, its
+   middle 25px from the row's right edge): only while the team is under the pointer, selected,
+   holds the keyboard or is starting or stopping. */
 .act {
   position: absolute;
   right: 10px;
-  top: 7px;
+  top: 10px;
   width: 30px;
   height: 30px;
   display: none;
@@ -204,8 +175,8 @@ function toggle(): void {
   padding: 0;
   border: 0;
   border-radius: 7px;
-  background: var(--bg-app);
-  color: var(--text-muted);
+  background: transparent;
+  color: var(--muted);
 }
 
 .ghead:is(.lit, .selected, .busy, :focus-within) .act {
@@ -213,8 +184,12 @@ function toggle(): void {
 }
 
 .act:hover:not(:disabled) {
+  color: var(--strong);
+}
+
+/* The CSS glass: the button's own plate under the pointer (the kit draws it while it draws). */
+:root:not(.h-gl) .act:hover:not(:disabled) {
   background: var(--bg-icon-hover);
-  color: var(--text-strong);
 }
 
 /* Nothing to start: dimmed. Spinning, it keeps its colour. */
@@ -222,42 +197,15 @@ function toggle(): void {
   opacity: 0.4;
 }
 
-/* From the pill's right end the line runs on across the list, fading out. */
-.trail {
-  flex: 1 1 0;
-  min-width: 24px;
-  height: 2px;
-  margin-top: 11px;
-  background: linear-gradient(90deg, var(--tie), transparent);
-}
-
-/* The keyboard's place is the whole head; the ring goes round the pill. */
+/* The keyboard's place is the whole head; the ring goes round the name. */
 .ghead:focus-visible .pill {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
-/* In hand: the pill lifts, the shadow below only. */
+/* In hand: the name lifts on a plate of its own, the shadow below only. */
 .ghead.dragging .pill {
   background: var(--bg-selected-solid);
   box-shadow: 0 10px 18px -10px var(--shade-drag);
-}
-
-/* On the night's road (styles/night.css) the pill is glass, a faint fill in its line, and the
-   team's button lies bare on the line's faded end; in hand the pill stays solid (above). */
-:root[data-surface="main"][data-theme="dark"] .pill {
-  background: var(--bg-glass);
-}
-
-:root[data-surface="main"][data-theme="dark"] .ghead.dragging .pill {
-  background: var(--bg-selected-solid);
-}
-
-:root[data-surface="main"][data-theme="dark"] .act {
-  background: transparent;
-}
-
-:root[data-surface="main"][data-theme="dark"] .act:hover:not(:disabled) {
-  background: var(--bg-icon-hover);
 }
 </style>

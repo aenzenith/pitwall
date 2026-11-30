@@ -125,7 +125,7 @@ function rescan(): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="scan-dialog" :aria-label="t('deps.scan.details')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog ref="dialog" class="scan-dialog" data-h="pane" data-hroot="dialog" data-modal :aria-label="t('deps.scan.details')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <div class="sd-body">
       <header class="sd-head">
         <div class="sd-heading">
@@ -137,7 +137,7 @@ function rescan(): void {
             </template>
           </span>
         </div>
-        <div role="tablist" class="sd-views" :aria-label="t('deps.filters')">
+        <div role="tablist" class="sd-views" data-h="seg" :aria-label="t('deps.filters')">
           <button
             v-for="(item, at) in VIEWS"
             :key="item.id"
@@ -241,20 +241,22 @@ function rescan(): void {
 
       <footer class="sd-foot">
         <template v-if="scannable">
-          <button type="button" class="sd-control" :disabled="scanning" :aria-busy="scanning" @click="rescan">
+          <button type="button" class="sd-control" data-h="btn" :disabled="scanning" :aria-busy="scanning" @click="rescan">
             <Spinner v-if="scanning" :size="11" />
             {{ scanning ? t("deps.scan.running") : t("deps.scan.again") }}
           </button>
           <span class="sd-hint">{{ t("deps.scanHint") }}</span>
         </template>
         <span class="sd-grow"></span>
-        <button type="button" class="sd-control" @click="dialog?.close()">{{ t("common.close") }}</button>
+        <button type="button" class="sd-control" data-h="btn" @click="dialog?.close()">{{ t("common.close") }}</button>
       </footer>
     </div>
   </dialog>
 </template>
 
 <style scoped src="./parts.css"></style>
+
+<style scoped src="../dialog.css"></style>
 
 <style scoped>
 /* The same look as the app's other dialogs, wider: it holds tables. */
@@ -263,14 +265,7 @@ function rescan(): void {
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 64px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
 
@@ -340,11 +335,10 @@ function rescan(): void {
 .sd-views {
   flex-shrink: 0;
   display: flex;
+  height: 30px;
+  align-items: center;
   gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line-card);
-  border-radius: 9px;
-  background: var(--bg-detail);
+  padding: 2px;
 }
 
 .sd-views button {
@@ -353,9 +347,7 @@ function rescan(): void {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  border: 0;
   border-radius: 6px;
-  background: transparent;
   font-size: 12px;
   color: var(--text-subtle);
   white-space: nowrap;
@@ -365,20 +357,9 @@ function rescan(): void {
   color: var(--text-muted);
 }
 
+/* The view shown: the kit's seg lights its plate. */
 .sd-views button.on {
-  background: var(--line-strong);
   color: var(--text-strong);
-}
-
-/* In the light theme, the segmented control the settings have: a grey trough, the one chosen white. */
-:root[data-theme="light"] .sd-views {
-  border-color: var(--line-strong);
-  background: var(--bg-seg);
-}
-
-:root[data-theme="light"] .sd-views button.on {
-  background: var(--bg-seg-on);
-  box-shadow: var(--shadow-seg-on);
 }
 
 .sd-count {
@@ -621,15 +602,10 @@ function rescan(): void {
   gap: 7px;
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  color: var(--text);
   font-size: 13px;
 }
 
-.sd-control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
 
 .sd-control:disabled {
   opacity: 0.7;

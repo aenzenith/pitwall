@@ -6,8 +6,7 @@
 
 /* A part of a tab under the one above it: a hairline. */
 .section {
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+  margin-top: 18px;
 }
 
 /* A part that is a component of its own: its label sits closer to what it names than the parts
@@ -21,17 +20,21 @@
 /* What a thing is and, under it, what to know of it; at the row's end the one thing to do. */
 .hook {
   display: flex;
-  align-items: flex-start;
-  gap: 16px;
+  align-items: center;
+  gap: 18px;
+  min-height: 46px;
+  padding: 8px 0;
 }
 
 .hook-text {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   flex-grow: 1;
   min-width: 0;
   font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink);
 }
 
 .hook-title {
@@ -41,9 +44,9 @@
 }
 
 .hook small {
-  font-size: 12px;
-  color: var(--text-subtle);
-  line-height: 1.55;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
 }
 
 /* A name whose badge goes under it when the line is short, rather than the name breaking. */
@@ -69,9 +72,9 @@
 }
 
 .hook-card small {
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--text-subtle);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 
 .hook-card-foot {
@@ -86,27 +89,23 @@
 .rows {
   display: flex;
   flex-direction: column;
-  margin: -6px 0;
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 40px;
-  padding: 6px 0;
-  border-top: 1px solid var(--line-soft);
+  gap: 18px;
+  min-height: 46px;
+  padding: 8px 0;
 }
 
-.rows > .row:first-child {
-  border-top: 0;
-}
 
 /* A long one wraps beside its control. */
 .name {
   flex: 1 1 auto;
   min-width: 0;
   line-height: 1.4;
+  color: var(--ink);
 }
 
 /* A box to tick, in the green every box in Settings has. */
@@ -121,69 +120,44 @@
 /* One of a few, the picked one lit. */
 .seg {
   flex-shrink: 0;
-  display: inline-flex;
   max-width: 100%;
-  padding: 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--bg-seg);
 }
 
 .seg button {
-  height: 24px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 12px;
 }
 
-.seg button:hover:not([aria-pressed="true"]):not(:disabled) {
-  color: var(--text);
-}
 
-.seg button[aria-pressed="true"] {
-  background: var(--bg-seg-on);
-  box-shadow: var(--shadow-seg-on);
-  color: var(--text-strong);
-}
 
 /* How a thing stands, beside its name: lit while it is on. */
 .badge {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
-  padding: 1px 7px;
-  border-radius: 9px;
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--bg-icon-hover);
-  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.8;
 }
 
 .badge.on {
-  background: var(--run-bg);
-  color: var(--run);
+  color: var(--run-text);
 }
 
 .control {
   position: relative;
   flex-shrink: 0;
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
 }
 
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
 
-.control:disabled {
-  opacity: 0.5;
-}
 
 /* A busy button's label stays, unseen, under its spinner: the button never changes width. */
 .control .hidden {
@@ -199,22 +173,20 @@
 /* A shortcut's keys, in the field they are recorded in (the quick switcher's in SettingsView,
    the mini tower's in TowerSection): lit while it listens for new ones. */
 .recorder {
-  min-width: 120px;
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  font-family: var(--font-mono);
-  font-size: 14px;
-  letter-spacing: 0.08em;
-  color: var(--text-strong);
+  min-width: 92px;
+  text-align: center;
+  height: 28px;
+  padding: 0 12px;
+  font-family: var(--mono, var(--font-mono));
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  color: var(--strong);
 }
 
 /* On a line of settings it is as tall as that line's other boxed control (`.seg`): the line
    stays 40 px. */
 .row .recorder {
-  height: 30px;
+  height: 28px;
 }
 
 /* Windows and Linux spell the keys out (Ctrl+Alt+P): no tracking between their letters. */
@@ -223,8 +195,7 @@
 }
 
 .recorder.live {
-  border-color: var(--run);
-  color: var(--run);
+  color: var(--lit);
   font-family: var(--font);
   font-size: 12px;
   letter-spacing: 0;
@@ -233,7 +204,51 @@
 /* What went wrong, on a line of its own. */
 .error {
   margin: 0;
-  color: var(--crash-text);
-  font-size: 13px;
+  color: var(--bad-text);
+  font-size: 12.5px;
   overflow-wrap: anywhere;
+}
+
+/* A part's name, as the HUD writes it: small capitals, a hairline fading out after it. */
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.section-label::after {
+  content: "";
+  flex: 1;
+  min-width: 24px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--line), transparent);
+}
+
+/* A line that turns its switch from end to end (a <label> of one): the kit lights it under the
+   pointer, a little wider than its words. */
+label.row[data-h="row"] {
+  margin: 0 -12px;
+  padding: 8px 12px;
+}
+
+/* Under every rule of the app (a cascade layer of its own): the browser's own ground and edge taken
+   off the kit's elements, so they show the kit's light (WebGL) or, without it, hud.css's glass, whose
+   :where() rules this layer never outweighs. */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button,
+  input[data-h],
+  select[data-h],
+  textarea[data-h],
+  dialog[data-h] {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
 }

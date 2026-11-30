@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import Icon from "../components/Icon.vue";
+import { follow } from "../lib/hud/follow";
+import { lift, liftAttr } from "../lib/hud/lift";
 import { t } from "../lib/i18n";
 import { isMac, keys } from "../lib/platform";
 import { closeFind, FIND_LIMIT, findKey, findOptions, findQuery, finds, findStep, toggleFindOption } from "../lib/terminals";
@@ -72,10 +74,39 @@ function take(): void {
 
 onMounted(take);
 watch(() => find.value?.focus, take);
+
+// In the top layer while it shows (lib/hud/lift), the kit's pane over the terminal: nothing of the
+// terminal shows through it. It stays in its place in the DOM, and its CSS places it over the
+// screen or pane it stands in, whose box it follows (lib/hud/follow).
+const bar = ref<HTMLElement | null>(null);
+let unfollow = (): void => {};
+watch(
+  bar,
+  (el) => {
+    unfollow();
+    unfollow = () => {};
+    if (!el) return;
+    lift(el);
+    unfollow = follow(el, () => el.parentElement);
+  },
+  { flush: "post" },
+);
+onBeforeUnmount(() => unfollow());
 </script>
 
 <template>
-  <div v-if="find" :class="['term-find', { invalid: find.invalid }]" role="search">
+  <div
+    v-if="find"
+    ref="bar"
+    :class="['term-find', { invalid: find.invalid }]"
+    :popover="liftAttr"
+    data-hroot="window"
+    data-z="45"
+    data-h="pane"
+    data-plain
+    data-cut="5 5 5 5"
+    role="search"
+  >
     <Icon name="search" :size="13" class="lead" />
     <input
       ref="field"
@@ -96,6 +127,9 @@ watch(() => find.value?.focus, take);
       v-for="option in OPTIONS"
       :key="option.key"
       type="button"
+      data-h="btn"
+      data-quiet
+      data-sel
       :class="['option', { on: findOptions[option.key] }]"
       :aria-pressed="findOptions[option.key]"
       :aria-label="t(option.label)"
@@ -107,6 +141,8 @@ watch(() => find.value?.focus, take);
     </button>
     <button
       type="button"
+      data-h="btn"
+      data-quiet
       class="step"
       :disabled="!find.count"
       :aria-label="t('output.searchPrevious')"
@@ -118,6 +154,8 @@ watch(() => find.value?.focus, take);
     </button>
     <button
       type="button"
+      data-h="btn"
+      data-quiet
       class="step"
       :disabled="!find.count"
       :aria-label="t('output.searchNext')"
@@ -127,7 +165,7 @@ watch(() => find.value?.focus, take);
     >
       <Icon name="chevron-down" :size="13" />
     </button>
-    <button type="button" class="step" :aria-label="t('output.searchClose')" :title="`${t('output.searchClose')} (${keys('Escape')})`" @click="closeFind(id)">
+    <button type="button" data-h="btn" data-quiet class="step" :aria-label="t('output.searchClose')" :title="`${t('output.searchClose')} (${keys('Escape')})`" @click="closeFind(id)">
       <Icon name="close" :size="13" />
     </button>
   </div>
@@ -237,5 +275,34 @@ input {
 
 .invalid .count {
   color: var(--crash-text);
+}
+
+/* In the top layer (lib/hud/lift): over the top right corner of the box it stands in (its frame,
+   lib/hud/follow), as far in as before; a pane's head pushes it down (--find-top, TerminalPanes). */
+.term-find[popover] {
+  margin: 0;
+}
+
+.term-find:popover-open {
+  inset: auto;
+  top: calc(var(--fy) + var(--find-top, 10px));
+  right: calc(var(--fr) + 22px);
+  max-width: calc(var(--fw) - 32px);
+}
+
+/* While the kit draws, its pane (lit as it has the keyboard) and its buttons are the kit's: their
+   own grounds step back; a choice that is on keeps the kit's plate. */
+:root.h-gl .term-find {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl .option:hover,
+:root.h-gl .option.on,
+:root.h-gl .step:hover:not(:disabled) {
+  background: transparent;
 }
 </style>

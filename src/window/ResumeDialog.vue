@@ -90,7 +90,7 @@ async function dismiss(): Promise<void> {
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-label="t('resume.title')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog data-h="pane" data-hroot="dialog" data-modal ref="dialog" class="dialog" :aria-label="t('resume.title')" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <div class="body">
       <div class="head">
         <div class="title">{{ t("resume.title") }}</div>
@@ -107,19 +107,19 @@ async function dismiss(): Promise<void> {
       </ul>
 
       <label class="check">
-        <input v-model="always" type="checkbox" :disabled="!!busy" />
+        <input data-h="check" v-model="always" type="checkbox" :disabled="!!busy" />
         <span>{{ t("resume.always") }}</span>
       </label>
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
 
       <div class="actions">
-        <button type="button" class="control" :disabled="!!busy" :aria-busy="busy === 'dismiss'" @click="dismiss">
+        <button type="button" data-h="btn" class="control" :disabled="!!busy" :aria-busy="busy === 'dismiss'" @click="dismiss">
           <!-- The label keeps its room under the spinner: the button never changes width. -->
           <span :class="{ hidden: busy === 'dismiss' }">{{ t("resume.dismiss") }}</span>
           <Spinner v-if="busy === 'dismiss'" class="over" :size="12" />
         </button>
-        <button ref="restoreButton" type="button" class="control primary" :disabled="!!busy" :aria-busy="busy === 'restore'" @click="restore">
+        <button ref="restoreButton" type="button" data-h="btn" data-primary class="control primary" :disabled="!!busy" :aria-busy="busy === 'restore'" @click="restore">
           <span :class="{ hidden: busy === 'restore' }">{{ t("resume.restore") }}</span>
           <Spinner v-if="busy === 'restore'" class="over" :size="12" />
         </button>
@@ -128,6 +128,7 @@ async function dismiss(): Promise<void> {
   </dialog>
 </template>
 
+<style scoped src="./dialog.css"></style>
 <style scoped>
 /* The same look as the command dialog. */
 .dialog {
@@ -135,14 +136,8 @@ async function dismiss(): Promise<void> {
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
 
@@ -181,7 +176,7 @@ async function dismiss(): Promise<void> {
 
 .sub {
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 /* Out to the dialog's edges, so the scrollbar runs along its side. */
@@ -235,7 +230,7 @@ async function dismiss(): Promise<void> {
   max-width: 66%;
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .check {
@@ -244,19 +239,11 @@ async function dismiss(): Promise<void> {
   gap: 10px;
 }
 
-.check input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  flex-shrink: 0;
-  accent-color: var(--run);
-}
-
 .error {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--crash-text);
+  color: var(--bad-text);
   overflow-wrap: anywhere;
 }
 
@@ -265,35 +252,6 @@ async function dismiss(): Promise<void> {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
-}
-
-.control {
-  position: relative;
-  flex-shrink: 0;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-}
-
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-}
-
-.control:disabled {
-  opacity: 0.5;
 }
 
 .hidden {

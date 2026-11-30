@@ -103,7 +103,15 @@ function refocus(): void {
 
 <template>
   <PermissionCard v-if="compact && tool && kind === 'permission'" :id="id" :key="pending.requestId" ref="inner" :path="path" :request="tool" compact @answer="answer" />
-  <section v-else ref="root" :class="['cc', kind, { folded }]" tabindex="-1" :aria-label="title" @keydown="onKey">
+  <section
+    v-else
+    ref="root"
+    data-h="pane"
+    data-plain
+    data-cut="7 7 7 7"
+    :data-warm="kind === 'permission' || kind === 'question' ? '.04 .12 .5 150' : undefined"
+    data-warm-tone="claude"
+    :class="['cc', kind, { folded }]" tabindex="-1" :aria-label="title" @keydown="onKey">
     <button class="cc-head" type="button" :aria-expanded="!folded" @click="folded = !folded">
       <Icon :name="icon" :size="14" class="cc-icon" />
       <span class="cc-title">{{ title }}</span>
@@ -118,7 +126,7 @@ function refocus(): void {
         <template v-else>
           <p class="cc-text">{{ t("chatInput.card.dialogText") }}</p>
           <div class="cc-actions">
-            <button type="button" class="cc-btn primary" @click="emit('terminal')"><Icon name="terminal" :size="12" />{{ t("chat.exit.terminal") }}</button>
+            <button type="button" data-h="btn" data-primary data-tone="claude" class="cc-btn primary" @click="emit('terminal')"><Icon name="terminal" :size="12" />{{ t("chat.exit.terminal") }}</button>
           </div>
         </template>
       </div>
@@ -655,5 +663,123 @@ function refocus(): void {
 
 .cc-md .md-check.done {
   background: var(--text-soft);
+}
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   While the kit draws, a card is its pane (a permission's or a question's warm with Claude's colour,
+   as the canvas's), its answers the kit's buttons (primary in Claude's colour, ghosts, quiet ones),
+   a question's options its rows, the places its seg and the fields its own: their grounds, frames
+   and round corners step back, the words keep their colours. A command, an input or a diff stands on
+   the code's ground, square, with a hairline. The plan screen (PlanScreen) keeps its solid ground,
+   which would hide the kit's drawing: its buttons take the kit's look in CSS there. */
+:root.h-gl .cc[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .cc-head {
+  border-radius: 0;
+}
+
+:root.h-gl :is(.cc-more, .cc-tag, .cc-md code) {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:root.h-gl .cc-md pre code {
+  box-shadow: none;
+}
+
+:root.h-gl :is(.cc-code, .cc-diff, .cc-md pre) {
+  border-color: var(--line);
+  border-radius: 0;
+  background: var(--chat-code, var(--bg-log));
+}
+
+:root.h-gl .cc-k {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+  opacity: 0.7;
+}
+
+:root.h-gl .cc-btn[data-h]:not(.ps *),
+:root.h-gl .cc-btn[data-h]:not(.ps *):hover:not(:disabled) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .cc-btn.primary[data-h]:not(.ps *) {
+  color: var(--strong);
+}
+
+:root.h-gl .cc-link[data-h],
+:root.h-gl .cc-link[data-h]:hover {
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl :is(.cc-textarea, .cc-input, .cc-select)[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .cc-seg[data-h],
+:root.h-gl .cc-seg[data-h] button.on {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root.h-gl .cc-md .md-check {
+  border-radius: 0;
+}
+
+/* The plan screen's buttons on its solid ground: square, a hairline and the kit's faint plate; the
+   primary one in Claude's colour, a quiet one bare until pointed at. */
+:root.h-gl .ps :is(.cc-btn, .cc-textarea) {
+  border-color: var(--line);
+  border-radius: 0;
+}
+
+:root.h-gl .ps .cc-btn {
+  background: var(--fill);
+}
+
+:root.h-gl .ps .cc-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fill) 50%, var(--line));
+}
+
+:root.h-gl .ps .cc-btn.primary {
+  border-color: var(--claude-line);
+  background: color-mix(in srgb, var(--claude) 16%, transparent);
+  color: var(--strong);
+}
+
+:root.h-gl .ps .cc-btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--claude) 24%, transparent);
+}
+
+:root.h-gl .ps .cc-btn.quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
+:root.h-gl .ps .cc-btn.quiet:hover:not(:disabled) {
+  background: var(--fill);
+}
+
+/* Without the kit's drawing the cards' buttons and fields keep their own look: no second frame from
+   the kit's CSS glass. */
+:root:not(.h-gl) :is(.cc-btn, .cc-seg, .cc-link)[data-h] {
+  box-shadow: none;
+}
+
+/* The kit's quiet width is an icon's; these hold words too. */
+:is(.cc-btn, .cc-link)[data-quiet] {
+  width: auto;
 }
 </style>

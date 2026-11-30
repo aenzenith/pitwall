@@ -8,6 +8,8 @@ import { clock } from "../../lib/day";
 import { showFiles, toggleFiles } from "../../lib/explorer";
 import { agentKey } from "../../lib/format";
 import { language, t } from "../../lib/i18n";
+import { KIT } from "../../lib/hud/kit";
+import { altPainter, cockpit, cockpitBegin, cockpitEnter, cockpitLeave, mountCockpit } from "../../lib/night/cockpit";
 import { clashes, fitScale, Labels, moved, type Box, type Rect } from "../../lib/night/labels";
 import { fit, flyBack, horizon, landed, lean, liveScene, look, onFrame, setHorizon, wake } from "../../lib/night/live";
 import { dropTarget, headAt, hit, labelItems, laneAt, minutes, WORD_Y, workWord, type LabelItem, type Look, type Words } from "../../lib/night/paint";
@@ -15,14 +17,14 @@ import type { Scene } from "../../lib/night/scene";
 import { hasGlyph, ripple, rowsFor, setGlyph, stack, type GlyphPoint } from "../../lib/night/stack";
 import { HOURS_LEAST, HOURS_MOST, road } from "../../lib/night/road";
 import { pickRequest } from "../../lib/open";
-import { agentTitle, fuels, isWait, lanes, lapList, radio, tower, trayAgent, type Lane, type Serving } from "../../lib/overview";
+import { agentTitle, ahead, fuels, isWait, lanes, lapList, radio, tower, trayAgent, type Lane, type Serving } from "../../lib/overview";
 import type { View } from "../../lib/pages";
 import { openAsPlus, openPanelOn, panelOver, panelTyping, terminalRequest, usePanelFollow } from "../../lib/panel";
 import { dragRegion, isMac, keys } from "../../lib/platform";
 import { projectAgent } from "../../lib/start";
 import { api, board, laps as lapState, now, sessions, snapshot } from "../../lib/store";
 import type { Agent, Card } from "../../lib/types";
-import { answer, answersHere, call, fly, focusLane, giveAtRefill, giveNow, lapOpen, openAgent, readRun, restart, review, selectLane, setGo, showCrash } from "./acts";
+import { answer, answersHere, call, cardEdit, fly, focusLane, giveAtRefill, giveNow, lapOpen, openAgent, readRun, restart, review, selectLane, setGo, showCrash } from "./acts";
 import LanePanel from "./LanePanel.vue";
 import OverviewCall from "./OverviewCall.vue";
 import OverviewAhead from "./OverviewAhead.vue";
@@ -145,11 +147,6 @@ watch(pickRequest, (asked) => {
   if (asked && !quiet(asked.path, "pick") && lanes.value.some((lane) => lane.path === asked.path)) selectLane(asked.path);
 });
 
-const hint = computed(() => {
-  const lane = focused.value;
-  return lane ? around(t("overview.hint.lane", { name: lane.name }), lane.name) : null;
-});
-
 /* ---------- the road's words and its pointer ---------- */
 
 /** The labels wait for the fly-in, the first time the page shows on a moving ground (lib/night/live:
@@ -160,6 +157,23 @@ watch(landed, (on) => {
   labelsOn.value = true;
   wake();
 });
+
+/** The cockpit's sheets (lib/night/cockpit) come in with the road's words, once each time the page
+ * shows; until they can be drawn the panels keep their glass. */
+let stopCockpit: (() => void) | null = null;
+
+/** The lower sheet's own marks (Yolda's scale, Şerit's strips) on the kit's sheet, while it stands. */
+const altEl = ref<HTMLElement | null>(null);
+watch(altEl, (el, was) => {
+  if (was) KIT.paint(was, null);
+  if (el) KIT.paint(el, altPainter(el));
+});
+watch(
+  () => labelsOn.value && cockpit.on,
+  (go) => {
+    if (go) void nextTick(cockpitBegin);
+  },
+);
 
 let labels: Labels | null = null;
 /** The ground's box on screen, and the page's place on it: the scene's points are the box's. */
@@ -182,9 +196,10 @@ function measure(): void {
 
 const words: Words = { clock: (at) => clock(at), length: (ms) => length(ms) };
 
-/** The page's panels over the road (and the lane looked at's hint) and the edges of the room it is
- * seen in (the bar along the top, the terminal panel along the bottom, the sides), on the page: no
- * word of the road shows under them, and the road is fitted between them. */
+/** The page's panels over the road (and the hint of a lane looked at, which stays in its corner)
+ * and the edges of the room it is seen in (the bar along the top, the terminal panel's folded row
+ * along the bottom, the sides), on the page: no word of the road shows under them, and the road is
+ * fitted between them. The open panel is none of them: what it covers only hides. */
 function obstacles(): Rect[] {
   const el = root.value;
   if (!el) return [];
@@ -206,7 +221,8 @@ function obstacles(): Rect[] {
 }
 
 /** How far the road's words keep from the panels, how small the road may be drawn to keep them
- * clear (below that, those that still meet a panel hide under it) and how far its centre may move
+ * clear (where even that leaves one under a panel, the road is drawn whole and those hide under
+ * them) and how far its centre may move
  * from the middle of the room, across and down (CSS pixels). */
 const FIT_GAP = 10;
 const FIT_LEAST = 0.45;
@@ -214,14 +230,36 @@ const FIT_REACH = [96, 96] as const;
 
 /** What the last fit was worked out from: it isn't worked out again while that stands. */
 let fitFrom = "";
+/** A road drawn smaller is weighed again a moment after it has eased there (ms): what made it
+ * smaller may have been passing (a panel sliding back, a page coming up), and nothing else would
+ * ask while the words stand still. */
+const FIT_AGAIN = 2300;
+let fitAgain = 0;
+/** The road grows (or moves) only once its room and the words on it have stood as they are for this
+ * long (ms): what comes and goes as the window opens (panels filling, answers coming in, a state
+ * passing) never pumps it, and nothing it passed through is remembered against it. A word that
+ * would meet a panel makes it give way at once. */
+const FIT_STEADY = 1000;
+let steady = { at: "", since: 0 };
+let steadyAgain = 0;
+/** A road grown that met a panel at once (within `FIT_BACK` ms), its room and its words as they were:
+ * a lane's name stood where it couldn't be foreseen. While nothing of them changes, and for
+ * `FIT_HOLD` ms at most, the road isn't grown that far again, so it doesn't breathe; any change of
+ * the room or of the words lets it go. */
+const FIT_BACK = 2500;
+const FIT_HOLD = 30_000;
+let grown: { at: string; z: number; t: number } | null = null;
+let held: { at: string; z: number; until: number } | null = null;
+let heldAgain = 0;
 
 /**
  * The road drawn as near as its words allow (lib/night/live: `fit`): the zoom (up to 1) and the
  * move of its centre at which none of the words that stand still on it meets a panel or leaves the
- * room (lib/night/labels: `fitScale`), the nearest best with the least move. A zoom and a move only
- * scale and shift the picture, so each try is worked out from the boxes as drawn, with no frame. It
- * changes at once when a word would meet a panel, else only for a clearly better fit, so a lean or a
- * word that comes and goes doesn't make the road breathe.
+ * room (lib/night/labels: `fitScale`; a lane's name as it would stand on the larger road), the
+ * nearest best with the least move. A zoom and a move only scale and shift the picture, so each try
+ * is worked out from the boxes as drawn, with no frame. It changes at once when a word would meet a
+ * panel, else only for a clearly better fit in a room that stood still, so a lean or a word that
+ * comes and goes doesn't make the road breathe.
  */
 function refit(scene: Scene, boxes: Box[], avoid: Rect[], dx: number, dy: number): void {
   const zoom = scene.zoom;
@@ -262,11 +300,50 @@ function refit(scene: Scene, boxes: Box[], avoid: Rect[], dx: number, dy: number
       }
     }
   }
+  // Where even the smallest road leaves a word under a panel, wherever it is moved, a smaller road
+  // gains nothing: it is drawn whole, and what meets a panel hides under it (a word that calls for
+  // you is moved off it).
+  if (best.z <= FIT_LEAST) best = { x: 0, y: 0, z: 1 };
   const here = zoomAt(fit.x, fit.y);
   const better = score(best.x, best.y, best.z) > score(fit.x, fit.y, Math.min(here, fit.zoom)) + 0.03;
   const whole = best.z === 1 && !best.x && !best.y && (fit.zoom < 1 || fit.x !== 0 || fit.y !== 0);
-  if (here < fit.zoom - 0.004 || better || whole) {
-    Object.assign(fit, { zoom: Math.max(FIT_LEAST, best.z), x: best.x, y: best.y });
+  const clash = here < fit.zoom - 0.004;
+  const now = performance.now();
+  // The room and which words stand on the road, not where: those move with the fit itself.
+  const place = [...avoid.map((a) => `${r(a.left)},${r(a.top)},${r(a.right)},${r(a.bottom)}`), ...new Set(boxes.map((b) => b.id))].join(" ");
+  if (place !== steady.at) steady = { at: place, since: now };
+  if (held && (held.at !== place || now >= held.until)) held = null;
+  if (clash && grown && grown.at === place && now - grown.t < FIT_BACK) {
+    held = { at: place, z: grown.z, until: now + FIT_HOLD };
+    // Weighed again once the hold is over, should nothing else ask meanwhile.
+    window.clearTimeout(heldAgain);
+    heldAgain = window.setTimeout(() => {
+      fitFrom = "";
+      wake();
+    }, FIT_HOLD + 20);
+  }
+  const waited = now - steady.since;
+  if (!clash && (better || whole) && waited < FIT_STEADY) {
+    // Asked again once the room has stood still that long: nothing else may ask meanwhile.
+    window.clearTimeout(steadyAgain);
+    steadyAgain = window.setTimeout(() => {
+      fitFrom = "";
+      wake();
+    }, FIT_STEADY - waited + 20);
+    return;
+  }
+  if (!clash && held && best.z >= held.z - 0.005) return;
+  if (clash || better || whole) {
+    grown = !clash && best.z > fit.zoom + 0.004 ? { at: place, z: best.z, t: now } : null;
+    const zoomTo = Math.max(FIT_LEAST, best.z);
+    if (zoomTo < 1) {
+      window.clearTimeout(fitAgain);
+      fitAgain = window.setTimeout(() => {
+        fitFrom = "";
+        wake();
+      }, FIT_AGAIN);
+    }
+    Object.assign(fit, { zoom: zoomTo, x: best.x, y: best.y });
     wake();
   }
 }
@@ -378,6 +455,10 @@ watch(
 watch(call, (open) => {
   if (open) point(null);
 });
+
+/** The docked terminal panel open over the page: the lower panels step aside. A flag, so the page
+ * isn't drawn again for each frame of the panel's slide. */
+const panelUp = computed(() => panelOver.value > 0);
 
 const stopFrames = onFrame((scene, frame, settled) => {
   lastLook = frame;
@@ -732,6 +813,14 @@ function pressRow(k: number, event: MouseEvent): void {
   if (act) runAct(act, path);
 }
 
+/** A menu row the keys are on is lit as the kit lights a row that is on (lib/hud lights a row's
+ * hover, not its focus). */
+function litRow(event: FocusEvent, on: boolean): void {
+  const el = event.currentTarget as HTMLElement;
+  if (on) el.dataset.on = "1";
+  else delete el.dataset.on;
+}
+
 function openMenu(kind: "new" | "server", path: string, row: number, focus: boolean): void {
   menu.value = { kind, path, row };
   void nextTick(() => {
@@ -741,7 +830,16 @@ function openMenu(kind: "new" | "server", path: string, row: number, focus: bool
 }
 
 function closeMenu(): void {
+  if (!menu.value) return;
   menu.value = null;
+  // A click gives a row's button and a menu's item the focus (WebKit focuses a button with a
+  // tabindex), and WebKit tells no focusout of an item taken out of the page: once the menu is gone,
+  // the keys are in the stack only if they went back to a row, else the stack would hold on to its
+  // lane while another one is looked at.
+  void nextTick(() => {
+    const ae = document.activeElement;
+    if (!(ae instanceof HTMLElement && stackEl.value?.contains(ae))) keyRow.value = -1;
+  });
 }
 
 /** A menu's item: its act, the menu closed and, from the keys, the keys back on its row. */
@@ -856,7 +954,7 @@ function stackFrame(scene: Scene, avoid: Rect[]): void {
   const on = !!stackPath.value && stack.marks.length === stackRows.value.length && !!stack.shown && stack.shown === stackPath.value;
   if (stackOn.value !== on) stackOn.value = on;
   if (!on) {
-    chip.value?.classList.remove("on");
+    chipLit(chip.value, false);
     return;
   }
   // Each row's button: the lane's width, from halfway to the row above to halfway to the one below;
@@ -898,7 +996,7 @@ function placeChip(marks: Array<{ x: number; y: number; half: number }>, avoid: 
   const el = chip.value;
   const m = chipRow.value >= 0 ? marks[chipRow.value] : null;
   if (!el || !m) {
-    el?.classList.remove("on");
+    chipLit(el, false);
     return;
   }
   const key = el.dataset.k ?? "";
@@ -912,7 +1010,14 @@ function placeChip(marks: Array<{ x: number; y: number; half: number }>, avoid: 
   let x = m.x + m.half + 12;
   if (meets(x)) x = m.x - m.half - 12 - w;
   el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
-  el.classList.add("on");
+  chipLit(el, true);
+}
+
+/** The chip shown or not: its class written only when it changes. A class list's add or remove
+ * writes the attribute even when nothing changes, and every such write each frame had the HUD kit
+ * measure the whole window again each frame. */
+function chipLit(el: HTMLElement | null | undefined, on: boolean): void {
+  if (el && el.classList.contains("on") !== on) el.classList.toggle("on", on);
 }
 
 /** The keys of a lane's stack and its menu (before the page's own): ↓ goes into the shown stack,
@@ -1242,6 +1347,7 @@ let labelsTimer = 0;
 onMounted(() => {
   setGo({ project: (path) => emit("openProject", path), page: (to) => emit("openPage", to) });
   if (layer.value) labels = new Labels(layer.value);
+  if (root.value) stopCockpit = mountCockpit(root.value);
   measure();
   resized = new ResizeObserver(measure);
   if (root.value) resized.observe(root.value);
@@ -1264,7 +1370,13 @@ onMounted(() => {
 onBeforeUnmount(() => {
   // Another page: the call goes with this one (its tab back to the panel).
   call.value = null;
+  cardEdit.value = null;
+  stopCockpit?.();
+  stopCockpit = null;
   stopFrames();
+  window.clearTimeout(fitAgain);
+  window.clearTimeout(steadyAgain);
+  window.clearTimeout(heldAgain);
   release();
   resized?.disconnect();
   window.removeEventListener("resize", measure);
@@ -1289,10 +1401,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main ref="root" :class="['overview', { bare: panelOver > 0, dragging: !!drag?.live }]" @pointermove="onMove" @pointerleave="onLeave">
+  <main ref="root" :class="['overview', 'holo', { dragging: !!drag?.live, 'holo-wait': !cockpit.entered }]" @pointermove="onMove" @pointerleave="onLeave">
     <!-- The road under the panels: a click, a point and the wheel reach it here. -->
     <div ref="hits" class="hits" @click="onRoadClick" @wheel.prevent="onWheel"></div>
-    <div ref="layer" :class="['lbls', { on: labelsOn, drag: !!drag?.live }]" aria-hidden="true" @click="onWordClick" @wheel.prevent="onWheel"></div>
+    <div id="road-ink" ref="layer" :class="['lbls', { on: labelsOn, drag: !!drag?.live }]" aria-hidden="true" @click="onWordClick" @wheel.prevent="onWheel"></div>
     <!-- The agent whose light the pointer is over, just above it (placed each frame). -->
     <div v-if="pointedName" ref="tip" class="ltip" aria-hidden="true">
       <span>{{ pointedName }}</span>
@@ -1328,9 +1440,9 @@ onBeforeUnmount(() => {
         <span v-if="chipOf.key || chipOf.menu === 'server'" class="kb"><Icon v-if="chipOf.menu === 'server'" name="chevron" :size="10" /><template v-else>{{ chipOf.key }}</template></span>
       </template>
     </div>
-    <div v-if="menu" ref="menuEl" class="smenu" role="menu" style="visibility: hidden">
+    <div v-if="menu" ref="menuEl" class="smenu" data-hroot="menu" data-h="pane" data-cut="6 6 6 6" role="menu" style="visibility: hidden">
       <template v-if="menu.kind === 'new'">
-        <button v-for="item in newItems" :key="item.act" type="button" class="mi" role="menuitem" tabindex="-1" @click="pickItem(item.act, $event)">
+        <button v-for="item in newItems" :key="item.act" type="button" class="mi" data-h="row" role="menuitem" tabindex="-1" @focus="litRow($event, true)" @blur="litRow($event, false)" @click="pickItem(item.act, $event)">
           <AgentMark v-if="item.act !== 'chat'" :agent="item.act" :size="13" />
           <Icon v-else name="chat" :size="14" />
           <span class="ml">{{ item.label }}</span>
@@ -1339,11 +1451,11 @@ onBeforeUnmount(() => {
       </template>
       <template v-else>
         <div class="mh"><i class="dotrun"></i>{{ t("overview.stack.running") }}</div>
-        <button type="button" class="mi" role="menuitem" tabindex="-1" @click="pickItem('restart', $event)">
+        <button type="button" class="mi" data-h="row" role="menuitem" tabindex="-1" @focus="litRow($event, true)" @blur="litRow($event, false)" @click="pickItem('restart', $event)">
           <Icon name="restart" :size="14" />
           <span class="ml">{{ t("common.restart") }}</span>
         </button>
-        <button type="button" class="mi" role="menuitem" tabindex="-1" @click="pickItem('stop', $event)">
+        <button type="button" class="mi" data-h="row" role="menuitem" tabindex="-1" @focus="litRow($event, true)" @blur="litRow($event, false)" @click="pickItem('stop', $event)">
           <Icon name="stop" :size="14" />
           <span class="ml">{{ t("common.stop") }}</span>
         </button>
@@ -1368,7 +1480,7 @@ onBeforeUnmount(() => {
       </span>
       <span class="sp" :data-tauri-drag-region="dragRegion"></span>
       <span class="hzl">{{ t("overview.horizon") }}</span>
-      <span class="seg" role="group" :aria-label="t('overview.horizon')">
+      <span class="seg" data-h="seg" role="group" :aria-label="t('overview.horizon')">
         <button v-for="hours in HOURS" :key="hours" type="button" :class="{ on: look.hours === hours }" :aria-pressed="look.hours === hours" :disabled="!!look.fly" @click="setHours(hours)">
           {{ t("overview.hours", { count: hours }) }}
         </button>
@@ -1388,13 +1500,28 @@ onBeforeUnmount(() => {
          at) and under them the tray. The radio and the tray step aside while the panel is open. -->
     <div class="lcol">
       <OverviewTower v-if="lanes.length" />
-      <OverviewRadio v-if="LOWER_PANELS" v-show="!panelOver" />
+      <OverviewRadio v-if="LOWER_PANELS" v-show="!panelUp" />
     </div>
     <div class="rcol">
       <OverviewFuel />
-      <LanePanel v-if="focused" :key="focused.path" :lane="focused" />
-      <OverviewAhead v-else />
-      <OverviewTray v-if="LOWER_PANELS && lanes.length" v-show="!panelOver" :held="drag?.live ? drag.card.id : null" :road="!!liveScene" @grab="grab" />
+      <!-- The lower sheet: what is ahead, or the lane looked at; in the cockpit it turns over between
+           them (lib/night/cockpit), from one lane to another it fills again. -->
+      <section
+        v-if="focused || ahead.length"
+        ref="altEl"
+        class="glass alt"
+        data-h="sheet"
+        data-bend="right"
+        data-cut="14 4 14 4"
+        data-grid="0 34 67.5 42"
+        :aria-label="focused ? focused.name : t('overview.ahead')"
+      >
+        <Transition :css="false" mode="out-in" @leave="cockpitLeave" @enter="cockpitEnter">
+          <LanePanel v-if="focused" :key="focused.path" :lane="focused" />
+          <OverviewAhead v-else />
+        </Transition>
+      </section>
+      <OverviewTray v-if="LOWER_PANELS && lanes.length" v-show="!panelUp" :held="drag?.live ? drag.card.id : null" :road="!!liveScene" @grab="grab" />
     </div>
 
     <!-- No lane on the road: no project listed yet, or none a favourite or at work. -->
@@ -1404,9 +1531,8 @@ onBeforeUnmount(() => {
       <button v-if="look.fly" type="button" class="backbtn" @click="flyBack()">← {{ t("overview.back") }}</button>
     </Transition>
     <Transition name="fd">
-      <div v-if="hint && !look.fly" class="fhint">
-        <span>{{ hint[0] }}<b>{{ hint[1] }}</b>{{ hint[2] }}</span>
-        <span><kbd>←</kbd><kbd>→</kbd> {{ t("overview.hint.switch") }} · <kbd>{{ keys("Escape") }}</kbd> {{ t("overview.hint.back") }}</span>
+      <div v-if="focused && !look.fly" class="fhint">
+        <kbd>←</kbd><kbd>→</kbd> {{ t("overview.hint.switch") }} · <kbd>{{ keys("Escape") }}</kbd> {{ t("overview.hint.back") }}
       </div>
     </Transition>
 
@@ -1417,6 +1543,8 @@ onBeforeUnmount(() => {
 
     <!-- A lane's "Kart ekle": the Board page's own dialog, here (no page is gone to). -->
     <CardDialog v-if="cardFor" :card="null" :path="cardFor" :projects="cardProjects" @added="cardAdded" @close="cardFor = null" />
+    <!-- A card of the lane's panel double-clicked: the same dialog, to edit it. -->
+    <CardDialog v-if="cardEdit" :card="cardEdit" :path="cardEdit.path" :projects="cardProjects" @close="cardEdit = null" />
 
     <Teleport to="body">
       <div v-if="drag?.live" class="ov-ghost" :style="{ left: `${drag.x}px`, top: `${drag.y}px` }">
@@ -1509,12 +1637,6 @@ onBeforeUnmount(() => {
 .overview .glass {
   position: absolute;
   z-index: 5;
-  background: var(--ov-glass);
-  border: 1px solid var(--ov-line);
-  border-radius: 10px;
-  box-shadow: var(--ov-glass-shadow);
-  -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  backdrop-filter: blur(16px) saturate(1.25);
   color: var(--ov-ink);
   box-sizing: border-box;
 }
@@ -2037,9 +2159,15 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 
+/* The canvas's Kule: the rows stand 9 px in from the sheet's left and 5 px from its right, each
+   36 px tall on its 39 px place, so a row's box (and the kit's lock round the row looked at) sits
+   inside the sheet with a clear gap between two rows; its state is the kit's tick (data-tick 30). */
 .overview .tower .rows {
   position: relative;
-  padding: 4px 0 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5.5px 5px 6.5px 9px;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -2050,12 +2178,14 @@ onBeforeUnmount(() => {
 
 .overview .trow {
   position: relative;
+  flex-shrink: 0;
   display: grid;
-  grid-template-columns: 22px 3px minmax(0, 1fr);
+  grid-template-columns: 30px minmax(0, 1fr);
   align-items: center;
-  gap: 0 9px;
-  height: 39px;
-  padding: 0 12px 0 8px;
+  gap: 0 12px;
+  height: 36px;
+  padding: 0 3px 0 0;
+  border-radius: 6px;
   cursor: pointer;
   outline: none;
 }
@@ -2078,13 +2208,6 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--ov-dim);
   text-align: right;
-}
-
-.overview .trow .tbar {
-  width: 3px;
-  height: 24px;
-  border-radius: 2px;
-  background: #3a3f48;
 }
 
 .overview .trow .nm {
@@ -2138,17 +2261,6 @@ onBeforeUnmount(() => {
   font-size: 9px;
 }
 
-.overview .trow.w .tbar {
-  background: var(--claude);
-  box-shadow: 0 0 10px rgba(240, 136, 62, 0.8);
-  animation: ov-breathe 1.4s ease-in-out infinite;
-}
-
-.overview .trow.w.codex .tbar {
-  background: var(--ov-codex);
-  box-shadow: 0 0 10px rgba(199, 204, 211, 0.7);
-}
-
 .overview .trow.w .nm small {
   color: var(--claude-text);
 }
@@ -2161,79 +2273,8 @@ onBeforeUnmount(() => {
   color: var(--ov-strong);
 }
 
-.overview .trow.cr .tbar {
-  background: var(--crash);
-  box-shadow: 0 0 10px rgba(241, 76, 76, 0.7);
-}
-
-.overview .trow.rv .tbar {
-  background: var(--ov-ink);
-}
-
-.overview .trow.k .tbar {
-  background: var(--claude);
-}
-
-.overview .trow.k.codex .tbar {
-  background: var(--ov-codex);
-}
-
-.overview .trow.lp .tbar {
-  background: var(--ov-lap);
-}
-
-.overview .trow.rn .tbar {
-  background: var(--run);
-}
-
-.overview .trow.id .tbar {
-  background: #5c626c;
-}
-
 .overview .trow.off {
   opacity: 0.55;
-}
-
-:root[data-theme="light"] .overview .trow .tbar {
-  background: #c5cad1;
-}
-
-:root[data-theme="light"] .overview .trow.w .tbar,
-:root[data-theme="light"] .overview .trow.k .tbar {
-  background: var(--claude);
-  box-shadow: none;
-}
-
-:root[data-theme="light"] .overview .trow.w.codex .tbar,
-:root[data-theme="light"] .overview .trow.k.codex .tbar {
-  background: var(--ov-codex);
-}
-
-:root[data-theme="light"] .overview .trow.cr .tbar {
-  background: var(--crash);
-  box-shadow: none;
-}
-
-:root[data-theme="light"] .overview .trow.rv .tbar {
-  background: var(--text-subtle);
-}
-
-:root[data-theme="light"] .overview .trow.lp .tbar {
-  background: var(--ov-lap);
-}
-
-:root[data-theme="light"] .overview .trow.rn .tbar {
-  background: var(--run);
-}
-
-:root[data-theme="light"] .overview .trow.id .tbar {
-  background: #9aa1ab;
-}
-
-@keyframes ov-breathe {
-  50% {
-    opacity: 0.45;
-  }
 }
 
 .tw-move {
@@ -2421,14 +2462,22 @@ onBeforeUnmount(() => {
   color: var(--crash-text);
 }
 
-/* The lane looked at, and what is ahead: as much as the column has room for. */
-.overview .proj,
-.overview .ahead {
+/* The lower sheet (the lane looked at, or what is ahead): as much as the column has room for. Its
+   face turns over between them inside it (lib/night/cockpit). */
+.overview .alt {
   flex: 0 1 auto !important;
   min-height: 72px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.overview .alt > .proj,
+.overview .alt > .ahead {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .overview .pscroll {
@@ -2569,6 +2618,502 @@ onBeforeUnmount(() => {
 
 .overview .paddr {
   padding: 0 12px 0 14px;
+}
+
+/* A card on the lane's board: one row inside the kit's strip, as the canvas measures it (its bar
+   on the left, the button well inside its right edge); in every mode, the glass's too. */
+.overview .psec .prow.card {
+  height: 41px;
+  padding: 4px 26px 4px 18px;
+}
+
+/* A card's second way (at the refill, or no longer waiting for it) is a mark, so its title keeps
+   the row: its words are its name and tooltip. */
+.overview .mb.only {
+  width: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* ---------- the cockpit (lib/night/cockpit) ---------- */
+
+/* The panels as sheets of light: the road's own context draws them under these words (their rims,
+   fills, grids, bars, plates, dials and strips), so the glass, its borders and the rows' and
+   buttons' fills give way. Without the sheets (no WebGL 2, a lost context) none of this holds and
+   the glass is back. Until their entrance the words wait unseen. */
+.overview.holo .lcol > .glass,
+.overview.holo .rcol > .glass {
+}
+
+.overview.holo-wait .lcol > .glass,
+.overview.holo-wait .rcol > .glass {
+  opacity: 0;
+}
+
+.overview.holo .gh {
+  padding: 0 14px;
+  letter-spacing: 0.14em;
+  color: var(--ov-muted);
+}
+
+/* The heads' lines are the kit's rules (.ghr) where it draws; the CSS glass keeps the border. */
+:root.h-gl .overview.holo .gh {
+  border-bottom-color: transparent;
+}
+
+.overview .ghr {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 30px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.overview .vr {
+  position: absolute;
+  left: 50%;
+  top: 48px;
+  width: 1px;
+  height: 140px;
+  pointer-events: none;
+}
+
+.overview .pl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.overview .pl > i {
+  flex: 1;
+  height: 1px;
+}
+
+.overview.holo .gh > span:last-child:not(:first-child) {
+  font-size: 11px;
+  color: var(--ov-faint);
+}
+
+/* The tower: its places stay put while a row climbs past them; the bar, the brackets and the
+   lights are the sheet's. */
+.overview .tower .slots {
+  position: absolute;
+  left: 8px;
+  top: 4px;
+  width: 22px;
+  pointer-events: none;
+}
+
+.overview .tower .slots span {
+  display: block;
+  height: 39px;
+  line-height: 39px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ov-dim);
+  transition: color 0.4s;
+}
+
+.overview .tower .slots span.off {
+  color: #4c525c;
+}
+
+.overview .tower .slots span.w,
+.overview .tower .slots span.on {
+  color: var(--ov-strong);
+}
+
+:root.h-gl .overview.holo .trow,
+:root.h-gl .overview.holo .trow:hover,
+:root.h-gl .overview.holo .trow.hot,
+:root.h-gl .overview.holo .trow.on {
+  background: none;
+  box-shadow: none;
+}
+
+.overview.holo .trow:focus-visible {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8);
+}
+
+.overview.holo .trow .pos {
+  opacity: 0;
+}
+
+.overview.holo .trow .nm {
+  align-self: stretch;
+  justify-content: center;
+  margin: 1.5px 0;
+  padding-right: 10px;
+  transition: opacity 0.35s;
+}
+
+.overview.holo .trow.climb {
+  z-index: 3;
+}
+
+.overview.holo .trow.climb .nm {
+  background: linear-gradient(90deg, rgba(7, 10, 15, 0.94) 72%, rgba(7, 10, 15, 0));
+  box-shadow: -6px 0 0 rgba(7, 10, 15, 0.94);
+}
+
+.overview.holo .trow.sink .nm {
+  opacity: 0.3;
+}
+
+.overview.holo .trow.on .nm b,
+.overview.holo .trow:hover .nm b {
+  color: #fff;
+}
+
+.overview.holo .trow.cr .nm small {
+  color: var(--crash-text);
+}
+
+.overview.holo .trow.off {
+  opacity: 1;
+}
+
+.overview.holo .trow.off .nm b {
+  color: #8d949f;
+}
+
+.overview.holo .trow.off .nm small {
+  color: #666d78;
+}
+
+.overview.holo .trow.off.on .nm b,
+.overview.holo .trow.off:hover .nm b {
+  color: var(--ov-ink);
+}
+
+.overview.holo .trow.off.on .nm small,
+.overview.holo .trow.off:hover .nm small {
+  color: var(--ov-muted);
+}
+
+.overview.holo .trow .mv {
+  right: 13px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* The fuel as dials: the gauge and its ghost needle are drawn round the share. */
+.overview .fuel .dials {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.overview .fuel .dial {
+  position: relative;
+  min-height: 182px;
+  padding: 108px 6px 12px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.overview .dial .core {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.overview .dial .core b {
+  display: flex;
+  margin-top: 3px;
+  font-size: 19px;
+  line-height: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--ov-strong);
+}
+
+.overview .dial .core small {
+  font-size: 11px;
+  line-height: 13px;
+  color: var(--ov-muted);
+}
+
+.overview .dial .wk {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 90px;
+  font-size: 11px;
+  line-height: 13px;
+  color: var(--ov-faint);
+}
+
+.overview .dial .ln {
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--ov-muted);
+  text-wrap: balance;
+}
+
+.overview .dial .ln div + div,
+.overview .dial .ln .l3 {
+  color: var(--ov-faint);
+}
+
+.overview .dial .ln .l3 {
+  margin-top: 2px;
+}
+
+.overview .dial .ln .l3.bad {
+  color: var(--crash-text);
+}
+
+/* The share's digits on their wheels: they roll in, and a blank one folds away. */
+.overview .dial .dg {
+  display: inline-block;
+  height: 22px;
+  width: 0.62em;
+  overflow: hidden;
+  transition:
+    width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.4s;
+}
+
+.overview .dial .dg.none {
+  width: 0;
+  opacity: 0;
+}
+
+.overview .dial .dg i {
+  display: block;
+  font-style: normal;
+  transition: transform 0.9s cubic-bezier(0.2, 0.85, 0.2, 1);
+}
+
+.overview .dial .dg u {
+  display: block;
+  height: 22px;
+  text-decoration: none;
+  text-align: center;
+}
+
+/* The lower sheet: its plates, strips and lights are drawn; the list fades at its ends, and the
+   rows leave room for the scale on the sheet's outer edge. */
+.overview.holo .pscroll {
+  padding-bottom: 14px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 18px), transparent 100%);
+}
+
+.overview.holo .arow {
+  padding: 6px 14px;
+}
+
+:root.h-gl .overview.holo .arow:hover,
+:root.h-gl .overview.holo .arow.on,
+:root.h-gl .overview.holo .arow:focus-visible {
+  background: none;
+}
+
+.overview.holo .arow:hover .ax b {
+  color: #fff;
+}
+
+.overview.holo .arow:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.8);
+  outline-offset: -2px;
+}
+
+/* Room for the scale on the sheet's edge, and no more: a long button's words still leave the
+   card's title some. */
+.overview.holo .prow {
+  padding-right: 14px;
+}
+
+:root.h-gl .overview.holo .prow .dot {
+  width: 12px;
+  height: 12px;
+  background: none;
+  box-shadow: none;
+}
+
+.overview.holo .prow.gone > * {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+:root.h-gl .overview.holo .mb,
+:root.h-gl .overview.holo .mb:hover {
+  border-color: transparent;
+  background: none;
+  touch-action: none;
+}
+
+:root .overview.holo .mb {
+  color: #d7dae0;
+}
+
+:root .overview.holo .mb:hover {
+  color: #fff;
+}
+
+:root .overview.holo .mb.cl {
+  color: var(--claude-text);
+}
+
+:root .overview.holo .mb.cl[data-tone="codex"] {
+  color: var(--ov-codex-text);
+}
+
+:root .overview.holo .mb.rn {
+  color: var(--run-text);
+}
+
+:root .overview.holo .mb.hot {
+  color: #fff;
+  text-shadow:
+    0 0 4px rgba(0, 0, 0, 0.85),
+    0 0 2px rgba(0, 0, 0, 0.9);
+}
+
+:root.h-gl .overview.holo .ib:hover,
+:root.h-gl .overview.holo .xb:hover,
+:root.h-gl .overview.holo .ib.on {
+  background: none;
+  color: #fff;
+}
+
+:root .overview.holo .paddr .address:hover,
+:root .overview.holo .paddr .tool:hover,
+:root .overview.holo .paddr .toggle:hover {
+  background: none;
+}
+
+/* The dusk's sheets are frosted and pale: their words take the light theme's ink. */
+:root[data-theme="light"] .overview.holo .tower .slots span.off {
+  color: #b9bec6;
+}
+
+:root[data-theme="light"] .overview.holo .trow.climb .nm {
+  background: linear-gradient(90deg, rgba(246, 247, 249, 0.96) 72%, rgba(246, 247, 249, 0));
+  box-shadow: -6px 0 0 rgba(246, 247, 249, 0.96);
+}
+
+:root[data-theme="light"] .overview.holo .trow.on .nm b,
+:root[data-theme="light"] .overview.holo .trow:hover .nm b,
+:root[data-theme="light"] .overview.holo .arow:hover .ax b {
+  color: var(--text-strong);
+}
+
+:root[data-theme="light"] .overview.holo .trow.off .nm b {
+  color: var(--text-subtle);
+}
+
+:root[data-theme="light"] .overview.holo .trow.off .nm small {
+  color: var(--text-faint);
+}
+
+:root[data-theme="light"] .overview.holo .trow .mv {
+  color: var(--text-strong);
+}
+
+:root[data-theme="light"] .overview.holo .trow:focus-visible {
+  box-shadow: inset 0 0 0 1px rgba(15, 17, 20, 0.55);
+}
+
+:root[data-theme="light"] .overview.holo .arow:focus-visible {
+  outline-color: rgba(15, 17, 20, 0.55);
+}
+
+:root[data-theme="light"] .overview.holo .mb {
+  color: var(--text-soft);
+}
+
+:root[data-theme="light"] .overview.holo .mb:hover,
+:root[data-theme="light"] .overview.holo .ib:hover,
+:root[data-theme="light"] .overview.holo .xb:hover,
+:root[data-theme="light"] .overview.holo .ib.on {
+  color: var(--text-strong);
+}
+
+:root[data-theme="light"] .overview.holo .mb.cl {
+  color: var(--claude-text);
+}
+
+:root[data-theme="light"] .overview.holo .mb.rn {
+  color: var(--run-text);
+}
+
+:root[data-theme="light"] .overview.holo .mb.hot {
+  color: #fff;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overview .dial .dg,
+  .overview .dial .dg i,
+  .overview .tower .slots span,
+  .overview.holo .trow .nm {
+    transition-duration: 0.15s;
+  }
+
+  .overview .dial .dg i {
+    transition: none;
+  }
+}
+
+/* ---------- the HUD kit's look (lib/hud) ---------- */
+
+/* The page's head as the canvas has it: the name and the day on one line, the road's counts in
+   words alone (a wait's in its colour). */
+.overview.holo .gbar .tt {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.overview.holo .gbar .t1 {
+  flex-shrink: 0;
+}
+
+.overview.holo .pill > i,
+.overview.holo .pill > .spin {
+  display: none;
+}
+
+.overview.holo .pill {
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.overview.holo .pill.hot {
+  color: var(--claude-text);
+}
+
+/* Its count in its own colour, the dusk's too. */
+.overview.holo .pill.hot b {
+  color: inherit;
+}
+
+/* The horizon's plate is the kit's where it draws. */
+:root.h-gl .overview .seg,
+:root.h-gl .overview .seg button,
+:root.h-gl .overview .seg button.on {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* The dial's gauge: the kit's, a square round the share. */
+.overview .dial .dz {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  width: 120px;
+  height: 120px;
+  margin-left: -60px;
+  pointer-events: none;
 }
 
 /* ---------- the radio ---------- */
@@ -2778,7 +3323,9 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-.overview .card {
+/* The tray's own cards, held to the tray: the lane panel's board rows are `.prow.card` too, and
+   took this plate as a second frame inside the kit's strip. */
+.overview .tray .card {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2792,16 +3339,16 @@ onBeforeUnmount(() => {
   touch-action: none;
 }
 
-.overview .card:hover {
+.overview .tray .card:hover {
   background: var(--ov-fill-on);
   border-color: var(--ov-line);
 }
 
-.overview .card.held {
+.overview .tray .card.held {
   opacity: 0.35;
 }
 
-.overview .card .ctl {
+.overview .tray .card .ctl {
   flex: 1;
   min-width: 0;
   white-space: nowrap;
@@ -2810,7 +3357,7 @@ onBeforeUnmount(() => {
   color: var(--ov-ink);
 }
 
-.overview .card .cpj {
+.overview .tray .card .cpj {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--ov-faint);
@@ -2860,41 +3407,18 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.88);
 }
 
-/* The lane looked at and its keys, in the lower left corner (where the radio stood), on two lines:
-   out of the road's way, the road's words and a lane's stack keep out of it (`obstacles`). */
+/* A lane looked at's keys, on one line in the page's lower left corner (where the radio stood), and
+   only there: the terminal panel opens over it. The road's words and a lane's stack keep out of it
+   (`obstacles`). */
 .overview .fhint {
   position: absolute;
   left: 18px;
   bottom: 18px;
   z-index: 4;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  max-width: 320px;
   font-size: 12px;
   color: var(--ov-muted);
   white-space: nowrap;
   pointer-events: none;
-}
-
-/* The panel open over the page: above it, beside the tower (which reaches lower), following the
-   panel as it slides (WindowApp: `--panel-over`). */
-.overview.bare .fhint {
-  left: 264px;
-  bottom: calc(18px + var(--panel-over, 0px));
-}
-
-.overview .fhint > span {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.overview .fhint b {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  color: var(--ov-ink);
 }
 
 .fd-enter-active,
@@ -3268,6 +3792,21 @@ onBeforeUnmount(() => {
 
 :root[data-theme="light"] .overview .smenu .mi > svg {
   color: var(--text-muted);
+}
+
+/* The HUD kit draws the menu's pane and its rows' light (lib/hud); the CSS glass keeps the look above. */
+:root.h-gl .overview .smenu {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl .overview .smenu .mi:hover,
+:root.h-gl .overview .smenu .mi:focus {
+  background: transparent;
 }
 
 :root[data-theme="light"] .overview .smenu .mh {
@@ -3966,8 +4505,7 @@ onBeforeUnmount(() => {
     transition: none;
   }
 
-  .overview .spin,
-  .overview .trow.w .tbar {
+  .overview .spin {
     animation: none;
   }
 }

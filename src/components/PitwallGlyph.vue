@@ -1,22 +1,24 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ size?: number; lamps?: string }>(), { size: 16, lamps: "currentColor" });
+// Pitwall's mark, in one colour: two arcs of the pit wall over its three lamps, framed to fill its
+// box. Drawn a little heavier when small, so the arcs stay apart at the size of a line of text.
+withDefaults(defineProps<{ size?: number }>(), { size: 16 });
 </script>
 
 <template>
   <svg
     :width="size"
     :height="size"
-    viewBox="0 0 24 24"
+    viewBox="2 3.25 20 20"
     fill="none"
     stroke="currentColor"
-    stroke-width="1.8"
+    :stroke-width="size < 16 ? 2 : 1.7"
     stroke-linecap="round"
     aria-hidden="true"
   >
-    <path d="M3 12.5a9 9 0 0 1 18 0" />
-    <path d="M6.5 12.8v1.4M12 12.8v1.4M17.5 12.8v1.4" />
-    <circle cx="6.5" cy="17.4" r="2.2" :fill="lamps" stroke="none" />
-    <circle cx="12" cy="17.4" r="2.2" :fill="lamps" stroke="none" />
-    <circle cx="17.5" cy="17.4" r="2.2" :fill="lamps" stroke="none" />
+    <path d="M3.5 15.5a8.5 8.5 0 0 1 17 0" />
+    <path d="M7 15.5a5 5 0 0 1 10 0" />
+    <circle cx="7" cy="19" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="19" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="17" cy="19" r="1.3" fill="currentColor" stroke="none" />
   </svg>
 </template>

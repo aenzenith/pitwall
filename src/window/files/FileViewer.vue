@@ -86,6 +86,20 @@ const code = ref<InstanceType<typeof CodeView> | null>(null);
 /** The viewer's own box: where the keyboard goes back to when the view that had it goes. */
 const viewerRoot = ref<HTMLElement | null>(null);
 
+/** Another file comes in: its face settles and a band of light passes down the room once. */
+const scanning = ref(false);
+let scanTimer: number | undefined;
+watch(active, (now, was) => {
+  if (!now || !was || now === was) return;
+  scanning.value = false;
+  clearTimeout(scanTimer);
+  void nextTick(() => {
+    scanning.value = true;
+    scanTimer = window.setTimeout(() => (scanning.value = false), 560);
+  });
+});
+onBeforeUnmount(() => clearTimeout(scanTimer));
+
 const diffLines = computed<DiffLine[] | null>(() => {
   if (mark.value === "U") return text.value.split("\n").map((line, i) => ({ kind: "add", text: line, old: null, new: i + 1 }));
   const diff = opened.value?.diff;
@@ -94,6 +108,12 @@ const diffLines = computed<DiffLine[] | null>(() => {
 const counts = computed(() => {
   if (mark.value === "U") return { added: lineCount.value, removed: 0 };
   return { added: opened.value?.diff?.added ?? 0, removed: opened.value?.diff?.removed ?? 0 };
+});
+/** Of the five blocks, how many are the added lines' (none only when nothing was added). */
+const addedBlocks = computed(() => {
+  const { added, removed } = counts.value;
+  const all = added + removed;
+  return all ? Math.max(added ? 1 : 0, Math.min(added === all ? 5 : 4, Math.round((5 * added) / all))) : 0;
 });
 const gutter = computed(() => (active.value ? gutterOf(props.files, active.value, lineCount.value) : new Map()));
 
@@ -305,12 +325,13 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
 </script>
 
 <template>
-  <div ref="viewerRoot" class="viewer" tabindex="-1" @mousedown.capture="linkClicks.down" @click.capture="linkClicks.click" @dblclick.capture="linkClicks.double">
-    <div class="tabs-wrap">
-      <div ref="strip" class="tabs" role="tablist" :aria-label="t('files.tabs')" @scroll.passive="measureTabs" @wheel="onTabsWheel">
+  <div ref="viewerRoot" :class="['viewer', { scan: scanning }]" tabindex="-1" @mousedown.capture="linkClicks.down" @click.capture="linkClicks.click" @dblclick.capture="linkClicks.double">
+    <div :class="['tabs-wrap', { 'fade-left': canLeft, 'fade-right': canRight }]">
+      <div ref="strip" class="tabs" data-h="list" data-hclip role="tablist" :aria-label="t('files.tabs')" @scroll.passive="measureTabs" @wheel="onTabsWheel">
         <div
           v-for="file in files.tabs"
           :key="file"
+          data-h="row"
           :class="['tab', { on: file === active }]"
           :title="commitOf(file) ? subjectOf(commitOf(file)!) : file"
           @mousedown.left="onTabDown($event, file)"
@@ -325,13 +346,13 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
             <span :class="['tab-name', commitOf(file) ? '' : tone(file), { preview: file === files.preview }]">{{ name(file) }}</span>
             <span v-if="(twins.get(name(file)) ?? 0) > 1" class="tab-dir">{{ folder(file) }}</span>
           </div>
-          <button type="button" class="x" tabindex="-1" :aria-label="t('files.closeTab', { name: name(file) })" @click.stop="closeTab(files, file)"><Icon name="close" :size="11" /></button>
+          <button type="button" class="x" data-h="btn" data-quiet tabindex="-1" :aria-label="t('files.closeTab', { name: name(file) })" @click.stop="closeTab(files, file)"><Icon name="close" :size="11" /></button>
         </div>
         <span class="tabs-rest"></span>
       </div>
       <!-- Where tabs go on past an edge: an arrow on the strip's own ground fading into the tabs. -->
-      <button v-if="canLeft" type="button" class="tab-arrow left" tabindex="-1" :aria-label="t('files.scrollLeft')" :title="t('files.scrollLeft')" @click="scrollTabs(-1)"><Icon name="back" :size="13" /></button>
-      <button v-if="canRight" type="button" class="tab-arrow right" tabindex="-1" :aria-label="t('files.scrollRight')" :title="t('files.scrollRight')" @click="scrollTabs(1)"><Icon name="chevron" :size="13" /></button>
+      <button v-if="canLeft" type="button" class="tab-arrow left" data-h="btn" data-quiet tabindex="-1" :aria-label="t('files.scrollLeft')" :title="t('files.scrollLeft')" @click="scrollTabs(-1)"><Icon name="back" :size="13" /></button>
+      <button v-if="canRight" type="button" class="tab-arrow right" data-h="btn" data-quiet tabindex="-1" :aria-label="t('files.scrollRight')" :title="t('files.scrollRight')" @click="scrollTabs(1)"><Icon name="chevron" :size="13" /></button>
     </div>
 
     <template v-if="active">
@@ -348,6 +369,9 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
         <button
           v-if="previewKind"
           type="button"
+          data-h="btn"
+          :data-primary="previewing ? '' : undefined"
+          :data-quiet="previewing ? undefined : ''"
           :class="['icon', 'eye', { on: previewing, off: previewTooLarge }]"
           :aria-pressed="previewing"
           :aria-disabled="previewTooLarge"
@@ -371,8 +395,8 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
         <span class="state-name">{{ name(active) }}</span>
         <span class="state-sub">{{ t(view.kind === "binary" ? "files.binary" : "files.large", { size: sizeText(view.size) }) }}</span>
         <span class="state-actions">
-          <button type="button" class="control" @click="openInEditor"><Icon name="editor" :size="13" />{{ t("common.openInEditor") }}</button>
-          <button type="button" class="control" @click="api.explorerReveal(files.path, active)">{{ revealLabel }}</button>
+          <button type="button" class="control" data-h="btn" @click="openInEditor"><Icon name="editor" :size="13" />{{ t("common.openInEditor") }}</button>
+          <button type="button" class="control" data-h="btn" data-ghostbtn @click="api.explorerReveal(files.path, active)">{{ revealLabel }}</button>
         </span>
       </div>
       <MarkdownView v-else-if="previewing && previewKind === 'markdown'" :key="active" :files="files" :file="active" :text="text" :current="current" @line="pickLine" @opened="linkClicks.arm" />
@@ -396,20 +420,23 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
           <button
             v-if="diffLines"
             type="button"
+            data-h="btn"
+            :data-primary="mode === 'diff' ? '' : undefined"
+            :data-ghostbtn="mode === 'diff' ? undefined : ''"
             :class="['diff', { on: mode === 'diff' }]"
             :aria-pressed="mode === 'diff'"
             :aria-label="t('files.view.diffCount', { added: counts.added, removed: counts.removed })"
             @click="setMode(mode === 'diff' ? 'file' : 'diff')"
           >
-            <Icon name="diff" :size="12" />{{ t("files.view.diff") }}<span class="count"><span class="plus">+{{ counts.added }}</span> <span class="minus">−{{ counts.removed }}</span></span>
+            <Icon name="diff" :size="12" />{{ t("files.view.diff") }}<span class="count"><span class="plus">+{{ counts.added }}</span> <span class="minus">−{{ counts.removed }}</span></span><span class="blocks" aria-hidden="true"><b v-for="k in 5" :key="k" :class="k <= addedBlocks ? 'a' : 'd'"></b></span>
           </button>
         </template>
         <span v-if="commit" class="item mono">{{ commit.slice(0, 12) }}</span>
         <span class="grow"></span>
         <template v-if="!commit">
-          <button type="button" class="open" @click="openInEditor"><Icon name="editor" :size="12" />{{ current ? t("files.openAt", { line: current }) : t("common.openInEditor") }}</button>
-          <button type="button" class="icon" :aria-label="revealLabel" :title="revealLabel" @click="api.explorerReveal(files.path, active)"><Icon name="folder" :size="13" /></button>
-          <button type="button" class="icon" :aria-label="t('files.copyPath')" :title="t('files.copyPath')" @click="copyPath"><Icon name="copy" :size="13" /></button>
+          <button type="button" class="open" data-h="btn" data-ghostbtn @click="openInEditor"><Icon name="editor" :size="12" />{{ current ? t("files.openAt", { line: current }) : t("common.openInEditor") }}</button>
+          <button type="button" class="icon" data-h="btn" data-quiet :aria-label="revealLabel" :title="revealLabel" @click="api.explorerReveal(files.path, active)"><Icon name="folder" :size="13" /></button>
+          <button type="button" class="icon" data-h="btn" data-quiet :aria-label="t('files.copyPath')" :title="t('files.copyPath')" @click="copyPath"><Icon name="copy" :size="13" /></button>
         </template>
       </div>
     </template>
@@ -423,12 +450,13 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
 
 <style scoped src="../detail/detail.css"></style>
 <style scoped>
+/* On the window's glass: the tabs as a list of the kit's, the path under them, the file on a
+   screen of its own, the bar at the foot. */
 .viewer {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-log);
   outline: none;
 }
 
@@ -436,9 +464,11 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
   height: 34px;
   flex-shrink: 0;
   display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 0 2px;
   overflow-x: auto;
   overflow-y: hidden;
-  background: var(--bg-code-tabs);
   scrollbar-width: none;
 }
 
@@ -447,21 +477,36 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
   flex-shrink: 0;
 }
 
+/* Where tabs go on past an edge, they fade out under its arrow. */
+.tabs-wrap.fade-left .tabs {
+  mask-image: linear-gradient(to right, transparent 8px, #000 44px);
+}
+
+.tabs-wrap.fade-right .tabs {
+  mask-image: linear-gradient(to left, transparent 8px, #000 44px);
+}
+
+.tabs-wrap.fade-left.fade-right .tabs {
+  mask-image: linear-gradient(to right, transparent 8px, #000 44px, #000 calc(100% - 44px), transparent calc(100% - 8px));
+}
+
 .tabs::-webkit-scrollbar {
   display: none;
 }
 
 .tab-arrow {
   position: absolute;
-  top: 0;
-  bottom: 1px;
+  top: 6px;
   z-index: 1;
-  width: 44px;
+  width: 24px;
+  height: 24px;
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  justify-content: center;
+  padding: 0;
   border: 0;
-  color: var(--text-muted);
+  background: transparent;
+  color: var(--text-subtle);
 }
 
 .tab-arrow:hover {
@@ -470,41 +515,35 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
 
 .tab-arrow.left {
   left: 0;
-  justify-content: flex-start;
-  background: linear-gradient(to right, var(--bg-code-tabs) 45%, transparent);
 }
 
 .tab-arrow.right {
   right: 0;
-  justify-content: flex-end;
-  background: linear-gradient(to left, var(--bg-code-tabs) 45%, transparent);
 }
 
 .tab {
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  height: 28px;
   max-width: 220px;
-  border-right: 1px solid var(--line-soft);
-  border-bottom: 1px solid var(--line-soft);
+  border-radius: 5px;
   cursor: pointer;
-}
-
-/* The shown tab and the path bar under it are one lighter band over the code. */
-.tab.on {
-  background: var(--bg-code-head);
-  border-bottom-color: transparent;
 }
 
 .tab-label {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   height: 100%;
-  padding: 0 4px 0 12px;
-  font-size: 12.5px;
-  color: var(--text-muted);
+  padding: 0 4px 0 10px;
+  font-size: 12px;
+  color: var(--text-subtle);
+}
+
+.tab:hover .tab-label {
+  color: var(--text);
 }
 
 .tab.on .tab-label {
@@ -517,7 +556,7 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
 
 .ico {
   flex-shrink: 0;
-  color: var(--text-subtle);
+  color: var(--text-faint);
 }
 
 /* A file's own icon (FileIcon, 16 px), its ink where the commit glyph's is. */
@@ -539,38 +578,37 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
 
 .tab-dir {
   flex-shrink: 0;
-  font-size: 11.5px;
-  color: var(--text-subtle);
+  font-size: 10.5px;
+  color: var(--text-faint);
   white-space: nowrap;
 }
 
 .x {
-  width: 20px;
-  height: 20px;
-  margin-right: 6px;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 4px;
   background: transparent;
   color: var(--text-subtle);
   opacity: 0;
 }
 
 .tab.on .x,
-.tab:hover .x {
+.tab:hover .x,
+.x:focus-visible {
   opacity: 1;
 }
 
 .x:hover {
-  background: var(--bg-hover);
+  color: var(--text-strong);
 }
 
 .tabs-rest {
   flex: 1;
-  border-bottom: 1px solid var(--line-soft);
 }
 
 .crumbs {
@@ -578,27 +616,25 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 8px 0 10px;
-  background: var(--bg-code-head);
-  border-bottom: 1px solid var(--line-soft);
+  gap: 2px;
+  padding: 0 2px 0 10px;
 }
 
 .crumbs .eye {
-  width: 24px;
+  width: 26px;
   height: 22px;
   flex-shrink: 0;
+  padding: 0;
+  background: transparent;
 }
 
 .crumbs .eye.on {
-  background: var(--bg-control-on);
   color: var(--text-strong);
 }
 
 /* Too large to preview: dimmed, its tooltip says why. */
 .crumbs .eye.off,
 .crumbs .eye.off:hover {
-  background: transparent;
   color: var(--text-muted);
   opacity: 0.4;
 }
@@ -614,24 +650,25 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
 
 .sep {
   flex-shrink: 0;
+  margin: 0 2px;
   color: var(--text-faint);
+  opacity: 0.6;
 }
 
 .crumb {
   height: 22px;
-  padding: 0 4px;
+  padding: 1px 2px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 3px;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-subtle);
   white-space: nowrap;
 }
 
 button.crumb:hover {
-  background: var(--bg-row-hover);
-  color: var(--text-soft);
+  color: var(--text);
 }
 
 .crumb.last {
@@ -639,6 +676,68 @@ button.crumb:hover {
   align-items: center;
   color: var(--text-soft);
   cursor: default;
+}
+
+/* Another file in: its face settles, a band of light passes down once (a fade alone, still). */
+.viewer.scan > :is(.code-view, .diff-view, .commit-view, .markdown-view, .image-view, .state) {
+  animation: files-scan 0.3s both cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.viewer.scan > :is(.code-view, .diff-view)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 56px;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(220, 230, 250, 0.06), transparent);
+  animation: files-band 0.55s both ease-out;
+}
+
+:root[data-theme="light"] .viewer.scan > :is(.code-view, .diff-view)::after {
+  background: linear-gradient(180deg, transparent, rgba(20, 24, 32, 0.05), transparent);
+}
+
+:root.h-still .viewer.scan > * {
+  animation: files-fade 0.15s both;
+}
+
+:root.h-still .viewer.scan > :is(.code-view, .diff-view)::after {
+  display: none;
+}
+
+@keyframes files-scan {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@keyframes files-band {
+  from {
+    transform: translateY(-56px);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(520px);
+    opacity: 0;
+  }
+}
+
+@keyframes files-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The file's screen: opaque, its own faint frame, a step in from the glass round it. */
+.viewer > :is(.code-view, .diff-view) {
+  position: relative;
+  margin: 2px 2px 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--files-edge);
 }
 
 .state {
@@ -686,24 +785,34 @@ button.crumb:hover {
   margin-top: 6px;
 }
 
+/* The bar at the foot: what it says in cells parted by a line, its buttons the kit's. */
 .status {
-  height: 28px;
+  height: 32px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 6px 0 12px;
-  border-top: 1px solid var(--line-soft);
-  background: var(--bg-files-bar);
+  gap: 2px;
+  padding: 0 0 0 8px;
   font-size: 11.5px;
   color: var(--text-subtle);
   white-space: nowrap;
+  overflow: hidden;
 }
 
 .status .item {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 5px;
+  padding: 0 6px;
+}
+
+.status .item + .item {
+  border-left: 1px solid var(--line);
+}
+
+.status .item :deep(svg) {
+  color: var(--text-faint);
 }
 
 .status .mono {
@@ -714,36 +823,53 @@ button.crumb:hover {
   flex: 1;
 }
 
-/* The changes' switch, among what the bar says of the file: plain until pressed. */
+/* The changes' switch, among what the bar says of the file: a ghost until pressed. */
 .status .diff {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 20px;
-  margin-left: -4px;
-  padding: 0 7px;
+  flex-shrink: 0;
+  gap: 5px;
+  height: 24px;
+  margin-left: 4px;
+  padding: 0 9px;
   border: 0;
-  border-radius: 5px;
   background: transparent;
   font: inherit;
   font-size: 11.5px;
   color: var(--text-soft);
 }
 
-.status .diff:hover {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
-}
-
+.status .diff:hover,
 .status .diff.on {
-  background: var(--bg-control-on);
-  box-shadow: inset 0 0 0 1px var(--line-selected);
   color: var(--text-strong);
 }
 
 .status .count {
   font-family: var(--font-mono);
   font-size: 10.5px;
+}
+
+/* GitHub's five blocks: how much of the change is added, how much removed. */
+.status .blocks {
+  display: inline-flex;
+  gap: 1px;
+  margin-left: 3px;
+}
+
+.status .blocks b {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+}
+
+.status .blocks .a {
+  background: var(--run);
+  opacity: 0.85;
+}
+
+.status .blocks .d {
+  background: var(--crash);
+  opacity: 0.75;
 }
 
 .status .plus {
@@ -754,15 +880,14 @@ button.crumb:hover {
   color: var(--crash-text);
 }
 
-/* A plain button, as the icons beside it: no frame, a ground only under the pointer. */
 .status .open {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 8px;
+  flex-shrink: 0;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
   border: 0;
-  border-radius: 6px;
   background: transparent;
   font: inherit;
   font-size: 11.5px;
@@ -770,14 +895,13 @@ button.crumb:hover {
 }
 
 .status .open:hover {
-  background: var(--bg-icon-hover);
   color: var(--text-strong);
 }
 
 .status .icon {
   width: 24px;
-  height: 22px;
-  margin-left: -10px;
+  height: 24px;
+  flex-shrink: 0;
 }
 
 .m-mod {
@@ -790,5 +914,15 @@ button.crumb:hover {
 
 .m-bad {
   color: var(--crash-text);
+}
+
+/* The kit's button over detail.css's: under GL its plate and light are the kit's, so the app's own
+   ground and frame step back. */
+:root.h-gl .icon[data-h="btn"],
+:root.h-gl .icon[data-h="btn"]:hover:not(:disabled),
+:root.h-gl .control[data-h="btn"],
+:root.h-gl .control[data-h="btn"]:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
 }
 </style>

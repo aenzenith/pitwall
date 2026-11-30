@@ -70,6 +70,7 @@ const rowId = (i: number) => `chat-resume-${props.id}-${i}`;
   <DialogFrame ref="frame" :title="t('chatDialog.resume.title')" :sub="projectName(path)" :width="500" @close="emit('close')" @key="nav.onKey">
     <input
       v-model="query"
+      data-h="field"
       class="search"
       type="search"
       data-focus
@@ -98,6 +99,7 @@ const rowId = (i: number) => `chat-resume-${props.id}-${i}`;
         :data-row="i"
         role="option"
         :aria-selected="i === nav.active.value"
+        data-h="row"
         :class="['row', { active: i === nav.active.value }]"
         @click="
           nav.active.value = i;
@@ -117,7 +119,7 @@ const rowId = (i: number) => `chat-resume-${props.id}-${i}`;
     <p class="note">{{ t("chatDialog.resume.note") }}</p>
 
     <template #foot>
-      <button type="button" class="control" @click="frame?.close()">{{ t("common.cancel") }}</button>
+      <button type="button" data-h="btn" data-ghostbtn class="control" @click="frame?.close()">{{ t("common.cancel") }}</button>
     </template>
   </DialogFrame>
 </template>

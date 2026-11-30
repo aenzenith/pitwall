@@ -109,6 +109,10 @@ export async function connect(): Promise<void> {
   runClock(visible.value);
 }
 
+/** The user's home folder, as the core told it when the window came up (`windowReady`): for
+ * showing a folder under it as `~/…` (`homePath` in format.ts). Null until then. */
+export const home = ref<string | null>(null);
+
 /** Claude's plan limits and today's tokens: the Fuel page's, its sidebar badge's, the popover's
  * strip's and the mini tower's share. */
 export const fuel = ref<Fuel | null>(null);
@@ -505,8 +509,12 @@ export const api = {
   openWindow: () => invoke("open_window"),
   hidePopover: () => invoke("hide_popover"),
   hideSwitcher: () => invoke("hide_switcher"),
-  /** The page is listening: a window made on first use comes up. */
-  windowReady: () => invoke("window_ready"),
+  /** The page is listening: a window made on first use comes up. The core tells the home folder
+   * then (`home`); an older one tells nothing, and folders show whole. */
+  windowReady: () =>
+    invoke<{ home?: string | null } | null>("window_ready").then((start) => {
+      if (start?.home) home.value = start.home;
+    }),
   installClaudeHook: () => invoke("install_claude_hook"),
   uninstallClaudeHook: () => invoke("uninstall_claude_hook"),
   /** `releases`: the release notes, and where a new version is downloaded by hand. */

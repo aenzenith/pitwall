@@ -77,7 +77,7 @@ const tools = computed(() => (props.task.tools ? new Intl.NumberFormat(language.
 
 <template>
   <div :class="['task-row', { open, bare }]">
-    <button v-if="!bare" type="button" class="line" :aria-expanded="open" @click="emit('toggle')">
+    <button v-if="!bare" type="button" data-h="row" class="line" :aria-expanded="open" @click="emit('toggle')">
       <span class="state">
         <Spinner v-if="running" :size="10" />
         <ChatIcon v-else :name="task.kind === 'agent' ? 'agent' : 'terminal'" :size="13" />
@@ -96,10 +96,10 @@ const tools = computed(() => (props.task.tools ? new Intl.NumberFormat(language.
         <div v-if="task.summary" class="summary selectable" data-find>{{ task.summary }}</div>
         <pre v-if="output" class="out selectable" data-find>{{ output.split("\n").slice(-120).join("\n") }}</pre>
         <div v-if="running && task.task" class="tools">
-          <button v-if="task.kind !== 'agent'" type="button" class="control" :disabled="!!busy" @click="latest">
+          <button v-if="task.kind !== 'agent'" type="button" data-h="btn" data-quiet class="control" :disabled="!!busy" @click="latest">
             <Spinner v-if="busy === 'output'" :size="10" /><Icon v-else name="restart" :size="11" />{{ t("chat.command.latest") }}
           </button>
-          <button type="button" class="control" :disabled="!!busy" @click="stop">
+          <button type="button" data-h="btn" data-quiet class="control" :disabled="!!busy" @click="stop">
             <Spinner v-if="busy === 'stop'" :size="10" /><Icon v-else name="stop" :size="11" />{{ t("chat.command.stop") }}
           </button>
         </div>
@@ -261,5 +261,30 @@ const tools = computed(() => (props.task.tools ? new Intl.NumberFormat(language.
 
 .control:disabled {
   opacity: 0.5;
+}
+
+/* The kit's quiet width is an icon's; these hold words too. */
+.control[data-h] {
+  width: auto;
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   The row is the kit's (its light under the pointer), its small actions quiet, words and an icon
+   with no frame (the user's word, 29 Nov); an output stands on the code's ground, square. */
+:root.h-gl .line[data-h]:hover {
+  background: transparent;
+}
+
+:root.h-gl .control[data-h],
+:root.h-gl .control[data-h]:hover:not(:disabled) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .bare .out {
+  border-radius: 0;
+  background: var(--chat-code);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 </style>

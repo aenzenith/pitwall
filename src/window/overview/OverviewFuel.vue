@@ -2,8 +2,10 @@
 import { computed } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
+import { agentName } from "../../lib/agents";
 import { percentText, windowName } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
+import { cockpit, ghostOf } from "../../lib/night/cockpit";
 import { fuels, lanes, type AgentFuel } from "../../lib/overview";
 import { now } from "../../lib/store";
 import { cut, length, moment, momentParams } from "./words";
@@ -11,11 +13,10 @@ import { cut, length, moment, momentParams } from "./words";
 /**
  * The fuel (Yakıt): each agent that is on, what is left of the limit that leads (its 5-hour
  * window, else its week) as an arc, when it refills, and whether it lasts until then at the pace so
- * far. Read as the Fuel page reads it: nothing more is asked for it.
+ * far. Read as the Fuel page reads it: nothing more is asked for it. Each agent is a dial (the HUD
+ * kit's `dial`, lib/night/cockpit): the kit draws its gauge and its ghost needle (where
+ * the needle will stand at the refill at the pace so far) under these words, and its share rolls in.
  */
-
-/** The ring's length round (r = 19). */
-const ROUND = 2 * Math.PI * 19;
 
 /** The window's name over the arcs, when every agent's leads with the same one. */
 const heading = computed(() => {
@@ -47,31 +48,78 @@ function lastsLine(fuel: AgentFuel): string {
   return fuel.refill === null ? "" : t("overview.fuel.lasts");
 }
 
+/** The share's words around its digits, and its digits on three wheels (a blank one folds away):
+ * they roll in from nothing once the cockpit's sheets have come. */
+function odometer(fuel: AgentFuel): { before: string; wheels: Array<number | null>; after: string } {
+  const text = share(fuel);
+  const first = text.search(/\d/);
+  if (first < 0) return { before: text, wheels: [null, null, null], after: "" };
+  let last = first;
+  while (last + 1 < text.length && /\d/.test(text[last + 1])) last++;
+  const digits = text.slice(first, last + 1).slice(-3).padStart(3, " ");
+  const wheels = [...digits].map((ch) => (ch === " " || !cockpit.rolled ? null : Number(ch)));
+  return { before: text.slice(0, first), wheels, after: text.slice(last + 1) };
+}
+
+/** The ghost needle's meaning, on the dial's tooltip. */
+function ghostTitle(fuel: AgentFuel): string {
+  const ghost = ghostOf(fuel, now.value);
+  if (ghost === null) return "";
+  return ghost < 0 ? t("overview.fuel.ghostShort", { share: percentText(-ghost, language.value) }) : t("overview.fuel.ghost", { share: percentText(ghost, language.value) });
+}
+
+/** The ghost needle for the kit's dial: where the share will stand at the refill at the pace so
+ * far, below zero what will be missing (none without a pace). */
+function ghostV(fuel: AgentFuel): number | undefined {
+  const ghost = ghostOf(fuel, now.value);
+  return ghost === null ? undefined : Math.round(ghost * 10) / 10;
+}
+
+function refillParts(fuel: AgentFuel): string[] {
+  return refillLine(fuel).split(" · ").filter((part) => part.trim());
+}
+
 function short(fuel: AgentFuel): boolean {
   return fuel.empty || (fuel.dry !== null && (fuel.refill === null || fuel.dry < fuel.refill));
 }
 </script>
 
 <template>
-  <section v-if="fuels.length" class="glass fuel" :aria-label="t('fuel.title')">
+  <section v-if="fuels.length" :class="['glass', 'fuel', 'dialed']" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 88 67.5 58" :aria-label="t('fuel.title')">
     <div class="gh">
       <span>{{ t("fuel.title") }}</span><span>{{ heading }}</span>
     </div>
-    <div v-for="fuel in fuels" :key="fuel.agent" :class="['frow', fuel.agent, { short: short(fuel) }]">
-      <svg class="ring" width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
-        <circle cx="23" cy="23" r="19" class="rtk" />
-        <circle cx="23" cy="23" r="19" class="rfl" :stroke-dasharray="`${(ROUND * fuel.left) / 100} ${ROUND}`" transform="rotate(-90 23 23)" />
-      </svg>
-      <div class="fv">
-        <div class="fl1">
+    <i class="ghr" data-h="rule" data-fade="right" aria-hidden="true"></i>
+    <i v-if="fuels.length > 1" class="vr" data-h="rule" data-k=".6" aria-hidden="true"></i>
+    <div class="dials">
+      <div v-for="fuel in fuels" :key="fuel.agent" :class="['dial', fuel.agent, { short: short(fuel) }]" :data-agent="fuel.agent" role="group" :aria-label="agentName(fuel.agent)" :title="ghostTitle(fuel)">
+        <i
+          class="dz"
+          data-h="dial"
+          :data-tone="fuel.agent"
+          :data-v="Math.round(fuel.left * 10) / 10"
+          :data-ghost="ghostV(fuel)"
+          :data-short="short(fuel) ? '' : undefined"
+          :data-burn="working(fuel) ? '' : undefined"
+          :data-refill="fuel.refill === null ? '0' : undefined"
+          aria-hidden="true"
+        ></i>
+        <div class="core">
           <AgentMark class="mk" :agent="fuel.agent" :size="12" />
-          <span v-if="leftWords[0].trim()">{{ leftWords[0].trim() }}</span>
-          <b class="num">{{ share(fuel) }}</b>
-          <span>{{ leftWords[1].trim() }}</span>
-          <span v-if="working(fuel)" class="fn num">{{ t("overview.working", { count: working(fuel) }) }}</span>
+          <b class="num" role="img" :aria-label="share(fuel)">
+            <span v-if="odometer(fuel).before.trim()" aria-hidden="true">{{ odometer(fuel).before.trim() }}</span>
+            <span v-for="(wheel, i) in odometer(fuel).wheels" :key="i" :class="['dg', { none: wheel === null }]" aria-hidden="true"
+              ><i :style="{ transform: `translateY(${-22 * (wheel ?? 0)}px)` }"><u v-for="d in 10" :key="d">{{ d - 1 }}</u></i></span
+            >
+            <span v-if="odometer(fuel).after.trim()" aria-hidden="true">{{ odometer(fuel).after.trim() }}</span>
+          </b>
+          <small>{{ (leftWords[0] + leftWords[1]).trim() }}</small>
         </div>
-        <div v-if="refillLine(fuel)" class="fl2">{{ refillLine(fuel) }}</div>
-        <div v-if="lastsLine(fuel)" :class="['fl3', { bad: short(fuel) }]">{{ lastsLine(fuel) }}</div>
+        <div class="wk num">{{ working(fuel) ? t("overview.working", { count: working(fuel) }) : "" }}</div>
+        <div class="ln">
+          <div v-for="part in refillParts(fuel)" :key="part">{{ part }}</div>
+          <div v-if="lastsLine(fuel)" :class="['l3', { bad: short(fuel) }]">{{ lastsLine(fuel) }}</div>
+        </div>
       </div>
     </div>
   </section>

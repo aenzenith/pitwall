@@ -120,6 +120,7 @@ const rowId = (i: number) => `chat-memory-${props.id}-${i}`;
             role="option"
             :aria-selected="i === nav.active.value"
             :aria-disabled="!item.inside || undefined"
+            data-h="row"
             :class="['row', { active: i === nav.active.value, still: !item.inside }]"
             :title="item.path"
             @click="
@@ -164,7 +165,7 @@ const rowId = (i: number) => `chat-memory-${props.id}-${i}`;
     </template>
 
     <template #foot>
-      <button type="button" class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
+      <button type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
     </template>
   </DialogFrame>
 </template>

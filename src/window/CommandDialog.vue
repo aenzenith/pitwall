@@ -42,43 +42,38 @@ function cancel(): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-label="title" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog data-h="pane" data-hroot="dialog" data-modal ref="dialog" class="dialog" :aria-label="title" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <form class="body" @submit.prevent="submit">
       <div class="head">
         <div class="title">{{ title }}</div>
         <div class="project">{{ projectName }}</div>
       </div>
-      <label class="field">{{ t("command.name") }} <input ref="nameInput" v-model="draft.name" :placeholder="t('command.namePlaceholder')" spellcheck="false" /></label>
-      <label class="field">{{ t("command.command") }} <input v-model="draft.command" class="mono" placeholder="php artisan queue:work" spellcheck="false" /></label>
+      <label class="field">{{ t("command.name") }} <input data-h="field" ref="nameInput" v-model="draft.name" :placeholder="t('command.namePlaceholder')" spellcheck="false" /></label>
+      <label class="field">{{ t("command.command") }} <input data-h="field" v-model="draft.command" class="mono" placeholder="php artisan queue:work" spellcheck="false" /></label>
       <div class="checks">
-        <label class="check"><input v-model="draft.keepRunning" type="checkbox" /> {{ t("command.keepRunning") }}</label>
-        <label class="check"><input v-model="draft.confirm" type="checkbox" /> {{ t("command.confirm") }}</label>
-        <label class="check"><input v-model="draft.withServer" type="checkbox" /> {{ t("command.withServer") }}</label>
+        <label class="check"><input data-h="check" v-model="draft.keepRunning" type="checkbox" /> {{ t("command.keepRunning") }}</label>
+        <label class="check"><input data-h="check" v-model="draft.confirm" type="checkbox" /> {{ t("command.confirm") }}</label>
+        <label class="check"><input data-h="check" v-model="draft.withServer" type="checkbox" /> {{ t("command.withServer") }}</label>
       </div>
       <p v-if="error" class="error">{{ error }}</p>
       <p v-if="running" class="note">{{ t("command.runningNote") }}</p>
       <p class="hint">{{ t("command.hint") }}</p>
       <div class="actions">
-        <button type="button" class="control" @click="cancel">{{ t("common.cancel") }}</button>
-        <button type="submit" class="control primary">{{ t(command ? "common.save" : "command.add") }}</button>
+        <button type="button" data-h="btn" class="control" @click="cancel">{{ t("common.cancel") }}</button>
+        <button type="submit" data-h="btn" data-primary class="control primary">{{ t(command ? "common.save" : "command.add") }}</button>
       </div>
     </form>
   </dialog>
 </template>
 
+<style scoped src="./dialog.css"></style>
 <style scoped>
 .dialog {
   width: 440px;
   max-width: calc(100vw - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .dialog[open] {
@@ -107,7 +102,7 @@ function cancel(): void {
 .project {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .field {
@@ -115,23 +110,7 @@ function cancel(): void {
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
-  color: var(--text-muted);
-}
-
-.field input {
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-}
-
-.field input.mono {
-  font-family: var(--font-mono);
-  font-size: 12px;
+  color: var(--soft);
 }
 
 .checks {
@@ -147,30 +126,23 @@ function cancel(): void {
   gap: 8px;
 }
 
-.check input {
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  accent-color: var(--run);
-}
-
 .error {
   margin: 0;
   font-size: 12px;
-  color: var(--crash-text);
+  color: var(--bad-text);
 }
 
 .note {
   margin: 0;
   font-size: 12px;
-  color: var(--claude-soft);
+  color: var(--claude-text);
 }
 
 .hint {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .actions {
@@ -178,29 +150,6 @@ function cancel(): void {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
-}
-
-.control {
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-}
-
-.control:hover {
-  background: var(--bg-control-hover);
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover {
-  background: var(--btn-primary-hover);
 }
 
 @keyframes pop {

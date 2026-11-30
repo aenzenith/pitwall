@@ -968,7 +968,9 @@ function showProjectMenu(event: MouseEvent, target: Parameters<InstanceType<type
 async function turnTo(path: string): Promise<boolean> {
   if (props.project.path === path) return true;
   panelPath.value = path;
-  for (let frame = 0; frame < 30 && props.project.path !== path; frame++) await new Promise((done) => requestAnimationFrame(() => done(null)));
+  // Half a second at the most, however fast the frames come.
+  const until = performance.now() + 500;
+  while (props.project.path !== path && performance.now() < until) await new Promise((done) => requestAnimationFrame(() => done(null)));
   return props.project.path === path;
 }
 
@@ -3063,8 +3065,12 @@ defineExpose({ openTerminal, closeShown });
 </script>
 
 <template>
+  <!-- data-hwhole: the panel's own surfaces (its root's: the tab row, the panes, a tab's terminal,
+       chat or empty box, the columns) stand whole in the kit, with no entrance; a menu, popover,
+       window or dialog it opens is a root of its own and still comes in (lib/hud/kit: wholeRoot). -->
   <section
     ref="panel"
+    data-hwhole
     :class="['term-panel', 'night-glass', stand, { animated: !dragging && !moving, collapsed, leaving: dropTo === 'window', tucked }]"
     :style="{ ...panelStyle, ...morph, '--edge': `${edge}px`, '--projects-width': `${PROJECTS_WIDTH}px` }"
     :aria-label="t('terminal.panel', { name: project.name })"
@@ -3106,7 +3112,7 @@ defineExpose({ openTerminal, closeShown });
       <div ref="head" :class="['head', { open: lead }]">
         <button
           type="button"
-          :class="['icon', 'column-toggle', { on: columnShown }]"
+          data-h="btn" data-quiet :class="['icon', 'column-toggle', { on: columnShown }]"
           :aria-pressed="columnShown"
           :aria-label="t('terminal.projectsTitle')"
           :title="t('terminal.projectsTitle')"
@@ -3130,7 +3136,7 @@ defineExpose({ openTerminal, closeShown });
            waiting to be clicked or dragged into one. -->
       <div
         ref="tablist"
-        :class="['tablist', { some: rowTabs.length }, tabDrag.listClass(), tabScroll.listClass()]"
+        data-h="list" data-hclip :class="['tablist', { some: rowTabs.length }, tabDrag.listClass(), tabScroll.listClass()]"
         role="tablist"
         :aria-label="t('terminal.tabs')"
         @scroll="tabTip.hide(); tabScroll.onScroll()"
@@ -3143,6 +3149,7 @@ defineExpose({ openTerminal, closeShown });
         <div
           v-for="term in rowTabs"
           :key="term.id"
+          data-h="row"
           :class="['tab', { on: active?.id === term.id, pinned: term.pinned }, tabDrag.tabClass(term.id)]"
           :style="tabDrag.tabStyle(term.id)"
           :data-tab-id="term.id"
@@ -3197,7 +3204,7 @@ defineExpose({ openTerminal, closeShown });
       <!-- A shell tab, an agent's session, or one with a model or mode of its own: a menu under it. -->
       <button
         type="button"
-        class="icon add"
+        data-h="btn" data-quiet class="icon add"
         aria-haspopup="menu"
         aria-keyshortcuts="ArrowDown"
         :aria-label="addLabel"
@@ -3226,7 +3233,7 @@ defineExpose({ openTerminal, closeShown });
       <!-- One message to several tabs: a window over the terminals, the tabs picked in its list. -->
       <button
         type="button"
-        :class="['icon', 'send-toggle', { on: sending.on }]"
+        data-h="btn" data-quiet :class="['icon', 'send-toggle', { on: sending.on }]"
         :aria-pressed="sending.on"
         :aria-label="t('terminal.send.title')"
         :title="canSend || sending.on ? `${t('terminal.send.title')} (${SEND_KEY})` : t('terminal.send.single')"
@@ -3238,7 +3245,7 @@ defineExpose({ openTerminal, closeShown });
       <LayoutMenu :current="presetNow" :count="layoutCount" :room="menuRoom" :fits="fitsPreset" :panes="panesOn" :compact="snug" @pick="pickLayout" @even="evenPanes" />
       <button
         type="button"
-        :class="['action', 'history-toggle', { on: historyOpen }]"
+        data-h="btn" data-quiet :class="['action', 'history-toggle', { on: historyOpen }]"
         :aria-pressed="historyOpen"
         :title="t('terminal.historyTitle')"
         @click="toggleHistory"
@@ -3250,7 +3257,7 @@ defineExpose({ openTerminal, closeShown });
       <button
         v-if="compact"
         type="button"
-        class="icon stand on"
+        data-h="btn" data-quiet class="icon stand on"
         aria-haspopup="menu"
         :aria-label="t('terminal.stand')"
         :title="t('terminal.stand')"
@@ -3263,7 +3270,7 @@ defineExpose({ openTerminal, closeShown });
           v-for="each in STANDS"
           :key="each.id"
           type="button"
-          :class="['icon', 'stand', { on: stand === each.id }]"
+          data-h="btn" data-quiet :class="['icon', 'stand', { on: stand === each.id }]"
           :aria-pressed="stand === each.id"
           :aria-label="t(each.label)"
           :title="t(each.label)"
@@ -3275,7 +3282,7 @@ defineExpose({ openTerminal, closeShown });
       <button
         v-if="!windowed"
         type="button"
-        :class="['icon', 'collapse', { up: collapsed, card: floating }]"
+        data-h="btn" data-quiet :class="['icon', 'collapse', { up: collapsed, card: floating }]"
         :aria-expanded="!collapsed"
         :aria-label="t(floating ? 'terminal.minimize' : collapsed ? 'terminal.expand' : 'terminal.collapse')"
         :title="t(floating ? 'terminal.minimize' : collapsed ? 'common.expand' : 'common.collapse')"
@@ -3307,9 +3314,10 @@ defineExpose({ openTerminal, closeShown });
         </Transition>
       </div>
       <!-- The terminal, and over it the output shown in its place (one per output, each starting
-           at its end, following); collapsed, out of the keyboard's way. -->
+           at its end, following); collapsed, out of the keyboard's way. With no tab, the empty
+           box stands in the same pane, the terminal parked under it hidden (`vacant`). -->
       <div ref="stageEl" class="stage">
-        <div v-show="!panesOn" :class="['screen', { away: showsOutput, arriving }]">
+        <div v-show="!panesOn" data-h="pane" data-plain data-cut="6 6 6 6" :class="['screen', { away: showsOutput, arriving, vacant: !active }]">
           <div ref="viewport" :class="['viewport', { covered: active?.kind === 'chat' }]" @pointerdown="pressScreen"></div>
           <!-- A chat has no xterm: drawn over the viewport, which keeps its size to be measured. -->
           <ChatView v-if="active?.kind === 'chat' && !panesOn && active.id !== lent" :key="active.id" class="chat-host" :view="active" @pointerdown="pressScreen" @settings="emit('openSettings')" />
@@ -3354,7 +3362,7 @@ defineExpose({ openTerminal, closeShown });
         <div v-if="!panesOn && landing && !landing.pane" :class="['landing', landing.side ?? 'whole']" aria-hidden="true">
           <span>{{ landingLabel }}</span>
         </div>
-        <div v-if="showsOutput" class="output" @keydown="onOutputKeys" @pointerdown="overlayOpen = false; columnOverlay = false">
+        <div v-if="showsOutput" data-h="pane" data-plain data-cut="6 6 6 6" class="output" @keydown="onOutputKeys" @pointerdown="overlayOpen = false; columnOverlay = false">
           <OutputSearch v-if="searching" ref="field" v-model:query="query" :position="position" :count="matches" @step="step" @close="closeSearch" />
           <OutputLog
             ref="log"
@@ -3371,12 +3379,12 @@ defineExpose({ openTerminal, closeShown });
           >
             <!-- The shown output's tools, in its box's top right corner (the user's word). -->
             <div class="tools">
-              <button type="button" :class="['icon', 'tool', { on: searching }]" :aria-pressed="searching" :aria-label="t('output.search')" :title="t('output.search')" @click="searching ? closeSearch() : openSearch()">
+              <button type="button" data-h="btn" data-quiet :class="['icon', 'tool', { on: searching }]" :aria-pressed="searching" :aria-label="t('output.search')" :title="t('output.search')" @click="searching ? closeSearch() : openSearch()">
                 <Icon name="search" :size="13" />
               </button>
               <button
                 type="button"
-                :class="['icon', 'tool', { on: errorsOnly }]"
+                data-h="btn" data-quiet :class="['icon', 'tool', { on: errorsOnly }]"
                 :aria-pressed="errorsOnly"
                 :aria-label="errorCount ? `${t('output.errorsOnly')} (${errorCount})` : t('output.errorsOnly')"
                 :title="t('output.errorsOnly')"
@@ -3385,7 +3393,7 @@ defineExpose({ openTerminal, closeShown });
                 <Icon name="filter" :size="13" />
                 <span v-if="errorCount" class="errors">{{ errorCount }}</span>
               </button>
-              <button type="button" class="icon tool" :disabled="!shownOutput.length" :aria-label="t('output.copyAll')" :title="t(copied ? 'output.copied' : 'output.copyAll')" @click="copyAll">
+              <button type="button" data-h="btn" data-quiet class="icon tool" :disabled="!shownOutput.length" :aria-label="t('output.copyAll')" :title="t(copied ? 'output.copied' : 'output.copyAll')" @click="copyAll">
                 <Icon :name="copied ? 'check' : 'copy'" :size="13" />
               </button>
             </div>
@@ -4020,6 +4028,8 @@ defineExpose({ openTerminal, closeShown });
 /* "History", drawn as the outputs' tabs are: no ground, its colour alone says it is hovered or
    shown. */
 .action {
+  /* Its words' width, whatever the kit gives a quiet button (a mark's 26 px). */
+  width: auto;
   height: 22px;
   display: inline-flex;
   align-items: center;
@@ -4750,5 +4760,37 @@ defineExpose({ openTerminal, closeShown });
 .notice-dot {
   margin: 0 5px;
   color: var(--text-faint);
+}
+
+/* While the HUD kit draws (lib/hud, `h-gl` on the root), the panel's glass and hairlines, the tab
+   shown, a mark's hover and the screens' frames are its: their own grounds step back. The terminals
+   keep their solid ground (`--bg-log`, lib/terminals), and so does the chat (styles/night.css). */
+:root.h-gl[data-surface][data-theme] .term-panel,
+:root.h-gl[data-surface][data-theme] .term-panel:not(.collapsed) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root.h-gl[data-surface][data-theme] .tab.on:not(.dragging) {
+  background: transparent;
+  box-shadow: none;
+}
+
+:root.h-gl .icon[data-h]:hover:not(:disabled),
+:root.h-gl .x:hover {
+  background: transparent;
+}
+
+:root.h-gl .screen,
+:root.h-gl .empty {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* With no tab the empty box stands on the screen's glass, so the terminal parked under it
+   (another project's, kept in the viewport) is hidden; the viewport keeps its size to be measured. */
+:root.h-gl .screen.vacant > .viewport {
+  visibility: hidden;
 }
 </style>

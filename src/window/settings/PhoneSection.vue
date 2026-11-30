@@ -160,9 +160,9 @@ watch(language, load);
   <div v-if="view" class="section phone" role="group" aria-labelledby="phone-section">
     <div id="phone-section" class="section-label">{{ t("phone.section") }}</div>
     <div class="rows">
-      <label class="row">
+      <label data-h="row" class="row">
         <span class="name">{{ t("phone.title") }}</span>
-        <input type="checkbox" role="switch" :checked="form.on" @change="setOn(($event.target as HTMLInputElement).checked)" />
+        <input type="checkbox" role="switch" data-h="switch" :checked="form.on" @change="setOn(($event.target as HTMLInputElement).checked)" />
       </label>
     </div>
 
@@ -171,40 +171,40 @@ watch(language, load);
       <div class="phone-parts">
         <div class="phone-part">
           <span id="phone-channel">{{ t("phone.channel") }}</span>
-          <span class="seg" role="group" aria-labelledby="phone-channel">
+          <span data-h="seg" class="seg" role="group" aria-labelledby="phone-channel">
             <button v-for="item in CHANNELS" :key="item.id" type="button" :aria-pressed="form.channel === item.id" @click="setChannel(item.id)">{{ item.name }}</button>
           </span>
 
           <div v-if="form.channel === 'ntfy'" class="phone-fields ntfy">
             <label class="phone-field">
               <span>{{ t("phone.ntfy.server") }}</span>
-              <input v-model="form.ntfyServer" data-phone="ntfyServer" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off" @change="save" />
+              <input data-h="field" v-model="form.ntfyServer" data-phone="ntfyServer" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off" @change="save" />
             </label>
             <label class="phone-field">
               <span>{{ t("phone.ntfy.topic") }}</span>
-              <input v-model="form.ntfyTopic" data-phone="ntfyTopic" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off" @change="save" />
+              <input data-h="field" v-model="form.ntfyTopic" data-phone="ntfyTopic" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off" @change="save" />
             </label>
-            <button type="button" class="control" @click="newTopic">{{ t("phone.ntfy.newTopic") }}</button>
+            <button type="button" data-h="btn" class="control" @click="newTopic">{{ t("phone.ntfy.newTopic") }}</button>
           </div>
           <div v-else-if="form.channel === 'telegram'" class="phone-fields telegram">
             <label class="phone-field">
               <span>{{ t("phone.telegram.token") }}</span>
-              <input v-model="form.telegramToken" type="password" class="mono" spellcheck="false" autocomplete="off" :placeholder="view.telegramToken ? STORED : ''" @change="save" />
+              <input data-h="field" v-model="form.telegramToken" type="password" class="mono" spellcheck="false" autocomplete="off" :placeholder="view.telegramToken ? STORED : ''" @change="save" />
             </label>
             <label class="phone-field">
               <span>{{ t("phone.telegram.chat") }}</span>
-              <input v-model="form.telegramChat" data-phone="telegramChat" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off" @change="save" />
+              <input data-h="field" v-model="form.telegramChat" data-phone="telegramChat" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off" @change="save" />
             </label>
           </div>
           <div v-else class="phone-fields">
             <label class="phone-field">
               <span>{{ t("phone.webhook.url") }}</span>
-              <input v-model="form.webhookUrl" data-phone="webhookUrl" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="https://" @change="save" />
+              <input data-h="field" v-model="form.webhookUrl" data-phone="webhookUrl" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="https://" @change="save" />
             </label>
           </div>
 
           <div class="phone-test">
-            <button type="button" class="control" :disabled="testing" :aria-busy="testing" @click="test">
+            <button type="button" data-h="btn" class="control" :disabled="testing" :aria-busy="testing" @click="test">
               <!-- The label keeps its room under the spinner: the button never changes width. -->
               <span :class="{ hidden: testing }">{{ t("phone.test") }}</span>
               <Spinner v-if="testing" class="over" :size="12" />
@@ -217,7 +217,7 @@ watch(language, load);
         <!-- One moment alone is no choice. -->
         <div v-if="view.moments.length > 1" class="phone-part">
           <span id="phone-when">{{ t("phone.when") }}</span>
-          <span class="seg" role="group" aria-labelledby="phone-when">
+          <span data-h="seg" class="seg" role="group" aria-labelledby="phone-when">
             <button v-for="moment in view.moments" :key="moment" type="button" :aria-pressed="form.when === moment" @click="setWhen(moment)">{{ t(WHEN[moment]) }}</button>
           </span>
         </div>
@@ -226,7 +226,7 @@ watch(language, load);
           <span id="phone-events">{{ t("phone.events") }}</span>
           <div class="phone-events" role="group" aria-labelledby="phone-events">
             <label v-for="event in EVENTS" :key="event.id" class="row">
-              <input type="checkbox" :checked="form.events[event.id]" @change="setEvent(event.id, ($event.target as HTMLInputElement).checked)" />
+              <input type="checkbox" data-h="check" :checked="form.events[event.id]" @change="setEvent(event.id, ($event.target as HTMLInputElement).checked)" />
               <span class="name">{{ t(labelOf(event.label)) }}</span>
             </label>
           </div>
@@ -318,19 +318,17 @@ watch(language, load);
 .phone-field span {
   font-size: 12px;
   line-height: 16px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .phone-field input {
+  outline: none;
   width: 100%;
   min-width: 0;
   height: 32px;
   box-sizing: border-box;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
+  color: var(--ink);
   font: inherit;
   font-size: 13px;
 }
@@ -353,12 +351,12 @@ watch(language, load);
   min-width: 0;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--text-muted);
+  color: var(--soft);
   overflow-wrap: anywhere;
 }
 
 .phone-answer.bad {
-  color: var(--crash-text);
+  color: var(--bad-text);
 }
 
 /* Two columns, filled downwards: a line a box, as the tab's own lists. */
@@ -399,6 +397,6 @@ watch(language, load);
 .phone-note {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 </style>

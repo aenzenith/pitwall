@@ -43,7 +43,7 @@ async function toTerminal(): Promise<void> {
     <template v-if="!exited">
       <p class="hint">{{ t("chatDialog.unanswered.hint") }}</p>
       <div>
-        <button type="button" class="control" :disabled="busy" :aria-busy="busy" @click="toTerminal">
+        <button type="button" data-h="btn" data-ghostbtn class="control" :disabled="busy" :aria-busy="busy" @click="toTerminal">
           <span :class="{ hidden: busy }">{{ t("chatDialog.unanswered.terminal") }}</span>
           <Spinner v-if="busy" class="over" :size="12" />
         </button>

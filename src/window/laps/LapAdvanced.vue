@@ -184,12 +184,12 @@ function setEndsDate(event: Event): void {
               </label>
             </template>
             <label :class="['check', { off: git === false }]">
-              <input v-model="lap.gate.git" type="checkbox" :disabled="git === false && !lap.gate.git" />
+              <input data-h="check" v-model="lap.gate.git" type="checkbox" :disabled="git === false && !lap.gate.git" />
               {{ t("laps.adv.git") }}
             </label>
             <span v-if="git === false" class="hint indent">{{ t("laps.adv.git.not") }}</span>
             <label class="check">
-              <input v-model="lap.gate.sameSilent" type="checkbox" />
+              <input data-h="check" v-model="lap.gate.sameSilent" type="checkbox" />
               {{ t("laps.adv.same") }}
             </label>
           </template>
@@ -197,10 +197,10 @@ function setEndsDate(event: Event): void {
           <!-- Süre -->
           <template v-else-if="group.id === 'time'">
             <label class="check">
-              <input type="checkbox" :checked="lap.timeoutMin !== null" @change="setTimeout_(($event.target as HTMLInputElement).checked)" />
+              <input data-h="check" type="checkbox" :checked="lap.timeoutMin !== null" @change="setTimeout_(($event.target as HTMLInputElement).checked)" />
               <Rich :text="t('laps.adv.timeout')">
                 <template #minutes>
-                  <input
+                  <input data-h="field"
                     class="input num"
                     inputmode="numeric"
                     :value="lap.timeoutMin ?? 20"
@@ -212,7 +212,7 @@ function setEndsDate(event: Event): void {
               </Rich>
             </label>
             <label :class="['check', { off: isLinux }]" :title="isLinux ? t('laps.adv.awake.linux') : undefined">
-              <input v-model="lap.awake" type="checkbox" :disabled="isLinux" />
+              <input data-h="check" v-model="lap.awake" type="checkbox" :disabled="isLinux" />
               {{ t(isMac ? "laps.adv.awake" : "laps.adv.awake.other") }}
             </label>
           </template>
@@ -220,10 +220,10 @@ function setEndsDate(event: Event): void {
           <!-- Yakıt -->
           <template v-else-if="group.id === 'fuel'">
             <div class="check">
-              <input type="checkbox" :checked="lap.fuel !== null" :aria-label="t('laps.adv.fuel')" @change="setFuel(($event.target as HTMLInputElement).checked)" />
+              <input data-h="check" type="checkbox" :checked="lap.fuel !== null" :aria-label="t('laps.adv.fuel')" @change="setFuel(($event.target as HTMLInputElement).checked)" />
               <Rich :text="t(agentKey('laps.adv.fuel.when', agent))">
                 <template #share>
-                  <input
+                  <input data-h="field"
                     class="input num"
                     inputmode="numeric"
                     :value="shareText(lap.fuel?.over ?? 85)"
@@ -234,7 +234,7 @@ function setEndsDate(event: Event): void {
                   />
                 </template>
               </Rich>
-              <span class="seg small">
+              <span data-h="seg" class="seg small">
                 <button type="button" :class="{ on: lap.fuel?.then !== 'wait' }" :disabled="lap.fuel === null" @click="lap.fuel && (lap.fuel.then = 'skip')">{{ t("laps.adv.fuel.skip") }}</button>
                 <button type="button" :class="{ on: lap.fuel?.then === 'wait' }" :disabled="lap.fuel === null" @click="lap.fuel && (lap.fuel.then = 'wait')">{{ t("laps.adv.fuel.wait") }}</button>
               </span>
@@ -256,7 +256,7 @@ function setEndsDate(event: Event): void {
               <input v-model="lap.missed.catchUp" type="radio" name="lap-missed" :value="true" />
               <Rich :text="t('laps.adv.missed.catchUp')">
                 <template #hours>
-                  <input
+                  <input data-h="field"
                     class="input num"
                     inputmode="numeric"
                     :value="hours(lap.missed.graceMin)"
@@ -284,7 +284,7 @@ function setEndsDate(event: Event): void {
           <!-- Süreklilik -->
           <template v-else-if="group.id === 'carry'">
             <label class="check">
-              <input v-model="lap.carry" type="checkbox" />
+              <input data-h="check" v-model="lap.carry" type="checkbox" />
               {{ t("laps.adv.carry.on") }}
             </label>
             <span class="hint">{{ t("laps.adv.carry.hint") }}</span>
@@ -293,10 +293,10 @@ function setEndsDate(event: Event): void {
           <!-- Hata -->
           <template v-else-if="group.id === 'error'">
             <label class="check">
-              <input type="checkbox" :checked="lap.retry !== null" @change="setRetry(($event.target as HTMLInputElement).checked)" />
+              <input data-h="check" type="checkbox" :checked="lap.retry !== null" @change="setRetry(($event.target as HTMLInputElement).checked)" />
               <Rich :text="t('laps.adv.retry')">
                 <template #times>
-                  <input
+                  <input data-h="field"
                     class="input num"
                     inputmode="numeric"
                     :value="lap.retry?.times ?? 1"
@@ -306,7 +306,7 @@ function setEndsDate(event: Event): void {
                   />
                 </template>
                 <template #minutes>
-                  <input
+                  <input data-h="field"
                     class="input num"
                     inputmode="numeric"
                     :value="lap.retry?.everyMin ?? 10"
@@ -318,10 +318,10 @@ function setEndsDate(event: Event): void {
               </Rich>
             </label>
             <label class="check">
-              <input type="checkbox" :checked="lap.pauseAfter !== null" @change="setPause(($event.target as HTMLInputElement).checked)" />
+              <input data-h="check" type="checkbox" :checked="lap.pauseAfter !== null" @change="setPause(($event.target as HTMLInputElement).checked)" />
               <Rich :text="t('laps.adv.pause', { count: lap.pauseAfter ?? 3 })">
                 <template #n>
-                  <input
+                  <input data-h="field"
                     class="input num"
                     inputmode="numeric"
                     :value="lap.pauseAfter ?? 3"
@@ -337,9 +337,9 @@ function setEndsDate(event: Event): void {
           <!-- Bildirim -->
           <template v-else-if="group.id === 'notify'">
             <div class="checks-row">
-              <label class="check"><input v-model="lap.notify.done" type="checkbox" />{{ t("laps.adv.notify.done") }}</label>
-              <label class="check"><input v-model="lap.notify.failed" type="checkbox" />{{ t("laps.adv.notify.failed") }}</label>
-              <label class="check"><input v-model="lap.notify.sound" type="checkbox" />{{ t("laps.adv.notify.sound") }}</label>
+              <label class="check"><input data-h="check" v-model="lap.notify.done" type="checkbox" />{{ t("laps.adv.notify.done") }}</label>
+              <label class="check"><input data-h="check" v-model="lap.notify.failed" type="checkbox" />{{ t("laps.adv.notify.failed") }}</label>
+              <label class="check"><input data-h="check" v-model="lap.notify.sound" type="checkbox" />{{ t("laps.adv.notify.sound") }}</label>
             </div>
           </template>
 
@@ -348,16 +348,16 @@ function setEndsDate(event: Event): void {
             <div class="check">
               <Rich :text="t('laps.adv.keep', { count: lap.keep })">
                 <template #n>
-                  <input class="input num" inputmode="numeric" :value="lap.keep" :aria-label="t('laps.adv.output')" @change="lap.keep = figure($event, 1, 100, lap.keep)" />
+                  <input data-h="field" class="input num" inputmode="numeric" :value="lap.keep" :aria-label="t('laps.adv.output')" @change="lap.keep = figure($event, 1, 100, lap.keep)" />
                 </template>
               </Rich>
             </div>
             <label class="check">
-              <input type="checkbox" :checked="lap.file !== null" @change="setFile(($event.target as HTMLInputElement).checked)" />
+              <input data-h="check" type="checkbox" :checked="lap.file !== null" @change="setFile(($event.target as HTMLInputElement).checked)" />
               {{ t("laps.adv.file") }}
             </label>
             <template v-if="lap.file !== null">
-              <input class="input mono indent-input" spellcheck="false" :value="lap.file" :placeholder="t('laps.adv.file.placeholder')" :aria-label="t('laps.adv.file')" @input="setFileText" />
+              <input data-h="field" class="input mono indent-input" spellcheck="false" :value="lap.file" :placeholder="t('laps.adv.file.placeholder')" :aria-label="t('laps.adv.file')" @input="setFileText" />
               <span class="hint indent">{{ t(withAgent ? "laps.adv.file.hint" : "laps.adv.file.hint.script") }}</span>
             </template>
           </template>
@@ -372,7 +372,7 @@ function setEndsDate(event: Event): void {
               <input type="radio" name="lap-ends" :checked="ends === 'at'" @change="setEnds('at')" />
               <Rich :text="t('laps.adv.ends.at')">
                 <template #date>
-                  <input class="input date" type="date" :value="endsDate" :disabled="ends !== 'at'" :aria-label="t('laps.adv.ends')" @change="setEndsDate" />
+                  <input data-h="field" class="input date" type="date" :value="endsDate" :disabled="ends !== 'at'" :aria-label="t('laps.adv.ends')" @change="setEndsDate" />
                 </template>
               </Rich>
             </label>
@@ -380,7 +380,7 @@ function setEndsDate(event: Event): void {
               <input type="radio" name="lap-ends" :checked="ends === 'after'" @change="setEnds('after')" />
               <Rich :text="t('laps.adv.ends.after', { count: lap.ends.after ?? 10 })">
                 <template #n>
-                  <input
+                  <input data-h="field"
                     class="input num"
                     inputmode="numeric"
                     :value="lap.ends.after ?? 10"
@@ -398,6 +398,7 @@ function setEndsDate(event: Event): void {
   </div>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped src="./laps.css"></style>
 
 <style scoped>
@@ -419,9 +420,8 @@ function setEndsDate(event: Event): void {
 .groups {
   min-height: 0;
   overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--bg-well);
+  border-radius: 6px;
+  background: var(--fill);
 }
 
 .group-head {
@@ -444,7 +444,7 @@ function setEndsDate(event: Event): void {
 }
 
 .group-head:hover {
-  background: var(--bg-row-hover);
+  color: var(--text);
 }
 
 .chev {

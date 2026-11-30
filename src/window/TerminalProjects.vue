@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
-import ClaudeDot from "../components/ClaudeDot.vue";
 import Highlight from "../components/Highlight.vue";
 import Icon from "../components/Icon.vue";
 import Spinner from "../components/Spinner.vue";
 import { WAIT_LABELS } from "../lib/board";
 import { agentKey, namesAgent, rowAgent } from "../lib/format";
+import { follow } from "../lib/hud/follow";
+import { lift, liftAttr } from "../lib/hud/lift";
+import { HUD_TICK } from "../lib/hud/types";
 import { fuzzy, searchProjects } from "../lib/fuzzy";
 import { t } from "../lib/i18n";
 import { openOrAtWork } from "../lib/pages";
@@ -114,9 +116,10 @@ const groups = computed<Group[]>(() => {
 });
 
 const lines = computed(() => groups.value.flatMap((group) => group.lines));
-/** The heads and the lines as one list, so that a line going from one group to another slides there. */
-const items = computed<Array<Line | { kind: "group"; key: string; label: string }>>(() =>
-  groups.value.flatMap((group) => [{ kind: "group" as const, key: `group:${group.key}`, label: group.label }, ...group.lines]),
+/** The heads and the lines as one list, so that a line going from one group to another slides there.
+ * A head counts its lines at its right, as the canvas's. */
+const items = computed<Array<Line | { kind: "group"; key: string; label: string; count: number }>>(() =>
+  groups.value.flatMap((group) => [{ kind: "group" as const, key: `group:${group.key}`, label: group.label, count: group.lines.length }, ...group.lines]),
 );
 
 /**
@@ -161,7 +164,8 @@ function lineLeave(el: Element, done: () => void): void {
 /** No projects folder to look in: a search says so under what it found. */
 const noFolder = computed(() => !!typed.value && !projectsDir.value);
 
-/** Claude's (or Codex's) dot before the name: waiting on you, or at work. */
+/** Claude's (or Codex's) state in the row, waiting on you or at work: the kit's tick at its edge
+ * shows it, and these words tell it to a screen reader. */
 function live(project: Project): { phase: "waiting" | "working"; text: string } | null {
   const whose: Agent = namesAgent.value ? (rowAgent(project) ?? "claude") : "claude";
   const wait = props.waits.get(project.path);
@@ -170,7 +174,16 @@ function live(project: Project): { phase: "waiting" | "working"; text: string } 
   return null;
 }
 
-/** The dev server's state, where no agent's dot stands. */
+/** The kit's tick at the row's edge (lib/hud/types: HUD_TICK): the agent's wait or work, else the
+ * dev server's run or crash; none for a quiet project. */
+function tick(project: Project): string | undefined {
+  const l = live(project);
+  if (l) return l.phase === "waiting" ? HUD_TICK.asking : HUD_TICK.working;
+  const s = server(project);
+  return s === "bad" ? HUD_TICK.crashed : s ? HUD_TICK.running : undefined;
+}
+
+/** The dev server's state, for the tick where no agent's state stands. */
 function server(project: Project): "on" | "bad" | "busy" | null {
   if (project.status === "running") return "on";
   if (project.status === "crashed") return "bad";
@@ -260,12 +273,38 @@ function clear(): void {
   query.value = "";
 }
 
+// A narrow panel's, over the terminal: in the top layer (lib/hud/lift), the kit's window pane, so
+// nothing of the terminal shows through it; its CSS places it in the panel's body it stands in,
+// whose box it follows (lib/hud/follow).
+const root = ref<HTMLElement | null>(null);
+let unfollow = (): void => {};
+onMounted(() => {
+  if (!props.overlay || !root.value) return;
+  const el = root.value;
+  lift(el);
+  unfollow = follow(el, () => el.parentElement);
+});
+onBeforeUnmount(() => unfollow());
+
 defineExpose({ focus, clear });
 </script>
 
 <template>
-  <div :class="['projects', { overlay }]" :role="overlay ? 'dialog' : undefined" :aria-label="t('common.projects')">
-    <label class="search">
+  <div
+    ref="root"
+    :data-hroot="overlay ? 'window' : undefined"
+    :data-hwhole="overlay ? '' : undefined"
+    :data-z="overlay ? 50 : undefined"
+    :data-h="overlay ? 'pane' : 'sheet'"
+    data-plain
+    :data-bend="overlay ? undefined : 'left'"
+    :data-cut="overlay ? '6 6 6 6' : '2 10 10 2'"
+    :popover="overlay ? liftAttr : undefined"
+    :class="['projects', { overlay }]"
+    :role="overlay ? 'dialog' : undefined"
+    :aria-label="t('common.projects')"
+  >
+    <label data-h="field" class="search">
       <Icon name="search" :size="13" />
       <input
         ref="field"
@@ -283,45 +322,48 @@ defineExpose({ focus, clear });
         @keydown="onKey"
       />
     </label>
-    <div :id="rowId('list')" ref="listbox" class="rows" role="listbox" :aria-label="t('common.projects')">
+    <div :id="rowId('list')" ref="listbox" data-h="list" data-hclip class="rows" role="listbox" :aria-label="t('common.projects')">
       <div v-if="typed && !lines.length" class="note">
         {{ projectsDir ? t("switcher.noMatchAnywhere", { folder: dirName, query: query.trim() }) : t("switcher.noMatch", { query: query.trim() }) }}
       </div>
       <TransitionGroup :name="still ? 'still' : 'line'" :css="false" @enter="lineEnter" @leave="lineLeave">
         <template v-for="line in items" :key="line.key">
-          <div v-if="line.kind === 'group'" class="group" role="presentation">{{ line.label }}</div>
+          <div v-if="line.kind === 'group'" class="group" role="presentation">
+            <span class="label">{{ line.label }}</span><span class="count">{{ line.count }}</span>
+          </div>
+          <!-- A project: its state the kit's tick at the row's left edge (the canvas's column), its
+               name and under it its Git line, its open terminals at the right. -->
           <div
             v-else-if="line.kind === 'project'"
             :id="rowId(line.key)"
-            :class="['row', { on: line.project.path === project.path, picked: picked === line.key, repo: line.project.git }]"
+            data-h="row" data-tick="4" :data-state="tick(line.project)" :data-agent="rowAgent(line.project) ?? 'claude'" :class="['row', 'project', { on: line.project.path === project.path, picked: picked === line.key }]"
             role="option"
             :aria-selected="line.project.path === project.path"
             :title="line.project.name"
             @click="choose(line)"
             @contextmenu="rowMenu($event, line)"
           >
-            <span class="mark">
-              <ClaudeDot v-if="live(line.project)" :live="live(line.project)" />
-              <span v-else-if="server(line.project)" :class="['dot', server(line.project)]" aria-hidden="true"></span>
+            <span class="lines">
+              <span class="name"><Highlight v-if="line.hits" :text="line.project.name" :hits="line.hits" /><template v-else>{{ line.project.name }}</template></span>
+              <span v-if="line.project.git" class="git">
+                <span class="branch">{{ line.project.git.branch }}</span>
+                <span v-if="line.project.git.changes" class="changes">· {{ t("git.changed", { count: line.project.git.changes }) }}</span>
+                <span v-if="line.project.git.ahead || line.project.git.behind" class="sync">
+                  ·
+                  <span v-if="line.project.git.ahead" :title="t('git.ahead', { count: line.project.git.ahead })">↑{{ line.project.git.ahead }}</span>
+                  <span v-if="line.project.git.behind" :title="t('git.behind', { count: line.project.git.behind })">↓{{ line.project.git.behind }}</span>
+                </span>
+              </span>
             </span>
-            <span class="name"><Highlight v-if="line.hits" :text="line.project.name" :hits="line.hits" /><template v-else>{{ line.project.name }}</template></span>
+            <span v-if="live(line.project)" class="sr-only">{{ live(line.project)?.text }}</span>
             <span v-if="line.project.terminals.length" class="meta" :aria-label="t('window.openTerminals', { count: line.project.terminals.length })">
               <Icon name="terminal" :size="11" />{{ line.project.terminals.length }}
-            </span>
-            <span v-if="line.project.git" class="git">
-              <span class="branch">{{ line.project.git.branch }}</span>
-              <span v-if="line.project.git.changes" class="changes">· {{ t("git.changed", { count: line.project.git.changes }) }}</span>
-              <span v-if="line.project.git.ahead || line.project.git.behind" class="sync">
-                ·
-                <span v-if="line.project.git.ahead" :title="t('git.ahead', { count: line.project.git.ahead })">↑{{ line.project.git.ahead }}</span>
-                <span v-if="line.project.git.behind" :title="t('git.behind', { count: line.project.git.behind })">↓{{ line.project.git.behind }}</span>
-              </span>
             </span>
           </div>
           <div
             v-else
             :id="rowId(line.key)"
-            :class="['row', 'folder', { picked: picked === line.key, failed: failed[line.folder.path] }]"
+            data-h="row" :class="['row', 'folder', { picked: picked === line.key, failed: failed[line.folder.path] }]"
             role="option"
             :aria-selected="false"
             :title="line.folder.path"
@@ -403,11 +445,23 @@ defineExpose({ focus, clear });
   color: var(--text-faint);
 }
 
+/* The canvas's column: the rows stand 6 px in from the sheet's sides, so a row's box (and the kit's
+   lock round the project shown) sits inside the column's, a pixel apart. */
 .rows {
   flex: 1 1 auto;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 6px;
+  padding: 4px 0 10px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.rows > * {
+  flex-shrink: 0;
 }
 
 /* A line that stays slides to its new place (the TransitionGroup's FLIP); none while a search is
@@ -437,82 +491,80 @@ defineExpose({ focus, clear });
   color: var(--text-subtle);
 }
 
+/* A group's head, as the canvas's: its name in small capitals and its count at its right. */
 .group {
-  padding: 10px 8px 3px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.group:first-child,
-.note + .group {
-  padding-top: 4px;
-}
-
-:lang(zh) .group,
-:lang(ja) .group {
-  letter-spacing: 0;
-}
-
-.row {
-  height: 28px;
+  height: 26px;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 8px 0 6px;
+  padding: 8px 12px 0;
+  white-space: nowrap;
+}
+
+.group .label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.group .count {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--off);
+}
+
+:lang(zh) .group .label,
+:lang(ja) .group .label {
+  letter-spacing: 0;
+}
+
+/* A row: the kit's state tick at its left edge (data-tick 4: x 4 to 7) in a gutter of its own, so
+   it never lies on the words. */
+.row {
+  min-height: 32px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 14px;
   border-radius: 6px;
+  color: var(--soft);
   cursor: pointer;
 }
 
-/* A project in a Git repository takes a second line under its name: its branch, its changes and
-   the commits going out and coming in. The dot stays on the name's line. */
-.row.repo {
-  height: auto;
-  min-height: 28px;
-  display: grid;
-  grid-template-columns: 13px minmax(0, 1fr) auto;
-  grid-template-areas:
-    "mark name meta"
-    ". git meta";
-  column-gap: 8px;
-  row-gap: 1px;
-  padding-top: 5px;
-  padding-bottom: 5px;
+/* A project: its name and under it its Git line (its branch, its changes and the commits going
+   out and coming in), one row's height whether it has one or not. */
+.row.project {
+  min-height: 40px;
 }
 
-.row.repo .mark {
-  grid-area: mark;
-  height: 18px;
-}
-
-.row.repo .name {
-  grid-area: name;
-  line-height: 18px;
-}
-
-/* The tab count is the row's, between its two lines: never over a count of the Git line. */
-.row.repo .meta {
-  grid-area: meta;
-  align-self: center;
+.lines {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .git {
-  grid-area: git;
   min-width: 0;
   display: flex;
   align-items: baseline;
   gap: 4px;
   overflow: hidden;
-  font-size: 11.5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   font-variant-numeric: tabular-nums;
-  line-height: 15px;
-  color: var(--text-faint);
+  color: var(--dim);
   white-space: nowrap;
 }
 
@@ -526,7 +578,6 @@ defineExpose({ focus, clear });
 .changes,
 .sync {
   flex-shrink: 0;
-  color: var(--text-subtle);
 }
 
 .row:hover,
@@ -544,65 +595,62 @@ defineExpose({ focus, clear });
   box-shadow: inset 0 0 0 1px var(--line-selected);
 }
 
+/* A folder's mark, where a project's name begins. */
 .mark {
   width: 13px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-subtle);
-}
-
-.dot {
-  width: 6px;
-  height: 6px;
-  box-sizing: border-box;
-  border-radius: 50%;
-}
-
-.dot.on {
-  background: var(--run);
-  box-shadow: var(--glow-run);
-}
-
-.dot.bad {
-  background: var(--crash);
-  box-shadow: var(--glow-crash);
-}
-
-.dot.busy {
-  border: 1px solid var(--text-faint);
+  color: var(--dim);
 }
 
 .name {
   flex: 1 1 auto;
   min-width: 0;
   font-size: 12.5px;
-  color: var(--text-soft);
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.project .name {
+  font-family: var(--font-mono);
+}
+
 .row:hover .name,
-.row.picked .name,
+.row.picked .name {
+  color: var(--strong);
+}
+
 .row.on .name {
-  color: var(--text-strong);
+  color: var(--lit);
+  font-weight: 500;
+}
+
+.row.on .git {
+  color: var(--muted);
 }
 
 .folder .name {
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
+/* Its open terminals, at the right between its two lines. */
 .meta {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-faint);
+  color: var(--muted);
   white-space: nowrap;
+}
+
+.meta :deep(svg) {
+  color: var(--dim);
 }
 
 /* A folder's "Add", in sight while the row is under the pointer or the keyboard. */
@@ -632,5 +680,46 @@ defineExpose({ focus, clear });
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A narrow panel's, in the top layer (lib/hud/lift): over the left side of the panel's body it
+   stands in (its frame, lib/hud/follow), where it stood. */
+.projects.overlay[popover] {
+  margin: 0;
+  color: var(--text);
+}
+
+.projects.overlay:popover-open {
+  inset: auto;
+  top: calc(var(--fy) + 6px);
+  bottom: calc(var(--fb) + var(--edge, 20px));
+  left: calc(var(--fx) + var(--edge, 20px));
+  height: auto;
+  width: min(var(--projects-width, 220px) + 16px, var(--fw) - 80px);
+}
+
+/* While the HUD kit draws (lib/hud, `h-gl` on the root), the column beside the terminal is its
+   sheet and a narrow panel's its window pane: the overlay's ground, the search's ground and frame,
+   a row's hover and the project shown are drawn by it. A row the keys picked keeps its fill. */
+:root.h-gl .projects.overlay {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl .projects .search {
+  background: transparent;
+  border-color: transparent;
+}
+
+:root.h-gl .projects .row:hover:not(.picked) {
+  background: transparent;
+}
+
+:root.h-gl[data-surface][data-theme] .projects .row.on {
+  background: transparent;
+  box-shadow: none;
 }
 </style>

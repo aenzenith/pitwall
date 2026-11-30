@@ -101,7 +101,7 @@ const title = computed(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="start-chat" :aria-label="title" @cancel="onCancel" @close="onClose" @pointerdown="backdrop.down" @click="onBackdrop">
+  <dialog ref="dialog" data-h="pane" data-hroot="dialog" data-modal class="start-chat" :aria-label="title" @cancel="onCancel" @close="onClose" @pointerdown="backdrop.down" @click="onBackdrop">
     <div class="body">
       <div class="title">{{ title }}</div>
 
@@ -124,17 +124,17 @@ const title = computed(() => {
 
       <div class="actions">
         <template v-if="ask.kind === 'trust'">
-          <button type="button" class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-          <button ref="mainButton" type="button" class="control primary" :disabled="busy" :aria-busy="busy" @click="allow">
+          <button type="button" data-h="btn" data-ghostbtn class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+          <button ref="mainButton" type="button" data-h="btn" data-primary class="control primary" :disabled="busy" :aria-busy="busy" @click="allow">
             <span :class="{ hidden: busy }">{{ t("chatSurface.trust.allow") }}</span>
             <Spinner v-if="busy" class="over" :size="12" />
           </button>
         </template>
         <template v-else-if="ask.kind === 'elsewhere'">
-          <button type="button" class="control" @click="dialog?.close()">{{ t("common.close") }}</button>
-          <button ref="mainButton" type="button" class="control primary" @click="goThere">{{ t("chatSurface.elsewhere.go") }}</button>
+          <button type="button" data-h="btn" data-ghostbtn class="control" @click="dialog?.close()">{{ t("common.close") }}</button>
+          <button ref="mainButton" type="button" data-h="btn" data-primary class="control primary" @click="goThere">{{ t("chatSurface.elsewhere.go") }}</button>
         </template>
-        <button v-else ref="mainButton" type="button" class="control" @click="dialog?.close()">{{ t("common.close") }}</button>
+        <button v-else ref="mainButton" type="button" data-h="btn" data-ghostbtn class="control" @click="dialog?.close()">{{ t("common.close") }}</button>
       </div>
     </div>
   </dialog>
@@ -286,5 +286,26 @@ const title = computed(() => {
   .start-chat[open] {
     animation: none;
   }
+}
+/* ---- the HUD kit (lib/hud: `h-gl` on the root): the dialog is the kit's pane in the top layer (its
+   dim and the scrim are the kit's), so its own ground, frame, blur and shadow step back. */
+:root.h-gl .start-chat[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root.h-gl .control[data-h],
+:root.h-gl .control[data-h]:hover:not(:disabled) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .control.primary[data-h] {
+  color: var(--strong);
 }
 </style>

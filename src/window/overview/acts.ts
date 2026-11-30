@@ -173,6 +173,16 @@ export function review(card: Card): void {
   call.value = { kind: "review", card: card.id };
 }
 
+/** A card of a lane's panel double-clicked: the Board page's own dialog, over the Overview (no page
+ * is gone to), to edit it there. */
+export const cardEdit = ref<Card | null>(null);
+
+export function editCard(event: MouseEvent, card: Card): void {
+  // A button of the row keeps its own clicks: a double-click on Ver gives the card, nothing more.
+  if (event.target instanceof Element && event.target.closest("button")) return;
+  cardEdit.value = card;
+}
+
 /** A card open on the Board (the page selects it as it comes up): the call's "open on the board". */
 export function reviewOnBoard(card: Card): void {
   call.value = null;

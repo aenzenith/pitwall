@@ -9,6 +9,7 @@ import { agentOf } from "../../lib/agents";
 import { chatModel, loadChat } from "../../lib/chat/store";
 import type { ChatAnswer, ChatPending } from "../../lib/chat/wire";
 import { useBackdropClose } from "../../lib/dialog";
+import { KIT } from "../../lib/hud/kit";
 import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
 import { filesWindowOf, showFiles, type GitMark } from "../../lib/explorer";
 import { agentKey } from "../../lib/format";
@@ -20,7 +21,7 @@ import { panelMeasure, revealTab } from "../../lib/panel";
 import { closeChord, terminalChord } from "../../lib/platform";
 import { api, board, now, sessions, snapshot } from "../../lib/store";
 import { teleportTarget } from "../../lib/teleport";
-import { fitView, giveBack, lend, lent } from "../../lib/terminals";
+import { attach, fitView, giveBack, lend, lent, measure } from "../../lib/terminals";
 import type { Agent, Card, SessionRow } from "../../lib/types";
 import { asks, reveal, reviewOnBoard, sessionTab, type Call } from "./acts";
 import { useChatAsk, useScreenAsk } from "./askCall";
@@ -44,8 +45,10 @@ import { useLapCall } from "./lapCall";
  * - a card in review: what its agent last said, the files Git sees changed in its project (the
  *   Files window's own `explorer_status`), and Move to Done, Give again (the Board's move into the
  *   agent's column), Show changes (the Files window on Source control) and the card on the Board;
- * - a lap's run: how it went and what it left (lapCall); while it goes, its state alone (its
- *   terminal is the laps' own, never lent here).
+ * - a lap's run: how it went and what it left (lapCall); while it goes, its state, and when its
+ *   agent waits in its tab on a permission or a question, that wait under it, answered as a
+ *   session's terminal dialog is (its tab, the laps' own, shown here when its screen can't be read,
+ *   as the Laps page's dialog shows it: never lent to the panel).
  * What was said is read when asked and held here only. Whatever goes meanwhile (the card leaving
  * review) leaves what was shown.
  */
@@ -108,6 +111,8 @@ function dismiss(): void {
   if (!el?.open || leaving.value) return;
   if (still()) return el.close();
   leaving.value = true;
+  // The kit's pane fades with its words (it draws it; the CSS fade is the glass's).
+  if (KIT.gl) KIT.fade(el, 0, LEAVE_MS / 1000);
   leaveTimer = window.setTimeout(() => el.close(), LEAVE_MS);
 }
 
@@ -280,20 +285,64 @@ watch(
 
 /* ---------- a lap's run ---------- */
 
+/** The size of the call's terminal body, measured off-screen: a lap's tab is seen at it. */
+function termSize(): { cols: number; rows: number } | null {
+  const probe = document.createElement("div");
+  // Less the call's border and the screen's padding (`.screen`).
+  probe.style.cssText = `position: fixed; left: -10000px; top: 0; width: ${Math.max(at.value.width - 2 - 14, 80)}px; height: ${Math.max(termHeight() - 16, 40)}px; visibility: hidden`;
+  document.body.appendChild(probe);
+  try {
+    return measure(probe);
+  } catch {
+    return null;
+  } finally {
+    probe.remove();
+  }
+}
+
 const lapRun = reactive(
   useLapCall({
     run: () => (props.call.kind === "lap" ? props.call.run : null),
     lap: () => props.lap,
     elsewhere: () => props.elsewhere,
     close: dismiss,
+    size: termSize,
   }),
+);
+
+/** The run waits in its tab, which the call holds: what it waits on shows under its state. */
+const lapAsks = computed(() => props.call.kind === "lap" && lapRun.waits && lapRun.tab !== null);
+
+/** Its dialog, read off the tab's screen as a session's terminal's is; Claude's plan is left to
+ * the terminal. */
+const lapScreen = useScreenAsk({
+  id: () => (lapAsks.value && lapRun.tool !== "ExitPlanMode" ? lapRun.tab : null),
+  agent: () => lapRun.waiter,
+  tool: () => lapRun.tool,
+  question: () => lapRun.question,
+  size: termSize,
+});
+
+// Answered, from here (its dialog off the screen) or in its terminal shown here (the run no longer
+// waits): the call closes, the run going on. A run that ended meanwhile stays, its result read.
+const lapShown = ref(false);
+watch(lapAsks, (on) => {
+  if (on) lapShown.value = true;
+});
+watch(
+  () => lapShown.value && lapRun.going && (lapScreen.taken.value || !lapRun.waits),
+  (done) => {
+    if (done) dismiss();
+  },
 );
 
 /* ---------- the bodies ---------- */
 
 /** What a session waits on in the call's own look, its terminal lent when its screen can't be
- * read (or shows Claude's plan), or what was said (a lap's: how its run went). */
+ * read (or shows Claude's plan), or what was said (a lap's: how its run went, or what it waits on
+ * in its tab, its terminal shown when its screen can't be read). */
 const body = computed<"terminal" | "ask" | "said">(() => {
+  if (props.call.kind === "lap") return lapAsks.value && (lapRun.tool === "ExitPlanMode" || lapScreen.lost.value) ? "terminal" : "said";
   if (props.call.kind !== "session") return "said";
   if (tab.value?.kind === "chat") return "ask";
   return waitTool.value === "ExitPlanMode" || screenSource.lost.value ? "terminal" : "ask";
@@ -339,7 +388,7 @@ let heldIn: HTMLElement | null = null;
  * terminal's dialog (a digit picks a choice there). */
 let typingInAsk = false;
 watch(
-  () => screenSource.lost.value,
+  () => screenSource.lost.value || lapScreen.lost.value,
   (now) => {
     const active = document.activeElement;
     typingInAsk = now && !!active?.matches("input, textarea") && !!dialog.value?.querySelector(".cask")?.contains(active);
@@ -366,8 +415,29 @@ function lendTab(): void {
 
 watch([body, () => tab.value?.id ?? null, host], lendTab, { flush: "post" });
 
+/** Where a lap's tab is shown, while it is: in the body, as the Laps page's dialog shows it
+ * (`attach`), the laps' own and never lent to the panel. */
+let lapIn: HTMLElement | null = null;
+
+/** A lap's tab whose screen can't be read (or shows Claude's plan) into the body, the keyboard on
+ * it. */
+function showLapTab(): void {
+  const id = body.value === "terminal" && props.call.kind === "lap" && !leaving.value ? lapRun.tab : null;
+  if (id === null || !dialog.value?.open || !host.value) {
+    lapIn = null;
+    return;
+  }
+  if (lapIn === host.value) return;
+  attach(id, host.value, true, !typingInAsk);
+  typingInAsk = false;
+  lapIn = host.value;
+}
+
+watch([body, () => lapRun.tab, host], showLapTab, { flush: "post" });
+
 const observer = new ResizeObserver(() => {
   if (held !== null) fitView(held);
+  else if (lapIn && lapRun.tab !== null) fitView(lapRun.tab);
 });
 watch(
   host,
@@ -501,6 +571,9 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
 <template>
   <dialog
     ref="dialog"
+    data-hroot="dialog"
+    data-h="pane"
+    data-cut="10 10 10 10"
     :class="['call-float', { leaving }]"
     :style="placeStyle"
     :aria-label="title"
@@ -518,16 +591,16 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
       <span class="fnm">{{ title }}</span>
       <span v-if="projectName && projectName !== title" class="fpj">{{ projectName }}</span>
       <span class="sp"></span>
-      <button v-if="call.kind === 'session' && tab" type="button" class="ib" :aria-label="t('overview.call.dock')" :title="t('overview.call.dock')" @click="toPanel">
+      <button v-if="call.kind === 'session' && tab" type="button" class="ib" data-h="btn" data-quiet :aria-label="t('overview.call.dock')" :title="t('overview.call.dock')" @click="toPanel">
         <Icon name="panel-dock" :size="13" />
       </button>
-      <button type="button" class="ib" :aria-label="t('common.close')" :title="t('common.close')" @click="dismiss">
+      <button type="button" class="ib" data-h="btn" data-quiet :aria-label="t('common.close')" :title="t('common.close')" @click="dismiss">
         <Icon name="close" :size="13" />
       </button>
     </div>
 
     <!-- A waiting session's terminal whose screen can't be read, lent from the panel while it shows
-         here: its dialog. -->
+         here (a lap's run: its own tab, the laps'): its dialog. -->
     <div v-if="body === 'terminal'" class="fterm" :style="{ height: `${termHeight()}px` }">
       <div class="screen">
         <div ref="host" class="viewport"></div>
@@ -552,9 +625,28 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
       <p v-if="error" class="ferr" role="alert">{{ error }}</p>
     </div>
 
-    <!-- A lap's run: how it went and what it left; while it goes, its state. -->
+    <!-- A lap's run: how it went and what it left; while it goes, its state, and what its agent
+         waits on in its tab, in the call's own look (a session's terminal dialog's). -->
     <div v-else-if="call.kind === 'lap'" class="fbody">
-      <div v-if="lapRun.going" class="said-h">{{ lapRun.label }}</div>
+      <template v-if="lapRun.going">
+        <div class="said-h">{{ lapRun.label }}</div>
+        <div v-if="lapAsks" class="lask ask">
+          <CallAsk
+            v-if="lapScreen.ask.value"
+            :key="lapScreen.ask.value.id"
+            :ask="lapScreen.ask.value"
+            :sent="lapScreen.sent.value"
+            :headed="false"
+            @pick="lapScreen.pick"
+            @toggle="lapScreen.toggle"
+            @submit="lapScreen.submit"
+            @esc="lapScreen.esc"
+            @go="lapScreen.go"
+            @words="lapScreen.words"
+          />
+          <p v-else class="loading"><Spinner :size="13" /></p>
+        </div>
+      </template>
       <template v-else-if="lapRun.result && lapRun.run">
         <div class="said-h">{{ lapRun.label }}</div>
         <p v-if="lapRun.gateLine || lapRun.why" class="why">{{ lapRun.gateLine ?? lapRun.why }}</p>
@@ -571,10 +663,10 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
           <p v-else-if="lapRun.lines === null && lapRun.run.script" class="hint">{{ t("laps.result.outputGone") }}</p>
         </template>
         <div class="facts">
-          <button type="button" class="mb" :disabled="!lapRun.copyText" @click="lapRun.copy">
+          <button type="button" class="mb" data-h="btn" :disabled="!lapRun.copyText" @click="lapRun.copy">
             <Icon :name="lapRun.copied ? 'check' : 'copy'" :size="11" />{{ t("laps.result.copy") }}
           </button>
-          <button v-if="lapRun.canAgain" type="button" class="mb" :disabled="lapRun.busy" :aria-busy="lapRun.busy" @click="lapRun.again">
+          <button v-if="lapRun.canAgain" type="button" class="mb" data-h="btn" :disabled="lapRun.busy" :aria-busy="lapRun.busy" @click="lapRun.again">
             <Spinner v-if="lapRun.busy" :size="11" />
             <Icon v-else name="restart" :size="11" />{{ t("laps.result.again") }}
           </button>
@@ -603,14 +695,14 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
       </div>
 
       <div class="facts">
-        <button type="button" class="mb rn" :disabled="!inReview || busy !== null" :aria-busy="busy === 'done'" @click="toDone">
+        <button type="button" class="mb rn" data-h="btn" data-tone="run" :disabled="!inReview || busy !== null" :aria-busy="busy === 'done'" @click="toDone">
           <Spinner v-if="busy === 'done'" :size="11" />
           <Icon v-else name="check" :size="11" />{{ t("overview.call.toDone") }}
         </button>
-        <button type="button" class="mb cl" :disabled="!inReview || !listed || busy !== null" :aria-busy="busy === 'again'" @click="giveAgain">
+        <button type="button" class="mb cl" data-h="btn" data-tone="claude" :disabled="!inReview || !listed || busy !== null" :aria-busy="busy === 'again'" @click="giveAgain">
           <Spinner v-if="busy === 'again'" :size="11" />{{ t("board.giveAgain") }}
         </button>
-        <button type="button" class="mb" :disabled="!listed" @click="showChanges"><Icon name="source-control" :size="11" />{{ t("overview.call.changes") }}</button>
+        <button type="button" class="mb" data-h="btn" :disabled="!listed" @click="showChanges"><Icon name="source-control" :size="11" />{{ t("overview.call.changes") }}</button>
         <span class="sp"></span>
         <button type="button" class="flink" :disabled="!card" @click="onBoard">{{ t("overview.call.onBoard") }}</button>
       </div>
@@ -755,6 +847,33 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   }
 }
 
+/* The HUD kit draws the pane (lib/hud: its glass, rim and cut, and its birth for the entrance); the
+   CSS glass keeps the look above. */
+:root.h-gl .call-float,
+:root.h-gl .call-float.leaving {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+
+:root.h-gl .call-float::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl .call-float .fhd {
+  background: transparent;
+}
+
+:root.h-gl .call-float .mb,
+:root.h-gl .call-float .mb:hover:not(:disabled),
+:root.h-gl .call-float .ib:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+}
+
 /* ---------- the head ---------- */
 
 .fhd {
@@ -846,6 +965,15 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
 }
 
 .said-h.sub {
+  margin-top: 14px;
+}
+
+/* What a lap's run waits on, under its state. */
+.lask {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   margin-top: 14px;
 }
 

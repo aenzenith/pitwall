@@ -8,7 +8,7 @@ withDefaults(defineProps<{ tag: string; title: string; icon?: "claude" | "info" 
 </script>
 
 <template>
-  <section :class="['notice', { compact }]" role="note" :aria-label="title">
+  <section :class="['notice', { compact }]" data-h="pane" data-cut="3 3 3 3" role="note" :aria-label="title">
     <span class="badge">
       <ClaudeLogo v-if="icon === 'claude'" :size="compact ? 14 : 15" color="currentColor" />
       <Icon v-else :name="icon" :size="compact ? 14 : 15" />
@@ -30,20 +30,13 @@ withDefaults(defineProps<{ tag: string; title: string; icon?: "claude" | "info" 
   align-items: flex-start;
   gap: 14px;
   padding: 16px 18px;
-  border-radius: var(--radius-panel);
-  background: var(--bg-sidebar);
-  border: 1px solid var(--line);
-}
-
-/* On the night's road (styles/night.css) a faint fill, as the other boxes of a page. */
-:root[data-surface="main"][data-theme="dark"] .notice {
-  background: var(--bg-glass);
+  /* A HUD pane (lib/hud): its glass and rim are the kit's. */
+  position: relative;
 }
 
 .notice.compact {
   gap: 12px;
   padding: 12px 14px;
-  border-radius: var(--radius-card);
 }
 
 .badge {

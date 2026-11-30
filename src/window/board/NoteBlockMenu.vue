@@ -17,12 +17,14 @@ const emit = defineEmits<{ pick: [block: NoteBlock]; hover: [index: number] }>()
 </script>
 
 <template>
-  <div class="block-menu" role="listbox" :aria-label="t('board.dialog.blocks')" :style="{ left: `${left}px`, top: `${top}px` }" @mousedown.prevent>
+  <div class="block-menu" data-h="pane" data-cut="8 8 8 8" role="listbox" :aria-label="t('board.dialog.blocks')" :style="{ left: `${left}px`, top: `${top}px` }" @mousedown.prevent>
     <div class="bm-head" aria-hidden="true">{{ t("board.dialog.blocks") }}</div>
+    <div class="bm-list" data-h="list">
     <div
       v-for="(item, i) in items"
       :key="item.block"
       role="option"
+      data-h="row"
       :aria-selected="i === active"
       :class="['bm-row', { hv: i === active }]"
       @mouseenter="emit('hover', i)"
@@ -32,9 +34,11 @@ const emit = defineEmits<{ pick: [block: NoteBlock]; hover: [index: number] }>()
       <span class="bm-label">{{ item.label }}</span>
       <span class="bm-markup">{{ item.markup }}</span>
     </div>
+    </div>
   </div>
 </template>
 
+<style scoped src="./reset.css"></style>
 <style scoped>
 /* AddMenu's look: Pitwall's own menu, not the system's. */
 .block-menu {
@@ -45,14 +49,13 @@ const emit = defineEmits<{ pick: [block: NoteBlock]; hover: [index: number] }>()
   padding: 5px;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line-dialog);
-  border-radius: 10px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  box-shadow: var(--shadow-menu);
   font-size: 13px;
   color: var(--text);
+}
+
+.bm-list {
+  display: flex;
+  flex-direction: column;
 }
 
 .bm-head {
@@ -80,13 +83,8 @@ const emit = defineEmits<{ pick: [block: NoteBlock]; hover: [index: number] }>()
   align-items: center;
   gap: 10px;
   padding: 0 8px;
-  border-radius: 6px;
   white-space: nowrap;
   cursor: pointer;
-}
-
-.bm-row.hv {
-  background: var(--bg-lit);
 }
 
 .bm-mark {
@@ -96,9 +94,6 @@ const emit = defineEmits<{ pick: [block: NoteBlock]; hover: [index: number] }>()
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--line-card);
-  border-radius: 6px;
-  background: var(--bg-control);
   color: var(--text-soft);
 }
 

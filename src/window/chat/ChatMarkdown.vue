@@ -1,5 +1,14 @@
+<script lang="ts">
+/** An answer as last drawn whole, its code coloured, by its entry (the chat's own, kept as long as
+ * the chat is): a chat's tab drawn again (shown again, a page of older turns) puts it back at once,
+ * as it was, rather than drawing it and colouring its code anew, the code first plain and coloured a
+ * moment later (measured 29 Nov). Only for the same words, theme and language; one with a diagram
+ * is drawn again each time. */
+const finished = new WeakMap<object, { text: string; dark: boolean; language: string; nodes: DocumentFragment }>();
+</script>
+
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, toRaw, watch } from "vue";
 
 import { atStreamBeat, leaveStreamBeat } from "../../lib/chat/streamClock";
 import { BOLD, highlight, ITALIC } from "../../lib/highlight";
@@ -113,9 +122,22 @@ async function render(): Promise<void> {
   if (streaming.value) return stream(box, text(), titles);
   forget();
   whole = false;
-  box.replaceChildren(drawn(text(), titles).nodes);
   const dark = resolvedTheme.value === "dark";
-  void colourCode(box, dark, mine);
+  const words = text();
+  const lang = language.value;
+  const entry = props.entry ? toRaw(props.entry) : null;
+  const was = entry ? finished.get(entry) : undefined;
+  if (was && was.text === words && was.dark === dark && was.language === lang) {
+    box.replaceChildren(was.nodes.cloneNode(true));
+    return;
+  }
+  box.replaceChildren(drawn(words, titles).nodes);
+  void colourCode(box, dark, mine).then((done) => {
+    if (!done || !entry || mine !== run || box.querySelector(".md-diagram")) return;
+    const nodes = document.createDocumentFragment();
+    for (const node of box.childNodes) nodes.append(node.cloneNode(true));
+    finished.set(entry, { text: words, dark, language: lang, nodes });
+  });
   void lib.drawDiagrams(box, dark, t("files.md.diagramFailed"), t("files.md.diagramsCapped", { count: lib.DIAGRAMS }));
 }
 
@@ -158,7 +180,8 @@ function addCopy(box: ParentNode): void {
   }
 }
 
-async function colourCode(box: HTMLElement, dark: boolean, mine: number): Promise<void> {
+/** True once every block is coloured for this drawing (`mine`), false when a newer one took over. */
+async function colourCode(box: HTMLElement, dark: boolean, mine: number): Promise<boolean> {
   for (const pre of box.querySelectorAll<HTMLElement>("pre.md-code[data-lang]")) {
     const code = pre.querySelector("code");
     if (!code || pre.closest(".md-diagram")) continue;
@@ -167,7 +190,7 @@ async function colourCode(box: HTMLElement, dark: boolean, mine: number): Promis
     let result = await highlight(text, asked, dark);
     const named = languageOf(`x.${asked}`);
     if (!result.lines && named && named !== asked) result = await highlight(text, named, dark);
-    if (mine !== run) return;
+    if (mine !== run) return false;
     if (!result.lines) continue;
     const lines = text.split("\n");
     const out = document.createDocumentFragment();
@@ -189,6 +212,7 @@ async function colourCode(box: HTMLElement, dark: boolean, mine: number): Promis
     });
     code.replaceChildren(out);
   }
+  return mine === run;
 }
 
 /** A link's address: the web's in the browser; else a file of the project, in the editor. */
@@ -391,9 +415,14 @@ function onKey(event: KeyboardEvent): void {
   overflow: auto;
   padding: 10px 12px;
   border-radius: 8px;
-  background: var(--bg-code-head);
+  /* The code's own ground (lib/codeThemes), the one its colours read on at 4.5:1 at least. */
+  background: #080a0e;
   box-shadow: inset 0 0 0 1px var(--line-soft);
   line-height: 1.5;
+}
+
+:root[data-theme="light"] .chat-md pre {
+  background: #fbfbfc;
 }
 
 /* The terminal panel's size for code (lib/terminals: 12px). */
@@ -509,5 +538,26 @@ function onKey(event: KeyboardEvent): void {
 .chat-md .footnotes {
   font-size: 0.88em;
   color: var(--text-soft);
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   Square, as the kit's: a block of code on its own ground with a hairline, inline code and the tags
+   with a hairline instead of a ground. */
+:root.h-gl .chat-md :is(pre, .md-copy, .task-list-item .md-check) {
+  border-radius: 0;
+}
+
+:root.h-gl .chat-md pre {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:root.h-gl .chat-md :is(code, .md-picture-off) {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:root.h-gl .chat-md pre code {
+  box-shadow: none;
 }
 </style>

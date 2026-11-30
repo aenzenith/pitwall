@@ -31,7 +31,7 @@ function pick(picked: PlanMode): void {
 
 <template>
   <span ref="split" class="split">
-    <button type="button" class="cc-btn primary main" :disabled="disabled || sending" @click="emit('start', mode)">
+    <button type="button" data-h="btn" data-primary data-tone="claude" class="cc-btn primary main" :disabled="disabled || sending" @click="emit('start', mode)">
       <Spinner v-if="sending" :size="11" />
       <ChatIcon v-else :name="MODE_ICONS[mode]" :size="13" />
       <span class="word">{{ label ?? t("chatInput.plan.start") }}</span>
@@ -39,6 +39,7 @@ function pick(picked: PlanMode): void {
     <button
       type="button"
       class="cc-btn primary arrow"
+      data-h="btn" data-primary data-tone="claude"
       :disabled="disabled || sending"
       :aria-label="t('chatInput.plan.modes')"
       :title="t('chatInput.plan.modes')"
@@ -85,5 +86,14 @@ function pick(picked: PlanMode): void {
 
 .turn.up {
   transform: rotate(180deg);
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root): two of the kit's buttons side by side, square. */
+:root.h-gl .split .cc-btn {
+  border-radius: 0;
+}
+
+:root.h-gl .split .arrow:not(.ps *) {
+  border-left-color: transparent;
 }
 </style>

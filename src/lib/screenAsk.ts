@@ -183,9 +183,12 @@ export function readScreenAsk(screen: readonly string[], question: boolean, lit:
   const footed = under.some((line) => FOOTER.test(line));
   if ((!footed && !review) || under.length > 4) return null;
 
-  // Over it: from the dialog's top rule (Claude Code), else its question line (Codex).
+  // Over it: from the dialog's top rule (Claude Code), else its question line (Codex). A permission's
+  // command of many lines makes Claude Code's dialog as tall as it needs, past the tab's foot: its top
+  // is looked for as far up as the screen reaches (`screenOf` gives the scrollback over it too).
   let top = run.start - 1;
-  while (top >= 0 && !RULE.test(lines[top]) && run.start - top < 24) top--;
+  const reach = question || review ? 24 : lines.length;
+  while (top >= 0 && !RULE.test(lines[top]) && run.start - top < reach) top--;
   const above = lines.slice(Math.max(0, top + 1), run.start);
 
   let header = "";
@@ -233,6 +236,11 @@ export function readScreenAsk(screen: readonly string[], question: boolean, lit:
         .map((line) => line.trim())
         .filter((line) => !/^tip:/i.test(line))
         .join(" ");
+    } else if (dashes.length === 1 && top < 0) {
+      // Claude Code's dialog whose top went off the screen: over its last dashes, what is left of the
+      // command, its first lines (and the title and what it does) gone.
+      const left = dedent(above.slice(0, dashes[0]));
+      if (left) command = `…\n${left}`;
     } else {
       // Codex: from its question line, its reason and the command after `$ `.
       let asked = above.length - 1;

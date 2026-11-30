@@ -2,6 +2,18 @@
    (deps/DepDetails), and the buttons of the details and their lines (deps/DepTopicLine). Each
    takes this as a scoped style (`<style scoped src>`) before its own, as with sessions/panel.css. */
 
+/* The UA's ground and border of a kit button step back in a layer, so the kit's own plates (its CSS
+   glass without WebGL, unlayered) still win over them. */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
 /* The page's only yellow and red: a small dot. */
 .dep-mark {
   width: 9px;
@@ -48,9 +60,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  /* Its plate is the kit's (data-h="btn"). */
   font-size: 12px;
   white-space: nowrap;
 }
@@ -59,10 +69,6 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.dep-btn:hover:not(:disabled) {
-  background: var(--bg-control-hover);
 }
 
 .dep-btn:disabled {

@@ -175,7 +175,6 @@ watch(
   display: flex;
   overflow: auto;
   padding: 20px;
-  background: var(--bg-log);
 }
 
 .quiet {
@@ -195,11 +194,11 @@ watch(
   -webkit-user-drag: none;
 }
 
-/* What a transparent picture leaves is shown on two close tones of the code's grounds. */
+/* On the glass; what a transparent picture leaves is shown on a faint check, in a faint frame. */
 .picture.sized {
-  background-color: var(--bg-code-head);
-  background-image: conic-gradient(var(--bg-code-tabs) 25%, transparent 0 50%, var(--bg-code-tabs) 0 75%, transparent 0);
-  background-size: 16px 16px;
+  border-radius: 2px;
+  background: repeating-conic-gradient(var(--files-tint) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+  box-shadow: 0 0 0 1px var(--files-edge);
 }
 
 .picture.waiting {

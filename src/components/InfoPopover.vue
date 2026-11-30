@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, useId } from "vue";
 
 import Icon from "./Icon.vue";
+import { lift, liftAttr } from "../lib/hud/lift";
 import { t } from "../lib/i18n";
 
 /**
@@ -70,6 +71,7 @@ function show(keyed: boolean): void {
   window.addEventListener("scroll", onScroll, true);
   window.addEventListener("resize", onResize);
   void nextTick(() => {
+    lift(pop.value);
     settle();
     // Once it is drawn seen: nothing unseen takes the keyboard.
     if (keyed) void nextTick(() => pop.value?.focus({ preventScroll: true }));
@@ -186,7 +188,20 @@ onBeforeUnmount(() => {
     </button>
     <!-- Next to the (i) in the page's order: VoiceOver reads it right after it. -->
     <Transition name="info-pop">
-      <div v-if="open" :id="id" ref="pop" class="info-pop" role="dialog" :aria-label="label" tabindex="-1" :style="place">
+      <div
+        v-if="open"
+        :id="id"
+        ref="pop"
+        class="info-pop"
+        :popover="liftAttr"
+        data-hroot="menu"
+        data-h="pane"
+        data-cut="6 6 6 6"
+        role="dialog"
+        :aria-label="label"
+        tabindex="-1"
+        :style="place"
+      >
         <button type="button" class="info-close" :aria-label="t('common.close')" @click="hide(true)">
           <Icon name="close" :size="12" />
         </button>
@@ -311,5 +326,22 @@ onBeforeUnmount(() => {
 .info-close:hover {
   background: var(--bg-icon-hover);
   color: var(--text-strong);
+}
+
+/* In the top layer (lib/hud/lift): placed by its own left/top, not the UA's centring. */
+.info-pop[popover] {
+  inset: auto;
+  margin: 0;
+  color: inherit;
+  overflow: visible;
+}
+
+/* The kit's pane while it draws; its own glass else. */
+:root.h-gl .info-pop[popover] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 </style>

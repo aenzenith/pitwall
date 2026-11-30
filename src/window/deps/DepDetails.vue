@@ -16,13 +16,14 @@ import {
   type DepTopicLines,
   type ScanView,
 } from "../../lib/deps";
-import { ago } from "../../lib/format";
+import { ago, homePath } from "../../lib/format";
 import { t, type Key } from "../../lib/i18n";
 import { api } from "../../lib/store";
 import type { DepPackage, DepReport, Project } from "../../lib/types";
 import DepMigrateDialog from "./DepMigrateDialog.vue";
 import DepScanDialog from "./DepScanDialog.vue";
 import DepTopicLine from "./DepTopicLine.vue";
+import { vPanelRoom } from "../../lib/panelRoom";
 
 /**
  * The selected project, beside the list: its name, framework and last check, then a card a
@@ -164,14 +165,25 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
           <span class="dep-detail-name" :title="project.name">{{ project.name }}</span>
           <span v-if="framework" class="dep-detail-meta" :title="framework">{{ framework }}</span>
         </span>
-        <span class="dep-detail-sub" :title="project.path">{{ checked || project.path }}</span>
+        <span class="dep-detail-sub" :title="project.path">{{ checked || homePath(project.path) }}</span>
       </div>
-      <button type="button" class="dep-btn" @click="emit('openProject')">{{ t("sessions.openProject") }}</button>
+      <button type="button" class="dep-btn" data-h="btn" @click="emit('openProject')">{{ t("sessions.openProject") }}</button>
     </header>
 
-    <div class="dep-detail-body">
+    <div v-panel-room class="dep-detail-body" data-hclip>
       <div v-if="topics.length" class="dep-topics">
-        <div v-for="topic in topics" :key="topic.topic" class="dep-topic">
+        <!-- Each topic on a plate of the HUD's glass, lit warm from its left end while it needs the user. -->
+        <div
+          v-for="(topic, index) in topics"
+          :key="topic.topic"
+          class="dep-topic"
+          data-h="sheet"
+          data-bend="none"
+          data-cut="3 10 3 10"
+          :data-delay="(0.08 + index * 0.05).toFixed(2)"
+          :data-warm="topic.mark === 'warn' || topic.mark === 'bad' ? `0.025 0.2 ${topic.mark === 'bad' ? 0.75 : 0.5} 150` : undefined"
+          :data-warm-tone="topic.mark === 'warn' || topic.mark === 'bad' ? topic.mark : undefined"
+        >
           <span class="dep-topic-mark">
             <span :class="['dep-mark', topic.mark]" role="img" :aria-label="t(MARK_LABELS[topic.mark])"></span>
           </span>
@@ -191,7 +203,7 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
                    would change. -->
               <div v-if="line.kind === 'install' && (line.packages.length || line.failed)" class="dep-under">
                 <span v-if="line.failed && failureLine(line.ecosystem)" class="dep-failure-line selectable" role="alert">{{ failureLine(line.ecosystem) }}</span>
-                <button v-if="line.failed" type="button" class="dep-btn" @click="emit('openOutput', installJob(line.ecosystem))">{{ t("deps.showOutput") }}</button>
+                <button v-if="line.failed" type="button" class="dep-btn" data-h="btn" @click="emit('openOutput', installJob(line.ecosystem))">{{ t("deps.showOutput") }}</button>
                 <div v-if="line.packages.length" class="dep-packages" :title="t('deps.pkg.title')">
                   <template v-for="pkg in shownPackages(line)" :key="pkg.name">
                     <span class="dep-package-name" :title="pkg.name">{{ pkg.name }}</span>
@@ -210,14 +222,14 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
                 <span v-if="line.pending.length > LIST_MAX" class="dep-more">{{ t("deps.more", { count: line.pending.length - LIST_MAX }) }}</span>
                 <span v-if="line.failure" class="dep-failure-line selectable">{{ line.failure }}</span>
                 <!-- A migrate that ran this session: its output has a tab. -->
-                <button v-if="line.ran" type="button" class="dep-btn" @click="emit('openOutput', migrateJob(line.tool))">{{ t("deps.showOutput") }}</button>
+                <button v-if="line.ran" type="button" class="dep-btn" data-h="btn" @click="emit('openOutput', migrateJob(line.tool))">{{ t("deps.showOutput") }}</button>
               </div>
             </template>
 
             <!-- The scan of every manager above: what it needs, then its button, like a line's. -->
             <div v-if="topic.topic === 'updates' && scannable.length" class="dep-scan">
               <span class="dep-hint" :title="t('deps.scanHint')">{{ t("deps.scanHint") }}</span>
-              <button type="button" class="dep-btn" :disabled="scanning" :aria-busy="scanning" @click="scanAll">
+              <button type="button" class="dep-btn" data-h="btn" :disabled="scanning" :aria-busy="scanning" @click="scanAll">
                 <Spinner v-if="scanning" :size="11" />
                 <span class="dep-btn-text">{{ t(scanFailed ? "deps.retry" : "deps.scanButton") }}</span>
               </button>
@@ -316,6 +328,7 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
 /* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
    shorter (WindowApp: `--panel-over`). */
 .dep-detail-body::-webkit-scrollbar-track {
+  --panel-over: inherit;
   margin-bottom: var(--panel-over, 0px);
 }
 
@@ -332,14 +345,12 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
 
 /* The topic's mark, its name, its lines. */
 .dep-topic {
+  flex-shrink: 0;
   display: grid;
-  grid-template-columns: 16px 116px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 14px clamp(104px, 12vw, 136px) minmax(0, 1fr);
+  column-gap: 12px;
   align-items: start;
-  padding: 12px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--bg-panel);
+  padding: 15px 16px 15px 18px;
 }
 
 /* As tall as a line, so the mark and the name sit on the first line's middle. */
@@ -352,7 +363,9 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
 
 .dep-topic-title {
   min-width: 0;
+  font-size: 13.5px;
   font-weight: 500;
+  color: var(--text-strong);
   line-height: 26px;
   white-space: nowrap;
   overflow: hidden;
@@ -382,9 +395,9 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
   }
 
   .dep-topic {
-    grid-template-columns: 16px minmax(0, 1fr);
+    grid-template-columns: 14px minmax(0, 1fr);
     row-gap: 2px;
-    padding: 10px 12px;
+    padding: 12px 14px;
   }
 
   .dep-topic-lines {

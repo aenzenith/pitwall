@@ -7,7 +7,7 @@ defineProps<{ tag: string; title: string }>();
 </script>
 
 <template>
-  <section class="notice glass" role="status">
+  <section class="notice glass" role="status" data-h="sheet" data-bend="none" data-cut="4 12 4 12" data-warm="0.03 0.5 0.45 140" data-warm-tone="warn">
     <span class="badge"><Icon name="fuel" :size="16" /></span>
     <div class="text">
       <span class="section-label">{{ tag }}</span>
@@ -33,9 +33,7 @@ defineProps<{ tag: string; title: string }>();
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: var(--bg-well);
-  color: var(--text-nav);
+  color: var(--warn);
 }
 
 .text {

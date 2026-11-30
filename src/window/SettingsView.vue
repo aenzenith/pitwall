@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { getVersion } from "@tauri-apps/api/app";
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
 import ClaudeLogo from "../components/ClaudeLogo.vue";
 import Icon from "../components/Icon.vue";
@@ -10,6 +10,7 @@ import Spinner from "../components/Spinner.vue";
 import ThemeSwitch from "../components/ThemeSwitch.vue";
 import { askLoginEnds } from "../lib/accounts";
 import { useBackdropClose } from "../lib/dialog";
+import { KIT } from "../lib/hud/kit";
 import { clock } from "../lib/day";
 import { chatSettings } from "../lib/chat/open";
 import { agentKey, agentsTab, ago, agoDays, editorName, guideUrl, megabytes, shortcutLabel, updateError } from "../lib/format";
@@ -91,6 +92,7 @@ function soundName(id: string): string {
 
 const dialog = ref<HTMLDialogElement | null>(null);
 const backdrop = useBackdropClose(dialog);
+/** The tab picked on the rail; its light glides there at once. */
 const tab = ref<Tab>(props.startTab ?? "general");
 // Asked for another tab while it is open (the popover's "Quiet hours…"): that one comes up.
 watch(
@@ -110,9 +112,63 @@ function onRailKey(event: KeyboardEvent, id: Tab): void {
 
 /** The tab's room: a long tab (General) scrolls in it, and each tab opens at its top. */
 const body = ref<HTMLFormElement | null>(null);
-watch(tab, () => {
-  if (body.value) body.value.scrollTop = 0;
-});
+
+/* ---------- the sheet turning over to the next tab (the canvas's win/settings.js: go) ---------- */
+
+/** The tab the sheet shows: the one picked, from the moment the sheet stands edge on. A new pick
+ * turns the sheet over its middle (KIT.fold, the kit's own 0.38 s): the old tab fades as it turns
+ * and the new one is put in at the half, at its top. A pick made while it turns is shown at the
+ * half when it came before it, else by a turn of its own once this one ends. The tabs are only
+ * hidden, never made anew: what is typed, opened or asked in one stays as it was. Reduced motion
+ * (the kit's `still`) shows the new tab at once. */
+const shown = ref<Tab>(tab.value);
+const sheet = ref<HTMLElement | null>(null);
+let turning = false;
+let alive = true;
+
+/** Turns `el` over to the face `swap` puts in; `done` once it lies flat again. Without the kit (or
+ * with it held still) the face comes in at once; a turn the kit never ends is ended a moment late. */
+function turnOver(el: HTMLElement | null, swap: () => void, done: () => void, dur?: number): void {
+  if (!el || !KIT.started) {
+    swap();
+    done();
+    return;
+  }
+  let swapped = false;
+  let over = false;
+  const put = (): void => {
+    if (swapped) return;
+    swapped = true;
+    swap();
+  };
+  const end = (): void => {
+    if (over) return;
+    over = true;
+    clearTimeout(late);
+    put();
+    done();
+  };
+  const late = setTimeout(end, ((dur ?? 0.38) + 0.6) * 1000);
+  KIT.fold(el, put, { dur, done: end });
+}
+
+function showTab(): void {
+  shown.value = tab.value;
+  void nextTick(() => {
+    if (body.value) body.value.scrollTop = 0;
+  });
+}
+
+function turnTab(): void {
+  if (turning || !alive || tab.value === shown.value) return;
+  turning = true;
+  turnOver(sheet.value, showTab, () => {
+    turning = false;
+    turnTab();
+  });
+}
+watch(tab, turnTab);
+onBeforeUnmount(() => (alive = false));
 
 /* ---------- Agents ---------- */
 
@@ -125,8 +181,44 @@ watch(
   },
 );
 const codexInfo = computed(() => agents.value.find((info) => info.id === "codex") ?? null);
+/** The agent whose part the pane shows: the one picked, from the moment the pane stands edge on
+ * (the canvas's foldPart: the pane turns over, 0.34 s, its new part at its top). */
+const agentShown = ref<Agent>(agentPicked.value);
+const agentPane = ref<HTMLElement | null>(null);
+/** The part's room: it scrolls by itself in the pane. */
+const agentRoom = ref<HTMLElement | null>(null);
+let agentTurning = false;
+
+function showAgent(): void {
+  agentShown.value = agentPicked.value;
+  void nextTick(() => {
+    if (agentRoom.value) agentRoom.value.scrollTop = 0;
+  });
+}
+
+function turnAgent(): void {
+  if (agentTurning || !alive || agentPicked.value === agentShown.value) return;
+  // Not on the sheet: nothing to see turn.
+  if (shown.value !== "claude" || !agentsTab.value) {
+    showAgent();
+    return;
+  }
+  agentTurning = true;
+  turnOver(
+    agentPane.value,
+    showAgent,
+    () => {
+      agentTurning = false;
+      turnAgent();
+    },
+    0.34,
+  );
+}
+watch(agentPicked, turnAgent);
 /** The Agents tab shows the list and one agent's part, which scrolls by itself. */
-const split = computed(() => tab.value === "claude" && agentsTab.value);
+const split = computed(() => shown.value === "claude" && agentsTab.value);
+/** The tab's name over its sheet, as its row on the rail says it. */
+const tabLabel = computed<Key>(() => tabs.value.find((section) => section.id === shown.value)?.label ?? "settings.about");
 
 /** Each agent's version and home folder: asked of the core (and so of the CLIs) as the tab
  * opens and as an agent is turned on or off, found or lost; good until then. */
@@ -427,9 +519,9 @@ const PARTS = { phone: "phone-section", accounts: "accounts-section", addAccount
  * drawn (the phone's waits for the core's answer); not looked for after two seconds. */
 function revealPart(id: string): void {
   const reveal = (): boolean => {
-    // On the Agents tab, the shown agent's part scrolls by itself, and holds the part.
-    const part = split.value ? (agentPicked.value === "codex" ? (codexPart.value?.$el as HTMLElement | undefined) : claudePart.value) : null;
-    const room = part ?? body.value;
+    // On the Agents tab, the shown agent's part scrolls by itself in its pane, and holds the part.
+    const part = split.value ? (agentShown.value === "codex" ? (codexPart.value?.$el as HTMLElement | undefined) : claudePart.value) : null;
+    const room = part ? (agentRoom.value ?? part) : body.value;
     const label = part ? part.querySelector<HTMLElement>(`#${id}`) : document.getElementById(id);
     if (label && room) room.scrollTop += label.getBoundingClientRect().top - room.getBoundingClientRect().top - 16;
     return !!label;
@@ -695,20 +787,22 @@ function setGround(choice: Ground): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="settings night-glass" :aria-label="t('common.settings')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog ref="dialog" class="settings hs" data-h="pane" data-hroot="dialog" data-modal :aria-label="t('common.settings')" @cancel="onCancel" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <div class="head">
       <div class="heading">{{ t("common.settings") }}</div>
-      <button type="button" class="close" :aria-label="t('settings.close')" :title="t('common.close')" @click="dialog?.close()">
+      <button type="button" data-h="btn" data-quiet class="close" :aria-label="t('settings.close')" :title="t('common.close')" @click="dialog?.close()">
         <Icon name="close" :size="16" />
       </button>
     </div>
 
     <div class="frame">
-      <nav class="rail" role="tablist" :aria-label="t('settings.sections')" aria-orientation="vertical">
+      <nav class="rail" data-h="sheet" data-bend="left" data-cut="4 14 4 14">
+        <div class="tabs" data-h="list" role="tablist" :aria-label="t('settings.sections')" aria-orientation="vertical">
         <button
           v-for="section in tabs"
           :key="section.id"
           type="button"
+          data-h="row"
           role="tab"
           :aria-selected="tab === section.id"
           :tabindex="tab === section.id ? 0 : -1"
@@ -731,6 +825,7 @@ function setGround(choice: Ground): void {
         <div class="grow"></div>
         <button
           type="button"
+          data-h="row"
           role="tab"
           :aria-selected="tab === 'about'"
           :tabindex="tab === 'about' ? 0 : -1"
@@ -741,10 +836,14 @@ function setGround(choice: Ground): void {
           <span class="tab-icon"><Icon name="info" :size="15" /></span>
           {{ t("settings.about") }}
         </button>
+        </div>
       </nav>
 
-      <form ref="body" :class="['body', { split }]" @submit.prevent="save" @change="save">
-        <fieldset v-show="tab === 'projects'" :aria-label="t('common.projects')">
+      <!-- The tab's sheet: it turns over to the next tab (`shown`, turnTab). -->
+      <section ref="sheet" class="main" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-delay=".07">
+      <header class="main-head"><h2>{{ t(tabLabel) }}</h2></header>
+      <form ref="body" :class="['body', 'fadey', { split }]" data-hclip @submit.prevent="save" @change="save">
+        <fieldset v-show="shown === 'projects'" :aria-label="t('common.projects')">
           <!-- Where projects come from: the tab's first part (Settings › General's until 2026-10-22). -->
           <div class="field">
             <span>{{ t("settings.projectsFolder") }}</span>
@@ -752,16 +851,16 @@ function setGround(choice: Ground): void {
               <span :class="['folder-path', { unset: !snapshot?.settings.projectsDir }]" :title="snapshot?.settings.projectsDir">
                 {{ snapshot?.settings.projectsDir ?? t("settings.notSet") }}
               </span>
-              <button type="button" class="control" @click="api.pickProjectsDir()">{{ t("settings.choose") }}</button>
-              <button v-if="snapshot?.settings.projectsDir" type="button" class="control" @click="api.clearProjectsDir()">
+              <button type="button" data-h="btn" class="control" @click="api.pickProjectsDir()">{{ t("settings.choose") }}</button>
+              <button v-if="snapshot?.settings.projectsDir" type="button" data-h="btn" class="control" @click="api.clearProjectsDir()">
                 {{ t("settings.clear") }}
               </button>
             </div>
             <small>{{ t("settings.projectsFolderHint") }}</small>
           </div>
           <!-- Nothing to watch without a projects folder. -->
-          <label class="check">
-            <input v-model="form.suggestProjects" type="checkbox" :disabled="!snapshot?.settings.projectsDir" />
+          <label data-h="row" class="check">
+            <input v-model="form.suggestProjects" type="checkbox" role="switch" data-h="switch" :disabled="!snapshot?.settings.projectsDir" />
             <span>{{ t("settings.suggestProjects") }}</span>
           </label>
           <div class="hook">
@@ -769,7 +868,7 @@ function setGround(choice: Ground): void {
               <span id="bar-projects">{{ t("settings.barProjects") }}</span>
               <small>{{ t("settings.barProjectsHint") }}</small>
             </div>
-            <span class="seg" role="group" aria-labelledby="bar-projects">
+            <span data-h="seg" class="seg" role="group" aria-labelledby="bar-projects">
               <button v-for="choice in BAR_PROJECTS" :key="choice.id" type="button" :aria-pressed="barProjects === choice.id" @click="setBarProjects(choice.id)">
                 {{ t(choice.label) }}
               </button>
@@ -780,37 +879,37 @@ function setGround(choice: Ground): void {
               <span id="terminal-projects">{{ t("settings.terminalProjects") }}</span>
               <small>{{ t("settings.terminalProjectsHint") }}</small>
             </div>
-            <span class="seg" role="group" aria-labelledby="terminal-projects">
+            <span data-h="seg" class="seg" role="group" aria-labelledby="terminal-projects">
               <button v-for="choice in TERMINAL_PROJECTS" :key="choice.id" type="button" :aria-pressed="terminalProjects === choice.id" @click="setTerminalProjects(choice.id)">
                 {{ t(choice.label) }}
               </button>
             </span>
           </div>
           <!-- For the project column's incoming commits (core/watch.rs: fetch_remotes). -->
-          <label class="check">
-            <input type="checkbox" :checked="form.gitFetch !== false" @change="form.gitFetch = ($event.target as HTMLInputElement).checked" />
+          <label data-h="row" class="check">
+            <input type="checkbox" role="switch" data-h="switch" :checked="form.gitFetch !== false" @change="form.gitFetch = ($event.target as HTMLInputElement).checked" />
             <span>{{ t("settings.gitFetch") }}</span>
           </label>
 
           <div class="section section-label">{{ t("open.title") }}</div>
           <label v-for="place in OPEN_FROM" :key="place.from" class="field">
             <span>{{ t(place.label) }}</span>
-            <select :value="openChoice(place.from)" @change="pickOpen(place.from, ($event.target as HTMLSelectElement).value)">
+            <select data-h="field" :value="openChoice(place.from)" @change="pickOpen(place.from, ($event.target as HTMLSelectElement).value)">
               <option v-for="target in OPEN_TARGETS[place.from]" :key="target" :value="target">{{ t(OPEN_LABELS[target]) }}</option>
             </select>
             <small>{{ t(place.hint, { enter: keys("Enter") }) }}</small>
           </label>
         </fieldset>
 
-        <fieldset v-show="tab === 'servers'" :aria-label="t('settings.servers')">
+        <fieldset v-show="shown === 'servers'" :aria-label="t('settings.servers')">
           <label class="field">
             <span>{{ t("common.script") }}</span>
-            <input v-model="form.script" data-setting="script" spellcheck="false" @blur="onFieldBlur" />
+            <input data-h="field" v-model="form.script" data-setting="script" spellcheck="false" @blur="onFieldBlur" />
             <small>{{ t("settings.scriptHint") }}</small>
           </label>
           <label class="field">
             <span>{{ t("settings.packageManager") }}</span>
-            <select v-model="form.packageManager">
+            <select data-h="field" v-model="form.packageManager">
               <option value="auto">{{ t("settings.packageManagerAuto") }}</option>
               <option value="npm">npm</option>
               <option value="pnpm">pnpm</option>
@@ -818,59 +917,60 @@ function setGround(choice: Ground): void {
               <option value="bun">bun</option>
             </select>
           </label>
-          <label class="check">
-            <input v-model="form.openUrlOnStart" type="checkbox" />
+          <label data-h="row" class="check">
+            <input v-model="form.openUrlOnStart" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.openUrlOnStart") }}</span>
           </label>
-          <label class="check">
-            <input v-model="form.serversInBar" type="checkbox" />
+          <label data-h="row" class="check">
+            <input v-model="form.serversInBar" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.serversInBar") }}</span>
           </label>
         </fieldset>
 
-        <!-- Claude's, as it always was; as Agents, the list and the picked agent's part, Claude's
-             being the same content under its head. -->
-        <fieldset v-show="tab === 'claude'" :class="{ agents: agentsTab }" :aria-label="t(agentsTab ? 'settings.agents' : 'settings.claude')">
+        <!-- Claude's, as it always was; as Agents (the canvas's), the list down the left and beside it
+             a pane with the shown agent's part, which scrolls by itself in it and turns over to the
+             next one picked (`agentShown`). Without Agents the pane and its room are no boxes. -->
+        <fieldset v-show="shown === 'claude'" :class="{ agents: agentsTab }" :aria-label="t(agentsTab ? 'settings.agents' : 'settings.claude')">
           <AgentList v-if="agentsTab" :picked="agentPicked" :details="details" @pick="agentPicked = $event" />
-          <div v-show="!agentsTab || agentPicked === 'claude'" ref="claudePart" :class="['agent-part', { own: agentsTab }]">
-          <AgentHead v-if="agentsTab" agent="claude" :detail="detailOf('claude')" />
+          <div ref="agentPane" :class="['ag-part', { own: agentsTab }]" :data-h="agentsTab ? 'pane' : undefined" :data-cut="agentsTab ? '8 8 8 8' : undefined" :data-alpha="agentsTab ? '.72' : undefined">
+          <div ref="agentRoom" :class="['ag-in', { own: agentsTab, fadey: agentsTab }]" :data-hclip="agentsTab ? '' : undefined">
+          <div v-show="!agentsTab || agentShown === 'claude'" ref="claudePart" :class="['agent-part', { own: agentsTab }]">
+          <AgentHead v-if="agentsTab" agent="claude" :detail="detailOf('claude')" :on="claudeOn" />
           <!-- Off by the user's word: nothing of it is read; what Pitwall put into it stays, as
-               Codex's part has it. -->
+               Codex's part has it. Its name and how it stands, what that means, and under them the
+               ways to take out what Pitwall put into it. -->
           <template v-if="!claudeOn">
-            <div class="hook section">
-              <div class="hook-text">
-                <span class="hook-title">
-                  {{ t("settings.agents.offTitle") }}
-                  <span class="badge">{{ t("settings.off") }}</span>
-                </span>
-                <small>{{ t("settings.agents.offText") }}</small>
+            <div class="hook stack">
+              <span class="hook-title wraps">
+                {{ t("settings.agents.offTitle") }}
+                <span class="badge">{{ t("settings.off") }}</span>
+              </span>
+              <small>{{ t("settings.agents.offText") }}</small>
+              <div v-if="!claudeHookTakenOut || claudeRadioOn" class="buttons">
+                <button v-if="!claudeHookTakenOut" type="button" data-h="btn" class="control" :disabled="hookBusy || radioBusy" :aria-busy="hookBusy" @click="removeOffHook">
+                  <span :class="{ hidden: hookBusy }">{{ t("settings.removeHook") }}</span>
+                  <Spinner v-if="hookBusy" class="over" :size="12" />
+                </button>
+                <button v-if="claudeRadioOn" type="button" data-h="btn" class="control" :disabled="hookBusy || radioBusy" :aria-busy="radioBusy" @click="removeOffRadio">
+                  <span :class="{ hidden: radioBusy }">{{ t("settings.agents.removeRadio") }}</span>
+                  <Spinner v-if="radioBusy" class="over" :size="12" />
+                </button>
               </div>
-            </div>
-            <div v-if="!claudeHookTakenOut || claudeRadioOn" class="buttons">
-              <button v-if="!claudeHookTakenOut" type="button" class="control" :disabled="hookBusy || radioBusy" :aria-busy="hookBusy" @click="removeOffHook">
-                <span :class="{ hidden: hookBusy }">{{ t("settings.removeHook") }}</span>
-                <Spinner v-if="hookBusy" class="over" :size="12" />
-              </button>
-              <button v-if="claudeRadioOn" type="button" class="control" :disabled="hookBusy || radioBusy" :aria-busy="radioBusy" @click="removeOffRadio">
-                <span :class="{ hidden: radioBusy }">{{ t("settings.agents.removeRadio") }}</span>
-                <Spinner v-if="radioBusy" class="over" :size="12" />
-              </button>
             </div>
             <p v-if="hookError" class="error" role="alert">{{ hookError }}</p>
           </template>
           <template v-else>
           <!-- As Agents, the menu bar's count is every agent's: it is in General. -->
-          <label v-if="!agentsTab" class="check">
-            <input v-model="form.claudesInBar" type="checkbox" />
+          <label v-if="!agentsTab" data-h="row" class="check">
+            <input v-model="form.claudesInBar" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.claudesInBar") }}</span>
           </label>
-          <!-- As Agents, a hairline under the head, as Codex's part has. -->
-          <label :class="['check', { section: agentsTab }]">
-            <input v-model="form.fuelInBar" type="checkbox" />
+          <label data-h="row" class="check">
+            <input v-model="form.fuelInBar" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.fuelInBar") }}</span>
           </label>
-          <label class="check">
-            <input v-model="form.fuelInPopover" type="checkbox" />
+          <label data-h="row" class="check">
+            <input v-model="form.fuelInPopover" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.fuelInPopover") }}</span>
           </label>
           <div class="hook">
@@ -878,83 +978,87 @@ function setGround(choice: Ground): void {
               <span id="fuel-every">{{ t("settings.fuelEvery") }}</span>
               <small>{{ t("settings.fuelEveryHint") }}</small>
             </div>
-            <span class="seg" role="group" aria-labelledby="fuel-every">
+            <span data-h="seg" class="seg" role="group" aria-labelledby="fuel-every">
               <button v-for="minutes in FUEL_EVERY" :key="minutes" type="button" :aria-pressed="form.fuelEvery === minutes" @click="setFuelEvery(minutes)">
                 {{ t("settings.fuelEveryMinutes", { count: minutes }) }}
               </button>
             </span>
           </div>
-          <!-- The hook, as Codex's is shown and as the radio's row: its name and how it stands, what
-               to know of it under them, and at the row's end the one thing to do. -->
-          <div class="hook section">
-            <div class="hook-text">
-              <span class="hook-title wraps">
-                {{ t("settings.hookTitle") }}
-                <span v-if="claudeQuiet" class="badge warn">{{ t("settings.agents.hook.silent") }}</span>
-                <span v-else :class="['badge', { on: snapshot?.claudeHook }]">{{ t(snapshot?.claudeHook ? "settings.on" : "settings.agents.hook.missing") }}</span>
-              </span>
-              <small v-if="!snapshot?.claudeHook">
-                <Rich :text="t('settings.hookText')">
-                  <template #hook><code>Notification</code></template>
-                  <template #settings><code>~/.claude/settings.json</code></template>
-                  <template #events><code>~/.pitwall/claude-events</code></template>
-                  <template #backup><code>settings.json.pitwall-backup</code></template>
-                </Rich>
+          <!-- The hook under its part's name, as Codex's is shown: its name and how it stands, what
+               to know of it under them, and under those the one thing to do. -->
+          <div v-if="agentsTab" class="section-label part-label">{{ t("setup.agents.hook") }}</div>
+          <div :class="['hook', 'stack', { section: !agentsTab }]">
+            <span class="hook-title wraps">
+              {{ t("settings.hookTitle") }}
+              <span v-if="claudeQuiet" class="badge warn">{{ t("settings.agents.hook.silent") }}</span>
+              <span v-else :class="['badge', { on: snapshot?.claudeHook }]">{{ t(snapshot?.claudeHook ? "settings.on" : "settings.agents.hook.missing") }}</span>
+            </span>
+            <small v-if="!snapshot?.claudeHook">
+              <Rich :text="t('settings.hookText')">
+                <template #hook><code>Notification</code></template>
+                <template #settings><code>~/.claude/settings.json</code></template>
+                <template #events><code>~/.pitwall/claude-events</code></template>
+                <template #backup><code>settings.json.pitwall-backup</code></template>
+              </Rich>
+            </small>
+            <template v-else>
+              <small>{{ t("settings.agents.hook.workingText") }}</small>
+              <!-- When the last event came, as long ago as it is; its time of day in the tip. -->
+              <small class="event">
+                <span v-if="claudeHeard" :title="clock(claudeHeard)">{{ t("settings.agents.hook.lastEvent", { time: agoDays(claudeHeard, now) }) }}</span>
+                <template v-else>{{ t("settings.agents.hook.noEvent") }}</template>
               </small>
-              <template v-else>
-                <!-- When the last event came, as long ago as it is; its time of day in the tip. -->
-                <small>
-                  {{ t("settings.agents.hook.workingText") }}
-                  <span v-if="claudeHeard" :title="clock(claudeHeard)">{{ t("settings.agents.hook.lastEvent", { time: agoDays(claudeHeard, now) }) }}</span>
-                  <template v-else>{{ t("settings.agents.hook.noEvent") }}</template>
-                </small>
-                <small v-if="claudeQuiet" class="quiet-line">
-                  {{ t("settings.agents.hook.quiet", { count: quietMinutes }) }}
-                  <button type="button" class="link" @click="api.openUrl(guideUrl('troubleshooting', 'the-hook-shows-silent'))">{{ t("settings.agents.hook.why") }}</button>
-                </small>
-                <small v-if="hookOutdated">{{ t("settings.hookOutdated") }}</small>
-              </template>
+              <small v-if="claudeQuiet" class="quiet-line">
+                {{ t("settings.agents.hook.quiet", { count: quietMinutes }) }}
+                <button type="button" class="link" @click="api.openUrl(guideUrl('troubleshooting', 'the-hook-shows-silent'))">{{ t("settings.agents.hook.why") }}</button>
+              </small>
+              <small v-if="hookOutdated">{{ t("settings.hookOutdated") }}</small>
+            </template>
+            <div class="buttons">
+              <button v-if="!snapshot?.claudeHook" type="button" data-h="btn" data-primary class="control primary hook-button" :disabled="hookBusy" :aria-busy="hookBusy" @click="setHook(true)">
+                <span :class="{ hidden: hookBusy }">{{ t("settings.addHook") }}</span>
+                <Spinner v-if="hookBusy" class="over" :size="12" />
+              </button>
+              <!-- An older hook: installing again upgrades it. -->
+              <button v-else-if="hookOutdated" type="button" data-h="btn" class="control hook-button" :disabled="hookBusy" :aria-busy="hookBusy" @click="setHook(true)">
+                <span :class="{ hidden: hookBusy }">{{ t("settings.updateHook") }}</span>
+                <Spinner v-if="hookBusy" class="over" :size="12" />
+              </button>
+              <button v-else type="button" data-h="btn" class="control hook-button" :disabled="hookBusy" :aria-busy="hookBusy" @click="setHook(false)">
+                <span :class="{ hidden: hookBusy }">{{ t("settings.removeHook") }}</span>
+                <Spinner v-if="hookBusy" class="over" :size="12" />
+              </button>
             </div>
-            <button v-if="!snapshot?.claudeHook" type="button" class="control primary hook-button" :disabled="hookBusy" :aria-busy="hookBusy" @click="setHook(true)">
-              <span :class="{ hidden: hookBusy }">{{ t("settings.addHook") }}</span>
-              <Spinner v-if="hookBusy" class="over" :size="12" />
-            </button>
-            <!-- An older hook: installing again upgrades it. -->
-            <button v-else-if="hookOutdated" type="button" class="control hook-button" :disabled="hookBusy" :aria-busy="hookBusy" @click="setHook(true)">
-              <span :class="{ hidden: hookBusy }">{{ t("settings.updateHook") }}</span>
-              <Spinner v-if="hookBusy" class="over" :size="12" />
-            </button>
-            <button v-else type="button" class="control hook-button" :disabled="hookBusy" :aria-busy="hookBusy" @click="setHook(false)">
-              <span :class="{ hidden: hookBusy }">{{ t("settings.removeHook") }}</span>
-              <Spinner v-if="hookBusy" class="over" :size="12" />
-            </button>
           </div>
           <p v-if="hookError" class="error">{{ hookError }}</p>
+          <div v-if="agentsTab" class="section-label part-label">{{ t("radio.title") }}</div>
           <RadioSection :stacked="agentsTab" />
           <AccountsSection :start-add="startPart === 'addAccount' && (!agentsTab || agentPicked === 'claude')" />
           </template>
           </div>
           <CodexDetail
             v-if="agentsTab && codexInfo"
-            v-show="agentPicked === 'codex'"
+            v-show="agentShown === 'codex'"
             ref="codexPart"
             class="agent-part own"
             :info="codexInfo"
             :detail="detailOf('codex')"
             :start-add="startPart === 'addAccount' && agentPicked === 'codex'"
           />
+          </div>
+          </div>
         </fieldset>
 
         <!-- Notifications' own: each change goes to the core by its own command (`@change.stop`).
              The sounds among them are the form's: picking one plays it and saves, the button
              plays it again. -->
-        <fieldset v-show="tab === 'notifications'" :aria-label="t('settings.notifications')" @change.stop>
+        <fieldset v-show="shown === 'notifications'" :aria-label="t('settings.notifications')" @change.stop>
           <NotificationsPage>
             <template #sounds>
               <div class="rows" role="group" aria-labelledby="notif-sounds" @change="save">
                 <div v-for="event in soundEvents" :key="event.id" class="row sound-row">
                   <label :for="`sound-${event.id}`" class="name">{{ t(event.label) }}</label>
-                  <select
+                  <select data-h="field"
                     :id="`sound-${event.id}`"
                     v-model="form.sounds[event.id]"
                     :disabled="event.claude && !form.notify"
@@ -965,7 +1069,7 @@ function setGround(choice: Ground): void {
                   </select>
                   <button
                     type="button"
-                    class="play"
+                    data-h="btn" data-quiet class="play"
                     :disabled="!form.sounds[event.id] || (event.claude && !form.notify)"
                     :aria-label="t('settings.playSound', { name: soundName(form.sounds[event.id]) })"
                     :title="t('settings.playSound', { name: soundName(form.sounds[event.id]) })"
@@ -979,10 +1083,10 @@ function setGround(choice: Ground): void {
           </NotificationsPage>
         </fieldset>
 
-        <fieldset v-show="tab === 'editor'" :aria-label="t('settings.editor')">
+        <fieldset v-show="shown === 'editor'" :aria-label="t('settings.editor')">
           <label class="field">
             <span>{{ t("settings.openProjectsIn") }}</span>
-            <select v-model="form.editor">
+            <select data-h="field" v-model="form.editor">
               <option value="vscode">VS Code</option>
               <option value="vscode-insiders">VS Code Insiders</option>
               <option value="cursor">Cursor</option>
@@ -1005,7 +1109,7 @@ function setGround(choice: Ground): void {
               </ul>
               <small v-if="extension && !extension.version && !extension.marketplace">{{ t("settings.extVsixHint", { editor: editorName(form.editor) }) }}</small>
             </div>
-            <button v-if="extension && !extension.version" type="button" class="control hook-button" @click="api.openExtensionPage(form.editor)">
+            <button v-if="extension && !extension.version" type="button" data-h="btn" class="control hook-button" @click="api.openExtensionPage(form.editor)">
               {{ t(extension.marketplace ? "settings.extOpenPage" : "settings.extDownload") }}
             </button>
           </div>
@@ -1016,21 +1120,21 @@ function setGround(choice: Ground): void {
              2026-11-15, the chat's own (Sohbet, under Claude until then). Where the panel
              stands has no row: every start puts it along the bottom, and its row's icons move it
              for the rest of the run (the user's word, 14 Nov). -->
-        <fieldset v-show="tab === 'terminal'" :aria-label="t('settings.terminal')">
+        <fieldset v-show="shown === 'terminal'" :aria-label="t('settings.terminal')">
           <div class="hook">
             <div class="hook-text">
               <span id="terminal-unfold">{{ t("settings.terminal.unfold") }}</span>
               <small>{{ t(terminal.unfold === "double" ? "settings.terminal.unfoldHintDouble" : "settings.terminal.unfoldHint") }}</small>
             </div>
-            <span class="seg" role="group" aria-labelledby="terminal-unfold">
+            <span data-h="seg" class="seg" role="group" aria-labelledby="terminal-unfold">
               <button v-for="choice in UNFOLDS" :key="choice.id" type="button" :aria-pressed="terminal.unfold === choice.id" @click="terminal.unfold !== choice.id && setTerminal({ unfold: choice.id })">
                 {{ t(choice.label) }}
               </button>
             </span>
           </div>
           <!-- On unless turned off: a settings file from before it holds no value. -->
-          <label class="check">
-            <input type="checkbox" :checked="form.panelFoldOutside !== false" @change="form.panelFoldOutside = ($event.target as HTMLInputElement).checked" />
+          <label data-h="row" class="check">
+            <input type="checkbox" role="switch" data-h="switch" :checked="form.panelFoldOutside !== false" @change="form.panelFoldOutside = ($event.target as HTMLInputElement).checked" />
             <span>{{ t("settings.panelFoldOutside") }}</span>
           </label>
 
@@ -1042,7 +1146,7 @@ function setGround(choice: Ground): void {
               <small v-if="doubleOff" class="warn-line">{{ t(agentKey("settings.terminal.doubleOff", doubleOff)) }}</small>
             </div>
             <!-- Its `change` reaches the form, which saves it. -->
-            <select class="double" aria-labelledby="terminal-double" :value="terminal.doubleClick" @change="pickDouble(($event.target as HTMLSelectElement).value)">
+            <select data-h="field" class="double" aria-labelledby="terminal-double" :value="terminal.doubleClick" @change="pickDouble(($event.target as HTMLSelectElement).value)">
               <option v-for="choice in doubleChoices" :key="choice.id" :value="choice.id" :disabled="choice.off">{{ choice.label }}</option>
             </select>
           </div>
@@ -1054,7 +1158,7 @@ function setGround(choice: Ground): void {
               <span id="terminal-chat-open">{{ t("chatSurface.settings.open") }}</span>
               <small>{{ t("chatSurface.settings.openHint") }}</small>
             </div>
-            <span class="seg" role="group" aria-labelledby="terminal-chat-open">
+            <span data-h="seg" class="seg" role="group" aria-labelledby="terminal-chat-open">
               <button v-for="choice in CHAT_OPENS" :key="choice.id" type="button" :disabled="!claudeOn" :aria-pressed="chatOpen === choice.id" @click="setChatOpen(choice.id)">
                 {{ t(choice.label) }}
               </button>
@@ -1068,19 +1172,20 @@ function setGround(choice: Ground): void {
 
         <!-- The Files windows' own ways (the user's word, 2026-11-14: a group of its own, to grow
              later). -->
-        <fieldset v-show="tab === 'files'" :aria-label="t('settings.files')">
+        <fieldset v-show="shown === 'files'" :aria-label="t('settings.files')">
           <!-- On unless turned off: a settings file from before it holds no value. -->
-          <label class="check">
-            <input type="checkbox" :checked="form.filesFoldOutside !== false" @change="form.filesFoldOutside = ($event.target as HTMLInputElement).checked" />
+          <label data-h="row" class="check">
+            <input type="checkbox" role="switch" data-h="switch" :checked="form.filesFoldOutside !== false" @change="form.filesFoldOutside = ($event.target as HTMLInputElement).checked" />
             <span>{{ t("settings.filesFoldOutside") }}</span>
           </label>
         </fieldset>
 
         <!-- Longer than the dialog: it scrolls in the tab's room, its later parts under their labels. -->
-        <fieldset v-show="tab === 'general'" :aria-label="t('settings.general')">
+        <fieldset v-show="shown === 'general'" :aria-label="t('settings.general')">
           <div id="settings-appearance" class="section-label">{{ t("settings.appearance") }}</div>
           <!-- Its pick is saved by `setTheme`: a `change` of its own never reaches the form. -->
-          <div class="theme" role="group" aria-labelledby="settings-appearance" @change.stop>
+          <div class="theme hook" role="group" aria-labelledby="settings-appearance" @change.stop>
+            <div class="hook-text"><span aria-hidden="true">{{ t("theme.label") }}</span></div>
             <ThemeSwitch :model-value="form.theme" @update:model-value="setTheme" />
           </div>
           <!-- The dark theme's alone: in the light one it can't be picked, the ground there is plain. -->
@@ -1089,7 +1194,7 @@ function setGround(choice: Ground): void {
               <span id="ground-mode">{{ t("settings.ground") }}</span>
               <small>{{ t("settings.groundHint") }}</small>
             </div>
-            <span class="seg" role="group" aria-labelledby="ground-mode">
+            <span data-h="seg" class="seg" role="group" aria-labelledby="ground-mode">
               <button
                 v-for="choice in GROUNDS"
                 :key="choice.id"
@@ -1105,29 +1210,29 @@ function setGround(choice: Ground): void {
 
           <label class="field section">
             <span>{{ t("settings.language") }}</span>
-            <select v-model="form.language">
+            <select data-h="field" v-model="form.language">
               <option value="system">{{ t("settings.languageSystem", { language: languageName(snapshot?.systemLanguage ?? "en") }) }}</option>
               <option v-for="option in LANGUAGES" :key="option.code" :value="option.code">{{ option.name }}</option>
             </select>
           </label>
-          <label class="check">
-            <input v-model="form.launchAtLogin" type="checkbox" />
+          <label data-h="row" class="check">
+            <input v-model="form.launchAtLogin" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.launchAtLogin") }}</span>
           </label>
           <!-- With the agents, the menu bar counts every one's sessions: the count is General's. -->
-          <label v-if="agentsTab" class="check">
-            <input v-model="form.claudesInBar" type="checkbox" />
+          <label v-if="agentsTab" data-h="row" class="check">
+            <input v-model="form.claudesInBar" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.sessionsInBar") }}</span>
           </label>
-          <label class="check">
-            <input v-model="form.shortcut" type="checkbox" />
+          <label data-h="row" class="check">
+            <input v-model="form.shortcut" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.shortcutToggle") }}</span>
           </label>
           <div class="shortcut">
             <span class="shortcut-label">{{ t("settings.shortcut") }}</span>
             <button
               type="button"
-              :class="['recorder', { live: recording }]"
+              data-h="field" :class="['recorder', { live: recording }]"
               :aria-label="t(recording ? 'settings.shortcutRecording' : 'settings.shortcutChange')"
               @click="recording ? cancelRecording() : startRecording()"
             >
@@ -1138,10 +1243,10 @@ function setGround(choice: Ground): void {
           </div>
           <p v-if="shortcutError" class="error">{{ shortcutError }}</p>
 
-          <button type="button" class="control quiet" @click="emit('openSetup')">{{ t("settings.openSetup") }}</button>
+          <button type="button" data-h="btn" data-ghostbtn class="control quiet" @click="emit('openSetup')">{{ t("settings.openSetup") }}</button>
           <div class="field">
             <label class="check">
-              <input v-model="form.autoUpdate" type="checkbox" />
+              <input v-model="form.autoUpdate" type="checkbox" role="switch" data-h="switch" />
               <span>{{ t("settings.autoUpdate") }}</span>
             </label>
             <small>{{ t("settings.autoUpdateHint") }}</small>
@@ -1153,7 +1258,7 @@ function setGround(choice: Ground): void {
               <span id="resume-mode">{{ t("resume.title") }}</span>
               <small>{{ t("settings.resumeHint") }}</small>
             </div>
-            <span class="seg" role="group" aria-labelledby="resume-mode">
+            <span data-h="seg" class="seg" role="group" aria-labelledby="resume-mode">
               <button v-for="mode in RESUME" :key="mode.id" type="button" :aria-pressed="form.resume === mode.id" @click="setResume(mode.id)">
                 {{ t(mode.label) }}
               </button>
@@ -1179,9 +1284,9 @@ function setGround(choice: Ground): void {
           </MissingProjects>
         </fieldset>
 
-        <section v-show="tab === 'about'" class="about" :aria-label="t('settings.about')">
+        <section v-show="shown === 'about'" class="about" :aria-label="t('settings.about')">
           <div class="app">
-            <PitwallGlyph :size="40" lamps="var(--run)" />
+            <PitwallGlyph :size="60" />
             <div class="app-text">
               <span class="app-name">Pitwall</span>
               <span v-if="version" class="version-row">
@@ -1193,19 +1298,19 @@ function setGround(choice: Ground): void {
               <span
                 v-if="downloadShare !== null"
                 class="update-bar"
+                data-h="bar"
+                :data-v="Math.round(downloadShare)"
                 role="progressbar"
                 :aria-label="t('about.update.progress')"
                 :aria-valuenow="Math.round(downloadShare)"
                 aria-valuemin="0"
                 aria-valuemax="100"
-              >
-                <span :style="{ width: `${downloadShare}%` }"></span>
-              </span>
+              ></span>
             </div>
             <button
               v-if="update?.status === 'idle' || update?.status === 'checking'"
               type="button"
-              class="control about-button"
+              data-h="btn" class="control about-button"
               :disabled="update.status === 'checking'"
               :aria-busy="update.status === 'checking'"
               @click="checkUpdate"
@@ -1214,9 +1319,9 @@ function setGround(choice: Ground): void {
               <span :class="{ hidden: update.status === 'checking' }">{{ t("about.update.check") }}</span>
               <Spinner v-if="update.status === 'checking'" class="over" :size="12" />
             </button>
-            <button v-else-if="update?.status === 'ready'" type="button" class="control primary about-button" @click="emit('openUpdate')">{{ t("common.restart") }}</button>
-            <button v-else-if="update?.status === 'available'" type="button" class="control about-button" @click="api.openLink('releases')">{{ t("update.openPage") }}</button>
-            <button v-else-if="update?.status === 'failed'" type="button" class="control about-button" @click="checkUpdate">{{ t("about.update.retry") }}</button>
+            <button v-else-if="update?.status === 'ready'" type="button" data-h="btn" data-primary class="control primary about-button" @click="emit('openUpdate')">{{ t("common.restart") }}</button>
+            <button v-else-if="update?.status === 'available'" type="button" data-h="btn" class="control about-button" @click="api.openLink('releases')">{{ t("update.openPage") }}</button>
+            <button v-else-if="update?.status === 'failed'" type="button" data-h="btn" class="control about-button" @click="checkUpdate">{{ t("about.update.retry") }}</button>
           </div>
           <p class="about-text">{{ t("about.blurb") }}</p>
 
@@ -1225,7 +1330,7 @@ function setGround(choice: Ground): void {
               <span>{{ t("about.madeBy") }}</span>
               <small>{{ t("about.bio") }}</small>
             </div>
-            <button type="button" class="control about-button" @click="api.openLink('site')">
+            <button type="button" data-h="btn" class="control about-button" @click="api.openLink('site')">
               aenzenith.com
               <Icon name="external" :size="13" />
             </button>
@@ -1236,7 +1341,7 @@ function setGround(choice: Ground): void {
               <span>{{ t("about.support") }}</span>
               <small>{{ t("about.supportText") }}</small>
             </div>
-            <button type="button" class="control about-button coffee" @click="api.openLink('coffee')">
+            <button type="button" data-h="btn" class="control about-button coffee" @click="api.openLink('coffee')">
               <Icon name="coffee" :size="15" />
               {{ t("about.coffee") }}
             </button>
@@ -1245,6 +1350,7 @@ function setGround(choice: Ground): void {
 
         <p v-if="error" class="error">{{ error }}</p>
       </form>
+      </section>
     </div>
   </dialog>
 </template>
@@ -1254,17 +1360,15 @@ function setGround(choice: Ground): void {
 /* A dialog over the window, like the command dialog. */
 /* Fixed height, so switching tabs never resizes it. */
 .settings {
-  width: 760px;
-  height: 540px;
-  max-width: calc(100vw - 48px);
-  max-height: calc(100vh - 48px);
+  width: min(1060px, calc(100vw - 110px));
+  height: min(712px, calc(100vh - 96px));
+  max-width: none;
+  max-height: none;
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .settings[open] {
@@ -1276,90 +1380,74 @@ function setGround(choice: Ground): void {
 /* On the night's road (styles/night.css): a sheet of glass over the window (`night-glass`: the blur
    is a layer of its own, so the (i) popovers inside it still open where they are asked to), lit
    along its top edge; its tabs' rail a shade lighter, the tab shown on a faint fill in a hairline. */
-:root[data-surface="main"][data-theme="dark"] .settings {
-  box-shadow:
-    var(--shadow-dialog),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
 
-:root[data-surface="main"][data-theme="dark"] .rail {
-  border-bottom-left-radius: 11px;
-  background: var(--bg-glass);
-}
 
-:root[data-surface="main"][data-theme="dark"] .rail button.on {
-  box-shadow: inset 0 0 0 1px var(--line-selected);
-}
 
 .head {
-  height: 52px;
+  height: 38px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding: 0 12px 0 24px;
-  border-bottom: 1px solid var(--line);
+  gap: 8px;
+  padding: 0 8px 0 16px;
 }
 
 .heading {
   flex-grow: 1;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
+  color: var(--strong);
 }
 
 .close {
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-muted);
+  width: 26px;
+  height: 26px;
 }
 
-.close:hover {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
-}
 
 .frame {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
+  gap: 12px;
+  padding: 0 14px 14px;
 }
 
 .rail {
-  width: 180px;
+  width: 204px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 12px 10px;
-  border-right: 1px solid var(--line);
+  padding: 10px 8px;
+}
+
+.tabs {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .rail button {
-  height: 32px;
+  height: 34px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
+  gap: 11px;
+  padding: 0 10px 0 12px;
   font-size: 13px;
-  color: var(--text-nav);
+  color: var(--soft);
   text-align: left;
+  white-space: nowrap;
 }
 
 .rail button:hover {
-  background: var(--bg-rail-hover);
+  color: var(--lit);
 }
 
 .rail button.on {
-  background: var(--bg-rail-on);
-  color: var(--text-strong);
+  color: var(--strong);
+  font-weight: 500;
 }
 
 .rail .grow {
@@ -1372,52 +1460,141 @@ function setGround(choice: Ground): void {
   display: inline-flex;
   justify-content: center;
   flex-shrink: 0;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .rail button.on .tab-icon {
-  color: var(--text-strong);
+  color: var(--soft);
+}
+
+/* The tab's sheet: its name over it, its rows scrolling under. */
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.main-head {
+  flex-shrink: 0;
+  padding: 18px 30px 8px;
+}
+
+.main-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--strong);
 }
 
 .body {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  padding: 4px 28px 20px;
+  padding: 0 30px 26px;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-/* The Agents tab: the list down its left edge, the agent's part beside it scrolling by itself. */
+/* The Agents tab (the canvas's): under the tab's name, the list down its left and beside it the
+   agent's part on a pane of its own, which holds still and scrolls inside, so its glass ends where
+   the sheet does. */
 .body.split {
-  padding: 0;
+  padding-bottom: 20px;
   overflow: hidden;
 }
 
 fieldset.agents {
   flex: 1 1 auto;
   min-height: 0;
-  flex-direction: row;
-  gap: 0;
-  padding: 0;
+  max-width: none;
+  margin-top: 2px;
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 18px;
 }
 
-/* Claude's tab as it always was: its rows are the fieldset's own. */
+/* Claude's tab as it always was: the pane and its room are no boxes, its rows the fieldset's own. */
+.ag-part:not(.own),
+.ag-in:not(.own),
 .agent-part:not(.own) {
   display: contents;
 }
 
-.agent-part.own {
-  flex: 1 1 auto;
+.ag-part.own {
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 18px 20px 20px;
+}
+
+.ag-in.own {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 18px 22px 16px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* The canvas's .fadey: its words fade out at the room's edges as they scroll past them. */
+.ag-in.fadey {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 18px), transparent 100%);
+}
+
+/* The part's rows stand one under the other, as the tab's own do; its parts under their names. */
+.agent-part.own {
+  display: flex;
+  flex-direction: column;
+}
+
+.agent-part.own > * {
+  flex-shrink: 0;
+}
+
+/* A part's name in the pane: as a tab's, a little closer to what came before. */
+.agent-part .part-label {
+  margin: 18px 0 4px;
+}
+
+/* The hook under its name: what it is and how it stands, what to know, then the one thing to do. */
+.hook.stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 12px 0 6px;
+}
+
+.hook.stack > .hook-title {
+  margin-bottom: 2px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.hook.stack > small {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.hook.stack > small.event {
+  color: var(--faint);
+}
+
+.hook.stack > small.event > span {
+  font-family: var(--mono, var(--font-mono));
+}
+
+.hook.stack > .buttons {
+  margin-top: 12px;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 @keyframes pop {
@@ -1431,17 +1608,22 @@ fieldset.agents {
 fieldset {
   flex-shrink: 0;
   min-width: 0;
+  max-width: 760px;
   margin: 0;
-  padding: 20px 0 0;
+  padding: 0;
   border: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 2px;
 }
 
 /* A part's label sits closer to what it names than the rows do to each other. */
 fieldset > .section-label {
-  margin-bottom: -6px;
+  margin: 20px 0 2px;
+}
+
+fieldset > .section-label:first-child {
+  margin-top: 6px;
 }
 
 .theme {
@@ -1449,52 +1631,89 @@ fieldset > .section-label {
 }
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 18px;
+  row-gap: 3px;
+  min-height: 46px;
+  padding: 8px 0;
   font-size: 13px;
+  color: var(--ink);
+}
+
+.field > :not(span):not(small):not(.check) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.field > .check {
+  grid-column: 1 / -1;
+  min-height: 0;
+  padding: 0;
 }
 
 .field small {
-  font-size: 12px;
-  color: var(--text-subtle);
+  grid-column: 1;
+  font-size: 11.5px;
+  color: var(--muted);
   line-height: 1.5;
 }
 
 input:not([type="checkbox"]),
 select {
-  height: 32px;
+  height: 28px;
   max-width: 320px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
+  color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* A pick: a plate with its value and a small chevron; the menu is the system's own. */
+select {
+  min-width: 168px;
+  padding-right: 28px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 11px) 50%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
 }
 
 .check {
   display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 18px;
+  min-height: 46px;
+  padding: 8px 0;
   font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink);
 }
 
-.check input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--run);
-}
 
 /* A box that can't be ticked as things stand. */
+/* A line that turns its switch from end to end: the kit lights it under the pointer, a little wider
+   than its words. */
+.check[data-h="row"] {
+  margin: 0 -12px;
+  padding: 8px 12px;
+}
+
 .check:has(input:disabled) {
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .hint {
-  font-size: 12px;
-  color: var(--text-subtle);
+  font-size: 11.5px;
+  color: var(--muted);
   line-height: 1.5;
 }
 
@@ -1511,19 +1730,8 @@ select {
 .play {
   width: 26px;
   height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
 }
 
-.play:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-  color: var(--text-strong);
-}
 
 .play:disabled {
   opacity: 0.35;
@@ -1541,9 +1749,9 @@ code {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1.5;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 /* The label never wraps; the text column gives way instead. */
@@ -1554,7 +1762,6 @@ code {
 
 /* The hook gone quiet while Claude works: a warning's colour, on its badge and its line. */
 .badge.warn {
-  background: var(--warn-bg);
   color: var(--warn-text);
 }
 
@@ -1575,7 +1782,7 @@ select.double {
 
 /* A row of Claude's while Claude is off. */
 .hook.off .hook-text > span {
-  color: var(--text-faint);
+  color: var(--faint);
 }
 
 .hook.off .seg {
@@ -1591,14 +1798,10 @@ select.double {
 .folder-path {
   flex: 1 1 auto;
   min-width: 0;
-  height: 32px;
-  line-height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  font-family: var(--font-mono);
+  max-width: 320px;
+  font-family: var(--mono, var(--font-mono));
   font-size: 12px;
+  color: var(--soft);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1606,65 +1809,55 @@ select.double {
 
 .folder-path.unset {
   font-family: var(--font);
-  font-size: 13px;
-  color: var(--text-subtle);
+  color: var(--faint);
 }
 
 .shortcut {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  column-gap: 18px;
+  row-gap: 3px;
+  min-height: 46px;
+  padding: 8px 0;
   font-size: 13px;
+  color: var(--ink);
 }
 
 .shortcut-label {
-  flex-shrink: 0;
-  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
 }
 
 .shortcut small {
-  font-size: 12px;
-  color: var(--text-subtle);
+  flex-basis: 100%;
+  font-size: 11.5px;
+  color: var(--muted);
 }
 
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
 
-.control.primary:hover {
-  background: var(--btn-primary-hover);
-}
 
 /* A way to somewhere else, not a setting: smaller, and no ground of its own until the pointer is
    on it. */
 .control.quiet {
   align-self: flex-start;
-  height: 28px;
-  padding: 0 10px;
-  background: transparent;
-  font-size: 12px;
-  color: var(--text-muted);
+  margin: 8px 0;
 }
 
-.control.quiet:hover {
-  background: var(--bg-icon-hover);
-  color: var(--text);
-}
 
 .about {
-  padding-top: 24px;
+  padding-top: 8px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
+  max-width: 760px;
 }
 
 .app {
   display: flex;
   align-items: center;
   gap: 14px;
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
 .app-text {
@@ -1681,8 +1874,8 @@ select.double {
 }
 
 .app-text small {
-  font-size: 12px;
-  color: var(--text-subtle);
+  font-size: 11.5px;
+  color: var(--muted);
 }
 
 /* The version, and beside it the way to its notes. */
@@ -1702,19 +1895,18 @@ select.double {
   min-width: 0;
   padding: 0;
   border: 0;
-  border-radius: 3px;
   background: transparent;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--soft);
   text-decoration: underline;
-  text-decoration-color: var(--text-faint);
+  text-decoration-color: var(--line);
   text-underline-offset: 3px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .link:hover {
-  color: var(--text-strong);
+  color: var(--lit);
   text-decoration-color: currentColor;
 }
 
@@ -1726,33 +1918,24 @@ select.double {
 /* The download so far: a thin neutral bar, no state colour. */
 .update-bar {
   display: block;
-  height: 4px;
-  margin-top: 6px;
-  border-radius: 2px;
-  background: var(--line);
-  overflow: hidden;
+  height: 6px;
+  margin-top: 8px;
 }
 
-.update-bar span {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--text-muted);
-}
 
 .about-text {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.55;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .about-block {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+  gap: 18px;
+  min-height: 46px;
+  padding: 8px 0;
 }
 
 .about-block-text {
@@ -1760,24 +1943,21 @@ select.double {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   font-size: 13px;
+  color: var(--ink);
 }
 
 .about-block-text small {
-  font-size: 12px;
-  color: var(--text-subtle);
-  line-height: 1.55;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
 }
 
 /* Its own colour: in the app's row the name's brighter white would reach it. */
 .about-button {
   position: relative;
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--text);
   white-space: nowrap;
 }
 

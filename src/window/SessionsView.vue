@@ -17,16 +17,18 @@ const shelf = ref<Shelf>("all");
 </script>
 
 <script setup lang="ts">
-import { computed, onMounted, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from "vue";
 
 import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
 import PeriodPicker from "../components/PeriodPicker.vue";
 import ProjectPicker from "../components/ProjectPicker.vue";
 import Spinner from "../components/Spinner.vue";
-import { agentName, agentOn, agentsOn, multiAgent } from "../lib/agents";
+import { agentInfo, agentName, agentOn, agentsOn, multiAgent } from "../lib/agents";
 import { opensChat, startChat } from "../lib/chat/open";
-import { agentsTab } from "../lib/format";
+import { clock } from "../lib/day";
+import { agentsTab, agoDays } from "../lib/format";
+import { KIT } from "../lib/hud/kit";
 import { t, type Key } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
 import { openInPanel, panelTyping, usePanelFollow } from "../lib/panel";
@@ -43,6 +45,7 @@ import GroupNameDialog from "./sessions/GroupNameDialog.vue";
 import SessionDetail from "./sessions/SessionDetail.vue";
 import SessionList from "./sessions/SessionList.vue";
 import SessionNotice from "./sessions/SessionNotice.vue";
+import { vPanelRoom } from "../lib/panelRoom";
 
 /** Every Claude Code session today, live (and every Codex session, while Codex is on: counts and
  * sections hold both, an agent picked beside the project narrows them); or, looking back, those of
@@ -56,12 +59,14 @@ const MIN_SPIN_MS = 400;
 
 /* ---------- which days ---------- */
 
-/** The days shown: today (null), an earlier day, or every day. Today again each time the page
+/** The days picked: today (null), an earlier day, or every day. Today again each time the page
  * opens. */
 const period = ref<Period>(null);
 
-/** The shown days' sessions as the core last told them (`claude_history`), each an ended row;
- * null until it has. The last answer stays while the next is on its way. */
+/** The days the page's sheets show, and their sessions as the core last told them
+ * (`claude_history`, each an ended row; null for today, whose are the live ones). Another pick
+ * keeps them on screen until its sessions are in; then the sheets turn over to them (`turnTo`). */
+const shownPeriod = ref<Period>(null);
 const history = ref<SessionsView | null>(null);
 let asked = 0;
 
@@ -76,10 +81,102 @@ async function loadHistory(): Promise<void> {
     // A core that can't tell them shows none.
     found = { now: Date.now(), hook: true, sessions: [], unlisted: 0 };
   }
-  if (ask === asked) history.value = found;
+  if (ask !== asked || period.value !== wanted) return;
+  // A fresh look at the days shown goes straight in; other days turn the sheets over.
+  if (wanted === shownPeriod.value && !turn.running) history.value = found;
+  else turnTo(wanted, found);
 }
 
-watch(period, () => void loadHistory());
+/* ---------- the sheets turning over to other days (the canvas's goDay) ---------- */
+
+/** The list's sheet and the details' (the session's, else the empty one shown before any was). */
+const column = ref<HTMLElement | null>(null);
+const detail = ref<InstanceType<typeof SessionDetail> | null>(null);
+const emptySheet = ref<HTMLElement | null>(null);
+
+/** The turn under way: the days it puts in at its half (the latest asked for, until then), whether
+ * it got there, and the days asked for after it, which turn the sheets again once it ends. */
+const turn: { running: boolean; half: boolean; to: { period: Period; found: SessionsView | null } | null; then: { period: Period; found: SessionsView | null } | null } = {
+  running: false,
+  half: false,
+  to: null,
+  then: null,
+};
+
+/** Waiting longer than a second for the days picked: the heading says the sessions are being read,
+ * while the sheets keep the days they show. */
+const slow = ref(false);
+let slowTimer = 0;
+
+function stopWaiting(): void {
+  window.clearTimeout(slowTimer);
+  slow.value = false;
+}
+
+/** The days picked are in: the list's sheet turns over its middle (KIT.fold, 0.36 s) and the
+ * details' with it (0.42 s), the new days put in at the list's half, as the canvas's goDay does.
+ * Without the kit, or with reduced motion, they go straight in. */
+function turnTo(days: Period, found: SessionsView | null): void {
+  stopWaiting();
+  const to = { period: days, found };
+  if (turn.running) {
+    if (turn.half) turn.then = to;
+    else turn.to = to;
+    return;
+  }
+  const put = (): void => {
+    turn.half = true;
+    const next = turn.to ?? to;
+    if (next.period !== null) history.value = next.found;
+    shownPeriod.value = next.period;
+  };
+  const el = column.value;
+  if (!el || !KIT.started) {
+    turn.to = to;
+    put();
+    turn.to = null;
+    turn.half = false;
+    return;
+  }
+  turn.running = true;
+  turn.half = false;
+  turn.to = to;
+  if (detail.value) detail.value.turnDays(0.42);
+  else if (emptySheet.value) KIT.fold(emptySheet.value, () => undefined, { dur: 0.42 });
+  KIT.fold(el, put, {
+    dur: 0.36,
+    done: () => {
+      turn.running = false;
+      turn.half = false;
+      turn.to = null;
+      const then = turn.then;
+      turn.then = null;
+      if (!then) return;
+      // A fresh look at the days it turned to goes straight in; other days turn the sheets again.
+      if (then.period !== shownPeriod.value) turnTo(then.period, then.found);
+      else if (then.period !== null) history.value = then.found;
+    },
+  });
+}
+
+watch(period, (days) => {
+  stopWaiting();
+  if (days === null) {
+    // Today's are the live ones, here already.
+    asked++;
+    if (shownPeriod.value !== null || turn.running) turnTo(null, null);
+    return;
+  }
+  if (days === shownPeriod.value && !turn.running) {
+    // Back to the days shown before the others came: nothing turns.
+    asked++;
+    return;
+  }
+  slowTimer = window.setTimeout(() => {
+    if (period.value !== shownPeriod.value && !turn.running) slow.value = true;
+  }, 1000);
+  void loadHistory();
+});
 // Past midnight the earlier days are one more.
 watch(today, () => void loadHistory());
 
@@ -87,6 +184,7 @@ watch(today, () => void loadHistory());
 watch(visible, (on) => {
   if (on) void loadHistory();
 });
+onBeforeUnmount(() => window.clearTimeout(slowTimer));
 
 /** A session's time in the days before today and its time today, added up. The hours they were made
  * of are left out, as several days don't share a day's axis. */
@@ -104,11 +202,11 @@ function summed(before: SessionRow["today"], day: SessionRow["today"]): SessionR
  */
 const view = computed<SessionsView | null>(() => {
   const live = sessions.value;
-  if (period.value === null) return live;
+  if (shownPeriod.value === null) return live;
   const past = history.value;
   if (!past) return null;
 
-  const every = period.value === ALL;
+  const every = shownPeriod.value === ALL;
   const current = new Map((live?.sessions ?? []).map((row) => [row.id, row]));
   const rows = past.sessions.map((row) => {
     const open = current.get(row.id);
@@ -144,6 +242,22 @@ const waits = computed(() => sessionWaits(all.value));
 /** The agent picked, while there are agents to pick from (more than one on, the one picked among
  * them). */
 const agentShown = computed<Agent | null>(() => (multiAgent.value && agentScope.value && agentsOn.value.includes(agentScope.value) ? agentScope.value : null));
+
+/** The hooks' last events under the filters (Settings' "The last event came…"): Claude while its
+ * hook is in, Codex while it is found and its hook in; an agent never heard shows nothing. */
+const hookLine = computed(() => {
+  const shot = snapshot.value;
+  if (!shot) return [];
+  const line: { agent: Agent; at: number; quiet: number | null }[] = [];
+  if (agentOn("claude") && shot.claudeHook && shot.claudeHeard) line.push({ agent: "claude", at: shot.claudeHeard, quiet: shot.claudeQuiet ?? null });
+  const codex = agentInfo("codex");
+  if (agentOn("codex") && codex?.found && codex.hook !== "missing" && shot.codexHeard) line.push({ agent: "codex", at: shot.codexHeard, quiet: null });
+  return line;
+});
+/** How long a Silent turn has gone on, in minutes, as Settings counts it. */
+function quietMinutes(since: number): number {
+  return Math.max(1, Math.floor((now.value - since) / 60_000));
+}
 
 /** The agent filter's menu, under its button: every agent, then each one that is on. */
 function agentMenu(event: MouseEvent): void {
@@ -199,7 +313,7 @@ const counts = computed(() => {
 
 const current = computed(() => FILTERS.find((f) => f.id === filter.value) ?? FILTERS[0]);
 /** A tab's name; looking back, the ended ones didn't end today. */
-const filterLabel = (f: (typeof FILTERS)[number]): string => t(f.id === "ended" && period.value !== null ? "sessions.filter.endedPast" : f.label);
+const filterLabel = (f: (typeof FILTERS)[number]): string => t(f.id === "ended" && shownPeriod.value !== null ? "sessions.filter.endedPast" : f.label);
 /** The user's groups are sections of their own, before the states, but on a group's own shelf. */
 const fresh = computed(() => layout(pool.value, current.value.sections, shelf.value === "all" || shelf.value === "unread" ? sessionGroups.value : []));
 
@@ -221,9 +335,9 @@ function hold(by: keyof typeof held, on: boolean): void {
   frozen.value = holding.value ? (frozen.value ?? fresh.value) : null;
 }
 
-// A new filter, project, agent, shelf or search is a new list: its order is taken as it stands. So
-// is a session archived, marked or moved into a group: what the user did shows at once.
-watch([filter, q, scope, agentShown, shelf, sessionsMeta], () => {
+// A new filter, project, agent, shelf, search or days is a new list: its order is taken as it
+// stands. So is a session archived, marked or moved into a group: what the user did shows at once.
+watch([filter, q, scope, agentShown, shelf, sessionsMeta, shownPeriod], () => {
   if (holding.value) frozen.value = fresh.value;
 });
 
@@ -241,6 +355,18 @@ watch(
 );
 
 const selected = computed(() => (selectedId.value ? (byId.value.get(selectedId.value) ?? null) : null));
+
+/** The session the details' sheet showed last: with none selected it stays, its face blank, so the
+ * sheet turns over as one (the canvas's details) rather than giving way to another mid-turn. */
+const lastShown = shallowRef<SessionRow | null>(null);
+watch(
+  selected,
+  (row) => {
+    if (row) lastShown.value = row;
+  },
+  { immediate: true },
+);
+const detailRow = computed(() => selected.value ?? lastShown.value);
 
 /** The selected session's project's other sessions waiting on you: marking it seen clears them too. */
 const others = computed(() => (selected.value ? othersWaiting(selected.value, all.value) : 0));
@@ -466,7 +592,7 @@ const subtitle = computed(() => {
 });
 
 /** No session at all in the days shown. */
-const emptyTitle = computed<Key>(() => whoseKey(period.value === null ? "sessions.empty.title" : period.value === ALL ? "sessions.empty.titleAll" : "sessions.empty.titlePast"));
+const emptyTitle = computed<Key>(() => whoseKey(shownPeriod.value === null ? "sessions.empty.title" : shownPeriod.value === ALL ? "sessions.empty.titleAll" : "sessions.empty.titlePast"));
 
 const noneText = computed(() => {
   if (q.value) return t("sessions.none.search");
@@ -481,10 +607,10 @@ const noneText = computed(() => {
     case "working":
       return t("sessions.none.working");
     case "ended":
-      return t(period.value === null ? "sessions.none.ended" : "sessions.none.endedPast");
+      return t(shownPeriod.value === null ? "sessions.none.ended" : "sessions.none.endedPast");
     default:
-      if (project.value) return t(period.value === null ? "sessions.none.project" : "sessions.none.projectPast", { project: project.value.name });
-      return t(period.value === null ? "sessions.none.listed" : "sessions.none.listedPast");
+      if (project.value) return t(shownPeriod.value === null ? "sessions.none.project" : "sessions.none.projectPast", { project: project.value.name });
+      return t(shownPeriod.value === null ? "sessions.none.listed" : "sessions.none.listedPast");
   }
 });
 
@@ -540,21 +666,28 @@ onMounted(() => {
 
 <template>
   <div class="sessions">
-    <main class="column">
-      <!-- Its heading and free space drag the window; the days and the search box stay clickable. -->
-      <header class="bar" :data-tauri-drag-region="dragRegion">
-        <div class="heading">
-          <span class="title">{{ t("sessions.title") }}</span>
-          <span class="subtitle">{{ subtitle }}</span>
-        </div>
-        <PeriodPicker v-model="period" />
-        <label class="sr-only" for="session-search">{{ t("sessions.search") }}</label>
-        <input id="session-search" v-model="query" type="search" :placeholder="t('sessions.search')" @keydown.down.prevent="focusSelected" />
-      </header>
+    <!-- Its heading and free space drag the window; the days and the search box stay clickable. -->
+    <header class="bar" :data-tauri-drag-region="dragRegion">
+      <div class="heading">
+        <span class="title">{{ t("sessions.title") }}</span>
+        <!-- The days picked taking longer than a second to come: said here, while the sheets keep
+             the days they show. -->
+        <span v-if="slow" class="subtitle slow" role="status"><Spinner :size="11" />{{ t(whoseKey("sessions.loading")) }}</span>
+        <span v-else class="subtitle">{{ subtitle }}</span>
+      </div>
+      <PeriodPicker v-model="period" />
+      <label class="sr-only" for="session-search">{{ t("sessions.search") }}</label>
+      <input id="session-search" v-model="query" data-h="field" type="search" :placeholder="t('sessions.search')" @keydown.down.prevent="focusSelected" />
+    </header>
+
+    <!-- The HUD's room (lib/hud): the list's sheet and the details' sheet, ending above the
+         terminal panel. -->
+    <div v-panel-room class="body">
+    <main ref="column" class="column" data-h="sheet" data-bend="left" data-cut="4 14 4 14" data-grid="0 0 0 0">
 
       <!-- The list's filters, level with the details' header line (56 + 44 = 100px). -->
       <div :class="['filters', { paired: multiAgent }]">
-        <div role="tablist" class="tabs" :aria-label="t('sessions.filters')">
+        <div role="tablist" class="tabs" data-h="seg" :aria-label="t('sessions.filters')">
           <button
             v-for="(f, i) in FILTERS"
             :key="f.id"
@@ -577,6 +710,8 @@ onMounted(() => {
         <button
           type="button"
           :class="['shelf-pick', { on: shelf !== 'all' }]"
+          data-h="btn"
+          data-quiet
           aria-haspopup="menu"
           :aria-label="t('chatSurface.shelf.label')"
           :title="shelf === 'all' ? t('chatSurface.shelf.label') : shelfName(shelf)"
@@ -586,7 +721,7 @@ onMounted(() => {
           <span v-if="shelf !== 'all'" class="shelf-text">{{ shelfName(shelf) }}</span>
         </button>
         <!-- Beside the projects: whose sessions, while more than one agent is on. -->
-        <button v-if="multiAgent" type="button" class="agent-pick" aria-haspopup="menu" :aria-label="t('sessions.filter.agentLabel')" :title="t('sessions.filter.agentLabel')" @click="agentMenu">
+        <button v-if="multiAgent" type="button" class="agent-pick" data-h="btn" aria-haspopup="menu" :aria-label="t('sessions.filter.agentLabel')" :title="t('sessions.filter.agentLabel')" @click="agentMenu">
           <AgentMark v-if="agentShown" :agent="agentShown" :size="12" />
           <span v-else class="agent-pick-every"><AgentMark v-for="each in agentsOn" :key="each" :agent="each" :size="12" /></span>
           <span class="agent-pick-text">{{ agentShown ? agentName(agentShown) : t("sessions.filter.allAgents") }}</span>
@@ -595,13 +730,25 @@ onMounted(() => {
         <ProjectPicker :class="['picker', { paired: multiAgent }]" :projects="projects" :scope="scope" :waits="waits" label="sessions.pickerLabel" @pick="scope = $event" />
       </div>
 
+      <!-- When each agent's hook last spoke, in Settings' words: an agent that is on, its hook in and
+           heard. The dot is the hook's state: at work, or Silent (a turn ten minutes without it). -->
+      <div v-if="hookLine.length" class="hook-line">
+        <span v-for="each in hookLine" :key="each.agent" class="hook-part" :title="each.quiet ? t('settings.agents.hook.quiet', { count: quietMinutes(each.quiet) }) : clock(each.at)">
+          <AgentMark :agent="each.agent" :size="12" />
+          <span class="hook-name">{{ agentName(each.agent) }}</span>
+          <span :class="['hook-dot', { warn: each.quiet }]" aria-hidden="true"></span>
+          <span class="hook-when">{{ t("settings.agents.hook.lastEvent", { time: agoDays(each.at, now) }) }}</span>
+          <span v-if="each.quiet" class="hook-silent">{{ t("settings.agents.hook.silent") }}</span>
+        </span>
+      </div>
+
       <!-- Only the list scrolls, never the window. -->
       <div class="scroll">
         <div class="content">
           <SessionNotice v-if="view && !view.hook && agentOn('claude')" :tag="t('sessions.noHook.tag')" :title="t('sessions.noHook.title')">
             {{ t(agentsTab ? "sessions.noHook.body.agents" : "sessions.noHook.body") }}
             <template #action>
-              <button type="button" class="control" @click="emit('openSettings')">{{ t("settings.addHook") }}</button>
+              <button type="button" class="control" data-h="btn" @click="emit('openSettings')">{{ t("settings.addHook") }}</button>
             </template>
           </SessionNotice>
 
@@ -611,12 +758,13 @@ onMounted(() => {
           </div>
 
           <SessionNotice v-else-if="!all.length" :tag="t('sessions.empty.tag')" :title="t(emptyTitle)">
-            {{ t(whoseKey(period === null ? "sessions.empty.body" : "sessions.empty.bodyPast")) }}
-            <template v-if="(panelName || claudeProject) && period === null" #action>
+            {{ t(whoseKey(shownPeriod === null ? "sessions.empty.body" : "sessions.empty.bodyPast")) }}
+            <template v-if="(panelName || claudeProject) && shownPeriod === null" #action>
               <!-- A chat while Settings › Claude says Claude opens in one (TerminalPanel: openAgent). -->
               <button
                 type="button"
                 class="control"
+                data-h="btn"
                 :title="t(opensChat() ? 'chatSurface.sessions.openChatTitle' : 'sessions.empty.openClaudeTitle', { project: panelName ?? claudeProject ?? '' })"
                 @click="openClaude"
               >
@@ -633,7 +781,7 @@ onMounted(() => {
               :selected="selectedId"
               :now="now"
               :label="filterLabel(current)"
-              :plain="period !== null"
+              :plain="shownPeriod !== null"
               :unread="unreadIds"
               @select="selectedId = $event"
               @bring-up="openRow"
@@ -653,21 +801,29 @@ onMounted(() => {
 
     </main>
 
+    <!-- Nothing selected: the sheet of the session shown last stays, blank. -->
     <SessionDetail
-      v-if="selected"
-      :row="selected"
+      v-if="detailRow"
+      ref="detail"
+      :row="detailRow"
+      :blank="!selected"
       :rows="all"
       :now="now"
       :others="others"
       :last-message="lastMessage"
-      :period="period"
-      :chat="chattable(selected)"
-      :chat-busy="chatting === selected.id"
-      @mark-seen="markSeen(selected.id)"
-      @chat="openInChat(selected.id)"
+      :period="shownPeriod"
+      :chat="!!selected && chattable(selected)"
+      :chat-busy="chatting === detailRow.id"
+      actions
+      :bring-busy="pending === detailRow.id"
+      @mark-seen="markSeen(detailRow.id)"
+      @chat="openInChat(detailRow.id)"
+      @bring="bringUp(detailRow.id)"
+      @project="openProject(detailRow.id)"
     />
-    <!-- Nothing to show: the panel stays blank but keeps its place, so the layout never jumps. -->
-    <section v-else class="detail-empty" :aria-label="t('sessions.details')"></section>
+    <!-- Nothing shown yet: the panel stays blank but keeps its place, so the layout never jumps. -->
+    <section v-else ref="emptySheet" class="detail-empty" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 0 0 0" :aria-label="t('sessions.details')"></section>
+    </div>
 
     <GroupNameDialog v-if="naming" :name="naming.group?.name ?? null" :count="naming.take.length" @save="saveGroup" @close="naming = null" />
   </div>
@@ -675,13 +831,27 @@ onMounted(() => {
 
 <style scoped>
 .sessions {
+  /* The details' sheet, as wide as the canvas's. */
+  --detail-w: clamp(332px, calc((100vw - 232px) * 0.34), 440px);
   flex-grow: 1;
   min-width: 0;
   display: flex;
+  flex-direction: column;
   overflow: clip;
 }
 
+/* The sheets' room (the canvas's Sessions), ending above the terminal panel lying over the page
+   (WindowApp: `--panel-over`). */
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+  padding: 0 14px calc(12px + var(--panel-over, 0px));
+}
+
 .column {
+  position: relative;
   flex-grow: 1;
   min-width: 0;
   display: flex;
@@ -692,12 +862,12 @@ onMounted(() => {
 /* As tall as the projects toolbar, so switching never moves the title; no line under it: the
    filters below belong to the same head. */
 .bar {
-  height: 56px;
+  height: 62px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 20px;
+  padding: 0 16px 0 22px;
   container-type: inline-size;
 }
 
@@ -721,7 +891,7 @@ onMounted(() => {
 }
 
 .title {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -738,18 +908,26 @@ onMounted(() => {
   text-overflow: ellipsis;
 }
 
+.subtitle.slow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 input[type="search"] {
   width: 220px;
   min-width: 110px;
   flex-shrink: 1;
   height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
+  border: 0;
   color: var(--text);
   font: inherit;
   font-size: 13px;
+}
+:root.h-gl input[type="search"] {
+  border-radius: 0;
+  background: transparent;
 }
 
 input[type="search"]::placeholder {
@@ -763,10 +941,65 @@ input[type="search"]::placeholder {
   display: flex;
   align-items: center;
   gap: 12px;
-  /* Room below, so the tabs sit closer to the title than to the list. */
-  padding: 0 20px 8px;
-  border-bottom: 1px solid var(--line-soft);
+  padding: 14px 18px 4px 22px;
+  box-sizing: content-box;
   container-type: inline-size;
+}
+
+/* The hooks' line: each agent's mark and name, its hook's state as a dot, when it last spoke. */
+.hook-line {
+  flex-shrink: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 2px 18px 2px 24px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.hook-part {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.hook-part:last-child {
+  flex-shrink: 1;
+}
+.hook-name {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.hook-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: var(--run);
+  box-shadow: 0 0 6px var(--run);
+}
+.hook-dot.warn {
+  background: var(--warn);
+  box-shadow: 0 0 6px var(--warn);
+}
+/* Silent, as Settings' badge says it: a warning's words in a warning's hairline. */
+.hook-silent {
+  flex-shrink: 0;
+  margin-left: 3px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--warn) 60%, transparent);
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--warn-text);
+}
+.hook-when {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tabs {
@@ -784,25 +1017,21 @@ input[type="search"]::placeholder {
   gap: 8px;
   padding: 0 8px 0 12px;
   border: 0;
-  border-radius: 7px;
-  background: transparent;
   font-size: 13px;
   color: var(--text-subtle);
 }
-
+/* The browser's ground steps back; without the kit's WebGL its CSS glass plates the tab shown. */
+.tabs button:not(.on),
+:root.h-gl .tabs button {
+  border-radius: 0;
+  background: transparent;
+}
+/* The HUD draws the segment's plate and the tab shown (lib/hud: data-h="seg", aria-selected). */
 .tabs button:hover:not(.on) {
-  background: var(--bg-row-hover);
   color: var(--text-muted);
 }
-
 .tabs button.on {
-  background: var(--bg-lit);
   color: var(--text-strong);
-}
-
-/* The tab shown, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
-:root[data-surface="main"][data-theme="dark"] .tabs button.on {
-  box-shadow: inset 0 0 0 1px var(--line-selected);
 }
 
 .tab-label {
@@ -894,10 +1123,13 @@ input[type="search"]::placeholder {
   padding: 0 8px;
   border: 0;
   border-radius: 7px;
-  background: transparent;
   font-size: 13px;
   color: var(--text-subtle);
   white-space: nowrap;
+}
+.shelf-pick:not(:hover),
+:root.h-gl .shelf-pick {
+  background: transparent;
 }
 
 .shelf-pick svg {
@@ -905,14 +1137,12 @@ input[type="search"]::placeholder {
 }
 
 .shelf-pick:hover:not(.on) {
-  background: var(--bg-row-hover);
   color: var(--text-muted);
 }
 
 .shelf-pick.on {
   max-width: 160px;
   padding: 0 10px 0 8px;
-  background: var(--bg-lit);
   color: var(--text-strong);
 }
 
@@ -966,16 +1196,10 @@ input[type="search"]::placeholder {
   height: 30px;
   margin-left: auto;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  border: 0;
   font-size: 12px;
   color: var(--text-soft);
   white-space: nowrap;
-}
-
-.agent-pick:hover {
-  background: var(--bg-control-on);
 }
 
 .agent-pick svg {
@@ -1127,14 +1351,6 @@ input[type="search"]::placeholder {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: var(--panel-over, 0px);
-  scroll-padding-bottom: var(--panel-over, 0px);
-}
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.scroll::-webkit-scrollbar-track {
-  margin-bottom: var(--panel-over, 0px);
 }
 
 
@@ -1148,16 +1364,16 @@ input[type="search"]::placeholder {
 .control {
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  border: 0;
   font-size: 13px;
 }
 
-.control:hover {
-  background: var(--bg-control-hover);
+/* The HUD draws these buttons' plates (lib/hud: data-h="btn"); the browser's own ground steps back.
+   Without the kit's WebGL its CSS glass draws them. */
+:root.h-gl .control,
+:root.h-gl .agent-pick {
+  background: transparent;
 }
-
 .loading {
   display: flex;
   align-items: center;
@@ -1183,9 +1399,8 @@ input[type="search"]::placeholder {
 }
 
 .detail-empty {
-  width: 380px;
+  position: relative;
+  width: var(--detail-w);
   flex-shrink: 0;
-  background: var(--bg-detail);
-  border-left: 1px solid var(--line);
 }
 </style>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import Icon from "../../components/Icon.vue";
+import { lift, liftAttr } from "../../lib/hud/lift";
 import type { ChangeEntry, ChatModel, DetailTab } from "../../lib/chat/store";
 import type { ChatAnswer, ChatPending } from "../../lib/chat/wire";
 import { t } from "../../lib/i18n";
@@ -24,6 +25,11 @@ const TABS: DetailTab[] = ["tasks", "changes", "commands"];
 const NAMES: Record<DetailTab, "chat.side.tasks" | "chat.side.changes" | "chat.side.commands"> = { tasks: "chat.side.tasks", changes: "chat.side.changes", commands: "chat.side.commands" };
 
 const ui = computed(() => props.model.ui);
+
+/** Into the top layer as it shows (lib/hud/lift): the conversation's words are masked under it and
+ * nothing clips it; ChatView places it on the status line. */
+const card = ref<HTMLElement | null>(null);
+onMounted(() => lift(card.value));
 
 /** A row's place in the chat's order: every key is made from one count, in the order things came. */
 function order(key: string): number {
@@ -132,24 +138,26 @@ watch(
 </script>
 
 <template>
-  <section class="detail-card" role="dialog" :aria-label="t('chat.side.title')">
-    <div class="head" role="tablist">
-      <button
-        v-for="each in TABS"
-        :key="each"
-        type="button"
-        role="tab"
-        :aria-selected="tab === each"
-        :class="['tab', { on: tab === each }]"
-        @click="emit('tab', each)"
-      >
-        {{ t(NAMES[each]) }}<span class="count">{{ counts[each] }}</span>
-      </button>
+  <section ref="card" class="detail-card" :popover="liftAttr" data-hroot="menu" data-h="pane" data-cut="6 6 6 6" role="dialog" :aria-label="t('chat.side.title')">
+    <div class="head">
+      <div class="tabs" data-h="seg" role="tablist">
+        <button
+          v-for="each in TABS"
+          :key="each"
+          type="button"
+          role="tab"
+          :aria-selected="tab === each"
+          :class="['tab', { on: tab === each }]"
+          @click="emit('tab', each)"
+        >
+          {{ t(NAMES[each]) }}<span class="count">{{ counts[each] }}</span>
+        </button>
+      </div>
       <span class="grow"></span>
-      <button type="button" :class="['recent', { on: ui.recent }]" :aria-pressed="ui.recent" @click="ui.recent = !ui.recent">
+      <button type="button" data-h="btn" data-quiet :class="['recent', { on: ui.recent }]" :aria-pressed="ui.recent" @click="ui.recent = !ui.recent">
         <Icon name="filter" :size="12" class="funnel" />{{ t("chat.side.recent") }}
       </button>
-      <button type="button" class="close" :aria-label="t('common.close')" :title="t('common.close')" @click="emit('close')">
+      <button type="button" data-h="btn" data-quiet class="close" :aria-label="t('common.close')" :title="t('common.close')" @click="emit('close')">
         <Icon name="close" :size="12" />
       </button>
     </div>
@@ -339,5 +347,54 @@ watch(
   margin: 12px 14px;
   font-size: 12px;
   color: var(--text-faint);
+}
+.tabs {
+  display: flex;
+  align-items: center;
+}
+
+/* In the top layer (lib/hud/lift): placed by ChatView on the line, not by the UA's centring. */
+.detail-card[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+}
+
+/* While the HUD kit draws (lib/hud, `h-gl` on the root) the card is its pane, the tabs its seg and
+   the buttons its own: their grounds, frames and the tab's underline step back. */
+:root.h-gl .detail-card[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.recent[data-h] {
+  width: auto;
+}
+
+:root.h-gl .head {
+  border-bottom-color: var(--line);
+}
+
+:root.h-gl .tabs {
+  height: 26px;
+}
+
+:root.h-gl .tab {
+  height: 22px;
+}
+
+:root.h-gl .tab.on::after {
+  display: none;
+}
+
+/* The CSS glass keeps the card's own tabs: no frame round them. */
+:root:not(.h-gl) .tabs {
+  height: auto;
+  padding: 0;
+  box-shadow: none;
 }
 </style>

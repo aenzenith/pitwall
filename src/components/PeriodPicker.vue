@@ -84,10 +84,10 @@ function openMenu(event: MouseEvent): void {
 <template>
   <div class="period">
     <div class="period-full">
-      <button type="button" class="arrow" :aria-label="t('day.previous')" :title="t('day.previous')" :disabled="before === undefined" @click="step(before)">
+      <button type="button" class="arrow" data-h="btn" data-quiet :aria-label="t('day.previous')" :title="t('day.previous')" :disabled="before === undefined" @click="step(before)">
         <Icon name="back" :size="14" />
       </button>
-      <div role="tablist" class="tabs" :aria-label="t('period.label')">
+      <div role="tablist" class="tabs" data-h="seg" :aria-label="t('period.label')">
         <button
           v-for="(tab, i) in tabs"
           :key="tab.id"
@@ -103,7 +103,7 @@ function openMenu(event: MouseEvent): void {
           <span v-for="text in tab.widths" :key="text" class="width" aria-hidden="true">{{ text }}</span>
         </button>
       </div>
-      <button type="button" class="arrow" :aria-label="t('day.next')" :title="t('day.next')" :disabled="after === undefined" @click="step(after)">
+      <button type="button" class="arrow" data-h="btn" data-quiet :aria-label="t('day.next')" :title="t('day.next')" :disabled="after === undefined" @click="step(after)">
         <Icon name="chevron" :size="14" />
       </button>
     </div>
@@ -111,6 +111,8 @@ function openMenu(event: MouseEvent): void {
     <button
       type="button"
       :class="['period-compact', { set: period !== null }]"
+      data-h="btn"
+      :data-sel="period !== null ? '1' : undefined"
       aria-haspopup="menu"
       :aria-label="`${t('period.label')}: ${periodLabel(period, today)}`"
       :title="`${t('period.label')}: ${periodLabel(period, today)}`"
@@ -248,5 +250,24 @@ function openMenu(event: MouseEvent): void {
 
 .period-compact.set {
   background: var(--bg-control-on);
+}
+
+/* While the kit draws: its seg's plate slides under the picked tab, its buttons' plates and light are
+   its own; the CSS glass keeps these. */
+:root.h-gl .tabs,
+:root.h-gl .period-compact,
+:root.h-gl .period-compact.set {
+  border-color: transparent;
+  background: transparent;
+}
+
+:root.h-gl .tabs button.on {
+  background: transparent;
+  box-shadow: none;
+}
+
+:root.h-gl .arrow:hover:not(:disabled),
+:root.h-gl .period-compact:hover {
+  background: transparent;
 }
 </style>

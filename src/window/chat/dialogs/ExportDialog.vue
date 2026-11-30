@@ -83,20 +83,20 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
 
     <template #foot>
       <template v-if="saved === null">
-        <button type="button" class="control" :disabled="!text.trim() || saving" @click="frame?.close()">{{ t("common.cancel") }}</button>
-        <button type="button" class="control" :disabled="!text.trim() || saving" @click="copy">
+        <button type="button" data-h="btn" data-ghostbtn class="control" :disabled="!text.trim() || saving" @click="frame?.close()">{{ t("common.cancel") }}</button>
+        <button type="button" data-h="btn" data-ghostbtn class="control" :disabled="!text.trim() || saving" @click="copy">
           <!-- Both words hold their room: the button keeps its width when it says it copied. -->
           <span class="stack">
             <span :class="{ hidden: copied }">{{ t("chatDialog.export.copy") }}</span>
             <span :class="{ hidden: !copied }" aria-live="polite">{{ t("chatDialog.export.copied") }}</span>
           </span>
         </button>
-        <button type="button" class="control primary" :disabled="!text.trim() || saving" :aria-busy="saving" @click="save">
+        <button type="button" data-h="btn" data-primary class="control primary" :disabled="!text.trim() || saving" :aria-busy="saving" @click="save">
           <span :class="{ hidden: saving }">{{ t("chatDialog.export.save") }}</span>
           <Spinner v-if="saving" class="over" :size="12" />
         </button>
       </template>
-      <button v-else type="button" class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
+      <button v-else type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
     </template>
   </DialogFrame>
 </template>

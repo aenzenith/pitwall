@@ -86,7 +86,7 @@ const checkHook = () =>
 
 <template>
   <div class="codex" @change.stop>
-    <AgentHead agent="codex" :detail="detail" :faded="!info.found" />
+    <AgentHead agent="codex" :detail="detail" :faded="!info.found" :on="info.on && info.found" />
 
     <!-- Not on this computer. -->
     <template v-if="!info.found">
@@ -99,92 +99,91 @@ const checkHook = () =>
       </p>
     </template>
 
-    <!-- Off by the user's word: nothing of it is read; what Pitwall put into it stays. -->
+    <!-- Off by the user's word: nothing of it is read; what Pitwall put into it stays. Its name and
+         how it stands, what that means, and under them the ways to take that out. -->
     <template v-else-if="!info.on">
-      <div class="hook-text">
-        <span class="hook-title">
+      <div class="hook stack">
+        <span class="hook-title wraps">
           {{ t("settings.agents.offTitle.codex") }}
           <span class="badge">{{ t("settings.off") }}</span>
         </span>
         <small>{{ t("settings.agents.offText.codex") }}</small>
-      </div>
-      <div v-if="!hookTakenOut || radioOn" class="buttons">
-        <button v-if="!hookTakenOut" type="button" class="control" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="removeOffHook">
-          <span :class="{ hidden: busy === 'hook' }">{{ t("settings.removeHook") }}</span>
-          <Spinner v-if="busy === 'hook'" class="over" :size="12" />
-        </button>
-        <button v-if="radioOn" type="button" class="control" :disabled="!!busy" :aria-busy="busy === 'radio'" @click="removeRadio">
-          <span :class="{ hidden: busy === 'radio' }">{{ t("settings.agents.removeRadio") }}</span>
-          <Spinner v-if="busy === 'radio'" class="over" :size="12" />
-        </button>
+        <div v-if="!hookTakenOut || radioOn" class="buttons">
+          <button v-if="!hookTakenOut" type="button" data-h="btn" class="control" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="removeOffHook">
+            <span :class="{ hidden: busy === 'hook' }">{{ t("settings.removeHook") }}</span>
+            <Spinner v-if="busy === 'hook'" class="over" :size="12" />
+          </button>
+          <button v-if="radioOn" type="button" data-h="btn" class="control" :disabled="!!busy" :aria-busy="busy === 'radio'" @click="removeRadio">
+            <span :class="{ hidden: busy === 'radio' }">{{ t("settings.agents.removeRadio") }}</span>
+            <Spinner v-if="busy === 'radio'" class="over" :size="12" />
+          </button>
+        </div>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </template>
 
     <template v-else>
-      <!-- Its fuel, as Claude's part has it (the same rows, the same gaps); no interval: nothing is
-           asked for it. -->
-      <div class="fuel section">
-        <label class="box">
-          <input type="checkbox" :checked="fuelInBar" @change="setFuel({ bar: ($event.target as HTMLInputElement).checked })" />
-          <span>{{ t("settings.fuelInBar") }}</span>
-        </label>
-        <label class="box">
-          <input type="checkbox" :checked="fuelInPopover" @change="setFuel({ popover: ($event.target as HTMLInputElement).checked })" />
-          <span>{{ t("settings.fuelInPopover") }}</span>
-        </label>
-        <!-- Where Claude's has its interval: a title and what to know, with nothing to set. -->
-        <div class="hook">
-          <div class="hook-text">
-            <span>{{ t("settings.agents.fuelTitle") }}</span>
-            <small>{{ t("settings.agents.fuelText.codex") }}</small>
-          </div>
+      <!-- Its fuel, as Claude's part has it (the same rows); no interval: nothing is asked for it,
+           and where Claude's has it, a title and what to know, with nothing to set. -->
+      <label data-h="row" class="check">
+        <input type="checkbox" role="switch" data-h="switch" :checked="fuelInBar" @change="setFuel({ bar: ($event.target as HTMLInputElement).checked })" />
+        <span>{{ t("settings.fuelInBar") }}</span>
+      </label>
+      <label data-h="row" class="check">
+        <input type="checkbox" role="switch" data-h="switch" :checked="fuelInPopover" @change="setFuel({ popover: ($event.target as HTMLInputElement).checked })" />
+        <span>{{ t("settings.fuelInPopover") }}</span>
+      </label>
+      <div class="hook">
+        <div class="hook-text">
+          <span>{{ t("settings.agents.fuelTitle") }}</span>
+          <small>{{ t("settings.agents.fuelText.codex") }}</small>
         </div>
       </div>
 
-      <!-- The hook: Pitwall installs it, the user approves it in Codex. Not installed and at work,
-           a row as the radio's: its name and how it stands, what to know of it, and at the row's end
-           the one thing to do; waiting for the approval, the steps under its name. -->
-      <div v-if="hook !== 'waiting'" class="hook section">
-        <div class="hook-text">
-          <span class="hook-title wraps">
-            {{ t("settings.hookTitle") }}
-            <span v-if="hook === 'missing'" class="badge">{{ t("settings.agents.hook.missing") }}</span>
-            <span v-else class="badge on">{{ t("settings.on") }}</span>
-          </span>
-          <template v-if="hook === 'missing'">
-            <small>{{ t("settings.agents.hook.missingText.codex") }}</small>
-            <small>{{ t("settings.agents.hook.trustOnce.codex") }}</small>
-          </template>
-          <template v-else>
-            <small>
-              {{ t("settings.agents.hook.workingText.codex") }}
-              <span v-if="heard" :title="clock(heard)">{{ t("settings.agents.hook.lastEvent", { time: agoDays(heard, now) }) }}</span>
-            </small>
-            <small v-if="info.hookOutdated">{{ t("settings.agents.hook.outdated.codex") }}</small>
-          </template>
+      <!-- The hook under its part's name: Pitwall installs it, the user approves it in Codex. Its
+           name and how it stands, what to know of it, and under them the one thing to do; while it
+           waits for the approval, the steps between. -->
+      <div class="section-label part-label">{{ t("setup.agents.hook") }}</div>
+      <div v-if="hook !== 'waiting'" class="hook stack">
+        <span class="hook-title wraps">
+          {{ t("settings.hookTitle") }}
+          <span v-if="hook === 'missing'" class="badge">{{ t("settings.agents.hook.missing") }}</span>
+          <span v-else class="badge on">{{ t("settings.on") }}</span>
+        </span>
+        <template v-if="hook === 'missing'">
+          <small>{{ t("settings.agents.hook.missingText.codex") }}</small>
+          <small>{{ t("settings.agents.hook.trustOnce.codex") }}</small>
+        </template>
+        <template v-else>
+          <small>{{ t("settings.agents.hook.workingText.codex") }}</small>
+          <small v-if="heard" class="event"><span :title="clock(heard)">{{ t("settings.agents.hook.lastEvent", { time: agoDays(heard, now) }) }}</span></small>
+          <small v-if="info.hookOutdated">{{ t("settings.agents.hook.outdated.codex") }}</small>
+        </template>
+        <div class="buttons">
+          <button v-if="hook === 'missing'" type="button" data-h="btn" data-primary class="control primary" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="installHook">
+            <span :class="{ hidden: busy === 'hook' }">{{ t("settings.agents.hook.install") }}</span>
+            <Spinner v-if="busy === 'hook'" class="over" :size="12" />
+          </button>
+          <button v-else-if="info.hookOutdated" type="button" data-h="btn" class="control" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="installHook">
+            <span :class="{ hidden: busy === 'hook' }">{{ t("settings.updateHook") }}</span>
+            <Spinner v-if="busy === 'hook'" class="over" :size="12" />
+          </button>
+          <button v-else type="button" data-h="btn" class="control" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="removeHook">
+            <span :class="{ hidden: busy === 'hook' }">{{ t("settings.removeHook") }}</span>
+            <Spinner v-if="busy === 'hook'" class="over" :size="12" />
+          </button>
         </div>
-        <button v-if="hook === 'missing'" type="button" class="control primary" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="installHook">
-          <span :class="{ hidden: busy === 'hook' }">{{ t("settings.agents.hook.install") }}</span>
-          <Spinner v-if="busy === 'hook'" class="over" :size="12" />
-        </button>
-        <button v-else-if="info.hookOutdated" type="button" class="control" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="installHook">
-          <span :class="{ hidden: busy === 'hook' }">{{ t("settings.updateHook") }}</span>
-          <Spinner v-if="busy === 'hook'" class="over" :size="12" />
-        </button>
-        <button v-else type="button" class="control" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="removeHook">
-          <span :class="{ hidden: busy === 'hook' }">{{ t("settings.removeHook") }}</span>
-          <Spinner v-if="busy === 'hook'" class="over" :size="12" />
-        </button>
       </div>
-      <div v-else class="hook-card section">
+      <div v-else class="hook stack waiting">
         <span class="hook-title wraps">
           {{ t("settings.hookTitle") }}
           <span class="badge waits">{{ t("settings.agents.hook.waiting.codex") }}</span>
         </span>
         <small>{{ t("settings.agents.hook.waitingText.codex") }}</small>
+        <!-- Each step on a light of its own: done, the one to do now (breathing), the one after. -->
         <ol class="steps">
           <li class="done">
+            <span class="step-dot" data-h="dot" data-tone="run" data-ring></span>
             <span class="step-mark"><Icon name="check" :size="11" /></span>
             <span>
               <Rich :text="t('settings.agents.hook.step1')">
@@ -193,6 +192,7 @@ const checkHook = () =>
             </span>
           </li>
           <li class="now">
+            <span class="step-dot" data-h="dot" data-tone="warn" data-ring data-pulse></span>
             <span class="step-mark">2</span>
             <span>
               <Rich :text="t('settings.agents.hook.step2.codex')">
@@ -201,20 +201,20 @@ const checkHook = () =>
             </span>
           </li>
           <li>
+            <span class="step-dot" data-h="dot" data-tone="idle" data-ring></span>
             <span class="step-mark">3</span>
             <span>{{ t("settings.agents.hook.step3") }}</span>
           </li>
         </ol>
         <small v-if="notYet" class="not-yet" role="status">{{ t("settings.agents.hook.checkNot", { trusted: notYet.trusted, total: notYet.total }) }}</small>
-        <div class="hook-card-foot">
-          <small>
-            {{ t("settings.agents.hook.afterApproval") }}&nbsp;
-            <button type="button" class="check" :disabled="!!busy" :aria-busy="busy === 'check'" @click="checkHook">
-              <span :class="{ hidden: busy === 'check' }">{{ t("settings.agents.hook.check") }}</span>
-              <Spinner v-if="busy === 'check'" class="over" :size="11" />
-            </button>
-          </small>
-          <button type="button" class="control" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="removeHook">
+        <small>{{ t("settings.agents.hook.afterApproval") }}</small>
+        <div class="buttons">
+          <button type="button" data-h="btn" class="control" :disabled="!!busy" :aria-busy="busy === 'check'" @click="checkHook">
+            <span :class="{ hidden: busy === 'check' }">{{ t("settings.agents.hook.check") }}</span>
+            <Spinner v-if="busy === 'check'" class="over" :size="12" />
+          </button>
+          <span class="grow"></span>
+          <button type="button" data-h="btn" class="control" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="removeHook">
             <span :class="{ hidden: busy === 'hook' }">{{ t("settings.removeHook") }}</span>
             <Spinner v-if="busy === 'hook'" class="over" :size="12" />
           </button>
@@ -222,7 +222,10 @@ const checkHook = () =>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
 
-      <RadioSection v-if="info.caps.radio" agent="codex" stacked />
+      <template v-if="info.caps.radio">
+        <div class="section-label part-label">{{ t("radio.title") }}</div>
+        <RadioSection agent="codex" stacked />
+      </template>
       <!-- Codex's accounts: CX5's section, given the agent. -->
       <AccountsSection v-if="info.caps.accounts" agent="codex" :start-add="startAdd" />
     </template>
@@ -231,162 +234,154 @@ const checkHook = () =>
 
 <style scoped src="./settings.css"></style>
 <style scoped>
+/* Its rows one under the other, as Claude's part's are (SettingsView: the pane's room). */
 .codex {
   display: flex;
   flex-direction: column;
-  gap: 16px;
   font-size: 13px;
+}
+
+.codex > * {
+  flex-shrink: 0;
 }
 
 .text {
-  margin: 0;
+  margin: 4px 0 6px;
   font-size: 12.5px;
   line-height: 1.55;
-  color: var(--text-soft);
+  color: var(--soft);
 }
 
-/* Off: its words as tall as they are, the buttons right under them. */
-.codex > .hook-text {
-  flex-grow: 0;
-}
-
-/* Its words as a hook's (settings.css's `.hook small`, which doesn't reach them here). */
-.codex > .hook-text small {
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--text-subtle);
-}
-
-/* Its fuel's boxes, as Claude's (SettingsView's `.check`, its fieldset's gap), and under them
-   where its limits come from. */
-.fuel {
+/* A line that turns its switch from end to end: the kit lights it under the pointer, a little wider
+   than its words (SettingsView's `.check`). */
+.check {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.box {
-  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 18px;
+  min-height: 46px;
+  margin: 0 -12px;
+  padding: 8px 12px;
   font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink);
 }
 
-.box input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--run);
+/* A part's name in the pane, a little closer to what came before than a tab's. */
+.part-label {
+  margin: 18px 0 4px;
 }
 
-
-/* The hook is settings.css's row (`.hook`) as Claude's is, and while it waits for the user's
-   approval in Codex its card (`.hook-card`), its badge in a wait's colour. The row's button keeps
-   its label on one line; the words beside it give way. */
-.hook > .control {
-  white-space: nowrap;
+/* The hook under its name: what it is and how it stands, what to know, then the one thing to do
+   (SettingsView's `.hook.stack`). */
+.hook.stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 12px 0 6px;
 }
 
+.hook.stack > .hook-title {
+  margin-bottom: 2px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.hook.stack > small {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.hook.stack > small.event {
+  font-family: var(--mono, var(--font-mono));
+  color: var(--faint);
+}
+
+.hook.stack > .buttons {
+  margin-top: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.grow {
+  flex: 1;
+}
+
+/* Waiting for the user's approval in Codex: the warning's colour. */
 .badge.waits {
-  border: 1px solid var(--claude-line);
-  background: var(--claude-bg);
-  color: var(--claude-text);
+  color: var(--warn-text);
 }
 
 .steps {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin: 0;
-  padding: 2px 0;
+  gap: 2px;
+  margin: 8px 0 6px;
+  padding: 0;
   list-style: none;
-  font-size: 12.5px;
 }
 
 .steps li {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  min-height: 28px;
+  padding-left: 30px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.steps li.now {
+  color: var(--strong);
+}
+
+.steps li.done {
+  color: var(--soft);
+}
+
+/* The step's light, and on it its number or its tick. */
+.step-dot {
+  position: absolute;
+  left: 1px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin-top: -9px;
 }
 
 .step-mark {
+  position: absolute;
+  left: 1px;
+  top: 50%;
   width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  display: inline-flex;
+  height: 14px;
+  margin-top: -7px;
+  display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-subtle);
+  font-family: var(--mono, var(--font-mono));
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--strong);
+  pointer-events: none;
 }
 
 .done .step-mark {
-  border-color: transparent;
-  background: var(--run-bg);
-  color: var(--run);
-}
-
-.now .step-mark {
-  border-color: var(--claude-text);
-  color: var(--claude-text);
+  color: var(--run-text);
 }
 
 .command {
-  color: var(--claude-text);
+  color: var(--warn-text);
 }
 
-/* "Check" after the line that the card turns On by itself (two spaces from it, one of them
-   unbreakable: a wrap never starts its line indented): plain, underlined, no ground of its own,
-   in that line's words' size. */
-.check {
-  position: relative;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: var(--text-muted);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: default;
-}
-
-.check:hover:not(:disabled) {
-  color: var(--text);
-}
-
-.check:disabled {
-  opacity: 0.6;
-}
-
-.check .hidden {
-  visibility: hidden;
-}
-
-.check .over {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-}
-
-.hook-card small.not-yet {
-  color: var(--claude-text);
+.hook.stack > small.not-yet {
+  color: var(--warn-text);
 }
 
 code {
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-
-/* The one thing to do, as the dialogs' (SettingsView: control primary). */
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
+  font-family: var(--mono, var(--font-mono));
+  font-size: 11px;
 }
 </style>

@@ -279,6 +279,26 @@ function linkHint(element: HTMLElement): { hover: () => void; leave: () => void 
  * from the shell, they bubble to the panel. */
 export const paneKeys: { claim: (event: KeyboardEvent) => boolean } = { claim: () => false };
 
+const textContent = Object.getOwnPropertyDescriptor(Node.prototype, "textContent")!;
+
+/** xterm's renderer writes its rows' style sheet again at every resize, the same text each time
+ * (`DomRenderer._updateDimensions`). WebKit takes each write as a new sheet and builds the whole
+ * window's styles again, so a terminal that follows a sliding column cost each frame of the slide
+ * that much. The same text written again is left as it is; a new one (a theme) is written. */
+function keepSheets(host: HTMLElement): void {
+  for (const sheet of host.querySelectorAll<HTMLStyleElement>(".xterm-screen > style")) {
+    Object.defineProperty(sheet, "textContent", {
+      configurable: true,
+      get(this: Node) {
+        return textContent.get!.call(this);
+      },
+      set(this: Node, text: string | null) {
+        if (textContent.get!.call(this) !== text) textContent.set!.call(this, text);
+      },
+    });
+  }
+}
+
 function create(id: number): View {
   const element = document.createElement("div");
   element.className = "terminal-host";
@@ -299,6 +319,7 @@ function create(id: number): View {
     find.count = resultCount;
   });
   term.open(element);
+  keepSheets(element);
 
   // The panel's own keys; everything else goes to the shell. Returning false keeps a key from
   // the shell: it bubbles to the window, its default (copy, paste) left to the web view.
@@ -429,15 +450,20 @@ export function giveBack(id: number): void {
  * TUI's highlighted tab), every other cell a space. */
 export type Screen = { lines: string[]; lit: (row: number) => string };
 
-/** The rows a terminal tab's screen shows now: its foot, wherever its view is scrolled; null for a
- * tab with no view in this page (a chat, one not followed yet). Read when asked, kept by no one. */
+/** How far over the screen's top a read reaches into the scrollback: a dialog taller than the tab
+ * (Claude Code's, for a command of many lines) has its top there. */
+const SCREEN_BACK = 60;
+
+/** The rows a terminal tab's screen shows now, with the scrollback's last rows over them: its foot,
+ * wherever its view is scrolled; null for a tab with no view in this page (a chat, one not followed
+ * yet). Read when asked, kept by no one. */
 export function screenOf(id: number): Screen | null {
   const view = views.get(id);
   if (!view) return null;
   const buffer = view.term.buffer.active;
-  const top = buffer.baseY;
+  const top = Math.max(0, buffer.baseY - SCREEN_BACK);
   const lines: string[] = [];
-  for (let y = top; y < top + view.term.rows; y++) lines.push(buffer.getLine(y)?.translateToString(true) ?? "");
+  for (let y = top; y < buffer.baseY + view.term.rows; y++) lines.push(buffer.getLine(y)?.translateToString(true) ?? "");
   const lit = (row: number): string => {
     const line = buffer.getLine(top + row);
     if (!line) return "";

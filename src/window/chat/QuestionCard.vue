@@ -219,7 +219,7 @@ defineExpose({ key });
 </script>
 
 <template>
-  <div v-if="questions.length > 1" class="tabs" role="tablist">
+  <div v-if="questions.length > 1" class="tabs" data-h="seg" role="tablist">
     <button v-for="(question, at) in questions" :key="at" type="button" role="tab" :aria-selected="tab === at" :class="['tab', { on: tab === at, done: isAnswered(at) }]" @click="show(at)">
       <span class="dot" aria-hidden="true"></span>{{ question.header || t("chatInput.question.tab", { n: at + 1 }) }}
     </button>
@@ -234,6 +234,7 @@ defineExpose({ key });
             v-for="(option, index) in current.options"
             :key="option.label"
             type="button"
+            data-h="row"
             :role="current.multi ? 'checkbox' : 'radio'"
             :aria-checked="picked(tab).includes(option.label)"
             :class="['opt', { on: picked(tab).includes(option.label), pointed: pointed === index }]"
@@ -250,6 +251,7 @@ defineExpose({ key });
           </button>
           <button
             type="button"
+            data-h="row"
             :role="current.multi ? 'checkbox' : 'radio'"
             :aria-checked="!!otherOn[tab]"
             :class="['opt', { on: otherOn[tab], pointed: pointed === current.options.length }]"
@@ -261,7 +263,7 @@ defineExpose({ key });
             <span class="cc-k">{{ current.options.length + 1 }}</span>
             <span class="txt"><span class="lbl">{{ t("chatInput.question.other") }}</span></span>
           </button>
-          <input v-if="otherOn[tab]" ref="otherField" v-model="other[tab]" class="cc-input" type="text" :placeholder="t('chatInput.question.otherHint')" :aria-label="t('chatInput.question.other')" :disabled="!!sent" />
+          <input v-if="otherOn[tab]" ref="otherField" v-model="other[tab]" data-h="field" class="cc-input" type="text" :placeholder="t('chatInput.question.otherHint')" :aria-label="t('chatInput.question.other')" :disabled="!!sent" />
         </div>
         <div v-if="hasPreview" class="preview selectable">
           <!-- eslint-disable-next-line vue/no-v-html -->
@@ -273,10 +275,10 @@ defineExpose({ key });
   </div>
 
   <div class="cc-actions">
-    <button class="cc-btn primary" type="button" :disabled="!complete || !!sent" @click="submit">
+    <button class="cc-btn primary" type="button" data-h="btn" data-primary data-tone="claude" :disabled="!complete || !!sent" @click="submit">
       <Spinner v-if="sent === 'answer'" :size="11" />{{ t("chatInput.question.send") }}
     </button>
-    <button class="cc-btn" type="button" :disabled="!!sent" @click="decline">
+    <button class="cc-btn" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="decline">
       <Spinner v-if="sent === 'decline'" :size="11" /><span v-else class="cc-k">esc</span>{{ t("chatInput.question.decline") }}
     </button>
     <span class="cc-gap"></span>
@@ -453,5 +455,51 @@ defineExpose({ key });
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-control);
   background: var(--bg-input);
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   The questions' tabs are the kit's seg, the options its rows (lit under the pointer, locked while
+   picked); their grounds and frames step back. The option the keys rest on keeps a faint plate, and
+   a picked mark's gap is the card's glass. */
+:root.h-gl .tabs[data-h] {
+  height: auto;
+  padding: 0;
+}
+
+:root.h-gl .tab,
+:root.h-gl .tab:hover,
+:root.h-gl .tab.on {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .opt[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .opt[data-h].pointed {
+  background: var(--fill);
+}
+
+:root.h-gl .mark.box {
+  border-radius: 0;
+}
+
+:root.h-gl .opt.on .mark,
+:root.h-gl .opt.on.pointed .mark {
+  box-shadow: inset 0 0 0 2.5px var(--chat-frost, var(--bg-log)), inset 0 0 0 7px var(--text-strong);
+}
+
+:root.h-gl .preview {
+  border-color: var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+:root:not(.h-gl) .tabs[data-h] {
+  box-shadow: none;
 }
 </style>

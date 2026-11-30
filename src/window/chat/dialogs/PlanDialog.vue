@@ -130,15 +130,15 @@ const sub = computed(() => (file.value ? shownPath(props.path, file.value) : pro
 
     <template #foot>
       <template v-if="content.trim()">
-        <button v-if="inside" type="button" class="control" @click="openInEditor">{{ t("common.openInEditor") }}</button>
-        <button type="button" class="control" @click="copy">
+        <button v-if="inside" type="button" data-h="btn" data-ghostbtn class="control" @click="openInEditor">{{ t("common.openInEditor") }}</button>
+        <button type="button" data-h="btn" data-ghostbtn class="control" @click="copy">
           <span class="stack">
             <span :class="{ hidden: copied }">{{ t("chatDialog.export.copy") }}</span>
             <span :class="{ hidden: !copied }" aria-live="polite">{{ t("chatDialog.export.copied") }}</span>
           </span>
         </button>
       </template>
-      <button type="button" class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
+      <button type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
     </template>
   </DialogFrame>
 </template>

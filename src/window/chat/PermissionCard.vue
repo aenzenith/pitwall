@@ -217,9 +217,9 @@ defineExpose({ key });
 
 <template>
   <div v-if="compact" class="cc-actions compact" role="group" :aria-label="t('chatInput.card.permission', { tool: request.display_name || tool })">
-    <button class="cc-btn sm primary" type="button" :disabled="!!sent" @click="choose('yes')"><Spinner v-if="sent === 'yes'" :size="11" />{{ t("chatInput.perm.yes") }}</button>
-    <button v-if="offer" class="cc-btn sm" type="button" :disabled="!!sent" :title="[...offer.rules, ...offer.directories].join('\n') || undefined" @click="choose('always')"><Spinner v-if="sent === 'always'" :size="11" />{{ alwaysLabel }}</button>
-    <button class="cc-btn sm" type="button" :disabled="!!sent" @click="choose('no')"><Spinner v-if="sent === 'no'" :size="11" />{{ t("chatInput.perm.denyNow") }}</button>
+    <button class="cc-btn sm primary" type="button" data-h="btn" data-primary data-tone="claude" :disabled="!!sent" @click="choose('yes')"><Spinner v-if="sent === 'yes'" :size="11" />{{ t("chatInput.perm.yes") }}</button>
+    <button v-if="offer" class="cc-btn sm" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" :title="[...offer.rules, ...offer.directories].join('\n') || undefined" @click="choose('always')"><Spinner v-if="sent === 'always'" :size="11" />{{ alwaysLabel }}</button>
+    <button class="cc-btn sm" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="choose('no')"><Spinner v-if="sent === 'no'" :size="11" />{{ t("chatInput.perm.denyNow") }}</button>
   </div>
 
   <template v-else>
@@ -235,9 +235,9 @@ defineExpose({ key });
         <Icon name="file" :size="13" />
         <span class="cc-path" :title="file">{{ file }}</span>
         <span v-if="input.replace_all === true" class="cc-tag">{{ t("chatInput.perm.replaceAll") }}</span>
-        <button class="cc-link" type="button" :disabled="!!sent" @click="startEdit">{{ editing ? t("chatInput.perm.showDiff") : t("chatInput.perm.editFirst") }}</button>
+        <button class="cc-link" type="button" data-h="btn" data-quiet :disabled="!!sent" @click="startEdit">{{ editing ? t("chatInput.perm.showDiff") : t("chatInput.perm.editFirst") }}</button>
       </div>
-      <textarea v-if="editing" v-model="edited" class="cc-textarea mono" spellcheck="false" :aria-label="t('chatInput.perm.editFirst')"></textarea>
+      <textarea v-if="editing" v-model="edited" data-h="field" class="cc-textarea mono" spellcheck="false" :aria-label="t('chatInput.perm.editFirst')"></textarea>
       <div v-if="!editing || tool === 'Edit'" class="cc-diff selectable">
         <div v-for="(row, i) in diff" :key="i" :class="['row', row.kind]">
           <span class="mk">{{ row.kind === "add" ? "+" : row.kind === "del" ? "−" : "" }}</span><span>{{ row.text || " " }}</span>
@@ -272,7 +272,7 @@ defineExpose({ key });
     </template>
 
     <template v-else-if="tool === 'WebFetch'">
-      <button class="cc-file cc-url" type="button" :title="t('chatInput.perm.openAddress')" @click="openAddress">
+      <button class="cc-file cc-url" type="button" data-h="row" :title="t('chatInput.perm.openAddress')" @click="openAddress">
         <Icon name="external" :size="13" />
         <span class="cc-path">{{ field(input, "url") }}</span>
       </button>
@@ -295,7 +295,7 @@ defineExpose({ key });
         <span class="cc-path" :title="headline">{{ headline }}</span>
       </div>
       <div>
-        <button class="cc-link" type="button" :aria-expanded="showInput" @click="showInput = !showInput">
+        <button class="cc-link" type="button" data-h="btn" data-quiet :aria-expanded="showInput" @click="showInput = !showInput">
           <Icon name="chevron" :size="12" :class="['cc-tw', { open: showInput }]" />{{ t("chatInput.perm.input") }}
         </button>
       </div>
@@ -307,17 +307,17 @@ defineExpose({ key });
     <p v-if="request.blocked_path" class="cc-note selectable">{{ t("chatInput.perm.blocked", { path: request.blocked_path }) }}</p>
 
     <div class="cc-actions" role="group">
-      <button :class="['cc-btn', 'primary', { on: active === 'yes' }]" type="button" :disabled="!!sent" @click="choose('yes')">
+      <button :class="['cc-btn', 'primary', { on: active === 'yes' }]" type="button" data-h="btn" data-primary data-tone="claude" :disabled="!!sent" @click="choose('yes')">
         <Spinner v-if="sent === 'yes'" :size="11" /><span v-else class="cc-k">1</span>{{ editing && edited !== original ? t("chatInput.perm.yesEdited") : t("chatInput.perm.yes") }}
       </button>
-      <button v-if="offer" :class="['cc-btn', { on: active === 'always' }]" type="button" :disabled="!!sent" @click="choose('always')">
+      <button v-if="offer" :class="['cc-btn', { on: active === 'always' }]" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="choose('always')">
         <Spinner v-if="sent === 'always'" :size="11" /><span v-else class="cc-k">2</span>{{ alwaysLabel }}
       </button>
-      <button :class="['cc-btn', { on: active === 'no' }]" type="button" :disabled="!!sent" @click="choose('no')">
+      <button :class="['cc-btn', { on: active === 'no' }]" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="choose('no')">
         <Spinner v-if="sent === 'no'" :size="11" /><span v-else class="cc-k">{{ choices.length }}</span>{{ t("chatInput.perm.deny") }}
       </button>
       <span class="cc-gap"></span>
-      <button class="cc-btn quiet" type="button" :disabled="!!sent" :title="t('chatInput.perm.stopTitle')" @click="stop">
+      <button class="cc-btn quiet" type="button" data-h="btn" data-quiet :disabled="!!sent" :title="t('chatInput.perm.stopTitle')" @click="stop">
         <Spinner v-if="sent === 'stop'" :size="11" /><span v-else class="cc-k">esc</span>{{ t("chatInput.perm.stop") }}
       </button>
     </div>
@@ -330,7 +330,7 @@ defineExpose({ key });
       </div>
       <div v-if="offer.places.length > 1" class="cc-tags">
         <span class="cc-label">{{ t("chatInput.perm.place") }}</span>
-        <div class="cc-seg" role="radiogroup" :aria-label="t('chatInput.perm.place')">
+        <div class="cc-seg" data-h="seg" role="radiogroup" :aria-label="t('chatInput.perm.place')">
           <button v-for="each in offer.places" :key="each" type="button" role="radio" :aria-checked="place === each" :class="{ on: place === each }" :disabled="!!sent" @click="place = each">{{ t(PLACES[each]) }}</button>
         </div>
       </div>
@@ -338,8 +338,8 @@ defineExpose({ key });
     </div>
 
     <div v-if="telling" class="cc-tell">
-      <input ref="tellField" v-model="message" class="cc-input" type="text" :placeholder="t('chatInput.perm.tell')" :aria-label="t('chatInput.perm.tell')" :disabled="!!sent" />
-      <button class="cc-btn" type="button" :disabled="!!sent" @click="sendNo"><Spinner v-if="sent === 'no'" :size="11" />{{ t("chatInput.perm.denySend") }}</button>
+      <input ref="tellField" v-model="message" data-h="field" class="cc-input" type="text" :placeholder="t('chatInput.perm.tell')" :aria-label="t('chatInput.perm.tell')" :disabled="!!sent" />
+      <button class="cc-btn" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="sendNo"><Spinner v-if="sent === 'no'" :size="11" />{{ t("chatInput.perm.denySend") }}</button>
     </div>
   </template>
 </template>
@@ -382,5 +382,12 @@ defineExpose({ key });
 .cc-link {
   display: inline-flex;
   align-items: center;
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root): the address is the kit's row, no box of its own. */
+:root.h-gl .cc-url[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
 }
 </style>

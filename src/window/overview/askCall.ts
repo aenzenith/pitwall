@@ -1,13 +1,13 @@
-// What a session waits on, in the Overview's call (OverviewCall, kind `session`) and in its own
-// look (CallAsk): a permission or a question as a few rows to pick from, never the chat or the
-// terminal around it. Two sources give it:
+// What a session waits on, in the Overview's call (OverviewCall, kind `session`, and kind `lap` for
+// a lap's run in a tab) and in its own look (CallAsk): a permission or a question as a few rows to
+// pick from, never the chat or the terminal around it. Two sources give it:
 // - a chat tab (Pitwall's own chat over stream-json): its first card waiting on the user, from the
 //   chat's store, answered through the chat's own `chat_answer` as its card would answer it
 //   (PermissionCard, QuestionCard);
-// - a terminal tab (Claude Code's or Codex's TUI): the dialog its screen shows (lib/screenAsk),
-//   read off the xterm the page holds, answered by the keys the user would press in the tab,
-//   written to it as typed (`write_terminal`). A screen that can't be read leaves the call to
-//   lend the tab itself (`lost`).
+// - a terminal tab (Claude Code's or Codex's TUI; a lap's run in a tab of the laps', lapCall): the
+//   dialog its screen shows (lib/screenAsk), read off the xterm the page holds, answered by the
+//   keys the user would press in the tab, written to it as typed (`write_terminal`). A screen that
+//   can't be read leaves the call to lend the tab itself (`lost`).
 // What is read is held here only, while the call is up.
 
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
@@ -373,8 +373,16 @@ const GONE_MS = 600;
  * question (`tool` as the hook names it), with `lost` once it can't be read (the call lends the tab)
  * and `taken` once an answer sent from here took it off the screen: the call is done with, though
  * the agent may still count as waiting (Codex's permission lasts until its tool has run).
+ * `size`: the size a tab of no panel is seen at (a lap's run, lapCall), else the panel's; a tab this
+ * page has no view of yet is told it, so that its program draws its screen anew at that size.
  */
-export function useScreenAsk(asked: { id: () => number | null; agent: () => Agent; tool: () => string | null; question: () => boolean }): AskSource & { lost: Ref<boolean>; taken: Ref<boolean> } {
+export function useScreenAsk(asked: {
+  id: () => number | null;
+  agent: () => Agent;
+  tool: () => string | null;
+  question: () => boolean;
+  size?: () => { cols: number; rows: number } | null;
+}): AskSource & { lost: Ref<boolean>; taken: Ref<boolean> } {
   const screen = shallowRef<ScreenAsk | null>(null);
   const lost = ref(false);
   const sent = ref(false);
@@ -467,7 +475,10 @@ export function useScreenAsk(asked: { id: () => number | null; agent: () => Agen
       window.clearTimeout(goneTimer);
       lostTimer = goneTimer = undefined;
       if (id === null) return;
-      stop = followScreen(id, panelMeasure.size(), schedule);
+      const size = asked.size ? asked.size() : panelMeasure.size();
+      const fresh = !!asked.size && screenOf(id) === null;
+      stop = followScreen(id, size, schedule);
+      if (fresh && size) void api.resizeTerminal(id, size.cols, size.rows).catch(() => undefined);
       reread();
       readTimer = window.setTimeout(() => {
         if (!screen.value) lost.value = true;

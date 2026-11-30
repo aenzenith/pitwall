@@ -88,7 +88,7 @@ function openNotes(): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="dialog" :aria-label="t('whatsNew.label', { version })" @close="done" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog data-h="pane" data-hroot="dialog" data-modal ref="dialog" class="dialog" :aria-label="t('whatsNew.label', { version })" @close="done" @pointerdown="backdrop.down" @click="backdrop.click">
     <div class="body">
       <div class="head">
         <div class="title">Pitwall {{ version }}</div>
@@ -113,13 +113,14 @@ function openNotes(): void {
       <p v-else class="quiet">{{ t("whatsNew.failed") }}</p>
 
       <div class="actions">
-        <button type="button" class="control" @click="openNotes">{{ t("whatsNew.all") }}</button>
-        <button ref="okButton" type="button" class="control primary" @click="dialog?.close()">{{ t("whatsNew.ok") }}</button>
+        <button type="button" data-h="btn" class="control" @click="openNotes">{{ t("whatsNew.all") }}</button>
+        <button ref="okButton" type="button" data-h="btn" data-primary class="control primary" @click="dialog?.close()">{{ t("whatsNew.ok") }}</button>
       </div>
     </div>
   </dialog>
 </template>
 
+<style scoped src="./dialog.css"></style>
 <style scoped>
 /* The same look as the command dialog. As tall as its notes, up to the window: past that the
    notes scroll, never the dialog. */
@@ -128,14 +129,8 @@ function openNotes(): void {
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
 
@@ -172,7 +167,7 @@ function openNotes(): void {
   flex-shrink: 0;
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -228,7 +223,7 @@ function openNotes(): void {
 .mark {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
 .note-text {
@@ -245,7 +240,7 @@ function openNotes(): void {
 .note-body {
   font-size: 12px;
   line-height: 1.45;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .note-title,
@@ -258,7 +253,7 @@ function openNotes(): void {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .actions {
@@ -267,30 +262,6 @@ function openNotes(): void {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
-}
-
-.control {
-  flex-shrink: 0;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-}
-
-.control:hover {
-  background: var(--bg-control-hover);
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover {
-  background: var(--btn-primary-hover);
 }
 
 @keyframes pop {

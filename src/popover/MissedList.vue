@@ -27,6 +27,13 @@ const id = (entry: Missed): string => `${entry.kind}:${entry.path}${entry.agent 
 const focused = ref<string | null>(null);
 const tabStop = computed(() => (missed.value.some((entry) => id(entry) === focused.value) ? focused.value : missed.value[0] ? id(missed.value[0]) : null));
 
+/** The line's dot, in the kit's tones: an agent's by whose it is, a failure red. */
+function dotTone(entry: Missed): string {
+  const tone = missedTone(entry.kind);
+  if (tone === "crash") return "bad";
+  return tone === "claude" && entry.agent === "codex" ? "codex" : tone;
+}
+
 function open(entry: Missed): void {
   void api.missedOpen(entry.path, entry.kind, entry.agent ?? "claude");
 }
@@ -57,14 +64,15 @@ function clear(event: MouseEvent): void {
   <section v-if="missed.length" class="missed" :style="{ '--count': missed.length }" :aria-label="t('missed.title', { count: missed.length })">
     <div class="head">
       <span class="section-label">{{ t("missed.title", { count: missed.length }) }}</span>
-      <button type="button" class="clear" @click="clear">{{ t("missed.clear") }}</button>
+      <button type="button" class="clear" data-h="btn" data-quiet data-ghostbtn data-cut="4" @click="clear">{{ t("missed.clear") }}</button>
     </div>
     <!-- One Tab stop, as the project list is (lib/rows, which knows a line by its `data-path`). -->
-    <div class="lines" data-scrolls @keydown="onKey">
+    <div class="lines" data-h="list" data-hclip data-scrolls @keydown="onKey">
       <div
         v-for="entry in missed"
         :key="id(entry)"
         class="line"
+        data-h="row"
         role="button"
         :tabindex="id(entry) === tabStop ? 0 : -1"
         :data-path="id(entry)"
@@ -72,7 +80,7 @@ function clear(event: MouseEvent): void {
         @focus="focused = id(entry)"
         @click="open(entry)"
       >
-        <span class="mark" aria-hidden="true"><span :class="['dot', missedTone(entry.kind)]"></span></span>
+        <span class="mark" aria-hidden="true"><span data-h="dot" :data-tone="dotTone(entry)"></span></span>
         <span class="text">
           <span class="name">{{ missedName(entry) }}</span>
           <span class="what">
@@ -97,7 +105,12 @@ function clear(event: MouseEvent): void {
   flex: 0 1e12 auto;
   min-height: calc(33px + max(min(var(--room), 92px), var(--room) - var(--gives, 0px)));
   padding-bottom: 6px;
-  border-bottom: 1px solid var(--line);
+}
+
+.head .section-label {
+  font-size: 10.5px;
+  letter-spacing: 0.09em;
+  color: var(--faint);
 }
 
 .head {
@@ -110,18 +123,17 @@ function clear(event: MouseEvent): void {
 }
 
 .clear {
+  width: auto;
   height: 22px;
-  padding: 0 6px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 6px;
   background: transparent;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .clear:hover {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
+  color: var(--lit);
 }
 
 /* Four and a half lines show; the rest is a scroll away. */
@@ -141,11 +153,6 @@ function clear(event: MouseEvent): void {
   gap: 10px;
   flex-shrink: 0;
   padding: 6px 8px;
-  border-radius: var(--radius-control);
-}
-
-.line:hover {
-  background: var(--bg-hover);
 }
 
 /* The keyboard's line: the ring inside, so the room's edge never cuts it. */
@@ -163,27 +170,6 @@ function clear(event: MouseEvent): void {
   flex-shrink: 0;
 }
 
-.dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-
-.dot.claude {
-  background: var(--claude);
-}
-
-.dot.crash {
-  background: var(--crash);
-}
-
-.dot.warn {
-  background: var(--warn);
-}
-
-.dot.run {
-  background: var(--run);
-}
 
 .text {
   display: flex;
@@ -196,7 +182,7 @@ function clear(event: MouseEvent): void {
 .name {
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-name);
+  color: var(--strong);
 }
 
 .name,
@@ -210,7 +196,7 @@ function clear(event: MouseEvent): void {
 .what {
   display: flex;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .when {
@@ -220,6 +206,6 @@ function clear(event: MouseEvent): void {
 
 .go {
   flex-shrink: 0;
-  color: var(--text-subtle);
+  color: var(--dim);
 }
 </style>

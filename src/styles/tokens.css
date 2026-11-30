@@ -574,10 +574,12 @@ html[data-platform="linux"][data-surface="switcher"] body {
 }
 
 /* The window never scrolls as a page: a focused element at an edge (the terminal's input)
-   can't push it. Panels scroll on their own. */
+   can't push it. Panels scroll on their own. The page and the body clip it, both the window's
+   whole box; nothing between the body and the sidebar or the docked terminal panel clips
+   (`#app`, WindowApp's `.shell`): the HUD kit (lib/hud/kit) takes such a box for a scroller and
+   fades their glass out along the window's edges, so the road showed under their foot. */
 html[data-surface="main"],
-html[data-surface="main"] body,
-html[data-surface="main"] #app {
+html[data-surface="main"] body {
   overflow: clip;
 }
 

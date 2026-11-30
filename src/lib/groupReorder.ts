@@ -1,10 +1,13 @@
 import { nextTick, ref, type Ref } from "vue";
 
+import { frameClock, pixelSteps } from "./frameTime";
+
 /** Pixels the pointer must travel before a press becomes a drag; less is a click. */
 const THRESHOLD = 5;
 /** How long the dropped lines take to slide into place (ms); the CSS uses the same. */
 const SETTLE_MS = 160;
-/** Near the list's top or bottom edge (px) a drag scrolls the list, faster the closer it gets. */
+/** Near the list's top or bottom edge (px) a drag scrolls the list, faster the closer it gets: up
+ * to SCROLL_SPEED px a 60th of a second. */
 const SCROLL_ZONE = 40;
 const SCROLL_SPEED = 14;
 
@@ -93,6 +96,9 @@ export function useGroupReorder(list: Ref<HTMLElement | null>, drop: (change: Dr
   let target = -1;
   let pointerY = 0;
   let scrolling = 0;
+  /** The drag's frames in 60ths of a second, and the pixels it scrolls by in them. */
+  let frames = frameClock();
+  let scrolls = pixelSteps();
   let swallowClick = false;
 
   function down(event: PointerEvent, key: string): void {
@@ -186,6 +192,8 @@ export function useGroupReorder(list: Ref<HTMLElement | null>, drop: (change: Dr
       carried.value = layout.run;
       target = layout.from;
       document.body.classList.add("grabbing");
+      frames = frameClock();
+      scrolls = pixelSteps();
       scrolling = requestAnimationFrame(autoScroll);
     }
 
@@ -193,18 +201,20 @@ export function useGroupReorder(list: Ref<HTMLElement | null>, drop: (change: Dr
   }
 
   /** Held near an edge of a list taller than its box, the list scrolls and the line stays put. */
-  function autoScroll(): void {
+  function autoScroll(stamp: number): void {
     const root = list.value;
     if (!root || !dragging.value || settling.value) return;
+    const n = frames(stamp);
 
     const box = root.getBoundingClientRect();
     const above = box.top + SCROLL_ZONE - pointerY;
     const below = pointerY - (box.bottom - SCROLL_ZONE);
     const step = above > 0 ? -Math.ceil((SCROLL_SPEED * above) / SCROLL_ZONE) : below > 0 ? Math.ceil((SCROLL_SPEED * below) / SCROLL_ZONE) : 0;
 
-    if (step) {
+    const by = scrolls(step, n);
+    if (by) {
       const before = root.scrollTop;
-      root.scrollTop = before + step;
+      root.scrollTop = before + by;
       if (root.scrollTop !== before) place();
     }
 

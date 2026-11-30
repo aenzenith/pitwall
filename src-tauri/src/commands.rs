@@ -681,16 +681,24 @@ pub async fn open_window(app: AppHandle) {
     tray::show_main(&app);
 }
 
+/// What a page is told once, as it comes up: the home folder, for showing a folder under it as
+/// `~/…` (none where there is no home folder). Nothing of it is kept.
+#[derive(serde::Serialize)]
+pub struct WindowStart {
+    home: Option<String>,
+}
+
 /// A window's page is up and listening; a window made on first use comes up now. The main
 /// window's brings the terminals' window along when the panel stands there, made off this
 /// thread: made from a synchronous command, WebView2 deadlocks (wry#583).
 #[tauri::command]
-pub fn window_ready(window: tauri::WebviewWindow) {
+pub fn window_ready(window: tauri::WebviewWindow) -> WindowStart {
     crate::windows::ready(window.app_handle(), window.label());
     if window.label() == crate::MAIN {
         let app = window.app_handle().clone();
         std::thread::spawn(move || crate::terminals::main_ready(&app));
     }
+    WindowStart { home: dirs::home_dir().map(|home| home.to_string_lossy().into_owned()) }
 }
 
 /// The Fuel page: Claude's plan limits and today's tokens, as last read.

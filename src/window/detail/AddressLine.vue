@@ -49,23 +49,25 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
       v-if="address"
       type="button"
       class="tool"
+      data-h="btn"
+      data-quiet
       :aria-label="t('link.copyAddress')"
       :title="t(copied ? 'link.copied' : 'link.copyAddress')"
       @click="copyAddress(address)"
     >
       <Icon :name="copied ? 'check' : 'copy'" :size="13" />
     </button>
-    <button v-if="project.status === 'running'" type="button" class="tool" :aria-label="t('common.restart')" :title="t('common.restart')" @click="api.act(project.path, 'restart')">
+    <button v-if="project.status === 'running'" type="button" class="tool" data-h="btn" data-quiet :aria-label="t('common.restart')" :title="t('common.restart')" @click="api.act(project.path, 'restart')">
       <Icon name="restart" :size="compact ? 13 : 14" />
     </button>
     <!-- Start, its spinner and Stop in one width: the button doesn't move under the pointer. -->
-    <button v-if="project.status === 'busy'" type="button" class="toggle" :aria-label="phase(project)" disabled>
+    <button v-if="project.status === 'busy'" type="button" class="toggle" data-h="btn" :aria-label="phase(project)" disabled>
       <SwapLabel :labels="toggleLabels" :show="null" />
     </button>
-    <button v-else-if="project.status === 'running'" type="button" class="toggle stop" @click="toggleServer">
+    <button v-else-if="project.status === 'running'" type="button" class="toggle stop" data-h="btn" @click="toggleServer">
       <SwapLabel :labels="toggleLabels" show="stop" />
     </button>
-    <button v-else type="button" class="toggle start" @click="toggleServer">
+    <button v-else type="button" class="toggle start" data-h="btn" data-tone="run" @click="toggleServer">
       <SwapLabel :labels="toggleLabels" show="start" />
     </button>
   </div>
@@ -94,9 +96,8 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
   align-items: center;
   gap: 9px;
   border: 0;
-  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--text-soft);
+  color: var(--soft);
   text-align: left;
 }
 
@@ -111,13 +112,13 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
   color: var(--text-subtle);
 }
 
+/* Under the pointer its words light, as the canvas's `.addr` does: no ground of its own. */
 .address:hover {
-  background: var(--bg-row-hover);
-  color: var(--text-strong);
+  color: var(--lit);
 }
 
 .address:hover svg {
-  color: var(--text-strong);
+  color: var(--lit);
 }
 
 .address-text {
@@ -142,7 +143,7 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
   font-size: 12px;
 }
 
-/* Copy and restart: an icon with no box. */
+/* Copy and restart: the kit's quiet icon buttons (the canvas's `.ib`), lit only when pointed at. */
 .tool {
   width: 26px;
   height: 26px;
@@ -150,10 +151,10 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
   border: 0;
-  border-radius: 6px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .compact .tool {
@@ -162,31 +163,38 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
 }
 
 .tool:hover {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
+  color: var(--lit);
 }
 
-/* Start and Stop: a word with no box; Stop takes its colour only under the pointer. */
+:root:not(.h-gl) .tool:hover {
+  background: var(--fill);
+  border-radius: 6px;
+}
+
+/* Start and Stop: a word on the kit's plate (the canvas's `.tg`), Start in the running tone; the
+   spinner and both words share one width, so it doesn't move under the pointer. */
 .toggle {
   height: 26px;
   flex-shrink: 0;
-  padding: 0 9px;
+  margin-left: 4px;
+  padding: 0 11px;
   border: 0;
-  border-radius: 6px;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+:root.h-gl .toggle {
   background: transparent;
-  font-size: 12.5px;
-  color: var(--text-muted);
 }
 
 .compact .toggle {
   height: 24px;
-  padding: 0 8px;
+  padding: 0 9px;
   font-size: 12px;
 }
 
-.toggle.stop:hover {
-  background: var(--crash-bg);
-  color: var(--crash-text);
+.toggle:hover:not(:disabled) {
+  color: var(--lit);
 }
 
 .toggle.start {
@@ -194,7 +202,7 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
 }
 
 .toggle.start:hover {
-  background: var(--run-bg);
+  color: var(--lit);
 }
 
 .toggle:disabled {

@@ -44,13 +44,13 @@ async function end(event: MouseEvent): Promise<void> {
 <template>
   <!-- Padding, not a margin: the popover adds up its parts' heights to size its window. -->
   <section v-if="quiet" class="quiet" :aria-label="line">
-    <div class="card">
+    <div class="card" data-h="card" data-cut="6">
       <Icon name="moon" :size="15" class="mark" />
       <span class="text">
         <span class="line" :title="line">{{ line }}</span>
         <span v-if="through" class="sub" :title="t('quiet.through')">{{ t("quiet.through") }}</span>
       </span>
-      <button type="button" class="off" :disabled="busy" :aria-busy="busy" @click="end">
+      <button type="button" class="off" data-h="btn" data-cut="4" :disabled="busy" :aria-busy="busy" @click="end">
         <!-- The label keeps its room under the spinner: the button never changes width. -->
         <span :class="{ hidden: busy }">{{ t("quiet.off") }}</span>
         <Spinner v-if="busy" class="over" :size="11" />
@@ -70,14 +70,11 @@ async function end(event: MouseEvent): Promise<void> {
   align-items: center;
   gap: 10px;
   padding: 9px 8px 9px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-card);
-  background: var(--bg-control);
 }
 
 .mark {
   flex-shrink: 0;
-  color: var(--text-soft);
+  color: var(--soft);
 }
 
 /* Gives way to the button beside it. */
@@ -98,11 +95,12 @@ async function end(event: MouseEvent): Promise<void> {
 
 .line {
   font-weight: 500;
+  color: var(--strong);
 }
 
 .sub {
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .off {
@@ -110,18 +108,14 @@ async function end(event: MouseEvent): Promise<void> {
   flex-shrink: 0;
   height: 26px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-icon-hover);
+  border: 0;
+  background: transparent;
   font-size: 12px;
+  color: var(--soft);
 }
 
 .off:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.off:disabled {
-  opacity: 0.6;
+  color: var(--lit);
 }
 
 .hidden {

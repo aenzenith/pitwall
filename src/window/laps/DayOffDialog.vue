@@ -60,7 +60,7 @@ async function apply(): Promise<void> {
 </script>
 
 <template>
-  <dialog
+  <dialog data-hroot="dialog" data-modal data-h="pane" data-cut="8 8 8 8"
     ref="dialog"
     class="dialog day-off"
     :aria-label="t('laps.dayOff.title', { name })"
@@ -70,20 +70,20 @@ async function apply(): Promise<void> {
   >
     <div class="dialog-head">
       <span class="dialog-title grow title">{{ t("laps.dayOff.title", { name }) }}</span>
-      <button type="button" class="icon-button" :aria-label="t('common.close')" :title="t('common.close')" @click="dialog?.close()">
+      <button data-h="btn" data-quiet type="button" class="icon-button" :aria-label="t('common.close')" :title="t('common.close')" @click="dialog?.close()">
         <Icon name="close" :size="14" />
       </button>
     </div>
-    <div class="body" role="radiogroup" :aria-label="t('laps.dayOff.title', { name })">
+    <div class="body" data-h="list" role="radiogroup" :aria-label="t('laps.dayOff.title', { name })">
       <span class="when">{{ line }}</span>
-      <label :class="['choice', { on: !every }]">
+      <label :class="['choice', { on: !every }]" data-h="row">
         <input v-model="every" type="radio" name="day-off" :value="false" />
         <span class="choice-text">
           <span class="choice-title">{{ t("laps.dayOff.only", { date: whole }) }}</span>
           <span class="hint">{{ t("laps.dayOff.only.hint", { weekday }) }}</span>
         </span>
       </label>
-      <label v-if="weekly" :class="['choice', { on: every }]">
+      <label v-if="weekly" :class="['choice', { on: every }]" data-h="row">
         <input v-model="every" type="radio" name="day-off" :value="true" />
         <span class="choice-text">
           <span class="choice-title">{{ t("laps.dayOff.every", { weekday }) }}</span>
@@ -94,8 +94,8 @@ async function apply(): Promise<void> {
     </div>
     <div class="dialog-foot">
       <span class="grow"></span>
-      <button type="button" class="control" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-      <button ref="applyButton" type="button" class="control primary" :disabled="busy" :aria-busy="busy" @click="apply">
+      <button data-h="btn" type="button" class="control" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+      <button data-h="btn" data-primary ref="applyButton" type="button" class="control primary" :disabled="busy" :aria-busy="busy" @click="apply">
         <span :class="{ hidden: busy }">{{ t("laps.dayOff.apply") }}</span>
         <Spinner v-if="busy" class="over" :size="12" />
       </button>
@@ -103,6 +103,7 @@ async function apply(): Promise<void> {
   </dialog>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped src="./laps.css"></style>
 
 <style scoped>
@@ -133,15 +134,8 @@ async function apply(): Promise<void> {
   align-items: flex-start;
   gap: 11px;
   padding: 12px 13px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--bg-well);
-  cursor: pointer;
-}
 
-.choice.on {
-  border-color: var(--line-strong);
-  background: var(--bg-lit);
+  cursor: pointer;
 }
 
 .choice input {

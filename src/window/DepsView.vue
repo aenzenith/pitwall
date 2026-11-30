@@ -45,6 +45,7 @@ import { tabKey } from "../lib/tabs";
 import type { DepReport, Project } from "../lib/types";
 import DepDetails from "./deps/DepDetails.vue";
 import DepRow from "./deps/DepRow.vue";
+import { vPanelRoom } from "../lib/panelRoom";
 
 /** Every listed project's dependencies, whatever its languages, against their lock files: the
  * projects in a list, the selected one's topics beside it. Installs and migrations run from
@@ -325,12 +326,15 @@ watch(visible, (on) => {
         <span class="deps-subtitle">{{ deps ? subtitle : "" }}</span>
       </div>
       <label class="sr-only" for="deps-search">{{ t("common.searchProjects") }}</label>
-      <input id="deps-search" v-model="query" type="search" :placeholder="t('common.searchProjects')" @keydown.down.prevent="focusList" />
-      <button type="button" class="deps-control" :title="t('deps.recheckTitle')" :aria-busy="checking" :disabled="!deps" @click="recheck">
+      <span class="deps-search" data-h="field">
+        <Icon name="search" :size="13" />
+        <input id="deps-search" v-model="query" type="search" :placeholder="t('common.searchProjects')" @keydown.down.prevent="focusList" />
+      </span>
+      <button type="button" class="deps-control" data-h="btn" :title="t('deps.recheckTitle')" :aria-busy="checking" :disabled="!deps" @click="recheck">
         <Spinner v-if="checking" />
         {{ t("deps.recheck") }}
       </button>
-      <button type="button" class="deps-control" :title="neededTitle" :aria-busy="installingAll" :disabled="!needed.length || installingAll" @click="installNeeded">
+      <button type="button" class="deps-control" data-h="btn" data-primary :title="neededTitle" :aria-busy="installingAll" :disabled="!needed.length || installingAll" @click="installNeeded">
         <Spinner v-if="installingAll" />
         {{ needed.length ? t("deps.installAllCount", { count: needed.length }) : t("deps.installAll") }}
       </button>
@@ -338,7 +342,7 @@ watch(visible, (on) => {
 
     <!-- The tabs and the language menu. -->
     <div class="deps-filters">
-      <div role="tablist" class="deps-tabs" :aria-label="t('deps.filters')">
+      <div role="tablist" class="deps-tabs" data-h="seg" :aria-label="t('deps.filters')">
         <button
           v-for="(item, i) in TABS"
           :key="item.id"
@@ -360,6 +364,7 @@ watch(visible, (on) => {
         v-if="present.length > 1"
         type="button"
         class="deps-languages"
+        data-h="btn"
         aria-haspopup="menu"
         :aria-label="t('deps.languageFilter', { name: languageLabel })"
         :title="t('deps.languageFilter', { name: languageLabel })"
@@ -386,7 +391,9 @@ watch(visible, (on) => {
 
     <div v-else class="deps-split">
       <!-- Each half scrolls on its own, never the window. -->
-      <div class="deps-rows" role="listbox" :aria-label="t('deps.title')" aria-describedby="deps-keys" @keydown="onListKey">
+      <!-- The projects on a plate of the HUD's glass, rising toward the window's side. -->
+      <div class="deps-col" data-h="sheet" data-bend="left" data-cut="4 12 4 12" data-delay="0.04">
+      <div v-panel-room class="deps-rows" role="listbox" data-h="list" data-hclip :aria-label="t('deps.title')" aria-describedby="deps-keys" @keydown="onListKey">
         <template v-for="group in groups" :key="group.id">
           <div v-if="group.label" class="deps-group section-label" aria-hidden="true">{{ group.label }}</div>
           <DepRow
@@ -404,6 +411,7 @@ watch(visible, (on) => {
           />
         </template>
       </div>
+      </div>
       <DepDetails
         :key="selected.project.path"
         :project="selected.project"
@@ -418,6 +426,18 @@ watch(visible, (on) => {
 </template>
 
 <style scoped>
+/* The UA's ground and border of a kit button step back in a layer, so the kit's own plates (its CSS
+   glass without WebGL, unlayered) still win over them. */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
 .deps {
   flex-grow: 1;
   min-width: 0;
@@ -464,15 +484,31 @@ watch(visible, (on) => {
 }
 
 /* In a narrow window the search box gives way first, then the subtitle; the buttons never do. */
-input[type="search"] {
-  width: 220px;
-  min-width: 96px;
+.deps-search {
+  width: 280px;
+  min-width: 110px;
   flex-shrink: 3;
   height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
+  color: var(--text-muted);
+}
+
+.deps-search :deep(svg) {
+  flex-shrink: 0;
+}
+
+/* The field's plate is the kit's: the input itself has no box. */
+input[type="search"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 13px;
@@ -490,14 +526,7 @@ input[type="search"]::placeholder {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   font-size: 13px;
-}
-
-.deps-control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
 }
 
 .deps-control:disabled {
@@ -519,7 +548,6 @@ input[type="search"]::placeholder {
   align-items: center;
   gap: 12px;
   padding: 0 20px 8px;
-  border-bottom: 1px solid var(--line-soft);
   container: deps-filters / inline-size;
 }
 
@@ -530,37 +558,31 @@ input[type="search"]::placeholder {
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, max-content);
   min-width: 0;
-  gap: 4px;
+  align-items: center;
+  height: 30px;
+  gap: 2px;
+  padding: 2px;
 }
 
 /* In a narrow window a tab's name gives way (its tooltip keeps it); its count never does. */
 .deps-tabs button {
-  height: 28px;
+  height: 26px;
   min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 0 8px 0 12px;
-  border: 0;
   border-radius: var(--radius-control);
-  background: transparent;
   font-size: 13px;
   color: var(--text-subtle);
 }
 
 .deps-tabs button:hover:not(.on) {
-  background: var(--bg-row-hover);
   color: var(--text-muted);
 }
-
+/* The tab shown: the kit's seg lights its plate. */
 .deps-tabs button.on {
-  background: var(--bg-lit);
   color: var(--text-strong);
-}
-
-/* The tab shown, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
-:root[data-surface="main"][data-theme="dark"] .deps-tabs button.on {
-  box-shadow: inset 0 0 0 1px var(--line-selected);
 }
 
 .deps-tab-label {
@@ -571,21 +593,16 @@ input[type="search"]::placeholder {
 
 .deps-tab-count {
   flex-shrink: 0;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 6px;
+  min-width: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9px;
-  background: var(--bg-well);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
 
 .deps-tabs button.on .deps-tab-count {
-  background: var(--bg-control-on);
   color: var(--text-muted);
 }
 
@@ -599,14 +616,7 @@ input[type="search"]::placeholder {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   font-size: 12px;
-}
-
-.deps-languages:hover {
-  background: var(--bg-control-hover);
 }
 
 .deps-languages-text {
@@ -673,13 +683,24 @@ input[type="search"]::placeholder {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
+  gap: 18px;
+  padding: 6px 18px 14px;
   container: deps-split / inline-size;
+}
+
+/* The list's plate: as tall as the split, the rows scrolling inside it. */
+.deps-col {
+  width: clamp(244px, 26%, 318px);
+  flex-shrink: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 6px;
 }
 
 /* The projects, in a column of their own; beside it the selected one's details take the rest. */
 .deps-rows {
-  width: 312px;
-  flex-shrink: 0;
+  flex: 1 1 auto;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
@@ -687,7 +708,6 @@ input[type="search"]::placeholder {
   flex-direction: column;
   gap: 2px;
   padding: 0 10px 10px;
-  border-right: 1px solid var(--line-soft);
   /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
   padding-bottom: calc(10px + var(--panel-over, 0px));
   scroll-padding-bottom: var(--panel-over, 0px);
@@ -695,13 +715,14 @@ input[type="search"]::placeholder {
 /* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
    shorter (WindowApp: `--panel-over`). */
 .deps-rows::-webkit-scrollbar-track {
+  --panel-over: inherit;
   margin-bottom: var(--panel-over, 0px);
 }
 
 
 /* In a narrow window (down to its least width) the list gives some of its room to the details. */
 @container deps-split (max-width: 860px) {
-  .deps-rows {
+  .deps-col {
     width: 248px;
   }
 }

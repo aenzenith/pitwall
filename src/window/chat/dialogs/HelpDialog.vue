@@ -82,7 +82,7 @@ const rowId = (i: number) => `chat-help-${props.id}-${i}`;
 <template>
   <DialogFrame ref="frame" :title="t('chatDialog.help.title')" :sub="projectName(path)" :width="540" @close="emit('close')" @key="nav.onKey">
     <template #tools>
-      <div class="seg" role="tablist" :aria-label="t('chatDialog.help.title')">
+      <div class="seg" data-h="seg" role="tablist" :aria-label="t('chatDialog.help.title')">
         <button type="button" role="tab" :aria-selected="tab === 'commands'" :aria-pressed="tab === 'commands'" @click="tab = 'commands'">{{ t("chatDialog.help.commands") }}</button>
         <button type="button" role="tab" :aria-selected="tab === 'keys'" :aria-pressed="tab === 'keys'" @click="tab = 'keys'">{{ t("chatDialog.help.keys") }}</button>
       </div>
@@ -92,6 +92,7 @@ const rowId = (i: number) => `chat-help-${props.id}-${i}`;
       <input
         ref="searchEl"
         v-model="query"
+        data-h="field"
         class="search"
         type="search"
         data-focus
@@ -116,6 +117,7 @@ const rowId = (i: number) => `chat-help-${props.id}-${i}`;
           :data-row="i"
           role="option"
           :aria-selected="i === nav.active.value"
+          data-h="row"
           :class="['row', { active: i === nav.active.value }]"
           @click="
             nav.active.value = i;
@@ -144,7 +146,7 @@ const rowId = (i: number) => `chat-help-${props.id}-${i}`;
     </div>
 
     <template #foot>
-      <button type="button" class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
+      <button type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
     </template>
   </DialogFrame>
 </template>

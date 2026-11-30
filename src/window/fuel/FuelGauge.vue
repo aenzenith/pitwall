@@ -1,69 +1,36 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 
+import AgentMark from "../../components/AgentMark.vue";
 import { LOW_LEFT, percentText } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
 import { stillMotion } from "../../lib/slide";
+import type { Agent } from "../../lib/types";
 
 /**
- * One dial of the cluster in its round pod, everything on the pod's centre: a 240° arc from E at
- * the lower left to F at the lower right, the needle turning on the centre to the share left, the
- * figure and the limit's name between the arc's ends; `caption` under the pod, `until` after it
- * past a middle dot (on a line of its own when the pod is narrow). `big` is the session's in the middle;
- * `side` the two beside it, the same drawing smaller. The pod is marked `data-ring` for the
- * backdrop to light around, by `ring`: the name it knows the pod by, whose sparks stay its own
- * wherever it goes; they turn one way round the big one and the other way round its neighbours
- * (`data-spin`).
+ * One dial of the cluster on a plate of the HUD's glass (`data-h="sheet"`): the kit's dial
+ * (`data-h="dial"`) draws the share left as its arc, with a ghost needle at what the pace so far
+ * leaves at the refill (`ghost`) and its warning when the pace runs it out before then (`short`);
+ * the agent's mark, the figure and "left" on its centre, the limit's name under them, `caption`
+ * under the face and `until` after it. `big` is the lead's in the middle, its plate flat-topped;
+ * the `side` ones beside it lean out toward their side (`place`), smaller.
  */
-const props = defineProps<{ size: "big" | "side"; left: number; name: string; caption: string; until: string | null; stale: boolean; ring: string }>();
+const props = defineProps<{
+  size: "big" | "side";
+  place: "left" | "big" | "right";
+  agent: Agent;
+  left: number;
+  ghost: number | null;
+  short: boolean;
+  name: string;
+  caption: string;
+  until: string | null;
+  stale: boolean;
+}>();
 
-/* The drawing, in a 200 × 200 box round its centre: the arc's radius and stroke, the needle, the hub, E/F type. */
-const C = 100;
-const R = 70;
-const STROKE = 11;
-const NEEDLE = 58;
-const NEEDLE_WIDTH = 2.6;
-const HUB = 6;
-const TYPE = 9;
-/** The arc runs clockwise from E at 210° to F at -30°, the way angles count from three o'clock. */
-const START = 210;
-const SWEEP = 240;
-
-/** A point `radius` from the centre at `degrees`, in the box's coordinates (y down). */
-function point(radius: number, degrees: number): [number, number] {
-  const angle = (degrees * Math.PI) / 180;
-  return [C + radius * Math.cos(angle), C - radius * Math.sin(angle)];
-}
-
-const at = (radius: number, degrees: number): string => point(radius, degrees).map((value) => value.toFixed(2)).join(" ");
-const ARC = `M ${at(R, START)} A ${R} ${R} 0 1 1 ${at(R, START - SWEEP)}`;
-const LENGTH = (SWEEP / 180) * Math.PI * R;
-/** E and F under the arc's ends, out of the needle's way. */
-const [E_X, END_Y] = point(R, START);
-const [F_X] = point(R, START - SWEEP);
-const TEXT_Y = END_Y + STROKE / 2 + TYPE / 2 + 4;
-/** The unturned needle points at E. */
-const [TIP_X, TIP_Y] = point(NEEDLE, START);
-
-/** Quarter marks inside the arc. */
-const QUARTERS = [0.25, 0.5, 0.75].map((share) => `M ${at(R - 10, START - share * SWEEP)} L ${at(R - 17, START - share * SWEEP)}`);
-
-/** The bezel's sixty marks round the pod's centre, every fifth one longer. */
-const MINUTES = Array.from({ length: 60 }, (_, index) => {
-  const angle = (index / 60) * 2 * Math.PI;
-  const at = (radius: number): string => `${(100 + radius * Math.sin(angle)).toFixed(2)} ${(100 - radius * Math.cos(angle)).toFixed(2)}`;
-  const major = index % 5 === 0;
-  return { d: `M ${at(major ? 86 : 89)} L ${at(93)}`, major };
-});
-
-/** The arc's glow filter; one per dial, so its id is too. */
-const glowId = `fuel-glow-${useId()}`;
-
-/** How long the needle, the arc and the figure take to run to a new share, in ms. */
 const RUN_MS = 700;
 
-/** The share the dial shows: it runs to a fresh reading's rather than jumps there, the needle, the
- * arc and the figure together; at once when the system asks for less motion. */
+/** The figure runs to a new share rather than jumping; the arc follows it. */
 const shown = ref(props.left);
 let frame = 0;
 
@@ -79,7 +46,6 @@ watch(
     const start = performance.now();
     const step = (at: number): void => {
       const k = Math.min(1, Math.max(0, (at - start) / RUN_MS));
-      // Off at once, as the click asked, and slowing into its place.
       shown.value = from + (to - from) * (1 - (1 - k) ** 3);
       if (k < 1) frame = requestAnimationFrame(step);
     };
@@ -90,40 +56,47 @@ watch(
 onBeforeUnmount(() => cancelAnimationFrame(frame));
 
 const low = computed(() => props.left <= LOW_LEFT);
-/** The share as VoiceOver reads it: where the dial is going, not where it is on the way. */
 const value = computed(() => percentText(props.left, language.value));
 const figure = computed(() => percentText(shown.value, language.value));
-const dash = computed(() => `${(shown.value / 100) * LENGTH} ${LENGTH + 40}`);
-/** The lit arc fades out as it runs into E, so an empty dial shows no dot of it there. */
-const lit = computed(() => Math.min(1, shown.value / 2));
-/** Turned clockwise from E by the share left, up to F. */
-const turn = computed(() => `rotate(${(shown.value / 100) * SWEEP}deg)`);
+
+/** The plate's shape: the big one flat-topped with even cuts, a side one rising toward its side. */
+const bend = computed(() => (props.place === "big" ? "none" : props.place));
+const cut = computed(() => (props.place === "big" ? "16 16 16 16" : props.place === "left" ? "6 18 6 18" : "18 6 18 6"));
+const grid = computed(() => (props.size === "big" ? "0 0 0 0" : "0 0 44 40"));
+/** Running low: the plate is lit warm from its centre, in the colour of trouble. */
+const warm = computed(() => (low.value && !props.stale ? `0.5 0.42 ${props.short ? 0.9 : 0.6} ${props.size === "big" ? 190 : 120}` : undefined));
+const tone = computed(() => (props.stale ? "idle" : props.agent));
+const dialV = computed(() => String(Math.max(0, Math.round(shown.value * 10) / 10)));
+const ghostV = computed(() => (props.ghost === null ? undefined : String(Math.round(props.ghost * 10) / 10)));
 </script>
 
 <template>
-  <div :class="['gauge', size, { low, stale }]">
-    <div class="pod" :data-ring="ring" :data-spin="size === 'big' ? 1 : -1">
-      <svg class="dial" viewBox="0 0 200 200" fill="none" role="img" :aria-label="t('fuel.gauge.label', { name, value })">
-        <defs>
-          <filter :id="glowId" x="-20%" y="-30%" width="140%" height="160%">
-            <feGaussianBlur stdDeviation="4" />
-          </filter>
-        </defs>
-        <path v-for="mark in MINUTES" :key="mark.d" :class="['minute', { major: mark.major }]" :d="mark.d" />
-        <path class="track" :d="ARC" :stroke-width="STROKE" />
-        <path v-for="tick in QUARTERS" :key="tick" class="tick" :d="tick" />
-        <g v-if="lit > 0" :opacity="lit">
-          <path class="glow" :d="ARC" :stroke-width="STROKE" :stroke-dasharray="dash" :filter="`url(#${glowId})`" />
-          <path class="fill" :d="ARC" :stroke-width="STROKE" :stroke-dasharray="dash" />
-        </g>
-        <g class="needle" :style="{ transform: turn, transformOrigin: `${C}px ${C}px` }">
-          <line :x1="C" :y1="C" :x2="TIP_X" :y2="TIP_Y" :stroke-width="NEEDLE_WIDTH" />
-        </g>
-        <circle class="hub" :cx="C" :cy="C" :r="HUB" />
-        <text class="end" :x="E_X" :y="TEXT_Y" :font-size="TYPE" text-anchor="middle" dominant-baseline="middle">{{ t("fuel.gauge.empty") }}</text>
-        <text class="end" :x="F_X" :y="TEXT_Y" :font-size="TYPE" text-anchor="middle" dominant-baseline="middle">{{ t("fuel.gauge.full") }}</text>
-      </svg>
-      <span class="value" aria-hidden="true">{{ figure }}</span>
+  <div
+    :class="['gauge', size, place, { low, stale }]"
+    data-h="sheet"
+    :data-bend="bend"
+    :data-cut="cut"
+    :data-grid="grid"
+    :data-delay="size === 'big' ? 0.02 : 0.1"
+    :data-warm="warm"
+    data-warm-tone="bad"
+  >
+    <div class="face">
+      <div
+        class="dial"
+        data-h="dial"
+        :data-tone="tone"
+        :data-v="dialV"
+        :data-ghost="ghostV"
+        :data-short="short && !stale ? '1' : '0'"
+        role="img"
+        :aria-label="t('fuel.gauge.label', { name, value })"
+      ></div>
+      <div class="core" aria-hidden="true">
+        <span class="mark"><AgentMark :agent="agent" :size="size === 'big' ? 15 : 12" /></span>
+        <b class="value">{{ figure }}</b>
+        <small class="left">{{ t("fuel.gauge.left") }}</small>
+      </div>
       <span class="name" aria-hidden="true" :title="name">{{ name }}</span>
     </div>
     <span class="caption" :title="until ? `${caption} · ${until}` : caption">
@@ -134,157 +107,96 @@ const turn = computed(() => `rotate(${(shown.value / 100) * SWEEP}deg)`);
 </template>
 
 <style scoped>
+/* `--dial`, set by the cluster, follows the window: the big plate's face, the side ones' 64 % of it. */
 .gauge {
-  --dial-tint: var(--claude);
+  position: relative;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  min-width: 0;
-  container-type: inline-size;
-  /* Going low, or coming back: it turns red over the needle's run, not at a stroke. */
-  transition: --dial-tint 0.7s ease;
+  padding: 14px 14px 16px;
 }
 
-.gauge.low {
-  --dial-tint: var(--crash);
-}
-
-.gauge.stale {
-  --dial-tint: var(--idle-ring);
-}
-
-/* `--dial`, set by the cluster, follows the window; the side ones are two thirds of it. */
 .gauge.big {
-  flex: 0 1 var(--dial, 300px);
+  flex: 0 1 calc(var(--dial, 300px) + 28px);
 }
 
 .gauge.side {
-  flex: 0 1 calc(var(--dial, 300px) * 2 / 3);
+  flex: 0 1 calc(var(--dial, 300px) * 0.64 + 28px);
+  padding-block: 10px 12px;
+  /* The side plates stand lower than the big one, as on a dashboard. */
+  margin-top: calc(var(--dial, 300px) * 0.24);
 }
 
-/* Glass over the backdrop (smoked in the dark theme, frosted in the light one), lit faintly from
-   below, in a shadow of its own. */
-.pod {
+/* The face: a square the dial fills, its words sized by its width. */
+.face {
   position: relative;
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, var(--glass-top), var(--glass-bottom-pod) 72%);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  box-shadow:
-    inset 0 1px 0 var(--glass-shine),
-    inset 0 -6cqi 12cqi -3cqi color-mix(in srgb, var(--dial-tint) var(--glass-glow-pod), transparent),
-    0 0 0 1px var(--glass-edge),
-    0 6cqi 16cqi var(--glass-shade);
-}
-
-/* The bezel: a thin ring catching the light at two corners, like brushed metal. */
-.pod::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(from 200deg, var(--bezel-lit), var(--bezel-dim) 22%, var(--bezel-half) 50%, var(--bezel-dim) 78%, var(--bezel-lit));
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
-  pointer-events: none;
+  container-type: inline-size;
 }
 
 .dial {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
 }
 
-/* The marks, see-through, in the glass's own warmth (a warm white on the smoked glass, a warm ink
-   on the frosted one): they take the glass's colour, never a cold grey. */
-.minute {
-  stroke: var(--dial-minute);
-  stroke-width: 0.8;
-}
-
-.minute.major {
-  stroke: var(--dial-major);
-  stroke-width: 1.4;
-}
-
-/* The arc's unlit part: the dial's own colour, faint, as a lamp's dark side. */
-.track {
-  stroke: color-mix(in srgb, var(--dial-tint) var(--dial-track), transparent);
-  stroke-linecap: round;
-}
-
-.tick {
-  stroke: var(--dial-tick);
-  stroke-width: 1.5;
-}
-
-.fill,
-.glow {
-  stroke: var(--dial-tint);
-  stroke-linecap: round;
-}
-
-/* A blurred copy under the arc: it reads as lit (on the frosted glass, as tinted). */
-.glow {
-  opacity: var(--dial-glow);
-}
-
-.needle {
-  transform-box: view-box;
-}
-
-.needle line {
-  stroke: var(--text);
-  stroke-linecap: round;
-}
-
-.hub {
-  fill: var(--text);
-}
-
-.end {
-  fill: var(--text-faint);
-  font-family: var(--font-mono);
-}
-
-/* The figure in the gap between the arc's ends, below the hub. */
-.value {
+.core {
   position: absolute;
   left: 0;
   right: 0;
-  top: 64%;
-  font-size: max(18px, 13cqi);
-  font-weight: 600;
-  line-height: 1;
-  text-align: center;
-  letter-spacing: -0.02em;
-  color: var(--claude-text);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  transition: color 0.7s ease;
+  top: 50%;
+  transform: translateY(-54%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
 }
 
-/* Which limit this is, under its figure, as a car's dial says FUEL. */
+.mark {
+  height: 16px;
+  display: flex;
+  align-items: center;
+  margin-bottom: 1.5cqi;
+}
+
+.value {
+  min-width: 3ch;
+  font-size: 15.8cqi;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+
+.left {
+  font-size: clamp(11px, 4.3cqi, 14px);
+  color: var(--text-muted);
+}
+
+.gauge.low:not(.stale) .value {
+  color: var(--crash-text);
+}
+
+/* The limit's name in capitals, under the figure, between the arc's ends. */
 .name {
   position: absolute;
-  left: 22%;
-  right: 22%;
-  top: 79%;
-  /* Measured from the big dial, so a side dial's name stays readable beside it. */
-  font-size: max(10px, calc(var(--dial, 300px) * 0.036));
+  left: 10%;
+  right: 10%;
+  top: calc(50% + 30cqi);
+  font-size: clamp(9.5px, 3.6cqi, 11.5px);
   font-weight: 600;
-  line-height: 1.2;
-  text-align: center;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text);
+  text-align: center;
+  color: var(--text-soft);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 :lang(zh) .name,
@@ -292,54 +204,36 @@ const turn = computed(() => `rotate(${(shown.value / 100) * SWEEP}deg)`);
   letter-spacing: 0;
 }
 
-/* A step below the big one's name, not shrunk with the smaller pod. */
-.side .name {
-  font-size: max(10px, calc(var(--dial, 300px) * 0.031));
-}
-
-.low .value {
-  color: var(--crash-text);
-}
-
-.stale .value {
-  color: var(--text-muted);
-}
-
-/* The refill and the time to it on one line, a middle dot between. */
+/* Under the face, tucked into the arc's open foot. */
 .caption {
   max-width: 100%;
+  margin-top: -9%;
   display: flex;
-  justify-content: center;
-  color: var(--text-strong);
-  white-space: nowrap;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 34px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
+}
+
+.side .caption {
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 .when,
 .until {
-  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.until::before {
-  content: "·";
-  margin: 0 6px;
-}
-
-/* A narrow pod: the time to it on a line of its own, no dot. */
-@container (max-width: 165px) {
-  .caption {
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .until::before {
-    content: none;
-  }
-}
-
-.stale .caption,
-.stale .name {
+.until {
   color: var(--text-muted);
 }
 
@@ -348,23 +242,9 @@ const turn = computed(() => `rotate(${(shown.value / 100) * SWEEP}deg)`);
   text-transform: uppercase;
 }
 
-.caption {
-  font-size: clamp(13px, calc(var(--dial, 300px) * 0.03), 16px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gauge,
-  .value {
-    transition: none;
-  }
-}
-</style>
-
-<style>
-/* A colour, so that a change of it can run by degrees (`.gauge`). */
-@property --dial-tint {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
+.stale .caption,
+.stale .name,
+.stale .value {
+  color: var(--text-muted);
 }
 </style>

@@ -48,7 +48,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" class="details" :aria-label="t('accounts.details.title', { name })" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
+  <dialog ref="dialog" class="details" data-h="pane" data-hroot="dialog" data-modal :aria-label="t('accounts.details.title', { name })" @close="emit('close')" @pointerdown="backdrop.down" @click="backdrop.click">
     <div class="body">
       <div class="title">
         <span>{{ t("accounts.details.title", { name }) }}</span>
@@ -63,11 +63,13 @@ onMounted(() => {
       </div>
       <p v-else-if="!asking" class="none">{{ t("accounts.details.none") }}</p>
       <div class="actions">
-        <button ref="closeButton" type="button" class="control" @click="dialog?.close()">{{ t("common.close") }}</button>
+        <button ref="closeButton" type="button" class="control" data-h="btn" @click="dialog?.close()">{{ t("common.close") }}</button>
       </div>
     </div>
   </dialog>
 </template>
+
+<style scoped src="../dialog.css"></style>
 
 <style scoped>
 .details {
@@ -75,14 +77,7 @@ onMounted(() => {
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
 }
 
 .details[open] {
@@ -181,14 +176,7 @@ onMounted(() => {
 .control {
   height: 30px;
   padding: 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   font-size: 13px;
-}
-
-.control:hover {
-  background: var(--bg-control-hover);
 }
 
 @keyframes pop {

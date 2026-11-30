@@ -81,10 +81,10 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
     <!-- The project's other addresses: a click opens one (its tab comes forward if open). -->
     <div class="commands-head">
       <div class="section-label">{{ t("common.links") }}</div>
-      <button type="button" class="text-button" @click="openLink(null)">{{ t("detail.add") }}</button>
+      <button type="button" class="k-btn k-add" data-h="btn" data-ghostbtn data-cut="3" @click="openLink(null)">{{ t("detail.add") }}</button>
     </div>
     <p v-if="!links.length" class="empty-commands">{{ t("detail.noLinks") }}</p>
-    <div v-for="(l, i) in links" :key="`${i}:${l.url}`" class="link-row" @contextmenu="linkMenu(i, $event)">
+    <div v-for="(l, i) in links" :key="`${i}:${l.url}`" class="link-row" data-h="row" data-tick="0" @contextmenu="linkMenu(i, $event)">
       <button type="button" class="link-open" :title="l.url" @click="api.openUrl(l.url)">
         <span class="link-icon"><Icon name="link" :size="13" /></span>
         <span class="link-name">{{ l.name }}</span>
@@ -92,20 +92,24 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
       </button>
       <button
         type="button"
-        class="icon small link-action"
+        class="k-icon link-action"
+        data-h="btn"
+        data-quiet
         :aria-label="t('link.copyAddress')"
         :title="t(copied === i ? 'link.copied' : 'link.copyAddress')"
         @click="copyLink(i, l.url)"
       >
         <Icon :name="copied === i ? 'check' : 'copy'" :size="13" />
       </button>
-      <button type="button" class="icon small link-action" :aria-label="t('common.editName', { name: l.name })" :title="t('common.edit')" @click="openLink(i)">
+      <button type="button" class="k-icon link-action" data-h="btn" data-quiet :aria-label="t('common.editName', { name: l.name })" :title="t('common.edit')" @click="openLink(i)">
         <Icon name="pencil" :size="13" />
       </button>
     </div>
     <div v-if="suggestions.length" class="suggest">
       <span>{{ t("link.suggested") }}</span>
-      <button v-for="s in suggestions.slice(0, 3)" :key="s.url" type="button" class="chip" :title="s.url" @click="addSuggestion(s)">+ {{ s.name }}</button>
+      <button v-for="s in suggestions.slice(0, 3)" :key="s.url" type="button" class="k-btn k-add chip" data-h="btn" data-ghostbtn data-cut="3" :title="s.url" @click="addSuggestion(s)">
+        <Icon name="plus" :size="11" />{{ s.name }}
+      </button>
     </div>
 
     <!-- A modal <dialog>: it shows over the whole window, wherever it sits in the page. -->
@@ -133,14 +137,9 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
   display: flex;
   align-items: center;
   gap: 2px;
-  min-height: 30px;
+  min-height: 32px;
   margin: 0 -8px;
   padding: 0 4px 0 8px;
-  border-radius: var(--radius-control);
-}
-
-.link-row:hover {
-  background: var(--bg-row-hover);
 }
 
 .link-open {
@@ -159,7 +158,11 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
 .link-icon {
   display: inline-flex;
   flex-shrink: 0;
-  color: var(--text-subtle);
+  color: var(--muted);
+}
+
+.link-open:hover .link-name {
+  color: var(--lit);
 }
 
 .link-name {
@@ -190,7 +193,7 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
   opacity: 1;
 }
 
-/* Found in the project, not added yet: one click adds. */
+/* Found in the project, not added yet: one click adds, on the kit's ghost plate. */
 .suggest {
   display: flex;
   flex-wrap: wrap;
@@ -198,23 +201,16 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
   gap: 6px;
   margin-top: 6px;
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--faint);
 }
 
 .chip {
-  height: 24px;
-  padding: 0 9px;
-  border: 1px dashed var(--line-bold);
-  border-radius: 6px;
-  background: transparent;
-  font-size: 12px;
-  color: var(--text-nav);
-  white-space: nowrap;
+  gap: 5px;
+  padding: 0 9px 0 7px;
+  color: var(--soft);
 }
 
-.chip:hover {
-  border-style: solid;
-  background: var(--bg-well);
-  color: var(--text-strong);
+.chip svg {
+  color: var(--muted);
 }
 </style>

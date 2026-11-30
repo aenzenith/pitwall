@@ -76,7 +76,9 @@ function rehome(event: MouseEvent, path: string): void {
 </script>
 
 <template>
-  <div class="blanes">
+  <!-- The HUD (lib/hud): one sheet, its lanes a list of rows (the one holding the selected card
+       lit), its cards the kit's cards. -->
+  <div class="blanes" data-h="sheet" data-bend="left" data-cut="4 12 4 12">
     <div class="blanes-head" aria-hidden="true">
       <span>{{ t("window.col.project") }}</span>
       <span v-for="cell in CELLS" :key="cell" class="blanes-col">
@@ -94,13 +96,14 @@ function rehome(event: MouseEvent, path: string): void {
         <span class="blanes-name">{{ t(COLUMN_LABELS.done) }}</span>
       </span>
     </div>
+    <div class="blanes-rule" data-h="rule" data-fade="right" data-k=".8"></div>
 
     <!-- Only the lanes scroll, never the page. -->
-    <div class="blanes-scroll" data-column-body>
+    <div class="blanes-scroll" data-column-body data-h="list" data-hclip>
       <template v-for="group in groups" :key="group.listed ? 'listed' : 'unlisted'">
         <h2 v-if="!group.listed && group.lanes.length" class="blanes-group">{{ t("board.unlisted.title") }}</h2>
 
-        <section v-for="lane in group.lanes" :key="lane.path" :class="['blane', { current: holds(lane, selected) }]" :aria-label="lane.name">
+        <section v-for="lane in group.lanes" :key="lane.path" :class="['blane', { current: holds(lane, selected) }]" :aria-label="lane.name" data-h="row" :data-on="holds(lane, selected) ? '1' : undefined">
           <div class="blane-project">
             <template v-if="lane.project">
               <button type="button" class="blane-name" :title="t('board.openLane', { project: lane.name })" @click="emit('open', lane.path)">
@@ -116,6 +119,8 @@ function rehome(event: MouseEvent, path: string): void {
               <button
                 type="button"
                 class="blane-rehome"
+                data-h="btn"
+                data-cut="4"
                 :title="t('board.unlisted.moveTitle')"
                 :disabled="!canRehome || busy[lane.path] === 'move'"
                 @click="rehome($event, lane.path)"
@@ -142,7 +147,7 @@ function rehome(event: MouseEvent, path: string): void {
                 :givable="lane.project !== null"
               />
             </div>
-            <button v-if="lane.project && lane[cell].length > LANE_LIMIT" type="button" class="blane-more" @click="emit('open', lane.path)">
+            <button v-if="lane.project && lane[cell].length > LANE_LIMIT" type="button" class="blane-more" data-h="btn" data-ghostbtn @click="emit('open', lane.path)">
               {{ t("board.more", { count: lane[cell].length - LANE_LIMIT }) }}
             </button>
 
@@ -153,6 +158,9 @@ function rehome(event: MouseEvent, path: string): void {
                 v-if="lane.next"
                 type="button"
                 class="blane-give"
+                data-h="btn"
+                :data-tone="projectAgent(lane.project)"
+                data-cut="4"
                 :title="t(projectAgent(lane.project) === 'codex' ? 'board.giveNextTitle.codex' : 'board.giveNextTitle', { title: lane.next.title })"
                 :disabled="busy[lane.next.id] === 'give'"
                 @click="emit('giveNext', lane.next.id)"
@@ -168,7 +176,7 @@ function rehome(event: MouseEvent, path: string): void {
           <span :class="['blane-done', { none: !lane.done }]">{{ lane.done }}</span>
         </section>
 
-        <button v-if="group.listed && hidden" type="button" class="blanes-hidden" @click="emit('toggleHidden')">
+        <button v-if="group.listed && hidden" type="button" class="blanes-hidden" data-h="btn" data-ghostbtn @click="emit('toggleHidden')">
           {{ showHidden ? t("board.hide") : `${t("board.hiddenProjects", { count: hidden })} · ${t("board.show")}` }}
         </button>
       </template>
@@ -176,6 +184,7 @@ function rehome(event: MouseEvent, path: string): void {
   </div>
 </template>
 
+<style scoped src="./reset.css"></style>
 <style scoped>
 .blanes {
   flex: 1 1 auto;
@@ -195,12 +204,11 @@ function rehome(event: MouseEvent, path: string): void {
 .blanes-head {
   flex-shrink: 0;
   align-items: center;
-  height: 44px;
+  height: 42px;
   padding: 0 20px;
-  border-bottom: 1px solid var(--line);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-subtle);
   white-space: nowrap;
@@ -241,21 +249,20 @@ function rehome(event: MouseEvent, path: string): void {
   justify-content: flex-end;
 }
 
+.blanes-rule {
+  flex-shrink: 0;
+  margin: 0 10px;
+}
+
 .blanes-scroll {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  padding: 6px 8px 12px;
   overflow-x: hidden;
   overflow-y: auto;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: var(--panel-over, 0px);
-  scroll-padding-bottom: var(--panel-over, 0px);
-}
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.blanes-scroll::-webkit-scrollbar-track {
-  margin-bottom: var(--panel-over, 0px);
+  scrollbar-width: none;
 }
 
 
@@ -263,11 +270,10 @@ function rehome(event: MouseEvent, path: string): void {
 .blanes-group {
   flex-shrink: 0;
   margin: 0;
-  padding: 20px 20px 8px;
-  border-bottom: 1px solid var(--line-soft);
-  font-size: 11px;
+  padding: 20px 12px 8px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-subtle);
   white-space: nowrap;
@@ -280,20 +286,10 @@ function rehome(event: MouseEvent, path: string): void {
   letter-spacing: 0;
 }
 
+/* A lane: a row of the list (lib/hud), the one holding the selected card lit. */
 .blane {
   align-items: start;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--line-soft);
-}
-
-/* The lane of the selected card. */
-.blane.current {
-  background: var(--bg-sidebar);
-}
-
-/* On the night's road (styles/night.css) a faint fill rather than the sidebar's darker glass. */
-:root[data-surface="main"][data-theme="dark"] .blane.current {
-  background: var(--bg-lane-on);
+  padding: 12px 12px;
 }
 
 .blane-project {
@@ -312,14 +308,9 @@ function rehome(event: MouseEvent, path: string): void {
   margin: 0 0 0 -4px;
   padding: 2px 4px;
   border: 0;
-  border-radius: 6px;
-  background: transparent;
+  background: none;
   font-weight: 500;
   text-align: left;
-}
-
-.blane-name:hover {
-  background: var(--bg-nav-hover);
 }
 
 .blane-name-text {
@@ -358,16 +349,9 @@ function rehome(event: MouseEvent, path: string): void {
   height: 24px;
   margin-top: 3px;
   padding: 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
-}
-
-.blane-rehome:hover:not(:disabled) {
-  background: var(--bg-control-hover);
 }
 
 .blane-rehome:disabled {
@@ -411,9 +395,6 @@ function rehome(event: MouseEvent, path: string): void {
   max-width: 100%;
   height: 22px;
   padding: 0 4px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
   font-size: 12px;
   color: var(--text-subtle);
   overflow: hidden;
@@ -421,7 +402,6 @@ function rehome(event: MouseEvent, path: string): void {
 }
 
 .blane-more:hover {
-  background: var(--bg-nav-hover);
   color: var(--text-muted);
 }
 
@@ -432,8 +412,6 @@ function rehome(event: MouseEvent, path: string): void {
   min-width: 0;
   min-height: 36px;
   padding: 4px 4px 4px 10px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-control);
 }
 
 .blane-idle-text {
@@ -452,15 +430,8 @@ function rehome(event: MouseEvent, path: string): void {
   min-width: 0;
   height: 26px;
   padding: 0 9px;
-  border: 1px solid var(--btn-claude-line);
-  border-radius: var(--radius-control);
-  background: var(--btn-claude-bg);
   color: var(--claude-soft);
   font-size: 12px;
-}
-
-.blane-give:hover:not(:disabled) {
-  background: var(--btn-claude-hover);
 }
 
 .blane-give svg,
@@ -498,9 +469,6 @@ function rehome(event: MouseEvent, path: string): void {
   margin: 12px 14px;
   height: 30px;
   padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
   font-size: 12px;
   color: var(--text-subtle);
   overflow: hidden;
@@ -508,7 +476,6 @@ function rehome(event: MouseEvent, path: string): void {
 }
 
 .blanes-hidden:hover {
-  background: var(--bg-nav-hover);
   color: var(--text-muted);
 }
 </style>

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 
 import Icon from "../components/Icon.vue";
+import { lift, liftAttr } from "../lib/hud/lift";
 import { t } from "../lib/i18n";
 import { isMac } from "../lib/platform";
 import { preset, PRESETS, type PaneNode, type PresetId } from "../lib/panes";
@@ -107,7 +108,10 @@ function show(): void {
   window.addEventListener("pointerdown", onOutside, true);
   window.addEventListener("blur", hide);
   window.addEventListener("resize", hide);
-  void nextTick(() => list.value?.focus());
+  void nextTick(() => {
+    lift(list.value);
+    list.value?.focus();
+  });
 }
 
 function hide(): void {
@@ -187,7 +191,7 @@ onBeforeUnmount(hide);
     <button
       ref="button"
       type="button"
-      :class="['lmenu-button', { on: open, compact }]"
+      data-h="btn" data-quiet :class="['lmenu-button', { on: open, compact }]"
       aria-haspopup="menu"
       :aria-expanded="open"
       :aria-label="compact ? `${t('panes.layoutTitle')}, ${count}` : undefined"
@@ -205,10 +209,17 @@ onBeforeUnmount(hide);
       </span>
     </button>
 
+    <!-- In the top layer while it shows (lib/hud/lift), the kit's menu pane: nothing of the
+         terminal under it shows through, and no frame of the panel's clips it. -->
     <div
       v-if="open"
       ref="list"
       class="lmenu-list"
+      :popover="liftAttr"
+      data-hroot="menu"
+      data-h="pane"
+      data-plain
+      data-cut="6 6 6 6"
       role="menu"
       tabindex="-1"
       :aria-label="t('panes.layout')"
@@ -226,7 +237,8 @@ onBeforeUnmount(hide);
           tabindex="-1"
           :aria-checked="item.id === current"
           :disabled="item.off"
-          :class="['lmenu-item', { on: i === active, checked: item.id === current }]"
+          data-h="row"
+          :class="['lmenu-item', { on: i === active && !item.off, checked: item.id === current }]"
           @mousemove="move(i)"
           @click="choose(i)"
         >
@@ -236,13 +248,14 @@ onBeforeUnmount(hide);
           <span class="lmenu-name">{{ item.label }}</span>
         </button>
       </div>
-      <span class="lmenu-line" aria-hidden="true"></span>
+      <span class="lmenu-line" data-h="rule" aria-hidden="true"></span>
       <button
         type="button"
         role="menuitem"
         tabindex="-1"
         :disabled="!panes"
-        :class="['lmenu-even', { on: active === EVEN }]"
+        data-h="row"
+        :class="['lmenu-even', { on: active === EVEN && panes }]"
         @mousemove="move(EVEN)"
         @click="choose(EVEN)"
       >
@@ -261,6 +274,8 @@ onBeforeUnmount(hide);
 
 /* Drawn as "History" is: no ground, its colour alone says it is hovered or open. */
 .lmenu-button {
+  /* Its words' width, whatever the kit gives a quiet button (a mark's 26 px). */
+  width: auto;
   height: 22px;
   display: inline-flex;
   align-items: center;
@@ -459,5 +474,32 @@ onBeforeUnmount(hide);
   flex-shrink: 0;
   font-size: 12px;
   color: var(--text-faint);
+}
+
+/* In the top layer (lib/hud/lift): placed by its own top and right, not the UA's centring. */
+.lmenu-list[popover] {
+  inset: auto;
+  margin: 0;
+  color: var(--text);
+}
+
+/* While the kit draws, its pane, the lit cell and the rule are the kit's; their own grounds step
+   back. A cell a layout can't take has no plate under the pointer. */
+:root.h-gl[data-surface][data-theme] .lmenu-list {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl .lmenu-item.on:not(:disabled),
+:root.h-gl .lmenu-even.on:not(:disabled),
+:root.h-gl .lmenu-line {
+  background: transparent;
+}
+
+:root.h-gl .lmenu-even.on:not(:disabled) {
+  color: var(--text-strong);
 }
 </style>

@@ -14,6 +14,7 @@ import DetailHeader from "./detail/DetailHeader.vue";
 import LinksBlock from "./detail/LinksBlock.vue";
 import ProjectSettingsPane from "./detail/ProjectSettingsPane.vue";
 import ServerBlock from "./detail/ServerBlock.vue";
+import { vPanelRoom } from "../lib/panelRoom";
 
 const props = defineProps<{ project: Project }>();
 
@@ -129,14 +130,14 @@ watch(
 </script>
 
 <template>
-  <section class="detail" :aria-label="t('window.projectDetails')">
+  <section class="detail" data-h="sheet" data-bend="right" data-cut="14 4 14 4" :aria-label="t('window.projectDetails')">
     <DetailHeader :project="project" :settings-open="settingsOpen" @toggle="toggleSettings" />
 
     <ProjectSettingsPane v-if="settingsOpen" :project="project" @edit="editCommand" @remove="removeCommand" @close="settingsOpen = false" />
 
     <!-- The sections scroll on their own; the outputs are the terminal panel's (TerminalPanel). -->
     <div v-else class="stage">
-      <div class="sections">
+      <div v-panel-room class="sections" data-hclip>
         <ServerBlock :project="project" :address="address" />
         <ClaudeCard :project="project" />
         <LinksBlock :project="project" :found="found" />
@@ -186,8 +187,17 @@ watch(
 /* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
    shorter (WindowApp: `--panel-over`). */
 .sections::-webkit-scrollbar-track {
+  --panel-over: inherit;
   margin-bottom: var(--panel-over, 0px);
 }
 
 
+
+/* A sheet beside the list's, level with its top (the kit draws its ground and edges; without WebGL,
+   the CSS glass). */
+.detail {
+  margin: 60px 12px 12px 0;
+  background: none;
+  border-left: 0;
+}
 </style>

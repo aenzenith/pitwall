@@ -541,7 +541,7 @@ defineExpose({ focus: focusBox });
   <div ref="root" :class="['te', { pane, tight }]">
     <template v-if="tight">
       <div class="minis">
-        <button v-for="kind in kinds" :key="kind" type="button" class="mini" :disabled="blocked" :title="label(kind)" :aria-label="label(kind)" @click="open(kind, '')">
+        <button v-for="kind in kinds" :key="kind" type="button" data-h="btn" class="mini" :disabled="blocked" :title="label(kind)" :aria-label="label(kind)" @click="open(kind, '')">
           <Icon v-if="kind === 'shell'" name="terminal" :size="14" />
           <Icon v-else-if="kind === 'chat'" name="chat" :size="14" />
           <AgentMark v-else :agent="kind" :size="13" />
@@ -553,7 +553,7 @@ defineExpose({ focus: focusBox });
         <span class="name">{{ project.name }}</span>
         <span class="lead">{{ t("terminal.empty.lead") }}</span>
       </div>
-      <div class="picker" role="radiogroup" :aria-label="t('terminal.empty.kind')" @keydown="pickerKeys">
+      <div data-h="seg" class="picker" role="radiogroup" :aria-label="t('terminal.empty.kind')" @keydown="pickerKeys">
         <button
           v-for="kind in kinds"
           :key="kind"
@@ -603,9 +603,9 @@ defineExpose({ focus: focusBox });
       </div>
 
       <!-- A shell, Claude's or Codex's tab: a box of the composer's look. -->
-      <div v-else :class="['box', { mono: picked === 'shell', dropping }]" @pointerdown.self="field?.focus()" @dragover="onDragOver" @dragleave="dropping = false" @drop="onDrop">
+      <div v-else data-h="pane" data-plain data-cut="7 7 7 7" :class="['box', { mono: picked === 'shell', dropping }]" @pointerdown.self="field?.focus()" @dragover="onDragOver" @dragleave="dropping = false" @drop="onDrop">
         <div v-if="takesImages && (images.length || reading)" ref="refsIn" class="refs">
-          <span v-for="(each, i) in images" :key="each.key" class="chip" :data-n="i + 1" :title="each.scaled ? t('chatInput.image.scaled') : each.name">
+          <span v-for="(each, i) in images" :key="each.key" data-h="btn" class="chip" :data-n="i + 1" :title="each.scaled ? t('chatInput.image.scaled') : each.name">
             <button type="button" class="cbody" :aria-label="each.name" @click="shotShown = i + 1">
               <img class="cthumb" :src="`data:${each.mediaType};base64,${each.data}`" alt="" draggable="false" @load="sized(each.key, $event)" />
               <span class="cname">{{ each.name }}</span>
@@ -613,7 +613,7 @@ defineExpose({ focus: focusBox });
             </button>
             <button class="cx" type="button" :aria-label="t('chatInput.remove')" :title="t('chatInput.remove')" @click="removeImage(each.key)"><Icon name="close" :size="10" /></button>
           </span>
-          <span v-if="reading" class="chip faint">
+          <span v-if="reading" data-h="btn" data-ghostbtn class="chip faint">
             <Spinner :size="11" />
             <span class="cname">{{ t("chatInput.reading") }}</span>
           </span>
@@ -635,17 +635,17 @@ defineExpose({ focus: focusBox });
           <span>{{ notice }}</span>
         </div>
         <div class="row">
-          <button v-if="picked === 'shell' && shellChip" type="button" class="chip-btn" :title="t('terminal.empty.shellTitle')" @click="shellMenu">
+          <button v-if="picked === 'shell' && shellChip" type="button" data-h="btn" data-ghostbtn class="chip-btn" :title="t('terminal.empty.shellTitle')" @click="shellMenu">
             <Icon v-if="shellStart.elevated" name="shield" :size="12" class="lead warn" />
             <ChatIcon v-else name="terminal" :size="14" class="lead" />
             <span class="lbl">{{ shellText }}</span>
           </button>
           <template v-else-if="agentBox">
-            <button type="button" class="chip-btn" :title="t('terminal.empty.modelTitle')" @click="modelMenu">
+            <button type="button" data-h="btn" data-ghostbtn class="chip-btn" :title="t('terminal.empty.modelTitle')" @click="modelMenu">
               <ChatIcon name="brain" :size="14" class="lead" />
               <span class="lbl">{{ modelText }}</span>
             </button>
-            <button type="button" class="chip-btn" :title="t('terminal.empty.modeTitle')" @click="modeMenu">
+            <button type="button" data-h="btn" data-ghostbtn class="chip-btn" :title="t('terminal.empty.modeTitle')" @click="modeMenu">
               <ChatIcon :name="modeIcon" :size="14" class="lead" />
               <span class="lbl">{{ modeText }}</span>
             </button>
@@ -654,6 +654,9 @@ defineExpose({ focus: focusBox });
           <button
             type="button"
             class="send"
+            data-h="btn"
+            data-primary
+            :data-tone="picked === 'codex' ? 'codex' : picked === 'shell' ? undefined : 'claude'"
             :disabled="blocked"
             :title="draft.trim() || images.length ? t('terminal.empty.start') : t('terminal.empty.startEmpty')"
             :aria-label="draft.trim() || images.length ? t('terminal.empty.start') : t('terminal.empty.startEmpty')"
@@ -670,7 +673,7 @@ defineExpose({ focus: focusBox });
           <AgentMark :agent="last.agent" :size="12" />
           <span class="tag">{{ t("terminal.empty.last") }}</span>
           <span class="title">{{ last.title ?? t("terminal.historyUntitled") }}</span>
-          <button type="button" class="resume" :disabled="blocked" @click="resume">
+          <button type="button" data-h="btn" data-ghostbtn class="resume" :disabled="blocked" @click="resume">
             <Spinner v-if="resuming" :size="10" />
             {{ t("terminal.empty.resume") }}
             <Icon v-if="!resuming" name="chevron" :size="11" />
@@ -744,6 +747,8 @@ defineExpose({ focus: focusBox });
 /* ---- what opens ---- */
 
 .picker {
+  /* Its options' height, whatever the kit gives a segmented control. */
+  height: auto;
   display: inline-flex;
   flex-shrink: 0;
   gap: 3px;
@@ -854,6 +859,7 @@ defineExpose({ focus: focusBox });
   max-width: 260px;
   height: 22px;
   box-sizing: border-box;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--bg-control);
@@ -1085,24 +1091,80 @@ defineExpose({ focus: focusBox });
   gap: 6px;
 }
 
+/* Kit buttons (lib/hud): their frame, cut corners, hover and a disabled one's dimming are the
+   kit's, drawn on the glass or, without it, its CSS glass (styles/hud.css, which gives the fill);
+   a mark's own box only, and no ground of the button's own while the kit draws. */
 .mini {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 36px;
-  height: 32px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  color: var(--text-soft);
+  height: 30px;
+  padding: 0;
+  border: 0;
 }
 
-.mini:hover:not(:disabled) {
-  background: var(--bg-control-hover);
+:root.h-gl .mini {
+  background: transparent;
 }
 
 .mini:disabled {
-  opacity: 0.4;
   cursor: default;
+}
+
+/* While the HUD kit draws (lib/hud, `h-gl` on the root), the picker's track and the kind picked,
+   the box's ground and frame, a chip's ground and the send button's are its own: these step back.
+   A box a file is dropped on keeps its colour, and so does the chat's composer in its box. */
+:root.h-gl .picker[data-h],
+:root.h-gl .picker[data-h] .opt.on {
+  border-color: transparent;
+  background: transparent;
+}
+
+:root.h-gl .box[data-h]:not(.dropping),
+:root.h-gl .chatbox :deep(.box[data-h]:not(.dropping, .shell)) {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* A picture's chip, and the chat draft's chips (chat/Composer.vue), are kit buttons: frame, cut
+   corners and hover are the kit's, so their own line, ground and the remove mark's solid cover step
+   back, and the words fade under that mark instead. */
+:root.h-gl .chip[data-h],
+:root.h-gl .chatbox :deep(.chip[data-h]) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root:not(.h-gl) .chip[data-h] {
+  box-shadow: none;
+}
+
+:root.h-gl .chip[data-h] .cx,
+:root.h-gl .chatbox :deep(.chip[data-h] .cx) {
+  background: transparent;
+  box-shadow: none;
+}
+
+:root.h-gl .chip[data-h]:is(:hover, :focus-within) .cbody,
+:root.h-gl .chatbox :deep(.chip[data-h]:is(:hover, :focus-within) .cbody) {
+  -webkit-mask-image: linear-gradient(to left, transparent 0 20px, #000 32px);
+  mask-image: linear-gradient(to left, transparent 0 20px, #000 32px);
+}
+
+:root.h-gl .chip-btn[data-h],
+:root.h-gl .chip-btn[data-h]:hover,
+:root.h-gl .resume[data-h]:hover:not(:disabled) {
+  background: transparent;
+}
+
+:root.h-gl .send[data-h],
+:root.h-gl .send[data-h]:hover:not(:disabled),
+:root.h-gl .send[data-h]:disabled {
+  border-radius: 0;
+  background: transparent;
+  color: var(--strong);
+}
+
+:root.h-gl .send[data-h]:disabled {
+  color: var(--text-faint);
 }
 </style>

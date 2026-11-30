@@ -1,0 +1,220 @@
+/* The HUD kit's places and its CSS glass (src/lib/hud/kit.ts draws every ground, edge and light of a
+   `data-h` element with WebGL while the root has `h-gl`; without it, the same markup falls back to the
+   CSS glass here). Ported from the approved canvas (core/kit.css); every rule is under :where(), so a
+   component's own CSS always wins. Tokens: the canvas's names, on the main window and the terminals
+   window only; the light theme is the canvas's dusk. Made by port/t4/mkcss.py; see KIT-READY. */
+
+:root[data-surface="main"],
+:root[data-surface="terminals"],
+:root[data-hud] {
+  --ink: #e6e8eb; --strong: #f2f3f5; --lit: #fff; --soft: #c7ccd3; --muted: #8a919c; --faint: #7f8794; --dim: #6a717c; --off: #4c525c;
+  --line: rgba(255, 255, 255, 0.075); --fill: rgba(255, 255, 255, 0.05); --shade: rgba(7, 10, 15, 0.94);
+  --claude-mark: #d97757; --codex: #c7ccd3; --codex-text: #d7dae0;
+  --run-text: #8fd6a8; --bad: #f1564c; --bad-text: #f2938e; --warn: #e2b340; --warn-text: #ecc870; --lap: #9db4d6; --lap-text: #b4c6e0; --idle: #6a717c;
+  --focus: rgba(255, 255, 255, 0.82);
+  --road-ink: #c7ccd3; --road-strong: #f2f3f5; --road-faint: #7f8794;
+  --glass: rgba(10, 13, 19, 0.72); --glass-edge: rgba(190, 205, 235, 0.16); --glass-hi: rgba(200, 215, 245, 0.07);
+  --mono: var(--font-mono);
+}
+
+:root[data-surface="main"][data-theme="light"],
+:root[data-surface="terminals"][data-theme="light"],
+:root[data-hud][data-theme="light"] {
+  --ink: #1b1e24; --strong: #0f1114; --lit: #0f1114; --soft: #343a43; --muted: #4f5661; --faint: #626974; --dim: #747b86; --off: #a3a9b2;
+  --line: rgba(20, 24, 32, 0.1); --fill: rgba(20, 24, 32, 0.05); --shade: rgba(246, 247, 249, 0.96);
+  --claude-mark: #d97757; --codex: #59606b; --codex-text: #3d434c;
+  --run-text: #15803d; --bad: #d13b3b; --bad-text: #b42323; --warn: #c98a00; --warn-text: #9a6700; --lap: #4f6d96; --lap-text: #3f5a80; --idle: #8a919b;
+  --focus: rgba(15, 17, 20, 0.75);
+  --road-ink: #f2eeea; --road-strong: #fff; --road-faint: rgba(240, 242, 246, 0.82);
+  --glass: rgba(246, 247, 249, 0.8); --glass-edge: rgba(20, 24, 32, 0.12); --glass-hi: rgba(255, 255, 255, 0.6);
+}
+
+/* A window of the kit's own without the road (lib/hud/bare: the popover, the quick switcher): its
+   canvas lies under the page's words, and goes while the kit keeps its CSS glass. Under both, the
+   window's ground, opaque and cut as the window's pane is (data-cut, --hud-cut): there from the first
+   frame, the light coming in over it; with the CSS glass, round as that glass is. Linux: the window is
+   opaque, the ground square. */
+:root[data-hud] { --hud-cut: 10px; --hud-ground: #050709; }
+:root[data-hud][data-theme="light"] { --hud-ground: #e6e7e9; }
+:root[data-hud] #hud-gl, :root[data-hud] #hud-ground { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+:root[data-hud] #hud-ground { background: var(--hud-ground); clip-path: polygon(var(--hud-cut) 0, calc(100% - var(--hud-cut)) 0, 100% var(--hud-cut), 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, var(--hud-cut) 100%, 0 calc(100% - var(--hud-cut)), 0 var(--hud-cut)); }
+:root[data-hud]:not(.h-gl) #hud-ground { clip-path: none; border-radius: 8px; }
+:root[data-hud][data-platform="linux"] #hud-ground { clip-path: none; border-radius: 0; }
+:root[data-hud]:not(.h-gl) #hud-gl { display: none; }
+:root[data-hud] #app { position: relative; z-index: 1; }
+
+/* A modal <dialog> that takes part (data-modal): the kit draws its dim and steps the roots under it
+   back, so the top layer's own backdrop is clear while the kit draws. */
+html.h-gl dialog[data-modal]::backdrop {
+  background: transparent;
+}
+
+/* An <input> switch: tokens.css draws it for the CSS glass; while the kit draws, its plate, track and
+   knob are the kit's. */
+html.h-gl input[role="switch"][data-h="switch"],
+html.h-gl input[role="switch"][data-h="switch"]:checked {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html.h-gl input[role="switch"][data-h="switch"]::before {
+  opacity: 0;
+}
+
+/* ---------- the holo kinds: places only; the light is the canvas's ---------- */
+:where([data-h]:not(dialog)) { position: relative; }
+:where([data-h=sheet]), :where([data-h=pane]) { color: var(--ink); }
+:where([data-h=row]) { display: flex; align-items: center; cursor: default; }
+:where([data-h=btn]) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 26px; padding: 0 11px; font-size: 12.5px; color: var(--soft); white-space: nowrap; touch-action: none; }
+:where([data-h=btn]:hover) { color: var(--lit); }
+:where([data-h=btn][data-quiet]) { width: 26px; padding: 0; color: var(--muted); } :where([data-h=btn][data-quiet]:hover) { color: var(--lit); }
+:where([data-h=btn][data-primary]) { color: var(--strong); font-weight: 500; }
+:where([data-h=btn][data-tone=claude]) { color: var(--claude-text); } :where([data-h=btn][data-tone=codex]) { color: var(--codex-text); } :where([data-h=btn][data-tone=run]) { color: var(--run-text); } :where([data-h=btn][data-tone=bad]) { color: var(--bad-text); } :where([data-h=btn][data-tone=lap]) { color: var(--lap-text); }
+:where([data-h=btn].hot) { color: #fff; text-shadow: 0 0 4px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); }
+:where(html[data-theme="light"]) :where([data-h=btn].hot) { color: var(--strong); text-shadow: none; }
+:where([data-h=btn]:disabled), :where([data-h=btn][aria-disabled=true]) { opacity: .42; pointer-events: none; }
+:where([data-h=seg]) { display: inline-flex; align-items: center; height: 26px; padding: 2px; gap: 0; }
+:where([data-h=seg] > *) { height: 22px; padding: 0 10px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; position: relative; }
+:where([data-h=seg] > *:hover) { color: var(--ink); } :where([data-h=seg] > .on), :where([data-h=seg] > [aria-pressed=true]), :where([data-h=seg] > [aria-selected=true]) { color: var(--strong); }
+:where([data-h=field]:not(input, select, textarea)) { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; color: var(--muted); }
+:where([data-h=field] input), :where([data-h=field] textarea) { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--ink); font-size: 12.5px; padding: 0; }
+:where([data-h=field] input)::placeholder, :where([data-h=field] textarea)::placeholder { color: var(--faint); }
+:where([data-h=bar]) { display: block; height: 6px; }
+:where([data-h=dial]) { display: block; }
+/* A spark's height weighs nothing: any rule of a page wins, and one placed absolutely (the kit adds
+   .h-abs) takes the height its top and bottom give it. */
+:where(:where([data-h=spark])) { display: block; height: 22px; }
+:where(:where([data-h=spark].h-abs)) { height: auto; }
+:where(:where([data-h=switch])) { display: inline-block; width: 36px; height: 18px; flex-shrink: 0; }
+:where(:where([data-h=check])) { display: inline-block; width: 15px; height: 15px; flex-shrink: 0; color: var(--strong); }
+:where(:where([data-h=screen])) { display: block; border-radius: 3px; }
+:where(:where([data-h=card])) { display: block; }
+/* The box's tick: upright, the kit lights its plate. */
+:where([data-h=check]:not(input))::after { content: ""; position: absolute; inset: 2px; background: currentColor; opacity: 0; transition: opacity .12s;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+:where([data-h=check]:not(input)[aria-checked=true])::after, :where([data-h=check]:not(input)[aria-pressed=true])::after, :where([data-h=check]:not(input).on)::after, :where([data-h=check]:not(input)[data-on="1"])::after, :where([aria-checked=true] [data-h=check]:not([aria-checked]):not([aria-pressed]))::after { opacity: 1; }
+:where(html.h-still) :where([data-h=check]:not(input))::after { transition: none; }
+:where([data-h=dot]) { display: inline-block; width: 8px; height: 8px; flex-shrink: 0; }
+:where([data-h=rule]) { display: block; height: 1px; }
+:where([data-h=list]) { position: relative; }
+
+/* the entrance for plain words (the kit lights the bodies; words slide a step and settle) */
+:where(.hin) { animation: hin .26s both cubic-bezier(.2,.8,.2,1); animation-delay: calc(var(--k, 0) * 16ms); }
+@keyframes hin { from { opacity: 0; transform: translateX(5px); } }
+@keyframes hfade { from { opacity: 0; } }
+:where(html.h-still) :where(.hin) { animation: hfade .15s both; animation-delay: 0s; }
+:where(html.h-still) :where(*) { scroll-behavior: auto !important; }
+
+/* ---------- CSS glass: no WebGL 2, or the context was lost ---------- */
+/* Without WebGL the night still stands behind the glass: SKY_FS's sky, a faint horizon, the road's
+   eight lanes meeting at the pages' middle, its hour lines and now's line (an SVG in the CSS). */
+:where(body.nogl) { background: #05070b; }
+:where(body.nogl)::before { content: ""; position: fixed; left: 232px; right: 0; top: 30px; bottom: 0; z-index: 0; pointer-events: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 1000 600%27 preserveAspectRatio=%27none%27%3E%3Cdefs%3E%3ClinearGradient id=%27f%27 x1=%270%27 y1=%270%27 x2=%270%27 y2=%27600%27 gradientUnits=%27userSpaceOnUse%27%3E%3Cstop offset=%270%27 stop-color=%27%23000%27 stop-opacity=%270%27/%3E%3Cstop offset=%27.55%27 stop-color=%27%23fff%27 stop-opacity=%27.55%27/%3E%3Cstop offset=%271%27 stop-color=%27%23fff%27/%3E%3C/linearGradient%3E%3Cmask id=%27m%27%3E%3Crect width=%271000%27 height=%27600%27 fill=%27url%28%23f%29%27/%3E%3C/mask%3E%3C/defs%3E%3Cg mask=%27url%28%23m%29%27 fill=%27none%27 stroke-linecap=%27round%27%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27-40.0%27 y2=%27600%27 stroke=%27%238c96a8%27 stroke-opacity=%270.55%27 stroke-width=%271.6%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%2795.0%27 y2=%27600%27 stroke=%27%236f7a8c%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27230.0%27 y2=%27600%27 stroke=%27%236f7a8c%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27365.0%27 y2=%27600%27 stroke=%27%236f7a8c%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27500.0%27 y2=%27600%27 stroke=%27%236f7a8c%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27635.0%27 y2=%27600%27 stroke=%27%236f7a8c%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27770.0%27 y2=%27600%27 stroke=%27%236f7a8c%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27905.0%27 y2=%27600%27 stroke=%27%236f7a8c%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%271040.0%27 y2=%27600%27 stroke=%27%238c96a8%27 stroke-opacity=%270.55%27 stroke-width=%271.6%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27339.5%27 y1=%27178.4%27 x2=%27660.5%27 y2=%27178.4%27 stroke=%27%237d889a%27 stroke-opacity=%270.09%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27390.0%27 y1=%27122.2%27 x2=%27610.0%27 y2=%27122.2%27 stroke=%27%237d889a%27 stroke-opacity=%270.16%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27416.3%27 y1=%2793.0%27 x2=%27583.7%27 y2=%2793.0%27 stroke=%27%237d889a%27 stroke-opacity=%270.09%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27432.5%27 y1=%2775.0%27 x2=%27567.5%27 y2=%2775.0%27 stroke=%27%237d889a%27 stroke-opacity=%270.16%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27443.4%27 y1=%2762.9%27 x2=%27556.6%27 y2=%2762.9%27 stroke=%27%237d889a%27 stroke-opacity=%270.09%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27451.3%27 y1=%2754.1%27 x2=%27548.7%27 y2=%2754.1%27 stroke=%27%237d889a%27 stroke-opacity=%270.16%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27203.0%27 y1=%27330%27 x2=%27797.0%27 y2=%27330%27 stroke=%27%23d9e2f0%27 stroke-opacity=%27.42%27 stroke-width=%271.4%27 vector-effect=%27non-scaling-stroke%27/%3E%3C/g%3E%3C/svg%3E") 0 100% / 100% 76% no-repeat,
+    radial-gradient(60% 8% at 50% 24%, rgba(70,98,146,.10), transparent 70%),
+    linear-gradient(to bottom, #04070c 0, #05070d 9%, #060a10 13%, #0b101a 17%, #151d2c 21.5%, #20293b 24%, #1b2334 25.7%, #171f2d 28%, #0e131d 30%, #10151e 36%, #090c11 43%, #080a0d 53%, #050608 75%, #030405 100%); }
+:where(body.nogl.dusk) { background: #4a4f5c; }
+:where(body.nogl.dusk)::before {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 1000 600%27 preserveAspectRatio=%27none%27%3E%3Cdefs%3E%3ClinearGradient id=%27f%27 x1=%270%27 y1=%270%27 x2=%270%27 y2=%27600%27 gradientUnits=%27userSpaceOnUse%27%3E%3Cstop offset=%270%27 stop-color=%27%23000%27 stop-opacity=%270%27/%3E%3Cstop offset=%27.55%27 stop-color=%27%23fff%27 stop-opacity=%27.55%27/%3E%3Cstop offset=%271%27 stop-color=%27%23fff%27/%3E%3C/linearGradient%3E%3Cmask id=%27m%27%3E%3Crect width=%271000%27 height=%27600%27 fill=%27url%28%23f%29%27/%3E%3C/mask%3E%3C/defs%3E%3Cg mask=%27url%28%23m%29%27 fill=%27none%27 stroke-linecap=%27round%27%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27-40.0%27 y2=%27600%27 stroke=%27%23eef1f6%27 stroke-opacity=%270.55%27 stroke-width=%271.6%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%2795.0%27 y2=%27600%27 stroke=%27%23e1e5ec%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27230.0%27 y2=%27600%27 stroke=%27%23e1e5ec%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27365.0%27 y2=%27600%27 stroke=%27%23e1e5ec%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27500.0%27 y2=%27600%27 stroke=%27%23e1e5ec%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27635.0%27 y2=%27600%27 stroke=%27%23e1e5ec%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27770.0%27 y2=%27600%27 stroke=%27%23e1e5ec%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%27905.0%27 y2=%27600%27 stroke=%27%23e1e5ec%27 stroke-opacity=%270.22%27 stroke-width=%271.0%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27500.0%27 y1=%270%27 x2=%271040.0%27 y2=%27600%27 stroke=%27%23eef1f6%27 stroke-opacity=%270.55%27 stroke-width=%271.6%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27339.5%27 y1=%27178.4%27 x2=%27660.5%27 y2=%27178.4%27 stroke=%27%23e8ebf0%27 stroke-opacity=%270.09%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27390.0%27 y1=%27122.2%27 x2=%27610.0%27 y2=%27122.2%27 stroke=%27%23e8ebf0%27 stroke-opacity=%270.16%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27416.3%27 y1=%2793.0%27 x2=%27583.7%27 y2=%2793.0%27 stroke=%27%23e8ebf0%27 stroke-opacity=%270.09%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27432.5%27 y1=%2775.0%27 x2=%27567.5%27 y2=%2775.0%27 stroke=%27%23e8ebf0%27 stroke-opacity=%270.16%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27443.4%27 y1=%2762.9%27 x2=%27556.6%27 y2=%2762.9%27 stroke=%27%23e8ebf0%27 stroke-opacity=%270.09%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27451.3%27 y1=%2754.1%27 x2=%27548.7%27 y2=%2754.1%27 stroke=%27%23e8ebf0%27 stroke-opacity=%270.16%27 stroke-width=%271%27 vector-effect=%27non-scaling-stroke%27/%3E%3Cline x1=%27203.0%27 y1=%27330%27 x2=%27797.0%27 y2=%27330%27 stroke=%27%23fbf8f2%27 stroke-opacity=%27.42%27 stroke-width=%271.4%27 vector-effect=%27non-scaling-stroke%27/%3E%3C/g%3E%3C/svg%3E") 0 100% / 100% 76% no-repeat,
+    radial-gradient(60% 8% at 50% 24%, rgba(236,196,170,.22), transparent 70%),
+    linear-gradient(to bottom, #8b90a4 0, #9194a6 9%, #9f9ca7 13%, #b5a8a9 17%, #cfb7ab 21.5%, #dcbead 24%, #d6bbab 25.7%, #c7b2a6 30%, #ab9c97 36%, #6a686e 43%, #53555f 53%, #464953 74%, #3c3f48 100%); }
+:where(html:not(.h-gl)) :where(#gl) { display: none; }
+/* The CSS glass's blur is a layer of its own under the content (::before), never the element's own
+   backdrop-filter: that would make every sheet and pane the frame of the popups inside it that are
+   placed on the window (position: fixed: a menu, a picker, a card's menu), which would open out of
+   place (night.css's night-glass does the same). A component's own position wins; a static one is
+   made relative for the layer, as the backdrop-filter made it a frame already (a <dialog> or a
+   popover keeps the top layer's own). */
+:where(html:not(.h-gl)) :where([data-h=sheet], [data-h=pane]):where(:not(dialog, [popover])) { position: relative; }
+:where(html:not(.h-gl)) :where([data-h=sheet]), :where(html:not(.h-gl)) :where([data-h=pane]) { isolation: isolate; background: var(--glass); box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-hi); border-radius: 8px; }
+:where(html:not(.h-gl)) :where([data-h=sheet])::before, :where(html:not(.h-gl)) :where([data-h=pane])::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; -webkit-backdrop-filter: blur(18px) saturate(1.1); backdrop-filter: blur(18px) saturate(1.1); pointer-events: none; }
+:where(html:not(.h-gl)) :where([data-h=sheet] [data-h=pane]) { background: var(--fill); }
+:where(html:not(.h-gl)) :where([data-h=sheet] [data-h=pane])::before { content: none; }
+/* Revision 1: a bottom is square; a sheet the kit finds plain or stacked (.h-flat) is square all
+   round; data-edge keeps the named edge's line alone (the sidebar's right, the docked panel's top). */
+:where(html:not(.h-gl)) :where([data-edge]) { border-radius: 0; }
+:where(html:not(.h-gl)) :where([data-edge="r"]) { box-shadow: inset -1px 0 0 var(--glass-edge); }
+:where(html:not(.h-gl)) :where([data-edge="t"]) { box-shadow: inset 0 1px 0 var(--glass-edge); }
+:where(html:not(.h-gl)) :where([data-h=row]:hover) { background: var(--fill); border-radius: 6px; }
+:where(html:not(.h-gl)) :where([data-h=row].on), :where(html:not(.h-gl)) :where([data-h=row][aria-selected=true]), :where(html:not(.h-gl)) :where([data-h=row][aria-current=page]), :where(html:not(.h-gl)) :where([data-h=row][data-on="1"]) { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); border-radius: 6px; }
+:where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row].on), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row][aria-selected=true]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row][aria-current=page]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row][data-on="1"]) { background: rgba(20,24,32,.07); box-shadow: inset 0 0 0 1px rgba(20,24,32,.1); }
+:where(html:not(.h-gl)) :where([data-h=row][data-state])::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 1px; background: var(--tone, transparent); }
+:where(html:not(.h-gl)) :where([data-h=btn]:not([data-quiet])) { box-shadow: inset 0 0 0 1px var(--glass-edge); border-radius: 6px; background: var(--fill); }
+:where(html:not(.h-gl)) :where([data-h=btn][data-primary]) { box-shadow: inset 0 0 0 1px var(--tone, var(--soft)); }
+:where(html:not(.h-gl)) :where([data-h=btn][data-quiet]:hover) { background: var(--fill); border-radius: 6px; }
+:where(html:not(.h-gl)) :where([data-h=seg]) { box-shadow: inset 0 0 0 1px var(--glass-edge); border-radius: 7px; }
+:where(html:not(.h-gl)) :where([data-h=seg] > .on), :where(html:not(.h-gl)) :where([data-h=seg] > [aria-pressed=true]) { background: rgba(255,255,255,.1); border-radius: 5px; }
+:where(html:not(.h-gl)) :where([data-h=field]) { box-shadow: inset 0 0 0 1px var(--glass-edge); border-radius: 6px; background: rgba(0,0,0,.18); }
+:where(html[data-theme="light"]:not(.h-gl)) :where([data-h=field]) { background: rgba(255,255,255,.6); }
+:where(html:not(.h-gl)) :where([data-h=field]:focus-within) { box-shadow: inset 0 0 0 1px var(--focus); }
+:where(html:not(.h-gl)) :where([data-h=bar]) { border-radius: 3px; background: linear-gradient(90deg, var(--tone, var(--soft)) calc(var(--hv, 0) * 100%), rgba(255,255,255,.08) 0); }
+:where(html[data-theme="light"]:not(.h-gl)) :where([data-h=bar]) { background: linear-gradient(90deg, var(--tone, var(--soft)) calc(var(--hv, 0) * 100%), rgba(20,24,32,.1) 0); }
+:where(html:not(.h-gl)) :where([data-h=dial]) { border-radius: 50%; background: conic-gradient(from 225deg, var(--tone, var(--soft)) calc(var(--hv, 0) * 270deg), rgba(255,255,255,.1) 0 270deg, transparent 0); -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 86% 99%, transparent 100%); mask: radial-gradient(closest-side, transparent 84%, #000 86% 99%, transparent 100%); }
+:where(html:not(.h-gl)) :where([data-h=spark]) { border-bottom: 1px solid var(--line); }
+/* The kit's CSS spark (core/kit.js, cssSpark): bars, spans and now's line in a child of its own. */
+:where(html:not(.h-gl)) :where([data-h=spark] > .hsk) { position: absolute; inset: 0; pointer-events: none; }
+:where(html:not(.h-gl)) :where([data-h=spark] > .hsk > b) { position: absolute; background: var(--tone, var(--soft)); border-radius: 1px; }
+:where(html:not(.h-gl)) :where([data-h=spark] > .hsk > s) { position: absolute; top: 0; bottom: 0; min-width: 1px; background: var(--tone, var(--soft)); border-radius: 2px; opacity: .8; }
+:where(html:not(.h-gl)) :where([data-h=spark] > .hsk > s.w) { top: 22%; bottom: 22%; opacity: .55; }
+:where(html:not(.h-gl)) :where([data-h=spark] > .hsk > u) { position: absolute; top: -4px; bottom: -4px; width: 1px; margin-left: -.5px; background: var(--strong); }
+:where(html:not(.h-gl)) :where([data-h=switch]:not(input)) { border-radius: 9px; box-shadow: inset 0 0 0 1px var(--glass-edge); background: var(--fill); }
+:where(html:not(.h-gl)) :where([data-h=switch]:not(input))::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: calc(100% - 6px); border-radius: 50%; background: var(--muted); transition: transform .18s cubic-bezier(.2,.8,.2,1), background .18s; }
+:where(html:not(.h-gl)) :where([data-h=switch]:not(input)[aria-checked=true])::after, :where(html:not(.h-gl)) :where([data-h=switch]:not(input)[aria-pressed=true])::after, :where(html:not(.h-gl)) :where([data-h=switch]:not(input).on)::after, :where(html:not(.h-gl)) :where([aria-checked=true] [data-h=switch]:not([aria-checked]):not([aria-pressed]))::after { transform: translateX(calc(var(--sw-w, 36px) - 18px)); background: var(--strong); box-shadow: 0 0 8px var(--glass-hi); }
+:where(html.h-still:not(.h-gl)) :where([data-h=switch]:not(input))::after { transition: none; }
+:where(html:not(.h-gl)) :where([data-h=check]:not(input)) { border-radius: 3px; box-shadow: inset 0 0 0 1px var(--glass-edge); background: var(--fill); }
+:where(html:not(.h-gl)) :where([data-h=screen]) { background: var(--screen, #06080c); box-shadow: inset 0 0 0 1px var(--screen-edge, rgba(255,255,255,.05)), inset 0 0 48px rgba(0,0,0,.45); }
+:where(html[data-theme="light"]:not(.h-gl)) :where([data-h=screen]) { background: var(--screen, #f7f6f3); box-shadow: inset 0 0 0 1px var(--screen-edge, rgba(20,24,32,.1)); }
+:where(html:not(.h-gl)) :where([data-h=card]) { border-radius: 7px; box-shadow: inset 0 0 0 1px var(--glass-edge); background: var(--fill); }
+:where(html:not(.h-gl)) :where([data-h=card]:hover) { box-shadow: inset 0 0 0 1px var(--soft); }
+:where(html:not(.h-gl)) :where([data-h=card].on), :where(html:not(.h-gl)) :where([data-h=card][aria-selected=true]), :where(html:not(.h-gl)) :where([data-h=card][aria-pressed=true]) { box-shadow: inset 0 0 0 1px var(--strong); }
+:where(html:not(.h-gl)) :where([data-h=btn][data-sel].on), :where(html:not(.h-gl)) :where([data-h=btn][data-sel][aria-pressed=true]), :where(html:not(.h-gl)) :where([data-h=btn][data-sel][aria-selected=true]), :where(html:not(.h-gl)) :where([data-h=btn][data-sel="1"]) { box-shadow: inset 0 0 0 1px var(--strong); background: rgba(255,255,255,.1); }
+:where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel].on), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel][aria-pressed=true]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel][aria-selected=true]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel="1"]) { background: rgba(20,24,32,.08); }
+:where(html:not(.h-gl)) :where([data-h=dot]) { border-radius: 50%; background: var(--tone, var(--idle)); box-shadow: 0 0 6px var(--tone, transparent); }
+:where(html:not(.h-gl)) :where([data-h=dot][data-pulse]) { animation: hpulse 2.4s ease-in-out infinite; }
+:where(html.h-still:not(.h-gl)) :where([data-h=dot][data-pulse]) { animation: none; }
+@keyframes hpulse { 50% { opacity: .45; } }
+:where(html:not(.h-gl)) :where([data-h=rule]) { background: var(--line); }
+:where([data-tone=claude]), :where([data-state][data-agent=claude]) { --tone: var(--claude); } :where([data-tone=codex]), :where([data-state][data-agent=codex]) { --tone: var(--codex); }
+:where([data-tone=run]), :where([data-state=run]) { --tone: var(--run); } :where([data-tone=bad]), :where([data-state=crash]) { --tone: var(--bad); } :where([data-tone=warn]) { --tone: var(--warn); }
+:where([data-tone=lap]), :where([data-state=lap]) { --tone: var(--lap); } :where([data-tone=idle]), :where([data-state=idle]) { --tone: var(--idle); } :where([data-state=review]) { --tone: var(--strong); }
+:where([data-state=work]:not([data-agent])), :where([data-state=wait]:not([data-agent])) { --tone: var(--claude); }
+
+/* ---------- the app's own (after the canvas's rules, so they win at the same zero weight) ---------- */
+
+/* An icon button (detail.css's `.icon`, 24–30 px wide) keeps its width: no word padding (tab 3). */
+:where([data-h=btn].icon) { padding: 0; }
+
+/* A <dialog> that takes part: the kit draws its pane, so the UA's own ground and border step back while
+   it draws (a dialog's own CSS still wins; the CSS glass keeps its look). */
+:where(html.h-gl) :where(dialog[data-h]) { background: transparent; border-color: transparent; color: var(--ink); }
+
+/* A box to tick that is an <input> (tab 9's, from window/dialog.css): the kit lights its plate but an
+   <input> draws no ::after, so its tick, upright as the canvas draws it, and without WebGL its box are
+   drawn here, on every page. */
+input[data-h="check"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  margin: 0;
+}
+
+input[data-h="check"]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2f3f5' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  background-position: center;
+  background-size: 11px 11px;
+  background-repeat: no-repeat;
+}
+
+:root[data-theme="light"] input[data-h="check"]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f1114' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+
+:root:not(.h-gl) input[data-h="check"] {
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+  background-color: var(--fill);
+}

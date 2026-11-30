@@ -45,6 +45,7 @@ import DeleteDialog from "./board/DeleteDialog.vue";
 import GivePanel from "./board/GivePanel.vue";
 import SessionDetail from "./sessions/SessionDetail.vue";
 import SessionNotice from "./sessions/SessionNotice.vue";
+import { vPanelRoom } from "../lib/panelRoom";
 
 /** The card dialog and its note's editor (CodeMirror) load apart from the window, the first time a
  * card is written; once the board shows, they are fetched while nothing else happens. */
@@ -902,154 +903,159 @@ const ghostStyle = computed(() =>
 
 <template>
   <div class="board-page">
-    <main class="board-main">
-      <!-- Its heading and free space drag the window; the picker, search and button stay clickable. -->
-      <header class="board-bar" :data-tauri-drag-region="dragRegion">
-        <div class="board-heading">
-          <span class="board-title">{{ t("board.title") }}</span>
-          <span class="board-subtitle">{{ subtitle }}</span>
-        </div>
-        <PeriodPicker v-model="period" />
-        <!-- A project's board only: every project's is drawn one way. -->
-        <div v-if="project" class="board-views" role="group" :aria-label="t('board.view.label')">
-          <button
-            v-for="option in LAYOUTS"
-            :key="option.id"
-            type="button"
-            :class="{ on: layout === option.id }"
-            :aria-pressed="layout === option.id"
-            :aria-label="t(option.label)"
-            :title="t(option.label)"
-            @click="setLayout(option.id)"
-          >
-            <Icon :name="option.icon" :size="14" />
-          </button>
-        </div>
-        <label class="board-search">
-          <Icon name="search" :size="13" />
-          <input v-model="query" type="search" :placeholder="t('board.search')" :aria-label="t('board.search')" spellcheck="false" @keydown.down.prevent="focusSelected()" />
-        </label>
-        <ProjectPicker :projects="projects" :scope="scope" :waits="waits" label="board.pickerLabel" @pick="show" />
-        <button type="button" class="board-add" :title="t('board.addCard')" :disabled="!projects.length" @click="openAdd">
-          <Icon name="plus" :size="13" />
-          <span class="board-add-text">{{ t("board.addCard") }}</span>
-          <span class="board-keys" aria-hidden="true">{{ keys("mod+KeyN") }}</span>
+    <!-- Its heading and free space drag the window; the picker, search and button stay clickable. -->
+    <header class="board-bar" :data-tauri-drag-region="dragRegion">
+      <div class="board-heading">
+        <span class="board-title">{{ t("board.title") }}</span>
+        <span class="board-subtitle">{{ subtitle }}</span>
+      </div>
+      <PeriodPicker v-model="period" />
+      <!-- A project's board only: every project's is drawn one way. -->
+      <div v-if="project" class="board-views" role="group" :aria-label="t('board.view.label')" data-h="seg">
+        <button
+          v-for="option in LAYOUTS"
+          :key="option.id"
+          type="button"
+          :class="{ on: layout === option.id }"
+          :aria-pressed="layout === option.id"
+          :aria-label="t(option.label)"
+          :title="t(option.label)"
+          @click="setLayout(option.id)"
+        >
+          <Icon :name="option.icon" :size="14" />
         </button>
-      </header>
-
-      <div v-if="hook" class="board-notice">
-        <SessionNotice compact icon="link" :tag="t('sessions.noHook.tag')" :title="t('board.noHook.title')">
-          {{ t("board.noHook.body") }}
-          <template #action>
-            <button type="button" class="board-control" @click="emit('openSettings')">{{ hook === "outdated" ? t("board.noHook.update") : t("settings.addHook") }}</button>
-          </template>
-        </SessionNotice>
       </div>
+      <label class="board-search" data-h="field">
+        <Icon name="search" :size="13" />
+        <input v-model="query" type="search" :placeholder="t('board.search')" :aria-label="t('board.search')" spellcheck="false" @keydown.down.prevent="focusSelected()" />
+      </label>
+      <ProjectPicker :projects="projects" :scope="scope" :waits="waits" label="board.pickerLabel" @pick="show" />
+      <button type="button" class="board-add" :title="t('board.addCard')" :disabled="!projects.length" data-h="btn" data-primary @click="openAdd">
+        <Icon name="plus" :size="13" />
+        <span class="board-add-text">{{ t("board.addCard") }}</span>
+        <span class="board-keys" aria-hidden="true">{{ keys("mod+KeyN") }}</span>
+      </button>
+    </header>
 
-      <div v-if="snapshot?.boardUnsaved" class="board-notice">
-        <SessionNotice compact icon="info" :tag="t('board.unsaved.tag')" :title="t('board.unsaved.title')">{{ t("board.unsaved.body") }}</SessionNotice>
-      </div>
+    <!-- The HUD's room (lib/hud): the board and the card's details side by side, each a sheet,
+         ending above the terminal panel that lies over the page (WindowApp: `--panel-over`). -->
+    <div v-panel-room class="board-room">
+      <main class="board-main">
+        <div v-if="hook" class="board-notice">
+          <SessionNotice compact icon="link" :tag="t('sessions.noHook.tag')" :title="t('board.noHook.title')">
+            {{ t("board.noHook.body") }}
+            <template #action>
+              <button type="button" class="board-control" data-h="btn" @click="emit('openSettings')">{{ hook === "outdated" ? t("board.noHook.update") : t("settings.addHook") }}</button>
+            </template>
+          </SessionNotice>
+        </div>
 
-      <div v-if="board === null" class="board-loading" role="status">
-        <Spinner />
-        <span>{{ t("board.loading") }}</span>
-      </div>
+        <div v-if="snapshot?.boardUnsaved" class="board-notice">
+          <SessionNotice compact icon="info" :tag="t('board.unsaved.tag')" :title="t('board.unsaved.title')">{{ t("board.unsaved.body") }}</SessionNotice>
+        </div>
 
-      <div v-else-if="!projects.length && !unlisted.length" class="board-empty">
-        <SessionNotice icon="board" :tag="t('board.empty.tag')" :title="t('board.empty.titleAll')">
-          {{ t("board.noProjects") }}
-          <template #action>
-            <button type="button" class="board-control" @click="api.pickFolder()">{{ t("common.addProject") }}</button>
-          </template>
-        </SessionNotice>
-      </div>
+        <div v-if="board === null" class="board-loading board-sheet" role="status" data-h="sheet" data-bend="left" data-cut="4 12 4 12">
+          <Spinner />
+          <span>{{ t("board.loading") }}</span>
+        </div>
 
-      <div v-else-if="empty" class="board-empty">
-        <SessionNotice icon="board" :tag="t('board.empty.tag')" :title="t(project ? 'board.empty.title' : 'board.empty.titleAll')">
-          {{ t(boardAgent === null ? "board.empty.body.agents" : boardAgent === "codex" ? "board.empty.body.codex" : "board.empty.body") }}
-          <template #action>
-            <button type="button" class="board-control" @click="openAdd">
-              {{ t("board.addCard") }}<span class="board-keys" aria-hidden="true">{{ keys("mod+KeyN") }}</span>
-            </button>
-          </template>
-        </SessionNotice>
-      </div>
+        <div v-else-if="!projects.length && !unlisted.length" class="board-empty board-sheet" data-h="sheet" data-bend="left" data-cut="4 12 4 12">
+          <SessionNotice icon="board" :tag="t('board.empty.tag')" :title="t('board.empty.titleAll')">
+            {{ t("board.noProjects") }}
+            <template #action>
+              <button type="button" class="board-control" data-h="btn" @click="api.pickFolder()">{{ t("common.addProject") }}</button>
+            </template>
+          </SessionNotice>
+        </div>
 
-      <p v-else-if="noMatch" class="board-none">{{ t("board.none.search") }}</p>
+        <div v-else-if="empty" class="board-empty board-sheet" data-h="sheet" data-bend="left" data-cut="4 12 4 12">
+          <SessionNotice icon="board" :tag="t('board.empty.tag')" :title="t(project ? 'board.empty.title' : 'board.empty.titleAll')">
+            {{ t(boardAgent === null ? "board.empty.body.agents" : boardAgent === "codex" ? "board.empty.body.codex" : "board.empty.body") }}
+            <template #action>
+              <button type="button" class="board-control" data-h="btn" @click="openAdd">
+                {{ t("board.addCard") }}<span class="board-keys" aria-hidden="true">{{ keys("mod+KeyN") }}</span>
+              </button>
+            </template>
+          </SessionNotice>
+        </div>
 
-      <div v-else ref="boardBody" class="board-body" role="region" :aria-label="t('board.title')" aria-describedby="board-keys" @keydown="onBoardKey">
-        <span id="board-keys" class="sr-only">{{
-          t(boardAgent === null ? "board.cardKeys.agents" : boardAgent === "codex" ? "board.cardKeys.codex" : "board.cardKeys", { give: keys("mod+Enter") })
-        }}</span>
-        <BoardColumns
-          v-if="project"
-          :class="layout === 'list' ? 'board-list' : 'board-wide'"
-          :path="project.path"
-          :layout="layout"
-          :cards="shown"
-          :period="period"
-          :selected="selectedId"
-          :statuses="statuses"
-          :row-of="rowOf"
-          :busy="busy"
-          :errors="errors"
-          :dragging="dragging"
-          :target="target"
-          :ghost="ghost"
-          @add="openAdd"
-        />
-        <BoardLanes
-          v-else
-          class="board-wide"
-          :lanes="lanes"
-          :unlisted="unlistedLanes"
-          :can-rehome="projects.length > 0"
-          :hidden="hiddenLanes"
-          :show-hidden="showHidden"
-          :selected="selectedId"
-          :statuses="statuses"
-          :row-of="rowOf"
-          :busy="busy"
-          :errors="errors"
-          @open="show"
-          @toggle-hidden="showHidden = !showHidden"
-          @give-next="give($event, 'new')"
-          @rehome="rehomeMenu"
-        />
-      </div>
-    </main>
+        <div v-else-if="noMatch" class="board-none board-sheet" data-h="sheet" data-bend="left" data-cut="4 12 4 12"><p>{{ t("board.none.search") }}</p></div>
 
-    <!-- The selected card's details: its session's once it has one, with the Pitwall terminal it
-         runs in (its note and what Claude last said instead, once its work is over); before that
-         the card's own. -->
-    <SessionDetail
-      v-if="selected && selectedRow"
-      :row="selectedRow"
-      :rows="sessions?.sessions ?? []"
-      :now="now"
-      :others="others"
-      :terminal="selectedTerminal"
-      :note="selectedOver ? selected.note : ''"
-      :images="selectedOver ? selectedImages : []"
-      :last-message="lastMessage"
-      @mark-seen="markSeen"
-    />
-    <CardDetail
-      v-else-if="selected"
-      :card="selected"
-      :project="selectedProject"
-      :status="statuses.get(selected.id) ?? null"
-      :terminal="selectedTerminal"
-      :images="selectedImages"
-      :last-message="lastMessage"
-    />
-    <!-- Nothing to show: the panel stays blank but keeps its place, so the layout never jumps. -->
-    <section v-else class="board-detail-empty" :aria-label="t('sessions.details')"></section>
+        <div v-else ref="boardBody" class="board-body" data-hclip role="region" :aria-label="t('board.title')" aria-describedby="board-keys" @keydown="onBoardKey">
+          <span id="board-keys" class="sr-only">{{
+            t(boardAgent === null ? "board.cardKeys.agents" : boardAgent === "codex" ? "board.cardKeys.codex" : "board.cardKeys", { give: keys("mod+Enter") })
+          }}</span>
+          <BoardColumns
+            v-if="project"
+            :class="layout === 'list' ? 'board-list' : 'board-wide'"
+            :path="project.path"
+            :layout="layout"
+            :cards="shown"
+            :period="period"
+            :selected="selectedId"
+            :statuses="statuses"
+            :row-of="rowOf"
+            :busy="busy"
+            :errors="errors"
+            :dragging="dragging"
+            :target="target"
+            :ghost="ghost"
+            @add="openAdd"
+          />
+          <BoardLanes
+            v-else
+            class="board-wide"
+            :lanes="lanes"
+            :unlisted="unlistedLanes"
+            :can-rehome="projects.length > 0"
+            :hidden="hiddenLanes"
+            :show-hidden="showHidden"
+            :selected="selectedId"
+            :statuses="statuses"
+            :row-of="rowOf"
+            :busy="busy"
+            :errors="errors"
+            @open="show"
+            @toggle-hidden="showHidden = !showHidden"
+            @give-next="give($event, 'new')"
+            @rehome="rehomeMenu"
+          />
+        </div>
+      </main>
+
+      <!-- The selected card's details: its session's once it has one, with the Pitwall terminal it
+           runs in (its note and what Claude last said instead, once its work is over); before that
+           the card's own. -->
+      <SessionDetail
+        v-if="selected && selectedRow"
+        :row="selectedRow"
+        :rows="sessions?.sessions ?? []"
+        :now="now"
+        :others="others"
+        :terminal="selectedTerminal"
+        :note="selectedOver ? selected.note : ''"
+        :images="selectedOver ? selectedImages : []"
+        :last-message="lastMessage"
+        @mark-seen="markSeen"
+      />
+      <CardDetail
+        v-else-if="selected"
+        :card="selected"
+        :project="selectedProject"
+        :status="statuses.get(selected.id) ?? null"
+        :terminal="selectedTerminal"
+        :images="selectedImages"
+        :last-message="lastMessage"
+      />
+      <!-- Nothing to show: the panel stays blank but keeps its place, so the layout never jumps. -->
+      <section v-else class="board-detail-empty" :aria-label="t('sessions.details')" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-delay=".12"></section>
+    </div>
 
     <!-- The dragged card, under the pointer. -->
     <BoardCard
       v-if="ghost && draggedCard"
       class="board-ghost"
+      data-hlift
       :style="ghostStyle"
       :card="draggedCard"
       :variant="draggedCard.column === 'done' ? 'done' : project && layout === 'list' ? 'row' : 'full'"
@@ -1077,15 +1083,9 @@ const ghostStyle = computed(() =>
   </div>
 </template>
 
+<style scoped src="./board/reset.css"></style>
 <style scoped>
 .board-page {
-  flex-grow: 1;
-  min-width: 0;
-  display: flex;
-  overflow: clip;
-}
-
-.board-main {
   flex-grow: 1;
   min-width: 0;
   display: flex;
@@ -1093,23 +1093,61 @@ const ghostStyle = computed(() =>
   overflow: clip;
 }
 
+/* The sheets' room (the canvas's Board): the board and the details side by side under the bar,
+   ending above the terminal panel that lies over the page (WindowApp: `--panel-over`). The 8 px
+   over them leave the free tops their slope under the bar's lower line (lib/hud keeps it clear). */
+/* The columns and the details sheet; the sheet's width is the HUD's (SessionDetail and CardDetail
+   read --detail-w). */
+.board-room {
+  --detail-w: 336px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+  padding: 0 12px var(--panel-over, 0px);
+}
+
+/* The kit fades a sheet out over the top 10px and the foot 12px of the box that clips it (the
+   scroller, else the main column), and a sheet's top rises by up to 16px toward its bent side, so
+   that box reaches 26px above the sheets and 12px below them: the main column's padding, which
+   the scroller takes back as its own. 16px of it lie under the bar, which stands above it (as the
+   notices do over the scroller) so that its clicks stay its own. The details stand 10px in. */
+.board-room > :not(.board-main) {
+  margin: 10px 0 12px;
+}
+
+@media (max-width: 1400px) {
+  .board-room {
+    --detail-w: 290px;
+  }
+}
+
+.board-main {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: -16px;
+  padding: 26px 0 12px;
+  overflow: clip;
+}
+
 /* As wide as the details that take its place. */
 .board-detail-empty {
-  width: 380px;
+  width: var(--detail-w);
   flex-shrink: 0;
-  background: var(--bg-detail);
-  border-left: 1px solid var(--line);
 }
 
 /* As tall as the projects toolbar, so switching never moves the title. */
 .board-bar {
+  position: relative;
+  z-index: 1;
   height: 56px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 18px 0 22px;
   container-type: inline-size;
 }
 
@@ -1226,16 +1264,8 @@ const ghostStyle = computed(() =>
 .board-control {
   display: inline-flex;
   align-items: center;
-  height: 30px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  height: 28px;
   white-space: nowrap;
-}
-
-.board-add:hover:not(:disabled),
-.board-control:hover {
-  background: var(--bg-control-hover);
 }
 
 .board-add svg {
@@ -1257,11 +1287,8 @@ const ghostStyle = computed(() =>
   gap: 7px;
   width: 200px;
   min-width: 110px;
-  height: 30px;
+  height: 28px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
   color: var(--text-subtle);
   cursor: text;
 }
@@ -1284,11 +1311,6 @@ const ghostStyle = computed(() =>
   font-size: 13px;
 }
 
-.board-search:focus-within {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 .board-search input::placeholder {
   color: var(--text-faint);
 }
@@ -1302,12 +1324,9 @@ const ghostStyle = computed(() =>
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  height: 30px;
+  gap: 0;
+  height: 28px;
   padding: 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
 }
 
 .board-views button {
@@ -1318,7 +1337,6 @@ const ghostStyle = computed(() =>
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
   background: transparent;
   color: var(--text-subtle);
 }
@@ -1328,18 +1346,7 @@ const ghostStyle = computed(() =>
 }
 
 .board-views button.on {
-  background: var(--bg-control-on);
   color: var(--text-strong);
-}
-
-/* In the light theme, the segmented control the settings have: a grey trough, the one chosen white. */
-:root[data-theme="light"] .board-views {
-  background: var(--bg-seg);
-}
-
-:root[data-theme="light"] .board-views button.on {
-  background: var(--bg-seg-on);
-  box-shadow: var(--shadow-seg-on);
 }
 
 .board-add {
@@ -1348,10 +1355,6 @@ const ghostStyle = computed(() =>
   gap: 8px;
   padding: 0 12px;
   font-size: 13px;
-}
-
-.board-add:disabled {
-  opacity: 0.4;
 }
 
 .board-keys {
@@ -1372,8 +1375,16 @@ const ghostStyle = computed(() =>
 }
 
 .board-notice {
+  position: relative;
+  z-index: 1;
   flex-shrink: 0;
-  padding: 12px 20px 0;
+  padding: 0 0 12px;
+}
+
+/* The board's room while it has no board to show: one sheet with its words in its middle. */
+.board-sheet {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .board-loading {
@@ -1389,7 +1400,7 @@ const ghostStyle = computed(() =>
   padding: 16px 20px;
 }
 
-.board-none {
+.board-none p {
   margin: 0;
   padding: 40px 12px;
   text-align: center;
@@ -1403,12 +1414,14 @@ const ghostStyle = computed(() =>
   min-height: 0;
   display: flex;
   flex-direction: column;
+  margin: -26px 0 -12px;
+  padding: 26px 0 12px;
   overflow-x: auto;
   overflow-y: hidden;
 }
 
 .board-wide {
-  min-width: 920px;
+  min-width: 860px;
 }
 
 .board-list {

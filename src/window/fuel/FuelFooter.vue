@@ -109,7 +109,7 @@ const lastReadText = computed(() => (props.lastRead ? t("fuel.foot.lastRead.code
   margin: 0;
   min-height: 28px;
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--text-muted);
 }
 
 .fact {

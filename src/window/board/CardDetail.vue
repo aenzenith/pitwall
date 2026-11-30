@@ -6,6 +6,7 @@ import Markdown from "../../components/Markdown.vue";
 import { agentName, agentsOn } from "../../lib/agents";
 import { cardAgent, columnLabel, type CardStatus } from "../../lib/board";
 import type { Shot } from "../../lib/cardImages";
+import { homePath } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { revealTab } from "../../lib/panel";
 import { dragRegion } from "../../lib/platform";
@@ -33,7 +34,7 @@ function showTerminal(): void {
 </script>
 
 <template>
-  <section class="detail" :aria-label="card.title">
+  <section class="detail" :aria-label="card.title" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 0 0 0" data-delay=".12">
     <!-- The name and lines under it drag the window. -->
     <header class="head" :data-tauri-drag-region="dragRegion">
       <div class="name" :title="card.title">{{ card.title }}</div>
@@ -42,14 +43,14 @@ function showTerminal(): void {
         <span class="dot" aria-hidden="true">·</span>
         <span class="column">{{ t(columnLabel(card.column, agentsOn)) }}</span>
       </div>
-      <div class="path" :title="card.path">{{ card.path }}</div>
+      <div class="path" :title="card.path">{{ homePath(card.path) }}</div>
     </header>
 
-    <div class="body">
+    <div class="body" data-hclip>
       <section v-if="status || terminal" class="block" :aria-label="section">
         <div class="section-label">{{ section }}</div>
         <span v-if="status" :class="['state', status.tone]">{{ status.text }}</span>
-        <button v-if="terminal" type="button" class="text-button to-terminal" @click="showTerminal"><Icon name="terminal" :size="12" />{{ t("sessions.showTerminal") }}</button>
+        <button v-if="terminal" type="button" class="text-button to-terminal" data-h="btn" @click="showTerminal"><Icon name="terminal" :size="12" />{{ t("sessions.showTerminal") }}</button>
       </section>
 
       <section v-if="card.note" class="block" :aria-label="t('board.dialog.note')">
@@ -69,9 +70,40 @@ function showTerminal(): void {
   </section>
 </template>
 
+<style scoped src="./reset.css"></style>
 <style scoped src="../detail/detail.css"></style>
 <style scoped src="../sessions/panel.css"></style>
 <style scoped>
+/* The HUD's details sheet, as the Sessions page's (SessionDetail): its glass, rim and cuts are the
+   kit's, so the shared panel's ground, line and fixed head give way here. */
+.detail {
+  position: relative;
+  width: var(--detail-w, 380px);
+  background: transparent;
+  border-left: 0;
+}
+
+.head {
+  height: auto;
+  padding: 18px 22px 12px;
+  border-bottom: 0;
+}
+
+/* The sheet ends above the terminal panel (BoardView's room), so the scroll needs no room for it. */
+.body {
+  padding-bottom: 20px;
+  scroll-padding-bottom: 0;
+}
+
+.body::-webkit-scrollbar-track {
+  margin-bottom: 0;
+}
+
+.to-terminal {
+  height: 30px;
+  padding: 0 12px;
+}
+
 .column {
   min-width: 0;
   overflow: hidden;

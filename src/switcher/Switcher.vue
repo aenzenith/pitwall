@@ -13,6 +13,8 @@ import StatusIcon from "../components/StatusIcon.vue";
 import { composing, draft } from "../lib/capture";
 import { bareUrl, claudeState, commandStatus, gitLine, meta, uptime } from "../lib/format";
 import { byRank, fuzzy, searchProjects, type ProjectMatch } from "../lib/fuzzy";
+import { useHudWindow } from "../lib/hud/bare";
+import { projectTick, type ProjectTick } from "../lib/hud/tick";
 import { t } from "../lib/i18n";
 import { generalOpen, openFolderFromOutside, openFromOutside, openTarget } from "../lib/open";
 import { pages, type Page, type PageEntry } from "../lib/pages";
@@ -26,6 +28,9 @@ import CaptureNote from "./CaptureNote.vue";
 
 const WIDTH = 640;
 const MAX_HEIGHT = 540;
+/** How much of the kit's pane the desktop shows through (`data-alpha`): a dark veil at night, a pale
+ * one at dusk, never a blur (WebGL can't read the desktop). Not on Linux, whose window is opaque. */
+const VEIL = "0.94";
 
 type FolderMatch = { folder: Folder; score: number; hits: Set<number> };
 type CommandMatch = { project: Project; command: CommandView; score: number; hits: Set<number> };
@@ -41,6 +46,22 @@ type Item =
   | { kind: "link"; key: string; project: Project; link: ProjectLink; hits: Set<number> }
   | { kind: "page"; key: string; page: PageEntry; hits: Set<number> }
   | { kind: "folder"; key: string; folder: Folder; hits: Set<number> };
+
+/** A row's state tick on its left, as the window's project list has it (lib/hud/tick): a project's
+ * state, a command's run (going, or failed); none for a link, a page or a folder. */
+function rowTick(item: Item): ProjectTick | null {
+  if (item.kind === "project" || item.kind === "card") return projectTick(item.project);
+  if (item.kind === "command") {
+    const status = item.command.status;
+    if (status === "running" || status === "busy") return { state: "run", agent: undefined };
+    if (status === "failed") return { state: "crash", agent: undefined };
+  }
+  return null;
+}
+
+/** The rows' light comes in one after another as the window opens (`data-delay`, seconds), a step
+ * apart; the eighth row on comes with the eighth. */
+const rowDelay = (i: number): string => (Math.min(i, 8) * 0.025).toFixed(3);
 
 /** A row whose name isn't searched has no letters to mark. */
 const NO_HITS = new Set<number>();
@@ -59,20 +80,26 @@ let lastIndex = 0;
 const input = ref<HTMLInputElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
 const list = ref<HTMLElement | null>(null);
-/** Drives the fade-up: off while hidden, on a frame after the window appears. */
+/** The panel is up: its height glides (fitWindow). Off while hidden, on a frame after the window
+ * appears. */
 const shown = ref(false);
+
+// The panel comes in at every show as the main window's menus do, the kit's own entrance (its glass
+// whole from the first frame, the rim drawn round, the frontier sweeping, the rows after their
+// `data-delay`, glass and words fading in over POP_IN), and is left unseen at every hide, so a show
+// never starts from the last one's frame (lib/hud/bare).
+useHudWindow(panel);
 
 function reveal(): void {
   shown.value = false;
-  // Two frames: the hidden state must paint before the transition can run from it.
   requestAnimationFrame(() => requestAnimationFrame(() => (shown.value = true)));
 }
 
-/** The window went away (blur, Esc, a pick): be in the hidden state for the next opening. A pick
- * that opens another app conceals at once, so the panel is gone even while the window waits for
- * that app to take focus. */
+/** The window went away (blur, Esc, a pick): its height changes at once until the next opening,
+ * and a card's open project list (in the top layer, out of the panel's fade) goes with it. */
 function conceal(): void {
   shown.value = false;
+  noteView.value?.closeList();
 }
 
 /** The note under the field, while a card's is open. */
@@ -562,41 +589,54 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="panel" :class="['panel', { shown }]" :style="panelHeight === null ? undefined : { height: `${panelHeight}px` }" @mousedown="onPress">
+  <!-- The kit's light sheet (lib/hud): a popup's pane, its glass whole from the first frame and its
+       light coming in as the main window's menus' does, again at every opening. -->
+  <div
+    ref="panel"
+    :class="['panel', { shown }]"
+    :style="panelHeight === null ? undefined : { height: `${panelHeight}px` }"
+    data-hroot="menu"
+    data-h="pane"
+    :data-cut="isLinux ? '0 0 0 0' : '10 10 10 10'"
+    :data-alpha="isLinux ? undefined : VEIL"
+    @mousedown="onPress"
+  >
     <div class="search">
-      <PitwallGlyph :size="20" lamps="var(--run)" class="glyph" />
-      <!-- A card is written: the `+` that began it, before its title. -->
-      <span v-if="capturing" class="plus" aria-hidden="true">+</span>
-      <label class="sr" for="q">{{ t(capturing ? "board.dialog.title" : "switcher.label") }}</label>
-      <input
-        id="q"
-        ref="input"
-        v-model="field"
-        :placeholder="t(capturing ? 'board.dialog.titlePlaceholder' : 'switcher.placeholder')"
-        :maxlength="capturing ? 200 : undefined"
-        autocomplete="off"
-        spellcheck="false"
-        role="combobox"
-        aria-controls="results"
-        aria-autocomplete="list"
-        :aria-expanded="count > 0 && !noting"
-        :aria-activedescendant="current && !noting ? optionId(current) : undefined"
-        @focus="capture.titleFocused"
-      />
-      <!-- Nothing typed: what a first character narrows the list to, here where it is typed. A
-           click types it; the keyboard stays in the field. -->
-      <div v-if="!query && !capturing" class="modes">
-        <button v-if="anyCommands" type="button" tabindex="-1" @mousedown.prevent @click="query = '>'"><kbd>&gt;</kbd> {{ t("common.commands") }}</button>
-        <button v-if="anyLinks" type="button" tabindex="-1" @mousedown.prevent @click="query = '@'"><kbd>@</kbd> {{ t("common.links") }}</button>
-        <button type="button" tabindex="-1" @mousedown.prevent @click="query = '/'"><kbd>/</kbd> {{ t("switcher.pages") }}</button>
-        <!-- `+` writes a board card; lit while one was begun and left. -->
-        <button v-if="anyProjects" type="button" tabindex="-1" :class="{ kept: cardWaiting }" @mousedown.prevent @click="query = '+'"><kbd>+</kbd> {{ t("capture.chip") }}</button>
+      <div class="field" data-h="field">
+        <PitwallGlyph :size="20" class="glyph" />
+        <!-- A card is written: the `+` that began it, before its title. -->
+        <span v-if="capturing" class="plus" aria-hidden="true">+</span>
+        <label class="sr" for="q">{{ t(capturing ? "board.dialog.title" : "switcher.label") }}</label>
+        <input
+          id="q"
+          ref="input"
+          v-model="field"
+          :placeholder="t(capturing ? 'board.dialog.titlePlaceholder' : 'switcher.placeholder')"
+          :maxlength="capturing ? 200 : undefined"
+          autocomplete="off"
+          spellcheck="false"
+          role="combobox"
+          aria-controls="results"
+          aria-autocomplete="list"
+          :aria-expanded="count > 0 && !noting"
+          :aria-activedescendant="current && !noting ? optionId(current) : undefined"
+          @focus="capture.titleFocused"
+        />
+        <!-- Nothing typed: what a first character narrows the list to, here where it is typed. A
+             click types it; the keyboard stays in the field. -->
+        <div v-if="!query && !capturing" class="modes">
+          <button v-if="anyCommands" type="button" tabindex="-1" data-h="btn" @mousedown.prevent @click="query = '>'"><kbd>&gt;</kbd> {{ t("common.commands") }}</button>
+          <button v-if="anyLinks" type="button" tabindex="-1" data-h="btn" @mousedown.prevent @click="query = '@'"><kbd>@</kbd> {{ t("common.links") }}</button>
+          <button type="button" tabindex="-1" data-h="btn" @mousedown.prevent @click="query = '/'"><kbd>/</kbd> {{ t("switcher.pages") }}</button>
+          <!-- `+` writes a board card; lit while one was begun and left. -->
+          <button v-if="anyProjects" type="button" tabindex="-1" :class="{ kept: cardWaiting }" data-h="btn" :data-sel="cardWaiting ? '1' : undefined" @mousedown.prevent @click="query = '+'"><kbd>+</kbd> {{ t("capture.chip") }}</button>
+        </div>
+        <span v-if="capturing" class="card-tag" data-h="btn" data-tone="run">
+          <span class="card-mark"><Spinner v-if="captureBusy" :size="10" /><template v-else>+</template></span>
+          {{ t("capture.chip") }}
+        </span>
+        <kbd v-else class="esc">{{ keys("Escape") }}</kbd>
       </div>
-      <span v-if="capturing" class="card-tag">
-        <span class="card-mark"><Spinner v-if="captureBusy" :size="10" /><template v-else>+</template></span>
-        {{ t("capture.chip") }}
-      </span>
-      <kbd v-else class="esc">{{ keys("Escape") }}</kbd>
     </div>
 
     <CaptureNote
@@ -618,6 +658,8 @@ onBeforeUnmount(() => {
       id="results"
       ref="list"
       class="list"
+      data-h="list"
+      data-hclip
       role="listbox"
       :aria-label="t(capturing ? 'capture.where' : commandMode ? 'common.commands' : linkMode ? 'common.links' : pageMode ? 'switcher.pages' : 'common.projects')"
     >
@@ -635,6 +677,10 @@ onBeforeUnmount(() => {
           :class="['row', { on: i === index, compact: item.kind === 'page' }]"
           role="option"
           :aria-selected="i === index"
+          data-h="row"
+          :data-state="rowTick(item)?.state"
+          :data-agent="rowTick(item)?.agent"
+          :data-delay="rowDelay(i)"
           @mousemove="i !== index && select(i)"
           @click="pick(item, $event)"
         >
@@ -730,6 +776,8 @@ onBeforeUnmount(() => {
     <p v-if="capturing && captureError" class="refusal" role="alert">{{ captureError }}</p>
 
     <!-- A card's keys: in its note, and in its title over the projects. -->
+    <!-- The foot's rule, the kit's (its line drawn in GL, or the CSS glass's). -->
+    <div class="foot-rule" data-h="rule"></div>
     <footer v-if="noting" class="foot">
       <span><kbd>{{ keys("Shift+Enter") }}</kbd> {{ t("capture.add") }}</span>
       <span><kbd>{{ keys("mod+Enter") }}</kbd> {{ addGive }}</span>
@@ -780,36 +828,95 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
+<style>
+/* The quick switcher stands over the desktop, which shows through the panel (a veil, never blurred):
+   while the kit draws, its pane is that veil (data-alpha), so the host's opaque ground under the
+   canvas goes, and the canvas is cut at the window's corners as the pane is, so nothing of the pane's
+   outer shade lies in the corners. Without the kit, the panel's own veil (`--sw-veil`). Linux keeps
+   the host's ground and its opaque panel: the window is opaque there. */
+:root[data-hud][data-surface="switcher"]:not([data-platform="linux"]) {
+  --hud-ground: transparent;
+  --sw-veil: rgba(9, 11, 16, 0.92);
+}
+
+:root[data-hud][data-surface="switcher"][data-theme="light"]:not([data-platform="linux"]) {
+  --sw-veil: rgba(244, 245, 248, 0.9);
+}
+
+:root[data-hud][data-surface="switcher"]:not([data-platform="linux"]) #hud-gl {
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+}
+</style>
+
 <style scoped>
 .panel {
+  /* The kit's pane (lib/hud), the window whole: while it draws (`h-gl`) its glass, rim and cuts are
+     light. Without it, the CSS glass: a HUD pane drawn in CSS alone, its corners cut, its edge a
+     hairline along every side and every cut (`.panel::before`). The kit fades it in and out. */
+  --cut: 10px;
+  --edge: var(--line-panel);
+  position: relative;
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg-panel);
-  /* The window is see-through and casts no shadow: this line is the panel's edge on any wallpaper. */
-  border: 1px solid var(--line-panel);
-  border-radius: 14px;
+  background: var(--sw-veil, var(--bg-panel));
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+  border-radius: 0;
+  box-shadow: none;
   overflow: hidden;
-  /* Hidden state; .shown fades it up into place. */
-  opacity: 0;
-  transform: translateY(10px) scale(0.985);
-  transform-origin: 50% 0;
+}
+
+/* While the kit draws, the pane is its light: no CSS ground, cuts or hairline. */
+:root.h-gl .panel {
+  background: none;
+  clip-path: none;
+}
+
+:root.h-gl .panel::before,
+:root.h-gl .field::before,
+:root.h-gl .field::after {
+  content: none;
+}
+
+/* A cut pane's hairline: four sides and four cuts, over what it holds and never in its way. */
+.panel::before {
+  inset: 0;
+}
+
+.panel::before,
+.field::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--edge), var(--edge)) var(--cut) 0 / calc(100% - 2 * var(--cut)) 1px no-repeat,
+    linear-gradient(var(--edge), var(--edge)) var(--cut) 100% / calc(100% - 2 * var(--cut)) 1px no-repeat,
+    linear-gradient(var(--edge), var(--edge)) 0 var(--cut) / 1px calc(100% - 2 * var(--cut)) no-repeat,
+    linear-gradient(var(--edge), var(--edge)) 100% var(--cut) / 1px calc(100% - 2 * var(--cut)) no-repeat,
+    linear-gradient(to bottom right, transparent calc(50% - 0.75px), var(--edge) 50%, transparent calc(50% + 0.75px)) 0 0 / var(--cut) var(--cut) no-repeat,
+    linear-gradient(to bottom left, transparent calc(50% - 0.75px), var(--edge) 50%, transparent calc(50% + 0.75px)) 100% 0 / var(--cut) var(--cut) no-repeat,
+    linear-gradient(to bottom right, transparent calc(50% - 0.75px), var(--edge) 50%, transparent calc(50% + 0.75px)) 100% 100% / var(--cut) var(--cut) no-repeat,
+    linear-gradient(to bottom left, transparent calc(50% - 0.75px), var(--edge) 50%, transparent calc(50% + 0.75px)) 0 100% / var(--cut) var(--cut) no-repeat;
+}
+
+/* The kit's CSS glass blurs under a pane on a layer of its own; here that layer is the hairline,
+   over what the panel holds. */
+.panel::before {
+  border-radius: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* Linux: square corners on the solid ground the page paints there (tokens.css), as the window may
    not be see-through. */
 :root[data-platform="linux"] .panel {
-  border-radius: 0;
+  --cut: 0px;
 }
 
 /* Its height glides as slide.ts's GROW does (fitWindow), but where the window changes at once. */
 .panel.shown {
-  opacity: 1;
-  transform: none;
-  transition:
-    opacity 160ms ease-out,
-    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    height var(--glide, 240ms) cubic-bezier(0.2, 0, 0, 1);
+  transition: height var(--glide, 240ms) cubic-bezier(0.2, 0, 0, 1);
 }
 
 :root[data-platform="linux"] .panel {
@@ -819,18 +926,53 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .panel {
     --glide: 0s;
-    transform: none;
   }
 }
 
+/* The search: the field inside the bar, the bar's own height counted whole by fitWindow
+   (offsetHeight: no margins). */
 .search {
   flex-shrink: 0;
   display: flex;
+  height: 64px;
+  padding: 10px 10px 4px;
+}
+
+/* The kit's field, lit while the keyboard is in it; in the CSS glass a cut plate (its ground
+   `::after`, its hairline `::before`). */
+.field {
+  --cut: 6px;
+  --edge: var(--line-strong);
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
   align-items: center;
   gap: 12px;
-  height: 58px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--line);
+  height: auto;
+  padding: 0 14px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+}
+
+.field::before,
+.field::after {
+  inset: 0;
+}
+
+.field::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--bg-input);
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+}
+
+.field > * {
+  position: relative;
+  z-index: 1;
 }
 
 .glyph {
@@ -866,7 +1008,7 @@ kbd {
   color: var(--text-muted);
   padding: 1px 5px;
   border: 1px solid var(--line-strong);
-  border-radius: 4px;
+  border-radius: 2px;
   background: var(--bg-key);
 }
 
@@ -886,6 +1028,7 @@ kbd {
 /* What the field holds while a card is written, where the prefixes were. */
 .card-tag {
   flex-shrink: 0;
+  box-shadow: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -911,14 +1054,16 @@ kbd {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 4px;
 }
 
+/* The kit's plates (its buttons'), lit under the pointer. */
 .modes button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0;
+  height: 24px;
+  padding: 0 8px;
   border: 0;
   background: transparent;
   font: inherit;
@@ -933,7 +1078,11 @@ kbd {
 /* Russian's names for the four are the longest: a little closer, so the field keeps its
    placeholder whole beside them. */
 :lang(ru) .modes {
-  gap: 10px;
+  gap: 2px;
+}
+
+:lang(ru) .modes button {
+  padding: 0 6px;
 }
 
 /* A card was begun and left: its prefix says so. */
@@ -957,17 +1106,38 @@ kbd {
   overscroll-behavior: contain;
 }
 
+/* The kit's rows: its state tick at the left, its light under the pointer, and the list's lock
+   gliding to the picked one. */
 .row {
   display: flex;
   align-items: center;
   gap: 12px;
   min-height: 50px;
-  padding: 0 12px;
-  border-radius: 9px;
+  padding: 0 12px 0 18px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 
+/* The CSS glass: a soft fill held in the lock's four corner brackets, as the HUD marks a pick. */
 .row.on {
-  background: var(--bg-lit);
+  --lock: var(--text-strong);
+  background:
+    linear-gradient(var(--lock), var(--lock)) 0 0 / 9px 1.5px no-repeat,
+    linear-gradient(var(--lock), var(--lock)) 0 0 / 1.5px 9px no-repeat,
+    linear-gradient(var(--lock), var(--lock)) 100% 0 / 9px 1.5px no-repeat,
+    linear-gradient(var(--lock), var(--lock)) 100% 0 / 1.5px 9px no-repeat,
+    linear-gradient(var(--lock), var(--lock)) 100% 100% / 9px 1.5px no-repeat,
+    linear-gradient(var(--lock), var(--lock)) 100% 100% / 1.5px 9px no-repeat,
+    linear-gradient(var(--lock), var(--lock)) 0 100% / 9px 1.5px no-repeat,
+    linear-gradient(var(--lock), var(--lock)) 0 100% / 1.5px 9px no-repeat,
+    var(--bg-lit);
+}
+
+/* While the kit draws, its lock and the card's tag plate are its light. */
+:root.h-gl .row.on,
+:root.h-gl .card-tag {
+  background: none;
 }
 
 /* A page: one line, so all of them show at once. */
@@ -1020,6 +1190,13 @@ kbd {
   background: transparent;
   border-color: var(--line-strong);
   color: var(--text-muted);
+}
+
+/* While the kit draws, the row's tick carries the state: the words alone, in its colour. */
+:root.h-gl .claude {
+  padding: 2px 0;
+  border-color: transparent;
+  background: none;
 }
 
 .busy {
@@ -1145,18 +1322,21 @@ kbd {
   font-weight: 700;
 }
 
-/* At the panel's foot, also while the panel is taller than what it shows: as it shrinks to fit,
-   or while a card's open project list makes it taller than the note. */
+/* At the panel's foot under its rule, also while the panel is taller than what it shows: as it
+   shrinks to fit, or while a card's open project list makes it taller than the note. */
+.foot-rule {
+  flex-shrink: 0;
+  height: 1px;
+  margin-top: auto;
+}
+
 .foot {
   flex-shrink: 0;
-  margin-top: auto;
   display: flex;
   align-items: center;
   gap: 16px;
   height: 38px;
   padding: 0 16px;
-  border-top: 1px solid var(--line);
-  background: var(--bg-footer);
   font-size: 12px;
   color: var(--text-subtle);
 }

@@ -47,7 +47,7 @@ function close(): void {
 </script>
 
 <template>
-  <div v-if="found && found.id === 'codex' && !hidden" class="found" role="status">
+  <div v-if="found && found.id === 'codex' && !hidden" class="found" data-h="pane" data-cut="8 8 8 8" role="status">
     <AgentMark :agent="found.id" :size="20" />
     <div class="text">
       <span class="title">{{ t("agents.found.title.codex") }}</span>
@@ -55,16 +55,16 @@ function close(): void {
       <span v-if="error" class="error" role="alert">{{ error }}</span>
     </div>
     <div class="acts">
-      <button type="button" class="control" :disabled="!!busy" :aria-busy="busy === 'off'" @click="act('off')">
+      <button type="button" data-h="btn" class="control" :disabled="!!busy" :aria-busy="busy === 'off'" @click="act('off')">
         <span :class="{ hidden: busy === 'off' }">{{ t("agents.found.off.codex") }}</span>
         <Spinner v-if="busy === 'off'" class="over" :size="12" />
       </button>
-      <button v-if="found.hook === 'missing'" type="button" class="control primary" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="act('hook')">
+      <button v-if="found.hook === 'missing'" type="button" data-h="btn" data-primary class="control primary" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="act('hook')">
         <span :class="{ hidden: busy === 'hook' }">{{ t("settings.agents.hook.install") }}</span>
         <Spinner v-if="busy === 'hook'" class="over" :size="12" />
       </button>
     </div>
-    <button type="button" class="close" :aria-label="t('common.close')" :title="t('common.close')" @click="close">
+    <button type="button" data-h="btn" data-quiet class="close" :aria-label="t('common.close')" :title="t('common.close')" @click="close">
       <Icon name="close" :size="14" />
     </button>
   </div>
@@ -72,7 +72,8 @@ function close(): void {
 
 <style scoped src="./settings.css"></style>
 <style scoped>
-/* Under the page's head, in its flow: the list starts under it until it is closed. */
+/* Under the page's head, in its flow, on a plate of the kit's (cut corners, its light): the list
+   starts under it until it is closed. */
 .found {
   flex-shrink: 0;
   margin: 12px 20px 4px;
@@ -81,9 +82,6 @@ function close(): void {
   align-items: center;
   gap: 12px;
   padding: 11px 12px 11px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--bg-card);
   font-size: 13px;
   container-type: inline-size;
 }
@@ -118,13 +116,13 @@ function close(): void {
 
 .title {
   font-weight: 500;
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
 .sub {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .control {
@@ -141,14 +139,13 @@ function close(): void {
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
+/* The kit lights it under the pointer: no ground of its own. */
 .close:hover {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
 .error {
@@ -156,13 +153,5 @@ function close(): void {
 }
 
 /* The one thing to do, as the dialogs' (SettingsView: control primary). */
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
 
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-}
 </style>

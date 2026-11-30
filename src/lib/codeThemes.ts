@@ -1,10 +1,11 @@
 // The Files window's syntax colours, as two TextMate themes (the form VS Code and Shiki read),
-// one per theme of the app. Each colour is at least 4.5:1 on its ground (--bg-log).
+// one per theme of the app, in the muted tones of the night road: a colour tells a kind of word
+// apart, never a state. Each colour is at least 4.5:1 on its ground (the code's screen).
 
 type Rule = { scope: string[]; settings: { foreground?: string; fontStyle?: string } };
 export type CodeTheme = { name: string; type: "dark" | "light"; colors: Record<string, string>; tokenColors: Rule[] };
 
-type Palette = { text: string; comment: string; keyword: string; string: string; number: string; fn: string; type: string; property: string; punctuation: string; tag: string; attribute: string; namespace: string; invalid: string; inserted: string; deleted: string };
+type Palette = { text: string; variable?: string; comment: string; keyword: string; string: string; number: string; fn: string; type: string; property: string; punctuation: string; tag: string; attribute: string; namespace: string; invalid: string; inserted: string; deleted: string };
 
 function theme(name: string, type: "dark" | "light", ground: string, p: Palette): CodeTheme {
   const rule = (scope: string[], foreground: string, fontStyle?: string): Rule => ({ scope, settings: fontStyle ? { foreground, fontStyle } : { foreground } });
@@ -20,7 +21,7 @@ function theme(name: string, type: "dark" | "light", ground: string, p: Palette)
       rule(["constant.numeric", "constant.language", "constant.character", "constant.other", "support.constant", "string.regexp", "keyword.other.unit"], p.number),
       rule(["entity.name.function", "support.function", "meta.function-call entity.name.function", "variable.function", "keyword.other.special-method"], p.fn),
       rule(["entity.name.type", "entity.name.class", "support.class", "support.type", "entity.other.inherited-class", "storage.type.class", "entity.name.function.decorator", "meta.decorator"], p.type),
-      rule(["variable", "variable.other", "meta.definition.variable"], p.text),
+      rule(["variable", "variable.other", "meta.definition.variable"], p.variable ?? p.text),
       rule(["variable.other.property", "variable.other.object.property", "support.type.property-name", "meta.object-literal.key", "entity.name.tag.yaml", "support.variable.property", "variable.other.constant.property"], p.property),
       rule(["entity.name.tag", "punctuation.definition.tag", "support.class.component"], p.tag),
       rule(["entity.other.attribute-name", "entity.other.attribute-name.class.css", "entity.other.attribute-name.id.css"], p.attribute),
@@ -37,37 +38,39 @@ function theme(name: string, type: "dark" | "light", ground: string, p: Palette)
   };
 }
 
-export const darkCode = theme("pitwall-dark", "dark", "#0b0c0f", {
-  text: "#d4d7dc",
-  comment: "#7d838d",
-  keyword: "#c4a7e7",
-  string: "#b5d99c",
-  number: "#f0b27a",
-  fn: "#8fc1e3",
-  type: "#e6c384",
-  property: "#a9c4d8",
-  punctuation: "#a3a9b3",
-  tag: "#86b8e8",
-  attribute: "#d9b98c",
-  namespace: "#c7ccd3",
+export const darkCode = theme("pitwall-dark", "dark", "#080a0e", {
+  text: "#b3b9c1",
+  variable: "#d8dde4",
+  comment: "#767c86",
+  keyword: "#b4a7cf",
+  string: "#a9c19f",
+  number: "#d2bd93",
+  fn: "#b9c7d8",
+  type: "#d6ccb4",
+  property: "#c3cad3",
+  punctuation: "#7d8590",
+  tag: "#9fb6c9",
+  attribute: "#a9b8cc",
+  namespace: "#c3cad3",
   invalid: "#f28b8b",
   inserted: "#9ad7b0",
   deleted: "#f28b8b",
 });
 
-export const lightCode = theme("pitwall-light", "light", "#ffffff", {
-  text: "#1b1e24",
-  comment: "#5f6773",
-  keyword: "#7a3eb8",
-  string: "#1a6b32",
-  number: "#a14d00",
-  fn: "#0a55a8",
-  type: "#8a4a00",
-  property: "#1f5f7f",
-  punctuation: "#4f5661",
-  tag: "#1a6b32",
-  attribute: "#0a55a8",
-  namespace: "#343a43",
+export const lightCode = theme("pitwall-light", "light", "#fbfbfc", {
+  text: "#3a4048",
+  variable: "#1b1e24",
+  comment: "#6b717b",
+  keyword: "#6a4f9c",
+  string: "#4f7a45",
+  number: "#8a6a28",
+  fn: "#2f5f8f",
+  type: "#7a5a2a",
+  property: "#3d434c",
+  punctuation: "#666c76",
+  tag: "#3b6688",
+  attribute: "#4c6488",
+  namespace: "#3d434c",
   invalid: "#b42a2a",
   inserted: "#15803d",
   deleted: "#b42a2a",

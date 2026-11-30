@@ -6,7 +6,7 @@ import Icon from "../../components/Icon.vue";
 import Rich from "../../components/Rich.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agentName } from "../../lib/agents";
-import { agentKey } from "../../lib/format";
+import { agentKey, homePath } from "../../lib/format";
 import { language, t } from "../../lib/i18n";
 import {
   countdown,
@@ -51,12 +51,10 @@ const model = computed(() => {
   return start.model ? modelLabel(start.model) : null;
 });
 
-const place = computed(() => props.lap.project ?? props.lap.folder);
+const place = computed(() => props.lap.project ?? homePath(props.lap.folder));
 
 /* ---------- the ring ---------- */
 
-const R = 66;
-const CIRCLE = 2 * Math.PI * R;
 
 /** The moment before the next one: the last run's, else when the job was made. */
 const from = computed(() => {
@@ -255,7 +253,8 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
 </script>
 
 <template>
-  <section class="detail" :aria-label="lap.name">
+  <section class="detail" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-delay=".12" :aria-label="lap.name">
+    <div class="detail-scroll" data-hclip>
     <div class="head">
       <div class="head-text">
         <h2 class="name">{{ lap.name }}</h2>
@@ -267,37 +266,23 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
           <span class="meta-place" :title="lap.folder">{{ place }}</span>
         </span>
         <div class="buttons">
-          <button v-if="lap.running" type="button" class="control small stop" :disabled="elsewhere || busy !== null" :aria-busy="busy === 'stop'" @click="stop">
+          <button data-h="btn" data-tone="bad" v-if="lap.running" type="button" class="control small stop" :disabled="elsewhere || busy !== null" :aria-busy="busy === 'stop'" @click="stop">
             <span :class="['label-row', { hidden: busy === 'stop' }]"><Icon name="stop" :size="11" />{{ t("common.stop") }}</span>
             <Spinner v-if="busy === 'stop'" class="over" :size="12" />
           </button>
-          <button v-else type="button" :class="['control', 'small', withAgent ? 'agent' : 'primary']" :disabled="elsewhere || busy !== null" :aria-busy="busy === 'run'" @click="runNow">
+          <button v-else type="button" :class="['control', 'small', withAgent ? 'agent' : 'primary']" data-h="btn" data-primary :data-tone="withAgent ? agent : 'lap'" :disabled="elsewhere || busy !== null" :aria-busy="busy === 'run'" @click="runNow">
             <span :class="['label-row', { hidden: busy === 'run' }]"><Icon name="play" :size="11" />{{ t("laps.runNow") }}</span>
             <Spinner v-if="busy === 'run'" class="over" :size="12" />
           </button>
-          <button type="button" class="control small" @click="emit('edit')"><Icon name="pencil" :size="12" />{{ t("common.edit") }}</button>
-          <button type="button" class="icon-button boxed" aria-haspopup="menu" :aria-label="t('laps.more')" :title="t('laps.more')" @click="more">
+          <button data-h="btn" type="button" class="control small" @click="emit('edit')"><Icon name="pencil" :size="12" />{{ t("common.edit") }}</button>
+          <button data-h="btn" type="button" class="icon-button boxed" data-quiet aria-haspopup="menu" :aria-label="t('laps.more')" :title="t('laps.more')" @click="more">
             <Icon name="more" :size="14" />
           </button>
         </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
       </div>
-      <div class="ring" role="img" :aria-label="`${ring.big} · ${ring.small}`">
-        <svg width="160" height="160" viewBox="0 0 160 160" aria-hidden="true">
-          <circle cx="80" cy="80" :r="R" fill="none" class="ring-track" stroke-width="7" />
-          <circle
-            v-if="ring.arc > 0"
-            cx="80"
-            cy="80"
-            :r="R"
-            fill="none"
-            :class="['ring-arc', { live: lap.running }]"
-            stroke-width="7"
-            stroke-linecap="round"
-            :stroke-dasharray="`${(CIRCLE * ring.arc).toFixed(1)} ${CIRCLE.toFixed(1)}`"
-            transform="rotate(-90 80 80)"
-          />
-        </svg>
+      <div :class="['ring', { live: lap.running }]" role="img" :aria-label="`${ring.big} · ${ring.small}`">
+        <i class="dial" data-h="dial" :data-tone="lap.review ? 'warn' : 'lap'" :data-v="(ring.arc * 100).toFixed(1)" data-refill="0" aria-hidden="true"></i>
         <div class="ring-text">
           <span :class="['ring-big', { long: ring.big.length > 5 }]">{{ ring.big }}</span>
           <span class="ring-small">{{ ring.small }}</span>
@@ -308,7 +293,7 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
     <!-- Held for its script: the lines Sürdür lets run, beside the ring that says so. -->
     <pre v-if="heldScript" class="held-script selectable" :aria-label="t('laps.edit.script')">{{ heldScript }}</pre>
 
-    <div class="rule"></div>
+    <div class="rule" data-h="rule" data-fade="right"></div>
 
     <div class="facts">
       <span class="section-label part">{{ t("laps.fact.title") }}</span>
@@ -323,9 +308,9 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
       </div>
     </div>
 
-    <div class="rule"></div>
+    <div class="rule" data-h="rule" data-fade="right"></div>
 
-    <div class="runs">
+    <div class="runs" data-h="list">
       <span class="section-label part">{{ t("laps.runs.title") }}</span>
       <p v-if="!rows.length" class="hint">{{ t("laps.runs.none") }}</p>
       <button
@@ -333,6 +318,7 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
         :key="row.run.id"
         type="button"
         class="run"
+        data-h="row"
         :disabled="row.run.result === null && lap.running?.run !== row.run.id"
         :aria-label="row.run.unread ? `${row.when} · ${row.text} · ${t('laps.runs.unread')}` : `${row.when} · ${row.text}`"
         @click="emit('openRun', row.run.id)"
@@ -346,6 +332,7 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
         <span class="run-go"><span class="run-see">{{ t(row.run.result === null ? "laps.runs.terminal" : "laps.runs.see") }}</span><Icon name="chevron" :size="12" /></span>
       </button>
     </div>
+    </div>
   </section>
 </template>
 
@@ -353,14 +340,29 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
 
 <style scoped>
 .detail {
-  flex: 1 1 420px;
+  width: 440px;
+  flex-shrink: 0;
   min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 20px 16px 18px;
-  border-left: 1px solid var(--line-soft);
+  padding: 16px 22px 18px;
   overflow-y: auto;
+  scrollbar-width: none;
+}
+
+@media (max-width: 1400px) {
+  .detail {
+    width: 372px;
+  }
 }
 
 .head {
@@ -430,11 +432,10 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
   max-height: 180px;
   margin: 0;
   overflow: auto;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--bg-log);
-  color: var(--text-log);
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--strong);
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.65;
@@ -444,56 +445,55 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
 .ring {
   position: relative;
   flex-shrink: 0;
-  width: 160px;
-  height: 160px;
+  width: 136px;
+  height: 136px;
 }
 
-.ring-track {
-  stroke: var(--line);
-}
-
-.ring-arc {
-  stroke: var(--claude);
-}
-
-.ring-arc.live {
-  animation: breathe 1.6s ease-in-out infinite;
+.dial {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .ring-text {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  top: 46px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 0 18px;
   text-align: center;
 }
 
 .ring-big {
-  font-family: var(--font-mono);
-  font-size: 25px;
-  font-weight: 500;
+  font: 500 19px/22px var(--font-mono);
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--text-strong);
 }
 
 /* Hours and seconds (`03:27:59`), or days: smaller, so that it stays clear of the ring. */
 .ring-big.long {
-  font-size: 21px;
+  font-size: 15px;
+  letter-spacing: -0.05em;
 }
 
 .ring-small {
-  font-size: 11.5px;
+  max-width: 104px;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 13px;
   color: var(--text-faint);
+}
+
+.ring.live .ring-small {
+  color: var(--lap-text);
 }
 
 .rule {
   flex-shrink: 0;
-  height: 1px;
-  background: var(--line-soft);
+  margin: 4px 0 2px;
 }
 
 .part {
@@ -541,17 +541,12 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 30px;
+  min-height: 34px;
   margin: 0 -8px;
-  padding: 0 8px;
+  padding: 0 8px 0 10px;
   border: 0;
-  border-radius: 6px;
   background: transparent;
   text-align: left;
-}
-
-.run:hover:not(:disabled) {
-  background: var(--bg-row-hover);
 }
 
 .run:disabled {
@@ -617,17 +612,5 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
 
 .run:disabled .run-go {
   visibility: hidden;
-}
-
-@keyframes breathe {
-  50% {
-    opacity: 0.45;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ring-arc.live {
-    animation: none;
-  }
 }
 </style>

@@ -33,6 +33,7 @@ async function toggle(): Promise<void> {
     type="button"
     role="switch"
     :class="['alert', { on }]"
+    data-h="btn"
     :aria-checked="on"
     :title="t('settings.fuelAlert')"
     :disabled="!snapshot"
@@ -44,25 +45,35 @@ async function toggle(): Promise<void> {
 </template>
 
 <style scoped>
+/* The UA's ground and border of a kit button step back in a layer, so the kit's own plates (its CSS
+   glass without WebGL, unlayered) still win over them. */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
 /* No box of its own: it sits in the footer's line like the facts beside it. */
 .alert {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-  height: 28px;
-  padding: 0 4px 0 8px;
-  border: 0;
+  height: 30px;
+  padding: 0 10px 0 12px;
   border-radius: 8px;
-  background: transparent;
   font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
+/* The kit's plate lights under the pointer; the words brighten with it. */
 .alert:hover:not(:disabled) {
-  background: var(--bg-hover);
   color: var(--text);
 }
 

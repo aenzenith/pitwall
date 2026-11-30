@@ -6,14 +6,8 @@
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 12px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  color: var(--text);
+  color: var(--ink);
   font-size: 13px;
-  box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
 
@@ -46,7 +40,7 @@
 .sub {
   font-size: 12px;
   line-height: 1.45;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .checks {
@@ -61,15 +55,6 @@
   gap: 10px;
 }
 
-/* On the label's first line. */
-.check input {
-  width: 16px;
-  height: 16px;
-  margin: 1px 0 0;
-  flex-shrink: 0;
-  accent-color: var(--run);
-}
-
 .check-text {
   min-width: 0;
   display: flex;
@@ -80,14 +65,14 @@
 
 .check-text small {
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .error {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--crash-text);
+  color: var(--bad-text);
   overflow-wrap: anywhere;
 }
 
@@ -96,35 +81,6 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
-}
-
-.control {
-  position: relative;
-  flex-shrink: 0;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-}
-
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-}
-
-.control:disabled {
-  opacity: 0.5;
 }
 
 /* A busy button's label stays, unseen, under its spinner: the button never changes width. */
@@ -148,5 +104,59 @@
 @media (prefers-reduced-motion: reduce) {
   .dialog[open] {
     animation: none;
+  }
+}
+
+/* A dialog's button without the kit's kind (no `data-h`): a size and a look of its own, as the app's
+   dialogs had them before the HUD. One with `data-h="btn"` takes the kit's size and plate (hud.css,
+   WebGL or its CSS glass), the browser's ground taken off it by the layer below. */
+.control:not([data-h]) {
+  position: relative;
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg-control);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.control:not([data-h]):hover:not(:disabled) {
+  background: var(--bg-control-hover);
+}
+
+.control.primary:not([data-h]) {
+  border-color: var(--btn-primary-line);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+.control.primary:not([data-h]):hover:not(:disabled) {
+  background: var(--btn-primary-hover);
+}
+
+.control.danger:not([data-h]) {
+  color: var(--bad-text);
+}
+
+.control:not([data-h]):disabled {
+  opacity: 0.5;
+}
+
+/* Under every rule of the app (a cascade layer of its own): the browser's own ground and edge taken
+   off the kit's elements, so they show the kit's light (WebGL) or, without it, hud.css's glass, whose
+   :where() rules this layer never outweighs. */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button,
+  input[data-h],
+  select[data-h],
+  textarea[data-h],
+  dialog[data-h] {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
   }
 }

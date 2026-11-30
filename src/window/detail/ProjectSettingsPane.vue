@@ -10,6 +10,7 @@ import { CODEX_MODE_LABELS, CODEX_MODELS, CODEX_MODES, codexModelLabel, MODE_LAB
 import { api, snapshot } from "../../lib/store";
 import { codes } from "../../lib/tower";
 import type { Agent, ClaudeMode, ClaudeModel, CodexMode, CodexModel, Project } from "../../lib/types";
+import { vPanelRoom } from "../../lib/panelRoom";
 
 const props = defineProps<{ project: Project }>();
 /** `edit`: the command dialog (`null` for a new command); `close`: saved, back to the details. */
@@ -169,7 +170,7 @@ function setOpen(from: OpenFrom, value: string): void {
 </script>
 
 <template>
-  <div class="settings-pane">
+  <div v-panel-room class="settings-pane" data-hclip>
     <!-- Project settings, grouped: each per-project setting has its own fieldset. -->
     <form class="group" :aria-label="t('detail.serverSettings')" @submit.prevent="saveSettings">
       <div class="section-label">{{ t("common.devServer") }}</div>
@@ -180,23 +181,24 @@ function setOpen(from: OpenFrom, value: string): void {
             id="project-folder"
             v-model="folder"
             class="mono"
+            data-h="field"
             :placeholder="t('detail.folderPlaceholder')"
             spellcheck="false"
             autocomplete="off"
             :aria-invalid="folderError !== null"
             @input="folderError = null"
           />
-          <button type="button" class="control" :disabled="folderBusy" @click="pickFolder">{{ t("settings.choose") }}</button>
+          <button type="button" class="k-btn pick-folder" data-h="btn" :disabled="folderBusy" @click="pickFolder">{{ t("settings.choose") }}</button>
         </div>
         <p v-if="folderError" class="error" role="alert">{{ folderError }}</p>
         <p class="hint">{{ t("detail.folderHint") }}</p>
       </div>
-      <label class="field">{{ t("common.script") }} <input v-model="script" class="mono" :placeholder="project.script" spellcheck="false" /></label>
-      <label class="field">{{ t("detail.port") }} <input v-model="port" class="mono" inputmode="numeric" :placeholder="t('detail.portPlaceholder')" /></label>
-      <label class="field">{{ t("detail.address") }} <input v-model="url" class="mono" :placeholder="t('detail.addressPlaceholder')" spellcheck="false" /></label>
+      <label class="field">{{ t("common.script") }} <input v-model="script" class="mono" data-h="field" :placeholder="project.script" spellcheck="false" /></label>
+      <label class="field">{{ t("detail.port") }} <input v-model="port" class="mono" data-h="field" inputmode="numeric" :placeholder="t('detail.portPlaceholder')" /></label>
+      <label class="field">{{ t("detail.address") }} <input v-model="url" class="mono" data-h="field" :placeholder="t('detail.addressPlaceholder')" spellcheck="false" /></label>
       <p class="hint">{{ t("detail.settingsHint") }}</p>
       <div class="form-actions">
-        <button type="submit" class="control primary" :disabled="folderBusy">{{ t("common.save") }}</button>
+        <button type="submit" class="k-btn save" data-h="btn" data-primary :disabled="folderBusy">{{ t("common.save") }}</button>
       </div>
     </form>
 
@@ -206,21 +208,21 @@ function setOpen(from: OpenFrom, value: string): void {
       <div class="picks">
         <label class="pick">
           <span class="pick-name">{{ t("settings.agents.agent") }}</span>
-          <select :value="agent" @change="setAgent(($event.target as HTMLSelectElement).value)">
+          <select data-h="field" :value="agent" @change="setAgent(($event.target as HTMLSelectElement).value)">
             <option v-for="known in agentsOn" :key="known" :value="known">{{ agentName(known) }}</option>
           </select>
         </label>
         <template v-if="agent === 'codex'">
           <label class="pick">
             <span class="pick-name">{{ t("start.model") }}</span>
-            <select :value="codex.model ?? ''" @change="setCodexModel(($event.target as HTMLSelectElement).value)">
+            <select data-h="field" :value="codex.model ?? ''" @change="setCodexModel(($event.target as HTMLSelectElement).value)">
               <option value="">{{ codexModelLabel(null) }}</option>
               <option v-for="model in CODEX_MODELS" :key="model" :value="model">{{ codexModelLabel(model) }}</option>
             </select>
           </label>
           <label class="pick">
             <span class="pick-name">{{ t("start.mode") }}</span>
-            <select :value="codex.mode" @change="setCodexMode(($event.target as HTMLSelectElement).value)">
+            <select data-h="field" :value="codex.mode" @change="setCodexMode(($event.target as HTMLSelectElement).value)">
               <option v-for="mode in CODEX_MODES" :key="mode" :value="mode">{{ t(CODEX_MODE_LABELS[mode]) }}</option>
             </select>
           </label>
@@ -228,14 +230,14 @@ function setOpen(from: OpenFrom, value: string): void {
         <template v-else>
           <label class="pick">
             <span class="pick-name">{{ t("start.model") }}</span>
-            <select :value="claude.model ?? ''" @change="setModel(($event.target as HTMLSelectElement).value)">
+            <select data-h="field" :value="claude.model ?? ''" @change="setModel(($event.target as HTMLSelectElement).value)">
               <option value="">{{ t("start.model.auto") }}</option>
               <option v-for="model in MODELS" :key="model" :value="model">{{ t(MODEL_LABELS[model]) }}</option>
             </select>
           </label>
           <label class="pick">
             <span class="pick-name">{{ t("start.mode") }}</span>
-            <select :value="claude.mode" @change="setMode(($event.target as HTMLSelectElement).value)">
+            <select data-h="field" :value="claude.mode" @change="setMode(($event.target as HTMLSelectElement).value)">
               <option v-for="mode in MODES" :key="mode" :value="mode">{{ t(MODE_LABELS[mode]) }}</option>
             </select>
           </label>
@@ -248,14 +250,14 @@ function setOpen(from: OpenFrom, value: string): void {
       <div class="picks">
         <label class="pick">
           <span class="pick-name">{{ t("start.model") }}</span>
-          <select :value="claude.model ?? ''" @change="setModel(($event.target as HTMLSelectElement).value)">
+          <select data-h="field" :value="claude.model ?? ''" @change="setModel(($event.target as HTMLSelectElement).value)">
             <option value="">{{ t("start.model.auto") }}</option>
             <option v-for="model in MODELS" :key="model" :value="model">{{ t(MODEL_LABELS[model]) }}</option>
           </select>
         </label>
         <label class="pick">
           <span class="pick-name">{{ t("start.mode") }}</span>
-          <select :value="claude.mode" @change="setMode(($event.target as HTMLSelectElement).value)">
+          <select data-h="field" :value="claude.mode" @change="setMode(($event.target as HTMLSelectElement).value)">
             <option v-for="mode in MODES" :key="mode" :value="mode">{{ t(MODE_LABELS[mode]) }}</option>
           </select>
         </label>
@@ -269,6 +271,7 @@ function setOpen(from: OpenFrom, value: string): void {
           <span class="pick-name">{{ t("detail.code") }}</span>
           <input
             class="code"
+            data-h="field"
             :value="code"
             :placeholder="nameCode"
             maxlength="3"
@@ -289,7 +292,7 @@ function setOpen(from: OpenFrom, value: string): void {
       <div class="picks">
         <label v-for="place in OPEN_FROM" :key="place.from" class="pick">
           <span class="pick-name">{{ t(place.label) }}</span>
-          <select :value="ownOpen(place.from)" @change="setOpen(place.from, ($event.target as HTMLSelectElement).value)">
+          <select data-h="field" :value="ownOpen(place.from)" @change="setOpen(place.from, ($event.target as HTMLSelectElement).value)">
             <option value="">{{ t("open.default") }}</option>
             <option v-for="target in OPEN_TARGETS[place.from]" :key="target" :value="target">{{ t(OPEN_LABELS[target]) }}</option>
           </select>
@@ -300,7 +303,7 @@ function setOpen(from: OpenFrom, value: string): void {
     <section class="group" :aria-label="t('common.commands')">
       <div class="section-label">{{ t("common.commands") }}</div>
 
-      <div v-for="c in settings.commands ?? []" :key="c.id" class="cmd-item">
+      <div v-for="c in settings.commands ?? []" :key="c.id" class="cmd-item" data-h="row" data-tick="0">
         <div class="cmd-text">
           <span class="cmd-name">{{ c.name }}</span>
           <span class="cmd-line">{{ c.command }}</span>
@@ -308,13 +311,15 @@ function setOpen(from: OpenFrom, value: string): void {
         <span v-if="c.keepRunning" class="tag run">{{ t("detail.tagKeepsRunning") }}</span>
         <span v-if="c.confirm" class="tag ask">{{ t("detail.tagAsksFirst") }}</span>
         <span v-if="c.withServer" class="tag">{{ t("detail.tagWithServer") }}</span>
-        <button type="button" class="icon small" :aria-label="t('common.editName', { name: c.name })" :title="t('common.edit')" @click="emit('edit', c.id)">
+        <button type="button" class="k-icon" data-h="btn" data-quiet :aria-label="t('common.editName', { name: c.name })" :title="t('common.edit')" @click="emit('edit', c.id)">
           <Icon name="pencil" :size="13" />
         </button>
-        <button type="button" class="icon small" :aria-label="t('common.deleteName', { name: c.name })" :title="t('common.delete')" @click="emit('remove', c.id)">×</button>
+        <button type="button" class="k-icon" data-h="btn" data-quiet :aria-label="t('common.deleteName', { name: c.name })" :title="t('common.delete')" @click="emit('remove', c.id)">
+          <Icon name="close" :size="12" />
+        </button>
       </div>
 
-      <button type="button" class="control add" @click="emit('edit', null)">{{ t("detail.addCommand") }}</button>
+      <button type="button" class="k-btn k-add add" data-h="btn" data-ghostbtn data-cut="3" @click="emit('edit', null)">{{ t("detail.addCommand") }}</button>
 
       <p class="hint">{{ t("detail.commandsHint") }}</p>
     </section>
@@ -338,6 +343,7 @@ function setOpen(from: OpenFrom, value: string): void {
 /* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
    shorter (WindowApp: `--panel-over`). */
 .settings-pane::-webkit-scrollbar-track {
+  --panel-over: inherit;
   margin-bottom: var(--panel-over, 0px);
 }
 
@@ -358,6 +364,12 @@ function setOpen(from: OpenFrom, value: string): void {
   border-bottom: 0;
 }
 
+/* While the kit draws, the parts are told apart by their labels' fading rules, as the details'
+   sections are (detail.css). */
+:root.h-gl .group {
+  border-bottom-color: transparent;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -366,15 +378,24 @@ function setOpen(from: OpenFrom, value: string): void {
   color: var(--text-muted);
 }
 
-.field input {
-  height: 30px;
+/* The kit's fields (`data-h="field"` on the control itself): the kit draws the plate and lights it
+   while it has the keyboard; the CSS glass is hud.css's. No ground or border of their own. */
+.field input,
+.pick select,
+.pick input.code {
+  height: 28px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
+  border: 0;
+  color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
+  outline: none;
+}
+
+:root.h-gl .field input,
+:root.h-gl .pick select,
+:root.h-gl .pick input.code {
+  background-color: transparent;
 }
 
 .field input.mono {
@@ -393,9 +414,8 @@ function setOpen(from: OpenFrom, value: string): void {
   min-width: 0;
 }
 
-.folder .control {
-  flex-shrink: 0;
-  color: var(--text);
+.pick-folder {
+  height: 28px;
 }
 
 .hint {
@@ -424,17 +444,20 @@ function setOpen(from: OpenFrom, value: string): void {
   min-width: 0;
 }
 
+/* A pick: the kit's plate with its value and a small chevron; the menu is the system's own (as
+   Settings' are). */
 .pick select {
   flex-shrink: 0;
   max-width: 70%;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  color: var(--text);
-  font: inherit;
+  min-width: 132px;
+  padding-right: 28px;
   font-size: 12px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 11px) 50%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
 }
 
 .form-actions {
@@ -442,14 +465,14 @@ function setOpen(from: OpenFrom, value: string): void {
   gap: 8px;
 }
 
+/* A saved command: a row of the kit's, as in the details, not a tile. */
 .cmd-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 6px 8px 10px;
-  border-radius: 8px;
-  background: var(--bg-tile);
-  border: 1px solid var(--line);
+  min-height: 40px;
+  margin: 0 -8px;
+  padding: 4px 4px 4px 8px;
 }
 
 .cmd-text {
@@ -460,27 +483,24 @@ function setOpen(from: OpenFrom, value: string): void {
   min-width: 0;
 }
 
+/* What a command does besides running: a small word, in its state's tone where it has one (the
+   canvas's `.tag`), with no pill of its own. */
 .tag {
   flex-shrink: 0;
-  padding: 1px 7px;
-  border-radius: 9px;
   font-size: 11px;
   white-space: nowrap;
-  background: var(--bg-tag);
-  color: var(--text-muted);
+  color: var(--faint);
 }
 
 .tag.run {
-  background: var(--run-bg);
-  color: var(--run);
+  color: var(--run-text);
 }
 
 .tag.ask {
-  background: var(--btn-claude-bg);
-  color: var(--claude-soft);
+  color: var(--warn-text);
 }
 
-.control.add {
+.add {
   align-self: flex-start;
 }
 
@@ -488,12 +508,7 @@ function setOpen(from: OpenFrom, value: string): void {
 .pick input.code {
   flex-shrink: 0;
   width: 64px;
-  height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
@@ -502,7 +517,7 @@ function setOpen(from: OpenFrom, value: string): void {
 }
 
 .pick input.code::placeholder {
-  color: var(--text-subtle);
+  color: var(--faint);
   font-weight: 400;
 }
 

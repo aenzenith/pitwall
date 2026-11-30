@@ -32,6 +32,9 @@ type Row = {
   left: { text: string; live: "waiting" | "working" | null; soon: boolean; why?: string; full?: string };
   /** What stands in Son 10's place for a job off the schedule. */
   state: string | null;
+  /** The kit's tick on the row's left: a run under way, a script held for the user, a failed last
+   * run of a job on the schedule, a job off it. */
+  tick: "lap" | "wait" | "crash" | "off" | null;
   squares: Array<RunMark | null>;
 };
 
@@ -56,7 +59,8 @@ const rows = computed<Row[]>(() => {
     if (lap.paused === "failures") state = t("laps.paused.failures", { count: Math.max(lap.streak, lap.pauseAfter ?? 0) });
     else if (lap.paused === "user") state = t("laps.paused.user");
     else if (!lap.on) state = t("laps.off");
-    return { lap, place: on ? place : null, tag: dayOffTag(lap, props.today), left, state, squares };
+    const tick = lap.running ? "lap" : lap.review ? "wait" : !on ? "off" : lap.last[lap.last.length - 1]?.result === "failed" ? "crash" : null;
+    return { lap, place: on ? place : null, tag: dayOffTag(lap, props.today), left, state, tick, squares };
   });
 });
 
@@ -106,15 +110,16 @@ function squareLabel(mark: RunMark): string {
 </script>
 
 <template>
-  <div class="tower">
+  <section class="tower" data-h="sheet" data-bend="left" data-cut="4 14 4 14" data-grid="0 0 48 48">
     <div class="tower-head" aria-hidden="true">
       <span class="section-label">{{ t("laps.tower.place") }}</span>
       <span class="section-label">{{ t("laps.tower.job") }}</span>
       <span class="section-label left-head">{{ t("laps.tower.left") }}</span>
       <span class="section-label last-head">{{ t("laps.tower.last") }}</span>
     </div>
+    <div class="tower-rule" data-h="rule" data-fade="right"></div>
     <!-- Its rows are its own children, one under the other: the drag (lib/groupReorder) counts on it. -->
-    <div ref="list" :class="['tower-rows', drag.listClass()]" role="listbox" :aria-label="t('laps.title')" @keydown="onKey">
+    <div ref="list" :class="['tower-rows', drag.listClass()]" data-h="list" data-hclip role="listbox" :aria-label="t('laps.title')" @keydown="onKey">
       <div
         v-for="row in rows"
         :key="row.lap.id"
@@ -123,6 +128,10 @@ function squareLabel(mark: RunMark): string {
         :data-zone="towerPart(row.lap)"
         :class="['tower-row', { on: row.lap.id === selected, dim: row.place === null }, drag.lineClass(rowKey(row.lap.id))]"
         :style="drag.lineStyle(rowKey(row.lap.id))"
+        data-h="row"
+        :data-state="row.tick ?? undefined"
+        :data-agent="row.tick === 'wait' ? (row.lap.by ?? 'claude') : undefined"
+        data-tick="1"
         role="option"
         :aria-selected="row.lap.id === selected"
         :tabindex="row.lap.id === selected ? 0 : -1"
@@ -179,19 +188,19 @@ function squareLabel(mark: RunMark): string {
       <span class="new-plus"><Icon name="plus" :size="13" /></span>
       <span class="new-text">{{ t("laps.edit.new") }}</span>
     </button>
-  </div>
+    <slot name="foot" />
+  </section>
 </template>
 
 <style scoped src="./laps.css"></style>
 
 <style scoped>
 .tower {
-  flex: 1 1 560px;
+  flex: 1 1 auto;
   min-width: 0;
-  max-width: 620px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px 8px 0 18px;
   container-type: inline-size;
 }
 
@@ -205,9 +214,14 @@ function squareLabel(mark: RunMark): string {
 }
 
 .tower-head {
-  height: 30px;
+  height: 40px;
   flex-shrink: 0;
-  border-bottom: 1px solid var(--line);
+  padding: 0 18px 0 16px;
+}
+
+.tower-rule {
+  flex-shrink: 0;
+  margin: 0 14px;
 }
 
 .left-head {
@@ -220,7 +234,8 @@ function squareLabel(mark: RunMark): string {
   flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 0 0;
+  scrollbar-width: none;
+  padding: 8px 8px 12px;
 }
 
 /* The line between rows is straight and its own, not the row's border, which its rounded corners
@@ -229,40 +244,8 @@ function squareLabel(mark: RunMark): string {
 .tower-row {
   position: relative;
   height: 58px;
-  border-radius: 7px;
+  padding: 0 10px 0 8px;
   cursor: pointer;
-}
-
-.tower-row::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: var(--line-soft);
-  pointer-events: none;
-}
-
-.tower-row.on::after,
-.tower-row:has(+ .tower-row.on)::after,
-.tower-row.dragging::after,
-.tower-rows:not(.reordering) .tower-row:hover::after,
-.tower-rows:not(.reordering) .tower-row:has(+ .tower-row:hover)::after {
-  background: transparent;
-}
-
-.tower-row:hover:not(.on, .dragging) {
-  background: var(--bg-row-hover);
-}
-
-.tower-row.on {
-  background: var(--bg-selected);
-}
-
-/* The job shown, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
-:root[data-surface="main"][data-theme="dark"] .tower-row.on:not(.dragging) {
-  box-shadow: inset 0 0 0 1px var(--line-selected);
 }
 
 .tower-row:focus-visible {
@@ -283,10 +266,6 @@ function squareLabel(mark: RunMark): string {
    into place. */
 .tower-rows.reordering .tower-row {
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.tower-rows.reordering .tower-row:hover:not(.on, .dragging) {
-  background: transparent;
 }
 
 /* The shadow falls below the row only: sideways it would be cut at the list's edges. */
@@ -321,24 +300,21 @@ function squareLabel(mark: RunMark): string {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
+  justify-self: center;
+  min-width: 26px;
   height: 26px;
-  border-radius: 5px;
-  background: var(--bg-lit);
-  color: var(--text);
+  color: var(--text-strong);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 17px;
   font-weight: 500;
-}
-
-.tower-row.on .place:not(.idle) {
-  background: var(--text-strong);
-  color: var(--bg-app);
+  letter-spacing: -0.02em;
 }
 
 .place.idle {
-  background: transparent;
-  border: 1px solid var(--line-strong);
+  color: var(--text-faint);
+}
+
+.tower-row.dim .place {
   color: var(--text-muted);
 }
 
@@ -376,10 +352,10 @@ function squareLabel(mark: RunMark): string {
 /* Faint until the pointer or the keyboard comes: a row of the list, not a button of its own. */
 .tower-new {
   flex-shrink: 0;
-  height: 58px;
-  margin: 0 0 12px;
+  height: 40px;
+  margin: 0 8px 4px;
+  padding: 0 10px 0 8px;
   border: 0;
-  border-radius: 7px;
   background: transparent;
   color: var(--text-faint);
   font-size: 13px;
@@ -387,7 +363,6 @@ function squareLabel(mark: RunMark): string {
 }
 
 .tower-new:hover {
-  background: var(--bg-row-hover);
   color: var(--text-soft);
 }
 
@@ -460,28 +435,32 @@ function squareLabel(mark: RunMark): string {
 }
 
 .squares {
-  gap: 2px;
+  gap: 3px;
 }
 
 .square {
   flex-shrink: 0;
   width: 11px;
-  height: 18px;
+  height: 11px;
   padding: 0;
   border: 0;
   border-radius: 2px;
+  transition: transform 0.12s, opacity 0.12s;
 }
 
 .square.ok {
   background: var(--run);
+  opacity: 0.82;
 }
 
 .square.bad {
   background: var(--crash);
+  opacity: 0.9;
 }
 
 .square.grey {
   background: var(--claude-idle);
+  opacity: 0.55;
 }
 
 .square.going {
@@ -489,14 +468,14 @@ function squareLabel(mark: RunMark): string {
 }
 
 .square.none {
-  background: var(--bg-well);
+  background: none;
   box-shadow: inset 0 0 0 1px var(--line);
+  opacity: 0.6;
 }
 
 button.square:hover {
-  box-shadow:
-    0 0 0 2px var(--bg-app),
-    0 0 0 3.5px var(--text-strong);
+  transform: scale(1.25);
+  opacity: 1;
 }
 
 /* Narrow: the squares go first, then Kalan's room shrinks. */

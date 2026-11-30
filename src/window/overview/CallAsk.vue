@@ -17,7 +17,8 @@ import type { Ask, AskRow } from "./askCall";
  * under it once it has its answer (Return too, in a multiple choice), its answers sent together
  * once each has one.
  */
-const props = defineProps<{ ask: Ask; sent: boolean }>();
+/** `headed`: false where the call already names the wait over it (a lap's run, its state line). */
+const props = withDefaults(defineProps<{ ask: Ask; sent: boolean; headed?: boolean }>(), { headed: true });
 const emit = defineEmits<{ pick: [row: AskRow, words: string]; toggle: [row: AskRow]; submit: [words: string]; esc: []; go: [tab: number]; words: [text: string] }>();
 
 const root = ref<HTMLElement | null>(null);
@@ -164,7 +165,7 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
       </button>
     </div>
     <!-- Under a form's tabs the tab names its question: no label over it (the user's word). -->
-    <div v-if="!ask.tabs" class="said-h">{{ ask.head }}</div>
+    <div v-if="!ask.tabs && headed" class="said-h">{{ ask.head }}</div>
     <p v-if="ask.lead" :class="['lead', { question: ask.question }]">{{ ask.lead }}</p>
     <pre v-if="ask.command" class="cmd selectable">{{ ask.command }}</pre>
     <p v-for="note in ask.notes" :key="note" class="note selectable">{{ note }}</p>
@@ -431,12 +432,15 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
   visibility: hidden;
 }
 
+/* A row is a button, and a button keeps its label on one line (tokens.css): a choice's words wrap
+   inside the call instead of running out of it. */
 .txt {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 1px;
+  white-space: normal;
 }
 
 .lbl {

@@ -19,7 +19,7 @@ const current = computed(() => props.todos.find((todo) => todo.state === "in_pro
 
 <template>
   <div v-if="todos.length" :class="['todo-list', { folded }]">
-    <button type="button" class="head" :aria-expanded="!folded" @click="emit('fold')">
+    <button type="button" data-h="row" class="head" :aria-expanded="!folded" @click="emit('fold')">
       <span :class="['chev', { down: !folded }]"><Icon name="chevron" :size="11" /></span>
       <span class="title">{{ t("chat.todos.title") }}</span>
       <span class="count">{{ t("chat.todos.count", { done, total: todos.length }) }}</span>
@@ -152,5 +152,17 @@ const current = computed(() => props.todos.find((todo) => todo.state === "in_pro
 
 .in_progress .text {
   color: var(--text-strong);
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   The canvas's to-do list: no box of its own, its head the kit's row; a step's box is square. */
+:root.h-gl .todo-list {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .box {
+  border-radius: 0;
 }
 </style>

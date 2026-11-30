@@ -278,11 +278,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <!-- In the body, over the page, so that the kit masks the page's words under it. -->
+  <Teleport to="body">
   <!-- A press on a choice leaves the keyboard on the part it was on. -->
   <div
     ref="panel"
     class="gp"
     role="dialog"
+    data-hroot="menu"
+    data-h="pane"
+    data-cut="8 8 8 8"
     :aria-label="t(initial.agent === 'codex' ? 'board.giveOptions.codex' : 'board.giveOptions')"
     :style="place"
     @keydown="onKey"
@@ -292,7 +297,7 @@ onBeforeUnmount(() => {
   >
     <div v-if="choosable.length" class="gp-part">
       <span id="gp-agent" class="section-label">{{ t("board.giveAgent") }}</span>
-      <div ref="agentGroup" class="seg" role="group" tabindex="0" aria-labelledby="gp-agent">
+      <div ref="agentGroup" class="seg" role="group" tabindex="0" data-h="seg" aria-labelledby="gp-agent">
         <button v-for="option in choosable" :key="option" type="button" tabindex="-1" class="gp-agent" :aria-pressed="agent === option" @click="agent = option">
           <AgentMark :agent="option" :size="12" />{{ agentName(option) }}
         </button>
@@ -301,12 +306,13 @@ onBeforeUnmount(() => {
 
     <div class="gp-part">
       <span id="gp-model" class="section-label">{{ t("start.model") }}</span>
-      <div ref="modelList" class="gp-models" role="listbox" tabindex="0" aria-labelledby="gp-model" :aria-activedescendant="`gp-model-${modelAt}`">
+      <div ref="modelList" class="gp-models" data-h="list" role="listbox" tabindex="0" aria-labelledby="gp-model" :aria-activedescendant="`gp-model-${modelAt}`">
         <div
           v-for="(option, i) in models"
           :id="`gp-model-${i}`"
           :key="`${agent} ${option.key}`"
           :class="['gp-model', { on: option.on }]"
+          data-h="row"
           role="option"
           :aria-selected="option.on"
           @click="option.pick()"
@@ -320,7 +326,7 @@ onBeforeUnmount(() => {
 
     <div class="gp-part">
       <span id="gp-mode" class="section-label">{{ t("start.mode") }}</span>
-      <div ref="modeGroup" class="seg" role="group" tabindex="0" aria-labelledby="gp-mode">
+      <div ref="modeGroup" class="seg" role="group" tabindex="0" data-h="seg" aria-labelledby="gp-mode">
         <button v-for="option in modes" :key="`${agent} ${option.key}`" type="button" tabindex="-1" :aria-pressed="option.on" @click="option.pick()">{{ option.label }}</button>
       </div>
     </div>
@@ -328,7 +334,7 @@ onBeforeUnmount(() => {
     <div v-if="refillTime" class="gp-part">
       <span id="gp-when" class="section-label">{{ t("start.when") }}</span>
       <div class="gp-when">
-        <div ref="whenGroup" class="seg" role="group" tabindex="0" aria-labelledby="gp-when">
+        <div ref="whenGroup" class="seg" role="group" tabindex="0" data-h="seg" aria-labelledby="gp-when">
           <button type="button" tabindex="-1" :aria-pressed="when === 'now'" @click="when = 'now'">{{ t("start.when.now") }}</button>
           <button type="button" tabindex="-1" :aria-pressed="when === 'refill'" @click="when = 'refill'">{{ t("start.when.refill") }}</button>
         </div>
@@ -336,19 +342,22 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <div class="gp-rule" data-h="rule" data-fade="both" data-k=".7"></div>
     <div class="gp-foot">
-      <button ref="linkButton" type="button" class="gp-link" tabindex="-1" :disabled="!linkable" @click="link">{{ t("start.link") }}</button>
+      <button ref="linkButton" type="button" class="gp-link" tabindex="-1" data-h="btn" data-ghostbtn :disabled="!linkable" @click="link">{{ t("start.link") }}</button>
       <span class="gp-grow"></span>
       <!-- Both of its labels in one place, so the wider one sets its width. -->
-      <button ref="giveButton" type="button" class="gp-give" tabindex="-1" @click="submit($event.detail === 0)">
+      <button ref="giveButton" type="button" class="gp-give" tabindex="-1" data-h="btn" data-primary :data-tone="agent" data-cut="4" @click="submit($event.detail === 0)">
         <span class="gp-sizer" aria-hidden="true">{{ t("start.give") }}</span>
         <span v-if="refillLabel" class="gp-sizer" aria-hidden="true">{{ refillLabel }}</span>
         <span class="gp-give-text">{{ giveLabel }}</span>
       </button>
     </div>
   </div>
+  </Teleport>
 </template>
 
+<style scoped src="./reset.css"></style>
 <style scoped src="../settings/settings.css"></style>
 <style scoped>
 /* Over the board, wherever its card is; as wide as its longest line asks for. */
@@ -363,12 +372,6 @@ onBeforeUnmount(() => {
   min-width: 340px;
   max-width: calc(100vw - 16px);
   padding: 14px;
-  border: 1px solid var(--line-dialog);
-  border-radius: 10px;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  box-shadow: var(--shadow-menu);
   cursor: default;
 }
 
@@ -384,7 +387,6 @@ onBeforeUnmount(() => {
   align-self: stretch;
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-control);
 }
 
 .gp-model {
@@ -393,7 +395,6 @@ onBeforeUnmount(() => {
   gap: 10px;
   height: 32px;
   padding: 0 8px;
-  border-radius: var(--radius-control);
   font-size: 13px;
   color: var(--text-soft);
   white-space: nowrap;
@@ -401,12 +402,7 @@ onBeforeUnmount(() => {
 
 /* On the panel's own ground a row's hover is the panel's colour in the dark set: the rail's two
    steps show on it in both, the row under the pointer and, a step further, the one picked. */
-.gp-model:hover {
-  background: var(--bg-rail-hover);
-}
-
 .gp-model.on {
-  background: var(--bg-rail-on);
   color: var(--text);
   font-weight: 500;
 }
@@ -496,7 +492,6 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding-top: 12px;
-  border-top: 1px solid var(--line);
 }
 
 .gp-grow {
@@ -507,10 +502,7 @@ onBeforeUnmount(() => {
 .gp-link {
   flex-shrink: 0;
   height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
+  padding: 0 10px;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -530,16 +522,9 @@ onBeforeUnmount(() => {
   justify-items: center;
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--btn-primary-line);
-  border-radius: var(--radius-control);
-  background: var(--btn-primary-bg);
   font-size: 13px;
   color: var(--btn-primary-text);
   white-space: nowrap;
-}
-
-.gp-give:hover {
-  background: var(--btn-primary-hover);
 }
 
 .gp-give > * {

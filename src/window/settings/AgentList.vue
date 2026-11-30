@@ -5,6 +5,7 @@ import AgentMark from "../../components/AgentMark.vue";
 import { agents } from "../../lib/agents";
 import { t } from "../../lib/i18n";
 import { api } from "../../lib/store";
+import { tabKey } from "../../lib/tabs";
 import type { Agent, AgentDetail, AgentInfo } from "../../lib/types";
 
 /**
@@ -32,6 +33,13 @@ function state(info: AgentInfo, detail: AgentDetail | undefined): { text: string
   return { text: version, waits: false };
 }
 
+/** ↑/↓, Home and End pick along the list, as the rail beside it moves along its tabs. */
+function onKey(event: KeyboardEvent, info: AgentInfo): void {
+  const list = agents.value;
+  const next = tabKey(event, list.length, list.findIndex((each) => each.id === info.id));
+  if (next !== null) emit("pick", list[next].id);
+}
+
 async function turn(info: AgentInfo, event: Event): Promise<void> {
   const box = event.target as HTMLInputElement;
   error.value = "";
@@ -46,10 +54,10 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 </script>
 
 <template>
-  <div class="agent-list" role="tablist" aria-orientation="vertical" :aria-label="t('settings.agents')" @change.stop>
-    <div v-for="info in agents" :key="info.id" :class="['agent-row', { on: picked === info.id, faded: !info.found }]" @click="emit('pick', info.id)">
-      <button type="button" role="tab" class="agent-pick" :aria-selected="picked === info.id" :tabindex="picked === info.id ? 0 : -1">
-        <AgentMark :agent="info.id" :size="18" />
+  <div class="agent-list" data-h="list" role="tablist" aria-orientation="vertical" :aria-label="t('settings.agents')" @change.stop>
+    <div v-for="info in agents" :key="info.id" data-h="row" :class="['agent-row', { on: picked === info.id, faded: !info.found }]" @click="emit('pick', info.id)">
+      <button type="button" role="tab" class="agent-pick" :aria-selected="picked === info.id" :tabindex="picked === info.id ? 0 : -1" @keydown="onKey($event, info)">
+        <span class="agent-mark"><AgentMark :agent="info.id" :size="20" /></span>
         <span class="agent-text">
           <span class="agent-name">{{ info.name }}</span>
           <span :class="['agent-state', { waits: state(info, details.find((detail) => detail.id === info.id)).waits }]">
@@ -61,6 +69,7 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
         v-if="info.on || info.found"
         type="checkbox"
         role="switch"
+        data-h="switch"
         :checked="info.on"
         :aria-label="info.name"
         @click.stop
@@ -73,37 +82,21 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 
 <style scoped src="./settings.css"></style>
 <style scoped>
+/* The canvas's ag-list: a row an agent, its mark, its name over how it stands, its switch. */
 .agent-list {
-  width: 178px;
-  flex-shrink: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 12px 8px;
-  border-right: 1px solid var(--line);
-  overflow-y: auto;
+  gap: 2px;
 }
 
 /* The whole row picks; its switch only turns the agent on or off. */
 .agent-row {
+  height: 56px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 9px 0 0;
-  border-radius: 8px;
-}
-
-.agent-row:hover {
-  background: var(--bg-rail-hover);
-}
-
-.agent-row.on {
-  background: var(--bg-rail-on);
-}
-
-/* The agent shown, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
-:root[data-surface="main"][data-theme="dark"] .agent-row.on {
-  box-shadow: inset 0 0 0 1px var(--line-selected);
+  gap: 11px;
+  padding: 0 10px 0 0;
 }
 
 .agent-row.faded {
@@ -113,14 +106,23 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 .agent-pick {
   flex: 1 1 auto;
   min-width: 0;
+  height: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 0 9px 9px;
+  gap: 11px;
+  padding: 0 0 0 14px;
   border: 0;
   background: transparent;
   color: inherit;
+  font: inherit;
   text-align: left;
+}
+
+.agent-mark {
+  width: 22px;
+  flex-shrink: 0;
+  display: inline-flex;
+  justify-content: center;
 }
 
 .agent-text {
@@ -131,27 +133,33 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 }
 
 .agent-name {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
-  color: var(--text-strong);
+  color: var(--ink);
+}
+
+.agent-row.on .agent-name {
+  color: var(--strong);
 }
 
 .agent-state {
   min-height: 1lh;
+  font-family: var(--mono, var(--font-mono));
   font-size: 11px;
-  color: var(--text-subtle);
+  color: var(--faint);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Waiting for the user's approval in the agent: the colour of a wait. */
+/* Waiting for the user's approval in the agent: the warning's colour, in words. */
 .agent-state.waits {
-  color: var(--claude-text);
+  font-family: var(--font);
+  color: var(--warn-text);
 }
 
 .error {
-  padding: 0 9px;
+  padding: 0 10px;
   font-size: 12px;
 }
 

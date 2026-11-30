@@ -47,6 +47,9 @@ defineExpose({ close });
 <template>
   <dialog
     ref="dialog"
+    data-h="pane"
+    data-hroot="dialog"
+    data-modal
     class="chat-dialog"
     :style="{ width: `${width}px` }"
     :aria-label="title"
@@ -152,5 +155,15 @@ defineExpose({ close });
   .chat-dialog[open] {
     animation: none;
   }
+}
+/* ---- the HUD kit (lib/hud: `h-gl` on the root): the dialog is the kit's pane in the top layer (its
+   dim and the scrim are the kit's), so its own ground, frame, blur and shadow step back. */
+:root.h-gl .chat-dialog[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
 }
 </style>

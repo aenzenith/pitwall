@@ -354,6 +354,9 @@ onBeforeUnmount(hide);
       <div
         ref="list"
         class="menu"
+        data-hroot="menu"
+        data-h="pane"
+        data-cut="6 6 6 6"
         role="menu"
         tabindex="-1"
         :aria-label="t('terminal.newTab')"
@@ -367,6 +370,8 @@ onBeforeUnmount(hide);
           role="menuitem"
           :aria-haspopup="row.sub ? 'menu' : undefined"
           :aria-expanded="row.sub ? subOf === i : undefined"
+          data-h="row"
+          :data-on="active === i || subOf === i ? '1' : undefined"
           :class="['mi', { hv: active === i || subOf === i, plain: !row.sub }]"
           @mouseenter="hoverRow(i)"
           @click="pick(i)"
@@ -385,6 +390,9 @@ onBeforeUnmount(hide);
         v-if="subOf !== null"
         ref="subList"
         class="menu"
+        data-hroot="menu"
+        data-h="pane"
+        data-cut="6 6 6 6"
         role="menu"
         tabindex="-1"
         :aria-label="rows[subOf]?.label"
@@ -395,12 +403,14 @@ onBeforeUnmount(hide);
       >
         <template v-for="(entry, j) in subEntries" :key="entry.key">
           <div v-if="entry.kind === 'head'" class="mh" aria-hidden="true">{{ entry.label }}</div>
-          <div v-else-if="entry.kind === 'sep'" class="msep" role="separator"></div>
+          <div v-else-if="entry.kind === 'sep'" class="msep" data-h="rule" role="separator"></div>
           <div
             v-else
             role="menuitemradio"
             :aria-checked="entry.checked"
             :aria-disabled="!entry.enabled || undefined"
+            data-h="row"
+            :data-on="subActive === j ? '1' : undefined"
             :class="['mi', 'plain', 'si', { hv: subActive === j, off: !entry.enabled }]"
             @mouseenter="entry.enabled && (subActive = j)"
             @mouseleave="subActive === j && (subActive = -1)"
@@ -555,5 +565,23 @@ onBeforeUnmount(hide);
 
 .ck :deep(svg) {
   stroke-width: 2.4;
+}
+
+/* The kit's menu (a root of its own over every other): its pane, the lit row and the rules are drawn
+   while it draws; without WebGL, the CSS glass. Its own ground steps back then. */
+:root.h-gl .menu {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root.h-gl .mi.hv {
+  background: transparent;
+}
+
+:root.h-gl .msep {
+  background: transparent;
 }
 </style>

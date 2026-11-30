@@ -257,7 +257,7 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
 </script>
 
 <template>
-  <dialog
+  <dialog data-hroot="dialog" data-modal data-h="pane" data-cut="8 8 8 8"
     ref="dialog"
     class="dialog edit"
     :aria-label="title"
@@ -269,7 +269,7 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
       <span class="dialog-title">{{ title }}</span>
       <span v-if="lap" class="subtitle">{{ lap.name }}</span>
       <span class="grow"></span>
-      <button type="button" class="icon-button" :aria-label="t('common.close')" :title="t('common.close')" @click="dialog?.close()">
+      <button data-h="btn" data-quiet type="button" class="icon-button" :aria-label="t('common.close')" :title="t('common.close')" @click="dialog?.close()">
         <Icon name="close" :size="14" />
       </button>
     </div>
@@ -279,12 +279,12 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
       <div class="basics">
         <label class="field">
           <span class="label">{{ t("laps.edit.name") }}</span>
-          <input ref="nameInput" v-model="draft.name" class="input" maxlength="200" spellcheck="false" :placeholder="t('laps.edit.namePlaceholder')" />
+          <input data-h="field" ref="nameInput" v-model="draft.name" class="input" maxlength="200" spellcheck="false" :placeholder="t('laps.edit.namePlaceholder')" />
         </label>
 
         <div class="field">
           <span class="label">{{ t("laps.fact.kind") }}</span>
-          <div class="seg" role="radiogroup" :aria-label="t('laps.fact.kind')">
+          <div data-h="seg" class="seg" role="radiogroup" :aria-label="t('laps.fact.kind')">
             <button
               v-for="kind in KINDS"
               :key="kind"
@@ -303,7 +303,7 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
         <label class="field">
           <span class="label">{{ t("laps.fact.where") }}</span>
           <span class="place-row">
-            <select class="select grow" :value="placeValue" :disabled="picking" @change="setPlace">
+            <select data-h="field" class="select grow" :value="placeValue" :disabled="picking" @change="setPlace">
               <option v-if="!placeValue" value="" disabled>{{ t("laps.edit.place.none") }}</option>
               <option v-for="one in projects" :key="one.path" :value="`p:${one.path}`">{{ one.name }}</option>
               <option v-if="draft.place.kind === 'folder' && draft.place.path" :value="`f:${draft.place.path}`">{{ folderShown || draft.place.path }}</option>
@@ -317,19 +317,19 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
         <div v-if="hasAgent(draft.kind)" class="field">
           <span class="label">{{ t("laps.edit.agent") }}</span>
           <div class="agent-row">
-            <div v-if="agentChoices.length > 1" class="seg" role="radiogroup" :aria-label="t('laps.edit.agent')">
+            <div data-h="seg" v-if="agentChoices.length > 1" class="seg" role="radiogroup" :aria-label="t('laps.edit.agent')">
               <button v-for="one in agentChoices" :key="one" type="button" role="radio" :aria-checked="agent === one" :class="{ on: agent === one }" @click="setAgent(one)">
                 <AgentMark :agent="one" :size="11" />{{ agentName(one) }}
               </button>
             </div>
             <span v-else class="agent-alone"><AgentMark :agent="agent" :size="12" />{{ agentName(agent) }}</span>
-            <select class="select" :value="modelValue" :aria-label="t('laps.edit.model')" @change="setModel">
+            <select data-h="field" class="select" :value="modelValue" :aria-label="t('laps.edit.model')" @change="setModel">
               <option v-for="one in models" :key="one.id" :value="one.id">{{ one.label }}</option>
             </select>
-            <select v-if="!background" class="select" :value="modeValue" :aria-label="t('laps.edit.mode')" @change="setMode">
+            <select data-h="field" v-if="!background" class="select" :value="modeValue" :aria-label="t('laps.edit.mode')" @change="setMode">
               <option v-for="one in modes" :key="one.id" :value="one.id">{{ one.label }}</option>
             </select>
-            <select v-if="accounts.length > 1" v-model="draft.account" class="select" :aria-label="t('laps.edit.account')">
+            <select data-h="field" v-if="accounts.length > 1" v-model="draft.account" class="select" :aria-label="t('laps.edit.account')">
               <option :value="null">{{ t("laps.edit.accountInUse") }}</option>
               <option v-for="one in accounts" :key="one.id" :value="one.id">{{ accountName(one) }}</option>
             </select>
@@ -339,14 +339,14 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
         <div v-if="hasScript(draft.kind)" class="field">
           <span class="label">{{ t(draft.kind === "scriptAgent" ? "laps.edit.scriptFirst" : "laps.edit.script") }}</span>
           <div v-if="draft.place.kind === 'project'" class="script-row">
-            <select class="select command-select" :value="scriptValue" :aria-label="t('laps.edit.script')" @change="setScript">
+            <select data-h="field" class="select command-select" :value="scriptValue" :aria-label="t('laps.edit.script')" @change="setScript">
               <option v-if="scriptMissing && draft.script?.kind === 'command'" :value="`c:${draft.script.id}`" disabled>{{ t("laps.edit.script.missing") }}</option>
               <option v-for="one in commands" :key="one.id" :value="`c:${one.id}`">{{ t("laps.edit.script.saved", { name: one.name }) }}</option>
               <option value="text">{{ t("laps.edit.script.write") }}</option>
             </select>
             <span v-if="draft.script?.kind === 'command' && commandLine" class="input mono command-line" :title="commandLine">{{ commandLine }}</span>
           </div>
-          <textarea v-if="draft.place.kind !== 'project' || draft.script?.kind !== 'command'" v-model="scriptText" class="textarea mono" rows="3" spellcheck="false" :aria-label="t('laps.edit.script')"></textarea>
+          <textarea data-h="field" v-if="draft.place.kind !== 'project' || draft.script?.kind !== 'command'" v-model="scriptText" class="textarea mono" rows="3" spellcheck="false" :aria-label="t('laps.edit.script')"></textarea>
           <span class="hint">
             {{ t(draft.kind === "scriptAgent" ? "laps.edit.script.hint" : "laps.edit.script.hint.alone") }}
             <template v-if="draft.place.kind === 'project'">{{ t("laps.edit.script.askFirst") }}</template>
@@ -355,7 +355,7 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
 
         <label v-if="hasAgent(draft.kind)" class="field">
           <span class="label">{{ t("laps.edit.prompt") }}</span>
-          <textarea v-model="draft.prompt" class="textarea" rows="3" :placeholder="t('laps.edit.promptPlaceholder')"></textarea>
+          <textarea data-h="field" v-model="draft.prompt" class="textarea" rows="3" :placeholder="t('laps.edit.promptPlaceholder')"></textarea>
         </label>
 
         <div class="field">
@@ -368,15 +368,15 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
     </div>
 
     <div class="dialog-foot">
-      <button v-if="lap" type="button" class="control small danger" :disabled="busy !== null" @click="deleting = true">{{ t("laps.delete") }}</button>
+      <button data-h="btn" data-ghostbtn data-tone="bad" v-if="lap" type="button" class="control small danger" :disabled="busy !== null" @click="deleting = true">{{ t("laps.delete") }}</button>
       <p v-if="error" class="error grow foot-error" role="alert" :title="error">{{ error }}</p>
       <span v-else class="grow"></span>
-      <button type="button" class="control small" :disabled="busy !== null || elsewhere" :aria-busy="busy === 'try'" @click="save(true)">
+      <button data-h="btn" type="button" class="control small" :disabled="busy !== null || elsewhere" :aria-busy="busy === 'try'" @click="save(true)">
         <span :class="['label-row', { hidden: busy === 'try' }]"><Icon name="play" :size="11" />{{ t("laps.edit.tryNow") }}</span>
         <Spinner v-if="busy === 'try'" class="over" :size="12" />
       </button>
-      <button type="button" class="control small" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-      <button type="button" class="control small primary" :disabled="busy !== null" :aria-busy="busy === 'save'" @click="save(false)">
+      <button data-h="btn" type="button" class="control small" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+      <button data-h="btn" data-primary type="button" class="control small primary" :disabled="busy !== null" :aria-busy="busy === 'save'" @click="save(false)">
         <span :class="{ hidden: busy === 'save' }">{{ t("common.save") }}</span>
         <Spinner v-if="busy === 'save'" class="over" :size="12" />
       </button>
@@ -393,6 +393,7 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
   </dialog>
 </template>
 
+<style scoped src="../dialog.css"></style>
 <style scoped src="./laps.css"></style>
 
 <style scoped>

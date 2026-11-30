@@ -195,7 +195,7 @@ const roadRunning = computed(() => visible.value && !props.covered);
 
     <!-- The welcome: the glyph, two lines rising, what Pitwall is in one, and the two ways on. -->
     <div v-if="page === 'welcome'" class="welcome">
-      <PitwallGlyph class="glyph" :size="84" lamps="var(--run)" />
+      <PitwallGlyph class="glyph" :size="84" />
       <h1 class="title">
         <span v-for="(line, index) in t('setup.welcome.title').split('\n')" :key="index" class="line">
           <span :style="{ animationDelay: `${0.25 + index * 0.11}s` }">{{ line }}</span>

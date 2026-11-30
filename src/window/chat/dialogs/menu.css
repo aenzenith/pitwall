@@ -46,3 +46,14 @@
   overflow-y: auto;
   outline: none;
 }
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root): the menu is the kit's (a menu root), so its own
+   ground, frame, blur and shadow step back. */
+:root.h-gl .chip-menu[data-h] {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}

@@ -35,6 +35,9 @@ const claudeTitle = computed(() => {
   return t(agentKey(({ finished: "detail.claudeFinished", asking: "detail.claudeAsking", permission: "detail.claudePermission" } as const)[turn.kind], agent.value));
 });
 
+/** The spark's state, as the session details show it: waiting on you, a turn under way, quiet. */
+const spark = computed(() => (props.project.claude ? "waiting" : props.project.claudeWorking ? "working" : "quiet"));
+
 /** The section's head: "Claude", or "Agent" while more than one agent is on (the list's column). */
 const heading = computed(() => t(namesAgent.value ? "window.col.agent" : "window.col.claude"));
 </script>
@@ -42,8 +45,9 @@ const heading = computed(() => t(namesAgent.value ? "window.col.agent" : "window
 <template>
   <section class="block" :aria-label="heading">
     <div class="section-label">{{ heading }}</div>
-    <div :class="['card', { hot: project.claude }]">
-      <ClaudeSpark :state="project.claude ? 'waiting' : project.claudeWorking ? 'working' : 'quiet'" :agent="agent" />
+    <!-- The session details' card (sessions/SessionDetail): a pane with its agent's spark. -->
+    <div :class="['card', agent, { hot: project.claude }]" data-h="pane" data-cut="4 4 4 4" :data-state="project.claude ? 'wait' : 'idle'" :data-agent="agent">
+      <ClaudeSpark :agent="agent" :state="spark" :lock="project.claude?.kind === 'permission'" />
       <div class="card-text">
         <span class="card-title">{{ claudeTitle }}</span>
         <span class="card-sub">
@@ -54,29 +58,19 @@ const heading = computed(() => t(namesAgent.value ? "window.col.agent" : "window
           }}
         </span>
       </div>
-      <button v-if="finished" type="button" class="seen" @click="api.markSeen(project.path)">{{ t("detail.markSeen") }}</button>
+      <button v-if="finished" type="button" class="seen" data-h="btn" @click="api.markSeen(project.path)">{{ t("detail.markSeen") }}</button>
     </div>
   </section>
 </template>
 
 <style scoped src="./detail.css"></style>
 <style scoped>
-/* Bare, with no box in any state. */
+/* The session details' card (sessions/SessionDetail): a pane of the kit's, its agent's spark beside the words. */
 .card {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-/* Waiting: still no box; a solid spark that pings (components/ClaudeSpark), the title in Claude's
-   colour and a filled button carry it instead. */
-.card.hot .card-title {
-  font-weight: 600;
-  color: var(--claude-text);
-}
-
-.card.hot .card-sub {
-  color: var(--claude-muted);
+  padding: 12px 14px;
 }
 
 .card-text {
@@ -92,24 +86,45 @@ const heading = computed(() => t(namesAgent.value ? "window.col.agent" : "window
   font-weight: 500;
 }
 
+/* Waiting on you: the title in the agent's colour. */
+.card.hot .card-title {
+  font-weight: 600;
+  color: var(--claude-text);
+}
+
+.card.hot.codex .card-title {
+  color: var(--codex-text);
+}
+
 .card-sub {
   font-size: 12px;
   color: var(--text-muted);
 }
 
+.card.hot .card-sub {
+  color: var(--claude-muted);
+}
+
+.card.hot.codex .card-sub {
+  color: var(--text-muted);
+}
+
+/* A HUD button lit in the agent's colour, as the session details' "Mark as seen". */
 .seen {
   flex-shrink: 0;
   height: 28px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-control);
-  background: var(--claude);
-  color: var(--on-claude);
   font-size: 12px;
   font-weight: 600;
+  color: var(--claude-text);
 }
 
-.seen:hover {
-  background: var(--claude-text);
+.card.codex .seen {
+  color: var(--codex-text);
+}
+
+:root.h-gl .seen {
+  background: transparent;
 }
 </style>

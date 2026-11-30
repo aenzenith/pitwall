@@ -39,7 +39,7 @@ function pick(value: Theme): void {
 </script>
 
 <template>
-  <div ref="group" class="theme-switch" role="radiogroup" :aria-label="t('theme.label')" :style="{ '--at': at }">
+  <div ref="group" class="theme-switch" data-h="seg" role="radiogroup" :aria-label="t('theme.label')" :style="{ '--at': at }">
     <span class="thumb" aria-hidden="true"></span>
     <label v-for="(option, i) in OPTIONS" :key="option.value" :class="{ on: i === at }">
       <input type="radio" :name="name" :value="option.value" :checked="i === at" @change="pick(option.value)" />
@@ -65,6 +65,17 @@ function pick(value: Theme): void {
   background: var(--bg-seg);
 }
 
+/* While the HUD kit draws (lib/hud/kit) the segment's plate and the light under the one chosen are
+   its own; the CSS ground and thumb are the CSS glass's. */
+:root.h-gl .theme-switch {
+  border-color: transparent;
+  background: transparent;
+}
+
+:root.h-gl .thumb {
+  display: none;
+}
+
 /* Under the one chosen; it slides there. */
 .thumb {
   position: absolute;
@@ -81,6 +92,7 @@ function pick(value: Theme): void {
 
 label {
   position: relative;
+  height: auto;
   display: flex;
   align-items: center;
   justify-content: center;

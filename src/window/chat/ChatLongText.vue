@@ -141,4 +141,19 @@ onMounted(() => void nextTick(() => box.value?.focus()));
   overflow-wrap: anywhere;
   color: var(--text);
 }
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root): the window over the chat keeps its frosted ground
+   (the conversation's words lie under it), square, with the kit's glass edge. */
+:root.h-gl .long {
+  border-color: var(--glass-edge);
+  border-radius: 0;
+}
+
+:root.h-gl .icon {
+  border-radius: 0;
+}
+
+:root.h-gl .icon:hover {
+  background: var(--fill);
+}
 </style>
