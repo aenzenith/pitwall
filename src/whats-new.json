@@ -58,6 +58,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Smoother on ProMotion screens",
+        "tr": "Pencere ProMotion ekranda daha akıcı çalışıyor",
+        "de": "Flüssiger auf ProMotion-Displays",
+        "es": "Más fluido en pantallas ProMotion",
+        "ru": "Плавнее на экранах ProMotion",
+        "ja": "ProMotion ディスプレイでよりなめらかに",
+        "zh-Hans": "ProMotion 屏幕上更流畅"
+      },
+      "body": {
+        "en": "On a Mac with a ProMotion display the window now draws 120 frames a second, so the road and every animation glide.",
+        "tr": "ProMotion ekranlı bir Mac'te pencere artık saniyede 120 kare çizer, yol ve bütün hareketler daha yumuşak akar.",
+        "de": "Auf einem Mac mit ProMotion-Display zeichnet das Fenster jetzt 120 Bilder pro Sekunde, Straße und Animationen laufen weicher.",
+        "es": "En un Mac con pantalla ProMotion la ventana dibuja ahora 120 fotogramas por segundo, y la carretera y cada animación se mueven con más suavidad.",
+        "ru": "На Mac с экраном ProMotion окно теперь рисует 120 кадров в секунду, и дорога, и анимации идут мягче.",
+        "ja": "ProMotion ディスプレイの Mac では、ウィンドウが毎秒 120 フレームで描かれ、道路もアニメーションもなめらかに動きます。",
+        "zh-Hans": "在配备 ProMotion 屏幕的 Mac 上，窗口现在以每秒 120 帧绘制，公路和各种动画都更顺滑。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Edit a queued message before it goes",
         "tr": "Sıradaki mesaj artık düzenlenebiliyor",
         "de": "Wartende Nachrichten bearbeiten",

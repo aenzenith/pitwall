@@ -98,10 +98,18 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
     let config = tauri::utils::config::WindowConfig { devtools: Some(false), ..config };
     // A new page, should an earlier window of this label have gone: not listening yet.
     pages().ready.retain(|l| l != label);
+    // macOS: the main window's page draws at the screen's own rate (`full_rate`).
+    #[cfg(target_os = "macos")]
+    let frames = if label == MAIN { full_rate::configuration(app) } else { None };
     let dev = app.config().build.dev_url.clone();
     let build = || {
         let dev = dev.clone();
         WebviewWindowBuilder::from_config(app, &config).and_then(|builder| {
+            #[cfg(target_os = "macos")]
+            let builder = match frames {
+                Some(frames) => builder.with_webview_configuration(frames),
+                None => builder,
+            };
             builder
                 .on_navigation(move |url| own_page(url, dev.as_ref()))
                 // A reload (or a crashed page coming back) is not listening until it says so again.
@@ -147,6 +155,87 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
     }
 
     Some(window)
+}
+
+/// The main window's page at the screen's own rate on macOS: 120 frames a second on a ProMotion
+/// screen, for the road it stands on, instead of the 60 WebKit holds a page to by default. That is
+/// a preference of WebKit's own (`PreferPageRenderingUpdatesNear60FPSEnabled`), reached only
+/// through its private list of features, and read once, as the web process makes the page: so it
+/// is turned off on the configuration the window's web view is made with, not on the web view
+/// after. It is looked up by its key and every method is checked before it is called; a macOS
+/// where any of it is missing or shaped otherwise makes the window as before, at 60 frames.
+#[cfg(target_os = "macos")]
+mod full_rate {
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Method, Sel};
+    use objc2::{msg_send, sel, MainThreadMarker};
+    use objc2_foundation::{NSArray, NSString};
+    use objc2_web_kit::WKWebViewConfiguration;
+    use tauri::{AppHandle, Runtime};
+
+    /// The key of WebKit's feature that holds a page near 60 frames a second.
+    const KEY: &str = "PreferPageRenderingUpdatesNear60FPSEnabled";
+
+    /// A configuration with that feature off, or none when it can't be turned off. WebKit's
+    /// objects are made on the main thread: at once when this is it, else there, waited for (as
+    /// the window's own building waits for it).
+    pub fn configuration<R: Runtime>(app: &AppHandle<R>) -> Option<Retained<WKWebViewConfiguration>> {
+        if let Some(mtm) = MainThreadMarker::new() {
+            return made(mtm);
+        }
+        struct Made(Option<Retained<WKWebViewConfiguration>>);
+        // SAFETY: the configuration is only carried here and into the window's builder, which
+        // takes it back to the main thread to make the web view with; Tauri's own attributes carry
+        // it across threads the same way. Nothing is called on it off the main thread.
+        unsafe impl Send for Made {}
+        let (made_tx, made_rx) = std::sync::mpsc::sync_channel(1);
+        app.run_on_main_thread(move || {
+            let _ = made_tx.send(Made(MainThreadMarker::new().and_then(made)));
+        })
+        .ok()?;
+        // The main thread dropping it unrun (the app on its way out) ends the wait too.
+        made_rx.recv().ok()?.0
+    }
+
+    fn made(mtm: MainThreadMarker) -> Option<Retained<WKWebViewConfiguration>> {
+        let class = AnyClass::get(c"WKPreferences")?;
+        // `+[WKPreferences _features]`, an array of `_WKFeature`s.
+        method(class.metaclass(), sel!(_features)).filter(|m| shaped(m, b"@", &[]))?;
+        let features: Option<Retained<NSArray<AnyObject>>> = unsafe { msg_send![class, _features] };
+        let feature = features?.iter().find(|feature| key(feature).is_some_and(|key| key.to_string() == KEY))?;
+        // `-[WKPreferences _setEnabled:forFeature:]`: a `BOOL` (`B` on Apple silicon, `c` on Intel)
+        // and the feature.
+        let set = sel!(_setEnabled:forFeature:);
+        method(class, set).filter(|m| shaped(m, b"v", &[&[b"B", b"c"], &[b"@"]]))?;
+        let config = unsafe { WKWebViewConfiguration::new(mtm) };
+        let preferences = unsafe { config.preferences() };
+        let _: () = unsafe { msg_send![&*preferences, _setEnabled: false, forFeature: &*feature] };
+        Some(config)
+    }
+
+    /// A feature's key (`-[_WKFeature key]`), when it has one.
+    fn key(feature: &AnyObject) -> Option<Retained<NSString>> {
+        method(feature.class(), sel!(key)).filter(|m| shaped(m, b"@", &[]))?;
+        let key: Option<Retained<AnyObject>> = unsafe { msg_send![feature, key] };
+        key?.downcast::<NSString>().ok()
+    }
+
+    /// The method instances of `class` answer `sel` with, if they respond to it.
+    fn method(class: &AnyClass, sel: Sel) -> Option<&Method> {
+        if class.responds_to(sel) {
+            class.instance_method(sel)
+        } else {
+            None
+        }
+    }
+
+    /// Whether `method` returns `returns` and takes, after its receiver and selector, one argument
+    /// of one of the encodings given for each place.
+    fn shaped(method: &Method, returns: &[u8], takes: &[&[&[u8]]]) -> bool {
+        method.return_type().to_bytes() == returns
+            && method.arguments_count() == 2 + takes.len()
+            && takes.iter().enumerate().all(|(at, encodings)| method.argument_type(2 + at).is_some_and(|encoding| encodings.contains(&encoding.to_bytes())))
+    }
 }
 
 /// Brings `label` up: made if need be, and shown (`present`) once its page is ready.
