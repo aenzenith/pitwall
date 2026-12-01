@@ -11,7 +11,7 @@
 // panels work without it.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
-import { fit as fitted, flyBack, look, horizon, landed, lean, liveScene, framed, overlayNow, setWaker } from "../../lib/night/live";
+import { fit as fittedLive, flyBack, look, horizon, landed, lean, liveScene, framed, overlayNow, setWaker } from "../../lib/night/live";
 import { ground as lanesAcross, laneSpan } from "../../lib/night/layout";
 import { DAY, dryStretch, KP, laneX, minutes, NIGHT, paint, zOf, type Look } from "../../lib/night/paint";
 import { momentOf, road } from "../../lib/night/road";
@@ -31,7 +31,12 @@ const props = defineProps<{
    * read here rather than through this prop, so the window's shell isn't drawn again for each frame
    * of the panel's slide. */
   panel: number;
+  /** The first run is up, over the whole window, sidebar and all: the road is centred on the
+   * window and its lens unfitted (the Overview's fit is for the room its panels leave, and none are
+   * up). */
+  full?: boolean;
 }>();
+const FULL_FIT = { zoom: 1, x: 0, y: 0 };
 
 /** How high the terminal panel stands along the bottom, open or folded (0 when it isn't docked). */
 const panelHeight = (): number => (props.panel ? props.panel + panelOver.value : 0);
@@ -39,6 +44,7 @@ const panelHeight = (): number => (props.panel ? props.panel + panelOver.value :
 /** The sidebar's width, and Windows' own title bar over everything: the page's room is what is
  * left, and the road is centred on it (the lens is shifted, the canvas still covers the window). */
 const SIDEBAR = 232;
+const side = (): number => (props.full ? 0 : SIDEBAR);
 const TOP = isWindows ? 36 : 0;
 
 /** The camera of the other pages, added to the Overview's: up and further back, looking at the
@@ -169,7 +175,7 @@ function make(target: HTMLCanvasElement): void {
 /** What the HUD kit (lib/hud/kit) asks of the road: the page's room, a frame, how far off the
  * Overview the camera is. */
 const hudHost = {
-  lens: () => ({ x: SIDEBAR, y: TOP, w: Math.max(1, window.innerWidth - SIDEBAR), h: Math.max(1, window.innerHeight - TOP - panelHeight()) }),
+  lens: () => ({ x: side(), y: TOP, w: Math.max(1, window.innerWidth - side()), h: Math.max(1, window.innerHeight - TOP - panelHeight()) }),
   wake: () => wakeUp(),
   page: () => cam.pg,
 };
@@ -394,6 +400,7 @@ function frame(stamp: number): void {
   run.flow += run.v * step;
 
   // Where the camera is asked to look, and how far it has got.
+  const fitted = props.full ? FULL_FIT : fittedLive;
   const a = 1 - Math.exp(-dt * 4);
   const pgTo = ov ? 0 : 1;
   // The Overview's road stands still under the terminal panel, which only covers it (the user's
@@ -484,7 +491,7 @@ function frame(stamp: number): void {
 
   // Centred on the page's room (the sidebar's width across, the panel's height up), as the
   // Overview fits the road between its panels.
-  sc.shift = [(SIDEBAR + 2 * cam.fx) / sc.w, (cam.tH - TOP - 2 * cam.fy) / sc.h];
+  sc.shift = [(side() + 2 * cam.fx) / sc.w, (cam.tH - TOP - 2 * cam.fy) / sc.h];
   sc.zoom = cam.zoom;
   const pg = cam.pg * cam.pg * (3 - 2 * cam.pg);
   const C = PAGE_CAMERA;

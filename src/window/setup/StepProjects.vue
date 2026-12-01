@@ -169,7 +169,7 @@ const { on: suggestOn, error: suggestError, set: setSuggest } = useSwitch("sugge
           <span class="sub-text">{{ t("settings.notSet") }}</span>
         </span>
       </span>
-      <button type="button" :class="['control', { primary: !dir }]" @click="pick">
+      <button type="button" data-h="btn" class="control" :data-primary="dir ? undefined : ''" @click="pick">
         <span class="label">
           <span>{{ t(dir ? "setup.projects.change" : "setup.projects.choose") }}</span>
           <span class="width" aria-hidden="true">{{ t(dir ? "setup.projects.choose" : "setup.projects.change") }}</span>
@@ -187,7 +187,7 @@ const { on: suggestOn, error: suggestError, set: setSuggest } = useSwitch("sugge
         <p class="error">{{ scanError }}</p>
       </div>
       <div class="foot">
-        <button type="button" class="control" :disabled="scanning" :aria-busy="scanning" @click="scan">
+        <button type="button" data-h="btn" class="control" :disabled="scanning" :aria-busy="scanning" @click="scan">
           <span :class="{ hidden: scanning }">{{ t("setup.retry") }}</span>
           <Spinner v-if="scanning" class="over" :size="12" />
         </button>
@@ -211,9 +211,9 @@ const { on: suggestOn, error: suggestError, set: setSuggest } = useSwitch("sugge
         <span>{{ t("setup.projects.kind") }}</span>
         <span class="right">{{ t("setup.projects.changed") }}</span>
       </div>
-      <div class="rows" @keydown="onListKey">
-        <label v-for="row in rows" :key="row.candidate.path" :class="['row', { off: !row.on, listed: row.listed }]">
-          <input type="checkbox" :checked="row.on" :disabled="row.listed || adding" @change="tick(row.candidate.path, ($event.target as HTMLInputElement).checked)" />
+      <div class="rows" data-h="list" data-hclip @keydown="onListKey">
+        <label v-for="row in rows" :key="row.candidate.path" data-h="row" :class="['row', { off: !row.on, listed: row.listed }]">
+          <input type="checkbox" data-h="check" :checked="row.on" :disabled="row.listed || adding" @change="tick(row.candidate.path, ($event.target as HTMLInputElement).checked)" />
           <span class="name">
             <span class="name-text">{{ row.candidate.name }}</span>
             <span v-if="row.listed" class="tag">{{ t("setup.projects.listed") }}</span>
@@ -226,13 +226,13 @@ const { on: suggestOn, error: suggestError, set: setSuggest } = useSwitch("sugge
     </div>
 
     <div v-if="state === 'list' || state === 'empty'" class="foot">
-      <label class="opt foot-text">
-        <input type="checkbox" role="switch" :checked="suggestOn" @change="setSuggest(($event.target as HTMLInputElement).checked)" />
+      <label class="opt foot-text" data-h="row">
+        <input type="checkbox" role="switch" data-h="switch" :checked="suggestOn" @change="setSuggest(($event.target as HTMLInputElement).checked)" />
         <span class="opt-text">
           <span>{{ t("setup.projects.suggest") }}</span>
         </span>
       </label>
-      <button v-if="state === 'list'" type="button" class="control primary" :disabled="!selected.length || adding" :aria-busy="adding" @click="add">
+      <button v-if="state === 'list'" type="button" data-h="btn" data-primary data-tone="run" class="control" :disabled="!selected.length || adding" :aria-busy="adding" @click="add">
         <span :class="['label', 'counted', { hidden: adding }]">
           <span>{{ t("setup.projects.add", { count: selected.length }) }}</span>
           <span v-for="text in addWidths" :key="text" class="width" aria-hidden="true">{{ text }}</span>
@@ -249,16 +249,16 @@ const { on: suggestOn, error: suggestError, set: setSuggest } = useSwitch("sugge
 <style scoped>
 /* A label and the labels it could be share one cell: the button is as wide as the widest
    (components/PeriodPicker), whatever it says. */
-.label {
+.control .label {
   display: inline-grid;
   justify-items: center;
 }
 
-.label > span {
+.control .label > span {
   grid-area: 1 / 1;
 }
 
-.label .width {
+.control .label .width {
   visibility: hidden;
 }
 
@@ -280,7 +280,8 @@ const { on: suggestOn, error: suggestError, set: setSuggest } = useSwitch("sugge
   display: flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono);
+  font-family: var(--mono, var(--font-mono));
+  color: var(--soft);
 }
 
 .place svg {
@@ -300,7 +301,7 @@ const { on: suggestOn, error: suggestError, set: setSuggest } = useSwitch("sugge
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 /* The finds between two hairlines; only its rows scroll. */
@@ -309,7 +310,7 @@ const { on: suggestOn, error: suggestError, set: setSuggest } = useSwitch("sugge
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 6px 0;
+  padding: 4px 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
@@ -326,13 +327,13 @@ const { on: suggestOn, error: suggestError, set: setSuggest } = useSwitch("sugge
 /* Its right end keeps the room the rows' scrollbar takes. */
 .cols {
   flex-shrink: 0;
-  height: 28px;
+  height: 30px;
   padding-right: 20px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
-  color: var(--text-subtle);
+  color: var(--dim);
 }
 
 :lang(zh) .cols,
@@ -358,26 +359,25 @@ const { on: suggestOn, error: suggestError, set: setSuggest } = useSwitch("sugge
   overflow-y: scroll;
 }
 
+/* A row is one click target, lit by the kit under the pointer; a listed one only says so. */
 .row {
   height: 36px;
-  border-radius: 8px;
+  cursor: pointer;
 }
 
-.row:hover:not(.listed) {
-  background: var(--bg-row-hover);
+.row.listed {
+  cursor: default;
 }
 
 /* The keyboard's row: the ring round the whole row, inside it so the list's edge never cuts it. */
 .row:has(input:focus-visible) {
-  outline: 2px solid var(--focus-ring);
+  outline: 1px solid var(--focus);
   outline-offset: -2px;
 }
 
 .row input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--run);
+  width: 15px;
+  height: 15px;
   outline: none;
 }
 
@@ -402,33 +402,37 @@ const { on: suggestOn, error: suggestError, set: setSuggest } = useSwitch("sugge
   text-overflow: ellipsis;
 }
 
+.name-text {
+  color: var(--strong);
+}
+
 .row.off .name-text {
-  color: var(--text-nav);
+  color: var(--soft);
 }
 
 .row.listed .name-text {
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .tag {
   flex-shrink: 0;
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
   white-space: nowrap;
 }
 
 .kind {
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--soft);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .changed {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--text-subtle);
+  font-family: var(--mono, var(--font-mono));
+  font-size: 11.5px;
+  color: var(--muted);
   text-align: right;
   white-space: nowrap;
 }

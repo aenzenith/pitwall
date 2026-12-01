@@ -1,6 +1,7 @@
-/* One step of the first run (SetupView), shared by its panes: a head (what the step is about
-   and where it stands), a block between two hairlines, and a foot whose right end is the step's
-   one button. */
+/* One step of the first run (SetupView), shared by its panes, in the HUD kit's words (lib/hud/kit:
+   every plate, edge and light is the kit's, drawn on the night road's canvas; styles/hud.css's CSS
+   glass stands in without WebGL). A head (what the step is about and where it stands), a block, and
+   a foot whose right end is the step's one button. */
 .pane {
   flex: 1 1 auto;
   min-width: 0;
@@ -9,10 +10,11 @@
   flex-direction: column;
   gap: 14px;
   padding: 20px 24px;
+  color: var(--ink);
 }
 
 /* Two lines high even where it has one, and everything from its top edge: the name and the
-   hairline under the head stand at the same height in every step. */
+   line under the head stand at the same height in every step. */
 .head {
   flex-shrink: 0;
   min-height: 38px;
@@ -30,25 +32,26 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .title {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Where the step stands, in one quiet line: a mark, then the words. */
+/* Where the step stands, in one quiet line: a light, then the words. */
 .sub {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .sub-text {
@@ -58,35 +61,15 @@
   text-overflow: ellipsis;
 }
 
-/* The state's mark: a ring while there is nothing, a check once it is there (green: done), a
-   small dot when it needs you. */
-.mark {
-  width: 13px;
-  height: 13px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-subtle);
-}
-
-.mark.ok {
-  color: var(--run);
-}
-
-.mark i {
+/* The state's light (the kit's dot): green once it is there, amber when it needs you, an idle
+   ring while there is nothing. */
+.light {
   width: 7px;
   height: 7px;
-  border: 1.5px solid var(--idle-ring);
-  border-radius: 50%;
+  margin: 0 2px;
 }
 
-.mark.warn i {
-  border: 0;
-  background: var(--warn);
-}
-
-/* Between two hairlines: what the step is about. It scrolls on its own if a small window can't
+/* What the step is about, between two hairlines. It scrolls on its own if a small window can't
    hold it; the page never does. */
 .block {
   flex: 0 1 auto;
@@ -106,13 +89,13 @@
 
 .text {
   line-height: 1.55;
-  color: var(--text-muted);
+  color: var(--soft);
 }
 
 .note {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .facts {
@@ -122,17 +105,21 @@
   flex-direction: column;
   gap: 6px;
   line-height: 1.55;
-  color: var(--text-muted);
+  color: var(--soft);
+}
+
+.facts li::marker {
+  color: var(--dim);
 }
 
 code,
 kbd {
-  font-family: var(--font-mono);
+  font-family: var(--mono, var(--font-mono));
   font-size: 12px;
 }
 
 code {
-  color: var(--text);
+  color: var(--strong);
 }
 
 /* The foot: what there is to say at the left, the step's button at the right. In a narrow
@@ -150,12 +137,11 @@ code {
   min-width: 0;
 }
 
-.foot .control,
-.foot .quiet {
+.foot .control {
   flex-shrink: 0;
 }
 
-.foot .primary {
+.foot .control[data-primary] {
   margin-left: auto;
 }
 
@@ -163,97 +149,53 @@ code {
   margin: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--crash-text);
+  color: var(--bad-text);
+  overflow-wrap: anywhere;
 }
 
-/* The window's own button (WindowApp: control). */
+/* The kit's button (data-h="btn"), as Settings has it: a little taller here. */
 .control {
   position: relative;
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
+  height: 28px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  font-size: 13px;
-  color: var(--text);
-  white-space: nowrap;
+  font-size: 12.5px;
 }
 
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.control:disabled {
-  opacity: 0.4;
-}
-
-/* The step's one button, as the dialogs' (SettingsView: control primary). */
-.control.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.control.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-}
-
-/* A busy button keeps its width: the label stays, unseen, under the spinner. */
-.control[aria-busy="true"] {
-  opacity: 1;
-}
-
-.control .hidden {
-  visibility: hidden;
-}
-
-.control .over {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-}
-
-/* A text button: no box until pointed at. */
-.quiet {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  font-size: 12px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.quiet:hover:not(:disabled) {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
-}
-
+.control .hidden,
 .quiet .hidden {
   visibility: hidden;
 }
 
+.control .over,
 .quiet .over {
   position: absolute;
   inset: 0;
   margin: auto;
 }
 
-/* A switch and what it turns on, one click target; under the name a quieter line. */
+/* A word that does something: no plate until pointed at (data-ghostbtn). */
+.quiet {
+  position: relative;
+  width: auto;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* A switch and what it turns on, one row the kit lights under the pointer; under the name a
+   quieter line. */
 .opt {
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+label.opt[data-h="row"] {
+  margin: 0 -10px;
+  padding: 6px 10px;
 }
 
 .opt-text {
@@ -262,46 +204,78 @@ code {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  line-height: 1.4;
 }
 
 .hint {
   font-size: 12px;
   line-height: 1.45;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
-/* The switch itself is every surface's (styles/tokens.css); here its ring stands a little off it. */
 .opt input:focus-visible {
   outline-offset: 2px;
 }
 
-/* The app's segmented control, as Settings has it (settings/settings.css). */
-.seg {
+/* A part's name, as the HUD writes it (Settings' section-label): small capitals, a hairline
+   fading out after it. */
+.part-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+:lang(zh) .part-label,
+:lang(ja) .part-label {
+  letter-spacing: 0;
+}
+
+/* A shortcut as key caps, in the kit's mono; dimmed while it is off. */
+.caps {
   flex-shrink: 0;
   display: inline-flex;
-  max-width: 100%;
-  padding: 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--bg-seg);
+  gap: 4px;
 }
 
-.seg button {
+.caps.off {
+  opacity: 0.45;
+}
+
+.caps kbd {
+  min-width: 24px;
   height: 24px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
   font-size: 12px;
+  color: var(--strong);
+  white-space: nowrap;
 }
 
-.seg button:hover:not([aria-pressed="true"]):not(:disabled) {
-  color: var(--text);
+/* macOS writes its keys as glyphs, which read small at the letters' size. */
+:root[data-platform="mac"] .caps kbd {
+  font-family: var(--font);
+  font-size: 14px;
 }
 
-.seg button[aria-pressed="true"] {
-  background: var(--bg-seg-on);
-  box-shadow: var(--shadow-seg-on);
-  color: var(--text-strong);
+/* Under every rule of the app (a cascade layer of its own): the browser's own ground and edge taken
+   off the kit's elements, so they show the kit's light (WebGL) or, without it, hud.css's glass. */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button,
+  input[data-h],
+  select[data-h],
+  textarea[data-h] {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
 }

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
-import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t, type Key } from "../../lib/i18n";
 import { isMac } from "../../lib/platform";
@@ -208,20 +207,17 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
           <span v-if="access !== 'unknown'" class="sub" role="status">
             <Spinner v-if="!access" :size="11" />
             <template v-else>
-              <span :class="['mark', { ok: access === 'allowed', warn: access === 'off' }]">
-                <Icon v-if="access === 'allowed'" name="check" :size="13" />
-                <i v-else></i>
-              </span>
+              <span class="light" data-h="dot" :data-tone="access === 'allowed' ? 'run' : access === 'off' ? 'warn' : 'idle'" :data-ring="access === 'allowed' || access === 'off' ? undefined : ''"></span>
               <span class="sub-text">{{ t(ACCESS[access]) }}</span>
             </template>
           </span>
         </span>
         <span class="actions">
-          <button v-if="access === 'off' || access === 'borrowed'" type="button" class="control" :disabled="opening" :aria-busy="opening" @click="openSystemSettings">
+          <button v-if="access === 'off' || access === 'borrowed'" type="button" data-h="btn" class="control" :disabled="opening" :aria-busy="opening" @click="openSystemSettings">
             <span :class="{ hidden: opening }">{{ t("setup.alerts.systemSettings") }}</span>
             <Spinner v-if="opening" class="over" :size="12" />
           </button>
-          <button type="button" class="control" :disabled="testing || access === 'off'" :aria-busy="testing" @click="test">
+          <button type="button" data-h="btn" class="control" :disabled="testing || access === 'off'" :aria-busy="testing" @click="test">
             <span :class="{ hidden: testing }">{{ t("phone.test") }}</span>
             <Spinner v-if="testing" class="over" :size="12" />
           </button>
@@ -237,16 +233,13 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
             <span class="sub" role="status">
               <Spinner v-if="!cli" :size="11" />
               <template v-else>
-                <span :class="['mark', { ok: !!cli.path }]">
-                  <Icon v-if="cli.path" name="check" :size="13" />
-                  <i v-else></i>
-                </span>
+                <span class="light" data-h="dot" :data-tone="cli.path ? 'run' : 'idle'" :data-ring="cli.path ? undefined : ''"></span>
                 <span v-if="cli.path" class="sub-text path" :title="cli.path"><span class="path-head">{{ cliPath.head }}</span><span class="path-tail">{{ cliPath.tail }}</span></span>
                 <span v-else class="sub-text">{{ t("cli.missing") }}</span>
               </template>
             </span>
           </span>
-          <button v-if="cli && !cli.path" type="button" class="control" :disabled="installing" :aria-busy="installing" @click="install">
+          <button v-if="cli && !cli.path" type="button" data-h="btn" class="control" :disabled="installing" :aria-busy="installing" @click="install">
             <span :class="{ hidden: installing }">{{ t("cli.install") }}</span>
             <Spinner v-if="installing" class="over" :size="12" />
           </button>
@@ -260,7 +253,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
           <label for="setup-editor" class="opt-text">
             <span>{{ t("settings.openProjectsIn") }}</span>
           </label>
-          <select id="setup-editor" :value="editor" @change="setEditor(($event.target as HTMLSelectElement).value)">
+          <select id="setup-editor" data-h="field" :value="editor" @change="setEditor(($event.target as HTMLSelectElement).value)">
             <option v-for="choice in editorChoices" :key="choice.id" :value="choice.id">{{ choice.name }}</option>
           </select>
         </div>
@@ -274,15 +267,12 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
           <span class="sub" role="status">
             <Spinner v-if="!phone" :size="11" />
             <template v-else>
-              <span :class="['mark', { ok: phone.on }]">
-                <Icon v-if="phone.on" name="check" :size="13" />
-                <i v-else></i>
-              </span>
+              <span class="light" data-h="dot" :data-tone="phone.on ? 'run' : 'idle'" :data-ring="phone.on ? undefined : ''"></span>
               <span class="sub-text">{{ phoneLine }}</span>
             </template>
           </span>
         </span>
-        <button type="button" class="control" @click="emit('openPhone')">{{ t("setup.alerts.phoneSetUp") }}</button>
+        <button type="button" data-h="btn" class="control" @click="emit('openPhone')">{{ t("setup.alerts.phoneSetUp") }}</button>
       </div>
     </div>
   </section>
@@ -332,8 +322,8 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
   align-items: flex-start;
 }
 
-.option .sub .mark {
-  margin-top: 1px;
+.option .sub .light {
+  margin-top: 4px;
 }
 
 .option .sub-text:not(.path) {
@@ -350,7 +340,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
    and its end stays. */
 .path {
   display: flex;
-  font-family: var(--font-mono);
+  font-family: var(--mono, var(--font-mono));
 }
 
 .path-head {
@@ -366,14 +356,11 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
 /* As Settings' selects, at the row buttons' height. */
 select {
   flex-shrink: 0;
-  height: 30px;
+  height: 28px;
   max-width: 220px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-input);
-  color: var(--text);
+  color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 </style>

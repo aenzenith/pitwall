@@ -52,22 +52,20 @@ function setForm(form: TowerSettings["form"]): void {
   <section class="pane">
     <div class="block options">
       <div class="option">
-        <label class="opt">
-          <input type="checkbox" role="switch" :checked="shortcutOn" @change="setShortcut(($event.target as HTMLInputElement).checked)" />
+        <label class="opt" data-h="row">
+          <input type="checkbox" role="switch" data-h="switch" :checked="shortcutOn" @change="setShortcut(($event.target as HTMLInputElement).checked)" />
           <span class="opt-text">
             <span>{{ t("settings.shortcutToggle") }}</span>
             <span class="hint">{{ t("setup.startup.shortcutHint") }}</span>
           </span>
         </label>
-        <span v-if="caps.length" :class="['caps', { off: !shortcutOn }]">
-          <kbd v-for="(cap, index) in caps" :key="index">{{ cap }}</kbd>
-        </span>
+        <kbd v-if="caps.length" data-h="field" :class="['keys', { off: !shortcutOn }]">{{ caps.join(" ") }}</kbd>
       </div>
       <p v-if="shortcutError" class="error" role="alert">{{ shortcutError }}</p>
 
       <div class="option">
-        <label class="opt">
-          <input type="checkbox" role="switch" :checked="loginOn" @change="setLogin(($event.target as HTMLInputElement).checked)" />
+        <label class="opt" data-h="row">
+          <input type="checkbox" role="switch" data-h="switch" :checked="loginOn" @change="setLogin(($event.target as HTMLInputElement).checked)" />
           <span class="opt-text">
             <span>{{ t("settings.launchAtLogin") }}</span>
           </span>
@@ -78,26 +76,24 @@ function setForm(form: TowerSettings["form"]): void {
       <!-- The mini tower: whether it shows and in which layout, and under it its own shortcut. -->
       <div class="option tower" role="group" :aria-label="t('tower.title')">
         <div class="line">
-          <label class="opt">
-            <input type="checkbox" role="switch" :checked="tower.on" @change="flip($event, api.towerShow, () => tower.on)" />
+          <label class="opt" data-h="row">
+            <input type="checkbox" role="switch" data-h="switch" :checked="tower.on" @change="flip($event, api.towerShow, () => tower.on)" />
             <span class="opt-text">
               <span>{{ t("tower.show") }}</span>
             </span>
           </label>
-          <span class="seg" role="group" :aria-label="t('tower.form')">
+          <span class="seg" data-h="seg" role="group" :aria-label="t('tower.form')">
             <button v-for="form in FORMS" :key="form.id" type="button" :aria-pressed="tower.form === form.id" @click="setForm(form.id)">{{ t(form.name) }}</button>
           </span>
         </div>
         <div class="line">
-          <label class="opt">
-            <input type="checkbox" role="switch" :checked="tower.shortcut" @change="flip($event, (on) => api.towerOption('shortcut', on), () => tower.shortcut)" />
+          <label class="opt" data-h="row">
+            <input type="checkbox" role="switch" data-h="switch" :checked="tower.shortcut" @change="flip($event, (on) => api.towerOption('shortcut', on), () => tower.shortcut)" />
             <span class="opt-text">
               <span>{{ t("setup.startup.towerShortcut") }}</span>
             </span>
           </label>
-          <span v-if="towerCaps.length" :class="['caps', { off: !tower.shortcut }]">
-            <kbd v-for="(cap, index) in towerCaps" :key="index">{{ cap }}</kbd>
-          </span>
+          <kbd v-if="towerCaps.length" data-h="field" :class="['keys', { off: !tower.shortcut }]">{{ towerCaps.join(" ") }}</kbd>
         </div>
       </div>
       <p v-if="towerError" class="error" role="alert">{{ towerError }}</p>
@@ -152,36 +148,25 @@ function setForm(form: TowerSettings["form"]): void {
   flex: 1 1 auto;
 }
 
-/* The shortcut as key caps; dimmed while it is off. */
-.caps {
+/* The shortcut's keys, as Settings shows them (its recorder): one field of the kit's, in the mono
+   face; dimmed while it is off. */
+.keys {
   flex-shrink: 0;
-  display: inline-flex;
-  gap: 4px;
-}
-
-.caps.off {
-  opacity: 0.45;
-}
-
-kbd {
-  min-width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
+  min-width: 92px;
+  height: 28px;
   justify-content: center;
-  padding: 0 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--bg-key);
-  font-size: 12px;
-  color: var(--text);
-  white-space: nowrap;
+  padding: 0 12px;
+  font-family: var(--mono, var(--font-mono));
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  color: var(--strong);
 }
 
-/* macOS writes its keys as glyphs, which read small at the letters' size and aren't in the
-   mono face anyway. */
-:root[data-platform="mac"] kbd {
-  font-family: var(--font);
-  font-size: 14px;
+:root:not([data-platform="mac"]) .keys {
+  letter-spacing: 0;
+}
+
+.keys.off {
+  opacity: 0.45;
 }
 </style>

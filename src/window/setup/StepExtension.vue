@@ -50,10 +50,7 @@ async function openPage(): Promise<void> {
         <span class="title">Pitwall for VS Code</span>
         <span class="sub" role="status">
           <Spinner v-if="!status && checking" :size="11" />
-          <span v-else :class="['mark', { ok: status?.version }]">
-            <Icon v-if="status?.version" name="check" :size="13" />
-            <i v-else></i>
-          </span>
+          <span v-else class="light" data-h="dot" :data-tone="status?.version ? 'run' : 'idle'" :data-ring="status?.version ? undefined : ''"></span>
           <span class="sub-text">{{ line }}</span>
         </span>
       </span>
@@ -69,12 +66,12 @@ async function openPage(): Promise<void> {
 
     <div class="foot">
       <!-- After installing it in the editor: the window coming back reads it again by itself. -->
-      <button type="button" class="quiet" :disabled="checking" :aria-busy="checking" @click="emit('recheck')">
+      <button type="button" data-h="btn" data-quiet class="quiet" :disabled="checking" :aria-busy="checking" @click="emit('recheck')">
         <span :class="{ hidden: checking }">{{ t("setup.ext.recheck") }}</span>
         <Spinner v-if="checking" class="over" :size="11" />
       </button>
       <p v-if="error" class="foot-text error" role="alert">{{ error }}</p>
-      <button v-if="status && !status.version" type="button" class="control primary" :disabled="opening" :aria-busy="opening" @click="openPage">
+      <button v-if="status && !status.version" type="button" data-h="btn" data-primary class="control" :disabled="opening" :aria-busy="opening" @click="openPage">
         <span :class="['label', { hidden: opening }]">
           {{ t(status.marketplace ? "settings.extOpenPage" : "settings.extDownload") }}
           <Icon name="external" :size="13" />
@@ -93,7 +90,7 @@ async function openPage(): Promise<void> {
   margin-left: -8px;
 }
 
-.label {
+.control .label {
   display: inline-flex;
   align-items: center;
   gap: 7px;

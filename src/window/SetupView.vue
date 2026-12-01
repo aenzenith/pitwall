@@ -3,13 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 
 import Icon from "../components/Icon.vue";
 import PitwallGlyph from "../components/PitwallGlyph.vue";
-import RoadSky from "../components/RoadSky.vue";
 import Spinner from "../components/Spinner.vue";
 import { shortcutLabel } from "../lib/format";
 import { t, type Key } from "../lib/i18n";
 import { agents } from "../lib/agents";
+import { KIT } from "../lib/hud/kit";
 import { dragRegion, isMac } from "../lib/platform";
-import { api, snapshot, visible } from "../lib/store";
+import { api, snapshot } from "../lib/store";
 import type { ExtensionStatus } from "../lib/types";
 import StepAgents from "./setup/StepAgents.vue";
 import StepAlerts from "./setup/StepAlerts.vue";
@@ -18,15 +18,17 @@ import StepProjects from "./setup/StepProjects.vue";
 import StepStartup from "./setup/StepStartup.vue";
 
 /**
- * The first run: over the whole window, the road of the site's download section running behind
- * it. A welcome first, from Settings too, then the steps one at a time on a card, Back and
- * Next at its foot and Finish on the last. Next never waits for a step: each can be left as it
- * is. `fade`: it fades in (asked for again from Settings; the first run's is there at once).
- * `covered`: Settings stands over it. `done`: the steps are over, finished or put off;
- * `openPhone`: Settings at the phone's part is asked for.
+ * The first run: over the whole window, in the HUD kit's words, the night road (NightGround, the
+ * window's own ground) running behind it. A welcome on the road first, from Settings too, then the
+ * steps one at a time on a pane of the kit's, Back and Next at its foot and Finish on the last;
+ * from step to step the pane turns as Settings turns its tabs. Next never waits for a step: each
+ * can be left as it is. `fade`: it fades in (asked for again from Settings; the first run's is
+ * there at once). `covered`: Settings stands over it. `done`: the steps are over, finished or put
+ * off; `openPhone`: Settings at the phone's part is asked for; `stage`: the welcome or the steps
+ * is up, for the road's camera (on the road at the welcome, up at the horizon on a step).
  */
 const props = defineProps<{ fade: boolean; covered: boolean }>();
-const emit = defineEmits<{ done: []; openPhone: [] }>();
+const emit = defineEmits<{ done: []; openPhone: []; stage: [stage: "welcome" | "steps"] }>();
 
 type Step = "projects" | "agents" | "extension" | "startup" | "alerts";
 
@@ -89,8 +91,46 @@ const done = computed<Record<Step, boolean>>(() => ({
 }));
 
 const page = ref<"welcome" | Step>("welcome");
+/** The page the pane shows: the one gone to, from the moment the pane stands edge on (KIT.fold,
+ * as Settings turns its tabs). */
+const shown = ref<"welcome" | Step>("welcome");
+const sheet = ref<HTMLElement | null>(null);
+let turning = false;
 
-const at = computed(() => (page.value === "welcome" ? -1 : order.value.indexOf(page.value)));
+function turnTo(): void {
+  if (turning || shown.value === page.value) return;
+  const el = sheet.value;
+  const swap = (): void => {
+    shown.value = page.value;
+  };
+  // The welcome and the step's pane are two things: no turn between them, only from step to step.
+  if (!el || !KIT.started || KIT.still || shown.value === "welcome" || page.value === "welcome") {
+    swap();
+    return;
+  }
+  turning = true;
+  let swapped = false;
+  const put = (): void => {
+    if (!swapped) {
+      swapped = true;
+      swap();
+    }
+  };
+  KIT.fold(el, put, {
+    done: () => {
+      put();
+      turning = false;
+      turnTo();
+    },
+  });
+}
+
+watch(page, () => {
+  emit("stage", page.value === "welcome" ? "welcome" : "steps");
+  turnTo();
+});
+
+const at = computed(() => (shown.value === "welcome" ? -1 : order.value.indexOf(shown.value)));
 const current = computed(() => steps.value[at.value] ?? null);
 const last = computed(() => at.value === order.value.length - 1);
 
@@ -116,14 +156,17 @@ function go(to: "welcome" | Step): void {
   if (to !== "welcome") void nextTick(() => heading.value?.focus({ preventScroll: true }));
 }
 
+/** The step gone to, while the pane may still show the one before it turning. */
+const goingAt = computed(() => (page.value === "welcome" ? -1 : order.value.indexOf(page.value)));
+
 function back(): void {
-  go(at.value > 0 ? order.value[at.value - 1] : "welcome");
+  go(goingAt.value > 0 ? order.value[goingAt.value - 1] : "welcome");
 }
 
 function next(): void {
   if (page.value === "welcome") go(order.value[0]);
-  else if (last.value) void leave("finish");
-  else go(order.value[at.value + 1]);
+  else if (goingAt.value === order.value.length - 1) void leave("finish");
+  else go(order.value[goingAt.value + 1]);
 }
 
 /* ---------- the keyboard ---------- */
@@ -178,24 +221,17 @@ async function leave(by: "later" | "finish"): Promise<void> {
   leaving.value = null;
   emit("done");
 }
-
-/** Drawn only while it can be seen: not with the window hidden, nor under Settings. */
-const roadRunning = computed(() => visible.value && !props.covered);
 </script>
 
 <template>
-  <section class="setup night" :class="{ fade, steps: page !== 'welcome' }" role="dialog" aria-modal="true" :aria-label="t('setup.title')">
-    <div class="sky" aria-hidden="true">
-      <RoadSky intro :running="roadRunning" />
-    </div>
+  <section :class="['setup', { fade, steps: shown !== 'welcome' }]" data-hroot="window" data-z="70" role="dialog" aria-modal="true" :aria-label="t('setup.title')">
     <!-- The top edge drags the window, as a title bar would; the traffic lights sit in it. -->
-    <!-- Over the whole road on the welcome, so its lines read clearly; gone on a step. -->
-    <div class="shade" aria-hidden="true"></div>
     <div class="bar" :data-tauri-drag-region="dragRegion"></div>
 
-    <!-- The welcome: the glyph, two lines rising, what Pitwall is in one, and the two ways on. -->
-    <div v-if="page === 'welcome'" class="welcome">
-      <PitwallGlyph class="glyph" :size="84" />
+    <!-- The welcome, on the road: the glyph, two lines rising, what Pitwall is in one, and the two
+         ways on. -->
+    <div v-if="shown === 'welcome'" class="welcome">
+      <PitwallGlyph class="glyph" :size="72" />
       <h1 class="title">
         <span v-for="(line, index) in t('setup.welcome.title').split('\n')" :key="index" class="line">
           <span :style="{ animationDelay: `${0.25 + index * 0.11}s` }">{{ line }}</span>
@@ -203,80 +239,58 @@ const roadRunning = computed(() => visible.value && !props.covered);
       </h1>
       <p class="lead">{{ t("setup.welcome.lead") }}</p>
       <div class="ways">
-        <button type="button" class="go" :disabled="!!leaving" @click="go(order[0])">
+        <button type="button" data-h="btn" data-primary data-go class="way" :disabled="!!leaving" @click="go(order[0])">
           {{ t("setup.start") }}
-          <Icon name="arrow-right" :size="15" />
+          <Icon name="arrow-right" :size="14" />
         </button>
-        <button type="button" class="later" :disabled="!!leaving" :aria-busy="leaving === 'later'" @click="leave('later')">
+        <button type="button" data-h="btn" class="way" :disabled="!!leaving" :aria-busy="leaving === 'later'" @click="leave('later')">
           <span :class="{ hidden: leaving === 'later' }">{{ t("setup.later") }}</span>
           <Spinner v-if="leaving === 'later'" class="over" :size="12" />
         </button>
       </div>
     </div>
 
-    <!-- A step: a card over the road, which runs on dimmed. -->
-    <div v-else class="card">
+    <!-- A step: a pane of the kit's, the road gone up to the horizon behind it. -->
+    <div v-else ref="sheet" class="card" data-h="pane" data-cut="10 10 10 10">
       <div class="top">
-        <!-- Each step's sector: the open one lit, a done one (and those with nothing to do) green. -->
-        <div class="sectors" aria-hidden="true">
-          <span v-for="(item, index) in steps" :key="item.id" :class="{ on: index === at, done: index !== at && done[item.id] }"></span>
-        </div>
         <span class="count">{{ t("setup.stepOf", { n: at + 1, total: steps.length }) }}</span>
+        <!-- Each step's sector, a meter of the kit's: the open one white, a done one green. -->
+        <span class="sectors" aria-hidden="true">
+          <span
+            v-for="(item, index) in steps"
+            :key="item.id"
+            class="sector"
+            data-h="bar"
+            :data-v="index === at || done[item.id] ? 100 : 0"
+            :data-tone="index === at ? 'white' : done[item.id] ? 'run' : 'off'"
+          ></span>
+        </span>
       </div>
-
       <div v-if="current" class="intro">
         <h2 :id="`setup-title-${current.id}`" ref="heading" tabindex="-1">{{ t(current.title) }}</h2>
         <p>{{ hint(current) }}</p>
       </div>
-
-      <!-- Every pane stays alive under its step: what a step read or ticked is there on the way back. -->
       <div class="stage">
-        <StepProjects v-show="page === 'projects'" id="setup-pane-projects" role="group" aria-labelledby="setup-title-projects" @added="go(order[1])" />
-        <StepAgents v-show="page === 'agents'" id="setup-pane-agents" role="group" aria-labelledby="setup-title-agents" :shown="page === 'agents'" />
-        <StepExtension
-          v-show="page === 'extension'"
-          id="setup-pane-extension"
-          role="group"
-          aria-labelledby="setup-title-extension"
-          :editor="editor"
-          :status="extension"
-          :checking="checking"
-          :failed="checkFailed"
-          @recheck="checkExtension"
-        />
-        <StepStartup v-show="page === 'startup'" id="setup-pane-startup" role="group" aria-labelledby="setup-title-startup" />
-        <StepAlerts v-show="page === 'alerts'" id="setup-pane-alerts" role="group" aria-labelledby="setup-title-alerts" :shown="page === 'alerts'" :covered="covered" @open-phone="emit('openPhone')" />
+        <StepProjects v-show="shown === 'projects'" id="setup-pane-projects" role="group" aria-labelledby="setup-title-projects" @added="go(order[1])" />
+        <StepAgents v-show="shown === 'agents'" id="setup-pane-agents" role="group" aria-labelledby="setup-title-agents" :shown="shown === 'agents'" />
+        <StepExtension v-show="shown === 'extension'" id="setup-pane-extension" role="group" aria-labelledby="setup-title-extension" :editor="editor" :status="extension" :checking="checking" :failed="checkFailed" @recheck="checkExtension" />
+        <StepStartup v-show="shown === 'startup'" id="setup-pane-startup" role="group" aria-labelledby="setup-title-startup" />
+        <StepAlerts v-show="shown === 'alerts'" id="setup-pane-alerts" role="group" aria-labelledby="setup-title-alerts" :shown="shown === 'alerts'" :covered="covered" @open-phone="emit('openPhone')" />
       </div>
-
       <div class="foot">
-        <button type="button" class="later" :disabled="!!leaving" :aria-busy="leaving === 'later'" @click="leave('later')">
+        <button type="button" data-h="btn" data-quiet class="later" :disabled="!!leaving" :aria-busy="leaving === 'later'" @click="leave('later')">
           <span :class="{ hidden: leaving === 'later' }">{{ t("setup.later") }}</span>
           <Spinner v-if="leaving === 'later'" class="over" :size="11" />
         </button>
         <span class="moves">
-          <button type="button" class="move" :disabled="!!leaving" @click="back">
+          <button type="button" data-h="btn" class="move" :disabled="!!leaving" @click="back">
             <Icon name="back" :size="13" />
             {{ t("setup.back") }}
           </button>
-          <!-- Next, green once the step is done (quiet while it isn't, and it still goes on), and on
-               the last step Finish, white: one button as wide as the wider of the two, so it never
-               changes size between them. -->
-          <button
-            type="button"
-            :class="['move', last ? 'go' : { primary: current && done[current.id] }]"
-            :disabled="!!leaving"
-            :aria-busy="leaving === 'finish'"
-            @click="next"
-          >
+          <button type="button" data-h="btn" data-next :data-primary="last || (current && done[current.id]) ? '' : undefined" :data-tone="!last && current && done[current.id] ? 'run' : undefined" class="move" :disabled="!!leaving" :aria-busy="leaving === 'finish'" @click="next">
             <span class="faces">
-              <span :class="['face', { hidden: last }]">
-                {{ t("setup.next") }}
-                <Icon name="arrow-right" :size="13" />
-              </span>
-              <span :class="['face', 'finish', { hidden: !last || leaving === 'finish' }]">
-                {{ t("setup.finish") }}
-                <Icon name="check" :size="13" />
-              </span>
+              <span :class="['face', { hidden: last }]">{{ t("setup.next") }} <Icon name="arrow-right" :size="13" /></span>
+              <span :class="['face', 'finish', { hidden: !last || leaving === 'finish' }]">{{ t("setup.finish") }} <Icon name="check" :size="13" /></span>
             </span>
             <Spinner v-if="leaving === 'finish'" class="over" :size="12" />
           </button>
@@ -287,7 +301,8 @@ const roadRunning = computed(() => visible.value && !props.covered);
 </template>
 
 <style scoped>
-/* Over the whole window, sidebar and all (WindowApp: under Windows' own title bar, not over it). */
+/* Over the whole window, sidebar and all (WindowApp hides them while it is up): no ground of its
+   own, the night road (window/night/NightGround) under it and the kit's glass on it. */
 .setup {
   position: absolute;
   inset: 0;
@@ -296,10 +311,11 @@ const roadRunning = computed(() => visible.value && !props.covered);
   align-items: center;
   justify-content: center;
   overflow: clip;
-  background: radial-gradient(ellipse 75% 65% at 50% 55%, var(--road-sky) 0%, var(--bg-log) 100%);
+  color: var(--ink);
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-/* Asked for again from Settings, it comes up over the window gently; the first run's is just there. */
 .setup.fade {
   animation: setup-in 0.4s ease both;
 }
@@ -310,32 +326,6 @@ const roadRunning = computed(() => visible.value && !props.covered);
   }
 }
 
-/* The road, faded out at the top and bottom edges as on the site; dimmed behind a step's card. */
-.sky {
-  position: absolute;
-  inset: 0;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 72%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 72%, transparent 100%);
-  transition: opacity 0.6s ease;
-}
-
-.steps .sky {
-  opacity: 0.5;
-}
-
-/* One even dark over the whole road, the same everywhere. */
-.shade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: color-mix(in srgb, var(--bg-log) 70%, transparent);
-  transition: opacity 0.6s ease;
-}
-
-.steps .shade {
-  opacity: 0;
-}
-
 .bar {
   position: absolute;
   top: 0;
@@ -344,40 +334,23 @@ const roadRunning = computed(() => visible.value && !props.covered);
   height: 40px;
 }
 
-/* ---------- the welcome ---------- */
-
-.welcome {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 24px;
-  padding: max(64px, 15vh) 32px 32px;
-  text-align: center;
-  pointer-events: none;
-}
-
-.welcome > * {
-  pointer-events: auto;
-}
+/* ---------- shared words ---------- */
 
 .glyph {
   flex-shrink: 0;
-  color: var(--text-soft);
+  color: var(--soft);
   animation: setup-fade 0.9s ease-out both 0.1s;
 }
 
 .title {
   margin: 0;
-  font-size: clamp(44px, 6.2vw, 64px);
+  font-size: clamp(44px, 6vw, 62px);
   font-weight: 600;
   line-height: 0.98;
   letter-spacing: -0.045em;
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
-/* Each line rises out of its own slot. */
 .title .line {
   display: block;
   overflow: hidden;
@@ -390,150 +363,36 @@ const roadRunning = computed(() => visible.value && !props.covered);
 }
 
 .lead {
-  max-width: 540px;
+  max-width: 520px;
   margin: 0;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.55;
-  color: var(--text-soft);
+  color: var(--soft);
   text-wrap: balance;
   animation: setup-fade 0.9s ease-out both 0.45s;
 }
 
-/* Start and Later side by side, as wide as each other. */
-.ways {
-  display: inline-grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 10px;
-  margin-top: 4px;
-  animation: setup-fade 0.9s ease-out both 0.55s;
-}
-
-.ways button {
-  position: relative;
-  height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 20px;
-  border-radius: 9px;
-  font-size: 14px;
-  font-weight: 600;
+/* The step's number, as the HUD writes a part's name: small capitals in the mono face. */
+.count {
+  font-family: var(--mono, var(--font-mono));
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
   white-space: nowrap;
 }
 
-/* Later: no ground of its own, only its edge. */
-.ways .later {
-  border: 1px solid var(--line-bold);
-  background: transparent;
-  color: var(--text-soft);
-}
-
-.ways .later:hover:not(:disabled) {
-  border-color: var(--text-subtle);
-  color: var(--text-strong);
-}
-
-/* The site's white button: Start here, Finish on the last step. */
-.go {
-  border: 0;
-  background: var(--btn-go-bg);
-  color: var(--btn-go-text);
-}
-
-.go:hover:not(:disabled) {
-  background: var(--btn-go-hover);
-}
-
-.go:focus-visible {
-  outline-offset: 3px;
-}
-
-@keyframes setup-rise {
-  from {
-    transform: translateY(105%);
-  }
-}
-
-@keyframes setup-fade {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-}
-
-/* ---------- a step ---------- */
-
-/* As tall in every step, so Next stays where it was; a small window takes from it and the step's
-   block scrolls (setup/setup.css). */
-.card {
-  position: relative;
-  width: min(720px, calc(100% - 64px));
-  height: min(620px, calc(100% - 96px));
-  margin-top: 16px;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--line-dialog);
-  border-radius: 14px;
-  background: var(--bg-road-card);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  box-shadow: var(--shadow-dialog);
-  overflow: clip;
-  animation: setup-card 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes setup-card {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.985);
-  }
-}
-
-.top {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 18px 26px 0;
-}
-
-.sectors {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 4px;
-}
-
-.sectors span {
-  height: 3px;
-  border-radius: 2px;
-  background: var(--line-strong);
-  transition: background-color 0.3s ease;
-}
-
-.sectors .done {
-  background: var(--run);
-}
-
-.sectors .on {
-  background: var(--text);
-}
-
-.count {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: var(--text-subtle);
+:lang(zh) .count,
+:lang(ja) .count {
+  letter-spacing: 0;
 }
 
 .intro {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 10px 26px 0;
+  gap: 6px;
 }
 
 .intro h2 {
@@ -541,7 +400,7 @@ const roadRunning = computed(() => visible.value && !props.covered);
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
 .intro h2:focus {
@@ -552,7 +411,28 @@ const roadRunning = computed(() => visible.value && !props.covered);
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--text-muted);
+  color: var(--muted);
+}
+
+/* Start and Later side by side, as wide as each other: the kit's buttons, a size up. */
+.ways {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 12px;
+  animation: setup-fade 0.9s ease-out both 0.55s;
+}
+
+.way {
+  position: relative;
+  height: 38px;
+  padding: 0 22px;
+  gap: 9px;
+  font-size: 14px;
+}
+
+.way[data-primary] {
+  font-weight: 600;
 }
 
 /* The open step. Its panes ask how wide it is (setup/setup.css). */
@@ -564,63 +444,32 @@ const roadRunning = computed(() => visible.value && !props.covered);
 }
 
 .stage :deep(.pane) {
-  padding: 16px 26px 20px;
+  padding: 16px 0 18px;
 }
 
 .foot {
   flex-shrink: 0;
-  height: 60px;
+  height: 56px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 16px 0 14px;
   border-top: 1px solid var(--line);
 }
 
 .moves {
   margin-left: auto;
   display: inline-flex;
-  gap: 8px;
+  gap: 10px;
 }
 
-/* The window's own button (setup/setup.css: control), a little taller here. */
 .move {
   position: relative;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+  height: 30px;
   padding: 0 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
+  gap: 7px;
   font-size: 13px;
-  color: var(--text);
-  white-space: nowrap;
 }
 
-.move:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.move.primary {
-  background: var(--btn-primary-bg);
-  border-color: var(--btn-primary-line);
-  color: var(--btn-primary-text);
-}
-
-.move.primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-}
-
-.move.go {
-  border-color: transparent;
-  background: var(--btn-go-bg);
-  color: var(--btn-go-text);
-}
-
-/* Next's face and Finish's in one cell, the one not shown kept unseen for its width. Finish is
-   always set bold, so its width is the same whichever shows. */
 .faces {
   display: inline-grid;
 }
@@ -637,25 +486,13 @@ const roadRunning = computed(() => visible.value && !props.covered);
   font-weight: 600;
 }
 
-.move.go:hover:not(:disabled) {
-  background: var(--btn-go-hover);
-}
-
-/* Putting it off is always there, and quiet: a text button, no box until pointed at. */
-.foot .later {
+.later {
   position: relative;
+  width: auto;
   height: 28px;
   padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
   font-size: 13px;
-  color: var(--text-muted);
-}
-
-.foot .later:hover:not(:disabled) {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
+  color: var(--muted);
 }
 
 .hidden {
@@ -668,21 +505,126 @@ const roadRunning = computed(() => visible.value && !props.covered);
   margin: auto;
 }
 
-/* Reduced motion: nothing rises or fades in, and the road stands still (RoadSky). */
+@keyframes setup-rise {
+  from {
+    transform: translateY(105%);
+  }
+}
+
+@keyframes setup-fade {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* ---------- the welcome, on the road ---------- */
+
+/* The words over the road: a soft dark under them, so its lines never cross a letter. */
+.welcome::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 12vh;
+  width: min(900px, 90vw);
+  height: 62vh;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgba(4, 6, 10, 0.78), rgba(4, 6, 10, 0.5) 55%, transparent);
+  pointer-events: none;
+}
+
+.welcome {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  padding: max(64px, 14vh) 32px 32px;
+  text-align: center;
+}
+
+.welcome .ways {
+  margin-top: 6px;
+}
+
+/* ---------- a step, on the kit's pane ---------- */
+
+.card {
+  position: relative;
+  width: min(740px, calc(100% - 64px));
+  height: min(624px, calc(100% - 88px));
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 28px 0;
+}
+
+.top {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.sectors {
+  flex: 1 1 auto;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+}
+
+.sector {
+  height: 4px;
+}
+
+.card .foot {
+  margin: 0 -14px 0 -18px;
+  padding: 0 14px 0 18px;
+}
+
+/* The browser's own ground and edge off the kit's elements (as setup/setup.css and Settings do). */
+@layer hud-reset {
+  button[data-h] {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
+/* Reduced motion: nothing rises or fades in. */
 @media (prefers-reduced-motion: reduce) {
   .setup.fade,
   .glyph,
   .title .line > span,
   .lead,
-  .ways,
-  .card {
+  .ways {
     animation: none;
   }
+}
+</style>
 
-  .sky,
-  .shade,
-  .sectors span {
-    transition: none;
-  }
+<style>
+/* The light theme's dusk: the words that stand on the road itself (not on a sheet) take the road's
+   own pale ink, as the Overview's lane names do, over a dusky shade. */
+:root[data-theme="light"] .setup .welcome {
+  --strong: var(--road-strong);
+  --ink: var(--road-ink);
+  --soft: var(--road-ink);
+  --muted: var(--road-faint);
+  --faint: var(--road-faint);
+}
+
+:root[data-theme="light"] .setup .welcome::before {
+  background: radial-gradient(closest-side, rgba(28, 32, 44, 0.34), rgba(28, 32, 44, 0.18) 55%, transparent);
+}
+
+:root[data-theme="light"] .setup .welcome .way {
+  color: var(--road-strong);
 }
 </style>

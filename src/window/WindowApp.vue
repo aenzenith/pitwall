@@ -217,6 +217,12 @@ function openSettings(tab?: SettingsTab, part?: SettingsPart, agent?: Agent): vo
  * themselves, there at once, when the app starts with no project and they were never finished or
  * put off, and again, fading in, when Settings asks for them. */
 const setupOpen = ref(false);
+/** Whether the first run shows its welcome or a step: the road's camera stands on the road for the
+ * welcome and rises to the horizon for the steps. */
+const setupStage = ref<"welcome" | "steps">("welcome");
+watch(setupOpen, (open) => {
+  if (!open) setupStage.value = "welcome";
+});
 const setupFade = ref(false);
 let setupOffered = false;
 watch(
@@ -1022,10 +1028,10 @@ function server(project: Project): string {
 </script>
 
 <template>
-  <div :class="['shell', { fullscreen }]">
+  <div :class="['shell', { fullscreen, 'setup-on': setupOpen }]">
     <!-- What the window stands on (the night's road, in the dark theme): behind everything, the
          Overview's own page looks at it, every other page lays glass over it. -->
-    <NightGround :page="view" :panel="panelDocked ? COLLAPSED_HEIGHT : 0" />
+    <NightGround :page="setupOpen ? (setupStage === 'welcome' ? 'overview' : 'setup') : view" :panel="panelDocked ? COLLAPSED_HEIGHT : 0" :full="setupOpen" />
     <!-- Windows: Pitwall's own title bar across the top, the brand in it (the system's is off). -->
     <TitleBar
       v-if="isWindows"
@@ -1439,6 +1445,7 @@ function server(project: Project): string {
         :fade="setupFade"
         :covered="settingsOpen"
         @done="setupOpen = false"
+        @stage="setupStage = $event"
         @open-phone="openSettings('notifications', 'phone')"
       />
     </Transition>
@@ -1509,6 +1516,16 @@ function server(project: Project): string {
 /* The first run's steps lie over the sidebar and the pages, under Windows' title bar. */
 :root[data-platform="windows"] .setup-layer {
   grid-area: 2 / 1 / 3 / -1;
+}
+
+/* While the first run is up, the sidebar and the pages stand unseen (the terminal panel isn't there
+   then): the night road alone is under it. */
+.setup-on > .sidebar {
+  visibility: hidden;
+}
+
+.setup-on > .pages {
+  display: none;
 }
 
 .setup-leave-active {

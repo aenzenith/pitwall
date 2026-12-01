@@ -2,7 +2,6 @@
 import { computed, ref, watch } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
-import Icon from "../../components/Icon.vue";
 import Rich from "../../components/Rich.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agents } from "../../lib/agents";
@@ -175,6 +174,7 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
               v-if="info.on || info.found"
               type="checkbox"
               role="switch"
+              data-h="switch"
               :checked="info.on"
               :aria-label="info.name"
               @change="turn(info, $event)"
@@ -190,25 +190,26 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
             <span class="cell">
               <template v-if="!info.caps.hook"></template>
               <span v-else-if="info.hook === 'waiting'" class="stack">
-                <span class="state"><span class="mark warn"><i></i></span>{{ t("setup.agents.waiting") }}</span>
+                <span class="state"><span class="light" data-h="dot" data-tone="warn" data-pulse></span>{{ t("setup.agents.waiting") }}</span>
                 <span class="small">
                   <template v-if="notYet[info.id]">{{ t("setup.agents.checkNot", notYet[info.id]!) }}</template>
                   <Rich v-else :text="t('setup.agents.approve.codex')">
                     <template #command><code>/hooks</code></template>
                   </Rich>
                   ·
-                  <button type="button" class="link" :disabled="!!busy" :aria-busy="working(info.id, 'check')" @click="one(info, 'check')">
+                  <button type="button" data-h="btn" data-quiet class="link" :disabled="!!busy" :aria-busy="working(info.id, 'check')" @click="one(info, 'check')">
                     <span :class="{ hidden: working(info.id, 'check') }">{{ t("settings.agents.hook.check") }}</span>
                     <Spinner v-if="working(info.id, 'check')" class="over" :size="10" />
                   </button>
                 </span>
               </span>
-              <span v-else-if="info.hookOutdated" class="state"><span class="mark warn"><i></i></span>{{ t("setup.hook.outdated") }}</span>
-              <span v-else-if="info.hook === 'missing'" class="state"><span class="mark"><i></i></span>{{ t("setup.hook.missing") }}</span>
-              <span v-else class="state"><span class="mark ok"><Icon name="check" :size="13" /></span>{{ t("setup.hook.installed") }}</span>
+              <span v-else-if="info.hookOutdated" class="state"><span class="light" data-h="dot" data-tone="warn"></span>{{ t("setup.hook.outdated") }}</span>
+              <span v-else-if="info.hook === 'missing'" class="state"><span class="light" data-h="dot" data-tone="idle" data-ring></span>{{ t("setup.hook.missing") }}</span>
+              <span v-else class="state on"><span class="light" data-h="dot" data-tone="run"></span>{{ t("setup.hook.installed") }}</span>
               <button
                 v-if="info.caps.hook && (info.hook === 'missing' || info.hookOutdated)"
                 type="button"
+                data-h="btn"
                 class="control"
                 :disabled="!!busy"
                 :aria-busy="working(info.id, 'hook')"
@@ -221,10 +222,10 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 
             <span class="cell">
               <template v-if="!info.caps.radio"></template>
-              <span v-else-if="ACT[info.id].radioOn()" class="state"><span class="mark ok"><Icon name="check" :size="13" /></span>{{ t("radio.on") }}</span>
+              <span v-else-if="ACT[info.id].radioOn()" class="state on"><span class="light" data-h="dot" data-tone="run"></span>{{ t("radio.on") }}</span>
               <template v-else>
-                <span class="state"><span class="mark"><i></i></span>{{ t("radio.off") }}</span>
-                <button type="button" class="control" :disabled="!!busy" :aria-busy="working(info.id, 'radio')" @click="one(info, 'radio')">
+                <span class="state"><span class="light" data-h="dot" data-tone="idle" data-ring></span>{{ t("radio.off") }}</span>
+                <button type="button" data-h="btn" class="control" :disabled="!!busy" :aria-busy="working(info.id, 'radio')" @click="one(info, 'radio')">
                   <span :class="{ hidden: working(info.id, 'radio') }">{{ t("setup.agents.turnOn") }}</span>
                   <Spinner v-if="working(info.id, 'radio')" class="over" :size="12" />
                 </button>
@@ -243,7 +244,7 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 
     <div class="foot">
       <p class="foot-text note">{{ t(agentsTab ? "setup.agents.tools.agents" : "setup.agents.tools") }}</p>
-      <button v-if="todo || all" type="button" class="control primary" :disabled="!!busy" :aria-busy="all" @click="setUpAll">
+      <button v-if="todo || all" type="button" data-h="btn" data-primary class="control" :disabled="!!busy" :aria-busy="all" @click="setUpAll">
         <span :class="{ hidden: all }">{{ t("setup.agents.all") }}</span>
         <Spinner v-if="all" class="over" :size="12" />
       </button>
@@ -279,12 +280,12 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 .col {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  font-size: 11px;
+  gap: 3px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
-  color: var(--text-subtle);
+  color: var(--dim);
 }
 
 .col small {
@@ -292,7 +293,7 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
   font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--text-faint);
+  color: var(--muted);
 }
 
 .agent {
@@ -322,14 +323,14 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 .agent-name {
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--text-strong);
+  color: var(--strong);
 }
 
 .version {
   min-height: 1lh;
-  font-family: var(--font-mono);
+  font-family: var(--mono, var(--font-mono));
   font-size: 11px;
-  color: var(--text-faint);
+  color: var(--faint);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -369,8 +370,12 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
   white-space: nowrap;
+}
+
+.state.on {
+  color: var(--run-text);
 }
 
 .stack {
@@ -383,7 +388,7 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 .small {
   font-size: 11.5px;
   line-height: 1.45;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 .small code {
@@ -393,18 +398,15 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 /* Check: a word that does something, underlined, beside what to do in Codex. */
 .link {
   position: relative;
-  padding: 0;
-  border: 0;
-  background: none;
+  width: auto;
+  height: auto;
+  padding: 0 4px;
   font-size: inherit;
-  color: var(--text-soft);
-  text-decoration: underline;
-  text-decoration-color: var(--line-dotted);
-  text-underline-offset: 2px;
+  color: var(--soft);
 }
 
 .link:hover:not(:disabled) {
-  color: var(--text-strong);
+  color: var(--lit);
 }
 
 .link .hidden {
@@ -424,7 +426,7 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 .facts {
   padding-top: 12px;
   font-size: 12px;
-  color: var(--text-subtle);
+  color: var(--muted);
 }
 
 /* A narrow card: the agent's column gives way first. */
