@@ -21,6 +21,18 @@
         "ja": "作業中・あなた待ち・完了がどのリストでも見分けられるようになりました。開発サーバーには横に小さなランプがあり、両方を同時に確認できます。",
         "zh-Hans": "工作中、等你处理和已完成在每个列表里都有了不同的样子。开发服务器旁边也有了自己的小灯，两者一眼都能看到。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "The menu bar panel's corners no longer show a dark patch",
+        "tr": "Menü çubuğundaki pencerenin köşelerinde kalan siyah gölge düzeltildi",
+        "de": "Keine dunklen Flecken mehr in den Ecken des Menüleisten-Fensters",
+        "es": "Las esquinas de la ventana de la barra de menús ya no se ven oscuras",
+        "ru": "В углах окна из строки меню больше нет тёмных пятен",
+        "ja": "メニューバーのウィンドウの角に黒い影が残らなくなりました",
+        "zh-Hans": "菜单栏窗口的角落不再残留黑影"
+      }
     }
   ]
 }

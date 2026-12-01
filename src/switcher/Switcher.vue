@@ -826,9 +826,9 @@ onBeforeUnmount(() => {
 <style>
 /* The quick switcher stands over the desktop, which shows through the panel (a veil, never blurred):
    while the kit draws, its pane is that veil (data-alpha), so the host's opaque ground under the
-   canvas goes, and the canvas is cut at the window's corners as the pane is, so nothing of the pane's
-   outer shade lies in the corners. Without the kit, the panel's own veil (`--sw-veil`). Linux keeps
-   the host's ground and its opaque panel: the window is opaque there. */
+   canvas goes (the canvas is cut at the window's corners as every bare window's is, styles/hud.css).
+   Without the kit, the panel's own veil (`--sw-veil`). Linux keeps the host's ground and its opaque
+   panel: the window is opaque there. */
 :root[data-hud][data-surface="switcher"]:not([data-platform="linux"]) {
   --hud-ground: transparent;
   --sw-veil: rgba(9, 11, 16, 0.92);
@@ -836,10 +836,6 @@ onBeforeUnmount(() => {
 
 :root[data-hud][data-surface="switcher"][data-theme="light"]:not([data-platform="linux"]) {
   --sw-veil: rgba(244, 245, 248, 0.9);
-}
-
-:root[data-hud][data-surface="switcher"]:not([data-platform="linux"]) #hud-gl {
-  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
 }
 </style>
 

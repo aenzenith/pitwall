@@ -32,14 +32,16 @@
 /* A window of the kit's own without the road (lib/hud/bare: the popover, the quick switcher): its
    canvas lies under the page's words, and goes while the kit keeps its CSS glass. Under both, the
    window's ground, opaque and cut as the window's pane is (data-cut, --hud-cut): there from the first
-   frame, the light coming in over it; with the CSS glass, round as that glass is. Linux: the window is
-   opaque, the ground square. */
+   frame, the light coming in over it; with the CSS glass, round as that glass is. The canvas is cut
+   the same way: the pane fills the window, so the shade the kit casts outside a pane would lie in the
+   window's cut corners alone, a dark patch over the desktop. Linux: the window is opaque, the ground
+   square. */
 :root[data-hud] { --hud-cut: 10px; --hud-ground: #050709; }
 :root[data-hud][data-theme="light"] { --hud-ground: #e6e7e9; }
-:root[data-hud] #hud-gl, :root[data-hud] #hud-ground { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
-:root[data-hud] #hud-ground { background: var(--hud-ground); clip-path: polygon(var(--hud-cut) 0, calc(100% - var(--hud-cut)) 0, 100% var(--hud-cut), 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, var(--hud-cut) 100%, 0 calc(100% - var(--hud-cut)), 0 var(--hud-cut)); }
+:root[data-hud] #hud-gl, :root[data-hud] #hud-ground { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; clip-path: polygon(var(--hud-cut) 0, calc(100% - var(--hud-cut)) 0, 100% var(--hud-cut), 100% calc(100% - var(--hud-cut)), calc(100% - var(--hud-cut)) 100%, var(--hud-cut) 100%, 0 calc(100% - var(--hud-cut)), 0 var(--hud-cut)); }
+:root[data-hud] #hud-ground { background: var(--hud-ground); }
 :root[data-hud]:not(.h-gl) #hud-ground { clip-path: none; border-radius: 8px; }
-:root[data-hud][data-platform="linux"] #hud-ground { clip-path: none; border-radius: 0; }
+:root[data-hud][data-platform="linux"] #hud-gl, :root[data-hud][data-platform="linux"] #hud-ground { clip-path: none; border-radius: 0; }
 :root[data-hud]:not(.h-gl) #hud-gl { display: none; }
 :root[data-hud] #app { position: relative; z-index: 1; }
 
