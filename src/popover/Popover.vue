@@ -30,9 +30,9 @@ import ResumeBanner from "./ResumeBanner.vue";
 import UpdateStrip from "./UpdateStrip.vue";
 
 const MAX_HEIGHT = 620;
-/** Three rows of the project list with the room under them: what it keeps before anything else
- * gives way. */
-const LIST_KEEPS = 146;
+/** Three rows of the project list with the room over and under them: what it keeps before
+ * anything else gives way. */
+const LIST_KEEPS = 160;
 /** Kept between the popover's foot and the screen's, when the fuel strip makes it taller. */
 const SCREEN_GAP = 16;
 
@@ -631,21 +631,24 @@ onBeforeUnmount(() => {
 }
 
 .label {
-  padding: 6px 16px 5px;
+  padding: 6px 16px 0;
   font-size: 10.5px;
   letter-spacing: 0.09em;
   color: var(--faint);
 }
 
+/* The kit softens what reaches into the list's top 10px and its foot's 12px (its data-hclip box,
+   lib/hud/kit.ts), so the rows lie inside that room: the first and the last row's light and hover
+   stay whole, and a row scrolled past fades out in it. */
 .list {
   list-style: none;
   margin: 0;
-  padding: 0 8px 8px;
+  padding: 10px 8px 12px;
   display: flex;
   flex-direction: column;
   flex: 0 1e6 auto;
-  /* One row, and the room under it. */
-  min-height: 54px;
+  /* One row, and the room over and under it. */
+  min-height: 68px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

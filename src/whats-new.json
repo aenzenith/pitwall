@@ -33,6 +33,18 @@
         "ja": "メニューバーのウィンドウの角に黒い影が残らなくなりました",
         "zh-Hans": "菜单栏窗口的角落不再残留黑影"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "The top project in the menu bar panel is no longer cut off",
+        "tr": "Menü çubuğundaki pencerede en üstteki projenin kesik görünmesi düzeltildi",
+        "de": "Das oberste Projekt im Menüleisten-Fenster ist nicht mehr abgeschnitten",
+        "es": "El primer proyecto de la ventana de la barra de menús ya no aparece cortado",
+        "ru": "Верхний проект в окне из строки меню больше не обрезан сверху",
+        "ja": "メニューバーのウィンドウで、一番上のプロジェクトの上端が切れなくなりました",
+        "zh-Hans": "菜单栏窗口里最上面的项目不再被切掉顶部"
+      }
     }
   ]
 }
