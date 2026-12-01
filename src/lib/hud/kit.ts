@@ -82,6 +82,17 @@ export const KIT: HudKit = (() => {
 
   const NOCLIP = [-1e5, -1e5, 1e5, 1e5];
   const OPAQUE = 100; // added to a mark's type: drawn opaque (a layer's screens, MARK_FS)
+  // A plate's four cuts, each 0..31 px, packed into its one cut number past CUTS (MARK_FS `cut`).
+  const CUTS = 1000;
+  /** A plate's cut from data-cut: one number as before (its kind's `fallback` without one), or four
+   * (tl tr br bl, as a sheet's), packed, so a plate set in its sheet's corner takes that corner's cut
+   * and never stands out past it. */
+  const plateCut = (el, fallback) => {
+    const v = el.dataset.cut ? el.dataset.cut.trim().split(/\s+/) : [];
+    if (v.length < 4) return v.length ? +v[0] || 0 : fallback;
+    const [tl, tr, br, bl] = v.map((n) => clamp(Math.round(+n || 0), 0, 31));
+    return CUTS + tl + tr * 32 + br * 1024 + bl * 32768;
+  };
   const NS = 64; // sheets a frame (their boxes and bends: two vec4 arrays of 64 in the Frame block)
   // What every program of the kit reads alike in a frame, sent once a frame (Holo.send) and bound at
   // point 0: one call instead of the same uniforms set again at every program switch, per layer. Its
@@ -348,9 +359,14 @@ in vec2 vP; in vec2 vW; flat in vec2 vH; flat in vec2 vQ; flat in vec4 v1, v2, v
 ${FRAME}
 float box(vec2 p, vec2 b){ vec2 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, q.y), 0.); }
 // c > 0: its top-left and bottom-right corners cut (a control's, a card's, a screen's plate);
-// c < 0: the top-left alone; 0: square.
+// c < 0: the top-left alone; 0: square; from ${CUTS} on, each corner its own (plateCut's four).
 float cut(vec2 p, vec2 b, float c){
   float d = box(p, b);
+  if (c >= ${CUTS}.) {
+    float k = c - ${CUTS}.;
+    float e = p.y < 0. ? (p.x < 0. ? mod(k, 32.) : mod(floor(k / 32.), 32.)) : (p.x > 0. ? mod(floor(k / 1024.), 32.) : floor(k / 32768.));
+    return e > 0. ? max(d, (abs(p.x) + abs(p.y) - (b.x + b.y - e)) * .70711) : d;
+  }
   bool on = c > 0. ? p.x * p.y > 0. : c < 0. && p.x < 0. && p.y < 0.;
   return on ? max(d, (abs(p.x) + abs(p.y) - (b.x + b.y - abs(c))) * .70711) : d;
 }
@@ -2081,7 +2097,7 @@ void main(){
         }
         case "field": {
           const f = Math.max(it.foc, 0);
-          h.put(4, cx, cy, R.w / 2, R.h / 2 - 0.5, f > 0.02 ? T.lock : I, A * ent * (0.55 + 0.45 * f), it.hover * 0.5 + f * 0.9, 0, 0, sIdx, 0, 0, 8, 0.018 + 0.02 * f, 1, 0, +(el.dataset.cut || 5), clip);
+          h.put(4, cx, cy, R.w / 2, R.h / 2 - 0.5, f > 0.02 ? T.lock : I, A * ent * (0.55 + 0.45 * f), it.hover * 0.5 + f * 0.9, 0, 0, sIdx, 0, 0, 8, 0.018 + 0.02 * f, 1, 0, plateCut(el, 5), clip);
           break;
         }
         case "bar": {

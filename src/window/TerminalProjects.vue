@@ -304,7 +304,9 @@ defineExpose({ focus, clear });
     :role="overlay ? 'dialog' : undefined"
     :aria-label="t('common.projects')"
   >
-    <label data-h="field" class="search">
+    <!-- Beside the terminal the box fills the sheet's top: its top corners take the sheet's cuts, so
+         its frame neither stands out past them nor leaves a gap inside; its own bottom-right one stays. -->
+    <label data-h="field" class="search" :data-cut="overlay ? undefined : '2 10 5 0'">
       <Icon name="search" :size="13" />
       <input
         ref="field"
