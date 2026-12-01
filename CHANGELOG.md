@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.29.0](https://github.com/aenzenith/pitwall/compare/v1.28.0...v1.29.0) (2026-12-01)
+
+
+### Features
+
+* **lists:** every list's bar showed the agent alone, with the dev server's light beside it ([330aef1](https://github.com/aenzenith/pitwall/commit/330aef1cc3da2ee8523e8753ba71ce637adfc614))
+* **terminal:** idle Claude and Codex sessions rested to free memory ([c9a3e6c](https://github.com/aenzenith/pitwall/commit/c9a3e6c542ce99c2eb0bc2bce73c72bef4c28968))
+
+
+### Bug Fixes
+
+* **fuel:** fuel gauges slid over the side panels when the agent changed ([a65e16a](https://github.com/aenzenith/pitwall/commit/a65e16a271aa9ddb24c75fd721afa77d9f373c36))
+* **popover:** the menu bar panel's cut corners showed a dark patch over the desktop ([6bd0cde](https://github.com/aenzenith/pitwall/commit/6bd0cded0395e3ceb2187c56d98e5b561879a01c))
+* **popover:** the top project in the menu bar panel was cut off ([7534309](https://github.com/aenzenith/pitwall/commit/7534309354f18900ac449bb55f02ce7e9d8c803d))
+
+
+### Improvements
+
+* **terminal:** a tab's right-click opened Pitwall's own menu, with its session's ID to copy ([e48f671](https://github.com/aenzenith/pitwall/commit/e48f671fef300fb0a644bee43edaf5a5dc9e0ad0))
+
+
+### Performance
+
+* **terminal:** tabs out of sight slept and used far less memory ([7133c4d](https://github.com/aenzenith/pitwall/commit/7133c4da499b5f61ab1d1a45c8dfefdc758bdfe6))
+
 ## [1.28.0](https://github.com/aenzenith/pitwall/compare/v1.27.1...v1.28.0) (2026-11-30)
 
 
