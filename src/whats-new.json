@@ -45,6 +45,18 @@
         "ja": "メニューバーのウィンドウで、一番上のプロジェクトの上端が切れなくなりました",
         "zh-Hans": "菜单栏窗口里最上面的项目不再被切掉顶部"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Fuel gauges no longer slide over the side panels when you switch agents",
+        "tr": "Yakıt sayfasında ajan değiştirirken göstergelerin yan panellere taşması düzeltildi",
+        "de": "Die Anzeigen im Tank gleiten beim Agentenwechsel nicht mehr über die Seitenleisten",
+        "es": "Los indicadores de Combustible ya no pasan sobre los paneles laterales al cambiar de agente",
+        "ru": "Приборы на «Топливе» больше не наезжают на боковые панели при смене агента",
+        "ja": "燃料ページでエージェントを切り替えても、メーターが横のパネルに重ならなくなりました",
+        "zh-Hans": "在燃料页切换智能体时，仪表不会再滑到两侧面板上"
+      }
     }
   ]
 }

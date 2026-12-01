@@ -525,15 +525,15 @@ void main(){
 }`;
 
   // One instance a dial (Holo.send's order): d0 its middle, radius and sheet slot; d1 its colour and
-  // strength; d2 left, ghost, refill, short; d3 burn and its scale.
+  // strength; d2 left, ghost, refill, short; d3 burn and its scale; d4 its clip box, as a mark's.
   const DIAL_VS = `#version 300 es
-in vec2 aQ; in vec4 d0, d1, d2, d3; out vec2 vP; flat out vec4 v1, v2, v3;
+in vec2 aQ; in vec4 d0, d1, d2, d3, d4; out vec2 vP, vW; flat out vec4 v1, v2, v3, v4;
 ${FRAME}
 ${PLACE}
-void main(){ vP = aQ * d0.z; v1 = d1; v2 = d2; v3 = d3; gl_Position = place(d0.xy + vP, 0., 0., int(d0.w + .5)); }`;
+void main(){ vP = aQ * d0.z; vW = d0.xy + vP; v1 = d1; v2 = d2; v3 = d3; v4 = d4; gl_Position = place(vW, 0., 0., int(d0.w + .5)); }`;
   const DIAL_FS = `#version 300 es
 precision highp float;
-in vec2 vP; flat in vec4 v1, v2, v3; out vec4 o;
+in vec2 vP, vW; flat in vec4 v1, v2, v3, v4; out vec4 o;
 ${FRAME}
 // The dial's own numbers, under the names they had as uniforms (set as main begins).
 vec3 uCol; float uLeft, uGhost, uHasRefill, uShort, uBurn, uA, uK;
@@ -548,7 +548,11 @@ float hand(vec2 p, float v, float r0, float r1, float w, float px){
 vec3 c = vec3(0.); float al = 0.;
 void add(vec3 col, float k){ c += col * k; al += k; }
 void main(){
-  uCol = v1.rgb; uA = v1.a; uLeft = v2.x; uGhost = v2.y; uHasRefill = v2.z; uShort = v2.w; uBurn = v3.x; uK = v3.y;
+  // Cut where the box that clips it ends, as a mark (MARK_FS) and its sheet's glass (SHEET_FS) are:
+  // a dial sliding or scrolled past its box never shows over what stands beside it.
+  float ck = smoothstep(v4.y, v4.y + 10., vW.y) * smoothstep(v4.w, v4.w - 12., vW.y) * step(v4.x, vW.x) * step(vW.x, v4.z);
+  if (ck <= 0.) discard;
+  uCol = v1.rgb; uA = v1.a * ck; uLeft = v2.x; uGhost = v2.y; uHasRefill = v2.z; uShort = v2.w; uBurn = v3.x; uK = v3.y;
   float px = 1. / (uDpr * uK);
   vec3 red = uRed, ink = uInk;
   vec3 col = mix(uCol, red, uShort);
@@ -658,10 +662,10 @@ void main(){
   const CAP = 2400, STRIDE = 24, NX = 16, NY = 22, SEG = 56;
   // The instance buffer, sent once a frame as far as it is used: the slots of the sheets each pass
   // draws (SLOTS floats), the marks (CAP of STRIDE), then the dials (DIALS of DIAL_STRIDE).
-  const SLOTS = NS * 2, DIALS = 512, DIAL_STRIDE = 16;
+  const SLOTS = NS * 2, DIALS = 512, DIAL_STRIDE = 20;
   // Each instanced draw's VAO, by its kind: its shape's buffer, how many vec4 (or one float, the
   // sheets' slot) it reads per instance, and their stride in floats.
-  const VAOS = { occ: ["gridB", 0, 1], sheet: ["gridB", 0, 1], mark: ["quadB", 6, STRIDE], dial: ["quadB", 4, DIAL_STRIDE] };
+  const VAOS = { occ: ["gridB", 0, 1], sheet: ["gridB", 0, 1], mark: ["quadB", 6, STRIDE], dial: ["quadB", 5, DIAL_STRIDE] };
 
   /** The GL side: programs for both themes, buffers, the road's small copies for what is seen
    * through a sheet. */
@@ -673,7 +677,7 @@ void main(){
         down: program(gl, QUAD_VS, DOWN_FS, ["aP"], d), fill: program(gl, QUAD_VS, FILL_FS, ["aP"], d),
         occ: program(gl, SHEET_VS, OCC_FS, ["aP", "aS"], d), blit: program(gl, QUAD_VS, BLIT_FS, ["aP"], d),
         sheet: program(gl, SHEET_VS, SHEET_FS, ["aP", "aS"], d), mark: program(gl, MARK_VS, MARK_FS, ["aQ", "i0", "i1", "i2", "i3", "i4", "i5"], d),
-        dial: program(gl, DIAL_VS, DIAL_FS, ["aQ", "d0", "d1", "d2", "d3"], d), thread: program(gl, THREAD_VS, THREAD_FS, ["aP"], d),
+        dial: program(gl, DIAL_VS, DIAL_FS, ["aQ", "d0", "d1", "d2", "d3", "d4"], d), thread: program(gl, THREAD_VS, THREAD_FS, ["aP"], d),
       });
       this.sets = [set(false), set(true)];
       this.p = this.sets[day ? 1 : 0];
@@ -894,6 +898,8 @@ void main(){
           I[d + 4] = g.col[0]; I[d + 5] = g.col[1]; I[d + 6] = g.col[2]; I[d + 7] = g.alpha;
           I[d + 8] = g.left; I[d + 9] = g.ghost; I[d + 10] = g.refill; I[d + 11] = g.short;
           I[d + 12] = g.burn; I[d + 13] = g.r / 60; I[d + 14] = 0; I[d + 15] = 0;
+          const cl = g.clip || NOCLIP;
+          I[d + 16] = cl[0]; I[d + 17] = cl[1]; I[d + 18] = cl[2]; I[d + 19] = cl[3];
           d += DIAL_STRIDE; c++;
         }
         L.dialN = c;
@@ -2122,7 +2128,7 @@ void main(){
         }
         case "dial": {
           const r = Math.min(R.w, R.h) / 2;
-          L.dials.push({ slot: sIdx, x: cx, y: cy, r, col: tone(el.dataset.tone || "claude"), left: it.v ?? 0, ghost: it.g ?? it.v ?? 0, refill: el.dataset.refill === "0" ? 0 : el.dataset.ghost !== undefined ? 1 : 0, short: el.dataset.short === "1" ? 1 : 0, burn: el.dataset.burn === undefined ? 0 : el.dataset.burn === "" || el.dataset.burn === "true" ? 1 : clamp(+el.dataset.burn || 0), alpha: A * (still ? 1 : out3((time - it.born - 0.1) / 0.4)) });
+          L.dials.push({ slot: sIdx, x: cx, y: cy, r, col: tone(el.dataset.tone || "claude"), left: it.v ?? 0, ghost: it.g ?? it.v ?? 0, refill: el.dataset.refill === "0" ? 0 : el.dataset.ghost !== undefined ? 1 : 0, short: el.dataset.short === "1" ? 1 : 0, clip, burn: el.dataset.burn === undefined ? 0 : el.dataset.burn === "" || el.dataset.burn === "true" ? 1 : clamp(+el.dataset.burn || 0), alpha: A * (still ? 1 : out3((time - it.born - 0.1) / 0.4)) });
           break;
         }
         case "spark": {
