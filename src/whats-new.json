@@ -57,6 +57,27 @@
         "ja": "燃料ページでエージェントを切り替えても、メーターが横のパネルに重ならなくなりました",
         "zh-Hans": "在燃料页切换智能体时，仪表不会再滑到两侧面板上"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Terminal tabs use far less memory",
+        "tr": "Terminal sekmeleri çok daha az bellek kullanıyor",
+        "de": "Terminal-Tabs brauchen viel weniger Speicher",
+        "es": "Las pestañas de terminal usan mucha menos memoria",
+        "ru": "Вкладки терминала занимают гораздо меньше памяти",
+        "ja": "ターミナルのタブがずっと少ないメモリで動くようになりました",
+        "zh-Hans": "终端标签页占用的内存大大减少了"
+      },
+      "body": {
+        "en": "Tabs you haven't looked at for a while get by on a fraction of their memory, and everything is still there when you come back. With lots of tabs open, Pitwall holds much less.",
+        "tr": "Bir süredir bakmadığın sekmeler belleğin küçük bir kısmıyla yetiniyor, döndüğünde her şey yerli yerinde duruyor. Böylece çok sekme açıkken Pitwall çok daha az bellek tutuyor.",
+        "de": "Tabs, die du eine Weile nicht angesehen hast, kommen mit einem Bruchteil ihres Speichers aus, und wenn du zurückkommst, ist alles noch da. Mit vielen offenen Tabs belegt Pitwall so deutlich weniger.",
+        "es": "Las pestañas que llevas un rato sin mirar se conforman con una fracción de su memoria, y al volver todo sigue en su sitio. Con muchas pestañas abiertas, Pitwall ocupa mucha menos.",
+        "ru": "Вкладки, на которые давно не смотрели, обходятся малой долей своей памяти, а когда вы возвращаетесь, всё в них на месте. Когда открыто много вкладок, Pitwall занимает заметно меньше памяти.",
+        "ja": "しばらく見ていないタブは、ごくわずかなメモリで済むようになりました。戻れば表示はそのまま残っています。タブをたくさん開いていても、Pitwall のメモリ使用量がぐっと減ります。",
+        "zh-Hans": "一段时间没看的标签页只占很少一点内存，等你回来时内容都还在。开着很多标签页时，Pitwall 占用的内存会少很多。"
+      }
     }
   ]
 }

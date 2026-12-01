@@ -1,5 +1,6 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
+import { SerializeAddon } from "@xterm/addon-serialize";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { listen } from "@tauri-apps/api/event";
 import { Terminal, type ITheme, type IWindowsPty } from "@xterm/xterm";
@@ -16,7 +17,8 @@ import type { ClaudeAccount, TerminalView } from "./types";
 /**
  * The window's terminal views. Each open project terminal gets one xterm, made the first time
  * it is shown and kept while the shell lives: switching tabs or projects, or hiding the panel,
- * only moves its element in and out of the panel.
+ * only moves its element in and out of the panel. One out of the page for a while sleeps (see
+ * `Asleep`) and wakes, whole, when it is shown again.
  */
 
 /**
@@ -126,19 +128,79 @@ type View = {
   queue: Array<{ seq: number; data: string }> | null;
   cols: number;
   rows: number;
+  /** Writes handed to xterm and not parsed yet: it sleeps only with none. */
+  writing: number;
+  /** While a sleep's output is drawn again: what xterm answers to it (a program's question about
+   *  the terminal, asked while no one could answer) comes too late and goes nowhere. */
+  quiet: boolean;
+  /** While what it held asleep is drawn again, at the size it had: a fit waits for its end
+   *  (`refit`: whether the shell is to hear it; null, none asked). */
+  waking: boolean;
+  refit: boolean | null;
+  /** The Overview's call follows its screen (`followScreen`): it doesn't sleep meanwhile. */
+  follows: number;
+  /** Since when it has been out of the page (0: in it, or not looked at since). */
+  hidden: number;
 };
 
 const views = new Map<number, View>();
 
+/**
+ * A terminal out of the page for `SLEEP_AFTER_MS` sleeps. Its xterm holds every cell of its
+ * scrollback at twelve bytes each, a wide tab's full scrollback near 20 MB, and kept that for
+ * every tab ever shown, so many tabs took hundreds of MB. Asleep, it is written down as the
+ * sequences that draw it again (`SerializeAddon`, kept as UTF-8, a tenth of that or less) and let
+ * go; the output that comes meanwhile waits beside it. Shown again, or its screen read, a new
+ * xterm of the same size draws both, and nothing of it is lost: its lines, colours, cursor and
+ * modes. A tab that couldn't be drawn again whole (another screen, a scroll region, a selection,
+ * scrolled up, a search open) stays awake until it can.
+ */
+type Asleep = {
+  snapshot: Uint8Array;
+  /** The output that came since, as it came, and its length in characters. */
+  pending: string[];
+  size: number;
+  seq: number;
+  /** The xterm's size, which the snapshot is drawn at, and the size its shell last heard. */
+  cols: number;
+  rows: number;
+  told: { cols: number; rows: number };
+};
+const asleep = new Map<number, Asleep>();
+const SLEEP_AFTER_MS = 2 * 60_000;
+const SWEEP_MS = 30_000;
+/** Output waiting beside a sleeping terminal past this many characters is drawn into it (`fold`). */
+const PENDING_MAX = 512 * 1024;
+const encoder = new TextEncoder();
+
 void listen<{ id: number; seq: number; data: string }>("terminal", (event) => {
-  const view = views.get(event.payload.id);
+  const { id, seq, data } = event.payload;
+  const sleeping = asleep.get(id);
+  if (sleeping) {
+    if (seq <= sleeping.seq) return;
+    sleeping.seq = seq;
+    sleeping.pending.push(data);
+    sleeping.size += data.length;
+    if (sleeping.size > PENDING_MAX) fold(id);
+    return;
+  }
+  const view = views.get(id);
   if (!view) return;
   if (view.queue) view.queue.push(event.payload);
-  else if (event.payload.seq > view.seq) {
-    view.seq = event.payload.seq;
-    view.term.write(fromConpty(event.payload.data));
+  else if (seq > view.seq) {
+    view.seq = seq;
+    put(view, fromConpty(data));
   }
 });
+
+/** Hands xterm what the terminal is to draw, counted until it is parsed; `done` after it. */
+function put(view: View, data: string | Uint8Array, done?: () => void): void {
+  view.writing++;
+  view.term.write(data, () => {
+    view.writing--;
+    done?.();
+  });
+}
 
 void listen<number>("terminal-exit", (event) => dispose(event.payload));
 
@@ -299,14 +361,19 @@ function keepSheets(host: HTMLElement): void {
   }
 }
 
+/** A new xterm for terminal `id`: one asleep wakes from what it held, any other draws the history
+ * the core kept of it. */
 function create(id: number): View {
+  const sleeping = asleep.get(id);
+  asleep.delete(id);
   const element = document.createElement("div");
   element.className = "terminal-host";
 
   // The app's theme for now; `attach` looks again once it stands in its panel.
   const theme = resolvedTheme.value;
   const hint = linkHint(element);
-  const term = new Terminal({ ...options, windowsPty, theme: palette(theme), minimumContrastRatio: CONTRAST[theme], linkHandler: { activate: openLink, ...hint } });
+  const size = sleeping ? { cols: sleeping.cols, rows: sleeping.rows } : {};
+  const term = new Terminal({ ...options, ...size, windowsPty, theme: palette(theme), minimumContrastRatio: CONTRAST[theme], linkHandler: { activate: openLink, ...hint } });
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.loadAddon(new WebLinksAddon(openLink, hint));
@@ -382,19 +449,26 @@ function create(id: number): View {
         return true;
     }
   });
-  term.onData((data) => void api.writeTerminal(id, data));
-
-  const view: View = { id, term, fit, search, asked: null, element, theme, seq: 0, queue: [], cols: 0, rows: 0 };
+  const view: View = { id, term, fit, search, asked: null, element, theme, seq: 0, queue: [], cols: 0, rows: 0, writing: 0, quiet: false, waking: false, refit: null, follows: 0, hidden: 0 };
   views.set(id, view);
+  term.onData((data) => {
+    if (view.quiet && data.startsWith("\x1b")) return;
+    void api.writeTerminal(id, data);
+  });
+
+  if (sleeping) {
+    wake(view, sleeping);
+    return view;
+  }
 
   // History first; chunks that arrived meanwhile are kept only if they are newer than it.
   void api.terminalBuffer(id).then((buffer) => {
-    term.write(fromConpty(buffer.data));
+    put(view, fromConpty(buffer.data));
     view.seq = buffer.seq;
     for (const chunk of view.queue ?? []) {
       if (chunk.seq > view.seq) {
         view.seq = chunk.seq;
-        term.write(fromConpty(chunk.data));
+        put(view, fromConpty(chunk.data));
       }
     }
     view.queue = null;
@@ -402,6 +476,94 @@ function create(id: number): View {
 
   return view;
 }
+
+/** Draws what `view`'s terminal held asleep: its snapshot, then the output that came since. A fit
+ * asked meanwhile is made at the end, so that the snapshot draws at the size it was taken at. */
+function wake(view: View, sleeping: Asleep): void {
+  view.seq = sleeping.seq;
+  view.cols = sleeping.told.cols;
+  view.rows = sleeping.told.rows;
+  view.queue = null;
+  view.waking = true;
+  put(view, sleeping.snapshot);
+  if (sleeping.pending.length) view.quiet = true;
+  for (const data of sleeping.pending) put(view, fromConpty(data));
+  put(view, "", () => {
+    view.quiet = false;
+    view.waking = false;
+    // The keyboard came before its modes did: a program that asked to hear of it hears it now.
+    if (view.term.modes.sendFocusMode && view.element.contains(document.activeElement)) void api.writeTerminal(view.id, "\x1b[I");
+    const refit = view.refit;
+    view.refit = null;
+    if (refit !== null && views.get(view.id) === view) fitView(view.id, refit);
+  });
+}
+
+/** xterm's own state that the snapshot doesn't hold: read where xterm keeps it, as there is no
+ * other way. */
+type Inner = {
+  coreService?: { isCursorHidden?: unknown; decPrivateModes?: { cursorStyle?: unknown; cursorBlink?: unknown } };
+  coreMouseService?: { activeEncoding?: unknown };
+  buffer?: { scrollTop?: unknown; scrollBottom?: unknown };
+};
+
+/** How a program's mouse reports are written, as it asked for them. */
+const ENCODINGS: Record<string, string> = { DEFAULT: "", SGR: "\x1b[?1006h", SGR_PIXELS: "\x1b[?1016h" };
+/** The cursor's shapes as DECSCUSR sets them steady (one less blinks). */
+const CURSORS: Record<string, number> = { block: 2, underline: 4, bar: 6 };
+
+/**
+ * The sequences that set again what `SerializeAddon` leaves out of a snapshot: the mouse reports'
+ * encoding, a hidden cursor, the cursor's shape and blinking. Null when the terminal can't be
+ * drawn again whole: a scroll region set, or xterm not keeping these where they are looked for
+ * (another version), which keeps it awake rather than lose them.
+ */
+function unserialized(term: Terminal): string | null {
+  const inner = (term as unknown as { _core?: Inner })._core;
+  const hidden = inner?.coreService?.isCursorHidden;
+  const modes = inner?.coreService?.decPrivateModes;
+  const encoding = inner?.coreMouseService?.activeEncoding;
+  if (typeof hidden !== "boolean" || !modes || typeof encoding !== "string" || !(encoding in ENCODINGS)) return null;
+  if (inner?.buffer?.scrollTop !== 0 || inner.buffer.scrollBottom !== term.rows - 1) return null;
+  let text = ENCODINGS[encoding] + (hidden ? "\x1b[?25l" : "");
+  if (typeof modes.cursorStyle === "string" && modes.cursorStyle in CURSORS) text += `\x1b[${CURSORS[modes.cursorStyle] - (modes.cursorBlink === true ? 1 : 0)} q`;
+  if (term.options.cursorBlink !== options.cursorBlink) text += term.options.cursorBlink ? "\x1b[?12h" : "\x1b[?12l";
+  return text;
+}
+
+/** Puts `view` to sleep (`Asleep`), unless something of it couldn't be drawn again. */
+function sleep(view: View): void {
+  const { term } = view;
+  const buffer = term.buffer.active;
+  if (view.writing || view.queue || view.waking || view.follows) return;
+  if (buffer.type !== "normal" || buffer.viewportY !== buffer.baseY || term.hasSelection() || term.modes.synchronizedOutputMode) return;
+  const beyond = unserialized(term);
+  if (beyond === null) return;
+  const serialize = new SerializeAddon();
+  term.loadAddon(serialize);
+  const snapshot = encoder.encode(serialize.serialize() + beyond);
+  asleep.set(view.id, { snapshot, pending: [], size: 0, seq: view.seq, cols: term.cols, rows: term.rows, told: { cols: view.cols, rows: view.rows } });
+  views.delete(view.id);
+  term.dispose();
+  view.element.remove();
+}
+
+/** A sleeping terminal whose waiting output outgrew `PENDING_MAX`: drawn into a new xterm, which
+ * sleeps again at the next sweep. */
+function fold(id: number): void {
+  create(id).hidden = 1;
+}
+
+// Every so often, the terminals out of the page long enough sleep: the panel's, another project's,
+// a closed call's. The ones it shows, the one the call holds and one being searched never do.
+setInterval(() => {
+  const now = Date.now();
+  for (const view of [...views.values()]) {
+    if (view.element.isConnected || lent.value === view.id || finds.has(view.id)) view.hidden = 0;
+    else if (!view.hidden) view.hidden = now;
+    else if (now - view.hidden >= SLEEP_AFTER_MS) sleep(view);
+  }
+}, SWEEP_MS);
 
 /**
  * Puts the terminal into `host` and, unless `focus` is false (the keyboard is picking tabs),
@@ -458,7 +620,7 @@ const SCREEN_BACK = 60;
  * wherever its view is scrolled; null for a tab with no view in this page (a chat, one not followed
  * yet). Read when asked, kept by no one. */
 export function screenOf(id: number): Screen | null {
-  const view = views.get(id);
+  const view = views.get(id) ?? (asleep.has(id) ? create(id) : undefined);
   if (!view) return null;
   const buffer = view.term.buffer.active;
   const top = Math.max(0, buffer.baseY - SCREEN_BACK);
@@ -485,11 +647,21 @@ export function followScreen(id: number, size: { cols: number; rows: number } | 
   if (isChatTab(id)) return () => undefined;
   let view = views.get(id);
   if (!view) {
+    // One asleep keeps the size it was drawn at.
+    const woken = asleep.has(id);
     view = create(id);
-    if (size && size.cols > 0 && size.rows > 0) view.term.resize(size.cols, size.rows);
+    if (!woken && size && size.cols > 0 && size.rows > 0) view.term.resize(size.cols, size.rows);
   }
-  const listener = view.term.onWriteParsed(change);
-  return () => listener.dispose();
+  const followed = view;
+  followed.follows++;
+  const listener = followed.term.onWriteParsed(change);
+  let stopped = false;
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    followed.follows--;
+    listener.dispose();
+  };
 }
 
 export function focusView(id: number): void {
@@ -503,6 +675,10 @@ export function fitView(id: number, tell = true): void {
   if (isChatTab(id)) return;
   const view = views.get(id);
   if (!view || !view.element.isConnected) return;
+  if (view.waking) {
+    view.refit = !!view.refit || tell;
+    return;
+  }
   view.fit.fit();
   // A size still on its way (the history sliding in beside it): the view follows it frame by
   // frame, the shell hears only the size it ends at.
@@ -518,6 +694,7 @@ export function dispose(id: number): void {
   // A tab that closes while lent leaves nothing to give back.
   if (lent.value === id) giveBack(id);
   if (chatHosts.has(id)) finds.delete(id);
+  asleep.delete(id);
   const view = views.get(id);
   if (!view) return;
   finds.delete(id);
