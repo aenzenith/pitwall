@@ -175,13 +175,14 @@ html.h-gl input[role="switch"][data-h="switch"]::before {
 :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel].on), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel][aria-pressed=true]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel][aria-selected=true]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel="1"]) { background: rgba(20,24,32,.08); }
 :where(html:not(.h-gl)) :where([data-h=dot]) { border-radius: 50%; background: var(--tone, var(--idle)); box-shadow: 0 0 6px var(--tone, transparent); }
 :where(html:not(.h-gl)) :where([data-h=dot][data-pulse]) { animation: hpulse 2.4s ease-in-out infinite; }
+:where(html:not(.h-gl)) :where([data-h=dot][data-tone=off]) { opacity: 0.6; box-shadow: none; }
 :where(html.h-still:not(.h-gl)) :where([data-h=dot][data-pulse]) { animation: none; }
 @keyframes hpulse { 50% { opacity: .45; } }
 :where(html:not(.h-gl)) :where([data-h=rule]) { background: var(--line); }
 :where([data-tone=claude]), :where([data-state][data-agent=claude]) { --tone: var(--claude); } :where([data-tone=codex]), :where([data-state][data-agent=codex]) { --tone: var(--codex); }
 :where([data-tone=run]), :where([data-state=run]) { --tone: var(--run); } :where([data-tone=bad]), :where([data-state=crash]) { --tone: var(--bad); } :where([data-tone=warn]) { --tone: var(--warn); }
-:where([data-tone=lap]), :where([data-state=lap]) { --tone: var(--lap); } :where([data-tone=idle]), :where([data-state=idle]) { --tone: var(--idle); } :where([data-state=review]) { --tone: var(--strong); }
-:where([data-state=work]:not([data-agent])), :where([data-state=wait]:not([data-agent])) { --tone: var(--claude); }
+:where([data-tone=lap]), :where([data-state=lap]) { --tone: var(--lap); } :where([data-tone=idle]), :where([data-state=idle]) { --tone: var(--idle); }
+:where([data-state=work]:not([data-agent])), :where([data-state=wait]:not([data-agent])), :where([data-state=review]:not([data-agent])) { --tone: var(--claude); }
 
 /* ---------- the app's own (after the canvas's rules, so they win at the same zero weight) ---------- */
 

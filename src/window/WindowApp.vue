@@ -9,7 +9,7 @@ import Marquee from "../components/Marquee.vue";
 import MutedMark from "../components/MutedMark.vue";
 import Spinner from "../components/Spinner.vue";
 import PitwallGlyph from "../components/PitwallGlyph.vue";
-import StatusIcon from "../components/StatusIcon.vue";
+import ServerDot from "../components/ServerDot.vue";
 import { connectAccounts } from "../lib/accounts";
 import { agentOf } from "../lib/agents";
 import { codexFuel, fuelPicked, fuelShown } from "../lib/codexFuel";
@@ -1315,7 +1315,7 @@ function server(project: Project): string {
                 @contextmenu="rowMenu($event, project)"
               >
                 <span class="cell-project" role="gridcell">
-                  <StatusIcon :project="project" ring="var(--bg-app)" />
+                  <ServerDot class="server" :project="project" />
                   <span class="names">
                     <span class="name">
                       <span class="name-text">{{ project.name }}</span>
@@ -2394,6 +2394,11 @@ function server(project: Project): string {
   gap: 10px;
   min-width: 0;
   padding: 2px 0;
+}
+
+/* The dev server's dot (ServerDot), a step off the agent's bar (data-tick 5). */
+.cell-project > .server {
+  margin-left: 2px;
 }
 
 .names {

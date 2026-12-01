@@ -112,7 +112,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <!-- The canvas's accounts: a row an account, the one in use ticked; its name with how it stands
+  <!-- The canvas's accounts: a row an account, the one in use named so (no bar: a row's bar is an
+       agent's state alone, lib/hud/tick); its name with how it stands
        and its settings, under them its folder, plan and when its sign-in ends; at the row's end what
        can be done to it, the rest in its menu (⋯, or a right-click). -->
   <div class="section accounts" role="group" :aria-labelledby="other ? `accounts-section-${agent}` : 'accounts-section'" @change.stop @submit.stop>
@@ -123,8 +124,6 @@ onMounted(() => {
         v-for="account in accounts"
         :key="account.id"
         data-h="row"
-        :data-state="account.inUse ? 'run' : undefined"
-        :data-tick="account.inUse ? '2' : undefined"
         :class="['account', { missing: account.missing }]"
         @contextmenu.prevent="rowMenu($event, account)"
       >

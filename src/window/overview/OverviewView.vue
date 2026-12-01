@@ -2176,13 +2176,15 @@ onBeforeUnmount(() => {
   display: none;
 }
 
+/* A row: its place, the agent's bar (the kit's tick, data-tick 30, in the gap after the place), the
+   server's dot (ServerDot) and the name. */
 .overview .trow {
   position: relative;
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-columns: 30px 7px minmax(0, 1fr);
   align-items: center;
-  gap: 0 12px;
+  gap: 0 6px;
   height: 36px;
   padding: 0 3px 0 0;
   border-radius: 6px;

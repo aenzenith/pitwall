@@ -5,6 +5,7 @@ import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
 import Marquee from "../../components/Marquee.vue";
 import { agentOf } from "../../lib/agents";
+import { cardAgent } from "../../lib/board";
 import { serverLines, useAddress } from "../../lib/address";
 import { filesShown, toggleFiles } from "../../lib/explorer";
 import { editorName, gitLine, heldLine } from "../../lib/format";
@@ -152,7 +153,7 @@ const laps = computed(() =>
 
       <div v-if="reviews.length || next.length || parked.length" class="psec">
         <div class="pl"><span>{{ t("board.nav") }}</span><i data-h="rule" data-fade="right" aria-hidden="true"></i></div>
-        <div v-for="card in reviews" :key="card.id" class="prow card" data-strip="white" @dblclick="editCard($event, card)">
+        <div v-for="card in reviews" :key="card.id" class="prow card" :data-strip="cardAgent(card)" @dblclick="editCard($event, card)">
           <Icon name="board" :size="12" />
           <span class="pt" :title="t('board.cardTitle')"><b>{{ card.title }}</b><small>{{ t("board.column.review") }}</small></span>
           <button type="button" data-h="btn" class="mb" @click="review(card)">{{ t("overview.road.review") }}</button>

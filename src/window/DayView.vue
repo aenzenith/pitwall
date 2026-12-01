@@ -75,7 +75,7 @@ const lanes = computed(() => projects.value.map((project) => lane(project, range
 const liveProjects = computed(() => {
   const found = new Map<string, Live>();
   for (const p of snapshot.value?.projects ?? []) {
-    if (p.claude) found.set(p.path, { phase: "waiting", text: claudeLine(p, now.value) });
+    if (p.claude) found.set(p.path, { phase: "waiting", text: claudeLine(p, now.value), done: p.claude.kind === "finished" });
     else if (p.claudeWorking) found.set(p.path, { phase: "working", text: t("claude.working") });
   }
   return found;

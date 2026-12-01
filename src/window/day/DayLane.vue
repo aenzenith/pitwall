@@ -2,6 +2,7 @@
 import AgentMark from "../../components/AgentMark.vue";
 import ClaudeDot from "../../components/ClaudeDot.vue";
 import type { Lane, Live, Tick } from "../../lib/day";
+import { liveTick } from "../../lib/hud/tick";
 import { t } from "../../lib/i18n";
 import { openInWindow, openTarget } from "../../lib/open";
 import { useTooltip } from "../../lib/tooltip";
@@ -50,7 +51,7 @@ function onKey(event: KeyboardEvent): void {
     type="button"
     :class="['lane', { on }]"
     data-h="row"
-    :data-state="live?.phase === 'waiting' ? 'wait' : live?.phase === 'working' ? 'work' : 'idle'"
+    :data-state="liveTick(live)"
     data-agent="claude"
     :aria-pressed="on"
     :aria-describedby="lane.blocks.length ? 'lane-keys' : undefined"

@@ -1,163 +1,25 @@
 {
-  "since": "1.27.1",
+  "since": "1.28.0",
   "notes": [
     {
       "kind": "new",
       "title": {
-        "en": "A new look that opens on the Overview",
-        "tr": "Yeni görünüm ve Genel bakış",
-        "de": "Neuer Look mit der Übersicht",
-        "es": "Un aspecto nuevo con el Resumen",
-        "ru": "Новый облик и Обзор",
-        "ja": "新しい見た目と概要ページ",
-        "zh-Hans": "全新外观与概览页"
+        "en": "Status bars you can read at a glance",
+        "tr": "Durum şeritleri bir bakışta okunuyor",
+        "de": "Statusleisten, die man auf einen Blick versteht",
+        "es": "Barras de estado que se leen de un vistazo",
+        "ru": "Полоски состояния читаются с первого взгляда",
+        "ja": "状態バーがひと目でわかるようになりました",
+        "zh-Hans": "状态条一眼就能看懂"
       },
       "body": {
-        "en": "The whole window has a new look over a night road and opens on the Overview, where Track lives now. Each project is a lane, so you see at a glance who's waiting on you.",
-        "tr": "Pencerenin tamamı gece yolunun üstünde yeni bir görünüme kavuştu ve Genel bakış ile açılıyor; Pist de artık orada. Her proje bir şerittir, seni kimin beklediğini tek bakışta görürsün.",
-        "de": "Das ganze Fenster hat einen neuen Look über einer nächtlichen Straße und öffnet mit der Übersicht, wo jetzt auch die Strecke wohnt. Jedes Projekt ist eine Spur, und du siehst sofort, wer auf dich wartet.",
-        "es": "Toda la ventana estrena aspecto sobre una carretera nocturna y se abre en el Resumen, donde ahora vive la Pista. Cada proyecto es un carril y ves de un vistazo quién te espera.",
-        "ru": "Всё окно получило новый облик над ночной дорогой и открывается на Обзоре, где теперь живёт и Трасса. Каждый проект — своя полоса, и сразу видно, кто вас ждёт.",
-        "ja": "ウィンドウ全体が夜の道路の上で新しい見た目になり、概要ページから開くようになりました。コースもここに入りました。プロジェクトごとにレーンがあり、誰があなたを待っているかがひと目でわかります。",
-        "zh-Hans": "整个窗口换上了夜色公路上的新外观，打开就是概览页，赛道也搬到了这里。每个项目一条车道，谁在等你一眼就能看到。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Today's breakdown on the Fuel page",
-        "tr": "Yakıt sayfası bugünü ayrıntılı gösteriyor",
-        "de": "Der Tank zeigt den heutigen Tag im Detail",
-        "es": "Combustible muestra el día de hoy en detalle",
-        "ru": "«Топливо» подробно показывает сегодняшний день",
-        "ja": "燃料ページで今日の内訳がわかります",
-        "zh-Hans": "燃料页可以看今天的明细"
-      },
-      "body": {
-        "en": "Beside the gauges you see today's tokens and their API-equivalent cost by model and by project, hour by hour.",
-        "tr": "Göstergelerin yanında bugünkü token'ları ve API karşılığı maliyeti modele, projeye ve saate göre görürsün.",
-        "de": "Neben den Anzeigen siehst du die heutigen Tokens und ihren API-Gegenwert nach Modell, nach Projekt und Stunde für Stunde.",
-        "es": "Junto a los indicadores ves los tokens de hoy y su equivalente en API por modelo, por proyecto y hora a hora.",
-        "ru": "Рядом с приборами видно сегодняшние токены и их стоимость по ценам API — по моделям, по проектам и по часам.",
-        "ja": "メーターの横に、今日のトークンと API 換算のコストがモデル別・プロジェクト別・時間ごとに表示されます。",
-        "zh-Hans": "仪表旁边会按模型、按项目、按小时列出今天的 token 和 API 等价费用。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Answer a lap's question from the Overview",
-        "tr": "Turun sorusu artık Genel bakıştan yanıtlanıyor",
-        "de": "Fragen einer Runde in der Übersicht beantworten",
-        "es": "Responde desde el Resumen a lo que pregunta una vuelta",
-        "ru": "На вопрос круга можно ответить из Обзора",
-        "ja": "ラップからの質問に概要ページで答えられます",
-        "zh-Hans": "圈次提出的问题可以在概览页直接回答"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Smoother on ProMotion screens",
-        "tr": "Pencere ProMotion ekranda daha akıcı çalışıyor",
-        "de": "Flüssiger auf ProMotion-Displays",
-        "es": "Más fluido en pantallas ProMotion",
-        "ru": "Плавнее на экранах ProMotion",
-        "ja": "ProMotion ディスプレイでよりなめらかに",
-        "zh-Hans": "ProMotion 屏幕上更流畅"
-      },
-      "body": {
-        "en": "On a Mac with a ProMotion display the window now draws 120 frames a second, so the road and every animation glide.",
-        "tr": "ProMotion ekranlı bir Mac'te pencere artık saniyede 120 kare çizer, yol ve bütün hareketler daha yumuşak akar.",
-        "de": "Auf einem Mac mit ProMotion-Display zeichnet das Fenster jetzt 120 Bilder pro Sekunde, Straße und Animationen laufen weicher.",
-        "es": "En un Mac con pantalla ProMotion la ventana dibuja ahora 120 fotogramas por segundo, y la carretera y cada animación se mueven con más suavidad.",
-        "ru": "На Mac с экраном ProMotion окно теперь рисует 120 кадров в секунду, и дорога, и анимации идут мягче.",
-        "ja": "ProMotion ディスプレイの Mac では、ウィンドウが毎秒 120 フレームで描かれ、道路もアニメーションもなめらかに動きます。",
-        "zh-Hans": "在配备 ProMotion 屏幕的 Mac 上，窗口现在以每秒 120 帧绘制，公路和各种动画都更顺滑。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Edit a queued message before it goes",
-        "tr": "Sıradaki mesaj artık düzenlenebiliyor",
-        "de": "Wartende Nachrichten bearbeiten",
-        "es": "Edita un mensaje en cola antes de que salga",
-        "ru": "Сообщение в очереди можно изменить",
-        "ja": "待機中のメッセージを送信前に編集",
-        "zh-Hans": "排队中的消息可以先改再发"
-      },
-      "body": {
-        "en": "Double-click a message waiting in the chat's queue and change it before Claude gets it. You can select and copy its text now, too.",
-        "tr": "Sohbette sırada bekleyen bir mesaja çift tıklarsan, Claude'a gitmeden önce değiştirebilirsin. Yazısını seçip kopyalayabilirsin de.",
-        "de": "Doppelklicke im Chat auf eine wartende Nachricht und ändere sie, bevor Claude sie bekommt. Ihren Text kannst du jetzt auch markieren und kopieren.",
-        "es": "Haz doble clic en un mensaje que espera en la cola del chat y cámbialo antes de que le llegue a Claude. Ahora también puedes seleccionar y copiar su texto.",
-        "ru": "Дважды нажмите на сообщение, которое ждёт в очереди чата, и измените его, пока оно не ушло к Claude. Его текст теперь можно выделить и скопировать.",
-        "ja": "チャットで待機中のメッセージをダブルクリックすると、Claude に届く前に書き直せます。テキストの選択やコピーもできるようになりました。",
-        "zh-Hans": "在聊天里双击排队中的消息，就能在 Claude 收到之前修改它。现在也可以选中并复制它的文字了。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Switching to a session leaves the others waiting",
-        "tr": "Bir oturuma geçince ötekilerin de görülmüş sayılması düzeltildi",
-        "de": "Beim Wechsel zu einer Sitzung warten die anderen weiter",
-        "es": "Al cambiar a una sesión, las demás siguen esperando",
-        "ru": "Переход к одной сессии не гасит остальные",
-        "ja": "1 つのセッションを開いても、ほかは待機のままです",
-        "zh-Hans": "切换到一个会话，不再把其他会话也算作已读"
-      },
-      "body": {
-        "en": "When a project has several sessions waiting on you, opening one now counts only that one as seen. The others keep waiting until you get to them.",
-        "tr": "Bir projede seni bekleyen birkaç oturum varken birine geçtiğinde artık yalnızca o oturum görüldü sayılıyor. Ötekiler sen onlara bakana kadar beklemeye devam ediyor.",
-        "de": "Warten in einem Projekt mehrere Sitzungen auf dich, gilt beim Öffnen nur die eine als gesehen. Die anderen warten weiter, bis du bei ihnen bist.",
-        "es": "Cuando un proyecto tiene varias sesiones esperándote, al abrir una ahora solo cuenta como vista esa. Las demás siguen esperando hasta que llegues a ellas.",
-        "ru": "Если в проекте вас ждут несколько сессий, при открытии одной просмотренной теперь считается только она. Остальные продолжают ждать, пока вы до них не дойдёте.",
-        "ja": "1 つのプロジェクトで複数のセッションがあなたを待っているとき、1 つを開くと、既読になるのはそのセッションだけになりました。ほかのセッションは、開くまで待機のままです。",
-        "zh-Hans": "一个项目里有好几个会话在等你时，打开其中一个，现在只有这一个会被算作已读。其他的会继续等着，直到你去看它们。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "The chat's status shimmer runs smoothly",
-        "tr": "Sohbetteki durum yazısının parıltısındaki takılma düzeltildi",
-        "de": "Der Schimmer in der Chat-Statuszeile läuft flüssig",
-        "es": "El brillo del estado del chat ya no da saltos",
-        "ru": "Блик в строке состояния чата больше не дёргается",
-        "ja": "チャットの状態表示の光がなめらかに",
-        "zh-Hans": "聊天状态文字的光效不再卡顿"
-      },
-      "body": {
-        "en": "As Claude moves between thinking, working and writing, the light over its words keeps going instead of jumping back.",
-        "tr": "Claude düşünmekle çalışmak ve yazmak arasında geçiş yaparken yazının üstündeki ışık artık geri sıçramıyor, kaldığı yerden akmaya devam ediyor.",
-        "de": "Wenn Claude zwischen Nachdenken, Arbeiten und Schreiben wechselt, springt das Licht über den Worten nicht mehr zurück, sondern läuft einfach weiter.",
-        "es": "Cuando Claude pasa de pensar a trabajar o a escribir, la luz sobre sus palabras ya no vuelve atrás: sigue su camino.",
-        "ru": "Когда Claude переходит от размышлений к работе и письму, свет над словами больше не прыгает назад, а спокойно идёт дальше.",
-        "ja": "Claude が考える・作業する・書くを切り替えても、文字の上を流れる光は途中で戻らず、そのまま流れ続けます。",
-        "zh-Hans": "Claude 在思考、工作和撰写之间切换时，文字上的光不再跳回去，而是接着往前流动。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Tabs no longer get cut off in a narrow terminal",
-        "tr": "Dar terminalde sekmelerin kesilmesi düzeltildi",
-        "de": "Tabs im schmalen Terminal werden nicht mehr abgeschnitten",
-        "es": "Las pestañas ya no se cortan en un terminal estrecho",
-        "ru": "Вкладки в узком терминале больше не обрезаются",
-        "ja": "狭いターミナルでタブが切れる問題を修正",
-        "zh-Hans": "修复窄终端里标签页被截断的问题"
-      },
-      "body": {
-        "en": "When tabs don't fit, they narrow first and then scroll sideways. The side hiding tabs fades out, and your mouse wheel scrolls the row.",
-        "tr": "Sekmeler sığmayınca önce daralıyor, sonra yana kayıyor. Gizli sekme olan kenar hafifçe soluyor, fare tekerleği de satırı kaydırıyor.",
-        "de": "Passen die Tabs nicht mehr hin, werden sie erst schmaler und lassen sich dann seitlich scrollen. Die Seite mit verdeckten Tabs blendet sanft aus, und das Mausrad scrollt die Leiste.",
-        "es": "Cuando las pestañas no caben, primero se estrechan y luego se desplazan de lado. El borde que oculta pestañas se desvanece y la rueda del ratón mueve la fila.",
-        "ru": "Если вкладки не помещаются, они сначала сужаются, а потом прокручиваются вбок. Край со скрытыми вкладками плавно гаснет, а колесо мыши листает ряд.",
-        "ja": "タブが収まらないときは、まず幅が縮み、それでも足りなければ横にスクロールします。隠れたタブがある側はふわっと薄くなり、マウスホイールでも列を動かせます。",
-        "zh-Hans": "标签页放不下时，会先变窄，再横向滚动。藏着标签页的那一侧会淡出，用鼠标滚轮也能滚动这一排。"
+        "en": "Working, waiting on you and finished now look different in every list, and the dev server has its own little light beside them, so you see both at once.",
+        "tr": "Çalışan, seni bekleyen ve işi biten oturum artık her listede farklı görünüyor. Dev sunucusu da yanında kendi küçük ışığıyla duruyor, ikisini aynı anda görüyorsun.",
+        "de": "Arbeitet, wartet auf dich und fertig sehen jetzt in jeder Liste anders aus. Der Dev-Server hat daneben sein eigenes kleines Licht, so siehst du beides zugleich.",
+        "es": "Trabajando, esperándote y terminado ya se ven distintos en todas las listas, y el servidor de desarrollo tiene su propia lucecita al lado, así ves las dos cosas a la vez.",
+        "ru": "«Работает», «ждёт тебя» и «готово» теперь выглядят по-разному во всех списках, а у dev-сервера рядом свой огонёк — видно и то и другое сразу.",
+        "ja": "作業中・あなた待ち・完了がどのリストでも見分けられるようになりました。開発サーバーには横に小さなランプがあり、両方を同時に確認できます。",
+        "zh-Hans": "工作中、等你处理和已完成在每个列表里都有了不同的样子。开发服务器旁边也有了自己的小灯，两者一眼都能看到。"
       }
     }
   ]

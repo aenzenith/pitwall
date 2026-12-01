@@ -402,20 +402,23 @@ void main(){
     p.x -= brk * mix(-1.1, 1.3, below);
     p.y -= brk * mix(-.6, .9, below);
     float d = box(p, b - 1.2) - 1.2;
+    // A turn that ended (v4.z): a step shorter, a short cap above and below it, still.
+    if (v4.z > .5) d = min(box(p, b - vec2(1.2, 2.2)) - 1.2, box(vec2(p.x, abs(p.y) - b.y - 2.), vec2(b.x, 1.) - .5) - .5);
     float gap = brk * (1. - smoothstep(.9, 1.6, abs(vP.y + 1.5 - vP.x * .6)));
-    float up = clamp((b.y - p.y) / (2. * b.y), 0., 1.);
-    float q = fract(up - t * mix(.30, .16, v4.y));
-    float packet = uStill > .5 ? .5 : exp(-pow((q - .5) * 4.2, 2.));
-    float br = uStill > .5 ? .9 : .70 + .30 * sin(t * 2.1);
-    float lit = mix(1., .42 + .78 * packet, v1.y) * mix(1., br, v1.z);
+    // At work (v1.y): a light climbs the dim bar without a pause, a dark gap between one and the
+    // next (a 46 px tile, half of it a second; a lap's slower), its middle near white at night.
+    // Drawn still, its middle stands on the bar's.
+    float u = fract(-p.y / 46. + .57 - (uStill > .5 ? 0. : t * mix(.5, .27, v4.y)));
+    float band = smoothstep(.10, .40, u) * (1. - smoothstep(.70, 1., u));
+    float hot = smoothstep(.36, .515, u) * (1. - smoothstep(.625, .77, u)) * v1.y;
+    // Waiting on you (v1.z): the bar fades out and back in, two seconds a round (the row's wave
+    // leaves it as it lights, the kit's "row").
+    float br = uStill > .5 ? .9 : .65 + .35 * cos(t * 3.14159265);
+    float lit = mix(1., .22 + .78 * band, v1.y) * mix(1., br, v1.z);
     a = (1. - smoothstep(-px * .6, px * .6, d)) * (1. - gap) * lit;
     a += exp(-max(d, 0.) / 3.4) * .20 * lit * (.35 + .65 * max(v1.y * .6, max(v1.z, brk * .8)));
-    if (v1.z > .01 && uStill < .5) {
-      float ph = fract(t / 3.0);
-      float r = 1.5 + ph * 13.;
-      a += exp(-pow((d - r) / .9, 2.)) * .42 * (1. - ph) * (1. - ph) * smoothstep(0., .1, ph) * v1.z;
-    }
 #ifndef DAY
+    c = mix(c, vec3(1.), .75 * hot);
     c = mix(c, vec3(1.), .25 * (1. - smoothstep(-1.4, 0., d)) * lit);
 #endif
   } else if (type == 2) {
@@ -1836,7 +1839,8 @@ void main(){
   const segSel = (it) => read(it).segSel;
   const STATE = {
     wait: (a) => ({ col: a, flow: 0, breath: 1, brk: 0, I: 1, slow: 0 }), crash: () => ({ col: T.bad, flow: 0, breath: 0, brk: 1, I: 1, slow: 0 }),
-    review: () => ({ col: T.white, flow: 0, breath: 0, brk: 0, I: 0.9, slow: 0 }), work: (a) => ({ col: a, flow: 1, breath: 0, brk: 0, I: 1, slow: 0 }),
+    // A turn that ended: its agent's colour (white is Codex's), told by its capped, still bar.
+    review: (a) => ({ col: a, flow: 0, breath: 0, brk: 0, I: 1, slow: 0, done: 1 }), work: (a) => ({ col: a, flow: 1, breath: 0, brk: 0, I: 1, slow: 0 }),
     lap: () => ({ col: T.lap, flow: 1, breath: 0, brk: 0, I: 0.95, slow: 1 }), run: () => ({ col: T.run, flow: 0, breath: 0, brk: 0, I: 0.9, slow: 0 }),
     warn: () => ({ col: T.warn, flow: 0, breath: 0, brk: 0, I: 0.95, slow: 0 }),
     idle: () => ({ col: T.idle, flow: 0, breath: 0, brk: 0, I: 0.8, slow: 0 }), off: () => ({ col: T.off, flow: 0, breath: 0, brk: 0, I: 0.75, slow: 0 }),
@@ -2074,9 +2078,17 @@ void main(){
           if (st && STATE[st]) {
             const b = STATE[st](tone(el.dataset.agent || "claude"));
             const tx = R.x + (el.dataset.tick ? +el.dataset.tick : 6) + 1.5, th = Math.min(13, R.h * 0.34);
-            h.put(1, tx, cy, 1.5, th, b.col, b.I * k, b.flow, b.breath, b.brk, sIdx, 0, 0, 18, it.phase, b.slow, 0, 0, clip);
-            const need = b.breath * (still ? 0.85 : 0.72 + 0.28 * Math.sin((time + it.phase * 7) * 2.1)) + b.brk * 0.8;
-            if (need > 0.01) h.put(8, cx + 10, cy, R.w / 2 - 10, R.h / 2 - 1, b.col, 0.07 * need * k, 0, 1, 0, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
+            h.put(1, tx, cy, 1.5, th, b.col, b.I * k, b.flow, b.breath, b.brk, sIdx, 0, 0, 18, it.phase, b.slow, b.done || 0, 0, clip);
+            if (b.breath) {
+              // Waiting on you: the whole row's ground in the agent's colour, square as a hovered
+              // row's and fading to the right, and a soft wave that leaves the bar each time it
+              // lights (the tick's two-second round, its phase) and crosses the row, dying out.
+              h.put(8, cx, cy, R.w / 2, R.h / 2, b.col, 0.08 * k, 1, 1, 0, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
+              // The wave alone: a "looked at" of -1.5 leaves the row's light no ground of its own;
+              // it comes in softly at the bar rather than at once.
+              const f = ((time + it.phase * 7) / 2) % 1;
+              if (!still) h.put(8, cx, cy, R.w / 2, R.h / 2, b.col, 0.2 * k * smooth(0, 0.15, f), -1.5, inOut(f), 0, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
+            } else if (b.brk) h.put(8, cx + 10, cy, R.w / 2 - 10, R.h / 2 - 1, b.col, 0.056 * k, 0, 1, 0, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
           }
           break;
         }
@@ -2170,7 +2182,7 @@ void main(){
           if (st && STATE[st]) {
             const b = STATE[st](tone(el.dataset.agent || "claude"));
             const tx = R.x + (el.dataset.tick ? +el.dataset.tick : 6) + 1.5, th = Math.min(13, R.h * 0.34);
-            h.put(1, tx, cy, 1.5, th, b.col, b.I * k, b.flow, b.breath, b.brk, sIdx, 0, 0, 18, it.phase, b.slow, 0, 0, clip);
+            h.put(1, tx, cy, 1.5, th, b.col, b.I * k, b.flow, b.breath, b.brk, sIdx, 0, 0, 18, it.phase, b.slow, b.done || 0, 0, clip);
           }
           break;
         }

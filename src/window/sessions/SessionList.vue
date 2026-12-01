@@ -7,6 +7,7 @@ import { language, t } from "../../lib/i18n";
 import { keys, primary } from "../../lib/platform";
 import { rowKeys } from "../../lib/rows";
 import { SECTION_LABELS, sectionKey, sectionOf, sessionTitle, spendText, statusLine, type Layout } from "../../lib/sessions";
+import { waitTick } from "../../lib/hud/tick";
 import type { SessionRow } from "../../lib/types";
 import OriginLabel from "./OriginLabel.vue";
 
@@ -142,7 +143,7 @@ const keyHint = (): string => t("sessions.rowKeys", { open: keys("mod+Enter"), c
           :aria-selected="item.id === selected"
           :class="['srow', item.section, { selected: item.id === selected, unread: item.unread }]"
           data-h="row"
-          :data-state="item.row.phase === 'waiting' ? 'wait' : item.row.phase === 'working' ? 'work' : item.row.phase === 'ended' ? 'off' : 'idle'"
+          :data-state="item.row.phase === 'waiting' ? waitTick(item.row.turn?.kind) : item.row.phase === 'working' ? 'work' : item.row.phase === 'ended' ? 'off' : 'idle'"
           :data-agent="item.row.agent"
           :title="t('sessions.rowTitle')"
           @click="emit('select', item.id)"

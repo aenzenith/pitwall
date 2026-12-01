@@ -9,7 +9,7 @@ import Icon from "../components/Icon.vue";
 import PitwallGlyph from "../components/PitwallGlyph.vue";
 import Marquee from "../components/Marquee.vue";
 import Spinner from "../components/Spinner.vue";
-import StatusIcon from "../components/StatusIcon.vue";
+import ServerDot from "../components/ServerDot.vue";
 import { composing, draft } from "../lib/capture";
 import { bareUrl, claudeState, commandStatus, gitLine, meta, uptime } from "../lib/format";
 import { byRank, fuzzy, searchProjects, type ProjectMatch } from "../lib/fuzzy";
@@ -47,15 +47,10 @@ type Item =
   | { kind: "page"; key: string; page: PageEntry; hits: Set<number> }
   | { kind: "folder"; key: string; folder: Folder; hits: Set<number> };
 
-/** A row's state tick on its left, as the window's project list has it (lib/hud/tick): a project's
- * state, a command's run (going, or failed); none for a link, a page or a folder. */
+/** A row's state tick on its left, as every list has it (lib/hud/tick): a project's agent alone; none
+ * for a command (its run is its mark's, as a server's is its dot's), a link, a page or a folder. */
 function rowTick(item: Item): ProjectTick | null {
   if (item.kind === "project" || item.kind === "card") return projectTick(item.project);
-  if (item.kind === "command") {
-    const status = item.command.status;
-    if (status === "running" || status === "busy") return { state: "run", agent: undefined };
-    if (status === "failed") return { state: "crash", agent: undefined };
-  }
   return null;
 }
 
@@ -602,7 +597,7 @@ onBeforeUnmount(() => {
     @mousedown="onPress"
   >
     <div class="search">
-      <div class="field" data-h="field">
+      <div class="field">
         <PitwallGlyph :size="20" class="glyph" />
         <!-- A card is written: the `+` that began it, before its title. -->
         <span v-if="capturing" class="plus" aria-hidden="true">+</span>
@@ -685,7 +680,7 @@ onBeforeUnmount(() => {
           @click="pick(item, $event)"
         >
           <template v-if="item.kind === 'project'">
-            <StatusIcon :project="item.project" :ring="i === index ? 'var(--bg-lit)' : 'var(--bg-panel)'" />
+            <ServerDot class="server" :project="item.project" />
             <div class="text">
               <div class="name">
                 <Highlight :text="item.project.name" :hits="item.hits" />
@@ -700,7 +695,7 @@ onBeforeUnmount(() => {
 
           <!-- A project a card can go to: how full its "Up next" is, and which one was looked at last. -->
           <template v-else-if="item.kind === 'card'">
-            <StatusIcon :project="item.project" :ring="i === index ? 'var(--bg-lit)' : 'var(--bg-panel)'" />
+            <ServerDot class="server" :project="item.project" />
             <div class="text">
               <div class="name">{{ item.project.name }}</div>
               <div class="meta">{{ queuedLine(item.project.path) }}</div>
@@ -872,21 +867,15 @@ onBeforeUnmount(() => {
   clip-path: none;
 }
 
-:root.h-gl .panel::before,
-:root.h-gl .field::before,
-:root.h-gl .field::after {
+:root.h-gl .panel::before {
   content: none;
 }
 
 /* A cut pane's hairline: four sides and four cuts, over what it holds and never in its way. */
 .panel::before {
-  inset: 0;
-}
-
-.panel::before,
-.field::before {
   content: "";
   position: absolute;
+  inset: 0;
   z-index: 2;
   pointer-events: none;
   background:
@@ -929,50 +918,22 @@ onBeforeUnmount(() => {
   }
 }
 
-/* The search: the field inside the bar, the bar's own height counted whole by fitWindow
-   (offsetHeight: no margins). */
+/* The search: the bar's own height counted whole by fitWindow (offsetHeight: no margins). */
 .search {
   flex-shrink: 0;
   display: flex;
   height: 64px;
-  padding: 10px 10px 4px;
 }
 
-/* The kit's field, lit while the keyboard is in it; in the CSS glass a cut plate (its ground
-   `::after`, its hairline `::before`). */
+/* The field is the bar, its whole width and height, with no plate or frame of its own: the glyph
+   over the rows' state icons, the `esc` over their right edge. */
 .field {
-  --cut: 6px;
-  --edge: var(--line-strong);
   flex-grow: 1;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
-  height: auto;
-  padding: 0 14px;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  color: inherit;
-}
-
-.field::before,
-.field::after {
-  inset: 0;
-}
-
-.field::after {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  pointer-events: none;
-  background: var(--bg-input);
-  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
-}
-
-.field > * {
-  position: relative;
-  z-index: 1;
+  padding: 0 18px 0 24px;
 }
 
 .glyph {
@@ -1117,6 +1078,11 @@ kbd {
   border-radius: 0;
   background: none;
   box-shadow: none;
+}
+
+/* The dev server's dot (ServerDot) beside the agent's bar, close to the name as in every list. */
+.row > .server {
+  margin: 0 -5px 0 -4px;
 }
 
 /* The CSS glass: a soft fill held in the lock's four corner brackets, as the HUD marks a pick. */

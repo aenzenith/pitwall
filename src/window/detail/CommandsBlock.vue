@@ -70,7 +70,7 @@ function commandMenu(c: CommandView, event: MouseEvent): void {
       :class="['cmd-row', { focused: tab === c.id, held: c.held && confirming !== c.id, confirm: confirming === c.id }]"
       data-h="row"
       data-tick="0"
-      :data-state="c.held && confirming !== c.id ? 'wait' : c.status === 'running' ? 'run' : c.status === 'failed' ? 'crash' : undefined"
+      :data-state="c.held && confirming !== c.id ? 'wait' : undefined"
       :data-agent="c.held && confirming !== c.id ? 'warn' : undefined"
       :data-on="tab === c.id ? '1' : undefined"
       @contextmenu="commandMenu(c, $event)"

@@ -8,6 +8,7 @@ import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
 import Marquee from "../components/Marquee.vue";
 import MutedMark from "../components/MutedMark.vue";
+import ServerDot from "../components/ServerDot.vue";
 import Spinner from "../components/Spinner.vue";
 import { agentKey, ago, claudeLine, gitLine, meta, namesAgent, rowAgent, rowSession, shortcutLabel } from "../lib/format";
 import { rowKey, useGroupReorder } from "../lib/groupReorder";
@@ -86,13 +87,6 @@ function openProject(project: Project): void {
  * apart; the eighth row on comes with the eighth. */
 const rowDelay = (at: number): string => (Math.min(at, 8) * 0.025).toFixed(3);
 
-/** A row's mark in the kit's tones: the server running (amber with an issue), crashed, or a ring
- * while it is stopped. */
-function dotTone(project: Project): string {
-  if (project.status === "running") return project.issue ? "warn" : "run";
-  return project.status === "crashed" ? "bad" : "idle";
-}
-
 /** What VoiceOver reads for a row's mark: the server's state, and the agent's when it waits or works
  * (StatusIcon's words). */
 function statusLabel(project: Project): string {
@@ -103,12 +97,10 @@ function statusLabel(project: Project): string {
   return status;
 }
 
-/** The row's state tick (the kit's `data-state`): an agent that waits, works or is done, a crash. A
- * server's own state is its mark's. */
-const TICKED = new Set(["wait", "work", "review", "crash"]);
+/** The row's state tick (the kit's `data-state`): an agent that waits, works or is done, as every
+ * list has it (lib/hud/tick). A server's own state is its mark's. */
 function rowTick(project: Project): { state: string | undefined; agent: string | undefined } {
-  const tick = projectTick(project);
-  return TICKED.has(tick.state) ? { state: tick.state, agent: tick.state === "crash" ? undefined : tick.agent } : { state: undefined, agent: undefined };
+  return projectTick(project);
 }
 
 /** Whose card waits: one agent's tone, Claude's while more than one waits. */
@@ -378,8 +370,7 @@ onBeforeUnmount(() => {
         >
           <span class="cell-status" role="gridcell">
             <span class="status" role="img" :aria-label="statusLabel(project)">
-              <Spinner v-if="project.status === 'busy'" :size="12" />
-              <span v-else data-h="dot" :data-tone="dotTone(project)" :data-ring="project.status === 'running' || project.status === 'crashed' ? undefined : ''"></span>
+              <ServerDot :project="project" aria-hidden="true" />
             </span>
           </span>
           <div class="text" role="gridcell">

@@ -123,7 +123,8 @@ const kind = computed(() => (props.ghost ? "pane" : props.variant === "full" || 
 const tick = computed(() => {
   const status = props.status;
   if (!status || status.closed || props.ghost) return undefined;
-  return status.mark === "waiting" ? "wait" : status.mark === "working" ? "work" : status.unseen ? "review" : undefined;
+  // A finished turn not looked at is marked "waiting" too (its dot): its bar is the finished one.
+  return status.unseen ? "review" : status.mark === "waiting" ? "wait" : status.mark === "working" ? "work" : undefined;
 });
 
 const root = ref<HTMLElement | null>(null);

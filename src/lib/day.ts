@@ -22,7 +22,8 @@ export type Tick = { at: number; left: string; label: string; major: boolean };
  * `tokens` Claude's, beside its week share; `codexTokens` Codex's, apart (empty without any). */
 export type Lane = { project: DayProject; time: number; total: string; tokens: string; week: string; codexTokens: string; blocks: Block[] };
 /** Claude, live: waiting on you (a notification not read yet) or working; `text` says which. */
-export type Live = { phase: "waiting" | "working"; text: string };
+/** An agent right now: working or waiting on you, `done` when the wait is a turn that ended. */
+export type Live = { phase: "waiting" | "working"; text: string; done?: boolean };
 /** A project's part of the bar of where the time went. */
 export type SplitPart = { path: string; name: string; grow: number; share: string; color: string; tip: Tip };
 

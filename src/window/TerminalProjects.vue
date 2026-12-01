@@ -3,11 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 
 import Highlight from "../components/Highlight.vue";
 import Icon from "../components/Icon.vue";
+import ServerDot from "../components/ServerDot.vue";
 import Spinner from "../components/Spinner.vue";
 import { WAIT_LABELS } from "../lib/board";
 import { agentKey, namesAgent, rowAgent } from "../lib/format";
 import { follow } from "../lib/hud/follow";
 import { lift, liftAttr } from "../lib/hud/lift";
+import { waitTick } from "../lib/hud/tick";
 import { HUD_TICK } from "../lib/hud/types";
 import { fuzzy, searchProjects } from "../lib/fuzzy";
 import { t } from "../lib/i18n";
@@ -174,21 +176,12 @@ function live(project: Project): { phase: "waiting" | "working"; text: string } 
   return null;
 }
 
-/** The kit's tick at the row's edge (lib/hud/types: HUD_TICK): the agent's wait or work, else the
- * dev server's run or crash; none for a quiet project. */
+/** The kit's tick at the row's edge (lib/hud/types: HUD_TICK): the agent's alone, its wait (a turn
+ * that ended told apart, lib/hud/tick) or its work; the dev server has its own dot (serverDot). */
 function tick(project: Project): string | undefined {
-  const l = live(project);
-  if (l) return l.phase === "waiting" ? HUD_TICK.asking : HUD_TICK.working;
-  const s = server(project);
-  return s === "bad" ? HUD_TICK.crashed : s ? HUD_TICK.running : undefined;
-}
-
-/** The dev server's state, for the tick where no agent's state stands. */
-function server(project: Project): "on" | "bad" | "busy" | null {
-  if (project.status === "running") return "on";
-  if (project.status === "crashed") return "bad";
-  if (project.status === "busy") return "busy";
-  return null;
+  const wait = props.waits.get(project.path);
+  if (wait) return waitTick(wait);
+  return project.claudeWorking ? HUD_TICK.working : undefined;
 }
 
 function rowId(key: string): string {
@@ -333,8 +326,9 @@ defineExpose({ focus, clear });
           <div v-if="line.kind === 'group'" class="group" role="presentation">
             <span class="label">{{ line.label }}</span><span class="count">{{ line.count }}</span>
           </div>
-          <!-- A project: its state the kit's tick at the row's left edge (the canvas's column), its
-               name and under it its Git line, its open terminals at the right. -->
+          <!-- A project: its agent's state the kit's tick at the row's left edge (the canvas's
+               column), its dev server's the kit's dot beside it, its name and under it its Git line,
+               its open terminals at the right. -->
           <div
             v-else-if="line.kind === 'project'"
             :id="rowId(line.key)"
@@ -345,6 +339,7 @@ defineExpose({ focus, clear });
             @click="choose(line)"
             @contextmenu="rowMenu($event, line)"
           >
+            <ServerDot class="server" :project="line.project" />
             <span class="lines">
               <span class="name"><Highlight v-if="line.hits" :text="line.project.name" :hits="line.hits" /><template v-else>{{ line.project.name }}</template></span>
               <span v-if="line.project.git" class="git">
@@ -541,6 +536,11 @@ defineExpose({ focus, clear });
   border-radius: 6px;
   color: var(--soft);
   cursor: pointer;
+}
+
+/* The dev server's dot (ServerDot), right after the tick and close to the name. */
+.server {
+  margin: 0 -3px;
 }
 
 /* A project: its name and under it its Git line (its branch, its changes and the commits going

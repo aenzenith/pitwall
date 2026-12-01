@@ -140,13 +140,10 @@ export function cockpitEnter(_el: Element, done: () => void): void {
 
 /* ---------- the page's own marks ---------- */
 
-/** The tower's row classes (window/overview/OverviewTower) and their bars' tones. */
-const STATES = ["w", "cr", "rv", "k", "lp", "rn", "id", "off"] as const;
-const BAR: Record<(typeof STATES)[number], string> = { w: "agent", cr: "bad", rv: "white", k: "agent", lp: "lap", rn: "run", id: "idle", off: "off" };
-
 /** The tower's marks: a tick at each row's place, a thin line between rows, each row's bars (one
  * for each session at work, pulsing while one waits on you) and its lane's port on the outer edge,
- * full for the lane looked at. */
+ * full for the lane looked at. The bars are the agent's alone, as the row's own bar is (its
+ * `data-state`, lib/hud/tick): the server has its dot. */
 export function towerPainter(sheet: HTMLElement): HudPaint {
   return (c) => {
     const K = c.R;
@@ -160,12 +157,12 @@ export function towerPainter(sheet: HTMLElement): HudPaint {
       if (i > 0) c.put(0, K.x + 140, r.top - 1.5, 90, 0.25, c.ink, 0.075 * a, 1);
       c.put(0, K.x + 5.5, y, 2.5, 0.25, c.ink, 0.3 * a, 0, 0, 0, -80, 1);
       const cls = row.classList;
-      const state = STATES.find((each) => cls.contains(each)) ?? "id";
-      const tone = BAR[state] === "agent" ? (cls.contains("codex") ? "codex" : "claude") : BAR[state];
-      const waits = state === "w";
-      const n = state === "w" || state === "k" ? Math.max(1, Number(row.dataset.n) || 1) : state === "off" ? 0 : 1;
+      const state = row.dataset.state;
+      const tone = state === "lap" ? "lap" : state === "idle" ? "idle" : row.dataset.agent === "codex" ? "codex" : "claude";
+      const waits = state === "wait";
+      const n = !state ? 0 : state === "wait" || state === "work" ? Math.max(1, Number(row.dataset.n) || 1) : 1;
       if (waits && n) c.breathe();
-      for (let q = 0; q < n; q++) c.put(0, K.x + 6, y + (q - (n - 1) / 2) * 4, 3, 0.35, tone, (waits ? 0.95 : state === "id" ? 0.3 : 0.62) * a, 0, 0, waits ? 0.8 : 0, -80, 1, 5);
+      for (let q = 0; q < n; q++) c.put(0, K.x + 6, y + (q - (n - 1) / 2) * 4, 3, 0.35, tone, (waits ? 0.95 : state === "idle" ? 0.3 : 0.62) * a, 0, 0, waits ? 0.8 : 0, -80, 1, 5);
       const on = cls.contains("on");
       c.put(9, K.x + K.w - 5.5, y, 2.2, 2.8, c.ink, (on ? 0.95 : cls.contains("hot") ? 0.62 : 0.26) * a, 1, on ? 0 : 1, 0);
     });

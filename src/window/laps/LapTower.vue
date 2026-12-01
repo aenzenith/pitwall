@@ -5,7 +5,7 @@ import ClaudeDot from "../../components/ClaudeDot.vue";
 import Icon from "../../components/Icon.vue";
 import { parseKey, rowKey, useGroupReorder, type Drop } from "../../lib/groupReorder";
 import { t } from "../../lib/i18n";
-import { countdown, dayOffTag, markTone, phaseShort, phaseText, phaseTone, resultLabel, runMoment, scheduled, towerPart, type LapView, type RunMark } from "../../lib/laps";
+import { countdown, dayOffTag, lapAgent, markTone, phaseShort, phaseText, phaseTone, resultLabel, runMoment, scheduled, towerPart, type LapView, type RunMark } from "../../lib/laps";
 import type { MenuPoint } from "../../lib/nativeMenu";
 
 /**
@@ -32,9 +32,12 @@ type Row = {
   left: { text: string; live: "waiting" | "working" | null; soon: boolean; why?: string; full?: string };
   /** What stands in Son 10's place for a job off the schedule. */
   state: string | null;
-  /** The kit's tick on the row's left: a run under way, a script held for the user, a failed last
-   * run of a job on the schedule, a job off it. */
-  tick: "lap" | "wait" | "crash" | "off" | null;
+  /** The kit's tick on the row's left, as every list's bar is the agent's alone (lib/hud/tick): a
+   * run under way, its agent waiting on the user, a script held for the user. A failed run and a job
+   * off the schedule show in Son 10 and its state, not on the bar. */
+  tick: "lap" | "wait" | null;
+  /** Whose colour a waiting bar takes: the run's agent, or the one that wrote the held script. */
+  agent: string | undefined;
   squares: Array<RunMark | null>;
 };
 
@@ -59,8 +62,9 @@ const rows = computed<Row[]>(() => {
     if (lap.paused === "failures") state = t("laps.paused.failures", { count: Math.max(lap.streak, lap.pauseAfter ?? 0) });
     else if (lap.paused === "user") state = t("laps.paused.user");
     else if (!lap.on) state = t("laps.off");
-    const tick = lap.running ? "lap" : lap.review ? "wait" : !on ? "off" : lap.last[lap.last.length - 1]?.result === "failed" ? "crash" : null;
-    return { lap, place: on ? place : null, tag: dayOffTag(lap, props.today), left, state, tick, squares };
+    const tick = lap.running ? (phaseTone(lap.running) === "waiting" ? "wait" : "lap") : lap.review ? "wait" : null;
+    const agent = tick !== "wait" ? undefined : lap.running ? lapAgent(lap) : (lap.by ?? "claude");
+    return { lap, place: on ? place : null, tag: dayOffTag(lap, props.today), left, state, tick, agent, squares };
   });
 });
 
@@ -130,7 +134,7 @@ function squareLabel(mark: RunMark): string {
         :style="drag.lineStyle(rowKey(row.lap.id))"
         data-h="row"
         :data-state="row.tick ?? undefined"
-        :data-agent="row.tick === 'wait' ? (row.lap.by ?? 'claude') : undefined"
+        :data-agent="row.agent"
         data-tick="1"
         role="option"
         :aria-selected="row.lap.id === selected"

@@ -10,6 +10,7 @@ import { dragRegion } from "../../lib/platform";
 import { startChat } from "../../lib/chat/open";
 import { api, now, snapshot } from "../../lib/store";
 import { sessionsOpenInChat } from "../../lib/terminalSettings";
+import { liveTick, waitTick } from "../../lib/hud/tick";
 import type { DayProject, DaySession, DaySpend } from "../../lib/types";
 
 /** `selected`: the project shown; `spend`: Claude's tokens that day, in all projects, `codexSpend`
@@ -21,7 +22,7 @@ const liveSessions = computed(() => {
   const found = new Map<string, Live>();
   for (const p of snapshot.value?.projects ?? []) {
     for (const s of p.claudeSessions) {
-      found.set(s.id, s.phase === "waiting" ? { phase: "waiting", text: s.turn ? turnLine(s.turn, now.value) : "" } : { phase: "working", text: t("claude.working") });
+      found.set(s.id, s.phase === "waiting" ? { phase: "waiting", text: s.turn ? turnLine(s.turn, now.value) : "", done: waitTick(s.turn?.kind) === "review" } : { phase: "working", text: t("claude.working") });
     }
   }
   return found;
@@ -85,7 +86,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
             :key="session.id"
             class="session"
             data-h="row"
-            :data-state="liveSessions.get(session.id)?.phase === 'waiting' ? 'wait' : liveSessions.get(session.id)?.phase === 'working' ? 'work' : 'idle'"
+            :data-state="liveTick(liveSessions.get(session.id))"
             :data-agent="session.agent ?? 'claude'"
             data-tick="3"
             role="button"

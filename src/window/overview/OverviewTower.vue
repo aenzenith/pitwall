@@ -2,12 +2,14 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
+import ServerDot from "../../components/ServerDot.vue";
 import { clock } from "../../lib/day";
 import { toggleFiles } from "../../lib/explorer";
 import { t } from "../../lib/i18n";
 import { useNativeMenu } from "../../lib/nativeMenu";
 import { KIT } from "../../lib/hud/kit";
 import { HUD_TICK } from "../../lib/hud/types";
+import { cardAgent } from "../../lib/board";
 import { towerPainter } from "../../lib/night/cockpit";
 import { look } from "../../lib/night/live";
 import { openInWindow, openTarget } from "../../lib/open";
@@ -25,16 +27,13 @@ import { bring, focusLane, openProject, selectLane, toggleServer } from "./acts"
  * that climbs says so for a moment.
  */
 
-/** A row's class (its bar's colour), the agent whose session it names and its line: the name of
- * the session at work (or in the middle of its turn, waiting on you) or of the lap under way, else
- * Boşta. Nothing more: no port, no time, no terminals (the user's word, 2026-11-27). */
-type Row = { lane: Lane; cls: string; agent: Agent | null; sub: string; tick: string; whose: Agent | null };
+/** A row's class (its rank), the agent whose session it names and its line: the name of the
+ * session at work (or in the middle of its turn, waiting on you) or of the lap under way, else
+ * Boşta. Nothing more: no port, no time, no terminals (the user's word, 2026-11-27). Its bar
+ * (`tick`, `whose`) is the agent's alone, the server's state its dot beside it (barOf). */
+type Row = { lane: Lane; cls: string; agent: Agent | null; sub: string; tick: string | undefined; whose: Agent | null };
 
 const CLASSES = ["w", "cr", "rv", "k", "lp", "rn", "id", "off"];
-
-/** Each class's state as the kit's tick at the row's left (lib/hud/types: HUD_TICK), in CLASSES'
- * order: the canvas's Kule, where the bar's colour is the row's state and its agent's. */
-const TICKS: string[] = [HUD_TICK.asking, HUD_TICK.crashed, HUD_TICK.review, HUD_TICK.working, HUD_TICK.lap, HUD_TICK.running, HUD_TICK.idle, HUD_TICK.off];
 
 /** A slot's number, as the cockpit shows the tower's places: they stay where they are while a row
  * climbs past them, lit for the row in it that waits on you or is looked at. */
@@ -51,12 +50,29 @@ function titleOf(session: string | null): string | null {
   return sessions.value?.sessions.find((row) => row.id === session)?.title ?? null;
 }
 
+/** The row's bar, as every list has it (lib/hud/tick): the agent's alone, never the server's, whose
+ * dot stands beside it. A question or a permission, then a turn that ended (or a card to review, in
+ * its card's agent's colour), a turn under way, a lap's run, a session left open; none without one. */
+function barOf(lane: Lane): { tick: string | undefined; whose: Agent | null } {
+  const asks = lane.agents.find((agent) => agent.state === "permission" || agent.state === "asking");
+  if (asks) return { tick: HUD_TICK.asking, whose: asks.agent };
+  const done = lane.agents.find((agent) => agent.state === "finished");
+  if (done) return { tick: HUD_TICK.review, whose: done.agent };
+  if (lane.reviews[0]) return { tick: HUD_TICK.review, whose: cardAgent(lane.reviews[0]) };
+  const busy = lane.agents.find((agent) => agent.state === "working");
+  if (busy) return { tick: HUD_TICK.working, whose: busy.agent };
+  if (lapping.value.has(lane.path)) return { tick: HUD_TICK.lap, whose: null };
+  const open = lane.agents.find((agent) => agent.state === "idle");
+  if (open) return { tick: HUD_TICK.idle, whose: open.agent };
+  return { tick: undefined, whose: null };
+}
+
 function rowOf(lane: Lane): Row {
   const rank = towerRank(lane, lapping.value.has(lane.path));
   const wait = lane.agents.find((agent) => isWait(agent.state));
   const busy = lane.agents.find((agent) => agent.state === "working") ?? lane.agents.find((agent) => agent.state === "permission" || agent.state === "asking");
   const cls = rank === 0 && wait ? `w ${wait.agent}` : rank === 3 && busy ? `k ${busy.agent}` : CLASSES[rank];
-  const mark = { tick: TICKS[rank], whose: rank === 0 && wait ? wait.agent : rank === 3 && busy ? busy.agent : null };
+  const mark = barOf(lane);
   if (busy) {
     const what = busy.state === "working" ? "claude.working" : busy.state === "permission" ? "claude.permission" : "claude.asking";
     return { lane, cls, agent: busy.agent, sub: titleOf(busy.session) ?? t(what), ...mark };
@@ -184,6 +200,7 @@ function onKey(event: KeyboardEvent): void {
         @mouseenter="look.hot = row.lane.path"
       >
         <span class="pos num" role="gridcell">{{ index + 1 }}</span>
+        <ServerDot class="srv" :project="row.lane.project" />
         <span class="nm" role="gridcell">
           <b>{{ row.lane.name }}</b>
           <small><AgentMark v-if="row.agent" class="mk" :agent="row.agent" :size="10" /><span class="tx">{{ row.sub }}</span></small>
