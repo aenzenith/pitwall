@@ -306,6 +306,12 @@ pub fn pin_terminal(state: State<'_, AppState>, id: u64, pinned: bool) {
     state.core.pin_terminal(id, pinned);
 }
 
+/// The strip under a tab whose session rests was clicked: the session starts again there.
+#[tauri::command]
+pub fn wake_rest(state: State<'_, AppState>, id: u64) -> bool {
+    state.core.wake_rest(id)
+}
+
 /// The terminal panel's height for its panes, kept for the next start.
 #[tauri::command]
 pub fn set_panes_height(state: State<'_, AppState>, height: u32) {

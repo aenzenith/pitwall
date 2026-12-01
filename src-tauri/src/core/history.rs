@@ -163,6 +163,7 @@ impl Core {
                 }),
                 spend: None,
                 subagents: 0,
+                resting: false,
             });
         }
         self.sessions_cache().briefs = briefs;

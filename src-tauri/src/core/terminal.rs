@@ -89,6 +89,11 @@ pub struct TerminalView {
     /// radio's list and its bound on such tabs. In memory only, in no record.
     #[serde(skip)]
     pub by: Option<Agent>,
+    /// Its agent's session rests (`rest.rs`): its process was ended while it idled unseen, and the
+    /// first key starts it again; `waking` while it does. None for every other tab. In no record:
+    /// the records name its session, which comes back as any other.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rest: Option<super::RestState>,
 }
 
 /// A terminal's recent output and the number of its last chunk, so a view can draw the history
@@ -447,7 +452,7 @@ impl Core {
                 None => format!("{base} {}", same + 1),
             };
             let account = account.map(|(id, _)| id);
-            let view = TerminalView { id, path: path.to_string(), name, kind: kind.into(), chat: None, shell, elevated, renamed, unasked, account, apart, pinned: false, by: None };
+            let view = TerminalView { id, path: path.to_string(), name, kind: kind.into(), chat: None, shell, elevated, renamed, unasked, account, apart, pinned: false, by: None, rest: None };
             inner.terminal_list.push(view.clone());
             view
         };
@@ -558,6 +563,20 @@ impl Core {
             self.record_pids();
         }
         refused
+    }
+
+    /// Puts `data` into tab `id`'s output after what its terminal said so far, as if it had said
+    /// it: the modes an agent ended by force left on, put off (`rest.rs`). Its own thread sends it
+    /// on, in order.
+    pub(super) fn say_in_terminal(&self, id: u64, data: &str) {
+        if let Some(session) = self.terminal_sessions().get(&id) {
+            let _ = session.wake.send(Pty::Output(data.as_bytes().to_vec()));
+        }
+    }
+
+    /// Where what is typed into tab `id` goes, for a writer of its own (`rest.rs`).
+    pub(super) fn terminal_input(&self, id: u64) -> Option<mpsc::Sender<String>> {
+        self.terminal_sessions().get(&id).map(|session| session.input.clone())
     }
 
     /// Output into the terminal's scrollback and on to the window.
@@ -853,6 +872,10 @@ impl Core {
     }
 
     pub fn write_terminal(&self, id: u64, data: &str) {
+        // A tab whose session rests holds what is typed for it, and wakes it (`rest.rs`).
+        if self.rest_typed(id, data) {
+            return;
+        }
         if let Some(session) = self.terminal_sessions().get(&id) {
             let _ = session.input.send(data.to_string());
         }
@@ -915,6 +938,7 @@ impl Core {
             inner.tab_seen.remove(&id);
             before != inner.terminal_list.len()
         };
+        self.rest_gone(id);
 
         if removed {
             self.record_pids();

@@ -432,6 +432,34 @@ pub fn kill_tree(pid: u32, force: bool) -> bool {
     unsafe { libc::killpg(pid as libc::pid_t, signal) == 0 }
 }
 
+/// Asks one process to end (`SIGTERM`), or ends it (`SIGKILL`), and nothing else of its group:
+/// an agent in a tab, whose shell stays (`core/rest.rs`).
+#[cfg(unix)]
+pub fn end_process(pid: u32, force: bool) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    if pid <= 1 {
+        return false;
+    }
+    let signal = if force { libc::SIGKILL } else { libc::SIGTERM };
+    // SAFETY: kill only sends a signal to the one process.
+    unsafe { libc::kill(pid, signal) == 0 }
+}
+
+/// Ends one process and what it started, at once (console programs on Windows take no polite
+/// stop): an agent in a tab, whose shell stays (`core/rest.rs`).
+#[cfg(windows)]
+pub fn end_process(pid: u32, _force: bool) -> bool {
+    command("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 /// Ends the whole tree started for a server: its job, at once (console programs on Windows
 /// don't take a polite stop). A tree without a job of ours goes through `taskkill /T /F`, and
 /// only while its root still is a `cmd.exe`: Windows hands out pids again quickly.

@@ -40,6 +40,7 @@ import type { AgentStartChoice, Project, Shell, ShellChoice, TerminalView } from
 import ChatView from "./chat/ChatView.vue";
 import TerminalEmpty from "./TerminalEmpty.vue";
 import TerminalFind from "./TerminalFind.vue";
+import RestStrip from "./RestStrip.vue";
 
 /**
  * The terminal panel's panes (lib/panes): each with a head (the terminal's name, Claude's state,
@@ -543,12 +544,12 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
           @mouseup.middle="!views.get(pane.leaf.terminal)?.pinned && emit('close', pane.leaf.terminal)"
           @contextmenu.prevent="paneMenu($event, pane.leaf.key, pane.leaf.terminal)"
         >
-          <AgentMark v-if="views.get(pane.leaf.terminal) && views.get(pane.leaf.terminal)?.kind !== 'shell'" :agent="views.get(pane.leaf.terminal)!.kind === 'codex' ? 'codex' : 'claude'" :size="11" />
+          <AgentMark v-if="views.get(pane.leaf.terminal) && views.get(pane.leaf.terminal)?.kind !== 'shell'" :class="{ resting: views.get(pane.leaf.terminal)?.rest }" :agent="views.get(pane.leaf.terminal)!.kind === 'codex' ? 'codex' : 'claude'" :size="11" />
           <Icon v-else :name="shellIcon(views.get(pane.leaf.terminal)?.shell)" :size="11" />
           <span class="name">{{ nameOf(pane.leaf.terminal) }}</span>
           <span v-if="tabAccountLabel(views.get(pane.leaf.terminal))" class="account">{{ tabAccountLabel(views.get(pane.leaf.terminal)) }}</span>
           <span v-if="views.get(pane.leaf.terminal)?.elevated" class="admin" role="img" :aria-label="t('terminal.adminBadge')"><Icon name="shield" :size="10" /></span>
-          <ClaudeDot v-if="live.has(pane.leaf.terminal)" :live="live.get(pane.leaf.terminal)" />
+          <ClaudeDot v-if="live.has(pane.leaf.terminal) && !views.get(pane.leaf.terminal)?.rest" :live="live.get(pane.leaf.terminal)" />
           <span v-if="live.get(pane.leaf.terminal)?.phase === 'waiting'" class="wait">{{ live.get(pane.leaf.terminal)?.text }}</span>
           <span class="grow"></span>
           <span class="tools">
@@ -598,6 +599,7 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
         <template v-else-if="views.has(pane.leaf.terminal)">
           <div :ref="(el) => hostRef(pane.leaf.key, el as Element | null)" class="host" :data-pane="pane.leaf.key"></div>
           <TerminalFind :id="pane.leaf.terminal" />
+          <RestStrip :view="views.get(pane.leaf.terminal)!" />
         </template>
       </template>
       <div v-else class="cell" :aria-label="t('panes.empty')" role="group">
@@ -723,6 +725,11 @@ body.grabbing .head {
 
 .pane.on .head {
   color: var(--text-muted);
+}
+
+/* A pane whose agent's session rests (core/rest.rs): its mark fades, as its tab's does. */
+.head .resting {
+  opacity: 0.35;
 }
 
 .name {

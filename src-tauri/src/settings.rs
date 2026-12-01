@@ -706,6 +706,12 @@ pub struct Settings {
     /// that isn't one of them. This Mac's own, in no backup.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "terminal_start_or_none")]
     pub terminal_start: Option<String>,
+    /// How much memory, in GB, the idle Claude and Codex sessions of the terminal panel's tabs may
+    /// hold together before the one idle longest rests (`core/rest.rs`; Settings › Terminal): one
+    /// of `REST_ABOVE`, 0 for no bound. A file before it, or a number that isn't one of them,
+    /// reads as the default. This Mac's own (its memory), in no backup.
+    #[serde(deserialize_with = "rest_above_or_default")]
+    pub rest_above: u32,
     /// How the app is drawn: `system` (as the system is), `dark` or `light`.
     pub theme: String,
     /// What the main window's pages stand on in the dark theme (Settings › General, `GROUNDS`):
@@ -789,6 +795,18 @@ pub const TERMINAL_STARTS: [&str; 4] = ["shell", "chat", "claude", "codex"];
 fn terminal_start_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
     let value = Value::deserialize(deserializer)?;
     Ok(value.as_str().filter(|kind| TERMINAL_STARTS.contains(kind)).map(str::to_string))
+}
+
+/// The bounds Settings › Terminal offers for the idle sessions' memory (`Settings::rest_above`),
+/// in GB: none, then from the least; `REST_ABOVE_DEFAULT` is the one a new file takes.
+pub const REST_ABOVE: [u32; 4] = [0, 2, 3, 6];
+pub const REST_ABOVE_DEFAULT: u32 = 3;
+
+/// The idle sessions' bound as a file or the form has it: one of `REST_ABOVE`, the default for
+/// anything else.
+fn rest_above_or_default<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(value.as_u64().and_then(|gb| u32::try_from(gb).ok()).filter(|gb| REST_ABOVE.contains(gb)).unwrap_or(REST_ABOVE_DEFAULT))
 }
 
 /// What a double click on the terminal panel's tab row does and which click opens the folded
@@ -920,6 +938,7 @@ impl Default for Settings {
             panes_height: None,
             terminal_place: TerminalPlace::default(),
             terminal_start: None,
+            rest_above: REST_ABOVE_DEFAULT,
             theme: "system".into(),
             ground: GROUNDS[0].into(),
             teams: Vec::new(),

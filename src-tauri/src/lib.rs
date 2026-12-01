@@ -41,6 +41,7 @@ mod start;
 mod files;
 mod agent;
 mod awake;
+mod memory;
 mod codex;
 mod codex_hooks;
 mod codex_usage;
@@ -534,6 +535,7 @@ pub fn run() {
             commands::admin_not_restored_seen,
             commands::rename_terminal,
             commands::pin_terminal,
+            commands::wake_rest,
             commands::set_terminal_layout,
             commands::set_panes_height,
             commands::set_terminal_place,

@@ -198,6 +198,10 @@ export type Settings = {
   /** What the empty terminal panel's box picked last (`shell`, `chat`, `claude`, `codex`); this
    * Mac's own. Unset before the first pick. */
   terminalStart?: string;
+  /** How much memory, in GB, the idle Claude and Codex sessions of the panel's tabs may hold
+   * before the one idle longest rests (Settings › Terminal): 0 (no bound), 2, 3 or 6; 3 until
+   * changed. This Mac's own. */
+  restAbove?: number;
   /** The list shows the favourites and the projects at work only ("Only favourites and open"). */
   favouritesOnly?: boolean;
   /** A press on the page folds the open terminal panel (Settings › Terminal); on unless turned off. */
@@ -303,6 +307,9 @@ export type TerminalView = {
   account: string | null;
   /** Pinned by the user: first in the row, its mark alone, closed from its menu only. */
   pinned: boolean;
+  /** Its agent's session rests (core/rest.rs): its process was ended to free memory while it
+   * idled unseen, and the first key starts it again; `waking` while it does. Absent otherwise. */
+  rest?: "resting" | "waking";
 };
 
 /** A shell a new terminal can start on Windows, by the core's word for it (core/shells.rs). */
@@ -757,6 +764,9 @@ export type SessionRow = {
   spend: { tokens: TokenCounts; costUsd: number; priced: boolean; models: string[] } | null;
   /** Subagents it ran today. */
   subagents: number;
+  /** Its process was ended to free memory while it idled in a Pitwall tab, which starts it again
+   * (core/rest.rs); it counts as running and idle. Absent otherwise. */
+  resting?: boolean;
 };
 
 /**

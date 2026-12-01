@@ -78,6 +78,27 @@
         "ja": "しばらく見ていないタブは、ごくわずかなメモリで済むようになりました。戻れば表示はそのまま残っています。タブをたくさん開いていても、Pitwall のメモリ使用量がぐっと減ります。",
         "zh-Hans": "一段时间没看的标签页只占很少一点内存，等你回来时内容都还在。开着很多标签页时，Pitwall 占用的内存会少很多。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Idle sessions rest to free memory",
+        "tr": "Boştaki oturumlar dinlenip bellek boşaltıyor",
+        "de": "Untätige Sitzungen ruhen und geben Speicher frei",
+        "es": "Las sesiones inactivas descansan y liberan memoria",
+        "ru": "Простаивающие сессии отдыхают и освобождают память",
+        "ja": "待機中のセッションが休んでメモリを空けるようになりました",
+        "zh-Hans": "空闲会话会休息，腾出内存"
+      },
+      "body": {
+        "en": "When idle Claude and Codex sessions in your tabs start holding a lot of memory, the one idle longest rests. Press any key in its tab and it picks up where it left off.",
+        "tr": "Sekmelerde boşta bekleyen Claude ve Codex oturumları çok bellek tutmaya başlayınca en uzun süredir boşta olanı dinlenir. Sekmesinde bir tuşa basman yeter, kaldığı yerden devam eder.",
+        "de": "Belegen untätige Claude- und Codex-Sitzungen in deinen Tabs viel Speicher, ruht die am längsten untätige. Drück in ihrem Tab eine Taste, und sie macht da weiter, wo sie war.",
+        "es": "Cuando las sesiones de Claude y Codex inactivas en tus pestañas empiezan a ocupar mucha memoria, descansa la que lleva más tiempo parada. Pulsa una tecla en su pestaña y sigue donde lo dejó.",
+        "ru": "Когда простаивающие сессии Claude и Codex во вкладках начинают занимать много памяти, та, что простаивает дольше всех, уходит отдыхать. Нажмите любую клавишу в её вкладке, и она продолжит с того же места.",
+        "ja": "タブで待機中の Claude や Codex のセッションがメモリを多く使い始めると、いちばん長く待機しているものが休みます。そのタブでキーを押せば、続きから再開します。",
+        "zh-Hans": "标签页里空闲的 Claude 和 Codex 会话占用内存太多时，空闲最久的那个会先休息。在它的标签页里按任意键，就能从中断处继续。"
+      }
     }
   ]
 }

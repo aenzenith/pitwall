@@ -131,7 +131,7 @@ enum Rest {
 
 /// What stands for the process of chat tab `id` while it sleeps, falls asleep or wakes, where a
 /// pid is asked for (`chat_shells`, `chats_asleep`): no process's pid, and never signalled.
-fn resting_pid(id: u64) -> u32 {
+pub(super) fn resting_pid(id: u64) -> u32 {
     u32::MAX - (id & 0x3fff_ffff) as u32
 }
 
@@ -1052,6 +1052,7 @@ impl Core {
                 apart: false,
                 pinned: false,
                 by: None,
+                rest: None,
             };
             inner.terminal_list.push(view.clone());
             view

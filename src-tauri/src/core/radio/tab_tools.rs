@@ -91,6 +91,7 @@ fn skipped(skip: SendSkip) -> &'static str {
         SendSkip::Ended => "its agent ended (tab_wake starts its session again)",
         SendSkip::Busy => "its shell runs a program",
         SendSkip::Failed => "its chat couldn't take it",
+        SendSkip::Resting => "its session rests to free memory (tab_wake starts it again)",
     }
 }
 
@@ -196,6 +197,13 @@ impl Core {
                 }
                 if view.elevated {
                     return Seen { view, session: None, state: "an administrator's shell".into(), busy: false };
+                }
+                if let Some(rest) = view.rest {
+                    let state = match rest {
+                        RestState::Resting => "idle, resting: Pitwall ended its process to free memory; tab_wake starts its session again",
+                        RestState::Waking => "its session is starting again after a rest",
+                    };
+                    return Seen { session: runs.get(&view.id).cloned().or_else(|| self.tab_seen(view.id)), view, state: state.into(), busy: rest == RestState::Waking };
                 }
                 if let Some((agent, id)) = runs.get(&view.id).cloned() {
                     let (state, busy) = match state_now(agent, &id) {
@@ -529,34 +537,41 @@ impl Core {
             if !self.agent_on(agent) {
                 return refused(format!("{} is off in Pitwall: none of its sessions is started.", agent.name()));
             }
-            if self.agent_may_run_in(id) {
-                return refused(format!("Tab {id} \"{name}\" needs no waking: its agent runs in it, or is starting."));
+            // Its session rests (`rest.rs`): it wakes as a key typed into the tab wakes it.
+            if self.resting(id) {
+                if !self.wake_rest(id) {
+                    return refused(format!("The session of tab {id} \"{name}\" runs elsewhere: it isn't started a second time."));
+                }
+            } else {
+                if self.agent_may_run_in(id) {
+                    return refused(format!("Tab {id} \"{name}\" needs no waking: its agent runs in it, or is starting."));
+                }
+                if self.terminal_busy(id, &mut None) {
+                    return refused(format!("Tab {id} \"{name}\": its shell runs a program, so nothing is typed into it."));
+                }
+                let Some((_, session)) = self.tab_seen(id).filter(|(seen, _)| *seen == agent) else {
+                    return refused(format!("Pitwall saw no session in tab {id} \"{name}\", so there is none to start again in it."));
+                };
+                let elsewhere = match agent {
+                    Agent::Claude => self.liveness(&session),
+                    Agent::Codex => self.codex_liveness(&session),
+                };
+                if let Liveness::Running { .. } = elsewhere {
+                    return refused(format!("The session of tab {id} \"{name}\" runs elsewhere: it isn't started a second time."));
+                }
+                let held = {
+                    let cache = self.sessions_cache();
+                    cache.reopened.get(&session).copied().filter(|tab| *tab != id)
+                };
+                if held.is_some_and(|tab| self.agent_may_run_in(tab)) {
+                    return refused(format!("The session of tab {id} \"{name}\" was opened again in another tab: it isn't started a second time."));
+                }
+                if !self.wake_terminal(id, agent, &session) {
+                    return refused(NO_TAB);
+                }
+                self.sessions_cache().reopened.insert(session.clone(), id);
+                self.board_resumed(&session, id);
             }
-            if self.terminal_busy(id, &mut None) {
-                return refused(format!("Tab {id} \"{name}\": its shell runs a program, so nothing is typed into it."));
-            }
-            let Some((_, session)) = self.tab_seen(id).filter(|(seen, _)| *seen == agent) else {
-                return refused(format!("Pitwall saw no session in tab {id} \"{name}\", so there is none to start again in it."));
-            };
-            let elsewhere = match agent {
-                Agent::Claude => self.liveness(&session),
-                Agent::Codex => self.codex_liveness(&session),
-            };
-            if let Liveness::Running { .. } = elsewhere {
-                return refused(format!("The session of tab {id} \"{name}\" runs elsewhere: it isn't started a second time."));
-            }
-            let held = {
-                let cache = self.sessions_cache();
-                cache.reopened.get(&session).copied().filter(|tab| *tab != id)
-            };
-            if held.is_some_and(|tab| self.agent_may_run_in(tab)) {
-                return refused(format!("The session of tab {id} \"{name}\" was opened again in another tab: it isn't started a second time."));
-            }
-            if !self.wake_terminal(id, agent, &session) {
-                return refused(NO_TAB);
-            }
-            self.sessions_cache().reopened.insert(session.clone(), id);
-            self.board_resumed(&session, id);
         }
 
         let Some(message) = message else {

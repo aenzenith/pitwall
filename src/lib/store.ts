@@ -363,6 +363,8 @@ export const api = {
   adminNotRestoredSeen: () => invoke("admin_not_restored_seen"),
   renameTerminal: (id: number, name: string) => invoke("rename_terminal", { id, name }),
   pinTerminal: (id: number, pinned: boolean) => invoke("pin_terminal", { id, pinned }),
+  /** The session that rests in tab `id` (core/rest.rs) starts again there. */
+  wakeRest: (id: number) => invoke<boolean>("wake_rest", { id }),
   writeTerminal: (id: number, data: string) => invoke("write_terminal", { id, data }),
   /** One message to several tabs (the panel's send box, lib/terminalSend): what came of each. */
   sendToTabs: (ids: number[], text: string) => invoke<SendResult[]>("send_to_tabs", { ids, text }),

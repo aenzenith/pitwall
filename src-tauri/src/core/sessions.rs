@@ -184,6 +184,10 @@ pub struct SessionRow {
     /// Its tokens today, subagents included.
     pub spend: Option<SessionSpend>,
     pub subagents: u32,
+    /// Its process was ended while it idled in a tab of Pitwall's, and the tab starts it again
+    /// (`rest.rs`): it counts as running and idle all the same.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub resting: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -448,8 +452,10 @@ impl Core {
         let dir = self.sessions_dir().filter(|dir| dir.is_dir())?;
         let table = process::process_table()?;
         let mut running = read_running(&dir, &table);
-        // A chat asleep holds its session as its idle process did (`chats_asleep`).
+        // A chat asleep holds its session as its idle process did (`chats_asleep`), and so does a
+        // tab's session that rests (`rest.rs`).
         self.chats_asleep(&mut running);
+        self.stand_in(Agent::Claude, &mut running);
 
         let mut cache = self.sessions_cache();
         cache.running = Some(running.clone());
@@ -523,6 +529,8 @@ impl Core {
         let running = self.running_cached();
         let codex_running = self.codex_running();
         let codex_held = self.sessions_cache().codex_held;
+        // The tabs' sessions that rest (`rest.rs`).
+        let resting = self.resting_sessions();
         let days = {
             let mut cache = self.sessions_cache();
             self.day_sessions(&mut cache.day)
@@ -720,6 +728,7 @@ impl Core {
                 today,
                 spend,
                 subagents: draft.scanned.as_ref().map_or(0, |s| s.subagents),
+                resting: resting.contains_key(&id),
             });
         }
 

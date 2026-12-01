@@ -201,6 +201,8 @@ export function statusLine(row: SessionRow, now: number): Status {
       return { text: row.since ? t("sessions.status.working", { duration: lasting(now - row.since) }) : t("claude.working"), tone: "live" };
     case "idle": {
       const at = lastActive(row);
+      // Its process was ended to free memory (core/rest.rs); it is idle all the same.
+      if (row.resting) return { text: at ? t("sessions.status.resting", { ago: ago(at, now) }) : t("sessions.status.restingNow"), tone: "quiet" };
       return { text: at ? t("sessions.status.idle", { ago: ago(at, now) }) : t("sessions.status.idleNow"), tone: "quiet" };
     }
     case "ended": {

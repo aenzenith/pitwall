@@ -4,6 +4,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 
 import AgentMark from "../components/AgentMark.vue";
 import ClaudeDot from "../components/ClaudeDot.vue";
+import RestStrip from "./RestStrip.vue";
 import ContextMenu, { type ContextEntry } from "../components/ContextMenu.vue";
 import HoverTip from "../components/HoverTip.vue";
 import Icon from "../components/Icon.vue";
@@ -3227,12 +3228,12 @@ defineExpose({ openTerminal, closeShown });
             @focus="tabTipFocus($event, term.id)"
             @blur="tabTip.hide()"
           >
-            <AgentMark v-if="term.kind !== 'shell'" :agent="term.kind === 'chat' ? 'claude' : term.kind" :size="11" />
+            <AgentMark v-if="term.kind !== 'shell'" :class="{ resting: term.rest }" :agent="term.kind === 'chat' ? 'claude' : term.kind" :size="11" />
             <Icon v-else :name="shellIcon(term.shell)" :size="11" />
             <span v-if="!term.pinned" class="tab-name">{{ names.get(term.id) ?? term.name }}</span>
             <span v-if="!term.pinned && tabAccountLabel(term)" class="tab-account">{{ tabAccountLabel(term) }}</span>
             <span v-if="term.elevated" class="admin" role="img" :aria-label="t('terminal.adminBadge')"><Icon name="shield" :size="10" /></span>
-            <ClaudeDot v-if="live.has(term.id)" :live="live.get(term.id)" />
+            <ClaudeDot v-if="live.has(term.id) && !term.rest" :live="live.get(term.id)" />
           </div>
           <button
             v-if="!term.pinned"
@@ -3372,6 +3373,7 @@ defineExpose({ openTerminal, closeShown });
           <!-- A chat has no xterm: drawn over the viewport, which keeps its size to be measured. -->
           <ChatView v-if="active?.kind === 'chat' && !panesOn && active.id !== lent" :key="active.id" class="chat-host" :view="active" @pointerdown="pressScreen" @settings="emit('openSettings')" />
           <TerminalFind v-if="active && !panesOn && active.kind !== 'chat'" :key="active.id" :id="active.id" />
+          <RestStrip v-if="active?.rest && !panesOn" :view="active" />
           <Transition name="empty-go" :css="emptyGoing" @after-leave="emptyLeft">
             <div v-if="!active" class="empty" @pointerdown="overlayOpen = false; columnOverlay = false">
               <!-- What opens and its first job, at hand where there is nothing yet. -->
@@ -3931,6 +3933,11 @@ defineExpose({ openTerminal, closeShown });
 .tab-label > :not(.tab-name),
 .x {
   flex-shrink: 0;
+}
+
+/* A tab whose agent's session rests (core/rest.rs): its mark fades, and it has no dot. */
+.tab-label .resting {
+  opacity: 0.35;
 }
 
 /* Another Claude account's tab (its `claude` runs with it): the account's name, quietly. */

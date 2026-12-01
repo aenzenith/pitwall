@@ -17,7 +17,7 @@ import { distinctNames } from "./tabs";
 import type { SessionRow, TerminalView } from "./types";
 
 /** Why the core gave a tab nothing (`SendSkip` in `core/send.rs`). */
-export type SendSkip = "gone" | "laps" | "admin" | "dialog" | "unknown" | "ended" | "busy" | "failed";
+export type SendSkip = "gone" | "laps" | "admin" | "dialog" | "unknown" | "ended" | "busy" | "failed" | "resting";
 export type SendResult = { id: number; skipped: SendSkip | null };
 
 /** A tab left out, as the panel's line names it: the tab's name (with its project's, when it is
@@ -122,7 +122,7 @@ export function waitLock(row: SessionRow): string | null {
 
 /** The tabs of `terms` that take nothing now, as far as the panel can tell, and why: an agent with
  * a permission prompt or a question open (the sessions' rows, a chat's own cards), an
- * administrator's shell. Whatever else the core finds (an agent ended, a command running, a state
+ * administrator's shell, an agent whose session rests. Whatever else the core finds (an agent ended, a command running, a state
  * it can't read) it says after the send. Reactive: read inside a `computed`. */
 export function sendLocks(terms: readonly TerminalView[]): Map<number, string> {
   const locks = new Map<number, string>();
@@ -134,6 +134,7 @@ export function sendLocks(terms: readonly TerminalView[]): Map<number, string> {
   }
   for (const term of terms) {
     if (term.elevated) locks.set(term.id, t("terminal.send.why.admin"));
+    else if (term.rest) locks.set(term.id, t("terminal.send.why.resting"));
     else if (term.kind === "chat" && !locks.has(term.id)) {
       const chat = peekChat(term.id);
       const waits = (chat?.state ?? term.chat?.state) === "requires_action" || (chat?.pending.length ?? 0) > 0;
@@ -162,5 +163,7 @@ export function skipWhy(skip: SendSkip, kind: TerminalView["kind"] | undefined):
       return t("terminal.send.why.laps");
     case "failed":
       return t("terminal.send.why.failed");
+    case "resting":
+      return t("terminal.send.why.resting");
   }
 }

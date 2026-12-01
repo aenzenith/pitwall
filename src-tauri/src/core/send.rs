@@ -48,6 +48,9 @@ pub enum SendSkip {
     Busy,
     /// It couldn't take it: a chat whose process doesn't run.
     Failed,
+    /// Its agent's session rests (`rest.rs`): its process was ended to free memory, and a key
+    /// typed into the tab starts it again.
+    Resting,
 }
 
 /// What became of one tab.
@@ -180,16 +183,19 @@ impl Core {
 
     /// How tab `id` takes a message now, or why it takes none.
     fn judge(&self, id: u64, reads: &mut Reads) -> Result<Way, SendSkip> {
-        let (kind, apart, elevated) = {
+        let (kind, apart, elevated, resting) = {
             let inner = self.lock();
             let view = inner.terminal_list.iter().find(|view| view.id == id).ok_or(SendSkip::Gone)?;
-            (view.kind.clone(), view.apart, view.elevated)
+            (view.kind.clone(), view.apart, view.elevated, view.rest.is_some())
         };
         if apart {
             return Err(SendSkip::Laps);
         }
         if elevated {
             return Err(SendSkip::Admin);
+        }
+        if resting {
+            return Err(SendSkip::Resting);
         }
         if kind == "chat" {
             return match self.chat_asks(id) {

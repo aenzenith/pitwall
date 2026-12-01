@@ -48,6 +48,8 @@ mod projects;
 mod relay;
 mod restore;
 mod resume;
+mod rest;
+pub use rest::RestState;
 mod reveal;
 mod routing;
 mod servers;
@@ -324,6 +326,9 @@ pub struct Core {
     chat_tabs: Mutex<HashMap<u64, Arc<chat::ChatTab>>>,
     /// The panel's tabs the window draws now (`set_tabs_shown`); a leaf, held for a look only.
     shown: Arc<terminal::Shown>,
+    /// The tabs whose agent's session rests (`rest.rs`); a leaf, read where the running sessions
+    /// are.
+    rests: Mutex<HashMap<u64, rest::Rest>>,
     /// What the day's timeline has written down last.
     activity: Mutex<activity::Recorder>,
     /// The day's Claude tokens as last looked at, and what of them was written down.
@@ -439,6 +444,7 @@ impl Core {
             terminals: Mutex::new(HashMap::new()),
             chat_tabs: Mutex::new(HashMap::new()),
             shown: Arc::default(),
+            rests: Mutex::new(HashMap::new()),
             activity: Mutex::new(activity::Recorder::default()),
             day_tokens: Mutex::new(day_tokens::DayTokens::default()),
             sessions: Mutex::new(sessions::SessionsCache::new(claude_off)),
@@ -570,6 +576,10 @@ impl Core {
         if tick.is_multiple_of(5) {
             self.lap_sweep_tabs();
         }
+
+        // The idle sessions of the panel's tabs rest while they hold more than the bound, and
+        // wake when typed into (`rest.rs`).
+        self.rest_tick(tick);
     }
 }
 

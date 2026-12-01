@@ -180,8 +180,8 @@ impl General {
             radio: _,
             // This Mac's own as well: where its small window stands, the command installed here,
             // how tall its terminal panel is for panes, where that panel stands and what its
-            // empty box opened last.
-            tower: _, cli: _, panes_height: _, terminal_place: _, terminal_start: _,
+            // empty box opened last, and how much memory its idle sessions may hold.
+            tower: _, cli: _, panes_height: _, terminal_place: _, terminal_start: _, rest_above: _,
             // This Mac's own: Claude's accounts are folders and Keychain items here.
             accounts: _,
             // This Mac's own: which agents are installed and followed here, and their accounts.

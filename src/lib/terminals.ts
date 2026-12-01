@@ -998,7 +998,7 @@ export function tabAccountLabel(view: TerminalView | undefined): string | null {
  * account it runs with, an administrator's shield), then how to rename it. */
 export function terminalTip(view: TerminalView | undefined): string {
   const account = tabAccountLabel(view);
-  return [account && t("terminal.accountTip", { name: account }), view?.elevated && t("terminal.adminTip"), t("terminal.renameHint")]
+  return [view?.rest && t("terminal.rest.tip"), account && t("terminal.accountTip", { name: account }), view?.elevated && t("terminal.adminTip"), t("terminal.renameHint")]
     .filter(Boolean)
     .join("\n");
 }

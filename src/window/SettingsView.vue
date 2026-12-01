@@ -13,7 +13,7 @@ import { useBackdropClose } from "../lib/dialog";
 import { KIT } from "../lib/hud/kit";
 import { clock } from "../lib/day";
 import { chatSettings } from "../lib/chat/open";
-import { agentKey, agentsTab, ago, agoDays, editorName, guideUrl, megabytes, shortcutLabel, updateError } from "../lib/format";
+import { agentKey, agentsKey, agentsTab, ago, agoDays, editorName, guideUrl, megabytes, shortcutLabel, updateError } from "../lib/format";
 import { LANGUAGES, languageName, t, type Key } from "../lib/i18n";
 import { OPEN_LABELS, OPEN_TARGETS, type OpenFrom } from "../lib/open";
 import { isMac, keys, shortcutModifiers } from "../lib/platform";
@@ -293,6 +293,8 @@ const hookBusy = ref(false);
 
 /** How often the core may ask Anthropic for the limits, in minutes: the paces it takes. */
 const FUEL_EVERY = [1, 5, 15];
+/** The bounds on the idle sessions' memory, in GB (`REST_ABOVE` in settings.rs): 0 is none. */
+const REST_ABOVE = [0, 2, 3, 6];
 
 /** What was open at the last quit, at the next start: asked for, put back, or left. */
 const RESUME: Array<{ id: Settings["resume"]; label: Key }> = [
@@ -744,6 +746,15 @@ function setFuelEvery(minutes: number): void {
   void save();
 }
 
+/** The bound as the core reads it: 3 GB before one is picked, and for a value it doesn't know. */
+const restAbove = computed(() => (REST_ABOVE.includes(form.restAbove ?? -1) ? form.restAbove! : 3));
+
+function setRestAbove(gb: number): void {
+  if (restAbove.value === gb) return;
+  form.restAbove = gb;
+  void save();
+}
+
 /** A value it doesn't know reads as `working`, as the menu bar's window reads it. */
 const barProjects = computed(() => (form.barProjects === "all" ? "all" : "working"));
 
@@ -1149,6 +1160,22 @@ function setGround(choice: Ground): void {
             <select data-h="field" class="double" aria-labelledby="terminal-double" :value="terminal.doubleClick" @change="pickDouble(($event.target as HTMLSelectElement).value)">
               <option v-for="choice in doubleChoices" :key="choice.id" :value="choice.id" :disabled="choice.off">{{ choice.label }}</option>
             </select>
+          </div>
+
+          <!-- How much the idle agents of the panel's tabs may hold before the one idle longest rests
+               (core/rest.rs; the user's word, 2026-12-01: 3 GB unless changed). This Mac's own:
+               saved with the form, in no backup. -->
+          <div class="section section-label">{{ t("settings.terminal.memory") }}</div>
+          <div class="hook">
+            <div class="hook-text">
+              <span id="terminal-rest-above">{{ t("settings.terminal.restAbove") }}</span>
+              <small>{{ t(agentsKey("settings.terminal.restAboveHint")) }}</small>
+            </div>
+            <span data-h="seg" class="seg" role="group" aria-labelledby="terminal-rest-above">
+              <button v-for="gb in REST_ABOVE" :key="gb" type="button" :aria-pressed="restAbove === gb" @click="setRestAbove(gb)">
+                {{ gb === 0 ? t("settings.terminal.restAboveNone") : t("settings.terminal.restAboveGb", { count: gb }) }}
+              </button>
+            </span>
           </div>
 
           <div class="section section-label">{{ t("settings.terminal.sessions") }}</div>

@@ -160,8 +160,10 @@ impl Core {
         let turns = self.turns_under_way();
         // Taken before the watch is locked: the laps take their lock alone.
         let apart = self.lap_sessions();
-        // So are the chats' own states, which stand over what the hook and the logs say.
+        // So are the chats' own states, which stand over what the hook and the logs say, and the
+        // tabs' sessions that rest (`rest.rs`).
         let chats = self.chat_truths();
+        let resting = self.resting_sessions();
         self.codex_set_running();
         let announce = {
             let Ok(mut watch) = self.claude.lock() else {
@@ -184,6 +186,8 @@ impl Core {
             }
             // Every other agent that is on, as if Claude had its sessions too.
             let merged = self.merge_agents(&mut scan);
+            // A tab's session that rests stands idle, as its process did: no end is heard of it.
+            stand_idle(&mut scan, &resting);
             // The laps' sessions are no project's: none of what follows hears of them.
             let laps_own = set_apart(&mut scan, &apart);
             let (announce, projects) = {
@@ -285,6 +289,34 @@ fn set_apart(scan: &mut crate::claude::ScanResult, apart: &HashSet<String>) -> V
         reckon(scan, path);
     }
     own.into_iter().chain(others).collect()
+}
+
+/// The sessions of `resting` (`Core::resting_sessions`: a tab's session whose process was ended
+/// to free memory) stand in `scan` as they did before: idle since they went idle, not ended (the
+/// hook heard Claude Code's `SessionEnd`), and a project one of them was in waits and works by its
+/// other sessions.
+fn stand_idle(scan: &mut crate::claude::ScanResult, resting: &HashMap<String, u64>) {
+    if resting.is_empty() {
+        return;
+    }
+    let mut touched: HashSet<String> = HashSet::new();
+    for session in scan.sessions.iter_mut().chain(scan.others.iter_mut()) {
+        let Some(&since) = resting.get(&session.id) else {
+            continue;
+        };
+        session.phase = SessionPhase::Idle;
+        session.turn = None;
+        session.since = Some(since);
+        session.ended = false;
+        session.tool = None;
+        session.helping = 0;
+        if !session.path.is_empty() {
+            touched.insert(session.path.clone());
+        }
+    }
+    for path in touched {
+        reckon(scan, &path);
+    }
 }
 
 /// The finished turns looked at in their own session's tab (`Core::mark_session_seen`), seen in
