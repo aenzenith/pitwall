@@ -301,6 +301,7 @@
   "terminal.closeRight": "Cerrar las de la derecha",
   "terminal.closeLeft": "Cerrar las de la izquierda",
   "terminal.closeAll": "Cerrar todas",
+  "terminal.copySessionId": "Copiar ID de la sesión",
   "terminal.pinnedTip": "Pestaña fijada",
   "terminal.recent": "Vistas hace poco",
   "terminal.recentNow": "ahora",

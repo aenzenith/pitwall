@@ -311,6 +311,7 @@
   "terminal.closeRight": "Закрыть вкладки справа",
   "terminal.closeLeft": "Закрыть вкладки слева",
   "terminal.closeAll": "Закрыть все",
+  "terminal.copySessionId": "Скопировать ID сессии",
   "terminal.pinnedTip": "Закреплённая вкладка",
   "terminal.recent": "Недавние вкладки",
   "terminal.recentNow": "сейчас",

@@ -4,12 +4,14 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 
 import AgentMark from "../components/AgentMark.vue";
 import ClaudeDot from "../components/ClaudeDot.vue";
+import ContextMenu, { type ContextEntry } from "../components/ContextMenu.vue";
 import HoverTip from "../components/HoverTip.vue";
 import Icon from "../components/Icon.vue";
 import ProjectPicker from "../components/ProjectPicker.vue";
 import { agentOn } from "../lib/agents";
 import { handOff } from "../lib/chat/draft";
 import { opensChat, startChat } from "../lib/chat/open";
+import { peekChat } from "../lib/chat/store";
 import type { ChatOutgoing } from "../lib/chat/wire";
 import { depJobName, depJobs } from "../lib/deps";
 import { showFiles } from "../lib/explorer";
@@ -106,7 +108,7 @@ import {
   type Side,
   type SplitDir,
 } from "../lib/panes";
-import { isWindows, primary } from "../lib/platform";
+import { isWindows, keys, primary } from "../lib/platform";
 import { sessionWaits } from "../lib/sessions";
 import { shellIcon } from "../lib/shells";
 import { settingsAsked, updateProjectSettings } from "../lib/projectSettings";
@@ -121,7 +123,7 @@ import { firstPick, SEND_KEY, sendBox, sendCounts, sendKey, sendLocks, type Skip
 import { doubleClickAgent, terminalSettings } from "../lib/terminalSettings";
 import { attach, findKey, finds, findStep, fitView, focusView, lent, measure, openFind, paneKeys, showTabs, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
-import type { Agent, AgentStartChoice, ChatStartChoice, CustomCommand, Project, Shell, ShellChoice, TerminalView } from "../lib/types";
+import type { Agent, AgentStartChoice, ChatStartChoice, CustomCommand, Project, SessionRow, Shell, ShellChoice, TerminalView } from "../lib/types";
 import AddMenu from "./AddMenu.vue";
 import ChatView from "./chat/ChatView.vue";
 import CommandDialog from "./CommandDialog.vue";
@@ -2460,9 +2462,33 @@ function pin(id: number, pinned: boolean): void {
   void api.pinTerminal(id, pinned);
 }
 
-/** A tab's right click: rename it, pin it, close it or the others. What closes many leaves the
- * pinned tabs; an agent at work in one closes as ⌘W closes it, without a question. Left and right
- * are the row's. */
+/** The agent's session in a tab: a chat's own, else one the sessions' list runs in it (its own
+ * terminal, which an agent started in a shell tab has too): one still open before one that ended,
+ * the tab's own agent's before another's, the latest. */
+function tabSession(term: TerminalView): { agent: Agent; id: string } | null {
+  if (term.kind === "chat") {
+    const id = peekChat(term.id)?.session ?? term.chat?.session ?? null;
+    return id ? { agent: "claude", id } : null;
+  }
+  const rank = (row: SessionRow): number[] => [row.phase === "ended" ? 0 : 1, row.agent === term.kind ? 1 : 0, row.since ?? 0];
+  const better = (a: SessionRow, b: SessionRow): boolean => {
+    const [x, y] = [rank(a), rank(b)];
+    const at = x.findIndex((each, i) => each !== y[i]);
+    return at >= 0 && x[at] > y[at];
+  };
+  const best = (sessions.value?.sessions ?? [])
+    .filter((row) => row.origin.kind === "pitwall" && row.origin.terminal === term.id)
+    .reduce<SessionRow | null>((kept, row) => (!kept || better(row, kept) ? row : kept), null);
+  return best ? { agent: best.agent, id: best.id } : null;
+}
+
+const tabMenuView = ref<InstanceType<typeof ContextMenu> | null>(null);
+
+/** A tab's right click, Pitwall's own menu: rename it, pin it, copy its agent's session id, close
+ * it or the others. What closes many leaves the pinned tabs; an agent at work in one closes as ⌘W
+ * closes it, without a question. Left and right are the row's. The session's row shows in an
+ * agent's tab and a chat's, greyed while there is none yet, and in a shell tab once an agent ran
+ * in it. */
 function tabMenu(event: MouseEvent, term: TerminalView): void {
   const row = rowTabs.value;
   const at = row.findIndex((each) => each.id === term.id);
@@ -2472,15 +2498,37 @@ function tabMenu(event: MouseEvent, term: TerminalView): void {
   const left = at > 0 ? loose(row.slice(0, at)) : [];
   const all = terminals.value.filter((each) => !each.pinned);
   const closeAll = (list: TerminalView[]) => () => list.forEach((each) => close(each.id));
-  void popup(event, [
-    { text: t("terminal.renameMenu"), accelerator: "F2", action: () => (renaming.value = { id: term.id, name: term.name }) },
-    { text: t(term.pinned ? "terminal.unpin" : "terminal.pin"), action: () => pin(term.id, !term.pinned) },
-    "separator",
-    { text: t("common.close"), accelerator: PANE_ACCELERATORS.close, action: () => close(term.id) },
-    { text: t("terminal.closeOthers"), enabled: others.length > 0, action: closeAll(others) },
-    { text: t("terminal.closeRight"), enabled: right.length > 0, action: closeAll(right) },
-    { text: t("terminal.closeLeft"), enabled: left.length > 0, action: closeAll(left) },
-    { text: t("terminal.closeAll"), enabled: all.length > 0, action: closeAll(all) },
+  const session = tabSession(term);
+  const copy: ContextEntry[] =
+    session || term.kind !== "shell"
+      ? [
+          { kind: "sep", key: "s0" },
+          {
+            kind: "item",
+            key: "session",
+            label: t("terminal.copySessionId"),
+            agent: session?.agent ?? (term.kind === "chat" ? "claude" : (term.kind as Agent)),
+            meta: session?.id.slice(0, 8),
+            enabled: !!session,
+            run: () => {
+              if (session) void api.copyText(session.id);
+            },
+          },
+        ]
+      : [];
+  // A menu opened from the keyboard (its key, ⇧F10) has no point: it opens under the tab.
+  const box = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+  const point = event.clientX || event.clientY || !box ? event : { clientX: box.left, clientY: box.bottom + 4 };
+  tabMenuView.value?.show(point, [
+    { kind: "item", key: "rename", label: t("terminal.renameMenu"), icon: "pencil", keys: "F2", run: () => (renaming.value = { id: term.id, name: term.name }) },
+    { kind: "item", key: "pin", label: t(term.pinned ? "terminal.unpin" : "terminal.pin"), icon: "pin", run: () => pin(term.id, !term.pinned) },
+    ...copy,
+    { kind: "sep", key: "s1" },
+    { kind: "item", key: "close", label: t("common.close"), icon: "close", keys: keys(PANE_ACCELERATORS.close), run: () => close(term.id) },
+    { kind: "item", key: "others", label: t("terminal.closeOthers"), enabled: others.length > 0, run: closeAll(others) },
+    { kind: "item", key: "right", label: t("terminal.closeRight"), enabled: right.length > 0, run: closeAll(right) },
+    { kind: "item", key: "left", label: t("terminal.closeLeft"), enabled: left.length > 0, run: closeAll(left) },
+    { kind: "item", key: "all", label: t("terminal.closeAll"), enabled: all.length > 0, run: closeAll(all) },
   ]);
 }
 
@@ -2569,6 +2617,8 @@ const tabTipShown = computed(() => {
 /** The pointer onto a tab, or back onto it from its close button (whose own tooltip is the
  * system's, "Close"). */
 function tabTipEnter(event: PointerEvent, id: number): void {
+  // The tab's menu stands over the row: no tooltip comes up beside it.
+  if (tabMenuView.value?.open) return;
   const tab = (event.currentTarget as Element).closest(".tab");
   if (tab && tabDrag.dragging.value === null && event.pointerType !== "touch") tabTip.enter(tab, id);
 }
@@ -3445,6 +3495,7 @@ defineExpose({ openTerminal, closeShown });
         />
       </Transition>
     </div>
+    <ContextMenu ref="tabMenuView" />
     <ProjectMenu
       ref="projectMenuView"
       @output="outputFromMenu"

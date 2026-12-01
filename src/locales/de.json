@@ -297,6 +297,7 @@
   "terminal.closeRight": "Tabs rechts schließen",
   "terminal.closeLeft": "Tabs links schließen",
   "terminal.closeAll": "Alle schließen",
+  "terminal.copySessionId": "Sitzungs-ID kopieren",
   "terminal.pinnedTip": "Angehefteter Tab",
   "terminal.recent": "Zuletzt angesehen",
   "terminal.recentNow": "jetzt",

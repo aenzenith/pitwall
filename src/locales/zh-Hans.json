@@ -290,6 +290,7 @@
   "terminal.closeRight": "关闭右侧标签页",
   "terminal.closeLeft": "关闭左侧标签页",
   "terminal.closeAll": "全部关闭",
+  "terminal.copySessionId": "复制会话 ID",
   "terminal.pinnedTip": "已固定的标签页",
   "terminal.recent": "最近查看",
   "terminal.recentNow": "现在",

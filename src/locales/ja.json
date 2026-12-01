@@ -290,6 +290,7 @@
   "terminal.closeRight": "右側のタブを閉じる",
   "terminal.closeLeft": "左側のタブを閉じる",
   "terminal.closeAll": "すべて閉じる",
+  "terminal.copySessionId": "セッション ID をコピー",
   "terminal.pinnedTip": "固定タブ",
   "terminal.recent": "最近見たタブ",
   "terminal.recentNow": "いま",

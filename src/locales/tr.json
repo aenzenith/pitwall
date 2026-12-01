@@ -295,6 +295,7 @@
   "terminal.closeRight": "Sağdakileri kapat",
   "terminal.closeLeft": "Soldakileri kapat",
   "terminal.closeAll": "Tümünü kapat",
+  "terminal.copySessionId": "Oturum kimliğini kopyala",
   "terminal.pinnedTip": "Sabit sekme",
   "terminal.recent": "Son bakılanlar",
   "terminal.recentNow": "şimdi",
