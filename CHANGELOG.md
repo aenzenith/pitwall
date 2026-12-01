@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.1](https://github.com/aenzenith/pitwall/compare/v1.29.0...v1.29.1) (2026-12-01)
+
+
+### Styles
+
+* **setup:** the first run took the HUD kit's look over the night road ([329efd1](https://github.com/aenzenith/pitwall/commit/329efd14ce2149c3923e56459e3e92514bf88f4a))
+
 ## [1.29.0](https://github.com/aenzenith/pitwall/compare/v1.28.0...v1.29.0) (2026-12-01)
 
 
