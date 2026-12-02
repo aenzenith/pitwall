@@ -98,6 +98,16 @@ fn pending(core: &Core, id: u64) -> Vec<String> {
     core.chat_buffer(id, 0).map(|buffer| buffer.pending.into_iter().map(|pending| pending.request_id).collect()).unwrap_or_default()
 }
 
+/// The frames a buffer holds, read as the window reads them.
+fn frames_in(buffer: &ChatBuffer) -> Vec<Value> {
+    buffer.frames.iter().map(|frame| serde_json::from_str(frame.get()).unwrap()).collect()
+}
+
+/// The frames tab `id` holds, from its first.
+fn frames_of(core: &Core, id: u64) -> Vec<Value> {
+    frames_in(&core.chat_buffer(id, 0).unwrap())
+}
+
 fn log_of(log: &Path) -> String {
     fs::read_to_string(log).unwrap_or_default()
 }
@@ -132,7 +142,7 @@ fn a_card_is_answered_by_the_user_alone_and_nothing_names_the_account() {
 
     wait_for("the cards", || {
         let buffer = core.chat_buffer(id, 0).unwrap();
-        buffer.state == ChatState::RequiresAction && buffer.frames.iter().any(|frame| frame["type"] == "control_cancel_request")
+        buffer.state == ChatState::RequiresAction && frames_in(&buffer).iter().any(|frame| frame["type"] == "control_cancel_request")
     });
     assert_eq!(pending(&core, id), ["cli-1"], "the withdrawn card is no card");
     assert!(!log_of(&log).contains("answer "), "nothing answered unasked: {}", log_of(&log));
@@ -371,7 +381,7 @@ fn a_rewind_goes_only_on_a_dry_run_nothing_came_after() {
     let id = ready_chat(&core, &path, ChatOpen::default());
     let message = new_uuid();
     let rewind = |dry_run: bool| core.chat_control(id, &ChatControl::RewindFiles { message: message.clone(), dry_run });
-    let turns = || core.chat_buffer(id, 0).unwrap().frames.iter().filter(|frame| frame["kind"] == "state" && frame["state"] == "running").count();
+    let turns = || frames_of(&core, id).iter().filter(|frame| frame["kind"] == "state" && frame["state"] == "running").count();
 
     rewind(true).unwrap();
     rewind(false).expect("a rewind right after its dry run goes");
@@ -440,7 +450,7 @@ fn a_chat_starts_again_on_the_session_it_holds() {
     let prompt = ChatOutgoing::text("the first words".into());
     let id = core.open_chat(&path, ChatOpen { prompt: Some(prompt), ..ChatOpen::default() }).unwrap().id;
     wait_for("the failed start", || state_of(&core, id) == Some(ChatState::Exited));
-    let frames = core.chat_buffer(id, 0).unwrap().frames;
+    let frames = frames_of(&core, id);
     let unsent = frames.iter().find(|frame| frame["kind"] == "unsent").expect("the held message is handed back");
     assert_eq!(unsent["text"], "the first words");
     assert!(frames.iter().any(|frame| frame["kind"] == "error" && frame["reason"] == "unsent"));
@@ -575,7 +585,7 @@ fn a_chat_asleep_wakes_for_a_message_and_loses_none() {
     core.chat_send(id, ChatOutgoing::text("the first".into())).unwrap();
     core.chat_send(id, ChatOutgoing::text("the second".into())).unwrap();
     wait_for("both messages", || since_start(&log, 2, "user ").len() >= 2);
-    wait_for("the turns' end", || state_of(&core, id) == Some(ChatState::Idle) && core.chat_buffer(id, 0).unwrap().frames.iter().filter(|frame| frame["type"] == "result").count() == 2);
+    wait_for("the turns' end", || state_of(&core, id) == Some(ChatState::Idle) && frames_of(&core, id).iter().filter(|frame| frame["type"] == "result").count() == 2);
     let woke = starts(&log);
     assert_eq!(woke.len(), 2, "{woke:?}");
     assert!(woke[1].contains(&format!("--resume {session}")), "{}", woke[1]);
@@ -584,7 +594,7 @@ fn a_chat_asleep_wakes_for_a_message_and_loses_none() {
     assert!(at("\"effortLevel\":\"high\"") < at("the first") && at("the first") < at("the second"), "{said:?}");
     assert_eq!(since_start(&log, 1, "user ").len(), 2, "each message once: {said:?}");
 
-    let frames = core.chat_buffer(id, 0).unwrap().frames;
+    let frames = frames_of(&core, id);
     let told = |state: &str| frames.iter().filter(|frame| frame["kind"] == "state" && frame["state"] == state).count();
     assert_eq!((told("starting"), told("exited")), (1, 0), "the tab was told of the sleep or the wake");
     assert!(!frames.iter().any(|frame| frame["kind"] == "unsent" || frame["kind"] == "error"));
@@ -610,7 +620,7 @@ fn a_wake_that_fails_hands_the_message_back() {
     fs::write(dir.join("die"), "").unwrap();
     core.chat_send(id, ChatOutgoing::text("words not to lose".into())).unwrap();
     wait_for("the failed wake", || state_of(&core, id) == Some(ChatState::Exited));
-    let frames = core.chat_buffer(id, 0).unwrap().frames;
+    let frames = frames_of(&core, id);
     let unsent = frames.iter().find(|frame| frame["kind"] == "unsent").expect("the message is handed back");
     assert_eq!(unsent["text"], "words not to lose");
     wait_for("its exit", || events.lock().unwrap().iter().any(|event| event.contains("\"reason\":\"startFailed\"")));
@@ -696,10 +706,11 @@ fn a_chats_session_runs_on_through_its_sleep_and_its_wake() {
     let at = |word: &str| said.iter().position(|line| line.contains(word)).unwrap_or_else(|| panic!("{word} in {said:?}"));
     assert!(at("\"mode\":\"plan\"") < at("the words"), "{said:?}");
     let buffer = core.chat_buffer(id, 0).unwrap();
-    let told = |state: &str| buffer.frames.iter().filter(|frame| frame["kind"] == "state" && frame["state"] == state).count();
+    let frames = frames_in(&buffer);
+    let told = |state: &str| frames.iter().filter(|frame| frame["kind"] == "state" && frame["state"] == state).count();
     assert_eq!(told("running"), 1, "a state of the wake reached the tab");
     let of_the_wake = |frame: &&Value| frame["type"] == "system" && (frame["subtype"].as_str().is_some_and(|subtype| subtype.starts_with("hook_")) || frame["subtype"] == "informational" || frame["permissionMode"] == "auto");
-    assert_eq!(buffer.frames.iter().filter(of_the_wake).count(), 0, "what the process said as it ended or started reached the tab");
+    assert_eq!(frames.iter().filter(of_the_wake).count(), 0, "what the process said as it ended or started reached the tab");
     assert_eq!(buffer.info.and_then(|info| info.permission_mode).as_deref(), Some("plan"));
     core.dispose();
 }
@@ -717,7 +728,7 @@ fn a_chat_asleep_wakes_only_where_and_as_it_stood() {
     NAP.with(|nap| *nap.borrow_mut() = Some((Duration::from_millis(200), Duration::from_millis(40))));
     let handed_back = |id: u64, words: &str| {
         wait_for("the failed wake", || state_of(&core, id) == Some(ChatState::Exited));
-        let frames = core.chat_buffer(id, 0).unwrap().frames;
+        let frames = frames_of(&core, id);
         let unsent = frames.iter().find(|frame| frame["kind"] == "unsent").expect("the message is handed back");
         assert_eq!(unsent["text"], words);
         assert!(!log_of(&log).contains(words), "it went to a process: {}", log_of(&log));
@@ -873,7 +884,7 @@ fn a_chat_not_shown_loses_no_frame_and_ends_after_them() {
         last
     };
     let held = || core.chat_buffer(id, 0).unwrap().seq;
-    let words = || core.chat_buffer(id, 0).unwrap().frames.iter().filter(|frame| frame["type"] == "stream_event").count();
+    let words = || frames_of(&core, id).iter().filter(|frame| frame["type"] == "stream_event").count();
 
     // Hidden: the turn's start is told (the tab row's dot), what it streams waits.
     core.chat_send(id, ChatOutgoing::text("go".into())).unwrap();

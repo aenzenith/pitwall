@@ -13,13 +13,13 @@
         "zh-Hans": "用一整天内存也不再膨胀"
       },
       "body": {
-        "en": "The window no longer gathers memory while it waits behind other windows, and chats stop keeping a second copy of every file Claude reads.",
-        "tr": "Pencere başka pencerelerin arkasında beklerken artık bellek biriktirmiyor. Sohbetler de Claude'un okuduğu her dosyanın ikinci bir kopyasını tutmuyor.",
-        "de": "Das Fenster sammelt keinen Speicher mehr an, während es hinter anderen Fenstern wartet, und Chats behalten keine zweite Kopie mehr von jeder Datei, die Claude liest.",
-        "es": "La ventana ya no acumula memoria mientras espera detrás de otras, y los chats dejan de guardar una segunda copia de cada archivo que lee Claude.",
-        "ru": "Окно больше не копит память, пока ждёт за другими окнами, а чаты не хранят вторую копию каждого файла, который читает Claude.",
-        "ja": "ほかのウィンドウの後ろで待っている間にメモリがたまらなくなり、チャットも Claude が読んだファイルを二重に持たなくなりました。",
-        "zh-Hans": "窗口在其他窗口后面等待时不再堆积内存，聊天也不再为 Claude 读过的每个文件多存一份。"
+        "en": "The window no longer gathers memory while it waits behind other windows, and open chats now need far less of it.",
+        "tr": "Pencere başka pencerelerin arkasında beklerken artık bellek biriktirmiyor. Açık sohbetler de eskisine göre çok daha az bellek tutuyor.",
+        "de": "Das Fenster sammelt keinen Speicher mehr an, während es hinter anderen Fenstern wartet, und offene Chats brauchen jetzt viel weniger davon.",
+        "es": "La ventana ya no acumula memoria mientras espera detrás de otras, y los chats abiertos ahora ocupan mucha menos.",
+        "ru": "Окно больше не копит память, пока ждёт за другими окнами, а открытые чаты теперь занимают её гораздо меньше.",
+        "ja": "ほかのウィンドウの後ろで待っている間にメモリがたまらなくなり、開いているチャットが使うメモリも大きく減りました。",
+        "zh-Hans": "窗口在其他窗口后面等待时不再堆积内存，打开的聊天占用的内存也少了很多。"
       }
     }
   ]

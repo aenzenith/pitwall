@@ -22,6 +22,7 @@ use std::process::ExitStatus;
 use std::sync::mpsc;
 use std::sync::Condvar;
 
+use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
 use super::board::tab_name;
@@ -43,7 +44,8 @@ pub(super) const UNTRUSTED: &str = "untrusted";
 /// What it fails with when the session runs elsewhere (a terminal, VS Code): one writer per log.
 pub(super) const ELSEWHERE: &str = "elsewhere";
 
-/// The most a tab holds of what its process said, for a window that comes back (`chat_buffer`).
+/// The most a tab holds of what its process said, for a window that comes back (`chat_buffer`):
+/// in bytes of the frames' JSON text, which is what they take there (`Held::frame`).
 const BUFFER_BYTES: usize = 16 * 1024 * 1024;
 const BUFFER_FRAMES: usize = 5_000;
 /// How long frames gather before they go to the window as one event.
@@ -146,7 +148,10 @@ enum Out {
 /// A frame held for `chat_buffer`.
 struct Held {
     n: u64,
-    frame: Value,
+    /// As JSON text: what it weighs is what it takes. Held as a `Value` it took two to four times
+    /// its text (a node, a key and a map entry for every field), and five chats a long day held
+    /// about 180 MB that way.
+    frame: Box<RawValue>,
     weight: usize,
     /// A tool's output: the first to go when the buffer is full.
     tool: bool,
@@ -368,21 +373,29 @@ impl ChatTab {
 
     /// Hands `frame` to the window and holds it for `chat_buffer`, the buffer kept in bounds.
     fn push(&self, shared: &mut Shared, frame: Value) {
-        self.push_as(shared, frame.clone(), frame);
+        self.push_as(shared, frame, None);
     }
 
-    /// `push`, the window given `live` now and the buffer holding `frame`, a lighter copy of it.
-    /// Once a message's stream ended, its partial frames go: its `assistant` frames hold it whole,
-    /// and a window that comes in while it streams still gets every word so far.
-    fn push_as(&self, shared: &mut Shared, live: Value, frame: Value) {
+    /// `push`, the window given `live` now and the buffer holding `lighter`, a lighter copy of it,
+    /// when there is one. Once a message's stream ended, its partial frames go: its `assistant`
+    /// frames hold it whole, and a window that comes in while it streams still gets every word so
+    /// far.
+    fn push_as(&self, shared: &mut Shared, live: Value, lighter: Option<Value>) {
         shared.seq += 1;
         shared.active = Instant::now();
-        let kind = frame.get("type").and_then(Value::as_str).unwrap_or_default();
-        let tool = kind == "user" && tool_output(&frame);
-        let (stream, ended) = if kind == "stream_event" { stream_of(shared, &frame) } else { (None, false) };
-        let history = kind == "pitwall" && frame.get("kind").and_then(Value::as_str) == Some("history");
-        let weight = weight(&frame);
+        let held = lighter.as_ref().unwrap_or(&live);
+        let kind = held.get("type").and_then(Value::as_str).unwrap_or_default();
+        let tool = kind == "user" && tool_output(held);
+        let (stream, ended) = if kind == "stream_event" { stream_of(shared, held) } else { (None, false) };
+        let history = kind == "pitwall" && held.get("kind").and_then(Value::as_str) == Some("history");
+        // Copied into a block of its own size: the text grows by doubling, and the shrink that ends
+        // `to_raw_value` leaves the block as large as it grew (half as much again, measured).
+        let frame = serde_json::value::to_raw_value(held).map(|text| RawValue::to_owned(&text));
         let _ = self.out.send(Out::Frame(shared.seq, live));
+        let Ok(frame) = frame else {
+            return;
+        };
+        let weight = frame.get().len();
         shared.weight += weight;
         shared.frames.push_back(Held { n: shared.seq, frame, weight, tool, stream: stream.clone(), history });
         if let Some(key) = stream.filter(|_| ended) {
@@ -590,16 +603,6 @@ fn stamp(frame: &mut Value) {
     }
 }
 
-/// About how many bytes a frame holds: its text and a little for each value.
-fn weight(value: &Value) -> usize {
-    match value {
-        Value::String(text) => text.len() + 2,
-        Value::Array(items) => items.iter().map(weight).sum::<usize>() + 2,
-        Value::Object(fields) => fields.iter().map(|(key, value)| key.len() + 3 + weight(value)).sum::<usize>() + 2,
-        _ => 8,
-    }
-}
-
 /// A user frame that carries a tool's result.
 fn tool_output(frame: &Value) -> bool {
     frame.pointer("/message/content").and_then(Value::as_array).is_some_and(|blocks| blocks.iter().any(|block| block.get("type").and_then(Value::as_str) == Some("tool_result")))
@@ -767,7 +770,7 @@ struct Made<'a> {
 #[serde(rename_all = "camelCase")]
 pub struct ChatBuffer {
     pub seq: u64,
-    pub frames: Vec<Value>,
+    pub frames: Vec<Box<RawValue>>,
     pub state: ChatState,
     pub info: Option<ChatInfo>,
     pub pending: Vec<ChatPending>,
@@ -1077,7 +1080,10 @@ impl Core {
         {
             let mut shared = tab.lock();
             if !history.is_empty() {
-                tab.push(&mut shared, own("history", json!({ "frames": history })));
+                // Moved in, not copied by `json!`: a long session's turns are many MB of values.
+                let mut frame = own("history", json!({}));
+                frame["frames"] = Value::Array(history);
+                tab.push(&mut shared, frame);
             }
             if let Some(prompt) = &made.prompt {
                 let uuid = new_uuid();
@@ -1085,7 +1091,7 @@ impl Core {
                 let (live, held) = echoed(&uuid, prompt);
                 shared.held.push(Waiting { uuid, line, text: prompt.text.clone(), carry: Vec::new() });
                 shared.title_from = title_source(&prompt.text);
-                tab.push_as(&mut shared, live, held);
+                tab.push_as(&mut shared, live, Some(held));
             }
         }
         self.chats().insert(view.id, Arc::clone(&tab));
@@ -1848,7 +1854,7 @@ impl Core {
         // The turn it starts may change the files a dry run listed: it is asked again.
         shared.dry_runs.clear();
         let (live, held) = echoed(&uuid, &message);
-        tab.push_as(&mut shared, live, held);
+        tab.push_as(&mut shared, live, Some(held));
         drop(shared);
         if wake {
             self.chat_rouse(&tab);

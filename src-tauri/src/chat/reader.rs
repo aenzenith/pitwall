@@ -9,6 +9,9 @@ use serde_json::Value;
 
 /// The longest line read: a replayed image or an MCP result can be several MB, never this.
 pub const LINE_CAP: usize = 64 * 1024 * 1024;
+/// The room a line's buffer keeps once the line is handed on: without a bound the longest line
+/// it ever read (a picture, a long result) stayed held for as long as the chat ran.
+const LINE_KEEP: usize = 1024 * 1024;
 
 /// How a read ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +64,7 @@ pub fn read(source: impl Read, cap: usize, mut frame: impl FnMut(Value) -> bool)
                 Some(true) => {}
             }
             line.clear();
+            line.shrink_to(LINE_KEEP);
         }
     }
 }
