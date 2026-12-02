@@ -60,7 +60,7 @@ holdWhileWindowMoves();
 // Screen readers, hyphenation and `text-transform` (the Turkish İ) follow the page language.
 watchEffect(() => (document.documentElement.lang = language.value));
 
-// Off screen, every CSS animation stands still (tokens.css: html.paused).
+// Off screen, every CSS animation stands still and no transition starts (tokens.css: html.paused).
 watchEffect(() => document.documentElement.classList.toggle("paused", !visible.value));
 
 // No browser context menu but a text field's (Paste…) and selected text's in selectable output

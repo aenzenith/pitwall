@@ -13,7 +13,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use super::wire::drop_media;
+use super::wire::{drop_media, trim_tool_result};
 
 /// The most turns' frames kept: the latest.
 pub const FRAMES_MAX: usize = 2_000;
@@ -143,7 +143,9 @@ fn frame_of(line: &[u8]) -> Option<Value> {
             frame.insert("origin".into(), origin.clone());
         }
     }
-    Some(Value::Object(frame))
+    let mut frame = Value::Object(frame);
+    trim_tool_result(&mut frame);
+    Some(frame)
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {

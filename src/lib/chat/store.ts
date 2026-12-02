@@ -1285,7 +1285,10 @@ function toolResult(model: ChatModel, inner: Inner, block: { tool_use_id: string
   const { text, images, pictures } = resultText(block.content);
   const error = block.is_error === true;
   if (tool) {
-    tool.result = { text, error, data: data ?? null, images, pictures };
+    // What the CLI says of the call (`tool_use_result`) is read below as it comes; only a
+    // question's answers are read again later (ToolRow). The rest goes: a Read's file, an Edit's
+    // whole file before the edit, a command's output once more, held as long as the chat.
+    tool.result = { text, error, data: tool.name === "AskUserQuestion" ? (data ?? null) : null, images, pictures };
     if (pictures.length) {
       if (!inner.pictured.includes(tool)) inner.pictured.push(tool);
       let held = inner.pictured.reduce((sum, each) => sum + (each.result?.pictures.length ?? 0), 0);

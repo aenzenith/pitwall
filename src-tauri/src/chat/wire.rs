@@ -225,15 +225,34 @@ pub fn drop_media(content: &mut Value) {
     }
 }
 
+/// What of a tool's own account of its call (`tool_use_result`) nothing in the window reads: a
+/// Read's file (its whole text, or a picture's whole data, which the result's own blocks carry
+/// already) and a change's whole file as it was before and after (`structuredPatch` holds the
+/// change). A day's Read results alone weighed about a hundred MB, held twice for as long as their
+/// chat was open: in the core's buffer and in the window's page.
+const UNREAD_RESULT: [&str; 4] = ["file", "originalFile", "original_file", "updated_file"];
+
+/// A user frame's `tool_use_result` without what the window never reads (`UNREAD_RESULT`).
+pub fn trim_tool_result(frame: &mut Value) {
+    if let Some(fields) = frame.get_mut("tool_use_result").and_then(Value::as_object_mut) {
+        for key in UNREAD_RESULT {
+            fields.remove(key);
+        }
+    }
+}
+
 /// A frame of the CLI's made fit for the window, in place: a replayed user message without its
-/// images' and documents' data, a permission's reason without escapes, a result without when the
-/// credential ends.
+/// images' and documents' data, a tool's result without what the window never reads, a
+/// permission's reason without escapes, a result without when the credential ends.
 pub fn sanitize(frame: &mut Value) {
     match frame.get("type").and_then(Value::as_str) {
-        Some("user") if frame.get("isReplay").and_then(Value::as_bool) == Some(true) => {
-            if let Some(content) = frame.pointer_mut("/message/content") {
-                drop_media(content);
+        Some("user") => {
+            if frame.get("isReplay").and_then(Value::as_bool) == Some(true) {
+                if let Some(content) = frame.pointer_mut("/message/content") {
+                    drop_media(content);
+                }
             }
+            trim_tool_result(frame);
         }
         Some("result") => {
             if let Some(fields) = frame.as_object_mut() {

@@ -663,11 +663,16 @@ dialog::backdrop {
   color: var(--text-faint);
 }
 
-/* While the window is off screen (lib/store: visible), nothing animates. */
+/* While the window is off screen (lib/store: visible), nothing animates, and nothing starts a
+   transition: WebKit draws nothing for a hidden page, and every transition a change starts there is
+   held, with its keyframes, until it draws again, about 6 KB each. A state that comes every few
+   seconds held tens of thousands of them over a day behind other windows. Off screen a change
+   lands at once instead, as it would unseen anyway. */
 html.paused *,
 html.paused *::before,
 html.paused *::after {
   animation-play-state: paused !important;
+  transition: none !important;
 }
 
 /* For screen readers only. */

@@ -1,25 +1,25 @@
 {
-  "since": "1.29.1",
+  "since": "1.29.2",
   "notes": [
     {
-      "kind": "new",
+      "kind": "fix",
       "title": {
-        "en": "Every radio tool in one switch",
-        "tr": "Takım radyosunun araçları tek anahtarla açılıp kapanıyor",
-        "de": "Alle Werkzeuge des Teamfunks mit einem Schalter",
-        "es": "Todas las herramientas de la radio con un solo interruptor",
-        "ru": "Все инструменты командного радио одним переключателем",
-        "ja": "チーム無線のツールをまとめて切り替えられるようになりました",
-        "zh-Hans": "车队无线电的工具可以一键全开全关了"
+        "en": "Less memory over a long day",
+        "tr": "Gün içinde şişen bellek düzeltildi",
+        "de": "Kein Speicherzuwachs mehr über den Tag",
+        "es": "Pitwall ya no engorda a lo largo del día",
+        "ru": "Память больше не растёт за день",
+        "ja": "一日使ってもメモリが膨らまなくなりました",
+        "zh-Hans": "用一整天内存也不再膨胀"
       },
       "body": {
-        "en": "A switch at the top of the team radio's list turns all its tools on or off together, so you no longer flip them one by one.",
-        "tr": "Listenin en üstündeki anahtar bütün araçları birlikte açıp kapatıyor, artık tek tek uğraşmıyorsun.",
-        "de": "Ein Schalter oben in der Liste schaltet alle Werkzeuge auf einmal ein oder aus, du musst sie nicht mehr einzeln umlegen.",
-        "es": "Un interruptor arriba de la lista enciende o apaga todas las herramientas a la vez, ya no tienes que ir una por una.",
-        "ru": "Переключатель над списком включает или выключает все инструменты сразу, больше не нужно щёлкать каждый по отдельности.",
-        "ja": "一覧のいちばん上のスイッチで、すべてのツールを一度にオン・オフできます。ひとつずつ切り替える必要はもうありません。",
-        "zh-Hans": "列表顶部的开关能一次打开或关闭所有工具，不用再一个个去点了。"
+        "en": "The window no longer gathers memory while it waits behind other windows, and chats stop keeping a second copy of every file Claude reads.",
+        "tr": "Pencere başka pencerelerin arkasında beklerken artık bellek biriktirmiyor. Sohbetler de Claude'un okuduğu her dosyanın ikinci bir kopyasını tutmuyor.",
+        "de": "Das Fenster sammelt keinen Speicher mehr an, während es hinter anderen Fenstern wartet, und Chats behalten keine zweite Kopie mehr von jeder Datei, die Claude liest.",
+        "es": "La ventana ya no acumula memoria mientras espera detrás de otras, y los chats dejan de guardar una segunda copia de cada archivo que lee Claude.",
+        "ru": "Окно больше не копит память, пока ждёт за другими окнами, а чаты не хранят вторую копию каждого файла, который читает Claude.",
+        "ja": "ほかのウィンドウの後ろで待っている間にメモリがたまらなくなり、チャットも Claude が読んだファイルを二重に持たなくなりました。",
+        "zh-Hans": "窗口在其他窗口后面等待时不再堆积内存，聊天也不再为 Claude 读过的每个文件多存一份。"
       }
     }
   ]
