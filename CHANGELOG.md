@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.2](https://github.com/aenzenith/pitwall/compare/v1.29.1...v1.29.2) (2026-12-02)
+
+
+### Improvements
+
+* **radio:** the tools' list got an All switch ([8f0f7a1](https://github.com/aenzenith/pitwall/commit/8f0f7a11b4d3bfdd9849a4b8d781091cf99907c1))
+
 ## [1.29.1](https://github.com/aenzenith/pitwall/compare/v1.29.0...v1.29.1) (2026-12-01)
 
 
