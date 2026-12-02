@@ -692,6 +692,26 @@ const updateLine = computed(() => {
   }
 });
 
+/** The rail's foot: where the update stands, on a line or two (when it was last asked, or how much
+ * has come, under its own line). */
+const releaseLines = computed<string[]>(() => {
+  const state = update.value;
+  if (!state) return [];
+  switch (state.status) {
+    case "idle":
+      if (state.offline) return [t("about.update.offline")];
+      if (state.checkedAt === null) return [t("about.update.current")];
+      return [t("about.update.current"), t("settings.release.checked", { time: ago(state.checkedAt, now.value) })];
+    case "downloading": {
+      const version = state.version ?? "";
+      const done = megabytes(state.downloaded);
+      return [t("settings.release.downloading", { version }), state.total === null ? done : t("settings.release.size", { done, total: megabytes(state.total) })];
+    }
+    default:
+      return updateLine.value ? [updateLine.value] : [];
+  }
+});
+
 /** How far the download is, 0–100; null when it isn't downloading or the server gave no size. */
 const downloadShare = computed(() => {
   const state = update.value;
@@ -808,7 +828,7 @@ function setGround(choice: Ground): void {
 
     <div class="frame">
       <nav class="rail" data-h="sheet" data-bend="left" data-cut="4 14 4 14">
-        <div class="tabs" data-h="list" role="tablist" :aria-label="t('settings.sections')" aria-orientation="vertical">
+        <div class="tabs" data-h="list" data-hclip role="tablist" :aria-label="t('settings.sections')" aria-orientation="vertical">
         <button
           v-for="section in tabs"
           :key="section.id"
@@ -833,7 +853,7 @@ function setGround(choice: Ground): void {
           </span>
           {{ t(section.label) }}
         </button>
-        <div class="grow"></div>
+        <!-- About, right after the last tab. -->
         <button
           type="button"
           data-h="row"
@@ -847,6 +867,74 @@ function setGround(choice: Ground): void {
           <span class="tab-icon"><Icon name="info" :size="15" /></span>
           {{ t("settings.about") }}
         </button>
+        </div>
+        <!-- Pitwall's own version at the rail's foot: where its update stands, and at the right the
+             one thing to do about it (check, the update's dialog, the download page). A build that
+             never asks (`off`) shows none of it. -->
+        <div v-if="update && update.status !== 'off'" class="release">
+          <i class="release-rule" data-h="rule" aria-hidden="true"></i>
+          <div class="release-row">
+            <span class="release-text">
+              <span class="release-version">
+                <i v-if="update.status === 'ready' || update.status === 'available'" class="release-dot" data-h="dot" data-tone="run"></i>
+                {{ t("about.version", { version: update.current }) }}
+              </span>
+              <small v-for="line in releaseLines" :key="line" :class="{ ok: update.status === 'ready' }">{{ line }}</small>
+            </span>
+            <button
+              v-if="update.status === 'idle' || update.status === 'checking' || update.status === 'failed'"
+              type="button"
+              data-h="btn"
+              data-quiet
+              class="control release-act"
+              :disabled="update.status === 'checking'"
+              :aria-busy="update.status === 'checking'"
+              :aria-label="t(update.status === 'failed' ? 'about.update.retry' : 'about.update.check')"
+              :title="t(update.status === 'failed' ? 'about.update.retry' : 'about.update.check')"
+              @click="checkUpdate"
+            >
+              <Spinner v-if="update.status === 'checking'" :size="12" />
+              <Icon v-else name="restart" :size="14" />
+            </button>
+            <button
+              v-else-if="update.status === 'ready' || update.status === 'installing'"
+              type="button"
+              data-h="btn"
+              data-primary
+              data-tone="run"
+              data-cut="4"
+              class="control release-go"
+              :disabled="update.status === 'installing'"
+              :aria-busy="update.status === 'installing'"
+              @click="emit('openUpdate')"
+            >
+              <span :class="{ hidden: update.status === 'installing' }">{{ t("update.button") }}</span>
+              <Spinner v-if="update.status === 'installing'" class="over" :size="11" />
+            </button>
+            <button
+              v-else-if="update.status === 'available'"
+              type="button"
+              data-h="btn"
+              data-quiet
+              class="control release-act"
+              :aria-label="t('update.openPage')"
+              :title="t('update.openPage')"
+              @click="api.openLink('releases')"
+            >
+              <Icon name="external" :size="14" />
+            </button>
+          </div>
+          <span
+            v-if="downloadShare !== null"
+            class="release-bar"
+            data-h="bar"
+            :data-v="Math.round(downloadShare)"
+            role="progressbar"
+            :aria-label="t('about.update.progress')"
+            :aria-valuenow="Math.round(downloadShare)"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          ></span>
         </div>
       </nav>
 
@@ -1448,14 +1536,19 @@ function setGround(choice: Ground): void {
   padding: 10px 8px;
 }
 
+/* Takes the room the version's foot leaves; in a window too short for every tab, it scrolls and the
+   foot stays whole. */
 .tabs {
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 1px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.rail button {
+.tabs button {
   height: 34px;
   flex-shrink: 0;
   display: flex;
@@ -1468,17 +1561,13 @@ function setGround(choice: Ground): void {
   white-space: nowrap;
 }
 
-.rail button:hover {
+.tabs button:hover {
   color: var(--lit);
 }
 
-.rail button.on {
+.tabs button.on {
   color: var(--strong);
   font-weight: 500;
-}
-
-.rail .grow {
-  flex-grow: 1;
 }
 
 /* One width for every icon, so the labels line up. */
@@ -1490,8 +1579,81 @@ function setGround(choice: Ground): void {
   color: var(--muted);
 }
 
-.rail button.on .tab-icon {
+.tabs button.on .tab-icon {
   color: var(--soft);
+}
+
+/* Pitwall's own version at the rail's foot, under the tabs' list (which takes the room left): a
+   rule over it, the version and where its update stands, and at its right the one thing to do. */
+.release {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 2px 0;
+}
+
+.release-rule {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 0;
+}
+
+.release-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 10px;
+}
+
+/* Gives way to the button beside it; a long line wraps. */
+.release-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.release-version {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.release-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.release-text small {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.release-text small.ok {
+  color: var(--run-text);
+}
+
+.release-act,
+.release-go {
+  border: 0;
+  background: transparent;
+}
+
+.release-go {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.release-bar {
+  height: 4px;
+  margin: 8px 4px 2px 10px;
 }
 
 /* The tab's sheet: its name over it, its rows scrolling under. */

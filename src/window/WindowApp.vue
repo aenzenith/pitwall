@@ -1050,24 +1050,33 @@ function server(project: Project): string {
       <div v-if="!isWindows" class="brand" :data-tauri-drag-region="dragRegion">
         <PitwallGlyph :size="28" />
         <span>Pitwall</span>
-        <!-- Across from the logo: the installed version, and at the far right the way to a new one.
-             The version drags the window with the rest; the button takes its own click (Tauri
-             leaves a button out of a drag region, as it does the toolbar's). -->
+        <!-- Across from the logo: the installed version, and in its place while a new one waits the
+             way to it, a kit button in the run's tone that names the version coming. The version
+             drags the window with the rest; the button takes its own click (Tauri leaves a button
+             out of a drag region, as it does the toolbar's). -->
         <span v-if="update" class="brand-end">
-          <span class="version">{{ update.current }}</span>
           <button
             v-if="updateButton"
             type="button"
             class="update"
+            data-h="btn"
+            data-primary
+            data-tone="run"
+            data-cut="5"
             :disabled="installing"
             :aria-busy="installing"
             :aria-label="installing ? t('about.update.installing', { version: update.version ?? '' }) : t('update.button')"
             :title="installing ? undefined : t('update.button')"
             @click="updateOpen = true"
           >
-            <Spinner v-if="installing" />
-            <Icon v-else name="download" :size="14" />
+            <!-- The label keeps its room under the spinner: the button never changes width. -->
+            <span :class="['update-label', { 'update-hidden': installing }]">
+              <Icon name="download" :size="13" />
+              <span class="update-version">{{ update.version ?? update.current }}</span>
+            </span>
+            <Spinner v-if="installing" class="update-spin" :size="12" />
           </button>
+          <span v-else class="version">{{ update.current }}</span>
         </span>
       </div>
       <!-- The filters, the teams and the pages: in a window too short for them all, they scroll
@@ -1622,23 +1631,36 @@ function server(project: Project): string {
   text-overflow: ellipsis;
 }
 
-/* The same box with the arrow or the spinner in it. */
+/* The kit's plate (data-h="btn") with the arrow and the version coming, or the spinner over them. */
 .update {
-  width: 26px;
+  position: relative;
   height: 26px;
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
-  color: var(--text);
+  padding: 0 9px 0 8px;
+  border: 0;
+  background: transparent;
 }
 
-.update:hover:not(:disabled) {
-  background: var(--bg-control-hover);
+.update-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.update-hidden {
+  visibility: hidden;
+}
+
+.update-version {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.update-spin {
+  position: absolute;
+  inset: 0;
+  margin: auto;
 }
 
 .nav {

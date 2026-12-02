@@ -2,6 +2,27 @@
   "since": "1.29.2",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Updates have a home in Settings",
+        "tr": "Güncellemeler Ayarlar'a yerleşti",
+        "de": "Updates haben jetzt ihren Platz in den Einstellungen",
+        "es": "Las actualizaciones ya tienen su sitio en Ajustes",
+        "ru": "У обновлений появилось своё место в настройках",
+        "ja": "アップデートが設定にまとまりました",
+        "zh-Hans": "更新在设置里有了固定位置"
+      },
+      "body": {
+        "en": "Pitwall's version now sits at the bottom of the Settings sidebar, where you can check for an update and install it. When one is ready, the button by the logo shows its number.",
+        "tr": "Pitwall'un sürümü artık Ayarlar'ın solundaki listenin en altında duruyor, güncellemeyi oradan denetleyip kurabiliyorsun. Yeni sürüm hazır olunca logonun yanındaki düğme numarasını gösteriyor.",
+        "de": "Die Version von Pitwall steht jetzt unten in der Seitenleiste der Einstellungen, dort prüfst und installierst du Updates. Ist eines bereit, zeigt der Knopf neben dem Logo seine Nummer.",
+        "es": "La versión de Pitwall aparece ahora al pie de la barra lateral de Ajustes, desde donde puedes buscar e instalar actualizaciones. Cuando hay una lista, el botón junto al logo muestra su número.",
+        "ru": "Версия Pitwall теперь видна внизу боковой панели настроек: оттуда можно проверить и установить обновление. Когда новая версия готова, кнопка у логотипа показывает её номер.",
+        "ja": "設定のサイドバーのいちばん下に Pitwall のバージョンが表示され、そこでアップデートを確認してインストールできます。準備ができると、ロゴの横のボタンにその番号が出ます。",
+        "zh-Hans": "设置侧栏底部现在会显示 Pitwall 的版本，可以在那里检查并安装更新。新版本准备好后，标志旁的按钮会显示它的版本号。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Less memory over a long day",

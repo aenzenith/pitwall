@@ -11,7 +11,7 @@ import { TITLE_BAR } from "../lib/platform";
 /**
  * Windows: the title bar of Pitwall's own windows (the system's is off, `windows.rs`), on the
  * sidebar's ground: the main window's and the terminals' window's. The logo and the name, then
- * the main window's version with the way to a new one beside it, or another window's name
+ * the main window's version or, while a new one waits, the way to it, or another window's name
  * (`label`); what the window puts in it (its slot) before Windows' three buttons at its end. The
  * rest of it drags the window and a double click fills the screen, as the system's bar does. The
  * window's edges, shadow and corners stay the system's.
@@ -114,7 +114,9 @@ onBeforeUnmount(() => {
         <span class="label-line" aria-hidden="true"></span>
         <span class="label">{{ label }}</span>
       </template>
-      <span v-if="version" class="version">{{ version }}</span>
+      <!-- While a new version waits, the way to it stands in the installed one's place, as the
+           sidebar's does on macOS (WindowApp). The bar is no part of the HUD kit's layers (its glass
+           would cover a plate drawn under it), so this plate is drawn here in CSS. -->
       <button
         v-if="updateButton"
         type="button"
@@ -125,9 +127,13 @@ onBeforeUnmount(() => {
         :title="installing ? undefined : t('update.button')"
         @click="emit('update')"
       >
-        <Spinner v-if="installing" />
-        <Icon v-else name="download" :size="13" />
+        <span :class="['update-label', { 'update-hidden': installing }]">
+          <Icon name="download" :size="12" />
+          <span class="update-version">{{ next ?? version }}</span>
+        </span>
+        <Spinner v-if="installing" class="update-spin" :size="11" />
       </button>
+      <span v-else-if="version" class="version">{{ version }}</span>
     </div>
     <!-- The window's own buttons (the terminals' window's Always on top and Back to Pitwall). -->
     <div v-if="$slots.default" class="end"><slot /></div>
@@ -215,23 +221,48 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
-/* The sidebar's update box, a size down for the bar. */
+/* The sidebar's update button, a size down for the bar: a plate in the run's tone, its rim and a
+   faint fill of it, lit under the pointer. */
 .update {
-  width: 24px;
+  position: relative;
   height: 24px;
   flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid var(--line-strong);
+  padding: 0 8px 0 7px;
+  border: 0;
   border-radius: var(--radius-control);
-  background: var(--bg-control);
-  color: var(--text);
+  background: color-mix(in srgb, var(--run) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--run) 55%, transparent);
+  color: var(--strong);
 }
 
 .update:hover:not(:disabled) {
-  background: var(--bg-control-hover);
+  background: color-mix(in srgb, var(--run) 24%, transparent);
+}
+
+.update:disabled {
+  opacity: 0.5;
+}
+
+.update-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.update-hidden {
+  visibility: hidden;
+}
+
+.update-version {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.update-spin {
+  position: absolute;
+  inset: 0;
+  margin: auto;
 }
 
 .end {
