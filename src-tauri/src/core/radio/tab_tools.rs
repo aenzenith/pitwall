@@ -1,7 +1,9 @@
 //! The terminal panel over the radio: a session lists the tabs of its project's panel, the
 //! user's too, opens Claude, Codex and chat tabs in it, closes them, sends their agents a message,
-//! starts a session that ended in its tab again, reads what an agent last said, renames and pins
-//! a tab, and keeps a chat from falling asleep. The user's word, 2026-11-26: any tab of the
+//! starts a session that ended in its tab again, waits for an agent to be done, reads what an
+//! agent last said, renames and pins a tab, and keeps a chat from falling asleep. A tab is opened
+//! with any of Pitwall's accounts of its agent, named as Pitwall names it (the user's word,
+//! 2026-12-02: no switch of its own, `tab_open`'s covers it); no folder of one is ever told. The user's word, 2026-11-26: any tab of the
 //! project, the user's own included ("ben bir oturumdan şu şu oturumları kapat komutu vermek
 //! isterim"); no shell tab is opened over the radio and no shell is written to; a tab opened over
 //! the radio may open more, bounded by how many stand at once and how many a session opens a
@@ -23,9 +25,12 @@ use super::super::terminal::{first_prompt, tab_sessions, Launch};
 use super::team_tools::{cut, one_line, state_of};
 use super::tools::{fitted, refused, text, Outcome};
 use super::*;
+use crate::accounts::MAIN;
+use crate::agent::HookState;
 use crate::chat::wire::ChatOutgoing;
 use crate::chat::ChatState;
 use crate::claude::TurnKind;
+use crate::settings::AccountSettings;
 use crate::start::{ChatMode, ChatStart, CodexMode, CodexModel, Mode, Model};
 
 /// Tabs opened over the radio that stand in one project at once, and tabs one session opens
@@ -38,6 +43,12 @@ const TABS_LISTED_MAX: usize = 40;
 const NAME_CHARS: usize = 120;
 /// How long a session started again (`tab_wake`) is waited for before its message goes.
 const WAKE_WAIT: Duration = Duration::from_secs(30);
+/// How long `tab_wait` waits when it is given no time, and at most: under the line's own wait for
+/// an answer (`mcp::ANSWER_LIMIT`, a minute) and Codex's for a tool's (its `tool_timeout_sec`,
+/// a minute unless the user set it). How often it looks meanwhile.
+const WAIT_DEFAULT: u64 = 30;
+const WAIT_MAX: u64 = 45;
+const WAIT_EVERY: Duration = Duration::from_millis(750);
 
 const NO_TAB: &str = "There is no such tab in this project's terminal panel. tab_list gives the tabs' ids.";
 const ADMIN: &str = "That is an administrator's shell: nothing is done to it over the radio.";
@@ -53,6 +64,31 @@ struct Seen {
     state: String,
     /// Its agent is at work, starts, or shows a dialog: closed only with `force`.
     busy: bool,
+    /// Its agent is at work or starts (a shell: it runs a program): what `tab_wait` waits out.
+    working: bool,
+    /// Its agent shows a dialog the user answers (a permission, a question).
+    dialog: bool,
+}
+
+/// The account a tab the radio opens runs with when the call names none: of the caller's own
+/// agent, the account of the tab the caller runs in (`own`), the main one named as such, since a
+/// tab given none takes the one in use; else none, the one in use. An agent in a tab of the other
+/// agent's runs with its main account.
+pub(super) fn caller_account(agent: Agent, tab_agent: Agent, own: Option<&TerminalView>) -> Option<String> {
+    if tab_agent != agent {
+        return None;
+    }
+    let own = own?;
+    let its_own = (own.kind == Agent::Codex.tab_kind()) == (agent == Agent::Codex);
+    Some(own.account.clone().filter(|_| its_own).unwrap_or_else(|| MAIN.to_string()))
+}
+
+/// An account as the radio names it: `main` for the main one, else its name in Pitwall.
+fn account_word(accounts: &AccountSettings, id: Option<&str>) -> String {
+    match id.filter(|id| *id != MAIN).and_then(|id| accounts.others.iter().find(|account| account.id == id)) {
+        Some(account) => account.name.clone(),
+        None => MAIN.to_string(),
+    }
 }
 
 /// What a tab is, in a word or two.
@@ -121,6 +157,7 @@ impl Core {
             "tab_close" => self.radio_tab_close(agent, project, session, args),
             "tab_send" => self.radio_tab_send(agent, project, session, args),
             "tab_wake" => self.radio_tab_wake(project, args),
+            "tab_wait" => self.radio_tab_wait(project, args),
             "tab_result" => self.radio_tab_result(project, args),
             "tab_rename" => self.radio_tab_rename(project, args),
             "tab_pin" => self.radio_tab_pin(project, args),
@@ -193,33 +230,36 @@ impl Core {
                         words.push_str(", kept awake");
                     }
                     let busy = matches!(state, ChatState::Starting | ChatState::Running | ChatState::RequiresAction) && !asleep;
-                    return Seen { view, session, state: words, busy };
+                    let working = matches!(state, ChatState::Starting | ChatState::Running) && !asleep;
+                    let dialog = state == ChatState::RequiresAction && !asleep;
+                    return Seen { view, session, state: words, busy, working, dialog };
                 }
                 if view.elevated {
-                    return Seen { view, session: None, state: "an administrator's shell".into(), busy: false };
+                    return Seen { view, session: None, state: "an administrator's shell".into(), busy: false, working: false, dialog: false };
                 }
                 if let Some(rest) = view.rest {
                     let state = match rest {
                         RestState::Resting => "idle, resting: Pitwall ended its process to free memory; tab_wake starts its session again",
                         RestState::Waking => "its session is starting again after a rest",
                     };
-                    return Seen { session: runs.get(&view.id).cloned().or_else(|| self.tab_seen(view.id)), view, state: state.into(), busy: rest == RestState::Waking };
+                    let waking = rest == RestState::Waking;
+                    return Seen { session: runs.get(&view.id).cloned().or_else(|| self.tab_seen(view.id)), view, state: state.into(), busy: waking, working: waking, dialog: false };
                 }
                 if let Some((agent, id)) = runs.get(&view.id).cloned() {
-                    let (state, busy) = match state_now(agent, &id) {
+                    let (state, working, dialog) = match state_now(agent, &id) {
                         Some(read) => {
                             let asks = read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| matches!(turn.kind, TurnKind::Asking | TurnKind::Permission));
-                            (state_of(read.phase, read.turn, read.since, read.tool.as_deref()), read.phase == SessionPhase::Working || asks)
+                            (state_of(read.phase, read.turn, read.since, read.tool.as_deref()), read.phase == SessionPhase::Working, asks)
                         }
-                        None => ("running".to_string(), true),
+                        None => ("running".to_string(), true, false),
                     };
                     let state = if Agent::of_tab(&view.kind) == Some(agent) { state } else { format!("{} runs in it: {state}", agent.name()) };
-                    return Seen { view, session: Some((agent, id)), state, busy };
+                    return Seen { view, session: Some((agent, id)), state, busy: working || dialog, working, dialog };
                 }
                 let program = self.terminal_busy(view.id, &mut pass);
                 if Agent::of_tab(&view.kind).is_some() {
                     if self.agent_may_run_with(view.id, &mut pass) {
-                        return Seen { view, session: None, state: "its agent is starting".into(), busy: true };
+                        return Seen { view, session: None, state: "its agent is starting".into(), busy: true, working: true, dialog: false };
                     }
                     let seen = self.tab_seen(view.id);
                     let state = match (program, &seen) {
@@ -227,19 +267,21 @@ impl Core {
                         (false, Some(_)) => "its agent ended; the shell is at its prompt (tab_wake starts its session again)",
                         (false, None) => "its agent ended; the shell is at its prompt",
                     };
-                    return Seen { view, session: seen, state: state.into(), busy: program };
+                    return Seen { view, session: seen, state: state.into(), busy: program, working: program, dialog: false };
                 }
                 let state = if program { "runs a program" } else { "at its prompt" };
-                Seen { view, session: None, state: state.into(), busy: program }
+                Seen { view, session: None, state: state.into(), busy: program, working: program, dialog: false }
             })
             .collect()
     }
 
-    /// The project's tabs, each on a line: its id, kind, name and state, its session's id, who
-    /// opened it, whether it is pinned, the caller's own and the board card it holds.
+    /// The project's tabs, each on a line: its id, kind, name and state, the account its agent
+    /// runs with (by its name), its session's id, who opened it, whether it is pinned, the
+    /// caller's own and the board card it holds.
     fn radio_tab_list(&self, agent: Agent, project: &ProjectView, session: Option<&str>) -> Outcome {
         let own = self.radio_own_tab(agent, session);
         let seen = self.radio_seen(self.radio_tabs(project));
+        let (claudes, codexes) = (self.accounts(), self.codex_accounts());
         let cards: HashMap<u64, String> = {
             let board = self.board();
             board
@@ -259,6 +301,14 @@ impl Core {
         for tab in seen.iter().take(TABS_LISTED_MAX) {
             let view = &tab.view;
             let mut line = format!("- tab {}: {} \"{}\", {}", view.id, kind_of(view), named(view), tab.state);
+            let accounts = match view.kind.as_str() {
+                "claude" | "chat" => Some((Agent::Claude, &claudes)),
+                "codex" => Some((Agent::Codex, &codexes)),
+                _ => None,
+            };
+            if let Some((tab_agent, accounts)) = accounts {
+                line.push_str(&format!(", {}'s account {}", tab_agent.name(), account_word(accounts, view.account.as_deref())));
+            }
             if let Some((_, id)) = &tab.session {
                 line.push_str(&format!(", session {id}"));
             }
@@ -285,8 +335,8 @@ impl Core {
     }
 
     /// A new Claude or Codex terminal, or a Claude chat, in the project's panel, in the background
-    /// (`unasked`: it takes neither the view nor the keyboard), with the caller's account for its
-    /// own agent. Never a shell.
+    /// (`unasked`: it takes neither the view nor the keyboard): with the account `account` names,
+    /// else the caller's own for its own agent, else the one in use. Never a shell.
     fn radio_tab_open(self: &Arc<Self>, agent: Agent, project: &ProjectView, session: &str, args: &Value) -> Outcome {
         let kind = text(args, "kind").unwrap_or_default();
         let (tab_agent, chat) = match kind {
@@ -323,10 +373,17 @@ impl Core {
         let prompt = text(args, "prompt").map(str::to_string);
         let name = text(args, "name").map(tab_name).filter(|name| !name.is_empty());
         let renamed = name.is_some();
-        // The caller's account for its own agent, as its tab runs with it; the one in use else.
-        let account = match tab_agent == agent {
-            true => self.radio_own_tab(agent, Some(session)).and_then(|own| self.lock().terminal_list.iter().find(|view| view.id == own).and_then(|view| view.account.clone())),
-            false => None,
+        // The account it runs with: the one `account` names, else the caller's own (`caller_account`).
+        let account = match text(args, "account") {
+            Some(word) => match self.tab_account(tab_agent, word) {
+                Ok(id) => Some(id),
+                Err(why) => return refused(why),
+            },
+            None => {
+                let own = (tab_agent == agent).then(|| self.radio_own_tab(agent, Some(session))).flatten();
+                let own = own.and_then(|own| self.lock().terminal_list.iter().find(|view| view.id == own).cloned());
+                caller_account(agent, tab_agent, own.as_ref())
+            }
         };
 
         let opened = if chat {
@@ -402,12 +459,28 @@ impl Core {
         }
         self.notify();
 
+        let accounts = self.tab_accounts(tab_agent);
         let mut said = format!(
-            "Opened tab {}: a {} \"{}\" in this project's terminal panel, in the background. Follow it with tab_list, and read its answer with tab_result once its turn is over.",
+            "Opened tab {}: a {} \"{}\" with {}'s account {}, in this project's terminal panel, in the background. Wait for it with tab_wait, and read its answer with tab_result once its turn is over.",
             view.id,
             kind_of(&view),
-            named(&view)
+            named(&view),
+            tab_agent.name(),
+            account_word(&accounts, view.account.as_deref()),
         );
+        // A Codex session is told of by Pitwall's hook in its account's Codex alone.
+        if tab_agent == Agent::Codex {
+            let home = view.account.as_deref().and_then(|id| accounts.others.iter().find(|account| account.id == id)).map_or_else(|| self.codex_main_home(), |account| PathBuf::from(&account.dir));
+            match self.codex_hook_in(&home) {
+                HookState::Missing => said.push_str(
+                    " Pitwall's hook isn't in that account's Codex, so Pitwall can't follow this tab: tab_wait, tab_list and tab_result won't see its session. The user adds it in Pitwall: Settings › Agents › Codex.",
+                ),
+                HookState::Waiting => said.push_str(
+                    " Pitwall hasn't heard from its hook in that account's Codex yet: until the user trusts it there (Codex's /hooks), tab_wait, tab_list and tab_result may not follow this tab.",
+                ),
+                HookState::Working => {}
+            }
+        }
         // On Windows a terminal's agent starts without its first prompt (`claude_command`).
         if cfg!(windows) && !chat && text(args, "prompt").is_some() {
             said.push_str(" On Windows its prompt isn't given to it as it starts: send it with tab_send once the agent is up.");
@@ -602,6 +675,117 @@ impl Core {
         }
     }
 
+    /// `agent`'s accounts as the settings hold them.
+    fn tab_accounts(&self, agent: Agent) -> AccountSettings {
+        match agent {
+            Agent::Claude => self.accounts(),
+            Agent::Codex => self.codex_accounts(),
+        }
+    }
+
+    /// The accounts of each agent that is on, by the names `account` takes: `main`, then each
+    /// other whose folder is there.
+    fn tab_account_names(&self) -> String {
+        let mut parts = Vec::new();
+        for agent in Agent::ALL {
+            if !self.agent_on(agent) {
+                continue;
+            }
+            let accounts = self.tab_accounts(agent);
+            let names: Vec<String> = std::iter::once(MAIN.to_string()).chain(accounts.others.iter().filter(|account| Path::new(&account.dir).is_dir()).map(|account| account.name.clone())).collect();
+            parts.push(format!("{}'s {}", agent.name(), names.join(", ")));
+        }
+        format!("Pitwall's accounts: {}.", parts.join("; "))
+    }
+
+    /// The account of `agent` that `word` names (`main`, or the main one's own name, or another
+    /// one's name, as written or in any letter case), as its id (`MAIN` for the main one).
+    /// Refused when there is none of that name, its folder is gone, its claude.ai sign-in is over
+    /// (Claude's, as Claude Code says it) or it isn't signed in (Codex's). An answer names
+    /// accounts by their names alone, never a folder.
+    pub(super) fn tab_account(&self, agent: Agent, word: &str) -> Result<String, String> {
+        let accounts = self.tab_accounts(agent);
+        let name = agent.name();
+        let main = word.eq_ignore_ascii_case(MAIN) || accounts.main_name.as_deref().is_some_and(|own| own.trim().eq_ignore_ascii_case(word));
+        let other = match main {
+            true => None,
+            false => {
+                let mut alike = accounts.others.iter().filter(|account| account.name.eq_ignore_ascii_case(word));
+                match accounts.others.iter().find(|account| account.name == word) {
+                    Some(account) => Some(account),
+                    None => match (alike.next(), alike.next()) {
+                        (Some(account), None) => Some(account),
+                        _ => return Err(format!("{name} has no account named \"{}\". {}", cut(&one_line(word), NAME_CHARS), self.tab_account_names())),
+                    },
+                }
+            }
+        };
+        let (id, dir, shown) = match other {
+            Some(account) => (account.id.clone(), Some(account.dir.clone()), account.name.clone()),
+            None => (MAIN.to_string(), None, MAIN.to_string()),
+        };
+        if dir.as_deref().is_some_and(|dir| !Path::new(dir).is_dir()) {
+            return Err(format!("The folder of {name}'s account \"{shown}\" isn't there any more, so no tab is opened with it. {}", self.tab_account_names()));
+        }
+        match agent {
+            Agent::Claude => {
+                let now = now_ms() as i64;
+                if let Some(end) = self.login_end_of(&id, dir.as_deref()).filter(|end| end.logged_in == Some(false) || end.ends_at.is_some_and(|at| at <= now)) {
+                    let said = match end.ends_at.filter(|at| *at <= now && end.logged_in != Some(false)) {
+                        Some(at) => {
+                            let (year, month, day) = crate::clock::local_date(at as u64);
+                            format!("The claude.ai sign-in of Claude's account \"{shown}\" ended on {year}-{month:02}-{day:02}")
+                        }
+                        None => format!("Claude's account \"{shown}\" isn't signed in"),
+                    };
+                    return Err(format!(
+                        "{said}, so a tab opened with it couldn't work. The user signs it in again in Pitwall: Settings › Claude › Accounts. {}",
+                        self.tab_account_names()
+                    ));
+                }
+            }
+            Agent::Codex => {
+                let home = dir.as_ref().map_or_else(|| self.codex_main_home(), PathBuf::from);
+                if !crate::codex_usage::signed_in(&home) {
+                    return Err(format!(
+                        "Codex's account \"{shown}\" isn't signed in, so a tab opened with it couldn't work. The user signs it in in Pitwall: Settings › Agents › Codex. {}",
+                        self.tab_account_names()
+                    ));
+                }
+            }
+        }
+        Ok(id)
+    }
+
+    /// Waits until the agent of one of the tabs asked for is no longer at work (its turn over, a
+    /// dialog shown, its agent ended, the tab closed) or `seconds` passed (`WAIT_MAX` at most), and
+    /// tells where each stands. Looked at every `WAIT_EVERY`, never under the lock.
+    fn radio_tab_wait(&self, project: &ProjectView, args: &Value) -> Outcome {
+        let mut asked = ids(args, "tabs");
+        if asked.is_empty() {
+            asked = ids(args, "tab");
+        }
+        let mut once = std::collections::HashSet::new();
+        asked.retain(|id| once.insert(*id));
+        asked.truncate(TABS_LISTED_MAX);
+        if asked.is_empty() {
+            return refused("`tabs` lists the ids of the tabs to wait for, as tab_list gives them.");
+        }
+        let seconds = args.get("seconds").and_then(Value::as_u64).unwrap_or(WAIT_DEFAULT).clamp(1, WAIT_MAX);
+        let started = Instant::now();
+        let deadline = started + Duration::from_secs(seconds);
+        loop {
+            let tabs: Vec<TerminalView> = self.radio_tabs(project).into_iter().filter(|view| asked.contains(&view.id)).collect();
+            let gone: Vec<u64> = asked.iter().copied().filter(|id| !tabs.iter().any(|view| view.id == *id)).collect();
+            let seen = self.radio_seen(tabs);
+            let done = !gone.is_empty() || seen.iter().any(|tab| !tab.working);
+            if done || Instant::now() >= deadline {
+                return waited(&asked, &gone, &seen, done, started.elapsed());
+            }
+            thread::sleep(WAIT_EVERY);
+        }
+    }
+
     /// What the agent of a tab last said: its last answer, read from its session's log now and
     /// kept nowhere (`Core::last_message`).
     fn radio_tab_result(&self, project: &ProjectView, args: &Value) -> Outcome {
@@ -688,4 +872,35 @@ impl Core {
         };
         (Reply::ok(said), CallResult::TabAwake { name: view.name, awake })
     }
+}
+
+/// `tab_wait`'s answer: where each tab stands, and what to do next.
+fn waited(asked: &[u64], gone: &[u64], seen: &[Seen], done: bool, waited: Duration) -> Outcome {
+    let head = match (done, waited.as_secs()) {
+        (true, 0) => "Now:".to_string(),
+        (true, secs) => format!("After {secs} s:"),
+        (false, secs) => format!("Still at work after {secs} s:"),
+    };
+    let mut lines = vec![head];
+    for id in asked {
+        if gone.contains(id) {
+            lines.push(format!("- tab {id}: closed, or no such tab in this project"));
+        } else if let Some(tab) = seen.iter().find(|tab| tab.view.id == *id) {
+            lines.push(format!("- tab {id} \"{}\": {}", named(&tab.view), tab.state));
+        }
+    }
+    if seen.iter().any(|tab| tab.dialog) {
+        lines.push("The radio answers no dialog: tell the user, who answers it in Pitwall.".into());
+    }
+    if seen.iter().any(|tab| !tab.working && !tab.dialog && tab.session.is_some()) {
+        lines.push("Read what an agent said with tab_result.".into());
+    }
+    if seen.iter().any(|tab| tab.view.kind == Agent::Codex.tab_kind() && tab.session.is_none() && tab.working) {
+        lines.push("A Codex tab that stays \"starting\" may be one Pitwall can't follow: its hook isn't trusted yet in that account's Codex (/hooks).".into());
+    }
+    if !done {
+        lines.push("Call tab_wait again to go on waiting.".into());
+    }
+    let name = seen.first().map(|tab| tab.view.name.clone()).unwrap_or_default();
+    (Reply::ok(lines.join("\n")), CallResult::TabWaited { name })
 }

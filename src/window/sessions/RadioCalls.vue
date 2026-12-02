@@ -98,6 +98,8 @@ function result(call: RadioCall): string {
       return t("radio.result.tabsSent", { count: came.count });
     case "tabWoken":
       return t("radio.result.tabWoken", { name: came.name });
+    case "tabWaited":
+      return t("radio.result.tabWaited", { name: came.name });
     case "tabRead":
     case "tabRenamed":
       return t("radio.result.read", { title: came.name });

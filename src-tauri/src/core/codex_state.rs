@@ -303,6 +303,28 @@ impl Core {
         Some(status)
     }
 
+    /// Where Pitwall's hook stands in the Codex home `home`, the main one's or an account's: not
+    /// in its `hooks.json`, waiting for the user's trust in that home's Codex (`/hooks`), or at
+    /// work. An account's is weighed as the main one's is, from its own sessions
+    /// (`CodexWatch::hook_state_in`) and what was written down of its file (`heard_since_changed`).
+    /// Missing while Codex is off: nothing of it is read.
+    pub fn codex_hook_in(&self, home: &Path) -> HookState {
+        if !self.agent_on(Agent::Codex) {
+            return HookState::Missing;
+        }
+        if home == self.cfg.codex_home {
+            return self.codex_hook_status().map_or(HookState::Missing, |status| status.state);
+        }
+        let hook = CodexHook::new(home, &self.cfg.registry_dir);
+        if hook.status().state == HookState::Missing {
+            return HookState::Missing;
+        }
+        if hook.trusted_since_changed() || hook.heard_since_changed() {
+            return HookState::Working;
+        }
+        self.codex.lock().map(|codex| codex.hook_state_in(home, hook.changed_at())).unwrap_or(HookState::Waiting)
+    }
+
     /// The hook's state into what the snapshot carries; true when it changed.
     pub(super) fn update_codex_hook_status(&self) -> bool {
         let Some(status) = self.codex_hook_status() else {

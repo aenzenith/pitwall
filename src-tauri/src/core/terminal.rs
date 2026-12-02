@@ -86,8 +86,9 @@ pub struct TerminalView {
     /// restart keep it (`resume.rs`, `restore.rs`). A laps' tab is never pinned.
     pub pinned: bool,
     /// Opened over the radio, by this agent's session (`tab_open`, `radio/tab_tools.rs`): for the
-    /// radio's list and its bound on such tabs. In memory only, in no record.
-    #[serde(skip)]
+    /// radio's list and its bound on such tabs, and for the window, whose tab shows the radio's
+    /// mark. In memory only, in no record (`resume.rs` and `restore.rs` write their own).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<Agent>,
     /// Its agent's session rests (`rest.rs`): its process was ended while it idled unseen, and the
     /// first key starts it again; `waking` while it does. None for every other tab. In no record:

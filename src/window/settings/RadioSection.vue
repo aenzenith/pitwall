@@ -69,6 +69,7 @@ const TEXT: Record<string, Key> = {
   tab_send: "radio.tool.tab_send",
   tab_wake: "radio.tool.tab_wake",
   tab_result: "radio.tool.tab_result",
+  tab_wait: "radio.tool.tab_wait",
   tab_rename: "radio.tool.tab_rename",
   tab_pin: "radio.tool.tab_pin",
   tab_keep_awake: "radio.tool.tab_keep_awake",

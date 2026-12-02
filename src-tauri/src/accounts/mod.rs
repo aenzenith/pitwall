@@ -367,6 +367,10 @@ pub struct AccountView {
     pub missing: bool,
     pub limits: UsageState,
     pub running: usize,
+    /// Where Pitwall's hook stands in its home: a Codex account's other than the main one alone
+    /// (the main home's is Settings' hook card), none for every other.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hook: Option<crate::agent::HookState>,
 }
 
 #[cfg(test)]

@@ -544,7 +544,8 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
           @mouseup.middle="!views.get(pane.leaf.terminal)?.pinned && emit('close', pane.leaf.terminal)"
           @contextmenu.prevent="paneMenu($event, pane.leaf.key, pane.leaf.terminal)"
         >
-          <AgentMark v-if="views.get(pane.leaf.terminal) && views.get(pane.leaf.terminal)?.kind !== 'shell'" :class="{ resting: views.get(pane.leaf.terminal)?.rest }" :agent="views.get(pane.leaf.terminal)!.kind === 'codex' ? 'codex' : 'claude'" :size="11" />
+          <Icon v-if="views.get(pane.leaf.terminal)?.by" name="radio" :class="['radio-mark', views.get(pane.leaf.terminal)?.by, { resting: views.get(pane.leaf.terminal)?.rest }]" :size="12" />
+          <AgentMark v-else-if="views.get(pane.leaf.terminal) && views.get(pane.leaf.terminal)?.kind !== 'shell'" :class="{ resting: views.get(pane.leaf.terminal)?.rest }" :agent="views.get(pane.leaf.terminal)!.kind === 'codex' ? 'codex' : 'claude'" :size="11" />
           <Icon v-else :name="shellIcon(views.get(pane.leaf.terminal)?.shell)" :size="11" />
           <span class="name">{{ nameOf(pane.leaf.terminal) }}</span>
           <span v-if="tabAccountLabel(views.get(pane.leaf.terminal))" class="account">{{ tabAccountLabel(views.get(pane.leaf.terminal)) }}</span>
@@ -730,6 +731,16 @@ body.grabbing .head {
 /* A pane whose agent's session rests (core/rest.rs): its mark fades, as its tab's does. */
 .head .resting {
   opacity: 0.35;
+}
+
+/* A pane of a tab the team radio opened: the radio's mark, as its tab shows it. */
+.head .radio-mark {
+  flex-shrink: 0;
+  color: var(--claude-mark);
+}
+
+.head .radio-mark.codex {
+  color: var(--codex);
 }
 
 .name {

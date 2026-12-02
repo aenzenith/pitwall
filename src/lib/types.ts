@@ -310,6 +310,9 @@ export type TerminalView = {
   /** Its agent's session rests (core/rest.rs): its process was ended to free memory while it
    * idled unseen, and the first key starts it again; `waking` while it does. Absent otherwise. */
   rest?: "resting" | "waking";
+  /** Opened over the team radio, by this agent's session (`tab_open`): the tab shows the radio's
+   * mark in that agent's colour in place of its own. Absent for every other tab; in no record. */
+  by?: Agent;
 };
 
 /** A shell a new terminal can start on Windows, by the core's word for it (core/shells.rs). */
@@ -579,6 +582,10 @@ export type ClaudeAccount = {
   limits: UsageState;
   /** Claude sessions running with it now. */
   running: number;
+  /** Where Pitwall's hook stands in its home: a Codex account's other than the main one alone
+   * (the main home's is the hook card). `waiting`: Codex runs it once the user trusts it there
+   * (`/hooks`). */
+  hook?: "missing" | "waiting" | "working";
 };
 
 /** One MCP server of a sync between the main account and another, by its name only. */
@@ -999,6 +1006,7 @@ export type RadioResult =
   | { kind: "tabsClosed"; count: number }
   | { kind: "tabsSent"; count: number }
   | { kind: "tabWoken"; name: string }
+  | { kind: "tabWaited"; name: string }
   | { kind: "tabRead"; name: string }
   | { kind: "tabRenamed"; name: string }
   | { kind: "tabPinned"; name: string; pinned: boolean }

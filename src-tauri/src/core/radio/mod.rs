@@ -35,6 +35,7 @@ mod lap_tools;
 mod tab_tools;
 pub(super) mod register;
 mod team_tools;
+pub use team_tools::AccountFuel;
 mod tools;
 
 // The command line (`cli`) tells a saved command and an output's current run the same way.
@@ -167,6 +168,8 @@ pub enum CallResult {
     TabsSent { count: usize },
     /// A tab's session started again, its last answer read, or the tab renamed: by its name.
     TabWoken { name: String },
+    /// Tabs waited for (`tab_wait`): by the first one's name.
+    TabWaited { name: String },
     TabRead { name: String },
     TabRenamed { name: String },
     /// A tab pinned, or unpinned (`pinned` false), by its name.

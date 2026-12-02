@@ -136,6 +136,33 @@ impl Core {
         answers.into_iter().filter_map(|(id, end)| end.map(|end| AccountLoginEnd { id, end })).collect()
     }
 
+    /// What Claude Code says of the sign-in of the account `id` alone (its folder `dir`; none: the
+    /// main one), for the radio's `tab_open`: what it said within `LOGIN_END_FOR`, else asked now,
+    /// as Settings asks it, and kept the same way. None while nothing is asked of it (Claude off or
+    /// not found, a Claude Code older than 2.1.318) or it didn't answer.
+    pub(super) fn login_end_of(&self, id: &str, dir: Option<&str>) -> Option<LoginEnd> {
+        let asked = {
+            let inner = self.lock();
+            agents::agent_on(&inner, Agent::Claude) && inner.found.contains(&Agent::Claude)
+        };
+        if !asked || !self.agent_version(Agent::Claude).is_some_and(|version| login_end::speaks(&version)) {
+            return None;
+        }
+        let dir = dir.map(str::to_string);
+        let kept = || self.lock().login_ends.get(id).filter(|(at, asked_with, _)| at.elapsed() < LOGIN_END_FOR && *asked_with == dir).map(|(_, _, end)| *end);
+        if let Some(end) = kept() {
+            return Some(end);
+        }
+        let _one = ASKING_LOGIN_ENDS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        // Asked meanwhile, by Settings or another call.
+        if let Some(end) = kept() {
+            return Some(end);
+        }
+        let end = login_end::ask(dir.as_deref());
+        self.lock().login_ends.insert(id.to_string(), (Instant::now(), dir, end.unwrap_or_default()));
+        end
+    }
+
     /// Forgets what Claude Code said of the account `id`'s sign-in: it was renewed, or the account
     /// removed.
     pub fn forget_login_end(&self, id: &str) {

@@ -10,6 +10,7 @@ use super::super::sessions::Running;
 use super::super::snapshot::build_snapshot;
 use super::tools::{fitted, no_such_command, text};
 use super::*;
+use crate::accounts::MAIN;
 use crate::claude::TurnKind;
 use crate::usage::{Status, UsageState};
 
@@ -23,9 +24,19 @@ const TOOL_CHARS: usize = 80;
 /// `server_output`'s most lines at once (`mcp.rs`), as a cut answer says.
 const LINES_MAX: usize = 200;
 
-/// How the radio is given an agent's limits as last read, for the account in use (`fuel.rs`,
-/// which holds them; the app gives it at its start).
-type FuelRead = Arc<dyn Fn(Agent) -> Option<UsageState> + Send + Sync>;
+/// One account's limits as Pitwall last read them, for `fuel_status`: its name as the radio names
+/// it (`main` for the main one, as `tab_open`'s `account` takes it), whether it is the one in use,
+/// and its reading, none before the first.
+#[derive(Debug, Clone)]
+pub struct AccountFuel {
+    pub name: String,
+    pub in_use: bool,
+    pub state: Option<UsageState>,
+}
+
+/// How the radio is given an agent's accounts' limits as last read (`fuel.rs`, which holds them;
+/// the app gives it at its start): none while the agent is off.
+type FuelRead = Arc<dyn Fn(Agent) -> Option<Vec<AccountFuel>> + Send + Sync>;
 
 /// What these tools keep, in memory only: where each caller last read an output, and how fuel
 /// readings are asked for.
@@ -304,8 +315,45 @@ fn window_line(label: &str, window: Option<&crate::usage::Window>, now: u64) -> 
     }
 }
 
-/// `fuel_status`'s answer for `agent` from `state`, its account in use's limits as last read.
-fn fuel_answer(agent: Agent, state: Option<UsageState>, now: u64) -> (Reply, CallResult) {
+/// How old a reading taken at `at` is, in words.
+fn reading_age(at: Option<i64>, now: u64) -> Option<String> {
+    at.and_then(|at| u64::try_from(at).ok()).map(|at| match now.saturating_sub(at) {
+        0..=59_999 => "just now".to_string(),
+        ago => format!("{} ago", span(ago)),
+    })
+}
+
+/// One line of `fuel_status`'s answer for an account other than the caller's own in use.
+fn other_fuel(agent: Agent, account: &AccountFuel, now: u64) -> String {
+    let who = match account.in_use {
+        true => format!("- {}'s {}, in use", agent.name(), account.name),
+        false => format!("- {}'s {}", agent.name(), account.name),
+    };
+    let Some(state) = account.state.as_ref() else {
+        return format!("{who}: no reading yet");
+    };
+    let Some(usage) = state.usage.as_ref() else {
+        let why = match (agent, state.status) {
+            (_, Status::SignedOut) => "not signed in, no reading",
+            (Agent::Claude, Status::Expired) => "its sign-in has expired, no reading",
+            (Agent::Claude, Status::Loading | Status::Ready) => "no reading yet",
+            (Agent::Claude, _) => "Pitwall couldn't read it",
+            (Agent::Codex, _) => "no request in the last 8 days, no reading",
+        };
+        return format!("{who}: {why}");
+    };
+    let window = |id: &str| usage.windows.iter().find(|window| window.id == id);
+    let part = |label: &str, id: &str| window_line(label, window(id), now).0.trim_start_matches("- ").to_string();
+    let mut said = format!("{who}: {}; {}", part("5-hour session", "five_hour"), part("week", "seven_day"));
+    if let Some(age) = reading_age(state.fetched_at, now) {
+        said.push_str(&format!("; read {age}"));
+    }
+    said
+}
+
+/// `fuel_status`'s answer for `agent` from `state`, the limits of its account in use (`account`,
+/// by the radio's name for it) as last read.
+fn fuel_answer(agent: Agent, account: &str, state: Option<UsageState>, now: u64) -> (Reply, CallResult) {
     let none = CallResult::Fuel { session: None, week: None };
     let name = agent.name();
     let Some(state) = state else {
@@ -330,14 +378,11 @@ fn fuel_answer(agent: Agent, state: Option<UsageState>, now: u64) -> (Reply, Cal
     if window("five_hour").is_none() && window("seven_day").is_none() {
         return (Reply::ok(format!("{name}'s last reading has neither a 5-hour nor a weekly limit for the account in use.")), none);
     }
-    let age = state.fetched_at.and_then(|at| u64::try_from(at).ok()).map(|at| match now.saturating_sub(at) {
-        0..=59_999 => "just now".to_string(),
-        ago => format!("{} ago", span(ago)),
-    });
+    let age = reading_age(state.fetched_at, now);
     let head = match (agent, age) {
-        (Agent::Claude, Some(age)) => format!("Claude's usage limits for the account in use, as Pitwall last read them ({age}):"),
-        (Agent::Codex, Some(age)) => format!("Codex's usage limits for the account in use, as its last request told them ({age}):"),
-        (_, None) => format!("{name}'s usage limits for the account in use, as last read:"),
+        (Agent::Claude, Some(age)) => format!("Claude's usage limits for the account in use, {account}, as Pitwall last read them ({age}):"),
+        (Agent::Codex, Some(age)) => format!("Codex's usage limits for the account in use, {account}, as its last request told them ({age}):"),
+        (_, None) => format!("{name}'s usage limits for the account in use, {account}, as last read:"),
     };
     let (session_line, session) = window_line("5-hour session", window("five_hour"), now);
     let (week_line, week) = window_line("week", window("seven_day"), now);
@@ -355,7 +400,7 @@ fn fuel_answer(agent: Agent, state: Option<UsageState>, now: u64) -> (Reply, Cal
 
 impl Core {
     /// How `fuel_status` is given the limits as last read: the app's, at its start (`fuel.rs`).
-    pub fn radio_fuel_from(&self, read: Arc<dyn Fn(Agent) -> Option<UsageState> + Send + Sync>) {
+    pub fn radio_fuel_from(&self, read: FuelRead) {
         self.lock().radio.team.fuel = Some(read);
     }
 
@@ -475,8 +520,9 @@ impl Core {
         (Reply::ok(lines.join("\n")), CallResult::Team { count })
     }
 
-    /// The calling agent's limits as Pitwall last read them, for the account in use: nothing is
-    /// asked of Anthropic or OpenAI for it, and nothing written down.
+    /// The calling agent's limits as Pitwall last read them for its account in use, then every
+    /// other account's of each agent that is on, by its name: nothing is asked of Anthropic or
+    /// OpenAI for it, and nothing written down.
     pub(super) fn radio_fuel(&self, agent: Agent) -> (Reply, CallResult) {
         if !self.agent_on(agent) {
             let name = agent.name();
@@ -484,7 +530,26 @@ impl Core {
             return (Reply::ok(text), CallResult::Fuel { session: None, week: None });
         }
         let read = self.lock().radio.team.fuel.clone();
-        // Asked with no lock held: the app's side asks the core for the account in use.
-        fuel_answer(agent, read.and_then(|read| read(agent)), now_ms())
+        let now = now_ms();
+        let Some(read) = read else {
+            return fuel_answer(agent, MAIN, None, now);
+        };
+        // Asked with no lock held: the app's side asks the core for the accounts.
+        let own = read(agent).unwrap_or_default();
+        let in_use = own.iter().find(|account| account.in_use);
+        let (mut reply, result) = fuel_answer(agent, in_use.map_or(MAIN, |account| account.name.as_str()), in_use.and_then(|account| account.state.clone()), now);
+        let mut others = Vec::new();
+        for each in Agent::ALL {
+            if !self.agent_on(each) {
+                continue;
+            }
+            let accounts = if each == agent { own.clone() } else { read(each).unwrap_or_default() };
+            others.extend(accounts.iter().filter(|account| !(each == agent && account.in_use)).map(|account| other_fuel(each, account, now)));
+        }
+        if !others.is_empty() {
+            reply.text.push_str("\n\nThe other accounts in Pitwall, as last read (tab_open's `account` takes their names):\n");
+            reply.text.push_str(&others.join("\n"));
+        }
+        (reply, result)
     }
 }

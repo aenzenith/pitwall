@@ -37,7 +37,7 @@ use crate::clock::{day_name, local_day};
 use crate::codex_spend::CodexSpend;
 use crate::codex_usage::{self, Reading, Readings};
 use crate::core::laps::FuelReading;
-use crate::core::{Core, DayFuel, WeekMark};
+use crate::core::{AccountFuel, Core, DayFuel, WeekMark};
 use crate::i18n::t;
 use crate::registry::now_ms;
 use crate::settings::Settings;
@@ -252,6 +252,7 @@ impl Fuel {
             missing: false,
             limits: state_of(accounts::MAIN),
             running: count(accounts::MAIN),
+            hook: None,
         };
         let others = settings.accounts.others.iter().map(|account| AccountView {
             id: account.id.clone(),
@@ -264,6 +265,7 @@ impl Fuel {
             missing: !std::path::Path::new(&account.dir).is_dir(),
             limits: state_of(&account.id),
             running: count(&account.id),
+            hook: None,
         });
         let accounts: Vec<AccountView> = std::iter::once(main).chain(others).collect();
         FuelView { limits: self.state_of(&in_use), today: lock(&self.today).clone(), accounts, codex: self.codex_view() }
@@ -297,6 +299,7 @@ impl Fuel {
             missing: false,
             limits: state_of(accounts::MAIN),
             running: count(accounts::MAIN),
+            hook: None,
         };
         let others = set.others.iter().map(|account| AccountView {
             id: account.id.clone(),
@@ -309,6 +312,7 @@ impl Fuel {
             missing: !std::path::Path::new(&account.dir).is_dir(),
             limits: state_of(&account.id),
             running: count(&account.id),
+            hook: Some(std::path::Path::new(&account.dir)).filter(|dir| dir.is_dir()).map(|dir| core.codex_hook_in(dir)),
         });
         Some(AgentFuelView { limits: state_of(&in_use), today, accounts: std::iter::once(main).chain(others).collect() })
     }
@@ -344,22 +348,42 @@ impl Fuel {
         self.app.try_state::<AppState>().is_some_and(|state| state.core.agent_on(Agent::Claude))
     }
 
-    /// The account in use's limits as last read, for the team radio's `fuel_status`: what is held
-    /// here already, nothing asked for. None while the agent is off, and for Codex before its
-    /// first look.
-    fn last_read(&self, agent: Agent) -> Option<UsageState> {
-        match agent {
-            Agent::Claude => self.claude_on().then(|| self.limits()),
-            Agent::Codex => {
-                let core = &self.app.try_state::<AppState>()?.core;
-                if !core.agent_on(Agent::Codex) {
-                    return None;
-                }
-                let in_use = codex_in_use(&core.codex_accounts());
-                let codex = lock(&self.codex);
-                codex.limits.iter().find(|(id, _)| *id == in_use).map(|(_, state)| state.clone())
-            }
+    /// Each account's limits as last read, for the team radio's `fuel_status`: the main one's
+    /// first, then those whose folder is there, by the radio's names for them. What is held here
+    /// already, nothing asked for. None while the agent is off; a Codex account's reading none
+    /// before its first look.
+    fn last_read(&self, agent: Agent) -> Option<Vec<AccountFuel>> {
+        let core = &self.app.try_state::<AppState>()?.core;
+        if !core.agent_on(agent) {
+            return None;
         }
+        let (set, in_use) = match agent {
+            Agent::Claude => {
+                let set = core.settings().accounts;
+                let in_use = in_use_id(&core.settings());
+                (set, in_use)
+            }
+            Agent::Codex => {
+                let set = core.codex_accounts();
+                let in_use = codex_in_use(&set);
+                (set, in_use)
+            }
+        };
+        let codex = match agent {
+            Agent::Codex => lock(&self.codex).limits.clone(),
+            Agent::Claude => Vec::new(),
+        };
+        let state_of = |id: &str| match agent {
+            Agent::Claude => Some(self.state_of(id)),
+            Agent::Codex => codex.iter().find(|(known, _)| known == id).map(|(_, state)| state.clone()),
+        };
+        let main = AccountFuel { name: accounts::MAIN.into(), in_use: in_use == accounts::MAIN, state: state_of(accounts::MAIN) };
+        let others = set.others.iter().filter(|account| std::path::Path::new(&account.dir).is_dir()).map(|account| AccountFuel {
+            name: account.name.clone(),
+            in_use: in_use == account.id,
+            state: state_of(&account.id),
+        });
+        Some(std::iter::once(main).chain(others).collect())
     }
 
     /// Keeps both fresh for as long as the app runs.

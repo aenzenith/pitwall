@@ -124,3 +124,118 @@ fn a_tab_tool_reaches_only_the_tabs_it_may() {
         core.close_terminal(id);
     }
 }
+
+/// A session on the main account opens its own agent's tabs on the main account, not on the one
+/// in use: a tab given no account takes the one in use, so the caller's main is named as such.
+/// A tab of the other agent's, and a caller in no tab of Pitwall's, take the one in use.
+#[test]
+fn a_tab_the_radio_opens_runs_with_its_callers_account() {
+    use super::super::tab_tools::caller_account;
+    use crate::settings::ClaudeAccount;
+
+    let pad = paddock(true);
+    let alpha = pad.project("alpha");
+    let side = pad.folder("claude-side");
+    let core = &pad.core;
+    let mut settings = core.settings();
+    settings.accounts.others.push(ClaudeAccount { id: "5a1de".into(), name: "Side".into(), dir: side.clone(), shared: false, sync: false });
+    settings.accounts.in_use = Some("5a1de".into());
+    core.set_settings(settings);
+    let accounts = core.settings().accounts;
+
+    let id = core.open_terminal(&alpha, false, Some((80, 24))).unwrap().id;
+    let view = |kind: &str, account: Option<&str>| {
+        let mut inner = core.lock();
+        let view = inner.terminal_list.iter_mut().find(|view| view.id == id).unwrap();
+        view.kind = kind.into();
+        view.account = account.map(str::to_string);
+        view.clone()
+    };
+
+    // On the main account, its tabs run on it whatever is in use.
+    for kind in ["claude", "chat", "shell"] {
+        let own = view(kind, None);
+        let account = caller_account(Agent::Claude, Agent::Claude, Some(&own));
+        assert_eq!(account.as_deref(), Some(crate::accounts::MAIN), "a caller in a {kind} tab");
+        assert!(crate::accounts::start_with(&accounts, account.as_deref()).unwrap().is_none(), "a caller in a {kind} tab got the account in use");
+    }
+    let own = view("codex", None);
+    assert_eq!(caller_account(Agent::Codex, Agent::Codex, Some(&own)).as_deref(), Some(crate::accounts::MAIN));
+
+    // On another account, on that one.
+    let own = view("claude", Some("5a1de"));
+    assert_eq!(caller_account(Agent::Claude, Agent::Claude, Some(&own)).as_deref(), Some("5a1de"));
+
+    // Codex in a Claude account's shell runs on its main; a tab of the other agent's, or a caller
+    // in none of Pitwall's tabs, takes the one in use.
+    let own = view("shell", Some("5a1de"));
+    assert_eq!(caller_account(Agent::Codex, Agent::Codex, Some(&own)).as_deref(), Some(crate::accounts::MAIN));
+    assert_eq!(caller_account(Agent::Claude, Agent::Codex, Some(&own)), None);
+    assert_eq!(caller_account(Agent::Claude, Agent::Claude, None), None);
+    core.close_terminal(id);
+}
+
+/// `tab_open`'s `account` opens nothing with an account it can't work with: none of that name, its
+/// folder gone, a Claude sign-in that ended or a Codex account never signed in. What it says names
+/// accounts by their names alone, never a folder. A name in another letter case, or `main`, is taken.
+#[test]
+fn tab_open_refuses_an_account_it_cant_open_with() {
+    use crate::accounts::login_end::LoginEnd;
+    use crate::settings::ClaudeAccount;
+
+    let pad = paddock(true);
+    let alpha = pad.project("alpha");
+    let (personal, codex_side) = (pad.folder("claude-personal"), pad.folder("codex-side"));
+    let gone = pad.tmp.path().join("claude-gone").to_string_lossy().into_owned();
+    fs::create_dir_all(pad.tmp.path().join("codex")).unwrap();
+    let core = &pad.core;
+    assert!(core.look_for_agents());
+    let mut settings = core.settings();
+    settings.radio.tools.insert("tab_open".into(), true);
+    let account = |id: &str, name: &str, dir: &str| ClaudeAccount { id: id.into(), name: name.into(), dir: dir.into(), shared: false, sync: false };
+    settings.accounts.others = vec![account("b17e", "Bireysel", &personal), account("90e0", "Old", &gone)];
+    settings.agents.codex.accounts.others = vec![account("c0de", "Side", &codex_side)];
+    core.set_settings(settings);
+    let project = core.radio_project(&alpha).unwrap();
+    let call = |args: Value| core.radio_tab(Agent::Claude, &project, "tab_open", Some(CALLER), &args).0;
+
+    // Claude Code says when a sign-in ends: Pitwall asks it, and keeps what it said.
+    let now = now_ms() as i64;
+    let said = |logged_in: bool, ends_at: i64| {
+        let mut inner = core.lock();
+        inner.found.insert(Agent::Claude);
+        inner.agent_versions.insert(Agent::Claude, (Instant::now(), Some("2.1.400".into())));
+        inner.login_ends.insert("b17e".into(), (Instant::now(), Some(personal.clone()), LoginEnd { logged_in: Some(logged_in), ends_at: Some(ends_at) }));
+    };
+
+    let tabs = core.lock().terminal_list.len();
+    type Case<'a> = (&'a str, Value, &'a str, Option<(bool, i64)>);
+    let cases: [Case; 5] = [
+        ("no such name", json!({ "kind": "claude", "account": "nobody" }), "no account named", None),
+        ("its folder gone", json!({ "kind": "chat", "account": "Old" }), "isn't there any more", None),
+        ("its sign-in ended", json!({ "kind": "claude", "account": "Bireysel" }), "ended on", Some((true, now - 60_000))),
+        ("signed out", json!({ "kind": "chat", "account": "Bireysel" }), "isn't signed in", Some((false, now + 86_400_000))),
+        ("Codex never signed in", json!({ "kind": "codex", "account": "Side" }), "isn't signed in", None),
+    ];
+    let root = pad.tmp.path().to_string_lossy().into_owned();
+    for (case, args, says, sign_in) in cases {
+        if let Some((logged_in, ends_at)) = sign_in {
+            said(logged_in, ends_at);
+        }
+        let reply = call(args);
+        assert!(reply.error, "{case}: opened");
+        assert!(reply.text.contains(says), "{case}: {}", reply.text);
+        assert!(reply.text.contains("Bireysel") && reply.text.contains("Side") && reply.text.contains("main"), "{case}: names no accounts: {}", reply.text);
+        assert!(!reply.text.contains(&root) && !reply.text.contains("claude-") && !reply.text.contains("codex-side"), "{case}: told a folder: {}", reply.text);
+    }
+    assert_eq!(core.lock().terminal_list.len(), tabs, "a tab was opened");
+
+    // Taken: the main one by `main`, another by its name in any letter case.
+    said(true, now + 86_400_000);
+    assert_eq!(core.tab_account(Agent::Claude, "MAIN").as_deref(), Ok(crate::accounts::MAIN));
+    assert_eq!(core.tab_account(Agent::Claude, "bireysel").as_deref(), Ok("b17e"));
+    fs::write(Path::new(&codex_side).join("auth.json"), "{}").unwrap();
+    assert_eq!(core.tab_account(Agent::Codex, "side").as_deref(), Ok("c0de"));
+    fs::write(pad.tmp.path().join("codex").join("auth.json"), "{}").unwrap();
+    assert_eq!(core.tab_account(Agent::Codex, "main").as_deref(), Ok(crate::accounts::MAIN));
+}

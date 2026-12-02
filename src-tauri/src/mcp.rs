@@ -341,9 +341,10 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "fuel_status",
-        description: "How much of your usage limits is used, as Pitwall last read them for the account in use: the 5-hour session's and \
-                      the week's share, when each refills, and how old the reading is. Use this to pace a big job, or to leave the rest as \
-                      a board card for after the refill.",
+        description: "How much of the usage limits is used, as Pitwall last read them: of your own agent's account in use first, then \
+                      of every other account of Claude's and Codex's in Pitwall, by its name: the 5-hour session's and the week's share, \
+                      when each refills, and how old the reading is. Use this to pace a big job, to pick the account a tab opens with \
+                      (tab_open's `account`), or to leave the rest as a board card for after the refill.",
         acts: false,
         default_on: false,
         arguments: || json!({}),
@@ -353,8 +354,8 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "tab_list",
         description: "Lists the tabs of this project's terminal panel in Pitwall, the user's too: each tab's id, its kind (a Claude or \
-                      Codex terminal, a Claude chat, a shell), its name, where its agent stands and its session's id, who opened it and \
-                      whether it is pinned; this session's own tab is marked. Use this before acting on a tab.",
+                      Codex terminal, a Claude chat, a shell), its name, where its agent stands, the account it runs with and its \
+                      session's id, who opened it and whether it is pinned; this session's own tab is marked. Use this before acting on a tab.",
         acts: false,
         default_on: true,
         arguments: || json!({}),
@@ -362,9 +363,11 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "tab_open",
-        description: "Opens a new Claude or Codex terminal tab, or a Claude chat, in this project's terminal panel, in the background: \
-                      the user sees it there and can step in. Give it a `prompt` to start it on a job, then follow it with tab_list and \
-                      read its answer with tab_result once its turn is over. No shell tab is opened over the radio.",
+        description: "Opens a new Claude or Codex terminal tab, or a Claude chat, in this project's terminal panel, in the background, \
+                      with any of Pitwall's accounts of its agent: the user sees it there and can step in. Give it a `prompt` to start it \
+                      on a job, then wait for it with tab_wait and read its answer with tab_result. The radio answers no dialog: for work \
+                      that writes files, pick the mode acceptEdits (a chat's auto, Codex's normal), else it stops at the first permission \
+                      and waits for the user; for a look only, plan (Codex's readOnly). No shell tab is opened over the radio.",
         acts: true,
         default_on: false,
         arguments: || {
@@ -380,6 +383,11 @@ pub const TOOLS: &[Tool] = &[
                     "description": "Claude: normal, plan or acceptEdits. A chat: normal, plan, acceptEdits or auto. Codex: normal or readOnly. The project's own when left out.",
                 },
                 "name": { "type": "string", "description": "The tab's name. It takes its session's when left out." },
+                "account": {
+                    "type": "string",
+                    "description": "The account it runs with, by its name in Pitwall (fuel_status and tab_list name them), or main. \
+                                    Your own account when left out and it is your own agent's tab, else the one in use.",
+                },
             })
         },
         required: &["kind"],
@@ -437,6 +445,21 @@ pub const TOOLS: &[Tool] = &[
         default_on: false,
         arguments: || json!({ "tab": { "type": "integer", "description": "The tab's id, as tab_list gives it." } }),
         required: &["tab"],
+    },
+    Tool {
+        name: "tab_wait",
+        description: "Waits until the agent of one of the tabs given is no longer at work (its turn over, a dialog shown, its agent \
+                      ended, the tab closed) or the time given is up, then tells where each stands. Up to 45 seconds a call: call it \
+                      again to go on waiting. Read what an agent said with tab_result once it is done.",
+        acts: false,
+        default_on: true,
+        arguments: || {
+            json!({
+                "tabs": { "type": "array", "items": { "type": "integer" }, "description": "The tabs' ids, as tab_list gives them." },
+                "seconds": { "type": "integer", "description": "How long to wait at most: 30 when left out, 45 at most." },
+            })
+        },
+        required: &["tabs"],
     },
     Tool {
         name: "tab_rename",

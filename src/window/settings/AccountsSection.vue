@@ -136,6 +136,8 @@ onMounted(() => {
           <span class="account-sub">
             <span class="dir">{{ account.dir }}</span>
             <span v-if="account.missing" class="gone">{{ t("accounts.missing") }}</span>
+            <!-- A Codex account whose hook Codex doesn't run yet: the radio can't follow its tabs. -->
+            <span v-if="other && account.hook === 'waiting'" class="gone">{{ t("accounts.codexHookWaiting") }}</span>
             <span v-if="account.limits.plan">{{ account.limits.plan }}</span>
             <span v-if="ends[account.id]" :class="['account-end', ends[account.id]?.level]" :title="ends[account.id]?.title ?? undefined">{{ ends[account.id]?.text }}</span>
           </span>

@@ -3228,7 +3228,8 @@ defineExpose({ openTerminal, closeShown });
             @focus="tabTipFocus($event, term.id)"
             @blur="tabTip.hide()"
           >
-            <AgentMark v-if="term.kind !== 'shell'" :class="{ resting: term.rest }" :agent="term.kind === 'chat' ? 'claude' : term.kind" :size="11" />
+            <Icon v-if="term.by" name="radio" :class="['radio-mark', term.by, { resting: term.rest }]" :size="12" />
+            <AgentMark v-else-if="term.kind !== 'shell'" :class="{ resting: term.rest }" :agent="term.kind === 'chat' ? 'claude' : term.kind" :size="11" />
             <Icon v-else :name="shellIcon(term.shell)" :size="11" />
             <span v-if="!term.pinned" class="tab-name">{{ names.get(term.id) ?? term.name }}</span>
             <span v-if="!term.pinned && tabAccountLabel(term)" class="tab-account">{{ tabAccountLabel(term) }}</span>
@@ -3938,6 +3939,16 @@ defineExpose({ openTerminal, closeShown });
 /* A tab whose agent's session rests (core/rest.rs): its mark fades, and it has no dot. */
 .tab-label .resting {
   opacity: 0.35;
+}
+
+/* A tab the team radio opened: the radio's mark in its agent's own colour, in place of its mark. */
+.tab-label .radio-mark {
+  flex-shrink: 0;
+  color: var(--claude-mark);
+}
+
+.tab-label .radio-mark.codex {
+  color: var(--codex);
 }
 
 /* Another Claude account's tab (its `claude` runs with it): the account's name, quietly. */

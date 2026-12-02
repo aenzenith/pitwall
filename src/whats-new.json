@@ -42,6 +42,27 @@
         "ja": "ほかのウィンドウの後ろで待っている間にメモリがたまらなくなり、開いているチャットが使うメモリも大きく減りました。",
         "zh-Hans": "窗口在其他窗口后面等待时不再堆积内存，打开的聊天占用的内存也少了很多。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Agents can open tabs with any account",
+        "tr": "Ajanlar her hesapla sekme açabiliyor",
+        "de": "Agenten öffnen Tabs mit jedem Konto",
+        "es": "Los agentes abren pestañas con cualquier cuenta",
+        "ru": "Агенты открывают вкладки с любым аккаунтом",
+        "ja": "エージェントがどのアカウントでもタブを開けます",
+        "zh-Hans": "智能体可用任一账户开标签页"
+      },
+      "body": {
+        "en": "Over the team radio, Claude and Codex can now open a tab with any of your accounts and wait for it to finish. Tabs they opened carry the radio's mark.",
+        "tr": "Claude ve Codex artık takım radyosundan istediğin hesapla sekme açıp işinin bitmesini bekleyebiliyor. Radyonun açtığı sekmelerde onun işareti duruyor.",
+        "de": "Über den Teamfunk können Claude und Codex jetzt mit jedem deiner Konten einen Tab öffnen und warten, bis er fertig ist. Solche Tabs tragen das Funkzeichen.",
+        "es": "Por la radio del equipo, Claude y Codex ya pueden abrir una pestaña con cualquiera de tus cuentas y esperar a que termine. Esas pestañas llevan la marca de la radio.",
+        "ru": "Через командное радио Claude и Codex теперь могут открыть вкладку с любым вашим аккаунтом и дождаться, пока она закончит. На таких вкладках стоит значок радио.",
+        "ja": "チーム無線から、Claude と Codex があなたのどのアカウントでもタブを開き、作業が終わるまで待てるようになりました。無線で開いたタブには無線のマークが付きます。",
+        "zh-Hans": "通过车队无线电，Claude 和 Codex 现在可以用你的任一账户打开标签页，并等它完成。这些标签页会带有无线电标记。"
+      }
     }
   ]
 }
