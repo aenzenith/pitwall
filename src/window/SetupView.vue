@@ -435,6 +435,23 @@ async function leave(by: "later" | "finish"): Promise<void> {
   font-weight: 600;
 }
 
+/* Get started: the welcome's one way on, white and solid (the user's word, 2 Dec) over the kit's
+   plate, cut as the plate is (its top-left and bottom-right corners, 5 px along each side; the plate
+   stands half a pixel inside the button's height), so the plate's light still shows around it. */
+.way[data-go] {
+  background: #eceef1;
+  color: #0b0c0f;
+  clip-path: polygon(5px 0.5px, 100% 0.5px, 100% calc(100% - 5.5px), calc(100% - 5px) calc(100% - 0.5px), 0 calc(100% - 0.5px), 0 5.5px);
+}
+
+.way[data-go]:hover {
+  background: #ffffff;
+}
+
+.way[data-go]:active {
+  background: #d9dce1;
+}
+
 /* The open step. Its panes ask how wide it is (setup/setup.css). */
 .stage {
   flex: 1 1 auto;
@@ -624,7 +641,7 @@ async function leave(by: "later" | "finish"): Promise<void> {
   background: radial-gradient(closest-side, rgba(28, 32, 44, 0.34), rgba(28, 32, 44, 0.18) 55%, transparent);
 }
 
-:root[data-theme="light"] .setup .welcome .way {
+:root[data-theme="light"] .setup .welcome .way:not([data-go]) {
   color: var(--road-strong);
 }
 </style>

@@ -69,8 +69,10 @@
   margin: 0 2px;
 }
 
-/* What the step is about, between two hairlines. It scrolls on its own if a small window can't
-   hold it; the page never does. */
+/* What the step is about, between two hairlines. It scrolls up and down on its own if a small
+   window can't hold it; the page never does. Never sideways: a row of the kit's reaches 10 px past
+   it on each side (label.opt below), so that its light frames the words, and in a box that scrolls
+   that reach was a sideways scroll (the shortcut step's bar under its rows). */
 .block {
   flex: 0 1 auto;
   min-height: 0;
@@ -80,6 +82,7 @@
   padding: 14px 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
