@@ -139,6 +139,17 @@ fn a_switch_that_is_off_keeps_its_tool_from_acting() {
     assert!(pad.call(&alpha, "board_add", json!({ "title": "a card" })).error);
     assert!(pad.cards().is_empty());
 
+    // All off at once leaves none to act; all on again, the command runs as before.
+    pad.core.radio_tools_all(false);
+    for tool in TOOLS {
+        let reply = pad.call(&alpha, tool.name, json!({}));
+        assert!(reply.error && reply.text.contains("switched this tool off"), "{}: {}", tool.name, reply.text);
+    }
+    pad.core.radio_tools_all(true);
+    fs::remove_file(Path::new(&alpha).join("safe.txt")).unwrap();
+    assert!(!pad.call(&alpha, "run_command", json!({ "name": "safe" })).error);
+    assert!(ran("safe"));
+
     // The radio off: the same call that just ran is refused.
     let mut settings = pad.core.settings();
     settings.radio.on = false;

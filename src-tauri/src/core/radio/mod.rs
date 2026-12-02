@@ -719,6 +719,19 @@ impl Core {
         Ok(())
     }
 
+    /// Every tool's switch at once (the list's "All"): written and published once.
+    pub fn radio_tools_all(&self, on: bool) {
+        {
+            let mut inner = self.lock();
+            for tool in TOOLS {
+                inner.settings.radio.tools.insert(tool.name.to_string(), on);
+            }
+        }
+        self.save_settings();
+        let _ = self.radio_publish();
+        self.notify();
+    }
+
     /// Notes a call for its session's details; one whose session can't be told is noted nowhere.
     fn radio_note(&self, session: Option<&str>, tool: &'static str, result: CallResult) {
         let Some(session) = session else {

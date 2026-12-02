@@ -145,6 +145,18 @@ async function setTool(name: string, event: Event): Promise<void> {
   }
 }
 
+/** "All" is on while every tool is: then it turns them all off, else all on. */
+const allOn = computed(() => tools.value.length > 0 && tools.value.every((tool) => allowed(tool.name)));
+
+async function setAll(event: Event): Promise<void> {
+  const box = event.target as HTMLInputElement;
+  try {
+    await api.radioToolsAll(box.checked);
+  } catch {
+    box.checked = allOn.value;
+  }
+}
+
 /* ---------- asked when it comes into view ---------- */
 
 const root = ref<HTMLElement | null>(null);
@@ -194,8 +206,15 @@ onBeforeUnmount(() => watcher?.disconnect());
 
     <div v-if="tools.length" class="tools" role="group" :aria-labelledby="`radio-tools-${agent}`">
       <div class="tools-head">
-        <span :id="`radio-tools-${agent}`">{{ t(codex ? "radio.tools.codex" : "radio.tools") }}</span>
-        <small>{{ t("radio.scope") }}</small>
+        <div class="tools-title">
+          <span :id="`radio-tools-${agent}`">{{ t(codex ? "radio.tools.codex" : "radio.tools") }}</span>
+          <small>{{ t("radio.scope") }}</small>
+        </div>
+        <!-- Every tool's switch at once, standing over theirs. -->
+        <label data-h="row" class="all">
+          <span>{{ t("radio.all") }}</span>
+          <input type="checkbox" role="switch" data-h="switch" :checked="allOn" @change="setAll" />
+        </label>
       </div>
       <!-- The whole row is the switch's: its name, what it does, whether it reads or acts. -->
       <div class="rows">
@@ -265,19 +284,41 @@ onBeforeUnmount(() => watcher?.disconnect());
   flex-direction: column;
 }
 
-/* What the list is and, under it, how far it reaches. */
+/* What the list is and, under it, how far it reaches; at its end, every switch at once. */
 .tools-head {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 14px;
   padding: 4px 0 8px;
+}
+
+.tools-title {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
   font-size: 13px;
   color: var(--ink);
 }
 
-.tools-head small {
+.tools-title small {
   font-size: 11.5px;
   color: var(--muted);
+}
+
+/* Its word in the reads-or-acts column, its switch in the switches' column. */
+.all {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 14px;
+  margin-right: -12px;
+  padding: 5px 12px;
+  font-family: var(--mono, var(--font-mono));
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 /* A tool a line: its name, what it does, whether it reads or acts, its switch. */

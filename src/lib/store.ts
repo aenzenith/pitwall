@@ -678,6 +678,8 @@ export const api = {
   /** Turns it on (Pitwall is added to Claude Code's MCP servers) or off (it is taken out). */
   radioSet: (on: boolean) => invoke<RadioState>("radio_set", { on }),
   radioTool: (name: string, on: boolean) => invoke("radio_tool", { name, on }),
+  /** Every tool's switch at once. */
+  radioToolsAll: (on: boolean) => invoke("radio_tools_all", { on }),
   /** Today's calls of a session, the newest first. */
   radioCalls: (session: string) => invoke<RadioCall[]>("radio_calls", { session }),
 

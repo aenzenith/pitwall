@@ -1910,6 +1910,7 @@
   "radio.missing": "Claude Code wasn't found.",
   "radio.tools": "What Claude can do",
   "radio.scope": "Only in the project it works in",
+  "radio.all": "All",
   "radio.reads": "reads",
   "radio.acts": "acts",
   "radio.tool.server_status": "The server's state, address, port and error line",

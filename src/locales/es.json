@@ -1958,6 +1958,7 @@
   "radio.missing": "No se encontró Claude Code.",
   "radio.tools": "Qué puede hacer Claude",
   "radio.scope": "Solo en el proyecto en el que trabaja",
+  "radio.all": "Todas",
   "radio.reads": "lee",
   "radio.acts": "actúa",
   "radio.tool.server_status": "Estado, dirección, puerto y línea de error del servidor",

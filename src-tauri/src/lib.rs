@@ -717,6 +717,7 @@ pub fn run() {
             commands::radio_state,
             commands::radio_set,
             commands::radio_tool,
+            commands::radio_tools_all,
             commands::radio_calls,
             commands::open_reference,
             commands::explorer_list,

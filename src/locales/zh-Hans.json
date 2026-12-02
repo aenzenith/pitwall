@@ -1838,6 +1838,7 @@
   "radio.missing": "未找到 Claude Code。",
   "radio.tools": "Claude 能做什么",
   "radio.scope": "仅限它所在的项目",
+  "radio.all": "全部",
   "radio.reads": "读取",
   "radio.acts": "操作",
   "radio.tool.server_status": "服务器的状态、地址、端口和错误行",

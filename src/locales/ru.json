@@ -2054,6 +2054,7 @@
   "radio.missing": "Claude Code не найден.",
   "radio.tools": "Что может Claude",
   "radio.scope": "Только в проекте, где он работает",
+  "radio.all": "Все",
   "radio.reads": "читает",
   "radio.acts": "действует",
   "radio.tool.server_status": "Состояние, адрес, порт и строка ошибки сервера",

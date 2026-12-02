@@ -1,103 +1,25 @@
 {
-  "since": "1.29.0",
+  "since": "1.29.1",
   "notes": [
     {
       "kind": "new",
       "title": {
-        "en": "Status bars you can read at a glance",
-        "tr": "Durum şeritleri bir bakışta okunuyor",
-        "de": "Statusleisten, die man auf einen Blick versteht",
-        "es": "Barras de estado que se leen de un vistazo",
-        "ru": "Полоски состояния читаются с первого взгляда",
-        "ja": "状態バーがひと目でわかるようになりました",
-        "zh-Hans": "状态条一眼就能看懂"
+        "en": "Every radio tool in one switch",
+        "tr": "Takım radyosunun araçları tek anahtarla açılıp kapanıyor",
+        "de": "Alle Werkzeuge des Teamfunks mit einem Schalter",
+        "es": "Todas las herramientas de la radio con un solo interruptor",
+        "ru": "Все инструменты командного радио одним переключателем",
+        "ja": "チーム無線のツールをまとめて切り替えられるようになりました",
+        "zh-Hans": "车队无线电的工具可以一键全开全关了"
       },
       "body": {
-        "en": "Working, waiting on you and finished now look different in every list, and the dev server has its own little light beside them, so you see both at once.",
-        "tr": "Çalışan, seni bekleyen ve işi biten oturum artık her listede farklı görünüyor. Dev sunucusu da yanında kendi küçük ışığıyla duruyor, ikisini aynı anda görüyorsun.",
-        "de": "Arbeitet, wartet auf dich und fertig sehen jetzt in jeder Liste anders aus. Der Dev-Server hat daneben sein eigenes kleines Licht, so siehst du beides zugleich.",
-        "es": "Trabajando, esperándote y terminado ya se ven distintos en todas las listas, y el servidor de desarrollo tiene su propia lucecita al lado, así ves las dos cosas a la vez.",
-        "ru": "«Работает», «ждёт тебя» и «готово» теперь выглядят по-разному во всех списках, а у dev-сервера рядом свой огонёк — видно и то и другое сразу.",
-        "ja": "作業中・あなた待ち・完了がどのリストでも見分けられるようになりました。開発サーバーには横に小さなランプがあり、両方を同時に確認できます。",
-        "zh-Hans": "工作中、等你处理和已完成在每个列表里都有了不同的样子。开发服务器旁边也有了自己的小灯，两者一眼都能看到。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "The menu bar panel's corners no longer show a dark patch",
-        "tr": "Menü çubuğundaki pencerenin köşelerinde kalan siyah gölge düzeltildi",
-        "de": "Keine dunklen Flecken mehr in den Ecken des Menüleisten-Fensters",
-        "es": "Las esquinas de la ventana de la barra de menús ya no se ven oscuras",
-        "ru": "В углах окна из строки меню больше нет тёмных пятен",
-        "ja": "メニューバーのウィンドウの角に黒い影が残らなくなりました",
-        "zh-Hans": "菜单栏窗口的角落不再残留黑影"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "The top project in the menu bar panel is no longer cut off",
-        "tr": "Menü çubuğundaki pencerede en üstteki projenin kesik görünmesi düzeltildi",
-        "de": "Das oberste Projekt im Menüleisten-Fenster ist nicht mehr abgeschnitten",
-        "es": "El primer proyecto de la ventana de la barra de menús ya no aparece cortado",
-        "ru": "Верхний проект в окне из строки меню больше не обрезан сверху",
-        "ja": "メニューバーのウィンドウで、一番上のプロジェクトの上端が切れなくなりました",
-        "zh-Hans": "菜单栏窗口里最上面的项目不再被切掉顶部"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Fuel gauges no longer slide over the side panels when you switch agents",
-        "tr": "Yakıt sayfasında ajan değiştirirken göstergelerin yan panellere taşması düzeltildi",
-        "de": "Die Anzeigen im Tank gleiten beim Agentenwechsel nicht mehr über die Seitenleisten",
-        "es": "Los indicadores de Combustible ya no pasan sobre los paneles laterales al cambiar de agente",
-        "ru": "Приборы на «Топливе» больше не наезжают на боковые панели при смене агента",
-        "ja": "燃料ページでエージェントを切り替えても、メーターが横のパネルに重ならなくなりました",
-        "zh-Hans": "在燃料页切换智能体时，仪表不会再滑到两侧面板上"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Terminal tabs use far less memory",
-        "tr": "Terminal sekmeleri çok daha az bellek kullanıyor",
-        "de": "Terminal-Tabs brauchen viel weniger Speicher",
-        "es": "Las pestañas de terminal usan mucha menos memoria",
-        "ru": "Вкладки терминала занимают гораздо меньше памяти",
-        "ja": "ターミナルのタブがずっと少ないメモリで動くようになりました",
-        "zh-Hans": "终端标签页占用的内存大大减少了"
-      },
-      "body": {
-        "en": "Tabs you haven't looked at for a while get by on a fraction of their memory, and everything is still there when you come back. With lots of tabs open, Pitwall holds much less.",
-        "tr": "Bir süredir bakmadığın sekmeler belleğin küçük bir kısmıyla yetiniyor, döndüğünde her şey yerli yerinde duruyor. Böylece çok sekme açıkken Pitwall çok daha az bellek tutuyor.",
-        "de": "Tabs, die du eine Weile nicht angesehen hast, kommen mit einem Bruchteil ihres Speichers aus, und wenn du zurückkommst, ist alles noch da. Mit vielen offenen Tabs belegt Pitwall so deutlich weniger.",
-        "es": "Las pestañas que llevas un rato sin mirar se conforman con una fracción de su memoria, y al volver todo sigue en su sitio. Con muchas pestañas abiertas, Pitwall ocupa mucha menos.",
-        "ru": "Вкладки, на которые давно не смотрели, обходятся малой долей своей памяти, а когда вы возвращаетесь, всё в них на месте. Когда открыто много вкладок, Pitwall занимает заметно меньше памяти.",
-        "ja": "しばらく見ていないタブは、ごくわずかなメモリで済むようになりました。戻れば表示はそのまま残っています。タブをたくさん開いていても、Pitwall のメモリ使用量がぐっと減ります。",
-        "zh-Hans": "一段时间没看的标签页只占很少一点内存，等你回来时内容都还在。开着很多标签页时，Pitwall 占用的内存会少很多。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Idle sessions rest to free memory",
-        "tr": "Boştaki oturumlar dinlenip bellek boşaltıyor",
-        "de": "Untätige Sitzungen ruhen und geben Speicher frei",
-        "es": "Las sesiones inactivas descansan y liberan memoria",
-        "ru": "Простаивающие сессии отдыхают и освобождают память",
-        "ja": "待機中のセッションが休んでメモリを空けるようになりました",
-        "zh-Hans": "空闲会话会休息，腾出内存"
-      },
-      "body": {
-        "en": "When idle Claude and Codex sessions in your tabs start holding a lot of memory, the one idle longest rests. Press any key in its tab and it picks up where it left off.",
-        "tr": "Sekmelerde boşta bekleyen Claude ve Codex oturumları çok bellek tutmaya başlayınca en uzun süredir boşta olanı dinlenir. Sekmesinde bir tuşa basman yeter, kaldığı yerden devam eder.",
-        "de": "Belegen untätige Claude- und Codex-Sitzungen in deinen Tabs viel Speicher, ruht die am längsten untätige. Drück in ihrem Tab eine Taste, und sie macht da weiter, wo sie war.",
-        "es": "Cuando las sesiones de Claude y Codex inactivas en tus pestañas empiezan a ocupar mucha memoria, descansa la que lleva más tiempo parada. Pulsa una tecla en su pestaña y sigue donde lo dejó.",
-        "ru": "Когда простаивающие сессии Claude и Codex во вкладках начинают занимать много памяти, та, что простаивает дольше всех, уходит отдыхать. Нажмите любую клавишу в её вкладке, и она продолжит с того же места.",
-        "ja": "タブで待機中の Claude や Codex のセッションがメモリを多く使い始めると、いちばん長く待機しているものが休みます。そのタブでキーを押せば、続きから再開します。",
-        "zh-Hans": "标签页里空闲的 Claude 和 Codex 会话占用内存太多时，空闲最久的那个会先休息。在它的标签页里按任意键，就能从中断处继续。"
+        "en": "A switch at the top of the team radio's list turns all its tools on or off together, so you no longer flip them one by one.",
+        "tr": "Listenin en üstündeki anahtar bütün araçları birlikte açıp kapatıyor, artık tek tek uğraşmıyorsun.",
+        "de": "Ein Schalter oben in der Liste schaltet alle Werkzeuge auf einmal ein oder aus, du musst sie nicht mehr einzeln umlegen.",
+        "es": "Un interruptor arriba de la lista enciende o apaga todas las herramientas a la vez, ya no tienes que ir una por una.",
+        "ru": "Переключатель над списком включает или выключает все инструменты сразу, больше не нужно щёлкать каждый по отдельности.",
+        "ja": "一覧のいちばん上のスイッチで、すべてのツールを一度にオン・オフできます。ひとつずつ切り替える必要はもうありません。",
+        "zh-Hans": "列表顶部的开关能一次打开或关闭所有工具，不用再一个个去点了。"
       }
     }
   ]

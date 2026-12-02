@@ -1373,6 +1373,12 @@ pub fn radio_tool(state: State<'_, AppState>, name: String, on: bool) -> Result<
     state.core.radio_tool(&name, on)
 }
 
+/// Every tool's switch at once.
+#[tauri::command]
+pub fn radio_tools_all(state: State<'_, AppState>, on: bool) {
+    state.core.radio_tools_all(on);
+}
+
 /// Today's calls of a session over the radio, the newest first.
 #[tauri::command]
 pub fn radio_calls(state: State<'_, AppState>, session: String) -> Vec<crate::core::RadioCall> {

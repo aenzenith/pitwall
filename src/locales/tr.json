@@ -1893,6 +1893,7 @@
   "radio.missing": "Claude Code bulunamadı.",
   "radio.tools": "Claude ne yapabilir",
   "radio.scope": "Yalnız çalıştığı projede",
+  "radio.all": "Tümü",
   "radio.reads": "okur",
   "radio.acts": "yapar",
   "radio.tool.server_status": "Sunucunun durumu, adresi, portu, hata satırı",

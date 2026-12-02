@@ -1838,6 +1838,7 @@
   "radio.missing": "Claude Code が見つかりません。",
   "radio.tools": "Claude にできること",
   "radio.scope": "作業中のプロジェクトのみ",
+  "radio.all": "すべて",
   "radio.reads": "読み取り",
   "radio.acts": "操作",
   "radio.tool.server_status": "サーバーの状態、アドレス、ポート、エラー行",
