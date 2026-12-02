@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.30.0](https://github.com/aenzenith/pitwall/compare/v1.29.2...v1.30.0) (2026-12-02)
+
+
+### Features
+
+* **radio:** agents opened tabs with any account and waited for them ([34d263a](https://github.com/aenzenith/pitwall/commit/34d263a4bdcd891eb5ab1119d7f2e17473881445))
+
+
+### Bug Fixes
+
+* **window:** the window and its chats no longer swelled over a long day ([4af1683](https://github.com/aenzenith/pitwall/commit/4af16836e5dc74ab6c9c41aef1f94450b4fe3c20))
+
+
+### Improvements
+
+* **settings:** updates got a home at the foot of Settings ([97d1167](https://github.com/aenzenith/pitwall/commit/97d116767615c4eb4dcebb6f9acda22242502181))
+
+
+### Performance
+
+* **chat:** a chat's buffer held its frames as JSON text ([5ac6549](https://github.com/aenzenith/pitwall/commit/5ac6549cc448457715238fdf676b01378b12450d))
+
 ## [1.29.2](https://github.com/aenzenith/pitwall/compare/v1.29.1...v1.29.2) (2026-12-02)
 
 
