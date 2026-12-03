@@ -3597,12 +3597,12 @@ defineExpose({ openTerminal, closeShown });
 
 /* On the night's road (styles/night.css) the panel is a dark glass (`night-glass`, blurred a little
    less than a dialog), darker while it is open over the page; its terminals keep their own ground. */
-:root[data-surface="main"][data-theme="dark"] .term-panel {
+:root:is([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] .term-panel {
   --night-glass-blur: var(--dock-blur);
   background: var(--bg-dock);
 }
 
-:root[data-surface="main"][data-theme="dark"] .term-panel:not(.collapsed) {
+:root:is([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] .term-panel:not(.collapsed) {
   background: var(--bg-dock-open);
 }
 
@@ -3987,7 +3987,7 @@ defineExpose({ openTerminal, closeShown });
 }
 
 /* On the night's road the tab shown also stands on a faint fill in a hairline, as a selected row. */
-:root[data-surface="main"][data-theme="dark"] .tab.on:not(.dragging) {
+:root:is([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] .tab.on:not(.dragging) {
   background: var(--bg-selected);
   box-shadow: inset 0 0 0 1px var(--line-selected);
 }

@@ -443,7 +443,7 @@ onBeforeUnmount(hide);
 
 /* On the night's road (styles/night.css) a control's ground is see-through; floating, this one is
    glass that holds. */
-:root[data-surface="main"][data-theme="dark"] .ppick-pop {
+:root:is([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] .ppick-pop {
   background: var(--bg-dialog);
   -webkit-backdrop-filter: var(--glass-blur-strong);
   backdrop-filter: var(--glass-blur-strong);

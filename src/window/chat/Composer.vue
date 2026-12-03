@@ -1293,10 +1293,10 @@ watch(
   },
 );
 
-/** M1 (the user's pick, 29 Nov): in the main window, where the HUD kit runs, the queued messages are
- * small numbered plates of the kit's under a line that says how they go, each with its pencil; the
- * terminals window keeps its rows. */
-const onKit = document.documentElement.dataset.surface === "main";
+/** M1 (the user's pick, 29 Nov): where the HUD kit runs (the main window, the terminals' window), the
+ * queued messages are small numbered plates of the kit's under a line that says how they go, each
+ * with its pencil. */
+const onKit = ["main", "terminals"].includes(document.documentElement.dataset.surface ?? "");
 
 /** A press on a queued message's own button, not on its words. */
 const onQx = (event: Event) => event.target instanceof Element && !!event.target.closest(".qx, .qe");
@@ -2844,12 +2844,12 @@ button.chip-btn:hover:not(:disabled) {
   flex-shrink: 1000;
 }
 
-:root[data-surface="main"] .queue {
+:root:is([data-surface="main"], [data-surface="terminals"]) .queue {
   gap: 4px;
   padding: 0;
 }
 
-:root[data-surface="main"] .qrow {
+:root:is([data-surface="main"], [data-surface="terminals"]) .qrow {
   gap: 10px;
   height: 34px;
   padding: 0 5px 0 12px;
@@ -2859,13 +2859,13 @@ button.chip-btn:hover:not(:disabled) {
 }
 
 /* Without WebGL, the kit's CSS glass card (lib/hud's own, which the row's frame would hide). */
-:root[data-surface="main"]:not(.h-gl) .qrow {
+:root:is([data-surface="main"], [data-surface="terminals"]):not(.h-gl) .qrow {
   border-radius: 7px;
   background: var(--fill);
   box-shadow: inset 0 0 0 1px var(--glass-edge);
 }
 
-:root[data-surface="main"]:not(.h-gl) .qrow:hover {
+:root:is([data-surface="main"], [data-surface="terminals"]):not(.h-gl) .qrow:hover {
   box-shadow: inset 0 0 0 1px var(--soft);
 }
 
@@ -2877,17 +2877,17 @@ button.chip-btn:hover:not(:disabled) {
   color: var(--dim);
 }
 
-:root[data-surface="main"] .qtext {
+:root:is([data-surface="main"], [data-surface="terminals"]) .qtext {
   color: var(--soft);
 }
 
-:root[data-surface="main"] :is(.qx, .qe) {
+:root:is([data-surface="main"], [data-surface="terminals"]) :is(.qx, .qe) {
   width: 26px;
   height: 26px;
   color: var(--dim);
 }
 
-:root[data-surface="main"] :is(.qx, .qe):hover {
+:root:is([data-surface="main"], [data-surface="terminals"]) :is(.qx, .qe):hover {
   color: var(--lit);
 }
 

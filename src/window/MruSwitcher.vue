@@ -420,7 +420,7 @@ onBeforeUnmount(() => {
 }
 
 /* The tab picked, on the night's road (styles/night.css): a faint fill in a hairline, as a selected row. */
-:root[data-surface="main"][data-theme="dark"] .row.on {
+:root:is([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] .row.on {
   box-shadow: inset 0 0 0 1px var(--line-selected);
 }
 

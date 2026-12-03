@@ -166,11 +166,10 @@ const groupRunning = (tools: ToolEntry[]) => tools.some((tool) => !tool.result &
 
 /* ---------- the user's message ---------- */
 
-/** M1 (the user's pick, 29 Nov): in the main window, where the HUD kit runs (with WebGL or its CSS
- * glass), the message is the kit's own plate, its words from the first line, its time in a column of
- * its own at its top right and its pictures small cards under the words. Another window (the
- * terminals') keeps the bubble. */
-const onKit = document.documentElement.dataset.surface === "main";
+/** M1 (the user's pick, 29 Nov): where the HUD kit runs (the main window, the terminals' window; with
+ * WebGL or its CSS glass), the message is the kit's own plate, its words from the first line, its
+ * time in a column of its own at its top right and its pictures small cards under the words. */
+const onKit = ["main", "terminals"].includes(document.documentElement.dataset.surface ?? "");
 
 const LONG_LINES = 14;
 const LONG_CHARS = 1600;
@@ -1208,17 +1207,17 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
    top it is the same plate where it stands, with no ground and no word of its own: what scrolls
    under it is masked in its turn's box (`.flow[data-under]`, ChatView's `underStuck`) as deep as the
    message stands, so it fades into the panel's glass there, and the next message pushes it up. */
-:root[data-surface="main"] .user {
+:root:is([data-surface="main"], [data-surface="terminals"]) .user {
   padding: 0;
   background: none;
   box-shadow: none;
 }
 
-:root[data-surface="main"] .user::after {
+:root:is([data-surface="main"], [data-surface="terminals"]) .user::after {
   display: none;
 }
 
-:root[data-surface="main"] .bubble {
+:root:is([data-surface="main"], [data-surface="terminals"]) .bubble {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
@@ -1229,45 +1228,45 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
 }
 
 /* Without WebGL, the kit's CSS glass card (lib/hud's own, which the bubble's ground would hide). */
-:root[data-surface="main"]:not(.h-gl) .bubble[data-h] {
+:root:is([data-surface="main"], [data-surface="terminals"]):not(.h-gl) .bubble[data-h] {
   border-radius: 7px;
   background: var(--fill);
   box-shadow: inset 0 0 0 1px var(--glass-edge);
 }
 
-:root[data-surface="main"]:not(.h-gl) .bubble[data-h]:hover {
+:root:is([data-surface="main"], [data-surface="terminals"]):not(.h-gl) .bubble[data-h]:hover {
   box-shadow: inset 0 0 0 1px var(--soft);
 }
 
 /* The words first, then "Show all", the pictures and the attachments; the time beside the words'
    first line, in its own column. */
-:root[data-surface="main"] .bubble > * {
+:root:is([data-surface="main"], [data-surface="terminals"]) .bubble > * {
   grid-column: 1;
 }
 
-:root[data-surface="main"] .text {
+:root:is([data-surface="main"], [data-surface="terminals"]) .text {
   order: 1;
 }
 
-:root[data-surface="main"] .text.none {
+:root:is([data-surface="main"], [data-surface="terminals"]) .text.none {
   display: none;
 }
 
-:root[data-surface="main"] .link {
+:root:is([data-surface="main"], [data-surface="terminals"]) .link {
   order: 2;
   justify-self: start;
 }
 
-:root[data-surface="main"] .shots {
+:root:is([data-surface="main"], [data-surface="terminals"]) .shots {
   order: 3;
 }
 
-:root[data-surface="main"] .attached {
+:root:is([data-surface="main"], [data-surface="terminals"]) .attached {
   order: 4;
   margin: 6px 0 0;
 }
 
-:root[data-surface="main"] .bubble > .meta {
+:root:is([data-surface="main"], [data-surface="terminals"]) .bubble > .meta {
   grid-row: 1;
   grid-column: 2;
 }
@@ -1319,7 +1318,7 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
   pointer-events: none;
 }
 
-:root[data-surface="main"] .user[data-cut] .plate {
+:root:is([data-surface="main"], [data-surface="terminals"]) .user[data-cut] .plate {
   bottom: auto;
   height: var(--show);
 }
@@ -1327,42 +1326,42 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
 /* Cut, the plate ends at the cut and the words are wiped out inside it, into the plate (a mask:
    there is no ground to fade into); under the cut the row lets what lies there show and take the
    clicks. */
-:root[data-surface="main"] .user[data-cut] {
+:root:is([data-surface="main"], [data-surface="terminals"]) .user[data-cut] {
   clip-path: inset(-8px 0 calc(100% - var(--show)) 0);
   background: none;
 }
 
-:root[data-surface="main"] .user[data-cut] .bubble {
+:root:is([data-surface="main"], [data-surface="terminals"]) .user[data-cut] .bubble {
   clip-path: none;
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--show) - 72px), transparent calc(var(--show) - 12px));
   mask-image: linear-gradient(to bottom, #000 calc(var(--show) - 72px), transparent calc(var(--show) - 12px));
 }
 
-:root[data-surface="main"] .user[data-cut] .bubble::before,
-:root[data-surface="main"] .user[data-cut] .bubble::after {
+:root:is([data-surface="main"], [data-surface="terminals"]) .user[data-cut] .bubble::before,
+:root:is([data-surface="main"], [data-surface="terminals"]) .user[data-cut] .bubble::after {
   display: none;
 }
 
 /* What scrolls under the stuck message fades into the glass where it stands (`--under`, from the
    box's top; ChatView's `underStuck`). */
-:root[data-surface="main"] .flow[data-under] {
+:root:is([data-surface="main"], [data-surface="terminals"]) .flow[data-under] {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent var(--under), #000 calc(var(--under) + 16px));
   mask-image: linear-gradient(to bottom, transparent 0, transparent var(--under), #000 calc(var(--under) + 16px));
 }
 
 /* Its pictures: small cards under the words, a thumbnail of the picture, its name and size. */
-:root[data-surface="main"] .shots {
+:root:is([data-surface="main"], [data-surface="terminals"]) .shots {
   gap: 6px;
   margin: 9px 0 0;
   padding: 0;
   box-shadow: none;
 }
 
-:root[data-surface="main"] .shots.alone {
+:root:is([data-surface="main"], [data-surface="terminals"]) .shots.alone {
   margin: 0;
 }
 
-:root[data-surface="main"] .shot {
+:root:is([data-surface="main"], [data-surface="terminals"]) .shot {
   gap: 9px;
   max-width: 300px;
   height: 32px;
@@ -1373,27 +1372,27 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
   color: var(--ink);
 }
 
-:root[data-surface="main"]:not(.h-gl) .shot {
+:root:is([data-surface="main"], [data-surface="terminals"]):not(.h-gl) .shot {
   border-radius: 6px;
   background: var(--fill);
   box-shadow: inset 0 0 0 1px var(--glass-edge);
 }
 
-:root[data-surface="main"]:not(.h-gl) .shot:hover {
+:root:is([data-surface="main"], [data-surface="terminals"]):not(.h-gl) .shot:hover {
   box-shadow: inset 0 0 0 1px var(--soft);
 }
 
-:root[data-surface="main"] .sthumb {
+:root:is([data-surface="main"], [data-surface="terminals"]) .sthumb {
   width: 54px;
   height: 24px;
   border-radius: 0;
 }
 
-:root[data-surface="main"]:not(.h-gl) .sthumb {
+:root:is([data-surface="main"], [data-surface="terminals"]):not(.h-gl) .sthumb {
   border-radius: 3px;
 }
 
-:root[data-surface="main"] .smeta {
+:root:is([data-surface="main"], [data-surface="terminals"]) .smeta {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--dim);

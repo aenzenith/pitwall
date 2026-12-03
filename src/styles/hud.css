@@ -42,6 +42,10 @@
 :root[data-hud] #hud-ground { background: var(--hud-ground); }
 :root[data-hud]:not(.h-gl) #hud-ground { clip-path: none; border-radius: 8px; }
 :root[data-hud][data-platform="linux"] #hud-gl, :root[data-hud][data-platform="linux"] #hud-ground { clip-path: none; border-radius: 0; }
+/* The terminals' window is a window of the system's, opaque, its corners and edges the system's: its
+   ground fills it square, under the kit's light and under the CSS glass alike. */
+:root[data-hud][data-surface="terminals"] { --hud-cut: 0px; }
+:root[data-hud][data-surface="terminals"]:not(.h-gl) #hud-ground { border-radius: 0; }
 :root[data-hud]:not(.h-gl) #hud-gl { display: none; }
 :root[data-hud] #app { position: relative; z-index: 1; }
 

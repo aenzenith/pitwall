@@ -74,9 +74,9 @@ document.addEventListener("contextmenu", (event) => {
 });
 const surfaces = { popover: Popover, switcher: Switcher, tower: Tower, terminals: TerminalsApp } as const;
 
-// The popover and the quick switcher draw the HUD kit on a canvas of their own (no road): made before
-// their page mounts, so its first show finds the light ready (lib/hud/bare).
-if (label === "popover" || label === "switcher") mountBare();
+// The popover, the quick switcher and the terminals' window draw the HUD kit on a canvas of their own
+// (no road): made before their page mounts, so its first show finds the light ready (lib/hud/bare).
+if (label === "popover" || label === "switcher" || label === "terminals") mountBare();
 
 createApp(surfaces[label as keyof typeof surfaces] ?? WindowApp).mount("#app");
 void connect();

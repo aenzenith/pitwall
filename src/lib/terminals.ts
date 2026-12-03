@@ -85,14 +85,16 @@ const THEMES: Record<ResolvedTheme, ITheme> = {
 };
 
 /** The main window's dark set stands on the night's road (styles/night.css), whose `--bg-log` is a
- *  deeper night than the other windows'; its terminals take that ground with it. */
+ *  deeper night than the other windows'; its terminals take that ground with it, and so do the
+ *  terminals' window's, the same panel on the HUD kit's night. */
 const NIGHT_LOG = "#06080b";
 
 /** What a terminal of this window is drawn with in `theme`: THEMES, on the night's ground in the
- *  main window's dark set. */
+ *  dark set of the main window and the terminals' window. */
 function palette(theme: ResolvedTheme): ITheme {
   const base = THEMES[theme];
-  return theme === "dark" && document.documentElement.dataset.surface === "main" ? { ...base, background: NIGHT_LOG, cursorAccent: NIGHT_LOG } : base;
+  const surface = document.documentElement.dataset.surface;
+  return theme === "dark" && (surface === "main" || surface === "terminals") ? { ...base, background: NIGHT_LOG, cursorAccent: NIGHT_LOG } : base;
 }
 
 /**
