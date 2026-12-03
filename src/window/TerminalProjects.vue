@@ -344,7 +344,10 @@ defineExpose({ focus, clear });
               <span class="name"><Highlight v-if="line.hits" :text="line.project.name" :hits="line.hits" /><template v-else>{{ line.project.name }}</template></span>
               <span v-if="line.project.git" class="git">
                 <span class="branch">{{ line.project.git.branch }}</span>
-                <span v-if="line.project.git.changes" class="changes">· {{ t("git.changed", { count: line.project.git.changes }) }}</span>
+                <span v-if="line.project.git.changes" class="changes" :title="t('git.changed', { count: line.project.git.changes })">
+                  ·
+                  <span class="count" :aria-label="t('git.changed', { count: line.project.git.changes })"><Icon name="file" :size="10" />{{ line.project.git.changes }}</span>
+                </span>
                 <span v-if="line.project.git.ahead || line.project.git.behind" class="sync">
                   ·
                   <span v-if="line.project.git.ahead" :title="t('git.ahead', { count: line.project.git.ahead })">↑{{ line.project.git.ahead }}</span>
@@ -580,6 +583,12 @@ defineExpose({ focus, clear });
 .changes,
 .sync {
   flex-shrink: 0;
+}
+
+/* The changes' count, a file's mark before it in place of the word. */
+.changes .count :deep(svg) {
+  margin-right: 2px;
+  vertical-align: -1px;
 }
 
 .row:hover,
