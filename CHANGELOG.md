@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.31.0](https://github.com/aenzenith/pitwall/compare/v1.30.0...v1.31.0) (2026-12-03)
+
+
+### Features
+
+* **board:** cards came from ClickUp and wrote their status back ([79f685c](https://github.com/aenzenith/pitwall/commit/79f685c8570993bb7a14ce0eecf4aa3b53d1d582))
+* **terminal:** a chat's or Claude tab's session moved to another account ([edaa7e9](https://github.com/aenzenith/pitwall/commit/edaa7e908fb471283b7d4c621581898bff94b73d))
+* **terminal:** the projects folder opened tabs and took laps as a place of its own ([c7f3bab](https://github.com/aenzenith/pitwall/commit/c7f3bab9eaf6f6bba6a0a008f852f0ad80d8863e))
+
 ## [1.30.0](https://github.com/aenzenith/pitwall/compare/v1.29.2...v1.30.0) (2026-12-02)
 
 
