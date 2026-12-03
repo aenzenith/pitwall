@@ -555,6 +555,7 @@ pub fn run() {
             commands::chat_control,
             commands::chat_buffer,
             commands::chat_to_terminal,
+            commands::tab_move_account,
             commands::chat_restart,
             commands::chat_shell,
             commands::chat_shell_stop,

@@ -2123,6 +2123,15 @@ pub async fn chat_to_terminal(app: AppHandle, id: u64) -> Result<crate::core::Te
     tauri::async_runtime::spawn_blocking(move || core.chat_to_terminal(id).map(|view| crate::core::TerminalOpened::Tab { view })).await.map_err(|error| error.to_string())?
 }
 
+/// Tab `id`'s Claude session goes on with Claude's account `account` (`main` for the main one):
+/// a chat in its place (nothing comes back: its frames tell how it went), a Claude Code terminal by
+/// the new tab that took its place. Off the main thread: a process is ended and another started.
+#[tauri::command]
+pub async fn tab_move_account(app: AppHandle, id: u64, account: String) -> Result<Option<crate::core::TerminalView>, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.tab_move(id, &account)).await.map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub async fn chat_restart(app: AppHandle, id: u64) -> Result<(), String> {
     let core = std::sync::Arc::clone(&app.state::<AppState>().core);

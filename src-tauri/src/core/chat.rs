@@ -84,8 +84,9 @@ const TITLE_FROM: usize = 2_000;
 pub(super) struct ChatTab {
     id: u64,
     path: String,
-    /// The account it runs with, its id and folder; none: the main one.
-    account: Option<(String, PathBuf)>,
+    /// The account it runs with, its id and folder; none: the main one. Another one takes its
+    /// place when the session moves (`chat_move`).
+    account: Mutex<Option<(String, PathBuf)>>,
     start: ChatStart,
     /// The session it was opened on: a fork's stays one until its copy has a log.
     origin: ChatSession,
@@ -129,6 +130,15 @@ enum Rest {
     Asleep,
     /// Its process is starting again, the messages held until it is ready.
     Waking,
+}
+
+/// How a chat stands as its session moves to another account (`chat_move`): asleep, it only takes
+/// the account; exited, it starts again with it; at rest with a process, it falls asleep and wakes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Moving {
+    Asleep,
+    Exited,
+    Running,
 }
 
 /// What stands for the process of chat tab `id` while it sleeps, falls asleep or wakes, where a
@@ -367,6 +377,11 @@ impl Shared {
 }
 
 impl ChatTab {
+    /// The account it runs with now (`account`).
+    fn account(&self) -> Option<(String, PathBuf)> {
+        self.account.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+
     fn lock(&self) -> MutexGuard<'_, Shared> {
         self.shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -1066,7 +1081,7 @@ impl Core {
         let tab = Arc::new(ChatTab {
             id: view.id,
             path: made.path.to_string(),
-            account: made.account,
+            account: Mutex::new(made.account),
             start: made.start,
             origin: session.clone(),
             worktree: made.worktree,
@@ -1120,7 +1135,7 @@ impl Core {
             (chat.suggestions, chat.hook_rows, chat.continue_interrupted)
         };
         let args = chat_args(tab.start, &session, suggestions, hook_events, tab.worktree.as_deref()).ok_or_else(refused)?;
-        let spawn = cli::Spawn { program: tab.program.clone(), args, cwd: PathBuf::from(&tab.path), account: tab.account.as_ref().map(|(_, dir)| dir.clone()), continue_interrupted: continued && !wake };
+        let spawn = cli::Spawn { program: tab.program.clone(), args, cwd: PathBuf::from(&tab.path), account: tab.account().map(|(_, dir)| dir), continue_interrupted: continued && !wake };
         let mut child = cli::spawn(&spawn).map_err(|error| t!("chatCore.error.start", error = error))?;
         let pid = child.id();
         let (Some(mut stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
@@ -2087,7 +2102,7 @@ impl Core {
             return Err(t!("chatCore.error.stillRunning"));
         }
         let (name, renamed) = self.chat_view(id).map(|view| (view.name, view.renamed)).unwrap_or_default();
-        let account = tab.account.as_ref().map_or(crate::accounts::MAIN, |(id, _)| id.as_str()).to_string();
+        let account = tab.account().map_or_else(|| crate::accounts::MAIN.to_string(), |(id, _)| id);
         let launch = match self.session_now(&tab, &session) {
             ChatSession::Resume(session) => Launch::Resume { session },
             ChatSession::New(session) => {
@@ -2132,6 +2147,88 @@ impl Core {
         self.emit(CoreEvent::TerminalExit { id });
         self.notify();
         Ok(view)
+    }
+
+    /// Chat tab `id`'s session goes on with Claude's account `account` (`accounts::MAIN` for the
+    /// main one), the tab in its place with everything it shows (`account_move.rs`). A chat at rest
+    /// with a process falls asleep as a rest lets it (`Rest::Falling`), takes the account and wakes
+    /// on the same session (`chat_awake`): a wake brings the mode, the model and the other lasting
+    /// controls it had (`chat_woken`), and the tab stands idle throughout. One asleep only takes the
+    /// account, which its next wake starts with; one that exited starts again with it, as its
+    /// Restart does. Refused while a turn runs or anything of it waits (a card, a request, a
+    /// message held, a stream, a task in its background), while its session runs elsewhere, and for
+    /// an account its log can't be found from. A process that doesn't come up with the new account
+    /// leaves the chat with the one it had, started again. Either way the tab is told by an
+    /// `account` frame, held in memory alone as every frame is. Whether the session moved.
+    pub fn chat_move(self: &Arc<Self>, id: u64, account: &str) -> Result<bool, String> {
+        let tab = self.chat(id).ok_or_else(gone)?;
+        if !self.agent_on(Agent::Claude) {
+            return Err(t!("terminal.claudeOff"));
+        }
+        let to = self.move_target(account)?;
+        let from = tab.account();
+        if super::account_move::account_word(&from) == super::account_move::account_word(&to) {
+            return Ok(true);
+        }
+        self.move_source(&from)?;
+        let (session, mine) = {
+            let shared = tab.lock();
+            (shared.session.clone(), shared.pid.filter(|_| shared.running))
+        };
+        let ours = |lineage: &[u32]| lineage.contains(&resting_pid(id)) || mine.is_some_and(|pid| lineage.contains(&pid));
+        if matches!(self.liveness(&session), Liveness::Running { lineage, .. } if !ours(&lineage)) {
+            return Err(t!("core.move.elsewhere"));
+        }
+        let moving = {
+            let mut shared = tab.lock();
+            if shared.gone {
+                return Err(gone());
+            }
+            let waits = !shared.pending.is_empty() || !shared.replies.is_empty() || !shared.held.is_empty() || !shared.background.is_empty() || !shared.streams.is_empty();
+            let moving = match shared.rest {
+                Rest::Asleep if !waits => Moving::Asleep,
+                Rest::Awake if !shared.running && !waits => Moving::Exited,
+                Rest::Awake if shared.ready && shared.state == ChatState::Idle && !shared.closing && !waits => Moving::Running,
+                _ => return Err(t!("core.move.busy")),
+            };
+            if moving == Moving::Running {
+                shared.rest = Rest::Falling;
+            }
+            // Taken now, under the tab's lock: whatever starts its process from here on (a wake
+            // that a message asks for meanwhile too) starts it with the new account.
+            *tab.account.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = to.clone();
+            moving
+        };
+        self.show_tab_account(id, &to);
+        let came = match moving {
+            Moving::Asleep => Ok(()),
+            Moving::Exited => self.chat_restart(id),
+            Moving::Running => {
+                end_process(&tab, true);
+                self.chat_awake(&tab)
+            }
+        };
+        let came = came.map_err(|error| if error == ELSEWHERE { t!("core.move.elsewhere") } else { error });
+        let moved = came.is_ok();
+        if !moved {
+            // Back with the account it had: its process ended without coming up, so it starts
+            // again as its Restart would start it.
+            *tab.account.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = from.clone();
+            self.show_tab_account(id, &from);
+            let _ = self.chat_restart(id);
+        }
+        {
+            let mut shared = tab.lock();
+            let word = super::account_move::account_word;
+            let mut frame = json!({ "from": word(&from), "to": word(&to), "ok": moved, "at": now_ms() });
+            if let Err(error) = &came {
+                frame["text"] = json!(error);
+            }
+            tab.push(&mut shared, own("account", frame));
+        }
+        self.record_pids();
+        self.chat_changed(&tab, true);
+        Ok(moved)
     }
 
     /// Closes chat tab `id`: the tab goes now, its `!` runs are stopped and its process runs the

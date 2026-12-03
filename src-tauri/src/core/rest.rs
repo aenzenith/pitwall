@@ -138,7 +138,7 @@ pub(super) fn to_rest(idle: &[Idle], bound: u64) -> Vec<usize> {
 /// The agent's process right under the tab's shell: `run`'s own, or a wrapper that names the
 /// agent (npm's `codex` script runs Codex's binary). What the tab runs, and what holds its memory;
 /// none for an agent under anything else in the tab (tmux, ssh, another program).
-fn head(table: &HashMap<u32, process::ProcessInfo>, run: &Running, shell: u32, agent: Agent) -> Option<u32> {
+pub(super) fn head(table: &HashMap<u32, process::ProcessInfo>, run: &Running, shell: u32, agent: Agent) -> Option<u32> {
     match run.lineage.iter().position(|&pid| pid == shell)? {
         1 => Some(run.lineage[0]),
         2 => table.get(&run.lineage[1]).filter(|wrapper| wrapper.line.to_lowercase().contains(agent.tab_kind())).map(|_| run.lineage[1]),
@@ -229,6 +229,12 @@ impl Core {
             self.sessions_cache().codex_stale = true;
             self.notify();
         }
+    }
+
+    /// The session tab `id` rests with, and whether it rests settled: its agent's process ended,
+    /// and not waking.
+    pub(super) fn rest_session(&self, id: u64) -> Option<(String, bool)> {
+        self.rests().get(&id).map(|rest| (rest.session.clone(), rest.ending.is_none() && rest.waking.is_none()))
     }
 
     /// Tab `id` closed: whatever rested in it is let go.

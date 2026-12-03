@@ -610,6 +610,9 @@ export type ClaudeAccount = {
   limits: UsageState;
   /** Claude sessions running with it now. */
   running: number;
+  /** Its sessions' logs are kept apart from the main account's (its folder has a `projects` of its
+   * own): no session moves to it or from it. Claude's alone; absent otherwise. */
+  apart?: boolean;
   /** Where Pitwall's hook stands in its home: a Codex account's other than the main one alone
    * (the main home's is the hook card). `waiting`: Codex runs it once the user trusts it there
    * (`/hooks`). */

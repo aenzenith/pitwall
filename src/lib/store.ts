@@ -423,6 +423,10 @@ export const api = {
   chatBuffer: (id: number, since = 0) => invoke<ChatBuffer>("chat_buffer", { id, since }),
   chatToTerminal: (id: number) => invoke<TerminalOpened>("chat_to_terminal", { id }),
   chatRestart: (id: number) => invoke("chat_restart", { id }),
+  /** A Claude chat's or Claude Code terminal's session goes on with another of Claude's accounts
+   * (`accounts::MAIN` for the main one): a chat in its place (null back), a terminal by the new tab
+   * that takes its place. */
+  tabMoveAccount: (id: number, account: string) => invoke<TerminalView | null>("tab_move_account", { id, account }),
   chatShell: (id: number, line: string) => invoke<string>("chat_shell", { id, line }),
   chatShellStop: (id: number, run: string) => invoke("chat_shell_stop", { id, run }),
   chatExport: (id: number, text: string, name: string) => invoke<string | null>("chat_export", { id, text, name }),

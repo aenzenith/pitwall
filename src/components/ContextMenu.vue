@@ -19,11 +19,31 @@ export type ContextItem = {
   keys?: string;
   /** A short word at the row's end in the monospaced face: a session id's first digits. */
   meta?: string;
+  /** A few words at the row's end in the text's face: what it is set to now, why it is greyed. */
+  note?: string;
   /** Greyed and passed over when false. */
   enabled?: boolean;
   danger?: boolean;
+  /** Its own list of choices, beside it: the row opens it rather than run. */
+  sub?: ContextSubEntry[];
   run: () => void;
 };
+
+/** A choice of a row's list: one of a kind, the one in force checked. */
+export type ContextSubItem = {
+  kind: "item";
+  key: string;
+  label: string;
+  checked?: boolean;
+  /** At its end in the monospaced face (a share used), or in the text's (why it is greyed). */
+  meta?: string;
+  note?: string;
+  enabled?: boolean;
+  run: () => void;
+};
+
+/** A choice, a rule, or a head over the choices that follow it. */
+export type ContextSubEntry = ContextSubItem | { kind: "sep"; key: string } | { kind: "head"; key: string; label: string };
 
 /** A row, or a rule between rows. */
 export type ContextEntry = ContextItem | { kind: "sep"; key: string };
@@ -31,9 +51,10 @@ export type ContextEntry = ContextItem | { kind: "sep"; key: string };
 /**
  * A right click's menu drawn by Pitwall in the kit's look (a pane of the HUD's, as ProjectMenu's
  * and "+"'s are), for a row whose menu is plain choices: `show` opens it at the click with the
- * rows given. Its rows have no lists to their right; a menu that needs them keeps its own
- * component. The keyboard moves over the rows that can be picked; Escape gives the keyboard back
- * to where it was, as the system's menu does.
+ * rows given. A row may hold a list of choices of its own (`sub`), shown beside it in a pane of
+ * its own as "+"'s are: the pointer over the row opens it, → or Return from the keyboard, ← or
+ * Escape goes back. The keyboard moves over the rows that can be picked; Escape gives the
+ * keyboard back to where it was, as the system's menu does.
  */
 const entries = ref<ContextEntry[]>([]);
 const open = ref(false);
@@ -41,14 +62,28 @@ const open = ref(false);
 const active = ref(-1);
 const list = ref<HTMLElement | null>(null);
 const place = ref<Record<string, string>>({});
+/** The row whose list shows, its choice under the pointer or the keyboard, and whether the
+ * keyboard is in it. */
+const subOf = ref<number | null>(null);
+const subActive = ref(-1);
+const inSub = ref(false);
+const subList = ref<HTMLElement | null>(null);
+const subPlace = ref<Record<string, string>>({});
 /** Where the keyboard was when it opened. */
 let back: HTMLElement | null = null;
+let leaving: ReturnType<typeof setTimeout> | undefined;
 
 const MARGIN = 8;
 
 const items = computed(() => entries.value.flatMap((entry, at) => (entry.kind === "item" && entry.enabled !== false ? [at] : [])));
 /** A row has a mark: the others keep its room, so every label starts at one line. */
 const marked = computed(() => entries.value.some((entry) => entry.kind === "item" && (entry.icon || entry.agent)));
+const subEntries = computed<ContextSubEntry[]>(() => {
+  const entry = subOf.value === null ? null : entries.value[subOf.value];
+  return entry?.kind === "item" ? (entry.sub ?? []) : [];
+});
+/** The choices of the list the keyboard moves over, by their place among its entries. */
+const subItems = computed(() => subEntries.value.flatMap((entry, at) => (entry.kind === "item" && entry.enabled !== false ? [at] : [])));
 
 /** Opens the menu at `at` (a click's point), kept inside the window. */
 function show(at: MenuPoint, made: ContextEntry[]): void {
@@ -75,7 +110,9 @@ function show(at: MenuPoint, made: ContextEntry[]): void {
 /** Closes it; `restore` gives the keyboard back to where it was before it opened. */
 function hide(restore = false): void {
   if (!open.value) return;
-  const had = list.value?.contains(document.activeElement) ?? false;
+  const had = (list.value?.contains(document.activeElement) || subList.value?.contains(document.activeElement)) ?? false;
+  closeSub();
+  clearTimeout(leaving);
   open.value = false;
   window.removeEventListener("pointerdown", onOutside, true);
   window.removeEventListener("blur", onBlur);
@@ -90,11 +127,75 @@ function onBlur(): void {
 
 /** A press outside closes it and goes on to what it pressed. */
 function onOutside(event: PointerEvent): void {
-  if (!(event.target instanceof Node && list.value?.contains(event.target))) hide();
+  const target = event.target;
+  if (!(target instanceof Node && (list.value?.contains(target) || subList.value?.contains(target)))) hide();
 }
 
-function pick(at: number): void {
+function pick(at: number, keyed = false): void {
   const entry = entries.value[at];
+  if (entry?.kind !== "item" || entry.enabled === false) return;
+  if (entry.sub) return subOf.value === at && !keyed ? closeSub() : openSub(at, keyed);
+  hide(true);
+  entry.run();
+}
+
+/** Shows row `at`'s list beside it (on its left when there is no room on its right), kept inside
+ * the window; `keyed`: the keyboard goes into it, on the choice in force. */
+function openSub(at: number, keyed = false): void {
+  clearTimeout(leaving);
+  const entry = entries.value[at];
+  if (entry?.kind !== "item" || !entry.sub || entry.enabled === false) return closeSub();
+  if (subOf.value !== at) {
+    subOf.value = at;
+    subActive.value = -1;
+    const row = list.value?.querySelector<HTMLElement>(`[data-at="${at}"]`)?.getBoundingClientRect();
+    const main = list.value?.getBoundingClientRect();
+    if (row && main) {
+      subPlace.value = { left: `${main.right - 4}px`, top: `${row.top - 6}px` };
+      void nextTick(() => {
+        const box = subList.value;
+        if (!box) return;
+        const width = box.offsetWidth;
+        const left = main.right - 4 + width <= window.innerWidth - MARGIN ? main.right - 4 : Math.max(MARGIN, main.left - width + 4);
+        const top = Math.max(MARGIN, Math.min(row.top - 6, window.innerHeight - box.offsetHeight - MARGIN));
+        subPlace.value = { left: `${left}px`, top: `${top}px` };
+      });
+    }
+  }
+  inSub.value = keyed;
+  if (keyed) {
+    const checked = subItems.value.find((index) => (subEntries.value[index] as ContextSubItem).checked);
+    subActive.value = checked ?? subItems.value[0] ?? -1;
+    void nextTick(() => subList.value?.focus());
+  }
+}
+
+function closeSub(): void {
+  const had = inSub.value;
+  subOf.value = null;
+  subActive.value = -1;
+  inSub.value = false;
+  if (had) void nextTick(() => list.value?.focus());
+}
+
+/** The pointer over row `at`: its list opens; another's goes a moment later, unless the pointer
+ * reaches it first (it may cross a row on its way). */
+function hoverRow(at: number): void {
+  const entry = entries.value[at];
+  active.value = entry?.kind === "item" && entry.enabled !== false ? at : -1;
+  if (entry?.kind === "item" && entry.sub && entry.enabled !== false) return openSub(at);
+  if (subOf.value === null) return;
+  clearTimeout(leaving);
+  leaving = setTimeout(closeSub, 220);
+}
+
+/** The pointer reached the list: it stays. */
+function keepSub(): void {
+  clearTimeout(leaving);
+}
+
+function pickSub(at: number): void {
+  const entry = subEntries.value[at];
   if (entry?.kind !== "item" || entry.enabled === false) return;
   hide(true);
   entry.run();
@@ -104,24 +205,41 @@ function onKey(event: KeyboardEvent): void {
   if (event.metaKey || event.ctrlKey || event.altKey) return hide(true);
   const own = items.value;
   const here = own.indexOf(active.value);
+  const subs = subItems.value;
+  const there = subs.indexOf(subActive.value);
+  const entry = entries.value[active.value];
   switch (event.key) {
     case "ArrowDown":
-      active.value = own[here < 0 ? 0 : (here + 1) % own.length] ?? -1;
+      if (inSub.value) subActive.value = subs[there < 0 ? 0 : Math.min(subs.length - 1, there + 1)] ?? -1;
+      else active.value = own[here < 0 ? 0 : (here + 1) % own.length] ?? -1;
       break;
     case "ArrowUp":
-      active.value = own[here < 0 ? own.length - 1 : (here - 1 + own.length) % own.length] ?? -1;
+      if (inSub.value) subActive.value = subs[there < 0 ? subs.length - 1 : Math.max(0, there - 1)] ?? -1;
+      else active.value = own[here < 0 ? own.length - 1 : (here - 1 + own.length) % own.length] ?? -1;
       break;
     case "Home":
-      active.value = own[0] ?? -1;
+      if (inSub.value) subActive.value = subs[0] ?? -1;
+      else active.value = own[0] ?? -1;
       break;
     case "End":
-      active.value = own[own.length - 1] ?? -1;
+      if (inSub.value) subActive.value = subs[subs.length - 1] ?? -1;
+      else active.value = own[own.length - 1] ?? -1;
+      break;
+    case "ArrowRight":
+      if (!inSub.value && entry?.kind === "item" && entry.sub) openSub(active.value, true);
+      break;
+    case "ArrowLeft":
+      if (inSub.value) closeSub();
       break;
     case "Enter":
     case " ":
-      pick(active.value);
+      if (inSub.value) pickSub(subActive.value);
+      else pick(active.value, true);
       break;
     case "Escape":
+      if (inSub.value) closeSub();
+      else hide(true);
+      break;
     case "Tab":
       hide(true);
       break;
@@ -152,7 +270,7 @@ onBeforeUnmount(() => hide());
       @keydown="onKey"
       @mousedown.prevent
       @contextmenu.prevent
-      @mouseleave="active = -1"
+      @mouseleave="subOf === null && (active = -1)"
     >
       <template v-for="(entry, i) in entries" :key="entry.key">
         <div v-if="entry.kind === 'sep'" class="msep" data-h="rule" role="separator"></div>
@@ -160,18 +278,60 @@ onBeforeUnmount(() => hide());
           v-else
           role="menuitem"
           :aria-disabled="entry.enabled === false || undefined"
+          :aria-haspopup="entry.sub ? 'menu' : undefined"
+          :aria-expanded="entry.sub ? subOf === i : undefined"
           data-h="row"
-          :data-on="active === i ? '1' : undefined"
-          :class="['mi', { hv: active === i, off: entry.enabled === false, danger: entry.danger }]"
-          @mouseenter="active = entry.enabled === false ? -1 : i"
+          :data-at="i"
+          :data-on="active === i || subOf === i ? '1' : undefined"
+          :class="['mi', { hv: active === i || subOf === i, off: entry.enabled === false, danger: entry.danger }]"
+          @mouseenter="hoverRow(i)"
           @click="pick(i)"
         >
           <AgentMark v-if="entry.agent" :agent="entry.agent" :size="14" />
           <Icon v-else-if="entry.icon" :name="entry.icon" :size="14" class="mark" />
           <span v-else-if="marked" class="mark-room" aria-hidden="true"></span>
           <span class="lb">{{ entry.label }}</span>
+          <span v-if="entry.note" class="note">{{ entry.note }}</span>
           <span v-if="entry.meta" class="meta">{{ entry.meta }}</span>
           <span v-if="entry.keys" class="kb">{{ entry.keys }}</span>
+          <Icon v-if="entry.sub" name="chevron" :size="13" class="ch" />
+        </div>
+      </template>
+    </div>
+    <div
+      v-if="open && subOf !== null"
+      ref="subList"
+      class="cmenu"
+      data-hroot="menu"
+      data-h="pane"
+      data-cut="6 6 6 6"
+      role="menu"
+      tabindex="-1"
+      :style="subPlace"
+      @keydown="onKey"
+      @mousedown.prevent
+      @contextmenu.prevent
+      @mouseenter="keepSub"
+    >
+      <template v-for="(entry, j) in subEntries" :key="entry.key">
+        <div v-if="entry.kind === 'head'" class="mh" aria-hidden="true">{{ entry.label }}</div>
+        <div v-else-if="entry.kind === 'sep'" class="msep" data-h="rule" role="separator"></div>
+        <div
+          v-else
+          role="menuitemradio"
+          :aria-checked="!!entry.checked"
+          :aria-disabled="entry.enabled === false || undefined"
+          data-h="row"
+          :data-on="subActive === j ? '1' : undefined"
+          :class="['mi', 'si', { hv: subActive === j, off: entry.enabled === false }]"
+          @mouseenter="subActive = entry.enabled === false ? -1 : j"
+          @mouseleave="subActive === j && (subActive = -1)"
+          @click="pickSub(j)"
+        >
+          <span class="ck"><Icon v-if="entry.checked" name="check" :size="13" /></span>
+          <span class="lb">{{ entry.label }}</span>
+          <span v-if="entry.note" class="note">{{ entry.note }}</span>
+          <span v-if="entry.meta" class="meta">{{ entry.meta }}</span>
         </div>
       </template>
     </div>
@@ -258,6 +418,49 @@ onBeforeUnmount(() => hide());
 
 .meta + .kb {
   margin-left: 0;
+}
+
+.note {
+  flex-shrink: 0;
+  margin-left: 12px;
+  font-size: 12px;
+  color: var(--text-subtle);
+}
+
+.note + .meta {
+  margin-left: 8px;
+}
+
+/* The row's list beside it: its arrow, last. */
+.ch {
+  flex-shrink: 0;
+  margin-right: -4px;
+  color: var(--text-muted);
+}
+
+.mh {
+  padding: 8px 10px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.si {
+  padding-left: 8px;
+}
+
+.ck {
+  width: 14px;
+  flex-shrink: 0;
+  display: inline-flex;
+  justify-content: center;
+  color: var(--run);
+}
+
+.ck :deep(svg) {
+  stroke-width: 2.4;
 }
 
 .msep {

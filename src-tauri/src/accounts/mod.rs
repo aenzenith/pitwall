@@ -339,6 +339,21 @@ pub fn start_with<'a>(accounts: &'a AccountSettings, id: Option<&str>) -> Result
     }
 }
 
+/// Whether Claude Code run with the account whose folder is `dir` (none: the main one) keeps its
+/// sessions' logs where the main account does (`projects`, the main account's `projects` folder):
+/// its `projects` leads to the main one's, as the link Pitwall makes in an account's folder does
+/// (`ALWAYS`). A session goes on with another account (`Core::chat_move`, `Core::terminal_move`)
+/// only between two that do: from any other, the account it goes to wouldn't find its log.
+pub fn shares_sessions(projects: &Path, dir: Option<&Path>) -> bool {
+    let Some(dir) = dir else {
+        return true;
+    };
+    match (fs::canonicalize(dir.join("projects")), fs::canonicalize(projects)) {
+        (Ok(theirs), Ok(main)) => theirs == main,
+        _ => false,
+    }
+}
+
 /// The main account's name as shown.
 pub fn main_name(accounts: &AccountSettings) -> String {
     accounts.main_name.clone().unwrap_or_else(|| t!("accounts.main"))
@@ -367,6 +382,10 @@ pub struct AccountView {
     pub missing: bool,
     pub limits: UsageState,
     pub running: usize,
+    /// A Claude account whose sessions' logs aren't the main account's (`shares_sessions`): no
+    /// session moves to it or from it. Never a Codex account's.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
     /// Where Pitwall's hook stands in its home: a Codex account's other than the main one alone
     /// (the main home's is Settings' hook card), none for every other.
     #[serde(skip_serializing_if = "Option::is_none")]

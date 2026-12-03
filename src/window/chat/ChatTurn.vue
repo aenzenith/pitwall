@@ -5,6 +5,7 @@ import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import type { Shot } from "../../lib/cardImages";
 import { skillSegments } from "../../lib/chat/composer";
+import { accountById, accountName } from "../../lib/accounts";
 import { KIT } from "../../lib/hud/kit";
 import type { ChangeEntry, ChatEntry, CommandEntry, ResultEntry, TaskEntry, ToolEntry, UserEntry } from "../../lib/chat/store";
 import { compactNumber, exitMeta, QUIET_TOOLS, VERBS } from "../../lib/chat/tools";
@@ -125,7 +126,7 @@ const items = computed<Item[]>(() => {
       steps = [];
     };
     for (const entry of list) {
-      if (entry.kind === "text" || entry.kind === "error") {
+      if (entry.kind === "text" || entry.kind === "error" || entry.kind === "account") {
         flush();
         out.push({ kind: "entry", key: entry.key, entry });
       } else if (entry.kind !== "result" && !(entry.kind === "shell" && !props.runs.get(entry.run))) steps.push(entry);
@@ -150,6 +151,14 @@ const items = computed<Item[]>(() => {
   flush();
   return out;
 });
+
+/** An account the chat moved to or from, by the name the menus give it; one no longer listed by
+ * its id. */
+function accountWord(id: string): string {
+  const account = accountById(id);
+  if (account) return accountName(account);
+  return id === "main" ? t("accounts.main") : id;
+}
 
 /** "Okudu 3 · Aradı 2": what a fold holds, by the verbs its rows use (a tool with none by its name). */
 function groupLine(tools: ToolEntry[]): string {
@@ -534,6 +543,13 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
           </div>
           <div v-else-if="item.entry.kind === 'reset'" class="divider" role="separator">
             <span>{{ item.entry.trigger === "clear" ? t("chat.reset.clear") : t("chat.reset.new") }}</span>
+          </div>
+          <div v-else-if="item.entry.kind === 'account' && item.entry.ok" class="divider" role="separator">
+            <span>{{ t("chat.account.moved", { name: accountWord(item.entry.to) }) }}<template v-if="item.entry.at"> · {{ clock(item.entry.at) }}</template></span>
+          </div>
+          <div v-else-if="item.entry.kind === 'account'" class="notice warning">
+            <Icon name="info" :size="13" />
+            <span class="selectable" data-find>{{ [t("chat.account.failed", { to: accountWord(item.entry.to), from: accountWord(item.entry.from) }), item.entry.text].filter(Boolean).join(" ") }}</span>
           </div>
           <div v-else-if="item.entry.kind === 'notice'" :class="['notice', item.entry.level]">
             <pre v-if="item.entry.level === 'output'" class="selectable" data-find>{{ item.entry.text }}</pre>

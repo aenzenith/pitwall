@@ -21,6 +21,27 @@
         "ja": "ClickUp のリストのタスクをカードとしてボードに取り込めます。カードを別の列に動かすと、ClickUp 側のステータスも一緒に変わります。チーム全体で 1 つのリストを使うこともできます。",
         "zh-Hans": "可以把 ClickUp 列表里的任务作为卡片放到看板上。卡片换列时，ClickUp 中任务的状态也会跟着变。整个团队也可以共用一个列表。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Sessions can switch accounts",
+        "tr": "Oturum başka hesaba aktarılabiliyor",
+        "de": "Sitzungen wechseln das Konto",
+        "es": "Las sesiones cambian de cuenta",
+        "ru": "Сессию можно перенести в другой аккаунт",
+        "ja": "セッションを別のアカウントへ",
+        "zh-Hans": "会话可以换账户了"
+      },
+      "body": {
+        "en": "Right-click a chat or a Claude tab and pick another account under Account. The conversation picks up where it left off, which helps when one account hits its limit.",
+        "tr": "Bir sohbete ya da Claude sekmesine sağ tıklayıp Hesap menüsünden başka bir hesap seçebilirsin. Konuşma kaldığı yerden o hesapla sürüyor, bir hesabın sınırı dolunca bu çok işe yarıyor.",
+        "de": "Klick mit rechts auf einen Chat oder einen Claude-Tab und wähl unter „Konto“ ein anderes. Das Gespräch geht genau dort weiter, wo es war – praktisch, wenn ein Konto am Limit ist.",
+        "es": "Haz clic derecho en un chat o en una pestaña de Claude y elige otra cuenta en Cuenta. La conversación sigue justo donde se quedó, algo muy útil cuando una cuenta llega a su límite.",
+        "ru": "Щёлкните правой кнопкой по чату или вкладке Claude и выберите другой аккаунт в пункте «Аккаунт». Разговор продолжится с того же места, а это выручает, когда у аккаунта кончился лимит.",
+        "ja": "チャットや Claude のタブを右クリックし、「アカウント」から別のアカウントを選べます。会話は続きからそのまま進むので、片方のアカウントが上限に達したときに便利です。",
+        "zh-Hans": "右键点击对话或 Claude 标签页，在“账户”里选另一个账户即可。对话会从原处接着进行，某个账户用到上限时特别方便。"
+      }
     }
   ]
 }

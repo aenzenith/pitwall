@@ -252,6 +252,7 @@ impl Fuel {
             missing: false,
             limits: state_of(accounts::MAIN),
             running: count(accounts::MAIN),
+            apart: false,
             hook: None,
         };
         let others = settings.accounts.others.iter().map(|account| AccountView {
@@ -265,6 +266,7 @@ impl Fuel {
             missing: !std::path::Path::new(&account.dir).is_dir(),
             limits: state_of(&account.id),
             running: count(&account.id),
+            apart: std::path::Path::new(&account.dir).is_dir() && !accounts::shares_sessions(&accounts::main_dir(&home).join("projects"), Some(std::path::Path::new(&account.dir))),
             hook: None,
         });
         let accounts: Vec<AccountView> = std::iter::once(main).chain(others).collect();
@@ -299,6 +301,7 @@ impl Fuel {
             missing: false,
             limits: state_of(accounts::MAIN),
             running: count(accounts::MAIN),
+            apart: false,
             hook: None,
         };
         let others = set.others.iter().map(|account| AccountView {
@@ -312,6 +315,7 @@ impl Fuel {
             missing: !std::path::Path::new(&account.dir).is_dir(),
             limits: state_of(&account.id),
             running: count(&account.id),
+            apart: false,
             hook: Some(std::path::Path::new(&account.dir)).filter(|dir| dir.is_dir()).map(|dir| core.codex_hook_in(dir)),
         });
         Some(AgentFuelView { limits: state_of(&in_use), today, accounts: std::iter::once(main).chain(others).collect() })

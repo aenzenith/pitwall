@@ -238,8 +238,8 @@ fn a_chat_is_recorded_by_its_session_alone_and_never_opened_twice() {
 /// as possible; starts a turn by itself on `get_context_usage` (as a background task's
 /// notification would); ends on `get_usage`. With `die` in its folder it ends at once, with
 /// `child` it leaves a `sleep` in its group, with `nomode` it refuses a mode. It writes into `log`
-/// each start with its arguments, each rewind, each mode and each flag setting it is asked, and
-/// each message it is sent.
+/// each start with its arguments and its account's folder (`main` without one), each rewind, each
+/// mode and each flag setting it is asked, and each message it is sent.
 ///
 /// With `sessions` in its folder (the path of Claude Code's sessions folder) it lists itself there
 /// as Claude Code does, and takes itself out before it ends, a moment before; started on a
@@ -250,6 +250,7 @@ const QUIET: &str = r#"#!/bin/sh
 LOG='@LOG@'
 DIR='@DIR@'
 echo "start $*" >> "$LOG"
+echo "account ${CLAUDE_CONFIG_DIR:-main}" >> "$LOG"
 [ -e "$DIR/die" ] && exit 3
 if [ -e "$DIR/child" ]; then sleep 60 </dev/null >/dev/null 2>&1 & fi
 sid= res= prev=
@@ -914,5 +915,136 @@ fn a_chat_not_shown_loses_no_frame_and_ends_after_them() {
     assert!(heard.lock().unwrap().last().unwrap().contains("\"reason\""), "something came after the end");
     assert_eq!(words(), 80, "the core read the whole of both streams");
 
+    core.dispose();
+}
+
+/// Two of Claude's accounts beside the main one, for a chat to move between: `b17e`, whose
+/// `projects` leads to the main account's as Pitwall links it, and `a9a9`, whose sessions are kept
+/// apart. Claude Code is taken to say every sign-in goes on; nothing asks it. Their folders.
+fn accounts_for_moves(tmp: &Path, core: &Core) -> (PathBuf, PathBuf) {
+    use crate::accounts::login_end::LoginEnd;
+    use crate::settings::ClaudeAccount;
+
+    let main_projects = tmp.join("claude").join("projects");
+    fs::create_dir_all(&main_projects).unwrap();
+    let (linked, apart) = (tmp.join("claude-linked"), tmp.join("claude-apart"));
+    fs::create_dir_all(&linked).unwrap();
+    std::os::unix::fs::symlink(&main_projects, linked.join("projects")).unwrap();
+    fs::create_dir_all(apart.join("projects")).unwrap();
+    let account = |id: &str, name: &str, dir: &Path| ClaudeAccount { id: id.into(), name: name.into(), dir: dir.to_string_lossy().into_owned(), shared: true, sync: false };
+    let mut settings = core.settings();
+    settings.accounts.others = vec![account("b17e", "Linked", &linked), account("a9a9", "Apart", &apart)];
+    core.set_settings(settings);
+    signed_in(core, "b17e", Some(&linked), true);
+    let mut inner = core.lock();
+    inner.agent_versions.insert(Agent::Claude, (Instant::now(), Some("2.1.400".into())));
+    let far = now_ms() as i64 + 30 * 86_400_000;
+    inner.login_ends.insert(crate::accounts::MAIN.into(), (Instant::now(), None, LoginEnd { logged_in: Some(true), ends_at: Some(far) }));
+    drop(inner);
+    (linked, apart)
+}
+
+/// Session `session`'s log, as Claude Code writes it once it has a turn: the chat then goes on with
+/// it (`--resume`).
+fn logged(tmp: &Path, session: &str) {
+    let folder = tmp.join("claude").join("projects").join("-paddock");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(format!("{session}.jsonl")), "{\"type\":\"summary\"}\n").unwrap();
+}
+
+/// What Claude Code says of account `id`'s sign-in, kept as if it had been asked.
+fn signed_in(core: &Core, id: &str, dir: Option<&Path>, on: bool) {
+    let far = now_ms() as i64 + 30 * 86_400_000;
+    let end = crate::accounts::login_end::LoginEnd { logged_in: Some(on), ends_at: Some(far) };
+    core.lock().login_ends.insert(id.into(), (Instant::now(), dir.map(|dir| dir.to_string_lossy().into_owned()), end));
+}
+
+/// The account each start of the stand-in ran with: its folder, `main` without one.
+fn accounts_started(log: &Path) -> Vec<String> {
+    log_of(log).lines().filter_map(|line| line.strip_prefix("account ")).map(str::to_string).collect()
+}
+
+/// A chat's session moves to another of Claude's accounts and back on the session it had: its
+/// process is started again with the other account's folder (the main one with no folder at all),
+/// as `--resume` of that session, in the mode the chat was in; the tab and its records name the
+/// account it runs with, and the conversation says where it moved. Never while Claude is at work
+/// or a card waits, never to an account whose sessions are kept apart, nor to one whose sign-in
+/// ended: then nothing starts and the account stays.
+#[test]
+fn a_chat_moves_to_another_account_on_its_own_session() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, sink) = heard();
+    let core = core_in(tmp.path(), sink);
+    let (path, log, _) = quiet_project(tmp.path(), &core);
+    let (linked, _) = accounts_for_moves(tmp.path(), &core);
+
+    let id = ready_chat(&core, &path, ChatOpen::default());
+    let session = session_of(&core, id);
+    core.chat_send(id, ChatOutgoing::text("hello".into())).unwrap();
+    wait_for("its first turn", || since_start(&log, 1, "user ").len() == 1 && state_of(&core, id) == Some(ChatState::Idle));
+    logged(tmp.path(), &session);
+    core.chat_control(id, &ChatControl::SetMode { mode: "plan".into() }).unwrap();
+    assert_eq!(accounts_started(&log), ["main"]);
+
+    // At work, or waiting on a card: nothing moves.
+    let tab = core.chat(id).unwrap();
+    tab.lock().state = ChatState::Running;
+    assert!(core.chat_move(id, "b17e").unwrap_err().contains("at work"), "moved while at work");
+    tab.lock().state = ChatState::Idle;
+    // To an account whose sessions are apart, or whose sign-in ended: nothing moves.
+    assert!(core.chat_move(id, "a9a9").unwrap_err().contains("apart"));
+    signed_in(&core, "b17e", Some(&linked), false);
+    assert!(core.chat_move(id, "b17e").unwrap_err().contains("sign-in"));
+    signed_in(&core, "b17e", Some(&linked), true);
+    assert_eq!(starts(&log).len(), 1, "a refused move started a process");
+    assert_eq!(core.chat_view(id).unwrap().account, None);
+
+    // To the other account: the same session, its folder, the chat's mode.
+    assert_eq!(core.chat_move(id, "b17e"), Ok(true));
+    wait_for("the moved process", || state_of(&core, id) == Some(ChatState::Idle) && starts(&log).len() == 2);
+    assert_eq!(accounts_started(&log), ["main".to_string(), linked.to_string_lossy().into_owned()]);
+    assert!(starts(&log)[1].contains(&format!("--resume {session}")), "{:?}", starts(&log));
+    assert_eq!(session_of(&core, id), session);
+    assert!(since_start(&log, 2, "mode ").iter().any(|line| line.contains("\"plan\"")), "the mode stayed behind: {}", log_of(&log));
+    assert_eq!(core.chat_view(id).unwrap().account.as_deref(), Some("b17e"));
+    let moved: Vec<Value> = frames_of(&core, id).into_iter().filter(|frame| frame["kind"] == "account").collect();
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert_eq!((&moved[0]["from"], &moved[0]["to"], &moved[0]["ok"]), (&json!("main"), &json!("b17e"), &json!(true)));
+
+    // The same account again does nothing; back to the main one, with no folder.
+    assert_eq!(core.chat_move(id, "b17e"), Ok(true));
+    assert_eq!(starts(&log).len(), 2);
+    assert_eq!(core.chat_move(id, crate::accounts::MAIN), Ok(true));
+    wait_for("the process back on the main account", || state_of(&core, id) == Some(ChatState::Idle) && starts(&log).len() == 3);
+    assert_eq!(accounts_started(&log).last().map(String::as_str), Some("main"));
+    assert!(starts(&log)[2].contains(&format!("--resume {session}")));
+    assert_eq!(core.chat_view(id).unwrap().account, None);
+    core.dispose();
+}
+
+/// A chat asleep takes the other account without a process: none starts for the move, and the
+/// message that wakes it starts its session with that account.
+#[test]
+fn a_chat_asleep_moves_without_waking_and_wakes_with_its_new_account() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, sink) = heard();
+    let core = core_in(tmp.path(), sink);
+    let (path, log, _) = quiet_project(tmp.path(), &core);
+    let (linked, _) = accounts_for_moves(tmp.path(), &core);
+    NAP.with(|nap| *nap.borrow_mut() = Some((Duration::from_millis(200), Duration::from_millis(40))));
+
+    let id = ready_chat(&core, &path, ChatOpen::default());
+    let session = session_of(&core, id);
+    core.chat_send(id, ChatOutgoing::text("hello".into())).unwrap();
+    logged(tmp.path(), &session);
+    wait_for("its sleep", || since_start(&log, 1, "user ").len() == 1 && asleep(&core, id));
+    assert_eq!(core.chat_move(id, "b17e"), Ok(true));
+    assert_eq!(starts(&log).len(), 1, "the move woke it");
+    assert_eq!(core.chat_view(id).unwrap().account.as_deref(), Some("b17e"));
+
+    core.chat_send(id, ChatOutgoing::text("go on".into())).unwrap();
+    wait_for("the message", || since_start(&log, 2, "user ").len() == 1);
+    assert_eq!(accounts_started(&log), ["main".to_string(), linked.to_string_lossy().into_owned()]);
+    assert!(starts(&log)[1].contains(&format!("--resume {session}")), "{:?}", starts(&log));
     core.dispose();
 }

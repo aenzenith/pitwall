@@ -119,6 +119,9 @@ pub(super) enum Launch {
     /// Claude Code with a session that has ended opened again (`claude --resume`), then the
     /// shell: a board card's session, going on.
     Resume { session: String },
+    /// `Resume` with the model and the mode of `start`: a session moved to another account in a
+    /// tab of its own (`terminal_move`), started as its old tab's Claude was.
+    Move { session: String, start: Start },
     /// Codex, then the shell, as `Claude` is: with a first prompt, with the model and in the mode
     /// of `start`'s Codex part, and with the card's images (`codex_command`).
     Codex { prompt: Option<String>, start: Start, images: Option<PathBuf> },
@@ -131,7 +134,7 @@ impl Launch {
     pub(super) fn agent(&self) -> Option<Agent> {
         match self {
             Self::Shell { .. } => None,
-            Self::Claude { .. } | Self::Resume { .. } => Some(Agent::Claude),
+            Self::Claude { .. } | Self::Resume { .. } | Self::Move { .. } => Some(Agent::Claude),
             Self::Codex { .. } | Self::ResumeCodex { .. } => Some(Agent::Codex),
         }
     }
@@ -185,6 +188,14 @@ enum Pty {
     Exited { failed: bool, code: Option<u32> },
 }
 
+/// What a move to another account takes from the tab it leaves (`Core::terminal_facts`): its
+/// shell's pid, its size and the start its Claude had.
+pub(super) struct TabFacts {
+    pub shell: Option<u32>,
+    pub size: Option<(u16, u16)>,
+    pub start: Option<Start>,
+}
+
 pub(super) struct Session {
     master: Box<dyn MasterPty + Send>,
     /// What the user types, for the tab's own writer thread: a write to the terminal blocks
@@ -206,6 +217,9 @@ pub(super) struct Session {
     opened: Instant,
     /// An administrator's shell, through sudo.
     elevated: bool,
+    /// The model and the mode its Claude was started with (`Launch::Claude`, `Launch::Move`); none
+    /// for a session opened again as it was, or no Claude's tab.
+    start: Option<Start>,
 }
 
 impl Session {
@@ -378,7 +392,8 @@ impl Core {
         let shell_path = CommandBuilder::new_default_prog().get_shell();
         let mut command = match launch {
             Launch::Claude { prompt, start, images, session } => claude_command(&shell_path, prompt.as_deref(), *start, images.as_deref(), session.as_deref()),
-            Launch::Resume { session } => resume_command(&shell_path, session)?,
+            Launch::Resume { session } => resume_command(&shell_path, session, Start::default())?,
+            Launch::Move { session, start } => resume_command(&shell_path, session, *start)?,
             Launch::Codex { prompt, start, images } => codex_command(&shell_path, prompt.as_deref(), *start, images.as_deref())?,
             Launch::ResumeCodex { session } => codex_resume_command(&shell_path, session)?,
             Launch::Shell { .. } => shells::command(shell, elevated)?,
@@ -460,7 +475,11 @@ impl Core {
 
         let (output, read) = mpsc::channel::<Pty>();
         let exited = output.clone();
-        let session = Session { master: pair.master, input, killer, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output.clone(), opened: Instant::now(), elevated };
+        let start = match launch {
+            Launch::Claude { start, .. } | Launch::Move { start, .. } => Some(*start),
+            _ => None,
+        };
+        let session = Session { master: pair.master, input, killer, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output.clone(), opened: Instant::now(), elevated, start };
         self.terminal_sessions().insert(view.id, session);
         self.record_pids();
         self.notify();
@@ -1027,6 +1046,15 @@ impl Core {
         }
     }
 
+    /// Of tab `id`: its shell, its size and the model and the mode its Claude was started with
+    /// (`Session::start`), for a session that moves to another account (`terminal_move`).
+    pub(super) fn terminal_facts(&self, id: u64) -> Option<TabFacts> {
+        let sessions = self.terminal_sessions();
+        let session = sessions.get(&id)?;
+        let size = session.master.get_size().ok().map(|size| (size.cols, size.rows));
+        Some(TabFacts { shell: session.pid, size, start: session.start })
+    }
+
     /// Tab `id` is one of the laps' own (`TerminalView::apart`).
     pub(super) fn terminal_apart(&self, id: u64) -> bool {
         self.lock().terminal_list.iter().any(|view| view.id == id && view.apart)
@@ -1202,16 +1230,16 @@ fn windows_args(start: Start) -> Vec<&'static str> {
     args
 }
 
-/// The same shell, opening a session again (`claude --resume <id>`) and then becoming an ordinary
-/// shell. The id is written into the command line, so only a session id gets there (a UUID: hex
-/// digits and dashes).
+/// The same shell, opening a session again (`claude --resume <id>`) with the model and the mode of
+/// `start` (`Start::line`: none for the default) and then becoming an ordinary shell. The id is
+/// written into the command line, so only a session id gets there (a UUID: hex digits and dashes).
 #[cfg(unix)]
-pub(super) fn resume_command(shell: &str, session: &str) -> Result<CommandBuilder, String> {
+pub(super) fn resume_command(shell: &str, session: &str, start: Start) -> Result<CommandBuilder, String> {
     if !is_session_id(session) {
         return Err(format!("not a session id: {session}"));
     }
     let quoted = shell.replace('\'', "'\\''");
-    let script = format!("claude --resume {session}; exec '{quoted}' -l");
+    let script = format!("claude --resume {session}{}; exec '{quoted}' -l", start.line());
 
     let mut command = CommandBuilder::new(shell);
     command.args(["-l", "-i", "-c", &script]);
@@ -1219,12 +1247,13 @@ pub(super) fn resume_command(shell: &str, session: &str) -> Result<CommandBuilde
 }
 
 #[cfg(windows)]
-pub(super) fn resume_command(_shell: &str, session: &str) -> Result<CommandBuilder, String> {
+pub(super) fn resume_command(_shell: &str, session: &str, start: Start) -> Result<CommandBuilder, String> {
     if !is_session_id(session) {
         return Err(format!("not a session id: {session}"));
     }
     let mut command = CommandBuilder::new("cmd.exe");
     command.args(["/K", "claude", "--resume", session]);
+    command.args(start.args());
     Ok(command)
 }
 
@@ -1552,11 +1581,14 @@ mod tests {
     #[test]
     fn only_a_session_id_reaches_the_resume_command() {
         let id = "9bb85e86-f618-4861-9858-03ec8fc36c28";
-        assert_eq!(script(&resume_command("/bin/zsh", id).unwrap()), format!("claude --resume {id}; exec '/bin/zsh' -l"));
+        assert_eq!(script(&resume_command("/bin/zsh", id, Start::default()).unwrap()), format!("claude --resume {id}; exec '/bin/zsh' -l"));
         assert_eq!(script(&codex_resume_command("/bin/zsh", id).unwrap()), format!("codex resume --no-daemon {id}; exec '/bin/zsh' -l"));
+        // A session moved to another account goes on with its tab's model and mode, words of the lists.
+        let moved = Start { model: Some(crate::start::Model::Opus), mode: crate::start::Mode::AcceptEdits, ..Start::default() };
+        assert_eq!(script(&resume_command("/bin/zsh", id, moved).unwrap()), format!("claude --resume {id} --model opus --permission-mode acceptEdits; exec '/bin/zsh' -l"));
 
         for bad in ["", "x; touch /tmp/pwned", "$(touch /tmp/pwned)", "9bb85e86-f618-4861-9858-03ec8fc36c2;", "--dangerously-skip-permissions", "--last", "my session", "--yolo"] {
-            assert!(resume_command("/bin/zsh", bad).is_err(), "{bad}");
+            assert!(resume_command("/bin/zsh", bad, moved).is_err(), "{bad}");
             assert!(codex_resume_command("/bin/zsh", bad).is_err(), "{bad}");
         }
     }

@@ -5,10 +5,11 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import AgentMark from "../components/AgentMark.vue";
 import ClaudeDot from "../components/ClaudeDot.vue";
 import RestStrip from "./RestStrip.vue";
-import ContextMenu, { type ContextEntry } from "../components/ContextMenu.vue";
+import ContextMenu, { type ContextEntry, type ContextSubEntry } from "../components/ContextMenu.vue";
 import HoverTip from "../components/HoverTip.vue";
 import Icon from "../components/Icon.vue";
 import ProjectPicker from "../components/ProjectPicker.vue";
+import { moveChoice } from "../lib/accountMove";
 import { agentOn } from "../lib/agents";
 import { handOff } from "../lib/chat/draft";
 import { opensChat, startChat } from "../lib/chat/open";
@@ -2481,6 +2482,62 @@ function tabSession(term: TerminalView): { agent: Agent; id: string } | null {
   return best ? { agent: best.agent, id: best.id } : null;
 }
 
+/* ---------- a session moved to another account ---------- */
+
+/** Why the last move of a tab's session to another account didn't go: under the terminals until
+ * it is closed, the next move or the panel turning to another project. */
+const moveError = ref<string | null>(null);
+watch(
+  () => props.project.path,
+  () => (moveError.value = null),
+);
+
+/** The tab's menu's "Account ›" row (lib/accountMove): the account it runs with beside it, greyed
+ * while Claude works; its list each of Claude's accounts. */
+function accountRow(term: TerminalView): ContextEntry[] {
+  const choice = moveChoice(term);
+  if (!choice) return [];
+  const sub: ContextSubEntry[] = [
+    { kind: "head", key: "head", label: choice.head },
+    ...choice.targets.map(
+      (target): ContextSubEntry => ({
+        kind: "item",
+        key: `account-${target.id}`,
+        label: target.label,
+        checked: target.checked,
+        note: target.why ?? undefined,
+        meta: target.share ?? undefined,
+        enabled: target.enabled,
+        run: () => {
+          if (!target.checked) void moveAccount(term, target.id);
+        },
+      }),
+    ),
+  ];
+  const note = choice.busy ? t("terminal.move.busy") : (choice.current ?? undefined);
+  return [{ kind: "item", key: "account", label: t("terminal.account"), icon: "user", note, enabled: !choice.busy, sub, run: () => undefined }];
+}
+
+/** Tab `term`'s session goes on with `account`: a chat in its place, a terminal by the new tab
+ * that takes its place, which then shows. */
+async function moveAccount(term: TerminalView, account: string): Promise<void> {
+  moveError.value = null;
+  // Asked before the old tab goes: its closing may show another meanwhile.
+  const shown = active.value?.id === term.id;
+  try {
+    const moved = await api.tabMoveAccount(term.id, account);
+    if (moved && moved.id !== term.id && shown) show(moved.id);
+  } catch (error) {
+    moveError.value = String(error);
+  }
+}
+
+/** The same, from a pane's head. */
+function moveAccountOf(id: number, account: string): void {
+  const term = terminals.value.find((each) => each.id === id);
+  if (term) void moveAccount(term, account);
+}
+
 const tabMenuView = ref<InstanceType<typeof ContextMenu> | null>(null);
 
 /** A tab's right click, Pitwall's own menu: rename it, pin it, copy its agent's session id, close
@@ -2521,6 +2578,7 @@ function tabMenu(event: MouseEvent, term: TerminalView): void {
   tabMenuView.value?.show(point, [
     { kind: "item", key: "rename", label: t("terminal.renameMenu"), icon: "pencil", keys: "F2", run: () => (renaming.value = { id: term.id, name: term.name }) },
     { kind: "item", key: "pin", label: t(term.pinned ? "terminal.unpin" : "terminal.pin"), icon: "pin", run: () => pin(term.id, !term.pinned) },
+    ...accountRow(term),
     ...copy,
     { kind: "sep", key: "s1" },
     { kind: "item", key: "close", label: t("common.close"), icon: "close", keys: keys(PANE_ACCELERATORS.close), run: () => close(term.id) },
@@ -3405,6 +3463,7 @@ defineExpose({ openTerminal, closeShown });
           @close="close"
           @rename="renameTerminal"
           @pin="pin"
+          @account="moveAccountOf"
           @focus="focusPane"
           @remove="takeOut"
           @room="(w, h) => (paneRoom = { w, h })"
@@ -3521,6 +3580,14 @@ defineExpose({ openTerminal, closeShown });
           <template v-else>{{ t("terminal.adminNotRestored", { count: notRestored }) }}</template>
         </span>
         <button type="button" class="notice-x" :aria-label="t('common.close')" :title="t('common.close')" @click="closeNotice">×</button>
+      </div>
+    </Transition>
+    <!-- Why a tab's session didn't move to another account, until it is closed. -->
+    <Transition name="fade">
+      <div v-if="moveError && !collapsed" class="notice" role="status">
+        <Icon name="user" :size="13" />
+        <span class="notice-text">{{ moveError }}</span>
+        <button type="button" class="notice-x" :aria-label="t('common.close')" :title="t('common.close')" @click="moveError = null">×</button>
       </div>
     </Transition>
     <!-- What the last send came to, once its window is gone: each tab left out by its name and

@@ -91,6 +91,9 @@ export type ResultEntry = {
 export type ErrorEntry = { kind: "error"; key: string; code: string | null; text: string };
 export type CompactEntry = { kind: "compact"; key: string; trigger: string | null; pre: number | null; post: number | null };
 export type ResetEntry = { kind: "reset"; key: string; trigger: string | null };
+/** The session went on with another of Claude's accounts from here (`ok`), or tried to and stayed
+ * with the one it had (`text`: why), the accounts by their ids (core/chat.rs: `chat_move`). */
+export type AccountEntry = { kind: "account"; key: string; from: string; to: string; ok: boolean; text: string | null; at: number | null };
 export type NoticeEntry = { kind: "notice"; key: string; level: "info" | "warning" | "output"; text: string };
 export type ShellEntry = { kind: "shell"; key: string; run: string };
 export type InterruptEntry = { kind: "interrupt"; key: string };
@@ -104,6 +107,7 @@ export type ChatEntry =
   | ErrorEntry
   | CompactEntry
   | ResetEntry
+  | AccountEntry
   | NoticeEntry
   | ShellEntry
   | InterruptEntry;
@@ -736,6 +740,13 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
     case "error": {
       const text = str(frame.text) ?? "";
       push(target(model, inner), { kind: "error", key: nextKey(inner, "e"), code: str(frame.reason), text } as ErrorEntry);
+      return;
+    }
+    case "account": {
+      const from = str(frame.from);
+      const to = str(frame.to);
+      if (!from || !to) return;
+      push(target(model, inner), { kind: "account", key: nextKey(inner, "a"), from, to, ok: frame.ok === true, text: str(frame.text), at: num(frame.at) } as AccountEntry);
       return;
     }
     default:

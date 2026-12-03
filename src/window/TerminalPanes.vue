@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import AgentMark from "../components/AgentMark.vue";
 import ClaudeDot from "../components/ClaudeDot.vue";
 import Icon from "../components/Icon.vue";
+import { moveChoice } from "../lib/accountMove";
 import { agentOn } from "../lib/agents";
 import { t } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
@@ -86,6 +87,8 @@ const emit = defineEmits<{
   rename: [id: number];
   /** Its terminal pinned, or its pin taken off (TerminalPanel's `pin`). */
   pin: [id: number, pinned: boolean];
+  /** Its terminal's session moved to another of Claude's accounts (TerminalPanel's `moveAccount`). */
+  account: [id: number, account: string];
   /** A pane picked: `keyboard`, the keyboard goes into its terminal. */
   focus: [key: string, keyboard: boolean];
   /** A pane taken out of the panes (its terminal stays open, waiting). */
@@ -307,10 +310,35 @@ function toggleZoom(key: string): void {
   emit("focus", key, true);
 }
 
-/** A pane's head, right-clicked: split, zoom, take it out of the panes, pin or close its terminal. */
+/** A pane's head, right-clicked: split, zoom, take it out of the panes, pin its terminal, move its
+ * Claude session to another account (lib/accountMove, as the tab's menu does) or close it. */
 function paneMenu(event: MouseEvent, key: string, id: number): void {
   const zoomed = zoom.value === key;
-  const pinned = !!views.value.get(id)?.pinned;
+  const view = views.value.get(id);
+  const pinned = !!view?.pinned;
+  const choice = view ? moveChoice(view) : null;
+  const account: MenuEntry[] = choice
+    ? [
+        {
+          text: choice.busy ? `${t("terminal.account")} · ${t("terminal.move.busy")}` : t("terminal.account"),
+          enabled: !choice.busy,
+          items: [
+            { text: choice.head, enabled: false },
+            "separator",
+            ...choice.targets.map(
+              (target): MenuEntry => ({
+                text: [target.label, target.why ?? target.share].filter(Boolean).join(" · "),
+                checked: target.checked,
+                enabled: target.enabled,
+                action: () => {
+                  if (!target.checked) emit("account", id, target.id);
+                },
+              }),
+            ),
+          ],
+        },
+      ]
+    : [];
   const entries: MenuEntry[] = [
     { text: t("panes.splitRight"), accelerator: PANE_ACCELERATORS.right, enabled: splits(key, "row"), action: () => split(key, "row") },
     { text: t("panes.splitDown"), accelerator: PANE_ACCELERATORS.down, enabled: splits(key, "col"), action: () => split(key, "col") },
@@ -319,6 +347,7 @@ function paneMenu(event: MouseEvent, key: string, id: number): void {
     { text: t("panes.detach"), action: () => emit("remove", key) },
     "separator",
     { text: t(pinned ? "terminal.unpin" : "terminal.pin"), action: () => emit("pin", id, !pinned) },
+    ...account,
     { text: t("common.close"), accelerator: PANE_ACCELERATORS.close, action: () => emit("close", id) },
   ];
   void menu.popup(event, entries);
