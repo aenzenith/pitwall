@@ -8,7 +8,7 @@ import type { Agent } from "./types";
  * The panel along the window's bottom (window/TerminalPanel), under every page: one project's
  * outputs (the dev server, its commands) and terminals as tabs, with one height and one collapsed
  * state whatever the page. Every launch starts it collapsed, its tab row alone, and expanded at the
- * default; it can be dragged down to the minimum and up to the page's bar.
+ * default; it can be dragged down to the minimum and up to the page's top, over its bar too.
  */
 /** Room for two terminal rows: tabs and a prompt stay usable. */
 export const PANEL_MIN = 120;
@@ -327,7 +327,7 @@ export function lookedUntil(id: number, at = Date.now()): void {
 
 /**
  * Handle behaviour for the panel: drag, arrow keys or a double click change its `height`, up to what `max()`
- * allows (the room under the page's bar) and down to what `least()` does (its panes at their least).
+ * allows (the page's whole height) and down to what `least()` does (its panes at their least).
  */
 export function useResizer(height: Ref<number>, max: () => number, least: () => number = () => PANEL_MIN) {
   let drag: { startY: number; startHeight: number; max: number } | null = null;
@@ -371,7 +371,7 @@ export function useResizer(height: Ref<number>, max: () => number, least: () => 
   /** The height before a double click took the panel to the top: the next one brings it back. */
   let before: number | null = null;
 
-  /** A double click on the handle: the panel up to the page's bar; up there already after one, back
+  /** A double click on the handle: the panel up to the page's top; up there already after one, back
    * to the height it had. */
   function fill(): void {
     const top = limit();

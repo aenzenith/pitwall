@@ -168,9 +168,6 @@ const windowed = computed(() => props.stand === "window");
  * narrower. */
 const edge = computed(() => (docked.value ? 20 : 12));
 
-/** Room above the panel that always stays: the page's bar. */
-const HEADER = 56;
-
 /* ---------- the floating card ---------- */
 
 /** The page's room the card stands in (the panel's parent), as last measured: its size, where it
@@ -419,7 +416,8 @@ const active = computed(() => {
 
 const resizer = useResizer(
   height,
-  () => (panel.value?.parentElement?.clientHeight ?? 0) - HEADER,
+  // Along the bottom, up to the page's top, over its bar too (the user's word, 3 Dec).
+  () => panel.value?.parentElement?.clientHeight ?? 0,
   // With panes, never lower than they can be.
   () => (layout.value ? minSize(layout.value.tree).h + PANES_CHROME : PANEL_MIN),
 );
@@ -1463,12 +1461,12 @@ function roomAt(tall: number): { w: number; h: number } {
   return { w: stageWidth.value, h: tall - PANES_CHROME };
 }
 
-/** How tall the panel can get: along the bottom, up to the page's bar; the card, the page's whole
- * room; in its window, as tall as it is. */
+/** How tall the panel can get: along the bottom, the page's whole height, over its bar too; the
+ * card, the page's whole room; in its window, as tall as it is. */
 function tallest(): number {
   if (floating.value) return area.value.h || window.innerHeight;
   if (windowed.value) return ownHeight.value || window.innerHeight;
-  return (panel.value?.parentElement?.clientHeight ?? window.innerHeight) - HEADER;
+  return panel.value?.parentElement?.clientHeight ?? window.innerHeight;
 }
 
 /** Where the panes are now, as shown. */
@@ -2291,7 +2289,7 @@ let unfoldedBy = false;
  * The tab row's empty part, and the handle: a click on a collapsed panel brings it up at once (the
  * user's word: no need to find the button), or a double click while Settings › Terminal says so
  * (`unfold`). A double click on the row's empty part does what Settings › Terminal picked
- * (`doubleClick`, nothing by default), and one on the handle takes the panel up to the page's bar
+ * (`doubleClick`, nothing by default), and one on the handle takes the panel up to the page's top
  * and back (the user's word), only on a panel open all the way: folded or still coming up, a double
  * click is no more than the click that opens it (the user's word). A tab's own double click renames
  * it, and the project's picker and the buttons keep theirs.
@@ -3578,9 +3576,9 @@ defineExpose({ openTerminal, closeShown });
 
 <style scoped>
 /* Along the window's bottom, on its own ground, with its own height (lib/panel): up to the page's
-   bar. The page keeps only its tab row's height for it (WindowApp); open, it lies over the page,
-   which is never laid out again or scrolls in less room. Over what the page draws, under its
-   tooltips, pickers and the Files windows. */
+   top, over its bar too. The page keeps only its tab row's height for it (WindowApp); open, it
+   lies over the page, which is never laid out again or scrolls in less room. Over what the page
+   draws, under its tooltips, pickers and the Files windows. */
 .term-panel {
   position: absolute;
   left: 0;
@@ -3588,7 +3586,7 @@ defineExpose({ openTerminal, closeShown });
   bottom: 0;
   z-index: 10;
   min-height: 0;
-  max-height: calc(100% - 56px);
+  max-height: 100%;
   background: var(--bg-app);
   overflow: clip;
   display: flex;
