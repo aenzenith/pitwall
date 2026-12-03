@@ -644,10 +644,13 @@ mod tests {
         let shown = |id: u64| core.terminal_buffer(id).data;
         let shell_of = |id: u64| core.terminal_shells().into_iter().find(|(_, tab, _)| *tab == id).map(|(shell, _, _)| shell).unwrap();
         // The stand-in under the tab's shell, once it runs: its pid, written down as Claude Code
-        // writes a running session.
+        // writes a running session. Told by its own command line: a shell's hook may run a
+        // program of its own under the shell with the typed line in its arguments (atuin's
+        // `history start`), which ends at once.
+        let stand_in = |line: &str| line.starts_with("sh -c ") && line.ends_with(" claude");
         let agent_under = |shell: u32, seen: Option<u32>| {
             let table = process::process_table()?;
-            let pid = table.iter().find(|(pid, info)| info.parent == shell && info.line.contains("claude") && Some(**pid) != seen).map(|(pid, _)| *pid)?;
+            let pid = table.iter().find(|(pid, info)| info.parent == shell && stand_in(&info.line) && Some(**pid) != seen).map(|(pid, _)| *pid)?;
             let record = json!({ "pid": pid, "sessionId": session, "cwd": project, "status": "idle", "entrypoint": "cli" });
             fs::write(sessions.join(format!("{pid}.json")), record.to_string()).unwrap();
             Some(pid)
