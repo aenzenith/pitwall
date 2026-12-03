@@ -405,20 +405,20 @@ void main(){
     // A turn that ended (v4.z): a step shorter, a short cap above and below it, still.
     if (v4.z > .5) d = min(box(p, b - vec2(1.2, 2.2)) - 1.2, box(vec2(p.x, abs(p.y) - b.y - 2.), vec2(b.x, 1.) - .5) - .5);
     float gap = brk * (1. - smoothstep(.9, 1.6, abs(vP.y + 1.5 - vP.x * .6)));
-    // At work (v1.y): a light climbs the dim bar without a pause, a dark gap between one and the
-    // next (a 46 px tile, half of it a second; a lap's slower), its middle near white at night.
-    // Drawn still, its middle stands on the bar's.
-    float u = fract(-p.y / 46. + .57 - (uStill > .5 ? 0. : t * mix(.5, .27, v4.y)));
-    float band = smoothstep(.10, .40, u) * (1. - smoothstep(.70, 1., u));
-    float hot = smoothstep(.36, .515, u) * (1. - smoothstep(.625, .77, u)) * v1.y;
+    // At work (v1.y): one soft light climbs the whole bar, measured by the bar's own height, in
+    // 3.3 s (a lap's in 6.25 s); under it the bar never dims below .42, and it keeps its agent's
+    // colour (the user's word, 2026-12-03: a light every 2 s, dark gaps and a white middle were too
+    // much). Drawn still, the bar is lit evenly.
+    float up = clamp((b.y - p.y) / (2. * b.y), 0., 1.);
+    float q = fract(up - t * mix(.30, .16, v4.y));
+    float packet = uStill > .5 ? .5 : exp(-pow((q - .5) * 4.2, 2.));
     // Waiting on you (v1.z): the bar fades out and back in, two seconds a round (the row's wave
     // leaves it as it lights, the kit's "row").
     float br = uStill > .5 ? .9 : .65 + .35 * cos(t * 3.14159265);
-    float lit = mix(1., .22 + .78 * band, v1.y) * mix(1., br, v1.z);
+    float lit = mix(1., .42 + .78 * packet, v1.y) * mix(1., br, v1.z);
     a = (1. - smoothstep(-px * .6, px * .6, d)) * (1. - gap) * lit;
     a += exp(-max(d, 0.) / 3.4) * .20 * lit * (.35 + .65 * max(v1.y * .6, max(v1.z, brk * .8)));
 #ifndef DAY
-    c = mix(c, vec3(1.), .75 * hot);
     c = mix(c, vec3(1.), .25 * (1. - smoothstep(-1.4, 0., d)) * lit);
 #endif
   } else if (type == 2) {
