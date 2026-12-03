@@ -9,3 +9,4 @@ src-tauri/gen/
 .idea/
 docs/
 CLAUDE.md
+.impeccable/
