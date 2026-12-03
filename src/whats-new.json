@@ -1,67 +1,25 @@
 {
-  "since": "1.29.2",
+  "since": "1.30.0",
   "notes": [
     {
       "kind": "new",
       "title": {
-        "en": "Updates have a home in Settings",
-        "tr": "Güncellemeler Ayarlar'a yerleşti",
-        "de": "Updates haben jetzt ihren Platz in den Einstellungen",
-        "es": "Las actualizaciones ya tienen su sitio en Ajustes",
-        "ru": "У обновлений появилось своё место в настройках",
-        "ja": "アップデートが設定にまとまりました",
-        "zh-Hans": "更新在设置里有了固定位置"
+        "en": "ClickUp tasks on your board",
+        "tr": "ClickUp görevleri panoda",
+        "de": "ClickUp-Aufgaben auf dem Board",
+        "es": "Tareas de ClickUp en tu tablero",
+        "ru": "Задачи ClickUp на доске",
+        "ja": "ClickUp のタスクをボードに",
+        "zh-Hans": "ClickUp 任务上看板"
       },
       "body": {
-        "en": "Pitwall's version now sits at the bottom of the Settings sidebar, where you can check for an update and install it. When one is ready, the button by the logo shows its number.",
-        "tr": "Pitwall'un sürümü artık Ayarlar'ın solundaki listenin en altında duruyor, güncellemeyi oradan denetleyip kurabiliyorsun. Yeni sürüm hazır olunca logonun yanındaki düğme numarasını gösteriyor.",
-        "de": "Die Version von Pitwall steht jetzt unten in der Seitenleiste der Einstellungen, dort prüfst und installierst du Updates. Ist eines bereit, zeigt der Knopf neben dem Logo seine Nummer.",
-        "es": "La versión de Pitwall aparece ahora al pie de la barra lateral de Ajustes, desde donde puedes buscar e instalar actualizaciones. Cuando hay una lista, el botón junto al logo muestra su número.",
-        "ru": "Версия Pitwall теперь видна внизу боковой панели настроек: оттуда можно проверить и установить обновление. Когда новая версия готова, кнопка у логотипа показывает её номер.",
-        "ja": "設定のサイドバーのいちばん下に Pitwall のバージョンが表示され、そこでアップデートを確認してインストールできます。準備ができると、ロゴの横のボタンにその番号が出ます。",
-        "zh-Hans": "设置侧栏底部现在会显示 Pitwall 的版本，可以在那里检查并安装更新。新版本准备好后，标志旁的按钮会显示它的版本号。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Less memory over a long day",
-        "tr": "Gün içinde şişen bellek düzeltildi",
-        "de": "Kein Speicherzuwachs mehr über den Tag",
-        "es": "Pitwall ya no engorda a lo largo del día",
-        "ru": "Память больше не растёт за день",
-        "ja": "一日使ってもメモリが膨らまなくなりました",
-        "zh-Hans": "用一整天内存也不再膨胀"
-      },
-      "body": {
-        "en": "The window no longer gathers memory while it waits behind other windows, and open chats now need far less of it.",
-        "tr": "Pencere başka pencerelerin arkasında beklerken artık bellek biriktirmiyor. Açık sohbetler de eskisine göre çok daha az bellek tutuyor.",
-        "de": "Das Fenster sammelt keinen Speicher mehr an, während es hinter anderen Fenstern wartet, und offene Chats brauchen jetzt viel weniger davon.",
-        "es": "La ventana ya no acumula memoria mientras espera detrás de otras, y los chats abiertos ahora ocupan mucha menos.",
-        "ru": "Окно больше не копит память, пока ждёт за другими окнами, а открытые чаты теперь занимают её гораздо меньше.",
-        "ja": "ほかのウィンドウの後ろで待っている間にメモリがたまらなくなり、開いているチャットが使うメモリも大きく減りました。",
-        "zh-Hans": "窗口在其他窗口后面等待时不再堆积内存，打开的聊天占用的内存也少了很多。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Agents can open tabs with any account",
-        "tr": "Ajanlar her hesapla sekme açabiliyor",
-        "de": "Agenten öffnen Tabs mit jedem Konto",
-        "es": "Los agentes abren pestañas con cualquier cuenta",
-        "ru": "Агенты открывают вкладки с любым аккаунтом",
-        "ja": "エージェントがどのアカウントでもタブを開けます",
-        "zh-Hans": "智能体可用任一账户开标签页"
-      },
-      "body": {
-        "en": "Over the team radio, Claude and Codex can now open a tab with any of your accounts and wait for it to finish. Tabs they opened carry the radio's mark.",
-        "tr": "Claude ve Codex artık takım radyosundan istediğin hesapla sekme açıp işinin bitmesini bekleyebiliyor. Radyonun açtığı sekmelerde onun işareti duruyor.",
-        "de": "Über den Teamfunk können Claude und Codex jetzt mit jedem deiner Konten einen Tab öffnen und warten, bis er fertig ist. Solche Tabs tragen das Funkzeichen.",
-        "es": "Por la radio del equipo, Claude y Codex ya pueden abrir una pestaña con cualquiera de tus cuentas y esperar a que termine. Esas pestañas llevan la marca de la radio.",
-        "ru": "Через командное радио Claude и Codex теперь могут открыть вкладку с любым вашим аккаунтом и дождаться, пока она закончит. На таких вкладках стоит значок радио.",
-        "ja": "チーム無線から、Claude と Codex があなたのどのアカウントでもタブを開き、作業が終わるまで待てるようになりました。無線で開いたタブには無線のマークが付きます。",
-        "zh-Hans": "通过车队无线电，Claude 和 Codex 现在可以用你的任一账户打开标签页，并等它完成。这些标签页会带有无线电标记。"
+        "en": "Bring tasks from your ClickUp list onto the board as cards. As a card moves between columns, its task's status follows in ClickUp. A whole team can share one list.",
+        "tr": "ClickUp listendeki görevleri panoya kart olarak alabilirsin. Kart sütun değiştirdikçe görevin durumu ClickUp'ta da değişiyor. İstersen bütün bir takımı tek listeye bağlayabilirsin.",
+        "de": "Hol dir Aufgaben aus deiner ClickUp-Liste als Karten aufs Board. Wandert eine Karte in eine andere Spalte, zieht der Status der Aufgabe in ClickUp mit. Ein ganzes Team kann sich eine Liste teilen.",
+        "es": "Trae las tareas de tu lista de ClickUp al tablero como tarjetas. Cuando una tarjeta cambia de columna, el estado de su tarea cambia también en ClickUp. Un equipo entero puede compartir una lista.",
+        "ru": "Задачи из списка ClickUp можно взять на доску карточками. Когда карточка переходит в другую колонку, статус задачи в ClickUp меняется вместе с ней. Целая группа может работать с одним списком.",
+        "ja": "ClickUp のリストのタスクをカードとしてボードに取り込めます。カードを別の列に動かすと、ClickUp 側のステータスも一緒に変わります。チーム全体で 1 つのリストを使うこともできます。",
+        "zh-Hans": "可以把 ClickUp 列表里的任务作为卡片放到看板上。卡片换列时，ClickUp 中任务的状态也会跟着变。整个团队也可以共用一个列表。"
       }
     }
   ]

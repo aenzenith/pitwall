@@ -18,7 +18,8 @@ import { stamp, type Period } from "../../lib/period";
 import { dragRegion, isMac, isWindows } from "../../lib/platform";
 import { bringKeys, endedAt, finishedWaits, lastActive, modelsText, runsElsewhere, sessionTerminal, sessionTitle, unlinkedEditor } from "../../lib/sessions";
 import { snapshot } from "../../lib/store";
-import type { SessionRow, TerminalView } from "../../lib/types";
+import type { CardClickUp as CardTask, SessionRow, TerminalView } from "../../lib/types";
+import CardClickUp from "../board/CardClickUp.vue";
 import CardImages from "../board/CardImages.vue";
 import OriginLabel from "./OriginLabel.vue";
 import RadioCalls from "./RadioCalls.vue";
@@ -35,7 +36,8 @@ import { vPanelRoom } from "../../lib/panelRoom";
  * context menu). `others`: the other sessions of its project that wait on you (seen is kept per
  * project); `terminal`: the Pitwall terminal it runs in, as
  * the caller knows it (a board card's; null: none), left out: the one its origin names; `note`:
- * a board card's note, shown once its work is over, with `images`, the images it names;
+ * a board card's note, shown once its work is over, with `images`, the images it names; `card`
+ * and `clickup`: a board card's id and its ClickUp task, shown as the card's own details show it;
  * `lastMessage`: what Claude last said in it (Markdown); `period`: the days the page shows (left
  * out: today), whose hours its day is, and looking back its tokens, today's alone, are left out.
  * A Codex session's reads the same, under Codex's name and mark, in Codex's words. `chat`: it
@@ -51,6 +53,8 @@ const props = defineProps<{
   terminal?: TerminalView | null;
   note?: string;
   images?: Shot[];
+  card?: string;
+  clickup?: CardTask | null;
   lastMessage?: string;
   period?: Period;
   chat?: boolean;
@@ -382,6 +386,8 @@ const fuel = computed(() => {
           <SessionNotice v-else compact icon="info" :tag="t('sessions.unknown.tag')" :title="t('sessions.unknown.title')">{{ t("sessions.unknown.body") }}</SessionNotice>
         </template>
       </section>
+
+      <CardClickUp v-if="face.card && face.clickup" :card="face.card" :bond="face.clickup" />
 
       <section v-if="face.note" class="block" :aria-label="t('board.dialog.note')">
         <div class="section-label">{{ t("board.dialog.note") }}</div>

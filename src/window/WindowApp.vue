@@ -199,7 +199,7 @@ const settingsOpen = ref(false);
  * the phone's part (`settingsPart`); the Fuel page's account panel on Claude's, at its accounts
  * (with the add dialog open for "Add account"); a chat's `/config` on Terminal's, where its own
  * settings are. */
-type SettingsTab = "claude" | "notifications" | "terminal";
+type SettingsTab = "claude" | "notifications" | "terminal" | "integrations";
 const settingsTab = ref<SettingsTab | undefined>(undefined);
 type SettingsPart = "phone" | "accounts" | "addAccount";
 const settingsPart = ref<SettingsPart | undefined>(undefined);
@@ -1223,7 +1223,7 @@ function server(project: Project): string {
       @open-settings="openSettings('claude')"
       @open-claude="openClaudeTerminal"
     />
-    <BoardView v-else-if="view === 'board'" :project-path="selected?.path ?? null" @open-settings="openSettings('claude')" />
+    <BoardView v-else-if="view === 'board'" :project-path="selected?.path ?? null" @open-settings="openSettings('claude')" @open-integrations="openSettings('integrations')" />
     <LapsView v-else-if="view === 'laps'" @open-project="revealProject" />
     <DepsView v-else-if="view === 'deps'" @open-project="revealProject" @open-output="revealOutput" />
 

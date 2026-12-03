@@ -8,6 +8,7 @@ import { agentName } from "../../lib/agents";
 import { clock } from "../../lib/day";
 import { namesAgent } from "../../lib/format";
 import { cardAgent, type CardStatus } from "../../lib/board";
+import { clickup, failureText } from "../../lib/clickup";
 import { moneyText } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
 import { places, waitText } from "../../lib/line";
@@ -18,6 +19,7 @@ import { useGrow } from "../../lib/slide";
 import { agentChoiceOf, CODEX_MODE_LABELS, MODE_LABELS, MODEL_LABELS } from "../../lib/start";
 import type { Agent, Card, SessionRow } from "../../lib/types";
 import OriginLabel from "../sessions/OriginLabel.vue";
+import ClickUpMark from "../settings/ClickUpMark.vue";
 import { useBoardActions, type CardBusy } from "./context";
 
 /**
@@ -57,6 +59,10 @@ const props = withDefaults(
 );
 
 const actions = useBoardActions();
+/** The ClickUp task it is bound to (lib/clickup): its id, in the warning's colour once a write failed. */
+const cu = computed(() => props.card.clickup ?? null);
+/** Why its last write didn't go through, for the tag's tip and a done row's mark. */
+const cuFailed = computed(() => (cu.value?.failed ? t("clickup.writeFailed", { status: cu.value.failed.status, why: failureText({ kind: cu.value.failed.why }) }) : ""));
 
 /** Its session or terminal can be brought up. */
 const revealable = computed(() => !props.status?.closed && (props.card.session !== null || props.card.terminal !== null));
@@ -147,6 +153,13 @@ function onPress(event: PointerEvent): void {
   if (props.draggable) actions.press(event, props.card.id);
 }
 
+/** The ClickUp tag opens its task in the browser, and stays out of the card's own click and
+ * double-click. */
+function onTag(event: MouseEvent): void {
+  event.stopPropagation();
+  if (event.type === "click" && cu.value) void clickup.open(cu.value.id);
+}
+
 /** A status that can bring its session up does, and stays out of the card's own click and
  * double-click; one that can't is just part of the card. */
 function onStatus(event: MouseEvent): void {
@@ -187,6 +200,7 @@ function giveMenu(event: Event): void {
     <template v-if="variant === 'done'">
       <Icon name="check" :size="13" class="bcard-check" />
       <span class="bcard-done-title">{{ card.title }}</span>
+      <span v-if="cuFailed" class="bcard-cu-failed" role="img" :title="cuFailed" :aria-label="cuFailed"><Icon name="info" :size="12" /></span>
       <span class="bcard-time">{{ dated ? stamp(card.movedAt, Date.now()) : clock(card.movedAt) }}</span>
     </template>
 
@@ -199,11 +213,23 @@ function giveMenu(event: Event): void {
 
       <!-- Told to wait: when it is given (or that it waits its turn), and the model and the mode
            chosen for it. -->
-      <div v-if="waiting" class="bcard-tags">
-        <span class="btag clock"><Icon name="clock" :size="11" /><span class="btag-text">{{ waiting.when }}</span></span>
-        <span v-if="waiting.named" class="btag"><AgentMark :agent="waiting.agent" :size="10" /><span class="btag-text">{{ agentName(waiting.agent) }}</span></span>
-        <span v-if="waiting.model" :class="['btag', { mono: waiting.mono }]">{{ waiting.model }}</span>
-        <span v-if="waiting.mode" class="btag">{{ waiting.mode }}</span>
+      <div v-if="waiting || cu" class="bcard-tags">
+        <button
+          v-if="cu"
+          type="button"
+          :class="['btag', 'mono', 'cu', { failed: !!cu.failed }]"
+          :title="[cuFailed || cu.status, t('clickup.openSite')].filter(Boolean).join(' · ')"
+          @click="onTag"
+          @dblclick="onTag"
+        >
+          <ClickUpMark v-if="!cu.failed" :size="11" :stroke="2.4" /><Icon v-else name="info" :size="11" /><span class="btag-text">CU-{{ cu.id }}</span>
+        </button>
+        <template v-if="waiting">
+          <span class="btag clock"><Icon name="clock" :size="11" /><span class="btag-text">{{ waiting.when }}</span></span>
+          <span v-if="waiting.named" class="btag"><AgentMark :agent="waiting.agent" :size="10" /><span class="btag-text">{{ agentName(waiting.agent) }}</span></span>
+          <span v-if="waiting.model" :class="['btag', { mono: waiting.mono }]">{{ waiting.model }}</span>
+          <span v-if="waiting.mode" class="btag">{{ waiting.mode }}</span>
+        </template>
       </div>
 
       <!-- Its session's state; a click brings the session up where it runs. -->
@@ -412,6 +438,26 @@ function giveMenu(event: Event): void {
   font-size: 11.5px;
   color: var(--text-soft);
   white-space: nowrap;
+}
+
+/* Its ClickUp task: quiet, and in the warning's colour with its outline once a write failed. A
+   button: a click opens the task in ClickUp. */
+.btag.cu {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.btag.cu:hover {
+  color: var(--text-soft);
+}
+
+.btag.cu.failed,
+.btag.cu.failed:hover {
+  color: var(--warn-text);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
 }
 
 .btag.clock {
@@ -780,6 +826,14 @@ function giveMenu(event: Event): void {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A done row whose task's status couldn't be written: a mark in the warning's colour, its reason
+   in the tip. */
+.bcard-cu-failed {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--warn-text);
 }
 
 .bcard-time {

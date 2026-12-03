@@ -40,7 +40,7 @@ fn no_start_runs_a_companion_marked_ask_first() {
     pad.core.radio_tool("server_restart", true).unwrap();
     let mut settings = pad.core.settings();
     settings.cli.links = true;
-    settings.teams = vec![Team { id: "team".into(), name: "team".into(), projects: vec![alpha.clone()], collapsed: false, start_at_launch: true }];
+    settings.teams = vec![Team { id: "team".into(), name: "team".into(), projects: vec![alpha.clone()], collapsed: false, start_at_launch: true, clickup: None }];
     pad.core.set_settings(settings);
     let config = pad.tmp.path().join("config");
 

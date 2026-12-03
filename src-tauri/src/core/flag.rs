@@ -420,6 +420,7 @@ mod tests {
             starting: false,
             by: None,
             taken: false,
+            clickup: None,
         }
     }
 

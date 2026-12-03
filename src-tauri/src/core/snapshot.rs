@@ -129,6 +129,8 @@ pub struct Snapshot {
     /// once that is ten minutes: the hook may not run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub claude_quiet: Option<u64>,
+    /// ClickUp's token is kept, and whether ClickUp turned it down (`clickup.rs`): nothing else of it.
+    pub clickup: super::ClickUpSummary,
 }
 
 /// The last `Snapshot::seq` given.
@@ -354,5 +356,6 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         codex_heard: inner.codex_heard,
         claude_heard: inner.claude_heard,
         claude_quiet: inner.claude_quiet,
+        clickup: inner.clickup,
     }
 }

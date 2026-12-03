@@ -301,6 +301,52 @@ pub struct Card {
     /// `claude`, by the user, it follows its session back as any card does (`Board::place`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub taken: bool,
+    /// The ClickUp task it was taken from or bound to (`clickup.rs`): its move writes the task's
+    /// status, as its project's settings say. One card a task. In the board's file and a backup;
+    /// one whose id isn't letters and digits is no task (`CardClickUp::of_file`).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "part_or_none")]
+    pub clickup: Option<CardClickUp>,
+}
+
+/// A card's ClickUp task (`Card::clickup`): its id, where it is and its status as Pitwall last
+/// read or wrote them, and why the last write didn't go through. Nothing of the task's text: the
+/// card's title and note were copied once, when it was taken.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardClickUp {
+    pub id: String,
+    /// Its list's id and name.
+    #[serde(default)]
+    pub list: String,
+    #[serde(default)]
+    pub list_name: String,
+    /// Its status in ClickUp, as last read or written; ClickUp's own words, never translated.
+    #[serde(default)]
+    pub status: String,
+    /// When Pitwall last wrote its status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub written_at: Option<u64>,
+    /// The last write that didn't go through: the status it was to write, and why
+    /// (`clickup::Problem::code`). Gone once one does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<CardWriteFailed>,
+}
+
+impl CardClickUp {
+    /// A task as the board's file or a backup has it: none unless its id (and its list's, when it
+    /// names one) is letters and digits, so no address is ever made of anything else.
+    pub(super) fn of_file(self) -> Option<Self> {
+        let list = self.list.is_empty() || crate::settings::is_clickup_id(&self.list);
+        (crate::settings::is_clickup_id(&self.id) && list).then_some(self)
+    }
+}
+
+/// A status write that didn't go through (`CardClickUp::failed`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardWriteFailed {
+    pub status: String,
+    pub why: String,
 }
 
 /// `by` as the file has it: one of the agents there are, nothing for anything else. A word this
@@ -347,6 +393,19 @@ pub(super) struct Board {
     /// Pitwall quits (`board_quit`): no card is given at its moment from then on, while the
     /// loop that looks at them still runs.
     quit: bool,
+    /// Cards bound to a ClickUp task that changed column since the board was last told
+    /// (`place`), each with its task and its stamp: their task's status is written once the lock
+    /// is let go (`board_told`). A card the board's file or a backup puts in a column moves
+    /// nothing here.
+    pub(super) clickup_moved: Vec<super::clickup::Write>,
+    /// Each card's ClickUp stamp, this run's own: a new one, under this lock, whenever what a
+    /// write of it belongs to changes (its task linked or unlinked, the card brought back by a
+    /// backup). A write carries the stamp of its move, and the thread that makes it neither asks
+    /// ClickUp nor notes an answer once the card's stamp is another (`clickup_write`). A card
+    /// never stamped has 0.
+    clickup_stamps: HashMap<String, u64>,
+    /// The last stamp given.
+    clickup_stamped: u64,
 }
 
 /// A card given from the line, as `Board::line` keeps it.
@@ -374,7 +433,7 @@ impl Board {
         let (cards, writable, changed, dropped) = read_cards(&file, now);
         let images = file.with_file_name(IMAGES_DIR);
         let filed_waiting = waiting_ids(&cards);
-        let mut board = Self { file, images, cards, writable, resumed: HashMap::new(), pids: HashMap::new(), linked_busy: HashSet::new(), followed: false, giving: HashSet::new(), filed_waiting, line: HashMap::new(), quit: false };
+        let mut board = Self { file, images, cards, writable, resumed: HashMap::new(), pids: HashMap::new(), linked_busy: HashSet::new(), followed: false, giving: HashSet::new(), filed_waiting, line: HashMap::new(), quit: false, clickup_moved: Vec::new(), clickup_stamps: HashMap::new(), clickup_stamped: 0 };
         if changed && board.save() {
             // Gone from the board's file for good: their images go with them.
             for card in &dropped {
@@ -449,6 +508,11 @@ impl Board {
         self.cards.iter_mut().find(|card| card.id == id)
     }
 
+    /// A card holds ClickUp task `task`.
+    pub(super) fn holds_task(&self, task: &str) -> bool {
+        self.cards.iter().any(|card| card.clickup.as_ref().is_some_and(|held| held.id == task))
+    }
+
     /// Card `id` is on its way to an agent right now (a tab is opening for it).
     pub(super) fn is_giving(&self, id: &str) -> bool {
         self.giving.contains(id)
@@ -501,6 +565,17 @@ impl Board {
         self.find(id)
     }
 
+    /// Card `id`'s ClickUp stamp (`clickup_stamps`).
+    pub(super) fn clickup_stamp(&self, id: &str) -> u64 {
+        self.clickup_stamps.get(id).copied().unwrap_or(0)
+    }
+
+    /// Card `id` gets a new ClickUp stamp: no write of it made before goes to ClickUp, or onto it.
+    pub(super) fn clickup_restamp(&mut self, id: &str) {
+        self.clickup_stamped += 1;
+        self.clickup_stamps.insert(id.to_string(), self.clickup_stamped);
+    }
+
     /// Takes the card out and puts it at `index` among its project's cards in `column` (past the
     /// last one: at the end), as the board shows them. A new column sets `moved_at`, and the
     /// card is no longer `rested`: that is told anew where it got to. Nor does it wait for a
@@ -518,6 +593,11 @@ impl Board {
             card.starting = false;
             if column == Column::Claude {
                 card.taken = false;
+            }
+            if let Some(task) = &card.clickup {
+                let stamp = self.clickup_stamp(&card.id);
+                self.clickup_moved.retain(|moved| moved.card != card.id);
+                self.clickup_moved.push(super::clickup::Write::moved(&card.id, &task.id, stamp));
             }
         }
 
@@ -596,10 +676,18 @@ fn read_cards(file: &Path, now: u64) -> (Vec<Card>, bool, bool, Vec<Card>) {
     let (mut cards, dropped): (Vec<Card>, Vec<Card>) = cards.into_iter().partition(|card| card.column != Column::Done || now.saturating_sub(card.moved_at) < DONE_KEPT_MS);
     changed |= !dropped.is_empty();
 
+    let mut tasks: HashSet<String> = HashSet::new();
     for card in &mut cards {
         if card.session.as_deref().is_some_and(|session| !is_session_id(session)) {
             card.session = None;
             changed = true;
+        }
+        // A task is one card's: one that names no task by its id, or one another card took first,
+        // keeps its text and holds none.
+        if let Some(task) = card.clickup.take() {
+            let kept = task.clone().of_file().filter(|task| tasks.insert(task.id.clone()));
+            changed |= kept.as_ref() != Some(&task);
+            card.clickup = kept;
         }
         // Only a card up next waits for a moment, whatever the file says.
         if card.column != Column::Queued && card.schedule.take().is_some() {
@@ -807,8 +895,11 @@ impl Core {
 
     /// Sends the board to the window, the lock let go first, and notes whether it is on disk as
     /// it is now (`saved`).
-    fn board_told(&self, board: MutexGuard<'_, Board>, saved: bool) {
+    fn board_told(&self, mut board: MutexGuard<'_, Board>, saved: bool) {
         let cards = board.cards.clone();
+        // The ClickUp tasks of the cards that moved: their status is written in the background,
+        // once every lock is let go (`clickup_moved`).
+        let moved = std::mem::take(&mut board.clickup_moved);
         drop(board);
         self.emit(CoreEvent::Board(cards));
 
@@ -820,6 +911,9 @@ impl Core {
         };
         if turned {
             self.notify();
+        }
+        if !moved.is_empty() {
+            self.clickup_moved(moved);
         }
     }
 
@@ -837,6 +931,12 @@ impl Core {
     /// `board_add`, the card marked as added by `by`'s session over the radio (`Card::by`); none:
     /// the user's.
     pub(super) fn board_add_by(&self, path: &str, title: &str, note: &str, images: &[NewImage], by: Option<Agent>) -> Result<Card, String> {
+        self.board_add_with(path, title, note, images, by, None)
+    }
+
+    /// `board_add_by`, the card bound to a ClickUp task (`clickup.rs`): refused when another card
+    /// holds that task already, looked at under the same lock that adds it.
+    pub(super) fn board_add_with(&self, path: &str, title: &str, note: &str, images: &[NewImage], by: Option<Agent>, clickup: Option<CardClickUp>) -> Result<Card, String> {
         let title = title.trim();
         if title.is_empty() {
             return Err("a card needs a title".into());
@@ -854,6 +954,11 @@ impl Core {
 
         let now = now_ms();
         let mut board = self.board();
+        if let Some(task) = &clickup {
+            if board.holds_task(&task.id) {
+                return Err(t!("core.clickup.error.onBoard"));
+            }
+        }
         let id = new_id(&board.cards, now);
         board.write_images(&id, &taken)?;
         let card = Card {
@@ -876,6 +981,7 @@ impl Core {
             starting: false,
             by,
             taken: false,
+            clickup,
         };
         board.cards.push(card.clone());
         board.place(&card.id, Column::Queued, usize::MAX, now);
@@ -1918,6 +2024,7 @@ mod tests {
             starting: false,
             by: None,
             taken: false,
+            clickup: None,
         }
     }
 

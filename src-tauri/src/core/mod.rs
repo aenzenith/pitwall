@@ -75,6 +75,8 @@ mod cli;
 pub use cli::CliState;
 mod capture;
 mod chat;
+mod clickup;
+pub use clickup::{ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskPicked, TaskRow};
 pub use chat::{ChatBuffer, ChatInterruptReceipt, ChatOpen};
 pub(crate) use restore::write_private;
 mod agents;
@@ -304,6 +306,8 @@ struct Inner {
     /// only.
     claude_heard: Option<u64>,
     claude_quiet: Option<u64>,
+    /// What the snapshot says of ClickUp (`clickup.rs`): a token is kept, ClickUp turned it down.
+    clickup: clickup::ClickUpSummary,
     /// The agents besides Claude whose sessions the last scan merged (`merge_agents`): one merged
     /// for the first time since it came on only takes note of what waits (`first_scans`).
     agents_scanned: HashSet<Agent>,
@@ -370,6 +374,9 @@ pub struct Core {
     sink: Sink,
     /// The phone's channel (`relay.rs`); never held together with `inner`.
     phone: relay::Phone,
+    /// ClickUp (`clickup.rs`): its token and the writes waiting; never held together with `inner`
+    /// or the board.
+    clickup: clickup::ClickUp,
     /// Pitwall's hook in Codex's own home (`codex_hooks.rs`), made at its first use.
     codex_hook: std::sync::OnceLock<crate::codex_hooks::CodexHook>,
     /// Codex's day tokens, as `day_tokens` holds Claude's.
@@ -426,6 +433,8 @@ impl Core {
         // What the empty panel's box gave an agent a day ago or more goes (`prompt_images`).
         prompt_images::sweep(&cfg.settings_file.with_file_name(prompt_images::DIR), std::time::SystemTime::now());
         let laps = laps::Laps::load(&cfg.settings_file, now_ms());
+        let clickup = clickup::ClickUp::load(&cfg.settings_file);
+        let clickup_summary = clickup.summary();
 
         Arc::new(Self {
             registry,
@@ -437,6 +446,7 @@ impl Core {
                 claude_hook: hook_status.installed,
                 claude_hook_outdated: hook_status.outdated,
                 board_unsaved: board.read_only(),
+                clickup: clickup_summary,
                 whats_new,
                 found,
                 ..Inner::default()
@@ -467,6 +477,7 @@ impl Core {
             discover_busy: AtomicBool::new(false),
             sink,
             phone: relay::Phone::default(),
+            clickup,
             codex_hook: std::sync::OnceLock::new(),
             codex_day_tokens: Mutex::new(day_tokens::DayTokens::default()),
         })
@@ -570,6 +581,8 @@ impl Core {
 
         // A board card told to wait for its moment is given when it comes (`board.rs`).
         self.board_due();
+        // The ClickUp statuses of the cards that moved are written, off this thread (`clickup.rs`).
+        self.clickup_tick();
 
         // A lap whose moment came runs (`laps/`), and the laps' tabs no one needs close.
         self.laps_due();

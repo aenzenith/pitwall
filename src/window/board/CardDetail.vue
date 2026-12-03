@@ -11,6 +11,7 @@ import { t } from "../../lib/i18n";
 import { revealTab } from "../../lib/panel";
 import { dragRegion } from "../../lib/platform";
 import type { Card, TerminalView } from "../../lib/types";
+import CardClickUp from "./CardClickUp.vue";
 import CardImages from "./CardImages.vue";
 
 /**
@@ -52,6 +53,8 @@ function showTerminal(): void {
         <span v-if="status" :class="['state', status.tone]">{{ status.text }}</span>
         <button v-if="terminal" type="button" class="text-button to-terminal" data-h="btn" @click="showTerminal"><Icon name="terminal" :size="12" />{{ t("sessions.showTerminal") }}</button>
       </section>
+
+      <CardClickUp v-if="card.clickup" :card="card.id" :bond="card.clickup" />
 
       <section v-if="card.note" class="block" :aria-label="t('board.dialog.note')">
         <div class="section-label">{{ t("board.dialog.note") }}</div>

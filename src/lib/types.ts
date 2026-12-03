@@ -64,7 +64,28 @@ export type ProjectSettings = {
   /** Where it opens from each place, in place of Pitwall's choice (`Settings.open`); a place
    * left out takes Pitwall's. Read leniently (lib/open). */
   open?: Partial<OpenSettings>;
+  /** The ClickUp list it is bound to (Settings › Integrations › ClickUp, lib/clickup); unset: none. */
+  clickup?: ProjectClickUp;
 };
+
+/** A project's ClickUp list: where it is by the names it had when picked, the status each column
+ * writes (unset: "Değiştirme", the task's status is left alone) and whether a move writes it. */
+export type ProjectClickUp = {
+  list: string;
+  name: string;
+  space: string;
+  folder?: string;
+  team: string;
+  teamName: string;
+  /** The folder whose current sprint it follows ("Güncel sprint"): `list` and `name` are the sprint
+   * the core last found there. Unset: the one list picked. */
+  sprint?: string;
+  statuses: ColumnStatuses;
+  /** A card's move writes its column's status. */
+  write: boolean;
+};
+
+export type ColumnStatuses = Partial<Record<BoardColumn, string>>;
 
 /** What opening a project opens: its Files window, its editor, or the project in Pitwall's list. */
 export type OpenTarget = "terminal" | "files" | "editor" | "list";
@@ -100,6 +121,9 @@ export type Team = {
   collapsed: boolean;
   /** Its servers start when Pitwall does. */
   startAtLaunch: boolean;
+  /** The ClickUp list each of its projects that has none of its own works with (core/clickup.rs);
+   * changed through `team_clickup` only. */
+  clickup?: ProjectClickUp;
 };
 
 /** How the app is drawn: as the system is, dark, or light. */
@@ -222,6 +246,8 @@ export type Settings = {
   ground?: Ground;
   /** The list's teams, in the order they are drawn; changed through the `team*` commands only. */
   teams?: Team[];
+  /** Settings › Integrations' switches (lib/clickup); changed through their own commands only. */
+  integrations?: { clickup?: { on?: boolean } };
   /** What was open at the last quit, at the next start: asked for, put back, or left. */
   resume: "ask" | "always" | "never";
   /** The newest version whose notes were shown. */
@@ -384,6 +410,8 @@ export type Snapshot = {
   /** Since when a turn Claude Code calls under way has gone on with nothing of it from the hook,
    * once that is ten minutes: the hook may not run. */
   claudeQuiet?: number;
+  /** ClickUp's token is kept, and whether ClickUp turned it down (lib/clickup); nothing else of it. */
+  clickup?: { connected: boolean; refused: boolean };
 };
 
 /* ---------- First run and the projects folder (discover_projects, add_projects) ---------- */
@@ -828,6 +856,19 @@ export type Card = {
   by?: Agent | null;
   /** A session took it for itself over the radio: in review it stays there while that session works on. */
   taken?: boolean;
+  /** The ClickUp task it is bound to (lib/clickup); unset: none. */
+  clickup?: CardClickUp | null;
+};
+
+/** A card's ClickUp task: its id, its list, its status as last read or written, when Pitwall last
+ * wrote it, and the write that failed (`why`: a `ClickUpFailure` kind) until one goes through. */
+export type CardClickUp = {
+  id: string;
+  list: string;
+  listName: string;
+  status: string;
+  writtenAt?: number | null;
+  failed?: { status: string; why: string } | null;
 };
 
 /** An image a card holds: its number in the note, and what its file is. */

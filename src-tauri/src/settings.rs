@@ -90,6 +90,102 @@ pub struct ProjectSettings {
     /// once, before its first chat (`Core::chat_trust`). This Mac's own: never in a backup.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub chat_trusted: bool,
+    /// The ClickUp list its board takes tasks from, and what a card's move writes there
+    /// (Settings › Integrations › ClickUp, `core/clickup.rs`); none: bound to no list. In a backup like
+    /// the rest of the project's settings.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "clickup_or_none")]
+    pub clickup: Option<ProjectClickUp>,
+}
+
+/// A project's ClickUp list (`ProjectSettings::clickup`): where it is, by the names it had when it
+/// was picked, the status each column writes, and whether a move writes it. One list a project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProjectClickUp {
+    /// The list's id: letters and digits only, whatever the file says (`clickup_or_none`).
+    pub list: String,
+    /// Its name, its space's, its folder's (none for a list in no folder) and its workspace's.
+    pub name: String,
+    pub space: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    pub team: String,
+    pub team_name: String,
+    /// The folder whose current sprint it follows ("Güncel sprint"): `list` and `name` are then the
+    /// sprint last found there, the latest of its lists that has begun (`core/clickup.rs`,
+    /// `current_sprint`). None: the one list picked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sprint: Option<String>,
+    /// The status a card moved into each column writes; none: the task's status is left as it is.
+    pub statuses: ColumnStatuses,
+    /// A card's move writes its column's status ("Kart taşınınca durumu ClickUp'a yaz").
+    pub write: bool,
+}
+
+impl Default for ProjectClickUp {
+    fn default() -> Self {
+        Self { list: String::new(), name: String::new(), space: String::new(), folder: None, team: String::new(), team_name: String::new(), sprint: None, statuses: ColumnStatuses::default(), write: true }
+    }
+}
+
+/// The ClickUp status each of the board's columns writes; none leaves the task's status alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ColumnStatuses {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub queued: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub claude: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done: Option<String>,
+}
+
+/// A ClickUp id as Pitwall takes one (a list's, a workspace's, a task's): letters and digits,
+/// nothing else, so it never carries a path or a query into an address.
+pub fn is_clickup_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 32 && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
+/// A project's ClickUp list as a file or a backup has it: none when it doesn't fit, or names a
+/// list or a workspace by anything but letters and digits.
+fn clickup_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<ProjectClickUp>, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value::<ProjectClickUp>(value).ok().and_then(ProjectClickUp::checked))
+}
+
+impl ProjectClickUp {
+    /// Itself, when its list and its workspace are named by letters and digits alone (a sprint's
+    /// folder named otherwise is dropped); else none.
+    pub fn checked(mut self) -> Option<Self> {
+        if !is_clickup_id(&self.list) || !is_clickup_id(&self.team) {
+            return None;
+        }
+        self.sprint = self.sprint.filter(|folder| is_clickup_id(folder));
+        Some(self)
+    }
+}
+
+/// Settings › Integrations: each integration's switch. This Mac's own, in no backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Integrations {
+    pub clickup: IntegrationSwitch,
+}
+
+/// An integration's switch: off, nothing is read from it or written to it (`core/clickup.rs`).
+/// On until the user turns it off; it does nothing before a token is given.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct IntegrationSwitch {
+    pub on: bool,
+}
+
+impl Default for IntegrationSwitch {
+    fn default() -> Self {
+        Self { on: true }
+    }
 }
 
 /// A project's own choice of where it opens from each place (`OpenSettings`'s places and
@@ -251,6 +347,11 @@ pub struct Team {
     pub collapsed: bool,
     /// Its servers start when Pitwall does.
     pub start_at_launch: bool,
+    /// The ClickUp list each of its projects that has none of its own works with
+    /// (`Settings::clickup_of`, Settings › Integrations › ClickUp); none: bound to no list. In a
+    /// backup like the rest of the team.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "clickup_or_none")]
+    pub clickup: Option<ProjectClickUp>,
 }
 
 /// Which of Pitwall's sounds (`sounds/`) each event plays; empty for none.
@@ -775,6 +876,10 @@ pub struct Settings {
     /// Settings › Terminal's own choices, in backups like the others; the window alone reads them.
     #[serde(default)]
     pub terminal: TerminalSettings,
+    /// Settings › Integrations' switches; changed through their own commands only. This Mac's
+    /// own: a token given here is no other Mac's.
+    #[serde(default)]
+    pub integrations: Integrations,
 }
 
 /// What the main window can stand on (`Settings::ground`), the scene first: the default.
@@ -959,6 +1064,7 @@ impl Default for Settings {
             agents: AgentsSettings::default(),
             chat: ChatSettings::default(),
             terminal: TerminalSettings::default(),
+            integrations: Integrations::default(),
         }
     }
 }
@@ -1038,6 +1144,16 @@ impl Settings {
 
     pub fn project(&self, path: &str) -> ProjectSettings {
         self.projects.get(path).cloned().unwrap_or_default()
+    }
+
+    /// The team project `path` is in, if any.
+    pub fn team_of(&self, path: &str) -> Option<&Team> {
+        self.teams.iter().find(|team| team.projects.iter().any(|member| member == path))
+    }
+
+    /// The ClickUp list project `path` works with: its own, else its team's (`Team::clickup`).
+    pub fn clickup_of(&self, path: &str) -> Option<ProjectClickUp> {
+        self.projects.get(path).and_then(|project| project.clickup.clone()).or_else(|| self.team_of(path)?.clickup.clone())
     }
 
     /// The projects these settings knew of before Pitwall kept a list of its own (`added`): those

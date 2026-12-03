@@ -7,6 +7,7 @@ import Spinner from "../../components/Spinner.vue";
 import { agentName, agentsOn } from "../../lib/agents";
 import { cardAgent, columnLabel } from "../../lib/board";
 import { useCardImages, useNoteImages } from "../../lib/cardImages";
+import { clickup, clickupOf, clickupReady, failureText, isTaskLink, matches, type TaskRow } from "../../lib/clickup";
 import { useBackdropClose } from "../../lib/dialog";
 import { useReturnFocus } from "../../lib/dialogFocus";
 import { language, t } from "../../lib/i18n";
@@ -17,6 +18,7 @@ import { CODEX_MODE_LABELS, MODE_LABELS, choiceOf, codexChoiceOf, codexModelLabe
 import { api, snapshot } from "../../lib/store";
 import type { Card } from "../../lib/types";
 import NoteBlockMenu, { type BlockItem } from "./NoteBlockMenu.vue";
+import ClickUpMark from "../settings/ClickUpMark.vue";
 
 /**
  * Writes a card, or edits one (`card`), as a page: its title large and unboxed, what the card is
@@ -90,7 +92,128 @@ watch(
   },
 );
 
-const dirty = computed(() => draft.value.title.trim() !== initial.title.trim() || draft.value.note.trim() !== initial.note.trim());
+/* ---------- ClickUp (Y3, lib/clickup): the card's task, found by its name or its link ---------- */
+
+/** The task the card is bound to as the dialog has it: the card's own, one picked, or none. */
+type Bond = { id: string; status: string; listName: string };
+const initialTask: Bond | null = props.card?.clickup ? { id: props.card.clickup.id, status: props.card.clickup.status, listName: props.card.clickup.listName } : null;
+const task = ref<Bond | null>(initialTask);
+/** The row shows while ClickUp is on with a token, for a project bound to a list or a card bound
+ * to a task; a project bound to none only shows the card's task, and lets it go. */
+const cuBound = computed(() => (project.value ? (clickupOf(snapshot.value, project.value) ?? null) : null));
+const cuShown = computed(() => clickupReady(snapshot.value) && (!!cuBound.value || !!task.value));
+const cuQuery = ref("");
+const cuTasks = ref<TaskRow[] | null>(null);
+const cuBusy = ref(false);
+const cuOn = ref(0);
+/** The list's tasks that hold what was typed, those on the board after the others. */
+const cuResults = computed(() => {
+  const text = cuQuery.value.trim();
+  if (!text || isTaskLink(text) || !cuTasks.value) return [];
+  return cuTasks.value.filter((row) => matches(row.name, text)).sort((a, b) => Number(a.board) - Number(b.board)).slice(0, 6);
+});
+
+/** Counts the new card's project (or its list) changing: an answer asked for before is that
+ * project's, and is let go. */
+let cuEpoch = 0;
+
+/** The list's open tasks, read once, as the search begins. */
+async function cuLoad(): Promise<void> {
+  if (cuTasks.value || cuBusy.value || !cuBound.value) return;
+  const epoch = cuEpoch;
+  cuBusy.value = true;
+  try {
+    const rows = await clickup.tasks(draft.value.path);
+    if (epoch === cuEpoch) cuTasks.value = rows;
+  } catch (reason) {
+    if (epoch === cuEpoch) error.value = failureText(reason);
+  } finally {
+    if (epoch === cuEpoch) cuBusy.value = false;
+  }
+}
+
+/** What the dialog itself put into the title and the note from the task picked: a field that
+ * still holds it is the task's, and the next task picked writes over it; one the user wrote is
+ * theirs and stays. */
+const filled = { title: "", note: "" };
+
+/** Task `id` (a result) or a pasted link: read whole, it binds the card and fills its title and
+ * note with its name and description, where they are empty or still a task's. One a card holds
+ * already is refused. */
+async function cuPick(id: string): Promise<void> {
+  if (cuBusy.value) return;
+  const epoch = cuEpoch;
+  cuBusy.value = true;
+  error.value = "";
+  try {
+    const picked = await clickup.task(id);
+    if (epoch !== cuEpoch) return;
+    if (picked.board && picked.id !== props.card?.clickup?.id) {
+      error.value = t("clickup.error.onBoard");
+      return;
+    }
+    task.value = { id: picked.id, status: picked.status, listName: picked.listName };
+    cuQuery.value = "";
+    const title = draft.value.title.trim();
+    if (!title || title === filled.title) {
+      draft.value.title = picked.name;
+      filled.title = picked.name.trim();
+      void nextTick(fitTitle);
+    }
+    const note = draft.value.note.trim();
+    if (!note || note === filled.note) {
+      draft.value.note = picked.note;
+      filled.note = picked.note.trim();
+      editor.value?.setText(picked.note);
+    }
+  } catch (reason) {
+    if (epoch === cuEpoch) error.value = failureText(reason);
+  } finally {
+    if (epoch === cuEpoch) cuBusy.value = false;
+  }
+}
+
+// A new card's project changed (on every project's board), or its list: the tasks found are
+// the other one's, and so is a task picked from them.
+watch(
+  () => `${draft.value.path}\n${cuBound.value?.list ?? ""}`,
+  () => {
+    cuEpoch++;
+    cuTasks.value = null;
+    cuBusy.value = false;
+    cuOn.value = 0;
+    if (!props.card) task.value = null;
+  },
+);
+
+function cuKey(event: KeyboardEvent): void {
+  if (event.isComposing) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const count = cuResults.value.length;
+    if (count) cuOn.value = (cuOn.value + (event.key === "ArrowDown" ? 1 : count - 1)) % count;
+    return;
+  }
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  const text = cuQuery.value.trim();
+  if (isTaskLink(text)) {
+    void cuPick(text);
+    return;
+  }
+  const row = cuResults.value[cuOn.value];
+  if (row && !row.board) void cuPick(row.id);
+}
+
+watch(cuQuery, (text) => {
+  cuOn.value = 0;
+  // A link pasted whole is read at once.
+  if (isTaskLink(text) && /\/t\/[A-Za-z0-9]+\/?$/.test(text.trim())) void cuPick(text.trim());
+});
+
+const cuChanged = computed(() => task.value?.id !== initialTask?.id);
+
+const dirty = computed(() => draft.value.title.trim() !== initial.title.trim() || draft.value.note.trim() !== initial.note.trim() || cuChanged.value);
 
 // Writing on puts the question away.
 watch(
@@ -260,7 +383,7 @@ async function submit(): Promise<void> {
     titleInput.value?.focus();
     return;
   }
-  if (props.card && title === props.card.title && text === props.card.note) {
+  if (props.card && title === props.card.title && text === props.card.note && !cuChanged.value) {
     dialog.value?.close();
     return;
   }
@@ -277,11 +400,15 @@ async function submit(): Promise<void> {
     // An image that couldn't be read took its token out of the note, and says so.
     if (error.value) return;
     const images = taken(text);
-    if (props.card) await api.boardEdit(props.card.id, title, text, images);
+    if (props.card) {
+      if (title !== props.card.title || text !== props.card.note || images.length) await api.boardEdit(props.card.id, title, text, images);
+      // Its task, bound or let go: nothing of the card but that.
+      if (cuChanged.value) await (task.value ? clickup.link(props.card.id, task.value.id) : clickup.unlink(props.card.id));
+    } else if (task.value) emit("added", await clickup.add(path, title, text, images, task.value.id));
     else emit("added", await api.boardAdd(path, title, text, images));
     dialog.value?.close();
   } catch (failure) {
-    error.value = String(failure);
+    error.value = typeof failure === "string" ? failure : failureText(failure);
   } finally {
     saving.value = false;
   }
@@ -381,6 +508,52 @@ function onNoteArea(event: MouseEvent): void {
               <span class="cd-meta">· {{ t("board.dialog.byRadio", { when: stamp(card.createdAt, Date.now()) }) }}</span>
             </span>
           </div>
+          <!-- ClickUp (Y3): the card's task, found by its name or its link. -->
+          <template v-if="cuShown">
+            <div class="cd-prop">
+              <span class="cd-label" lang="en"><ClickUpMark :size="14" :stroke="2.1" />{{ t("clickup.name") }}</span>
+              <span class="cd-value">
+                <template v-if="task">
+                  <span class="cu-id">CU-{{ task.id }}</span>
+                  <span v-if="task.status || task.listName" class="cd-meta">· {{ [task.status, task.listName].filter(Boolean).join(" · ") }}</span>
+                  <button type="button" class="cu-unlink" :title="t('clickup.unlinkShort')" :aria-label="t('clickup.unlinkShort')" @click="task = null"><Icon name="close" :size="11" /></button>
+                </template>
+                <template v-else-if="cuBound">
+                  <input
+                    v-model="cuQuery"
+                    class="cu-find"
+                    data-h="field"
+                    :placeholder="t('clickup.find')"
+                    :aria-label="t('clickup.find')"
+                    spellcheck="false"
+                    autocomplete="off"
+                    @focus="cuLoad"
+                    @keydown="cuKey"
+                  />
+                  <Spinner v-if="cuBusy" :size="11" />
+                </template>
+              </span>
+            </div>
+            <div v-if="!task && cuResults.length" class="cu-results" role="listbox" :aria-label="t('clickup.find')">
+              <div
+                v-for="(row, at) in cuResults"
+                :key="row.id"
+                :class="['cu-res', { on: at === cuOn && !row.board, board: row.board }]"
+                role="option"
+                :aria-selected="at === cuOn"
+                :aria-disabled="row.board"
+                @mousedown.prevent="!row.board && cuPick(row.id)"
+                @mouseenter="cuOn = at"
+              >
+                <span class="cu-res-title">{{ row.name }}</span>
+                <span class="cu-res-meta">{{ row.board ? t("clickup.pick.onBoard") : row.status }}</span>
+                <span class="cu-res-id">CU-{{ row.id }}</span>
+              </div>
+            </div>
+            <div v-else-if="!task && cuQuery.trim() && !isTaskLink(cuQuery) && cuTasks" class="cu-results">
+              <div class="cu-res board"><span class="cu-res-title">{{ t("clickup.pick.noMatch") }}</span></div>
+            </div>
+          </template>
           <div v-if="shots.length" class="cd-prop">
             <span class="cd-label"><Icon name="image" :size="14" />{{ t("board.images") }}</span>
             <span class="cd-value">{{ shots.length }}</span>
@@ -684,5 +857,82 @@ function onNoteArea(event: MouseEvent): void {
   .card-dialog[open] {
     animation: none;
   }
+}
+</style>
+<style scoped>
+/* ClickUp's row: the search under the agent's, its results under it, the task's id once bound. */
+.cu-find {
+  width: 340px;
+  max-width: 100%;
+  height: 26px !important;
+  padding: 0 9px;
+  font-size: 12.5px;
+}
+
+.cu-id {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.cu-unlink {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  background: none;
+  color: var(--text-faint);
+}
+
+.cu-unlink:hover {
+  color: var(--text);
+}
+
+.cu-results {
+  margin: 2px 0 6px 118px;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-soft);
+}
+
+.cu-res {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 104px;
+  gap: 10px;
+  align-items: center;
+  height: 30px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.cu-res.on {
+  background: var(--bg-row-hover);
+  color: var(--text);
+}
+
+.cu-res.board {
+  color: var(--text-faint);
+}
+
+.cu-res-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cu-res-meta {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.cu-res-id {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+  text-align: right;
 }
 </style>

@@ -186,6 +186,8 @@ impl General {
             accounts: _,
             // This Mac's own: which agents are installed and followed here, and their accounts.
             agents: _,
+            // This Mac's own: an integration's token is kept here, and its switch with it.
+            integrations: _,
         } = settings.clone();
 
         Self {
@@ -813,6 +815,8 @@ impl Core {
             card.images = held.iter().map(|(image, _)| *image).collect();
 
             card.session = card.session.filter(|session| is_session_id(session));
+            // Its ClickUp task, as the board's own file takes one (`CardClickUp::of_file`).
+            card.clickup = card.clickup.and_then(super::board::CardClickUp::of_file);
             // A card told to wait was told so where the backup was made: here it arrives as any
             // other card up next, with the model and the mode it was last started with.
             card.schedule = None;
@@ -979,6 +983,11 @@ impl Core {
                 card.moved_at = now;
             }
             card.terminal = open;
+            // A task is one card's: another card here that holds it keeps it. Nothing is written
+            // to ClickUp for a card that comes in (it doesn't move through `Board::place`).
+            if card.clickup.as_ref().is_some_and(|task| board.cards.iter().any(|known| known.id != card.id && known.clickup.as_ref().is_some_and(|held| held.id == task.id))) {
+                card.clickup = None;
+            }
 
             if let Some(before) = &before {
                 board.remove_images(&before.id, &before.images);
@@ -987,6 +996,9 @@ impl Core {
                 board.remove_images(&card.id, &card.images);
                 card.images.clear();
             }
+            // A ClickUp write of the card it replaces, queued or on its way, is that card's: it
+            // goes neither to ClickUp nor onto this one.
+            board.clickup_restamp(&card.id);
             match at {
                 Some(at) => board.cards[at] = card,
                 None => board.cards.push(card),
@@ -1627,6 +1639,7 @@ mod tests {
             open: crate::settings::ProjectOpen { list: Some("editor".into()), outside: Some("list".into()), pages: None },
             double_click: None,
             chat_trusted: false,
+            clickup: None,
         };
         core.set_project_settings(&old, kept.clone());
         core.mute_project(&old, true);

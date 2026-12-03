@@ -4,7 +4,7 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::core::{Action, Origin, Snapshot};
+use crate::core::{Action, ClickUpFailure, Origin, Snapshot};
 use crate::i18n::t;
 use crate::settings::{ProjectSettings, Settings};
 use crate::{apply_shortcut, tray, AppState, POPOVER, SWITCHER};
@@ -929,6 +929,12 @@ pub fn team_collapse(state: State<'_, AppState>, id: String, collapsed: bool) {
     state.core.team_collapse(&id, collapsed);
 }
 
+/// The ClickUp list the team's projects that have none of their own work with, or none.
+#[tauri::command]
+pub fn team_clickup(state: State<'_, AppState>, id: String, clickup: Option<crate::settings::ProjectClickUp>) {
+    state.core.team_clickup(&id, clickup);
+}
+
 /// Whether the team's servers start when Pitwall does.
 #[tauri::command]
 pub fn team_launch(state: State<'_, AppState>, id: String, on: bool) {
@@ -1279,6 +1285,98 @@ pub async fn phone_test(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn phone_topic(state: State<'_, AppState>) -> String {
     state.core.phone_topic()
+}
+
+/* ---------- ClickUp (`core/clickup.rs`) ---------- */
+
+/// A ClickUp command run off the main thread; one that didn't come back fails as a lost line.
+async fn clickup_blocking<T: Send + 'static>(app: AppHandle, run: impl FnOnce(&std::sync::Arc<crate::core::Core>) -> Result<T, ClickUpFailure> + Send + 'static) -> Result<T, ClickUpFailure> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || run(&core)).await.unwrap_or(Err(ClickUpFailure { kind: "network", until: None, text: None }))
+}
+
+/// Settings › Integrations › ClickUp: the token's head only, never the token.
+#[tauri::command]
+pub fn clickup_view(state: State<'_, AppState>) -> crate::core::ClickUpView {
+    state.core.clickup_view()
+}
+
+/// "Bağlan": the token checked with ClickUp and, taken, kept.
+#[tauri::command]
+pub async fn clickup_connect(app: AppHandle, token: String) -> Result<crate::core::ClickUpView, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_connect(&token)).await
+}
+
+/// "Bağlantıyı kes".
+#[tauri::command]
+pub fn clickup_disconnect(state: State<'_, AppState>) -> Result<crate::core::ClickUpView, String> {
+    state.core.clickup_disconnect()
+}
+
+/// ClickUp's switch in Settings › Integrations.
+#[tauri::command]
+pub fn clickup_set_on(state: State<'_, AppState>, on: bool) {
+    state.core.clickup_set_on(on);
+}
+
+/// Every list the token reaches, for Settings › Integrations › ClickUp.
+#[tauri::command]
+pub async fn clickup_lists(app: AppHandle) -> Result<Vec<crate::core::ListPlace>, ClickUpFailure> {
+    clickup_blocking(app, |core| core.clickup_lists()).await
+}
+
+/// A list's statuses, and the one offered for each column.
+#[tauri::command]
+pub async fn clickup_statuses(app: AppHandle, list: String) -> Result<crate::core::ListStatuses, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_statuses(&list)).await
+}
+
+/// The open tasks of the list the project is bound to.
+#[tauri::command]
+pub async fn clickup_tasks(app: AppHandle, path: String) -> Result<Vec<crate::core::TaskRow>, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_tasks(&path)).await
+}
+
+/// One task, by its id or its link, for a card's ClickUp row.
+#[tauri::command]
+pub async fn clickup_task(app: AppHandle, task: String) -> Result<crate::core::TaskPicked, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_task(&task)).await
+}
+
+/// "ClickUp'tan al": the tasks picked made cards up next.
+#[tauri::command]
+pub async fn clickup_take(app: AppHandle, path: String, ids: Vec<String>) -> Result<Vec<crate::core::Card>, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_take(&path, &ids)).await
+}
+
+/// A new card bound to a task, from the card's dialog.
+#[tauri::command]
+pub async fn clickup_add(app: AppHandle, path: String, title: String, note: String, images: Vec<crate::core::NewImage>, task: String) -> Result<crate::core::Card, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_add(&path, &title, &note, &images, &task)).await
+}
+
+/// A card bound to a task from its edit dialog.
+#[tauri::command]
+pub async fn clickup_link(app: AppHandle, card: String, task: String) -> Result<(), ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_link(&card, &task)).await
+}
+
+/// "ClickUp bağını kaldır".
+#[tauri::command]
+pub fn clickup_unlink(state: State<'_, AppState>, card: String) {
+    state.core.clickup_unlink(&card);
+}
+
+/// "Tekrar dene": a card's failed write made again.
+#[tauri::command]
+pub fn clickup_retry(state: State<'_, AppState>, card: String) {
+    state.core.clickup_retry(&card);
+}
+
+/// "ClickUp'ta aç": a task's page in the browser.
+#[tauri::command]
+pub fn clickup_open(state: State<'_, AppState>, task: String) -> Result<(), String> {
+    state.core.clickup_open(&task)
 }
 
 /* ---------- notifications: quiet, what was missed, muted projects ---------- */

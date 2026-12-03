@@ -42,6 +42,9 @@ import BoardLanes from "./board/BoardLanes.vue";
 import CardDetail from "./board/CardDetail.vue";
 import { BOARD_ACTIONS, type BoardActions, type CardBusy } from "./board/context";
 import DeleteDialog from "./board/DeleteDialog.vue";
+import ClickUpPicker from "./board/ClickUpPicker.vue";
+import ClickUpMark from "./settings/ClickUpMark.vue";
+import { clickup, clickupOf, clickupReady } from "../lib/clickup";
 import GivePanel from "./board/GivePanel.vue";
 import SessionDetail from "./sessions/SessionDetail.vue";
 import SessionNotice from "./sessions/SessionNotice.vue";
@@ -61,7 +64,7 @@ const CardDialog = defineAsyncComponent(loadCardDialog);
  * state from `sessions` (WindowApp keeps both live while this page shows).
  */
 const props = defineProps<{ projectPath: string | null }>();
-const emit = defineEmits<{ openSettings: [] }>();
+const emit = defineEmits<{ openSettings: []; openIntegrations: [] }>();
 
 /** The least an action's spinner shows, so one the core answers at once still shows. */
 const MIN_SPIN_MS = 400;
@@ -569,6 +572,21 @@ function openAdd(): void {
   if (projects.value.length) dialog.value = { card: null };
 }
 
+/** "From ClickUp" (lib/clickup): offered while ClickUp is on with a token kept and the board shows
+ * one project bound to a list, its own or its team's. */
+const clickupProject = computed(() => (project.value && clickupOf(snapshot.value, project.value) && clickupReady(snapshot.value) ? project.value : null));
+const picking = ref(false);
+
+/** The tasks taken are cards up next; the last one is selected, as an added card is. */
+function taken(cards: Card[]): void {
+  if (!cards.length) return;
+  const known = new Set((board.value ?? []).map((card) => card.id));
+  const fresh = cards.filter((card) => !known.has(card.id));
+  if (board.value && fresh.length) board.value = [...toRaw(board.value), ...fresh];
+  selectedId.value = cards[cards.length - 1].id;
+  handover.value = { gone: null };
+}
+
 function edit(id: string): void {
   const card = byId.value.get(id);
   if (card) dialog.value = { card };
@@ -630,6 +648,8 @@ function cardMenu(at: MenuPoint, id: string): void {
     { text: t("board.move"), enabled: !busy.value[id], items: columns.map((column) => ({ text: t(columnLabel(column, agentsOn.value)), action: () => moveToEnd(id, column) })) },
     // Its text, to paste into a session by hand: the card stays where it is.
     { text: t("board.copyText"), action: () => void api.copyText(cardText(card)) },
+    // Its ClickUp task: the card stays as it is, bound to none.
+    ...(card.clickup ? [{ text: t("clickup.unlink"), action: () => void clickup.unlink(id) }] : []),
     "separator",
     { text: t("common.delete"), action: () => askDelete(id) },
   ]);
@@ -930,6 +950,10 @@ const ghostStyle = computed(() =>
         <input v-model="query" type="search" :placeholder="t('board.search')" :aria-label="t('board.search')" spellcheck="false" @keydown.down.prevent="focusSelected()" />
       </label>
       <ProjectPicker :projects="projects" :scope="scope" :waits="waits" label="board.pickerLabel" @pick="show" />
+      <button v-if="clickupProject" type="button" class="board-add cu-open" :title="t('clickup.take')" data-h="btn" @click="picking = true">
+        <ClickUpMark :size="13" />
+        <span class="board-add-text">{{ t("clickup.take") }}</span>
+      </button>
       <button type="button" class="board-add" :title="t('board.addCard')" :disabled="!projects.length" data-h="btn" data-primary @click="openAdd">
         <Icon name="plus" :size="13" />
         <span class="board-add-text">{{ t("board.addCard") }}</span>
@@ -1036,6 +1060,8 @@ const ghostStyle = computed(() =>
         :note="selectedOver ? selected.note : ''"
         :images="selectedOver ? selectedImages : []"
         :last-message="lastMessage"
+        :card="selected.id"
+        :clickup="selected.clickup ?? null"
         @mark-seen="markSeen"
       />
       <CardDetail
@@ -1080,6 +1106,13 @@ const ghostStyle = computed(() =>
 
     <CardDialog v-if="dialog" :card="dialog.card" :path="project?.path ?? null" :suggested="props.projectPath" :projects="projects" @added="added" @close="dialog = null" />
     <DeleteDialog v-if="deleting" :card="deleting" :running="stillRuns(deleting)" @deleted="handover = { gone: $event }" @close="deleting = null" />
+    <ClickUpPicker
+      v-if="picking && clickupProject"
+      :project="clickupProject"
+      @taken="taken"
+      @close="picking = false"
+      @open-settings="emit('openIntegrations')"
+    />
   </div>
 </template>
 

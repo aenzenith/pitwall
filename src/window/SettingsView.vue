@@ -36,8 +36,13 @@ import FlagSection from "./settings/FlagSection.vue";
 import RadioSection from "./settings/RadioSection.vue";
 import TowerSection from "./settings/TowerSection.vue";
 import MissingProjects from "./backup/MissingProjects.vue";
+import IntegrationList from "./settings/IntegrationList.vue";
+import ClickUpPart from "./settings/ClickUpPart.vue";
+import ClickUpMark from "./settings/ClickUpMark.vue";
+import { clickup, clickupConnecting, clickupOn, clickupView, forgetClickUpLists } from "../lib/clickup";
+import type { IntegrationRow } from "../lib/integrations";
 
-type Tab = "general" | "projects" | "servers" | "editor" | "terminal" | "files" | "claude" | "notifications" | "about";
+type Tab = "general" | "projects" | "servers" | "editor" | "terminal" | "files" | "claude" | "integrations" | "notifications" | "about";
 
 /** `startTab`: the tab it opens on (the Sessions page's "Add hook" opens Claude's); `startPart`: a
  * part of it scrolled to the top (the first run's phone row asks for the phone's, the Fuel page's
@@ -52,12 +57,13 @@ const emit = defineEmits<{ close: []; openUpdate: []; openSetup: []; openWhatsNe
 
 /** Each tab with its icon; Claude's is Claude's mark, in the same colour as the others, and the
  * Agents tab's a pinned chip. */
-const tabs = computed<Array<{ id: Tab; label: Key; icon: "settings" | "grid" | "server" | "editor" | "terminal" | "files" | "claude" | "agents" | "bell" }>>(() => [
+const tabs = computed<Array<{ id: Tab; label: Key; icon: "settings" | "grid" | "server" | "editor" | "terminal" | "files" | "claude" | "agents" | "link" | "bell" }>>(() => [
   { id: "general", label: "settings.general", icon: "settings" },
   { id: "projects", label: "common.projects", icon: "grid" },
   { id: "servers", label: "settings.servers", icon: "server" },
   { id: "editor", label: "settings.editor", icon: "editor" },
   agentsTab.value ? { id: "claude", label: "settings.agents", icon: "agents" } : { id: "claude", label: "settings.claude", icon: "claude" },
+  { id: "integrations", label: "settings.integrations", icon: "link" },
   { id: "terminal", label: "settings.terminal", icon: "terminal" },
   { id: "files", label: "settings.files", icon: "files" },
   { id: "notifications", label: "settings.notifications", icon: "bell" },
@@ -169,6 +175,8 @@ function turnTab(): void {
 }
 watch(tab, turnTab);
 onBeforeUnmount(() => (alive = false));
+// ClickUp's lists, read once while Settings was open (ClickUpPart), go with it.
+onBeforeUnmount(forgetClickUpLists);
 
 /* ---------- Agents ---------- */
 
@@ -215,8 +223,40 @@ function turnAgent(): void {
   );
 }
 watch(agentPicked, turnAgent);
-/** The Agents tab shows the list and one agent's part, which scrolls by itself. */
-const split = computed(() => shown.value === "claude" && agentsTab.value);
+/** The Agents tab shows the list and one agent's part, which scrolls by itself; so does Integrations. */
+const split = computed(() => (shown.value === "claude" && agentsTab.value) || shown.value === "integrations");
+
+/** Settings › Integrations: the integration whose part shows. */
+const integration = ref("clickup");
+/** ClickUp's row: how it stands, and its switch once a token is kept. */
+const clickupRow = computed<IntegrationRow>(() => {
+  const connected = !!clickupView.value?.connected;
+  const on = clickupOn(snapshot.value);
+  const refused = !!snapshot.value?.clickup?.refused;
+  let line = t("clickup.state.none");
+  if (clickupConnecting.value) line = t("clickup.state.checking");
+  else if (connected && !on) line = t("clickup.state.off");
+  else if (connected && refused) line = t("clickup.state.refused");
+  else if (connected) line = clickupView.value?.user ?? "";
+  return {
+    id: "clickup",
+    name: t("clickup.name"),
+    mark: ClickUpMark,
+    line,
+    warn: connected && on && refused && !clickupConnecting.value,
+    faded: connected && !on,
+    on: connected ? on : null,
+  };
+});
+/** Every integration's row, in the list's order. */
+const integrationRows = computed<IntegrationRow[]>(() => [clickupRow.value]);
+/** An integration's switch: each goes to the core by its own command. */
+const turnIntegration: Record<string, (on: boolean) => Promise<unknown>> = {
+  clickup: (on) => clickup.setOn(on),
+};
+function turnOn(id: string, on: boolean): void {
+  void turnIntegration[id]?.(on);
+}
 /** The tab's name over its sheet, as its row on the rail says it. */
 const tabLabel = computed<Key>(() => tabs.value.find((section) => section.id === shown.value)?.label ?? "settings.about");
 
@@ -1145,6 +1185,19 @@ function setGround(choice: Ground): void {
             :start-add="startPart === 'addAccount' && agentPicked === 'codex'"
           />
           </div>
+          </div>
+        </fieldset>
+
+        <!-- Integrations, as Agents: the list, and the picked one's part in its pane. Each part goes
+             to the core by its own commands (`@change.stop`). -->
+        <fieldset v-show="shown === 'integrations'" class="agents" :aria-label="t('settings.integrations')" @change.stop>
+          <IntegrationList :items="integrationRows" :picked="integration" @pick="integration = $event" @turn="turnOn" />
+          <div class="ag-part own" data-h="pane" data-cut="8 8 8 8" data-alpha=".72">
+            <div class="ag-in own fadey" data-hclip>
+              <div class="agent-part own">
+                <ClickUpPart v-if="integration === 'clickup'" :seen="shown === 'integrations'" />
+              </div>
+            </div>
           </div>
         </fieldset>
 

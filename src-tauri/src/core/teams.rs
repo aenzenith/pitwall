@@ -85,7 +85,7 @@ impl Core {
     pub fn team_create(&self, name: &str, projects: Vec<String>) -> Result<Team, String> {
         let name = clean_name(name).ok_or_else(|| t!("core.error.teamName"))?;
         let id = format!("team-{}-{}", base36(now_ms()), base36(NEXT_ID.fetch_add(1, Ordering::Relaxed)));
-        let team = Team { id, name, projects: unique(projects), collapsed: false, start_at_launch: false };
+        let team = Team { id, name, projects: unique(projects), ..Default::default() };
         let made = team.clone();
 
         self.change_teams(|teams| {
@@ -136,6 +136,18 @@ impl Core {
         self.change_teams(|teams| {
             if let Some(team) = teams.iter_mut().find(|team| team.id == id) {
                 team.collapsed = collapsed;
+            }
+        });
+    }
+
+    /// The ClickUp list its projects that have none of their own work with, or none (Settings ›
+    /// Integrations › ClickUp). One that names a list or a workspace by anything but letters and
+    /// digits binds nothing.
+    pub fn team_clickup(&self, id: &str, clickup: Option<crate::settings::ProjectClickUp>) {
+        let clickup = clickup.and_then(crate::settings::ProjectClickUp::checked);
+        self.change_teams(|teams| {
+            if let Some(team) = teams.iter_mut().find(|team| team.id == id) {
+                team.clickup = clickup;
             }
         });
     }

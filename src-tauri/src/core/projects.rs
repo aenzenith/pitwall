@@ -148,6 +148,8 @@ impl Core {
                 agents: kept.agents,
                 // The chat's: by its own command (`set_chat_settings`).
                 chat: kept.chat,
+                // The integrations' switches: by their own commands (`clickup.rs`).
+                integrations: kept.integrations,
                 ..form
             };
             unnamed
