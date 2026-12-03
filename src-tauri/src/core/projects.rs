@@ -378,10 +378,10 @@ impl Core {
     }
 
     /// The folder `path` names as the system spells it, when the terminal panel's project column
-    /// may show it in Finder: a listed project's own folder, or a folder right inside the
-    /// projects folder whose name doesn't start with a dot. Links and `..` are followed first, so
-    /// neither takes it anywhere else. A file, a path that isn't there, the projects folder
-    /// itself and a folder deeper in it are none.
+    /// may show it in Finder: a listed project's own folder, the projects folder (its own row), or
+    /// a folder right inside it whose name doesn't start with a dot. Links and `..` are followed
+    /// first, so neither takes it anywhere else. A file, a path that isn't there and a folder
+    /// deeper in it are none.
     pub fn folder_to_show(&self, path: &str) -> Option<PathBuf> {
         let real = fs::canonicalize(path).ok().filter(|real| real.is_dir())?;
         if self.listed_paths().iter().any(|listed| fs::canonicalize(listed).is_ok_and(|own| own == real)) {
@@ -390,6 +390,10 @@ impl Core {
 
         let dir = self.lock().settings.projects_dir.clone()?;
         let dir = fs::canonicalize(dir).ok()?;
+        // The projects folder itself (its row in the column), or a folder right inside it.
+        if real == dir {
+            return Some(real);
+        }
         let hidden = real.file_name().is_none_or(|name| name.to_string_lossy().starts_with('.'));
         (real.parent() == Some(dir.as_path()) && !hidden).then_some(real)
     }
@@ -454,7 +458,7 @@ mod tests {
         for (path, shown) in [
             (dir.join("paddock"), real(&dir.join("paddock"))),
             (garage.clone(), real(&garage)),
-            (dir.clone(), None),
+            (dir.clone(), real(&dir)),
             (dir.join("paddock").join("src"), None),
             (dir.join("paddock/../../outside"), None),
             (dir.join("shortcut"), None),

@@ -9,7 +9,7 @@ import { ref } from "vue";
 import { showFiles } from "./explorer";
 import { chosenTab, openPanelOn, revealTab } from "./panel";
 import { projectSettings } from "./projectSettings";
-import { api, snapshot } from "./store";
+import { api, panelPlace, snapshot } from "./store";
 import type { OpenSettings, OpenTarget } from "./types";
 
 /** A double click or ↵ on its row in the list (`list`), a double click on it on the window's
@@ -66,7 +66,7 @@ export function openTarget(path: string, from: OpenFrom): OpenTarget {
  * no tab is opened for it (the user's word, 2026-10-22).
  */
 export function focusTerminal(path: string): void {
-  const terminals = snapshot.value?.projects.find((p) => p.path === path)?.terminals ?? [];
+  const terminals = panelPlace(path)?.terminals ?? [];
   const chosen = chosenTab.value[path];
   const picked = chosen?.kind === "terminal" && terminals.some((term) => term.id === chosen.id) ? chosen.id : undefined;
   const id = picked ?? terminals[terminals.length - 1]?.id;

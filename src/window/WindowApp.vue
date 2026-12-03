@@ -31,8 +31,8 @@ import { focusTerminal, listRequest, openInWindow, openTarget, pickOnPage, pickR
 import { settingsAsked } from "../lib/projectSettings";
 import { rowKeys } from "../lib/rows";
 import { needsAttention } from "../lib/deps";
-import { api, board, connectBoard, connectDeps, connectFuel, connectLaps, connectSessions, connectUpdate, deps, fuel, laps, loadBoard, loadSessions, now, sessions, snapshot, update, visible } from "../lib/store";
-import { lapAsked } from "../lib/laps";
+import { api, board, connectBoard, connectDeps, connectFuel, connectLaps, connectSessions, connectUpdate, deps, fuel, laps, loadBoard, loadSessions, now, panelPlace, sessions, snapshot, update, visible } from "../lib/store";
+import { lapAsked, lapNewIn } from "../lib/laps";
 import { radio } from "../lib/overview";
 import { applyDrop, claudeNotes, type ClaudeNote, createTeam, deleteTeam, leaveTeam, looseProjects, membersOf, moveToTeam, nudgeTeam, orderTeams, renameTeam, startTeam, stopTeam, teamAsk, teamOf, teams, teamState } from "../lib/teams";
 import type { Agent, Card, Project, Team } from "../lib/types";
@@ -199,7 +199,7 @@ const settingsOpen = ref(false);
  * the phone's part (`settingsPart`); the Fuel page's account panel on Claude's, at its accounts
  * (with the add dialog open for "Add account"); a chat's `/config` on Terminal's, where its own
  * settings are. */
-type SettingsTab = "claude" | "notifications" | "terminal" | "integrations";
+type SettingsTab = "claude" | "notifications" | "terminal" | "integrations" | "projects";
 const settingsTab = ref<SettingsTab | undefined>(undefined);
 type SettingsPart = "phone" | "accounts" | "addAccount";
 const settingsPart = ref<SettingsPart | undefined>(undefined);
@@ -444,10 +444,11 @@ function zone(project: Project): string | undefined {
 
 /**
  * The terminal panel's project (TerminalPanel, under every page): the one the pages followed last
- * or the panel picked (lib/panel: `panelPath`), while it is listed; else the list's selection, else
- * the first project. None before there is a project, and none for the first run's steps.
+ * or the panel picked (lib/panel: `panelPath`), while it is listed or is the projects folder (its
+ * own row in the panel's column, lib/store: `panelPlace`); else the list's selection, else the
+ * first project. None before there is a project, and none for the first run's steps.
  */
-const panelProject = computed(() => projects.value.find((p) => p.path === panelPath.value) ?? selected.value ?? projects.value[0] ?? null);
+const panelProject = computed(() => panelPlace(panelPath.value) ?? selected.value ?? projects.value[0] ?? null);
 /** There is a panel to show: a project, and no first run's steps over the pages. */
 const panelHere = computed(() => panelProject.value !== null && !setupOpen.value);
 /** Where the panel stands, as the core says (lib/panelStand); in its own window, this one shows
@@ -830,6 +831,12 @@ function revealPage(page: Page, tab?: SettingsTab): void {
   }
 }
 
+// The projects folder's "Add a job to laps…" (lib/laps: `lapNewIn`): the Turlar page, whose new
+// job's dialog opens there.
+watch(lapNewIn, (path) => {
+  if (path) revealPage("laps");
+});
+
 /** From the switcher (⌘↵ on a link) or a notification: select the project, even if a filter,
  * search or "Only favourites and open" hid it. Settings, which would cover it, closes. */
 function revealProject(path: string): void {
@@ -975,10 +982,11 @@ onMounted(async () => {
   // lap's session waits on, the Turlar page with that run's dialog open (lib/laps: `lapAsked`).
   // A new version that waits (its notification, the popover's line, the tray's menu): its dialog.
   // A chat's settings button in the terminals' own window: Settings › Claude.
-  unlistenPage = await listen<{ page: Page | "update"; tab?: SettingsTab; agent?: Agent; run?: string }>("reveal-page", (event) => {
+  unlistenPage = await listen<{ page: Page | "update"; tab?: SettingsTab; agent?: Agent; run?: string; lap?: string }>("reveal-page", (event) => {
     if (event.payload.page === "update") return void (updateAsked.value = true);
     if (event.payload.agent) fuelPicked.value = agentOf(event.payload.agent);
     if (event.payload.run) lapAsked.value = event.payload.run;
+    if (event.payload.lap) lapNewIn.value = event.payload.lap;
     revealPage(event.payload.page, event.payload.tab);
   });
   // The panel back from its own window: as that window left it, open.
@@ -1441,7 +1449,7 @@ function server(project: Project): string {
         :data-float="panelDocked ? undefined : '1'"
         :project="panelProject"
         :stand="panelStand"
-        @open-settings="openSettings('terminal')"
+        @open-settings="(tab) => openSettings(tab ?? 'terminal')"
       />
     </Transition>
     </div>

@@ -12,7 +12,8 @@ import { language, t } from "../../lib/i18n";
 import { isWindows } from "../../lib/platform";
 import { blankLap, hasAgent, hasScript, KIND_HINTS, KIND_LABELS, KINDS, lapAgent, lapOf, refusalText, type Lap, type LapKind, type LapPlace, type LapView } from "../../lib/laps";
 import { CODEX_MODE_LABELS, CODEX_MODELS, CODEX_MODES, MODE_LABELS, MODEL_LABELS, MODELS, MODES } from "../../lib/start";
-import { api, snapshot } from "../../lib/store";
+import { homePath } from "../../lib/format";
+import { api, rootPlace, snapshot } from "../../lib/store";
 import type { Agent, ClaudeMode, ClaudeModel, CodexMode, CodexModel } from "../../lib/types";
 import LapAdvanced from "./LapAdvanced.vue";
 import LapDeleteDialog from "./LapDeleteDialog.vue";
@@ -64,7 +65,10 @@ const folderShown = ref(props.lap?.place.kind === "folder" ? props.lap.folder : 
 
 const project = computed(() => (draft.place.kind === "project" ? (snapshot.value?.projects.find((p) => p.path === draft.place.path) ?? null) : null));
 
-const placeValue = computed(() => (draft.place.kind === "project" ? `p:${draft.place.path}` : draft.place.path ? `f:${draft.place.path}` : ""));
+/** The job runs in the projects folder (`Snapshot.root`): a folder's job, offered by its own name. */
+const atRoot = computed(() => draft.place.kind === "folder" && !!rootPlace.value && draft.place.path === rootPlace.value.path);
+
+const placeValue = computed(() => (draft.place.kind === "project" ? `p:${draft.place.path}` : atRoot.value ? `r:${draft.place.path}` : draft.place.path ? `f:${draft.place.path}` : ""));
 
 /** Whether Git's gate can hold: a project's, or the job's own folder as the core last found it. */
 const git = computed<boolean | null>(() => {
@@ -96,6 +100,7 @@ async function setPlace(event: Event): Promise<void> {
     return;
   }
   if (value.startsWith("p:")) movePlace({ kind: "project", path: value.slice(2) });
+  else if (value.startsWith("r:")) movePlace({ kind: "folder", path: value.slice(2) });
 }
 
 /** Another place: a saved command of the last project is written out as its line. */
@@ -306,12 +311,13 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
             <select data-h="field" class="select grow" :value="placeValue" :disabled="picking" @change="setPlace">
               <option v-if="!placeValue" value="" disabled>{{ t("laps.edit.place.none") }}</option>
               <option v-for="one in projects" :key="one.path" :value="`p:${one.path}`">{{ one.name }}</option>
-              <option v-if="draft.place.kind === 'folder' && draft.place.path" :value="`f:${draft.place.path}`">{{ folderShown || draft.place.path }}</option>
+              <option v-if="rootPlace" :value="`r:${rootPlace.path}`">{{ t("laps.edit.place.rootOption", { folder: homePath(rootPlace.path) }) }}</option>
+              <option v-if="draft.place.kind === 'folder' && draft.place.path && !atRoot" :value="`f:${draft.place.path}`">{{ folderShown || draft.place.path }}</option>
               <option value="pick">{{ t("laps.edit.place.pick") }}</option>
             </select>
             <Spinner v-if="picking" :size="12" />
           </span>
-          <span class="hint">{{ t(draft.place.kind === "project" ? "laps.edit.place.project" : "laps.edit.place.folder") }}</span>
+          <span class="hint">{{ t(draft.place.kind === "project" ? "laps.edit.place.project" : atRoot ? "laps.edit.place.root" : "laps.edit.place.folder") }}</span>
         </label>
 
         <div v-if="hasAgent(draft.kind)" class="field">

@@ -398,7 +398,8 @@ impl Core {
             return None;
         }
 
-        let listed: Vec<String> = self.snapshot().projects.into_iter().map(|project| project.path).collect();
+        // The projects folder's tabs come back too (`root.rs`).
+        let listed: Vec<String> = self.terminal_places();
         let known = |path: &str| listed.iter().any(|listed| same_path(listed, path)) && Path::new(path).is_dir();
 
         let mut restored = Restored { version: record.version, servers: 0, terminals: 0, sessions: 0, codex: 0, window: record.window };

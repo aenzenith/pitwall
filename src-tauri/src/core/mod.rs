@@ -49,6 +49,7 @@ mod projects;
 mod relay;
 mod restore;
 mod resume;
+mod root;
 mod rest;
 pub use rest::RestState;
 mod reveal;

@@ -6,12 +6,12 @@ import Spinner from "../components/Spinner.vue";
 import { dayName } from "../lib/day";
 import { showFiles } from "../lib/explorer";
 import { t } from "../lib/i18n";
-import { lapAsked, scheduled, towerOrder, towerPart, type LapPlace, type LapView } from "../lib/laps";
+import { lapAsked, lapNewIn, scheduled, towerOrder, towerPart, type LapPlace, type LapView } from "../lib/laps";
 import { useNativeMenu, type MenuEntry, type MenuPoint } from "../lib/nativeMenu";
 import { panelPath, usePanelFollow } from "../lib/panel";
 import { dayLong } from "../lib/period";
 import { dragRegion, isMac, isWindows } from "../lib/platform";
-import { api, laps, loadLaps, snapshot, visible } from "../lib/store";
+import { api, laps, loadLaps, rootPlace, snapshot, visible } from "../lib/store";
 import DayOffDialog from "./laps/DayOffDialog.vue";
 import LapCalendar from "./laps/LapCalendar.vue";
 import LapDeleteDialog from "./laps/LapDeleteDialog.vue";
@@ -89,12 +89,31 @@ const removing = ref<LapView | null>(null);
 const calendarOpen = ref(false);
 const calendarButton = ref<HTMLButtonElement | null>(null);
 
-/** A new job's place: the project the panel shows, else the picked job's, else the first listed. */
+/** A new job's place: the project the panel shows (or the projects folder, a folder's place),
+ * else the picked job's, else the first listed. */
 const newPlace = computed<LapPlace | null>(() => {
   const path = panelPath.value;
   if (path && snapshot.value?.projects.some((p) => p.path === path)) return { kind: "project", path };
+  if (path && rootPlace.value?.path === path) return { kind: "folder", path };
   if (selected.value) return selected.value.place;
   return null;
+});
+
+/** A new job asked for from outside the page (the projects folder's menu, lib/laps: `lapNewIn`):
+ * its dialog, in that folder, until it closes. */
+const placeAsked = ref<LapPlace | null>(null);
+watch(
+  lapNewIn,
+  (path) => {
+    if (!path) return;
+    lapNewIn.value = null;
+    placeAsked.value = { kind: "folder", path };
+    editing.value = { lap: null };
+  },
+  { immediate: true },
+);
+watch(editing, (now) => {
+  if (!now) placeAsked.value = null;
 });
 
 /* ---------- read: a result opened is read ---------- */
@@ -348,7 +367,7 @@ function move(moved: string, beside: string, after: boolean): void {
     <LapEditDialog
       v-if="editing"
       :lap="editing.lap"
-      :place="newPlace"
+      :place="placeAsked ?? newPlace"
       :elsewhere="elsewhere"
       @saved="saved"
       @deleted="deleted"

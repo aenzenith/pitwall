@@ -990,6 +990,8 @@ pub struct CodexWatch {
     seen_file: PathBuf,
     legacy_seen: Vec<PathBuf>,
     listed: Vec<String>,
+    /// The one of them that holds its own folder alone: the projects folder (`claude::holds`).
+    alone: Option<String>,
     /// Rollouts read so far, by file.
     rollouts: HashMap<PathBuf, Rollout>,
     /// Sessions the hook told of, by session id.
@@ -1021,6 +1023,7 @@ impl CodexWatch {
             seen_file: registry_dir.join("claude-seen.json"),
             legacy_seen: Vec::new(),
             listed: Vec::new(),
+            alone: None,
             rollouts: HashMap::new(),
             hooked: HashMap::new(),
             located: HashMap::new(),
@@ -1238,7 +1241,7 @@ impl CodexWatch {
 
             if event.event == "Stop" {
                 if let Some(cwd) = session.cwd.as_deref() {
-                    ended.extend(owner(&self.listed, cwd).cloned());
+                    ended.extend(owner(&self.listed, self.alone.as_deref(), cwd).cloned());
                 }
             }
         }
@@ -1292,7 +1295,7 @@ impl CodexWatch {
         let (midnight, _, _) = crate::clock::local_day(now);
         self.hooked.retain(|_, session| now.saturating_sub(session.last) < EVENT_MAX_AGE_MS);
         let names = self.names();
-        let Self { rollouts, hooked, listed, running, .. } = self;
+        let Self { rollouts, hooked, listed, alone, running, .. } = self;
 
         // Each session's latest rollout; the threads that are no session of their own (`exec`
         // runs and the like); subagents' last writes, by the session they work for; and the
@@ -1343,7 +1346,7 @@ impl CodexWatch {
             let Some(cwd) = rollout.and_then(|rollout| rollout.meta.as_ref()?.cwd.clone()).or_else(|| hook.as_ref().and_then(|hook| hook.cwd.clone())) else {
                 continue;
             };
-            let path = owner(listed, &cwd).cloned();
+            let path = owner(listed, alone.as_deref(), &cwd).cloned();
             let baseline = book.seen(path.as_deref().unwrap_or(&cwd)).unwrap_or(book.since);
             // Elsewhere: what the hook told of in the last day, what its rollout says of today.
             let floor = match (&path, &hook) {
@@ -1545,6 +1548,14 @@ impl AgentWatch for CodexWatch {
             return false;
         }
         self.listed = paths.to_vec();
+        true
+    }
+
+    fn set_alone(&mut self, folder: Option<&str>) -> bool {
+        if self.alone.as_deref() == folder {
+            return false;
+        }
+        self.alone = folder.map(str::to_string);
         true
     }
 

@@ -505,3 +505,9 @@ function isKey(text: string): text is Key {
  * its banner (core: `RevealLap`, event `reveal-page` with the run). The page opens it and lets it go.
  */
 export const lapAsked = ref<string | null>(null);
+
+/**
+ * A new job's dialog to open on the Turlar page, to run in this folder: the projects folder's
+ * "Add a job to laps…" in the terminal column (window/ProjectMenu). The page opens it and lets it go.
+ */
+export const lapNewIn = ref<string | null>(null);

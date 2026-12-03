@@ -10,7 +10,7 @@ import { t } from "../lib/i18n";
 import { recentTabs } from "../lib/panel";
 import { keys } from "../lib/platform";
 import { shellIcon } from "../lib/shells";
-import { now, snapshot } from "../lib/store";
+import { now, panelPlaces } from "../lib/store";
 import { tabStates } from "../lib/tabStates";
 import { distinctNames } from "../lib/tabs";
 import type { TerminalView } from "../lib/types";
@@ -66,7 +66,7 @@ const states = computed(() => tabStates(items.value.map((item) => item.term)));
  * one shown, those looked at from the latest, then the rest as listed. */
 function gather(): Item[] {
   const all = new Map<number, Item>();
-  for (const project of snapshot.value?.projects ?? []) {
+  for (const project of panelPlaces.value) {
     const names = distinctNames(project.terminals);
     for (const term of project.terminals) all.set(term.id, { term, path: project.path, project: project.name, name: names.get(term.id) ?? term.name, when: null });
   }

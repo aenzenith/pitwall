@@ -11,7 +11,7 @@ import { agentKey } from "./format";
 import { t } from "./i18n";
 import { tabsInOrder, terminalOrder } from "./panel";
 import { isMac } from "./platform";
-import { sessions, snapshot } from "./store";
+import { panelPlaces, sessions } from "./store";
 import type { TabState } from "./tabStates";
 import { distinctNames } from "./tabs";
 import type { SessionRow, TerminalView } from "./types";
@@ -57,7 +57,7 @@ export type SendGroup = { path: string; name: string; agents: SendRow[]; shells:
  * every project that has some, that project first. Pitwall's own tabs only (the laps' are in no
  * project's list). Reactive: read inside a `computed`. */
 export function sendGroups(path: string, scope: SendScope): SendGroup[] {
-  const projects = snapshot.value?.projects ?? [];
+  const projects = panelPlaces.value;
   const own = projects.filter((project) => project.path === path);
   const shown = scope === "project" ? own : [...own, ...projects.filter((project) => project.path !== path)];
   return shown
@@ -72,7 +72,7 @@ export function sendGroups(path: string, scope: SendScope): SendGroup[] {
 
 /** How many tabs each list holds, for its button. Reactive. */
 export function sendCounts(path: string): Record<SendScope, number> {
-  const projects = snapshot.value?.projects ?? [];
+  const projects = panelPlaces.value;
   return {
     project: projects.find((project) => project.path === path)?.terminals.length ?? 0,
     all: projects.reduce((sum, project) => sum + project.terminals.length, 0),

@@ -15,7 +15,7 @@ import { fuzzy, searchProjects } from "../lib/fuzzy";
 import { t } from "../lib/i18n";
 import { openOrAtWork } from "../lib/pages";
 import { api, snapshot } from "../lib/store";
-import type { Agent, Folder, Project, Turn } from "../lib/types";
+import type { Agent, Folder, Project, RootPlace, Turn } from "../lib/types";
 
 /**
  * The terminals' project column (window/TerminalPanel), on the terminal's left as the history is on
@@ -24,8 +24,12 @@ import type { Agent, Folder, Project, Turn } from "../lib/types";
  * shows a project in the panel; its right click is Pitwall's menu of it (ProjectMenu). Typed into
  * its search, every listed project that matches, then the folders of the projects folder that
  * aren't listed yet (`project_folders`: their names alone, read as a search begins); a folder
- * picked is added to Pitwall without a star, as the quick switcher adds one, and shown. `overlay`:
- * a narrow panel's, over the terminal's left side, gone once a project is picked.
+ * picked is added to Pitwall without a star, as the quick switcher adds one, and shown. Last, behind
+ * a hairline, the projects folder itself (`Snapshot.root`, core/root.rs): no project, so no server
+ * dot and no Git line, but its tabs and its agents' tick as a project's; in a search, after the
+ * projects found when its name matches. Gone from the disk, it says so and leads to Settings ›
+ * Projects. `overlay`: a narrow panel's, over the terminal's left side, gone once a project is
+ * picked.
  */
 const props = defineProps<{
   /** The panel's project. */
@@ -39,8 +43,10 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** A project to show in the panel. */
   pick: [path: string];
-  /** A row's right click: the project's or the folder's menu, where the pointer is. */
-  menu: [event: MouseEvent, target: { kind: "project"; path: string } | { kind: "folder"; folder: Folder }];
+  /** A row's right click: the project's, the folder's or the projects folder's menu, where the pointer is. */
+  menu: [event: MouseEvent, target: { kind: "project"; path: string } | { kind: "folder"; folder: Folder } | { kind: "root"; path: string }];
+  /** The projects folder's row while the folder is gone: Settings › Projects, where it is picked. */
+  missing: [];
   close: [];
   /** Esc with nothing typed: back to the terminal. */
   leave: [];
@@ -48,7 +54,8 @@ const emit = defineEmits<{
 
 type Line =
   | { kind: "project"; key: string; project: Project; hits: Set<number> | null }
-  | { kind: "folder"; key: string; folder: Folder; hits: Set<number> };
+  | { kind: "folder"; key: string; folder: Folder; hits: Set<number> }
+  | { kind: "root"; key: string; root: RootPlace; hits: Set<number> | null };
 type Group = { key: string; label: string; lines: Line[] };
 
 const query = ref("");
@@ -63,6 +70,8 @@ const adding = ref<string | null>(null);
 const failed = ref<Record<string, string>>({});
 
 const projectsDir = computed(() => snapshot.value?.settings.projectsDir ?? null);
+/** The projects folder's own row, there or not. */
+const rootDir = computed(() => snapshot.value?.root ?? null);
 const dirName = computed(() => projectsDir.value?.split(/[\\/]/).filter(Boolean).pop() ?? "");
 const typed = computed(() => query.value.trim().toLowerCase());
 
@@ -103,6 +112,8 @@ const groups = computed<Group[]>(() => {
   // A search covers every listed project, whatever the picker would list.
   const all = snapshot.value?.projects ?? [];
   const found: Line[] = searchProjects(all, q).map((match) => ({ kind: "project", key: match.project.path, project: match.project, hits: match.hits }));
+  const rootHit = rootDir.value ? fuzzy(rootDir.value.name, q) : null;
+  if (rootDir.value && rootHit) found.push({ kind: "root", key: "root", root: rootDir.value, hits: new Set(rootHit.hits) });
   const listed = new Set(all.map((p) => p.path));
   const dirs: Array<{ line: Line; score: number }> = [];
   for (const folder of folders.value) {
@@ -117,12 +128,15 @@ const groups = computed<Group[]>(() => {
   ].filter((group) => group.lines.length);
 });
 
-const lines = computed(() => groups.value.flatMap((group) => group.lines));
+/** The projects folder's row under the groups, behind its hairline, while nothing is typed. */
+const rootLine = computed<Line | null>(() => (!typed.value && rootDir.value ? { kind: "root", key: "root", root: rootDir.value, hits: null } : null));
+const lines = computed(() => [...groups.value.flatMap((group) => group.lines), ...(rootLine.value ? [rootLine.value] : [])]);
 /** The heads and the lines as one list, so that a line going from one group to another slides there.
  * A head counts its lines at its right, as the canvas's. */
-const items = computed<Array<Line | { kind: "group"; key: string; label: string; count: number }>>(() =>
-  groups.value.flatMap((group) => [{ kind: "group" as const, key: `group:${group.key}`, label: group.label, count: group.lines.length }, ...group.lines]),
-);
+const items = computed<Array<Line | { kind: "group"; key: string; label: string; count: number } | { kind: "rule"; key: string }>>(() => [
+  ...groups.value.flatMap((group) => [{ kind: "group" as const, key: `group:${group.key}`, label: group.label, count: group.lines.length }, ...group.lines]),
+  ...(rootLine.value ? [{ kind: "rule" as const, key: "rule:root" }, rootLine.value] : []),
+]);
 
 /**
  * The list changing by itself (a project opened, closed, starred, added or forgotten, a Git line
@@ -189,8 +203,9 @@ function rowId(key: string): string {
 }
 
 function choose(line: Line): void {
-  if (line.kind === "project") {
-    emit("pick", line.project.path);
+  if (line.kind === "project" || line.kind === "root") {
+    if (line.kind === "root" && line.root.missing) emit("missing");
+    else emit("pick", line.kind === "root" ? line.root.path : line.project.path);
     if (query.value) query.value = "";
     return;
   }
@@ -254,6 +269,11 @@ function onKey(event: KeyboardEvent): void {
 function rowMenu(event: MouseEvent, line: Line): void {
   event.preventDefault();
   picked.value = line.key;
+  if (line.kind === "root") {
+    // A folder that is gone has nothing to open in it.
+    if (!line.root.missing) emit("menu", event, { kind: "root", path: line.root.path });
+    return;
+  }
   emit("menu", event, line.kind === "project" ? { kind: "project", path: line.project.path } : { kind: "folder", folder: line.folder });
 }
 
@@ -325,6 +345,30 @@ defineExpose({ focus, clear });
         <template v-for="line in items" :key="line.key">
           <div v-if="line.kind === 'group'" class="group" role="presentation">
             <span class="label">{{ line.label }}</span><span class="count">{{ line.count }}</span>
+          </div>
+          <div v-else-if="line.kind === 'rule'" class="rule" role="presentation"></div>
+          <!-- The projects folder: the kit's tick as a project's, no dot in the dot's place (its name
+               lines up with the projects'), its open terminals at the right; gone, faint and saying so. -->
+          <div
+            v-else-if="line.kind === 'root'"
+            :id="rowId(line.key)"
+            data-h="row" data-tick="4" :data-state="line.root.missing ? undefined : tick(line.root)" :data-agent="rowAgent(line.root) ?? 'claude'"
+            :class="['row', 'project', 'root', { on: line.root.path === project.path, picked: picked === line.key, gone: line.root.missing }]"
+            role="option"
+            :aria-selected="line.root.path === project.path"
+            :title="line.root.path"
+            @click="choose(line)"
+            @contextmenu="rowMenu($event, line)"
+          >
+            <span class="server slot" aria-hidden="true"></span>
+            <span class="lines">
+              <span class="name"><Highlight v-if="line.hits" :text="line.root.name" :hits="line.hits" /><template v-else>{{ line.root.name }}</template></span>
+            </span>
+            <span v-if="!line.root.missing && live(line.root)" class="sr-only">{{ live(line.root)?.text }}</span>
+            <span v-if="line.root.missing" class="missing">{{ t("terminal.rootMissing") }}</span>
+            <span v-else-if="line.root.terminals.length" class="meta" :aria-label="t('window.openTerminals', { count: line.root.terminals.length })">
+              <Icon name="terminal" :size="11" />{{ line.root.terminals.length }}
+            </span>
           </div>
           <!-- A project: its agent's state the kit's tick at the row's left edge (the canvas's
                column), its dev server's the kit's dot beside it, its name and under it its Git line,
@@ -544,6 +588,37 @@ defineExpose({ focus, clear });
 /* The dev server's dot (ServerDot), right after the tick and close to the name. */
 .server {
   margin: 0 -3px;
+}
+
+/* The projects folder has no server: its dot's place stays, empty, so its name lines up. */
+.server.slot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+}
+
+/* The hairline the projects folder's row stands behind, under the groups. */
+.rule {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--line-dialog);
+}
+
+/* One line, no Git line under it. */
+.row.project.root {
+  min-height: 32px;
+}
+
+/* Gone from the disk: faint, saying so at its right. */
+.row.root.gone {
+  opacity: 0.55;
+}
+
+.missing {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--crash-text);
+  white-space: nowrap;
 }
 
 /* A project: its name and under it its Git line (its branch, its changes and the commits going

@@ -17,7 +17,7 @@ import { revealTab } from "../../lib/panel";
 import { stamp, type Period } from "../../lib/period";
 import { dragRegion, isMac, isWindows } from "../../lib/platform";
 import { bringKeys, endedAt, finishedWaits, lastActive, modelsText, runsElsewhere, sessionTerminal, sessionTitle, unlinkedEditor } from "../../lib/sessions";
-import { snapshot } from "../../lib/store";
+import { panelPlaces, snapshot } from "../../lib/store";
 import type { CardClickUp as CardTask, SessionRow, TerminalView } from "../../lib/types";
 import CardClickUp from "../board/CardClickUp.vue";
 import CardImages from "../board/CardImages.vue";
@@ -201,13 +201,13 @@ const bringIcon = computed(() => (bring.value.label === "sessions.action.reopenT
 
 const title = computed(() => sessionTitle(face.value.row));
 /** Only Pitwall's own terminals are shown from here; a session running anywhere else stays a summary. */
-const ownTerminal = computed(() => (face.value.terminal === undefined ? sessionTerminal(face.value.row, snapshot.value?.projects ?? []) : face.value.terminal));
+const ownTerminal = computed(() => (face.value.terminal === undefined ? sessionTerminal(face.value.row, panelPlaces.value) : face.value.terminal));
 
 /** Its tab in the terminal panel, open, the keyboard in it. */
 function showTerminal(): void {
   const id = ownTerminal.value?.id;
   if (id === undefined) return;
-  const project = (snapshot.value?.projects ?? []).find((p) => p.terminals.some((term) => term.id === id));
+  const project = panelPlaces.value.find((p) => p.terminals.some((term) => term.id === id));
   revealTab(project?.path ?? face.value.row.path ?? face.value.row.folder, id);
 }
 const waiting = computed(() => face.value.row.phase === "waiting");

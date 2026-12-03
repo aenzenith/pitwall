@@ -22,8 +22,10 @@ import type {
   Fuel,
   LinkSuggestion,
   NewImage,
+  Project,
   ProjectSettings,
   RadioCall,
+  RootPlace,
   RadioState,
   RadioTool,
   RestartPlan,
@@ -52,6 +54,25 @@ import type { SendResult } from "./terminalSend";
 
 /** The whole app state, pushed by the core on every change. */
 export const snapshot = ref<Snapshot | null>(null);
+
+/** The projects folder as a place of the terminals' own (`Snapshot.root`, core/root.rs), while it
+ * is there: the terminal panel shows it as it shows a project. */
+export const rootPlace = computed<RootPlace | null>(() => {
+  const root = snapshot.value?.root;
+  return root && !root.missing ? root : null;
+});
+
+/** Every place whose tabs the terminal panel holds: the listed projects, then the projects folder. */
+export const panelPlaces = computed<Project[]>(() => {
+  const listed = snapshot.value?.projects ?? [];
+  return rootPlace.value ? [...listed, rootPlace.value] : listed;
+});
+
+/** The project the terminal panel shows for `path`: a listed one, else the projects folder. */
+export function panelPlace(path: string | null): Project | null {
+  if (!path) return null;
+  return snapshot.value?.projects.find((p) => p.path === path) ?? (rootPlace.value?.path === path ? rootPlace.value : null);
+}
 
 /** Ticks so uptimes and "2 min ago" stay current; stands still while the window is hidden. */
 export const now = ref(Date.now());

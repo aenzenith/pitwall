@@ -363,6 +363,9 @@ export type PaneNodeCore = { kind: "pane"; terminal: number | null } | { kind: "
  * the core lays them itself (put back after a quit or an update). */
 export type TerminalLayout = { tree: PaneNodeCore; focus: number | null; zoom: number | null; rev: number };
 
+/** The projects folder in the snapshot: a project's view of it, and whether it is there. */
+export type RootPlace = Project & { missing: boolean };
+
 /** A subfolder of the projects folder. */
 export type Folder = { name: string; path: string };
 
@@ -370,6 +373,10 @@ export type Snapshot = {
   /** Its place among the snapshots the core took: a window keeps the latest it has seen. */
   seq: number;
   projects: Project[];
+  /** The projects folder as a place of the terminals' own (`core/root.rs`): no server, commands,
+   * Git line or board, but its tabs and the agents that run in that very folder; null while it
+   * isn't set or is a listed project. Never one of `projects`. */
+  root?: RootPlace | null;
   running: number;
   waiting: number;
   crashed: number;

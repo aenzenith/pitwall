@@ -575,7 +575,9 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
     };
 
     let settings = &snapshot.settings;
-    let working = snapshot.projects.iter().flat_map(|project| &project.claude_sessions).filter(|session| matches!(session.phase, SessionPhase::Working)).count();
+    // The projects' sessions, and the projects folder's (`core/root.rs`), counted as a project's.
+    let sessions = || snapshot.projects.iter().chain(snapshot.root.as_ref().map(|root| &root.view)).flat_map(|project| &project.claude_sessions);
+    let working = sessions().filter(|session| matches!(session.phase, SessionPhase::Working)).count();
     let count = |shown: bool, count: usize| (shown && count > 0).then(|| count.to_string());
     let percent = |fuel: BarFuel| (fuel, t!("core.tray.percent", value = fuel.left));
     let fuel = app.try_state::<AppState>().and_then(|state| state.fuel.bar(settings)).map(percent);
@@ -608,7 +610,7 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
     }
     // Each agent's sessions at work, named: the count beside the icon is theirs together.
     for agent in Agent::ALL {
-        let at_work = snapshot.projects.iter().flat_map(|project| &project.claude_sessions).filter(|session| session.agent == agent && matches!(session.phase, SessionPhase::Working)).count();
+        let at_work = sessions().filter(|session| session.agent == agent && matches!(session.phase, SessionPhase::Working)).count();
         if at_work > 0 {
             tooltip = format!("{tooltip} · {}", t!(&agent_key(agent, "core.tray.working"), count = at_work));
         }

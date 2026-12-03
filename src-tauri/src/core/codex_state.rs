@@ -74,13 +74,15 @@ impl Core {
         let homes = self.codex_homes();
         let legacy = self.claude.lock().map(|claude| claude.legacy_seen().to_vec()).unwrap_or_default();
         let on = !homes.is_empty();
+        let (folders, alone) = self.agent_folders(paths);
         let events_dir = {
             let Ok(mut codex) = self.codex.lock() else {
                 return;
             };
             codex.set_homes(homes);
             codex.set_legacy_seen(legacy);
-            crate::agent::AgentWatch::set_listed(&mut *codex, paths);
+            crate::agent::AgentWatch::set_listed(&mut *codex, &folders);
+            crate::agent::AgentWatch::set_alone(&mut *codex, alone.as_deref());
             codex.events_dir().to_path_buf()
         };
         if on {
@@ -104,8 +106,10 @@ impl Core {
         if !self.agent_on(Agent::Codex) {
             return;
         }
+        let (folders, alone) = self.agent_folders(paths);
         if let Ok(mut codex) = self.codex.lock() {
-            if crate::agent::AgentWatch::set_listed(&mut *codex, paths) && crate::agent::AgentWatch::ready(&*codex) {
+            let moved = crate::agent::AgentWatch::set_listed(&mut *codex, &folders) | crate::agent::AgentWatch::set_alone(&mut *codex, alone.as_deref());
+            if moved && crate::agent::AgentWatch::ready(&*codex) {
                 crate::agent::AgentWatch::rescan(&mut *codex);
             }
         }

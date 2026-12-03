@@ -42,6 +42,27 @@
         "ja": "チャットや Claude のタブを右クリックし、「アカウント」から別のアカウントを選べます。会話は続きからそのまま進むので、片方のアカウントが上限に達したときに便利です。",
         "zh-Hans": "右键点击对话或 Claude 标签页，在“账户”里选另一个账户即可。对话会从原处接着进行，某个账户用到上限时特别方便。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Your projects folder in the terminal",
+        "tr": "Projeler klasörü terminalde",
+        "de": "Der Projektordner im Terminal",
+        "es": "Tu carpeta de proyectos en la terminal",
+        "ru": "Папка проектов в терминале",
+        "ja": "プロジェクトフォルダをターミナルで",
+        "zh-Hans": "终端里的项目文件夹"
+      },
+      "body": {
+        "en": "The projects folder now sits at the bottom of the terminal's project list. Open tabs in it, let Claude work across all your projects, or add a job for it on the Laps page.",
+        "tr": "Projeler klasörü artık terminalin proje listesinin en altında duruyor. Orada sekme açabilir, Claude'u bütün projelerinin üstünde çalıştırabilir ya da Turlar'da ona iş ekleyebilirsin.",
+        "de": "Der Projektordner steht jetzt ganz unten in der Projektliste des Terminals. Öffne dort Tabs, lass Claude über alle deine Projekte hinweg arbeiten oder leg unter Runden eine Aufgabe dafür an.",
+        "es": "La carpeta de proyectos aparece ahora al final de la lista de proyectos de la terminal. Abre pestañas en ella, deja que Claude trabaje con todos tus proyectos o añádele una tarea en Vueltas.",
+        "ru": "Папка проектов теперь стоит в самом низу списка проектов в терминале. Открывайте в ней вкладки, запускайте Claude сразу по всем проектам или добавьте для неё задачу в «Кругах».",
+        "ja": "プロジェクトフォルダが、ターミナルのプロジェクト一覧のいちばん下に加わりました。そこでタブを開いたり、全プロジェクトをまたいで Claude に作業させたり、ラップでタスクを追加したりできます。",
+        "zh-Hans": "项目文件夹现在出现在终端项目列表的最下方。可以在那里开标签页，让 Claude 跨所有项目工作，或者在圈次里为它添加任务。"
+      }
     }
   ]
 }

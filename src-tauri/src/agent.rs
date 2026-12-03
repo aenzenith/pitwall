@@ -191,6 +191,9 @@ pub trait AgentWatch {
     fn agent(&self) -> Agent;
     /// The projects to follow; true when the list changed.
     fn set_listed(&mut self, paths: &[String]) -> bool;
+    /// The one of them that holds its own folder alone, not the folders under it: the projects
+    /// folder (`claude::holds`); true when it changed.
+    fn set_alone(&mut self, folder: Option<&str>) -> bool;
     /// Reads what the agent wrote for the listed projects since it was last read.
     fn rescan(&mut self);
     /// A full read ran: nothing is known before.

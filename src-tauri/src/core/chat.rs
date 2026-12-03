@@ -985,9 +985,10 @@ impl Core {
         }
     }
 
-    /// Whether `path` is a listed project's: a chat runs in no other folder.
+    /// Whether `path` is a listed project's or the projects folder (`root.rs`): a chat runs in no
+    /// other folder.
     fn is_listed(&self, path: &str) -> bool {
-        self.listed_paths().iter().any(|listed| same_path(listed, path))
+        self.terminal_places().iter().any(|listed| same_path(listed, path))
     }
 
     /// Everything a chat in `path` needs checked before it opens: the folder, a listed project's,

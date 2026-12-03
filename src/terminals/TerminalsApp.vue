@@ -9,7 +9,7 @@ import { t } from "../lib/i18n";
 import { focusPanel, panelPath, revealTab, terminalCollapsed } from "../lib/panel";
 import { followStand, keepPanelState, listenPanelAsks, standPanel, takePanelState } from "../lib/panelStand";
 import { closeChord, dragRegion, isWindows, terminalChord } from "../lib/platform";
-import { api, connectDeps, connectSessions, snapshot } from "../lib/store";
+import { api, connectDeps, connectSessions, panelPlace, snapshot } from "../lib/store";
 import StartChatDialog from "../window/chat/StartChatDialog.vue";
 import TerminalPanel from "../window/TerminalPanel.vue";
 import TitleBar from "../window/TitleBar.vue";
@@ -33,8 +33,8 @@ terminalCollapsed.value = false;
 followStand();
 
 const projects = computed(() => snapshot.value?.projects ?? []);
-/** The panel's project: the one it shows, else the first listed. */
-const project = computed(() => projects.value.find((p) => p.path === panelPath.value) ?? projects.value[0] ?? null);
+/** The panel's project: the one it shows (a listed one or the projects folder), else the first listed. */
+const project = computed(() => panelPlace(panelPath.value) ?? projects.value[0] ?? null);
 const panel = ref<InstanceType<typeof TerminalPanel> | null>(null);
 
 /** "Always on top", as the core holds it, and here at once when pressed. */
@@ -57,9 +57,9 @@ function bringBack(): void {
 }
 
 /** A chat's `/config`: Settings › Terminal, where its settings are, in Pitwall's window, which
- * comes up for it. */
-function openChatSettings(): void {
-  void emitTo("main", "reveal-page", { page: "settings", tab: "terminal" });
+ * comes up for it; the projects folder's row, the folder being gone: Settings › Projects. */
+function openChatSettings(tab?: "projects"): void {
+  void emitTo("main", "reveal-page", { page: "settings", tab: tab ?? "terminal" });
   void api.openWindow();
 }
 

@@ -1107,6 +1107,7 @@ pub async fn backup_import(app: AppHandle, parts: crate::core::BackupParts) -> R
         let picked = || state.backup.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let file = picked().clone().ok_or_else(|| t!("core.error.backupNoFile"))?;
         // A file that failed stays the one picked, for another try.
+        let root = state.core.root_place();
         let report = state.core.backup_import(&file, parts)?;
         picked().take();
 
@@ -1117,8 +1118,9 @@ pub async fn backup_import(app: AppHandle, parts: crate::core::BackupParts) -> R
             // the switcher has them and the tower's shortcut is switched off (`shortcuts::resume`).
             crate::shortcuts::resume(&app, &state.core);
             crate::apply_theme(&app, &settings.theme);
-            // The projects folder may be another one now.
+            // The projects folder may be another one now: the old one's tabs close.
             state.core.projects_dir_changed();
+            state.core.root_left(root);
         } else if report.projects > 0 {
             // The projects it listed are no longer offered under the list.
             state.core.refresh_suggestions();
@@ -1579,7 +1581,7 @@ pub async fn explorer_reveal(app: AppHandle, path: String, file: String) -> bool
 }
 
 /// A folder of the terminal panel's project column shown in Finder (Explorer, the file manager):
-/// a listed project's, or one right inside the projects folder (`Core::folder_to_show`).
+/// a listed project's, the projects folder or one right inside it (`Core::folder_to_show`).
 #[tauri::command]
 pub async fn reveal_folder(app: AppHandle, path: String) -> bool {
     let core = std::sync::Arc::clone(&app.state::<AppState>().core);

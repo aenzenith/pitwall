@@ -79,6 +79,9 @@ pub struct ProjectView {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub projects: Vec<ProjectView>,
+    /// The projects folder, while it is set and isn't a listed project (`root.rs`): its tabs and
+    /// its agents' sessions, as a project's, and no server, commands or Git line.
+    pub root: Option<super::root::RootView>,
     pub running: usize,
     pub waiting: usize,
     pub crashed: usize,
@@ -242,76 +245,7 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         add(path, &run.name);
     }
 
-    let mut projects: Vec<ProjectView> = order
-        .iter()
-        .map(|path| {
-            let peer_run = inner
-                .peers
-                .iter()
-                .find_map(|peer| peer.projects.iter().find(|p| same_path(&p.folder_path, path) && p.running).map(|p| (peer, p)));
-            let open_in = inner.peers.iter().find(|peer| peer.has_root(path)).map(|peer| peer.title.clone());
-            let run = inner.runs.get(path);
-            let issue = inner.issues.get(path).cloned().or_else(|| {
-                inner.peers.iter().find_map(|peer| peer.projects.iter().find(|p| same_path(&p.folder_path, path)).and_then(|p| p.issue.clone()))
-            });
-
-            let pending = inner.pending.get(path);
-            let phase = match pending.map(|p| p.action) {
-                Some(Action::Start) => Some("starting…"),
-                Some(Action::Stop) => Some("stopping…"),
-                Some(Action::Restart) => Some("restarting…"),
-                None if inner.busy.contains(path) => Some("stopping…"),
-                None => None,
-            };
-
-            let status = if phase.is_some() {
-                "busy"
-            } else if run.is_some() || peer_run.is_some() {
-                "running"
-            } else if issue.as_ref().is_some_and(|i| i.kind == "crashed") {
-                "crashed"
-            } else {
-                "stopped"
-            };
-
-            let (port, url, started_at) = match (run, peer_run) {
-                (Some(run), _) => (run.port, run.url.clone(), Some(run.started_at)),
-                (None, Some((_, p))) => (p.port, p.url.clone(), p.started_at),
-                _ => (None, None, None),
-            };
-
-            ProjectView {
-                path: path.clone(),
-                name: names.get(path).cloned().unwrap_or_else(|| folder_name(path)),
-                favourite: inner.favourites.iter().any(|f| same_path(&f.path, path)),
-                added: inner.settings.added.iter().flatten().any(|known| same_path(known, path)),
-                status,
-                phase,
-                port,
-                url,
-                started_at,
-                issue,
-                owner: if run.is_none() {
-                    peer_run.map(|(peer, _)| Owner { id: peer.window_id.clone(), title: peer.title.clone() })
-                } else {
-                    None
-                },
-                open_in,
-                claude: inner.waiting.get(path).copied(),
-                claude_working: inner.working.contains(path),
-                claude_sessions: inner.claude_sessions.get(path).cloned().unwrap_or_default(),
-                git: inner.git.get(path).cloned(),
-                script: inner.settings.script_for(path),
-                run_command: run.map(|run| run.command.clone()).unwrap_or_else(|| run_command(inner, path)),
-                settings: inner.settings.project(path),
-                commands: jobs::command_views(inner, path),
-                // Never the laps' own (`TerminalView::apart`): they show in their run's dialog alone.
-                terminals: inner.terminal_list.iter().filter(|t| &t.path == path && !t.apart).cloned().collect(),
-                layout: inner.terminal_layouts.get(path).cloned(),
-                muted: super::signals::muted(inner, path),
-            }
-        })
-        .collect();
+    let mut projects: Vec<ProjectView> = order.iter().map(|path| view_of(inner, path, names.get(path).cloned().unwrap_or_else(|| folder_name(path)))).collect();
 
     // A fixed order: the teams' projects first (the teams in their order, each one's projects in
     // its own), then the order the user dragged into place, then everything else by name. State
@@ -331,9 +265,13 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         (None, None) => loose(a, b),
     });
 
+    // The projects folder, a place of its own beside the projects (`root.rs`).
+    let root = super::root::root_view(inner, &order);
+
     Snapshot {
         running: projects.iter().filter(|p| p.status == "running").count(),
-        waiting: projects.iter().filter(|p| p.claude.is_some()).count(),
+        // The projects folder's agents wait on the user as a project's do.
+        waiting: projects.iter().chain(root.as_ref().map(|root| &root.view)).filter(|p| p.claude.is_some()).count(),
         crashed: projects.iter().filter(|p| p.status == "crashed").count(),
         crash_unseen: inner.crash_unseen,
         claude_hook: inner.claude_hook,
@@ -348,7 +286,8 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         admin_not_restored: inner.admin_not_restored,
         suggestions: inner.suggestions.clone(),
         quiet: super::signals::quiet_at(&inner.settings.notifications, now_ms()),
-        missed: super::signals::listed(&inner.missed, &projects),
+        missed: super::signals::listed(&inner.missed, projects.iter().chain(root.as_ref().map(|root| &root.view))),
+        root,
         projects,
         radio_calls: inner.radio.noted,
         seq: 0,
@@ -357,5 +296,75 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         claude_heard: inner.claude_heard,
         claude_quiet: inner.claude_quiet,
         clickup: inner.clickup,
+    }
+}
+
+/// The view of the folder at `path` named `name`: a listed project's, or the projects folder's
+/// (`root.rs`), which has no server, commands or Git line of its own.
+pub(super) fn view_of(inner: &Inner, path: &str, name: String) -> ProjectView {
+    let peer_run = inner
+        .peers
+        .iter()
+        .find_map(|peer| peer.projects.iter().find(|p| same_path(&p.folder_path, path) && p.running).map(|p| (peer, p)));
+    let open_in = inner.peers.iter().find(|peer| peer.has_root(path)).map(|peer| peer.title.clone());
+    let run = inner.runs.get(path);
+    let issue = inner.issues.get(path).cloned().or_else(|| {
+        inner.peers.iter().find_map(|peer| peer.projects.iter().find(|p| same_path(&p.folder_path, path)).and_then(|p| p.issue.clone()))
+    });
+
+    let pending = inner.pending.get(path);
+    let phase = match pending.map(|p| p.action) {
+        Some(Action::Start) => Some("starting…"),
+        Some(Action::Stop) => Some("stopping…"),
+        Some(Action::Restart) => Some("restarting…"),
+        None if inner.busy.contains(path) => Some("stopping…"),
+        None => None,
+    };
+
+    let status = if phase.is_some() {
+        "busy"
+    } else if run.is_some() || peer_run.is_some() {
+        "running"
+    } else if issue.as_ref().is_some_and(|i| i.kind == "crashed") {
+        "crashed"
+    } else {
+        "stopped"
+    };
+
+    let (port, url, started_at) = match (run, peer_run) {
+        (Some(run), _) => (run.port, run.url.clone(), Some(run.started_at)),
+        (None, Some((_, p))) => (p.port, p.url.clone(), p.started_at),
+        _ => (None, None, None),
+    };
+
+    ProjectView {
+        path: path.to_string(),
+        name,
+        favourite: inner.favourites.iter().any(|f| same_path(&f.path, path)),
+        added: inner.settings.added.iter().flatten().any(|known| same_path(known, path)),
+        status,
+        phase,
+        port,
+        url,
+        started_at,
+        issue,
+        owner: if run.is_none() {
+            peer_run.map(|(peer, _)| Owner { id: peer.window_id.clone(), title: peer.title.clone() })
+        } else {
+            None
+        },
+        open_in,
+        claude: inner.waiting.get(path).copied(),
+        claude_working: inner.working.contains(path),
+        claude_sessions: inner.claude_sessions.get(path).cloned().unwrap_or_default(),
+        git: inner.git.get(path).cloned(),
+        script: inner.settings.script_for(path),
+        run_command: run.map(|run| run.command.clone()).unwrap_or_else(|| run_command(inner, path)),
+        settings: inner.settings.project(path),
+        commands: jobs::command_views(inner, path),
+        // Never the laps' own (`TerminalView::apart`): they show in their run's dialog alone.
+        terminals: inner.terminal_list.iter().filter(|t| t.path == path && !t.apart).cloned().collect(),
+        layout: inner.terminal_layouts.get(path).cloned(),
+        muted: super::signals::muted(inner, path),
     }
 }

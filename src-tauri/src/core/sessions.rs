@@ -571,7 +571,8 @@ impl Core {
             .map(|id| {
                 let draft = &drafts[id];
                 let scanned = draft.scanned.as_ref();
-                let listed = scanned.map(|s| s.path.clone()).filter(|path| !path.is_empty());
+                // The projects folder's sessions (`root.rs`) are a folder's here, as before: no project's.
+                let listed = scanned.map(|s| s.path.clone()).filter(|path| !path.is_empty() && projects.iter().any(|(p, _)| p == path));
                 let folder = scanned
                     .and_then(|s| s.folder.clone())
                     .or_else(|| draft.running.as_ref().and_then(|r| r.cwd.clone()))

@@ -112,10 +112,11 @@ import {
 } from "../lib/panes";
 import { isWindows, keys, primary } from "../lib/platform";
 import { sessionWaits } from "../lib/sessions";
+import { lapNewIn } from "../lib/laps";
 import { shellIcon } from "../lib/shells";
 import { settingsAsked, updateProjectSettings } from "../lib/projectSettings";
 import { projectCodexChoice } from "../lib/start";
-import { api, now, sessions, snapshot, visible } from "../lib/store";
+import { api, now, panelPlaces, rootPlace, sessions, snapshot, visible } from "../lib/store";
 import { useHoverTip } from "../lib/hoverTip";
 import { distinctNames } from "../lib/tabs";
 import { tabStates } from "../lib/tabStates";
@@ -157,8 +158,9 @@ const REQUEST_MS = 5_000;
  */
 const props = withDefaults(defineProps<{ project: Project; stand?: PanelStand }>(), { stand: "dock" });
 /** `empty`: in its own window, ⌘W with nothing left to close: the window goes (TerminalsApp).
- * `openSettings`: a chat asked for Settings › Terminal, where its settings are (`/config`). */
-const emit = defineEmits<{ empty: []; openSettings: [] }>();
+ * `openSettings`: a chat asked for Settings › Terminal, where its settings are (`/config`); with
+ * `projects`, the projects folder's row asked for Settings › Projects, the folder being gone. */
+const emit = defineEmits<{ empty: []; openSettings: [tab?: "projects"] }>();
 
 /** Along the window's bottom, as a card over the page, or in a window of its own (lib/panel:
  * `panelStand`). */
@@ -390,7 +392,7 @@ watch(panesHeight, (tall) => {
 
 // Panes the core laid itself (put back after a quit or an update) are taken as they come.
 watch(
-  () => snapshot.value?.projects,
+  () => (snapshot.value ? panelPlaces.value : undefined),
   (projects) => {
     if (projects) takeCoreLayouts(projects);
   },
@@ -501,7 +503,7 @@ watch(
 
 // A tab that closed is picked no more; with no tab left anywhere, the window goes.
 watch(
-  () => snapshot.value?.projects,
+  () => (snapshot.value ? panelPlaces.value : undefined),
   (projects) => {
     const box = sending.value;
     const open = new Set((projects ?? []).flatMap((project) => project.terminals.map((term) => term.id)));
@@ -843,6 +845,8 @@ const projects = computed(() => {
   if (snapshot.value?.settings.terminalProjects === "all") return all;
   return all.filter((p) => p.path === props.project.path || p.favourite || openOrAtWork(p));
 });
+/** The head's picker (with the column shut): those, then the projects folder, last as in the column. */
+const pickerProjects = computed(() => (rootPlace.value ? [...projects.value, rootPlace.value] : projects.value));
 /** What Claude waits on you with in each project: the picker marks the others with Claude's dot. */
 const waits = computed(() => sessionWaits(sessions.value?.sessions ?? []));
 
@@ -1001,6 +1005,15 @@ function filesFromMenu(path: string): void {
     void emitTo("main", "reveal-files", { path });
     void api.openWindow();
   } else showFiles(path);
+}
+
+/** The projects folder's "Add a job to laps…": the Turlar page's new job, to run there (lib/laps:
+ * `lapNewIn`); from the panel's own window, Pitwall's comes up with it. */
+function lapFromMenu(path: string): void {
+  if (windowed.value) {
+    void emitTo("main", "reveal-page", { page: "laps", lap: path });
+    void api.openWindow();
+  } else lapNewIn.value = path;
 }
 
 /** Its settings, in its details on the Projects page (WindowApp: `revealProject`). */
@@ -3230,7 +3243,7 @@ defineExpose({ openTerminal, closeShown });
         <!-- The page's project, or another picked here; the column picks them in its place, and
              its name alone stays. -->
         <div v-if="!lead" class="where">
-          <ProjectPicker :projects="projects" :scope="project.path" :waits="waits" label="terminal.projectLabel" :every="false" plain working @pick="pickProject" />
+          <ProjectPicker :projects="pickerProjects" :scope="project.path" :waits="waits" label="terminal.projectLabel" :every="false" plain working @pick="pickProject" />
         </div>
         <span v-else class="head-name" :title="project.name">{{ project.name }}</span>
       </div>
@@ -3417,6 +3430,7 @@ defineExpose({ openTerminal, closeShown });
             :waits="waits"
             @pick="pickFromColumn"
             @menu="showProjectMenu"
+            @missing="emit('openSettings', 'projects')"
             @leave="backToTerminal"
           />
         </Transition>
@@ -3550,6 +3564,7 @@ defineExpose({ openTerminal, closeShown });
           overlay
           @pick="pickFromColumn"
           @menu="showProjectMenu"
+          @missing="emit('openSettings', 'projects')"
           @close="closeColumnOverlay"
           @leave="closeColumnOverlay"
         />
@@ -3564,6 +3579,7 @@ defineExpose({ openTerminal, closeShown });
       @settings="settingsFromMenu"
       @new-command="newCommandFromMenu"
       @pick="pickAdded"
+      @lap="lapFromMenu"
     />
     <CommandDialog v-if="commandFor" :command="null" :project-name="commandFor.name" @save="saveCommandFromMenu" @close="commandFor = null" />
     <!-- After an administrator's shell was asked for, or a start that put none back: a line of its

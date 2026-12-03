@@ -49,11 +49,12 @@ fn modified(file: &Path) -> Option<u64> {
 
 impl Core {
     /// The project's past Codex sessions, the last heard of first: those `codex resume` opens
-    /// again from the project's folder, of every Codex account's home. None while Codex is off:
-    /// then nothing of Codex is read.
+    /// again from the project's folder, of every Codex account's home; the projects folder's, those
+    /// of that very folder (`root.rs`). None while Codex is off: then nothing of Codex is read.
     pub fn codex_past(&self, path: &str) -> Vec<PastSession> {
         // The laps' runs' sessions are a layer of their own (`lap_sessions`), in no list.
         let mut seen: HashSet<String> = self.lap_sessions();
+        let alone = self.root_folder().is_some_and(|root| same_path(&root, path));
         let mut past: Vec<PastSession> = Vec::new();
         for home in self.codex_homes() {
             let mut names: Option<HashMap<String, String>> = None;
@@ -63,7 +64,7 @@ impl Core {
                 };
                 if !super::reveal::is_session_id(&meta.id)
                     || !interactive(&meta)
-                    || !meta.cwd.as_deref().is_some_and(|cwd| within(cwd, path))
+                    || !meta.cwd.as_deref().is_some_and(|cwd| if alone { same_path(cwd, path) } else { within(cwd, path) })
                 {
                     continue;
                 }

@@ -13,7 +13,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, markRaw, reactive, ref, shallowReactive, watch } from "vue";
 
 import { panelAway, revealTab } from "../panel";
-import { api, snapshot } from "../store";
+import { api, panelPlaces, snapshot } from "../store";
 import type { TerminalView } from "../types";
 import { draftOf, forgetDraft } from "./composer";
 import { startChat } from "./open";
@@ -1886,7 +1886,7 @@ if (page === "main" || page === "terminals") {
   // that didn't see its frames) reads them again once its view is up.
   const seen = new Set<number>();
   watch(
-    () => snapshot.value?.projects,
+    () => (snapshot.value ? panelPlaces.value : undefined),
     (projects) => {
       if (!projects) return;
       const open = new Set<number>();

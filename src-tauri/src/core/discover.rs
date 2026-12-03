@@ -185,10 +185,12 @@ impl Core {
         self.notify();
     }
 
-    /// The projects folder, set, changed or cleared (None).
+    /// The projects folder, set, changed or cleared (None): the old one's tabs close (`root_left`).
     pub fn set_projects_dir(&self, dir: Option<String>) {
+        let was = self.root_place();
         self.lock().settings.projects_dir = dir;
         self.projects_dir_changed();
+        self.root_left(was);
     }
 
     /// The projects folder was set, changed or cleared: what was known of the old one is

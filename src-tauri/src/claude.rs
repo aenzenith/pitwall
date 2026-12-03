@@ -787,11 +787,22 @@ fn inside_key(cwd: &str, folder: &str) -> bool {
     cwd == folder || cwd.strip_prefix(folder).is_some_and(|rest| rest.starts_with(MAIN_SEPARATOR))
 }
 
-/// The listed project a session in `cwd` belongs to: of those that hold the folder, the
+/// `cwd` is `folder`'s: the folder or under it; for the projects folder followed as a place of its
+/// own (`alone`, `Settings::projects_dir`), that very folder alone, so that a session in a folder
+/// under it is a listed project's or no one's.
+pub(crate) fn holds(folder: &str, cwd: &str, alone: Option<&str>) -> bool {
+    if alone == Some(folder) {
+        path_key(cwd) == path_key(folder)
+    } else {
+        inside(cwd, folder)
+    }
+}
+
+/// The listed project a session in `cwd` belongs to: of those that hold the folder (`holds`), the
 /// innermost. With two listed one inside the other, a session of the inner one is that one's
 /// alone: one session is one wait, told once.
-pub(crate) fn owner<'a>(listed: &'a [String], cwd: &str) -> Option<&'a String> {
-    listed.iter().filter(|folder| inside(cwd, folder)).max_by_key(|folder| folder.len())
+pub(crate) fn owner<'a>(listed: &'a [String], alone: Option<&str>, cwd: &str) -> Option<&'a String> {
+    listed.iter().filter(|folder| holds(folder, cwd, alone)).max_by_key(|folder| folder.len())
 }
 
 /// `owner` for one scan (`ClaudeWatch::evaluate`): the listed projects' folders folded once
@@ -800,15 +811,18 @@ pub(crate) fn owner<'a>(listed: &'a [String], cwd: &str) -> Option<&'a String> {
 struct Owners<'a> {
     listed: &'a [String],
     keys: &'a [Cow<'a, str>],
+    /// The place in `listed` of the folder that holds itself alone (`holds`).
+    alone: Option<usize>,
     found: HashMap<String, Option<usize>>,
 }
 
 impl<'a> Owners<'a> {
-    fn new(listed: &'a [String], keys: &'a [Cow<'a, str>]) -> Self {
-        Self { listed, keys, found: HashMap::new() }
+    fn new(listed: &'a [String], keys: &'a [Cow<'a, str>], alone: Option<&str>) -> Self {
+        let alone = alone.and_then(|alone| listed.iter().position(|folder| folder == alone));
+        Self { listed, keys, alone, found: HashMap::new() }
     }
 
-    /// `owner(listed, cwd) == Some(folder_path)`.
+    /// `owner(listed, alone, cwd) == Some(folder_path)`.
     fn is(&mut self, cwd: &str, folder_path: &str) -> bool {
         let owner = match self.found.get(cwd) {
             Some(&owner) => owner,
@@ -819,7 +833,7 @@ impl<'a> Owners<'a> {
                     .iter()
                     .zip(self.keys)
                     .enumerate()
-                    .filter(|(_, (_, key))| inside_key(&cwd_key, key))
+                    .filter(|(index, (_, key))| if Some(*index) == self.alone { cwd_key == **key } else { inside_key(&cwd_key, key) })
                     .max_by_key(|(_, (folder, _))| folder.len())
                     .map(|(index, _)| index);
                 self.found.insert(cwd.to_owned(), owner);
@@ -843,6 +857,12 @@ fn dir_match(dir: &str, encoded: &str) -> Option<bool> {
     } else {
         None
     }
+}
+
+/// `dir_match` for a listed folder; one that holds itself alone (`holds`) has its own log folder
+/// only, never a subfolder's.
+fn dir_fits(dir: &str, encoded: &str, alone: bool) -> Option<bool> {
+    dir_match(dir, encoded).filter(|exact| *exact || !alone)
 }
 
 /// A session decided by its log's last lines. `busy`: Claude Code itself calls it busy, which
@@ -932,6 +952,9 @@ pub struct ClaudeWatch {
     extra: HashMap<String, (u64, Log)>,
     /// The projects listed now.
     listed: Vec<String>,
+    /// The one of them that holds its own folder alone, not those under it: the projects folder
+    /// (`holds`).
+    alone: Option<String>,
     /// The sessions Claude Code itself calls busy now, by session id (`set_busy`).
     busy: HashSet<String>,
     /// The sessions it calls idle now, and since when (`set_idle`).
@@ -959,6 +982,7 @@ impl ClaudeWatch {
             hooked: HashMap::new(),
             extra: HashMap::new(),
             listed: Vec::new(),
+            alone: None,
             busy: HashSet::new(),
             idle: HashMap::new(),
             heard: 0,
@@ -997,6 +1021,16 @@ impl ClaudeWatch {
             return false;
         }
         self.listed = paths.to_vec();
+        true
+    }
+
+    /// The listed folder that holds its own folder alone (`holds`): the projects folder, or none;
+    /// true when it changed.
+    pub fn set_alone(&mut self, folder: Option<&str>) -> bool {
+        if self.alone.as_deref() == folder {
+            return false;
+        }
+        self.alone = folder.map(str::to_string);
         true
     }
 
@@ -1191,8 +1225,9 @@ impl ClaudeWatch {
         for folder_path in &self.listed {
             let since = book.seen(folder_path).unwrap_or(book.since).min(recent);
             let encoded = path_key(&encode_project_path(folder_path)).into_owned();
+            let alone = self.alone.as_deref() == Some(folder_path.as_str());
 
-            for dir in dirs.iter().filter(|dir| dir_match(dir, &encoded).is_some()) {
+            for dir in dirs.iter().filter(|dir| dir_fits(dir, &encoded, alone).is_some()) {
                 let slot = wanted.entry(dir.clone()).or_insert(since);
                 *slot = (*slot).min(since);
             }
@@ -1259,7 +1294,7 @@ impl ClaudeWatch {
         let Some(id) = file_name.strip_suffix(".jsonl") else {
             return;
         };
-        if !self.listed.iter().any(|folder| dir_match(dir, &path_key(&encode_project_path(folder))).is_some()) {
+        if !self.listed.iter().any(|folder| dir_fits(dir, &path_key(&encode_project_path(folder)), self.alone.as_deref() == Some(folder.as_str())).is_some()) {
             return;
         }
 
@@ -1287,7 +1322,7 @@ impl ClaudeWatch {
 
             if event.event == "Stop" {
                 if let Some(cwd) = session.cwd.as_deref() {
-                    ended.extend(self.listed.iter().filter(|folder| inside(cwd, folder)).cloned());
+                    ended.extend(self.listed.iter().filter(|folder| holds(folder, cwd, self.alone.as_deref())).cloned());
                 }
             }
         }
@@ -1308,14 +1343,15 @@ impl ClaudeWatch {
 
         self.hooked.retain(|_, session| now.saturating_sub(session.last) < EVENT_MAX_AGE_MS);
         self.extra.retain(|_, (asked, _)| now.saturating_sub(*asked) < EXTRA_MAX_AGE_MS);
-        let Self { logs, hooked, listed, extra, busy: busy_ids, idle: idle_at, .. } = self;
+        let Self { logs, hooked, listed, alone, extra, busy: busy_ids, idle: idle_at, .. } = self;
 
         // Each listed project's folder and log folder, as paths are compared, worked out once.
         let keys: Vec<Cow<str>> = listed.iter().map(|folder| path_key(folder)).collect();
         let encodings: Vec<String> = listed.iter().map(|folder| path_key(&encode_project_path(folder)).into_owned()).collect();
-        let mut owners = Owners::new(listed, &keys);
+        let mut owners = Owners::new(listed, &keys, alone.as_deref());
 
         for (folder_path, encoded) in listed.iter().zip(&encodings) {
+            let lone = alone.as_deref() == Some(folder_path.as_str());
             let baseline = book.seen(folder_path).unwrap_or(book.since);
             let since = baseline.min(recent);
             let mut states: Vec<SessionState> = Vec::new();
@@ -1323,7 +1359,7 @@ impl ClaudeWatch {
             let mut stated: HashSet<&str> = HashSet::new();
 
             for (dir, sessions) in logs.iter() {
-                let Some(exact) = dir_match(dir, encoded) else {
+                let Some(exact) = dir_fits(dir, encoded, lone) else {
                     continue;
                 };
 
@@ -1403,8 +1439,9 @@ impl ClaudeWatch {
             };
             let log_dir = log_folder(session);
             let cwd_key = path_key(&cwd);
-            let listed_here = keys.iter().zip(&encodings).any(|(key, encoded)| {
-                inside_key(&cwd_key, key) || log_dir.as_deref().is_some_and(|dir| dir_match(dir, encoded) == Some(true))
+            let listed_here = listed.iter().zip(keys.iter().zip(&encodings)).any(|(folder, (key, encoded))| {
+                let holds = if alone.as_deref() == Some(folder.as_str()) { cwd_key == *key } else { inside_key(&cwd_key, key) };
+                holds || log_dir.as_deref().is_some_and(|dir| dir_match(dir, encoded) == Some(true))
             });
             if listed_here || reported.contains(id.as_str()) {
                 continue;
@@ -1529,6 +1566,10 @@ impl AgentWatch for ClaudeWatch {
 
     fn set_listed(&mut self, paths: &[String]) -> bool {
         ClaudeWatch::set_listed(self, paths)
+    }
+
+    fn set_alone(&mut self, folder: Option<&str>) -> bool {
+        ClaudeWatch::set_alone(self, folder)
     }
 
     fn rescan(&mut self) {

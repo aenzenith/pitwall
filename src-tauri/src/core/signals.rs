@@ -332,10 +332,12 @@ fn missed(signal: &Signal, banner: Option<&Banner>, at: u64) -> Missed {
     Missed { kind: signal.kind, path: signal.path.clone(), name: signal.name.clone(), detail: signal.detail.clone().or(line), at, agent: signal.agent }
 }
 
-/// The list as the snapshot gives it: a line goes with a project that left the list, and bears
+/// The list as the snapshot gives it (`projects`: the listed ones and the projects folder, which
+/// `root.rs` keeps as a place of its own): a line goes with a project that left the list, and bears
 /// the name its project has now. What is no project's (the fuel alert, a lap of a folder no
 /// listed project holds) stays as it is.
-pub(super) fn listed(missed: &[Missed], projects: &[ProjectView]) -> Vec<Missed> {
+pub(super) fn listed<'a>(missed: &[Missed], projects: impl Iterator<Item = &'a ProjectView>) -> Vec<Missed> {
+    let projects: Vec<&ProjectView> = projects.collect();
     let named = |entry: &Missed| {
         if entry.path.is_empty() {
             return Some(entry.clone());

@@ -17,7 +17,9 @@ import type { Agent, Folder, Project } from "../lib/types";
  * click stops it; one marked "ask first" asks on the row, a second click runs it) and its links,
  * each in a list to the right, a new tab of the terminal, its files, its editor and Finder, its
  * star, its notifications, its settings and, when it was added, its removal. For a folder of the
- * projects folder that isn't listed: added and shown, added with a star, its editor and Finder.
+ * projects folder that isn't listed: added and shown, added with a star, its editor and Finder. For
+ * the projects folder itself (core/root.rs), no project: a new tab of each kind, a new job of the
+ * laps' in it, and Finder.
  */
 const emit = defineEmits<{
   /** The dev server's output, in the panel. */
@@ -29,15 +31,17 @@ const emit = defineEmits<{
   newCommand: [path: string];
   /** A project to show in the panel (a folder just added). */
   pick: [path: string];
+  /** The Turlar page's new job, to run in the projects folder. */
+  lap: [path: string];
 }>();
 
-type Target = { kind: "project"; path: string } | { kind: "folder"; folder: Folder };
+type Target = { kind: "project"; path: string } | { kind: "folder"; folder: Folder } | { kind: "root"; path: string };
 type Dot = "on" | "bad" | "busy" | "idle";
 type Item = {
   kind: "item";
   key: string;
   label: string;
-  icon?: "external" | "terminal" | "restart" | "stop" | "play" | "files" | "editor" | "folder-open" | "star" | "star-filled" | "bell" | "bell-off" | "settings" | "trash" | "plus" | "chat" | "link" | "pulse";
+  icon?: "external" | "terminal" | "restart" | "stop" | "play" | "files" | "editor" | "folder-open" | "star" | "star-filled" | "bell" | "bell-off" | "settings" | "trash" | "plus" | "chat" | "link" | "pulse" | "laps";
   agent?: Agent;
   keys?: string;
   /** Its list to the right. */
@@ -140,13 +144,13 @@ function linksSub(p: Project): SubEntry[] {
 }
 
 /** A new tab: a shell, then a chat and each agent that is on, as "+" lists them. */
-function terminalSub(p: Project): SubEntry[] {
-  const made: SubEntry[] = [{ kind: "item", key: "shell", label: t("terminal.newTab"), icon: "terminal", enabled: true, run: () => emit("open", p.path, "shell") }];
+function terminalSub(path: string): SubItem[] {
+  const made: SubItem[] = [{ kind: "item", key: "shell", label: t("terminal.newTab"), icon: "terminal", enabled: true, run: () => emit("open", path, "shell") }];
   if (agentOn("claude")) {
-    made.push({ kind: "item", key: "chat", label: t("chat.new"), icon: "chat", enabled: true, run: () => emit("open", p.path, "chat") });
-    made.push({ kind: "item", key: "claude", label: t("terminal.newClaude"), agent: "claude", enabled: true, run: () => emit("open", p.path, "claude") });
+    made.push({ kind: "item", key: "chat", label: t("chat.new"), icon: "chat", enabled: true, run: () => emit("open", path, "chat") });
+    made.push({ kind: "item", key: "claude", label: t("terminal.newClaude"), agent: "claude", enabled: true, run: () => emit("open", path, "claude") });
   }
-  if (agentOn("codex")) made.push({ kind: "item", key: "codex", label: t("terminal.newCodex"), agent: "codex", enabled: true, run: () => emit("open", p.path, "codex") });
+  if (agentOn("codex")) made.push({ kind: "item", key: "codex", label: t("terminal.newCodex"), agent: "codex", enabled: true, run: () => emit("open", path, "codex") });
   return made;
 }
 
@@ -185,7 +189,7 @@ function projectEntries(p: Project): Entry[] {
   made.push({ kind: "item", key: "commands", label: t("common.commands"), icon: "terminal", sub: commandsSub(p), enabled: true });
   const links = linksSub(p);
   if (links.length) made.push({ kind: "item", key: "links", label: t("common.links"), icon: "link", sub: links, enabled: true });
-  made.push({ kind: "item", key: "new", label: t("projectMenu.newIn"), icon: "plus", sub: terminalSub(p), enabled: true });
+  made.push({ kind: "item", key: "new", label: t("projectMenu.newIn"), icon: "plus", sub: terminalSub(p.path), enabled: true });
   // Its keys only where the panel leaves them to the window: elsewhere Ctrl+Shift+E in the panel
   // splits a pane down (lib/panes: `paneAction`).
   made.push(
@@ -220,6 +224,18 @@ function folderEntries(folder: Folder): Entry[] {
   ];
 }
 
+/** The projects folder: its new tabs as "+" lists them, a job of the laps' in it, and Finder. */
+function rootEntries(path: string): Entry[] {
+  const tabs = terminalSub(path).map((entry): Item => ({ kind: "item", key: entry.key, label: entry.label, icon: entry.icon, agent: entry.agent, enabled: entry.enabled, run: entry.run }));
+  return [
+    ...tabs,
+    sep("r1"),
+    { kind: "item", key: "lap", label: t("projectMenu.addLap"), icon: "laps", enabled: true, run: () => emit("lap", path) },
+    sep("r2"),
+    { kind: "item", key: "reveal", label: revealLabel.value, icon: "folder-open", enabled: true, run: () => void api.revealFolder(path) },
+  ];
+}
+
 /** Added to Pitwall without a star (as the quick switcher adds one), or with one; then shown. */
 async function addFolder(path: string, star: boolean): Promise<void> {
   try {
@@ -235,6 +251,7 @@ const entries = computed<Entry[]>(() => {
   const at = target.value;
   if (!at) return [];
   if (at.kind === "folder") return folderEntries(at.folder);
+  if (at.kind === "root") return rootEntries(at.path);
   return project.value ? projectEntries(project.value) : [];
 });
 

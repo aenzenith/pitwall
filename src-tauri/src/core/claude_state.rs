@@ -130,8 +130,11 @@ impl Core {
             was_off
         };
         if on {
+            // The projects folder too, which holds its own folder alone (`root.rs`).
+            let (folders, alone) = self.agent_folders(paths);
             if let Ok(mut claude) = self.claude.lock() {
-                claude.set_listed(paths);
+                claude.set_listed(&folders);
+                claude.set_alone(alone.as_deref());
                 claude.rescan();
             }
             crate::claude::take_events(&self.claude);

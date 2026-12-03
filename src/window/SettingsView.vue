@@ -174,6 +174,22 @@ function turnTab(): void {
   });
 }
 watch(tab, turnTab);
+
+/* ---------- the projects folder ---------- */
+
+/** Another projects folder, or none, closes the tabs open in the old one (core/root.rs:
+ * `root_left`): with some open, the field asks first, and the same button again goes on. */
+const rootAsk = ref<"pick" | "clear" | null>(null);
+const rootTabs = computed(() => snapshot.value?.root?.terminals.length ?? 0);
+
+function changeProjectsDir(how: "pick" | "clear"): void {
+  if (rootTabs.value && rootAsk.value !== how) {
+    rootAsk.value = how;
+    return;
+  }
+  rootAsk.value = null;
+  void (how === "pick" ? api.pickProjectsDir() : api.clearProjectsDir());
+}
 onBeforeUnmount(() => (alive = false));
 // ClickUp's lists, read once while Settings was open (ClickUpPart), go with it.
 onBeforeUnmount(forgetClickUpLists);
@@ -990,10 +1006,16 @@ function setGround(choice: Ground): void {
               <span :class="['folder-path', { unset: !snapshot?.settings.projectsDir }]" :title="snapshot?.settings.projectsDir">
                 {{ snapshot?.settings.projectsDir ?? t("settings.notSet") }}
               </span>
-              <button type="button" data-h="btn" class="control" @click="api.pickProjectsDir()">{{ t("settings.choose") }}</button>
-              <button v-if="snapshot?.settings.projectsDir" type="button" data-h="btn" class="control" @click="api.clearProjectsDir()">
+              <button type="button" data-h="btn" class="control" @click="changeProjectsDir('pick')">{{ t("settings.choose") }}</button>
+              <button v-if="snapshot?.settings.projectsDir" type="button" data-h="btn" class="control" @click="changeProjectsDir('clear')">
                 {{ t("settings.clear") }}
               </button>
+            </div>
+            <!-- Tabs open in the projects folder close with it: asked here first. -->
+            <div v-if="rootAsk" class="root-ask" role="alert">
+              <span class="root-ask-text">{{ t("settings.projectsFolderTabs", { count: rootTabs, folder: snapshot?.root?.name ?? "" }) }}</span>
+              <button type="button" data-h="btn" class="control" @click="rootAsk = null">{{ t("common.cancel") }}</button>
+              <button type="button" data-h="btn" data-tone="bad" class="control danger" @click="changeProjectsDir(rootAsk)">{{ t("settings.projectsFolderGo") }}</button>
             </div>
             <small>{{ t("settings.projectsFolderHint") }}</small>
           </div>
@@ -2052,6 +2074,22 @@ select.double {
 .folder-path.unset {
   font-family: var(--font);
   color: var(--faint);
+}
+
+/* Asked before the projects folder changes while tabs are open in it. */
+.root-ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.root-ask-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--soft);
 }
 
 .shortcut {

@@ -1059,7 +1059,9 @@ impl Core {
                 let teamed = settings.teams.iter().any(|team| team.projects.iter().any(|member| same_path(member, &path)));
                 let cards = cards.iter().filter(|card| same_path(&card.path, &path)).count();
 
-                (listed || teamed || cards > 0 || kept != ProjectSettings::default()).then(|| MissingProject {
+                // The projects folder's own settings (its chats allowed) make no project of it.
+                let root = settings.projects_dir.as_deref().is_some_and(|dir| same_path(dir, &path));
+                (listed || teamed || cards > 0 || (kept != ProjectSettings::default() && !root)).then(|| MissingProject {
                     name: folder_name(&path),
                     path,
                     commands: kept.commands.len(),

@@ -10,7 +10,7 @@ import { computed, reactive, ref, watch, type Ref } from "vue";
 import { accountLabel, accountName, codexAccounts } from "./accounts";
 import { t } from "./i18n";
 import { isLinux, isMac, isWindows, keys, primary, terminalChord, windowsBuild } from "./platform";
-import { api, snapshot } from "./store";
+import { api, panelPlaces } from "./store";
 import { resolvedTheme, themeAt, type ResolvedTheme } from "./theme";
 import type { ClaudeAccount, TerminalView } from "./types";
 
@@ -765,7 +765,7 @@ const chatHosts = new Map<number, ChatHost>();
 /** The chat tabs the snapshot lists. */
 const chatTabs = computed(() => {
   const ids = new Set<number>();
-  for (const project of snapshot.value?.projects ?? []) for (const view of project.terminals ?? []) if (view.kind === "chat") ids.add(view.id);
+  for (const project of panelPlaces.value) for (const view of project.terminals ?? []) if (view.kind === "chat") ids.add(view.id);
   return ids;
 });
 

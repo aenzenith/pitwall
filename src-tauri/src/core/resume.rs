@@ -230,7 +230,8 @@ impl Core {
             return;
         }
 
-        let listed: Vec<String> = self.snapshot().projects.into_iter().map(|project| project.path).collect();
+        // The projects folder's tabs come back too (`root.rs`).
+        let listed: Vec<String> = self.terminal_places();
         let projects: Vec<OpenProject> = record
             .projects
             .into_iter()

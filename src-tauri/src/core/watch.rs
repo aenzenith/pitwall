@@ -193,6 +193,8 @@ impl Core {
     /// folders now rather than at the next poll.
     pub(super) fn follow_projects(self: &Arc<Self>, paths: &[String]) {
         let claude_on = !self.sessions_cache().claude_off;
+        // The projects folder too, which holds its own folder alone (`root.rs`).
+        let (folders, alone) = self.agent_folders(paths);
         let added: Vec<String> = {
             let Ok(mut claude) = self.claude.lock() else {
                 return;
@@ -200,7 +202,7 @@ impl Core {
             let before = claude.listed().to_vec();
             // While Claude is off its watch follows nothing (`follow_claude`).
             if claude_on {
-                if !claude.set_listed(paths) {
+                if !(claude.set_listed(&folders) | claude.set_alone(alone.as_deref())) {
                     return;
                 }
                 if claude.ready() {
