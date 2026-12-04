@@ -117,8 +117,10 @@ type Coloured = { file: string; text: string; dark: boolean; result: HighlightRe
 const cache = new Map<string, Coloured>();
 const coloured = shallowRef<Coloured | null>(null);
 
+// Whether the text has come is watched too: an empty file's text is "" before it comes and
+// after, so that alone wouldn't ask for its colours (nor its language's name) at all.
 watch(
-  [active, text, () => resolvedTheme.value],
+  [active, text, () => resolvedTheme.value, () => view.value?.kind === "text"],
   async ([file, body, theme]) => {
     const dark = theme === "dark";
     if (!file || view.value?.kind !== "text") return;
