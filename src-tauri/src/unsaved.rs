@@ -44,6 +44,7 @@ enum Waiting {
     /// One of Pitwall's own menus or buttons: on a yes the quit goes on to the chequered flag.
     Own,
     /// AppKit's `terminate:`: on a yes Pitwall quits, as that quit always did.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     System,
 }
 
