@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.32.0](https://github.com/aenzenith/pitwall/compare/v1.31.0...v1.32.0) (2026-12-04)
+
+
+### Features
+
+* **chat:** a chat was carried on from the phone, and its plugins were managed in it ([9285e67](https://github.com/aenzenith/pitwall/commit/9285e670215b84fd06e58e248cd22a824fea6d78))
+* **files:** files were edited and saved in the Files window ([96fbde7](https://github.com/aenzenith/pitwall/commit/96fbde7d323e318aefec3e7f95e9b477c9ca1fb8))
+* **overview:** a finished session opened in a call, read and answered there ([0d2dfc5](https://github.com/aenzenith/pitwall/commit/0d2dfc5e0ce8f9087c7d6b4fbba2535bce27c4b6))
+* **overview:** the projects folder drove on a lane of its own ([2cc5057](https://github.com/aenzenith/pitwall/commit/2cc50575c0bf80c674517cd735ac85b3c05dc082))
+* **radio:** an agent closed cards in review when asked, several at once ([12df1d3](https://github.com/aenzenith/pitwall/commit/12df1d3e1f6c92c5d9f3c3509c40fbe98df06130))
+* **servers:** a project's dev server ran a command line of its own ([62b7146](https://github.com/aenzenith/pitwall/commit/62b71460ee33fbe4e65b6a4687c6b82d58d8ab28))
+* **voice:** voice messages were written down by macOS Dictation on a Mac ([d17177a](https://github.com/aenzenith/pitwall/commit/d17177a33d519c9a0d7783f4013c1d1627163986))
+
 ## [1.31.0](https://github.com/aenzenith/pitwall/compare/v1.30.0...v1.31.0) (2026-12-03)
 
 
