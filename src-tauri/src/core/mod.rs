@@ -70,6 +70,8 @@ mod radio;
 mod reference;
 mod explorer;
 pub use explorer::{CommitFile, FileIndex, FileView, Found, GitMark, History, Listing, TextQuery};
+mod explorer_write;
+pub use explorer_write::{Refusal, SaveResult};
 mod flag;
 pub use flag::FlagState;
 mod tower;

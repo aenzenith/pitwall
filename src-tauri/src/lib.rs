@@ -32,6 +32,7 @@ mod windows;
 mod presence;
 mod mcp;
 mod flag;
+mod unsaved;
 mod shortcuts;
 mod tower;
 mod terminals;
@@ -410,6 +411,9 @@ pub fn run() {
             // ⌘Q asks what is still open first, as the popover's quit button does (`flag.rs`).
             #[cfg(target_os = "macos")]
             flag::own_quit_item(app.handle());
+            // AppKit's own quit (the Dock's, a logout) asks about unsaved files too (`unsaved.rs`).
+            #[cfg(target_os = "macos")]
+            unsaved::hold_terminate(app.handle());
             #[cfg(target_os = "macos")]
             tray::hide_popover_on_outside_click(app.handle());
             // The main window and the switcher are made on first use (`windows`).
@@ -748,6 +752,15 @@ pub fn run() {
             commands::explorer_log,
             commands::explorer_commit,
             commands::explorer_commit_diff,
+            commands::explorer_stamps,
+            commands::explorer_save,
+            commands::explorer_create,
+            commands::explorer_rename,
+            commands::explorer_duplicate,
+            commands::explorer_trash,
+            commands::files_unsaved,
+            commands::files_unsaved_shown,
+            commands::files_quit_answer,
             commands::flag_state,
             commands::flag_set,
             commands::flag_shown,

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import StatusIcon from "../../components/StatusIcon.vue";
 import { agentOn } from "../../lib/agents";
 import { attachToChat, useChatLink } from "../../lib/chat/filesLink";
-import { absolutePath, changesOf, closeFiles, closeShownTab, COMMIT_TAB, filesWindows, followGit, forgetFiles, minimizeFiles, peekFiles, raiseFiles, refreshFiles, type FilesWin, type Rect } from "../../lib/explorer";
+import { absolutePath, changesOf, closeFiles, closeShownTab, COMMIT_TAB, filesWindows, followGit, forgetFiles, minimizeFiles, openFile, peekFiles, raiseFiles, refreshFiles, toggleFolder, type FilesWin, type Rect } from "../../lib/explorer";
+import { dirtyFiles, duplicate, followDisk, parentOf, startTreeEdit, type Buffer } from "../../lib/fileEdit";
 import { gitLine } from "../../lib/format";
 import { KIT } from "../../lib/hud/kit";
 import { holding, moving } from "../../lib/holding";
@@ -16,23 +17,33 @@ import { api, snapshot, visible } from "../../lib/store";
 import FileTree from "./FileTree.vue";
 import FileViewer from "./FileViewer.vue";
 import SourceControl from "./SourceControl.vue";
+import TrashDialog from "./TrashDialog.vue";
 
 /**
  * A Files window: floats over the app's own window, never in the way of what is under it but
  * where it lies; moved by its bar, sized from any edge, filling the app at a double click on its
  * bar, folded into its entry in the sidebar. A click in it brings it in front of the others.
- * Read only: what is written goes to the editor.
+ * A text file is written in it (FileViewer's editor) and saved on the user's word; the tree's menu
+ * makes, renames, copies and trashes files (lib/fileEdit).
  */
 const props = defineProps<{ win: FilesWin }>();
 const win = props.win;
 
-const project = computed(() => snapshot.value?.projects.find((p) => p.path === win.path) ?? null);
+const listed = computed(() => snapshot.value?.projects.find((p) => p.path === win.path) ?? null);
+/** The project as it was last listed. */
+const kept = shallowRef(listed.value);
+watch(listed, (now) => now && (kept.value = now));
+const unsaved = computed(() => dirtyFiles(win.path).length);
+/** A project taken off the list (an editor's own project whose window closed) keeps its window
+ * while its files hold changes not saved: they are never let go unasked. Nothing is read or
+ * written for it meanwhile (the core holds a listed project's files alone). */
+const project = computed(() => listed.value ?? (unsaved.value ? kept.value : null));
 const files = computed(() => peekFiles(win.path));
 const shown = computed(() => win.open && !win.minimized && !!project.value && !!files.value);
 
-// A project taken off the list takes its files' window along.
+// A project taken off the list takes its files' window along, once nothing in it is unsaved.
 watch(
-  () => snapshot.value?.projects.map((p) => p.path).join("\n"),
+  () => [snapshot.value?.projects.map((p) => p.path).join("\n"), unsaved.value],
   () => {
     if (snapshot.value && !project.value) forgetFiles(win.path);
   },
@@ -200,6 +211,24 @@ async function followNow(): Promise<void> {
 
 watch(following, (on) => (on ? followLater(FOLLOW_MIN) : clearTimeout(follow)), { immediate: true });
 
+/* The open files followed on the disk while the window is up and Pitwall shows: their stamps asked
+   for every two seconds, and one that moved read again (an agent's write shows in its tab, or in
+   its strip when the tab holds changes not saved). */
+const DISK_EVERY = 2000;
+let diskTimer: number | undefined;
+
+function followDiskLater(): void {
+  clearTimeout(diskTimer);
+  diskTimer = window.setTimeout(async () => {
+    const target = files.value;
+    if (!alive || !following.value || !target) return;
+    if (listed.value) await followDisk(target);
+    if (alive && following.value) followDiskLater();
+  }, DISK_EVERY);
+}
+
+watch(following, (on) => (on ? followDiskLater() : clearTimeout(diskTimer)), { immediate: true });
+
 onMounted(() => {
   addEventListener("resize", onResize);
   addEventListener("focus", refreshSoon);
@@ -210,6 +239,7 @@ onBeforeUnmount(() => {
   removeEventListener("focus", refreshSoon);
   clearTimeout(timer);
   clearTimeout(follow);
+  clearTimeout(diskTimer);
   clearTimeout(zoomTimer);
   if (root.value) KIT.paint(root.value, null);
 });
@@ -218,17 +248,58 @@ onBeforeUnmount(() => {
 
 const menu = useNativeMenu();
 
-/** A file's or a folder's menu; a tab's puts its own lines first (a commit's tab has those alone). */
-function itemMenu(at: MenuPoint, file: string, dir: boolean, head: MenuEntry[] = []): void {
+/** A file's or a folder's menu; a tab's puts its own lines first (a commit's tab has those alone).
+ * The tree's (`tree`) begins with making a file or a folder there, and ends with renaming,
+ * duplicating and trashing; its bare ground's (`file` empty) makes one at the project's root. */
+function itemMenu(at: MenuPoint, file: string, dir: boolean, head: MenuEntry[] = [], tree = false): void {
   const path = win.path;
   const entries: MenuEntry[] = [...head];
   if (file.startsWith(COMMIT_TAB)) return void menu.popup(at, entries);
+  if (tree) {
+    const into = dir ? file : parentOf(file);
+    entries.push({ text: t("files.tree.newFile"), action: () => newEntry(into, "file") }, { text: t("files.tree.newFolder"), action: () => newEntry(into, "folder") });
+    if (!file) return void menu.popup(at, entries);
+  }
   if (entries.length) entries.push("separator");
   if (!dir) entries.push({ text: t("common.openInEditor"), action: () => void api.openReference(path, file, 1, null, true) });
   if (!dir && agentOn("claude")) entries.push({ text: t("chatSurface.files.attach"), action: () => attachToChat(path, file) });
   entries.push({ text: revealLabel.value, action: () => void api.explorerReveal(path, file) });
   entries.push("separator", { text: t("files.copyPath"), action: () => void api.copyText(absolutePath(path, file)) }, { text: t("files.copyRelative"), action: () => void api.copyText(file) });
+  if (tree) {
+    entries.push("separator", { text: t("files.tree.rename"), action: () => treeAct("rename", file, dir) });
+    if (!dir) entries.push({ text: t("files.tree.duplicate"), action: () => treeAct("duplicate", file, dir) });
+    entries.push({ text: t(isMac ? "files.trash.do.mac" : isWindows ? "files.trash.do.windows" : "files.trash.do.linux"), action: () => treeAct("trash", file, dir) });
+  }
   void menu.popup(at, entries);
+}
+
+/** A new file or folder in `dir`: its name written in the tree, the folder opened for it. */
+function newEntry(dir: string, kind: "file" | "folder"): void {
+  const target = files.value;
+  if (!target) return;
+  win.side = "files";
+  if (dir) toggleFolder(target, dir, true);
+  startTreeEdit(target, { kind, dir });
+}
+
+/** What the tree's keys and menu do to a row: rename it there, copy it, or ask before trashing. */
+function treeAct(act: "rename" | "duplicate" | "trash", file: string, dir: boolean): void {
+  const target = files.value;
+  if (!target || !file) return;
+  if (act === "rename") startTreeEdit(target, { kind: "rename", path: file, dir });
+  else if (act === "duplicate") void duplicate(target, file).then((copy) => copy && openFile(target, copy, true));
+  else trashAsk.value = { path: file, dir, unsaved: dirtyFiles(win.path).filter((buffer) => buffer.file === file || buffer.file.startsWith(`${file}/`)) };
+}
+
+/** The tree's "Move to Trash", waiting for its yes. */
+const trashAsk = shallowRef<{ path: string; dir: boolean; unsaved: Buffer[] } | null>(null);
+
+/** A new file made in the tree: open, the keyboard in its text. */
+function created(path: string): void {
+  const target = files.value;
+  if (!target) return;
+  openFile(target, path, true);
+  viewer.value?.focusSoon();
 }
 
 const tree = ref<InstanceType<typeof FileTree> | null>(null);
@@ -278,12 +349,19 @@ watch(root, (now, was) => {
 function onKey(event: KeyboardEvent): void {
   if (chat.key(event)) return;
   const mod = isMac ? event.metaKey : event.ctrlKey;
-  if (!mod || event.altKey || event.defaultPrevented) return;
+  if (!mod || event.defaultPrevented) return;
+  if (event.altKey && !(event.code === "KeyS" && !event.shiftKey)) return;
   // VS Code's keys for its quick open and its search; here one box does both.
   if ((event.code === "KeyP" && !event.shiftKey) || (event.code === "KeyF" && event.shiftKey)) {
     event.preventDefault();
     win.side = "files";
     void nextTick(() => tree.value?.focusSearch());
+  } else if (event.code === "KeyS" && !event.shiftKey) {
+    // ⌘S the shown file, ⌥⌘S every file of the window (the editor takes them first when it has
+    // the keyboard; here from a tab or the tree).
+    event.preventDefault();
+    if (event.altKey) viewer.value?.saveAll();
+    else viewer.value?.save();
   } else if (event.code === "KeyF" && !event.shiftKey) {
     event.preventDefault();
     viewer.value?.openFind();
@@ -450,7 +528,18 @@ function winLeave(el: Element, done: () => void): void {
             <span v-if="changeCount" class="badge" aria-hidden="true">{{ changeCount > 99 ? "99+" : changeCount }}</span>
           </button>
         </nav>
-        <FileTree v-if="win.side === 'files'" ref="tree" :files="files" :style="{ width: `${win.tree}px` }" class="tree" data-h="pane" data-cut="7 7 7 7" @menu="(at, file, dir) => itemMenu(at, file, dir)" />
+        <FileTree
+          v-if="win.side === 'files'"
+          ref="tree"
+          :files="files"
+          :style="{ width: `${win.tree}px` }"
+          class="tree"
+          data-h="pane"
+          data-cut="7 7 7 7"
+          @menu="(at, file, dir) => itemMenu(at, file, dir, [], true)"
+          @act="treeAct"
+          @created="created"
+        />
         <SourceControl v-else-if="win.side === 'scm'" :files="files" :project="project" :style="{ width: `${win.tree}px` }" v-model:split="win.scmSplit" class="tree" data-h="pane" data-cut="7 7 7 7" @menu="(event, file) => itemMenu(event, file, false)" />
         <div
           v-if="win.side"
@@ -474,7 +563,7 @@ function winLeave(el: Element, done: () => void): void {
       </template>
     </section>
   </Transition>
-
+  <TrashDialog v-if="trashAsk && files" :files="files" :path="trashAsk.path" :dir="trashAsk.dir" :unsaved="trashAsk.unsaved" @close="trashAsk = null" />
 </template>
 
 <style scoped src="../detail/detail.css"></style>
@@ -489,6 +578,7 @@ function winLeave(el: Element, done: () => void): void {
   --bg-code-line: #0f1115;
   --bg-code-hit: rgba(255, 255, 255, 0.15);
   --bg-code-here: rgba(255, 255, 255, 0.3);
+  --bg-code-select: rgba(120, 150, 210, 0.28);
   --files-edge: rgba(190, 205, 235, 0.1);
   --files-guide: rgba(255, 255, 255, 0.05);
   --files-tint: rgba(255, 255, 255, 0.055);
@@ -510,6 +600,7 @@ function winLeave(el: Element, done: () => void): void {
   --bg-code-line: #f2f3f4;
   --bg-code-hit: rgba(20, 24, 32, 0.1);
   --bg-code-here: rgba(20, 24, 32, 0.2);
+  --bg-code-select: rgba(60, 110, 200, 0.2);
   --files-edge: rgba(20, 24, 32, 0.1);
   --files-guide: rgba(20, 24, 32, 0.07);
   --files-tint: rgba(20, 24, 32, 0.06);

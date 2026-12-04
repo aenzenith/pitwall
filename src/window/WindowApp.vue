@@ -27,6 +27,7 @@ import { followStand, listenPanelState, standPanel } from "../lib/panelStand";
 import { shellRequest } from "../lib/flag";
 import { closeChord, dragRegion, isMac, isWindows, keys, terminalChord } from "../lib/platform";
 import { closeFiles, closeShownTab, filesWindows, frontFiles, minimizeFiles, openFile, projectFiles, raiseFiles, revealInTree, showFiles, toggleFiles, type FilesWin } from "../lib/explorer";
+import { dirtyFiles } from "../lib/fileEdit";
 import { focusTerminal, listRequest, openInWindow, openTarget, pickOnPage, pickRequest } from "../lib/open";
 import { settingsAsked } from "../lib/projectSettings";
 import { rowKeys } from "../lib/rows";
@@ -53,6 +54,7 @@ import TerminalPanel from "./TerminalPanel.vue";
 import SettingsView from "./SettingsView.vue";
 import UpdateDialog from "./UpdateDialog.vue";
 import FlagDialog from "./FlagDialog.vue";
+import UnsavedDialog from "./files/UnsavedDialog.vue";
 import FilesWindows from "./files/FilesWindows.vue";
 import { KIT } from "../lib/hud/kit";
 import { projectTick } from "../lib/hud/tick";
@@ -691,7 +693,12 @@ function linkEntries(path: string): MenuEntry[] {
 const openFiles = computed(() =>
   filesWindows
     .filter((win) => win.open)
-    .map((win) => ({ win, name: snapshot.value?.projects.find((p) => p.path === win.path)?.name ?? win.path.slice(win.path.lastIndexOf("/") + 1) })),
+    .map((win) => ({
+      win,
+      name: snapshot.value?.projects.find((p) => p.path === win.path)?.name ?? win.path.slice(win.path.lastIndexOf("/") + 1),
+      // Its files with changes not saved: a dot beside its entry, folded away or not.
+      unsaved: dirtyFiles(win.path).length,
+    })),
 );
 
 /** The floating terminal card's entry in the sidebar, while the panel floats: its project's name; a
@@ -1206,6 +1213,7 @@ function server(project: Project): string {
             @contextmenu.prevent="filesMenu($event, entry.win)"
           >
             <Icon name="folder" /> <span class="nav-label">{{ entry.name }}</span>
+            <span v-if="entry.unsaved" class="files-unsaved" :title="t('files.edit.unsavedCount', { count: entry.unsaved })" :aria-label="t('files.edit.unsavedCount', { count: entry.unsaved })"></span>
             <!-- → folded away (a click brings it up), ← up (a click folds it here). -->
             <Icon name="arrow-right" :size="13" :class="['files-go', { up: !entry.win.minimized }]" />
           </button>
@@ -1478,6 +1486,8 @@ function server(project: Project): string {
     <ResumeDialog v-if="resumeOffer" :offer="resumeOffer" @close="resumeClosed = true" />
     <WhatsNewDialog v-if="whatsNewOpen" @close="whatsNewOpen = false" />
     <FlagDialog />
+    <!-- Files with changes not saved, asked about before a tab, a Files window or Pitwall closes. -->
+    <UnsavedDialog />
     <!-- Naming a team (a new one, or a rename) and deleting one, asked for from the sidebar, the
          list or the team's details (lib/teams: teamAsk). -->
     <TeamNameDialog v-if="teamAsk?.kind === 'create'" :name="null" :choices="teamChoices" :picked="teamAsk.projects" @save="saveTeamName" @close="teamAsk = null" />
@@ -1755,6 +1765,20 @@ function server(project: Project): string {
 
 .files-nav button:hover .files-go {
   color: var(--text-strong);
+}
+
+/* A Files window with changes not saved: the tab's dot, beside its entry. */
+.files-unsaved {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--text-soft);
+}
+
+.files-unsaved + .files-go {
+  margin-left: 8px;
 }
 
 .team-nav-head {

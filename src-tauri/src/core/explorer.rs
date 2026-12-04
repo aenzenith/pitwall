@@ -2,8 +2,8 @@
 //! the Git state of its files, a file's text and its changes since the last commit, and the lines
 //! of its files that hold what the search was given. Each is read when the user opens or asks for
 //! it, and kept nowhere here: the window holds what it shows in its own memory. Nothing outside
-//! the project's folder is read (`inside`: every link and `..` followed first), `.git` is never
-//! listed or read into, and nothing is ever written.
+//! the project's folder is read (`inside`: every link and `..` followed first), and `.git` is never
+//! listed or read into. What the window writes (a save, the tree's menu) is `explorer_write.rs`.
 
 use std::cmp::Ordering;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
@@ -22,8 +22,10 @@ const UNSEARCHED: [&str; 10] = ["node_modules", "vendor", "target", "dist", "bui
 const LIST_NAMES: usize = 100_000;
 /// A file is shown up to this size; a larger one only by its size.
 pub const TEXT_BYTES: u64 = 5 * 1024 * 1024;
+/// A UTF-8 file's mark at its very start, which the window doesn't show and a save keeps.
+pub(super) const BOM: &[u8] = b"\xEF\xBB\xBF";
 /// A NUL among the first bytes makes a file binary, as Git judges it.
-const SNIFF_BYTES: usize = 8000;
+pub(super) const SNIFF_BYTES: usize = 8000;
 /// The pictures a Markdown file's preview shows, by their extension, with their media type.
 const IMAGES: [(&str, &str); 9] = [
     ("png", "image/png"),
@@ -79,8 +81,12 @@ pub struct Entry {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum FileView {
     /// Its text; `lossy` when it isn't valid UTF-8 and was shown with replacement characters.
+    /// `version`: what its bytes hash to, which a save must still find there
+    /// (`explorer_write::version_of`); `stamp`: its size and time, which the window asks for
+    /// again to see it changed (`explorer_stamps`); `bom`: it began with UTF-8's mark, taken off
+    /// the text and put back by a save.
     #[serde(rename_all = "camelCase")]
-    Text { text: String, size: u64, lossy: bool },
+    Text { text: String, size: u64, lossy: bool, version: String, stamp: String, bom: bool },
     Binary { size: u64 },
     Large { size: u64 },
 }
@@ -199,7 +205,7 @@ const LOG_PAGE_MAX: usize = 500;
 
 impl Core {
     /// The project's folder as the system spells it, when `project` is one the app lists.
-    fn explorer_root(&self, project: &str) -> Option<PathBuf> {
+    pub(super) fn explorer_root(&self, project: &str) -> Option<PathBuf> {
         if !self.listed_paths().iter().any(|listed| listed == project) {
             return None;
         }
@@ -264,14 +270,17 @@ impl Core {
         }
 
         // A regular file only, opened without waiting and read to the bound (`files`).
+        let stamp = explorer_write::stamp_of(&meta);
         let bytes = crate::files::read_regular(&path, TEXT_BYTES)?;
         if bytes[..bytes.len().min(SNIFF_BYTES)].contains(&0) {
             return Some(FileView::Binary { size });
         }
-        let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").map(<[u8]>::to_vec).unwrap_or(bytes);
+        let version = explorer_write::version_of(&bytes);
+        let bom = bytes.starts_with(BOM);
+        let bytes = if bom { bytes[BOM.len()..].to_vec() } else { bytes };
         Some(match String::from_utf8(bytes) {
-            Ok(text) => FileView::Text { text, size, lossy: false },
-            Err(error) => FileView::Text { text: String::from_utf8_lossy(error.as_bytes()).into_owned(), size, lossy: true },
+            Ok(text) => FileView::Text { text, size, lossy: false, version, stamp, bom },
+            Err(error) => FileView::Text { text: String::from_utf8_lossy(error.as_bytes()).into_owned(), size, lossy: true, version, stamp, bom },
         })
     }
 
@@ -535,7 +544,7 @@ impl Core {
 /// `relative` under `root` (its canonical folder): the path itself once every link and `..` in
 /// it is followed, and only when that is still under `root` and not in `.git`. `""` is the
 /// root.
-fn inside(root: &Path, relative: &str) -> Option<PathBuf> {
+pub(super) fn inside(root: &Path, relative: &str) -> Option<PathBuf> {
     if relative.contains('\0') {
         return None;
     }

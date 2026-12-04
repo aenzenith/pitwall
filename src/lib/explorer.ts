@@ -1,10 +1,11 @@
 // The Files window's state (src/window/files/): which project it shows and where it floats, and
 // per project what was opened in it: folders, Git marks, tabs and the files' text. All of it in
 // this page's memory only, gone when the app quits; the core reads each thing when asked
-// (core/explorer.rs).
+// (core/explorer.rs). What the editor holds of a changed file is lib/fileEdit's.
 
 import { reactive } from "vue";
 
+import { closeTabAsking, closeWindowAsking, dirtyFiles, dropBuffer, isDirty, syncBuffer } from "./fileEdit";
 import { language } from "./i18n";
 import { isWindows } from "./platform";
 import { api } from "./store";
@@ -12,7 +13,13 @@ import { parseDiff, type GutterMark, type ParsedDiff } from "./unifiedDiff";
 
 export type Entry = { name: string; dir: boolean; link: boolean; size: number };
 export type Listing = { entries: Entry[]; more: number };
-export type FileView = { kind: "text"; text: string; size: number; lossy: boolean } | { kind: "binary"; size: number } | { kind: "large"; size: number };
+/** A file as read: its text (after UTF-8's mark when `bom`), the version a save writes over and
+ * its stamp (size and last change, followed for a change on the disk); or what it is when it
+ * isn't text the window shows. */
+export type FileView =
+  | { kind: "text"; text: string; size: number; lossy: boolean; version: string; stamp: string; bom: boolean }
+  | { kind: "binary"; size: number }
+  | { kind: "large"; size: number };
 /** M changed, A added, R renamed, D deleted, U untracked, ! in conflict, I ignored. */
 export type Mark = "M" | "A" | "R" | "D" | "U" | "!" | "I";
 export type GitMark = { path: string; mark: Mark };
@@ -203,9 +210,14 @@ export function minimizeFiles(win: FilesWin): void {
   win.minimized = true;
 }
 
+/** `path`'s window closed, its files with changes not saved asked about first. */
+export function closeFiles(path: string): void {
+  if (filesWindowOf(path)) void closeWindowAsking(path);
+}
+
 /** `path`'s window closed: out of the sidebar at once, dropped once its closing motion is over
  * (at once when it is folded and has none). */
-export function closeFiles(path: string): void {
+export function closeFilesNow(path: string): void {
   const win = filesWindowOf(path);
   if (!win) return;
   win.open = false;
@@ -220,6 +232,8 @@ function dropFiles(path: string): void {
 
 /** A project no longer listed takes what was read of it, and its window, along. */
 export function forgetFiles(path: string): void {
+  for (const buffer of dirtyFiles(path)) dropBuffer(path, buffer.file);
+  for (const tab of projects.get(path)?.tabs ?? []) dropBuffer(path, tab);
   projects.delete(path);
   const at = filesWindows.findIndex((win) => win.path === path);
   if (at >= 0) filesWindows.splice(at, 1);
@@ -340,7 +354,7 @@ function placeTab(files: ProjectFiles, tab: string, keep: boolean): void {
         limitTabs(files, [tab, replaced.tab]);
       }
     }
-  } else if (!keep && files.preview) {
+  } else if (!keep && files.preview && !isDirty(files.path, files.preview)) {
     const at = files.tabs.indexOf(files.preview);
     files.replaced = { tab: files.preview, by: tab };
     forgetTab(files, files.preview);
@@ -354,12 +368,13 @@ function placeTab(files: ProjectFiles, tab: string, keep: boolean): void {
   files.active = tab;
 }
 
-/** No more than TABS tabs: the oldest go first, never one just opened (`spare`). */
+/** No more than TABS tabs: the oldest go first, never one just opened (`spare`) nor one with
+ * changes not saved. */
 function limitTabs(files: ProjectFiles, spare: string[]): void {
   while (files.tabs.length > TABS) {
-    const old = files.tabs.find((tab) => !spare.includes(tab));
+    const old = files.tabs.find((tab) => !spare.includes(tab) && !isDirty(files.path, tab));
     if (!old) return;
-    closeTab(files, old);
+    dropTab(files, old);
   }
 }
 
@@ -396,22 +411,30 @@ export function handOver(files: () => ProjectFiles) {
   };
 }
 
+/** A tab closed (its ×, ⌘W, its menu), asked about first when its file has changes not saved. */
 export function closeTab(files: ProjectFiles, file: string): void {
+  if (files.tabs.includes(file)) void closeTabAsking(files, [file]);
+}
+
+/** A tab closed as it is: what was read for it, and its file's changes, let go. */
+export function dropTab(files: ProjectFiles, file: string): void {
   const at = files.tabs.indexOf(file);
   if (at < 0) return;
   forgetTab(files, file);
   if (files.active === file) files.active = files.tabs[Math.min(at, files.tabs.length - 1)] ?? null;
 }
 
-/** A tab's menu: the other tabs, those left or right of it, or all closed. The shown one stays
- * when it is left open; otherwise the tab the menu was opened on is shown. */
+/** A tab's menu: the other tabs, those left or right of it, or all closed, those with changes not
+ * saved asked about in one dialog first. The shown one stays when it is left open; otherwise the
+ * tab the menu was opened on is shown. */
 export function closeTabs(files: ProjectFiles, file: string, which: "others" | "left" | "right" | "all"): void {
   const at = files.tabs.indexOf(file);
   if (at < 0) return;
   const drop =
     which === "all" ? files.tabs.slice() : which === "left" ? files.tabs.slice(0, at) : which === "right" ? files.tabs.slice(at + 1) : files.tabs.filter((tab) => tab !== file);
-  for (const tab of drop) forgetTab(files, tab);
-  if (!files.active || !files.tabs.includes(files.active)) files.active = files.tabs.includes(file) ? file : null;
+  void closeTabAsking(files, drop).then((closed) => {
+    if (closed && (!files.active || !files.tabs.includes(files.active))) files.active = files.tabs.includes(file) ? file : null;
+  });
 }
 
 /** ⌘W on a Files window: the tab shown closes, the next one taking its place; with no tab left,
@@ -427,6 +450,7 @@ function forgetTab(files: ProjectFiles, file: string): void {
   files.tabs.splice(files.tabs.indexOf(file), 1);
   if (files.preview === file) files.preview = null;
   files.opened.delete(file);
+  dropBuffer(files.path, file);
   files.commits.delete(file.slice(COMMIT_TAB.length));
 }
 
@@ -441,6 +465,8 @@ export async function readFile(files: ProjectFiles, file: string): Promise<void>
   const [view, diff] = await Promise.all([api.explorerRead(files.path, file).catch(() => null), readDiff(files, file)]);
   if (!files.tabs.includes(file) || files.opened.get(file)?.read !== read) return;
   files.opened.set(file, { view, diff, read });
+  // The editor's text, when it holds the file: taken in, or the disk's told beside the user's.
+  syncBuffer(files.path, file, view);
 }
 
 async function readDiff(files: ProjectFiles, file: string): Promise<ParsedDiff | null> {

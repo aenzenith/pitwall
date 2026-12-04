@@ -7,6 +7,7 @@ import OpenAILogo from "../components/OpenAILogo.vue";
 import Spinner from "../components/Spinner.vue";
 import { useBackdropClose } from "../lib/dialog";
 import { openUnfocused, useReturnFocus } from "../lib/dialogFocus";
+import { settleForUpdate } from "../lib/fileEdit";
 import { updateError } from "../lib/format";
 import { t } from "../lib/i18n";
 import { api } from "../lib/store";
@@ -84,6 +85,8 @@ const groups = computed(() =>
 /** When it works the app goes away under the dialog, so only a failure ever comes back. */
 async function install(): Promise<void> {
   if (installing.value) return;
+  // Files with changes not saved are asked about first; Cancel keeps Pitwall as it is.
+  if (!(await settleForUpdate())) return;
   installing.value = true;
   error.value = "";
   try {

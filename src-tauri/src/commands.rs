@@ -1570,6 +1570,70 @@ pub async fn explorer_commit_diff(app: AppHandle, path: String, id: String, file
     tauri::async_runtime::spawn_blocking(move || core.explorer_commit_diff(&path, &id, &file, from.as_deref())).await.ok().flatten()
 }
 
+/// Each open file's size and last change, as the Files window asks for them every few seconds
+/// to see one changed on disk (`explorer_write::stamp_of`).
+#[tauri::command]
+pub async fn explorer_stamps(app: AppHandle, path: String, files: Vec<String>) -> Vec<Option<String>> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.explorer_stamps(&path, &files)).await.unwrap_or_default()
+}
+
+/// A file saved from the Files window's editor, only while it holds the version the window read
+/// (`base`), unless the user said to write over it (`force`).
+#[tauri::command]
+pub async fn explorer_save(app: AppHandle, path: String, file: String, text: String, bom: bool, base: Option<String>, force: bool) -> crate::core::SaveResult {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.explorer_save(&path, &file, &text, bom, base.as_deref(), force))
+        .await
+        .unwrap_or(crate::core::SaveResult::Refused { reason: crate::core::Refusal::Failed })
+}
+
+/// "New File…" and "New Folder…" in the tree's menu: the new entry's path.
+#[tauri::command]
+pub async fn explorer_create(app: AppHandle, path: String, dir: String, name: String, folder: bool) -> Result<String, crate::core::Refusal> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.explorer_create(&path, &dir, &name, folder)).await.unwrap_or(Err(crate::core::Refusal::Failed))
+}
+
+/// "Rename" in the tree's menu: the entry's new path.
+#[tauri::command]
+pub async fn explorer_rename(app: AppHandle, path: String, file: String, name: String) -> Result<String, crate::core::Refusal> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.explorer_rename(&path, &file, &name)).await.unwrap_or(Err(crate::core::Refusal::Failed))
+}
+
+/// "Duplicate" in the tree's menu: the copy's path.
+#[tauri::command]
+pub async fn explorer_duplicate(app: AppHandle, path: String, file: String) -> Result<String, crate::core::Refusal> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.explorer_duplicate(&path, &file)).await.unwrap_or(Err(crate::core::Refusal::Failed))
+}
+
+/// "Move to Trash" in the tree's menu, once the user said yes.
+#[tauri::command]
+pub async fn explorer_trash(app: AppHandle, path: String, file: String) -> Result<(), crate::core::Refusal> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.explorer_trash(&path, &file)).await.unwrap_or(Err(crate::core::Refusal::Failed))
+}
+
+/// How many files the Files window holds changed and not saved: a quit asks about them first.
+#[tauri::command]
+pub fn files_unsaved(count: usize) {
+    crate::unsaved::set_count(count);
+}
+
+/// The unsaved files' dialog is up for the quit that was held.
+#[tauri::command]
+pub fn files_unsaved_shown() {
+    crate::unsaved::shown();
+}
+
+/// The unsaved files' dialog answered: `go` once they were saved or let go, else Cancel.
+#[tauri::command]
+pub fn files_quit_answer(app: AppHandle, go: bool) {
+    crate::unsaved::answer(&app, go);
+}
+
 /// A file or folder of the project shown in Finder (Explorer, the file manager).
 #[tauri::command]
 pub async fn explorer_reveal(app: AppHandle, path: String, file: String) -> bool {

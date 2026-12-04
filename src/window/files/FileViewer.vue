@@ -4,14 +4,16 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { absolutePath, closeTab, closeTabs, COMMIT_TAB, gutterOf, handOver, keepTab, markOf, revealInTree, sizeText, type ProjectFiles } from "../../lib/explorer";
+import { bufferOf, compareLines, dirtyFiles, editable, isDirty, keepMine, saveAll, saveBuffer, setEol, setIndent, takeDisk } from "../../lib/fileEdit";
 import { highlight, type HighlightResult } from "../../lib/highlight";
 import { language, t } from "../../lib/i18n";
 import { languageOf } from "../../lib/languages";
 import { isMac } from "../../lib/platform";
-import type { MenuEntry } from "../../lib/nativeMenu";
+import { useNativeMenu, type MenuEntry } from "../../lib/nativeMenu";
 import { api, snapshot } from "../../lib/store";
 import { resolvedTheme } from "../../lib/theme";
 import type { DiffLine } from "../../lib/unifiedDiff";
+import CodeEditor from "./CodeEditor.vue";
 import CodeView from "./CodeView.vue";
 import CommitView from "./CommitView.vue";
 import DiffView from "./DiffView.vue";
@@ -32,6 +34,80 @@ const mark = computed(() => (active.value ? markOf(props.files, active.value) : 
 const commitOf = (tab: string) => (tab.startsWith(COMMIT_TAB) ? tab.slice(COMMIT_TAB.length) : null);
 const commit = computed(() => (active.value ? commitOf(active.value) : null));
 const subjectOf = (id: string) => props.files.history?.commits.find((c) => c.id === id)?.subject ?? id;
+
+/* ---------- the editor: a text file the window can write is written in place ---------- */
+
+/** What the editor holds of the shown file, once it showed it. */
+const buffer = computed(() => (active.value ? bufferOf(props.files.path, active.value) : null));
+/** The shown file can be written here: text read whole, as UTF-8. */
+const writable = computed(() => !commit.value && editable(view.value));
+const dirty = (file: string) => isDirty(props.files.path, file);
+const editor = ref<InstanceType<typeof CodeEditor> | null>(null);
+
+/** Where the caret is, for the status bar: its line and column (from 1). */
+const caret = computed(() => {
+  const state = buffer.value?.state;
+  if (!state) return null;
+  const head = state.selection.main.head;
+  const line = state.doc.lineAt(head);
+  return { line: line.number, column: head - line.from + 1, picked: state.selection.ranges.length };
+});
+
+function save(): void {
+  if (active.value) void saveBuffer(props.files.path, active.value);
+}
+
+/** A strip's button pressed: once what it does is done, the keyboard is back in the text (the
+ * button it had is gone with the strip). */
+function stripDone(done?: unknown): void {
+  void Promise.resolve(done).then(() => nextTick(() => editor.value?.focus()));
+}
+
+/** A file just made in the tree: the keyboard goes into its text once the editor shows it. */
+const focusFor = ref<string | null>(null);
+let focusGiveUp: number | undefined;
+function focusSoon(): void {
+  focusFor.value = active.value;
+  clearTimeout(focusGiveUp);
+  focusGiveUp = window.setTimeout(() => (focusFor.value = null), 3000);
+}
+watch([editor, buffer, focusFor], () => {
+  if (!focusFor.value || !editor.value || buffer.value?.file !== focusFor.value) return;
+  focusFor.value = null;
+  clearTimeout(focusGiveUp);
+  void nextTick(() => editor.value?.focus());
+});
+
+/** The strip's Compare: the disk's text (removed) against the editor's (added). */
+const compared = computed(() => {
+  const b = buffer.value;
+  if (!b?.compare || !b.disk || "gone" in b.disk) return null;
+  return compareLines(b.disk.text, b.state.doc.toString());
+});
+
+const nativeMenu = useNativeMenu();
+
+/** The status bar's indentation: two or four spaces, or a tab, for the editor's keys. */
+function indentMenu(event: MouseEvent): void {
+  const b = buffer.value;
+  if (!b) return;
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  void nativeMenu.popup({ clientX: box.left, clientY: box.top }, [
+    { text: t("files.edit.spaces", { count: 2 }), checked: b.indent === "  ", action: () => setIndent(b, "  ") },
+    { text: t("files.edit.spaces", { count: 4 }), checked: b.indent === "    ", action: () => setIndent(b, "    ") },
+    { text: t("files.edit.tabs"), checked: b.indent === "\t", action: () => setIndent(b, "\t") },
+  ]);
+}
+
+/** The editor's text as it is now, a moment after it was written: what the Markdown preview
+ * beside it draws. */
+const liveText = ref<string | null>(null);
+watch(active, () => (liveText.value = null));
+/** What the preview beside the text draws: the editor's text, also when a tab with changes not
+ * saved comes back (its text is the buffer's, not the disk's). */
+const previewText = computed(() => liveText.value ?? (buffer.value?.dirty ? buffer.value.state.doc.toString() : text.value));
+/** The first line the editor shows, which the preview beside it follows. */
+const editorTop = ref<number | null>(null);
 
 /* ---------- colours: asked of the worker once per file, text and theme ---------- */
 
@@ -131,7 +207,7 @@ function pickLine(line: number): void {
 function showLine(line: number): void {
   pickLine(line);
   setMode("file");
-  setTimeout(() => code.value?.goTo(line));
+  setTimeout(() => (editor.value ? editor.value.goTo(line) : code.value?.goTo(line)));
 }
 
 /** A line the search opened its file at: shown as the file once its text is read, the line
@@ -147,7 +223,9 @@ watch(
     // The code view is there (and done with the file it showed before) a tick after.
     await nextTick();
     await nextTick();
-    if (active.value === goto.file) void code.value?.findAt(goto.text, goto.pattern, goto.line);
+    if (active.value !== goto.file) return;
+    if (editor.value) editor.value.findAt(goto.text, { ...props.files.searchOptions }, goto.line);
+    else void code.value?.findAt(goto.text, goto.pattern, goto.line);
   },
   { immediate: true },
 );
@@ -174,6 +252,29 @@ const PREVIEW_CHARS = 512 * 1024;
 const previewTooLarge = computed(() => previewKind.value === "markdown" && text.value.length > PREVIEW_CHARS);
 /** The preview in place of the text: the eye pressed, the file read as text, not its changes. */
 const previewing = computed(() => !!previewKind.value && !previewTooLarge.value && previewOn.value && mode.value === "file" && view.value?.kind === "text");
+/** A Markdown file written in this tab: the eye puts its preview beside the text, not in its place. */
+const splitting = computed(() => previewing.value && previewKind.value === "markdown" && writable.value && !!buffer.value?.touched);
+/** The editor in the room the file takes: a file it can write, as its text (or beside its preview);
+ * or one whose changes aren't saved and that the disk no longer holds as text (gone). */
+const editorShown = computed(
+  () => !commit.value && ((writable.value && mode.value === "file" && (!previewing.value || splitting.value)) || (!!buffer.value?.dirty && !editable(view.value))),
+);
+
+/** The strip over the editor, when there is something to say: the disk moved on, a save didn't
+ * write, the comparison is shown. */
+const notice = computed(() => {
+  const b = buffer.value;
+  if (!b || !editorShown.value) return null;
+  const gone = !!b.disk && "gone" in b.disk;
+  const disk = !!b.disk && !gone;
+  if (b.compare && disk) return { kind: "compare" as const, gone, disk };
+  if (b.conflict === "save") return { kind: "save" as const, gone, disk };
+  if (b.conflict === "changed") return { kind: "changed" as const, gone, disk };
+  if (b.error) return { kind: "error" as const, gone, disk };
+  return null;
+});
+
+const REFUSALS = { outside: "files.edit.refused.outside", name: "files.edit.refused.name", exists: "files.edit.refused.exists", notText: "files.edit.refused.notText", tooLarge: "files.edit.refused.tooLarge", readOnly: "files.edit.refused.readOnly", failed: "files.edit.refused.failed" } as const;
 
 function togglePreview(): void {
   if (!previewKind.value || previewTooLarge.value) return;
@@ -189,7 +290,7 @@ function togglePreview(): void {
   void nextTick(() => {
     if (!root || root.contains(document.activeElement)) return;
     if (!hadIt && document.activeElement && document.activeElement !== document.body) return;
-    (root.querySelector<HTMLElement>(".markdown-view, .scroller") ?? root).focus({ preventScroll: true });
+    (root.querySelector<HTMLElement>(".cm-content, .markdown-view, .scroller") ?? root).focus({ preventScroll: true });
   });
 }
 
@@ -321,7 +422,13 @@ onBeforeUnmount(() => stripSize?.disconnect());
  * under the pointer, and the double click keeps that file in a tab of its own. */
 const linkClicks = handOver(() => props.files);
 
-defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
+defineExpose({
+  openFind: () => (editor.value ? editor.value.openFind() : code.value?.openFind()),
+  togglePreview,
+  save,
+  saveAll: () => void saveAll(dirtyFiles(props.files.path)),
+  focusSoon,
+});
 </script>
 
 <template>
@@ -346,7 +453,10 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
             <span :class="['tab-name', commitOf(file) ? '' : tone(file), { preview: file === files.preview }]">{{ name(file) }}</span>
             <span v-if="(twins.get(name(file)) ?? 0) > 1" class="tab-dir">{{ folder(file) }}</span>
           </div>
-          <button type="button" class="x" data-h="btn" data-quiet tabindex="-1" :aria-label="t('files.closeTab', { name: name(file) })" @click.stop="closeTab(files, file)"><Icon name="close" :size="11" /></button>
+          <button type="button" :class="['x', { unsaved: dirty(file) }]" data-h="btn" data-quiet tabindex="-1" :aria-label="t('files.closeTab', { name: name(file) })" :title="dirty(file) ? t('files.edit.unsaved') : undefined" @click.stop="closeTab(files, file)">
+            <span v-if="dirty(file)" class="dot" aria-hidden="true"></span>
+            <Icon name="close" :size="11" class="close-ico" />
+          </button>
         </div>
         <span class="tabs-rest"></span>
       </div>
@@ -384,6 +494,37 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
       </div>
 
       <CommitView v-if="commit" :key="commit" :files="files" :id="commit" />
+      <template v-else-if="editorShown">
+        <!-- What the disk did meanwhile, or why a save didn't write: over the text, until answered.
+             (The buffer is made by the editor below as it first shows the file.) -->
+        <div v-if="notice && buffer" :class="['strip', notice.kind]" :role="notice.kind === 'save' || notice.kind === 'error' ? 'alert' : 'status'">
+          <Icon :name="notice.kind === 'compare' ? 'diff' : notice.kind === 'changed' ? 'restart' : 'info'" :size="12" class="strip-ico" />
+          <span v-if="notice.kind === 'compare'" class="strip-text"><span class="minus">−</span> {{ t("files.edit.diskSide") }} <span class="strip-sep">·</span> <span class="plus">+</span> {{ t("files.edit.mineSide") }}</span>
+          <span v-else-if="notice.kind === 'changed'" class="strip-text"><b>{{ t(notice.gone ? "files.edit.gone" : "files.edit.changed") }}</b></span>
+          <span v-else-if="notice.kind === 'save'" class="strip-text"><b>{{ t("files.edit.notSaved") }}</b> {{ t(notice.gone ? "files.edit.whyGone" : "files.edit.whyChanged") }}</span>
+          <span v-else class="strip-text"><b>{{ t("files.edit.notSaved") }}</b> {{ buffer.error ? t(REFUSALS[buffer.error]) : "" }}</span>
+          <button v-if="notice.disk && notice.kind !== 'compare'" type="button" class="control strip-btn" data-h="btn" data-ghostbtn @click="buffer.compare = true"><Icon name="diff" :size="12" />{{ t("files.edit.compare") }}</button>
+          <button v-if="notice.disk && notice.kind !== 'error'" type="button" class="control strip-btn" data-h="btn" data-ghostbtn @click="stripDone(takeDisk(buffer))">{{ t("files.edit.takeDisk") }}</button>
+          <button v-if="notice.kind === 'save' || notice.kind === 'compare' || (notice.kind === 'changed' && notice.gone)" type="button" class="control strip-btn" data-h="btn" :data-primary="notice.kind === 'compare' ? '' : undefined" :data-tone="notice.kind === 'save' ? 'bad' : undefined" @click="stripDone(saveBuffer(files.path, buffer.file, true))">{{ t(notice.kind === "save" ? "files.edit.overwrite" : "files.edit.saveMine") }}</button>
+          <button
+            v-if="notice.kind !== 'save'"
+            type="button"
+            class="icon strip-x"
+            data-h="btn"
+            data-quiet
+            :aria-label="t(notice.kind === 'changed' ? 'files.edit.keepMine' : 'common.close')"
+            :title="t(notice.kind === 'changed' ? 'files.edit.keepMine' : 'common.close')"
+            @click="stripDone(notice.kind === 'compare' ? (buffer.compare = false) : notice.kind === 'error' ? (buffer.error = null) : keepMine(buffer))"
+          >
+            <Icon name="close" :size="11" />
+          </button>
+        </div>
+        <DiffView v-if="compared" :lines="compared" :palette="[]" :tokens="null" />
+        <div v-show="!compared" :class="['edit-area', { split: splitting }]">
+          <CodeEditor ref="editor" :files="files" :file="active" :view="writable && view?.kind === 'text' ? view : null" :palette="palette" :tokens="tokens" :gutter="gutter" @line="pickLine" @text="liveText = $event" @top="editorTop = $event" />
+          <MarkdownView v-if="splitting" :key="active" :files="files" :file="active" :text="previewText" :current="current" :follow="editorTop" class="beside" @line="pickLine" @opened="linkClicks.arm" />
+        </div>
+      </template>
       <div v-else-if="view === undefined" class="state"><Spinner /></div>
       <!-- A file gone from the folder (deleted, in Source control): its changes, if Git has them. -->
       <DiffView v-else-if="view === null && diffLines" :lines="diffLines" :palette="[]" :tokens="null" />
@@ -405,14 +546,24 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
       <CodeView v-else ref="code" :text="text" :palette="palette" :tokens="tokens" :gutter="gutter" :current="current" @line="pickLine" />
 
       <div class="status">
-        <span class="item"><Icon name="lock" :size="11" />{{ t("files.readOnly") }}</span>
+        <template v-if="editorShown && buffer && caret">
+          <button type="button" class="item cell" :title="t('files.edit.goto')" @click="editor?.openGoto()">{{ t("files.edit.caret", { line: caret.line, column: caret.column }) }}<template v-if="caret.picked > 1"> · {{ t("files.edit.carets", { count: caret.picked }) }}</template></button>
+          <button type="button" class="item cell" :title="t('files.edit.indent')" @click="indentMenu">{{ buffer.indent === "\t" ? t("files.edit.tabs") : t("files.edit.spaces", { count: buffer.indent.length }) }}</button>
+          <button type="button" class="item cell" :title="t('files.edit.eol')" @click="setEol(buffer, buffer.eol === '\n' ? '\r\n' : '\n')">{{ buffer.eol === "\n" ? "LF" : "CRLF" }}</button>
+          <span class="item">{{ buffer.bom ? "UTF-8 BOM" : "UTF-8" }}</span>
+          <span class="item">{{ languageName }}</span>
+          <button v-if="diffLines && view?.kind === 'text'" type="button" data-h="btn" data-ghostbtn class="diff" :aria-label="t('files.view.diffCount', { added: counts.added, removed: counts.removed })" @click="setMode('diff')">
+            <Icon name="diff" :size="12" />{{ t("files.view.diff") }}<span class="count"><span class="plus">+{{ counts.added }}</span> <span class="minus">−{{ counts.removed }}</span></span><span class="blocks" aria-hidden="true"><b v-for="k in 5" :key="k" :class="k <= addedBlocks ? 'a' : 'd'"></b></span>
+          </button>
+        </template>
+        <span v-else-if="!writable" class="item"><Icon name="lock" :size="11" />{{ t("files.readOnly") }}</span>
         <template v-if="pictureShown && view">
           <span class="item">{{ pictureType }}</span>
           <span v-if="pictureNow" class="item">{{ t("files.pixels", { width: pictureNow.width, height: pictureNow.height }) }}</span>
           <span class="item">{{ sizeText(view.size) }}</span>
           <span v-if="pictureNow?.zoomable" class="item">{{ percent(pictureNow.zoom) }}</span>
         </template>
-        <template v-else-if="view?.kind === 'text'">
+        <template v-else-if="view?.kind === 'text' && !editorShown">
           <span class="item">{{ languageName }}</span>
           <span class="item">{{ view.lossy ? t("files.notUtf8") : "UTF-8" }}</span>
           <span class="item">{{ t("files.lines", { count: lineCount }) }}</span>
@@ -434,7 +585,11 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
         <span v-if="commit" class="item mono">{{ commit.slice(0, 12) }}</span>
         <span class="grow"></span>
         <template v-if="!commit">
-          <button type="button" class="open" data-h="btn" data-ghostbtn @click="openInEditor"><Icon name="editor" :size="12" />{{ current ? t("files.openAt", { line: current }) : t("common.openInEditor") }}</button>
+          <button v-if="buffer?.dirty" type="button" class="open save" data-h="btn" data-primary :disabled="buffer.saving" :title="`${t('common.save')} (${isMac ? '⌘S' : 'Ctrl+S'})`" @click="save">
+            {{ t("common.save") }}<span class="key">{{ isMac ? "⌘S" : "Ctrl+S" }}</span>
+          </button>
+          <button v-if="editorShown" type="button" class="icon" data-h="btn" data-quiet :aria-label="current ? t('files.openAt', { line: current }) : t('common.openInEditor')" :title="current ? t('files.openAt', { line: current }) : t('common.openInEditor')" @click="openInEditor"><Icon name="editor" :size="13" /></button>
+          <button v-else type="button" class="open" data-h="btn" data-ghostbtn @click="openInEditor"><Icon name="editor" :size="12" />{{ current ? t("files.openAt", { line: current }) : t("common.openInEditor") }}</button>
           <button type="button" class="icon" data-h="btn" data-quiet :aria-label="revealLabel" :title="revealLabel" @click="api.explorerReveal(files.path, active)"><Icon name="folder" :size="13" /></button>
           <button type="button" class="icon" data-h="btn" data-quiet :aria-label="t('files.copyPath')" :title="t('files.copyPath')" @click="copyPath"><Icon name="copy" :size="13" /></button>
         </template>
@@ -607,6 +762,29 @@ defineExpose({ openFind: () => code.value?.openFind(), togglePreview });
   color: var(--text-strong);
 }
 
+/* A file with changes not saved: a dot where its × is, the × under the pointer, as VS Code's. */
+.x.unsaved {
+  opacity: 1;
+}
+
+.x .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-soft);
+}
+
+.x.unsaved .close-ico,
+.x.unsaved:hover .dot,
+.tab:hover .x.unsaved .dot {
+  display: none;
+}
+
+.x.unsaved:hover .close-ico,
+.tab:hover .x.unsaved .close-ico {
+  display: block;
+}
+
 .tabs-rest {
   flex: 1;
 }
@@ -679,11 +857,11 @@ button.crumb:hover {
 }
 
 /* Another file in: its face settles, a band of light passes down once (a fade alone, still). */
-.viewer.scan > :is(.code-view, .diff-view, .commit-view, .markdown-view, .image-view, .state) {
+.viewer.scan > :is(.code-view, .diff-view, .commit-view, .markdown-view, .image-view, .state, .edit-area) {
   animation: files-scan 0.3s both cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.viewer.scan > :is(.code-view, .diff-view)::after {
+.viewer.scan > :is(.code-view, .diff-view, .edit-area)::after {
   content: "";
   position: absolute;
   left: 0;
@@ -696,7 +874,7 @@ button.crumb:hover {
   animation: files-band 0.55s both ease-out;
 }
 
-:root[data-theme="light"] .viewer.scan > :is(.code-view, .diff-view)::after {
+:root[data-theme="light"] .viewer.scan > :is(.code-view, .diff-view, .edit-area)::after {
   background: linear-gradient(180deg, transparent, rgba(20, 24, 32, 0.05), transparent);
 }
 
@@ -704,7 +882,7 @@ button.crumb:hover {
   animation: files-fade 0.15s both;
 }
 
-:root.h-still .viewer.scan > :is(.code-view, .diff-view)::after {
+:root.h-still .viewer.scan > :is(.code-view, .diff-view, .edit-area)::after {
   display: none;
 }
 
@@ -733,11 +911,115 @@ button.crumb:hover {
 }
 
 /* The file's screen: opaque, its own faint frame, a step in from the glass round it. */
-.viewer > :is(.code-view, .diff-view) {
+.viewer > :is(.code-view, .diff-view, .edit-area) {
   position: relative;
   margin: 2px 2px 0;
   border-radius: 4px;
   box-shadow: inset 0 0 0 1px var(--files-edge);
+}
+
+/* The editor's room: the file's text, and a Markdown file's preview beside it once it is written. */
+.edit-area {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.edit-area.split > :deep(.code-editor) {
+  flex: 1 1 50%;
+  min-width: 0;
+  border-right: 1px solid var(--files-edge);
+}
+
+.edit-area > .beside {
+  flex: 1 1 50%;
+  min-width: 0;
+}
+
+/* What the disk did meanwhile, or why a save didn't write: a strip over the text until answered. */
+.strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin: 0 2px 6px;
+  padding: 0 6px 0 12px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.strip.save,
+.strip.error {
+  background: color-mix(in srgb, var(--crash) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crash) 30%, transparent);
+}
+
+.strip.compare {
+  background: var(--bg-code-line);
+  box-shadow: inset 0 0 0 1px var(--files-edge);
+}
+
+.strip b {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.strip-ico {
+  flex-shrink: 0;
+  color: var(--warn-text);
+}
+
+.strip.save .strip-ico,
+.strip.error .strip-ico {
+  color: var(--crash-text);
+}
+
+.strip.compare .strip-ico {
+  color: var(--text-subtle);
+}
+
+.strip-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip-text .minus {
+  color: var(--crash-text);
+  font-family: var(--font-mono);
+}
+
+.strip-text .plus {
+  color: var(--run-text);
+  font-family: var(--font-mono);
+}
+
+.strip-sep {
+  margin: 0 4px;
+  color: var(--text-faint);
+}
+
+.strip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.strip-x {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
 }
 
 .state {
@@ -817,6 +1099,38 @@ button.crumb:hover {
 
 .status .mono {
   font-family: var(--font-mono);
+}
+
+/* What the status bar says of the editor that a click changes: the caret's place (⌃G), the
+ * indentation, the line ending. */
+.status .cell {
+  height: 24px;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 11.5px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.status .cell:first-child {
+  border-left: 0;
+}
+
+.status .cell:hover {
+  color: var(--text-strong);
+}
+
+.status .save {
+  margin-right: 2px;
+}
+
+.status .save .key {
+  margin-left: 6px;
+  font-size: 10.5px;
+  opacity: 0.65;
 }
 
 .status .grow {

@@ -84,6 +84,27 @@
         "ja": "セッションに「レビュー待ちを片付けて」と頼むと、カードをまとめて「完了」へ移します。頼まれない限り、勝手には動かしません。",
         "zh-Hans": "让会话清理“待审查”，它会一次把这些卡片都移到“已完成”。只有你开口时它才会这么做。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Edit files right in the Files window",
+        "tr": "Dosyalar artık Dosyalar penceresinde düzenlenebiliyor",
+        "de": "Dateien direkt im Dateien-Fenster bearbeiten",
+        "es": "Edita archivos en la propia ventana Archivos",
+        "ru": "Файлы можно править прямо в окне «Файлы»",
+        "ja": "ファイルウィンドウでそのまま編集できます",
+        "zh-Hans": "在文件窗口里就能直接编辑文件"
+      },
+      "body": {
+        "en": "Type in a file and press ⌘S to save it. If an agent changes the file while you're at it, Pitwall tells you and lets you compare. The tree can now make, rename and trash files too.",
+        "tr": "Dosyaya yazıp ⌘S ile kaydedebilirsin. Sen yazarken bir ajan dosyayı değiştirirse Pitwall haber veriyor, iki hali karşılaştırabiliyorsun. Ağaçtan dosya oluşturabilir, adını değiştirebilir ya da çöpe atabilirsin.",
+        "de": "Tipp einfach in eine Datei und sichere sie mit ⌘S. Ändert ein Agent sie, während du schreibst, sagt Pitwall Bescheid und zeigt dir beide Fassungen. Im Baum legst du jetzt auch Dateien an, benennst sie um oder wirfst sie weg.",
+        "es": "Escribe en un archivo y guárdalo con ⌘S. Si un agente lo cambia mientras tanto, Pitwall te avisa y puedes comparar. Desde el árbol también puedes crear, renombrar y tirar archivos a la papelera.",
+        "ru": "Пишите прямо в файле и сохраняйте его ⌘S. Если агент изменит файл, пока вы его правите, Pitwall предупредит и даст сравнить. В дереве теперь можно создавать, переименовывать и удалять файлы.",
+        "ja": "ファイルに直接書き込んで ⌘S で保存できます。編集中にエージェントがそのファイルを変えると Pitwall が知らせ、見比べられます。ツリーからファイルの作成、名前の変更、ゴミ箱への移動もできます。",
+        "zh-Hans": "直接在文件里输入，按 ⌘S 保存。你编辑时如果有代理改了这个文件，Pitwall 会提醒你，还能对比两边。文件树里现在也能新建、重命名文件，或把它移到废纸篓。"
+      }
     }
   ]
 }

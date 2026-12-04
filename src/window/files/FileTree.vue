@@ -20,26 +20,37 @@ import {
   type ProjectFiles,
   type SearchOptions,
 } from "../../lib/explorer";
+import { commitTreeEdit, endTreeEdit, treeEdits, type Refusal } from "../../lib/fileEdit";
 import { fuzzy, segments } from "../../lib/fuzzy";
 import { t } from "../../lib/i18n";
 import { isMac, keys } from "../../lib/platform";
 import { api } from "../../lib/store";
 
 const props = defineProps<{ files: ProjectFiles }>();
-const emit = defineEmits<{ menu: [event: MouseEvent | { clientX: number; clientY: number }, path: string, dir: boolean] }>();
+const emit = defineEmits<{
+  menu: [event: MouseEvent | { clientX: number; clientY: number }, path: string, dir: boolean];
+  /** A row's key: rename it (Return on a Mac, F2 elsewhere) or move it to the Trash (⌘⌫, Delete). */
+  act: [act: "rename" | "trash", path: string, dir: boolean];
+  /** A file made in the tree, to open with the keyboard in it. */
+  created: [path: string];
+}>();
 
 const STEP = 14;
 const BASE = 8;
 
 type Row =
-  | { kind: "entry"; path: string; name: string; dir: boolean; link: boolean; depth: number; open: boolean; mark: Mark | null }
+  | { kind: "entry"; path: string; name: string; dir: boolean; link: boolean; depth: number; open: boolean; mark: Mark | null; renaming: boolean }
+  | { kind: "new"; path: string; depth: number; folder: boolean }
   | { kind: "loading" | "empty" | "error"; path: string; depth: number }
   | { kind: "more"; path: string; depth: number; count: number };
 
 /** The tree as rows: open folders' entries under them, each folder's state where it has none. */
 const rows = computed<Row[]>(() => {
   const out: Row[] = [];
+  const edit = editing.value?.edit;
   const walk = (dir: string, depth: number): void => {
+    // A new file's or folder's name is written at the top of the folder it goes into.
+    if (edit && edit.kind !== "rename" && edit.dir === dir) out.push({ kind: "new", path: `${dir}/…new`, depth, folder: edit.kind === "folder" });
     const folder = props.files.folders.get(dir);
     if (!folder || (folder.state === "loading" && !folder.listing)) {
       out.push({ kind: "loading", path: `${dir}/…loading`, depth });
@@ -54,7 +65,7 @@ const rows = computed<Row[]>(() => {
       const path = dir ? `${dir}/${entry.name}` : entry.name;
       const open = entry.dir && props.files.expanded.has(path);
       const mark = entry.dir ? folderMarkOf(props.files, path) : markOf(props.files, path);
-      out.push({ kind: "entry", path, name: entry.name, dir: entry.dir, link: entry.link, depth, open, mark });
+      out.push({ kind: "entry", path, name: entry.name, dir: entry.dir, link: entry.link, depth, open, mark, renaming: edit?.kind === "rename" && edit.path === path });
       if (open) walk(path, depth + 1);
     }
     if (folder.listing.more) out.push({ kind: "more", path: `${dir}/…more`, depth, count: folder.listing.more });
@@ -112,9 +123,26 @@ function onKey(event: KeyboardEvent): void {
       else if (parent !== null) focusRow(parent);
       break;
     case "Enter":
+      // Return renames on a Mac, as Finder's and VS Code's do there; elsewhere it opens.
+      if (isMac) emit("act", "rename", row.path, row.dir);
+      else if (row.dir) toggleFolder(props.files, row.path);
+      else openFile(props.files, row.path);
+      break;
     case " ":
       if (row.dir) toggleFolder(props.files, row.path);
       else openFile(props.files, row.path);
+      break;
+    case "F2":
+      if (isMac) return;
+      emit("act", "rename", row.path, row.dir);
+      break;
+    case "Backspace":
+      if (!isMac || !event.metaKey) return;
+      emit("act", "trash", row.path, row.dir);
+      break;
+    case "Delete":
+      if (isMac && !event.metaKey) return;
+      emit("act", "trash", row.path, row.dir);
       break;
     default:
       return;
@@ -127,6 +155,92 @@ function onMenuKey(event: KeyboardEvent, row: Extract<Row, { kind: "entry" }>): 
   event.preventDefault();
   const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
   emit("menu", { clientX: box.left + 24, clientY: box.bottom }, row.path, row.dir);
+}
+
+/* ---------- a name written in the tree: a new file or folder, or a rename ---------- */
+
+const editing = computed(() => treeEdits.get(props.files.path) ?? null);
+const draft = ref("");
+const nameBox = ref<HTMLInputElement | null>(null);
+const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+const REFUSALS: Record<Refusal, string> = {
+  outside: "files.tree.refused.outside",
+  name: "files.tree.refused.name",
+  exists: "files.tree.refused.exists",
+  notText: "files.tree.refused.failed",
+  tooLarge: "files.tree.refused.failed",
+  readOnly: "files.tree.refused.readOnly",
+  failed: "files.tree.refused.failed",
+};
+const refusal = computed(() => (editing.value?.error ? t(REFUSALS[editing.value.error] as Parameters<typeof t>[0]) : ""));
+
+// A box opened: the search gives way to the tree, and the box takes the keyboard, a rename's name
+// picked up to its extension.
+watch(
+  () => editing.value?.edit,
+  (edit) => {
+    if (!edit) return;
+    query.value = "";
+    draft.value = edit.kind === "rename" ? baseName(edit.path) : "";
+    void nextTick(() => {
+      const box = nameBox.value;
+      if (!box) return;
+      box.focus();
+      const dot = edit.kind === "rename" && !edit.dir ? draft.value.lastIndexOf(".") : -1;
+      box.setSelectionRange(0, dot > 0 ? dot : draft.value.length);
+    });
+  },
+  { immediate: true },
+);
+
+/** The name written: made or renamed, or the box closed when nothing changed. A refusal keeps the
+ * box, its reason under it. */
+async function commitEdit(): Promise<boolean> {
+  const open = editing.value;
+  if (!open || open.busy) return true;
+  const edit = open.edit;
+  const name = draft.value.trim();
+  if (!name || (edit.kind === "rename" && name === baseName(edit.path))) {
+    endTreeEdit(props.files);
+    if (edit.kind === "rename") focusRow(edit.path);
+    return true;
+  }
+  const path = await commitTreeEdit(props.files, name);
+  if (!path) {
+    void nextTick(() => nameBox.value?.focus());
+    return false;
+  }
+  if (edit.kind === "file") emit("created", path);
+  else focusRow(path);
+  return true;
+}
+
+function cancelEdit(): void {
+  const edit = editing.value?.edit;
+  endTreeEdit(props.files);
+  if (edit?.kind === "rename") focusRow(edit.path);
+  else list.value?.querySelector<HTMLElement>("[tabindex='0']")?.focus();
+}
+
+function onEditKey(event: KeyboardEvent): void {
+  // The tree's own keys stay out of the box.
+  event.stopPropagation();
+  if (event.isComposing) return;
+  if (event.key === "Enter") {
+    event.preventDefault();
+    void commitEdit();
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    cancelEdit();
+  }
+}
+
+/** The box left (a click elsewhere): what was written is made, as in VS Code; a name refused then
+ * lets the box go. Pitwall itself left keeps it as it is. */
+async function onEditBlur(): Promise<void> {
+  if (!editing.value || editing.value.busy || !document.hasFocus()) return;
+  if (!(await commitEdit())) endTreeEdit(props.files);
 }
 
 const MARK_NAMES: Record<Mark, string> = { M: "files.mark.changed", A: "files.mark.added", R: "files.mark.renamed", D: "files.mark.deleted", U: "files.mark.untracked", "!": "files.mark.conflict", I: "files.mark.ignored" };
@@ -485,10 +599,34 @@ defineExpose({ focusSearch });
       </template>
     </div>
 
-    <div v-else ref="list" class="rows" data-h="list" data-hclip role="tree" :aria-label="t('files.tree')" @keydown="onKey">
+    <div v-else ref="list" class="rows" data-h="list" data-hclip role="tree" :aria-label="t('files.tree')" @keydown="onKey" @contextmenu.self.prevent="emit('menu', $event, '', true)">
       <template v-for="row in rows" :key="row.path">
+        <template v-if="row.kind === 'new' || (row.kind === 'entry' && row.renaming)">
+        <div class="row editing" :style="{ paddingLeft: `${BASE + row.depth * STEP}px` }">
+          <span v-for="level in row.depth" :key="level" class="guide" :style="{ left: `${BASE + (level - 1) * STEP + 7}px` }" aria-hidden="true"></span>
+          <span class="twisty" aria-hidden="true"></span>
+          <Icon v-if="row.kind === 'new' ? row.folder : row.dir" name="folder" :size="14" class="ico" />
+          <FileIcon v-else :path="draft || (row.kind === 'entry' ? row.path : '')" class="fico" />
+          <input
+            :ref="(el) => (nameBox = el as HTMLInputElement | null)"
+            v-model="draft"
+            class="name-box"
+            data-h="field"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            :aria-label="t(row.kind === 'entry' ? 'files.tree.rename' : row.folder ? 'files.tree.newFolder' : 'files.tree.newFile')"
+            :aria-invalid="!!refusal"
+            :disabled="editing?.busy"
+            @keydown="onEditKey"
+            @blur="onEditBlur"
+            @input="editing && (editing.error = null)"
+          />
+        </div>
+        <div v-if="refusal" class="edit-error" role="alert" :style="{ marginLeft: `${BASE + row.depth * STEP + 36}px` }">{{ refusal }}</div>
+        </template>
         <div
-          v-if="row.kind === 'entry'"
+          v-else-if="row.kind === 'entry'"
           data-h="row"
           role="treeitem"
           :aria-level="row.depth + 1"
@@ -793,6 +931,33 @@ defineExpose({ focusSearch });
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A name being written: the row's own box, the kit's field, as tall as the row. */
+.row.editing {
+  cursor: default;
+}
+
+.name-box {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 5px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text-strong);
+}
+
+.edit-error {
+  margin: 2px 6px 4px 0;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: var(--bg-diff-del);
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--bad-text);
+  white-space: normal;
 }
 
 .link {

@@ -736,6 +736,26 @@ export const api = {
   explorerCommitDiff: (path: string, id: string, file: string, from: string | null) => invoke<string | null>("explorer_commit_diff", { path, id, file, from }),
   /** A file or folder of the project shown in Finder. */
   explorerReveal: (path: string, file: string) => invoke<boolean>("explorer_reveal", { path, file }),
+  /* What the Files window writes (core/explorer_write.rs), each on the user's word. */
+  /** The open files' stamps (size and last change), null for one gone: a moved one is read again. */
+  explorerStamps: (path: string, files: string[]) => invoke<Array<string | null>>("explorer_stamps", { path, files }),
+  /** The editor's text saved, only over the version `base` it was read as unless `force`. */
+  explorerSave: (path: string, file: string, text: string, bom: boolean, base: string | null, force: boolean) =>
+    invoke<import("./fileEdit").Saved>("explorer_save", { path, file, text, bom, base, force }),
+  /** A new empty file, or a folder, in `dir`: its path. Rejects with the reason (`Refusal`). */
+  explorerCreate: (path: string, dir: string, name: string, folder: boolean) => invoke<string>("explorer_create", { path, dir, name, folder }),
+  /** A file or folder renamed in its folder: its new path. Rejects with the reason. */
+  explorerRename: (path: string, file: string, name: string) => invoke<string>("explorer_rename", { path, file, name }),
+  /** A copy beside the file: its path. Rejects with the reason. */
+  explorerDuplicate: (path: string, file: string) => invoke<string>("explorer_duplicate", { path, file }),
+  /** A file or folder sent to the Trash. Rejects with the reason. */
+  explorerTrash: (path: string, file: string) => invoke<void>("explorer_trash", { path, file }),
+  /** How many files the editor holds changed and not saved: a quit asks about them first. */
+  filesUnsaved: (count: number) => invoke("files_unsaved", { count }),
+  /** The unsaved files' dialog is up for the quit that was held. */
+  filesUnsavedShown: () => invoke("files_unsaved_shown"),
+  /** The unsaved files' dialog answered a held quit: go on, or stay. */
+  filesQuitAnswer: (go: boolean) => invoke("files_quit_answer", { go }),
   /** A listed project's folder, or one right inside the projects folder, in Finder; false when refused. */
   revealFolder: (path: string) => invoke<boolean>("reveal_folder", { path }),
   /* The chequered flag (core/flag.rs): what is still open, before a quit and from Today's bar. */

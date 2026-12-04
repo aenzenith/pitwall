@@ -23,7 +23,9 @@ import { resolvedTheme } from "../../lib/theme";
  * Its pictures: the project's own read through the core, one on the web named and never
  * loaded. A click on a block picks its line for "Open in editor".
  */
-const props = defineProps<{ files: ProjectFiles; file: string; text: string; current: number | null }>();
+/** `follow`: beside the editor, the first line it shows: the preview keeps that line's block at its
+ * top as the editor scrolls and as the text is written. */
+const props = defineProps<{ files: ProjectFiles; file: string; text: string; current: number | null; follow?: number | null }>();
 /** `opened`: a link opened that file, in the preview tab (a double click keeps it, in FileViewer). */
 const emit = defineEmits<{ line: [line: number]; opened: [file: string] }>();
 
@@ -54,7 +56,8 @@ async function render(): Promise<void> {
   showPictures(box);
   void colourCode(box, dark, mine);
   void lib.drawDiagrams(box, dark, t("files.md.diagramFailed"), t("files.md.diagramsCapped", { count: lib.DIAGRAMS }));
-  if (!first) box.scrollTop = keep;
+  if (props.follow) toTop(box, props.follow);
+  else if (!first) box.scrollTop = keep;
   else if (!takePending(box) && props.current) toLine(box, props.current);
 }
 
@@ -222,6 +225,26 @@ function holdAnchor(box: HTMLElement, hash: string): void {
   hold = { stop };
 }
 onBeforeUnmount(() => hold?.stop());
+
+/** The block holding line `line` at the top of the view (the editor beside it scrolled there). */
+function toTop(box: HTMLElement, line: number): void {
+  let found: HTMLElement | null = null;
+  for (const block of box.querySelectorAll<HTMLElement>("[data-line]")) {
+    if (Number(block.dataset.line) <= line) found = block;
+    else break;
+  }
+  box.scrollTop = found ? Math.max(0, offsetIn(box, found) - 8) : 0;
+}
+
+let followFrame = 0;
+watch(
+  () => props.follow,
+  (line) => {
+    if (!line) return;
+    cancelAnimationFrame(followFrame);
+    followFrame = requestAnimationFrame(() => root.value && toTop(root.value, line));
+  },
+);
 
 /** The last block that starts at or before `line`, in the middle of the view. */
 function toLine(box: HTMLElement, line: number): void {

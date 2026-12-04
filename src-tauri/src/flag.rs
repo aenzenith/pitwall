@@ -52,7 +52,9 @@ pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
 
     let app = app.clone();
     thread::spawn(move || {
-        let held = hold(&app);
+        // Files changed in the Files window and not saved are asked about first, whatever
+        // Settings says of the flag (`unsaved.rs`).
+        let held = crate::unsaved::holds(&app) || hold(&app);
         WEIGHING.store(false, Ordering::SeqCst);
         if !held {
             app.exit(0);
