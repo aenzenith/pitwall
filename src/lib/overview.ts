@@ -12,11 +12,11 @@ import { agentName, agentOf, agentOn, agentsOn } from "./agents";
 import { codexFuel, codexRefillAt } from "./codexFuel";
 import { keepDay } from "./dayCache";
 import { leadOf, left, pace } from "./fuel";
-import { hasAgent, lapAgent, type LapView, type RunMark, type RunResult } from "./laps";
+import { hasAgent, lapAgent, type LapPlace, type LapView, type RunMark, type RunResult } from "./laps";
 import { atWork } from "./pages";
 import { WAIT_RANK } from "./sessions";
 import { projectAgentChoice, refillAt } from "./start";
-import { api, board, fuel, laps, now, sessions, snapshot } from "./store";
+import { api, board, fuel, laps, now, rootPlace, sessions, snapshot } from "./store";
 import type { Agent, AgentStartChoice, Card, CommandView, DaySummary, Project, SessionRow, Turn, UsageState, UsageWindow } from "./types";
 
 /* ---------- the lanes ---------- */
@@ -42,7 +42,8 @@ export type LaneAgent = {
 };
 
 /** A lane of the road: a project, its server, its agents (those that wait first) and the board's
- * cards of it that are in review. */
+ * cards of it that are in review. `root`: the projects folder's (core/root.rs), the last lane, with
+ * no server, board or Git line of its own. */
 export type Lane = {
   path: string;
   name: string;
@@ -50,6 +51,7 @@ export type Lane = {
   serving: Serving;
   agents: LaneAgent[];
   reviews: Card[];
+  root?: boolean;
 };
 
 export function isWait(state: LaneAgent["state"]): state is WaitKind {
@@ -60,6 +62,26 @@ export function isWait(state: LaneAgent["state"]): state is WaitKind {
  * calls for you as much as a question does). */
 export function onRoad(project: Project): boolean {
   return project.favourite || atWork(project) || project.status === "crashed";
+}
+
+/** A path without the separators at its end, as two places of one folder are compared. */
+function bare(path: string): string {
+  return path.replace(/[\\/]+$/, "");
+}
+
+/** Whether a lap runs on `lane`: a project's job on its project's lane, a folder's job on the
+ * projects folder's when it is that folder; any other folder's job is on no lane. */
+export function lapOn(place: LapPlace, lane: Pick<Lane, "path" | "root">): boolean {
+  return (place.kind === "folder") === !!lane.root && bare(place.path) === bare(lane.path);
+}
+
+/** The projects folder's lane (`Snapshot.root`), while something of it is open there: a session of
+ * an agent that is on, idle too, or one of its tabs; null otherwise. */
+export function rootLane(root: Project | null, rows: readonly SessionRow[], on: (agent: Agent) => boolean): Lane | null {
+  if (!root) return null;
+  const agents = laneAgents(root, rows, on);
+  if (!agents.length && !root.terminals.length) return null;
+  return { path: root.path, name: root.name, project: root, serving: "stopped", agents, reviews: [], root: true };
 }
 
 export function serving(project: Project): Serving {
@@ -300,11 +322,11 @@ export async function loadToday(): Promise<void> {
 const listed = computed(() => snapshot.value?.projects ?? []);
 
 /** The road's lanes, in the list's own order (a lane never moves under the eye; the tower orders
- * them). */
+ * them), and last, behind its line, the projects folder's while something of it is open. */
 export const lanes = computed<Lane[]>(() => {
   const rows = sessions.value?.sessions ?? [];
   const cards = board.value ?? [];
-  return listed.value.filter(onRoad).map((project) => ({
+  const out: Lane[] = listed.value.filter(onRoad).map((project) => ({
     path: project.path,
     name: project.name,
     project,
@@ -312,13 +334,19 @@ export const lanes = computed<Lane[]>(() => {
     agents: laneAgents(project, rows, agentOn),
     reviews: cards.filter((card) => card.path === project.path && card.column === "review"),
   }));
+  const root = rootLane(rootPlace.value, rows, agentOn);
+  if (root) out.push(root);
+  return out;
 });
 
 /** The laps of a listed project, and every lap the core sent. */
 export const lapList = computed<LapView[]>(() => laps.value?.laps ?? []);
 
-/** The paths a lap runs in right now. */
-export const lapping = computed(() => new Set(lapList.value.filter((lap) => lap.running && lap.place.kind === "project").map((lap) => lap.place.path)));
+/** The lanes a lap runs on right now, by path. */
+export const lapping = computed(() => {
+  const running = lapList.value.filter((lap) => lap.running);
+  return new Set(lanes.value.filter((lane) => running.some((lap) => lapOn(lap.place, lane))).map((lane) => lane.path));
+});
 
 export const tower = computed(() => towerOrder(lanes.value, lapping.value));
 

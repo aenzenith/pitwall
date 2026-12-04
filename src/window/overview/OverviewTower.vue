@@ -6,6 +6,7 @@ import ServerDot from "../../components/ServerDot.vue";
 import { clock } from "../../lib/day";
 import { toggleFiles } from "../../lib/explorer";
 import { t } from "../../lib/i18n";
+import { lapNewIn } from "../../lib/laps";
 import { useNativeMenu } from "../../lib/nativeMenu";
 import { KIT } from "../../lib/hud/kit";
 import { HUD_TICK } from "../../lib/hud/types";
@@ -13,7 +14,8 @@ import { cardAgent } from "../../lib/board";
 import { towerPainter } from "../../lib/night/cockpit";
 import { look } from "../../lib/night/live";
 import { openInWindow, openTarget } from "../../lib/open";
-import { isWait, lapList, lapping, tower, towerRank, type Lane } from "../../lib/overview";
+import { isMac, isWindows } from "../../lib/platform";
+import { isWait, lapList, lapOn, lapping, tower, towerRank, type Lane } from "../../lib/overview";
 import { rowKeys } from "../../lib/rows";
 import { api, now, sessions } from "../../lib/store";
 import type { Agent } from "../../lib/types";
@@ -78,7 +80,7 @@ function rowOf(lane: Lane): Row {
     return { lane, cls, agent: busy.agent, sub: titleOf(busy.session) ?? t(what), ...mark };
   }
   if (rank === 4) {
-    const lap = lapList.value.find((each) => each.running && each.place.kind === "project" && each.place.path === lane.path);
+    const lap = lapList.value.find((each) => each.running && lapOn(each.place, lane));
     if (lap) return { lane, cls, agent: null, sub: lap.name, ...mark };
   }
   return { lane, cls, agent: null, sub: t("overview.lane.idle"), ...mark };
@@ -136,9 +138,17 @@ onBeforeUnmount(() => {
 
 const menu = useNativeMenu();
 
-/** Right-click: the project's files or its editor, as the project list's row menu begins. */
+/** Right-click: the project's files or its editor, as the project list's row menu begins; the
+ * projects folder's a job of the laps' in it and Finder, as its row's menu in the terminal column. */
 function rowMenu(event: MouseEvent, lane: Lane): void {
   selectLane(lane.path);
+  if (lane.root) {
+    void menu.popup(event, [
+      { text: t("projectMenu.addLap"), action: () => (lapNewIn.value = lane.path) },
+      { text: t(isMac ? "files.reveal.mac" : isWindows ? "files.reveal.windows" : "files.reveal.linux"), action: () => void api.revealFolder(lane.path).catch(() => undefined) },
+    ]);
+    return;
+  }
   void menu.popup(event, [
     { text: t("files.show"), accelerator: "CmdOrCtrl+Shift+E", action: () => toggleFiles(lane.path) },
     { text: t("common.openInEditor"), action: () => void api.openEditor(lane.path) },
@@ -191,16 +201,18 @@ function onKey(event: KeyboardEvent): void {
         :tabindex="row.lane.path === look.focus || (!tower.some((lane) => lane.path === look.focus) && index === 0) ? 0 : -1"
         :aria-selected="row.lane.path === look.focus"
         :class="['trow', row.cls, { hot: look.hot === row.lane.path, on: look.focus === row.lane.path }]"
-        :title="t(ROW_TITLES[openTarget(row.lane.path, 'pages')])"
+        :title="t(row.lane.root ? ROW_TITLES.terminal : ROW_TITLES[openTarget(row.lane.path, 'pages')])"
         data-dblopen
         data-picks-project
         @click="onRowClick($event, row.lane.path)"
-        @dblclick="openInWindow(row.lane.path, 'pages')"
+        @dblclick="row.lane.root ? openProject(row.lane.path) : openInWindow(row.lane.path, 'pages')"
         @contextmenu="rowMenu($event, row.lane)"
         @mouseenter="look.hot = row.lane.path"
       >
         <span class="pos num" role="gridcell">{{ index + 1 }}</span>
-        <ServerDot class="srv" :project="row.lane.project" />
+        <ServerDot v-if="!row.lane.root" class="srv" :project="row.lane.project" />
+        <!-- The projects folder has no server: its dot's place stays, empty, so its name lines up. -->
+        <span v-else class="srv slot" aria-hidden="true"></span>
         <span class="nm" role="gridcell">
           <b>{{ row.lane.name }}</b>
           <small><AgentMark v-if="row.agent" class="mk" :agent="row.agent" :size="10" /><span class="tx">{{ row.sub }}</span></small>

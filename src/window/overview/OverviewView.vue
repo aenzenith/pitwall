@@ -6,6 +6,7 @@ import Icon from "../../components/Icon.vue";
 import { agentOn } from "../../lib/agents";
 import { clock } from "../../lib/day";
 import { showFiles, toggleFiles } from "../../lib/explorer";
+import { lapNewIn } from "../../lib/laps";
 import { agentKey } from "../../lib/format";
 import { language, t } from "../../lib/i18n";
 import { KIT } from "../../lib/hud/kit";
@@ -17,10 +18,10 @@ import type { Scene } from "../../lib/night/scene";
 import { hasGlyph, ripple, rowsFor, setGlyph, stack, type GlyphPoint } from "../../lib/night/stack";
 import { HOURS_LEAST, HOURS_MOST, road } from "../../lib/night/road";
 import { pickRequest } from "../../lib/open";
-import { agentTitle, ahead, fuels, isWait, lanes, lapList, radio, tower, trayAgent, type Lane, type Serving } from "../../lib/overview";
+import { agentTitle, ahead, fuels, isWait, lanes, lapList, lapOn, radio, tower, trayAgent, type Lane, type Serving } from "../../lib/overview";
 import type { View } from "../../lib/pages";
-import { openAsPlus, openPanelOn, panelOver, panelTyping, terminalRequest, usePanelFollow } from "../../lib/panel";
-import { dragRegion, isMac, keys } from "../../lib/platform";
+import { openAsPlus, openPanelOn, panelOver, panelPicked, panelTyping, terminalRequest, usePanelFollow } from "../../lib/panel";
+import { dragRegion, isMac, isWindows, keys } from "../../lib/platform";
 import { projectAgent } from "../../lib/start";
 import { api, board, laps as lapState, now, sessions, snapshot } from "../../lib/store";
 import type { Agent, Card } from "../../lib/types";
@@ -145,6 +146,11 @@ watch(
 );
 watch(pickRequest, (asked) => {
   if (asked && !quiet(asked.path, "pick") && lanes.value.some((lane) => lane.path === asked.path)) selectLane(asked.path);
+});
+// A project or the projects folder picked in the panel itself (its column, its head's picker): its
+// lane is looked at, as the panel shows it.
+watch(panelPicked, (picked) => {
+  if (picked && lanes.value.some((lane) => lane.path === picked.path)) selectLane(picked.path);
 });
 
 /* ---------- the road's words and its pointer ---------- */
@@ -672,15 +678,17 @@ const ghostLine = computed(() => {
 
 /* ---------- a lane's stack (C2·1 "Yalnız yol", lib/night/stack) ---------- */
 
-/** The six jobs of a lane, under its name on the road: what its buttons do, top to bottom. */
-type RowId = "new" | "terminal" | "files" | "editor" | "server" | "card";
-type RowIcon = "plus" | "terminal" | "folder" | "editor" | "server" | "play" | "board";
+/** The six jobs of a lane, under its name on the road: what its buttons do, top to bottom. The
+ * projects folder's lane has four: a new session, a terminal, a job of the laps' and Finder, as its
+ * row's menu in the terminal column. */
+type RowId = "new" | "terminal" | "files" | "editor" | "server" | "card" | "lap" | "reveal";
+type RowIcon = "plus" | "terminal" | "folder" | "editor" | "server" | "play" | "board" | "laps";
 type StackRow = { id: RowId; icon: RowIcon; label: string; key: string; menu: "new" | "server" | null; run: boolean; inert: boolean };
 /** What a row or a menu's item does. */
-type StackAct = Agent | "chat" | "terminal" | "files" | "editor" | "start" | "stop" | "restart" | "card";
+type StackAct = Agent | "chat" | "terminal" | "files" | "editor" | "start" | "stop" | "restart" | "card" | "lap" | "reveal";
 
 /** The icons the road draws in points of light, sampled from the app's own (`sampleGlyphs`). */
-const GLYPH_ICONS: RowIcon[] = ["plus", "terminal", "folder", "editor", "server", "play", "board"];
+const GLYPH_ICONS: RowIcon[] = ["plus", "terminal", "folder", "editor", "server", "play", "board", "laps"];
 const glyphHost = ref<HTMLElement | null>(null);
 
 const filesKeys = keys("CmdOrCtrl+Shift+E");
@@ -689,6 +697,14 @@ const filesKeys = keys("CmdOrCtrl+Shift+E");
  * running one opens its menu (a stray click never stops a server), one starting or stopping does
  * nothing until it stands. */
 function rowsOf(lane: Lane): StackRow[] {
+  if (lane.root) {
+    return [
+      { id: "new", icon: "plus", label: t("overview.stack.new"), key: "N", menu: "new", run: false, inert: false },
+      { id: "terminal", icon: "terminal", label: t("overview.stack.terminal"), key: "T", menu: null, run: false, inert: false },
+      { id: "lap", icon: "laps", label: t("projectMenu.addLap"), key: "", menu: null, run: false, inert: false },
+      { id: "reveal", icon: "folder", label: t(isMac ? "files.reveal.mac" : isWindows ? "files.reveal.windows" : "files.reveal.linux"), key: "", menu: null, run: false, inert: false },
+    ];
+  }
   const busy = lane.project.status === "busy";
   const running = lane.serving === "running" && !busy;
   const server: StackRow = running
@@ -777,6 +793,12 @@ function runAct(act: StackAct, path: string): void {
   if (act === "terminal") return openPanelOn(path);
   if (act === "files") return showFiles(path);
   if (act === "editor") return void api.openEditor(path).catch(() => undefined);
+  // The projects folder's: the Turlar page's new job set to it (lib/laps `lapNewIn`), and Finder.
+  if (act === "lap") {
+    lapNewIn.value = path;
+    return;
+  }
+  if (act === "reveal") return void api.revealFolder(path).catch(() => undefined);
   if (act === "restart") return restart(path);
   if (act === "card") {
     hotRow.value = -1;
@@ -1088,7 +1110,9 @@ function stackKey(event: KeyboardEvent): boolean {
     if (stackOn.value && stackPath.value === lane.path) openMenu("new", lane.path, 0, true);
     return true;
   }
-  const act = ({ n: projectAgent(lane.project), t: "terminal", e: "editor", k: "card" } as const)[k as "n" | "t" | "e" | "k"];
+  // The projects folder has no editor's row and no board.
+  const keyActs = lane.root ? ({ n: projectAgent(lane.project), t: "terminal" } as const) : ({ n: projectAgent(lane.project), t: "terminal", e: "editor", k: "card" } as const);
+  const act = (keyActs as Partial<Record<string, StackAct>>)[k];
   if (!act || event.shiftKey) return false;
   event.preventDefault();
   runAct(act, lane.path);
@@ -1100,7 +1124,8 @@ function stackKey(event: KeyboardEvent): boolean {
 function onFilesKey(event: KeyboardEvent): void {
   if (!(isMac ? event.metaKey : event.ctrlKey) || !event.shiftKey || event.altKey || event.code !== "KeyE") return;
   const path = keyRow.value >= 0 || menu.value ? stackPath.value : look.focus;
-  if (!path || panelTyping.value || document.querySelector("dialog[open]")) return;
+  // The projects folder has no Files window: the window's own keys go on.
+  if (!path || lanes.value.find((lane) => lane.path === path)?.root || panelTyping.value || document.querySelector("dialog[open]")) return;
   const target = event.target instanceof HTMLElement ? event.target : null;
   if (target?.closest("input, textarea, select, [contenteditable], .term-panel")) return;
   event.preventDefault();
@@ -1291,7 +1316,7 @@ watch(
         if (lane.serving === "running" && down.has(lane.path)) banner({ cls: "run", agent: null, icon: "server", project: lane.name, text: t("overview.banner.up") });
       }
       for (const lap of seen.runs ? laps : []) {
-        const lane = lap.place.kind === "project" ? list.find((each) => each.path === (lap.place as { path: string }).path) : undefined;
+        const lane = list.find((each) => lapOn(lap.place, each));
         if (!lane) continue;
         const before = seen.runs?.get(lap.id) ?? null;
         const run = lap.running?.run ?? null;
@@ -2211,6 +2236,12 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--ov-dim);
   text-align: right;
+}
+
+/* The projects folder's row: an empty place where a project's server dot stands. */
+.overview .trow .srv.slot {
+  width: 7px;
+  height: 7px;
 }
 
 .overview .trow .nm {
@@ -3559,6 +3590,20 @@ onBeforeUnmount(() => {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The projects folder's lane: the app's folder mark before its name, as no project's has. */
+.overview .lb.ln span.root::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  background: currentColor;
+  opacity: 0.8;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 /* The name over the light pointed at, in a working light's chip (its minutes' ground, the look its

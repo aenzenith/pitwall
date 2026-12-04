@@ -147,6 +147,27 @@
         "ja": "/plugin と入力すると、入っているプラグインの確認やオン・オフの切り替え、マーケットプレイスからの新しいプラグイン探しができます。",
         "zh-Hans": "输入 /plugin 就能查看已安装的插件、开关它们，还能从插件市场里找新的。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Your projects folder on the Overview",
+        "tr": "Projeler klasörü Genel bakışta da görünüyor",
+        "de": "Der Projektordner in der Übersicht",
+        "es": "Tu carpeta de proyectos en el Resumen",
+        "ru": "Папка проектов теперь в обзоре",
+        "ja": "プロジェクトフォルダが概要に表示されます",
+        "zh-Hans": "项目文件夹也出现在概览里了"
+      },
+      "body": {
+        "en": "Sessions in your projects folder now get a lane of their own at the right edge of the road, lights and all. Pick a project in the terminal and the road turns to it too.",
+        "tr": "Projeler klasöründe açtığın oturumlar artık yolun en sağında ayrı bir şeritte, ışıklarıyla birlikte görünüyor. Terminalde bir proje seçtiğinde yol da ona dönüyor.",
+        "de": "Sitzungen im Projektordner bekommen jetzt ganz rechts auf der Straße eine eigene Spur, mit allen Lichtern. Wählst du im Terminal ein Projekt, schwenkt die Straße gleich mit.",
+        "es": "Las sesiones de tu carpeta de proyectos ya tienen su propio carril a la derecha de la carretera, con todas sus luces. Si eliges un proyecto en la terminal, la carretera gira hacia él.",
+        "ru": "У сессий из папки проектов теперь своя полоса у правого края дороги, со всеми огоньками. А если выбрать проект в терминале, дорога повернёт к нему.",
+        "ja": "プロジェクトフォルダで開いたセッションが、道の右端に自分のレーンを持ち、ライトもほかと同じように灯ります。ターミナルでプロジェクトを選ぶと、道もそちらへ向きます。",
+        "zh-Hans": "在项目文件夹里开的会话，现在会在道路最右边有一条自己的车道，指示灯一样亮起。在终端里选一个项目，道路也会转向它。"
+      }
     }
   ]
 }

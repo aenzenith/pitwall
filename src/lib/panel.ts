@@ -95,6 +95,11 @@ export const TAB_ROOM = { width: 1280 - 232 - 56, height: PANEL_DEFAULT - TAB_CH
  */
 export const panelPath = ref<string | null>(null);
 
+/** A project (or the projects folder) the user picked in the panel itself, in its column or its
+ * head's picker: the Overview looks at its lane (OverviewView). Nothing else sets it, so a tab
+ * brought up from a light on the road never turns the road. */
+export const panelPicked = ref<{ path: string; at: number } | null>(null);
+
 /** What the panel shows of a project: one of its outputs (`job`: null for the dev server, otherwise
  * a command's id) or one of its terminals. */
 export type PanelTab = { kind: "output"; job: string | null } | { kind: "terminal"; id: number };

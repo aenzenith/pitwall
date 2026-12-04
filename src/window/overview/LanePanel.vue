@@ -11,9 +11,9 @@ import { filesShown, toggleFiles } from "../../lib/explorer";
 import { editorName, gitLine, heldLine } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { resultLabel } from "../../lib/laps";
-import { fuels, isWait, lapList, tower, tray, trayAgent, unreadRun, waiting, type Lane, type LaneAgent } from "../../lib/overview";
+import { fuels, isWait, lapList, lapOn, tower, tray, trayAgent, unreadRun, waiting, type Lane, type LaneAgent } from "../../lib/overview";
 import { cockpitGive } from "../../lib/night/cockpit";
-import { keys } from "../../lib/platform";
+import { isMac, isWindows, keys } from "../../lib/platform";
 import { api, now, sessions, snapshot } from "../../lib/store";
 import type { Card } from "../../lib/types";
 import AddressLine from "../detail/AddressLine.vue";
@@ -23,7 +23,9 @@ import { length, moment, stateOf } from "./words";
 /**
  * The lane looked at, in the right column in place of what is ahead: its project (the way to it,
  * its editor and its files, its server and address, the commands held for the go-ahead, each
- * agent's session with the way to bring it up), then its cards on the board and its laps.
+ * agent's session with the way to bring it up), then its cards on the board and its laps. The
+ * projects folder's lane (`Lane.root`) has no server, Git line, board or Files window: Finder, its
+ * agents and its laps.
  */
 const props = defineProps<{ lane: Lane }>();
 
@@ -35,6 +37,12 @@ const DOT_TONE: Record<string, string> = { running: "run", crashed: "bad", busy:
 const index = computed(() => tower.value.findIndex((lane) => lane.path === props.lane.path));
 
 const editorLabel = computed(() => t("detail.openInEditorName", { editor: editorName(snapshot.value?.settings.editor) }));
+const revealLabel = computed(() => t(isMac ? "files.reveal.mac" : isWindows ? "files.reveal.windows" : "files.reveal.linux"));
+
+/** The projects folder's own button: the folder in Finder. */
+function reveal(): void {
+  void api.revealFolder(props.lane.path).catch(() => undefined);
+}
 
 const address = useAddress(() => project.value);
 const server = computed(() => serverLines(project.value, address.value, now.value));
@@ -82,7 +90,7 @@ function parkedLine(card: Card): string {
  * (`unread`) while none goes: its row says how it ended and opens it. */
 const laps = computed(() =>
   lapList.value
-    .filter((lap) => lap.place.kind === "project" && lap.place.path === props.lane.path)
+    .filter((lap) => lapOn(lap.place, props.lane))
     .map((lap) => ({ lap, unread: lap.running ? null : unreadRun(lap) }))
     .filter(({ lap, unread }) => lap.running || unread || (lap.on && !lap.paused && lap.nextAt !== null)),
 );
@@ -98,7 +106,10 @@ const laps = computed(() =>
     <div class="pscroll" data-hclip>
       <div class="pn">
         <span class="pname">{{ lane.name }}</span>
-        <span class="picons">
+        <span v-if="lane.root" class="picons">
+          <button type="button" class="ib" data-h="btn" data-quiet :aria-label="revealLabel" :title="revealLabel" @click="reveal"><Icon name="folder-open" :size="14" /></button>
+        </span>
+        <span v-else class="picons">
           <button type="button" class="ib" data-h="btn" data-quiet :aria-label="t('switcher.goToProject')" :title="t('switcher.goToProject')" @click="openProject(lane.path)"><Icon name="arrow-up-right" :size="14" /></button>
           <button type="button" class="ib" data-h="btn" data-quiet :aria-label="editorLabel" :title="editorLabel" @click="api.openEditor(lane.path)"><Icon name="editor" :size="14" /></button>
           <button
@@ -119,7 +130,7 @@ const laps = computed(() =>
       </div>
       <div v-if="project.git" class="pgit num"><Icon name="source-control" :size="12" />{{ gitLine(project.git) }}</div>
 
-      <div class="psec">
+      <div v-if="!lane.root" class="psec">
         <div class="pl"><span>{{ t("overview.lane.server") }}</span><i data-h="rule" data-fade="right" aria-hidden="true"></i></div>
         <div class="prow">
           <i :class="['dot', project.status]" data-h="dot" data-ring :data-tone="DOT_TONE[project.status] ?? 'idle'" aria-hidden="true"></i>

@@ -10,9 +10,9 @@ import { minutes } from "../../lib/night/paint";
 import { hoursFor, momentOf } from "../../lib/night/road";
 import { isWait, lanes, lapList, trayChoice, unreadRun, type Lane, type LaneAgent, type RadioItem } from "../../lib/overview";
 import type { View } from "../../lib/pages";
-import { cardRequest, panelMeasure, showOutput } from "../../lib/panel";
+import { cardRequest, openPanelOn, panelMeasure, showOutput } from "../../lib/panel";
 import { sessionTerminal } from "../../lib/sessions";
-import { api, board, sessions, snapshot } from "../../lib/store";
+import { api, board, rootPlace, sessions, snapshot } from "../../lib/store";
 import { terminalSettings } from "../../lib/terminalSettings";
 import type { Card, TerminalView } from "../../lib/types";
 
@@ -26,7 +26,9 @@ export function setGo(to: Go): void {
 }
 
 export function openProject(path: string): void {
-  go.project(path);
+  // The projects folder is no project: its place is the terminal panel.
+  if (rootPlace.value?.path === path) openPanelOn(path);
+  else go.project(path);
 }
 
 /* ---------- looking ---------- */
@@ -153,7 +155,7 @@ export function answersHere(agent: LaneAgent | null): boolean {
 export function bring(lane: Lane, agent: LaneAgent | null = null): void {
   const asked = agent?.session ? agent : (lane.agents.find((each) => asks(each.state) && each.session) ?? lane.agents.find((each) => isWait(each.state) && each.session) ?? null);
   const session = asked?.session ?? null;
-  if (!session) return go.project(lane.path);
+  if (!session) return openProject(lane.path);
   if (finishedHere(asked)) {
     const card = reviewOf(session);
     call.value = card ? { kind: "review", card: card.id } : { kind: "finished", path: lane.path, session, at: asked?.since ?? null };

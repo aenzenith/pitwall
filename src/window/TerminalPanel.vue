@@ -53,6 +53,7 @@ import {
   panelOver,
   panelAway,
   panelPath,
+  panelPicked,
   panelStand,
   panelTyping,
   revealTab,
@@ -851,7 +852,9 @@ const pickerProjects = computed(() => (rootPlace.value ? [...projects.value, roo
 const waits = computed(() => sessionWaits(sessions.value?.sessions ?? []));
 
 function pickProject(path: string | null): void {
-  if (path) panelPath.value = path;
+  if (!path) return;
+  panelPath.value = path;
+  panelPicked.value = { path, at: Date.now() };
 }
 
 /** The handle doesn't drag a collapsed panel; the button brings it back. */
@@ -945,6 +948,7 @@ function pickFromColumn(path: string): void {
   const over = columnOverlay.value;
   columnOverlay.value = false;
   void turnTo(path).then((turned) => {
+    if (turned) panelPicked.value = { path, at: Date.now() };
     if (turned && over) backToTerminal();
   });
 }

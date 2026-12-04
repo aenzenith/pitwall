@@ -21,7 +21,7 @@ import { lanes, type LaneAgent } from "../../lib/overview";
 import { panelMeasure, revealTab } from "../../lib/panel";
 import { closeChord, isMac, keys, terminalChord } from "../../lib/platform";
 import { originView } from "../../lib/sessions";
-import { api, board, now, sessions, snapshot } from "../../lib/store";
+import { api, board, now, panelPlace, sessions, snapshot } from "../../lib/store";
 import { teleportTarget } from "../../lib/teleport";
 import { skipWhy } from "../../lib/terminalSend";
 import { attach, fitView, giveBack, lend, lent, measure } from "../../lib/terminals";
@@ -166,7 +166,7 @@ const agent = computed<Agent>(() => laneAgent.value?.agent ?? row.value?.agent ?
 
 const projectName = computed(() => {
   if (props.call.kind === "lap") return props.lap ? (props.lap.project ?? props.lap.folder) : "";
-  return snapshot.value?.projects.find((each) => each.path === path.value)?.name ?? row.value?.project ?? "";
+  return panelPlace(path.value)?.name ?? row.value?.project ?? "";
 });
 
 /** A card's title; a lap's name; a session's name, else the card it was given, else its project's. */

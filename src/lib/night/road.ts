@@ -6,7 +6,7 @@ import { computed } from "vue";
 
 import { agentOf, agentOn } from "../agents";
 import { lapAgent } from "../laps";
-import { fuels, lanes, lapAhead, lapList, today, unreadRun, waiting } from "../overview";
+import { fuels, lanes, lapAhead, lapList, lapOn, today, unreadRun, waiting } from "../overview";
 import { terminalOrder } from "../panel";
 import { paneLayouts } from "../panes";
 import { sessions } from "../store";
@@ -44,15 +44,18 @@ export const road = computed<Road>(() => {
       past: (marks.spans.get(lane.path) ?? []).map((span) => ({ start: minutes(span.start), end: minutes(span.end), agent: span.agent })),
       review: lane.reviews[0]?.id ?? null,
       reviews: lane.reviews.length,
+      root: !!lane.root,
     };
   });
 
   const gates: RoadGate[] = [];
   const gantries: RoadGantry[] = [];
   for (const lap of lapList.value) {
-    const lane = lap.place.kind === "project" ? index.get(lap.place.path) : undefined;
+    // A project's job on its lane; the projects folder's on its own while it is on the road.
+    const on = list.findIndex((each) => lapOn(lap.place, each));
+    const lane = on < 0 ? undefined : on;
     if (lane === undefined) {
-      // A lap of no lane (a folder's, or a project the road doesn't show): a gantry over the whole
+      // A lap of no lane (another folder's, or a project the road doesn't show): a gantry over the whole
       // road. Its run under way stands at now; a failed last run, just behind it, and so does one
       // whose result wasn't opened yet; its next, ahead.
       const where = lap.place.kind === "project" ? (lap.project ?? lap.folder) : lap.folder;

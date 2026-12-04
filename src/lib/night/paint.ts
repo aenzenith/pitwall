@@ -128,6 +128,9 @@ export type RoadLane = {
   /** The cards in review: the first's id (what its post opens) and how many. */
   review: string | null;
   reviews: number;
+  /** The projects folder's lane (lib/overview `rootLane`): no server's lights, and a line of studs
+   * along its left edge, the road's own edge drawn again, that it stands behind. */
+  root?: boolean;
 };
 
 /** A lap's gate: its next run ahead, or the run under way (where it began), or (`ended`: how it
@@ -733,10 +736,19 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
     const hot = i >= 0 && look.hot === i ? 1.35 : 1;
     const x0 = slot.x0 + 0.13 * u;
     const state = lane.serving;
+    // The projects folder has no server: its left edge is a double row of studs, close set, as the
+    // terminal column's hairline it stands behind.
+    if (lane.root) {
+      for (let tt = Math.ceil(tMin / 2.5) * 2.5; tt < tMax; tt += 2.5) {
+        const zz = z(tt);
+        scene.put(slot.x0 - 0.045, 0.02, zz, 0.07, pal.white, 0.26 * show);
+        scene.put(slot.x0 + 0.045, 0.02, zz, 0.07, pal.white, 0.26 * show);
+      }
+    }
     // The server's lights, every ten minutes along the lane: a green pulse coming in from the
     // future towards now while it runs, amber and quicker while it starts, red and blinking once it
     // crashed, grey studs off.
-    for (let tt = Math.ceil(tMin / 10) * 10; tt < tMax; tt += 10) {
+    for (let tt = Math.ceil(tMin / 10) * 10; tt < tMax && !lane.root; tt += 10) {
       const zz = z(tt);
       const idx = Math.round(tt / 10);
       if (state === "running" || state === "starting") {
@@ -1063,7 +1075,7 @@ export function labelItems(road: Road, look: Look, words: Words): LabelItem[] {
       fixed: true,
       span: slot.x1 - slot.x0,
       lead: on && (look.hot === i || look.focus === i),
-      html: `<span>${esc(slot.lane.name)}</span>`,
+      html: `<span${slot.lane.root ? ' class="root"' : ""}>${esc(slot.lane.name)}</span>`,
       rest: (slot.rx0 + slot.rx1) / 2,
       ...(slot.show < 1 ? { fade: slot.show } : {}),
     });

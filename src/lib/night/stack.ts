@@ -48,6 +48,8 @@ const COLUMN = 14;
 /** The rows' gaps grow a little towards the camera, as the lane does. */
 const GROW = 0.14;
 const ROWS = 6;
+/** The projects folder's lane has four rows, standing where a project's first four do. */
+const ROOT_ROWS = 4;
 /** The bead's run down from the name, and a row's lighting as it is reached (ms). */
 const RUN = 520;
 const IGNITE = 140;
@@ -139,8 +141,9 @@ export function rowsFor(scene: Scene, road: Road, i: number, hard: readonly Rect
   const gaps = Array.from({ length: ROWS - 1 }, (_, k) => 1 + GROW * k);
   const total = gaps.reduce((a, g) => a + g, 0);
   const rows: StackRows["rows"] = [];
+  const count = road.lanes[i].root ? ROOT_ROWS : ROWS;
   let y = y0;
-  for (let k = 0; k < ROWS; k++) {
+  for (let k = 0; k < count; k++) {
     const at = scene.pick(nx, y);
     if (!at) return null;
     const p = scene.project(cx, 0, at.z);
@@ -148,7 +151,7 @@ export function rowsFor(scene: Scene, road: Road, i: number, hard: readonly Rect
     const c = scene.project(cx + 0.5, 0, at.z);
     if (!p || !a || !c) return null;
     rows.push({ y, z: at.z, x: p[0], ppu: Math.abs(c[0] - a[0]) });
-    if (k < ROWS - 1) y += ((y1 - y0) * gaps[k]) / total;
+    if (k < count - 1) y += ((y1 - y0) * gaps[k]) / total;
   }
   return { cx, nx, ny, foot, rows };
 }
@@ -198,7 +201,7 @@ export function paintStack(scene: Scene, road: Road, look: Look, pal: Palette): 
   const [lx0, lx1] = laneSpan(road, i);
 
   // The road under the stack quiet (today's trails behind now), the more the nearer it is shown.
-  scene.hush(P.cx - 0.34, P.cx + 0.34, rows[0].z - 0.3, rows[ROWS - 1].z + 0.35, 0.2 + 0.8 * (1 - out));
+  scene.hush(P.cx - 0.34, P.cx + 0.34, rows[0].z - 0.3, rows[rows.length - 1].z + 0.35, 0.2 + 0.8 * (1 - out));
 
   // The trail's reach: from just under the name down to where the road seen ends (the page's foot,
   // the terminal panel's top), behind the glass panels too (it shows through them faintly).
@@ -207,7 +210,7 @@ export function paintStack(scene: Scene, road: Road, look: Look, pal: Palette): 
   const a0 = scene.pick(P.nx, yTop);
   const a1 = scene.pick(P.nx, yFoot);
   const z0 = a0 ? a0.z : rows[0].z;
-  const z1 = a1 ? a1.z : rows[ROWS - 1].z;
+  const z1 = a1 ? a1.z : rows[rows.length - 1].z;
   const span = Math.max(1e-6, z1 - z0);
   // The bead's run down the trail (eased out), and when it reaches each icon.
   const grow = still ? 1 : clamp((now - own.t0) / RUN, 0, 1);
