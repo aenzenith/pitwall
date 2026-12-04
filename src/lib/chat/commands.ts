@@ -62,6 +62,10 @@ const DIALOGS: Record<string, ChatDialogKind> = {
   resume: "resume",
   continue: "resume",
   plan: "plan",
+  plugin: "plugins",
+  plugins: "plugins",
+  "remote-control": "remote",
+  rc: "remote",
 };
 
 /** What the window draws for itself and the CLI doesn't list under `-p`: offered in the menu by
@@ -79,6 +83,8 @@ const OWN: { name: string; key: Key; hint?: Key; needs?: boolean }[] = [
   { name: "resume", key: "chatInput.cmd.resume" },
   { name: "plan", key: "chatInput.cmd.plan", hint: "chatInput.hint.plan" },
   { name: "add-dir", key: "chatInput.cmd.addDir" },
+  { name: "plugin", key: "chatInput.cmd.plugin" },
+  { name: "remote-control", key: "chatInput.cmd.remote" },
 ];
 
 /** Only Claude Code's terminal UI has these (inventory part 2, §10): typed in a chat, the session
@@ -110,8 +116,6 @@ const TERMINAL = new Set([
   "passes",
   "powerup",
   "radio",
-  "remote-control",
-  "rc",
   "remote-env",
   "restart",
   "update",
@@ -136,7 +140,7 @@ const TERMINAL = new Set([
 ]);
 
 /** Of those, the ones the menu offers (with a terminal mark); the rest work when typed. */
-const TERMINAL_IN_MENU = ["login", "logout", "ide", "install-github-app", "bug", "sandbox", "privacy-settings", "release-notes", "remote-control"];
+const TERMINAL_IN_MENU = ["login", "logout", "ide", "install-github-app", "bug", "sandbox", "privacy-settings", "release-notes"];
 
 /** Listed by the CLI but meaningless without a terminal, or internal: kept out of the menu (still
  * sent when typed). */

@@ -77,7 +77,17 @@ pub enum ChatControl {
     Rename { title: String },
     CancelQueued { message: String },
     FileSuggestions { query: String },
-    ReloadPlugins,
+    /// The plugins the session loaded, read again after the Plugins dialog changed them
+    /// (`reload_plugins`), never while the session is busy (`refuse_if_busy`). `hold`: not applied
+    /// when it would empty the conversation's prompt cache; the answer then says so (`held`) and the
+    /// session keeps the plugins it has.
+    ReloadPlugins {
+        #[serde(default)]
+        hold: bool,
+    },
+    /// Remote Control (`remote_control`): the session reached from claude.ai and the Claude app
+    /// while it is on. Only ever by the user's own click; nothing turns it on by itself.
+    RemoteControl { on: bool },
     ReloadSkills,
     ReloadStyles,
     SideQuestion { text: String },
@@ -237,7 +247,8 @@ pub fn request_body(control: &ChatControl, known: &Known, dry_runs: &HashSet<Str
             }
             json!({ "subtype": "file_suggestions", "query": query })
         }
-        ChatControl::ReloadPlugins => json!({ "subtype": "reload_plugins" }),
+        ChatControl::ReloadPlugins { hold } => json!({ "subtype": "reload_plugins", "refuse_if_busy": true, "hold_on_cache_impact": hold }),
+        ChatControl::RemoteControl { on } => json!({ "subtype": "remote_control", "enabled": on }),
         ChatControl::ReloadSkills => json!({ "subtype": "reload_skills" }),
         ChatControl::ReloadStyles => json!({ "subtype": "reload_output_styles" }),
         ChatControl::SideQuestion { text } => {

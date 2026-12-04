@@ -105,6 +105,48 @@
         "ja": "ファイルに直接書き込んで ⌘S で保存できます。編集中にエージェントがそのファイルを変えると Pitwall が知らせ、見比べられます。ツリーからファイルの作成、名前の変更、ゴミ箱への移動もできます。",
         "zh-Hans": "直接在文件里输入，按 ⌘S 保存。你编辑时如果有代理改了这个文件，Pitwall 会提醒你，还能对比两边。文件树里现在也能新建、重命名文件，或把它移到废纸篓。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Carry on a chat from your phone",
+        "tr": "Sohbete telefondan devam edebilirsin",
+        "de": "Chats auf dem Handy weiterführen",
+        "es": "Sigue un chat desde el teléfono",
+        "ru": "Продолжайте чат с телефона",
+        "ja": "チャットをスマートフォンで続けられます",
+        "zh-Hans": "在手机上继续对话"
+      },
+      "body": {
+        "en": "Tap the phone button in a chat, scan the code and pick up where you left off in the Claude app. It stays off until you turn it on.",
+        "tr": "Sohbetteki telefon düğmesine basıp kodu okutman yetiyor, Claude uygulamasında kaldığın yerden sürdürüyorsun. Sen açmadıkça kapalı duruyor.",
+        "de": "Tipp im Chat auf das Handy-Symbol, scanne den Code und mach in der Claude-App genau da weiter. Es bleibt aus, bis du es einschaltest.",
+        "es": "Pulsa el botón del teléfono en un chat, escanea el código y sigue donde lo dejaste en la app de Claude. Está apagado hasta que tú lo enciendas.",
+        "ru": "Нажмите в чате кнопку с телефоном, отсканируйте код и продолжайте с того же места в приложении Claude. Пока вы сами его не включите, оно выключено.",
+        "ja": "チャットの電話ボタンを押してコードを読み取れば、Claude アプリで続きから話せます。自分でオンにするまではオフのままです。",
+        "zh-Hans": "点对话里的手机按钮，扫一下码，就能在 Claude 应用里接着聊。只有你自己打开时它才会开启。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Plugins, right in the chat",
+        "tr": "Eklentiler artık sohbetin içinde",
+        "de": "Plugins direkt im Chat",
+        "es": "Los plugins, dentro del chat",
+        "ru": "Плагины прямо в чате",
+        "ja": "プラグインをチャットから管理できます",
+        "zh-Hans": "在对话里管理插件"
+      },
+      "body": {
+        "en": "Type /plugin to see what's installed, switch plugins on or off and find new ones in your marketplaces.",
+        "tr": "/plugin yazınca kurulu eklentileri görüyor, açıp kapatıyor ve pazar yerlerinden yenilerini bulabiliyorsun.",
+        "de": "Tippe /plugin, um zu sehen, was installiert ist, Plugins an- oder auszuschalten und neue aus deinen Marktplätzen zu finden.",
+        "es": "Escribe /plugin para ver lo que tienes instalado, activar o desactivar plugins y encontrar otros nuevos en tus marketplaces.",
+        "ru": "Напишите /plugin, чтобы увидеть установленные плагины, включить или выключить их и найти новые в своих маркетплейсах.",
+        "ja": "/plugin と入力すると、入っているプラグインの確認やオン・オフの切り替え、マーケットプレイスからの新しいプラグイン探しができます。",
+        "zh-Hans": "输入 /plugin 就能查看已安装的插件、开关它们，还能从插件市场里找新的。"
+      }
     }
   ]
 }

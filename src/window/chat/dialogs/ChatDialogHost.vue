@@ -14,6 +14,8 @@ import ModeDialog from "./ModeDialog.vue";
 import ModelDialog from "./ModelDialog.vue";
 import PermissionsDialog from "./PermissionsDialog.vue";
 import PlanDialog from "./PlanDialog.vue";
+import PluginsDialog from "./PluginsDialog.vue";
+import RemoteDialog from "./RemoteDialog.vue";
 import ResumeDialog from "./ResumeDialog.vue";
 import RewindDialog from "./RewindDialog.vue";
 import SkillsDialog from "./SkillsDialog.vue";
@@ -49,6 +51,8 @@ const DIALOGS: Record<ChatDialogKind, Component> = {
   btw: BtwDialog,
   resume: ResumeDialog,
   plan: PlanDialog,
+  remote: RemoteDialog,
+  plugins: PluginsDialog,
 };
 
 const shown = computed(() => (props.open ? (DIALOGS[props.open.kind] ?? null) : null));

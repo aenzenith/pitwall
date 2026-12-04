@@ -259,6 +259,12 @@ struct Shared {
     /// The lasting controls the process took, the latest of each kind: a process that wakes is
     /// asked them again.
     kept: Vec<ChatControl>,
+    /// Remote Control, while it is on (`ChatControl::RemoteControl`): the session's address on
+    /// claude.ai as the CLI gave it, in memory only (never written down or logged, given to the
+    /// window alone). A chat with it on never sleeps: its sleep would end the link.
+    remote: Option<String>,
+    /// How the bridge last stood (`system/bridge_state`, `bridge_word`), while one runs.
+    bridge: Option<&'static str>,
 }
 
 impl Shared {
@@ -302,7 +308,26 @@ impl Shared {
             pinned: false,
             awake: false,
             kept: Vec::new(),
+            remote: None,
+            bridge: None,
         }
+    }
+
+    /// Remote Control as the window shows it: on (its address), and whether the bridge is up.
+    fn remote_view(&self) -> Option<ChatRemote> {
+        self.remote.as_ref().map(|url| ChatRemote { url: url.clone(), connected: self.bridge == Some("connected") })
+    }
+
+    /// Remote Control goes off with the process that held it (`reason`: `ended`), the bridge that
+    /// failed (`failed`) or the organisation that refuses it (`policy`): the window is told why.
+    /// Whether it was on.
+    fn remote_off(&mut self, tab: &ChatTab, reason: &str) -> bool {
+        self.bridge = None;
+        if self.remote.take().is_none() {
+            return false;
+        }
+        tab.push(self, own("remote", json!({ "remote": null, "reason": reason })));
+        true
     }
 
     /// It sleeps, or wakes with no process started yet: the tab stands idle with none.
@@ -330,6 +355,7 @@ impl Shared {
             && !self.reset
             && !self.pinned
             && !self.awake
+            && self.remote.is_none()
             && self.state == ChatState::Idle
             && self.pending.is_empty()
             && self.replies.is_empty()
@@ -789,6 +815,31 @@ pub struct ChatBuffer {
     pub state: ChatState,
     pub info: Option<ChatInfo>,
     pub pending: Vec<ChatPending>,
+    /// Remote Control, while it is on: what the frames may no longer hold.
+    pub remote: Option<ChatRemote>,
+}
+
+/// Remote Control of a chat, while it is on (`wire.ts` `ChatRemote`): the session's address on
+/// claude.ai, for the composer's chip and its QR code, and whether the bridge is up.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChatRemote {
+    pub url: String,
+    pub connected: bool,
+}
+
+/// The bridge's state (`system/bridge_state`) in the window's words: up, gone, or on its way
+/// (`ready` is up as far as the user goes: the session is reachable).
+fn bridge_word(state: &str) -> &'static str {
+    match state {
+        "ready" | "connected" => "connected",
+        "failed" | "policy_disabled" => "off",
+        _ => "connecting",
+    }
+}
+
+/// An address Remote Control may be shown at: a page of claude.ai, plain.
+fn remote_url(url: &str) -> bool {
+    url.starts_with("https://claude.ai/") && url.len() <= 512 && !url.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -836,6 +887,13 @@ impl Core {
 
     /// Whether tab `id` is a chat, and if so whether its process runs (a closed one's too, until
     /// it has ended): its Claude may still write its log (`agent_may_run_in`).
+    /// Where chat tab `id` runs, for its Plugins dialog (`core/plugins.rs`): its project's folder
+    /// and its account's folder (none: the main one).
+    pub(super) fn chat_place(&self, id: u64) -> Option<(PathBuf, Option<PathBuf>)> {
+        let tab = self.chat(id)?;
+        Some((PathBuf::from(&tab.path), tab.account().map(|(_, dir)| dir)))
+    }
+
     pub(super) fn chat_alive(&self, id: u64) -> Option<bool> {
         self.chats().get(&id).map(|tab| {
             let shared = tab.lock();
@@ -1062,7 +1120,7 @@ impl Core {
                 path: made.path.to_string(),
                 name,
                 kind: CHAT.into(),
-                chat: Some(ChatView { session: Some(session_id.clone()), state: ChatState::Starting, title: None }),
+                chat: Some(ChatView { session: Some(session_id.clone()), state: ChatState::Starting, title: None, remote: false }),
                 shell: None,
                 elevated: false,
                 renamed: made.renamed,
@@ -1155,6 +1213,8 @@ impl Core {
                 return Ok(());
             }
             shared.generation += 1;
+            // The last process's Remote Control went with it (one a restart or a move ended).
+            shared.remote_off(tab, "ended");
             shared.pid = Some(pid);
             shared.writer = Some(writer);
             shared.running = true;
@@ -1367,7 +1427,7 @@ impl Core {
     /// passed on as it came, made fit for the window (`wire::sanitize`); an untitled session named
     /// once a message's turn began (`chat_name`). Always reads on.
     fn chat_frame(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, mut frame: Value) -> bool {
-        let (mut state, mut title, mut adopted, mut name) = (false, false, None, None);
+        let (mut state, mut title, mut adopted, mut name, mut remote) = (false, false, None, None, false);
         {
             let mut shared = tab.lock();
             if shared.generation != generation || !shared.running {
@@ -1443,6 +1503,22 @@ impl Core {
                         }
                     }
                 }
+                // Remote Control's bridge: the window is told whether it is up or why it went, never
+                // the CLI's `detail`.
+                ("system", "bridge_state") => {
+                    let said = frame.get("state").and_then(Value::as_str).unwrap_or_default();
+                    match bridge_word(said) {
+                        "off" => remote = shared.remote_off(tab, if said == "policy_disabled" { "policy" } else { "failed" }),
+                        word => {
+                            let was = shared.remote_view();
+                            shared.bridge = Some(word);
+                            let now = shared.remote_view();
+                            if now.is_some() && now != was {
+                                tab.push(&mut shared, own("remote", json!({ "remote": now })));
+                            }
+                        }
+                    }
+                }
                 ("system", "session_title_changed") => {
                     let named = frame.get("title").and_then(Value::as_str).map(clean_title);
                     if let Some(named) = named.filter(|named| !named.is_empty()) {
@@ -1486,7 +1562,7 @@ impl Core {
             }
             cache.reopened.insert(now, tab.id);
         }
-        if state || title {
+        if state || title || remote {
             self.chat_changed(tab, state);
         }
         if let Some((session, from)) = name {
@@ -1566,6 +1642,7 @@ impl Core {
             if shared.generation != generation {
                 return;
             }
+            shared.remote_off(tab, "ended");
             if shared.rest == Rest::Falling {
                 shared.running = false;
                 shared.ready = false;
@@ -1762,18 +1839,18 @@ impl Core {
     /// The tab's view brought level with its chat (its state and title, its name from the title
     /// unless the user named it); the watch told when its state changed (`refresh`).
     fn chat_changed(&self, tab: &ChatTab, refresh: bool) {
-        let (state, title, session) = {
+        let (state, title, session, remote) = {
             let shared = tab.lock();
             if shared.gone {
                 return;
             }
-            (shared.state, shared.title.clone(), shared.session.clone())
+            (shared.state, shared.title.clone(), shared.session.clone(), shared.remote.is_some())
         };
         let changed = {
             let mut inner = self.lock();
             match inner.terminal_list.iter_mut().find(|view| view.id == tab.id) {
                 Some(view) => {
-                    let chat = ChatView { session: Some(session), state, title: title.clone() };
+                    let chat = ChatView { session: Some(session), state, title: title.clone(), remote };
                     let mut changed = view.chat.as_ref() != Some(&chat);
                     view.chat = Some(chat);
                     if let Some(name) = title.filter(|_| !view.renamed).map(|title| tab_name(&title)).filter(|name| !name.is_empty() && *name != view.name) {
@@ -1957,6 +2034,9 @@ impl Core {
         };
         let body = control::request_body(control, &Known { models: &models, agents: &agents, styles: &styles }, &dry_runs)?;
         let mut reply = self.chat_request(tab, generation, body)?;
+        if let ChatControl::RemoteControl { on } = control {
+            return self.chat_remote(tab, generation, *on, &reply);
+        }
         if let ChatControl::RewindFiles { message, dry_run } = control {
             let mut shared = tab.lock();
             if !dry_run {
@@ -1992,6 +2072,34 @@ impl Core {
         Ok(reply)
     }
 
+    /// Remote Control turned on or off (`ChatControl::RemoteControl`): of the CLI's answer only the
+    /// session's address is kept (`connect_url` and the bridge's ids are dropped), and only one on
+    /// claude.ai; the window is given that address alone.
+    fn chat_remote(&self, tab: &ChatTab, generation: u64, on: bool, reply: &Value) -> Result<Value, String> {
+        let url = reply.get("session_url").and_then(Value::as_str).filter(|url| remote_url(url)).map(str::to_string);
+        {
+            let mut shared = tab.lock();
+            if shared.generation != generation {
+                return Err(not_running());
+            }
+            if !on {
+                shared.remote_off(tab, "off");
+            } else {
+                let Some(url) = url.clone() else {
+                    return Err(t!("chatCore.error.remoteNoAddress"));
+                };
+                let was = shared.remote_view();
+                shared.remote = Some(url);
+                let now = shared.remote_view();
+                if now != was {
+                    tab.push(&mut shared, own("remote", json!({ "remote": now })));
+                }
+            }
+        }
+        self.chat_changed(tab, false);
+        Ok(json!({ "url": if on { url } else { None } }))
+    }
+
     /// What the tab holds after frame `since`, its state, what it knows of the process and the
     /// cards still open: for a window that draws it again.
     pub fn chat_buffer(&self, id: u64, since: u64) -> Result<ChatBuffer, String> {
@@ -2003,6 +2111,7 @@ impl Core {
             state: shared.state,
             info: shared.info.clone(),
             pending: shared.pending.iter().map(|pending| ChatPending { request_id: pending.id.clone(), request: pending.request.clone() }).collect(),
+            remote: shared.remote_view(),
         })
     }
 

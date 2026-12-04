@@ -995,6 +995,9 @@ pub struct ChatSettings {
     pub voice_send: bool,
     pub voice_delay: u32,
     pub voice_language: String,
+    /// The user was told once what Remote Control does (its first switch in a chat asks, as Claude
+    /// Code asks once): its switch turns it on at once from then on.
+    pub remote_asked: bool,
 }
 
 /// The waits (ms) a voice message's text may stand in the box before it goes, as Settings offers
@@ -1020,6 +1023,7 @@ impl Default for ChatSettings {
             voice_send: true,
             voice_delay: 1500,
             voice_language: "app".into(),
+            remote_asked: false,
         }
     }
 }

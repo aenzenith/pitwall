@@ -894,7 +894,11 @@ function weigh() {
   }
 }
 
-watch([modelLabel, effortText, modeLabel, contextText, shell, language], () => {
+/** A chat to be (the empty panel's box) has no Remote Control. */
+const isDraftChat = computed(() => isDraft(props.id));
+const remoteTitle = computed(() => (props.remote ? (props.remote.connected ? t("chatInput.remote.on") : t("chatInput.remote.connecting")) : t("chatInput.remote.title")));
+
+watch([modelLabel, effortText, modeLabel, contextText, shell, language, () => !!props.remote], () => {
   narrow.value = false;
   void nextTick(weigh);
 });
@@ -1690,6 +1694,27 @@ onBeforeUnmount(() => {
           <ChatIcon :name="modeIcon" :size="14" class="lead" />
           <span v-if="!narrow" class="lbl">{{ modeLabel }}</span>
         </button>
+        <!-- Remote Control (RC Y1): a faint phone while off; on, its dot and its word, the menu over
+             it as the mode's. A chat to be has none. -->
+        <button
+          v-if="!isDraftChat"
+          :class="['chip-btn', 'remote-chip', { icon: !remote, on: !!remote }]"
+          type="button"
+          data-h="btn"
+          data-ghostbtn
+          :data-chat-remote-chip="id"
+          :disabled="disabled"
+          :title="remoteTitle"
+          :aria-label="remoteTitle"
+          @click="emit('dialog', { kind: 'remote' })"
+        >
+          <Icon name="phone" :size="13" class="lead" />
+          <template v-if="remote && !narrow">
+            <span :class="['rdot', { up: remote.connected }]"></span>
+            <span class="lbl">{{ t("chatInput.remote") }}</span>
+          </template>
+          <span v-else-if="remote" :class="['rdot', 'corner', { up: remote.connected }]"></span>
+        </button>
         <span class="grow"></span>
         <button v-if="contextShare !== null" class="ctx" type="button" data-h="btn" data-quiet :disabled="disabled" :title="t('chatInput.context.title', { share: contextText })" @click="emit('dialog', { kind: 'context' })">
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
@@ -2304,6 +2329,40 @@ button.chip-btn:hover:not(:disabled) {
   justify-content: center;
   width: 26px;
   padding: 0;
+}
+
+/* Remote Control's chip: a faint phone while off; on, a dot (the bridge up, else on its way) and
+   its word. Narrow, the dot sits on the phone's corner. */
+.chip-btn.remote-chip {
+  position: relative;
+  gap: 6px;
+  padding: 0 11px 0 9px;
+}
+
+.chip-btn.remote-chip.icon {
+  padding: 0;
+}
+
+.chip-btn.remote-chip:not(.on) .lead {
+  color: var(--text-faint);
+}
+
+.rdot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.rdot.up {
+  background: var(--run);
+}
+
+.rdot.corner {
+  position: absolute;
+  top: 4px;
+  right: 4px;
 }
 
 .model-chip .effort {

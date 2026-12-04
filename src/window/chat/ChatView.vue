@@ -1128,6 +1128,8 @@ const contextShare = computed(() => {
   return contextUsed !== null && contextWindow ? Math.min(1, contextUsed / contextWindow) : null;
 });
 const exited = computed(() => model.value.state === "exited");
+/** The plugins that didn't load, as the latest `system/init` said (P3). */
+const pluginErrors = computed(() => model.value.info?.pluginErrors ?? []);
 const starting = computed(() => model.value.state === "starting" && !model.value.info);
 
 // What the CLI says of itself is what the empty panel's chat box offers before its chat is there
@@ -1366,7 +1368,7 @@ function toggle(key: string): void {
 /** A dialog asked for from the composer; the model's or the mode's chip pressed while its menu is
  * up closes it. */
 function openDialog(open: ChatDialogOpen): void {
-  const menu = (open.kind === "model" || open.kind === "mode") && !open.arg;
+  const menu = (open.kind === "model" || open.kind === "mode" || open.kind === "remote") && !open.arg;
   dialog.value = menu && dialog.value?.kind === open.kind ? null : open;
 }
 
@@ -1660,6 +1662,11 @@ const retryText = computed(() => {
             </div>
             <Spinner v-else :size="14" />
           </div>
+          <!-- Plugins that didn't load (P3): a line at the chat's start, opening the Plugins dialog. -->
+          <button v-if="pluginErrors.length && !exited" type="button" data-h="btn" data-quiet class="plugin-errors" @click="dialog = { kind: 'plugins' }">
+            <Icon name="info" :size="13" />
+            <span>{{ t("chat.plugins.failed", { count: pluginErrors.length }) }}</span>
+          </button>
           <button v-if="hiddenTurns && whole" type="button" data-h="btn" data-quiet class="earlier" @click="showEarlier">{{ t("chat.earlier", { count: hiddenTurns }) }}</button>
           <ChatTurn
             v-for="turn in shownTurns"
@@ -1842,6 +1849,7 @@ const retryText = computed(() => {
           :mode="model.mode"
           :effort="model.effort"
           :context-share="contextShare"
+          :remote="model.remote"
           :disabled="exited"
           @send="send"
           @shell="shell"
@@ -2100,6 +2108,24 @@ const retryText = computed(() => {
 }
 
 .earlier:hover {
+  background: var(--bg-row-hover);
+}
+
+.plugin-errors {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--warn-text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.plugin-errors:hover {
   background: var(--bg-row-hover);
 }
 

@@ -789,6 +789,8 @@ fn a_chat_sleeps_only_when_nothing_of_it_runs_waits_or_is_owed() {
         ("a message streaming", Box::new(|shared| shared.streams = HashMap::from([(String::new(), "msg".to_string())]))),
         ("a conversation being reset", Box::new(|shared| shared.reset = true)),
         ("what only its process holds", Box::new(|shared| shared.pinned = true)),
+        // Its sleep would end the link the phone or claude.ai holds (`remote_control`).
+        ("Remote Control on", Box::new(|shared| shared.remote = Some("https://claude.ai/code/session_01".into()))),
         ("being closed", Box::new(|shared| shared.closing = true)),
         ("its tab closed", Box::new(|shared| shared.gone = true)),
         ("asleep already", Box::new(|shared| shared.rest = Rest::Asleep)),

@@ -37,6 +37,7 @@ mod shortcuts;
 mod tower;
 mod terminals;
 mod chat;
+mod plugins;
 mod cli;
 mod start;
 mod files;
@@ -557,6 +558,15 @@ pub fn run() {
             commands::chat_answer,
             commands::chat_interrupt,
             commands::chat_control,
+            commands::plugins_installed,
+            commands::plugins_find,
+            commands::plugins_forget,
+            commands::plugin_details,
+            commands::plugin_act,
+            commands::plugin_options,
+            commands::plugin_save_options,
+            commands::marketplaces,
+            commands::marketplace_act,
             commands::chat_buffer,
             commands::chat_to_terminal,
             commands::tab_move_account,

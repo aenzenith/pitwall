@@ -27,7 +27,9 @@ export type ChatDialogKind =
   | "rewind" // rewind picker and its confirmation (B10)
   | "btw" // side question panel (B11)
   | "resume" // the project's earlier sessions, opened in this tab or a new chat
-  | "plan"; // the session's current plan (get_plan)
+  | "plan" // the session's current plan (get_plan)
+  | "remote" // Remote Control, a menu over the composer's phone chip (RC Y1)
+  | "plugins"; // plugins: installed, Keşfet, marketplaces (`claude plugin`)
 
 export type ChatDialogOpen = { kind: ChatDialogKind; /** What followed the command, if any. */ arg?: string };
 
@@ -90,6 +92,8 @@ export type ComposerProps = {
   effort: string | null;
   /** Context used, 0..1, or null when unknown. */
   contextShare: number | null;
+  /** Remote Control while it is on. */
+  remote?: import("./wire").ChatRemote | null;
   disabled: boolean;
   /** The field's words while it is empty, instead of the chat's own (the empty panel's box). */
   placeholder?: string;

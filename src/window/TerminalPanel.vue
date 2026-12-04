@@ -3303,6 +3303,7 @@ defineExpose({ openTerminal, closeShown });
             <span v-if="!term.pinned" class="tab-name">{{ names.get(term.id) ?? term.name }}</span>
             <span v-if="!term.pinned && tabAccountLabel(term)" class="tab-account">{{ tabAccountLabel(term) }}</span>
             <span v-if="term.elevated" class="admin" role="img" :aria-label="t('terminal.adminBadge')"><Icon name="shield" :size="10" /></span>
+            <span v-if="term.chat?.remote" class="remote-mark" role="img" :aria-label="t('terminal.remoteBadge')" :title="t('terminal.remoteBadge')"><Icon name="phone" :size="10" /></span>
             <ClaudeDot v-if="live.has(term.id) && !term.rest" :live="live.get(term.id)" />
           </div>
           <button
@@ -4030,6 +4031,13 @@ defineExpose({ openTerminal, closeShown });
 
 .tab-label .radio-mark.codex {
   color: var(--codex);
+}
+
+/* A chat under Remote Control: a small phone beside its name. */
+.tab-label .remote-mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--text-subtle);
 }
 
 /* Another Claude account's tab (its `claude` runs with it): the account's name, quietly. */

@@ -455,6 +455,22 @@ pub struct PluginInfo {
     pub version: Option<String>,
 }
 
+/// A plugin that didn't load (`system/init`'s `plugin_errors`): its name and what went wrong, in
+/// the CLI's words with any path or email taken out (`short_error`); never where it lies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PluginError {
+    pub plugin: String,
+    pub message: String,
+}
+
+impl PluginError {
+    fn read(item: &Value) -> Option<Self> {
+        let plugin = item.get("plugin").and_then(Value::as_str)?.chars().filter(|c| !c.is_control()).take(200).collect::<String>();
+        let message = item.get("message").and_then(Value::as_str).map(short_error).unwrap_or_default();
+        (!plugin.is_empty()).then_some(Self { plugin, message })
+    }
+}
+
 /// What the core learned of the process (`wire.ts` `ChatInfo`): its `initialize` reply, then each
 /// turn's `system/init`, `system/status` and `system/commands_changed`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -489,6 +505,12 @@ pub struct ChatInfo {
     pub mcp_servers: Option<Vec<McpServerInfo>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugins: Option<Vec<PluginInfo>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin_errors: Option<Vec<PluginError>>,
+    /// Remote Control can be turned on (`remote_control_available` of the `initialize` reply): the
+    /// account signed in with claude.ai, and nothing of the organisation's refuses it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_available: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminal_commands: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -536,6 +558,7 @@ impl ChatInfo {
             subscription_type: account_field("subscriptionType"),
             api_provider: account_field("apiProvider"),
             capabilities: names(fields, "capabilities").unwrap_or_default(),
+            remote_available: field(fields, "remote_control_available"),
             ..Self::default()
         }
     }
@@ -560,6 +583,8 @@ impl ChatInfo {
                 self.tools = names(fields, "tools").or(self.tools.take());
                 self.mcp_servers = entries(fields, "mcp_servers").or(self.mcp_servers.take());
                 self.plugins = entries(fields, "plugins").or(self.plugins.take());
+                // Each turn's init says it again: none listed is none failing.
+                self.plugin_errors = Some(fields.get("plugin_errors").and_then(Value::as_array).map(|items| items.iter().filter_map(PluginError::read).collect()).unwrap_or_default());
                 self.terminal_commands = names(fields, "terminal_slash_commands").or(self.terminal_commands.take());
                 self.cwd = field(fields, "cwd").or(self.cwd.take());
                 self.session_id = field(fields, "session_id").or(self.session_id.take());

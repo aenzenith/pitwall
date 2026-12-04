@@ -53,6 +53,10 @@ export type ChatInfo = {
   tools?: string[];
   mcpServers?: { name: string; status: string; source?: string }[];
   plugins?: { name: string; path?: string; version?: string }[];
+  /** The plugins that didn't load, from the latest `system/init`: each one's name and why. */
+  pluginErrors?: { plugin: string; message: string }[];
+  /** Remote Control can be turned on (the initialize reply's `remote_control_available`). */
+  remoteAvailable?: boolean;
   terminalCommands?: string[];
   cwd?: string;
   sessionId?: string;
@@ -169,7 +173,14 @@ export type PitwallFrame =
   | { type: "pitwall"; kind: "sent"; uuid: string; message: ChatOutgoing }
   | { type: "pitwall"; kind: "answered"; requestId: string }
   | { type: "pitwall"; kind: "unsent"; uuids: string[]; text: string }
-  | { type: "pitwall"; kind: "error"; reason: string; text?: string };
+  | { type: "pitwall"; kind: "error"; reason: string; text?: string }
+  /** Remote Control came on, went off or its bridge moved; `reason` when it went: `off` (the
+   * user's switch), `ended` (its process), `failed`, `policy`. */
+  | { type: "pitwall"; kind: "remote"; remote: ChatRemote | null; reason?: "off" | "ended" | "failed" | "policy" };
+
+/** Remote Control of a chat while it is on: the session's address on claude.ai and whether the
+ * bridge is up. Held in memory only. */
+export type ChatRemote = { url: string; connected: boolean };
 
 export type ChatFrame =
   | AssistantFrame
@@ -189,7 +200,7 @@ export type ChatFrame =
 export type ChatEvent = { id: number; seq: number; frames: ChatFrame[] };
 export type ChatExit = { id: number; code: number | null; reason: ChatExitReason; stderr: string | null };
 export type ChatPending = { requestId: string; request: CliRequest };
-export type ChatBuffer = { seq: number; frames: ChatFrame[]; state: ChatState; info: ChatInfo | null; pending: ChatPending[] };
+export type ChatBuffer = { seq: number; frames: ChatFrame[]; state: ChatState; info: ChatInfo | null; pending: ChatPending[]; remote?: ChatRemote | null };
 
 // ---------------------------------------------------------------- what the window sends
 
@@ -241,7 +252,9 @@ export type ChatControl =
   | { kind: "rename"; title: string }
   | { kind: "cancelQueued"; message: string }
   | { kind: "fileSuggestions"; query: string }
-  | { kind: "reloadPlugins" }
+  /** `hold`: a reload that would empty the prompt cache asks first (`held`, `cache_impact`). */
+  | { kind: "reloadPlugins"; hold: boolean }
+  | { kind: "remoteControl"; on: boolean }
   | { kind: "reloadSkills" }
   | { kind: "reloadStyles" }
   | { kind: "sideQuestion"; text: string }
@@ -278,6 +291,8 @@ export type ChatSettings = {
   voiceSend: boolean;
   voiceDelay: number;
   voiceLanguage: string;
+  /** Remote Control's first switch was told what it does; this Mac's own. */
+  remoteAsked: boolean;
 };
 /** The waits (ms) Settings offers for a voice message's text before it goes (the core's
  * `settings::VOICE_DELAYS`). */
@@ -301,6 +316,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   voiceSend: true,
   voiceDelay: 1500,
   voiceLanguage: "app",
+  remoteAsked: false,
 };
 
 export type SessionsMeta = { archived: string[]; groups: { id: string; name: string; sessions: string[] }[]; unread: string[] };
@@ -312,4 +328,4 @@ export type SessionsMetaPatch =
   | { move: string[]; to: string | null };
 
 /** A chat tab's own part of its `TerminalView`. */
-export type ChatView = { session: string | null; state: ChatState; title: string | null };
+export type ChatView = { session: string | null; state: ChatState; title: string | null; remote?: boolean };

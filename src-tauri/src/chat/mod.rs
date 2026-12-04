@@ -68,4 +68,6 @@ pub struct ChatView {
     pub state: ChatState,
     /// Its session's name, as the CLI or the log names it.
     pub title: Option<String>,
+    /// Remote Control is on (`core/chat.rs` `Shared::remote`): the tab shows a phone's mark.
+    pub remote: bool,
 }

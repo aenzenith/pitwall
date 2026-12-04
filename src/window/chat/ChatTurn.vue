@@ -10,7 +10,7 @@ import { KIT } from "../../lib/hud/kit";
 import type { ChangeEntry, ChatEntry, CommandEntry, ResultEntry, TaskEntry, ToolEntry, UserEntry } from "../../lib/chat/store";
 import { compactNumber, exitMeta, QUIET_TOOLS, VERBS } from "../../lib/chat/tools";
 import { CHAT_ROW } from "../../lib/chat/ui";
-import { language, t } from "../../lib/i18n";
+import { language, t, type Key } from "../../lib/i18n";
 import { isMac } from "../../lib/platform";
 import ChatIcon from "./ChatIcon.vue";
 import ChatMarkdown from "./ChatMarkdown.vue";
@@ -126,7 +126,7 @@ const items = computed<Item[]>(() => {
       steps = [];
     };
     for (const entry of list) {
-      if (entry.kind === "text" || entry.kind === "error" || entry.kind === "account") {
+      if (entry.kind === "text" || entry.kind === "error" || entry.kind === "account" || entry.kind === "remote") {
         flush();
         out.push({ kind: "entry", key: entry.key, entry });
       } else if (entry.kind !== "result" && !(entry.kind === "shell" && !props.runs.get(entry.run))) steps.push(entry);
@@ -151,6 +151,13 @@ const items = computed<Item[]>(() => {
   flush();
   return out;
 });
+
+/** Why Remote Control went without the user's switch, in the chat's line. */
+const REMOTE_GONE: Record<"ended" | "failed" | "policy", Key> = {
+  ended: "chat.remote.gone.ended",
+  failed: "chat.remote.gone.failed",
+  policy: "chat.remote.gone.policy",
+};
 
 /** An account the chat moved to or from, by the name the menus give it; one no longer listed by
  * its id. */
@@ -557,6 +564,10 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
               <Icon name="info" :size="13" />
               <span class="selectable" data-find>{{ item.entry.text }}</span>
             </template>
+          </div>
+          <div v-else-if="item.entry.kind === 'remote'" class="notice warning">
+            <Icon name="phone" :size="13" />
+            <span class="selectable" data-find>{{ t(REMOTE_GONE[item.entry.reason]) }}</span>
           </div>
           <div v-else-if="item.entry.kind === 'shell' && runs.get(item.entry.run)" class="group">
             <button type="button" data-h="row" class="group-line" :aria-expanded="expanded.has(item.entry.key)" @click="emit('toggle', item.entry.key)">

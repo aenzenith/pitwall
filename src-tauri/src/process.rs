@@ -792,10 +792,23 @@ pub fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
 /// program that must not hold its caller up, as git on a huge work tree or a mount that stopped
 /// answering.
 pub fn output_within(command: &mut Command, limit: Duration) -> std::io::Result<std::process::Output> {
+    output_within_given(command, None, limit)
+}
+
+/// `output_within`, `input` written to its stdin (then closed) from a thread of its own, so that a
+/// program that answers before it read it all can't hold its caller up. What a plugin's options
+/// hold goes this way (`plugins::save_options`), never on a command line.
+pub fn output_within_given(command: &mut Command, input: Option<Vec<u8>>, limit: Duration) -> std::io::Result<std::process::Output> {
     let deadline = Instant::now() + limit;
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(command, 0);
-    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
+    let mut child = command.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        thread::spawn(move || {
+            let _ = std::io::Write::write_all(&mut stdin, &input);
+        });
+    }
 
     // Each stream is read to its end on a thread of its own: both end as the process does.
     let (sender, streams) = std::sync::mpsc::channel();

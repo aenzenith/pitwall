@@ -189,6 +189,8 @@ impl General {
             // This Mac's own: an integration's token is kept here, and its switch with it.
             integrations: _,
         } = settings.clone();
+        // This Mac's own: whether Remote Control was explained here.
+        let chat = ChatSettings { remote_asked: false, ..chat };
 
         Self {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
@@ -220,6 +222,7 @@ impl General {
             fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
         } = serde_json::from_value(Value::Object(fields))?;
+        let chat = ChatSettings { remote_asked: settings.chat.remote_asked, ..chat };
 
         Ok(Settings {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,

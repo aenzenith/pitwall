@@ -2176,6 +2176,58 @@ pub async fn chat_control(app: AppHandle, id: u64, control: crate::chat::control
     tauri::async_runtime::spawn_blocking(move || core.chat_control(id, &control)).await.map_err(|error| error.to_string())?
 }
 
+/// A chat's Plugins dialog (`core/plugins.rs`): Claude Code's own CLI, run as the chat's account
+/// in its project, off the window's thread.
+async fn plugins_call<T: Send + 'static>(app: AppHandle, call: impl FnOnce(&crate::core::Core) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || call(&core)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn plugins_installed(app: AppHandle, id: u64) -> Result<Vec<crate::plugins::Installed>, String> {
+    plugins_call(app, move |core| core.plugins_installed(id)).await
+}
+
+#[tauri::command]
+pub async fn plugins_find(app: AppHandle, id: u64, query: String, offset: usize) -> Result<crate::plugins::Page, String> {
+    plugins_call(app, move |core| core.plugins_find(id, &query, offset)).await
+}
+
+#[tauri::command]
+pub fn plugins_forget(state: State<'_, AppState>) {
+    state.core.plugins_forget();
+}
+
+#[tauri::command]
+pub async fn plugin_details(app: AppHandle, id: u64, plugin: String) -> Result<crate::plugins::Details, String> {
+    plugins_call(app, move |core| core.plugin_details(id, &plugin)).await
+}
+
+#[tauri::command]
+pub async fn plugin_act(app: AppHandle, id: u64, act: crate::plugins::PluginAct) -> Result<crate::plugins::Outcome, String> {
+    plugins_call(app, move |core| core.plugin_act(id, &act)).await
+}
+
+#[tauri::command]
+pub async fn plugin_options(app: AppHandle, id: u64, plugin: String) -> Result<Vec<crate::plugins::OptionField>, String> {
+    plugins_call(app, move |core| core.plugin_options(id, &plugin)).await
+}
+
+#[tauri::command]
+pub async fn plugin_save_options(app: AppHandle, id: u64, plugin: String, values: serde_json::Map<String, serde_json::Value>) -> Result<crate::plugins::Saved, String> {
+    plugins_call(app, move |core| core.plugin_save_options(id, &plugin, &values)).await
+}
+
+#[tauri::command]
+pub async fn marketplaces(app: AppHandle, id: u64) -> Result<Vec<crate::plugins::Marketplace>, String> {
+    plugins_call(app, move |core| core.marketplaces(id)).await
+}
+
+#[tauri::command]
+pub async fn marketplace_act(app: AppHandle, id: u64, act: crate::plugins::MarketAct) -> Result<crate::plugins::Outcome, String> {
+    plugins_call(app, move |core| core.marketplace_act(id, &act)).await
+}
+
 #[tauri::command]
 pub fn chat_buffer(state: State<'_, AppState>, id: u64, since: u64) -> Result<crate::core::ChatBuffer, String> {
     state.core.chat_buffer(id, since)

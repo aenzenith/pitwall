@@ -79,6 +79,7 @@ mod cli;
 pub use cli::CliState;
 mod capture;
 mod chat;
+mod plugins;
 mod clickup;
 pub use clickup::{ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskPicked, TaskRow};
 pub use chat::{ChatBuffer, ChatInterruptReceipt, ChatOpen};

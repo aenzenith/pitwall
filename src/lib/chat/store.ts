@@ -30,6 +30,7 @@ import {
   type ChatInfo,
   type ChatOutgoing,
   type ChatPending,
+  type ChatRemote,
   type ChatSettings,
   type ChatState,
   type ContentBlock,
@@ -97,6 +98,9 @@ export type AccountEntry = { kind: "account"; key: string; from: string; to: str
 export type NoticeEntry = { kind: "notice"; key: string; level: "info" | "warning" | "output"; text: string };
 export type ShellEntry = { kind: "shell"; key: string; run: string };
 export type InterruptEntry = { kind: "interrupt"; key: string };
+/** Remote Control went without the user's switch: its process ended, the bridge failed, or the
+ * organisation turned it off. */
+export type RemoteEntry = { kind: "remote"; key: string; reason: "ended" | "failed" | "policy" };
 
 export type ChatEntry =
   | UserEntry
@@ -110,7 +114,8 @@ export type ChatEntry =
   | AccountEntry
   | NoticeEntry
   | ShellEntry
-  | InterruptEntry;
+  | InterruptEntry
+  | RemoteEntry;
 
 /** A row of Komutlar: a Bash call of Claude's, or a `!` line the user ran. */
 export type CommandEntry = {
@@ -260,6 +265,8 @@ export type ChatModel = {
   lastFrame: number;
   /** The process's running cost total, as the latest `result` says. */
   cost: number | null;
+  /** Remote Control while it is on: the session's address and whether the bridge is up. */
+  remote: ChatRemote | null;
   bookmarks: Set<string>;
   ui: ChatUi;
 };
@@ -377,6 +384,7 @@ function emptyModel(id: number, ui: ChatUi = freshUi()): ChatModel {
     turnStarted: null,
     lastFrame: Date.now(),
     cost: null,
+    remote: null,
     bookmarks: new Set<string>(),
     ui,
   }) as ChatModel;
@@ -449,6 +457,7 @@ function take(id: number, buffer: ChatBuffer, fromStart: boolean): void {
   model.loaded = true;
   if (buffer.state) setState(model, buffer.state);
   if (buffer.info) takeInfo(model, buffer.info);
+  model.remote = buffer.remote ?? null;
   // What still waits on the user is the core's word, whatever the frames said.
   model.pending = (buffer.pending ?? []).filter((each) => isCard(each.request?.subtype));
   if (model.state === "exited") closeOut(model, inner);
@@ -740,6 +749,14 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
     case "error": {
       const text = str(frame.text) ?? "";
       push(target(model, inner), { kind: "error", key: nextKey(inner, "e"), code: str(frame.reason), text } as ErrorEntry);
+      return;
+    }
+    case "remote": {
+      const remote = record(frame.remote);
+      const url = str(remote?.url);
+      model.remote = remote && url ? { url, connected: remote.connected === true } : null;
+      const reason = str(frame.reason);
+      if (reason === "ended" || reason === "failed" || reason === "policy") push(target(model, inner), { kind: "remote", key: nextKey(inner, "r"), reason } as RemoteEntry);
       return;
     }
     case "account": {
