@@ -22,8 +22,22 @@ const settings = computed(() => projectSettings(props.project));
 // Dev server fields, as the settings were when the pane opened.
 const folder = ref(settings.value.folder ?? "");
 const script = ref(settings.value.script ?? "");
+/** What the server runs: the package manager's script, or a command line of the project's own. */
+const runs = ref<"script" | "command">(settings.value.serverCommand ? "command" : "script");
+const command = ref(settings.value.serverCommand ?? "");
 const port = ref(settings.value.port ? String(settings.value.port) : "");
 const url = ref(settings.value.url ?? "");
+
+/** The line the script runs as, under its field: the project's package manager and the script
+ * typed, else the one every project runs. */
+const scriptLine = computed(() => `${props.project.manager ?? "npm"} run ${script.value.trim() || (snapshot.value?.settings.script ?? "dev")}`);
+
+/** The port's field says what an empty one means for what runs: a command line keeps its own
+ * port, unless it has `{port}` for Pitwall to fill. */
+const portPlaceholder = computed(() => {
+  if (runs.value === "script" || !command.value.trim()) return t("detail.portPlaceholder");
+  return command.value.includes("{port}") ? t("detail.portPlaceholderSlot") : t("detail.portPlaceholderCommand");
+});
 
 /** Why the folder typed or picked can't be the one it runs in. */
 const folderError = ref<string | null>(null);
@@ -67,6 +81,8 @@ async function saveSettings(): Promise<void> {
   const server = {
     folder: kept,
     script: script.value.trim() || undefined,
+    // A command left empty runs the script.
+    serverCommand: runs.value === "command" ? command.value.trim() || undefined : undefined,
     port: Number.isInteger(parsed) && parsed > 0 && parsed < 65536 ? parsed : undefined,
     url: url.value.trim() || undefined,
   };
@@ -193,8 +209,23 @@ function setOpen(from: OpenFrom, value: string): void {
         <p v-if="folderError" class="error" role="alert">{{ folderError }}</p>
         <p class="hint">{{ t("detail.folderHint") }}</p>
       </div>
-      <label class="field">{{ t("common.script") }} <input v-model="script" class="mono" data-h="field" :placeholder="project.script" spellcheck="false" /></label>
-      <label class="field">{{ t("detail.port") }} <input v-model="port" class="mono" data-h="field" inputmode="numeric" :placeholder="t('detail.portPlaceholder')" /></label>
+      <div class="pick run-row">
+        <span id="project-runs" class="pick-name">{{ t("detail.run") }}</span>
+        <div data-h="seg" class="seg" role="radiogroup" aria-labelledby="project-runs">
+          <button type="button" role="radio" :class="{ on: runs === 'script' }" :aria-checked="runs === 'script'" @click="runs = 'script'">{{ t("common.script") }}</button>
+          <button type="button" role="radio" :class="{ on: runs === 'command' }" :aria-checked="runs === 'command'" @click="runs = 'command'">{{ t("detail.runCommand") }}</button>
+        </div>
+      </div>
+      <label v-if="runs === 'script'" class="field">
+        {{ t("common.script") }} <input v-model="script" class="mono" data-h="field" :placeholder="project.script" spellcheck="false" />
+        <span class="script-line">{{ scriptLine }}</span>
+      </label>
+      <div v-else class="field">
+        <label for="project-command">{{ t("detail.runCommand") }}</label>
+        <input id="project-command" v-model="command" class="mono" data-h="field" :placeholder="t('detail.commandPlaceholder')" spellcheck="false" autocomplete="off" />
+        <p class="hint">{{ t("detail.commandHint") }} {{ t("detail.commandVsCode") }}</p>
+      </div>
+      <label class="field">{{ t("detail.port") }} <input v-model="port" class="mono" data-h="field" inputmode="numeric" :placeholder="portPlaceholder" /></label>
       <label class="field">{{ t("detail.address") }} <input v-model="url" class="mono" data-h="field" :placeholder="t('detail.addressPlaceholder')" spellcheck="false" /></label>
       <p class="hint">{{ t("detail.settingsHint") }}</p>
       <div class="form-actions">
@@ -416,6 +447,46 @@ function setOpen(from: OpenFrom, value: string): void {
 
 .pick-folder {
   height: 28px;
+}
+
+/* What the server runs: the script or a command line of its own, one of two lit (the kit's seg,
+   as the laps' dialog draws it). */
+.run-row {
+  min-height: 32px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.seg {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 2px;
+  gap: 2px;
+}
+
+.seg > button {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 12px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.seg > button:hover:not(.on) {
+  color: var(--text);
+}
+
+.seg > button.on {
+  color: var(--text-strong);
+}
+
+/* The line the script runs as. */
+.script-line {
+  padding-left: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-subtle);
 }
 
 .hint {

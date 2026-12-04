@@ -1,11 +1,12 @@
-//! Dev servers run here: the launch (script, package manager, a free port), their output read
+//! Dev servers run here: the launch (script and package manager, or the project's own command
+//! line; a free port), their output read
 //! for the address and for errors, crash restarts, and the health probe.
 
 use super::*;
 use crate::ports::is_port_served;
 use crate::resolve::{
-    build_command, detect_error_line, detect_package_manager, detect_port_conflict, extract_local_url, has_script,
-    is_unsafe_script, is_update_line, parse_vite_port, port_from_url, runs_vite, script_line,
+    build_command, detect_error_line, detect_package_manager, detect_port_conflict, extract_local_url, fill_port, has_port_slot,
+    has_script, is_unsafe_script, is_update_line, parse_vite_port, port_from_url, runs_vite, script_line, SLOT_BASE,
 };
 
 /// Whether an issue ends a start the user waits on: a refused or failed start, or a final
@@ -49,6 +50,9 @@ pub(super) struct Run {
     ports_differ: bool,
     open_url: bool,
     pub(super) settled: bool,
+    /// Pitwall gives it its port (`--port` after the script, or its own line's `{port}`), so a
+    /// busy one can be traded for a free one.
+    movable: bool,
 }
 
 impl Run {
@@ -124,8 +128,11 @@ impl Core {
         };
 
         let script = settings.script_for(path);
+        // The project's own command line, run as written in place of the script (Project
+        // Settings › its dev server).
+        let own = settings.server_command(path);
 
-        if is_unsafe_script(&script) {
+        if own.is_none() && is_unsafe_script(&script) {
             return self.set_issue(path, "error", move || t!("core.error.forbiddenScript", script = script), IssueEnd::Final);
         }
 
@@ -139,39 +146,57 @@ impl Core {
             return self.set_issue(path, "error", || t!("core.issue.workFolderGone"), IssueEnd::Final);
         };
 
-        let package_json = crate::files::read_regular_string(&dir.join("package.json"), crate::files::MANIFEST_BYTES).unwrap_or_default();
+        // The port a move to a free one gives (`on_line`, a busy port).
+        let moved_to = || extra_args.iter().skip_while(|a| *a != "--port").nth(1).and_then(|p| p.parse::<u16>().ok());
 
-        if !has_script(&package_json, &script) {
-            return self.set_issue(path, "error", move || t!("core.error.noScript", script = script), IssueEnd::Final);
-        }
-
-        let manager = PackageManager::parse(&settings.package_manager).unwrap_or_else(|| {
-            let detected = detect_manager(&dir);
-            self.lock().managers.insert(path.to_string(), detected);
-            detected
-        });
-
-        // `--port` only for a project that asks for a port: its own in the settings, or its Vite
-        // config's (`vite_port`). Any other script keeps the port it picks itself (Next, Nuxt and
-        // Astro move on by themselves), and some refuse the flag; its port is known once it prints
-        // its address.
-        let (args, port) = if !extra_args.is_empty() {
-            let port = extra_args.iter().skip_while(|a| *a != "--port").nth(1).and_then(|p| p.parse().ok());
-            (extra_args, port)
-        } else if let Some(base) = project.port.filter(|p| *p > 0).or_else(|| vite_port(&dir, &package_json, &script)) {
-            let free = self.reservations.lock().ok().and_then(|mut r| r.reserve_free(base, path));
-
-            match free {
-                Some(free) if free != base => (vec!["--port".to_string(), free.to_string()], Some(free)),
-                _ => (Vec::new(), Some(base)),
+        let (command, port, movable) = if let Some(line) = own {
+            if has_port_slot(&line) {
+                // `{port}`: the first free one from the project's port, else from `SLOT_BASE`.
+                let port = moved_to().unwrap_or_else(|| {
+                    let base = project.port.filter(|p| *p > 0).unwrap_or(SLOT_BASE);
+                    self.reservations.lock().ok().and_then(|mut r| r.reserve_free(base, path)).unwrap_or(base)
+                });
+                (fill_port(&line, port), Some(port), true)
+            } else {
+                // Nothing is added to a line Pitwall can't read: its port is its own, and the
+                // project's, when it names one, is only the one its address is looked for on.
+                (line, project.port.filter(|p| *p > 0), false)
             }
         } else {
-            (Vec::new(), None)
-        };
+            let package_json = crate::files::read_regular_string(&dir.join("package.json"), crate::files::MANIFEST_BYTES).unwrap_or_default();
 
-        let command = match build_command(manager, &script, &args) {
-            Ok(command) => command,
-            Err(message) => return self.set_issue(path, "error", move || build_command(manager, &script, &args).err().unwrap_or_else(|| message.clone()), IssueEnd::Final),
+            if !has_script(&package_json, &script) {
+                return self.set_issue(path, "error", move || t!("core.error.noScript", script = script), IssueEnd::Final);
+            }
+
+            let manager = PackageManager::parse(&settings.package_manager).unwrap_or_else(|| {
+                let detected = detect_manager(&dir);
+                self.lock().managers.insert(path.to_string(), detected);
+                detected
+            });
+
+            // `--port` only for a project that asks for a port: its own in the settings, or its Vite
+            // config's (`vite_port`). Any other script keeps the port it picks itself (Next, Nuxt and
+            // Astro move on by themselves), and some refuse the flag; its port is known once it prints
+            // its address.
+            let (args, port) = if !extra_args.is_empty() {
+                (extra_args.clone(), moved_to())
+            } else if let Some(base) = project.port.filter(|p| *p > 0).or_else(|| vite_port(&dir, &package_json, &script)) {
+                let free = self.reservations.lock().ok().and_then(|mut r| r.reserve_free(base, path));
+
+                match free {
+                    Some(free) if free != base => (vec!["--port".to_string(), free.to_string()], Some(free)),
+                    _ => (Vec::new(), Some(base)),
+                }
+            } else {
+                (Vec::new(), None)
+            };
+
+            let command = match build_command(manager, &script, &args) {
+                Ok(command) => command,
+                Err(message) => return self.set_issue(path, "error", move || build_command(manager, &script, &args).err().unwrap_or_else(|| message.clone()), IssueEnd::Final),
+            };
+            (command, port, true)
         };
 
         let child = match process::spawn_shell(&command, &dir.to_string_lossy()) {
@@ -200,6 +225,7 @@ impl Core {
                     ports_differ: false,
                     open_url,
                     settled: false,
+                    movable,
                 },
             );
         });
@@ -241,7 +267,7 @@ impl Core {
                 // once per start by hand. Another process of the script that finds its own port
                 // busy, or anything said once the server is up, is no reason to move it.
                 let own = run.asked.is_none_or(|port| port == conflict.port);
-                if conflict.fatal && conflict.port > 0 && !run.settled && own && !retried.contains(path) {
+                if conflict.fatal && conflict.port > 0 && !run.settled && run.movable && own && !retried.contains(path) {
                     retried.insert(path.to_string());
                     conflict_port = Some(conflict.port);
                 }
@@ -471,16 +497,23 @@ pub(super) fn detect_manager(dir: &Path) -> PackageManager {
     detect_package_manager(&files)
 }
 
-/// The command a project's dev server would run, as the launcher builds it: Settings' package
-/// manager or the lock file's, and the project's script. The lock file is read once per
-/// project on the Git thread (`Core::detect_managers`) and again at each start; until then it
-/// is npm.
+/// The command a project's dev server would run, as the launcher builds it: its own command line
+/// as written (`{port}` still in it), else Settings' package manager or the lock file's and the
+/// project's script. The lock file is read once per project on the Git thread
+/// (`Core::detect_managers`) and again at each start; until then it is npm.
 pub(super) fn run_command(inner: &Inner, path: &str) -> String {
+    if let Some(line) = inner.settings.server_command(path) {
+        return line;
+    }
     let script = inner.settings.script_for(path);
-    let manager = PackageManager::parse(&inner.settings.package_manager)
-        .unwrap_or_else(|| inner.managers.get(path).copied().unwrap_or(PackageManager::Npm));
+    let manager = manager_of(inner, path);
 
     build_command(manager, &script, &[]).unwrap_or_else(|_| format!("{manager} run {}", script.trim()))
+}
+
+/// The package manager a project's script runs with: Settings' own, else its lock file's.
+pub(super) fn manager_of(inner: &Inner, path: &str) -> PackageManager {
+    PackageManager::parse(&inner.settings.package_manager).unwrap_or_else(|| inner.managers.get(path).copied().unwrap_or(PackageManager::Npm))
 }
 
 /// The port a Vite project wants: `server.port` in its Vite config, else Vite's own 5173 when the

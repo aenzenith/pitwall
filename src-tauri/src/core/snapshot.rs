@@ -62,7 +62,11 @@ pub struct ProjectView {
     pub claude_sessions: Vec<LiveSession>,
     pub git: Option<GitInfo>,
     pub script: String,
-    /// The command its dev server runs here, or would: `pnpm run dev`, `npm run dev -- --port 5174`.
+    /// The package manager its script runs with (`npm`, `pnpm`, `yarn`, `bun`), for the line its
+    /// settings show under the script.
+    pub manager: String,
+    /// The command its dev server runs here, or would: `pnpm run dev`, `npm run dev -- --port 5174`,
+    /// its own command line.
     pub run_command: String,
     pub settings: ProjectSettings,
     /// The project's custom commands and their state.
@@ -359,6 +363,7 @@ pub(super) fn view_of(inner: &Inner, path: &str, name: String) -> ProjectView {
         claude_sessions: inner.claude_sessions.get(path).cloned().unwrap_or_default(),
         git: inner.git.get(path).cloned(),
         script: inner.settings.script_for(path),
+        manager: super::servers::manager_of(inner, path).to_string(),
         run_command: run.map(|run| run.command.clone()).unwrap_or_else(|| run_command(inner, path)),
         settings: inner.settings.project(path),
         commands: jobs::command_views(inner, path),

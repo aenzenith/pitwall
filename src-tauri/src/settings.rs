@@ -47,6 +47,12 @@ pub struct ProjectSettings {
     pub folder: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
+    /// The command line its dev server runs in place of the package manager's script (Project
+    /// Settings › its dev server, "Command"): run as written by the user's shell in the folder it
+    /// runs in, `{port}` in it filled with a free port (`resolve::fill_port`). None: the script.
+    /// One that is empty or holds a control character is none, whatever the file says.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "line_or_none")]
+    pub server_command: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -218,6 +224,18 @@ fn code_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Opt
     let value = Value::deserialize(deserializer)?;
     let code: String = value.as_str().unwrap_or_default().chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_uppercase).take(3).collect();
     Ok((!code.is_empty()).then_some(code))
+}
+
+/// A dev server's command line as a file has it (`ProjectSettings::server_command`): trimmed, none
+/// for one that is empty or holds a control character (a second line would be a second command).
+fn line_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(value.as_str().and_then(plain_line))
+}
+
+pub fn plain_line(text: &str) -> Option<String> {
+    let text = text.trim();
+    (!text.is_empty() && !text.chars().any(char::is_control)).then(|| text.to_string())
 }
 
 /// A project's folder as a file has it: a path under the project's folder, its parts joined by
@@ -1179,6 +1197,11 @@ impl Settings {
 
     pub fn script_for(&self, path: &str) -> String {
         self.project(path).script.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| self.script.clone())
+    }
+
+    /// The command line the dev server of the project at `path` runs in place of its script.
+    pub fn server_command(&self, path: &str) -> Option<String> {
+        self.project(path).server_command.as_deref().and_then(plain_line)
     }
 
     /// How long Claude's limits rest between two background requests, in ms. A value that isn't

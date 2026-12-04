@@ -45,6 +45,9 @@ export type ProjectSettings = {
    * project's folder (`apps/web`); unset: the project's own. */
   folder?: string;
   script?: string;
+  /** The command line its dev server runs in place of the script, as written; `{port}` in it is
+   * given a free port. */
+  serverCommand?: string;
   port?: number;
   url?: string;
   commands?: CustomCommand[];
@@ -160,7 +163,10 @@ export type Project = {
   claudeSessions: Array<{ id: string; agent: Agent; phase: "working" | "waiting"; turn: Turn | null; since?: number; tool?: string; helpers?: number }>;
   git: GitInfo | null;
   script: string;
-  /** The exact command the dev server runs: `npm run dev`, `pnpm dev`, `bun run dev`… */
+  /** The package manager its script runs with: `npm`, `pnpm`, `yarn`, `bun`. */
+  manager?: string;
+  /** The exact command the dev server runs: `npm run dev`, `pnpm dev`, `bun run dev`, or its own
+   * command line. */
   runCommand: string;
   settings: ProjectSettings;
   commands: CommandView[];

@@ -541,7 +541,7 @@ fn take_project(settings: &mut Settings, path: &str) -> Option<ProjectSettings> 
 }
 
 /// Everything `settings` keeps for the folder `from` goes to the folder `to`. What `to` has of
-/// its own stays (its script, port and address, its place in the order, its team) and what it
+/// its own stays (its script or command, port and address, its place in the order, its team) and what it
 /// lacks comes from `from`. Commands and links are joined: each of `from`'s is added unless
 /// `to` has the same one, so none is dropped.
 fn move_project(settings: &mut Settings, from: &str, to: &str) {
@@ -549,6 +549,7 @@ fn move_project(settings: &mut Settings, from: &str, to: &str) {
         let mut ours = take_project(settings, to).unwrap_or_default();
         ours.folder = ours.folder.or(theirs.folder);
         ours.script = ours.script.or(theirs.script);
+        ours.server_command = ours.server_command.or(theirs.server_command);
         ours.port = ours.port.or(theirs.port);
         ours.url = ours.url.or(theirs.url);
         ours.claude_model = ours.claude_model.or(theirs.claude_model);
@@ -1628,6 +1629,7 @@ mod tests {
         let kept = ProjectSettings {
             folder: Some("web".into()),
             script: Some("serve".into()),
+            server_command: Some("php artisan serve --port={port}".into()),
             port: None,
             url: Some("https://paddock.test".into()),
             commands: vec![command("c1", "worker"), command("c2", "tests")],

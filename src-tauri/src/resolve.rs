@@ -107,6 +107,24 @@ pub fn build_command(manager: PackageManager, script: &str, args: &[String]) -> 
     Ok(format!("{manager} run {name}{tail}"))
 }
 
+/// Where a dev server's own command line (`ProjectSettings::server_command`) takes the port
+/// Pitwall gives it.
+pub const PORT_SLOT: &str = "{port}";
+
+/// The port a command line with `PORT_SLOT` is given when its project names none: the first free
+/// one from here (`php artisan serve`'s, Django's).
+pub const SLOT_BASE: u16 = 8000;
+
+/// Whether a dev server's own command line takes a port from Pitwall.
+pub fn has_port_slot(line: &str) -> bool {
+    line.contains(PORT_SLOT)
+}
+
+/// The command line as it runs: each `PORT_SLOT` in it is `port`.
+pub fn fill_port(line: &str, port: u16) -> String {
+    line.replace(PORT_SLOT, &port.to_string())
+}
+
 /// Whether `package.json` has `script`. A byte-order mark before it is no part of it: npm reads
 /// past one too.
 pub fn has_script(package_json: &str, script: &str) -> bool {
