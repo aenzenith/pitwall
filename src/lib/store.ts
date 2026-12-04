@@ -467,7 +467,8 @@ export const api = {
   voiceByItself: (id: string) => invoke("voice_by_itself", { id }),
   voiceStop: (id: string) => invoke("voice_stop", { id }),
   voiceCancel: (id: string) => invoke("voice_cancel", { id }),
-  voicePrivacy: () => invoke("voice_privacy"),
+  /** The system's page for the microphone, or with `speech` for macOS's speech recognition. */
+  voicePrivacy: (speech = false) => invoke("voice_privacy", { speech }),
   sessionsMeta: () => invoke<SessionsMeta>("sessions_meta"),
   setSessionsMeta: (patch: SessionsMetaPatch) => invoke<SessionsMeta>("set_sessions_meta", { patch }),
   setFavourite: (path: string, on: boolean) => invoke("set_favourite", { path, on }),

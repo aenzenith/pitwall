@@ -2276,9 +2276,9 @@ pub fn voice_delete(state: State<'_, AppState>, model: String) -> Result<(), Str
 pub fn voice_start(app: AppHandle, state: State<'_, AppState>, id: String, language: String, prompt: String) -> Result<(), String> {
     voice_id(&id)?;
     let chat = state.core.settings().chat;
-    let model = crate::voice::models::Model::parse(&chat.voice_model).unwrap_or(crate::voice::models::Model::Small);
+    let writer = crate::voice::Writer::of_setting(&chat.voice_model);
     let language = crate::voice::language_of(&chat.voice_language, &language);
-    state.voice.start(&app, id, model, language, prompt)
+    state.voice.start(&app, id, writer, language, prompt)
 }
 
 #[tauri::command]
@@ -2296,10 +2296,13 @@ pub fn voice_cancel(state: State<'_, AppState>, id: String) {
     state.voice.cancel(&id);
 }
 
-/// The system's own page for the microphone's permission (macOS, Windows).
+/// The system's own page for the microphone's permission (macOS, Windows), or with `speech` for
+/// macOS's speech recognition (its dictation's).
 #[tauri::command]
-pub fn voice_privacy(app: AppHandle) -> Result<(), String> {
-    let page = if cfg!(target_os = "macos") {
+pub fn voice_privacy(app: AppHandle, speech: Option<bool>) -> Result<(), String> {
+    let page = if cfg!(target_os = "macos") && speech == Some(true) {
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition"
+    } else if cfg!(target_os = "macos") {
         "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
     } else if cfg!(windows) {
         "ms-settings:privacy-microphone"

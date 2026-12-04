@@ -8,6 +8,9 @@
   <!-- Asked once, at the chat's first voice message: the take is written down on this Mac and never sent. -->
   <key>NSMicrophoneUsageDescription</key>
   <string>Pitwall listens while you record a voice message in the chat and writes it down on this Mac. Your voice is never sent anywhere.</string>
+  <!-- Asked once, at the first voice message written down by macOS Dictation: on this Mac only, never Apple's servers. -->
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>With macOS Dictation picked, Pitwall writes your voice messages down with the speech recognition on this Mac. Your voice is never sent anywhere.</string>
   <!-- The languages Pitwall speaks (src/locales); macOS's own dialogs follow the system's one of these. -->
   <key>CFBundleLocalizations</key>
   <array>

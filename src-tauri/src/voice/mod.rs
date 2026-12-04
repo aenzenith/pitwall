@@ -1,12 +1,15 @@
 //! Voice messages in the chat: the user speaks, Pitwall writes it down on this machine and the
 //! chat sends it as text. The microphone is open only while a take records; the take stays in
 //! memory, goes to the engine at its end and is dropped; no sound is written or sent anywhere.
-//! The one thing fetched over the network is a model's file, once, by its fixed address.
+//! The one thing fetched over the network is a model's file, once, by its fixed address. On a Mac
+//! the take may be written down by macOS's own dictation instead (`apple`), on the Mac alone.
 //!
 //! The window drives a take by its id (`voice_start`, `voice_by_itself`, `voice_stop`,
 //! `voice_cancel`) and hears of it on the `voice` event: its level while it records, then
 //! `transcribing`, then `done` with the text (or none: no speech) or `failed`.
 
+#[cfg(target_os = "macos")]
+pub mod apple;
 pub mod capture;
 pub mod engine;
 pub mod models;
@@ -31,7 +34,8 @@ pub enum Event {
     Transcribing { id: String },
     /// `text` is `None` when the take held no speech; `end` is `stopped`, `quiet` or `limit`.
     Done { id: String, text: Option<String>, end: &'static str },
-    /// `problem`: `denied`, `noDevice`, `failed`, `missing`.
+    /// `problem`: `denied`, `noDevice`, `failed`, `missing`; macOS's dictation's `speechDenied`
+    /// (no speech recognition allowed) and `dictationLanguage` (one this Mac can't write down).
     Failed { id: String, problem: &'static str },
     Cancelled { id: String },
     Download { model: Model, done: u64, total: u64 },
@@ -55,6 +59,52 @@ pub struct Status {
     pub supported: bool,
     pub models: Vec<ModelState>,
     pub downloading: Option<Downloading>,
+    /// macOS's own dictation, on a Mac alone.
+    pub dictation: Option<Dictation>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub struct Dictation {
+    /// Whether the system lets Pitwall use speech recognition: `allowed`, `denied` or `notAsked`.
+    pub access: &'static str,
+}
+
+/// The chat's `voiceModel` word for macOS's own dictation, known on a Mac alone.
+pub const DICTATION: &str = "dictation";
+
+/// What writes a take down: one of Pitwall's whisper models, or macOS's own dictation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Writer {
+    Whisper(Model),
+    Dictation,
+}
+
+impl Writer {
+    /// The chat's `voiceModel` setting as this machine takes it: `dictation` on a Mac, else the
+    /// whisper model it names, the small one when it names none (a Mac's `dictation` elsewhere).
+    pub fn of_setting(word: &str) -> Writer {
+        if cfg!(target_os = "macos") && word == DICTATION {
+            return Writer::Dictation;
+        }
+        Writer::Whisper(Model::parse(word).unwrap_or(Model::Small))
+    }
+}
+
+/// Whether the chat's `voiceModel` may be set to `word` on this machine.
+pub fn known_setting(word: &str) -> bool {
+    Model::parse(word).is_some() || (cfg!(target_os = "macos") && word == DICTATION)
+}
+
+/// The `voiceModel` a new settings file starts with: macOS's own dictation on a Mac (nothing to
+/// download), whisper's small model elsewhere.
+pub fn default_setting() -> &'static str {
+    if cfg!(target_os = "macos") {
+        DICTATION
+    } else {
+        "small"
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -114,6 +164,7 @@ impl Voice {
                 .map(|&model| ModelState { model, ready: models::ready(dir, model), bytes: model.file().bytes + models::GATE.bytes })
                 .collect(),
             downloading,
+            dictation: dictation(),
         }
     }
 
@@ -184,12 +235,14 @@ impl Voice {
 
     /// Starts a take for the window's `id`, a take under way elsewhere being cancelled first (one
     /// microphone). `language` is whisper's code, `prompt` the project's name.
-    pub fn start(&self, app: &AppHandle, id: String, model: Model, language: String, prompt: String) -> Result<(), String> {
-        if !engine::supported() {
-            return Err("unsupported".into());
-        }
-        if !models::ready(&self.inner.dir, model) {
-            return Err("missing".into());
+    pub fn start(&self, app: &AppHandle, id: String, writer: Writer, language: String, prompt: String) -> Result<(), String> {
+        if let Writer::Whisper(model) = writer {
+            if !engine::supported() {
+                return Err("unsupported".into());
+            }
+            if !models::ready(&self.inner.dir, model) {
+                return Err("missing".into());
+            }
         }
         let controls = capture::Controls::new();
         {
@@ -202,7 +255,7 @@ impl Voice {
         let inner = Arc::clone(&self.inner);
         let app = app.clone();
         std::thread::spawn(move || {
-            let ended = run(&inner, &app, &id, &controls, model, &language, &prompt);
+            let ended = run(&inner, &app, &id, &controls, writer, &language, &prompt);
             let mut take = lock(&inner.take);
             if take.as_ref().is_some_and(|take| take.id == id) {
                 *take = None;
@@ -236,10 +289,14 @@ impl Voice {
 }
 
 /// Records the take and writes it down; what it comes to is the event the window hears last.
-fn run(inner: &Inner, app: &AppHandle, id: &str, controls: &capture::Controls, model: Model, language: &str, prompt: &str) -> Event {
+fn run(inner: &Inner, app: &AppHandle, id: &str, controls: &capture::Controls, writer: Writer, language: &str, prompt: &str) -> Event {
     let failed = |problem| Event::Failed { id: id.to_string(), problem };
     if !capture::allowed() {
         return failed("denied");
+    }
+    // Asked before the take, not after the user spoke.
+    if writer == Writer::Dictation && !dictation_allowed() {
+        return failed("speechDenied");
     }
     let mut told = Instant::now() - LEVEL_EVERY;
     let recorded = capture::record(controls, &mut |level| {
@@ -260,11 +317,60 @@ fn run(inner: &Inner, app: &AppHandle, id: &str, controls: &capture::Controls, m
         capture::End::Limit => "limit",
     };
     emit(app, Event::Transcribing { id: id.to_string() });
+    let model = match writer {
+        Writer::Whisper(model) => model,
+        Writer::Dictation => {
+            return match dictate(&samples, rate, language, prompt) {
+                Ok(text) => Event::Done { id: id.to_string(), text, end },
+                Err(problem) => failed(problem),
+            };
+        }
+    };
     let samples = engine::resample(&samples, rate);
     match inner.engine.transcribe(&inner.dir, model, &samples, language, prompt) {
         Ok(text) => Event::Done { id: id.to_string(), text, end },
         Err(engine::Problem::Missing) => failed("missing"),
         Err(engine::Problem::Failed) => failed("failed"),
+    }
+}
+
+/// macOS's own dictation's state, on a Mac alone.
+fn dictation() -> Option<Dictation> {
+    #[cfg(target_os = "macos")]
+    {
+        Some(Dictation { access: apple::access() })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+/// Whether macOS lets Pitwall use its dictation, asking the user the first time.
+fn dictation_allowed() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        apple::allowed()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+/// The take written down by macOS's own dictation, at the device's rate it was recorded at.
+fn dictate(samples: &[f32], rate: u32, language: &str, prompt: &str) -> Result<Option<String>, &'static str> {
+    #[cfg(target_os = "macos")]
+    {
+        apple::transcribe(samples, rate, language, prompt).map_err(|problem| match problem {
+            apple::Problem::Language => "dictationLanguage",
+            apple::Problem::Failed => "failed",
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (samples, rate, language, prompt);
+        Err("failed")
     }
 }
 

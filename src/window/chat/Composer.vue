@@ -42,15 +42,19 @@ import {
   modelReady,
   onDownloaded,
   promptOf,
+  refreshVoice,
   startTake,
   stopTake,
   takeTime,
   tapTake,
   useVoice,
   voice,
+  voiceUsable,
   type DownloadProblem,
   type TakeEnd,
+  type VoiceModel,
   type VoiceProblem,
+  type VoiceWriter,
 } from "../../lib/chat/voice";
 import { draftTakes, isDraft } from "../../lib/chat/draft";
 import { MODE_ICONS, type ComposerApi, type ComposerEmits, type ComposerProps, type QueuedMessage, type TerminalRef } from "../../lib/chat/ui";
@@ -927,8 +931,8 @@ const root = ref<HTMLElement | null>(null);
 const micBtn = ref<HTMLButtonElement | null>(null);
 let alive = true;
 const voiceModel = computed(() => props.settings.voiceModel);
-/** Hidden only once the core said this processor can't run the engine. */
-const micShown = computed(() => voice.status?.supported !== false);
+/** Hidden only once the core said nothing here can write a take down. */
+const micShown = computed(() => voiceUsable());
 const myTake = computed(() => (voice.take?.chat === props.id ? voice.take : null));
 const recording = computed(() => myTake.value?.phase === "recording");
 const writing = computed(() => myTake.value?.phase === "transcribing");
@@ -987,9 +991,11 @@ watch(rowWave, (el) => {
 const card = ref(false);
 /** The press that opened the card starts a take once the model is in. */
 let takeAfter = false;
-const cardDownload = computed(() => (voice.download?.model === voiceModel.value ? voice.download : null));
-const cardFailed = computed(() => (voice.downloadFailed?.model === voiceModel.value ? voice.downloadFailed.problem : null));
-const cardSize = computed(() => megabytes(modelBytes(voiceModel.value), language.value));
+/** The model the card fetches: the one picked (macOS's dictation, which needs none, never opens it). */
+const cardModel = computed<VoiceModel>(() => (voiceModel.value === "dictation" ? "small" : voiceModel.value));
+const cardDownload = computed(() => (voice.download?.model === cardModel.value ? voice.download : null));
+const cardFailed = computed(() => (voice.downloadFailed?.model === cardModel.value ? voice.downloadFailed.problem : null));
+const cardSize = computed(() => megabytes(modelBytes(cardModel.value), language.value));
 const cardShare = computed(() => (cardDownload.value?.total ? Math.min(1, cardDownload.value.done / cardDownload.value.total) : 0));
 const cardProgress = computed(() =>
   cardDownload.value ? t("chatInput.voice.card.progress", { done: megabytes(cardDownload.value.done, language.value), total: megabytes(cardDownload.value.total, language.value) }) : "",
@@ -1006,8 +1012,21 @@ function closeCard(): void {
   takeAfter = false;
 }
 
+/** The card's "Use macOS Dictation" (a Mac's): the setting changes, and the take it was opened for starts. */
+async function useDictation(): Promise<void> {
+  try {
+    await api.setChatSettings({ voiceModel: "dictation" });
+  } catch {
+    return say(t("chatInput.voice.failed"));
+  }
+  const start = takeAfter;
+  card.value = false;
+  takeAfter = false;
+  if (start && alive) begin("tap", false, "dictation");
+}
+
 const offDownloaded = onDownloaded((model, ok) => {
-  if (!card.value || model !== voiceModel.value || !ok) return;
+  if (!card.value || model !== cardModel.value || !ok) return;
   card.value = false;
   if (takeAfter && alive) {
     takeAfter = false;
@@ -1020,10 +1039,11 @@ const offDownloaded = onDownloaded((model, ok) => {
 /** The press under way: the mic's (the pointer's) or the shortcut's (`key`). */
 let press: { id: string; at: number; key: boolean; timer: ReturnType<typeof setTimeout> } | null = null;
 
-/** Starts a take for this chat; a press is followed until it is let go. */
-function begin(how: "press" | "tap", key = false): void {
+/** Starts a take for this chat; a press is followed until it is let go. `writer` is the one just
+ * picked when the settings haven't come back with it yet. */
+function begin(how: "press" | "tap", key = false, writer: VoiceWriter = voiceModel.value): void {
   if (props.disabled) return;
-  if (!modelReady(voiceModel.value)) return offerModel();
+  if (!modelReady(writer)) return offerModel();
   stopCountdown(false);
   // The keyboard stays in the chat, so Esc and the shortcut reach the take.
   field.value?.focus();
@@ -1179,6 +1199,11 @@ function failed(problem: VoiceProblem): void {
   if (problem === "missing") return offerModel();
   if (problem === "noDevice") return say(t("chatInput.voice.noDevice"));
   if (problem === "failed") return say(t("chatInput.voice.failed"));
+  if (problem === "dictationLanguage") return say(t("chatInput.voice.dictationLanguage"));
+  if (problem === "speechDenied") {
+    void refreshVoice();
+    return say(t("chatInput.voice.speechDenied"), { label: t("chatInput.voice.privacy"), run: () => void api.voicePrivacy(true) });
+  }
   if (isLinux) return say(t("chatInput.voice.micFailed"));
   say(t("chatInput.voice.denied"), { label: t(isMac ? "chatInput.voice.privacy" : "chatInput.voice.privacy.windows"), run: () => void api.voicePrivacy() });
 }
@@ -1471,10 +1496,22 @@ onBeforeUnmount(() => {
           <span class="vafter">{{ t("chatInput.voice.card.after") }}</span>
         </div>
       </template>
+      <!-- On a Mac: macOS's own dictation, at once, beside the download. -->
+      <template v-else-if="isMac && !cardFailed">
+        <p>{{ t("chatInput.voice.card.body.mac") }}</p>
+        <div class="vacts">
+          <button class="vbtn pri" type="button" data-h="btn" data-primary @click="useDictation">
+            <ChatIcon name="mic" :size="13" />{{ t("chatInput.voice.card.dictation") }}
+          </button>
+          <button class="vbtn ghost" type="button" data-h="btn" data-ghostbtn @click="downloadModel(cardModel)">
+            <Icon name="download" :size="13" />{{ t("chatInput.voice.card.downloadSize", { size: cardSize }) }}
+          </button>
+        </div>
+      </template>
       <template v-else>
         <p>{{ cardFailed ? t(DOWNLOAD_PROBLEMS[cardFailed]) : t("chatInput.voice.card.body", { size: cardSize }) }}</p>
         <div class="vacts">
-          <button class="vbtn pri" type="button" data-h="btn" data-primary @click="downloadModel(voiceModel)">
+          <button class="vbtn pri" type="button" data-h="btn" data-primary @click="downloadModel(cardModel)">
             <Icon name="download" :size="13" />{{ t(cardFailed ? "chatInput.voice.card.retry" : "chatInput.voice.card.download") }}
           </button>
           <button class="vbtn ghost" type="button" data-h="btn" data-ghostbtn @click="closeCard">{{ t("chatInput.voice.card.notNow") }}</button>

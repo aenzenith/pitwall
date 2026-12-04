@@ -21,6 +21,27 @@
         "ja": "プロジェクト設定で「コマンド」を選び、php artisan dev のように起動コマンドを書くだけです。{port} と書いておけば、Pitwall が空いているポートを入れてくれます。",
         "zh-Hans": "在项目设置里选“命令”，写上启动它的命令，比如 php artisan dev。命令里写上 {port}，Pitwall 会把它换成一个空闲端口。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Voice messages with macOS Dictation",
+        "tr": "Sesli mesajlar macOS Dikte ile yazılabiliyor",
+        "de": "Sprachnachrichten mit dem macOS-Diktat",
+        "es": "Mensajes de voz con el dictado de macOS",
+        "ru": "Голосовые сообщения через диктовку macOS",
+        "ja": "音声メッセージに macOS の音声入力が使えます",
+        "zh-Hans": "语音消息可以用 macOS 听写了"
+      },
+      "body": {
+        "en": "On a Mac, your voice messages can now be written down by the Mac's own dictation, with nothing to download. It stays on this Mac, and you can pick it in Settings › Terminal.",
+        "tr": "Mac'te sesli mesajlarını artık Mac'in kendi diktesi yazabiliyor, hiçbir şey indirmen gerekmiyor. Sesin yine bu Mac'te kalıyor. Ayarlar › Terminal'den seçebilirsin.",
+        "de": "Auf dem Mac kann jetzt das Diktat deines Macs deine Sprachnachrichten aufschreiben, ganz ohne Download. Alles bleibt auf diesem Mac, auswählen kannst du es unter Einstellungen › Terminal.",
+        "es": "En el Mac, el dictado del propio Mac ya puede pasar a texto tus mensajes de voz, sin descargar nada. Todo se queda en este Mac, y puedes elegirlo en Ajustes › Terminal.",
+        "ru": "На Mac голосовые сообщения теперь может записывать встроенная диктовка, ничего скачивать не нужно. Всё остаётся на этом Mac, а выбрать её можно в разделе Настройки › Терминал.",
+        "ja": "Mac では、音声メッセージを Mac 自身の音声入力で文字にできるようになりました。ダウンロードは不要で、音声はこの Mac から出ません。設定 › ターミナルで選べます。",
+        "zh-Hans": "在 Mac 上，语音消息现在可以用 Mac 自带的听写转成文字，不用下载任何东西。声音只留在这台 Mac 上，可以在“设置 › 终端”中选择。"
+      }
     }
   ]
 }

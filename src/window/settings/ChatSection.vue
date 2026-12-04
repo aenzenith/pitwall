@@ -6,14 +6,26 @@
 // Every value is the snapshot's (`settings.chat` over CHAT_DEFAULTS, lib/chat/open), shown at once
 // as clicked until the core's answer comes back; one the core refuses goes back to what is stored.
 // "Claude açılınca" (`open`) is in Settings › Terminal since 2026-11-14.
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 
 import Spinner from "../../components/Spinner.vue";
 import { chatSettings } from "../../lib/chat/open";
-import { cancelDownload, downloadModel, megabytes, modelBytes, refreshVoice, useVoice, voice, type DownloadProblem, type VoiceModel } from "../../lib/chat/voice";
+import {
+  cancelDownload,
+  downloadModel,
+  megabytes,
+  modelBytes,
+  refreshVoice,
+  useVoice,
+  voice,
+  voiceUsable,
+  type DownloadProblem,
+  type VoiceModel,
+  type VoiceWriter,
+} from "../../lib/chat/voice";
 import { VOICE_DELAYS, voiceDelayOf, type ChatSettings } from "../../lib/chat/wire";
 import { language, LANGUAGES, languageName, t, type Key } from "../../lib/i18n";
-import { keys } from "../../lib/platform";
+import { isMac, keys } from "../../lib/platform";
 import { api, snapshot } from "../../lib/store";
 
 type Switch = Exclude<keyof ChatSettings, "open" | "sendKey" | "mode" | "voiceModel" | "voiceSend" | "voiceDelay" | "voiceLanguage">;
@@ -91,7 +103,13 @@ const disabled = (id: Switch): boolean => id === "attachSelection" && !shown.val
    language spoken, and the models on this machine. */
 
 useVoice();
-onMounted(() => void refreshVoice());
+/** Speech recognition allowed in System Settings meanwhile shows when the window comes back. */
+const lookAgain = () => void refreshVoice();
+onMounted(() => {
+  void refreshVoice();
+  window.addEventListener("focus", lookAgain);
+});
+onUnmounted(() => window.removeEventListener("focus", lookAgain));
 
 const VOICE_MODELS: Array<{ id: VoiceModel; name: Key }> = [
   { id: "small", name: "chatSurface.settings.voice.small" },
@@ -108,7 +126,13 @@ const DOWNLOAD_PROBLEMS: Record<DownloadProblem, Key> = {
 const VOICE_LANGUAGES = LANGUAGES.map((each) => ({ id: each.code === "zh-Hans" ? "zh" : each.code, name: languageName(each.code) }));
 const appLanguage = computed(() => t("chatSurface.settings.voice.languageApp", { language: languageName(language.value) }));
 const size = (model: VoiceModel): string => megabytes(modelBytes(model), language.value);
-const supported = computed(() => voice.status?.supported !== false);
+const supported = computed(() => voiceUsable());
+/** Pitwall's own models are offered where this processor runs them. */
+const whisper = computed(() => voice.status?.supported !== false);
+/** macOS's own dictation, a Mac's third choice beside them. */
+const dictation = computed(() => isMac && !!voice.status?.dictation);
+/** Speech recognition refused while macOS's dictation is the one picked. */
+const speechDenied = computed(() => shown.value.voiceModel === "dictation" && voice.status?.dictation?.access === "denied");
 /** The models on this machine, and the one picked even when it isn't. */
 const voiceRows = computed(() =>
   VOICE_MODELS.filter((each) => each.id === shown.value.voiceModel || voice.status?.models.some((m) => m.model === each.id && m.ready)).map((each) => {
@@ -120,7 +144,7 @@ const voiceRows = computed(() =>
 );
 const deleting = ref<VoiceModel | null>(null);
 
-function pickVoiceModel(value: VoiceModel): void {
+function pickVoiceModel(value: VoiceWriter): void {
   if (shown.value.voiceModel !== value) void set({ voiceModel: value });
 }
 
@@ -189,13 +213,26 @@ async function deleteModel(model: VoiceModel): Promise<void> {
       <div class="row boxed">
         <span class="name">
           <span id="voice-model">{{ t("chatSurface.settings.voice.model") }}</span>
-          <small>{{ t("chatSurface.settings.voice.modelHint") }}</small>
+          <small>{{ t(dictation ? "chatSurface.settings.voice.modelHint.mac" : "chatSurface.settings.voice.modelHint") }}</small>
         </span>
         <span data-h="seg" class="seg" role="group" aria-labelledby="voice-model">
-          <button v-for="choice in VOICE_MODELS" :key="choice.id" type="button" :aria-pressed="shown.voiceModel === choice.id" @click="pickVoiceModel(choice.id)">
-            {{ t(choice.name) }} <span class="size">{{ size(choice.id) }}</span>
+          <template v-if="whisper">
+            <button v-for="choice in VOICE_MODELS" :key="choice.id" type="button" :aria-pressed="shown.voiceModel === choice.id" @click="pickVoiceModel(choice.id)">
+              {{ t(choice.name) }} <span class="size">{{ size(choice.id) }}</span>
+            </button>
+          </template>
+          <button v-if="dictation" type="button" :aria-pressed="shown.voiceModel === 'dictation'" @click="pickVoiceModel('dictation')">
+            {{ t("chatSurface.settings.voice.dictation") }}
           </button>
         </span>
+      </div>
+      <!-- macOS's dictation without speech recognition writes nothing: where to allow it. -->
+      <div v-if="speechDenied" class="row boxed">
+        <span class="name">
+          <span>{{ t("chatSurface.settings.voice.speechAccess") }}</span>
+          <small class="warn">{{ t("chatSurface.settings.voice.speechDenied") }}</small>
+        </span>
+        <button data-h="btn" class="control" type="button" @click="api.voicePrivacy(true)">{{ t("chatInput.voice.privacy") }}</button>
       </div>
       <label data-h="row" class="row">
         <span class="name">

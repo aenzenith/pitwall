@@ -981,7 +981,8 @@ pub struct ChatSettings {
     /// of the language Pitwall showed then, so they stay in it (`src/lib/chat/examples.ts`).
     pub examples: Option<Vec<String>>,
     /// Voice messages (Settings › Terminal › Sohbet › Sesli mesaj, `src-tauri/src/voice`): the
-    /// model a take is written down with (`small` or `large`, `voice::models::Model`), whether its
+    /// model a take is written down with (`small` or `large`, `voice::models::Model`; on a Mac
+    /// also `dictation`, macOS's own, which a new settings file starts with), whether its
     /// text goes by itself after the composer's short wait, how long that wait is (ms, one of
     /// `VOICE_DELAYS`; 0 sends at once), and the language spoken (`app`: the window's; else one
     /// of `voice::engine::LANGUAGES`).
@@ -1010,7 +1011,7 @@ impl Default for ChatSettings {
             attach_file: true,
             attach_selection: true,
             examples: None,
-            voice_model: "small".into(),
+            voice_model: crate::voice::default_setting().into(),
             voice_send: true,
             voice_delay: 1500,
             voice_language: "app".into(),
