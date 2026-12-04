@@ -1,26 +1,29 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
 import Markdown from "../../components/Markdown.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agentOf } from "../../lib/agents";
+import { chatSettings } from "../../lib/chat/open";
 import { chatModel, loadChat } from "../../lib/chat/store";
 import type { ChatAnswer, ChatPending } from "../../lib/chat/wire";
 import { useBackdropClose } from "../../lib/dialog";
 import { KIT } from "../../lib/hud/kit";
 import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
 import { filesWindowOf, showFiles, type GitMark } from "../../lib/explorer";
-import { agentKey } from "../../lib/format";
+import { agentKey, ago } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import type { LapView } from "../../lib/laps";
 import { messageState, useLastMessageRead } from "../../lib/lastMessage";
 import { lanes, type LaneAgent } from "../../lib/overview";
 import { panelMeasure, revealTab } from "../../lib/panel";
-import { closeChord, terminalChord } from "../../lib/platform";
+import { closeChord, isMac, keys, terminalChord } from "../../lib/platform";
+import { originView } from "../../lib/sessions";
 import { api, board, now, sessions, snapshot } from "../../lib/store";
 import { teleportTarget } from "../../lib/teleport";
+import { skipWhy } from "../../lib/terminalSend";
 import { attach, fitView, giveBack, lend, lent, measure } from "../../lib/terminals";
 import type { Agent, Card, SessionRow } from "../../lib/types";
 import { asks, reveal, reviewOnBoard, sessionTab, type Call } from "./acts";
@@ -42,6 +45,11 @@ import { useLapCall } from "./lapCall";
  *   goes back). A chat whose wait the call doesn't draw (Claude's plan, an MCP server's form, a
  *   dialog of the CLI's) is opened in the panel instead. "Put in the panel" brings the tab up
  *   there.
+ * - a session whose turn finished (acts: `bring`, as Settings › Terminal says): what it last said,
+ *   and Reply (R), a box whose text goes to its tab as the terminal panel's send window sends it
+ *   (`send_to_tabs`), the call closing once it went; Open in the terminal (T) and Show changes. A
+ *   session in no tab of Pitwall's takes no reply here: it is brought up where it runs. Opened, its
+ *   turn is seen (its light on the road goes out);
  * - a card in review: what its agent last said, the files Git sees changed in its project (the
  *   Files window's own `explorer_status`), and Move to Done, Give again (the Board's move into the
  *   agent's column), Show changes (the Files window on Source control) and the card on the Board;
@@ -134,8 +142,8 @@ watch(
   { immediate: true },
 );
 
-const sessionId = computed(() => (props.call.kind === "session" ? props.call.session : props.call.kind === "review" ? (card.value?.session ?? null) : null));
-const path = computed(() => (props.call.kind === "session" ? props.call.path : props.call.kind === "review" ? (card.value?.path ?? null) : null));
+const sessionId = computed(() => (props.call.kind === "session" || props.call.kind === "finished" ? props.call.session : props.call.kind === "review" ? (card.value?.session ?? null) : null));
+const path = computed(() => (props.call.kind === "session" || props.call.kind === "finished" ? props.call.path : props.call.kind === "review" ? (card.value?.path ?? null) : null));
 
 /** The session's row as last seen in the sessions' list: kept when it leaves it. */
 const row = ref<SessionRow | null>(null);
@@ -172,7 +180,7 @@ const title = computed(() => {
 /* ---------- a session that waits: its tab, or its chat's card ---------- */
 
 /** The Pitwall tab the session runs in, while it is open. */
-const tab = computed(() => (props.call.kind === "session" && sessionId.value ? sessionTab(sessionId.value) : null));
+const tab = computed(() => ((props.call.kind === "session" || props.call.kind === "finished") && sessionId.value ? sessionTab(sessionId.value) : null));
 
 /** It still waits on an answer, as its lane says it (else its row). */
 const waits = computed(() => {
@@ -348,9 +356,10 @@ const body = computed<"terminal" | "ask" | "said">(() => {
   return waitTool.value === "ExitPlanMode" || screenSource.lost.value ? "terminal" : "ask";
 });
 
-/** What the agent last said of a card in review: asked again as its state moves. */
+/** What the agent last said of a card in review or a finished session: asked again as its state
+ * moves. */
 const { text: said, read } = useLastMessageRead(
-  () => (props.call.kind === "review" ? sessionId.value : null),
+  () => (props.call.kind === "review" || props.call.kind === "finished" ? sessionId.value : null),
   () => (row.value ? messageState(row.value, now.value) : `${laneAgent.value?.state ?? ""} ${laneAgent.value?.since ?? ""} ${card.value?.movedAt ?? ""}`),
 );
 
@@ -457,11 +466,13 @@ onMounted(() => {
   lendTab();
   lapRun.start();
   const view = tab.value;
-  if (view?.kind === "chat") {
+  if (props.call.kind === "session" && view?.kind === "chat") {
     void loadChat(view.id).finally(() => {
       chatRead.value = true;
     });
   }
+  // Read here: its finished turn is seen, as a look at its tab sees it.
+  if (props.call.kind === "finished") void api.markSessionSeen(props.call.session).catch(() => undefined);
 });
 
 onBeforeUnmount(() => {
@@ -475,7 +486,8 @@ onBeforeUnmount(() => {
 
 /* ---------- the keys ---------- */
 
-/** ⌘W closes the call and nothing behind it; ⌘T takes no keyboard to the panel while it is up. */
+/** ⌘W closes the call and nothing behind it; ⌘T takes no keyboard to the panel while it is up. A
+ * finished session's: R opens its reply box, T its terminal, while no field has the keyboard. */
 function onKey(event: KeyboardEvent): void {
   if (closeChord(event)) {
     event.preventDefault();
@@ -483,6 +495,15 @@ function onKey(event: KeyboardEvent): void {
   } else if (terminalChord(event) && event.code === "KeyT") {
     event.preventDefault();
     event.stopPropagation();
+  } else if (props.call.kind === "finished" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && !(event.target instanceof Element && event.target.closest("input, textarea"))) {
+    const key = event.key.toLowerCase();
+    if (key === "r" && canReply.value) {
+      event.preventDefault();
+      openReply();
+    } else if (key === "t") {
+      event.preventDefault();
+      toPanel();
+    }
   }
 }
 
@@ -503,12 +524,109 @@ function letGo(): void {
 }
 
 /** Esc is the prompt's (a permission's "No", Claude's interrupt) while the terminal or the chat's
- * card has the keyboard; elsewhere it closes the call, fading as a click outside does. */
+ * card has the keyboard; in a finished session's reply box it closes the box (what is typed kept
+ * while the call is up); elsewhere it closes the call, fading as a click outside does. */
 function onCancel(event: Event): void {
   event.preventDefault();
   const active = document.activeElement;
   if (active && dialog.value?.querySelector(".screen, .ask")?.contains(active)) return;
+  if (replying.value && active && replyField.value === active) {
+    replying.value = false;
+    dialog.value?.focus({ preventScroll: true });
+    return;
+  }
   dismiss();
+}
+
+/* ---------- a finished session: what it said, and a reply ---------- */
+
+/** When its turn finished, as the click saw it (its turn is seen once the call opens). */
+const finishedAt = computed(() => (props.call.kind === "finished" ? (props.call.at ?? row.value?.turn?.at ?? null) : null));
+
+/** Where it runs, as the Sessions page names it, when that isn't one of Pitwall's tabs. */
+const runsIn = computed(() => {
+  const r = row.value;
+  if (tab.value || !r) return null;
+  return originView(r.origin, r.project, snapshot.value?.settings.editor, r.agent).long;
+});
+
+/** A reply goes to its tab: one of Pitwall's, its agent's (a terminal or a chat), not an
+ * administrator's. */
+const canReply = computed(() => {
+  const view = tab.value;
+  return props.call.kind === "finished" && !!view && view.kind !== "shell" && !view.elevated;
+});
+
+const replying = ref(false);
+const draft = ref("");
+const sendingReply = ref(false);
+const replyField = ref<HTMLTextAreaElement | null>(null);
+
+/** The chat's send key (Settings › Terminal › Sohbet): Return, or ⌘Return with Return a new line. */
+const sendsWithMod = computed(() => chatSettings.value.sendKey === "mod-enter");
+const sendKeys = computed(() => keys(sendsWithMod.value ? "mod+Enter" : "Enter"));
+
+/** The box grows with its lines, to a few, then scrolls. */
+function fit(): void {
+  const el = replyField.value;
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+}
+
+function openReply(): void {
+  if (!canReply.value) return;
+  replying.value = true;
+  void nextTick(() => {
+    fit();
+    replyField.value?.focus({ preventScroll: true });
+  });
+}
+
+function replyKeys(event: KeyboardEvent): void {
+  if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+  const mod = isMac ? event.metaKey : event.ctrlKey;
+  const sends = sendsWithMod.value ? mod && !event.shiftKey && !event.altKey : !event.shiftKey && !event.altKey;
+  if (!sends) return;
+  event.preventDefault();
+  void sendReply();
+}
+
+/** A paste as the core gives an agent one (core/send.rs: `pasted`), control characters out. */
+function pasted(text: string): string {
+  const clean = text.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "");
+  return `\u001b[200~${clean.replace(/\n/g, "\r")}\u001b[201~`;
+}
+
+/** The reply to its tab, as the send window sends it (`send_to_tabs`: a paste and its Return, a
+ * chat's next message; nothing to an agent that shows a dialog), the call closing once it went. A
+ * tab whose session rests is typed into as a key would be: the rest wakes it and hands it the text
+ * once it is up (core/rest.rs). Left out, the reason shows and the text stays. */
+async function sendReply(): Promise<void> {
+  const view = tab.value;
+  const text = draft.value.trim();
+  if (!view || !text || sendingReply.value) return;
+  sendingReply.value = true;
+  error.value = "";
+  try {
+    if (view.rest) {
+      await api.writeTerminal(view.id, pasted(text));
+      await new Promise((done) => window.setTimeout(done, 60));
+      await api.writeTerminal(view.id, "\r");
+    } else {
+      const [result] = await api.sendToTabs([view.id], text);
+      if (result?.skipped) {
+        error.value = skipWhy(result.skipped, view.kind);
+        return;
+      }
+    }
+    draft.value = "";
+    dismiss();
+  } catch (failure) {
+    error.value = String(failure);
+  } finally {
+    sendingReply.value = false;
+  }
 }
 
 /* ---------- a card's buttons ---------- */
@@ -586,12 +704,12 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
     @click="backdrop.click"
   >
     <div class="fhd">
-      <AgentMark v-if="call.kind === 'session'" :agent="agent" :size="12" />
+      <AgentMark v-if="call.kind === 'session' || call.kind === 'finished'" :agent="agent" :size="12" />
       <Icon v-else :name="call.kind === 'review' ? 'board' : 'laps'" :size="12" class="fic" />
       <span class="fnm">{{ title }}</span>
       <span v-if="projectName && projectName !== title" class="fpj">{{ projectName }}</span>
       <span class="sp"></span>
-      <button v-if="call.kind === 'session' && tab" type="button" class="ib" data-h="btn" data-quiet :aria-label="t('overview.call.dock')" :title="t('overview.call.dock')" @click="toPanel">
+      <button v-if="(call.kind === 'session' || call.kind === 'finished') && tab" type="button" class="ib" data-h="btn" data-quiet :aria-label="t('overview.call.dock')" :title="t('overview.call.dock')" @click="toPanel">
         <Icon name="panel-dock" :size="13" />
       </button>
       <button type="button" class="ib" data-h="btn" data-quiet :aria-label="t('common.close')" :title="t('common.close')" @click="dismiss">
@@ -622,6 +740,50 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
         @words="asking.words"
       />
       <p v-else class="loading"><Spinner :size="13" /></p>
+      <p v-if="error" class="ferr" role="alert">{{ error }}</p>
+    </div>
+
+    <!-- A session whose turn finished: what it last said (read when the call opens and as its state
+         moves, held here only), Reply (its box, the text to its tab), its terminal and the changes. -->
+    <div v-else-if="call.kind === 'finished'" class="fbody">
+      <div class="said-top">
+        <span class="said-h">{{ t(agentKey("overview.call.saidHead", agent)) }}</span>
+        <span v-if="finishedAt !== null" class="when">{{ t("overview.call.finishedAgo", { ago: ago(finishedAt, now) }) }}</span>
+      </div>
+      <p v-if="!read && !said" class="loading"><Spinner :size="13" /></p>
+      <div v-else-if="said" class="said selectable"><Markdown :text="said" /></div>
+      <p v-else class="hint">{{ t(agentKey("overview.call.saidNone", agent)) }}</p>
+
+      <div v-if="replying" class="reply" @click="replyField?.focus()">
+        <textarea
+          ref="replyField"
+          v-model="draft"
+          class="rfield"
+          rows="1"
+          spellcheck="false"
+          :placeholder="t(agentKey('overview.call.replyPlaceholder', agent))"
+          :aria-label="t(agentKey('overview.call.replyPlaceholder', agent))"
+          :disabled="sendingReply"
+          @input="fit"
+          @keydown="replyKeys"
+        ></textarea>
+        <button type="button" class="rsend" :disabled="!draft.trim() || sendingReply" :aria-busy="sendingReply" @click.stop="sendReply">
+          <Spinner v-if="sendingReply" :size="11" />{{ t("terminal.send.send") }}<kbd>{{ sendKeys }}</kbd>
+        </button>
+      </div>
+
+      <div class="facts">
+        <button v-if="canReply && !replying" type="button" class="mb cl" data-h="btn" :data-tone="agent" @click="openReply">
+          <Icon name="enter" :size="11" />{{ t("overview.call.reply") }}
+        </button>
+        <button v-if="tab" type="button" class="mb" data-h="btn" @click="toPanel"><Icon name="terminal" :size="11" />{{ t("overview.call.toTerminal") }}</button>
+        <button v-else type="button" class="mb" data-h="btn" :title="t('sessions.action.bringUpTitle')" @click="toPanel"><Icon name="external" :size="11" />{{ t("sessions.action.bringUp") }}</button>
+        <button type="button" class="mb" data-h="btn" :disabled="!listed" @click="showChanges"><Icon name="source-control" :size="11" />{{ t("overview.call.changes") }}</button>
+        <span class="sp"></span>
+        <span v-if="runsIn" class="keys where">{{ runsIn }}</span>
+        <span v-else-if="canReply && !replying" class="keys"><kbd>R</kbd> {{ t("overview.call.keyReply") }} · <kbd>T</kbd> {{ t("overview.call.keyTerminal") }}</span>
+        <span v-else-if="replying" class="keys"><kbd>{{ keys("Escape") }}</kbd> {{ t("overview.call.keyBack") }}</span>
+      </div>
       <p v-if="error" class="ferr" role="alert">{{ error }}</p>
     </div>
 
@@ -1211,6 +1373,103 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
 .flink:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* ---------- a finished session: its head line, the reply box, the keys ---------- */
+.said-top {
+  flex-shrink: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.said-top .when {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--fl-label);
+  white-space: nowrap;
+}
+.reply {
+  flex-shrink: 0;
+  margin-top: 14px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--fl-send-line);
+  border-radius: 8px;
+  background: var(--fl-cmd);
+  cursor: text;
+}
+.reply:focus-within {
+  border-color: var(--fl-row-ring);
+  background: var(--fl-row-on);
+}
+.rfield {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 26px;
+  max-height: 140px;
+  margin: 0;
+  padding: 3px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--fl-ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.rfield::placeholder {
+  color: var(--fl-label);
+}
+.rsend {
+  height: 26px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--fl-send-line);
+  border-radius: 7px;
+  background: var(--fl-send);
+  color: var(--fl-ink);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rsend:hover:not(:disabled) {
+  background: var(--fl-send-hover);
+}
+.rsend:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.rsend kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--fl-label);
+}
+.keys {
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--fl-label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.keys kbd {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--fl-key);
+  color: var(--fl-files);
+  font: inherit;
+}
+.keys.where {
+  flex-shrink: 1;
 }
 
 /* ---------- a waiting session's terminal: the head sits on it ---------- */

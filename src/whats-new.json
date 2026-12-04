@@ -42,6 +42,27 @@
         "ja": "Mac では、音声メッセージを Mac 自身の音声入力で文字にできるようになりました。ダウンロードは不要で、音声はこの Mac から出ません。設定 › ターミナルで選べます。",
         "zh-Hans": "在 Mac 上，语音消息现在可以用 Mac 自带的听写转成文字，不用下载任何东西。声音只留在这台 Mac 上，可以在“设置 › 终端”中选择。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Reply to a finished session from the Overview",
+        "tr": "Biten oturumlar Genel bakıştan yanıtlanabiliyor",
+        "de": "Beendete Sitzungen direkt in der Übersicht beantworten",
+        "es": "Responde a una sesión terminada desde el Resumen",
+        "ru": "На завершённую сессию можно ответить прямо из обзора",
+        "ja": "完了したセッションに概要から返信できます",
+        "zh-Hans": "在概览里就能回复已完成的会话"
+      },
+      "body": {
+        "en": "Click a Finished light and its last answer opens in a window, where you can read it and send a reply. Rather go to the terminal? Pick that in Settings › Terminal.",
+        "tr": "Bitti ışığına tıklayınca son söz bir pencerede açılıyor, okuyup yanıtını oradan gönderebiliyorsun. Terminale gitmesini istersen Ayarlar › Terminal'den seçebilirsin.",
+        "de": "Ein Klick auf ein „Fertig“-Licht öffnet die letzte Antwort in einem Fenster, und du antwortest gleich dort. Lieber ins Terminal? Das stellst du unter Einstellungen › Terminal ein.",
+        "es": "Al pulsar una luz de Terminado, su última respuesta se abre en una ventana y puedes contestar ahí mismo. ¿Prefieres ir a la terminal? Elígelo en Ajustes › Terminal.",
+        "ru": "Щелчок по огоньку «Готово» открывает последний ответ в окне, и ответить можно прямо там. Если удобнее терминал, выберите его в разделе Настройки › Терминал.",
+        "ja": "「完了」のライトをクリックすると最後の返答がウィンドウで開き、そのまま返信できます。ターミナルを開きたい場合は、設定 › ターミナルで選べます。",
+        "zh-Hans": "点一下“完成”指示灯，最后的回复会在窗口中打开，可以直接在里面回复。想直接去终端的话，可以在“设置 › 终端”中选择。"
+      }
     }
   ]
 }

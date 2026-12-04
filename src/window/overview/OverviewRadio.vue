@@ -77,7 +77,7 @@ function line(item: RadioItem): string {
           </span>
           <button v-else-if="item.kind === 'review'" type="button" class="mb" @click.stop="answer(item)">{{ t("overview.road.review") }}</button>
           <button v-else type="button" class="mb cl" :title="answersHere(item.agent) ? t('overview.call.openTitle') : item.agent.session ? t('sessions.action.bringUpTitle') : undefined" @click.stop="answer(item)">
-            {{ item.kind === "asking" ? t("overview.radio.reply") : t("sessions.action.bringUp") }}
+            {{ item.kind === "asking" ? t("overview.radio.reply") : item.kind === "finished" && answersHere(item.agent) ? t("overview.radio.read") : t("sessions.action.bringUp") }}
           </button>
         </span>
       </div>

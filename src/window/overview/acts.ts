@@ -12,7 +12,8 @@ import { isWait, lanes, lapList, trayChoice, unreadRun, type Lane, type LaneAgen
 import type { View } from "../../lib/pages";
 import { cardRequest, panelMeasure, showOutput } from "../../lib/panel";
 import { sessionTerminal } from "../../lib/sessions";
-import { api, sessions, snapshot } from "../../lib/store";
+import { api, board, sessions, snapshot } from "../../lib/store";
+import { terminalSettings } from "../../lib/terminalSettings";
 import type { Card, TerminalView } from "../../lib/types";
 
 type Go = { project: (path: string) => void; page: (page: View) => void };
@@ -46,8 +47,13 @@ export function selectLane(path: string): void {
 
 /** What a click on the Overview opens at the top of the page (OverviewCall), with no terminal
  * panel opened and no other page gone to: a session that waits on a permission or a question, to
- * answer it there (its tab lent to the call, a chat's card alone), a card in review, a lap's run. */
-export type Call = { kind: "session"; path: string; session: string } | { kind: "review"; card: string } | { kind: "lap"; lap: string; run: string };
+ * answer it there (its tab lent to the call, a chat's card alone), a session whose turn finished
+ * (what it last said, and a reply to it; `at`, when it finished), a card in review, a lap's run. */
+export type Call =
+  | { kind: "session"; path: string; session: string }
+  | { kind: "finished"; path: string; session: string; at: number | null }
+  | { kind: "review"; card: string }
+  | { kind: "lap"; lap: string; run: string };
 
 export const call = ref<Call | null>(null);
 
@@ -120,20 +126,38 @@ export function asks(state: LaneAgent["state"] | null | undefined): boolean {
   return state === "permission" || state === "asking";
 }
 
-/** Whether a session is answered in the call: it waits on a permission or a question, in one of
- * Pitwall's tabs. */
+/** The card in review a session's finished turn is for: that card's call is the session's. */
+function reviewOf(session: string): Card | null {
+  return (board.value ?? []).find((card) => card.session === session && card.column === "review") ?? null;
+}
+
+/** Whether a session whose turn finished opens in the call (Settings › Terminal: "Biten oturuma
+ * tıklayınca", `finished`), what it last said there: wherever it runs, a card of it in review
+ * opening that card's call instead. */
+function finishedHere(agent: LaneAgent | null): boolean {
+  return !!agent?.session && agent.state === "finished" && terminalSettings.value.finished === "call";
+}
+
+/** Whether a click on a session opens the call over the page (else it is brought up where it
+ * runs): it waits on a permission or a question in one of Pitwall's tabs, or its turn finished
+ * and Settings says so. */
 export function answersHere(agent: LaneAgent | null): boolean {
-  return !!agent?.session && asks(agent.state) && sessionTab(agent.session) !== null;
+  if (!agent?.session) return false;
+  return (asks(agent.state) && sessionTab(agent.session) !== null) || finishedHere(agent);
 }
 
 /** A session (the one asked for, else one that waits on you): in the call over the page while it
- * waits on an answer in one of Pitwall's tabs, to answer it there; else brought up where it runs,
- * its tab in the terminal panel. With no session to name, the project in the list. */
+ * waits on an answer in one of Pitwall's tabs, to answer it there, or once its turn finished (as
+ * Settings says), to read what it said and reply; else brought up where it runs, its tab in the
+ * terminal panel. With no session to name, the project in the list. */
 export function bring(lane: Lane, agent: LaneAgent | null = null): void {
   const asked = agent?.session ? agent : (lane.agents.find((each) => asks(each.state) && each.session) ?? lane.agents.find((each) => isWait(each.state) && each.session) ?? null);
   const session = asked?.session ?? null;
   if (!session) return go.project(lane.path);
-  if (answersHere(asked)) call.value = { kind: "session", path: lane.path, session };
+  if (finishedHere(asked)) {
+    const card = reviewOf(session);
+    call.value = card ? { kind: "review", card: card.id } : { kind: "finished", path: lane.path, session, at: asked?.since ?? null };
+  } else if (answersHere(asked)) call.value = { kind: "session", path: lane.path, session };
   else reveal(lane.path, session);
 }
 
@@ -144,12 +168,14 @@ export function reveal(path: string, session: string): void {
 }
 
 /** An agent's light clicked on the road: its session brought up where it runs (its tab in the
- * terminal panel), at work, idle or finished alike; one that waits on a permission or a question
- * as the radio brings it (in the call over the page). Its lane is not looked at for it (the user's
- * word, 2026-11-28: "ajana tıklayınca sadece sekmesini açsın, şeriti seçmesin"). A light with no
- * session to name (no hook) does nothing. */
+ * terminal panel), at work or idle; one that waits on a permission or a question as the radio
+ * brings it (in the call over the page), and one whose turn finished too, while Settings › Terminal
+ * says so (the user's word, 2026-12-04: "bitti tıklanınca terminal yerine ilk önce dialog
+ * açılsın"). Its lane is not looked at for it (the user's word, 2026-11-28: "ajana tıklayınca
+ * sadece sekmesini açsın, şeriti seçmesin"). A light with no session to name (no hook) does
+ * nothing. */
 export function openAgent(lane: Lane, agent: LaneAgent): void {
-  if (asks(agent.state)) return bring(lane, agent);
+  if (asks(agent.state) || finishedHere(agent)) return bring(lane, agent);
   if (agent.session) reveal(lane.path, agent.session);
 }
 

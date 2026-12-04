@@ -240,7 +240,7 @@ export type Settings = {
    * (Settings › Files); on unless turned off. */
   filesFoldOutside?: boolean;
   /** Settings › Terminal's own choices (lib/terminalSettings), read leniently. */
-  terminal?: { doubleClick?: string; unfold?: string };
+  terminal?: { doubleClick?: string; unfold?: string; finished?: string };
   /** The terminal panel's height while it shows panes, as last left (lib/panes). */
   panesHeight?: number;
   /** Where the terminal panel stands and the places it was left at; this Mac's own, changed

@@ -146,7 +146,7 @@ const laps = computed(() =>
           <span v-if="agent.since !== null" class="num pm">{{ length(now - agent.since) }}</span>
           <button v-if="!agent.session && agent.state === 'finished'" type="button" data-h="btn" class="mb" @click="api.markSeen(lane.path)">{{ t("detail.markSeen") }}</button>
           <button v-else-if="agent.session || isWait(agent.state)" type="button" data-h="btn" :class="['mb', { cl: isWait(agent.state) }]" :data-tone="isWait(agent.state) ? agent.agent : undefined" :title="answersHere(agent) ? t('overview.call.openTitle') : agent.session ? t('sessions.action.bringUpTitle') : undefined" @click="bring(lane, agent)">
-            {{ t("sessions.action.bringUp") }}
+            {{ agent.state === "finished" && answersHere(agent) ? t("overview.radio.read") : t("sessions.action.bringUp") }}
           </button>
         </div>
       </div>

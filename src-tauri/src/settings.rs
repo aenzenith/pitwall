@@ -932,10 +932,11 @@ fn rest_above_or_default<'de, D: serde::Deserializer<'de>>(deserializer: D) -> R
     Ok(value.as_u64().and_then(|gb| u32::try_from(gb).ok()).filter(|gb| REST_ABOVE.contains(gb)).unwrap_or(REST_ABOVE_DEFAULT))
 }
 
-/// What a double click on the terminal panel's tab row does and which click opens the folded
-/// panel (Settings › Terminal, `src/lib/terminalSettings.ts`). The window reads them leniently: a
-/// value it doesn't know is the default. Where an ended Claude session opens at a click is the
-/// chat's `open`, shown in the same tab.
+/// What a double click on the terminal panel's tab row does, which click opens the folded panel
+/// and what a finished session clicked on the Overview opens (Settings › Terminal,
+/// `src/lib/terminalSettings.ts`). The window reads them leniently: a value it doesn't know is the
+/// default. Where an ended Claude session opens at a click is the chat's `open`, shown in the same
+/// tab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TerminalSettings {
@@ -943,11 +944,15 @@ pub struct TerminalSettings {
     pub double_click: String,
     /// `click` or `double`.
     pub unfold: String,
+    /// A finished session clicked on the Overview (its light on the road, its radio row, its
+    /// lane's panel): `call`, what it last said in the call over the page, answered there; or
+    /// `terminal`, its tab brought up in the terminal panel.
+    pub finished: String,
 }
 
 impl Default for TerminalSettings {
     fn default() -> Self {
-        Self { double_click: "none".into(), unfold: "click".into() }
+        Self { double_click: "none".into(), unfold: "click".into(), finished: "call".into() }
     }
 }
 

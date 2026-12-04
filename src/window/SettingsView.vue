@@ -396,6 +396,12 @@ const UNFOLDS: Array<{ id: TerminalSettings["unfold"]; label: Key }> = [
   { id: "double", label: "settings.terminal.unfoldDouble" },
 ];
 
+/** What a finished session clicked on the Overview opens. */
+const FINISHED_OPENS: Array<{ id: TerminalSettings["finished"]; label: Key }> = [
+  { id: "call", label: "settings.terminal.finishedCall" },
+  { id: "terminal", label: "settings.terminal.finishedTerminal" },
+];
+
 /** What each double click is called; the new tabs as "+" names them. */
 const DOUBLE_LABELS: Record<DoubleClick, Key> = {
   none: "settings.terminal.double.none",
@@ -1350,6 +1356,19 @@ function setGround(choice: Ground): void {
             </div>
             <span data-h="seg" class="seg" role="group" aria-labelledby="terminal-chat-open">
               <button v-for="choice in CHAT_OPENS" :key="choice.id" type="button" :disabled="!claudeOn" :aria-pressed="chatOpen === choice.id" @click="setChatOpen(choice.id)">
+                {{ t(choice.label) }}
+              </button>
+            </span>
+          </div>
+          <!-- A finished session clicked on the Overview: what it last said in the call over the
+               page, answered there, or its tab in the terminal panel (the user's word, 2026-12-04). -->
+          <div class="hook">
+            <div class="hook-text">
+              <span id="terminal-finished">{{ t("settings.terminal.finished") }}</span>
+              <small>{{ t("settings.terminal.finishedHint") }}</small>
+            </div>
+            <span data-h="seg" class="seg" role="group" aria-labelledby="terminal-finished">
+              <button v-for="choice in FINISHED_OPENS" :key="choice.id" type="button" :aria-pressed="terminal.finished === choice.id" @click="terminal.finished !== choice.id && setTerminal({ finished: choice.id })">
                 {{ t(choice.label) }}
               </button>
             </span>

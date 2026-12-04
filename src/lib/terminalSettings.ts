@@ -1,7 +1,7 @@
 /**
  * Settings › Terminal's own choices (`settings.terminal`): what a double click on the terminal
- * panel's tab row does and which click opens the folded panel. Read leniently: a value not known is
- * the default, as the core reads it. Where an ended Claude session opens at a click is the chat's
+ * panel's tab row does, which click opens the folded panel and what a finished session clicked on
+ * the Overview opens. Read leniently: a value not known is the default, as the core reads it. Where an ended Claude session opens at a click is the chat's
  * "Claude açılınca" (`settings.chat.open`), shown in the same tab (the user's word, 2026-11-14:
  * "bu iki ayar birleşsin").
  */
@@ -23,15 +23,19 @@ export type TerminalSettings = {
   doubleClick: DoubleClick;
   /** The folded panel opens at a click on its row's empty part (`click`), or at a double click. */
   unfold: "click" | "double";
+  /** A finished session clicked on the Overview: what it last said in the call over the page
+   * (`call`, the default), or its tab in the terminal panel (`terminal`). */
+  finished: "call" | "terminal";
 };
 
-export const TERMINAL_DEFAULTS: TerminalSettings = { doubleClick: "none", unfold: "click" };
+export const TERMINAL_DEFAULTS: TerminalSettings = { doubleClick: "none", unfold: "click", finished: "call" };
 
 /** `saved` (the settings' `terminal`, or Settings' form) as the core reads it. */
 export function readTerminal(saved: Settings["terminal"]): TerminalSettings {
   return {
     doubleClick: DOUBLE_CLICKS.find((each) => each === saved?.doubleClick) ?? TERMINAL_DEFAULTS.doubleClick,
     unfold: saved?.unfold === "double" ? "double" : "click",
+    finished: saved?.finished === "terminal" ? "terminal" : "call",
   };
 }
 

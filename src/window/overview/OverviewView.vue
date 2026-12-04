@@ -1324,7 +1324,8 @@ function closeCall(): void {
 const callKey = computed(() => {
   const open = call.value;
   if (!open) return "";
-  return open.kind === "session" ? `session:${open.session}` : open.kind === "review" ? `review:${open.card}` : `lap:${open.run}`;
+  if (open.kind === "session" || open.kind === "finished") return `${open.kind}:${open.session}`;
+  return open.kind === "review" ? `review:${open.card}` : `lap:${open.run}`;
 });
 
 // A run whose result shows that ends meanwhile (the user watched it) is read at once, as on the
