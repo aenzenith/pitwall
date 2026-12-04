@@ -2043,7 +2043,7 @@
   "radio.tool.board_note": "Leaves a note on its own card and moves it to “To review”",
   "radio.tool.board_list": "Reads the board's cards and their notes",
   "radio.tool.board_edit": "Edits cards added over the radio; on yours it only adds a signed note",
-  "radio.tool.board_move": "Reorders “Up next” and moves cards between it and “Done”",
+  "radio.tool.board_move": "Reorders “Up next”, moves cards between it and “Done”, and closes cards in “To review” when you ask",
   "radio.tool.board_delete": "Deletes cards added over the radio, from “Up next” or “Done”",
   "radio.tool.board_take": "Takes a card from “Up next” and works on it in its session",
   "radio.tool.team_status": "Who else works in the project: each session's state, where it runs and its card",
@@ -2079,6 +2079,10 @@
   },
   "radio.result.read": "“{title}”",
   "radio.result.edited": "“{title}” · edited",
+  "radio.result.movedCards": {
+    "one": "{count} card · {column}",
+    "other": "{count} cards · {column}"
+  },
   "radio.result.deleted": "“{title}” · deleted",
   "radio.result.laps": {
     "one": "{count} job",

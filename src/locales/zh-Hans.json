@@ -1968,7 +1968,7 @@
   "radio.tool.board_note": "在自己的卡片上留备注，并移到“待审查”",
   "radio.tool.board_list": "读取看板上的卡片及其备注",
   "radio.tool.board_edit": "编辑通过无线电添加的卡片；在你的卡片上只追加带签名的备注",
-  "radio.tool.board_move": "调整“待办”的顺序，并在“待办”和“已完成”之间移动卡片",
+  "radio.tool.board_move": "调整“待办”的顺序，在“待办”和“已完成”之间移动卡片，并在你要求时把“待审查”中的卡片移到“已完成”",
   "radio.tool.board_delete": "从“待办”或“已完成”中删除通过无线电添加的卡片",
   "radio.tool.board_take": "从“待办”中领取一张卡片，并在自己的会话中处理",
   "radio.tool.team_status": "还有谁在这个项目里工作：每个会话的状态、运行位置和卡片",
@@ -2001,6 +2001,9 @@
   },
   "radio.result.read": "“{title}”",
   "radio.result.edited": "“{title}” · 已编辑",
+  "radio.result.movedCards": {
+    "other": "{count} 张卡片 · {column}"
+  },
   "radio.result.deleted": "“{title}” · 已删除",
   "radio.result.laps": {
     "other": "{count} 个任务"

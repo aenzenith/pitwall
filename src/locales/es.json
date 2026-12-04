@@ -2092,7 +2092,7 @@
   "radio.tool.board_note": "Deja una nota en su propia tarjeta y la pasa a «Por revisar»",
   "radio.tool.board_list": "Lee las tarjetas del tablero y sus notas",
   "radio.tool.board_edit": "Edita las tarjetas agregadas desde la radio; en las tuyas solo añade una nota firmada",
-  "radio.tool.board_move": "Reordena «Siguiente» y mueve tarjetas entre esa columna y «Hecho»",
+  "radio.tool.board_move": "Reordena «Siguiente», mueve tarjetas entre esa columna y «Hecho» y, cuando se lo pides, cierra las de «Por revisar»",
   "radio.tool.board_delete": "Borra las tarjetas agregadas desde la radio, de «Siguiente» o de «Hecho»",
   "radio.tool.board_take": "Toma una tarjeta de «Siguiente» y trabaja en ella en su sesión",
   "radio.tool.team_status": "Quién más trabaja en el proyecto: el estado de cada sesión, dónde corre y su tarjeta",
@@ -2128,6 +2128,10 @@
   },
   "radio.result.read": "«{title}»",
   "radio.result.edited": "«{title}» · editada",
+  "radio.result.movedCards": {
+    "one": "{count} tarjeta · {column}",
+    "other": "{count} tarjetas · {column}"
+  },
   "radio.result.deleted": "«{title}» · eliminada",
   "radio.result.laps": {
     "one": "{count} tarea",

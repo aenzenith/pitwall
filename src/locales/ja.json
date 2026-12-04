@@ -1968,7 +1968,7 @@
   "radio.tool.board_note": "自分のカードにメモを残し、「レビュー待ち」へ移動",
   "radio.tool.board_list": "ボードのカードとそのメモを読む",
   "radio.tool.board_edit": "無線で追加されたカードを編集。あなたのカードには署名付きのメモを追記するだけ",
-  "radio.tool.board_move": "「次に」の順番を変え、「次に」と「完了」の間でカードを移動",
+  "radio.tool.board_move": "「次に」の順番を変え、「次に」と「完了」の間でカードを移動し、頼まれたときは「レビュー待ち」のカードを「完了」へ移す",
   "radio.tool.board_delete": "無線で追加されたカードを「次に」か「完了」から削除",
   "radio.tool.board_take": "「次に」からカードを取り、自分のセッションで作業",
   "radio.tool.team_status": "プロジェクトでほかに作業中のセッション：それぞれの状態、実行場所、カード",
@@ -2001,6 +2001,9 @@
   },
   "radio.result.read": "「{title}」",
   "radio.result.edited": "「{title}」 · 編集済み",
+  "radio.result.movedCards": {
+    "other": "{count} 枚のカード · {column}"
+  },
   "radio.result.deleted": "「{title}」 · 削除済み",
   "radio.result.laps": {
     "other": "{count} 件のタスク"

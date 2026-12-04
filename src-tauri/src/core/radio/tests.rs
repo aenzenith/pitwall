@@ -19,6 +19,8 @@ mod team;
 struct Paddock {
     tmp: tempfile::TempDir,
     core: Arc<Core>,
+    /// How many times the board was written: each write tells the window once (`CoreEvent::Board`).
+    boards: Arc<AtomicUsize>,
 }
 
 impl Paddock {
@@ -43,11 +45,28 @@ impl Paddock {
     fn cards(&self) -> Vec<(String, String)> {
         self.core.board_state().into_iter().map(|card| (card.path, card.title)).collect()
     }
+
+    fn board_writes(&self) -> usize {
+        self.boards.load(Ordering::SeqCst)
+    }
+}
+
+/// A sink that counts the board's writes, for `Paddock::boards`.
+fn board_sink() -> (Sink, Arc<AtomicUsize>) {
+    let boards = Arc::new(AtomicUsize::new(0));
+    let heard = Arc::clone(&boards);
+    let sink: Sink = Arc::new(move |event| {
+        if matches!(event, CoreEvent::Board(_)) {
+            heard.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+    (sink, boards)
 }
 
 /// A core whose radio is on (`on`), nothing listed yet.
 fn paddock(on: bool) -> Paddock {
     let tmp = tempfile::tempdir().unwrap();
+    let (sink, boards) = board_sink();
     let core = Core::new(
         CoreConfig {
             registry_dir: tmp.path().join("registry"),
@@ -58,13 +77,13 @@ fn paddock(on: bool) -> Paddock {
             legacy_registries: Vec::new(),
             title: "Pitwall".into(),
         },
-        Arc::new(|_| {}),
+        sink,
     );
 
     let mut settings = core.settings();
     settings.radio.on = on;
     core.set_settings(settings);
-    Paddock { tmp, core }
+    Paddock { tmp, core, boards }
 }
 
 /// The folder a call comes from decides the project, whatever the call itself says: the listed

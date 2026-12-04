@@ -131,8 +131,11 @@ pub enum CallResult {
     Listed { count: usize, title: Option<String> },
     /// A card's title or note changed, by its title as it is now.
     Edited { title: String },
-    /// A card moved within "Up next", or between it and "Done", into `column`.
+    /// A card moved within "Up next", between it and "Done", or from review to "Done", into
+    /// `column`.
     Moved { title: String, column: super::board::Column },
+    /// Several cards moved at once into `column`: how many.
+    MovedCards { count: usize, column: super::board::Column },
     /// A card the radio added, deleted.
     Deleted { title: String },
     /// A card the session took for itself, now with its `agent`.

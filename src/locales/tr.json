@@ -2024,7 +2024,7 @@
   "radio.tool.board_note": "Kendi kartına not düşer, İncelenecek'e taşır",
   "radio.tool.board_list": "Panodaki kartları ve notlarını okur",
   "radio.tool.board_edit": "Radyodan eklenen kartları düzenler; seninkilere yalnızca imzalı not ekler",
-  "radio.tool.board_move": "Sıradaki'nin sırasını değiştirir, kartları Sıradaki ile Bitti arasında taşır",
+  "radio.tool.board_move": "Sıradaki'nin sırasını değiştirir, kartları Sıradaki ile Bitti arasında taşır, sen isteyince İncelenecek'teki kartları kapatır",
   "radio.tool.board_delete": "Radyodan eklenen kartları Sıradaki'nden ya da Bitti'den siler",
   "radio.tool.board_take": "Sıradaki'nden bir kart alır, oturumunda onun üzerinde çalışır",
   "radio.tool.team_status": "Projede başka kimlerin çalıştığı: her oturumun durumu, nerede çalıştığı ve kartı",
@@ -2060,6 +2060,10 @@
   },
   "radio.result.read": "“{title}”",
   "radio.result.edited": "“{title}” · düzenlendi",
+  "radio.result.movedCards": {
+    "one": "{count} kart · {column}",
+    "other": "{count} kart · {column}"
+  },
   "radio.result.deleted": "“{title}” · silindi",
   "radio.result.laps": {
     "one": "{count} iş",

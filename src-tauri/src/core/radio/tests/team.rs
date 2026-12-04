@@ -287,6 +287,7 @@ fn paddock_with_laps(sessions: &[&str]) -> Paddock {
     let runs: Vec<Value> =
         sessions.iter().enumerate().map(|(at, session)| json!({ "id": format!("r-{at}"), "lap": "l-team", "due": 1, "startedAt": 1, "endedAt": 2, "session": session })).collect();
     fs::write(config.join("lap-runs").join("l-team.json"), Value::Array(runs).to_string()).unwrap();
+    let (sink, boards) = board_sink();
     let core = Core::new(
         CoreConfig {
             registry_dir: tmp.path().join("registry"),
@@ -297,12 +298,12 @@ fn paddock_with_laps(sessions: &[&str]) -> Paddock {
             legacy_registries: Vec::new(),
             title: "Pitwall".into(),
         },
-        Arc::new(|_| {}),
+        sink,
     );
     let mut settings = core.settings();
     settings.radio.on = true;
     core.set_settings(settings);
-    Paddock { tmp, core }
+    Paddock { tmp, core, boards }
 }
 
 /// `team_status` lists the sessions the caller's project counts (at work, waiting, idle while

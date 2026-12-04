@@ -2043,7 +2043,7 @@
   "radio.tool.board_note": "Notiert auf der eigenen Karte und schiebt sie nach „Zu prüfen“",
   "radio.tool.board_list": "Liest die Karten des Boards und ihre Notizen",
   "radio.tool.board_edit": "Bearbeitet über den Funk angelegte Karten; an deine hängt es nur eine signierte Notiz an",
-  "radio.tool.board_move": "Ordnet „Als Nächstes“ neu und verschiebt Karten zwischen dort und „Erledigt“",
+  "radio.tool.board_move": "Ordnet „Als Nächstes“ neu, verschiebt Karten zwischen dort und „Erledigt“ und schließt auf deinen Wunsch Karten in „Zu prüfen“",
   "radio.tool.board_delete": "Löscht über den Funk angelegte Karten aus „Als Nächstes“ oder „Erledigt“",
   "radio.tool.board_take": "Nimmt eine Karte aus „Als Nächstes“ und arbeitet in seiner Sitzung daran",
   "radio.tool.team_status": "Wer sonst im Projekt arbeitet: Stand, Ort und Karte jeder Sitzung",
@@ -2079,6 +2079,10 @@
   },
   "radio.result.read": "„{title}“",
   "radio.result.edited": "„{title}“ · bearbeitet",
+  "radio.result.movedCards": {
+    "one": "{count} Karte · {column}",
+    "other": "{count} Karten · {column}"
+  },
   "radio.result.deleted": "„{title}“ · gelöscht",
   "radio.result.laps": {
     "one": "{count} Aufgabe",

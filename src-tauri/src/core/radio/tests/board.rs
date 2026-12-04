@@ -1,6 +1,7 @@
 //! The board over the radio: what a call never does to a card that isn't its own to change (the
 //! user's, another project's, another session's, one that waits), the columns it never moves a
-//! card into or out of, and a card a session takes going with the turn that took it.
+//! card into or out of, a review it closes, and a card a session takes going with the turn that
+//! took it.
 
 use super::*;
 use crate::core::board::Column;
@@ -11,9 +12,10 @@ use crate::core::board::Column;
 /// another project is no card
 /// here (refused in the very words an unknown id gets), a card with another session is that
 /// session's, a card that waits for its moment stays as it is (an edit or a move would call the
-/// user's wait off), and no card goes into or out of an agent's column or review. What the radio
-/// may do it does: its own cards are rewritten and deleted, a user's card moves between "Up
-/// next" and "Done".
+/// user's wait off), no card goes into or out of an agent's column, and one in review goes
+/// nowhere but "Done". What the radio may do it does: its own cards are rewritten and deleted, a
+/// user's card moves between "Up next" and "Done", and cards in review go to "Done", many in one
+/// call, under one lock and in one write of the board, those that stay named with their reason.
 #[test]
 fn the_radio_changes_no_card_that_isnt_its_own() {
     let pad = paddock(true);
@@ -83,8 +85,8 @@ fn the_radio_changes_no_card_that_isnt_its_own() {
         ("board_edit", json!({ "card": beyond, "title": "Renamed by the radio" })),
         ("board_move", json!({ "card": held, "column": "queued" })),
         ("board_move", json!({ "card": mine_held, "column": "done" })),
-        ("board_move", json!({ "card": review, "column": "done" })),
         ("board_move", json!({ "card": review, "column": "queued", "index": 0 })),
+        ("board_move", json!({ "cards": [review, held, waits], "column": "queued" })),
         ("board_move", json!({ "card": mine, "column": "review" })),
         ("board_move", json!({ "card": mine, "column": "claude" })),
         ("board_move", json!({ "card": mine_done, "column": "review" })),
@@ -140,6 +142,31 @@ fn the_radio_changes_no_card_that_isnt_its_own() {
         let was = before.iter().find(|was| was.id == card.id).unwrap();
         assert_eq!((&card.title, &card.note, card.column, &card.session, card.schedule), (&was.title, &was.note, was.column, &was.session, was.schedule));
     }
+
+    // Cards in review, the user's and the radio's, back to "Up next": never, nothing written.
+    let mine_review = users("The user's card in review");
+    pad.core.board_move(&mine_review, "review", 0).unwrap();
+    let writes = pad.board_writes();
+    let reply = pad.call(&alpha, "board_move", json!({ "cards": [review, mine_review], "column": "queued" }));
+    assert!(reply.error, "{}", reply.text);
+    assert_eq!((card(&review).column, card(&mine_review).column, pad.board_writes()), (Column::Review, Column::Review, writes));
+
+    // To "Done" with others that stay: the reviews close in one write, and each card that stays
+    // is named with its reason.
+    let args = json!({ "cards": [review, mine_review, held, waits, "no-such-card", review], "column": "done" });
+    let reply = pad.call(&alpha, "board_move", args);
+    assert!(!reply.error, "{}", reply.text);
+    assert_eq!(pad.board_writes(), writes + 1, "the cards moved in one write of the board");
+    assert_eq!((card(&review).column, card(&mine_review).column), (Column::Done, Column::Done));
+    assert_eq!((card(&held).column, card(&waits).column), (Column::Claude, Column::Queued));
+    assert!(card(&waits).schedule.is_some(), "its moment still stands");
+    for named in ["Moved 2 cards", "The radio's card with another session", "The radio's card that waits", "no-such-card"] {
+        assert!(reply.text.contains(named), "{named}: {}", reply.text);
+    }
+    let file = fs::read_to_string(pad.tmp.path().join("config").join("board.json")).unwrap();
+    let on_disk: Value = serde_json::from_str(&file).unwrap();
+    let column_on_disk = |id: &str| on_disk["cards"].as_array().unwrap().iter().find(|card| card["id"] == id).unwrap()["column"].clone();
+    assert_eq!((column_on_disk(&review), column_on_disk(&mine_review)), (json!("done"), json!("done")));
 }
 
 /// A session takes a card for the work it does now: the turn under way when it took it is the

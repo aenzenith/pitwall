@@ -3,9 +3,10 @@
 //!
 //! A card the radio added carries its agent (`Card::by`): the radio may change it whole and delete
 //! it, until the user changes it in the window. A card the user wrote, or changed, stays theirs:
-//! the radio adds a signed note at its end and moves it
-//! between "Up next" and "Done", nothing more. No tool changes a card with an agent but for the
-//! session that holds it, moves one with an agent or in review, or touches one that waits for its
+//! the radio adds a signed note at its end and moves it between "Up next" and "Done", or from
+//! review to "Done" (a review closed, only when the user asks for it), nothing more. No tool
+//! changes a card with an agent but for the session that holds it, moves one into or out of an
+//! agent's column, sends one in review anywhere but "Done", or touches one that waits for its
 //! moment (an edit or a move would call that wait off) or is on its way to an agent. A card of
 //! another project is answered as one that isn't there.
 
@@ -16,7 +17,11 @@ use super::tools::{refused, signed, text, Outcome, CARD_NOTE_MAX, NOTE_MAX, TITL
 use super::*;
 
 const NO_CARD_ID: &str = "`card` is the card's id, as board_list gives it.";
+const NO_CARD_IDS: &str = "`card` is a card's id, or `cards` a list of them, as board_list gives them.";
 const NO_SUCH_CARD: &str = "There is no such card on this project's board. board_list gives its cards with their ids.";
+/// The most cards one move takes: a review column closed at once fits many times over, and an
+/// answer has an end.
+const MOVE_MAX: usize = 100;
 const NO_SESSION: &str = "Pitwall can't tell which session this is, so it can't give it a card.";
 const LAP_SESSION: &str = "This session is one of Pitwall's laps: it takes no card from the board.";
 /// Of "Done", a list names the newest this many, and how many more there are.
@@ -55,6 +60,11 @@ fn cut(text: &str, max: usize) -> String {
 /// A title of one line, its spaces as one.
 fn one_line(title: &str) -> String {
     title.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Lines as a list, each of one line and cut: what a move left as it was, and why.
+fn listed(lines: &[String]) -> String {
+    lines.iter().map(|line| format!("- {}", cut(&one_line(line), 400))).collect::<Vec<_>>().join("\n")
 }
 
 /// Card `id` of the project at `path`: none for an id another project's card has.
@@ -100,6 +110,47 @@ fn kept(card: &Card, giving: bool) -> Option<String> {
         return Some(format!("\"{title}\" is being given to an agent right now: leave it as it is."));
     }
     None
+}
+
+/// Why `card` doesn't go to `to` ("Up next" or "Done") over the radio, whoever's it is: one with
+/// an agent stays there (giving a card and taking it back are the user's), and one in review goes
+/// to "Done" alone (sending its work back to be done again is the user's).
+fn stays(card: &Card, to: Column) -> Option<String> {
+    let title = &card.title;
+    match (card.column, to) {
+        (Column::Queued | Column::Done, _) | (Column::Review, Column::Done) => None,
+        (Column::Review, _) => Some(format!(
+            "\"{title}\" is in \"To review\": from there a card goes to \"Done\" alone, and back to \"Up next\" only by the user's hand."
+        )),
+        (column, _) => Some(format!("\"{title}\" is in \"{}\": giving a card is the user's, so it stays there.", column_name(column, card.agent()))),
+    }
+}
+
+/// The cards a move names: `card`, then those of `cards` in their order, each once.
+fn named_cards(args: &Value) -> Result<Vec<String>, String> {
+    let mut ids: Vec<String> = text(args, "card").map(str::to_string).into_iter().collect();
+    match args.get("cards") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(list)) if list.len() > MOVE_MAX => return Err(format!("A move takes {MOVE_MAX} cards at most at once.")),
+        Some(Value::Array(list)) => {
+            for item in list {
+                let Some(id) = item.as_str().map(str::trim).filter(|id| !id.is_empty()) else {
+                    return Err(NO_CARD_IDS.to_string());
+                };
+                if !ids.iter().any(|known| known == id) {
+                    ids.push(id.to_string());
+                }
+            }
+        }
+        Some(_) => return Err(NO_CARD_IDS.to_string()),
+    }
+    if ids.is_empty() {
+        return Err(NO_CARD_IDS.to_string());
+    }
+    if ids.len() > MOVE_MAX {
+        return Err(format!("A move takes {MOVE_MAX} cards at most at once."));
+    }
+    Ok(ids)
 }
 
 /// Of the cards in `column` of the project at `path`, where card `id` is (from 1) and how many.
@@ -252,12 +303,17 @@ impl Core {
         (Reply::ok(format!("Edited the card \"{title}\": {}.", done.join(", "))), CallResult::Edited { title })
     }
 
-    /// A card in "Up next" or "Done" to a place in one of those two: the user's cards too, for
-    /// that is no change to what they wrote. Never into or out of an agent's column or review:
-    /// giving a card and closing a review are the user's.
+    /// Cards to a place in "Up next" or "Done": from either of those two, the user's cards too, for
+    /// that is no change to what they wrote, and from review to "Done", which closes the review
+    /// (the tool's description has the agent do that only when the user asks for it). Never into
+    /// or out of an agent's column, nor from review back to "Up next": giving a card and sending
+    /// its work back are the user's. One card (`card`) or several (`cards`, in their order, each
+    /// right under the one before) move under one lock of the board and in one write; a card that
+    /// isn't there or stays is named with why, and the others move all the same.
     pub(super) fn radio_board_move(&self, project: &ProjectView, args: &Value) -> Outcome {
-        let Some(id) = text(args, "card") else {
-            return refused(NO_CARD_ID);
+        let ids = match named_cards(args) {
+            Ok(ids) => ids,
+            Err(why) => return refused(why),
         };
         let column = match text(args, "column") {
             Some("queued") => Column::Queued,
@@ -274,26 +330,57 @@ impl Core {
 
         let now = now_ms();
         let mut board = self.board();
-        let Some(card) = own(&board.cards, &project.path, id).cloned() else {
-            return refused(NO_SUCH_CARD);
-        };
-        if !matches!(card.column, Column::Queued | Column::Done) {
-            let column = column_name(card.column, card.agent());
-            return refused(format!("\"{}\" is in \"{column}\": giving a card and closing a review are the user's, so it stays there.", card.title));
-        }
-        if let Some(why) = kept(&card, board.is_giving(id)) {
-            return refused(why);
+        let mut moved: Vec<Card> = Vec::new();
+        let mut left: Vec<String> = Vec::new();
+        for id in &ids {
+            let Some(card) = own(&board.cards, &project.path, id).cloned() else {
+                left.push(if ids.len() == 1 {
+                    NO_SUCH_CARD.to_string()
+                } else {
+                    format!("card {}: there is no such card on this project's board.", cut(id, 40))
+                });
+                continue;
+            };
+            if let Some(why) = stays(&card, column).or_else(|| kept(&card, board.is_giving(id))) {
+                left.push(why);
+                continue;
+            }
+            // The first where `index` says, each next one right under the one before.
+            let at = match moved.last() {
+                Some(before) if index != usize::MAX => {
+                    let mut others = board.cards.iter().filter(|other| other.path == project.path && other.column == column && other.id != *id);
+                    others.position(|other| other.id == before.id).map_or(usize::MAX, |at| at + 1)
+                }
+                _ => index,
+            };
+            board.place(id, column, at, now);
+            moved.push(card);
         }
 
-        board.place(id, column, index, now);
-        let (place, of) = place_of(&board.cards, &project.path, column, id);
+        let (Some(first), Some(last)) = (moved.first(), moved.last()) else {
+            drop(board);
+            let why = if ids.len() == 1 { left.remove(0) } else { format!("No card moved:\n{}", listed(&left)) };
+            return refused(why);
+        };
+        let (place, of) = place_of(&board.cards, &project.path, column, &first.id);
+        let (end, _) = place_of(&board.cards, &project.path, column, &last.id);
         self.board_changed(board);
 
-        let reply = match column {
-            Column::Queued => format!("Moved \"{}\" to \"Up next\", place {place} of {of}.", card.title),
-            _ => format!("Moved \"{}\" to \"Done\".", card.title),
+        let to = column_name(column, Agent::Claude);
+        let mut reply = match (moved.len(), column) {
+            (1, Column::Queued) => format!("Moved \"{}\" to \"{to}\", place {place} of {of}.", first.title),
+            (1, _) => format!("Moved \"{}\" to \"{to}\".", first.title),
+            (count, Column::Queued) => format!("Moved {count} cards to \"{to}\", in the order given: places {place} to {end} of {of}."),
+            (count, _) => format!("Moved {count} cards to \"{to}\"."),
         };
-        (Reply::ok(reply), CallResult::Moved { title: card.title, column })
+        if !left.is_empty() {
+            reply.push_str(&format!("\nLeft as they were ({}):\n{}", left.len(), listed(&left)));
+        }
+        let result = match moved.len() {
+            1 => CallResult::Moved { title: first.title.clone(), column },
+            count => CallResult::MovedCards { count, column },
+        };
+        (Reply::ok(reply), result)
     }
 
     /// A card the radio added, from "Up next" or "Done", and its images with it. Never a card the

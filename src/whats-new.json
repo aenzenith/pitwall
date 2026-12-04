@@ -63,6 +63,27 @@
         "ja": "「完了」のライトをクリックすると最後の返答がウィンドウで開き、そのまま返信できます。ターミナルを開きたい場合は、設定 › ターミナルで選べます。",
         "zh-Hans": "点一下“完成”指示灯，最后的回复会在窗口中打开，可以直接在里面回复。想直接去终端的话，可以在“设置 › 终端”中选择。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Agents can close cards in review",
+        "tr": "İncelenecek kartları ajana kapattırabilirsin",
+        "de": "Agenten räumen „Zu prüfen“ ab",
+        "es": "Los agentes cierran las tarjetas por revisar",
+        "ru": "Агенты закрывают карточки на проверке",
+        "ja": "レビュー待ちのカードをエージェントが片付けます",
+        "zh-Hans": "智能体可以关闭待审查的卡片"
+      },
+      "body": {
+        "en": "Ask a session to clear “To review” and it moves those cards to Done in one go. It only does that when you ask.",
+        "tr": "Bir oturuma İncelenecek'tekileri kapatmasını söylediğinde hepsini tek seferde Bitti'ye taşıyor. Bunu yalnız sen istediğinde yapıyor.",
+        "de": "Bitte eine Sitzung, „Zu prüfen“ abzuräumen, und sie schiebt die Karten auf einmal nach „Erledigt“. Das tut sie nur, wenn du darum bittest.",
+        "es": "Pídele a una sesión que vacíe «Por revisar» y moverá esas tarjetas a «Hecho» de una vez. Solo lo hace cuando tú se lo pides.",
+        "ru": "Попросите сессию разобрать «На проверку», и она за раз перенесёт эти карточки в «Готово». Без вашей просьбы она этого не делает.",
+        "ja": "セッションに「レビュー待ちを片付けて」と頼むと、カードをまとめて「完了」へ移します。頼まれない限り、勝手には動かしません。",
+        "zh-Hans": "让会话清理“待审查”，它会一次把这些卡片都移到“已完成”。只有你开口时它才会这么做。"
+      }
     }
   ]
 }

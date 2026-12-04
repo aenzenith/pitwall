@@ -1044,6 +1044,7 @@ export type RadioResult =
   | { kind: "listed"; count: number; title: string | null }
   | { kind: "edited"; title: string }
   | { kind: "moved"; title: string; column: BoardColumn }
+  | { kind: "movedCards"; count: number; column: BoardColumn }
   | { kind: "deleted"; title: string }
   | { kind: "taken"; title: string; agent: Agent }
   // [seam B lap results]

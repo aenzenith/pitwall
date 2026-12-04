@@ -60,6 +60,8 @@ function result(call: RadioCall): string {
       return t("radio.result.edited", { title: came.title });
     case "moved":
       return t("radio.result.card", { title: came.title, column: t(`board.column.${came.column}`) });
+    case "movedCards":
+      return t("radio.result.movedCards", { count: came.count, column: t(`board.column.${came.column}`) });
     case "deleted":
       return t("radio.result.deleted", { title: came.title });
     case "taken":

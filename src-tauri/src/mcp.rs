@@ -176,19 +176,21 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "board_move",
-        description: "Moves a card within \"Up next\", or between \"Up next\" and \"Done\": to put the work in order, to close a card \
-                      that is done elsewhere, obsolete or a duplicate, or to open one again. A card with an agent or in review stays where \
-                      it is.",
+        description: "Moves cards within \"Up next\", between \"Up next\" and \"Done\", or from \"To review\" to \"Done\": to put the work \
+                      in order, to close a card that is done elsewhere, obsolete or a duplicate, or to open one again. Close a card in review \
+                      only when the user explicitly asks you to. A card with an agent stays where it is, and one in review goes nowhere but \
+                      \"Done\". Name several cards with `cards` to move them in one call; any that stay are named with the reason.",
         acts: true,
         default_on: true,
         arguments: || {
             json!({
                 "card": { "type": "string", "description": "The card's id, as board_list gives it." },
+                "cards": { "type": "array", "items": { "type": "string" }, "maxItems": 100, "description": "Several cards' ids, as board_list gives them, moved at once in this order." },
                 "column": { "type": "string", "enum": ["queued", "done"], "description": "queued is \"Up next\", done is \"Done\"." },
-                "index": { "type": "integer", "minimum": 0, "description": "Its place among that column's cards, 0 at the top. At the bottom when left out." },
+                "index": { "type": "integer", "minimum": 0, "description": "Its place among that column's cards, 0 at the top; several cards go there one under another. At the bottom when left out." },
             })
         },
-        required: &["card", "column"],
+        required: &["column"],
     },
     Tool {
         name: "board_delete",
