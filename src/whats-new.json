@@ -1,46 +1,25 @@
 {
-  "since": "1.32.0",
+  "since": "1.32.1",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "An open folder you rename no longer hangs on Loading",
-        "tr": "Açık klasörü yeniden adlandırınca takılan dosya listesi düzeltildi",
-        "de": "Umbenannte offene Ordner hängen nicht mehr beim Laden",
-        "es": "Las carpetas abiertas que renombras ya no se quedan cargando",
-        "ru": "Переименованная открытая папка больше не зависает на загрузке",
-        "ja": "開いたフォルダの名前を変えても読み込み中で止まらなくなりました",
-        "zh-Hans": "展开的文件夹改名后不再卡在加载中"
+        "en": "Codex laps in the background can read again",
+        "tr": "Arka planda çalışan Codex işlerinin dosya okuyamaması düzeltildi",
+        "de": "Codex-Runden im Hintergrund lesen wieder",
+        "es": "Las tareas de Codex en segundo plano ya pueden leer",
+        "ru": "Задачи Codex в фоне снова читают файлы",
+        "ja": "バックグラウンドの Codex のラップがまたファイルを読めるようになりました",
+        "zh-Hans": "后台运行的 Codex 圈次又能读文件了"
       },
       "body": {
-        "en": "In the Files window, a folder renamed while open shows its files right away, and a new folder named like one you threw away starts empty.",
-        "tr": "Dosyalar penceresinde açıkken adını değiştirdiğin klasör, dosyalarını hemen gösteriyor. Çöpe attığın bir klasörün adıyla yenisini açınca eski dosyalar artık görünmüyor.",
-        "de": "Im Fenster Dateien zeigt ein offener Ordner nach dem Umbenennen gleich seine Dateien, und ein neuer Ordner mit dem Namen eines weggeworfenen ist leer.",
-        "es": "En la ventana Archivos, una carpeta abierta enseña sus archivos en cuanto le cambias el nombre, y una nueva con el nombre de otra que tiraste a la papelera sale vacía.",
-        "ru": "В окне «Файлы» открытая папка после переименования сразу показывает свои файлы, а новая папка с именем выброшенной в Корзину больше не показывает старые.",
-        "ja": "「ファイル」ウインドウで、開いたまま名前を変えたフォルダはすぐ中身を表示します。ゴミ箱に入れたフォルダと同じ名前で作り直しても、前のファイルは出てきません。",
-        "zh-Hans": "在“文件”窗口里，展开的文件夹改名后会立刻显示里面的文件；用扔进废纸篓的文件夹的名字新建一个，也不会再看到旧文件。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Open in browser goes to your command's port",
-        "tr": "{port} kullanan sunucuda tarayıcının yanlış adrese açılması düzeltildi",
-        "de": "„Im Browser öffnen“ führt zum Port deines Befehls",
-        "es": "Abrir en el navegador va al puerto de tu comando",
-        "ru": "«Открыть в браузере» ведёт на порт вашей команды",
-        "ja": "「ブラウザで開く」がコマンドのポートを開くようになりました",
-        "zh-Hans": "“在浏览器中打开”会打开命令用的端口了"
-      },
-      "body": {
-        "en": "When your dev server's command takes {port}, Open in browser and the address on its row go where it really runs, not to the APP_URL in .env.",
-        "tr": "Dev sunucusunun komutunda {port} varsa Tarayıcıda aç ve satırındaki adres artık .env'deki APP_URL'e değil, sunucunun gerçekten çalıştığı adrese gidiyor.",
-        "de": "Steht {port} im Befehl deines Dev-Servers, führen „Im Browser öffnen“ und die Adresse in seiner Zeile dorthin, wo er wirklich läuft, statt zur APP_URL aus der .env.",
-        "es": "Si el comando de tu servidor de desarrollo lleva {port}, Abrir en el navegador y la dirección de su fila te llevan a donde de verdad corre, no a la APP_URL del .env.",
-        "ru": "Если в команде dev-сервера есть {port}, «Открыть в браузере» и адрес в его строке ведут туда, где он на самом деле работает, а не на APP_URL из .env.",
-        "ja": "開発サーバーのコマンドに {port} があるとき、「ブラウザで開く」と行に出るアドレスは .env の APP_URL ではなく、実際に動いている場所を開きます。",
-        "zh-Hans": "开发服务器的命令里有 {port} 时，“在浏览器中打开”和它那一行显示的地址会指向它实际运行的位置，而不是 .env 里的 APP_URL。"
+        "en": "Since Codex 0.174, a job in a folder you haven't trusted in Codex couldn't open a single file, yet the run looked fine. It reads as it should again.",
+        "tr": "Codex 0.174'ten beri, Codex'te güvenmediğin bir klasördeki iş tek bir dosya bile açamıyor ama yine de sorunsuz bitmiş görünüyordu. Artık eskisi gibi okuyabiliyor.",
+        "de": "Seit Codex 0.174 konnte eine Aufgabe in einem Ordner, dem du in Codex nicht vertraust, keine einzige Datei öffnen und sah trotzdem erfolgreich aus. Jetzt liest sie wieder wie gewohnt.",
+        "es": "Desde Codex 0.174, una tarea en una carpeta en la que no confías en Codex no podía abrir ni un archivo, aunque parecía terminar bien. Ahora vuelve a leer como debe.",
+        "ru": "Начиная с Codex 0.174 задача в папке, которой вы не доверяете в Codex, не могла открыть ни одного файла, хотя выглядела успешной. Теперь она снова читает как надо.",
+        "ja": "Codex 0.174 から、Codex で信頼していないフォルダのタスクはファイルを一つも開けないのに、問題なく終わったように見えていました。今はまた普通に読めます。",
+        "zh-Hans": "从 Codex 0.174 起，在你没有在 Codex 里信任的文件夹中，任务连一个文件都打不开，看起来却一切正常。现在它又能正常读取了。"
       }
     }
   ]

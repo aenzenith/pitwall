@@ -284,12 +284,19 @@ impl Start {
     /// - Claude: `-p --session-id <session> --tools Read,Grep,Glob --strict-mcp-config` (no MCP
     ///   server either) and the model of its list. Print mode answers and ends; with its tools it
     ///   can only read, so no mode flag is given.
-    /// - Codex: `--no-daemon exec -s read-only --skip-git-repo-check --json`, the model of its
-    ///   list and `-` (the prompt from stdin). Read-only whatever its mode says.
+    /// - Codex: `--no-daemon exec -s read-only -c approval_policy=never --skip-git-repo-check
+    ///   --json`, the model of its list and `-` (the prompt from stdin). Read-only whatever its
+    ///   mode says. `approval_policy` is the one config override (`NO_APPROVALS`), a constant:
+    ///   since Codex 0.174.0 `exec` takes the folder's own policy instead of forcing `never`, and
+    ///   in a folder the user didn't trust in Codex that is `untrusted`, under which `exec` turns
+    ///   down every command, a `cat` too, so the job read nothing and still ended well. `never`
+    ///   is what `exec` ran with before, and under it nothing leaves the read-only sandbox (no
+    ///   escalation, not even through Codex's auto review). `-a never` is no way round it: `exec`
+    ///   ignores it.
     ///
     /// Every word is a constant of this file but the session id, which Pitwall made (`new_uuid`;
     /// anything but a UUID is refused, and Claude has no run without one). Never
-    /// `--dangerously-*`, `--yolo`, `--full-auto` or a config override.
+    /// `--dangerously-*`, `--yolo`, `--full-auto` or another config override.
     pub fn background_args(self, session: Option<&str>) -> Option<Vec<String>> {
         let args: Vec<&str> = match self.agent {
             Agent::Claude => {
@@ -301,7 +308,7 @@ impl Start {
                 args
             }
             Agent::Codex => {
-                let mut args = vec!["--no-daemon", "exec", "-s", "read-only", "--skip-git-repo-check", "--json"];
+                let mut args = vec!["--no-daemon", "exec", "-s", "read-only", "-c", NO_APPROVALS, "--skip-git-repo-check", "--json"];
                 if let Some(model) = self.codex.model {
                     args.extend(["-m", model.id()]);
                 }
@@ -315,6 +322,11 @@ impl Start {
 
 /// The tools Claude has in the background: reading alone.
 const BACKGROUND_TOOLS: &str = "Read,Grep,Glob";
+
+/// Codex's approval policy in the background (`-c`): no one is there to ask, so nothing is asked
+/// and nothing escalated; a command the sandbox stops fails back to the model. Unquoted, as Codex
+/// takes a value that isn't TOML as a string: no `"` for Windows' `.cmd` shims to mangle.
+const NO_APPROVALS: &str = "approval_policy=never";
 
 /// A UUID as written (hex digits and dashes, 8-4-4-4-12): the only session id that reaches a
 /// command line.

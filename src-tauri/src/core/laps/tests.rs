@@ -667,7 +667,7 @@ fn an_agent_is_started_with_the_fixed_flags_alone() {
             starts.push(Start { agent: Agent::Codex, codex: CodexStart { model, mode }, ..Start::default() });
         }
     }
-    let fixed = ["-p", "--session-id", "--tools", "Read,Grep,Glob", "--strict-mcp-config", "--model", "--no-daemon", "exec", "-s", "read-only", "--skip-git-repo-check", "--json", "-m", "-"];
+    let fixed = ["-p", "--session-id", "--tools", "Read,Grep,Glob", "--strict-mcp-config", "--model", "--no-daemon", "exec", "-s", "read-only", "-c", "approval_policy=never", "--skip-git-repo-check", "--json", "-m", "-"];
     let models: Vec<&str> = Model::ALL.iter().map(|model| model.alias()).chain(CodexModel::ALL.iter().map(|model| model.id())).collect();
     for start in starts {
         let session = new_uuid();
@@ -679,7 +679,9 @@ fn an_agent_is_started_with_the_fixed_flags_alone() {
         }
         match start.agent {
             Agent::Claude => assert!(flags.windows(2).any(|pair| pair == ["--session-id", session.as_str()]) && flags.windows(2).any(|pair| pair == ["--tools", "Read,Grep,Glob"]) && flags.contains(&"--strict-mcp-config".to_string())),
-            Agent::Codex => assert!(flags.windows(2).any(|pair| pair == ["-s", "read-only"]) && flags.contains(&"--no-daemon".to_string()) && flags.last().map(String::as_str) == Some("-")),
+            // Codex asks no one in the background (since 0.174.0 `exec` takes the folder's policy, and an
+            // untrusted folder's turned down every command), and its config is overridden in this alone.
+            Agent::Codex => assert!(flags.windows(2).any(|pair| pair == ["-s", "read-only"]) && flags.windows(2).any(|pair| pair == ["-c", "approval_policy=never"]) && flags.iter().filter(|flag| *flag == "-c").count() == 1 && flags.contains(&"--no-daemon".to_string()) && flags.last().map(String::as_str) == Some("-")),
         }
     }
     // A session id that isn't Pitwall's own UUID starts nothing, in the background or in a tab.
