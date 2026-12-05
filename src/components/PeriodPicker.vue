@@ -83,27 +83,28 @@ function openMenu(event: MouseEvent): void {
 
 <template>
   <div class="period">
-    <div class="period-full">
-      <button type="button" class="arrow" data-h="btn" data-quiet :aria-label="t('day.previous')" :title="t('day.previous')" :disabled="before === undefined" @click="step(before)">
+    <!-- One plate: the arrows inside it at its ends, a hairline between them and the days. -->
+    <div class="period-full" role="group" data-h="seg" :aria-label="t('period.label')">
+      <button type="button" class="arrow" :aria-label="t('day.previous')" :title="t('day.previous')" :disabled="before === undefined" @click="step(before)">
         <Icon name="back" :size="14" />
       </button>
-      <div role="tablist" class="tabs" data-h="seg" :aria-label="t('period.label')">
-        <button
-          v-for="(tab, i) in tabs"
-          :key="tab.id"
-          type="button"
-          role="tab"
-          :tabindex="tab.on ? 0 : -1"
-          :aria-selected="tab.on"
-          :class="{ on: tab.on }"
-          @click="period = tab.value"
-          @keydown="onTabKey($event, i)"
-        >
-          <span>{{ tab.label }}</span>
-          <span v-for="text in tab.widths" :key="text" class="width" aria-hidden="true">{{ text }}</span>
-        </button>
-      </div>
-      <button type="button" class="arrow" data-h="btn" data-quiet :aria-label="t('day.next')" :title="t('day.next')" :disabled="after === undefined" @click="step(after)">
+      <span class="period-rule" data-h="rule" data-k="3.7" aria-hidden="true" />
+      <button
+        v-for="(tab, i) in tabs"
+        :key="tab.id"
+        type="button"
+        class="tab"
+        :tabindex="tab.on ? 0 : -1"
+        :aria-pressed="tab.on"
+        :class="{ on: tab.on }"
+        @click="period = tab.value"
+        @keydown="onTabKey($event, i)"
+      >
+        <span>{{ tab.label }}</span>
+        <span v-for="text in tab.widths" :key="text" class="width" aria-hidden="true">{{ text }}</span>
+      </button>
+      <span class="period-rule" data-h="rule" data-k="3.7" aria-hidden="true" />
+      <button type="button" class="arrow" :aria-label="t('day.next')" :title="t('day.next')" :disabled="after === undefined" @click="step(after)">
         <Icon name="chevron" :size="14" />
       </button>
     </div>
@@ -134,22 +135,28 @@ function openMenu(event: MouseEvent): void {
   display: flex;
 }
 
+/* As tall as the bar's other controls (30px): one trough holding the arrows and the days. */
 .period-full {
   display: flex;
   align-items: center;
   gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-input);
 }
 
 .arrow {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 24px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: 6px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-subtle);
 }
 
 .arrow:hover:not(:disabled) {
@@ -161,24 +168,32 @@ function openMenu(event: MouseEvent): void {
   opacity: 0.35;
 }
 
-/* As tall as the bar's other controls (30px). */
-.tabs {
-  display: flex;
-  padding: 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--bg-input);
+/* The line between an arrow and the days: as tall as the plate and drawn as its edge is. The kit
+   adds light where two lines cross, so it ends where the edge's line begins, never over it. */
+.period-rule {
+  align-self: stretch;
+  width: 1px;
+  height: auto;
+  flex-shrink: 0;
+  padding: 0;
+  margin: -1.5px 2px;
+}
+
+/* The CSS glass's border is opaque: the line meets it. */
+:root:not(.h-gl) .period-rule {
+  margin: -2px 2px;
+  background: var(--line-strong);
 }
 
 /* A label and the labels it could be share one cell: the cell is as wide as the widest. */
-.tabs button,
+.tab,
 .compact-text {
   display: inline-grid;
   align-items: center;
   justify-items: center;
 }
 
-.tabs button > span,
+.tab > span,
 .compact-text > span {
   grid-area: 1 / 1;
 }
@@ -187,7 +202,7 @@ function openMenu(event: MouseEvent): void {
   visibility: hidden;
 }
 
-.tabs button {
+.tab {
   height: 24px;
   padding: 0 12px;
   border: 0;
@@ -199,21 +214,21 @@ function openMenu(event: MouseEvent): void {
   white-space: nowrap;
 }
 
-.tabs button:hover:not(.on) {
+.tab:hover:not(.on) {
   color: var(--text);
 }
 
-.tabs button.on {
+.tab.on {
   background: var(--bg-lit);
   color: var(--text-strong);
 }
 
 /* In the light theme, the segmented control the settings have: a grey trough, the one chosen white. */
-:root[data-theme="light"] .tabs {
+:root[data-theme="light"] .period-full {
   background: var(--bg-seg);
 }
 
-:root[data-theme="light"] .tabs button.on {
+:root[data-theme="light"] .tab.on {
   background: var(--bg-seg-on);
   box-shadow: var(--shadow-seg-on);
 }
@@ -252,16 +267,17 @@ function openMenu(event: MouseEvent): void {
   background: var(--bg-control-on);
 }
 
-/* While the kit draws: its seg's plate slides under the picked tab, its buttons' plates and light are
-   its own; the CSS glass keeps these. */
-:root.h-gl .tabs,
+/* While the kit draws: its seg's plate holds the arrows too and slides under the picked day, the
+   hairlines and the compact button's plate are its own; the CSS glass keeps these. An arrow lights
+   by its colour alone there. */
+:root.h-gl .period-full,
 :root.h-gl .period-compact,
 :root.h-gl .period-compact.set {
   border-color: transparent;
   background: transparent;
 }
 
-:root.h-gl .tabs button.on {
+:root.h-gl .tab.on {
   background: transparent;
   box-shadow: none;
 }

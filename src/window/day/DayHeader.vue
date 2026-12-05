@@ -159,6 +159,14 @@ const subtitle = computed(() => {
   }
 }
 
+/* Near the narrowest, the days' tabs sit closer: the arrows inside their plate take the room they
+   had beside it. */
+@container (max-width: 340px) {
+  .bar :deep(.tab) {
+    padding: 0 6px;
+  }
+}
+
 /* Narrower still, where the days leave the title no room for a word: its sliver goes, and its
    gap is the days' to use. */
 @container (max-width: 320px) {
