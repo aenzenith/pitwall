@@ -2942,6 +2942,13 @@
   "chat.tool.failed": "失敗",
   "chat.tool.declined": "却下",
   "chat.tool.approved": "承認済み",
+  "chat.tool.unchecked": "未確認",
+  "chat.tool.unchecked.session": "このセッションでは自動モードの安全チェックが動いていないため、この操作は実行されませんでした。",
+  "chat.tool.unchecked.verdict": "自動モードの安全チェックがこの操作を判定できなかったため、実行されませんでした。",
+  "chat.tool.unchecked.other": "自動モードがこの操作を確認できなかったため、実行されませんでした。",
+  "chat.unchecked": {
+    "other": "自動モードが {count} 件の操作を確認できなかったため、実行されませんでした。"
+  },
   "chat.tool.noAnswer": "回答なし",
   "chat.tool.group": {
     "other": "読み込みと検索 {count} 件"

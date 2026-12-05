@@ -3063,6 +3063,14 @@
   "chat.tool.failed": "failed",
   "chat.tool.declined": "declined",
   "chat.tool.approved": "approved",
+  "chat.tool.unchecked": "not checked",
+  "chat.tool.unchecked.session": "Auto mode's safety check doesn't run in this session, so this action didn't run.",
+  "chat.tool.unchecked.verdict": "Auto mode's safety check gave no verdict on this action, so it didn't run.",
+  "chat.tool.unchecked.other": "Auto mode couldn't check this action, so it didn't run.",
+  "chat.unchecked": {
+    "one": "Auto mode couldn't check {count} action, so it didn't run.",
+    "other": "Auto mode couldn't check {count} actions, so they didn't run."
+  },
   "chat.tool.noAnswer": "No answer",
   "chat.tool.group": {
     "one": "{count} read or search",

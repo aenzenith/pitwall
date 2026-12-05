@@ -15,7 +15,8 @@ export type ToolLook = {
   arg: string;
   mono: boolean;
   meta: string | null;
-  tone: "add" | "error" | "warn" | "ok" | null;
+  /** `caution`: it didn't run, through no fault of its own (auto mode couldn't check it). */
+  tone: "add" | "error" | "warn" | "ok" | "caution" | null;
   /** A lookup, folded with its neighbours into one row when there are several. */
   quiet: boolean;
   /** What a pointer resting on the row's words reads, when they stand for something longer. */
@@ -44,7 +45,16 @@ export function firstLine(text: string): string {
 }
 
 /** "+3 −1", or "yeni +18" for a file the call made. */
-export function changeMeta(change: Pick<ChangeEntry, "kind" | "added" | "removed" | "state">): string | null {
+/** Why auto mode couldn't check a call (`auto_mode_unchecked`), as its opened row says it; a
+ * reason the CLI adds later reads as the plain one. */
+export function uncheckedWhy(reason: string): Key {
+  if (reason === "no_check_in_session") return "chat.tool.unchecked.session";
+  if (reason === "no_verdict") return "chat.tool.unchecked.verdict";
+  return "chat.tool.unchecked.other";
+}
+
+export function changeMeta(change: Pick<ChangeEntry, "kind" | "added" | "removed" | "state"> & { unchecked?: string | null }): string | null {
+  if (change.unchecked) return t("chat.tool.unchecked");
   if (change.state === "failed") return t("chat.tool.failed");
   if (change.state === "running") return null;
   if (change.kind === "create") return t("chat.change.new", { added: change.added });
@@ -55,7 +65,9 @@ export function changeMeta(change: Pick<ChangeEntry, "kind" | "added" | "removed
 }
 
 /** "çıkış 0", "çıkış 2", or why there is none. */
-export function exitMeta(command: Pick<CommandEntry, "state" | "code" | "background" | "interrupted">): string | null {
+export function exitMeta(command: Pick<CommandEntry, "state" | "code" | "background" | "interrupted"> & { unchecked?: string | null }): string | null {
+  // Auto mode refused it unchecked: it never ran, so no exit and no "failed".
+  if (command.unchecked) return t("chat.tool.unchecked");
   if (command.background && command.state === "running") return t("chat.command.background");
   if (command.state === "running") return null;
   if (command.interrupted || command.state === "stopped") return t("chat.command.stopped");
@@ -113,6 +125,13 @@ export const VERBS: Record<string, Key> = {
 
 /** The row of a tool call. `change`, `command`, `task`: what it did, drawn when its row opens. */
 export function toolLook(tool: ToolEntry, project: string, change?: ChangeEntry, command?: CommandEntry, task?: TaskEntry): ToolLook {
+  const look = callLook(tool, project, change, command, task);
+  // Auto mode refused it for want of its safety check's verdict: it never ran, nor was it judged
+  // unsafe, so no "failed" in red.
+  return tool.unchecked ? { ...look, meta: t("chat.tool.unchecked"), tone: "caution" } : look;
+}
+
+function callLook(tool: ToolEntry, project: string, change?: ChangeEntry, command?: CommandEntry, task?: TaskEntry): ToolLook {
   const input = tool.input;
   const name = tool.name;
   const failed = tool.result?.error === true;

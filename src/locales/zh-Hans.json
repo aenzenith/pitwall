@@ -2942,6 +2942,13 @@
   "chat.tool.failed": "失败",
   "chat.tool.declined": "已拒绝",
   "chat.tool.approved": "已批准",
+  "chat.tool.unchecked": "未检查",
+  "chat.tool.unchecked.session": "自动模式的安全检查在本次会话中没有运行，因此这个操作没有执行。",
+  "chat.tool.unchecked.verdict": "自动模式的安全检查没能对这个操作作出判断，因此它没有执行。",
+  "chat.tool.unchecked.other": "自动模式没能检查这个操作，因此它没有执行。",
+  "chat.unchecked": {
+    "other": "自动模式有 {count} 个操作没能检查，因此没有执行。"
+  },
   "chat.tool.noAnswer": "未回答",
   "chat.tool.group": {
     "other": "{count} 次读取和搜索"

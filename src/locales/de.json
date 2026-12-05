@@ -3063,6 +3063,14 @@
   "chat.tool.failed": "fehlgeschlagen",
   "chat.tool.declined": "abgelehnt",
   "chat.tool.approved": "freigegeben",
+  "chat.tool.unchecked": "nicht geprüft",
+  "chat.tool.unchecked.session": "Die Sicherheitsprüfung des Auto-Modus läuft in dieser Sitzung nicht, deshalb wurde dieser Schritt nicht ausgeführt.",
+  "chat.tool.unchecked.verdict": "Die Sicherheitsprüfung des Auto-Modus kam bei diesem Schritt zu keinem Urteil, deshalb wurde er nicht ausgeführt.",
+  "chat.tool.unchecked.other": "Der Auto-Modus konnte diesen Schritt nicht prüfen, deshalb wurde er nicht ausgeführt.",
+  "chat.unchecked": {
+    "one": "Der Auto-Modus konnte {count} Schritt nicht prüfen, er wurde nicht ausgeführt.",
+    "other": "Der Auto-Modus konnte {count} Schritte nicht prüfen, sie wurden nicht ausgeführt."
+  },
   "chat.tool.noAnswer": "Keine Antwort",
   "chat.tool.group": {
     "one": "{count} Lese- oder Suchschritt",

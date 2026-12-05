@@ -105,7 +105,7 @@ const thought = computed(() => new Set(thoughtKeys.value.split("\n")));
 /** Thinking with no text is drawn as nothing (O8). */
 function shown(entry: ChatEntry): boolean {
   if (entry.kind === "thinking") return thought.value.has(entry.key);
-  if (entry.kind === "result") return !!entry.duration || entry.error;
+  if (entry.kind === "result") return !!entry.duration || entry.error || entry.unchecked > 0;
   return true;
 }
 
@@ -129,7 +129,13 @@ const items = computed<Item[]>(() => {
       if (entry.kind === "text" || entry.kind === "error" || entry.kind === "account" || entry.kind === "remote") {
         flush();
         out.push({ kind: "entry", key: entry.key, entry });
-      } else if (entry.kind !== "result" && !(entry.kind === "shell" && !props.runs.get(entry.run))) steps.push(entry);
+      } else if (entry.kind === "result") {
+        // The answers' view keeps the line saying what auto mode left undone, not the turn's end.
+        if (entry.unchecked) {
+          flush();
+          out.push({ kind: "entry", key: entry.key, entry });
+        }
+      } else if (!(entry.kind === "shell" && !props.runs.get(entry.run))) steps.push(entry);
     }
     flush();
     return out;
@@ -142,7 +148,8 @@ const items = computed<Item[]>(() => {
     run = [];
   };
   for (const entry of list) {
-    if (entry.kind === "tool" && QUIET_TOOLS.has(entry.name) && !props.waiting.has(entry.id)) run.push(entry);
+    // A call auto mode left undone stands on its own row, never folded away.
+    if (entry.kind === "tool" && QUIET_TOOLS.has(entry.name) && !props.waiting.has(entry.id) && !entry.unchecked) run.push(entry);
     else {
       flush();
       out.push({ kind: "entry", key: entry.key, entry });
@@ -593,9 +600,15 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
             </Collapse>
           </div>
           <div v-else-if="item.entry.kind === 'interrupt'" class="interrupt">{{ t("chat.interrupted") }}</div>
-          <div v-else-if="item.entry.kind === 'result' && !focus" class="turn-end">
-            <span>{{ resultLine(item.entry) }}</span>
-          </div>
+          <template v-else-if="item.entry.kind === 'result'">
+            <div v-if="item.entry.unchecked" class="notice warning">
+              <Icon name="shield" :size="13" />
+              <span class="selectable" data-find>{{ t("chat.unchecked", { count: item.entry.unchecked }) }}</span>
+            </div>
+            <div v-if="!focus && (item.entry.duration || item.entry.error)" class="turn-end">
+              <span>{{ resultLine(item.entry) }}</span>
+            </div>
+          </template>
         </div>
       </template>
     </div>

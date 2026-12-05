@@ -63,6 +63,27 @@
         "ja": "古い Codex では、読み取り専用のセッションを 2 回開き直すと書き込めるようになることがありました。今は再開しても開き直しても、毎回読み取り専用で戻ります。",
         "zh-Hans": "在旧版 Codex 中，只读会话重新打开两次后可能开始写入文件。现在它每次唤醒或重新打开时都会以只读方式回来。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "No more false errors in auto mode",
+        "tr": "Otomatik kipte sohbetin yersiz hata göstermesi düzeltildi",
+        "de": "Keine falschen Fehler mehr im Auto-Modus",
+        "es": "Se acabaron los errores falsos en modo automático",
+        "ru": "Больше никаких ложных ошибок в автоматическом режиме",
+        "ja": "自動モードで誤ったエラーが出なくなりました",
+        "zh-Hans": "自动模式不再误报错误"
+      },
+      "body": {
+        "en": "When auto mode couldn't check a step, a chat that went fine ended in a red error box. Now only that step says it didn't run.",
+        "tr": "Otomatik kip bir adımı denetleyemediğinde, sorunsuz giden sohbet kırmızı bir hata kutusuyla bitiyordu. Artık yalnızca o adım yapılmadığını söylüyor.",
+        "de": "Konnte der Auto-Modus einen Schritt nicht prüfen, endete ein eigentlich gelungener Chat in einem roten Fehlerkasten. Jetzt sagt nur dieser Schritt, dass er nicht lief.",
+        "es": "Cuando el modo automático no podía revisar un paso, un chat que iba bien terminaba en un recuadro rojo de error. Ahora solo ese paso avisa de que no se ejecutó.",
+        "ru": "Если автоматический режим не мог проверить шаг, вполне удачный чат заканчивался красной ошибкой. Теперь только сам этот шаг сообщает, что не выполнен.",
+        "ja": "自動モードが手順を確認できなかったとき、うまくいったチャットが赤いエラーで終わっていました。今はその手順だけが、実行されなかったことを伝えます。",
+        "zh-Hans": "自动模式没能检查某一步时，本来顺利的对话会以红色错误框收尾。现在只有那一步会说明它没有执行。"
+      }
     }
   ]
 }

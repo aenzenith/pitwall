@@ -3140,6 +3140,14 @@
   "chat.tool.failed": "falló",
   "chat.tool.declined": "rechazado",
   "chat.tool.approved": "aprobado",
+  "chat.tool.unchecked": "sin revisar",
+  "chat.tool.unchecked.session": "La revisión de seguridad del modo automático no funciona en esta sesión, así que esta acción no se ejecutó.",
+  "chat.tool.unchecked.verdict": "La revisión de seguridad del modo automático no llegó a un veredicto sobre esta acción, así que no se ejecutó.",
+  "chat.tool.unchecked.other": "El modo automático no pudo revisar esta acción, así que no se ejecutó.",
+  "chat.unchecked": {
+    "one": "El modo automático no pudo revisar {count} acción, así que no se ejecutó.",
+    "other": "El modo automático no pudo revisar {count} acciones, así que no se ejecutaron."
+  },
   "chat.tool.noAnswer": "Sin respuesta",
   "chat.tool.group": {
     "one": "{count} lectura o búsqueda",

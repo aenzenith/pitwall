@@ -7,7 +7,7 @@ import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { openFile, projectFiles, revealInTree, showFiles } from "../../lib/explorer";
 import type { ChangeEntry } from "../../lib/chat/store";
-import { changeMeta, diffLines, relPath } from "../../lib/chat/tools";
+import { changeMeta, diffLines, relPath, uncheckedWhy } from "../../lib/chat/tools";
 import { highlight } from "../../lib/highlight";
 import { t } from "../../lib/i18n";
 import { languageOf } from "../../lib/languages";
@@ -45,7 +45,11 @@ const sum = computed(() => {
   }
   const running = props.changes.some((each) => each.state === "running");
   const failed = props.changes.every((each) => each.state === "failed");
-  return { meta: changeMeta({ kind: made ? "create" : "edit", added, removed, state: running ? "running" : failed ? "failed" : "done" }), running, failed, added };
+  // Every change of it one auto mode refused unchecked: none ran, nor went wrong.
+  const unchecked = failed ? (props.changes.find((each) => each.unchecked)?.unchecked ?? null) : null;
+  const allUnchecked = !!unchecked && props.changes.every((each) => each.unchecked);
+  const meta = changeMeta({ kind: made ? "create" : "edit", added, removed, state: running ? "running" : failed ? "failed" : "done", unchecked: allUnchecked ? unchecked : null });
+  return { meta, running, failed: failed && !allUnchecked, unchecked: allUnchecked ? unchecked : null, added };
 });
 
 /* ---------- the diffs ---------- */
@@ -139,7 +143,7 @@ function showInFiles(): void {
         <span :class="['chev', { down: open }]"><Icon name="chevron" :size="11" /></span>
         <span class="icon"><Spinner v-if="sum.running" :size="10" /><ChatIcon v-else name="file" :size="13" /></span>
         <span class="name" data-find><span class="folder">{{ folder }}</span>{{ name }}</span>
-        <span :class="['meta', { add: sum.added && !sum.failed, bad: sum.failed }]">{{ sum.meta }}</span>
+        <span :class="['meta', { add: sum.added && !sum.failed, bad: sum.failed, caution: !!sum.unchecked }]">{{ sum.meta }}</span>
       </button>
       <!-- The ways out of the row, sliding in over its right end while it is hovered. -->
       <div v-if="inside" class="overlay" data-nofind>
@@ -166,7 +170,9 @@ function showInFiles(): void {
           <DiffView v-else class="diff" :lines="gitDiff" :palette="[]" :tokens="null" @line="openInEditor" />
         </template>
         <template v-else>
-          <div v-if="!drawn.length" class="none">{{ sum.running ? t("chat.change.running") : t("chat.change.noDiff") }}</div>
+          <!-- Under a tool's row (bare), the row says why auto mode left it undone. -->
+          <div v-if="!drawn.length && sum.unchecked && !bare" class="none why selectable" data-find><Icon name="shield" :size="13" />{{ t(uncheckedWhy(sum.unchecked)) }}</div>
+          <div v-else-if="!drawn.length && !sum.unchecked" class="none">{{ sum.running ? t("chat.change.running") : t("chat.change.noDiff") }}</div>
           <DiffView v-for="each in drawn" :key="each.key" class="diff" :lines="each.lines" :palette="each.palette" :tokens="each.tokens" @line="openInEditor" />
         </template>
       </div>
@@ -262,6 +268,10 @@ function showInFiles(): void {
 
 .meta.bad {
   color: var(--crash-text);
+}
+
+.meta.caution {
+  color: var(--warn-text);
 }
 
 /* A soft ground sliding in from the right over the row's end, plain words on it. */
@@ -366,6 +376,19 @@ function showInFiles(): void {
   padding: 2px 0 4px 26px;
   font-size: 12px;
   color: var(--text-faint);
+}
+
+.none.why {
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--warn-text);
+}
+
+.none.why :deep(svg) {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 /* The Files window's diff, at the terminal panel's size, as tall as it is. */

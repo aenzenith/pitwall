@@ -3042,6 +3042,14 @@
   "chat.tool.failed": "başarısız",
   "chat.tool.declined": "reddedildi",
   "chat.tool.approved": "onaylandı",
+  "chat.tool.unchecked": "denetlenemedi",
+  "chat.tool.unchecked.session": "Otomatik kipin güvenlik denetimi bu oturumda çalışmadığı için adım yapılmadı.",
+  "chat.tool.unchecked.verdict": "Otomatik kipin güvenlik denetimi bu adıma karar veremedi, bu yüzden adım yapılmadı.",
+  "chat.tool.unchecked.other": "Otomatik kip bu adımı denetleyemediği için adım yapılmadı.",
+  "chat.unchecked": {
+    "one": "Otomatik kip {count} adımı denetleyemediği için o adım yapılmadı.",
+    "other": "Otomatik kip {count} adımı denetleyemediği için bu adımlar yapılmadı."
+  },
   "chat.tool.noAnswer": "Yanıtsız",
   "chat.tool.group": {
     "other": "{count} okuma ve arama"

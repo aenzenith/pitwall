@@ -110,12 +110,18 @@ export type ResultFrame = Base & {
   duration_ms?: number;
   num_turns?: number;
   terminal_reason?: string;
+  /** The HTTP status of the API error that ended the turn; none when no such error did. */
+  api_error_status?: number | null;
   total_cost_usd?: number;
   usage?: Usage;
   modelUsage?: Record<string, { inputTokens?: number; outputTokens?: number; cacheReadInputTokens?: number; cacheCreationInputTokens?: number; contextWindow?: number; costUSD?: number }>;
-  permission_denials?: { tool_name: string; tool_use_id: string }[];
+  permission_denials?: PermissionDenial[];
   queued_turn_count?: number;
 };
+/** A call the turn refused. `auto_mode_unchecked` (2.1.337): auto mode refused it because its
+ * safety check gave no verdict, never judging it unsafe (`no_check_in_session`: the check doesn't
+ * run in this session; `no_verdict`: it gave none on this call, as in an outage; more may come). */
+export type PermissionDenial = { tool_name: string; tool_use_id: string; auto_mode_unchecked?: string };
 export type SystemFrame = Base & { type: "system"; subtype: string; [key: string]: unknown };
 export type PromptSuggestionFrame = Base & { type: "prompt_suggestion"; suggestion: string };
 export type RateLimitFrame = Base & {

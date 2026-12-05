@@ -5,7 +5,7 @@ import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import type { CommandEntry } from "../../lib/chat/store";
-import { exitMeta } from "../../lib/chat/tools";
+import { exitMeta, uncheckedWhy } from "../../lib/chat/tools";
 import type { ChatAnswer, ChatPending } from "../../lib/chat/wire";
 import { language, t } from "../../lib/i18n";
 import { api } from "../../lib/store";
@@ -36,6 +36,8 @@ const emit = defineEmits<{
 }>();
 
 const running = computed(() => props.command.state === "running");
+/** Failed when it ran and went wrong; one auto mode refused unchecked never ran. */
+const failed = computed(() => props.command.state === "failed" && !props.command.unchecked);
 const waiting = computed(() => !!props.pending);
 
 function seconds(ms: number): string {
@@ -46,6 +48,8 @@ function seconds(ms: number): string {
 
 const meta = computed(() => {
   if (waiting.value) return t("chat.command.waiting");
+  // It never ran: no time of its own.
+  if (props.command.unchecked) return t("chat.tool.unchecked");
   const parts: string[] = [];
   const exit = exitMeta(props.command);
   if (exit) parts.push(exit);
@@ -118,15 +122,16 @@ async function latest(): Promise<void> {
 </script>
 
 <template>
-  <div :class="['command-row', { open, waiting, bare, failed: command.state === 'failed' }]">
+  <div :class="['command-row', { open, waiting, bare, failed }]">
     <button v-if="!bare" type="button" data-h="row" class="line" :aria-expanded="open" @click="emit('toggle')">
       <span class="state" aria-hidden="true">
         <span v-if="waiting" class="ring"></span>
         <Spinner v-else-if="running" :size="10" />
-        <span v-else-if="command.state === 'failed'" class="dot bad"></span>
+        <span v-else-if="command.unchecked" class="dot caution"></span>
+        <span v-else-if="failed" class="dot bad"></span>
       </span>
       <span class="cmd" data-find><span class="sigil">{{ command.run ? "!" : "$" }}</span> {{ command.command }}</span>
-      <span :class="['meta', { warn: waiting, bad: command.state === 'failed' }]">{{ meta }}</span>
+      <span :class="['meta', { warn: waiting, bad: failed, caution: !!command.unchecked && !waiting }]">{{ meta }}</span>
     </button>
     <Collapse :show="bare || open">
       <div class="body">
@@ -134,9 +139,14 @@ async function latest(): Promise<void> {
         <div v-if="pending" class="card" @click.stop>
           <ChatCard :id="id" :path="path" :pending="pending" :more="0" :compact="true" @answer="(answer) => emit('answer', pending!, answer)" />
         </div>
+        <!-- Opened under a tool's row (bare), the row says why above it. -->
+        <div v-if="command.unchecked && !bare" class="why selectable" data-find>
+          <Icon name="shield" :size="13" />
+          <span>{{ t(uncheckedWhy(command.unchecked)) }}</span>
+        </div>
         <div v-if="command.description && !bare" class="desc" data-find>{{ command.description }}</div>
         <pre v-if="outputCut" class="out selectable" data-find>{{ outputCut }}</pre>
-        <pre v-if="command.stderr" class="out err selectable" data-find>{{ command.stderr.replace(/\n$/, "") }}</pre>
+        <pre v-if="command.stderr" :class="['out', 'selectable', { err: !command.unchecked }]" data-find>{{ command.stderr.replace(/\n$/, "") }}</pre>
         <div v-if="!outputCut && !command.stderr && !running && !waiting" class="none">{{ t("chat.command.noOutput") }}</div>
         <div v-if="outputLong || canBackground || canStop || (command.background && running)" class="tools">
           <button v-if="outputLong" type="button" data-h="btn" data-quiet class="control" @click="emit('long', command.command, output)">{{ t("chat.showAll") }}</button>
@@ -221,6 +231,10 @@ async function latest(): Promise<void> {
   background: var(--crash);
 }
 
+.dot.caution {
+  background: var(--warn);
+}
+
 .cmd {
   flex: 1;
   min-width: 0;
@@ -251,6 +265,26 @@ async function latest(): Promise<void> {
 
 .meta.bad {
   color: var(--crash-text);
+}
+
+.meta.caution {
+  color: var(--warn-text);
+}
+
+/* Why auto mode left it undone. */
+.why {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--warn-text);
+}
+
+.why :deep(svg) {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .body {

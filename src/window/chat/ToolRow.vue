@@ -4,7 +4,7 @@ import { computed, inject, ref } from "vue";
 import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import type { ChangeEntry, CommandEntry, TaskEntry, ToolEntry } from "../../lib/chat/store";
-import { inputLines, toolLook } from "../../lib/chat/tools";
+import { inputLines, toolLook, uncheckedWhy } from "../../lib/chat/tools";
 import { CHAT_PLAN, CHAT_ROW } from "../../lib/chat/ui";
 import { t } from "../../lib/i18n";
 import ChangeRow from "./ChangeRow.vue";
@@ -120,6 +120,10 @@ const inputs = computed(() => inputLines(props.tool.input));
       <span v-if="opens" :class="['chev', { down: open && !picture }]"><Icon name="chevron" :size="12" /></span>
     </button>
     <Collapse :show="open && !picture">
+      <div v-if="tool.unchecked" class="why selectable" data-find>
+        <ChatIcon name="shield" :size="13" />
+        <span>{{ t(uncheckedWhy(tool.unchecked)) }}</span>
+      </div>
       <CommandRow
         v-if="command && row"
         :id="row.id.value"
@@ -282,6 +286,27 @@ const inputs = computed(() => inputLines(props.tool.input));
 .meta.ok {
   font-family: var(--font);
   color: var(--run-text);
+}
+
+.meta.caution {
+  font-family: var(--font);
+  color: var(--warn-text);
+}
+
+/* Why auto mode left it undone, over what it was asked. */
+.why {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 2px 12px 8px 32px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--warn-text);
+}
+
+.why :deep(svg) {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .chev {

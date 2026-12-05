@@ -17,6 +17,7 @@ import { api, panelPlaces, snapshot } from "../store";
 import type { TerminalView } from "../types";
 import { draftOf, forgetDraft } from "./composer";
 import { startChat } from "./open";
+import { turnOutcome } from "./outcome";
 import { CHAT_ATTACH, CHAT_CONTEXT, type ChatAttach, type ChatContext, type ComposerApi, type PlanMode, type PlanNotes, type QueuedMessage } from "./ui";
 import {
   CHAT_DEFAULTS,
@@ -77,6 +78,8 @@ export type ToolEntry = {
   /** Seconds the CLI says the tool has run (`tool_progress`). */
   elapsed: number | null;
   denied: boolean;
+  /** Auto mode refused it without its safety check's verdict, and why (`auto_mode_unchecked`). */
+  unchecked: string | null;
   history: boolean;
 };
 export type ResultEntry = {
@@ -86,6 +89,8 @@ export type ResultEntry = {
   /** What this turn cost (the running total's step), when known. */
   cost: number | null;
   error: boolean;
+  /** How many of its calls auto mode refused unchecked. */
+  unchecked: number;
   reason: string | null;
   time: number | null;
 };
@@ -131,6 +136,8 @@ export type CommandEntry = {
   stderr: string;
   code: number | null;
   interrupted: boolean;
+  /** Auto mode refused it unchecked, and why: it never ran (`ToolEntry.unchecked`). */
+  unchecked: string | null;
   /** The background task it became (`backgroundTaskId`), while it runs there. */
   background: string | null;
   started: number | null;
@@ -152,6 +159,8 @@ export type ChangeEntry = {
   added: number;
   removed: number;
   state: "running" | "done" | "failed";
+  /** Auto mode refused it unchecked, and why: it never ran (`ToolEntry.unchecked`). */
+  unchecked: string | null;
   /** The first line it changed, for "Editörde aç". */
   line: number;
   history: boolean;
@@ -1041,6 +1050,7 @@ function addTool(model: ChatModel, inner: Inner, id: string, name: string, input
     ended: null,
     elapsed: null,
     denied: false,
+    unchecked: null,
     history: inner.inHistory,
   } as ToolEntry);
   inner.tools.set(id, tool);
@@ -1065,6 +1075,7 @@ function toolSettled(model: ChatModel, inner: Inner, tool: ToolEntry): void {
       stderr: "",
       code: null,
       interrupted: false,
+      unchecked: null,
       background: null,
       started: tool.started,
       ended: null,
@@ -1082,6 +1093,7 @@ function toolSettled(model: ChatModel, inner: Inner, tool: ToolEntry): void {
       added: 0,
       removed: 0,
       state: inner.inHistory ? "done" : "running",
+      unchecked: null,
       line: 1,
       history: inner.inHistory,
     } as ChangeEntry);
@@ -1443,18 +1455,24 @@ function result(model: ChatModel, inner: Inner, frame: ResultFrame): void {
   const window = usage.reduce((most, each) => Math.max(most, each?.contextWindow ?? 0), 0);
   if (window) model.contextWindow = window;
   const list = target(model, inner);
-  // A turn the user stopped ends as an `error_during_execution` too, `terminal_reason`
-  // `aborted_streaming` or `aborted_tools` with a diagnostic line of the CLI's in `errors`: no
-  // failure, its interrupt line already says what happened.
-  const aborted = frame.terminal_reason?.startsWith("aborted") === true;
-  const failed = !aborted && (frame.is_error === true || (frame.subtype !== "success" && frame.subtype !== undefined));
+  // A turn the user stopped is no failure (its interrupt line says what happened), nor one in
+  // which auto mode only couldn't check a call (its row says so): lib/chat/outcome.
+  const { aborted, failed, unchecked } = turnOutcome(frame);
   if (failed) {
     const text = (frame.errors?.length ? frame.errors.join("\n") : str(frame.result)) ?? "";
     push(list, { kind: "error", key: nextKey(inner, "e"), code: frame.terminal_reason ?? frame.subtype ?? null, text } as ErrorEntry);
   }
   for (const denial of frame.permission_denials ?? []) {
     const tool = inner.tools.get(denial.tool_use_id);
-    if (tool) tool.denied = true;
+    if (!tool) continue;
+    tool.denied = true;
+    const why = unchecked.get(denial.tool_use_id) ?? null;
+    tool.unchecked = why;
+    // Its row in the status line's Commands or Changes says so too, never "failed".
+    const command = inner.commands.get(denial.tool_use_id);
+    if (command) command.unchecked = why;
+    const change = inner.changes.get(denial.tool_use_id);
+    if (change) change.unchecked = why;
   }
   push(list, {
     kind: "result",
@@ -1462,6 +1480,7 @@ function result(model: ChatModel, inner: Inner, frame: ResultFrame): void {
     duration: num(frame.duration_ms),
     cost,
     error: failed,
+    unchecked: unchecked.size,
     reason: str(frame.terminal_reason),
     time: inner.inHistory ? null : Date.now(),
   } as ResultEntry);
@@ -1723,6 +1742,7 @@ function shell(model: ChatModel, inner: Inner, frame: Record<string, unknown>): 
       stderr: "",
       code: null,
       interrupted: false,
+      unchecked: null,
       background: null,
       started: Date.now(),
       ended: null,
