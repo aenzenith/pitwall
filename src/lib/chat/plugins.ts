@@ -89,9 +89,9 @@ export const plugins = {
   market: (id: number, act: MarketAct) => invoke<PluginOutcome>("marketplace_act", { id, act }),
 };
 
-/** How many installed it, short: 1.2k, 34k, 1.1M. */
+/** How many installed it, short: 1.2k, 34k, 1.1M (999,500 and up round to 1M, never "1000k"). */
 export function installCount(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (count >= 999_500) return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
   if (count >= 10_000) return `${Math.round(count / 1000)}k`;
   if (count >= 1000) return `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`;
   return String(count);
