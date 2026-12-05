@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.32.1](https://github.com/aenzenith/pitwall/compare/v1.32.0...v1.32.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **files:** a renamed or trashed open folder left its old listing behind ([0fafa43](https://github.com/aenzenith/pitwall/commit/0fafa4371cebdaf73d1ee8fbbeb4becc8f16a561))
+* **servers:** Open in browser passed over the port a {port} command was given ([eed7be6](https://github.com/aenzenith/pitwall/commit/eed7be6d065919e581500c4533c32eea82ad967b))
+
 ## [1.32.0](https://github.com/aenzenith/pitwall/compare/v1.31.0...v1.32.0) (2026-12-04)
 
 
