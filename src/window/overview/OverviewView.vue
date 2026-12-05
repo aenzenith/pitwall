@@ -7,6 +7,7 @@ import { agentOn } from "../../lib/agents";
 import { clock } from "../../lib/day";
 import { showFiles, toggleFiles } from "../../lib/explorer";
 import { lapNewIn } from "../../lib/laps";
+import { join, live, nearMeeting } from "../../lib/meetings";
 import { agentKey } from "../../lib/format";
 import { language, t } from "../../lib/i18n";
 import { KIT } from "../../lib/hud/kit";
@@ -504,6 +505,8 @@ function act(what: string): void {
   const lane = drawnLane ? lanes.value.find((each) => each.path === drawnLane.path) : undefined;
   if (kind === "fly") return fly(what.slice(4));
   if (kind === "lap") return lapOpen(what.slice(4));
+  // A meeting's "Katıl" on the road: the core opens its link.
+  if (kind === "join") return join(what.slice(5));
   if (!lane) return;
   if (kind === "lane") focusLane(lane.path);
   else if (kind === "agent") {
@@ -1497,6 +1500,16 @@ onBeforeUnmount(() => {
         <i class="gd" aria-hidden="true"></i>{{ servers[0] }}<b>{{ servers[1] }}</b>{{ servers[2] }}
         <template v-if="crashCount"> · <span class="crt">{{ t("overview.crashed", { count: crashCount }) }}</span></template>
       </span>
+      <!-- The calendar's meeting near or under way (lib/meetings): its name, how soon or how long
+           it has left, and "Katıl", which the core opens. -->
+      <span v-if="nearMeeting" :class="['pill', 'meet', { on: live(nearMeeting, now) }]">
+        <Icon name="calendar" :size="13" />
+        <span class="mn">{{ nearMeeting.title || t("overview.meeting.untitled") }}</span>
+        <span class="mw num">{{
+          live(nearMeeting, now) ? t("overview.meeting.left", { time: length(nearMeeting.end - now) }) : t("overview.ahead.in", { time: length(nearMeeting.start - now) })
+        }}</span>
+        <button type="button" class="jb" @click="join(nearMeeting.id)">{{ t("overview.meeting.join") }}<Icon name="arrow-up-right" :size="11" /></button>
+      </span>
       <span class="sp" :data-tauri-drag-region="dragRegion"></span>
       <span class="hzl">{{ t("overview.horizon") }}</span>
       <HorizonRuler />
@@ -1875,6 +1888,52 @@ onBeforeUnmount(() => {
 
 .overview .pill .crt {
   color: var(--crash-text);
+}
+
+/* The meeting near or under way: after the counts, a hairline before it; its "Katıl" lit. */
+.overview .pill.meet {
+  gap: 8px;
+  margin-left: 6px;
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--ov-line, rgba(255, 255, 255, 0.12));
+  color: var(--ov-soft);
+  min-width: 0;
+}
+
+.overview .pill.meet .mn {
+  color: var(--ov-strong);
+  font-weight: 500;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overview .pill.meet .jb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  color: #0b0e14;
+  background: #dfe6ff;
+  border: 1px solid #dfe6ff;
+  box-shadow: 0 0 14px rgba(200, 212, 255, 0.4);
+}
+
+.overview .pill.meet .jb:hover {
+  filter: brightness(1.08);
+}
+
+:root[data-theme="light"] .overview .pill.meet .jb {
+  color: #fff;
+  background: #3f4f86;
+  border-color: #3f4f86;
+  box-shadow: none;
 }
 
 .overview .pill i {
@@ -2432,6 +2491,92 @@ onBeforeUnmount(() => {
 .overview .arow.dry .ax b,
 .overview .arow.dry .at {
   color: var(--crash-text);
+}
+
+/* A meeting's row (OverviewAhead): its "Katıl" beside the row's own button, at its right; the
+   row lit while either is pointed at. */
+.overview .arw {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.overview .arw.meet .arow {
+  padding-right: 44px;
+}
+
+.overview .arw.meet.worded .arow {
+  padding-right: 78px;
+}
+
+.overview .arw.meet:hover .arow {
+  background: var(--ov-fill);
+}
+
+:root.h-gl .overview.holo .arw.meet:hover .arow {
+  background: none;
+}
+
+.overview .arw.meet .ak {
+  color: #aebbe8;
+}
+
+.overview .arw .jbtn {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  color: #dfe6ff;
+  background: rgba(200, 212, 255, 0.1);
+  border: 1px solid rgba(200, 212, 255, 0.32);
+}
+
+.overview .arw .jbtn.ic {
+  width: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
+.overview .arw .jbtn.hot {
+  color: #0b0e14;
+  background: #dfe6ff;
+  border-color: #dfe6ff;
+  box-shadow: 0 0 14px rgba(200, 212, 255, 0.4);
+}
+
+.overview .arw .jbtn:hover {
+  filter: brightness(1.15);
+}
+
+.overview .arw .jbtn:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 1px;
+}
+
+:root[data-theme="light"] .overview .arw.meet .ak {
+  color: #3f4f86;
+}
+
+:root[data-theme="light"] .overview .arw .jbtn {
+  color: #3f4f86;
+  background: rgba(63, 79, 134, 0.08);
+  border-color: rgba(63, 79, 134, 0.35);
+}
+
+:root[data-theme="light"] .overview .arw .jbtn.hot {
+  color: #fff;
+  background: #3f4f86;
+  border-color: #3f4f86;
+  box-shadow: none;
 }
 
 /* The lower sheet (the lane looked at, or what is ahead): as much as the column has room for. Its
@@ -4116,6 +4261,70 @@ onBeforeUnmount(() => {
   filter: brightness(1.3);
 }
 
+/* A calendar's meeting at its start: its clock (how soon, near; "Toplantıda" under way), its name
+   and its service; near, a "Katıl" the core opens. */
+.overview .lb.mt {
+  font-size: 11.5px;
+  color: #c9d3f5;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(14, 17, 28, 0.72);
+  border: 1px solid rgba(200, 212, 255, 0.28);
+  z-index: 1;
+}
+
+.overview .lb.mt.near {
+  padding-right: 4px;
+  border-color: rgba(220, 228, 255, 0.6);
+  box-shadow: 0 0 20px rgba(200, 212, 255, 0.25);
+  z-index: 2;
+}
+
+.overview .lb.mt .tm,
+.overview .lb.mt b {
+  color: #eef2ff;
+  font-family: var(--font-mono);
+}
+
+.overview .lb.mt b {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 10.5px;
+}
+
+.overview .lb.mt .nm {
+  color: #eef2ff;
+  font-weight: 500;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overview .lb.mt .sv {
+  color: #8f9bc0;
+  font-size: 11px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(200, 212, 255, 0.2);
+}
+
+.overview .lb.mt .jn {
+  color: #0b0e14;
+  background: #dfe6ff;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-weight: 600;
+  margin-left: 2px;
+}
+
+.overview .lb.mt .jn:hover {
+  filter: brightness(1.08);
+}
+
+.overview .lb.mt.hot,
+.overview .lb.mt:hover {
+  filter: brightness(1.2);
+}
+
 .overview .lb.dry {
   color: var(--crash-text);
   padding-left: 10px;
@@ -4371,6 +4580,29 @@ onBeforeUnmount(() => {
   background: rgba(255, 248, 242, 0.88);
   border-color: rgba(240, 136, 62, 0.55);
   box-shadow: 0 2px 10px rgba(20, 22, 28, 0.18);
+}
+
+:root[data-theme="light"] .overview .lb.mt {
+  color: #4a5578;
+  background: rgba(247, 248, 255, 0.9);
+  border-color: rgba(63, 79, 134, 0.35);
+  box-shadow: 0 2px 10px rgba(20, 22, 28, 0.18);
+}
+
+:root[data-theme="light"] .overview .lb.mt .tm,
+:root[data-theme="light"] .overview .lb.mt b,
+:root[data-theme="light"] .overview .lb.mt .nm {
+  color: #1f2847;
+}
+
+:root[data-theme="light"] .overview .lb.mt .sv {
+  color: #66708f;
+  border-left-color: rgba(63, 79, 134, 0.25);
+}
+
+:root[data-theme="light"] .overview .lb.mt .jn {
+  color: #fff;
+  background: #3f4f86;
 }
 
 :root[data-theme="light"] .overview .lb.rf .tm,

@@ -39,6 +39,8 @@ export type Palette = {
   dust: RGB;
   grey: RGB;
   lamp: RGB;
+  /** A calendar's meeting across the road: a cool white, no agent's. */
+  meet: RGB;
   core: Record<Light, RGB>;
   pulse: Record<Light, RGB>;
   beam: Record<Light, RGB>;
@@ -56,6 +58,7 @@ export const NIGHT: Palette = {
   dust: hex("#8b9bb4"),
   grey: hex("#5c626c"),
   lamp: [0.9, 0.94, 1],
+  meet: hex("#d1dbff"),
   core: { claude: whiter(NIGHT_BASE.claude, 0.62), codex: whiter(NIGHT_BASE.codex, 0.55), lap: whiter(NIGHT_BASE.lap, 0.6) },
   pulse: { claude: whiter(NIGHT_BASE.claude, 0.3), codex: whiter(NIGHT_BASE.codex, 0.3), lap: whiter(NIGHT_BASE.lap, 0.3) },
   beam: { claude: whiter(NIGHT_BASE.claude, 0.75), codex: whiter(NIGHT_BASE.codex, 0.75), lap: whiter(NIGHT_BASE.lap, 0.75) },
@@ -76,6 +79,7 @@ export const DAY: Palette = {
   dust: hex("#b9b2ad"),
   grey: hex("#7d838d"),
   lamp: hex("#ffd9a8"),
+  meet: hex("#d6ddf7"),
   core: { claude: whiter(DAY_BASE.claude, 0.62), codex: whiter(DAY_BASE.codex, 0.55), lap: whiter(DAY_BASE.lap, 0.6) },
   pulse: { claude: whiter(DAY_BASE.claude, 0.3), codex: whiter(DAY_BASE.codex, 0.3), lap: whiter(DAY_BASE.lap, 0.3) },
   beam: { claude: whiter(DAY_BASE.claude, 0.75), codex: whiter(DAY_BASE.codex, 0.75), lap: whiter(DAY_BASE.lap, 0.75) },
@@ -161,7 +165,13 @@ export type RoadDry = { agent: Agent; at: number; refill: number };
 /** A card that waits: parked before its moment's gate, or (its refill come) in the line. */
 export type RoadCard = { id: string; lane: number; agent: Agent; at: number | null };
 
+/** A calendar's meeting (lib/meetings): a stretch across the whole road from its start to its
+ * end; `key` is the Yolda row's and the hot gate's (`meet:<id>`). */
+export type RoadMeet = { key: string; id: string; at: number; end: number; title: string; service: string };
+
 export type Road = {
+  /** None from a road made before the calendar (a demo's). */
+  meetings?: RoadMeet[];
   lanes: RoadLane[];
   gates: RoadGate[];
   gantries: RoadGantry[];
@@ -196,6 +206,10 @@ export type Look = {
   hotGate: string | null;
   held: Held | null;
 };
+
+/** How soon (minutes) a meeting is near: its words on the road take "Katıl" (lib/meetings'
+ * `NEAR_MS`). */
+const MEET_NEAR = 10;
 
 /** How far behind now (minutes) a gate of a run that ended waits at most: one whose result wasn't
  * opened stays in sight, at its moment while that is this near, then here. */
@@ -916,6 +930,33 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
     }
   }
 
+  // The calendar's meetings: a stretch across the whole road from the start to the end, a haze over
+  // it and a rail along each edge, a line at the start and a broken one at the end. One under way
+  // runs from now.
+  for (const meet of road.meetings ?? []) {
+    if (meet.at > tMax || meet.end < look.now) continue;
+    const c = pal.meet;
+    const hg = look.hotGate === meet.key ? 1.8 : 1;
+    const za = z(Math.max(meet.at, look.now));
+    const zb = z(Math.min(meet.end, tMax));
+    for (let zz = zb; zz <= za; zz += 0.32) {
+      for (let x = -H + 0.3; x <= H - 0.3; x += 0.45) scene.put(x, 0.02, zz, 1.0, c, 0.017 * hg);
+    }
+    for (let zz = zb; zz <= za; zz += 0.12) {
+      scene.put(-H - 0.22, 0.03, zz, 0.08, c, 0.42 * hg);
+      scene.put(H + 0.22, 0.03, zz, 0.08, c, 0.42 * hg);
+    }
+    if (meet.at >= look.now) {
+      const zz = z(meet.at);
+      for (let x = -H - 0.22; x <= H + 0.22; x += 0.05) scene.put(x, 0.03, zz, 0.08, c, 0.55 * hg);
+      for (let x = -H; x <= H; x += 1.1) scene.put(x, 0.03, zz, 1.2, c, 0.035 * hg);
+    }
+    if (meet.end <= tMax) {
+      let q = 0;
+      for (let x = -H - 0.22; x <= H + 0.22; x += 0.05, q++) if (q % 6 < 3) scene.put(x, 0.03, z(meet.end), 0.07, c, 0.3 * hg);
+    }
+  }
+
   // The cards that wait for their moment, parked before its gate; those whose refill came, in the
   // line just ahead of now, given one by one.
   const per = new Map<string, number>();
@@ -1248,6 +1289,31 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
       cls: `rf ${arch.agent}${look.hotGate === `refill:${arch.agent}` ? " hot" : ""}`,
       act: `fly:refill:${arch.agent}`,
       html: `<b>${esc(t(REFILL_WORDS[arch.agent]))}</b><span class="tm">${clock(arch.at)}</span>${cards}`,
+    });
+  }
+  // A meeting's words at its start, right of the road's middle (at its end while it is under way):
+  // its clock, or how soon or that it is on, its name and its service; near or under way, a "Katıl"
+  // that the core opens (`join:`).
+  for (const meet of road.meetings ?? []) {
+    if (meet.at > tMax || meet.end < look.now) continue;
+    const on = meet.at <= look.now;
+    const near = on || meet.at - look.now <= MEET_NEAR;
+    const head = on
+      ? `<b>${esc(t("overview.meeting.on"))}</b>`
+      : near
+        ? `<b>${esc(t("overview.ahead.in", { time: words.length((meet.at - look.now) * 60_000) }))}</b>`
+        : `<span class="tm">${clock(meet.at)}</span>`;
+    const tail = on ? `<span class="sv">${esc(t("overview.meeting.left", { time: words.length((meet.end - look.now) * 60_000) }))}</span>` : `<span class="sv">${esc(meet.service)}</span>`;
+    const join = near ? `<span class="jn" data-act="join:${esc(meet.id)}">${esc(t("overview.meeting.join"))}</span>` : "";
+    out.push({
+      id: `mt${meet.key}`,
+      x: H * 0.42,
+      y: 0.3,
+      z: zOf(look, on ? Math.min(meet.end, look.now + 6) : meet.at),
+      cls: `mt${near ? " near" : ""}${look.hotGate === meet.key ? " hot" : ""}`,
+      act: `fly:${meet.key}`,
+      keep: true,
+      html: `${head}<span class="nm">${esc(meet.title || t("overview.meeting.untitled"))}</span>${tail}${join}`,
     });
   }
   for (const dry of road.dries) {

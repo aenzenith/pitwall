@@ -178,6 +178,28 @@ impl ProjectClickUp {
 #[serde(rename_all = "camelCase", default)]
 pub struct Integrations {
     pub clickup: IntegrationSwitch,
+    pub calendar: CalendarSettings,
+}
+
+/// Settings › Integrations › Takvim (`calendar/`, `core/calendar.rs`; macOS only so far). Off until
+/// the user turns it on, as macOS asks for the calendars then. `calendars`: the calendars read, by
+/// the system's own ids (none: every one); `overview`: the meetings on the Overview's road, on
+/// until the user turns it off; `quiet`: quiet while one is under way, off until the user turns it
+/// on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CalendarSettings {
+    pub on: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub calendars: Vec<String>,
+    pub overview: bool,
+    pub quiet: bool,
+}
+
+impl Default for CalendarSettings {
+    fn default() -> Self {
+        Self { on: false, calendars: Vec::new(), overview: true, quiet: false }
+    }
 }
 
 /// An integration's switch: off, nothing is read from it or written to it (`core/clickup.rs`).

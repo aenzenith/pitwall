@@ -188,7 +188,8 @@ impl General {
             accounts: _,
             // This Mac's own: which agents are installed and followed here, and their accounts.
             agents: _,
-            // This Mac's own: an integration's token is kept here, and its switch with it.
+            // This Mac's own: an integration's token is kept here, and its switch with it; the
+            // calendar reads this Mac's own calendars, by their ids here.
             integrations: _,
         } = settings.clone();
         // This Mac's own: whether Remote Control was explained here.

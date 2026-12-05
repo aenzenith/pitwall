@@ -49,6 +49,7 @@ mod codex_hooks;
 mod codex_usage;
 mod codex_spend;
 mod voice;
+mod calendar;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -590,6 +591,12 @@ pub fn run() {
             commands::voice_stop,
             commands::voice_cancel,
             commands::voice_privacy,
+            commands::calendar_view,
+            commands::calendar_set_on,
+            commands::calendar_pick,
+            commands::calendar_option,
+            commands::calendar_join,
+            commands::calendar_privacy,
             commands::sessions_meta,
             commands::set_sessions_meta,
             commands::terminal_buffer,

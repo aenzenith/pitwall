@@ -9,5 +9,9 @@
   <!-- With the hardened runtime the microphone is refused without this: the chat's voice messages. -->
   <key>com.apple.security.device.audio-input</key>
   <true/>
+  <!-- With the hardened runtime the calendars are refused without this: the Overview's meetings
+       (Settings › Integrations › Takvim). -->
+  <key>com.apple.security.personal-information.calendars</key>
+  <true/>
 </dict>
 </plist>

@@ -259,7 +259,7 @@ export type Settings = {
   /** The list's teams, in the order they are drawn; changed through the `team*` commands only. */
   teams?: Team[];
   /** Settings › Integrations' switches (lib/clickup); changed through their own commands only. */
-  integrations?: { clickup?: { on?: boolean } };
+  integrations?: { clickup?: { on?: boolean }; calendar?: CalendarSettings };
   /** What was open at the last quit, at the next start: asked for, put back, or left. */
   resume: "ask" | "always" | "never";
   /** The newest version whose notes were shown. */
@@ -416,6 +416,9 @@ export type Snapshot = {
   suggestions: Candidate[];
   /** It is quiet now (a period the user started, or the quiet hours); null otherwise. */
   quiet: Quiet | null;
+  /** The calendar's meetings coming up or under way, while the Overview shows them; none from an
+   * older core. */
+  meetings?: Meeting[];
   /** What the user wasn't told meanwhile, newest first. */
   missed: Missed[];
   /** How many calls came over the team radio: when it moves, a session's calls are asked for again. */
@@ -1004,8 +1007,26 @@ export type SignalKind =
  * line. */
 export type Missed = { kind: SignalKind; path: string; name: string; detail: string | null; at: number; agent: Agent };
 
-/** Quiet now: until when (ms; null: until it is switched off), and whether the quiet hours made it so. */
-export type Quiet = { until: number | null; hours: boolean };
+/** Quiet now: until when (ms; null: until it is switched off), and whether the quiet hours or a
+ * meeting under way made it so (`meeting`: none from an older core). */
+export type Quiet = { until: number | null; hours: boolean; meeting?: boolean };
+
+/** Settings › Integrations › Takvim (core/calendar.rs): off until the user turns it on; the
+ * calendars read by the system's ids (none: every one); the meetings on the Overview (on until
+ * turned off); quiet while one is under way (off until turned on). */
+export type CalendarSettings = { on: boolean; calendars?: string[]; overview: boolean; quiet: boolean };
+
+/** A meeting coming up or under way (core/calendar.rs), without its link: "Katıl" asks the core
+ * to open it by `id`. */
+export type Meeting = { id: string; title: string; start: number; end: number; service: "meet" | "zoom" | "teams" };
+
+/** Settings › Integrations › Takvim, asked of the system as the part opens: whether there are
+ * calendars to read here (macOS), where it stands on Pitwall reading them, and the calendars. */
+export type CalendarView = {
+  supported: boolean;
+  access: "allowed" | "notAsked" | "writeOnly" | "denied";
+  calendars: Array<{ id: string; title: string; account: string }>;
+};
 
 /** Settings › Notifications. Claude's own switch is `Settings.notify`. */
 export type NotificationSettings = {

@@ -153,12 +153,14 @@ impl QuietFor {
     }
 }
 
-/// Quiet now: until when (`None`: until it is switched off), and whether the quiet hours made it so.
+/// Quiet now: until when (`None`: until it is switched off), and whether the quiet hours or a
+/// meeting under way made it so (`calendar.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuietView {
     pub until: Option<u64>,
     pub hours: bool,
+    pub meeting: bool,
 }
 
 /// Something the user wasn't told while it was quiet, or was told on the phone: a line of the
@@ -395,14 +397,31 @@ fn hours_end(own: &Notifications, now: u64) -> Option<u64> {
 pub(super) fn quiet_at(own: &Notifications, now: u64) -> Option<QuietView> {
     if let Some(period) = own.quiet {
         if period.until.is_none_or(|until| now < until) {
-            return Some(QuietView { until: period.until, hours: false });
+            return Some(QuietView { until: period.until, hours: false, meeting: false });
         }
     }
     // The cheap questions first: this is asked with every snapshot.
     if !own.quiet_hours.on || own.quiet_hours.off_until.is_some_and(|off| now < off) {
         return None;
     }
-    hours_end(own, now).map(|until| QuietView { until: Some(until), hours: true })
+    hours_end(own, now).map(|until| QuietView { until: Some(until), hours: true, meeting: false })
+}
+
+/// Whether it is quiet at `now`, a meeting under way counted when Settings says so
+/// (`calendar.rs`): a period the user started first, then whichever of the quiet hours and the
+/// meeting lasts longer.
+pub(super) fn quiet_now(inner: &Inner, now: u64) -> Option<QuietView> {
+    let base = quiet_at(&inner.settings.notifications, now);
+    if base.is_some_and(|view| !view.hours) {
+        return base;
+    }
+    let Some(end) = super::calendar::meeting_quiet(inner, now) else {
+        return base;
+    };
+    match base {
+        Some(view) if view.until.is_none_or(|until| until >= end) => Some(view),
+        _ => Some(QuietView { until: Some(end), hours: false, meeting: true }),
+    }
 }
 
 /// When "until tomorrow morning" ends: at the quiet hours' end when they are on and end in a
@@ -550,7 +569,7 @@ impl Core {
         let (verdicts, mut listed) = {
             let mut inner = self.lock();
             let inner = &mut *inner;
-            let quiet = quiet_at(&inner.settings.notifications, now).is_some();
+            let quiet = quiet_now(inner, now).is_some();
             let mut listed = false;
             let verdicts: Vec<Verdict> = batch
                 .iter()
@@ -619,7 +638,7 @@ impl Core {
             let inner = self.lock();
             let own = &inner.settings.notifications;
             let id = which(&inner.settings.sounds);
-            if id.is_empty() || paths.iter().all(|path| is_muted(own, path)) || (own.sounds_too && quiet_at(own, now_ms()).is_some()) {
+            if id.is_empty() || paths.iter().all(|path| is_muted(own, path)) || (own.sounds_too && quiet_now(&inner, now_ms()).is_some()) {
                 return;
             }
             id.clone()
@@ -690,6 +709,7 @@ impl Core {
     /// What was missed stays listed.
     pub fn quiet_end(&self) {
         let now = now_ms();
+        super::calendar::meeting_quiet_off(&mut self.lock(), now);
         self.change_notifications(|own| {
             own.quiet = None;
             own.quiet_hours.off_until = hours_end(own, now);
@@ -995,12 +1015,61 @@ mod tests {
         // Started again: still quiet, as the settings file says.
         drop(core);
         let core = core_with(tmp.path(), sink(&heard));
-        assert_eq!(core.snapshot().quiet, Some(QuietView { until: None, hours: false }));
+        assert_eq!(core.snapshot().quiet, Some(QuietView { until: None, hours: false, meeting: false }));
         core.signal(about(SignalKind::ServerCrashed, "/garage"));
         assert_eq!(take(), [] as [&str; 0], "quiet after a restart");
 
         core.quiet_end();
         core.signal(about(SignalKind::ClaudeFinished, "/paddock"));
         assert_eq!(take(), ["banner /paddock", "sound boxbox"]);
+    }
+
+    /// A meeting under way is quiet only once the user turned "Toplantıda sessiz" on, until the
+    /// meeting's end; quiet ended by hand stays ended for that meeting. Its link never reaches a
+    /// window.
+    #[test]
+    fn a_meeting_is_quiet_only_when_the_user_asked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let heard: Arc<Mutex<Vec<String>>> = Arc::default();
+        let sink: Sink = {
+            let heard = Arc::clone(&heard);
+            Arc::new(move |event| {
+                if let CoreEvent::Notify { path, .. } = event {
+                    heard.lock().unwrap().push(format!("banner {path}"));
+                }
+            })
+        };
+        let core = core_with(tmp.path(), sink);
+        core.set_favourite("/paddock", true);
+        let now = now_ms();
+        let meeting = crate::calendar::Meeting {
+            id: "m1".into(),
+            title: "Weekly plan".into(),
+            start: now - 60_000,
+            end: now + 600_000,
+            calendar: "Work".into(),
+            service: crate::calendar::Service::Meet,
+            link: "https://meet.google.com/abc-defg-hij".into(),
+        };
+        {
+            let mut inner = core.lock();
+            inner.settings.integrations.calendar.on = true;
+            inner.meetings = vec![meeting.clone()];
+        }
+        assert_eq!(core.snapshot().quiet, None, "off until the user turns it on");
+        core.signal(about(SignalKind::ClaudeFinished, "/paddock"));
+        assert_eq!(std::mem::take(&mut *heard.lock().unwrap()), ["banner /paddock"]);
+
+        core.calendar_option("quiet", true).unwrap();
+        assert_eq!(core.snapshot().quiet, Some(QuietView { until: Some(meeting.end), hours: false, meeting: true }));
+        core.signal(about(SignalKind::ClaudeFinished, "/paddock"));
+        assert!(heard.lock().unwrap().is_empty(), "quiet in the meeting");
+        let shown = serde_json::to_string(&core.snapshot().meetings).unwrap();
+        assert!(shown.contains("Weekly plan") && !shown.contains("meet.google.com"), "{shown}");
+
+        core.quiet_end();
+        assert_eq!(core.snapshot().quiet, None, "ended by hand for this meeting");
+        core.signal(about(SignalKind::ClaudeFinished, "/paddock"));
+        assert_eq!(std::mem::take(&mut *heard.lock().unwrap()), ["banner /paddock"]);
     }
 }

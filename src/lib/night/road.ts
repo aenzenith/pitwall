@@ -6,11 +6,12 @@ import { computed } from "vue";
 
 import { agentOf, agentOn } from "../agents";
 import { lapAgent } from "../laps";
+import { meetings, SERVICE_NAMES } from "../meetings";
 import { fuels, lanes, lapAhead, lapList, lapOn, today, unreadRun, waiting } from "../overview";
 import { terminalOrder } from "../panel";
 import { paneLayouts } from "../panes";
 import { sessions } from "../store";
-import { minutes, type Road, type RoadArch, type RoadCard, type RoadDry, type RoadGantry, type RoadGate, type RoadLane } from "./paint";
+import { minutes, type Road, type RoadArch, type RoadCard, type RoadDry, type RoadGantry, type RoadGate, type RoadLane, type RoadMeet } from "./paint";
 import { tabOrder, tabsShown } from "./tabOrder";
 
 /** Each lane's agents that run in its project's tabs, in the tabs' order (lib/night/tabOrder), by
@@ -101,12 +102,21 @@ export const road = computed<Road>(() => {
     else parked.push({ id: card.id, lane, agent, at: minutes(card.schedule.at) });
   }
 
-  return { lanes: roadLanes, gates, gantries, arches, dries, parked, line };
+  const meets: RoadMeet[] = meetings.value.map((meeting) => ({
+    key: `meet:${meeting.id}`,
+    id: meeting.id,
+    at: minutes(meeting.start),
+    end: minutes(meeting.end),
+    title: meeting.title,
+    service: SERVICE_NAMES[meeting.service],
+  }));
+
+  return { lanes: roadLanes, gates, gantries, arches, dries, parked, line, meetings: meets };
 });
 
-/** The moment the camera flown to `key` looks at (`lap:<id>`, `refill:<agent>`, `dry:<agent>`; the
- * road's minutes): a lap's coming run (its gate or its gantry), an agent's refill or the moment its
- * fuel runs dry; null when the road holds none of it. */
+/** The moment the camera flown to `key` looks at (`lap:<id>`, `refill:<agent>`, `dry:<agent>`,
+ * `meet:<id>`; the road's minutes): a lap's coming run (its gate or its gantry), an agent's refill,
+ * the moment its fuel runs dry or a meeting's start; null when the road holds none of it. */
 export function momentOf(key: string, r: Road = road.value): number | null {
   const [kind, id] = key.split(":");
   const at =
@@ -114,7 +124,9 @@ export function momentOf(key: string, r: Road = road.value): number | null {
       ? (r.gates.find((gate) => gate.lap === id && !gate.running && !gate.ended)?.at ?? r.gantries.find((each) => each.lap === id && each.kind === "next")?.at)
       : kind === "refill"
         ? r.arches.find((arch) => arch.agent === id)?.at
-        : r.dries.find((dry) => dry.agent === id)?.at;
+        : kind === "meet"
+          ? r.meetings?.find((meet) => meet.id === id)?.at
+          : r.dries.find((dry) => dry.agent === id)?.at;
   return at ?? null;
 }
 

@@ -87,7 +87,7 @@ export function lapOpen(id: string): void {
   if (lap) openLap(lap);
 }
 
-/** The camera to a moment ahead (`lap:<id>`, `refill:<agent>`, `dry:<agent>`), the horizon opened as
+/** The camera to a moment ahead (`lap:<id>`, `refill:<agent>`, `dry:<agent>`, `meet:<id>`), the horizon opened as
  * far as it must to hold the moment; it stays there until Esc, the back button or a click on the
  * empty road. A lap flown to,
  * one under way (its gate is behind now), one with neither a gate nor a gantry ahead on the road, or

@@ -686,6 +686,19 @@ export const api = {
   /** Quiet from now on: for an hour, until tomorrow morning, or until it is switched off. */
   quietStart: (span: "hour" | "morning" | "open") => invoke("quiet_start", { span }),
   quietEnd: () => invoke("quiet_end"),
+
+  /* The calendar (core/calendar.rs): Settings › Integrations › Takvim and the Overview's meetings. */
+  /** Where the system stands on the calendars, and the calendars there are. */
+  calendarView: () => invoke<import("./types").CalendarView>("calendar_view"),
+  /** The Takvim row's switch: on asks macOS first and waits for the user's answer. */
+  calendarSetOn: (on: boolean) => invoke<import("./types").CalendarView>("calendar_set_on", { on }),
+  /** The calendars read, by the system's ids; none: every one. */
+  calendarPick: (ids: string[]) => invoke("calendar_pick", { ids }),
+  calendarOption: (option: "overview" | "quiet", on: boolean) => invoke("calendar_option", { option, on }),
+  /** "Katıl": the core opens the meeting's link in the browser. */
+  calendarJoin: (id: string) => invoke("calendar_join", { id }),
+  /** macOS's own page for the calendars' permission. */
+  calendarPrivacy: () => invoke("calendar_privacy"),
   /** `questions`: questions and permissions still come through; `sounds`: the sounds are held too. */
   quietOption: (option: "questions" | "sounds", on: boolean) => invoke("quiet_option", { option, on }),
   /** The quiet hours: on or off, from when to when (`HH:MM`). */

@@ -81,11 +81,13 @@ function trDative(time: string): string {
   return ({ 0: "a", 1: "e", 2: "ye", 3: "e", 4: "e", 5: "e", 6: "ya", 7: "ye", 8: "e", 9: "a", 10: "a", 20: "ye", 30: "a", 40: "a", 50: "ye" } as Record<number, string>)[last] ?? "e";
 }
 
-/** `Quiet · until 15:30`; `Quiet` alone when it lasts until it is switched off. */
+/** `Quiet · until 15:30`; `Quiet` alone when it lasts until it is switched off; `Quiet in a meeting ·
+ * until 15:30` while a calendar's meeting holds it (Settings › Integrations › Takvim). */
 export function quietLine(state: Quiet, now: number): string {
   if (state.until === null) return t("quiet.on");
   const time = clock(state.until);
   const params = { time, suffix: language.value === "tr" ? trDative(time) : "" };
+  if (state.meeting) return t("quiet.meeting", params);
   return t(dayName(state.until) === dayName(now) ? "quiet.until" : "quiet.untilTomorrow", params);
 }
 

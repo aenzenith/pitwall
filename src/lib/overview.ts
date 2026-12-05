@@ -17,7 +17,8 @@ import { atWork } from "./pages";
 import { WAIT_RANK } from "./sessions";
 import { projectAgentChoice, refillAt } from "./start";
 import { api, board, fuel, laps, now, rootPlace, sessions, snapshot } from "./store";
-import type { Agent, AgentStartChoice, Card, CommandView, DaySummary, Project, SessionRow, Turn, UsageState, UsageWindow } from "./types";
+import { meetings } from "./meetings";
+import type { Agent, AgentStartChoice, Card, CommandView, DaySummary, Meeting, Project, SessionRow, Turn, UsageState, UsageWindow } from "./types";
 
 /* ---------- the lanes ---------- */
 
@@ -233,7 +234,9 @@ export function agentFuel(agent: Agent, limits: UsageState | null | undefined, s
 export type AheadItem =
   | { key: string; kind: "lap"; at: number; lap: LapView; agent: Agent | null }
   | { key: string; kind: "refill"; at: number; agent: Agent; cards: number }
-  | { key: string; kind: "dry"; at: number; agent: Agent; refill: number };
+  | { key: string; kind: "dry"; at: number; agent: Agent; refill: number }
+  /** A calendar's meeting (lib/meetings), at its start: one under way stays until it ends. */
+  | { key: string; kind: "meet"; at: number; meeting: Meeting };
 
 /** A lap whose next run is drawn: on, not paused, and of an agent that is on (or a script's). */
 export function lapAhead(lap: LapView, on: (agent: Agent) => boolean): boolean {
@@ -252,9 +255,19 @@ export function unreadRun(lap: LapView): (RunMark & { result: RunResult }) | nul
 }
 
 /** What is ahead, the soonest first: the laps' next runs, each agent's refill (with the cards that
- * wait for it), the fuel running dry before it. */
-export function aheadItems(list: readonly LapView[], fuels: readonly AgentFuel[], waiting: readonly Card[], at: number, on: (agent: Agent) => boolean): AheadItem[] {
+ * wait for it), the fuel running dry before it, and the calendar's meetings not over. */
+export function aheadItems(
+  list: readonly LapView[],
+  fuels: readonly AgentFuel[],
+  waiting: readonly Card[],
+  at: number,
+  on: (agent: Agent) => boolean,
+  meets: readonly Meeting[] = [],
+): AheadItem[] {
   const out: AheadItem[] = [];
+  for (const meeting of meets) {
+    if (meeting.end > at) out.push({ key: `meet:${meeting.id}`, kind: "meet", at: meeting.start, meeting });
+  }
   for (const lap of list) {
     if (lapAhead(lap, on) && (lap.nextAt ?? 0) > at) out.push({ key: `lap:${lap.id}`, kind: "lap", at: lap.nextAt as number, lap, agent: hasAgent(lap.kind) ? lapAgent(lap) : null });
   }
@@ -374,7 +387,7 @@ export const waiting = computed<Card[]>(() => {
   return (board.value ?? []).filter((card) => card.column === "queued" && card.schedule && paths.has(card.path) && agentOn(agentOf(card.schedule.start.agent)));
 });
 
-export const ahead = computed(() => aheadItems(lapList.value, fuels.value, waiting.value, now.value, agentOn));
+export const ahead = computed(() => aheadItems(lapList.value, fuels.value, waiting.value, now.value, agentOn, meetings.value));
 
 /** The cards up next of the lanes' projects, not told to wait: the tray, to drive onto their lane. */
 export const tray = computed<Card[]>(() => {

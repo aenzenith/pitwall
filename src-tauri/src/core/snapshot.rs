@@ -114,6 +114,9 @@ pub struct Snapshot {
     pub suggestions: Vec<Candidate>,
     /// It is quiet now, and until when (`signals.rs`).
     pub quiet: Option<QuietView>,
+    /// The calendar's meetings coming up or under way, while the Overview shows them, without
+    /// their links (`calendar.rs`).
+    pub meetings: Vec<crate::calendar::MeetingView>,
     /// What the user wasn't told meanwhile, newest first.
     pub missed: Vec<Missed>,
     /// How many calls came over the team radio: when it moves, a session's calls are asked for
@@ -289,7 +292,8 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         whats_new: inner.whats_new,
         admin_not_restored: inner.admin_not_restored,
         suggestions: inner.suggestions.clone(),
-        quiet: super::signals::quiet_at(&inner.settings.notifications, now_ms()),
+        quiet: super::signals::quiet_now(inner, now_ms()),
+        meetings: super::calendar::meeting_views(inner),
         missed: super::signals::listed(&inner.missed, projects.iter().chain(root.as_ref().map(|root| &root.view))),
         root,
         projects,

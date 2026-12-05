@@ -2438,6 +2438,48 @@ pub fn voice_privacy(app: AppHandle, speech: Option<bool>) -> Result<(), String>
     app.opener().open_url(page, None::<&str>).map_err(|error| error.to_string())
 }
 
+/* ---------- the calendar (Settings › Integrations › Takvim, the Overview's meetings) ---------- */
+
+/// Where the system stands on the calendars, and the calendars there are, asked of it now.
+#[tauri::command]
+pub async fn calendar_view(app: AppHandle) -> Result<crate::core::CalendarView, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.calendar_view()).await.map_err(|error| error.to_string())
+}
+
+/// The Takvim row's switch: on asks macOS first, and waits for the user's answer.
+#[tauri::command]
+pub async fn calendar_set_on(app: AppHandle, on: bool) -> Result<crate::core::CalendarView, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.calendar_set_on(on)).await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn calendar_pick(state: State<'_, AppState>, ids: Vec<String>) -> Result<(), String> {
+    state.core.calendar_pick(ids)
+}
+
+/// `overview` or `quiet`.
+#[tauri::command]
+pub fn calendar_option(state: State<'_, AppState>, option: String, on: bool) -> Result<(), String> {
+    state.core.calendar_option(&option, on)
+}
+
+/// "Katıl": the core opens the meeting's link in the browser; the window never holds it.
+#[tauri::command]
+pub fn calendar_join(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.core.calendar_join(&id)
+}
+
+/// macOS's own page for the calendars' permission.
+#[tauri::command]
+pub fn calendar_privacy(app: AppHandle) -> Result<(), String> {
+    if !cfg!(target_os = "macos") {
+        return Err("no such page here".into());
+    }
+    app.opener().open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars", None::<&str>).map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 pub fn sessions_meta(state: State<'_, AppState>) -> crate::chat::meta::SessionsMeta {
     state.core.sessions_meta()

@@ -11,6 +11,13 @@
   <!-- Asked once, at the first voice message written down by macOS Dictation: on this Mac only, never Apple's servers. -->
   <key>NSSpeechRecognitionUsageDescription</key>
   <string>With macOS Dictation picked, Pitwall writes your voice messages down with the speech recognition on this Mac. Your voice is never sent anywhere.</string>
+  <!-- Asked once, when the calendar is turned on in Settings › Integrations: the meetings on the
+       Overview and quiet during them. Read on this Mac only; the first key is macOS 14's, the second
+       the one before it. -->
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Pitwall shows your upcoming meetings on the Overview and can keep quiet while one is under way. Your calendars are read on this Mac only and nothing is sent anywhere.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Pitwall shows your upcoming meetings on the Overview and can keep quiet while one is under way. Your calendars are read on this Mac only and nothing is sent anywhere.</string>
   <!-- The languages Pitwall speaks (src/locales); macOS's own dialogs follow the system's one of these. -->
   <key>CFBundleLocalizations</key>
   <array>

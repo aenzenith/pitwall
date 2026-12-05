@@ -81,6 +81,8 @@ mod capture;
 mod chat;
 mod plugins;
 mod clickup;
+mod calendar;
+pub use calendar::CalendarView;
 pub use clickup::{ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskPicked, TaskRow};
 pub use chat::{ChatBuffer, ChatInterruptReceipt, ChatOpen};
 pub(crate) use restore::write_private;
@@ -322,6 +324,11 @@ struct Inner {
     /// with the folder it was asked with and when (`accounts.rs`: `claude_login_ends`). In memory
     /// only.
     login_ends: HashMap<String, (Instant, Option<String>, crate::accounts::login_end::LoginEnd)>,
+    /// The calendar's meetings as last read, their links with them (`calendar.rs`). In memory only.
+    meetings: Vec<crate::calendar::Meeting>,
+    /// Quiet was ended by hand while a meeting was under way: not quiet for meetings before this
+    /// moment, that meeting's end (`calendar.rs`). In memory only.
+    meeting_off: Option<u64>,
 }
 
 pub struct Core {
@@ -356,6 +363,8 @@ pub struct Core {
     git_busy: AtomicBool,
     /// A round of `fetch_remotes` goes.
     fetch_busy: AtomicBool,
+    /// The calendars are being read (`calendar.rs`).
+    calendar_busy: AtomicBool,
     /// Held while the pids file is built and written, so it is never stale or torn.
     pids_lock: Mutex<()>,
     /// Our servers as our registry record last said; held while it is written (`peers.rs`).
@@ -470,6 +479,7 @@ impl Core {
             watch: Mutex::new(None),
             git_busy: AtomicBool::new(false),
             fetch_busy: AtomicBool::new(false),
+            calendar_busy: AtomicBool::new(false),
             pids_lock: Mutex::new(()),
             published: Mutex::new(Vec::new()),
             outbox: Arc::new(Mutex::new(Outbox::default())),
@@ -588,6 +598,8 @@ impl Core {
         self.board_due();
         // The ClickUp statuses of the cards that moved are written, off this thread (`clickup.rs`).
         self.clickup_tick();
+        // The calendar's meetings are read again, off this thread (`calendar.rs`).
+        self.calendar_tick(tick);
 
         // A lap whose moment came runs (`laps/`), and the laps' tabs no one needs close.
         self.laps_due();

@@ -39,7 +39,10 @@ import MissingProjects from "./backup/MissingProjects.vue";
 import IntegrationList from "./settings/IntegrationList.vue";
 import ClickUpPart from "./settings/ClickUpPart.vue";
 import ClickUpMark from "./settings/ClickUpMark.vue";
+import CalendarMark from "./settings/CalendarMark.vue";
+import CalendarPart from "./settings/CalendarPart.vue";
 import { clickup, clickupConnecting, clickupOn, clickupView, forgetClickUpLists } from "../lib/clickup";
+import { calendarAsking, calendarSetOn, calendarSettings, calendarView, loadCalendarView } from "../lib/calendar";
 import type { IntegrationRow } from "../lib/integrations";
 
 type Tab = "general" | "projects" | "servers" | "editor" | "terminal" | "files" | "claude" | "integrations" | "notifications" | "about";
@@ -264,11 +267,41 @@ const clickupRow = computed<IntegrationRow>(() => {
     on: connected ? on : null,
   };
 });
+/** The calendar's row (macOS only so far): how it stands, and its switch once macOS lets Pitwall
+ * read the calendars (the first time, its part's button has macOS ask), or while it is on. */
+const calendarRow = computed<IntegrationRow>(() => {
+  const own = calendarSettings.value;
+  const access = calendarView.value?.access ?? null;
+  const allowed = access === "allowed";
+  let line = t("calendar.state.none");
+  if (calendarAsking.value) line = t("calendar.state.asking");
+  else if (own.on && access !== null && !allowed) line = t("calendar.state.denied");
+  else if (own.on) line = own.calendars?.length ? t("calendar.state.some", { count: own.calendars.length }) : t("calendar.state.all");
+  else if (allowed) line = t("calendar.state.off");
+  return {
+    id: "calendar",
+    name: t("calendar.name"),
+    mark: CalendarMark,
+    line,
+    warn: own.on && access !== null && !allowed,
+    faded: !own.on,
+    on: allowed || own.on ? own.on : null,
+  };
+});
+// The calendar's row says how macOS stands on it: asked as the tab shows.
+watch(
+  () => shown.value === "integrations",
+  (seen) => {
+    if (seen) void loadCalendarView();
+  },
+  { immediate: true },
+);
 /** Every integration's row, in the list's order. */
-const integrationRows = computed<IntegrationRow[]>(() => [clickupRow.value]);
+const integrationRows = computed<IntegrationRow[]>(() => (isMac ? [clickupRow.value, calendarRow.value] : [clickupRow.value]));
 /** An integration's switch: each goes to the core by its own command. */
 const turnIntegration: Record<string, (on: boolean) => Promise<unknown>> = {
   clickup: (on) => clickup.setOn(on),
+  calendar: (on) => calendarSetOn(on),
 };
 function turnOn(id: string, on: boolean): void {
   void turnIntegration[id]?.(on);
@@ -1263,6 +1296,7 @@ function setGround(choice: Ground): void {
             <div class="ag-in own fadey" data-hclip>
               <div class="agent-part own">
                 <ClickUpPart v-if="integration === 'clickup'" :seen="shown === 'integrations'" />
+                <CalendarPart v-else-if="integration === 'calendar'" :seen="shown === 'integrations'" />
               </div>
             </div>
           </div>

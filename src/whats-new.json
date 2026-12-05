@@ -189,6 +189,27 @@
         "ja": "設定 › 一般 › 描画 でパフォーマンスを選ぶと、道路は止まり、パネルは平らになり、メニューはフェードだけで開きます。プロセッサとバッテリーの負担が減ります。",
         "zh-Hans": "在 设置 › 通用 › 画面 中选择性能后，道路保持静止，面板变成平面，菜单只以淡入方式打开，处理器和电池的负担更小。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Your meetings on the Overview",
+        "tr": "Toplantıların artık genel bakışta",
+        "de": "Deine Meetings in der Übersicht",
+        "es": "Tus reuniones en el Resumen",
+        "ru": "Ваши встречи в обзоре",
+        "ja": "ミーティングが概要に表示されるようになりました",
+        "zh-Hans": "会议出现在概览里了"
+      },
+      "body": {
+        "en": "Connect your calendar under Settings › Integrations and your next Meet, Zoom or Teams meeting shows up on the road. One click on Join opens it in the browser.",
+        "tr": "Ayarlar › Entegrasyonlar'dan takvimini bağladığında sıradaki Meet, Zoom ya da Teams toplantın yolda görünür. Katıl'a bastığında toplantı tarayıcıda açılır.",
+        "de": "Verbinde unter Einstellungen › Integrationen deinen Kalender, dann steht dein nächstes Meet-, Zoom- oder Teams-Meeting auf der Strecke. Ein Klick auf Beitreten öffnet es im Browser.",
+        "es": "Conecta tu calendario en Ajustes › Integraciones y tu próxima reunión de Meet, Zoom o Teams aparecerá en la carretera. Un clic en Unirse la abre en el navegador.",
+        "ru": "Подключите календарь в «Настройки › Интеграции», и ближайшая встреча в Meet, Zoom или Teams появится на дороге. Один клик по «Войти» откроет её в браузере.",
+        "ja": "「設定 › 連携」でカレンダーを接続すると、次の Meet、Zoom、Teams のミーティングが道路に表示されます。「参加」を押せばブラウザで開きます。",
+        "zh-Hans": "在“设置 › 集成”里连接日历，下一场 Meet、Zoom 或 Teams 会议就会出现在道路上。点一下“加入”就会在浏览器中打开。"
+      }
     }
   ]
 }
