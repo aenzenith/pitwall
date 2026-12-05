@@ -1448,7 +1448,9 @@ impl Core {
             }
             (Carry::Resume, Some(session)) => match card.agent() {
                 Agent::Claude => Launch::Resume { session: session.clone() },
-                Agent::Codex => Launch::ResumeCodex { session: session.clone() },
+                // In the mode its session was started with (`Card::start`), as every Codex
+                // session Pitwall opens again (`Launch::ResumeCodex`).
+                Agent::Codex => Launch::ResumeCodex { session: session.clone(), mode: card.start.map(|start| start.codex.mode).unwrap_or_default() },
             },
             _ => {
                 let mut text = if card.note.is_empty() { card.title.clone() } else { format!("{}\n\n{}", card.title, card.note) };
@@ -1474,13 +1476,13 @@ impl Core {
             return Err(agent_off(agent));
         }
         let resumed = match &launch {
-            Launch::Resume { session } | Launch::ResumeCodex { session } => Some(session.clone()),
+            Launch::Resume { session } | Launch::ResumeCodex { session, .. } => Some(session.clone()),
             _ => None,
         };
 
         // A Codex session goes on with the account whose home keeps it (`reopen_codex`).
         let account = match &launch {
-            Launch::ResumeCodex { session } => self.codex_rollout(session).map(|(account, _, _)| account),
+            Launch::ResumeCodex { session, .. } => self.codex_rollout(session).map(|(account, _, _)| account),
             _ => None,
         };
         let new_tab = || if chat { self.card_chat(card, start, unasked) } else { self.open_terminal_with(&card.path, &launch, Some(tab_name(&card.title)), false, size, unasked, account.as_deref()) };

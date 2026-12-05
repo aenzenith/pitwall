@@ -13,7 +13,7 @@ use super::reveal::is_session_id;
 use super::shells::{self, Shell};
 use super::*;
 use crate::agent::Agent;
-use crate::start::Start;
+use crate::start::{CodexMode, CodexStart, Start};
 
 /// Output kept per terminal to redraw it when its view comes back.
 const SCROLLBACK_BYTES: usize = 512 * 1024;
@@ -125,8 +125,11 @@ pub(super) enum Launch {
     /// Codex, then the shell, as `Claude` is: with a first prompt, with the model and in the mode
     /// of `start`'s Codex part, and with the card's images (`codex_command`).
     Codex { prompt: Option<String>, start: Start, images: Option<PathBuf> },
-    /// Codex with a session that has ended opened again (`codex resume`), then the shell.
-    ResumeCodex { session: String },
+    /// Codex with a session that has ended opened again (`codex resume`), then the shell, in
+    /// `mode`: the mode it was started with, where Pitwall knows it (`Core::codex_mode_of`), given
+    /// again each time, since a Codex before 0.174.0 could let a read-only session write after its
+    /// second resume; `Normal` leaves it to Codex's own record, as before.
+    ResumeCodex { session: String, mode: CodexMode },
 }
 
 impl Launch {
@@ -220,9 +223,18 @@ pub(super) struct Session {
     /// The model and the mode its Claude was started with (`Launch::Claude`, `Launch::Move`); none
     /// for a session opened again as it was, or no Claude's tab.
     start: Option<Start>,
+    /// The mode its Codex was started with (`Launch::Codex`, `Launch::ResumeCodex`), given again
+    /// whenever a session wakes in it (`wake_terminal`) or the tab comes back from a record;
+    /// `Normal` for every other tab.
+    codex: CodexMode,
 }
 
 impl Session {
+    /// The mode its Codex was started with (`Session::codex`).
+    pub(super) fn codex_mode(&self) -> CodexMode {
+        self.codex
+    }
+
     pub(super) fn pid_entry(&self) -> Option<PidEntry> {
         self.pid.map(|pid| PidEntry { path: self.path.clone(), pid })
     }
@@ -252,6 +264,8 @@ pub(super) struct TabState {
     /// A command runs in it, as far as its terminal tells.
     pub(super) foreground: bool,
     pub(super) scrollback: String,
+    /// The mode its Codex was started with (`Session::codex`), for the records.
+    pub(super) codex: CodexMode,
 }
 
 impl Core {
@@ -395,7 +409,7 @@ impl Core {
             Launch::Resume { session } => resume_command(&shell_path, session, Start::default())?,
             Launch::Move { session, start } => resume_command(&shell_path, session, *start)?,
             Launch::Codex { prompt, start, images } => codex_command(&shell_path, prompt.as_deref(), *start, images.as_deref())?,
-            Launch::ResumeCodex { session } => codex_resume_command(&shell_path, session)?,
+            Launch::ResumeCodex { session, mode } => codex_resume_command(&shell_path, session, *mode)?,
             Launch::Shell { .. } => shells::command(shell, elevated)?,
         };
         command.cwd(path);
@@ -479,7 +493,12 @@ impl Core {
             Launch::Claude { start, .. } | Launch::Move { start, .. } => Some(*start),
             _ => None,
         };
-        let session = Session { master: pair.master, input, killer, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output.clone(), opened: Instant::now(), elevated, start };
+        let codex = match launch {
+            Launch::Codex { start, .. } => start.codex.mode,
+            Launch::ResumeCodex { mode, .. } => *mode,
+            _ => CodexMode::Normal,
+        };
+        let session = Session { master: pair.master, input, killer, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output.clone(), opened: Instant::now(), elevated, start, codex };
         self.terminal_sessions().insert(view.id, session);
         self.record_pids();
         self.notify();
@@ -849,21 +868,19 @@ impl Core {
     /// Starts `agent`'s session `session` again in tab `id`, whose agent ended there and whose
     /// shell is at its prompt: the line `resume_command` (`codex_resume_command`) runs, typed at
     /// that prompt after what was typed there is cleared, and the tab counts as just opened
-    /// (`STARTING`) while the agent comes up. Only a session id gets into the line.
+    /// (`STARTING`) while the agent comes up. Only a session id gets into the line, and for
+    /// Codex the mode the tab's Codex was started with (`Session::codex`).
     pub(super) fn wake_terminal(&self, id: u64, agent: Agent, session: &str) -> bool {
         if !is_session_id(session) {
             return false;
         }
-        let line = match agent {
-            Agent::Claude => format!("claude --resume {session}"),
-            Agent::Codex => format!("codex resume --no-daemon {session}"),
-        };
         // What was typed at the prompt goes first: Ctrl+U on Unix, Esc in Command Prompt.
         let clear = if cfg!(windows) { "\x1b" } else { "\x15" };
         let mut sessions = self.terminal_sessions();
         let Some(tab) = sessions.get_mut(&id) else {
             return false;
         };
+        let line = wake_line(agent, session, tab.codex);
         tab.opened = Instant::now();
         tab.input.send(format!("{clear}{line}\r")).is_ok()
     }
@@ -1099,6 +1116,7 @@ impl Core {
                     rows: size.as_ref().map_or(0, |size| size.rows),
                     foreground: session.foreground(),
                     scrollback: session.scrollback.clone(),
+                    codex: session.codex,
                 }
             })
             .collect()
@@ -1321,14 +1339,16 @@ fn codex_windows_args(start: Start) -> Vec<&'static str> {
 
 /// The same shell opening a Codex session again (`codex resume --no-daemon <id>`), then becoming
 /// an ordinary shell: only a session id gets into the line (`is_session_id`), never a session's
-/// name, which `codex resume` would take too.
+/// name, which `codex resume` would take too; before it, `mode` as a start gives it
+/// (`CodexStart::line`: `-s read-only`, nothing for `Normal`).
 #[cfg(unix)]
-pub(super) fn codex_resume_command(shell: &str, session: &str) -> Result<CommandBuilder, String> {
+pub(super) fn codex_resume_command(shell: &str, session: &str, mode: CodexMode) -> Result<CommandBuilder, String> {
     if !is_session_id(session) {
         return Err(format!("not a session id: {session}"));
     }
     let quoted = shell.replace('\'', "'\\''");
-    let script = format!("codex resume --no-daemon {session}; exec '{quoted}' -l");
+    let mode = CodexStart { model: None, mode }.line();
+    let script = format!("codex resume --no-daemon{mode} {session}; exec '{quoted}' -l");
 
     let mut command = CommandBuilder::new(shell);
     command.args(["-l", "-i", "-c", &script]);
@@ -1336,13 +1356,25 @@ pub(super) fn codex_resume_command(shell: &str, session: &str) -> Result<Command
 }
 
 #[cfg(windows)]
-pub(super) fn codex_resume_command(_shell: &str, session: &str) -> Result<CommandBuilder, String> {
+pub(super) fn codex_resume_command(_shell: &str, session: &str, mode: CodexMode) -> Result<CommandBuilder, String> {
     if !is_session_id(session) {
         return Err(format!("not a session id: {session}"));
     }
     let mut command = CommandBuilder::new("cmd.exe");
-    command.args(["/K", "codex", "resume", "--no-daemon", session]);
+    command.args(["/K", "codex", "resume", "--no-daemon"]);
+    command.args(CodexStart { model: None, mode }.args());
+    command.arg(session);
     Ok(command)
+}
+
+/// The line `wake_terminal` types at a tab's prompt: `claude --resume <id>`, or
+/// `codex resume --no-daemon <id>` with the tab's Codex mode before the id, as
+/// `codex_resume_command` has it. `session` is a session id already (`is_session_id`).
+fn wake_line(agent: Agent, session: &str, mode: CodexMode) -> String {
+    match agent {
+        Agent::Claude => format!("claude --resume {session}"),
+        Agent::Codex => format!("codex resume --no-daemon{} {session}", CodexStart { model: None, mode }.line()),
+    }
 }
 
 /// Each tab of `open`'s session among `running`: the one nearest its shell (one that the agent
@@ -1605,6 +1637,30 @@ mod tests {
         }
     }
 
+    /// A Codex session started read-only opens again read-only, in a new tab and woken in its own
+    /// (a rest, the radio's `tab_wake`), and a tab of it comes back from an update's record so: a
+    /// Codex before 0.174.0 let it write after its second resume when the line named no mode.
+    #[test]
+    fn a_read_only_codex_session_opens_again_read_only() {
+        let id = "9bb85e86-f618-4861-9858-03ec8fc36c28";
+        assert_eq!(script(&codex_resume_command("/bin/zsh", id, CodexMode::ReadOnly).unwrap()), format!("codex resume --no-daemon -s read-only {id}; exec '/bin/zsh' -l"));
+        assert_eq!(wake_line(Agent::Codex, id, CodexMode::ReadOnly), format!("codex resume --no-daemon -s read-only {id}"));
+        assert_eq!(wake_line(Agent::Codex, id, CodexMode::Normal), format!("codex resume --no-daemon {id}"));
+        assert_eq!(wake_line(Agent::Claude, id, CodexMode::ReadOnly), format!("claude --resume {id}"));
+
+        // The update's record writes it only when so, and one written before it reads as before.
+        let tab = serde_json::json!({ "path": "/paddock", "name": "codex", "session": id, "agent": "codex", "readOnly": true, "cut": false, "cols": 80, "rows": 24, "scrollback": "" });
+        let read: super::super::restore::Tab = serde_json::from_value(tab.clone()).unwrap();
+        assert!(read.read_only);
+        assert_eq!(super::super::restore::codex_mode(read.read_only), CodexMode::ReadOnly);
+        assert_eq!(serde_json::to_value(&read).unwrap()["readOnly"], true);
+        let mut older = tab;
+        older.as_object_mut().unwrap().remove("readOnly");
+        let read: super::super::restore::Tab = serde_json::from_value(older).unwrap();
+        assert!(!read.read_only);
+        assert!(serde_json::to_value(&read).unwrap().get("readOnly").is_none());
+    }
+
     /// A session opened again has its id written into the command line: nothing but a session
     /// id is ever written there, for either agent (never a Codex session's name, which
     /// `codex resume` would take too).
@@ -1612,14 +1668,14 @@ mod tests {
     fn only_a_session_id_reaches_the_resume_command() {
         let id = "9bb85e86-f618-4861-9858-03ec8fc36c28";
         assert_eq!(script(&resume_command("/bin/zsh", id, Start::default()).unwrap()), format!("claude --resume {id}; exec '/bin/zsh' -l"));
-        assert_eq!(script(&codex_resume_command("/bin/zsh", id).unwrap()), format!("codex resume --no-daemon {id}; exec '/bin/zsh' -l"));
+        assert_eq!(script(&codex_resume_command("/bin/zsh", id, CodexMode::Normal).unwrap()), format!("codex resume --no-daemon {id}; exec '/bin/zsh' -l"));
         // A session moved to another account goes on with its tab's model and mode, words of the lists.
         let moved = Start { model: Some(crate::start::Model::Opus), mode: crate::start::Mode::AcceptEdits, ..Start::default() };
         assert_eq!(script(&resume_command("/bin/zsh", id, moved).unwrap()), format!("claude --resume {id} --model opus --permission-mode acceptEdits; exec '/bin/zsh' -l"));
 
         for bad in ["", "x; touch /tmp/pwned", "$(touch /tmp/pwned)", "9bb85e86-f618-4861-9858-03ec8fc36c2;", "--dangerously-skip-permissions", "--last", "my session", "--yolo"] {
             assert!(resume_command("/bin/zsh", bad, moved).is_err(), "{bad}");
-            assert!(codex_resume_command("/bin/zsh", bad).is_err(), "{bad}");
+            assert!(codex_resume_command("/bin/zsh", bad, CodexMode::ReadOnly).is_err(), "{bad}");
         }
     }
 

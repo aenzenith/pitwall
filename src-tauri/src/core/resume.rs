@@ -45,6 +45,10 @@ struct OpenTab {
     /// The user pinned it; written only when so, as no record before pins has it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pinned: bool,
+    /// Its Codex session was started read-only, and comes back so (`-s read-only`); written only
+    /// when so, as no record before it has it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    read_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -162,7 +166,7 @@ impl Core {
         }
         for tab in &standing.tabs {
             let name = tab.renamed.then(|| tab.name.clone());
-            filled.push((entry(&tab.path), false, None, Some(OpenTab { name, session: tab.session.clone(), agent: tab.agent, shell: tab.shell, account: tab.account.clone(), kind: tab.kind.clone(), pinned: tab.pinned })));
+            filled.push((entry(&tab.path), false, None, Some(OpenTab { name, session: tab.session.clone(), agent: tab.agent, shell: tab.shell, account: tab.account.clone(), kind: tab.kind.clone(), pinned: tab.pinned, read_only: tab.read_only })));
         }
         let elevated: Vec<usize> = standing.elevated.iter().map(|(path, _)| entry(path)).collect();
         for (at, server, command, tab) in filled {
@@ -307,7 +311,7 @@ impl Core {
         }
         match tab.agent {
             Agent::Claude => matches!(self.liveness(&session), Liveness::Stopped | Liveness::Ended).then_some(Launch::Resume { session }),
-            Agent::Codex => matches!(self.codex_liveness(&session), Liveness::Stopped | Liveness::Ended).then_some(Launch::ResumeCodex { session }),
+            Agent::Codex => matches!(self.codex_liveness(&session), Liveness::Stopped | Liveness::Ended).then_some(Launch::ResumeCodex { session, mode: super::restore::codex_mode(tab.read_only) }),
         }
     }
 
@@ -330,7 +334,7 @@ impl Core {
                 let id = match &launch {
                     // Once, whoever opens it first: a click in the terminals' history may have
                     // opened it since the start, before its agent lists its process.
-                    Launch::Resume { session } | Launch::ResumeCodex { session } => match self.open_once(session, open) {
+                    Launch::Resume { session } | Launch::ResumeCodex { session, .. } => match self.open_once(session, open) {
                         Opened::New(view) => {
                             self.board_resumed(session, view.id);
                             Some(view.id)

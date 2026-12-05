@@ -274,6 +274,30 @@ impl Core {
         }
     }
 
+    /// The mode Codex session `session` was started with, where Pitwall knows it: read-only when a
+    /// tab of its own last ran it in a Codex started read-only (`Session::codex`), or a card holds
+    /// it whose session was started so (`Card::start`); else `Normal`, Codex's own record
+    /// deciding, as for a session Pitwall never started.
+    pub(super) fn codex_mode_of(&self, session: &str) -> crate::start::CodexMode {
+        use crate::start::CodexMode;
+        let tabs: Vec<u64> = self.lock().tab_seen.iter().filter(|(_, (agent, seen))| *agent == Agent::Codex && seen == session).map(|(&tab, _)| tab).collect();
+        let tab = {
+            let sessions = self.terminal_sessions();
+            tabs.iter().filter_map(|tab| sessions.get(tab)).any(|tab| tab.codex_mode() == CodexMode::ReadOnly)
+        };
+        let card = || {
+            self.board()
+                .cards
+                .iter()
+                .any(|card| card.session.as_deref() == Some(session) && card.start.is_some_and(|start| start.agent == Agent::Codex && start.codex.mode == CodexMode::ReadOnly))
+        };
+        if tab || card() {
+            CodexMode::ReadOnly
+        } else {
+            CodexMode::Normal
+        }
+    }
+
     /// Opens a Codex session again (`codex resume`) in a new tab of its project's terminals, with
     /// the Codex account whose home keeps its rollout, and shows it; a card that holds it follows
     /// it there. `false` when there is no such tab to open: a folder that isn't listed has no
@@ -287,7 +311,8 @@ impl Core {
             return false;
         };
 
-        let open = || self.open_terminal_with(&path, &Launch::ResumeCodex { session: session.to_string() }, None, false, None, false, Some(&account));
+        let launch = Launch::ResumeCodex { session: session.to_string(), mode: self.codex_mode_of(session) };
+        let open = || self.open_terminal_with(&path, &launch, None, false, None, false, Some(&account));
         let tab = match self.open_once(session, open) {
             Opened::Opening => return true,
             Opened::Failed(_) => return false,

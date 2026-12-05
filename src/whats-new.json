@@ -42,6 +42,27 @@
         "ja": "カードや空のパネルから画像を渡しても、Claude がフォルダを信頼するか尋ねて止まることはなくなりました。そのまま画像を読みます。",
         "zh-Hans": "通过卡片或空面板把图片交给 Claude 时，它不会再停下来问你是否信任某个文件夹，而是直接读取图片。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Read-only Codex stays read-only",
+        "tr": "Salt okunur Codex'in yeniden açılınca yazabilmesi düzeltildi",
+        "de": "Codex im Modus Nur lesen bleibt dabei",
+        "es": "Codex en Solo lectura se queda en solo lectura",
+        "ru": "Codex в режиме «Только чтение» таким и остаётся",
+        "ja": "読み取り専用の Codex が読み取り専用のままになりました",
+        "zh-Hans": "只读的 Codex 会一直保持只读"
+      },
+      "body": {
+        "en": "With an older Codex, a read-only session could start writing after it was opened again twice. Now it comes back read-only every time it wakes or is reopened.",
+        "tr": "Eski bir Codex'te salt okunur bir oturum iki kez yeniden açılınca dosya yazabiliyordu. Artık uyandığında ya da yeniden açıldığında her seferinde salt okunur geliyor.",
+        "de": "Mit einem älteren Codex konnte eine Sitzung in Nur lesen nach zweimaligem erneuten Öffnen schreiben. Jetzt kommt sie bei jedem Aufwachen und Wiederöffnen wieder schreibgeschützt zurück.",
+        "es": "Con un Codex antiguo, una sesión en Solo lectura podía empezar a escribir tras abrirse de nuevo dos veces. Ahora vuelve en solo lectura cada vez que despierta o se reabre.",
+        "ru": "В старом Codex сессия «Только чтение» после двух повторных открытий могла начать писать файлы. Теперь при каждом пробуждении и повторном открытии она снова только читает.",
+        "ja": "古い Codex では、読み取り専用のセッションを 2 回開き直すと書き込めるようになることがありました。今は再開しても開き直しても、毎回読み取り専用で戻ります。",
+        "zh-Hans": "在旧版 Codex 中，只读会话重新打开两次后可能开始写入文件。现在它每次唤醒或重新打开时都会以只读方式回来。"
+      }
     }
   ]
 }

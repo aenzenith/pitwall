@@ -1330,14 +1330,17 @@ impl Core {
     }
 
     fn lap_terminal_of(self: &Arc<Self>, run: &str, size: Option<(u16, u16)>) -> Result<LapTerminal, String> {
-        let (record, folder, name, going, last) = {
+        let (record, folder, name, going, last, read_only) = {
             let laps = self.laps();
             let (lap, record) = laps.find_run(run).ok_or_else(|| t!("core.laps.error.noRun"))?;
             // On Windows a lap's agent always runs in the background (`run.rs`).
             let background = lap.place_run == Where::Background || cfg!(windows);
             let going = laps.going.get(&lap.id).filter(|going| going.run == run).map(|going| (going.tab, going.phase == "agent" && background));
             let last = laps.tabs.get(&lap.id).filter(|last| last.session.is_some() && last.session == record.session).map(|last| last.tab);
-            (record.clone(), lap.place.path().to_string(), lap.name.clone(), going, last)
+            // Its Codex opened again as it ran: read-only in the background (`exec -s read-only`),
+            // else in the job's mode.
+            let read_only = background || lap.start.codex.mode == crate::start::CodexMode::ReadOnly;
+            (record.clone(), lap.place.path().to_string(), lap.name.clone(), going, last, read_only)
         };
         if let Some((tab, background)) = going {
             return Ok(match tab.filter(|&tab| self.terminal_sessions().contains_key(&tab)) {
@@ -1385,7 +1388,8 @@ impl Core {
             }
             Agent::Codex => {
                 let (account, _, _) = self.codex_rollout(&session).ok_or_else(|| t!("core.laps.error.noSession"))?;
-                (Launch::ResumeCodex { session: session.clone() }, account)
+                let mode = if read_only { crate::start::CodexMode::ReadOnly } else { crate::start::CodexMode::Normal };
+                (Launch::ResumeCodex { session: session.clone(), mode }, account)
             }
         };
         // The run's own tab, its agent gone (its shell alone): the session goes on in a new one.

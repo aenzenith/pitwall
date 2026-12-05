@@ -18,6 +18,15 @@ use super::terminal::{Launch, TAB_NAME_MAX};
 use super::*;
 
 const FILE: &str = "restore.json";
+/// The mode a record's Codex tab comes back in: read-only when it was started so.
+pub(super) fn codex_mode(read_only: bool) -> crate::start::CodexMode {
+    if read_only {
+        crate::start::CodexMode::ReadOnly
+    } else {
+        crate::start::CodexMode::Normal
+    }
+}
+
 /// A record older than this was left by a restart that never came back up: it is dropped.
 const FRESH_MS: u64 = 10 * 60 * 1000;
 /// Leaves the alternate screen, colours, a hidden cursor and mouse reporting behind: a program
@@ -99,6 +108,10 @@ pub(super) struct Tab {
     /// pins has it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) pinned: bool,
+    /// Its Codex session was started read-only (`Session::codex`), and comes back so
+    /// (`-s read-only`); written only when so, as no record before it has it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) read_only: bool,
     /// That session was at work, or (without one) a command was running.
     cut: bool,
     cols: u16,
@@ -257,6 +270,7 @@ impl Core {
                         account: view.account.clone(),
                         kind: Some(super::chat::CHAT.into()),
                         pinned: view.pinned,
+                        read_only: false,
                         cut,
                         cols: 0,
                         rows: 0,
@@ -279,6 +293,7 @@ impl Core {
                     account: tab_account(view, agent),
                     kind: None,
                     pinned: view.pinned,
+                    read_only: session.is_some() && agent == Agent::Codex && state.codex == crate::start::CodexMode::ReadOnly,
                     cut: session.map_or(running, |(_, busy, _)| *busy),
                     cols: state.cols,
                     rows: state.rows,
@@ -411,7 +426,7 @@ impl Core {
             let session = tab.session.filter(|id| is_session_id(id)).filter(|_| self.agent_on(tab.agent));
             let launch = match (&session, tab.agent) {
                 (Some(session), Agent::Claude) => Launch::Resume { session: session.clone() },
-                (Some(session), Agent::Codex) => Launch::ResumeCodex { session: session.clone() },
+                (Some(session), Agent::Codex) => Launch::ResumeCodex { session: session.clone(), mode: codex_mode(tab.read_only) },
                 (None, _) => Launch::Shell { shell: tab.shell, elevated: false },
             };
             let name: String = tab.name.trim().chars().take(TAB_NAME_MAX).collect();
@@ -509,7 +524,7 @@ mod tests {
 
     #[cfg(unix)]
     fn tab(path: &str, session: Option<&str>) -> Tab {
-        Tab { id: 0, path: path.into(), name: "zsh".into(), renamed: false, session: session.map(str::to_string), agent: Agent::Claude, shell: None, account: None, kind: None, pinned: false, cut: false, cols: 80, rows: 24, scrollback: "old output\r\n".into() }
+        Tab { id: 0, path: path.into(), name: "zsh".into(), renamed: false, session: session.map(str::to_string), agent: Agent::Claude, shell: None, account: None, kind: None, pinned: false, read_only: false, cut: false, cols: 80, rows: 24, scrollback: "old output\r\n".into() }
     }
 
     fn write(core: &Core, at: u64, servers: Vec<String>, tabs: Vec<Tab>) {
