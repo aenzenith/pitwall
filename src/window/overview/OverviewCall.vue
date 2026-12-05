@@ -768,7 +768,7 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
 
       <!-- The box eases open and shut, never jumping in (the user's word, 6 Dec). -->
       <Collapse :show="replying">
-        <div class="reply" @click="replyField?.focus()">
+        <div class="reply" data-h="field" @click="replyField?.focus()">
           <textarea
             ref="replyField"
             v-model="draft"
@@ -781,7 +781,7 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
             @input="fit()"
             @keydown="replyKeys"
           ></textarea>
-          <button type="button" class="rsend" :disabled="!draft.trim() || sendingReply" :aria-busy="sendingReply" @click.stop="sendReply">
+          <button type="button" class="rsend" data-h="btn" :data-tone="agent" :disabled="!draft.trim() || sendingReply" :aria-busy="sendingReply" @click.stop="sendReply">
             <Spinner v-if="sendingReply" :size="11" />{{ t("terminal.send.send") }}<kbd>{{ sendKeys }}</kbd>
           </button>
         </div>
@@ -1049,6 +1049,30 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
 :root.h-gl .call-float .ib:hover:not(:disabled) {
   border-color: transparent;
   background: transparent;
+}
+
+/* A finished session's reply: its box is the kit's field, its Send the kit's button in its agent's
+   tone, as Reply was. */
+:root.h-gl .call-float .reply,
+:root.h-gl .call-float .reply:focus-within,
+:root.h-gl .call-float .rsend,
+:root.h-gl .call-float .rsend:hover:not(:disabled) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .call-float .rsend[data-tone="claude"] {
+  color: var(--claude-text);
+}
+
+:root.h-gl .call-float .rsend[data-tone="codex"] {
+  color: var(--codex-text);
+}
+
+:root.h-gl .call-float .rsend kbd {
+  color: inherit;
+  opacity: 0.7;
 }
 
 /* ---------- the head ---------- */
@@ -1408,8 +1432,11 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
 .fbody > :deep(.collapse) {
   flex-shrink: 0;
 }
+/* A kit field: its height is its lines', not the kit's one row (hud.css), and without the kit it
+   keeps its own frame, no ring of the kit's within it. */
 .reply {
   flex-shrink: 0;
+  height: auto;
   margin-top: 14px;
   display: flex;
   align-items: flex-end;
@@ -1418,6 +1445,7 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   border: 1px solid var(--fl-send-line);
   border-radius: 8px;
   background: var(--fl-cmd);
+  box-shadow: none;
   cursor: text;
 }
 .reply:focus-within {
@@ -1461,6 +1489,7 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   border: 1px solid var(--fl-send-line);
   border-radius: 7px;
   background: var(--fl-send);
+  box-shadow: none;
   color: var(--fl-ink);
   font: inherit;
   font-size: 12px;
