@@ -1047,7 +1047,10 @@ const WAIT_ALTS: ReadonlyArray<readonly [number, number]> = [
   [0, -80],
 ];
 
-export function labelItems(road: Road, look: Look, words: Words): LabelItem[] {
+/** `aside`: each refill's word stands beside its arch, off the road, Claude's at its left post and
+ * Codex's at its right, not over the road's middle (the first run's welcome, whose own words stand
+ * there: window/night/NightGround). */
+export function labelItems(road: Road, look: Look, words: Words, aside = false): LabelItem[] {
   const out: LabelItem[] = [];
   const H = ground.right;
   const tMax = look.now + look.hours * 60;
@@ -1237,10 +1240,10 @@ export function labelItems(road: Road, look: Look, words: Words): LabelItem[] {
   for (const arch of road.arches) {
     if (arch.at > tMax || arch.at < look.now) continue;
     const cards = arch.cards ? `<span class="ct">${esc(t("board.cardCount", { count: arch.cards }))}</span>` : "";
+    const side = arch.agent === "codex" ? 1 : -1;
     out.push({
       id: `rf${arch.agent}`,
-      x: 0,
-      y: archHeight(arch.agent) + 0.16,
+      ...(aside ? { x: side * (H + 0.4), y: archHeight(arch.agent), ax: side > 0 ? 0 : -100, ay: -50 } : { x: 0, y: archHeight(arch.agent) + 0.16 }),
       z: zOf(look, arch.at),
       cls: `rf ${arch.agent}${look.hotGate === `refill:${arch.agent}` ? " hot" : ""}`,
       act: `fly:refill:${arch.agent}`,

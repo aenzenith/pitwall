@@ -13,15 +13,19 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import { fit as fittedLive, flyBack, look, horizon, landed, lean, liveScene, framed, overlayNow, setWaker } from "../../lib/night/live";
 import { ground as lanesAcross, laneSpan } from "../../lib/night/layout";
-import { DAY, dryStretch, KP, laneX, minutes, NIGHT, paint, zOf, type Look } from "../../lib/night/paint";
+import { DAY, dryStretch, KP, labelItems, laneX, minutes, NIGHT, paint, zOf, type Look, type Road, type Words } from "../../lib/night/paint";
+import { DEMO_HOURS, demoRoad } from "../../lib/night/demo";
 import { momentOf, road } from "../../lib/night/road";
 import { FAR, Scene, type Frame } from "../../lib/night/scene";
 import { busy as pace, NORMAL, share as particleShare, tunnel, working } from "../../lib/night/tunnel";
 import { KIT } from "../../lib/hud/kit";
+import { clock } from "../../lib/day";
+import { Labels, type Rect } from "../../lib/night/labels";
 import { panelOver } from "../../lib/panel";
 import { loadToday } from "../../lib/overview";
 import { isWindows } from "../../lib/platform";
 import { now, visible } from "../../lib/store";
+import { length } from "../overview/words";
 
 const props = defineProps<{
   /** The page shown: the Overview, or any other. */
@@ -33,7 +37,7 @@ const props = defineProps<{
   panel: number;
   /** The first run is up, over the whole window, sidebar and all: the road is centred on the
    * window and its lens unfitted (the Overview's fit is for the room its panels leave, and none are
-   * up). */
+   * up), and the road drawn is the first run's own (lib/night/demo), not the Overview's. */
   full?: boolean;
 }>();
 const FULL_FIT = { zoom: 1, x: 0, y: 0 };
@@ -50,6 +54,12 @@ const TOP = isWindows ? 36 : 0;
 /** The camera of the other pages, added to the Overview's: up and further back, looking at the
  * horizon, so the glass lies over the road's lights far away. */
 const PAGE_CAMERA = { ey: -2.2, ez: 4, ay: 3.2, az: -20 };
+
+/** The first run's camera at its welcome, added to the Overview's: nearer the road and lower, looking
+ * further ahead, so its lanes at work and what stands ahead of them fill the window, and little of the
+ * road behind now lies empty under them (the user's word, 2026-12-06). Its steps look up to the
+ * horizon as another page does. */
+const SETUP_CAMERA = { ey: -0.8, ez: -3.4, ay: 0.6, az: -4 };
 
 /** Frames a second while another page keeps the road moving under its glass (as near as the
  * screen's own frames come to it). */
@@ -109,7 +119,7 @@ const intro = { t: 0, done: false };
 
 /** The camera, eased towards where it is asked to look; on the Overview, the lens as the page fits
  * the road between its panels (`zoom`, and its centre moved by `fx`, `fy`). */
-const cam = { pg: 0, tH: 0, hz: 4, cx: 0, fz: 0, foc: 0, mx: 0, my: 0, zoom: 1, fx: 0, fy: 0 };
+const cam = { pg: 0, su: 0, tH: 0, hz: 4, cx: 0, fz: 0, foc: 0, mx: 0, my: 0, zoom: 1, fx: 0, fy: 0 };
 let primed = false;
 
 /** How long the lens takes to a new fit (ms), on a curve that starts and ends gently: a fit after
@@ -131,8 +141,51 @@ let breathing = false;
  * speed now and how many of its particles come, both eased towards what the sessions at work ask
  * for. Only the particles read it: nothing tied to a time does. */
 const run = { flow: 0, v: 0, share: 0, hours: 0, primed: false };
+/** The road drawn: while the first run is up its own (lib/night/demo), made up whole and set
+ * around the clock's last tick, so that however long it stays up its road stands as full as at its
+ * start; else the Overview's. The first run's is a state of its own: it never changes the Overview's,
+ * and the Overview's look (a lane looked at or pointed at, a moment flown to, a card held, the
+ * pointer's lean, its horizon, its cockpit and its words) never reaches it. */
+const shownRoad = computed<Road>(() => (props.full ? demoRoad(now.value) : road.value));
+
+/* ---------- the first run's road's words ---------- */
+
+// Its welcome lays the words of its road over it as the Overview lays its own (lib/night/paint
+// `labelItems`, in the Overview's look): now and the hours, the lanes' names, the minutes at work, a
+// permission's or a question's beacon, a finished turn, a gate, the refills and where the fuel runs
+// dry (the user's word, 2026-12-06). None stands under the welcome's own words (`data-road-clear`,
+// window/SetupView), none is pressed, and on a step there are none.
+
+const wordsLayer = ref<HTMLElement | null>(null);
+let roadWords: Labels | null = null;
+watch(wordsLayer, (el) => {
+  roadWords?.clear();
+  roadWords = el ? new Labels(el) : null;
+  wakeUp();
+});
+const WORDS: Words = { clock: (at) => clock(at), length: (ms) => length(ms) };
+
+/** Where the welcome's own words stand on the ground's box, and the box's edges: no road's word
+ * under them, nor one cut at the window's edge. */
+function cleared(): Rect[] {
+  const el = box.value;
+  if (!el) return [];
+  const at = el.getBoundingClientRect();
+  const out: Rect[] = [
+    { left: -Infinity, top: -Infinity, right: Infinity, bottom: TOP },
+    { left: -Infinity, top: at.height, right: Infinity, bottom: Infinity },
+    { left: -Infinity, top: -Infinity, right: 0, bottom: Infinity },
+    { left: at.width, top: -Infinity, right: Infinity, bottom: Infinity },
+  ];
+  for (const each of document.querySelectorAll<HTMLElement>("[data-road-clear]")) {
+    const r = each.getBoundingClientRect();
+    if (r.width && r.height) out.push({ left: r.left - at.left - 12, top: r.top - at.top - 8, right: r.right - at.left + 12, bottom: r.bottom - at.top + 8 });
+  }
+  return out;
+}
+
 /** The sessions at work on the road, which the road's speed follows. */
-const workingNow = computed(() => working(road.value));
+const workingNow = computed(() => working(shownRoad.value));
 
 function scale(): number {
   // Every page at the screen's pixels: the HUD kit's lines lie on the road's own picture.
@@ -362,7 +415,7 @@ const clamp = (x: number, from: number, to: number): number => Math.max(from, Ma
 
 /** The lane of a path on the road, or -1. */
 function laneOf(path: string | null): number {
-  return path === null ? -1 : road.value.lanes.findIndex((lane) => lane.path === path);
+  return path === null ? -1 : shownRoad.value.lanes.findIndex((lane) => lane.path === path);
 }
 
 /** When the moment flown to comes, in the road's minutes; null once it has passed (or is gone). */
@@ -410,27 +463,32 @@ function frame(stamp: number): void {
   const fitted = props.full ? FULL_FIT : fittedLive;
   const a = 1 - Math.exp(-dt * 4);
   const pgTo = ov ? 0 : 1;
+  const suTo = props.full ? 1 : 0;
   // The Overview's road stands still under the terminal panel, which only covers it (the user's
   // word, 2026-11-28): its camera and its fit never follow the panel's height, only its folded bar.
   // Another page's room ends at the panel.
   const tHTo = ov ? props.panel : panelHeight();
-  const hzTo = horizon.target;
-  const focus = ov ? laneOf(look.focus) : -1;
-  const cxTo = focus >= 0 ? laneX(road.value, focus) : 0;
+  // The Overview's own look, on its own road: none on the first run's (lib/night/demo), which keeps
+  // a horizon of its own.
+  const own = ov && !props.full;
+  const hzTo = props.full ? DEMO_HOURS : horizon.target;
+  const focus = own ? laneOf(look.focus) : -1;
+  const cxTo = focus >= 0 ? laneX(shownRoad.value, focus) : 0;
   const focTo = focus >= 0 ? 1 : 0;
-  const mxTo = ov ? lean.x : 0;
-  const myTo = ov ? lean.y : 0;
+  const mxTo = own ? lean.x : 0;
+  const myTo = own ? lean.y : 0;
   const nowMin = minutes(Date.now());
-  const fly = ov ? flownTo(nowMin) : null;
-  if (look.fly && fly === null) flyBack();
+  const fly = own ? flownTo(nowMin) : null;
+  if (own && look.fly && fly === null) flyBack();
   if (!primed) {
     // The first frame starts where it is asked to look: nothing swings into place at a start.
-    Object.assign(cam, { pg: pgTo, tH: tHTo, hz: hzTo, cx: cxTo, foc: focTo, mx: mxTo, my: myTo, zoom: fitted.zoom, fx: fitted.x, fy: fitted.y });
+    Object.assign(cam, { pg: pgTo, su: suTo, tH: tHTo, hz: hzTo, cx: cxTo, foc: focTo, mx: mxTo, my: myTo, zoom: fitted.zoom, fx: fitted.x, fy: fitted.y });
     refit.from = refit.to = { zoom: fitted.zoom, x: fitted.x, y: fitted.y };
     refit.t0 = -Infinity;
     primed = true;
   }
   cam.pg = ease(cam.pg, pgTo, 1 - Math.exp(-real * 3));
+  cam.su = ease(cam.su, suTo, 1 - Math.exp(-real * 3));
   cam.tH = ease(cam.tH, tHTo, 1 - Math.exp(-real * 9));
   cam.hz = ease(cam.hz, hzTo, a);
   cam.mx = ease(cam.mx, mxTo, a * 0.5);
@@ -469,6 +527,7 @@ function frame(stamp: number): void {
 
   const busy =
     !settled(cam.pg, pgTo) ||
+    !settled(cam.su, suTo) ||
     !settled(cam.tH, tHTo, 0.5) ||
     !settled(cam.hz, hzTo) ||
     !settled(cam.mx, mxTo) ||
@@ -502,10 +561,13 @@ function frame(stamp: number): void {
   sc.zoom = cam.zoom;
   const pg = cam.pg * cam.pg * (3 - 2 * cam.pg);
   const C = PAGE_CAMERA;
+  // The first run's own camera, on its welcome only: gone as the camera rises to a step's horizon.
+  const su = cam.su * cam.su * (3 - 2 * cam.su) * (1 - pg);
+  const S = SETUP_CAMERA;
   const lerp = (from: number, to: number, u: number): number => from + (to - from) * u;
   const eyeAt = (mx: number, my: number): [number[], number[]] => [
-    [cam.cx * 0.9 + mx * 0.7, lerp(17, 4.7, it) - cam.foc * 1.0 - my * 0.3 + pg * C.ey, lerp(42, 11.6, it) + cam.fz * 0.92 - cam.foc * 2.4 + pg * C.ez],
-    [cam.cx * 0.9 + mx * 0.55, pg * C.ay, -3.6 + cam.fz - cam.foc * 1.5 + pg * C.az],
+    [cam.cx * 0.9 + mx * 0.7, lerp(17, 4.7, it) - cam.foc * 1.0 - my * 0.3 + pg * C.ey + su * S.ey, lerp(42, 11.6, it) + cam.fz * 0.92 - cam.foc * 2.4 + pg * C.ez + su * S.ez],
+    [cam.cx * 0.9 + mx * 0.55, pg * C.ay + su * S.ay, -3.6 + cam.fz - cam.foc * 1.5 + pg * C.az + su * S.az],
   ];
   const [eye, at] = eyeAt(cam.mx, cam.my);
   // Without the pointer's lean too: what the Overview fits the road to.
@@ -518,7 +580,7 @@ function frame(stamp: number): void {
   // Where the road meets the room's bottom: the particles low over the lanes fade out there.
   const footAt = nowAt ? sc.pick(nowAt[0], sc.h - cam.tH) : null;
 
-  const held = ov && look.held ? look.held : null;
+  const held = own && look.held ? look.held : null;
   const heldLane = held ? laneOf(held.path) : -1;
   const frameLook: Look = {
     now: nowMin,
@@ -529,12 +591,12 @@ function frame(stamp: number): void {
     still: !live,
     snap: reduce.value,
     focus,
-    hot: ov ? laneOf(look.hot) : -1,
-    hotGate: ov ? look.hotGate : null,
+    hot: own ? laneOf(look.hot) : -1,
+    hotGate: own ? look.hotGate : null,
     held: held ? { lane: heldLane, agent: held.agent, target: held.target, refill: held.refill === null ? null : minutes(held.refill) } : null,
   };
   const pal = sc.day ? DAY : NIGHT;
-  const r = road.value;
+  const r = shownRoad.value;
   const turning = paint(sc, r, frameLook, pal, pool);
   const heldRefill = frameLook.held?.refill ?? null;
   // The lanes as the painter placed them this frame (lib/night/layout): their edges ease as they
@@ -585,19 +647,26 @@ function frame(stamp: number): void {
   // What the Overview lays over the road on this context (its cockpit's sheets): it reads the road
   // first, small, and draws after it. Off the Overview, nothing.
   // The HUD kit's light (lib/hud/kit), on every page, after the cockpit's.
-  const over = ov ? overlayNow() : null;
+  const over = own ? overlayNow() : null;
   over?.before(sc, args);
   KIT.before(sc, args);
   sc.draw(args);
   const cockpit = over ? over.after(sc, live, reduce.value) : false;
   const more = KIT.after() || cockpit;
-  // The Overview fits the road to its words only once the lanes stand in their places.
-  framed(sc, frameLook, !busy && !across.shifting);
+  // The Overview fits the road to its words only once the lanes stand in their places; the first
+  // run's road has its own words, on its welcome once the camera is nearly down.
+  if (!props.full) framed(sc, frameLook, !busy && !across.shifting);
+  let wording = false;
+  if (roadWords) {
+    const on = props.full && ov && it > 0.9;
+    roadWords.frame(on ? labelItems(r, frameLook, WORDS, true) : [], (x, y, z, still) => sc.project(x, y, z, still), on ? cleared() : []);
+    wording = roadWords.moving;
+  }
 
   // A light turning into its new look wants frames until it is done, on a still ground too; so does
   // the cockpit while something on it moves.
   breathing = more && !live && !busy && !turning;
-  if (live || busy || turning || more) schedule();
+  if (live || busy || turning || more || wording) schedule();
   // Stopped: the next frame, woken however long after, starts the clock again instead of easing the
   // camera by the whole pause at once.
   else last = 0;
@@ -608,7 +677,7 @@ function frame(stamp: number): void {
 setWaker(wakeUp);
 
 // What the road shows changed, or where it is looked from: a still ground draws it once more.
-watch([road, () => props.panel, panelOver, onOverview, moving, lite, now], wakeUp);
+watch([shownRoad, () => props.panel, panelOver, onOverview, moving, lite, now], wakeUp);
 watch(() => [look.focus, look.hot, look.fly, look.hotGate, look.held?.target, look.held?.path], wakeUp);
 watch(visible, (on) => (on ? wakeUp() : cancel()));
 // The Overview draws at the screen's pixels, another page at half its own.
@@ -661,6 +730,8 @@ onBeforeUnmount(() => {
 <template>
   <div ref="box" :class="['night-ground', { day: !dark, overview: onOverview, plain: !drawn }]" aria-hidden="true">
     <canvas v-if="drawn" :key="theme" ref="canvas" class="road"></canvas>
+    <!-- The first run's road's words, in the Overview's own (its styles are the Overview page's). -->
+    <div v-if="full && drawn" class="overview setup-words"><div ref="wordsLayer" class="lbls on"></div></div>
     <div class="vign"></div>
     <div class="scrim"></div>
   </div>
@@ -698,6 +769,12 @@ onBeforeUnmount(() => {
   transition:
     filter 0.6s ease,
     transform 0.6s ease;
+}
+
+/* The first run's road's words lie over the whole road, as the Overview's over its page. */
+.night-ground .setup-words {
+  position: absolute;
+  inset: 0;
 }
 
 /* The night's edges darker, and the sky's top, where the Overview's bar lies. */

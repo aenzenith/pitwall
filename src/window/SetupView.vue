@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import Icon from "../components/Icon.vue";
 import PitwallGlyph from "../components/PitwallGlyph.vue";
 import Spinner from "../components/Spinner.vue";
-import { shortcutLabel } from "../lib/format";
+import { agentsKey, shortcutLabel } from "../lib/format";
 import { t, type Key } from "../lib/i18n";
 import { agents } from "../lib/agents";
 import { KIT } from "../lib/hud/kit";
@@ -233,16 +233,16 @@ async function leave(by: "later" | "finish"): Promise<void> {
     <div class="bar" :data-tauri-drag-region="dragRegion"></div>
 
     <!-- The welcome, on the road: the glyph, two lines rising, what Pitwall is in one, and the two
-         ways on. -->
+         ways on. The road's words keep out from under them (`data-road-clear`, window/night/NightGround). -->
     <div v-if="shown === 'welcome'" class="welcome">
-      <PitwallGlyph class="glyph" :size="72" />
-      <h1 class="title">
+      <PitwallGlyph class="glyph" :size="72" data-road-clear />
+      <h1 class="title" data-road-clear>
         <span v-for="(line, index) in t('setup.welcome.title').split('\n')" :key="index" class="line">
           <span :style="{ animationDelay: `${0.25 + index * 0.11}s` }">{{ line }}</span>
         </span>
       </h1>
-      <p class="lead">{{ t("setup.welcome.lead") }}</p>
-      <div class="ways">
+      <p class="lead" data-road-clear>{{ t(agentsKey("setup.welcome.lead")) }}</p>
+      <div class="ways" data-road-clear>
         <button type="button" data-h="btn" data-primary data-go class="way" :disabled="!!leaving" @click="go(order[0])">
           {{ t("setup.start") }}
           <Icon name="arrow-right" :size="14" />
