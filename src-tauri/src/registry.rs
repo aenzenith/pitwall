@@ -15,6 +15,10 @@ const STALE_MS: u64 = 20_000;
 /// A record this old is deleted by whoever sweeps; only then may its pids be reaped.
 const DEAD_MS: u64 = STALE_MS * 3;
 const COMMAND_TTL_MS: u64 = 30_000;
+/// A temp file this old was left by a writer that died between writing it and renaming it (the
+/// app's `<file>.<pid>-<n>.tmp`, the extension's `<file>.<pid>.tmp`): no write of a record takes
+/// an hour, so whoever sweeps deletes it.
+const TEMP_TTL: std::time::Duration = std::time::Duration::from_secs(3600);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Issue {
@@ -277,6 +281,32 @@ fn list_json(dir: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
+/// Deletes the `.tmp` files in `dir` last written `TEMP_TTL` ago or more: a write that is under way
+/// keeps its temp a moment at most, so only one a crashed writer left is that old.
+fn sweep_temps(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let now = SystemTime::now();
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().is_none_or(|ext| ext != "tmp") {
+            continue;
+        }
+        let old = entry
+            .metadata()
+            .ok()
+            .filter(fs::Metadata::is_file)
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|written| now.duration_since(written).ok())
+            .is_some_and(|age| age >= TEMP_TTL);
+        if old {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
 /// Copies favourites and Claude seen state from older storage folders, once: only when the
 /// target has no such file, from the first source that has one. Never overwrites.
 pub fn adopt_old_storage(target: &Path, sources: &[PathBuf]) {
@@ -525,10 +555,14 @@ impl Registry {
         Some(self.dir.join(relative))
     }
 
-    /// Deletes dead records, expired commands and the output folders of participants that have
-    /// no record any more.
+    /// Deletes dead records, expired commands, the temp files of writes that never finished and the
+    /// output folders of participants that have no record any more.
     pub fn sweep(&self) {
         let now = now_ms();
+
+        for sub in ["windows", "pids", "commands"] {
+            sweep_temps(&self.dir.join(sub));
+        }
 
         for file in list_json(&self.dir.join("windows")) {
             let dead = read_json::<WindowRecord>(&file).is_none_or(|record| now.saturating_sub(record.updated_at) > DEAD_MS);
@@ -673,6 +707,44 @@ mod tests {
         assert_eq!(window.spelling(r"C:\work\paddock"), if windows { r"c:\work\paddock" } else { r"C:\work\paddock" });
         assert_eq!(window.spelling(r"c:\WORK\pit"), if windows { r"C:\Work\Pit" } else { r"c:\WORK\pit" });
         assert_eq!(window.spelling(r"C:\work\garage"), r"C:\work\garage");
+    }
+
+    /// A temp file a crashed writer left (either naming) goes once an hour old; one being written
+    /// now, and the records themselves, stay.
+    #[test]
+    fn a_sweep_deletes_only_temp_files_an_hour_old() {
+        let tmp = tempfile::tempdir().unwrap();
+        let registry = Registry::new(tmp.path().to_path_buf(), "Pitwall");
+        let aged = |path: &Path| {
+            let file = fs::File::options().write(true).open(path).unwrap();
+            file.set_modified(SystemTime::now() - TEMP_TTL - std::time::Duration::from_secs(60)).unwrap();
+        };
+
+        write(tmp.path(), "windows", "alive.json", &record("alive", now_ms(), vec![], Some(vec![])));
+        let left = [
+            tmp.path().join("windows/905-mwe0iuoz.json.11669-8j7opgh0o.tmp"),
+            tmp.path().join("windows/1c6e-muq0ohmu.json.62438.tmp"),
+            tmp.path().join("pids/1m9z-muwfaoti.json.75527-6gi4z3148.tmp"),
+            tmp.path().join("commands/w__1-a.json.1.tmp"),
+        ];
+        for file in &left {
+            fs::write(file, "{").unwrap();
+            aged(file);
+        }
+        let writing = tmp.path().join("windows/alive.json.4242-0.tmp");
+        fs::write(&writing, "{").unwrap();
+        let old_record = tmp.path().join("pids/alive.json");
+        write(tmp.path(), "pids", "alive.json", &PidRecord { window_id: "alive".into(), entries: vec![] });
+        aged(&old_record);
+
+        registry.sweep();
+
+        for file in &left {
+            assert!(!file.exists(), "{} stayed", file.display());
+        }
+        assert!(writing.exists());
+        assert!(old_record.exists());
+        assert!(tmp.path().join("windows/alive.json").exists());
     }
 
     #[test]
