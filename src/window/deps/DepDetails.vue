@@ -269,7 +269,9 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
   align-items: center;
   gap: 12px;
   min-width: 0;
-  padding: 16px 24px 14px;
+  /* Its foot's room is the body's top (below), so the first card stands clear of the scroller's
+     soft top. */
+  padding: 16px 24px 2px;
 }
 
 .dep-detail-heading {
@@ -320,7 +322,8 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 0 24px 18px;
+  /* The kit fades a data-hclip scroller's top 10px away: a card's top line lying in it was lost. */
+  padding: 12px 24px 18px;
   /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
   padding-bottom: calc(18px + var(--panel-over, 0px));
   scroll-padding-bottom: var(--panel-over, 0px);
@@ -382,11 +385,11 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
 /* In a narrow pane the topic's name has a line to itself, its lines the pane's width. */
 @container dep-detail (max-width: 560px) {
   .dep-detail-head {
-    padding: 14px 16px 12px;
+    padding: 14px 16px 0;
   }
 
   .dep-detail-body {
-    padding: 0 16px 14px;
+    padding: 12px 16px calc(14px + var(--panel-over, 0px));
   }
 
   .dep-topics {
