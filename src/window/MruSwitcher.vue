@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { chatAgent } from "../lib/chat/agent";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AgentMark from "../components/AgentMark.vue";
@@ -279,7 +280,7 @@ onBeforeUnmount(() => {
               @mouseenter="at = i"
             >
               <div class="line">
-                <AgentMark v-if="item.term.kind !== 'shell'" :agent="item.term.kind === 'chat' ? 'claude' : item.term.kind" :size="11" />
+                <AgentMark v-if="item.term.kind !== 'shell'" :agent="item.term.kind === 'chat' ? chatAgent(item.term) : item.term.kind" :size="11" />
                 <Icon v-else :name="shellIcon(item.term.shell)" :size="11" class="shell" />
                 <span class="name">{{ item.name }}</span>
                 <Icon v-if="item.term.pinned" name="pin" :size="11" class="pin" :aria-label="t('terminal.pinnedTip')" />

@@ -434,6 +434,82 @@ impl ChatMode {
     }
 }
 
+/// The mode of a Codex chat (`chat/codex.rs`): read-only, asking before every write and command
+/// (Codex's `untrusted`, the default), writing in the project by itself and asking to step out of
+/// it (Codex's own `on-request`), or planning first (Codex's plan mode, read-only). Never full
+/// access: no word of this list names it, so nothing a window or a file says can reach it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CodexChatMode {
+    ReadOnly,
+    #[default]
+    Default,
+    Auto,
+    Plan,
+}
+
+impl CodexChatMode {
+    pub const ALL: [Self; 4] = [Self::ReadOnly, Self::Default, Self::Auto, Self::Plan];
+
+    /// The window's word for it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::ReadOnly => "readOnly",
+            Self::Default => "default",
+            Self::Auto => "auto",
+            Self::Plan => "plan",
+        }
+    }
+
+    /// One of the list, or nothing; Claude's `acceptEdits` (a Claude start's mode) is Codex's
+    /// auto, its `normal` the default.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "normal" => Some(Self::Default),
+            "acceptEdits" => Some(Self::Auto),
+            _ => Self::ALL.into_iter().find(|mode| mode.word() == text),
+        }
+    }
+
+    /// Codex's approval policy for it.
+    pub fn approval(self) -> &'static str {
+        match self {
+            Self::Default => "untrusted",
+            Self::ReadOnly | Self::Auto | Self::Plan => "on-request",
+        }
+    }
+
+    /// Whether Codex may write in the project's folder (its `workspace-write` sandbox), else it
+    /// reads only.
+    pub fn writes(self) -> bool {
+        matches!(self, Self::Default | Self::Auto)
+    }
+}
+
+/// How a Codex chat starts: its model, one of the list (`CodexModel`), its mode and its effort;
+/// none is Codex's own choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CodexChatStart {
+    pub model: Option<CodexModel>,
+    pub mode: CodexChatMode,
+    pub effort: Option<Effort>,
+}
+
+impl CodexChatStart {
+    /// From what was said in text (the window's choice): each one of its list, or its default.
+    pub fn of(model: Option<&str>, mode: Option<&str>, effort: Option<&str>) -> Self {
+        Self { model: model.and_then(CodexModel::parse), mode: mode.and_then(CodexChatMode::parse).unwrap_or_default(), effort: effort.and_then(Effort::parse) }
+    }
+
+    /// A Codex TUI start's model and mode (a project's settings, a card's).
+    pub fn from_start(start: CodexStart) -> Self {
+        let mode = match start.mode {
+            CodexMode::Normal => CodexChatMode::Default,
+            CodexMode::ReadOnly => CodexChatMode::ReadOnly,
+        };
+        Self { model: start.model, mode, effort: None }
+    }
+}
+
 /// How a chat starts: Claude's model, its mode and its effort, each one of its list; none is
 /// Claude Code's own choice (no flag).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

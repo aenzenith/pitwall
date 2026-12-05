@@ -6,7 +6,7 @@ import Icon from "../../components/Icon.vue";
 import { mcpTool } from "../../lib/chat/cards";
 import type { ChatCardEmits, ChatCardProps } from "../../lib/chat/ui";
 import type { CanUseToolRequest, ChatAnswer, ElicitationRequest } from "../../lib/chat/wire";
-import { t } from "../../lib/i18n";
+import { t, type Key } from "../../lib/i18n";
 import ElicitForm from "./ElicitForm.vue";
 import PermissionCard from "./PermissionCard.vue";
 import QuestionCard from "./QuestionCard.vue";
@@ -37,12 +37,24 @@ const questions = computed(() => {
   return Array.isArray(list) ? list.length : 0;
 });
 
+/** What a Codex chat's shim asks of its own (`chat/codex.rs`): a command, a patch, more access. */
+const CODEX_CARDS: Partial<Record<string, Key>> = {
+  Bash: "chatInput.card.command.codex",
+  ApplyPatch: "chatInput.card.patch.codex",
+  Permissions: "chatInput.card.access.codex",
+};
+
 const title = computed(() => {
   switch (kind.value) {
     case "permission": {
       const request = tool.value!;
       const mcp = mcpTool(request.tool_name);
       const name = request.display_name || (mcp ? `${mcp.server} · ${mcp.tool}` : request.tool_name);
+      if (request.agent === "codex") {
+        // The shim's own three, named in words; an MCP tool's by its name, as Claude's are.
+        const own = CODEX_CARDS[request.tool_name];
+        return own ? t(own) : t("chatInput.card.permission.codex", { tool: name });
+      }
       return t("chatInput.card.permission", { tool: name });
     }
     case "question":

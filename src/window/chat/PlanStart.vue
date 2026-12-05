@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { planAutoOn, planModeOf } from "../../lib/chat/plan";
+import { CODEX_PLAN_MODES, planAutoOn, planIsCodex, planModeOf } from "../../lib/chat/plan";
 import { MODE_ICONS, PLAN_MODES, type PlanMode } from "../../lib/chat/ui";
 import { t } from "../../lib/i18n";
 import ChatIcon from "./ChatIcon.vue";
@@ -21,6 +21,10 @@ const split = ref<HTMLElement | null>(null);
 const open = ref(false);
 
 const autoOn = computed(() => planAutoOn(props.id));
+/** A Codex chat's plan starts in Codex's own two modes, in no colour of Claude's. */
+const codex = computed(() => planIsCodex(props.id));
+const modes = computed(() => (codex.value ? CODEX_PLAN_MODES : PLAN_MODES));
+const tone = computed(() => (codex.value ? undefined : "claude"));
 const mode = computed<PlanMode>(() => planModeOf(props.id, props.mode));
 
 function pick(picked: PlanMode): void {
@@ -31,7 +35,7 @@ function pick(picked: PlanMode): void {
 
 <template>
   <span ref="split" class="split">
-    <button type="button" data-h="btn" data-primary data-tone="claude" class="cc-btn primary main" :disabled="disabled || sending" @click="emit('start', mode)">
+    <button type="button" data-h="btn" data-primary :data-tone="tone" class="cc-btn primary main" :disabled="disabled || sending" @click="emit('start', mode)">
       <Spinner v-if="sending" :size="11" />
       <ChatIcon v-else :name="MODE_ICONS[mode]" :size="13" />
       <span class="word">{{ label ?? t("chatInput.plan.start") }}</span>
@@ -39,7 +43,7 @@ function pick(picked: PlanMode): void {
     <button
       type="button"
       class="cc-btn primary arrow"
-      data-h="btn" data-primary data-tone="claude"
+      data-h="btn" data-primary :data-tone="tone"
       :disabled="disabled || sending"
       :aria-label="t('chatInput.plan.modes')"
       :title="t('chatInput.plan.modes')"
@@ -49,7 +53,7 @@ function pick(picked: PlanMode): void {
     >
       <Icon name="chevron-down" :size="13" :class="['turn', { up: open }]" />
     </button>
-    <PlanModeMenu v-if="open" :anchor="split" :modes="PLAN_MODES" :mode="mode" :auto-on="autoOn" @pick="pick" @close="open = false" />
+    <PlanModeMenu v-if="open" :anchor="split" :modes="modes" :mode="mode" :auto-on="autoOn" :codex="codex" @pick="pick" @close="open = false" />
   </span>
 </template>
 

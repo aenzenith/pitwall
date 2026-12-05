@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { chatAgent } from "../lib/chat/agent";
 import { emitTo } from "@tauri-apps/api/event";
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 
@@ -12,7 +13,8 @@ import ProjectPicker from "../components/ProjectPicker.vue";
 import { moveChoice } from "../lib/accountMove";
 import { agentOn } from "../lib/agents";
 import { handOff } from "../lib/chat/draft";
-import { opensChat, startChat } from "../lib/chat/open";
+import { opensChat, opensCodexChat, startChat } from "../lib/chat/open";
+import type { ChatAgent } from "../lib/chat/wire";
 import { peekChat } from "../lib/chat/store";
 import type { ChatOutgoing } from "../lib/chat/wire";
 import { depJobName, depJobs } from "../lib/deps";
@@ -1273,6 +1275,7 @@ async function openChat(
   prompt: string | ChatOutgoing | null = null,
   later: string | null = null,
   exact = false,
+  agent: ChatAgent = "claude",
 ): Promise<boolean> {
   if (opening.value) return false;
   opening.value = true;
@@ -1282,7 +1285,7 @@ async function openChat(
       await new Promise((resolve) => setTimeout(resolve, COLLAPSE_MS + 60));
     }
     const sent = typeof prompt === "string" ? { text: prompt, images: [], documents: [], priority: "next" as const, pasted: false } : prompt;
-    const opened = await startChat(props.project.path, { start, prompt: sent, exact });
+    const opened = await startChat(props.project.path, { agent, start: agent === "codex" ? null : start, prompt: sent, exact });
     if (!opened) return false;
     if (opened.kind !== "tab") {
       notice.value = opened.kind;
@@ -1439,6 +1442,8 @@ const addLabel = computed(() => {
 function openAgent(agent: Agent | null = null, account: string | null = null): void {
   const which = agent ?? (agentOn("claude") || !agentOn("codex") ? "claude" : "codex");
   if (which === "claude") return void openClaude(null, null, account);
+  // While Settings › Terminal says "Sohbet" for Codex (Codex açılınca), a Codex chat.
+  if (opensCodexChat()) return void openChatTab("codex", null, null, account);
   void openTerminal(true, which === "codex" ? projectCodexChoice(props.project) : null, null, null, account);
 }
 
@@ -1450,11 +1455,16 @@ function openAgent(agent: Agent | null = null, account: string | null = null): v
  */
 async function openClaude(start: AgentStartChoice | null = null, where: Place | null = null, account: string | null = null): Promise<void> {
   if (!opensChat()) return void (await openTerminal(true, start, where, null, account));
+  await openChatTab("claude", start, where, account);
+}
+
+/** A chat of `agent` placed as a terminal would be, with its start (Claude's) and account. */
+async function openChatTab(agent: ChatAgent, start: AgentStartChoice | null, where: Place | null, account: string | null): Promise<void> {
   if (opening.value) return;
   opening.value = true;
   try {
     // The trust question (once per project) may come first; the tab is shown once it opens.
-    const opened = await startChat(props.project.path, { start, account });
+    const opened = await startChat(props.project.path, { agent, start: agent === "codex" ? null : start, account });
     if (opened?.kind !== "tab") return;
     const id = opened.view.id;
     asked = id;
@@ -2015,7 +2025,7 @@ const tabElsewhere = {
       return false;
     }
     const term = terminals.value.find((each) => each.id === id);
-    incoming.value = { kind: "tab", id, name: names.value.get(id) ?? term?.name ?? "", agent: term && term.kind !== "shell" ? (term.kind === "chat" ? "claude" : term.kind) : null, terminal: id, chat: term?.kind === "chat", x, y };
+    incoming.value = { kind: "tab", id, name: names.value.get(id) ?? term?.name ?? "", agent: term && term.kind !== "shell" ? (term.kind === "chat" ? chatAgent(term) : term.kind) : null, terminal: id, chat: term?.kind === "chat", x, y };
     return true;
   },
   drop(id: number): boolean {
@@ -2580,7 +2590,7 @@ function tabMenu(event: MouseEvent, term: TerminalView): void {
             kind: "item",
             key: "session",
             label: t("terminal.copySessionId"),
-            agent: session?.agent ?? (term.kind === "chat" ? "claude" : (term.kind as Agent)),
+            agent: session?.agent ?? (term.kind === "chat" ? chatAgent(term) : (term.kind as Agent)),
             meta: session?.id.slice(0, 8),
             enabled: !!session,
             run: () => {
@@ -3302,7 +3312,9 @@ defineExpose({ openTerminal, closeShown });
             @blur="tabTip.hide()"
           >
             <Icon v-if="term.by" name="radio" :class="['radio-mark', term.by, { resting: term.rest }]" :size="12" />
-            <AgentMark v-else-if="term.kind !== 'shell'" :class="{ resting: term.rest }" :agent="term.kind === 'chat' ? 'claude' : term.kind" :size="11" />
+            <!-- A chat's tab: a speech bubble in its agent's colour, Claude's orange, Codex's white. -->
+            <Icon v-else-if="term.kind === 'chat'" name="chat" :class="['chat-mark', chatAgent(term), { resting: term.rest }]" :size="12" />
+            <AgentMark v-else-if="term.kind !== 'shell'" :class="{ resting: term.rest }" :agent="term.kind" :size="11" />
             <Icon v-else :name="shellIcon(term.shell)" :size="11" />
             <span v-if="!term.pinned" class="tab-name">{{ names.get(term.id) ?? term.name }}</span>
             <span v-if="!term.pinned && tabAccountLabel(term)" class="tab-account">{{ tabAccountLabel(term) }}</span>
@@ -3348,7 +3360,7 @@ defineExpose({ openTerminal, closeShown });
         :shells="shells"
         @shell="(choice) => openTerminal(false, null, null, choice)"
         @agent="(start, account) => openTerminal(true, start, null, null, account)"
-        @chat="openChat()"
+        @chat="(agent) => openChat(null, null, null, null, false, agent)"
       />
       <!-- ⌃⇥: the tabs last looked at, every project's. -->
       <MruSwitcher v-if="hosting" :path="project.path" :current="active?.id ?? null" @pick="pickRecent" />
@@ -4035,6 +4047,17 @@ defineExpose({ openTerminal, closeShown });
 
 .tab-label .radio-mark.codex {
   color: var(--codex);
+}
+
+/* A chat's tab: the speech bubble in its agent's colour, Claude's orange and Codex's white (the
+   user's word, 5 Dec). */
+.tab-label .chat-mark {
+  flex-shrink: 0;
+  color: var(--claude-logo);
+}
+
+.tab-label .chat-mark.codex {
+  color: var(--text-strong);
 }
 
 /* A chat under Remote Control: a small phone beside its name. */

@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from "vue";
 
 import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
+import { isCodexInfo } from "../../../lib/chat/agent";
 import { t, type Key } from "../../../lib/i18n";
 import { api } from "../../../lib/store";
 import DialogFrame from "./DialogFrame.vue";
@@ -18,6 +19,9 @@ import { errorText, projectName, send, useAsk, useListNav, type DialogProps } fr
  */
 const props = defineProps<DialogProps>();
 const emit = defineEmits<{ close: [] }>();
+/** A Codex chat's servers are only listed: Codex's app server switches, reconnects and signs in
+ * none of them for a chat. */
+const codex = computed(() => isCodexInfo(props.info));
 
 type Server = {
   name: string;
@@ -178,6 +182,7 @@ const rowId = (index: number) => `chat-mcp-${props.id}-${index}`;
           <span v-if="server.status !== 'connected' && server.status && STATES[server.status]" :class="['said', server.status]">{{ t(STATES[server.status]) }}</span>
           <!-- On or off for this session; the click is the switch's alone. -->
           <input
+            v-if="!codex"
             type="checkbox"
             role="switch"
             data-h="switch"
@@ -195,7 +200,7 @@ const rowId = (index: number) => `chat-mcp-${props.id}-${index}`;
           <p v-if="server.transport || server.serverInfo?.version" class="facts">
             {{ [server.transport, server.serverInfo?.name && server.serverInfo?.version ? `${server.serverInfo.name} ${server.serverInfo.version}` : ""].filter(Boolean).join(" · ") }}
           </p>
-          <div class="buttons">
+          <div v-if="!codex" class="buttons">
             <button v-if="server.status !== 'disabled'" type="button" data-h="btn" data-ghostbtn class="control small" :disabled="!!busy" :aria-busy="busy === `${server.name}:reconnect`" @click="reconnect(server)">
               <span :class="{ hidden: busy === `${server.name}:reconnect` }">{{ t("chatDialog.mcp.reconnect") }}</span>
               <Spinner v-if="busy === `${server.name}:reconnect`" class="over" :size="11" />
@@ -219,7 +224,7 @@ const rowId = (index: number) => `chat-mcp-${props.id}-${index}`;
 
     <NotAnswered v-if="actionError" :id="id" :state="state" :error="actionError" @done="frame?.close()" />
 
-    <p class="note">{{ t("chatDialog.mcp.note") }}</p>
+    <p class="note">{{ t(codex ? "chatDialog.mcp.note.codex" : "chatDialog.mcp.note") }}</p>
 
     <template #foot>
       <button type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>

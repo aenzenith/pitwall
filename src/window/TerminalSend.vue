@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { chatAgent } from "../lib/chat/agent";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AgentMark from "../components/AgentMark.vue";
@@ -257,7 +258,7 @@ defineExpose({ focus });
                   <span v-if="locks.has(row.term.id)" class="pick lock"><Icon name="lock" :size="10" /></span>
                   <span v-else data-h="check" :class="['pick', { on: box.picked.has(row.term.id) }]"></span>
                   <span class="mark">
-                    <AgentMark v-if="row.term.kind !== 'shell'" :agent="row.term.kind === 'chat' ? 'claude' : row.term.kind" :size="11" />
+                    <AgentMark v-if="row.term.kind !== 'shell'" :agent="row.term.kind === 'chat' ? chatAgent(row.term) : row.term.kind" :size="11" />
                     <Icon v-else :name="shellIcon(row.term.shell)" :size="11" />
                   </span>
                   <span class="text">

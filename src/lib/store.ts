@@ -37,6 +37,7 @@ import type {
   Agent,
   AgentStartChoice,
   ChatStartChoice,
+  CodexChatStartChoice,
   SyncReport,
   TerminalLayout,
   TerminalOpened,
@@ -417,7 +418,8 @@ export const api = {
   openChat: (
     path: string,
     opts: {
-      start?: AgentStartChoice | ChatStartChoice | null;
+      agent?: "claude" | "codex";
+      start?: AgentStartChoice | ChatStartChoice | CodexChatStartChoice | null;
       account?: string | null;
       session?: string | null;
       fork?: { session: string; at?: string } | null;
@@ -429,6 +431,7 @@ export const api = {
   ) =>
     invoke<TerminalOpened>("open_chat", {
       path,
+      agent: opts.agent === "codex" ? "codex" : undefined,
       start: opts.start ?? undefined,
       account: opts.account ?? undefined,
       session: opts.session ?? undefined,

@@ -413,7 +413,7 @@ async function bringUp(id: string): Promise<void> {
 /** A Claude session of a listed project that runs nowhere can go on in a chat: ended, or its process
  * gone while its row isn't ended yet (`running` not true; the core opens it again, `liveness`). */
 function chattable(row: SessionRow): boolean {
-  return row.agent === "claude" && row.path !== null && agentOn("claude") && (row.phase === "ended" || row.running !== true);
+  return row.path !== null && agentOn(row.agent) && (row.phase === "ended" || row.running !== true);
 }
 
 /** The session whose chat is on its way. */
@@ -427,7 +427,7 @@ async function openInChat(id: string): Promise<void> {
   chatting.value = id;
   const started = Date.now();
   try {
-    if (await startChat(row.path, { session: row.id })) void markOpened(id);
+    if (await startChat(row.path, { agent: row.agent, session: row.id })) void markOpened(id);
   } finally {
     const rest = MIN_SPIN_MS - (Date.now() - started);
     if (rest > 0) await new Promise((resolve) => window.setTimeout(resolve, rest));
@@ -439,7 +439,7 @@ async function openInChat(id: string): Promise<void> {
  * Terminal says so; any other is brought up where it runs, or opened again in the terminal. */
 function openRow(id: string): void {
   const row = byId.value.get(id);
-  if (row && chattable(row) && sessionsOpenInChat()) void openInChat(id);
+  if (row && chattable(row) && sessionsOpenInChat(row.agent)) void openInChat(id);
   else void bringUp(id);
 }
 

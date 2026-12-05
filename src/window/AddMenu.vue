@@ -33,8 +33,8 @@ const emit = defineEmits<{
   /** An agent's tab, with its start (none: Claude as the project's settings say, as today) and,
    * when one was picked, its account. */
   agent: [start: AgentStartChoice | null, account: string | null];
-  /** A chat with Claude (lib/chat/open: `startChat`). */
-  chat: [];
+  /** A chat (lib/chat/open: `startChat`): Claude's, or Codex's. */
+  chat: [agent: "claude" | "codex"];
 }>();
 
 type SubItem = {
@@ -138,12 +138,13 @@ function codexSub(): SubEntry[] {
   return entries;
 }
 
-/** The chat's details: Claude Code, checked; Codex greyed, "çok yakında". */
+/** The chat's details: a chat with Claude Code or with Codex, each while its agent is on; the row
+ * itself opens the first of them. */
 function chatSub(): SubEntry[] {
-  return [
-    { kind: "item", key: "chat-claude", label: t("chat.agent.claude"), checked: true, enabled: true, run: () => emit("chat") },
-    { kind: "item", key: "chat-codex", label: t("chat.agent.codex"), tag: t("chat.agent.soon"), checked: false, enabled: false, run: () => undefined },
-  ];
+  const entries: SubEntry[] = [];
+  if (agentOn("claude")) entries.push({ kind: "item", key: "chat-claude", label: t("chat.agent.claude"), checked: false, enabled: true, run: () => emit("chat", "claude") });
+  if (agentOn("codex")) entries.push({ kind: "item", key: "chat-codex", label: t("chat.agent.codex"), checked: false, enabled: true, run: () => emit("chat", "codex") });
+  return entries;
 }
 
 /** On Windows the shells installed (the one a new tab opens checked), then each as an
@@ -167,10 +168,12 @@ function shellSub(): SubEntry[] {
 const rows = computed<Row[]>(() => {
   void open.value;
   const made: Row[] = [{ id: "shell", label: t("terminal.newTab"), keys: null, sub: props.shells.length ? shellSub() : null, run: () => emit("shell", null) }];
-  // A chat is Claude's (O15: Codex's comes later, shown greyed and not picked); second, over the
-  // agents' tabs (the user's word, 2026-11-14).
+  // A chat, Claude's or Codex's, second, over the agents' tabs (the user's word, 2026-11-14).
+  if (agentOn("claude") || agentOn("codex")) {
+    const first = agentOn("claude") ? "claude" : "codex";
+    made.push({ id: "chat", label: t("chat.new"), keys: null, sub: chatSub(), run: () => emit("chat", first) });
+  }
   if (agentOn("claude")) {
-    made.push({ id: "chat", label: t("chat.new"), keys: null, sub: chatSub(), run: () => emit("chat") });
     made.push({ id: "claude", label: t("terminal.newClaude"), keys: null, sub: claudeSub(), run: () => emit("agent", null, null) });
   }
   if (agentOn("codex")) {

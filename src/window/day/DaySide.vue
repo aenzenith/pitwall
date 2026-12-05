@@ -35,7 +35,7 @@ const running = computed(() => new Set((snapshot.value?.projects ?? []).flatMap(
  * Terminal says so; any other is brought up where it runs, or opened again in the terminal. */
 function openSession(path: string, session: DaySession): void {
   const listed = snapshot.value?.projects.some((p) => p.path === path);
-  if (session.agent === "claude" && listed && !running.value.has(session.id) && sessionsOpenInChat()) void startChat(path, { session: session.id });
+  if (listed && !running.value.has(session.id) && sessionsOpenInChat(session.agent)) void startChat(path, { agent: session.agent, session: session.id });
   else void api.revealClaude(path, session.id);
 }
 

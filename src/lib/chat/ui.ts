@@ -94,6 +94,8 @@ export type ComposerProps = {
   contextShare: number | null;
   /** Remote Control while it is on. */
   remote?: import("./wire").ChatRemote | null;
+  /** The agent the chat talks to; Claude's when left out. */
+  agent?: import("./wire").ChatAgent;
   disabled: boolean;
   /** The field's words while it is empty, instead of the chat's own (the empty panel's box). */
   placeholder?: string;
@@ -165,7 +167,7 @@ export type ChatContext = { project: string; path: string; startLine?: number; e
 
 /** Each permission mode's icon, on the composer's chip and beside its name in the mode's menu
  * (the user's word, 14 Nov: a narrow composer shows the chips by their icons alone). */
-export const MODE_ICONS = { default: "shield", acceptEdits: "pencil", plan: "plan", auto: "zap", dontAsk: "ban" } as const;
+export const MODE_ICONS = { default: "shield", acceptEdits: "pencil", plan: "plan", auto: "zap", dontAsk: "ban", readOnly: "eye" } as const;
 
 /** What a tool's row in the conversation needs to draw what it did when it opens (a command's
  * output and buttons, a subagent's state): the chat's id and the clock that ticks while something

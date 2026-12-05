@@ -15,7 +15,7 @@ const teleportTo = useTeleportTarget();
  * dress (ModeDialog): each with what it does, the picked one checked, auto greyed with why when
  * the chat's model hasn't it. A click picks; nothing is answered from here.
  */
-const props = defineProps<{ anchor: HTMLElement | null; modes: readonly PlanMode[]; mode: PlanMode; autoOn: boolean }>();
+const props = defineProps<{ anchor: HTMLElement | null; modes: readonly PlanMode[]; mode: PlanMode; autoOn: boolean; codex?: boolean }>();
 const emit = defineEmits<{ pick: [mode: PlanMode]; close: [] }>();
 
 const NAMES: Record<PlanMode, Key> = {
@@ -28,6 +28,18 @@ const NOTES: Record<PlanMode, Key> = {
   auto: "chatDialog.mode.autoNote",
   default: "chatDialog.mode.defaultNote",
 };
+
+/** A Codex chat's two, in Codex's words (Otomatik, Sorarak). */
+const CODEX_NAMES: Partial<Record<PlanMode, Key>> = {
+  auto: "chatInput.mode.auto.codex",
+  default: "chatInput.mode.default.codex",
+};
+const CODEX_NOTES: Partial<Record<PlanMode, Key>> = {
+  auto: "chatDialog.mode.autoNote.codex",
+  default: "chatDialog.mode.defaultNote.codex",
+};
+const nameOf = (mode: PlanMode): Key => (props.codex ? CODEX_NAMES[mode] : undefined) ?? NAMES[mode];
+const noteOf = (mode: PlanMode): Key => (props.codex ? CODEX_NOTES[mode] : undefined) ?? NOTES[mode];
 
 const menu = ref<HTMLElement | null>(null);
 const WIDTH = 340;
@@ -65,8 +77,8 @@ function onKey(event: KeyboardEvent): void {
         >
           <span class="mark lead"><ChatIcon :name="MODE_ICONS[each]" :size="14" /></span>
           <span class="text">
-            <span class="name">{{ t(NAMES[each]) }}</span>
-            <span class="desc">{{ t(off(each) ? "chatDialog.mode.autoOff" : NOTES[each]) }}</span>
+            <span class="name">{{ t(nameOf(each)) }}</span>
+            <span class="desc">{{ t(off(each) ? "chatDialog.mode.autoOff" : noteOf(each)) }}</span>
           </span>
           <span class="mark end"><Icon v-if="each === mode" name="check" :size="13" /></span>
         </button>

@@ -1148,6 +1148,9 @@ export type AgentStartChoice = StartChoice | CodexChoice;
 /** How a chat is to start (the empty panel's chat box; `ChatStart` in src-tauri/src/start.rs): the
  * model (null: Claude Code's own), a mode a chat starts in, the effort (null: Claude Code's own). */
 export type ChatStartChoice = { model: ClaudeModel | null; mode: "default" | "acceptEdits" | "plan" | "auto"; effort: "low" | "medium" | "high" | "xhigh" | "max" | null };
+/** A Codex chat's start (`start::CodexChatStart`): a model of Codex's list, one of its four modes,
+ * an effort. */
+export type CodexChatStartChoice = { agent: "codex"; model: string | null; mode: "readOnly" | "default" | "auto" | "plan"; effort: "low" | "medium" | "high" | "xhigh" | "max" | null };
 
 /** A card told to wait: when it is given (ms), whether that moment is the 5-hour session's
  * refill (it then follows the reading), and what was chosen for it. `line`: its refill came while

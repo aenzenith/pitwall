@@ -356,7 +356,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "tab_list",
         description: "Lists the tabs of this project's terminal panel in Pitwall, the user's too: each tab's id, its kind (a Claude or \
-                      Codex terminal, a Claude chat, a shell), its name, where its agent stands, the account it runs with and its \
+                      Codex terminal, a Claude or Codex chat, a shell), its name, where its agent stands, the account it runs with and its \
                       session's id, who opened it and whether it is pinned; this session's own tab is marked. Use this before acting on a tab.",
         acts: false,
         default_on: true,
@@ -365,24 +365,24 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "tab_open",
-        description: "Opens a new Claude or Codex terminal tab, or a Claude chat, in this project's terminal panel, in the background, \
+        description: "Opens a new Claude or Codex terminal tab, or a Claude or Codex chat, in this project's terminal panel, in the background, \
                       with any of Pitwall's accounts of its agent: the user sees it there and can step in. Give it a `prompt` to start it \
                       on a job, then wait for it with tab_wait and read its answer with tab_result. The radio answers no dialog: for work \
-                      that writes files, pick the mode acceptEdits (a chat's auto, Codex's normal), else it stops at the first permission \
-                      and waits for the user; for a look only, plan (Codex's readOnly). No shell tab is opened over the radio.",
+                      that writes files, pick the mode acceptEdits (a chat's auto, Codex's normal, a Codex chat's auto), else it stops at \
+                      the first permission and waits for the user; for a look only, plan (Codex's readOnly). No shell tab is opened over the radio.",
         acts: true,
         default_on: false,
         arguments: || {
             json!({
-                "kind": { "type": "string", "enum": ["claude", "codex", "chat"], "description": "claude or codex: an agent in a terminal tab; chat: a Claude chat." },
+                "kind": { "type": "string", "enum": ["claude", "codex", "chat", "codex-chat"], "description": "claude or codex: an agent in a terminal tab; chat: a Claude chat; codex-chat: a Codex chat." },
                 "prompt": { "type": "string", "description": "Its first job." },
                 "model": {
                     "type": "string",
-                    "description": "Claude (and a chat): fable, opus, sonnet or haiku. Codex: gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra or gpt-6-luna. The project's own when left out.",
+                    "description": "Claude (and a chat): fable, opus, sonnet or haiku. Codex (and a Codex chat): gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra or gpt-6-luna. The project's own when left out.",
                 },
                 "mode": {
                     "type": "string",
-                    "description": "Claude: normal, plan or acceptEdits. A chat: normal, plan, acceptEdits or auto. Codex: normal or readOnly. The project's own when left out.",
+                    "description": "Claude: normal, plan or acceptEdits. A chat: normal, plan, acceptEdits or auto. Codex: normal or readOnly. A Codex chat: readOnly, default (asks before each write and command), auto (writes in the project, asks to go outside it) or plan. The project's own when left out.",
                 },
                 "name": { "type": "string", "description": "The tab's name. It takes its session's when left out." },
                 "account": {

@@ -697,7 +697,7 @@ function recallDown(el: HTMLTextAreaElement): boolean {
 }
 
 function cycleMode(): void {
-  emit("control", { kind: "setMode", mode: nextMode(props.mode, model.value) });
+  emit("control", { kind: "setMode", mode: nextMode(props.mode, model.value, codex.value) });
 }
 
 /** Ctrl+S: the draft put aside, or the one put aside back. */
@@ -804,7 +804,17 @@ const MODES: Record<string, Key> = {
   auto: "chatInput.mode.auto",
   dontAsk: "chatInput.mode.dontAsk",
 };
-const modeLabel = computed(() => t(MODES[props.mode ?? "default"] ?? "chatInput.mode.default"));
+/** A Codex chat's modes in its own words: it asks before each write and command by default, and
+ * auto writes in the project, asking to go outside it. */
+const CODEX_MODE_KEYS: Record<string, Key> = {
+  readOnly: "chatInput.mode.readOnly",
+  default: "chatInput.mode.default.codex",
+  auto: "chatInput.mode.auto.codex",
+  plan: "chatInput.mode.plan",
+};
+/** A Codex chat (its app server behind the core's shim): Claude Code's own chips stay away. */
+const codex = computed(() => props.agent === "codex");
+const modeLabel = computed(() => t((codex.value ? CODEX_MODE_KEYS : MODES)[props.mode ?? "default"] ?? "chatInput.mode.default"));
 const modeIcon = computed(() => MODE_ICONS[(props.mode ?? "default") as keyof typeof MODE_ICONS] ?? MODE_ICONS.default);
 
 const EFFORTS: Record<string, Key> = {
@@ -1697,7 +1707,7 @@ onBeforeUnmount(() => {
         <!-- Remote Control (RC Y1): a faint phone while off; on, its dot and its word, the menu over
              it as the mode's. A chat to be has none. -->
         <button
-          v-if="!isDraftChat"
+          v-if="!isDraftChat && !codex"
           :class="['chip-btn', 'remote-chip', { icon: !remote, on: !!remote }]"
           type="button"
           data-h="btn"
@@ -1754,7 +1764,7 @@ onBeforeUnmount(() => {
           type="button"
           data-h="btn"
           data-primary
-          :data-tone="shell || (running && !hasContent) ? undefined : 'claude'"
+          :data-tone="shell || (running && !hasContent) || codex ? undefined : 'claude'"
           :disabled="disabled || (!running && !hasContent)"
           :title="running && !hasContent ? t('chatInput.stop') : t('chatInput.send')"
           :aria-label="running && !hasContent ? t('chatInput.stop') : t('chatInput.send')"

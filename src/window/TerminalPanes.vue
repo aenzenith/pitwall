@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { chatAgent } from "../lib/chat/agent";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AgentMark from "../components/AgentMark.vue";
@@ -489,7 +490,7 @@ const movingAgent = computed(() => {
   const key = moving.value?.key;
   const terminal = key ? leaves(props.layout.tree).find((pane) => pane.key === key)?.terminal : null;
   const kind = terminal != null ? views.value.get(terminal)?.kind : undefined;
-  return kind && kind !== "shell" ? (kind === "chat" ? "claude" : kind) : null;
+  return kind && kind !== "shell" ? (kind === "chat" ? chatAgent(views.value.get(terminal!)) : kind) : null;
 });
 
 const DROP_LABELS: Record<Side, "panes.moveLeft" | "panes.moveRight" | "panes.moveUp" | "panes.moveDown"> = { left: "panes.moveLeft", right: "panes.moveRight", top: "panes.moveUp", bottom: "panes.moveDown" };

@@ -30,6 +30,17 @@ export type AlwaysOffer = {
  */
 export function alwaysOffer(request: CanUseToolRequest): AlwaysOffer | null {
   if (request.suppress_always_allow_rule) return null;
+  // A Codex chat's card names where "always" may be kept: the chat alone, or Codex's own rules.
+  const named = Array.isArray(request.places) ? request.places.filter((place) => RULE_PLACES.includes(place)) : null;
+  const ruleOffer = (offer: AlwaysOffer | null): AlwaysOffer | null => {
+    if (!offer || !named) return offer;
+    if (!named.length) return null;
+    return { ...offer, places: named, initial: named.includes(offer.initial) ? offer.initial : named[0] };
+  };
+  return ruleOffer(alwaysOfferOf(request));
+}
+
+function alwaysOfferOf(request: CanUseToolRequest): AlwaysOffer | null {
   const all = Array.isArray(request.permission_suggestions) ? request.permission_suggestions : [];
   const rules: number[] = [];
   const modes: number[] = [];
@@ -62,6 +73,44 @@ export function alwaysOffer(request: CanUseToolRequest): AlwaysOffer | null {
 /* ---------- what a card shows ---------- */
 
 export type DiffRow = { kind: "ctx" | "add" | "del"; text: string };
+
+/** A Codex chat's file change in its card (`ApplyPatch`): where, how, and its lines. */
+export type PatchChange = { path: string; kind: "add" | "delete" | "update"; moved: string | null; rows: DiffRow[] };
+
+/** The rows of a unified diff as a card draws them: a new file's text every line added, a deleted
+ * one's every line taken out, else the hunks' own lines, a gap between two hunks. */
+export function patchRows(kind: PatchChange["kind"], diff: string): DiffRow[] {
+  const whole = !diff.startsWith("@@") && !diff.startsWith("---");
+  const lines = diff.replace(/\n$/, "").split("\n");
+  if (whole && kind === "add") return diff ? lines.map((text) => ({ kind: "add", text })) : [];
+  if (whole && kind === "delete") return diff ? lines.map((text) => ({ kind: "del", text })) : [];
+  const rows: DiffRow[] = [];
+  let hunks = 0;
+  for (const line of lines) {
+    if (line.startsWith("@@")) {
+      if (hunks++ > 0) rows.push({ kind: "ctx", text: "⋯" });
+    } else if (line.startsWith("+++") || line.startsWith("---")) continue;
+    else if (line.startsWith("+")) rows.push({ kind: "add", text: line.slice(1) });
+    else if (line.startsWith("-")) rows.push({ kind: "del", text: line.slice(1) });
+    else if (hunks) rows.push({ kind: "ctx", text: line.startsWith(" ") ? line.slice(1) : line });
+  }
+  return rows;
+}
+
+/** A Codex card's `changes`, each read leniently: a change without a path is left out. */
+export function patchChanges(input: Record<string, unknown>): PatchChange[] {
+  const list = Array.isArray(input.changes) ? input.changes : [];
+  return list.flatMap((each): PatchChange[] => {
+    if (!each || typeof each !== "object") return [];
+    const change = each as Record<string, unknown>;
+    const path = typeof change.path === "string" ? change.path : "";
+    if (!path) return [];
+    const said = change.kind && typeof change.kind === "object" ? (change.kind as Record<string, unknown>).type : change.kind;
+    const kind = said === "add" || said === "delete" ? said : "update";
+    const moved = change.kind && typeof change.kind === "object" && typeof (change.kind as Record<string, unknown>).move_path === "string" ? ((change.kind as Record<string, unknown>).move_path as string) : null;
+    return [{ path, kind, moved, rows: patchRows(kind, typeof change.diff === "string" ? change.diff : "") }];
+  });
+}
 
 /** Above this many line pairs the diff isn't worked out: the old lines go, the new ones come. */
 const DIFF_CELLS = 250_000;

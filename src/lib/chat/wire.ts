@@ -13,7 +13,12 @@ export type ChatState = "starting" | "idle" | "running" | "requires_action" | "e
 
 export type ChatExitReason = "closed" | "error" | "notFound" | "startFailed" | "elsewhere";
 
-export type ChatPermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "dontAsk";
+export type ChatPermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "dontAsk" | CodexChatMode;
+/** A Codex chat's modes (`start::CodexChatMode`): read-only, asks before each write and command
+ * (`default`), writes in the project and asks to go outside it (`auto`), plan. Never full access. */
+export type CodexChatMode = "readOnly" | "default" | "auto" | "plan";
+/** The agent a chat talks to. */
+export type ChatAgent = "claude" | "codex";
 export type ChatEffort = "low" | "medium" | "high" | "xhigh" | "max" | "auto";
 
 /** A slash command, skill, plugin command or MCP prompt the CLI can run (`initialize.commands`). */
@@ -146,6 +151,11 @@ export type CanUseToolRequest = {
   description?: string;
   default_to_no?: boolean;
   suppress_always_allow_rule?: boolean;
+  /** Where "always" may be kept, when the request names them (a Codex chat's: `session` for the
+   * chat alone, `userSettings` for Codex's own rules); else every place. */
+  places?: PermissionDestination[];
+  /** "codex" on a card a Codex chat's shim made (its words name Codex, its "no" asks no reason). */
+  agent?: ChatAgent;
   requires_user_interaction?: boolean;
   agent_id?: string;
   mcp_server?: { name: string; source?: string };
@@ -280,6 +290,8 @@ export type ChatInterruptReceipt = { stillQueued: string[]; cancelled: string[] 
 
 export type ChatSettings = {
   open: "terminal" | "chat";
+  /** What a Codex button opens, and where an ended Codex session opens again ("Codex açılınca"). */
+  codexOpen: "terminal" | "chat";
   sendKey: "enter" | "mod-enter";
   /** What a chat starts in where nothing else names a mode (Settings › Claude › Sohbet). */
   mode: "default" | "auto";
@@ -309,6 +321,7 @@ export function voiceDelayOf(value: unknown): number {
 }
 export const CHAT_DEFAULTS: ChatSettings = {
   open: "terminal",
+  codexOpen: "terminal",
   sendKey: "enter",
   mode: "auto",
   suggestions: true,
@@ -334,4 +347,4 @@ export type SessionsMetaPatch =
   | { move: string[]; to: string | null };
 
 /** A chat tab's own part of its `TerminalView`. */
-export type ChatView = { session: string | null; state: ChatState; title: string | null; remote?: boolean };
+export type ChatView = { session: string | null; state: ChatState; title: string | null; remote?: boolean; agent?: ChatAgent };

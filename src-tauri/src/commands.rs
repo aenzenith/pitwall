@@ -1835,9 +1835,14 @@ impl StartChoice {
         crate::start::Start::chosen(self.agent.as_deref(), self.model.as_deref(), self.mode.as_deref())
     }
 
-    /// A chat's start, each word of its list (`ChatStart::of`); a chat is Claude's.
+    /// A Claude chat's start, each word of its list (`ChatStart::of`).
     fn chat(&self) -> crate::start::ChatStart {
         crate::start::ChatStart::of(self.model.as_deref(), self.mode.as_deref(), self.effort.as_deref())
+    }
+
+    /// A Codex chat's start, each word of its list (`CodexChatStart::of`).
+    fn codex_chat(&self) -> crate::start::CodexChatStart {
+        crate::start::CodexChatStart::of(self.model.as_deref(), self.mode.as_deref(), self.effort.as_deref())
     }
 }
 
@@ -2124,13 +2129,15 @@ pub struct ForkChoice {
 /// A chat tab in the project at `path` (`Core::open_chat`): a new session, one going on
 /// (`session`) or forked (`fork`); fails with `untrusted` before the project's first chat was
 /// allowed and `elsewhere` while the session runs elsewhere. `exact`: `start`'s mode was picked
-/// (the empty panel's chat box), so Normal isn't the settings' mode for a new chat. It starts a
-/// process: off the main thread.
+/// (the empty panel's chat box), so Normal isn't the settings' mode for a new chat. `agent`:
+/// `codex` for a Codex chat (else `start`'s agent; Claude without either). It starts a process:
+/// off the main thread.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn open_chat(
     app: AppHandle,
     path: String,
+    agent: Option<String>,
     start: Option<StartChoice>,
     account: Option<String>,
     session: Option<String>,
@@ -2140,8 +2147,11 @@ pub async fn open_chat(
     exact: Option<bool>,
 ) -> Result<crate::core::TerminalOpened, String> {
     let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    let agent = agent.as_deref().or(start.as_ref().and_then(|start| start.agent.as_deref())).and_then(crate::agent::Agent::parse).unwrap_or_default();
     let open = crate::core::ChatOpen {
-        start: start.as_ref().map(StartChoice::chat),
+        agent,
+        start: start.as_ref().filter(|_| agent == crate::agent::Agent::Claude).map(StartChoice::chat),
+        codex: start.as_ref().filter(|_| agent == crate::agent::Agent::Codex).map(StartChoice::codex_chat),
         account,
         session,
         fork: fork.map(|fork| (fork.session, fork.at)),

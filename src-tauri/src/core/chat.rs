@@ -34,7 +34,7 @@ use crate::chat::reader::{self, End};
 use crate::chat::wire::{self, ChatInfo, ChatOutgoing, ShellCarry};
 use crate::chat::{history, meta, process as cli, ChatExitReason, ChatState, ChatView};
 use crate::claude::TurnKind;
-use crate::start::{chat_args, is_uuid, new_uuid, worktree_name, ChatMode, ChatSession, ChatStart, Mode, Start};
+use crate::start::{chat_args, is_uuid, new_uuid, worktree_name, ChatMode, ChatSession, ChatStart, CodexChatMode, CodexChatStart, CodexMode, CodexStart, Mode, Start};
 
 /// A chat tab's kind (`TerminalView::kind`).
 pub(super) const CHAT: &str = "chat";
@@ -87,7 +87,12 @@ pub(super) struct ChatTab {
     /// The account it runs with, its id and folder; none: the main one. Another one takes its
     /// place when the session moves (`chat_move`).
     account: Mutex<Option<(String, PathBuf)>>,
+    /// The agent it talks to: Claude Code's CLI, or Codex's app server through
+    /// `crate::chat::codex::Shim`, which speaks the CLI's frames to the core.
+    agent: Agent,
     start: ChatStart,
+    /// A Codex chat's model, mode and effort as it was opened (`agent` Codex).
+    codex: CodexChatStart,
     /// The session it was opened on: a fork's stays one until its copy has a log.
     origin: ChatSession,
     /// The worktree Pitwall named for it (O12).
@@ -552,6 +557,20 @@ fn unsaid(shared: &Shared, kind: &str, subtype: &str) -> bool {
     }
 }
 
+/// A control of the window's as a Codex chat's shim takes it: its mode one of Codex's words
+/// (`CodexChatMode`), the model, the effort, a rename, a queued message taken back, the file
+/// suggestions, the MCP servers' state and the settings as `request_body` builds them; anything
+/// else is no Codex chat's.
+fn codex_body(control: &ChatControl, known: &Known) -> Result<Value, String> {
+    match control {
+        ChatControl::SetMode { mode } => CodexChatMode::parse(mode).map(|mode| json!({ "subtype": "set_permission_mode", "mode": mode.word() })).ok_or_else(refused),
+        ChatControl::SetModel { .. } | ChatControl::SetEffort { .. } | ChatControl::Rename { .. } | ChatControl::CancelQueued { .. } | ChatControl::FileSuggestions { .. } | ChatControl::McpStatus | ChatControl::Settings => {
+            control::request_body(control, known, &HashSet::new())
+        }
+        _ => Err(t!("chatCore.codex.unserved")),
+    }
+}
+
 /// A control whose word lasts for the process it was said to: one that wakes is asked it again.
 fn lasting(control: &ChatControl) -> bool {
     matches!(
@@ -753,6 +772,23 @@ pub(super) fn chat_program() -> Option<PathBuf> {
     cli::program()
 }
 
+/// The program a chat of `agent` runs: `claude` (`chat_program`), or `codex` on the terminal's
+/// `PATH` for its app server.
+fn chat_program_of(agent: Agent) -> Result<PathBuf, String> {
+    match agent {
+        Agent::Claude => chat_program().ok_or_else(|| t!("chatCore.error.noClaude")),
+        Agent::Codex => crate::chat::codex::program().ok_or_else(|| t!("chatCore.error.noClaude.codex")),
+    }
+}
+
+/// What a sentence about `agent` being off says (`terminal.claudeOff`, its `.codex` twin).
+fn agent_off(agent: Agent) -> String {
+    match agent {
+        Agent::Claude => t!("terminal.claudeOff"),
+        Agent::Codex => t!("terminal.codexOff"),
+    }
+}
+
 /// The mode Settings › Claude › Sohbet starts a chat in: `auto`, else Claude Code's own default.
 /// Nothing but these two is ever read from the settings for it.
 fn chat_start_mode(word: &str) -> ChatMode {
@@ -776,8 +812,12 @@ fn with_mode(start: ChatStart, mode: ChatMode) -> ChatStart {
 /// What the window asks a chat to open with (`open_chat`).
 #[derive(Debug, Clone, Default)]
 pub struct ChatOpen {
+    /// The agent: Claude, or Codex.
+    pub agent: Agent,
     /// The model, the mode and the effort; none: the project's own model and mode.
     pub start: Option<ChatStart>,
+    /// A Codex chat's model, mode and effort; none: the project's own Codex model and mode.
+    pub codex: Option<CodexChatStart>,
     /// The Claude account by id (`accounts::MAIN` for the main one); none: the one in use.
     pub account: Option<String>,
     /// A session to go on with.
@@ -796,9 +836,11 @@ pub struct ChatOpen {
 /// A tab about to be made: everything checked.
 struct Made<'a> {
     path: &'a str,
+    agent: Agent,
     program: PathBuf,
     account: Option<(String, PathBuf)>,
     start: ChatStart,
+    codex: CodexChatStart,
     worktree: Option<String>,
     prompt: Option<ChatOutgoing>,
     name: Option<String>,
@@ -860,6 +902,7 @@ pub struct ChatInterruptReceipt {
 /// Where a chat's session stands by the chat itself, for the watch (`apply_chats`).
 pub(super) struct ChatTruth {
     pub(super) session: String,
+    pub(super) agent: Agent,
     pub(super) path: String,
     pub(super) phase: TruthPhase,
     pub(super) title: Option<String>,
@@ -940,7 +983,7 @@ impl Core {
     /// moment: also while the process ends (its entry gone before its end is taken in) and while
     /// the next one starts (its entry not written yet).
     pub(super) fn chats_asleep(&self, running: &mut HashMap<String, super::sessions::Running>) {
-        let tabs: Vec<Arc<ChatTab>> = self.chats().values().cloned().collect();
+        let tabs: Vec<Arc<ChatTab>> = self.chats().values().filter(|tab| tab.agent == Agent::Claude).cloned().collect();
         for tab in tabs {
             let shared = tab.lock();
             if !shared.stood_for() {
@@ -959,6 +1002,45 @@ impl Core {
                 lineage,
                 app: None,
             });
+        }
+    }
+
+    /// Each Codex chat's thread laid among Codex's running sessions (`codex_running`), as
+    /// `chats_asleep` lays Claude's: its app server (what stands for it while it sleeps, falls
+    /// asleep or wakes), idle in its tab, unless the hook tied a process to it. So its app server
+    /// is never a process of Codex's that may hold any session unseen (`untied_codex`), and a
+    /// thread that sleeps still runs here. A new thread Codex hasn't named yet stands for none.
+    pub(super) fn codex_chats(&self, running: &mut HashMap<String, super::sessions::Running>) {
+        let tabs: Vec<Arc<ChatTab>> = self.chats().values().filter(|tab| tab.agent == Agent::Codex).cloned().collect();
+        for tab in tabs {
+            let shared = tab.lock();
+            if shared.gone || shared.reset {
+                continue;
+            }
+            let pid = shared.pid.filter(|_| shared.running);
+            let stand_in = shared.stood_for().then(|| resting_pid(tab.id));
+            let lineage: Vec<u32> = pid.into_iter().chain(stand_in).collect();
+            let Some(&first) = lineage.first() else {
+                continue;
+            };
+            running.entry(shared.session.clone()).or_insert_with(|| super::sessions::Running {
+                pid: first,
+                entrypoint: Some("sdk-cli".into()),
+                cwd: Some(tab.path.clone()),
+                started_at: None,
+                status: None,
+                status_at: None,
+                lineage,
+                app: None,
+            });
+        }
+    }
+
+    /// Whether a session of `agent` runs (`liveness`, `codex_liveness`).
+    fn liveness_of(&self, agent: Agent, session: &str) -> Liveness {
+        match agent {
+            Agent::Claude => self.liveness(session),
+            Agent::Codex => self.codex_liveness(session),
         }
     }
 
@@ -994,7 +1076,7 @@ impl Core {
     /// The window's `open_chat`: a chat in the project at `path`, a new session or one going on
     /// (`session`) or forked (`fork`), as `open` says.
     pub fn open_chat(self: &Arc<Self>, path: &str, open: ChatOpen) -> Result<TerminalView, String> {
-        let program = chat_program().ok_or_else(|| t!("chatCore.error.noClaude"))?;
+        let program = chat_program_of(open.agent)?;
         self.open_chat_as(path, open, program, None, false, false)
     }
 
@@ -1003,8 +1085,16 @@ impl Core {
     /// chat that holds it comes up instead, anything else fails with `ELSEWHERE`; one Claude
     /// Code can't tell of fails too. Opened again once only, whoever asks (`open_once`).
     pub(super) fn open_chat_as(self: &Arc<Self>, path: &str, open: ChatOpen, program: PathBuf, name: Option<String>, renamed: bool, unasked: bool) -> Result<TerminalView, String> {
-        let ChatOpen { start, account, session, fork, prompt, worktree, exact } = open;
-        let made = self.chat_made(path, start.map(|start| (start, exact)), account.as_deref(), program, prompt, worktree, name, renamed, unasked)?;
+        let ChatOpen { agent, start, codex, account, session, fork, prompt, worktree, exact } = open;
+        if agent == Agent::Codex {
+            // A Codex session goes on with the account whose home holds its rollout, unless one is
+            // named.
+            let of = fork.as_ref().map(|(from, _)| from).or(session.as_ref()).filter(|id| is_uuid(id));
+            let account = account.or_else(|| of.and_then(|id| self.codex_rollout(id)).map(|(account, _, _)| account));
+            let made = self.chat_made(path, Agent::Codex, None, codex, account.as_deref(), program, prompt, false, name, renamed, unasked)?;
+            return self.open_codex_chat(made, session, fork);
+        }
+        let made = self.chat_made(path, Agent::Claude, start.map(|start| (start, exact)), None, account.as_deref(), program, prompt, worktree, name, renamed, unasked)?;
 
         match (session, fork) {
             (_, Some((from, at))) => {
@@ -1043,6 +1133,46 @@ impl Core {
         }
     }
 
+    /// `open_chat_as` for a Codex chat (`made`): a new thread, one going on (`session`) or forked
+    /// (`fork`, its cut a turn's id). Its earlier turns come from Codex itself as the chat starts
+    /// (`thread/turns/list`), held in the tab's memory alone: nothing of the rollout is read here
+    /// but whether it is there (`codex_rollout`). A thread another process runs is never opened, as
+    /// for Claude.
+    fn open_codex_chat(self: &Arc<Self>, made: Made, session: Option<String>, fork: Option<(String, Option<String>)>) -> Result<TerminalView, String> {
+        match (session, fork) {
+            (_, Some((from, at))) => {
+                if !is_uuid(&from) || at.as_deref().is_some_and(|at| !is_uuid(at)) {
+                    return Err(refused());
+                }
+                self.codex_rollout(&from).ok_or_else(|| t!("chatCore.error.noLog"))?;
+                self.make_chat(made, ChatSession::Fork { from, at, id: new_uuid() }, Vec::new())
+            }
+            (Some(session), None) => {
+                if !is_uuid(&session) {
+                    return Err(refused());
+                }
+                if let Some(view) = self.chat_holding(&session) {
+                    return Ok(view);
+                }
+                match self.codex_liveness(&session) {
+                    Liveness::Running { lineage, .. } => self.pitwall_terminal(&lineage).and_then(|(tab, _)| self.chat_view(tab)).ok_or_else(|| ELSEWHERE.to_string()),
+                    Liveness::Unknown if self.codex_rollout(&session).is_some() => Err(t!("chatCore.error.unsure")),
+                    Liveness::Unknown => Err(t!("chatCore.error.noLog")),
+                    Liveness::Ended | Liveness::Stopped => {
+                        let resumed = session.clone();
+                        match self.open_once(&session, || self.make_chat(made, ChatSession::Resume(resumed), Vec::new())) {
+                            Opened::New(view) => Ok(view),
+                            Opened::Held(tab) => self.chat_view(tab).ok_or_else(|| ELSEWHERE.to_string()),
+                            Opened::Opening => Err(ELSEWHERE.to_string()),
+                            Opened::Failed(error) => Err(error),
+                        }
+                    }
+                }
+            }
+            (None, None) => self.make_chat(made, ChatSession::New(new_uuid()), Vec::new()),
+        }
+    }
+
     /// Whether `path` is a listed project's or the projects folder (`root.rs`): a chat runs in no
     /// other folder.
     fn is_listed(&self, path: &str) -> bool {
@@ -1056,7 +1186,9 @@ impl Core {
     fn chat_made<'a>(
         &self,
         path: &'a str,
+        agent: Agent,
         start: Option<(ChatStart, bool)>,
+        codex: Option<CodexChatStart>,
         account: Option<&str>,
         program: PathBuf,
         prompt: Option<ChatOutgoing>,
@@ -1071,14 +1203,22 @@ impl Core {
         if !self.is_listed(path) {
             return Err(t!("core.error.depsNotListed", path = path));
         }
-        if !self.agent_on(Agent::Claude) {
-            return Err(t!("terminal.claudeOff"));
+        if !self.agent_on(agent) {
+            return Err(agent_off(agent));
         }
-        let (trusted, account, own, mode) = {
+        // A Codex account's home, as a Codex terminal takes it.
+        let codex_account = match agent {
+            Agent::Codex => self.codex_start_with(account)?,
+            Agent::Claude => None,
+        };
+        let (trusted, account, own, codex_own, mode) = {
             let inner = self.lock();
             let project = inner.settings.project(path);
-            let account = crate::accounts::start_with(&inner.settings.accounts, account)?.map(|account| (account.id.clone(), PathBuf::from(&account.dir)));
-            (project.chat_trusted, account, project.start_with(Agent::Claude), chat_start_mode(&inner.settings.chat.mode))
+            let account = match agent {
+                Agent::Claude => crate::accounts::start_with(&inner.settings.accounts, account)?.map(|account| (account.id.clone(), PathBuf::from(&account.dir))),
+                Agent::Codex => codex_account,
+            };
+            (project.chat_trusted, account, project.start_with(Agent::Claude), project.start_with(Agent::Codex), chat_start_mode(&inner.settings.chat.mode))
         };
         if !trusted {
             return Err(UNTRUSTED.into());
@@ -1088,8 +1228,10 @@ impl Core {
         }
         Ok(Made {
             path,
+            agent,
             program,
             account,
+            codex: codex.unwrap_or_else(|| CodexChatStart::from_start(codex_own.codex)),
             start: match start {
                 Some((start, true)) => start,
                 Some((start, false)) => with_mode(start, mode),
@@ -1120,7 +1262,7 @@ impl Core {
                 path: made.path.to_string(),
                 name,
                 kind: CHAT.into(),
-                chat: Some(ChatView { session: Some(session_id.clone()), state: ChatState::Starting, title: None, remote: false }),
+                chat: Some(ChatView { session: Some(session_id.clone()), state: ChatState::Starting, title: None, remote: false, agent: made.agent }),
                 shell: None,
                 elevated: false,
                 renamed: made.renamed,
@@ -1141,7 +1283,9 @@ impl Core {
             id: view.id,
             path: made.path.to_string(),
             account: Mutex::new(made.account),
+            agent: made.agent,
             start: made.start,
+            codex: made.codex,
             origin: session.clone(),
             worktree: made.worktree,
             program: made.program,
@@ -1193,15 +1337,27 @@ impl Core {
             let chat = &inner.settings.chat;
             (chat.suggestions, chat.hook_rows, chat.continue_interrupted)
         };
-        let args = chat_args(tab.start, &session, suggestions, hook_events, tab.worktree.as_deref()).ok_or_else(refused)?;
-        let spawn = cli::Spawn { program: tab.program.clone(), args, cwd: PathBuf::from(&tab.path), account: tab.account().map(|(_, dir)| dir), continue_interrupted: continued && !wake };
-        let mut child = cli::spawn(&spawn).map_err(|error| t!("chatCore.error.start", error = error))?;
-        let pid = child.id();
-        let (Some(mut stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
-            cli::stop(pid, true);
-            let _ = child.wait();
-            return Err(t!("chatCore.error.start", error = "no pipes"));
+        type Pipes = (Box<dyn Write + Send>, Box<dyn Read + Send>, Box<dyn Read + Send>);
+        let (mut child, (mut stdin, stdout, stderr)): (std::process::Child, Pipes) = match tab.agent {
+            Agent::Claude => {
+                let args = chat_args(tab.start, &session, suggestions, hook_events, tab.worktree.as_deref()).ok_or_else(refused)?;
+                let spawn = cli::Spawn { program: tab.program.clone(), args, cwd: PathBuf::from(&tab.path), account: tab.account().map(|(_, dir)| dir), continue_interrupted: continued && !wake };
+                let mut child = cli::spawn(&spawn).map_err(|error| t!("chatCore.error.start", error = error))?;
+                let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
+                    cli::stop(child.id(), true);
+                    let _ = child.wait();
+                    return Err(t!("chatCore.error.start", error = "no pipes"));
+                };
+                (child, (Box::new(stdin), Box::new(stdout), Box::new(stderr)))
+            }
+            // Codex's app server, behind the shim that speaks the CLI's frames to the core.
+            Agent::Codex => {
+                let spawn = crate::chat::codex::Spawn { program: tab.program.clone(), home: tab.account().map(|(_, dir)| dir), setup: codex_setup(tab, &session) };
+                let spawned = crate::chat::codex::spawn(spawn).map_err(|error| t!("chatCore.error.start", error = error))?;
+                (spawned.child, (spawned.input, spawned.output, spawned.stderr))
+            }
         };
+        let pid = child.id();
 
         let (writer, lines) = mpsc::channel::<String>();
         let generation = {
@@ -1222,7 +1378,9 @@ impl Core {
             shared.ready = false;
             shared.closing = false;
             shared.wire_lost = false;
-            shared.reset = false;
+            // A new Codex thread's id is Codex's to give: the first the shim names is the tab's
+            // (`chat_frame`), as after a `/clear`.
+            shared.reset = tab.agent == Agent::Codex && matches!(session, ChatSession::New(_) | ChatSession::Fork { .. });
             shared.streams.clear();
             shared.background.clear();
             shared.active = Instant::now();
@@ -1370,7 +1528,9 @@ impl Core {
         let (models, agents, styles) = (info.model_values(), info.agents.iter().map(|agent| agent.name.clone()).collect::<Vec<_>>(), info.output_styles.clone());
         let known = Known { models: &models, agents: &agents, styles: &styles };
         let ask = |control: &ChatControl| control::request_body(control, &known, &HashSet::new()).and_then(|body| self.chat_request(tab, generation, body)).is_ok();
-        if let Some(mode) = was.permission_mode.clone().filter(|mode| info.permission_mode.as_ref() != Some(mode)) {
+        // A Codex chat's process opens in the mode, model and effort it stood in (`codex_setup`).
+        let kept = if tab.agent == Agent::Codex { Vec::new() } else { kept };
+        if let Some(mode) = was.permission_mode.clone().filter(|mode| tab.agent == Agent::Claude && info.permission_mode.as_ref() != Some(mode)) {
             if let Ok(body) = control::request_body(&ChatControl::SetMode { mode: mode.clone() }, &known, &HashSet::new()) {
                 match self.chat_request(tab, generation, body) {
                     Ok(_) => info.permission_mode = Some(mode),
@@ -1496,7 +1656,8 @@ impl Core {
                         // The message's turn began: the session has it, and a log to keep a title.
                         if now == ChatState::Running {
                             let from = shared.title_from.take();
-                            if let Some(from) = from.filter(|_| shared.title.is_none() && !shared.naming) {
+                            // Codex names its threads itself (`thread/name/updated`).
+                            if let Some(from) = from.filter(|_| tab.agent == Agent::Claude && shared.title.is_none() && !shared.naming) {
                                 shared.naming = true;
                                 name = Some((shared.session.clone(), from));
                             }
@@ -1735,9 +1896,9 @@ impl Core {
         let failed = if !self.is_listed(&tab.path) {
             // As for every other start (`chat_made`): a chat runs in a listed project's folder only.
             Some((ChatExitReason::StartFailed, Some(t!("core.error.depsNotListed", path = tab.path.as_str()))))
-        } else if !self.agent_on(Agent::Claude) {
-            Some((ChatExitReason::StartFailed, Some(t!("terminal.claudeOff"))))
-        } else if matches!(self.liveness(&session), Liveness::Running { lineage, .. } if !own(&lineage)) {
+        } else if !self.agent_on(tab.agent) {
+            Some((ChatExitReason::StartFailed, Some(agent_off(tab.agent))))
+        } else if matches!(self.liveness_of(tab.agent, &session), Liveness::Running { lineage, .. } if !own(&lineage)) {
             Some((ChatExitReason::Elsewhere, None))
         } else {
             self.start_chat(tab, self.session_now(tab, &session), true).err().map(|error| (ChatExitReason::StartFailed, Some(error)))
@@ -1764,11 +1925,11 @@ impl Core {
         if tab.lock().rest == Rest::Awake {
             return Ok(());
         }
-        let on = self.agent_on(Agent::Claude);
+        let on = self.agent_on(tab.agent);
         let rouse = {
             let mut shared = tab.lock();
             match shared.rest {
-                Rest::Asleep if !on => return Err(t!("terminal.claudeOff")),
+                Rest::Asleep if !on => return Err(agent_off(tab.agent)),
                 Rest::Asleep => {
                     shared.rest = Rest::Waking;
                     true
@@ -1850,7 +2011,7 @@ impl Core {
             let mut inner = self.lock();
             match inner.terminal_list.iter_mut().find(|view| view.id == tab.id) {
                 Some(view) => {
-                    let chat = ChatView { session: Some(session), state, title: title.clone(), remote };
+                    let chat = ChatView { session: Some(session), state, title: title.clone(), remote, agent: tab.agent };
                     let mut changed = view.chat.as_ref() != Some(&chat);
                     view.chat = Some(chat);
                     if let Some(name) = title.filter(|_| !view.renamed).map(|title| tab_name(&title)).filter(|name| !name.is_empty() && *name != view.name) {
@@ -1930,8 +2091,12 @@ impl Core {
     pub fn chat_send(self: &Arc<Self>, id: u64, message: ChatOutgoing) -> Result<String, String> {
         let tab = self.chat(id).ok_or_else(gone)?;
         let asleep = tab.lock().rest == Rest::Asleep;
-        if asleep && !self.agent_on(Agent::Claude) {
-            return Err(t!("terminal.claudeOff"));
+        if asleep && !self.agent_on(tab.agent) {
+            return Err(agent_off(tab.agent));
+        }
+        // Codex reads no document a message carries.
+        if tab.agent == Agent::Codex && !message.documents.is_empty() {
+            return Err(t!("chatCore.codex.documents"));
         }
         let mut shared = tab.lock();
         if !shared.running && shared.rest == Rest::Awake {
@@ -2032,7 +2197,11 @@ impl Core {
             let info = shared.info.clone().unwrap_or_default();
             (shared.generation, info.model_values(), info.agents.iter().map(|agent| agent.name.clone()).collect::<Vec<_>>(), info.output_styles.clone(), shared.dry_runs.clone())
         };
-        let body = control::request_body(control, &Known { models: &models, agents: &agents, styles: &styles }, &dry_runs)?;
+        let known = Known { models: &models, agents: &agents, styles: &styles };
+        let body = match tab.agent {
+            Agent::Claude => control::request_body(control, &known, &dry_runs)?,
+            Agent::Codex => codex_body(control, &known)?,
+        };
         let mut reply = self.chat_request(tab, generation, body)?;
         if let ChatControl::RemoteControl { on } = control {
             return self.chat_remote(tab, generation, *on, &reply);
@@ -2051,7 +2220,10 @@ impl Core {
             if shared.generation == generation {
                 match control {
                     ChatControl::SetMode { mode } => {
-                        let word = ChatMode::parse(mode).map(|mode| mode.word().to_string());
+                        let word = match tab.agent {
+                            Agent::Claude => ChatMode::parse(mode).map(|mode| mode.word().to_string()),
+                            Agent::Codex => CodexChatMode::parse(mode).map(|mode| mode.word().to_string()),
+                        };
                         if let (Some(info), Some(word)) = (shared.info.as_mut(), word) {
                             info.permission_mode = Some(word);
                         }
@@ -2118,7 +2290,7 @@ impl Core {
     /// A folder the user picked for Claude to work in too (`/add-dir`): `register_repo_root`.
     pub fn chat_add_dir(self: &Arc<Self>, id: u64, folder: &Path) -> Result<(), String> {
         let tab = self.chat(id).ok_or_else(gone)?;
-        if !folder.is_dir() {
+        if !folder.is_dir() || tab.agent == Agent::Codex {
             return Err(refused());
         }
         self.chat_needing(&tab, || {
@@ -2152,14 +2324,14 @@ impl Core {
         if running {
             return Ok(());
         }
-        if !self.agent_on(Agent::Claude) {
-            return Err(t!("terminal.claudeOff"));
+        if !self.agent_on(tab.agent) {
+            return Err(agent_off(tab.agent));
         }
         let elsewhere = || {
             let _ = tab.out.send(Out::Exit { code: None, reason: ChatExitReason::Elsewhere, stderr: None });
             Err(ELSEWHERE.to_string())
         };
-        if let Liveness::Running { .. } = self.liveness(&session) {
+        if let Liveness::Running { .. } = self.liveness_of(tab.agent, &session) {
             return elsewhere();
         }
         let start = || {
@@ -2179,7 +2351,12 @@ impl Core {
     /// that was only held left none), else the fork the tab was opened as (its copy is made with
     /// its first message), else a new one under its id.
     fn session_now(&self, tab: &ChatTab, session: &str) -> ChatSession {
-        if self.session_log(session).is_some() {
+        let kept = match tab.agent {
+            Agent::Claude => self.session_log(session).is_some(),
+            // A Codex thread is written down from its first turn on.
+            Agent::Codex => self.codex_rollout(session).is_some(),
+        };
+        if kept {
             return ChatSession::Resume(session.to_string());
         }
         match &tab.origin {
@@ -2213,9 +2390,16 @@ impl Core {
         }
         let (name, renamed) = self.chat_view(id).map(|view| (view.name, view.renamed)).unwrap_or_default();
         let account = tab.account().map_or_else(|| crate::accounts::MAIN.to_string(), |(id, _)| id);
-        let launch = match self.session_now(&tab, &session) {
-            ChatSession::Resume(session) => Launch::Resume { session },
-            ChatSession::New(session) => {
+        let launch = match (tab.agent, self.session_now(&tab, &session)) {
+            // A chat that writes nothing (Read-only, Plan) goes on read-only there, as a new one.
+            (Agent::Codex, ChatSession::Resume(session)) => Launch::ResumeCodex { session, mode: if tab.codex.mode.writes() { CodexMode::Normal } else { CodexMode::ReadOnly } },
+            // A Codex thread with no turn yet has nothing the terminal could go on with.
+            (Agent::Codex, ChatSession::New(_)) => {
+                let mode = if tab.codex.mode.writes() { CodexMode::Normal } else { CodexMode::ReadOnly };
+                Launch::Codex { prompt: None, start: Start { agent: Agent::Codex, codex: CodexStart { model: tab.codex.model, mode }, ..Start::default() }, images: None }
+            }
+            (_, ChatSession::Resume(session)) => Launch::Resume { session },
+            (_, ChatSession::New(session)) => {
                 let mode = match tab.start.mode {
                     ChatMode::Plan => Mode::Plan,
                     ChatMode::AcceptEdits => Mode::AcceptEdits,
@@ -2224,7 +2408,7 @@ impl Core {
                 Launch::Claude { prompt: None, start: Start { model: tab.start.model, mode, ..Start::default() }, images: None, session: Some(session) }
             }
             // Its message went but left no log: a restart makes the fork again.
-            ChatSession::Fork { .. } => return Err(t!("chatCore.error.noLog")),
+            (_, ChatSession::Fork { .. }) => return Err(t!("chatCore.error.noLog")),
         };
         let open = || self.open_terminal_with(&tab.path, &launch, Some(name.clone()), renamed, None, false, Some(&account));
         let view = match self.open_once(&session, open) {
@@ -2272,6 +2456,10 @@ impl Core {
     /// `account` frame, held in memory alone as every frame is. Whether the session moved.
     pub fn chat_move(self: &Arc<Self>, id: u64, account: &str) -> Result<bool, String> {
         let tab = self.chat(id).ok_or_else(gone)?;
+        // Claude's accounts share one folder of logs; Codex's homes keep their threads apart.
+        if tab.agent == Agent::Codex {
+            return Err(refused());
+        }
         if !self.agent_on(Agent::Claude) {
             return Err(t!("terminal.claudeOff"));
         }
@@ -2506,6 +2694,7 @@ impl Core {
             }
             let next: crate::settings::ChatSettings = serde_json::from_value(merged).map_err(|_| refused())?;
             if !matches!(next.open.as_str(), "terminal" | "chat")
+                || !matches!(next.codex_open.as_str(), "terminal" | "chat")
                 || !matches!(next.send_key.as_str(), "enter" | "mod-enter")
                 || !matches!(next.mode.as_str(), "default" | "auto")
                 || !crate::voice::known_setting(&next.voice_model)
@@ -2548,9 +2737,13 @@ impl Core {
 
     /// A board card is given to a chat in `path` rather than to the terminal: Settings › Claude
     /// says chats, and the project's chats were allowed (else it opens in the terminal, as before).
-    pub(super) fn cards_go_to_chats(&self, path: &str) -> bool {
+    pub(super) fn cards_go_to_chats(&self, path: &str, agent: Agent) -> bool {
         let inner = self.lock();
-        inner.settings.chat.opens_chat() && inner.settings.project(path).chat_trusted
+        let opens = match agent {
+            Agent::Claude => inner.settings.chat.opens_chat(),
+            Agent::Codex => inner.settings.chat.opens_codex_chat(),
+        };
+        opens && inner.settings.project(path).chat_trusted
     }
 
     /// A board card as a chat's first message: its text, its images as images (those that can't
@@ -2590,8 +2783,11 @@ impl Core {
     /// A board card given to a chat (`cards_go_to_chats`): a new session with the card's start
     /// and its text as the first message, the tab named after it.
     pub(super) fn card_chat(self: &Arc<Self>, card: &super::board::Card, start: Start, unasked: bool) -> Result<TerminalView, String> {
-        let program = chat_program().ok_or_else(|| t!("chatCore.error.noClaude"))?;
-        let open = ChatOpen { start: Some(ChatStart::from_start(start)), prompt: Some(self.card_message(card)), ..ChatOpen::default() };
+        let program = chat_program_of(start.agent)?;
+        let open = match start.agent {
+            Agent::Claude => ChatOpen { start: Some(ChatStart::from_start(start)), prompt: Some(self.card_message(card)), ..ChatOpen::default() },
+            Agent::Codex => ChatOpen { agent: Agent::Codex, codex: Some(CodexChatStart::from_start(start.codex)), prompt: Some(self.card_message(card)), ..ChatOpen::default() },
+        };
         self.open_chat_as(&card.path, open, program, Some(tab_name(&card.title)), false, unasked)
     }
 
@@ -2599,28 +2795,48 @@ impl Core {
     /// name and the account it had; in the terminal instead while the project's chats aren't
     /// allowed, `claude` isn't found or the session has no log. The caller has made sure nothing
     /// runs it (`open_once`).
-    pub(super) fn chat_back(self: &Arc<Self>, path: &str, session: &str, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
+    pub(super) fn chat_back(self: &Arc<Self>, path: &str, agent: Agent, session: &str, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
+        if agent == Agent::Codex {
+            return self.codex_chat_back(path, session, name, renamed, account);
+        }
         let in_terminal = || self.open_terminal_with(path, &Launch::Resume { session: session.to_string() }, name.clone(), renamed, None, false, Some(account));
         let trusted = self.lock().settings.project(path).chat_trusted;
         let (Some(program), Some((log, _)), true) = (chat_program(), self.session_log(session), trusted) else {
             return in_terminal();
         };
-        let made = self.chat_made(path, None, Some(account), program, None, false, name.clone(), renamed, false)?;
+        let made = self.chat_made(path, Agent::Claude, None, None, Some(account), program, None, false, name.clone(), renamed, false)?;
         self.make_chat(made, ChatSession::Resume(session.to_string()), history::read(&log))
+    }
+
+    /// `chat_back` for a Codex chat: its thread going on in a chat, its earlier turns read from
+    /// Codex as it starts; in Codex's terminal instead while the project's chats aren't allowed,
+    /// `codex` isn't found or the thread has no rollout.
+    fn codex_chat_back(self: &Arc<Self>, path: &str, session: &str, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
+        let in_terminal = || self.open_terminal_with(path, &Launch::ResumeCodex { session: session.to_string(), mode: CodexMode::Normal }, name.clone(), renamed, None, false, Some(account));
+        let trusted = self.lock().settings.project(path).chat_trusted;
+        let (Some(program), Some(_), true) = (crate::chat::codex::program(), self.codex_rollout(session), trusted) else {
+            return in_terminal();
+        };
+        let made = self.chat_made(path, Agent::Codex, None, None, Some(account), program, None, false, name.clone(), renamed, false)?;
+        self.make_chat(made, ChatSession::Resume(session.to_string()), Vec::new())
     }
 
     /// The chats a record names: by tab, the session and whether a turn of it is at work. One
     /// whose session has no log, and was sent nothing that will write one, isn't named.
-    pub(super) fn chat_records(&self) -> HashMap<u64, (String, bool)> {
+    pub(super) fn chat_records(&self) -> HashMap<u64, (Agent, String, bool)> {
         let tabs: Vec<Arc<ChatTab>> = self.chats().values().cloned().collect();
-        let chats: Vec<(u64, String, bool, bool)> = tabs
+        let chats: Vec<(u64, Agent, String, bool, bool)> = tabs
             .iter()
             .filter_map(|tab| {
                 let shared = tab.lock();
-                (!shared.gone).then(|| (tab.id, shared.session.clone(), shared.sent, matches!(shared.state, ChatState::Running | ChatState::RequiresAction)))
+                (!shared.gone && !shared.reset).then(|| (tab.id, tab.agent, shared.session.clone(), shared.sent, matches!(shared.state, ChatState::Running | ChatState::RequiresAction)))
             })
             .collect();
-        chats.into_iter().filter(|(_, session, sent, _)| *sent || self.session_log(session).is_some()).map(|(id, session, _, working)| (id, (session, working))).collect()
+        let kept = |agent: Agent, session: &str| match agent {
+            Agent::Claude => self.session_log(session).is_some(),
+            Agent::Codex => self.codex_rollout(session).is_some(),
+        };
+        chats.into_iter().filter(|(_, agent, session, sent, _)| *sent || kept(*agent, session)).map(|(id, agent, session, _, working)| (id, (agent, session, working))).collect()
     }
 
     /// Where each running chat's session stands by the chat itself (its cards, its state), for the
@@ -2645,7 +2861,11 @@ impl Core {
                         _ => TruthPhase::Idle,
                     },
                 };
-                Some(ChatTruth { session: shared.session.clone(), path: tab.path.clone(), phase, title: shared.title.clone(), interrupted: shared.interrupted })
+                // A new Codex thread Codex hasn't named yet is no session of the watch's.
+                if shared.reset && tab.agent == Agent::Codex {
+                    return None;
+                }
+                Some(ChatTruth { session: shared.session.clone(), agent: tab.agent, path: tab.path.clone(), phase, title: shared.title.clone(), interrupted: shared.interrupted })
             })
             .collect()
     }
@@ -2664,11 +2884,14 @@ impl Core {
             return;
         }
         let told: HashMap<u64, Option<String>> = self.chats().iter().map(|(id, tab)| (*id, tab.lock().title.clone())).collect();
+        let codex_ids: HashSet<u64> = self.chats().iter().filter(|(_, tab)| tab.agent == Agent::Codex).map(|(id, _)| *id).collect();
         let names: Vec<(u64, String)> = match self.claude.lock() {
             Ok(mut watch) => open
                 .into_iter()
                 .filter_map(|(id, path, session)| {
-                    let title = told.get(&id).cloned().flatten().or_else(|| watch.peek(&session, &path)?.title)?;
+                    // A Codex chat's name is the one its thread was given (`thread/name/updated`).
+                    let codex = codex_ids.contains(&id);
+                    let title = told.get(&id).cloned().flatten().or_else(|| if codex { None } else { watch.peek(&session, &path)?.title })?;
                     Some((id, tab_name(&title)))
                 })
                 .filter(|(_, name)| !name.is_empty())
@@ -2719,6 +2942,37 @@ impl Core {
 /// (the close ladder, `Rest::Falling`) once nothing of it runs, waits or is owed and nothing has
 /// happened in it for `Nap::after` (`may_rest`); whether the tab is on screen makes no
 /// difference. Its end is `chat_ended`'s to take in.
+/// What a Codex chat's next process opens with: its thread (`session`), and the mode, model and
+/// effort the chat stands in now (what its last process took, else its start); the thread's
+/// earlier turns go to the window with the tab's first process only.
+fn codex_setup(tab: &ChatTab, session: &ChatSession) -> crate::chat::codex::Setup {
+    use crate::chat::codex::{Opening, Setup};
+    let shared = tab.lock();
+    let opening = match session {
+        ChatSession::New(_) => Opening::New,
+        ChatSession::Resume(id) => Opening::Resume(id.clone()),
+        ChatSession::Fork { from, at, .. } => Opening::Fork { from: from.clone(), at: at.clone() },
+    };
+    let mode = shared.info.as_ref().and_then(|info| info.permission_mode.as_deref()).and_then(CodexChatMode::parse).unwrap_or(tab.codex.mode);
+    let model = shared.kept.iter().find_map(|kept| match kept {
+        ChatControl::SetModel { model } => Some(model.clone()),
+        _ => None,
+    });
+    let effort = shared.kept.iter().find_map(|kept| match kept {
+        ChatControl::SetEffort { level } => Some(level.clone()),
+        _ => None,
+    });
+    Setup {
+        opening,
+        cwd: tab.path.clone(),
+        model: model.or_else(|| tab.codex.model.map(|model| model.id().to_string())),
+        mode,
+        effort: effort.or_else(|| tab.codex.effort.map(|effort| effort.word().to_string())),
+        history: shared.generation == 0,
+        version: env!("CARGO_PKG_VERSION").to_string(),
+    }
+}
+
 fn watch_rest(tab: &Arc<ChatTab>) {
     let (tab, nap) = (Arc::downgrade(tab), tab.nap);
     thread::spawn(move || loop {
@@ -2880,7 +3134,7 @@ pub(super) fn apply_chats(scan: &mut crate::claude::ScanResult, truths: Vec<Chat
         };
         scan.sessions.push(SessionState {
             id: truth.session,
-            agent: Agent::Claude,
+            agent: truth.agent,
             path: path.clone(),
             folder: old.as_ref().and_then(|old| old.folder.clone()).or_else(|| Some(path.clone())),
             title: old.as_ref().and_then(|old| old.title.clone()).or(truth.title),

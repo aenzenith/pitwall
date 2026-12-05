@@ -4,7 +4,7 @@ import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRe
 import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { planModeOf, planTitle, STARTS_IN } from "../../lib/chat/plan";
+import { planIsCodex, planTitle, startsIn as startsInKey } from "../../lib/chat/plan";
 import { peekChat } from "../../lib/chat/store";
 import type { PlanMode } from "../../lib/chat/ui";
 import type { ChatAnswer } from "../../lib/chat/wire";
@@ -406,7 +406,8 @@ const written = computed(() => comments.value.filter((each) => each.text.trim())
 
 /* ---------- answering ---------- */
 
-const startsIn = computed(() => t(STARTS_IN[planModeOf(props.id, props.mode)]));
+const startsIn = computed(() => t(startsInKey(props.id, props.mode)));
+const codex = computed(() => planIsCodex(props.id));
 const sent = ref<"start" | "keep" | null>(null);
 const keeping = ref(false);
 const feedback = ref("");
@@ -478,11 +479,11 @@ function onKey(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <section ref="root" :class="['ps', { reading: !asking }]" tabindex="-1" :aria-label="t('chatInput.card.plan')" @keydown="onKey">
+  <section ref="root" :class="['ps', { reading: !asking }]" tabindex="-1" :aria-label="t(codex ? 'chatInput.card.plan.codex' : 'chatInput.card.plan')" @keydown="onKey">
     <div class="ps-in">
       <header class="ps-head">
         <ChatIcon name="plan" :size="15" class="ps-icon" />
-        <span class="ps-name">{{ t("chatInput.card.plan") }}</span>
+        <span class="ps-name">{{ t(codex ? "chatInput.card.plan.codex" : "chatInput.card.plan") }}</span>
         <span v-if="title" class="ps-title">{{ title }}</span>
         <span v-if="asking" class="ps-meta">{{ written.length ? t("chatInput.plan.commentCount", { count: written.length }) : t("chatInput.plan.commentHint") }}</span>
         <span v-else-if="approved" class="ps-stamp"><Icon name="check" :size="11" />{{ t("chat.tool.approved") }}</span>
@@ -553,7 +554,7 @@ function onKey(event: KeyboardEvent): void {
         <div v-else class="ps-keep">
           <div class="ps-q">
             <b>{{ t("chatInput.plan.keeping") }}</b>
-            <span>{{ t("chatInput.plan.keepingText") }}</span>
+            <span>{{ t(codex ? "chatInput.plan.keepingText.codex" : "chatInput.plan.keepingText") }}</span>
           </div>
           <div v-if="written.length" class="ps-chips">
             <span v-for="each in written" :key="each.line" class="ps-chip" :title="each.excerpt">
@@ -562,7 +563,7 @@ function onKey(event: KeyboardEvent): void {
               <button type="button" class="ps-chip-x" :aria-label="t('chatInput.plan.removeComment')" :disabled="!!sent" @click="removeComment(each.line)"><Icon name="close" :size="10" /></button>
             </span>
           </div>
-          <textarea ref="feedbackField" v-model="feedback" class="cc-textarea" rows="2" :placeholder="t('chatInput.plan.feedback')" :aria-label="t('chatInput.plan.feedback')" :disabled="!!sent"></textarea>
+          <textarea ref="feedbackField" v-model="feedback" class="cc-textarea" rows="2" :placeholder="t(codex ? 'chatInput.plan.feedback.codex' : 'chatInput.plan.feedback')" :aria-label="t(codex ? 'chatInput.plan.feedback.codex' : 'chatInput.plan.feedback')" :disabled="!!sent"></textarea>
           <div class="ps-row">
             <span class="ps-faint">{{ t("chatInput.plan.reopens") }}</span>
             <div class="ps-acts">

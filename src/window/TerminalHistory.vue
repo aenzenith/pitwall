@@ -199,9 +199,10 @@ async function open(id: string): Promise<Resumed | null> {
   }
 }
 
-/** A past session of Claude's, not open now: it can go on in a chat. */
+/** A past session of an agent that is on, not open now: it can go on in a chat (Claude's or
+ * Codex's own). */
 function chattable(session: PastSession): boolean {
-  return session.agent === "claude" && agentOn("claude") && !live.value.has(session.id);
+  return agentOn(session.agent) && !live.value.has(session.id);
 }
 
 /** "Sohbette aç": the session in a chat in a new tab (lib/chat/open asks what it must first);
@@ -212,7 +213,7 @@ async function chat(id: string): Promise<boolean> {
   picked.value = id;
   opening.value = id;
   try {
-    if (!(await startChat(props.project.path, { session: id }))) return false;
+    if (!(await startChat(props.project.path, { agent: session.agent, session: id }))) return false;
     void markOpened(id);
     if (props.overlay) emit("close");
     return true;
@@ -249,7 +250,7 @@ function startDrag(event: PointerEvent, item: Item): void {
   const row = live.value.get(item.session.id);
   if (row && row.origin.kind !== "pitwall") return;
   const terminal = row?.origin.kind === "pitwall" ? row.origin.terminal : null;
-  const chat = chattable(item.session) && chatFirst.value;
+  const chat = chattable(item.session) && sessionsOpenInChat(item.session.agent);
   press = { id: item.session.id, name: item.name, agent: item.session.agent, terminal, chat, x: event.clientX, y: event.clientY, started: false };
   window.addEventListener("pointermove", dragMove);
   window.addEventListener("pointerup", dragEnd);
@@ -313,13 +314,11 @@ onMounted(() => {
 });
 onBeforeUnmount(() => unfollow());
 
-/** An ended Claude session goes on in a chat at a click (↵) while Settings › Terminal says so; the
- * row's button and ⌥↵ take it the other way. */
-const chatFirst = computed(() => sessionsOpenInChat());
-
+/** An ended Claude or Codex session goes on in a chat at a click (↵) while Settings › Terminal says
+ * so for its agent; the row's button and ⌥↵ take it the other way. */
 async function inChat(id: string): Promise<boolean> {
   const session = shown.value?.find((each) => each.id === id);
-  if (!session || !chattable(session) || !chatFirst.value) return false;
+  if (!session || !chattable(session) || !sessionsOpenInChat(session.agent)) return false;
   if (sessions.value) return true;
   // No page holds the sessions yet: whether it runs somewhere is asked of the core for this click.
   const view = await api.claudeSessions().catch(() => null);
@@ -480,12 +479,12 @@ defineExpose({ focus, openDropped });
               type="button"
               class="to-chat"
               tabindex="-1"
-              :aria-label="t(chatFirst ? 'sessions.action.reopenTerminal' : 'chatSurface.openInChat')"
-              :title="t(chatFirst ? 'terminal.history.terminalTitle' : 'chatSurface.history.chatTitle', { keys: chatKeys })"
+              :aria-label="t(sessionsOpenInChat(item.session.agent) ? 'sessions.action.reopenTerminal' : 'chatSurface.openInChat')"
+              :title="t(sessionsOpenInChat(item.session.agent) ? 'terminal.history.terminalTitle' : 'chatSurface.history.chatTitle', { keys: chatKeys })"
               @pointerdown.stop
               @click.stop="openOther(item.session.id)"
             >
-              <Icon :name="chatFirst ? 'terminal' : 'chat'" :size="13" />
+              <Icon :name="sessionsOpenInChat(item.session.agent) ? 'terminal' : 'chat'" :size="13" />
             </button>
           </template>
         </div>

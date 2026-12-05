@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { alwaysOffer, field, inputText, lineDiff, mcpTool } from "../../lib/chat/cards";
+import { alwaysOffer, field, inputText, lineDiff, mcpTool, patchChanges } from "../../lib/chat/cards";
 import { relativePath } from "../../lib/chat/composer";
 import type { CanUseToolRequest, ChatAnswer, PermissionDestination } from "../../lib/chat/wire";
 import { t, type Key } from "../../lib/i18n";
@@ -25,6 +25,11 @@ const tool = computed(() => props.request.tool_name);
 const mcp = computed(() => mcpTool(tool.value));
 const offer = computed(() => alwaysOffer(props.request));
 const strict = computed(() => !!props.request.requires_user_interaction);
+/** A Codex chat's card: its "no" takes no words (Codex is told only that it was declined). */
+const codex = computed(() => props.request.agent === "codex");
+/** A Codex chat's file changes (`ApplyPatch`), each file with its lines. */
+const patches = computed(() => (tool.value === "ApplyPatch" ? patchChanges(input.value) : []));
+const PATCH_KINDS: Record<"add" | "delete" | "update", Key> = { add: "chatInput.perm.patch.add", delete: "chatInput.perm.patch.delete", update: "chatInput.perm.patch.update" };
 
 /* ---------- what it shows ---------- */
 
@@ -88,6 +93,8 @@ const PLACES: Record<PermissionDestination, Key> = {
   session: "chatInput.perm.place.session",
   cliArg: "chatInput.perm.place.session",
 };
+/** A Codex chat keeps "always" in the chat alone, or in Codex's own rules for every project. */
+const placeKey = (place: PermissionDestination): Key => (codex.value && place === "userSettings" ? "chatInput.perm.place.codexRules" : PLACES[place]);
 
 const alwaysLabel = computed(() => {
   const mode = offer.value?.mode;
@@ -125,7 +132,7 @@ function choose(choice: Choice): void {
     const destination = props.compact ? "session" : place.value;
     return send({ kind: "allow", input: editedInput(), always: { suggestions: offer.value.suggestions, destination } }, "always");
   }
-  if (props.compact) return send({ kind: "deny", message: "", interrupt: false }, "no");
+  if (props.compact || codex.value) return send({ kind: "deny", message: "", interrupt: false }, "no");
   telling.value = true;
   void nextTick(() => tellField.value?.focus());
 }
@@ -217,7 +224,7 @@ defineExpose({ key });
 
 <template>
   <div v-if="compact" class="cc-actions compact" role="group" :aria-label="t('chatInput.card.permission', { tool: request.display_name || tool })">
-    <button class="cc-btn sm primary" type="button" data-h="btn" data-primary data-tone="claude" :disabled="!!sent" @click="choose('yes')"><Spinner v-if="sent === 'yes'" :size="11" />{{ t("chatInput.perm.yes") }}</button>
+    <button class="cc-btn sm primary" type="button" data-h="btn" data-primary :data-tone="codex ? undefined : 'claude'" :disabled="!!sent" @click="choose('yes')"><Spinner v-if="sent === 'yes'" :size="11" />{{ t("chatInput.perm.yes") }}</button>
     <button v-if="offer" class="cc-btn sm" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" :title="[...offer.rules, ...offer.directories].join('\n') || undefined" @click="choose('always')"><Spinner v-if="sent === 'always'" :size="11" />{{ alwaysLabel }}</button>
     <button class="cc-btn sm" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="choose('no')"><Spinner v-if="sent === 'no'" :size="11" />{{ t("chatInput.perm.denyNow") }}</button>
   </div>
@@ -279,6 +286,23 @@ defineExpose({ key });
       <p v-if="field(input, 'prompt')" class="cc-note selectable">{{ field(input, "prompt") }}</p>
     </template>
 
+    <!-- A Codex chat's file changes: each file, how it changes, and its lines. -->
+    <template v-else-if="tool === 'ApplyPatch'">
+      <template v-for="(change, n) in patches" :key="n">
+        <div class="cc-file">
+          <Icon name="file" :size="13" />
+          <span class="cc-path" :title="change.path">{{ relativePath(change.path, path) }}</span>
+          <span class="cc-tag">{{ t(PATCH_KINDS[change.kind]) }}</span>
+          <span v-if="change.moved" class="cc-tag" :title="change.moved">→ {{ relativePath(change.moved, path) }}</span>
+        </div>
+        <div v-if="change.rows.length" class="cc-diff selectable">
+          <div v-for="(row, i) in change.rows" :key="i" :class="['row', row.kind]">
+            <span class="mk">{{ row.kind === "add" ? "+" : row.kind === "del" ? "−" : "" }}</span><span>{{ row.text || " " }}</span>
+          </div>
+        </div>
+      </template>
+    </template>
+
     <template v-else-if="tool === 'WebSearch'">
       <pre class="cc-code selectable">{{ field(input, "query") }}</pre>
     </template>
@@ -307,7 +331,7 @@ defineExpose({ key });
     <p v-if="request.blocked_path" class="cc-note selectable">{{ t("chatInput.perm.blocked", { path: request.blocked_path }) }}</p>
 
     <div class="cc-actions" role="group">
-      <button :class="['cc-btn', 'primary', { on: active === 'yes' }]" type="button" data-h="btn" data-primary data-tone="claude" :disabled="!!sent" @click="choose('yes')">
+      <button :class="['cc-btn', 'primary', { on: active === 'yes' }]" type="button" data-h="btn" data-primary :data-tone="codex ? undefined : 'claude'" :disabled="!!sent" @click="choose('yes')">
         <Spinner v-if="sent === 'yes'" :size="11" /><span v-else class="cc-k">1</span>{{ editing && edited !== original ? t("chatInput.perm.yesEdited") : t("chatInput.perm.yes") }}
       </button>
       <button v-if="offer" :class="['cc-btn', { on: active === 'always' }]" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="choose('always')">
@@ -331,7 +355,7 @@ defineExpose({ key });
       <div v-if="offer.places.length > 1" class="cc-tags">
         <span class="cc-label">{{ t("chatInput.perm.place") }}</span>
         <div class="cc-seg" data-h="seg" role="radiogroup" :aria-label="t('chatInput.perm.place')">
-          <button v-for="each in offer.places" :key="each" type="button" role="radio" :aria-checked="place === each" :class="{ on: place === each }" :disabled="!!sent" @click="place = each">{{ t(PLACES[each]) }}</button>
+          <button v-for="each in offer.places" :key="each" type="button" role="radio" :aria-checked="place === each" :class="{ on: place === each }" :disabled="!!sent" @click="place = each">{{ t(placeKey(each)) }}</button>
         </div>
       </div>
       <p v-else class="cc-note">{{ t("chatInput.perm.sessionOnly") }}</p>

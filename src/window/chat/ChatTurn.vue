@@ -45,6 +45,9 @@ const props = defineProps<{
   running: boolean;
   /** Fork and bookmark need the session; edit needs a uuid. */
   canFork: boolean;
+  /** Its files can be put back as they were before a message (Claude's checkpoints; a Codex chat
+   * has none). */
+  canRewind?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -412,7 +415,7 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
           <button v-if="turn.user.uuid && canFork" type="button" class="act" :title="t('chat.action.edit')" :aria-label="t('chat.action.edit')" @click="startEdit">
             <ChatIcon name="edit" :size="13" />
           </button>
-          <button v-if="turn.user.uuid" type="button" class="act" :title="t('chat.action.rewind')" :aria-label="t('chat.action.rewind')" @click="emit('rewind', turn.user)">
+          <button v-if="turn.user.uuid && canRewind !== false" type="button" class="act" :title="t('chat.action.rewind')" :aria-label="t('chat.action.rewind')" @click="emit('rewind', turn.user)">
             <ChatIcon name="rewind" :size="13" />
           </button>
           <button v-if="turn.user.uuid && canFork" type="button" class="act" :title="t('chat.action.fork')" :aria-label="t('chat.action.fork')" @click="emit('fork', turn.user)">

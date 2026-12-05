@@ -1437,10 +1437,10 @@ impl Core {
             Give::New | Give::Plan => Carry::Fresh,
             Give::Continue => self.carry_of(card),
         };
-        // A new Claude session goes to a chat while Settings › Claude says chats and the
-        // project's chats are allowed: its text the chat's first message.
+        // A new Claude or Codex session goes to a chat while Settings › Terminal says chats for its
+        // agent and the project's chats are allowed: its text the chat's first message.
         let fresh = !matches!((carry, &card.session), (Carry::Follow, _) | (Carry::Resume, Some(_)));
-        let chat = fresh && start.agent == Agent::Claude && self.cards_go_to_chats(&card.path);
+        let chat = fresh && self.cards_go_to_chats(&card.path, start.agent);
         let launch = match (carry, &card.session) {
             (Carry::Follow, _) => {
                 self.follow_card(id);

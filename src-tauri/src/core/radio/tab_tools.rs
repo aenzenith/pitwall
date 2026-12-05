@@ -31,7 +31,7 @@ use crate::chat::wire::ChatOutgoing;
 use crate::chat::ChatState;
 use crate::claude::TurnKind;
 use crate::settings::AccountSettings;
-use crate::start::{ChatMode, ChatStart, CodexMode, CodexModel, Mode, Model};
+use crate::start::{ChatMode, ChatStart, CodexChatMode, CodexChatStart, CodexMode, CodexModel, Mode, Model};
 
 /// Tabs opened over the radio that stand in one project at once, and tabs one session opens
 /// within `OPENS_SPAN`: a session that opens sessions that open sessions stops there.
@@ -91,9 +91,15 @@ fn account_word(accounts: &AccountSettings, id: Option<&str>) -> String {
     }
 }
 
+/// The agent a chat tab talks to.
+fn chat_agent(view: &TerminalView) -> Agent {
+    view.chat.as_ref().map(|chat| chat.agent).unwrap_or_default()
+}
+
 /// What a tab is, in a word or two.
 fn kind_of(view: &TerminalView) -> &'static str {
     match view.kind.as_str() {
+        "chat" if chat_agent(view) == Agent::Codex => "Codex chat",
         "chat" => "Claude chat",
         "claude" => "Claude terminal",
         "codex" => "Codex terminal",
@@ -219,7 +225,7 @@ impl Core {
             .map(|view| {
                 let state_now = |agent: Agent, id: &str| scanned.iter().find(|state| state.agent == agent && state.id == id).cloned();
                 if view.kind == "chat" {
-                    let session = view.chat.as_ref().and_then(|chat| chat.session.clone()).map(|id| (Agent::Claude, id));
+                    let session = view.chat.as_ref().and_then(|chat| chat.session.clone()).map(|id| (chat_agent(&view), id));
                     let (state, asleep, awake) = self.chat_rest_of(view.id).unwrap_or((ChatState::Exited, false, false));
                     let read = session.as_ref().and_then(|(agent, id)| state_now(*agent, id)).filter(|_| !asleep && state != ChatState::Exited);
                     let mut words = match &read {
@@ -302,6 +308,7 @@ impl Core {
             let view = &tab.view;
             let mut line = format!("- tab {}: {} \"{}\", {}", view.id, kind_of(view), named(view), tab.state);
             let accounts = match view.kind.as_str() {
+                "chat" if chat_agent(view) == Agent::Codex => Some((Agent::Codex, &codexes)),
                 "claude" | "chat" => Some((Agent::Claude, &claudes)),
                 "codex" => Some((Agent::Codex, &codexes)),
                 _ => None,
@@ -343,7 +350,8 @@ impl Core {
             "claude" => (Agent::Claude, false),
             "codex" => (Agent::Codex, false),
             "chat" => (Agent::Claude, true),
-            _ => return refused("`kind` is one of: claude, codex, chat. No shell tab is opened over the radio."),
+            "codex-chat" => (Agent::Codex, true),
+            _ => return refused("`kind` is one of: claude, codex, chat, codex-chat. No shell tab is opened over the radio."),
         };
         if !self.agent_on(tab_agent) {
             return refused(format!("{} is off in Pitwall: no tab of it is opened.", tab_agent.name()));
@@ -386,7 +394,26 @@ impl Core {
             }
         };
 
-        let opened = if chat {
+        let opened = if chat && tab_agent == Agent::Codex {
+            let model = match model.map(|model| CodexModel::parse(model).ok_or(model)) {
+                Some(Err(_)) => return refused("A Codex chat's `model` is one of: gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra, gpt-6-luna."),
+                other => other.and_then(Result::ok),
+            };
+            let mode = match mode.map(|mode| CodexChatMode::parse(mode).ok_or(mode)) {
+                Some(Err(_)) => return refused("A Codex chat's `mode` is one of: readOnly, default, auto, plan."),
+                other => other.and_then(Result::ok),
+            };
+            let own = self.lock().settings.project(path).start_with(Agent::Codex).codex;
+            let mut start = CodexChatStart::from_start(own);
+            start.model = model.or(start.model);
+            start.mode = mode.unwrap_or(start.mode);
+            let prompt = prompt.map(|text| ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false });
+            let open = ChatOpen { agent: Agent::Codex, codex: Some(start), account, prompt, ..ChatOpen::default() };
+            match crate::chat::codex::program() {
+                Some(program) => self.open_chat_as(path, open, program, name, renamed, true),
+                None => Err(t!("chatCore.error.noClaude.codex")),
+            }
+        } else if chat {
             let model = match model.map(|model| Model::parse(model).ok_or(model)) {
                 Some(Err(_)) => return refused("A chat's `model` is one of: fable, opus, sonnet, haiku."),
                 other => other.and_then(Result::ok),

@@ -258,14 +258,14 @@ impl Core {
             .filter(|view| !view.elevated)
             .filter_map(|view| {
                 if view.kind == super::chat::CHAT {
-                    let (session, cut) = chats.get(&view.id)?.clone();
+                    let (agent, session, cut) = chats.get(&view.id)?.clone();
                     return Some(Tab {
                         id: view.id,
                         path: view.path.clone(),
                         name: view.name.clone(),
                         renamed: view.renamed,
                         session: Some(session),
-                        agent: Agent::Claude,
+                        agent,
                         shell: None,
                         account: view.account.clone(),
                         kind: Some(super::chat::CHAT.into()),
@@ -434,7 +434,8 @@ impl Core {
             let account = self.account_back_for(&launch, tab.account.as_deref());
             let chat = tab.kind.as_deref() == Some(super::chat::CHAT);
             let open = || match (&launch, chat) {
-                (Launch::Resume { session }, true) => self.chat_back(&tab.path, session, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account),
+                (Launch::Resume { session }, true) => self.chat_back(&tab.path, Agent::Claude, session, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account),
+                (Launch::ResumeCodex { session, .. }, true) => self.chat_back(&tab.path, Agent::Codex, session, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account),
                 _ => self.open_terminal_with(&tab.path, &launch, (!name.is_empty()).then_some(name.clone()), tab.renamed, size, false, Some(&account)),
             };
             let id = match &session {

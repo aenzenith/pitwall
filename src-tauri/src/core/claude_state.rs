@@ -165,7 +165,8 @@ impl Core {
         let apart = self.lap_sessions();
         // So are the chats' own states, which stand over what the hook and the logs say, and the
         // tabs' sessions that rest (`rest.rs`).
-        let chats = self.chat_truths();
+        // Codex's chats stand over Codex's own reading, once it is merged.
+        let (codex_chats, chats): (Vec<_>, Vec<_>) = self.chat_truths().into_iter().partition(|truth| truth.agent == Agent::Codex);
         let resting = self.resting_sessions();
         self.codex_set_running();
         let announce = {
@@ -182,13 +183,16 @@ impl Core {
             // The hook's latest event and its silence, for Settings' hook row.
             let (heard, quiet) = (watch.heard(), watch.quiet(now_ms()));
             let mut scan = watch.evaluate();
+            let book = watch.seen_everywhere();
+            let listed = watch.listed().to_vec();
             if !chats.is_empty() {
-                let book = watch.seen_everywhere();
-                let listed = watch.listed().to_vec();
                 super::chat::apply_chats(&mut scan, chats, &listed, |path| book.seen(path).unwrap_or(book.since), reckon);
             }
             // Every other agent that is on, as if Claude had its sessions too.
             let merged = self.merge_agents(&mut scan);
+            if !codex_chats.is_empty() && merged.contains(&Agent::Codex) {
+                super::chat::apply_chats(&mut scan, codex_chats, &listed, |path| book.seen(path).unwrap_or(book.since), reckon);
+            }
             // A tab's session that rests stands idle, as its process did: no end is heard of it.
             stand_idle(&mut scan, &resting);
             // The laps' sessions are no project's: none of what follows hears of them.

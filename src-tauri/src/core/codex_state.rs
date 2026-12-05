@@ -158,6 +158,8 @@ impl Core {
         // A tab's session that rests stands as its idle process did (`rest.rs`).
         if let Some(running) = running.as_mut() {
             self.stand_in(Agent::Codex, running);
+            // So does a Codex chat's thread: its app server is the tab's (`codex_chats`).
+            self.codex_chats(running);
         }
         // Whether a session none of them is may still run, as a click asks it (`codex_liveness`).
         let held = table.as_ref().zip(running.as_ref()).map(|(table, running)| (super::reveal::untied_codex(table, running, true), super::reveal::untied_codex(table, running, false)));

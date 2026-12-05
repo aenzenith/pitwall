@@ -550,7 +550,7 @@ function reveal(id: string): void {
     opened.value = id;
     if (session) void api.markSessionSeen(session).catch(() => undefined);
     revealTab(card.path, terminal.id);
-  } else if (session && chatsInstead(card, session)) void run(id, "reveal", () => startChat(card.path, { session }));
+  } else if (session && chatsInstead(card, session)) void run(id, "reveal", () => startChat(card.path, { agent: agentOf(card.start?.agent), session }));
   else if (session) void run(id, "reveal", () => api.revealClaude(card.path, session));
   // Its terminal isn't among the project's yet: its details show it once it is.
   else selectedId.value = id;
@@ -558,7 +558,7 @@ function reveal(id: string): void {
 
 /** A card's Claude session that runs nowhere, while Settings › Terminal opens such a one in a chat. */
 function chatsInstead(card: Card, session: string): boolean {
-  if (agentOf(card.start?.agent) !== "claude" || !sessionsOpenInChat()) return false;
+  if (!sessionsOpenInChat(agentOf(card.start?.agent))) return false;
   return !(snapshot.value?.projects ?? []).some((project) => project.claudeSessions.some((each) => each.id === session));
 }
 

@@ -44,7 +44,7 @@ import { parseCommand, skillNames } from "../../lib/chat/commands";
 import { noteInfo, takeHandOff } from "../../lib/chat/draft";
 import { outgoing, scrub } from "../../lib/chat/composer";
 import { EXAMPLES_MOST, chatExamples, keepFirstExamples, setExamples } from "../../lib/chat/examples";
-import { planTitle, STARTS_IN, planModeOf } from "../../lib/chat/plan";
+import { planTitle, startsIn } from "../../lib/chat/plan";
 import { CHAT_PLAN, CHAT_ROW, type ChatDialogOpen, type ChatMessageRef, type ComposerApi, type PlanMode, type TerminalRef } from "../../lib/chat/ui";
 import type { ChatAnswer, ChatControl, ChatOutgoing, ChatPending } from "../../lib/chat/wire";
 import { language, t } from "../../lib/i18n";
@@ -65,6 +65,7 @@ import Composer from "./Composer.vue";
 import DetailCard from "./DetailCard.vue";
 import PlanScreen from "./PlanScreen.vue";
 import PlanStart from "./PlanStart.vue";
+import { chatAgent } from "../../lib/chat/agent";
 import ChatDialogHost from "./dialogs/ChatDialogHost.vue";
 import TodoList from "./TodoList.vue";
 
@@ -97,6 +98,8 @@ watch(visible, (shown) => {
 });
 
 const session = computed(() => model.value.session ?? props.view.chat?.session ?? null);
+/** Claude's chat, or Codex's (its app server behind the core's shim). */
+const agent = computed(() => chatAgent(props.view));
 
 // Bookmarks are the session's (message uuids in Pitwall's own file, no text).
 watch(
@@ -363,7 +366,7 @@ const planBarShown = computed(() => !!planCard.value && (planFolded.value || pla
 
 const planBar = ref<HTMLElement | null>(null);
 const planBarSending = ref(false);
-const planStartsIn = computed(() => t(STARTS_IN[planModeOf(id.value, ui.value.planMode)]));
+const planStartsIn = computed(() => t(startsIn(id.value, ui.value.planMode)));
 
 /** Where the screen grows out of when it shows next: the box of the row or the bar clicked, taken
  * at the click (the bar is gone by the time the screen shows). */
@@ -1288,6 +1291,7 @@ async function fork(at: string | null | undefined, draft: string | null = null, 
   const from = session.value;
   const outgoing: ChatOutgoing | null = prompt ? { text: prompt, images: [], documents: [], priority: "next", pasted: false } : null;
   const opened = await startChat(path.value, {
+    agent: agent.value,
     fork: from && at !== null ? (at ? { session: from, at } : { session: from }) : null,
     prompt: outgoing,
   });
@@ -1324,7 +1328,7 @@ function forkFromDialog(at: string | null): void {
 }
 
 async function resume(other: string): Promise<void> {
-  const opened = await startChat(path.value, { session: other });
+  const opened = await startChat(path.value, { agent: agent.value, session: other });
   if (opened?.kind === "tab") revealTab(opened.view.path, opened.view.id);
 }
 
@@ -1574,7 +1578,7 @@ const exitText = computed(() => {
     case "error":
       return t("chat.exit.error");
     case "notFound":
-      return t("chat.exit.notFound");
+      return t(agent.value === "codex" ? "chat.exit.notFound.codex" : "chat.exit.notFound");
     case "startFailed":
       return t("chat.exit.startFailed");
     case "elsewhere":
@@ -1629,7 +1633,7 @@ const retryText = computed(() => {
           <!-- Nothing yet: what a chat is for, and a few ways to begin (V16). -->
           <!-- Only once the buffer was read: a chat opened with its first message never flashes it. -->
           <div v-if="empty && !exited && model.loaded" class="empty" @contextmenu="examplesMenuAt($event, null)">
-            <AgentMark agent="claude" :size="28" />
+            <AgentMark :agent="agent" :size="28" />
             <h2>{{ t("chat.empty.title") }}</h2>
             <p>{{ starting ? t("chat.empty.starting") : t("chat.empty.text") }}</p>
             <div v-if="!starting" class="examples">
@@ -1686,6 +1690,7 @@ const retryText = computed(() => {
             :timestamps="settings.timestamps"
             :running="turn.last && busy"
             :can-fork="!!session"
+            :can-rewind="agent !== 'codex'"
             @toggle="toggle"
             @long="(title, text) => (long = { title, text })"
             @copy="copy"
@@ -1699,7 +1704,7 @@ const retryText = computed(() => {
           <!-- The process ended: why, and the two ways on. -->
           <div v-if="exited" data-h="pane" data-plain data-cut="7 7 7 7" class="state-card" role="alert">
             <div class="state-head">
-              <AgentMark agent="claude" :size="14" />
+              <AgentMark :agent="agent" :size="14" />
               <span>{{ exitText }}</span>
             </div>
             <pre v-if="model.exit?.stderr" class="stderr selectable">{{ model.exit.stderr }}</pre>
@@ -1824,7 +1829,7 @@ const retryText = computed(() => {
           <div v-if="planBarShown" ref="planBar" data-h="pane" data-plain data-cut="7 7 7 7" data-warm=".04 .12 .45 150" data-warm-tone="claude" class="plan-bar">
             <ChatIcon name="plan" :size="14" class="plan-bar-icon" />
             <div class="plan-bar-q">
-              <b>{{ t("chatInput.plan.waiting") }}</b>
+              <b>{{ t(agent === "codex" ? "chatInput.plan.waiting.codex" : "chatInput.plan.waiting") }}</b>
               <span>{{ planTitle(planText) || planStartsIn }}</span>
             </div>
             <span v-if="cards.length > 1" class="cc-more">{{ t("chatInput.card.more", { count: cards.length - 1 }) }}</span>
@@ -1850,6 +1855,7 @@ const retryText = computed(() => {
           :effort="model.effort"
           :context-share="contextShare"
           :remote="model.remote"
+          :agent="agent"
           :disabled="exited"
           @send="send"
           @shell="shell"

@@ -467,6 +467,28 @@ async function setChatOpen(choice: "terminal" | "chat"): Promise<void> {
   }
 }
 
+/** "Codex açılınca" (K4): the same choice for Codex's buttons and its ended sessions, apart from
+ * Claude's, Terminal until the user picks Sohbet. Listed while Codex is on. */
+const codexChatOn = computed(() => agentOn("codex"));
+const codexOpenPicked = ref<"terminal" | "chat" | null>(null);
+watch(
+  () => snapshot.value?.settings.chat?.codexOpen,
+  () => (codexOpenPicked.value = null),
+);
+const codexOpen = computed(() => codexOpenPicked.value ?? chatSettings.value.codexOpen);
+
+async function setCodexOpen(choice: "terminal" | "chat"): Promise<void> {
+  if (codexOpen.value === choice) return;
+  error.value = "";
+  codexOpenPicked.value = choice;
+  try {
+    await api.setChatSettings({ codexOpen: choice });
+  } catch (reason) {
+    codexOpenPicked.value = null;
+    error.value = String(reason);
+  }
+}
+
 /** Where a project opens from each place unless it chose its own (lib/open); `hint` says what
  * opens it there. */
 const OPEN_FROM: Array<{ from: OpenFrom; label: Key; hint: Key }> = [
@@ -1364,7 +1386,7 @@ function setGround(choice: Ground): void {
             </span>
           </div>
 
-          <div class="section section-label">{{ t("settings.terminal.sessions") }}</div>
+          <div class="section section-label">{{ t(agentsKey("settings.terminal.sessions")) }}</div>
           <!-- Claude's own: dimmed while it is off, as nothing of it opens then. -->
           <div :class="['hook', { off: !claudeOn }]">
             <div class="hook-text">
@@ -1373,6 +1395,17 @@ function setGround(choice: Ground): void {
             </div>
             <span data-h="seg" class="seg" role="group" aria-labelledby="terminal-chat-open">
               <button v-for="choice in CHAT_OPENS" :key="choice.id" type="button" :disabled="!claudeOn" :aria-pressed="chatOpen === choice.id" @click="setChatOpen(choice.id)">
+                {{ t(choice.label) }}
+              </button>
+            </span>
+          </div>
+          <div v-if="codexChatOn" class="hook">
+            <div class="hook-text">
+              <span id="terminal-codex-open">{{ t("chatSurface.settings.open.codex") }}</span>
+              <small>{{ t("chatSurface.settings.openHint.codex") }}</small>
+            </div>
+            <span data-h="seg" class="seg" role="group" aria-labelledby="terminal-codex-open">
+              <button v-for="choice in CHAT_OPENS" :key="choice.id" type="button" :aria-pressed="codexOpen === choice.id" @click="setCodexOpen(choice.id)">
                 {{ t(choice.label) }}
               </button>
             </span>

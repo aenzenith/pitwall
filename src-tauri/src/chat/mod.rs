@@ -9,6 +9,7 @@
 //! the core's memory for its tab alone: never written down, logged, in a snapshot, a record or a
 //! backup.
 
+pub mod codex;
 pub mod control;
 pub mod history;
 pub mod meta;
@@ -70,4 +71,6 @@ pub struct ChatView {
     pub title: Option<String>,
     /// Remote Control is on (`core/chat.rs` `Shared::remote`): the tab shows a phone's mark.
     pub remote: bool,
+    /// The agent it talks to: Claude Code's CLI, or Codex's app server through `codex::Shim`.
+    pub agent: crate::agent::Agent,
 }

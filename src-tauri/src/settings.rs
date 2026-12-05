@@ -973,8 +973,8 @@ impl Default for TerminalSettings {
 }
 
 /// How chats open and behave (`src/lib/chat/wire.ts` `ChatSettings`, its defaults
-/// `CHAT_DEFAULTS`). The window reads them; the core reads `open` (a board card given while it
-/// says `chat`), `mode` (what a chat starts in, `Core::chat_made`), `suggestions`, `hook_rows`
+/// `CHAT_DEFAULTS`). The window reads them; the core reads `open` and `codex_open` (a board card
+/// of Claude's or Codex's given while it says `chat`), `mode` (what a chat starts in, `Core::chat_made`), `suggestions`, `hook_rows`
 /// and `continue_interrupted` (`chat_args`, the chat's environment).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -982,6 +982,9 @@ pub struct ChatSettings {
     /// What a Claude button opens, and where an ended Claude session clicked in the window opens
     /// again: `terminal` or `chat`.
     pub open: String,
+    /// What a Codex button opens, and where an ended Codex session clicked in the window opens
+    /// again: `terminal` (the default) or `chat`.
+    pub codex_open: String,
     /// What sends a message: `enter` or `mod-enter`.
     pub send_key: String,
     /// The mode a chat starts in where nothing else names one (its start's mode `default`):
@@ -1024,6 +1027,7 @@ impl Default for ChatSettings {
     fn default() -> Self {
         Self {
             open: "terminal".into(),
+            codex_open: "terminal".into(),
             send_key: "enter".into(),
             mode: "auto".into(),
             suggestions: true,
@@ -1048,6 +1052,11 @@ impl ChatSettings {
     /// A Claude button opens a chat.
     pub fn opens_chat(&self) -> bool {
         self.open == "chat"
+    }
+
+    /// A Codex button opens a chat.
+    pub fn opens_codex_chat(&self) -> bool {
+        self.codex_open == "chat"
     }
 }
 

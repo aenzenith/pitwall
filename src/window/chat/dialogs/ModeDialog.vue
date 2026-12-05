@@ -5,6 +5,7 @@ import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
 import { useReturnFocus } from "../../../lib/dialogFocus";
 import { t, type Key } from "../../../lib/i18n";
+import { isCodexInfo } from "../../../lib/chat/agent";
 import { modelOf } from "../../../lib/chat/commands";
 import { isDraft, START_MODES } from "../../../lib/chat/draft";
 import { peekChat } from "../../../lib/chat/store";
@@ -39,6 +40,15 @@ const ALL: Mode[] = [
   { id: "dontAsk", name: "chatDialog.mode.dontAsk", note: "chatDialog.mode.dontAskNote" },
 ];
 
+/** A Codex chat's four (K3): it never asks for full access, and Pitwall never offers it. */
+const CODEX: Mode[] = [
+  { id: "default", name: "chatDialog.mode.default.codex", note: "chatDialog.mode.defaultNote.codex" },
+  { id: "auto", name: "chatDialog.mode.auto.codex", note: "chatDialog.mode.autoNote.codex" },
+  { id: "plan", name: "chatDialog.mode.plan", note: "chatDialog.mode.planNote.codex" },
+  { id: "readOnly", name: "chatDialog.mode.readOnly", note: "chatDialog.mode.readOnlyNote" },
+];
+const codex = isCodexInfo(props.info);
+
 const menu = ref<HTMLElement | null>(null);
 const listEl = ref<HTMLElement | null>(null);
 useReturnFocus();
@@ -56,11 +66,11 @@ const place = useChipMenu({
 });
 
 /** The empty panel's chat box offers the modes a chat starts in (lib/chat/draft). */
-const modes = isDraft(props.id) ? ALL.filter((mode) => START_MODES.includes(mode.id)) : ALL;
+const modes = codex ? CODEX : isDraft(props.id) ? ALL.filter((mode) => START_MODES.includes(mode.id)) : ALL;
 
 /** The chat's model as it runs now (a switch made here, else the last turn's, else the CLI's
  * default): auto is off only where its row says so. */
-const autoOff = computed(() => modelOf(props.info, peekChat(props.id)?.model ?? props.info?.model ?? null)?.supportsAutoMode === false);
+const autoOff = computed(() => !codex && modelOf(props.info, peekChat(props.id)?.model ?? props.info?.model ?? null)?.supportsAutoMode === false);
 const off = (mode: Mode): boolean => mode.id === "auto" && autoOff.value;
 
 /** `manual` is the CLI's other name for the default. */

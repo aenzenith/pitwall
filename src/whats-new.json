@@ -2,6 +2,27 @@
   "since": "1.32.1",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Codex in the chat",
+        "tr": "Sohbette artık Codex de var",
+        "de": "Codex jetzt auch im Chat",
+        "es": "Codex ya está en el chat",
+        "ru": "Codex теперь и в чате",
+        "ja": "チャットで Codex も使えるようになりました",
+        "zh-Hans": "对话里也能用 Codex 了"
+      },
+      "body": {
+        "en": "Pick Codex under New chat and talk to it the way you talk to Claude, with cards for its commands and file changes. Settings › Terminal can make Codex's buttons open a chat too.",
+        "tr": "Yeni sohbet'te Codex'i seçip onunla Claude'la konuştuğun gibi konuşabilirsin; komutları ve dosya değişiklikleri kart olarak gelir. Ayarlar › Terminal'de Codex düğmelerinin de sohbet açmasını seçebilirsin.",
+        "de": "Wähle unter Neuer Chat Codex und sprich mit ihm wie mit Claude, mit Karten für seine Befehle und Dateiänderungen. Unter Einstellungen › Terminal öffnen auf Wunsch auch die Codex-Schaltflächen einen Chat.",
+        "es": "Elige Codex en Nuevo chat y habla con él como con Claude, con tarjetas para sus comandos y cambios de archivos. En Ajustes › Terminal puedes hacer que los botones de Codex también abran un chat.",
+        "ru": "Выберите Codex в «Новый чат» и общайтесь с ним, как с Claude: его команды и изменения файлов приходят карточками. В «Настройки › Терминал» можно сделать так, чтобы кнопки Codex тоже открывали чат.",
+        "ja": "「新しいチャット」で Codex を選べば、Claude と同じように話せます。コマンドやファイルの変更はカードで届きます。「設定 › ターミナル」で、Codex のボタンからもチャットを開くようにできます。",
+        "zh-Hans": "在“新对话”里选 Codex，就能像和 Claude 那样和它聊，它的命令和文件修改都会以卡片出现。也可以在“设置 › 终端”里让 Codex 按钮直接打开对话。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Codex laps in the background can read again",

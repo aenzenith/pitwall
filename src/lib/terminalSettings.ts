@@ -47,8 +47,8 @@ export function doubleClickAgent(choice: DoubleClick): Agent | null {
   return choice === "codex" ? "codex" : null;
 }
 
-/** An ended Claude session clicked (the terminals' history, the Sessions page, the Today page, a
- * card) opens in a chat: "Claude açılınca" says Sohbet and Claude is on. */
-export function sessionsOpenInChat(): boolean {
-  return chatSettings.value.open === "chat" && agentOn("claude");
+/** An ended session of `agent` clicked (the terminals' history, the Sessions page, the Today page,
+ * a card) opens in a chat: "Claude açılınca" (or "Codex açılınca") says Sohbet and the agent is on. */
+export function sessionsOpenInChat(agent: Agent = "claude"): boolean {
+  return (agent === "codex" ? chatSettings.value.codexOpen : chatSettings.value.open) === "chat" && agentOn(agent);
 }

@@ -7,6 +7,7 @@
 // the tables here, so one Claude Code makes headless later is simply sent.
 
 import { fuzzy } from "../fuzzy";
+import { CODEX_MODES, isCodexInfo } from "./agent";
 import { t, type Key } from "../i18n";
 import type { ChatDialogKind, ChatDialogOpen } from "./ui";
 import type { ChatCommand, ChatControl, ChatEffort, ChatInfo, ChatModelInfo, ChatPermissionMode } from "./wire";
@@ -85,6 +86,14 @@ const OWN: { name: string; key: Key; hint?: Key; needs?: boolean }[] = [
   { name: "add-dir", key: "chatInput.cmd.addDir" },
   { name: "plugin", key: "chatInput.cmd.plugin" },
   { name: "remote-control", key: "chatInput.cmd.remote" },
+];
+
+/** What a Codex chat's menu offers of the window's own, beside the commands its shim lists
+ * (`/compact`, `/review`): the model's menu, the MCP servers' state, plan mode. */
+const CODEX_OWN: { name: string; key: Key; hint?: Key }[] = [
+  { name: "model", key: "chatInput.cmd.model" },
+  { name: "mcp", key: "chatInput.cmd.mcp" },
+  { name: "plan", key: "chatInput.cmd.plan.codex", hint: "chatInput.hint.plan" },
 ];
 
 /** Only Claude Code's terminal UI has these (inventory part 2, §10): typed in a chat, the session
@@ -174,6 +183,15 @@ export function menuCommands(info: ChatInfo | null): MenuCommand[] {
   const skills = new Set(info?.skills ?? []);
   const listed = listedNames(info);
   const out: MenuCommand[] = [];
+  if (isCodexInfo(info)) {
+    for (const command of info?.commands ?? []) {
+      out.push({ name: command.name, description: (command.description ?? "").split("\n")[0], hint: command.argumentHint ?? "", needs: false, aliases: [], section: "builtin", via: "send" });
+    }
+    for (const own of CODEX_OWN) {
+      if (!listed.has(own.name)) out.push({ name: own.name, description: t(own.key), hint: own.hint ? t(own.hint) : "", needs: false, aliases: [], section: "builtin", via: own.name === "plan" ? "send" : "dialog" });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
   for (const command of info?.commands ?? []) {
     if (!command.name || command.name.startsWith("__") || HIDDEN.has(command.name)) continue;
     out.push({
@@ -265,6 +283,7 @@ export function routeCommand(name: string, rest: string, ctx: RouteContext): Rou
   const listed = listedNames(ctx.info);
   const arg = rest || undefined;
   const dialog = (kind: ChatDialogKind): Route => ({ kind: "dialog", open: arg ? { kind, arg } : { kind } });
+  if (isCodexInfo(ctx.info)) return routeCodex(name, rest, ctx, dialog);
 
   switch (name) {
     case "model": {
@@ -310,6 +329,37 @@ export function routeCommand(name: string, rest: string, ctx: RouteContext): Rou
   return { kind: "send" };
 }
 
+/** Where `/name rest` goes in a Codex chat: the model, the effort, plan mode, a rename and the MCP
+ * servers' state as in Claude's; what its shim lists (`/compact`, `/review`) and anything not known
+ * as text; a dialog or a terminal's command of Claude Code's is no Codex chat's. */
+function routeCodex(name: string, rest: string, ctx: RouteContext, dialog: (kind: ChatDialogKind) => Route): Route {
+  switch (name) {
+    case "model": {
+      const picked = rest ? (ctx.info?.models ?? []).find((model) => model.value === rest || model.displayName === rest) : null;
+      return picked ? { kind: "control", control: { kind: "setModel", model: picked.value } } : dialog("model");
+    }
+    case "effort": {
+      if (!rest) return dialog("model");
+      const level = rest.toLowerCase() as ChatEffort;
+      return EFFORTS.includes(level) && level !== "auto" ? { kind: "control", control: { kind: "setEffort", level } } : { kind: "send" };
+    }
+    case "plan": {
+      const control: ChatControl = { kind: "setMode", mode: "plan" };
+      return rest ? { kind: "control", control, then: rest } : { kind: "control", control };
+    }
+    case "mcp":
+      return dialog("mcp");
+    case "rename":
+      return rest ? { kind: "control", control: { kind: "rename", title: rest } } : { kind: "send" };
+    case "config":
+    case "settings":
+      return rest ? { kind: "send" } : { kind: "settings" };
+  }
+  if (listedNames(ctx.info).has(name)) return { kind: "send" };
+  if (DIALOGS[name] || TERMINAL.has(name) || name === "add-dir" || name === "cd") return { kind: "refused", key: "chatInput.notice.codexNo" };
+  return { kind: "send" };
+}
+
 /** The names a skill, a plugin's command or an MCP prompt goes by in the CLI's list (aliases too):
  * typed anywhere in a message, each is drawn as one (`skillSegments`). */
 export function skillNames(info: ChatInfo | null): Set<string> {
@@ -326,12 +376,17 @@ export function skillNames(info: ChatInfo | null): Set<string> {
 /** Whether `name` is a command the composer knows (listed, or the window's own): typed at the
  * message's start it is drawn as one. */
 export function isKnownCommand(name: string, info: ChatInfo | null): boolean {
+  if (isCodexInfo(info)) return listedNames(info).has(name) || CODEX_OWN.some((own) => own.name === name) || name === "effort" || name === "rename";
   return listedNames(info).has(name) || !!DIALOGS[name] || TERMINAL.has(name) || name === "add-dir" || name === "config";
 }
 
 /** The permission modes Shift+Tab goes through, as Claude Code's cycle: auto only where the
  * model takes it; `dontAsk` is never in it (its dialog alone). */
-export function nextMode(mode: string | null, model: ChatModelInfo | null): ChatPermissionMode {
+export function nextMode(mode: string | null, model: ChatModelInfo | null, codex = false): ChatPermissionMode {
+  if (codex) {
+    const at = CODEX_MODES.indexOf((mode ?? "default") as (typeof CODEX_MODES)[number]);
+    return CODEX_MODES[(at + 1) % CODEX_MODES.length];
+  }
   const cycle: ChatPermissionMode[] = ["default", "acceptEdits", "plan"];
   if (model?.supportsAutoMode) cycle.push("auto");
   const at = cycle.indexOf((mode ?? "default") as ChatPermissionMode);

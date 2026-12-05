@@ -28,7 +28,7 @@ import { language, LANGUAGES, languageName, t, type Key } from "../../lib/i18n";
 import { isMac, keys } from "../../lib/platform";
 import { api, snapshot } from "../../lib/store";
 
-type Switch = Exclude<keyof ChatSettings, "open" | "sendKey" | "mode" | "voiceModel" | "voiceSend" | "voiceDelay" | "voiceLanguage">;
+type Switch = Exclude<keyof ChatSettings, "open" | "codexOpen" | "sendKey" | "mode" | "voiceModel" | "voiceSend" | "voiceDelay" | "voiceLanguage">;
 
 /** The switches, each with what it does when the name alone doesn't say it. */
 const SWITCHES: Array<{ id: Switch; name: Key; hint?: Key }> = [

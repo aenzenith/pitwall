@@ -5,6 +5,7 @@ import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
 import { t, type Key } from "../../../lib/i18n";
 import { useReturnFocus } from "../../../lib/dialogFocus";
+import { isCodexInfo } from "../../../lib/chat/agent";
 import { isDraft } from "../../../lib/chat/draft";
 import { noteControl, peekChat } from "../../../lib/chat/store";
 import type { ChatEffort, ChatModelInfo } from "../../../lib/chat/wire";
@@ -41,6 +42,9 @@ useReturnFocus();
 /** The empty panel's chat box (lib/chat/draft): a start takes the model and the effort alone, so
  * thinking and Ultracode, which only a chat's Claude Code switches, aren't offered. */
 const draft = isDraft(props.id);
+/** A Codex chat: its models came with its start (the shim's `initialize`), and thinking and
+ * Ultracode are Claude Code's alone. */
+const codex = isCodexInfo(props.info);
 
 const listed = useAsk<Listed>(() => props.id);
 const settings = useAsk<Settings>(() => props.id);
@@ -60,7 +64,7 @@ const place = useChipMenu({
 });
 
 onMounted(() => {
-  void listed.load({ kind: "listModels" });
+  if (!codex) void listed.load({ kind: "listModels" });
   void settings.load({ kind: "settings" });
 });
 
@@ -295,13 +299,13 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
           </div>
         </div>
 
-        <label v-if="!draft && currentRow?.supportsThinkingOff" class="option">
+        <label v-if="!draft && !codex && currentRow?.supportsThinkingOff" class="option">
           <span class="option-name">{{ t("chatDialog.model.thinking") }}</span>
           <Spinner v-if="busy === 'thinking'" :size="11" />
           <input type="checkbox" role="switch" data-h="switch" :checked="thinking" :disabled="!!busy" @change="setThinking" />
         </label>
 
-        <label v-if="!draft" class="option" :title="t('chatDialog.model.ultracodeNote')">
+        <label v-if="!draft && !codex" class="option" :title="t('chatDialog.model.ultracodeNote')">
           <span class="option-name">{{ t("chatDialog.model.ultracode") }}</span>
           <Spinner v-if="busy === 'ultracode'" :size="11" />
           <input type="checkbox" role="switch" data-h="switch" :checked="ultracode" :disabled="!!busy" @change="setUltracode" />

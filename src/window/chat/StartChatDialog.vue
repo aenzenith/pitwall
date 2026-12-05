@@ -106,17 +106,17 @@ const title = computed(() => {
       <div class="title">{{ title }}</div>
 
       <template v-if="ask.kind === 'trust'">
-        <p class="text">{{ t("chatSurface.trust.body") }}</p>
+        <p class="text">{{ t(ask.agent === "codex" ? "chatSurface.trust.body.codex" : "chatSurface.trust.body") }}</p>
         <p class="note">{{ t("chatSurface.trust.once") }}</p>
       </template>
 
       <template v-else-if="ask.kind === 'elsewhere'">
         <div v-if="where" class="where"><Icon name="arrow-up-right" :size="12" />{{ where }}</div>
-        <p class="text">{{ t("chatSurface.elsewhere.body") }}</p>
+        <p class="text">{{ t(ask.agent === "codex" ? "chatSurface.elsewhere.body.codex" : "chatSurface.elsewhere.body") }}</p>
       </template>
 
       <template v-else>
-        <p class="text">{{ t("chatSurface.failed.body") }}</p>
+        <p class="text">{{ t(ask.agent === "codex" ? "chatSurface.failed.body.codex" : "chatSurface.failed.body") }}</p>
         <p v-if="ask.text" class="reason">{{ ask.text }}</p>
       </template>
 
