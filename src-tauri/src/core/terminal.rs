@@ -424,6 +424,9 @@ impl Core {
         // The main account is Claude Code without the variable, whatever the app was started with.
         // A Codex tab's account is Codex's; its main one is the home Pitwall follows as the main
         // (`Agent::home_in`: the app's own `CODEX_HOME`, else `~/.codex`), so it is left as is.
+        // Another Claude account sharing the main one's `projects` keeps its memory in the main
+        // folder (`accounts::memory_home`), told so by the tab's shell to every Claude it starts.
+        command.env_remove(crate::accounts::MEMORY_ENV);
         match (agent, &account) {
             (Some(Agent::Codex), account) => {
                 command.env_remove(crate::accounts::ENV);
@@ -431,7 +434,12 @@ impl Core {
                     command.env(CODEX_HOME, home);
                 }
             }
-            (_, Some((_, dir))) => command.env(crate::accounts::ENV, dir),
+            (_, Some((_, dir))) => {
+                command.env(crate::accounts::ENV, dir);
+                if let Some(memory) = dirs::home_dir().and_then(|home| crate::accounts::memory_home(&home, dir)) {
+                    command.env(crate::accounts::MEMORY_ENV, memory);
+                }
+            }
             (_, None) => command.env_remove(crate::accounts::ENV),
         }
         command.env("TERM", "xterm-256color");

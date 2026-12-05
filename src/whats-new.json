@@ -107,6 +107,27 @@
       }
     },
     {
+      "kind": "fix",
+      "title": {
+        "en": "Other accounts save to memory without asking",
+        "tr": "Diğer hesaplarda hafızaya kayıt için izin sorulması düzeltildi",
+        "de": "Andere Konten merken sich Dinge, ohne zu fragen",
+        "es": "Las otras cuentas guardan en la memoria sin preguntar",
+        "ru": "Другие аккаунты сохраняют в память без вопросов",
+        "ja": "ほかのアカウントでもメモリへの保存を確認しなくなりました",
+        "zh-Hans": "其他账户写入记忆不再反复询问"
+      },
+      "body": {
+        "en": "Claude working with another account asked before every note it saved to memory. In Pitwall it now saves them as it does on the main account.",
+        "tr": "Başka bir hesapla çalışan Claude, hafızaya kaydettiği her not için izin istiyordu. Pitwall'da artık ana hesaptaki gibi sormadan kaydediyor.",
+        "de": "Lief Claude mit einem anderen Konto, fragte es vor jeder Notiz, die es sich merken wollte. In Pitwall speichert es sie jetzt wie beim Hauptkonto einfach ab.",
+        "es": "Con otra cuenta, Claude pedía permiso cada vez que guardaba algo en su memoria. En Pitwall ahora lo guarda sin preguntar, como con la cuenta principal.",
+        "ru": "С другим аккаунтом Claude спрашивал разрешения перед каждой заметкой в памяти. В Pitwall он теперь сохраняет их сразу, как в основном аккаунте.",
+        "ja": "別のアカウントで動く Claude は、メモリにメモを残すたびに許可を求めていました。Pitwall では、メインアカウントと同じように確認なしで保存します。",
+        "zh-Hans": "用其他账户时，Claude 每往记忆里存一条笔记都要先请求许可。现在在 Pitwall 里，它会像在主账户里一样直接保存。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "The horizon is a ruler now",

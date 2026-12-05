@@ -51,8 +51,9 @@ pub fn command(spawn: &Spawn) -> Command {
 
 /// A chat's environment over what `command` would have: Claude's session variables (a parent
 /// Claude's, a card's) and npm's taken out, whatever the app's or the terminal's environment
-/// holds; the main account never gets `CLAUDE_CONFIG_DIR`, another one (`account`) its folder;
-/// the chat's own variables; its three pipes.
+/// holds; the main account never gets `CLAUDE_CONFIG_DIR`, another one (`account`) its folder,
+/// and the main folder for its memory while it shares the main one's `projects`
+/// (`accounts::memory_home`); the chat's own variables; its three pipes.
 fn prepare(command: &mut Command, account: Option<&Path>, continue_interrupted: bool) {
     process::without_session_vars(command);
     let mut npm: Vec<OsString> = command.get_envs().map(|(name, _)| name.to_os_string()).filter(|name| npm_var(name)).collect();
@@ -61,8 +62,12 @@ fn prepare(command: &mut Command, account: Option<&Path>, continue_interrupted: 
         command.env_remove(name);
     }
     command.env_remove(crate::accounts::ENV);
+    command.env_remove(crate::accounts::MEMORY_ENV);
     if let Some(dir) = account {
         command.env(crate::accounts::ENV, dir);
+        if let Some(memory) = dirs::home_dir().and_then(|home| crate::accounts::memory_home(&home, dir)) {
+            command.env(crate::accounts::MEMORY_ENV, memory);
+        }
     }
     command.envs(CHAT_VARS);
     if continue_interrupted {
@@ -128,6 +133,7 @@ mod tests {
                 command.env(name, "from-a-parent");
             }
             command.env(crate::accounts::ENV, "/somewhere/else");
+            command.env(crate::accounts::MEMORY_ENV, "/somewhere/else");
             prepare(&mut command, account, continued);
             let output = command.stdin(Stdio::null()).output().unwrap();
             let env = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -140,6 +146,7 @@ mod tests {
                 None => assert!(config.is_empty(), "the main account got {config:?}"),
                 Some(dir) => assert_eq!(config, [dir.to_str().unwrap()]),
             }
+            assert!(!set.iter().any(|(name, _)| *name == crate::accounts::MEMORY_ENV), "an account with its own projects keeps its memory");
             for (name, value) in CHAT_VARS {
                 assert!(set.contains(&(name, value)), "{name}");
             }

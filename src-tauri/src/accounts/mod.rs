@@ -354,6 +354,21 @@ pub fn shares_sessions(projects: &Path, dir: Option<&Path>) -> bool {
     }
 }
 
+/// The variable Claude Code reads for the folder its auto memory is kept under
+/// (`<it>/projects/<project>/memory`), in place of its configuration folder.
+pub const MEMORY_ENV: &str = "CLAUDE_CODE_REMOTE_MEMORY_DIR";
+
+/// What Claude Code run with the account whose folder is `dir` is given as `MEMORY_ENV`: the main
+/// account's folder, while `dir`'s `projects` leads to the main one's (`shares_sessions`); nothing
+/// for an account whose `projects` is its own, which keeps its memory apart. Reached through that
+/// link, a memory file lands in the main folder, which Claude Code guards as its own: it asks
+/// before every write, whatever the allow rules say (2.1.337). Told the folder itself, it keeps the
+/// memory there as the main account does, under the same project's name, and writes unasked.
+pub fn memory_home(home: &Path, dir: &Path) -> Option<PathBuf> {
+    let main = main_dir(home);
+    shares_sessions(&main.join("projects"), Some(dir)).then_some(main)
+}
+
 /// The main account's name as shown.
 pub fn main_name(accounts: &AccountSettings) -> String {
     accounts.main_name.clone().unwrap_or_else(|| t!("accounts.main"))
@@ -487,6 +502,29 @@ mod tests {
         assert_eq!(unlink(home, &dir), 4);
         assert_eq!(names(&dir), ["CLAUDE.md", "agents"]);
         assert_eq!(listing(&main), before, "the main account's folder is as it was");
+    }
+
+    /// Only an account whose `projects` leads to the main one's is told to keep its memory in the
+    /// main folder; one with a `projects` of its own, or leading elsewhere, keeps its memory apart.
+    #[test]
+    fn only_an_account_sharing_the_main_projects_keeps_its_memory_there() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let main = main_dir(home);
+        fs::create_dir_all(main.join("projects")).unwrap();
+        let shared = home.join(".claude-work");
+        prepare(home, &shared, false).unwrap();
+        assert_eq!(memory_home(home, &shared), Some(main));
+
+        let apart = home.join(".claude-apart");
+        fs::create_dir_all(apart.join("projects")).unwrap();
+        let elsewhere = home.join(".claude-elsewhere");
+        fs::create_dir_all(&elsewhere).unwrap();
+        fs::create_dir_all(home.join("other/projects")).unwrap();
+        symlink(&home.join("other/projects"), &elsewhere.join("projects")).unwrap();
+        for dir in [apart, elsewhere, home.join(".claude-none")] {
+            assert_eq!(memory_home(home, &dir), None, "{}", dir.display());
+        }
     }
 
     /// A sign-in that didn't end well takes back what was made for it, and only that.

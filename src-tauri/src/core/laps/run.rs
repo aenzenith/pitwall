@@ -623,9 +623,13 @@ impl Core {
         command.stdin(Stdio::piped());
         process::without_session_vars(&mut command);
         command.env_remove(crate::accounts::ENV);
+        command.env_remove(crate::accounts::MEMORY_ENV);
         match (agent, dir) {
             (Agent::Claude, Some(dir)) => {
                 command.env(crate::accounts::ENV, dir);
+                if let Some(memory) = dirs::home_dir().and_then(|home| crate::accounts::memory_home(&home, dir)) {
+                    command.env(crate::accounts::MEMORY_ENV, memory);
+                }
             }
             (Agent::Codex, Some(home)) => {
                 command.env("CODEX_HOME", home);
