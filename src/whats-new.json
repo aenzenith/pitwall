@@ -21,6 +21,27 @@
         "ja": "「ファイル」ウインドウで、開いたまま名前を変えたフォルダはすぐ中身を表示します。ゴミ箱に入れたフォルダと同じ名前で作り直しても、前のファイルは出てきません。",
         "zh-Hans": "在“文件”窗口里，展开的文件夹改名后会立刻显示里面的文件；用扔进废纸篓的文件夹的名字新建一个，也不会再看到旧文件。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Open in browser goes to your command's port",
+        "tr": "{port} kullanan sunucuda tarayıcının yanlış adrese açılması düzeltildi",
+        "de": "„Im Browser öffnen“ führt zum Port deines Befehls",
+        "es": "Abrir en el navegador va al puerto de tu comando",
+        "ru": "«Открыть в браузере» ведёт на порт вашей команды",
+        "ja": "「ブラウザで開く」がコマンドのポートを開くようになりました",
+        "zh-Hans": "“在浏览器中打开”会打开命令用的端口了"
+      },
+      "body": {
+        "en": "When your dev server's command takes {port}, Open in browser and the address on its row go where it really runs, not to the APP_URL in .env.",
+        "tr": "Dev sunucusunun komutunda {port} varsa Tarayıcıda aç ve satırındaki adres artık .env'deki APP_URL'e değil, sunucunun gerçekten çalıştığı adrese gidiyor.",
+        "de": "Steht {port} im Befehl deines Dev-Servers, führen „Im Browser öffnen“ und die Adresse in seiner Zeile dorthin, wo er wirklich läuft, statt zur APP_URL aus der .env.",
+        "es": "Si el comando de tu servidor de desarrollo lleva {port}, Abrir en el navegador y la dirección de su fila te llevan a donde de verdad corre, no a la APP_URL del .env.",
+        "ru": "Если в команде dev-сервера есть {port}, «Открыть в браузере» и адрес в его строке ведут туда, где он на самом деле работает, а не на APP_URL из .env.",
+        "ja": "開発サーバーのコマンドに {port} があるとき、「ブラウザで開く」と行に出るアドレスは .env の APP_URL ではなく、実際に動いている場所を開きます。",
+        "zh-Hans": "开发服务器的命令里有 {port} 时，“在浏览器中打开”和它那一行显示的地址会指向它实际运行的位置，而不是 .env 里的 APP_URL。"
+      }
     }
   ]
 }

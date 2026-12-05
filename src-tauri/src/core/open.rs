@@ -8,12 +8,21 @@ use crate::resolve::{herd_fallback_url, parse_app_url};
 
 impl Core {
     /// Setting > `APP_URL` in `.env` > `<folder>.test` for Laravel > the server's own address.
-    /// A `.env` that isn't a plain file (a secrets manager's pipe) is passed over.
+    /// A `.env` that isn't a plain file (a secrets manager's pipe) is passed over. A server whose
+    /// own command line takes the port Pitwall gives it (`{port}`) is reached where it said it
+    /// listens, before `APP_URL` and Herd's address: those name another server.
     pub fn resolve_url(&self, path: &str, local: Option<String>) -> Option<String> {
-        let configured = self.lock().settings.project(path).url.filter(|u| !u.trim().is_empty());
+        let (configured, own_port) = {
+            let inner = self.lock();
+            let configured = inner.settings.project(path).url.filter(|u| !u.trim().is_empty());
+            (configured, inner.settings.server_command(path).is_some_and(|line| crate::resolve::has_port_slot(&line)))
+        };
 
         if configured.is_some() {
             return configured;
+        }
+        if own_port && local.is_some() {
+            return local;
         }
 
         // From the folder it runs in.
