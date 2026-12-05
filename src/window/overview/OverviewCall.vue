@@ -52,7 +52,8 @@ import { useLapCall } from "./lapCall";
  *   turn is seen (its light on the road goes out);
  * - a card in review: what its agent last said, the files Git sees changed in its project (the
  *   Files window's own `explorer_status`), and Move to Done, Give again (the Board's move into the
- *   agent's column), Show changes (the Files window on Source control) and the card on the Board;
+ *   agent's column), Show changes (the Files window on Source control) and the card on the Board.
+ *   Opened, its session's finished turn is seen, as a finished session's is;
  * - a lap's run: how it went and what it left (lapCall); while it goes, its state, and when its
  *   agent waits in its tab on a permission or a question, that wait under it, answered as a
  *   session's terminal dialog is (its tab, the laps' own, shown here when its screen can't be read,
@@ -471,8 +472,10 @@ onMounted(() => {
       chatRead.value = true;
     });
   }
-  // Read here: its finished turn is seen, as a look at its tab sees it.
-  if (props.call.kind === "finished") void api.markSessionSeen(props.call.session).catch(() => undefined);
+  // Read here: its finished turn is seen, as a look at its tab sees it; a card in review's session
+  // too, or its light would stay on the road after the card went to Done.
+  const seen = props.call.kind === "finished" || props.call.kind === "review" ? sessionId.value : null;
+  if (seen) void api.markSessionSeen(seen).catch(() => undefined);
 });
 
 onBeforeUnmount(() => {

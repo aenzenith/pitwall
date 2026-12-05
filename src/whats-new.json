@@ -84,6 +84,27 @@
         "ja": "自動モードが手順を確認できなかったとき、うまくいったチャットが赤いエラーで終わっていました。今はその手順だけが、実行されなかったことを伝えます。",
         "zh-Hans": "自动模式没能检查某一步时，本来顺利的对话会以红色错误框收尾。现在只有那一步会说明它没有执行。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "A reviewed card no longer leaves its session unread",
+        "tr": "İncelenen kartın oturumunun okunmamış kalması düzeltildi",
+        "de": "Geprüfte Karten lassen ihre Sitzung nicht mehr ungelesen",
+        "es": "Revisar una tarjeta ya no deja su sesión sin leer",
+        "ru": "Проверенная карточка больше не оставляет сессию непрочитанной",
+        "ja": "レビューしたカードのセッションが未読のまま残らなくなりました",
+        "zh-Hans": "审阅过的卡片不再让会话保持未读"
+      },
+      "body": {
+        "en": "Opening a card from the Overview now counts its session as read too, so moving it to Done is all it takes.",
+        "tr": "Genel bakışta bir kartı açtığında oturumu da okunmuş sayılıyor. Kartı Bitti'ye taşıman yetiyor, oturuma ayrıca tıklaman gerekmiyor.",
+        "de": "Öffnest du eine Karte in der Übersicht, gilt ihre Sitzung jetzt auch als gelesen. Nach Erledigt verschieben reicht.",
+        "es": "Al abrir una tarjeta desde el Resumen, su sesión también cuenta como leída. Basta con moverla a Hecho.",
+        "ru": "Когда ты открываешь карточку в «Обзоре», её сессия тоже считается прочитанной. Достаточно перенести карточку в «Готово».",
+        "ja": "概要でカードを開くと、そのセッションも既読になります。完了に移動するだけで済みます。",
+        "zh-Hans": "在概览里打开卡片时，它的会话也会算作已读。把卡片移到已完成就够了。"
+      }
     }
   ]
 }
