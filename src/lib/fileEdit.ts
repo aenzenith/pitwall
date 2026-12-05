@@ -549,9 +549,11 @@ export async function commitTreeEdit(files: ProjectFiles, name: string): Promise
   }
 }
 
-/** What the window holds of a path renamed, under its new name: tabs, buffers, open folders. */
+/** What the window holds of a path renamed, under its new name: tabs, buffers, open folders (read
+ * again there, so an open folder never waits under its new name for a listing nothing asks for). */
 function renamed(files: ProjectFiles, from: string, to: string): void {
   const move = (path: string) => (path === from ? to : path.startsWith(`${from}/`) ? to + path.slice(from.length) : path);
+  const at = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`);
   files.tabs = files.tabs.map(move);
   if (files.active) files.active = move(files.active);
   if (files.preview) files.preview = move(files.preview);
@@ -563,8 +565,11 @@ function renamed(files: ProjectFiles, from: string, to: string): void {
     files.opened.set(now, opened);
   }
   files.diffOn = new Set([...files.diffOn].map(move));
+  const opened = [...files.expanded].filter((dir) => at(dir, from)).map(move);
   files.expanded = new Set([...files.expanded].map(move));
-  for (const dir of [...files.folders.keys()]) if (move(dir) !== dir) files.folders.delete(dir);
+  // The old name's listings, and any left under the new name by what was there before.
+  for (const dir of [...files.folders.keys()]) if (at(dir, from) || at(dir, to)) files.folders.delete(dir);
+  for (const dir of opened) void loadFolder(files, dir);
   moveBuffers(files.path, from, to);
 }
 
@@ -580,15 +585,19 @@ export async function duplicate(files: ProjectFiles, path: string): Promise<stri
   }
 }
 
-/** The tree's "Move to Trash", once the user said yes: its tabs closed, unsaved changes and all. */
+/** The tree's "Move to Trash", once the user said yes: its tabs closed, unsaved changes and all, and
+ * what was read of it let go, so a folder made later by its name opens empty and closed. */
 export async function trash(files: ProjectFiles, path: string): Promise<boolean> {
   try {
     await api.explorerTrash(files.path, path);
   } catch {
     return false;
   }
-  for (const tab of files.tabs.filter((tab) => tab === path || tab.startsWith(`${path}/`))) dropTab(files, tab);
-  for (const buffer of [...buffers.values()]) if (buffer.project === files.path && (buffer.file === path || buffer.file.startsWith(`${path}/`))) discard(buffer);
+  const under = (each: string) => each === path || each.startsWith(`${path}/`);
+  for (const tab of files.tabs.filter(under)) dropTab(files, tab);
+  for (const buffer of [...buffers.values()]) if (buffer.project === files.path && under(buffer.file)) discard(buffer);
+  for (const dir of [...files.expanded]) if (under(dir)) files.expanded.delete(dir);
+  for (const dir of [...files.folders.keys()]) if (under(dir)) files.folders.delete(dir);
   await loadFolder(files, parentOf(path));
   void loadMarks(files);
   return true;

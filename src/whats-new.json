@@ -1,172 +1,25 @@
 {
-  "since": "1.31.0",
+  "since": "1.32.0",
   "notes": [
     {
-      "kind": "new",
+      "kind": "fix",
       "title": {
-        "en": "Your dev server runs your own command",
-        "tr": "Dev sunucusu kendi komutunla başlıyor",
-        "de": "Der Dev-Server startet mit deinem Befehl",
-        "es": "El servidor de desarrollo arranca con tu comando",
-        "ru": "Dev-сервер запускается вашей командой",
-        "ja": "開発サーバーを好きなコマンドで起動できます",
-        "zh-Hans": "开发服务器可以用你自己的命令启动"
+        "en": "An open folder you rename no longer hangs on Loading",
+        "tr": "Açık klasörü yeniden adlandırınca takılan dosya listesi düzeltildi",
+        "de": "Umbenannte offene Ordner hängen nicht mehr beim Laden",
+        "es": "Las carpetas abiertas que renombras ya no se quedan cargando",
+        "ru": "Переименованная открытая папка больше не зависает на загрузке",
+        "ja": "開いたフォルダの名前を変えても読み込み中で止まらなくなりました",
+        "zh-Hans": "展开的文件夹改名后不再卡在加载中"
       },
       "body": {
-        "en": "Pick Command in a project's settings and type whatever starts it, like php artisan dev. Put {port} in it and Pitwall fills in a free port.",
-        "tr": "Proje ayarlarında Komut'u seçip php artisan dev gibi istediğin komutu yazabilirsin. Komuta {port} eklersen Pitwall oraya boş bir port koyar.",
-        "de": "Wähle in den Projekteinstellungen „Befehl“ und trag ein, was den Server startet, etwa php artisan dev. Steht {port} darin, setzt Pitwall einen freien Port ein.",
-        "es": "Elige Comando en los ajustes del proyecto y escribe lo que lo arranca, como php artisan dev. Si pones {port}, Pitwall lo cambia por un puerto libre.",
-        "ru": "Выберите «Команда» в настройках проекта и впишите, чем его запускать, например php artisan dev. Если добавить {port}, Pitwall подставит свободный порт.",
-        "ja": "プロジェクト設定で「コマンド」を選び、php artisan dev のように起動コマンドを書くだけです。{port} と書いておけば、Pitwall が空いているポートを入れてくれます。",
-        "zh-Hans": "在项目设置里选“命令”，写上启动它的命令，比如 php artisan dev。命令里写上 {port}，Pitwall 会把它换成一个空闲端口。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Voice messages with macOS Dictation",
-        "tr": "Sesli mesajlar macOS Dikte ile yazılabiliyor",
-        "de": "Sprachnachrichten mit dem macOS-Diktat",
-        "es": "Mensajes de voz con el dictado de macOS",
-        "ru": "Голосовые сообщения через диктовку macOS",
-        "ja": "音声メッセージに macOS の音声入力が使えます",
-        "zh-Hans": "语音消息可以用 macOS 听写了"
-      },
-      "body": {
-        "en": "On a Mac, your voice messages can now be written down by the Mac's own dictation, with nothing to download. It stays on this Mac, and you can pick it in Settings › Terminal.",
-        "tr": "Mac'te sesli mesajlarını artık Mac'in kendi diktesi yazabiliyor, hiçbir şey indirmen gerekmiyor. Sesin yine bu Mac'te kalıyor. Ayarlar › Terminal'den seçebilirsin.",
-        "de": "Auf dem Mac kann jetzt das Diktat deines Macs deine Sprachnachrichten aufschreiben, ganz ohne Download. Alles bleibt auf diesem Mac, auswählen kannst du es unter Einstellungen › Terminal.",
-        "es": "En el Mac, el dictado del propio Mac ya puede pasar a texto tus mensajes de voz, sin descargar nada. Todo se queda en este Mac, y puedes elegirlo en Ajustes › Terminal.",
-        "ru": "На Mac голосовые сообщения теперь может записывать встроенная диктовка, ничего скачивать не нужно. Всё остаётся на этом Mac, а выбрать её можно в разделе Настройки › Терминал.",
-        "ja": "Mac では、音声メッセージを Mac 自身の音声入力で文字にできるようになりました。ダウンロードは不要で、音声はこの Mac から出ません。設定 › ターミナルで選べます。",
-        "zh-Hans": "在 Mac 上，语音消息现在可以用 Mac 自带的听写转成文字，不用下载任何东西。声音只留在这台 Mac 上，可以在“设置 › 终端”中选择。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Reply to a finished session from the Overview",
-        "tr": "Biten oturumlar Genel bakıştan yanıtlanabiliyor",
-        "de": "Beendete Sitzungen direkt in der Übersicht beantworten",
-        "es": "Responde a una sesión terminada desde el Resumen",
-        "ru": "На завершённую сессию можно ответить прямо из обзора",
-        "ja": "完了したセッションに概要から返信できます",
-        "zh-Hans": "在概览里就能回复已完成的会话"
-      },
-      "body": {
-        "en": "Click a Finished light and its last answer opens in a window, where you can read it and send a reply. Rather go to the terminal? Pick that in Settings › Terminal.",
-        "tr": "Bitti ışığına tıklayınca son söz bir pencerede açılıyor, okuyup yanıtını oradan gönderebiliyorsun. Terminale gitmesini istersen Ayarlar › Terminal'den seçebilirsin.",
-        "de": "Ein Klick auf ein „Fertig“-Licht öffnet die letzte Antwort in einem Fenster, und du antwortest gleich dort. Lieber ins Terminal? Das stellst du unter Einstellungen › Terminal ein.",
-        "es": "Al pulsar una luz de Terminado, su última respuesta se abre en una ventana y puedes contestar ahí mismo. ¿Prefieres ir a la terminal? Elígelo en Ajustes › Terminal.",
-        "ru": "Щелчок по огоньку «Готово» открывает последний ответ в окне, и ответить можно прямо там. Если удобнее терминал, выберите его в разделе Настройки › Терминал.",
-        "ja": "「完了」のライトをクリックすると最後の返答がウィンドウで開き、そのまま返信できます。ターミナルを開きたい場合は、設定 › ターミナルで選べます。",
-        "zh-Hans": "点一下“完成”指示灯，最后的回复会在窗口中打开，可以直接在里面回复。想直接去终端的话，可以在“设置 › 终端”中选择。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Agents can close cards in review",
-        "tr": "İncelenecek kartları ajana kapattırabilirsin",
-        "de": "Agenten räumen „Zu prüfen“ ab",
-        "es": "Los agentes cierran las tarjetas por revisar",
-        "ru": "Агенты закрывают карточки на проверке",
-        "ja": "レビュー待ちのカードをエージェントが片付けます",
-        "zh-Hans": "智能体可以关闭待审查的卡片"
-      },
-      "body": {
-        "en": "Ask a session to clear “To review” and it moves those cards to Done in one go. It only does that when you ask.",
-        "tr": "Bir oturuma İncelenecek'tekileri kapatmasını söylediğinde hepsini tek seferde Bitti'ye taşıyor. Bunu yalnız sen istediğinde yapıyor.",
-        "de": "Bitte eine Sitzung, „Zu prüfen“ abzuräumen, und sie schiebt die Karten auf einmal nach „Erledigt“. Das tut sie nur, wenn du darum bittest.",
-        "es": "Pídele a una sesión que vacíe «Por revisar» y moverá esas tarjetas a «Hecho» de una vez. Solo lo hace cuando tú se lo pides.",
-        "ru": "Попросите сессию разобрать «На проверку», и она за раз перенесёт эти карточки в «Готово». Без вашей просьбы она этого не делает.",
-        "ja": "セッションに「レビュー待ちを片付けて」と頼むと、カードをまとめて「完了」へ移します。頼まれない限り、勝手には動かしません。",
-        "zh-Hans": "让会话清理“待审查”，它会一次把这些卡片都移到“已完成”。只有你开口时它才会这么做。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Edit files right in the Files window",
-        "tr": "Dosyalar artık Dosyalar penceresinde düzenlenebiliyor",
-        "de": "Dateien direkt im Dateien-Fenster bearbeiten",
-        "es": "Edita archivos en la propia ventana Archivos",
-        "ru": "Файлы можно править прямо в окне «Файлы»",
-        "ja": "ファイルウィンドウでそのまま編集できます",
-        "zh-Hans": "在文件窗口里就能直接编辑文件"
-      },
-      "body": {
-        "en": "Type in a file and press ⌘S to save it. If an agent changes the file while you're at it, Pitwall tells you and lets you compare. The tree can now make, rename and trash files too.",
-        "tr": "Dosyaya yazıp ⌘S ile kaydedebilirsin. Sen yazarken bir ajan dosyayı değiştirirse Pitwall haber veriyor, iki hali karşılaştırabiliyorsun. Ağaçtan dosya oluşturabilir, adını değiştirebilir ya da çöpe atabilirsin.",
-        "de": "Tipp einfach in eine Datei und sichere sie mit ⌘S. Ändert ein Agent sie, während du schreibst, sagt Pitwall Bescheid und zeigt dir beide Fassungen. Im Baum legst du jetzt auch Dateien an, benennst sie um oder wirfst sie weg.",
-        "es": "Escribe en un archivo y guárdalo con ⌘S. Si un agente lo cambia mientras tanto, Pitwall te avisa y puedes comparar. Desde el árbol también puedes crear, renombrar y tirar archivos a la papelera.",
-        "ru": "Пишите прямо в файле и сохраняйте его ⌘S. Если агент изменит файл, пока вы его правите, Pitwall предупредит и даст сравнить. В дереве теперь можно создавать, переименовывать и удалять файлы.",
-        "ja": "ファイルに直接書き込んで ⌘S で保存できます。編集中にエージェントがそのファイルを変えると Pitwall が知らせ、見比べられます。ツリーからファイルの作成、名前の変更、ゴミ箱への移動もできます。",
-        "zh-Hans": "直接在文件里输入，按 ⌘S 保存。你编辑时如果有代理改了这个文件，Pitwall 会提醒你，还能对比两边。文件树里现在也能新建、重命名文件，或把它移到废纸篓。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Carry on a chat from your phone",
-        "tr": "Sohbete telefondan devam edebilirsin",
-        "de": "Chats auf dem Handy weiterführen",
-        "es": "Sigue un chat desde el teléfono",
-        "ru": "Продолжайте чат с телефона",
-        "ja": "チャットをスマートフォンで続けられます",
-        "zh-Hans": "在手机上继续对话"
-      },
-      "body": {
-        "en": "Tap the phone button in a chat, scan the code and pick up where you left off in the Claude app. It stays off until you turn it on.",
-        "tr": "Sohbetteki telefon düğmesine basıp kodu okutman yetiyor, Claude uygulamasında kaldığın yerden sürdürüyorsun. Sen açmadıkça kapalı duruyor.",
-        "de": "Tipp im Chat auf das Handy-Symbol, scanne den Code und mach in der Claude-App genau da weiter. Es bleibt aus, bis du es einschaltest.",
-        "es": "Pulsa el botón del teléfono en un chat, escanea el código y sigue donde lo dejaste en la app de Claude. Está apagado hasta que tú lo enciendas.",
-        "ru": "Нажмите в чате кнопку с телефоном, отсканируйте код и продолжайте с того же места в приложении Claude. Пока вы сами его не включите, оно выключено.",
-        "ja": "チャットの電話ボタンを押してコードを読み取れば、Claude アプリで続きから話せます。自分でオンにするまではオフのままです。",
-        "zh-Hans": "点对话里的手机按钮，扫一下码，就能在 Claude 应用里接着聊。只有你自己打开时它才会开启。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Plugins, right in the chat",
-        "tr": "Eklentiler artık sohbetin içinde",
-        "de": "Plugins direkt im Chat",
-        "es": "Los plugins, dentro del chat",
-        "ru": "Плагины прямо в чате",
-        "ja": "プラグインをチャットから管理できます",
-        "zh-Hans": "在对话里管理插件"
-      },
-      "body": {
-        "en": "Type /plugin to see what's installed, switch plugins on or off and find new ones in your marketplaces.",
-        "tr": "/plugin yazınca kurulu eklentileri görüyor, açıp kapatıyor ve pazar yerlerinden yenilerini bulabiliyorsun.",
-        "de": "Tippe /plugin, um zu sehen, was installiert ist, Plugins an- oder auszuschalten und neue aus deinen Marktplätzen zu finden.",
-        "es": "Escribe /plugin para ver lo que tienes instalado, activar o desactivar plugins y encontrar otros nuevos en tus marketplaces.",
-        "ru": "Напишите /plugin, чтобы увидеть установленные плагины, включить или выключить их и найти новые в своих маркетплейсах.",
-        "ja": "/plugin と入力すると、入っているプラグインの確認やオン・オフの切り替え、マーケットプレイスからの新しいプラグイン探しができます。",
-        "zh-Hans": "输入 /plugin 就能查看已安装的插件、开关它们，还能从插件市场里找新的。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Your projects folder on the Overview",
-        "tr": "Projeler klasörü Genel bakışta da görünüyor",
-        "de": "Der Projektordner in der Übersicht",
-        "es": "Tu carpeta de proyectos en el Resumen",
-        "ru": "Папка проектов теперь в обзоре",
-        "ja": "プロジェクトフォルダが概要に表示されます",
-        "zh-Hans": "项目文件夹也出现在概览里了"
-      },
-      "body": {
-        "en": "Sessions in your projects folder now get a lane of their own at the right edge of the road, lights and all. Pick a project in the terminal and the road turns to it too.",
-        "tr": "Projeler klasöründe açtığın oturumlar artık yolun en sağında ayrı bir şeritte, ışıklarıyla birlikte görünüyor. Terminalde bir proje seçtiğinde yol da ona dönüyor.",
-        "de": "Sitzungen im Projektordner bekommen jetzt ganz rechts auf der Straße eine eigene Spur, mit allen Lichtern. Wählst du im Terminal ein Projekt, schwenkt die Straße gleich mit.",
-        "es": "Las sesiones de tu carpeta de proyectos ya tienen su propio carril a la derecha de la carretera, con todas sus luces. Si eliges un proyecto en la terminal, la carretera gira hacia él.",
-        "ru": "У сессий из папки проектов теперь своя полоса у правого края дороги, со всеми огоньками. А если выбрать проект в терминале, дорога повернёт к нему.",
-        "ja": "プロジェクトフォルダで開いたセッションが、道の右端に自分のレーンを持ち、ライトもほかと同じように灯ります。ターミナルでプロジェクトを選ぶと、道もそちらへ向きます。",
-        "zh-Hans": "在项目文件夹里开的会话，现在会在道路最右边有一条自己的车道，指示灯一样亮起。在终端里选一个项目，道路也会转向它。"
+        "en": "In the Files window, a folder renamed while open shows its files right away, and a new folder named like one you threw away starts empty.",
+        "tr": "Dosyalar penceresinde açıkken adını değiştirdiğin klasör, dosyalarını hemen gösteriyor. Çöpe attığın bir klasörün adıyla yenisini açınca eski dosyalar artık görünmüyor.",
+        "de": "Im Fenster Dateien zeigt ein offener Ordner nach dem Umbenennen gleich seine Dateien, und ein neuer Ordner mit dem Namen eines weggeworfenen ist leer.",
+        "es": "En la ventana Archivos, una carpeta abierta enseña sus archivos en cuanto le cambias el nombre, y una nueva con el nombre de otra que tiraste a la papelera sale vacía.",
+        "ru": "В окне «Файлы» открытая папка после переименования сразу показывает свои файлы, а новая папка с именем выброшенной в Корзину больше не показывает старые.",
+        "ja": "「ファイル」ウインドウで、開いたまま名前を変えたフォルダはすぐ中身を表示します。ゴミ箱に入れたフォルダと同じ名前で作り直しても、前のファイルは出てきません。",
+        "zh-Hans": "在“文件”窗口里，展开的文件夹改名后会立刻显示里面的文件；用扔进废纸篓的文件夹的名字新建一个，也不会再看到旧文件。"
       }
     }
   ]
