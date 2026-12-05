@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
+import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import Markdown from "../../components/Markdown.vue";
 import Spinner from "../../components/Spinner.vue";
@@ -569,19 +570,27 @@ const replyField = ref<HTMLTextAreaElement | null>(null);
 const sendsWithMod = computed(() => chatSettings.value.sendKey === "mod-enter");
 const sendKeys = computed(() => keys(sendsWithMod.value ? "mod+Enter" : "Enter"));
 
-/** The box grows with its lines, to a few, then scrolls. */
-function fit(): void {
+/** The field grows and shrinks with its lines, to a few, then scrolls; smoothly, from where it
+ * stands, as the chat's composer does (the user's word, 6 Dec: it grew "pat diye"); `still`, it
+ * takes its height at once (the box opening, which eases in round it: Collapse). */
+function fit(still = false): void {
   const el = replyField.value;
   if (!el) return;
+  const from = el.offsetHeight;
+  el.style.transition = "none";
   el.style.height = "auto";
-  el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  const to = Math.min(el.scrollHeight, 140);
+  el.style.height = `${still ? to : from}px`;
+  void el.offsetHeight;
+  el.style.transition = "";
+  if (!still && to !== from) el.style.height = `${to}px`;
 }
 
 function openReply(): void {
   if (!canReply.value) return;
   replying.value = true;
   void nextTick(() => {
-    fit();
+    fit(true);
     replyField.value?.focus({ preventScroll: true });
   });
 }
@@ -757,23 +766,26 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
       <div v-else-if="said" class="said selectable"><Markdown :text="said" /></div>
       <p v-else class="hint">{{ t(agentKey("overview.call.saidNone", agent)) }}</p>
 
-      <div v-if="replying" class="reply" @click="replyField?.focus()">
-        <textarea
-          ref="replyField"
-          v-model="draft"
-          class="rfield"
-          rows="1"
-          spellcheck="false"
-          :placeholder="t(agentKey('overview.call.replyPlaceholder', agent))"
-          :aria-label="t(agentKey('overview.call.replyPlaceholder', agent))"
-          :disabled="sendingReply"
-          @input="fit"
-          @keydown="replyKeys"
-        ></textarea>
-        <button type="button" class="rsend" :disabled="!draft.trim() || sendingReply" :aria-busy="sendingReply" @click.stop="sendReply">
-          <Spinner v-if="sendingReply" :size="11" />{{ t("terminal.send.send") }}<kbd>{{ sendKeys }}</kbd>
-        </button>
-      </div>
+      <!-- The box eases open and shut, never jumping in (the user's word, 6 Dec). -->
+      <Collapse :show="replying">
+        <div class="reply" @click="replyField?.focus()">
+          <textarea
+            ref="replyField"
+            v-model="draft"
+            class="rfield"
+            rows="1"
+            spellcheck="false"
+            :placeholder="t(agentKey('overview.call.replyPlaceholder', agent))"
+            :aria-label="t(agentKey('overview.call.replyPlaceholder', agent))"
+            :disabled="sendingReply"
+            @input="fit()"
+            @keydown="replyKeys"
+          ></textarea>
+          <button type="button" class="rsend" :disabled="!draft.trim() || sendingReply" :aria-busy="sendingReply" @click.stop="sendReply">
+            <Spinner v-if="sendingReply" :size="11" />{{ t("terminal.send.send") }}<kbd>{{ sendKeys }}</kbd>
+          </button>
+        </div>
+      </Collapse>
 
       <div class="facts">
         <button v-if="canReply && !replying" type="button" class="mb cl" data-h="btn" :data-tone="agent" @click="openReply">
@@ -1391,6 +1403,11 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   color: var(--fl-label);
   white-space: nowrap;
 }
+/* The reply box's room (Collapse) keeps its height while what it said is squeezed in a full call:
+   while it eases it clips, and a flex item that clips would be shrunk with it. */
+.fbody > :deep(.collapse) {
+  flex-shrink: 0;
+}
 .reply {
   flex-shrink: 0;
   margin-top: 14px;
@@ -1424,6 +1441,12 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   line-height: 1.5;
   -webkit-user-select: text;
   user-select: text;
+  transition: height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rfield {
+    transition: none;
+  }
 }
 .rfield::placeholder {
   color: var(--fl-label);
