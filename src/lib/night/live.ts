@@ -44,7 +44,7 @@ export const landed = ref(false);
 export const fit = { zoom: 1, x: 0, y: 0 };
 
 /** The horizon the wheel is heading for, in hours (the camera eases to it; `look.hours` is the
- * control's, rounded). */
+ * same to a tenth, what the page says of it). */
 export const horizon = { target: 4 };
 
 /** The horizon the camera had before it flew to a moment: put back when it flies back to now. */
@@ -56,7 +56,7 @@ export function flyTo(key: string, hours: number): void {
   if (!look.fly) flownFrom = horizon.target;
   if (horizon.target < hours) {
     horizon.target = hours;
-    look.hours = Math.round(hours);
+    look.hours = tenth(hours);
   }
   look.fly = key;
 }
@@ -67,7 +67,7 @@ export function flyBack(): void {
   look.fly = null;
   if (flownFrom !== null) {
     horizon.target = flownFrom;
-    look.hours = Math.round(flownFrom);
+    look.hours = tenth(flownFrom);
   }
   flownFrom = null;
 }
@@ -75,7 +75,11 @@ export function flyBack(): void {
 /** A horizon the user picked (the wheel, the control): none while a moment is flown to. */
 export function setHorizon(hours: number): void {
   horizon.target = hours;
-  look.hours = Math.round(hours);
+  look.hours = tenth(hours);
+}
+
+function tenth(hours: number): number {
+  return Math.round(hours * 10) / 10;
 }
 
 /** `settled`: the camera has stopped where it was asked to look (no fly-in, ease or lean under way). */

@@ -26,6 +26,7 @@ import { projectAgent } from "../../lib/start";
 import { api, board, laps as lapState, now, sessions, snapshot } from "../../lib/store";
 import type { Agent, Card } from "../../lib/types";
 import { answer, answersHere, call, cardEdit, fly, focusLane, giveAtRefill, giveNow, lapOpen, openAgent, readRun, restart, review, selectLane, setGo, showCrash } from "./acts";
+import HorizonRuler from "./HorizonRuler.vue";
 import LanePanel from "./LanePanel.vue";
 import OverviewCall from "./OverviewCall.vue";
 import OverviewAhead from "./OverviewAhead.vue";
@@ -91,14 +92,6 @@ const crashCount = computed(() => lanes.value.filter((lane) => lane.serving === 
 const working = computed(() => around(t("overview.working", { count: workingCount.value }), String(workingCount.value)));
 const waits = computed(() => around(t("popover.waiting", { count: waitCount.value }), String(waitCount.value)));
 const servers = computed(() => around(t("flag.servers", { count: serverCount.value }), String(serverCount.value)));
-
-const HOURS = [2, 4, 8];
-
-function setHours(hours: number): void {
-  if (look.fly) return;
-  setHorizon(hours);
-  wake();
-}
 
 /* ---------- the lane looked at ---------- */
 
@@ -1506,11 +1499,7 @@ onBeforeUnmount(() => {
       </span>
       <span class="sp" :data-tauri-drag-region="dragRegion"></span>
       <span class="hzl">{{ t("overview.horizon") }}</span>
-      <span class="seg" data-h="seg" role="group" :aria-label="t('overview.horizon')">
-        <button v-for="hours in HOURS" :key="hours" type="button" :class="{ on: look.hours === hours }" :aria-pressed="look.hours === hours" :disabled="!!look.fly" @click="setHours(hours)">
-          {{ t("overview.hours", { count: hours }) }}
-        </button>
-      </span>
+      <HorizonRuler />
     </div>
 
     <!-- Lower thirds: what changed on the road, a moment each; nothing is told beyond this page.
@@ -1938,57 +1927,6 @@ onBeforeUnmount(() => {
   color: var(--ov-dim);
   margin-right: 2px;
   white-space: nowrap;
-}
-
-.overview .seg {
-  display: inline-flex;
-  gap: 2px;
-  background: rgba(0, 0, 0, 0.22);
-  border: 1px solid var(--ov-line);
-  border-radius: 7px;
-  padding: 2px;
-}
-
-.overview .seg button {
-  height: 22px;
-  border: 0;
-  background: transparent;
-  color: #9aa0aa;
-  padding: 0 9px;
-  border-radius: 5px;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.overview .seg button:hover:not(:disabled) {
-  color: var(--ov-ink);
-}
-
-/* A moment flown to holds the horizon: it is left by Esc, the back button or a click on the road. */
-.overview .seg button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.overview .seg button.on {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-}
-
-:root[data-theme="light"] .overview .seg {
-  background: var(--bg-seg);
-}
-
-:root[data-theme="light"] .overview .seg button {
-  color: var(--text-subtle);
-}
-
-:root[data-theme="light"] .overview .seg button.on {
-  background: var(--bg-seg-on);
-  box-shadow: var(--shadow-seg-on);
-  color: var(--text-strong);
 }
 
 /* ---------- the lower thirds ---------- */
@@ -3128,15 +3066,6 @@ onBeforeUnmount(() => {
 /* Its count in its own colour, the dusk's too. */
 .overview.holo .pill.hot b {
   color: inherit;
-}
-
-/* The horizon's plate is the kit's where it draws. */
-:root.h-gl .overview .seg,
-:root.h-gl .overview .seg button,
-:root.h-gl .overview .seg button.on {
-  background: none;
-  border-color: transparent;
-  box-shadow: none;
 }
 
 /* The dial's gauge: the kit's, a square round the share. */

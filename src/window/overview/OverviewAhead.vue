@@ -10,7 +10,7 @@ import { look } from "../../lib/night/live";
 import { ahead, type AheadItem } from "../../lib/overview";
 import { now } from "../../lib/store";
 import { fly } from "./acts";
-import { dayOf, length } from "./words";
+import { dayOf, hoursText, length } from "./words";
 
 /**
  * Ahead (Yolda): the next moments on the road, the soonest first: the laps' next runs, each
@@ -47,7 +47,7 @@ function gate(item: AheadItem): string {
 <template>
   <div v-if="shown.length" class="ahead">
     <div class="gh">
-      <span>{{ t("overview.ahead") }}</span><span>{{ t("overview.hours", { count: look.hours }) }}</span>
+      <span>{{ t("overview.ahead") }}</span><span>{{ hoursText(look.hours) }}</span>
     </div>
     <i class="ghr" data-h="rule" data-fade="right" aria-hidden="true"></i>
     <button

@@ -105,6 +105,27 @@
         "ja": "概要でカードを開くと、そのセッションも既読になります。完了に移動するだけで済みます。",
         "zh-Hans": "在概览里打开卡片时，它的会话也会算作已读。把卡片移到已完成就够了。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "The horizon is a ruler now",
+        "tr": "Ufuk artık bir cetvel",
+        "de": "Der Horizont ist jetzt ein Lineal",
+        "es": "El horizonte ahora es una regla",
+        "ru": "Горизонт теперь — линейка",
+        "ja": "見通しが目盛りになりました",
+        "zh-Hans": "视野变成了一把标尺"
+      },
+      "body": {
+        "en": "On the Overview you can drag the horizon anywhere from an hour and a half to 12 hours. Next to it you see what time the road reaches.",
+        "tr": "Genel bakışta ufku bir buçuk saatten 12 saate kadar istediğin yere çekebilirsin. Yolun hangi saate kadar uzandığı da hemen yanında yazıyor.",
+        "de": "In der Übersicht ziehst du den Horizont jetzt beliebig zwischen anderthalb und 12 Stunden. Daneben siehst du, bis zu welcher Uhrzeit die Straße reicht.",
+        "es": "En el Resumen puedes llevar el horizonte a donde quieras, de hora y media a 12 horas. Al lado ves hasta qué hora llega la carretera.",
+        "ru": "В «Обзоре» горизонт можно перетащить куда угодно — от полутора до 12 часов. Рядом видно, до какого времени тянется дорога.",
+        "ja": "概要で見通しを 1 時間半から 12 時間まで好きな位置にドラッグできます。道が何時まで続くかもすぐ横に表示されます。",
+        "zh-Hans": "在概览里，视野可以拖到一个半小时到 12 小时之间的任意位置，旁边还会显示道路延伸到几点。"
+      }
     }
   ]
 }

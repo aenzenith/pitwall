@@ -28,6 +28,19 @@ export function momentParams(at: number, now = Date.now()): { time: string; at: 
   return { ...timeParams(at, language.value), time: moment(at, now) };
 }
 
+const tenths = new Map<string, Intl.NumberFormat>();
+
+/** A horizon in hours, to a tenth at most and in the language's own way: `5,3 sa`, `12 h`. */
+export function hoursText(hours: number): string {
+  const locale = language.value;
+  let format = tenths.get(locale);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+    tenths.set(locale, format);
+  }
+  return t("overview.hours", { count: format.format(Math.round(hours * 10) / 10) });
+}
+
 /** `14 min`, `1 h 05 min`. */
 export function length(ms: number): string {
   return duration(ms);
