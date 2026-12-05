@@ -113,6 +113,15 @@ html.h-gl input[role="switch"][data-h="switch"]::before {
 :where(html.h-still) :where(.hin) { animation: hfade .15s both; animation-delay: 0s; }
 :where(html.h-still) :where(*) { scroll-behavior: auto !important; }
 
+/* ---------- Performans (data-look, lib/theme): the same picture drawn lighter ---------- */
+/* Nothing blurs what lies under it: the kit draws every sheet and pane as a flat plate, and the CSS
+   glass is a flat ground. A menu, a tooltip or a dialog only fades in and out (the kit's fade, glass
+   and words together), its rim drawn whole: its own CSS opening is off. */
+:root[data-look="performance"] { --glass-blur: none; --glass-blur-strong: none; --dock-blur: none; --glass: rgba(12, 15, 21, 0.94); }
+:root[data-look="performance"][data-theme="light"] { --glass: rgba(244, 245, 247, 0.96); }
+:root[data-look="performance"] *, :root[data-look="performance"] *::before, :root[data-look="performance"] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:where(html[data-look="performance"]) :where([data-hroot=dialog], [data-hroot=menu], [data-hroot=tip]) { animation: none !important; }
+
 /* ---------- CSS glass: no WebGL 2, or the context was lost ---------- */
 /* Without WebGL the night still stands behind the glass: SKY_FS's sky, a faint horizon, the road's
    eight lanes meeting at the pages' middle, its hour lines and now's line (an SVG in the CSS). */

@@ -12,7 +12,7 @@ import { mountBare } from "./lib/hud/bare";
 import { language } from "./lib/i18n";
 import { isWindows, platform } from "./lib/platform";
 import { connect, visible } from "./lib/store";
-import { followGround, followTheme } from "./lib/theme";
+import { followGround, followLook, followTheme } from "./lib/theme";
 import Popover from "./popover/Popover.vue";
 import Switcher from "./switcher/Switcher.vue";
 import TerminalsApp from "./terminals/TerminalsApp.vue";
@@ -31,6 +31,10 @@ document.documentElement.dataset.platform = platform;
 // dark | light: the token set every surface is drawn with (tokens.css), from Settings › General
 // or the system, and again whenever either changes.
 followTheme();
+
+// quality | performance: how every surface is drawn (lib/hud/kit, window/night/NightGround,
+// styles/hud.css), from Settings › General, and again whenever it changes.
+followLook();
 
 // scene | frozen | plain: what the main window stands on in the dark theme (styles/night.css,
 // window/night/NightGround).

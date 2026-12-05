@@ -126,6 +126,27 @@
         "ja": "概要で見通しを 1 時間半から 12 時間まで好きな位置にドラッグできます。道が何時まで続くかもすぐ横に表示されます。",
         "zh-Hans": "在概览里，视野可以拖到一个半小时到 12 小时之间的任意位置，旁边还会显示道路延伸到几点。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "A lighter way to draw Pitwall",
+        "tr": "Daha hafif çizen Performans kipi geldi",
+        "de": "Ein leichterer Grafikmodus ist da",
+        "es": "Llega un modo gráfico más ligero",
+        "ru": "Появилась облегчённая графика",
+        "ja": "軽い描画モードが加わりました",
+        "zh-Hans": "新增更轻量的画面模式"
+      },
+      "body": {
+        "en": "Pick Performance under Settings › General › Graphics: the road holds still, panels are flat and menus simply fade in. It's easier on the processor and the battery.",
+        "tr": "Ayarlar › Genel'deki Görsel kip satırından Performans seçilince yol durur, paneller düz çizilir ve menüler yalnızca belirerek açılır. İşlemci ve pil daha az yorulur.",
+        "de": "Wähle unter Einstellungen › Allgemein › Grafik „Leistung“: Die Straße steht still, Flächen sind schlicht und Menüs blenden nur weich ein. Das schont Prozessor und Akku.",
+        "es": "Elige Rendimiento en Ajustes › General › Gráficos: la carretera se queda quieta, los paneles son planos y los menús solo aparecen con un fundido. Así el procesador y la batería trabajan menos.",
+        "ru": "Выбери «Скорость» в Настройки › Основные › Графика: дорога стоит на месте, панели плоские, а меню просто плавно появляются. Процессор и батарея нагружаются меньше.",
+        "ja": "設定 › 一般 › 描画 でパフォーマンスを選ぶと、道路は止まり、パネルは平らになり、メニューはフェードだけで開きます。プロセッサとバッテリーの負担が減ります。",
+        "zh-Hans": "在 设置 › 通用 › 画面 中选择性能后，道路保持静止，面板变成平面，菜单只以淡入方式打开，处理器和电池的负担更小。"
+      }
     }
   ]
 }

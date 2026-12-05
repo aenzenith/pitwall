@@ -43,9 +43,18 @@ export const KIT: HudKit = (() => {
   /* ---------- state ---------- */
 
   const html = document.documentElement;
-  // Still: the system asks for less motion, or the ground is Donmuş (data-ground="frozen").
-  const stillNow = () => RM.matches || Q.has("reduce") || html.dataset.ground === "frozen";
+  // Lite: the look is Performans (data-look, lib/theme): every sheet and pane a flat plate (no grid,
+  // scan, sheen or glow, no road blurred under it), and still. Its menus, tooltips and dialogs still
+  // fade in (fadesOn), their rims drawn whole.
+  const liteNow = () => html.dataset.look === "performance";
+  let lite = liteNow();
+  // Still: the system asks for less motion, the ground is Donmuş (data-ground="frozen") or the look
+  // is Performans.
+  const stillNow = () => RM.matches || Q.has("reduce") || html.dataset.ground === "frozen" || lite;
   let still = stillNow();
+  /** Whether a menu, a tooltip or a window of the kit's fades in and out: unless still, and under
+   * Performans unless the system asks for less motion. */
+  const fadesOn = () => !still || (lite && !RM.matches && !Q.has("reduce"));
   // The light theme is the canvas's dusk.
   let day = html.dataset.theme === "light";
   let gl = null, holo = null, lost = true;
@@ -102,11 +111,11 @@ export const KIT: HudKit = (() => {
   highp vec3 uInk; highp float uTime;
   highp vec3 uRed; highp float uStill;
   highp vec2 uRes, uSoftPx;
-  highp float uDpr, uFast, uFrame0, uFrame1;
+  highp float uDpr, uFast, uLite, uFrame1;
   highp vec4 uSheet[${NS}];
   highp vec4 uBend[${NS}]; // side (-1: the outer edge is the left one, 0: flat), turn (radians), depth
 };`;
-  const FRAME_AT = { uView: 0, uC: 2, uEye: 4, uPar: 6, uInk: 8, uTime: 11, uRed: 12, uStill: 15, uRes: 16, uSoftPx: 18, uDpr: 20, uFast: 21, "uSheet[0]": 24, "uBend[0]": 24 + NS * 4 };
+  const FRAME_AT = { uView: 0, uC: 2, uEye: 4, uPar: 6, uInk: 8, uTime: 11, uRed: 12, uStill: 15, uRes: 16, uSoftPx: 18, uDpr: 20, uFast: 21, uLite: 22, "uSheet[0]": 24, "uBend[0]": 24 + NS * 4 };
   const FRAME_N = 24 + NS * 8; // floats
   // Each sheet's own numbers, SHEET_N vec4s at its slot (Holo.send), bound at point 1: a layer's
   // sheets are one instanced draw, each instance reading its own here.
@@ -311,11 +320,15 @@ void main(){
     }
   }
   float edgeL = uEdgeOn * (.05 + .25 * core) * inside;
+  // Performans (uLite): a flat plate under its rim; no grid, scan, sheen, read, band or glow.
+  if (uLite > .5) { gridL = 0.; scanL = 0.; sheen = 0.; readL = 0.; bandL = 0.; warmK = 0.; own *= .5; }
   float shade = (1. - inside) * exp(-max(d, 0.) / 12.) * (.34 + .3 * uFlat) * smoothstep(0., 1., fillK);
   float dither = (h21(gl_FragCoord.xy) - .5) / 255. * fill;
 #ifdef DAY
   vec3 frost = mix(soft, vec3(.955, .962, .972), mix(.74, .9, uFlat) + uLift * .05);
   frost = mix(frost, sharp * .85 + .12, .16 * bevel * bevel * (1. - uFlat));
+  // Performans: no road blurred under it (Holo.under isn't drawn), a plate of one tone.
+  if (uLite > .5) frost = vec3(.93, .937, .947) + uLift * .01;
   float lines = clamp(gridL * 1.6 + scanL * 1.4 + rimL * .9 + edgeL + readL * .5, 0., 1.);
   float lift = clamp((own * 2.4 + sheen * 5. + bandL * 3. + readL + hair(d + 1.6, .2, px) * .55) * fill, 0., .7);
   vec3 col = frost * fill;
@@ -331,6 +344,8 @@ void main(){
   back = back * .92 + vec3(.0075, .0095, .0135);
   // A flat pane (a window, a dialog, a menu) has a stronger ground, so its words read.
   back = mix(back, back * .42 + vec3(.022, .026, .034), uFlat) + vec3(.004, .005, .007) * uLift;
+  // Performans: no road blurred under it (Holo.under isn't drawn), a plate of one tone.
+  if (uLite > .5) back = mix(vec3(.026, .031, .040), vec3(.022, .026, .034), uFlat) + vec3(.004, .005, .007) * uLift;
   vec3 c = uInk * (own + scanL + bandL + gridL + sheen + readL + rimL + edgeL);
   c += uWarmC * warmK;
   c += dither;
@@ -840,7 +855,7 @@ void main(){
       B[8] = T.ink[0]; B[9] = T.ink[1]; B[10] = T.ink[2]; B[11] = s.time;
       B[12] = T.red[0]; B[13] = T.red[1]; B[14] = T.red[2]; B[15] = s.still ? 1 : 0;
       B[16] = this.W; B[17] = this.H; B[18] = 1 / this.w8; B[19] = 1 / this.h8;
-      B[20] = this.dpr; B[21] = (PF && PF.slowSheet) || SLOW_SHEET ? 0 : 1;
+      B[20] = this.dpr; B[21] = (PF && PF.slowSheet) || SLOW_SHEET ? 0 : 1; B[22] = lite ? 1 : 0;
       // Each sheet's numbers, SHEET_FS's order.
       const S0 = this.sheetsAt / 4;
       let top = -1;
@@ -1135,6 +1150,7 @@ void main(){
   // road while its words already show; only its entrance's light (the rim drawn round, the frontier
   // sweeping across) still comes in. It fades in as it opens (popIn) and out as it closes (ghost).
   const POPUP = "[data-hroot=menu], [data-hroot=tip]";
+  const DIALOG = "[data-hroot=dialog]";
   const POP_IN = 0.12, POP_OUT = 0.16;
   // Popup roots first seen by this scan: they fade in once it is done.
   const popping = new Set();
@@ -1146,10 +1162,13 @@ void main(){
   const wholeRoot = (el) => { const r = el.closest("[data-hroot]"); return !!r && r.dataset.hwhole !== undefined; };
   function make(el) {
     const pop = el.closest(POPUP);
-    if (pop && !pop._hIn) {
-      pop._hIn = true;
-      if (!still && !FREEZE) popping.add(pop);
-      else if (pop._hA === 0) { delete pop._hA; pop.style.removeProperty("opacity"); } // held by heard, then stilled
+    // Under Performans a dialog fades in as a popup does, glass and words together (its own CSS
+    // opening is off there: styles/hud.css), its rim drawn whole.
+    const comes = pop || (lite ? el.closest(DIALOG) : null);
+    if (comes && !comes._hIn) {
+      comes._hIn = true;
+      if (fadesOn() && !FREEZE) popping.add(comes);
+      else if (comes._hA === 0) { delete comes._hA; comes.style.removeProperty("opacity"); } // held by heard, then stilled
     }
     // A closed popup's copy, fading out where it was, stands as it was: no entrance again.
     const whole = FREEZE || wholeRoot(el) || !!(pop && pop._hGhost);
@@ -1768,7 +1787,7 @@ void main(){
         for (const n of m.addedNodes) if (n.nodeType === 1) restyled.add(n);
         // A popup that came is held unseen until the kit's next frame fades it in (popIn): never a
         // frame of its words without its glass, though the road skips a frame (NightGround's cadence).
-        for (const n of m.addedNodes) if (n.nodeType === 1 && !still && !FREEZE && !n._hGhost && !n._hIn && n.hasAttribute("data-h") && n.matches(POPUP)) { n._hA = 0; n.style.opacity = "0"; }
+        for (const n of m.addedNodes) if (n.nodeType === 1 && fadesOn() && !FREEZE && !n._hGhost && !n._hIn && n.hasAttribute("data-h") && (n.matches(POPUP) || (lite && n.matches(DIALOG)))) { n._hA = 0; n.style.opacity = "0"; }
         touched.add(m.target);
         holeSet = null;
         if (!needScan) { for (const n of m.addedNodes) if (holdsKit(n)) { needScan = true; break; } }
@@ -1797,7 +1816,7 @@ void main(){
    * one never shown, or one whose place went with it. */
   function ghost(n, parent, before) {
     // One that left through a Vue <Transition> of its own (an (i)'s note) has faded already.
-    if (still || FREEZE || n.isConnected || !parent.isConnected || n._isLeaving !== undefined) return;
+    if (!fadesOn() || FREEZE || n.isConnected || !parent.isConnected || n._isLeaving !== undefined) return;
     const it = S.get(n) || S.get(n.querySelector("[data-h]"));
     if (!it || !it.shown || (n._hA ?? 1) < 0.02) return;
     const g = n.cloneNode(true);
@@ -2408,7 +2427,7 @@ void main(){
     occScene = null;
     if (lost || !holo) return;
     if (holo.W !== Math.max(1, Math.round(sc.w * sc.scale)) || holo.H !== Math.max(1, Math.round(sc.h * sc.scale))) holo.size(sc.w, sc.h, sc.scale);
-    holo.under(sc, args, underBox());
+    if (!lite) holo.under(sc, args, underBox());
     shot = build(dimNow());
     holo.send(shot);
     holo.occluded = false;
@@ -2478,9 +2497,11 @@ void main(){
     new MutationObserver(() => {
       const d = html.dataset.theme === "light";
       if (d !== day) setDay(d);
+      const l = liteNow();
+      if (l !== lite) { lite = l; dirty = 4; kick(); }
       const s = stillNow();
       if (s !== still) setStill(s);
-    }).observe(html, { attributes: true, attributeFilter: ["data-theme", "data-ground"] });
+    }).observe(html, { attributes: true, attributeFilter: ["data-theme", "data-ground", "data-look"] });
     // What restyles the whole page without a record of the page's: <html>'s attributes (the theme,
     // the surface, a class), the style sheets coming or changing, a font loaded.
     const restyle = () => { restyleAll = wordsAll = true; needMeasure = true; dirty = 3; kick(); };
@@ -2499,6 +2520,9 @@ void main(){
     document.addEventListener("contentvisibilityautostatechange", () => { needMeasure = true; dirty = 3; kick(); }, true);
     document.addEventListener("toggle", (e) => { const t = e.target; if (t && t.nodeType === 1) { restyled.add(t); touched.add(t); } }, true);
     T = day ? DUSK_T : NIGHT_T;
+    // The root's look and ground as they are now: set before the kit listened (main.ts).
+    lite = liteNow();
+    if (stillNow() !== still) setStill(stillNow());
     html.classList.toggle("h-still", still);
     html.classList.toggle("h-frozen", FREEZE);
     resize();
@@ -2600,8 +2624,8 @@ void main(){
       const ink = document.getElementById("road-ink");
       if (ink) want.add(ink);
     }
-    for (const r of want) if (!dimmed.has(r)) fade(r, 0.28, still ? 0.01 : 0.2);
-    for (const r of dimmed) if (!want.has(r) && r.isConnected) { fade(r, 1, still ? 0.01 : 0.18); undim.add(r); }
+    for (const r of want) if (!dimmed.has(r)) fade(r, 0.28, fadesOn() ? 0.2 : 0.01);
+    for (const r of dimmed) if (!want.has(r) && r.isConnected) { fade(r, 1, fadesOn() ? 0.18 : 0.01); undim.add(r); }
     for (const r of undim) if (want.has(r) || r._hA === undefined || r._hLeave || !r.isConnected) undim.delete(r);
     dimmed = want;
   }
@@ -2691,14 +2715,14 @@ void main(){
    * its data-delay, and unless the system fades the window in itself, glass and words over POP_IN. */
   function reopen(root, fadeIn = true) {
     if (!root) return;
-    if (fadeIn && !still && !FREEZE) { root._hA = 0; root.style.opacity = "0"; fade(root, 1, POP_IN); }
+    if (fadeIn && fadesOn() && !FREEZE) { root._hA = 0; root.style.opacity = "0"; fade(root, 1, POP_IN); }
     else if (root._hA !== undefined) { delete root._hA; root._hLeave = false; root.style.removeProperty("opacity"); note(root, "style"); }
     enter(root, 0);
     kick();
   }
   /** Such a window hidden: its popup unseen until reopen, so a show never starts from its last frame. */
   function shut(root) {
-    if (!root || still || FREEZE) return;
+    if (!root || !fadesOn() || FREEZE) return;
     root._hA = 0;
     root._hLeave = false;
     root.style.opacity = "0";

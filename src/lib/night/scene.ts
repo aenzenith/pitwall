@@ -506,6 +506,9 @@ export class Scene {
   /** The HUD kit (lib/hud/kit) may have put its opaque sheets into the depth buffer: the road is then
    * drawn at the far end of it and never where they stand. On the canvas only, never `into`. */
   depthTest = false;
+  /** The wet road mirrors the lights; not under Performans (window/night/NightGround: `lite`), which
+   * draws them once. */
+  wet = true;
   eye: number[] = [0, 5, 13];
   private vp: Float32Array = new Float32Array(16);
   private inv: Float32Array = new Float32Array(16);
@@ -768,14 +771,16 @@ export class Scene {
     }
     const scale = (this.h * (into?.scale ?? this.scale) * this.zoom) / (2 * Math.tan(FOV / 2));
     // The wet road's mirror first, under what it mirrors (fainter at dusk: MIR_VS).
-    const mirror = this.mirror;
-    gl.useProgram(mirror.program);
-    this.lights(mirror, u, scale);
-    this.view[0] = into?.width ?? this.canvas.width;
-    this.view[1] = into?.height ?? this.canvas.height;
-    this.many(mirror, "uView", this.view, 2);
-    gl.bindVertexArray(this.mirrorArray);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.mirrored < 0 ? this.count : this.mirrored);
+    if (this.wet) {
+      const mirror = this.mirror;
+      gl.useProgram(mirror.program);
+      this.lights(mirror, u, scale);
+      this.view[0] = into?.width ?? this.canvas.width;
+      this.view[1] = into?.height ?? this.canvas.height;
+      this.many(mirror, "uView", this.view, 2);
+      gl.bindVertexArray(this.mirrorArray);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.mirrored < 0 ? this.count : this.mirrored);
+    }
     const sprites = this.sprites;
     gl.useProgram(sprites.program);
     this.lights(sprites, u, scale);

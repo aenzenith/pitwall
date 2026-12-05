@@ -20,10 +20,10 @@ import { isMac, keys, shortcutModifiers } from "../lib/platform";
 import { recordingEnded, recordingStarts } from "../lib/shortcutRecording";
 import { api, now, snapshot, update } from "../lib/store";
 import { tabKey } from "../lib/tabs";
-import { resolveGround, resolvedTheme } from "../lib/theme";
+import { groundIn, resolveLook, resolvedTheme } from "../lib/theme";
 import { DOUBLE_CLICKS, doubleClickAgent, readTerminal, type DoubleClick, type TerminalSettings } from "../lib/terminalSettings";
 import { agentOn, agents } from "../lib/agents";
-import type { Agent, AgentDetail, ExtensionStatus, Ground, OpenTarget, Settings, Theme } from "../lib/types";
+import type { Agent, AgentDetail, ExtensionStatus, Ground, Look, OpenTarget, Settings, Theme } from "../lib/types";
 import BackupSection from "./backup/BackupSection.vue";
 import NotificationsPage from "./settings/NotificationsPage.vue";
 import AccountsSection from "./settings/AccountsSection.vue";
@@ -357,6 +357,12 @@ const RESUME: Array<{ id: Settings["resume"]; label: Key }> = [
   { id: "ask", label: "settings.resume.ask" },
   { id: "always", label: "settings.resume.always" },
   { id: "never", label: "settings.resume.never" },
+];
+
+/** How the windows are drawn (lib/theme: `look`). */
+const LOOKS: Array<{ id: Look; label: Key }> = [
+  { id: "quality", label: "settings.look.quality" },
+  { id: "performance", label: "settings.look.performance" },
 ];
 
 /** What the main window stands on in the dark theme (lib/theme: `ground`). */
@@ -869,8 +875,19 @@ function setTheme(theme: Theme): void {
   void save();
 }
 
-/** The ground the form holds, as it is drawn: none, or one it doesn't know, is the road in motion. */
-const groundShown = computed(() => resolveGround(form.ground));
+/** The look the form holds, as it is drawn: none, or one it doesn't know, is the full picture. */
+const lookShown = computed(() => resolveLook(form.look));
+
+function setLook(choice: Look): void {
+  if (lookShown.value === choice) return;
+  form.look = choice;
+  void save();
+}
+
+/** The ground the form holds, as it is drawn: none, or one it doesn't know, is the road in motion;
+ * under Performans the scene stands still, as Donmuş (lib/theme `groundIn`), and can't be picked.
+ * Picked meanwhile, it is the ground again once the look is Kalite. */
+const groundShown = computed(() => groundIn(form.ground, form.look));
 
 function setGround(choice: Ground): void {
   if (groundShown.value === choice) return;
@@ -1397,7 +1414,20 @@ function setGround(choice: Ground): void {
             <div class="hook-text"><span aria-hidden="true">{{ t("theme.label") }}</span></div>
             <ThemeSwitch :model-value="form.theme" @update:model-value="setTheme" />
           </div>
-          <!-- The dark theme's alone: in the light one it can't be picked, the ground there is plain. -->
+          <!-- Kalite or Performans, in both themes: this Mac's own, in no backup. -->
+          <div class="hook">
+            <div class="hook-text">
+              <span id="look-mode">{{ t("settings.look") }}</span>
+              <small>{{ t("settings.lookHint") }}</small>
+            </div>
+            <span data-h="seg" class="seg" role="group" aria-labelledby="look-mode">
+              <button v-for="choice in LOOKS" :key="choice.id" type="button" :aria-pressed="lookShown === choice.id" @click="setLook(choice.id)">
+                {{ t(choice.label) }}
+              </button>
+            </span>
+          </div>
+          <!-- The dark theme's alone: in the light one it can't be picked, the ground there is plain.
+               Under Performans the road never moves, so its scene can't be picked either. -->
           <div :class="['hook', { off: resolvedTheme === 'light' }]">
             <div class="hook-text">
               <span id="ground-mode">{{ t("settings.ground") }}</span>
@@ -1409,7 +1439,7 @@ function setGround(choice: Ground): void {
                 :key="choice.id"
                 type="button"
                 :aria-pressed="groundShown === choice.id"
-                :disabled="resolvedTheme === 'light'"
+                :disabled="resolvedTheme === 'light' || (lookShown === 'performance' && choice.id === 'scene')"
                 @click="setGround(choice.id)"
               >
                 {{ t(choice.label) }}
@@ -2070,6 +2100,12 @@ select.double {
 
 .hook.off .seg {
   opacity: 0.5;
+}
+
+/* One choice of a row that can't be picked now (Zemin's Sahne under Performans): faint, the others
+   as they are. */
+.seg > button:disabled {
+  color: var(--off);
 }
 
 .folder {

@@ -838,6 +838,13 @@ pub struct Settings {
     /// with no scene. A file before it, or a word that isn't one of them, reads as `scene`.
     #[serde(deserialize_with = "ground_or_scene")]
     pub ground: String,
+    /// How the windows are drawn (Settings › General, the first run's last step, `LOOKS`):
+    /// `quality`, the road, its glass and its openings as they are; `performance`, the same
+    /// picture drawn lighter (the road still, flat panes, menus and dialogs only fading in). A file
+    /// before it, or a word that isn't one of them, reads as `quality`. This Mac's own (its
+    /// graphics), in no backup.
+    #[serde(deserialize_with = "look_or_quality")]
+    pub look: String,
     /// The list's teams, in the order they are drawn (`core/teams.rs`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub teams: Vec<Team>,
@@ -908,6 +915,15 @@ pub const GROUNDS: [&str; 3] = ["scene", "frozen", "plain"];
 pub(crate) fn ground_or_scene<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     let value = Value::deserialize(deserializer)?;
     Ok(value.as_str().filter(|ground| GROUNDS.contains(ground)).unwrap_or(GROUNDS[0]).to_string())
+}
+
+/// How the windows can be drawn (`Settings::look`), the quality first: the default.
+pub const LOOKS: [&str; 2] = ["quality", "performance"];
+
+/// The look as a file or the form has it: one of `LOOKS`, the quality for anything else.
+fn look_or_quality<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(value.as_str().filter(|look| LOOKS.contains(look)).unwrap_or(LOOKS[0]).to_string())
 }
 
 /// What the empty terminal panel's box can open (`Settings::terminal_start`).
@@ -1074,6 +1090,7 @@ impl Default for Settings {
             rest_above: REST_ABOVE_DEFAULT,
             theme: "system".into(),
             ground: GROUNDS[0].into(),
+            look: LOOKS[0].into(),
             teams: Vec::new(),
             resume: "ask".into(),
             seen_version: None,

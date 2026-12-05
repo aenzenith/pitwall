@@ -1,7 +1,7 @@
 import { computed, ref, watchEffect } from "vue";
 
 import { snapshot } from "./store";
-import type { Ground, Theme } from "./types";
+import type { Ground, Look, Theme } from "./types";
 
 /**
  * How the app is drawn. Settings › General picks it (`settings.theme`): as the system is, dark, or
@@ -43,12 +43,37 @@ export function resolveGround(ground: Ground | undefined): Ground {
   return ground === "frozen" || ground === "plain" ? ground : "scene";
 }
 
+/** `look` as it is drawn: anything unknown, or none from an older core, is the full picture. */
+export function resolveLook(look: Look | undefined): Look {
+  return look === "performance" ? look : "quality";
+}
+
+/**
+ * How the windows are drawn, Settings › General's Görsel kip and the first run's last step: the
+ * full picture, or Performans, the same picture drawn lighter. The page's root carries it as
+ * `data-look` (every surface), which the HUD kit (lib/hud/kit) and the road (NightGround) read.
+ */
+export const look = computed<Look>(() => resolveLook(snapshot.value?.settings.look));
+
+/** Keeps the page's root on the look in use (`data-look`), from now on (main.ts, every surface). */
+export function followLook(): void {
+  watchEffect(() => (document.documentElement.dataset.look = look.value));
+}
+
+/** The ground drawn for `ground` in `look`: Performans never keeps the road moving, so its scene
+ * stands as Donmuş's still frame; Donmuş and Sade stay as they are. */
+export function groundIn(ground: Ground | undefined, look: Look | undefined): Ground {
+  const drawn = resolveGround(ground);
+  return drawn === "scene" && resolveLook(look) === "performance" ? "frozen" : drawn;
+}
+
 /**
  * What the main window stands on (window/night/NightGround), Settings › General's Zemin: the road
- * in motion, a still frame of it, or a plain night. The dark theme's only: the light one always
- * stands on its own plain ground, and the Overview draws the day's road over it.
+ * in motion, a still frame of it, or a plain night; never in motion while the look is Performans.
+ * The dark theme's only: the light one always stands on its own plain ground, and the Overview
+ * draws the day's road over it.
  */
-export const ground = computed<Ground>(() => resolveGround(snapshot.value?.settings.ground));
+export const ground = computed<Ground>(() => groundIn(snapshot.value?.settings.ground, snapshot.value?.settings.look));
 
 /** Keeps the main window's root on the ground in use (`data-ground`), from now on (main.ts). */
 export function followGround(): void {

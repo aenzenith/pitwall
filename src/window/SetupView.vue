@@ -14,6 +14,7 @@ import type { ExtensionStatus } from "../lib/types";
 import StepAgents from "./setup/StepAgents.vue";
 import StepAlerts from "./setup/StepAlerts.vue";
 import StepExtension from "./setup/StepExtension.vue";
+import StepLook from "./setup/StepLook.vue";
 import StepProjects from "./setup/StepProjects.vue";
 import StepStartup from "./setup/StepStartup.vue";
 
@@ -30,7 +31,7 @@ import StepStartup from "./setup/StepStartup.vue";
 const props = defineProps<{ fade: boolean; covered: boolean }>();
 const emit = defineEmits<{ done: []; openPhone: []; stage: [stage: "welcome" | "steps"] }>();
 
-type Step = "projects" | "agents" | "extension" | "startup" | "alerts";
+type Step = "projects" | "agents" | "extension" | "startup" | "alerts" | "look";
 
 const steps = computed<Array<{ id: Step; title: Key; hint: Key }>>(() => [
   { id: "projects", title: "setup.step.projects", hint: "setup.step.projectsHint" },
@@ -40,6 +41,8 @@ const steps = computed<Array<{ id: Step; title: Key; hint: Key }>>(() => [
   { id: "startup", title: "setup.step.startup", hint: "setup.step.startupHint" },
   // The pitwall command is macOS's alone so far: elsewhere its line says nothing of it.
   { id: "alerts", title: "setup.step.alerts", hint: isMac ? "setup.step.alertsHint" : "setup.step.alertsHintNoCli" },
+  // How Pitwall is drawn, Kalite or Performans (the user's pick, 6 Dec: a step of its own, the last).
+  { id: "look", title: "setup.step.look", hint: "setup.step.lookHint" },
 ]);
 const order = computed(() => steps.value.map((item) => item.id));
 
@@ -78,7 +81,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", checkExtension));
 
 /* ---------- the pages ---------- */
 
-/** A step is done when its condition holds. The last two have none: they are always done, so
+/** A step is done when its condition holds. The last three have none: they are always done, so
  * they show green whether anything in them was touched or not. */
 const done = computed<Record<Step, boolean>>(() => ({
   projects: !!snapshot.value?.projects.length,
@@ -88,6 +91,7 @@ const done = computed<Record<Step, boolean>>(() => ({
   extension: !!extension.value?.version,
   startup: true,
   alerts: true,
+  look: true,
 }));
 
 const page = ref<"welcome" | Step>("welcome");
@@ -276,6 +280,7 @@ async function leave(by: "later" | "finish"): Promise<void> {
         <StepExtension v-show="shown === 'extension'" id="setup-pane-extension" role="group" aria-labelledby="setup-title-extension" :editor="editor" :status="extension" :checking="checking" :failed="checkFailed" @recheck="checkExtension" />
         <StepStartup v-show="shown === 'startup'" id="setup-pane-startup" role="group" aria-labelledby="setup-title-startup" />
         <StepAlerts v-show="shown === 'alerts'" id="setup-pane-alerts" role="group" aria-labelledby="setup-title-alerts" :shown="shown === 'alerts'" :covered="covered" @open-phone="emit('openPhone')" />
+        <StepLook v-show="shown === 'look'" id="setup-pane-look" role="group" aria-labelledby="setup-title-look" />
       </div>
       <div class="foot">
         <button type="button" data-h="btn" data-quiet class="later" :disabled="!!leaving" :aria-busy="leaving === 'later'" @click="leave('later')">

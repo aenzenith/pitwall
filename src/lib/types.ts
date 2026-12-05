@@ -136,6 +136,10 @@ export type Theme = "system" | "dark" | "light";
  * road as a still frame, or a plain night. */
 export type Ground = "scene" | "frozen" | "plain";
 
+/** How the windows are drawn (lib/theme: `look`): the full picture, or the same one drawn lighter
+ * (the road still, flat panes, menus and dialogs only fading in). This Mac's own. */
+export type Look = "quality" | "performance";
+
 export type Project = {
   path: string;
   name: string;
@@ -250,6 +254,8 @@ export type Settings = {
   theme: Theme;
   /** What the main window stands on in the dark theme (lib/theme); none from an older core. */
   ground?: Ground;
+  /** How the windows are drawn (lib/theme); none from an older core. */
+  look?: Look;
   /** The list's teams, in the order they are drawn; changed through the `team*` commands only. */
   teams?: Team[];
   /** Settings › Integrations' switches (lib/clickup); changed through their own commands only. */

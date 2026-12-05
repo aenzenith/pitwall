@@ -67,9 +67,11 @@ const onOverview = computed(() => props.page === "overview");
 const root = document.documentElement;
 const theme = ref(root.dataset.theme ?? "dark");
 const ground = ref(root.dataset.ground ?? "scene");
+const lookAt = ref(root.dataset.look ?? "quality");
 const attributes = new MutationObserver(() => {
   theme.value = root.dataset.theme ?? "dark";
   ground.value = root.dataset.ground ?? "scene";
+  lookAt.value = root.dataset.look ?? "quality";
 });
 
 const motionQuery = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -87,6 +89,11 @@ const drawn = computed(() => onOverview.value || ground.value !== "plain");
 /** The road moves by itself: the ground is a scene and the system doesn't ask for less motion.
  * Otherwise it is drawn as still frames, while the camera moves and when what it shows changes. */
 const moving = computed(() => ground.value === "scene" && !reduce.value);
+
+/** Performans (Settings › General's Görsel kip, lib/theme `look`): the same road drawn lighter. Its
+ * ground is never in motion (lib/theme `ground`: the scene stands as Donmuş's still frame), so no
+ * fly-in plays; no particles come down the road and the wet road mirrors no light. */
+const lite = computed(() => lookAt.value === "performance");
 
 /* ---------- the scene ---------- */
 
@@ -458,7 +465,7 @@ function frame(stamp: number): void {
   const it = playing ? 1 - Math.pow(1 - clamp((intro.t - 0.1) / 3.4, 0, 1), 3) : 1;
   // The road's words come once the camera is nearly down: far up they would only pile together.
   if (ov && !landed.value && it > 0.9) landed.value = true;
-  const fade = Math.min(playing ? clamp(intro.t / 1.3, 0, 1) : 1, clamp((stamp - born) / 600, 0, 1));
+  const fade = Math.min(playing ? clamp(intro.t / 1.3, 0, 1) : 1, clamp((stamp - born) / (lite.value ? 200 : 600), 0, 1));
 
   const busy =
     !settled(cam.pg, pgTo) ||
@@ -540,15 +547,17 @@ function frame(stamp: number): void {
   // it and by its ratio, not its hours: a press from 2 h to 8 h sets them off gently instead of a
   // fifth of the way in one frame, and zooming in and out go alike.
   run.hours = live && run.hours > 0 ? run.hours * (cam.hz / run.hours) ** (1 - Math.exp(-Math.min(0.1, real) * 6)) : cam.hz;
-  tunnel(sc, pal, {
-    at: run.flow,
-    v: run.v,
-    share: run.share,
-    hours: run.hours,
-    shift: cam.fz * 0.92,
-    foot: footAt ? footAt.z : 6,
-    still: !live,
-  });
+  if (!lite.value)
+    tunnel(sc, pal, {
+      at: run.flow,
+      v: run.v,
+      share: run.share,
+      hours: run.hours,
+      shift: cam.fz * 0.92,
+      foot: footAt ? footAt.z : 6,
+      still: !live,
+    });
+  sc.wet = !lite.value;
   const span = (i: number): [number, number] => (i >= 0 && i < r.lanes.length ? laneSpan(r, i) : [1, 0]);
   const dropAt = span(heldLane);
   const args: Frame = {
@@ -599,7 +608,7 @@ function frame(stamp: number): void {
 setWaker(wakeUp);
 
 // What the road shows changed, or where it is looked from: a still ground draws it once more.
-watch([road, () => props.panel, panelOver, onOverview, moving, now], wakeUp);
+watch([road, () => props.panel, panelOver, onOverview, moving, lite, now], wakeUp);
 watch(() => [look.focus, look.hot, look.fly, look.hotGate, look.held?.target, look.held?.path], wakeUp);
 watch(visible, (on) => (on ? wakeUp() : cancel()));
 // The Overview draws at the screen's pixels, another page at half its own.
@@ -628,7 +637,7 @@ function onScale(): void {
 
 onMounted(() => {
   KIT.start();
-  attributes.observe(root, { attributes: true, attributeFilter: ["data-theme", "data-ground"] });
+  attributes.observe(root, { attributes: true, attributeFilter: ["data-theme", "data-ground", "data-look"] });
   motionQuery?.addEventListener("change", onMotion);
   followScale();
   observer = new ResizeObserver(fit);

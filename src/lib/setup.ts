@@ -6,7 +6,8 @@ import { shortcutLabel } from "./format";
 import { t } from "./i18n";
 import { isMac } from "./platform";
 import { api, snapshot } from "./store";
-import type { Candidate } from "./types";
+import { resolveLook } from "./theme";
+import type { Candidate, Look } from "./types";
 
 const DAY = 86_400_000;
 
@@ -60,7 +61,7 @@ export function shortcutCaps(hotkey: string): string[] {
 }
 
 type SwitchKey = "suggestProjects" | "shortcut" | "launchAtLogin";
-type Picks = Partial<Record<SwitchKey, boolean>> & { editor?: string };
+type Picks = Partial<Record<SwitchKey, boolean>> & { editor?: string; look?: Look };
 
 /** What the switches (and the editor) were just set to and the snapshot doesn't say yet: every
  * save carries all of them, so one save never writes an older value over another's. */
@@ -116,4 +117,15 @@ export function useEditor(): { editor: ComputedRef<string>; error: Ref<string>; 
   const editor = computed(() => picked.editor ?? stored.value);
 
   return { editor, error, set: (next) => save("editor", next, () => stored.value, error) };
+}
+
+/** The look (Kalite or Performans), as the first run's last step picks it: what was just picked until
+ * the snapshot says what is stored, as `useSwitch` has it. Saved at once, so the window behind is
+ * drawn so from the click on. */
+export function useLook(): { look: ComputedRef<Look>; error: Ref<string>; set: (next: Look) => Promise<void> } {
+  const error = ref("");
+  const stored = computed(() => resolveLook(snapshot.value?.settings.look));
+  const look = computed(() => picked.look ?? stored.value);
+
+  return { look, error, set: (next) => save("look", next, () => stored.value, error) };
 }
