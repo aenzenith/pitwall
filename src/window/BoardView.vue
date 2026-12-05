@@ -923,12 +923,32 @@ const ghostStyle = computed(() =>
 
 <template>
   <div class="board-page">
-    <!-- Its heading and free space drag the window; the picker, search and button stay clickable. -->
+    <!-- Two rows, as the Garage's head: the title with what adds cards, then what picks the cards
+         shown. Their headings and free space drag the window; the controls stay clickable. -->
     <header class="board-bar" :data-tauri-drag-region="dragRegion">
       <div class="board-heading">
         <span class="board-title">{{ t("board.title") }}</span>
         <span class="board-subtitle">{{ subtitle }}</span>
       </div>
+      <button v-if="clickupProject" type="button" class="board-add cu-open" :title="t('clickup.take')" data-h="btn" @click="picking = true">
+        <ClickUpMark :size="13" />
+        <span class="board-add-text">{{ t("clickup.take") }}</span>
+      </button>
+      <button type="button" class="board-add" :title="t('board.addCard')" :disabled="!projects.length" data-h="btn" data-primary @click="openAdd">
+        <Icon name="plus" :size="13" />
+        <span class="board-add-text">{{ t("board.addCard") }}</span>
+        <span class="board-keys" aria-hidden="true">{{ keys("mod+KeyN") }}</span>
+      </button>
+    </header>
+
+    <!-- The project and the search at the left, the days and the views at the right. -->
+    <div class="board-filters" :data-tauri-drag-region="dragRegion">
+      <ProjectPicker :projects="projects" :scope="scope" :waits="waits" label="board.pickerLabel" @pick="show" />
+      <label class="board-search" data-h="field">
+        <Icon name="search" :size="13" />
+        <input v-model="query" type="search" :placeholder="t('board.search')" :aria-label="t('board.search')" spellcheck="false" @keydown.down.prevent="focusSelected()" />
+      </label>
+      <span class="board-gap" :data-tauri-drag-region="dragRegion" />
       <PeriodPicker v-model="period" />
       <!-- A project's board only: every project's is drawn one way. -->
       <div v-if="project" class="board-views" role="group" :aria-label="t('board.view.label')" data-h="seg">
@@ -945,21 +965,7 @@ const ghostStyle = computed(() =>
           <Icon :name="option.icon" :size="14" />
         </button>
       </div>
-      <label class="board-search" data-h="field">
-        <Icon name="search" :size="13" />
-        <input v-model="query" type="search" :placeholder="t('board.search')" :aria-label="t('board.search')" spellcheck="false" @keydown.down.prevent="focusSelected()" />
-      </label>
-      <ProjectPicker :projects="projects" :scope="scope" :waits="waits" label="board.pickerLabel" @pick="show" />
-      <button v-if="clickupProject" type="button" class="board-add cu-open" :title="t('clickup.take')" data-h="btn" @click="picking = true">
-        <ClickUpMark :size="13" />
-        <span class="board-add-text">{{ t("clickup.take") }}</span>
-      </button>
-      <button type="button" class="board-add" :title="t('board.addCard')" :disabled="!projects.length" data-h="btn" data-primary @click="openAdd">
-        <Icon name="plus" :size="13" />
-        <span class="board-add-text">{{ t("board.addCard") }}</span>
-        <span class="board-keys" aria-hidden="true">{{ keys("mod+KeyN") }}</span>
-      </button>
-    </header>
+    </div>
 
     <!-- The HUD's room (lib/hud): the board and the card's details side by side, each a sheet,
          ending above the terminal panel that lies over the page (WindowApp: `--panel-over`). -->
@@ -1171,7 +1177,9 @@ const ghostStyle = computed(() =>
   flex-shrink: 0;
 }
 
-/* As tall as the projects toolbar, so switching never moves the title. */
+/* As tall as the projects toolbar, so switching never moves the title. Its second row (the
+   filters) stands under it as the Garage's does: 44 px, so the columns' heads still meet the
+   details' 100 px head. No line between them: the filters belong to the same head. */
 .board-bar {
   position: relative;
   z-index: 1;
@@ -1181,39 +1189,19 @@ const ghostStyle = computed(() =>
   align-items: center;
   gap: 10px;
   padding: 0 18px 0 22px;
-  container-type: inline-size;
+  container: board-bar / inline-size;
 }
 
-/* Without room for the days' tabs beside the rest, one button holds them (PeriodPicker), and the
-   subtitle gives way well before a control's name is cut; the title keeps its room. */
-@container (max-width: 1100px) {
-  .board-bar :deep(.period-full) {
-    display: none;
-  }
-
-  .board-bar :deep(.period-compact) {
-    display: inline-flex;
-  }
-
-  .board-bar > .board-heading {
-    flex-shrink: 1000;
-    min-width: 64px;
-  }
-}
-
-/* Narrower still (the window at its first size): that button's icon alone, and "Add card"
-   without its keys. */
-@container (max-width: 900px) {
-  .board-bar :deep(.compact-text),
-  .board-bar :deep(.compact-more),
+/* Narrower (beside the terminal panel at the window's side): "Add card" without its keys. */
+@container board-bar (max-width: 520px) {
   .board-add .board-keys {
     display: none;
   }
 }
 
-/* Narrower: "Add card" is its plus alone (still its tooltip, and read out), before its name would
-   be cut in any language. */
-@container (max-width: 625px) {
+/* Narrower still: "Add card" (and ClickUp's button) is its icon alone (still its tooltip, and read
+   out), before its name would be cut in any language. */
+@container board-bar (max-width: 400px) {
   .board-add-text {
     position: absolute;
     width: 1px;
@@ -1224,46 +1212,68 @@ const ghostStyle = computed(() =>
   }
 }
 
-/* Narrower still: the project picker is its folder alone (its name stays as its tooltip, and read
-   out). */
-@container (max-width: 495px) {
-  .board-bar :deep(.ppick) {
+/* Over the room's free tops, as the bar is, so that its clicks stay its own. */
+.board-filters {
+  position: relative;
+  z-index: 1;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px 8px 22px;
+  container: board-filters / inline-size;
+}
+
+/* The free room between the two sides, which drags the window as the bar's does. */
+.board-gap {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: stretch;
+}
+
+/* Without room for the days' tabs beside the rest once the search box has given way, one button
+   holds them (PeriodPicker), before a project's name would be cut. */
+@container board-filters (max-width: 680px) {
+  .board-filters :deep(.period-full) {
+    display: none;
+  }
+
+  .board-filters :deep(.period-compact) {
+    display: inline-flex;
+  }
+}
+
+/* Narrower still: that button's icon alone. */
+@container board-filters (max-width: 520px) {
+  .board-filters :deep(.compact-text),
+  .board-filters :deep(.compact-more) {
+    display: none;
+  }
+}
+
+/* Narrower: the project picker is its folder alone (its name stays as its tooltip, and read out). */
+@container board-filters (max-width: 440px) {
+  .board-filters :deep(.ppick) {
     min-width: 0;
     flex-shrink: 0;
   }
 
-  .board-bar :deep(.ppick-text),
-  .board-bar :deep(.ppick-more) {
+  .board-filters :deep(.ppick-text),
+  .board-filters :deep(.ppick-more) {
     display: none;
   }
 
-  .board-bar :deep(.ppick-every) {
+  .board-filters :deep(.ppick-every) {
     display: block;
   }
 
-  .board-bar :deep(.ppick-button) {
+  .board-filters :deep(.ppick-button) {
     padding: 0 8px;
   }
-}
 
-/* The window at its narrowest: the bar has never had room for all of it, and the days' button
-   takes none from the rest (the title and the search box give it up). From a little wider on
-   already, or the plus would be pushed out of the bar. */
-@container (max-width: 460px) {
-  .board-bar > .board-heading {
-    min-width: 0;
-  }
-
-  .board-bar > .board-search {
+  .board-filters > .board-search {
     min-width: 64px;
-  }
-}
-
-/* Narrowest, on a project's board (the one with views): the bar's plus steps aside; Up next's own
-   plus adds the same card, and so does the shortcut. */
-@container (max-width: 285px) {
-  .board-bar:has(> .board-views) > .board-add {
-    display: none;
   }
 }
 
@@ -1311,14 +1321,14 @@ const ghostStyle = computed(() =>
   text-overflow: ellipsis;
 }
 
-/* The first to give way when the bar runs out of room: so much sooner than the rest that they
+/* The first to give way when the filters run out of room: so much sooner than the rest that they
    lose no part of a pixel (which would already cut a label short) until it is at its narrowest. */
 .board-search {
   flex-shrink: 10000;
   display: flex;
   align-items: center;
   gap: 7px;
-  width: 200px;
+  width: 300px;
   min-width: 110px;
   height: 28px;
   padding: 0 10px;

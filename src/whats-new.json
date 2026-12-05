@@ -210,6 +210,27 @@
         "ja": "「設定 › 連携」でカレンダーを接続すると、次の Meet、Zoom、Teams のミーティングが道路に表示されます。「参加」を押せばブラウザで開きます。",
         "zh-Hans": "在“设置 › 集成”里连接日历，下一场 Meet、Zoom 或 Teams 会议就会出现在道路上。点一下“加入”就会在浏览器中打开。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "A roomier board bar",
+        "tr": "Panonun üst çubuğu ferahladı",
+        "de": "Mehr Luft in der Board-Leiste",
+        "es": "Una barra del tablero más despejada",
+        "ru": "Панель доски стала просторнее",
+        "ja": "ボードのバーがすっきりしました",
+        "zh-Hans": "看板顶栏更清爽了"
+      },
+      "body": {
+        "en": "The project picker, the search and the days now have their own row under the title, just like in the Garage.",
+        "tr": "Proje seçici, arama ve günler artık Garajdaki gibi başlığın altında kendi satırında duruyor.",
+        "de": "Projektauswahl, Suche und Tage haben jetzt ihre eigene Zeile unter dem Titel, genau wie in der Garage.",
+        "es": "El selector de proyecto, la búsqueda y los días tienen ahora su propia fila bajo el título, igual que en el Garaje.",
+        "ru": "Выбор проекта, поиск и дни теперь стоят в своей строке под заголовком, как в Гараже.",
+        "ja": "プロジェクトの選択、検索、日付がタイトルの下の専用の行に移りました。ガレージと同じ並びです。",
+        "zh-Hans": "项目选择、搜索和日期现在单独排在标题下方的一行，和车库里一样。"
+      }
     }
   ]
 }
