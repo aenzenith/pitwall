@@ -1174,9 +1174,14 @@ const IMAGES_VAR: &str = "PITWALL_IMAGES";
 /// so no shell syntax in it runs and nothing in it reads as one of Claude's options. The shell
 /// that stays after Claude is started without it.
 ///
-/// `images`, the folder of the images that prompt names, becomes one of Claude's directories
-/// (`--add-dir`): Claude reads a file outside the project only after asking, and a card's images
-/// are outside it. The folder goes in `PITWALL_IMAGES`, never into the command line either.
+/// `images`, the folder of the images that prompt names, is one Claude may read for that start
+/// alone (`--allowedTools "Read(//<folder>/**)"`): Claude reads a file outside the project only
+/// after asking, and a card's images are outside it. It isn't made one of Claude's directories
+/// (`--add-dir`): from 2.1.326 on, an interactive Claude asks first whether to trust such a folder,
+/// on every start since the answer isn't kept, and with a first prompt its answer by default is
+/// "No, exit", a question no one sees in a tab opened unasked. Only a folder whose path the rule
+/// takes as it is (`plain_rule_path`) gets the rule; any other is still added as before. The
+/// folder goes in `PITWALL_IMAGES`, never into the command line either.
 ///
 /// `session`, the id a lap's run gives its new session (`--session-id`), is written into the
 /// line: only a session id (a UUID, `is_session_id`) gets there, anything else is left out.
@@ -1186,6 +1191,9 @@ pub(super) fn claude_command(shell: &str, prompt: Option<&str>, start: Start, im
     let mode = format!("{}{}", start.line(), session_flag(session));
     let images = images.filter(|_| prompt.is_some());
     let script = match (prompt, images) {
+        (Some(_), Some(folder)) if plain_rule_path(folder) => {
+            format!("claude{mode} --allowedTools \"Read(/${IMAGES_VAR}/**)\" -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} -u {IMAGES_VAR} '{quoted}' -l")
+        }
         (Some(_), Some(_)) => format!("claude{mode} --add-dir \"${IMAGES_VAR}\" -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} -u {IMAGES_VAR} '{quoted}' -l"),
         (Some(_), None) => format!("claude{mode} -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} '{quoted}' -l"),
         (None, _) => format!("claude{mode}; exec '{quoted}' -l"),
@@ -1200,6 +1208,15 @@ pub(super) fn claude_command(shell: &str, prompt: Option<&str>, start: Start, im
         command.env(IMAGES_VAR, images);
     }
     command
+}
+
+/// Whether Claude's permission rule takes `folder` as it is written: an absolute path of letters,
+/// digits, spaces and `/._-+@,:~=%` alone, so nothing in it reads as a pattern (`*`, `?`, `[`,
+/// `!`, `\`) or ends the rule (`)`). Pitwall's own folders (`board-images/`, `prompt-images/`
+/// beside the settings) are such paths.
+#[cfg(unix)]
+fn plain_rule_path(folder: &Path) -> bool {
+    folder.to_str().is_some_and(|path| path.starts_with('/') && path.chars().all(|c| c.is_alphanumeric() || " /._-+@,:~=%".contains(c)))
 }
 
 /// `cmd.exe /K` can't take arbitrary text safely: `%VAR%` expands before quoting is parsed, so
@@ -1497,9 +1514,15 @@ mod tests {
         for (start, program, line, args) in every_start() {
             assert_eq!(script(&command(start, None, None)), format!("{program}{line}; exec '/bin/zsh' -l"));
             assert_eq!(script(&command(start, Some("x"), None)), format!("{program}{line} -- \"$PITWALL_PROMPT\"; exec env -u PITWALL_PROMPT '/bin/zsh' -l"));
+            // The images' folder: Claude may read it (never asked to trust it as a directory of
+            // its own), Codex has it added.
+            let images = match start.agent {
+                Agent::Claude => r#"--allowedTools "Read(/$PITWALL_IMAGES/**)""#,
+                Agent::Codex => r#"--add-dir "$PITWALL_IMAGES""#,
+            };
             assert_eq!(
-                script(&command(start, Some("x"), Some(Path::new("/tmp/images")))),
-                format!("{program}{line} --add-dir \"$PITWALL_IMAGES\" -- \"$PITWALL_PROMPT\"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '/bin/zsh' -l")
+                script(&command(start, Some("x"), Some(Path::new("/Users/me/Library/Application Support/com.aenzenith.pitwall/prompt-images/0f3c")))),
+                format!("{program}{line} {images} -- \"$PITWALL_PROMPT\"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '/bin/zsh' -l")
             );
 
             assert_eq!(windows(start), args);
@@ -1572,6 +1595,13 @@ mod tests {
             let script = args.last().unwrap();
             assert!(script.contains(r#" --add-dir "$PITWALL_IMAGES" -- "$PITWALL_PROMPT";"#), "{script}");
             assert!(script.ends_with("exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '/bin/zsh' -l"), "{script}");
+        }
+
+        // Claude's read rule takes only a path it reads as written: one that a pattern or the
+        // rule's end could hide in is added as a directory instead, never widened into a rule.
+        for folder in ["/Users/me/**", "/Users/me/a*b/board-images/a-0", "/Users/me/a)/b", "/Users/[me]/x", "/Users/me/!x", r"/Users/me\x", "relative/board-images/a-0"] {
+            let script = script(&command(Start::default(), Some("x"), Some(Path::new(folder))));
+            assert!(script.contains(r#" --add-dir "$PITWALL_IMAGES" -- "#) && !script.contains("--allowedTools"), "{folder}: {script}");
         }
     }
 

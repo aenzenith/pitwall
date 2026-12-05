@@ -20,8 +20,9 @@
 //!
 //! An image pasted into a card's note is `[Image #n]` in the note's text, as Claude Code writes
 //! one in its prompt, and a file in the card's own folder under `board-images/`, beside
-//! `board.json`. A given card names those files under its text, and Claude starts with that
-//! folder among its directories (`--add-dir`), so it reads them without asking.
+//! `board.json`. A given card names those files under its text, and Claude starts with a rule
+//! that lets it read that folder alone (`claude_command` in `terminal.rs`), so it reads them
+//! without asking; Codex with the folder among its directories (`--add-dir`).
 //!
 //! A given card asks Claude to end with a short summary, and the card's details show what
 //! Claude last said in its session once the work is over, as a session's details do

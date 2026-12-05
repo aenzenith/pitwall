@@ -21,6 +21,27 @@
         "ja": "Codex 0.174 から、Codex で信頼していないフォルダのタスクはファイルを一つも開けないのに、問題なく終わったように見えていました。今はまた普通に読めます。",
         "zh-Hans": "从 Codex 0.174 起，在你没有在 Codex 里信任的文件夹中，任务连一个文件都打不开，看起来却一切正常。现在它又能正常读取了。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Cards with pictures start right away",
+        "tr": "Resimli kartların soruda takılması düzeltildi",
+        "de": "Karten mit Bildern starten sofort",
+        "es": "Las tarjetas con imágenes arrancan sin esperas",
+        "ru": "Карточки с картинками запускаются сразу",
+        "ja": "画像付きのカードがすぐ始まるようになりました",
+        "zh-Hans": "带图片的卡片能直接开工了"
+      },
+      "body": {
+        "en": "When a card or the empty panel hands Claude pictures, it no longer stops at its question about trusting a folder. It just reads them.",
+        "tr": "Bir kart ya da boş paneldeki kutu Claude'a resim verdiğinde Claude artık klasöre güvenip güvenmediğini sormuyor. Resimleri doğrudan okuyor.",
+        "de": "Gibt eine Karte oder das leere Panel Claude Bilder mit, fragt Claude nicht mehr, ob du einem Ordner vertraust. Es liest sie einfach.",
+        "es": "Cuando una tarjeta o el panel vacío le pasan imágenes a Claude, ya no se detiene a preguntar si confías en una carpeta. Simplemente las lee.",
+        "ru": "Когда карточка или пустая панель передаёт Claude картинки, он больше не спрашивает, доверяете ли вы папке, а сразу их читает.",
+        "ja": "カードや空のパネルから画像を渡しても、Claude がフォルダを信頼するか尋ねて止まることはなくなりました。そのまま画像を読みます。",
+        "zh-Hans": "通过卡片或空面板把图片交给 Claude 时，它不会再停下来问你是否信任某个文件夹，而是直接读取图片。"
+      }
     }
   ]
 }

@@ -2,8 +2,9 @@
 //! (`window/TerminalEmpty.vue`). An agent in a terminal sees a picture only as a file, so the core
 //! writes each one into a folder of its own under `prompt-images/`, beside the settings and
 //! readable by the user alone, names the files under the prompt as a given board card names its
-//! images (`[Image #n] <path>`), and the agent starts with that folder among its directories
-//! (`--add-dir`), so it reads them without asking. Only the bytes of an image are written
+//! images (`[Image #n] <path>`), and the agent starts able to read that folder without asking:
+//! Claude with a rule that lets it read the folder alone, Codex with the folder among its
+//! directories (`claude_command`, `codex_command` in `terminal.rs`). Only the bytes of an image are written
 //! (`board::decode_image`: by how they start), under names the core makes. Nothing else of them
 //! is kept: a folder goes once it is a day old, swept at a start and whenever another is written;
 //! the agent read its files at its first turn.
