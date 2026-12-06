@@ -10,6 +10,10 @@ use crate::settings::AccountSettings;
 /// How long an account's sign-in end, as Claude Code said it, is shown before it is asked again.
 const LOGIN_END_FOR: Duration = Duration::from_secs(10 * 60);
 
+/// How long after Claude Code was asked to renew an account's lapsed token it isn't asked again
+/// (`renew_claude_token`): a sign-in it can't renew is told, not asked about on every read.
+const RENEW_EVERY: Duration = Duration::from_secs(10 * 60);
+
 /// One asking at a time: a second caller waits for it, then finds its answers.
 static ASKING_LOGIN_ENDS: Mutex<()> = Mutex::new(());
 
@@ -163,10 +167,40 @@ impl Core {
         end
     }
 
+    /// Asks Claude Code to renew the access token of the account `id` (its folder `dir`; none: the
+    /// main one), which lapsed while no Claude of it ran (`usage::UsageWatch`): `claude auth status
+    /// --json`, as Settings asks it, renews it as it starts, and what it says of the sign-in is
+    /// kept as Settings keeps it. Pitwall renews nothing itself. Whether it was asked: never while
+    /// Claude is off or not found, of a Claude Code older than 2.1.318 (which could sign out when
+    /// such a command ended mid-renewal), or within `RENEW_EVERY` of the last time for that account.
+    pub fn renew_claude_token(&self, id: &str, dir: Option<&str>) -> bool {
+        let asked = {
+            let inner = self.lock();
+            agents::agent_on(&inner, Agent::Claude) && inner.found.contains(&Agent::Claude)
+        };
+        if !asked || !self.agent_version(Agent::Claude).is_some_and(|version| login_end::speaks(&version)) {
+            return false;
+        }
+        {
+            let mut inner = self.lock();
+            if inner.token_renewals.get(id).is_some_and(|at| at.elapsed() < RENEW_EVERY) {
+                return false;
+            }
+            inner.token_renewals.insert(id.to_string(), Instant::now());
+        }
+        let _one = ASKING_LOGIN_ENDS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let dir = dir.map(str::to_string);
+        let end = login_end::renew(dir.as_deref());
+        self.lock().login_ends.insert(id.to_string(), (Instant::now(), dir, end.unwrap_or_default()));
+        true
+    }
+
     /// Forgets what Claude Code said of the account `id`'s sign-in: it was renewed, or the account
     /// removed.
     pub fn forget_login_end(&self, id: &str) {
-        self.lock().login_ends.remove(id);
+        let mut inner = self.lock();
+        inner.login_ends.remove(id);
+        inner.token_renewals.remove(id);
     }
 }
 

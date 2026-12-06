@@ -167,7 +167,7 @@ impl Fuel {
     pub fn new(app: &AppHandle, claude_projects: PathBuf) -> Self {
         Self {
             app: app.clone(),
-            usage: Mutex::new(vec![(accounts::MAIN.to_string(), watch(app, accounts::MAIN, Source::account(None)))]),
+            usage: Mutex::new(vec![(accounts::MAIN.to_string(), watch(app, accounts::MAIN, None, Source::account(None)))]),
             spend: Mutex::new(Spend::new(claude_projects)),
             today: Mutex::new(None),
             sessions: Mutex::new(HashMap::new()),
@@ -190,18 +190,17 @@ impl Fuel {
     /// The watch of each account `settings` lists: one is made for an account added (and read at
     /// once) and dropped for one removed.
     pub fn follow_accounts(&self, settings: &Settings) {
-        let wanted: Vec<(String, Source)> = std::iter::once((accounts::MAIN.to_string(), Source::account(None)))
-            .chain(settings.accounts.others.iter().map(|account| (account.id.clone(), Source::account(Some(&account.dir)))))
-            .collect();
+        let wanted: Vec<(String, Option<String>)> = std::iter::once((accounts::MAIN.to_string(), None)).chain(settings.accounts.others.iter().map(|account| (account.id.clone(), Some(account.dir.clone())))).collect();
         let made = {
             let mut usage = lock(&self.usage);
             let mut kept: Vec<(String, UsageWatch)> = Vec::new();
             let mut made = Vec::new();
-            for (id, source) in wanted {
+            for (id, dir) in wanted {
+                let source = Source::account(dir.as_deref());
                 match usage.iter().position(|(known, watch)| *known == id && *watch.source() == source) {
                     Some(at) => kept.push(usage.remove(at)),
                     None => {
-                        let new = watch(&self.app, &id, source);
+                        let new = watch(&self.app, &id, dir, source);
                         made.push(new.clone());
                         kept.push((id, new));
                     }
@@ -883,10 +882,14 @@ fn told_before(alerted: &Alerted, key: &(String, String), window: &Window) -> Op
     alerted.get(key).filter(|(reset, _)| same(*reset)).map(|(_, told)| *told)
 }
 
-/// A watch of the account `id`'s limits, which tells `Fuel` when they change.
-fn watch(app: &AppHandle, id: &str, source: Source) -> UsageWatch {
+/// A watch of the account `id`'s limits (its folder `dir`; none: the main one), which tells `Fuel`
+/// when they change and has Claude Code renew the account's token when it lapsed
+/// (`Core::renew_claude_token`).
+fn watch(app: &AppHandle, id: &str, dir: Option<String>, source: Source) -> UsageWatch {
+    let (asker, account) = (app.clone(), id.to_string());
+    let renew = move || asker.try_state::<AppState>().is_some_and(|state| state.core.renew_claude_token(&account, dir.as_deref()));
     let (handle, id) = (app.clone(), id.to_string());
-    UsageWatch::new(source, move || {
+    UsageWatch::new(source, renew, move || {
         if let Some(state) = handle.try_state::<AppState>() {
             state.fuel.limits_changed(&handle, &id);
         }

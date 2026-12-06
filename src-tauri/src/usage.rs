@@ -4,9 +4,11 @@
 //!
 //! Each Claude account (`accounts/`) has its own watch, with its own sign-in (`Source`).
 //!
-//! The sign-in is borrowed, never refreshed: refreshing rotates the token and can sign Claude Code
-//! out, so an expired one is only reported. The token lives in memory for one request and goes
-//! nowhere else: not to disk, logs, errors or the UI.
+//! The sign-in is borrowed, never refreshed by Pitwall: refreshing rotates the token and can sign
+//! Claude Code out. An access token that lapsed while no Claude of the account ran is renewed by
+//! Claude Code itself, asked through its own CLI (`claude auth status`, `Core::renew_claude_token`),
+//! and read again; one it doesn't renew is only reported. The token lives in memory for one request
+//! and goes nowhere else: not to disk, logs, errors or the UI.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -127,6 +129,8 @@ pub struct UsageWatch {
 struct Shared {
     source: Source,
     inner: Mutex<Inner>,
+    /// Asks Claude Code to renew the account's lapsed token; whether it was asked.
+    renew: Box<dyn Fn() -> bool + Send + Sync>,
     on_change: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -151,11 +155,12 @@ impl UsageState {
 }
 
 impl UsageWatch {
-    /// The limits of the account whose sign-in `source` names. `on_change` runs, on whichever
-    /// thread made the change, each time `state()` changes.
-    pub fn new(source: Source, on_change: impl Fn() + Send + Sync + 'static) -> Self {
+    /// The limits of the account whose sign-in `source` names. `renew` asks Claude Code to renew
+    /// its token when it lapsed, and says whether it did ask (`fetch`). `on_change` runs, on
+    /// whichever thread made the change, each time `state()` changes.
+    pub fn new(source: Source, renew: impl Fn() -> bool + Send + Sync + 'static, on_change: impl Fn() + Send + Sync + 'static) -> Self {
         let inner = Inner { state: UsageState::loading(), busy: false, last: None };
-        UsageWatch { shared: Arc::new(Shared { source, inner: Mutex::new(inner), on_change: Box::new(on_change) }) }
+        UsageWatch { shared: Arc::new(Shared { source, inner: Mutex::new(inner), renew: Box::new(renew), on_change: Box::new(on_change) }) }
     }
 
     pub fn source(&self) -> &Source {
@@ -185,7 +190,7 @@ impl UsageWatch {
 
         let shared = Arc::clone(&self.shared);
         let spawned = thread::Builder::new().name("usage".into()).spawn(move || {
-            let report = fetch(now, &shared.source);
+            let report = fetch(now, &shared.source, &*shared.renew);
             shared.finish(now, report);
         });
         if spawned.is_err() {
@@ -264,9 +269,9 @@ enum Problem {
 }
 
 /// One read: Claude Code's sign-in, then the endpoint.
-fn fetch(now: i64, source: &Source) -> Report {
-    let (found, keychain_failed) = read_credentials(source);
-    match decide(found, now) {
+fn fetch(now: i64, source: &Source, renew: &dyn Fn() -> bool) -> Report {
+    let (access, keychain_failed) = access(|| read_credentials(source), now, renew);
+    match access {
         Access::Use(credentials) => {
             let plan = credentials.plan.clone();
             let result = request(&credentials.access_token);
@@ -318,6 +323,19 @@ fn decide(found: Vec<Credentials>, now: i64) -> Access {
     match expired {
         Some(plan) => Access::Expired { plan },
         None => Access::SignedOut,
+    }
+}
+
+/// The sign-in `read` finds, as `decide` judges it. One that lapsed is read again once `renew`
+/// asked Claude Code to renew it, which it writes where it keeps it; it is never renewed here.
+fn access(read: impl Fn() -> (Vec<Credentials>, bool), now: i64, renew: &dyn Fn() -> bool) -> (Access, bool) {
+    let (found, keychain_failed) = read();
+    match decide(found, now) {
+        Access::Expired { .. } if renew() => {
+            let (found, keychain_failed) = read();
+            (decide(found, now), keychain_failed)
+        }
+        access => (access, keychain_failed),
     }
 }
 
@@ -834,5 +852,39 @@ mod tests {
         assert_eq!(decide(vec![expired, valid.clone()], now), Access::Use(valid));
         assert_eq!(decide(vec![signed_in(None, "Pro")], now), Access::Use(signed_in(None, "Pro")), "no expiry: the server decides");
         assert_eq!(decide(Vec::new(), now), Access::SignedOut);
+    }
+
+    /// A token that lapsed while no Claude of the account ran (the user on another account) is
+    /// what Claude Code renews as its `auth status` starts: Pitwall asks it, reads again and uses
+    /// what it wrote. A valid one never makes Claude Code be asked.
+    #[test]
+    fn a_lapsed_token_is_read_again_once_claude_code_was_asked_to_renew_it() {
+        use std::cell::{Cell, RefCell};
+        let now = 1_790_000_000_000;
+        let signed_in = |expires_at: i64| Credentials { access_token: "token".into(), expires_at: Some(expires_at), plan: Some("Max 20x".into()) };
+        let lapsed = signed_in(now - 3_600_000);
+        let renewed = signed_in(now + 8 * 3_600_000);
+
+        // In the Keychain: the lapsed token until Claude Code was asked, then the renewed one.
+        let held = RefCell::new(lapsed.clone());
+        let asked = Cell::new(0);
+        let renew = || {
+            asked.set(asked.get() + 1);
+            *held.borrow_mut() = renewed.clone();
+            true
+        };
+        let (access_now, _) = access(|| (vec![held.borrow().clone()], false), now, &renew);
+        assert_eq!(access_now, Access::Use(renewed.clone()));
+        assert_eq!(asked.get(), 1);
+
+        // Valid: nobody is asked.
+        let (access_now, _) = access(|| (vec![renewed.clone()], false), now, &renew);
+        assert_eq!((access_now, asked.get()), (Access::Use(renewed), 1));
+
+        // Not asked (Claude off, too old, asked a moment ago) or not renewed: still told.
+        let (access_now, _) = access(|| (vec![lapsed.clone()], false), now, &|| false);
+        assert_eq!(access_now, Access::Expired { plan: Some("Max 20x".into()) });
+        let (access_now, _) = access(|| (vec![lapsed.clone()], false), now, &|| true);
+        assert_eq!(access_now, Access::Expired { plan: Some("Max 20x".into()) });
     }
 }

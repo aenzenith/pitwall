@@ -4,9 +4,11 @@
 //! rest of it (the account's email, its organisation…) is skipped as it streams past and kept
 //! nowhere. Claude Code says it from 2.1.318 on (`SINCE`); an older one isn't asked.
 //!
-//! Asking may make Claude Code renew its token, and an older one that ended mid-renewal could
-//! sign out (fixed in 2.1.317): a slow answer is never cut. Pitwall stops waiting for it, and the
-//! process is left to end on its own, stopped only well after (`STOP_AFTER`).
+//! Asking makes Claude Code renew an access token that lapsed (it does as each of its commands
+//! starts), and an older one that ended mid-renewal could sign out (fixed in 2.1.317): a slow
+//! answer is never cut. Pitwall stops waiting for it, and the process is left to end on its own,
+//! stopped only well after (`STOP_AFTER`). That renewal is also what `renew` asks it for, when an
+//! account's token lapsed and its limits can't be read (`Core::renew_claude_token`).
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -110,6 +112,23 @@ pub fn ask(dir: Option<&str>) -> Option<LoginEnd> {
     });
     let said = answer.recv_timeout(ANSWER_WITHIN).ok().flatten();
     thread::spawn(move || let_end(child));
+    said
+}
+
+/// Asks as `ask` does for the account whose access token lapsed, so that Claude Code renews it
+/// itself, as each of its commands does as it starts, then waits for it to end: what it renewed is
+/// in its Keychain item by the time this returns. It is stopped only after `STOP_AFTER`, as `ask`
+/// lets it end. None as `ask`.
+pub fn renew(dir: Option<&str>) -> Option<LoginEnd> {
+    let program = super::sync::claude_program()?;
+    let mut child = command(&program, dir).spawn().ok()?;
+    let stdout = child.stdout.take()?;
+    let (sender, answer) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = sender.send(read(stdout));
+    });
+    let said = answer.recv_timeout(ANSWER_WITHIN).ok().flatten();
+    let_end(child);
     said
 }
 

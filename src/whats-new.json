@@ -1,4 +1,26 @@
 {
   "since": "1.34.1",
-  "notes": []
+  "notes": [
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Accounts you're not using keep their fuel",
+        "tr": "Bir süre kullanılmayan hesapta çıkan “Süresi doldu” düzeltildi",
+        "de": "Konten, die du gerade nicht nutzt, behalten ihren Tank",
+        "es": "Las cuentas que no usas ya no pierden su combustible",
+        "ru": "Топливо неиспользуемых аккаунтов больше не пропадает",
+        "ja": "しばらく使っていないアカウントの燃料が消えなくなりました",
+        "zh-Hans": "暂时不用的账户，燃料不再消失"
+      },
+      "body": {
+        "en": "An account you haven't used for a few hours no longer says its sign-in expired. Pitwall has Claude Code renew it, so its fuel stays in view.",
+        "tr": "Birkaç saattir kullanmadığın hesabın yakıtı artık kaybolmuyor. Pitwall girişi Claude Code'a kendisi yeniletiyor.",
+        "de": "Ein Konto, das du ein paar Stunden nicht benutzt hast, meldet keine abgelaufene Anmeldung mehr. Pitwall lässt sie von Claude Code erneuern, und sein Tank bleibt sichtbar.",
+        "es": "Una cuenta que no usas desde hace unas horas ya no dice que su sesión caducó. Pitwall le pide a Claude Code que la renueve y su combustible sigue a la vista.",
+        "ru": "Аккаунт, которым вы не пользовались несколько часов, больше не пишет, что вход истёк. Pitwall просит Claude Code обновить его, и топливо остаётся на виду.",
+        "ja": "数時間使っていないアカウントに「ログイン期限切れ」と出なくなりました。Pitwall が Claude Code に更新を頼むので、燃料はそのまま表示されます。",
+        "zh-Hans": "几个小时没用的账户不会再显示“登录已过期”了。Pitwall 会请 Claude Code 自己续上，燃料一直看得到。"
+      }
+    }
+  ]
 }

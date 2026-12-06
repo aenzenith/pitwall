@@ -324,6 +324,9 @@ struct Inner {
     /// with the folder it was asked with and when (`accounts.rs`: `claude_login_ends`). In memory
     /// only.
     login_ends: HashMap<String, (Instant, Option<String>, crate::accounts::login_end::LoginEnd)>,
+    /// When Claude Code was last asked to renew each Claude account's lapsed token, by the
+    /// account's id (`accounts.rs`: `renew_claude_token`). In memory only.
+    token_renewals: HashMap<String, Instant>,
     /// The calendar's meetings as last read, their links with them (`calendar.rs`). In memory only.
     meetings: Vec<crate::calendar::Meeting>,
     /// Quiet was ended by hand while these meetings were under way (their ids): each stays loud
