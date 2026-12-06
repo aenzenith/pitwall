@@ -18,8 +18,10 @@ pub mod apple;
 use serde::Serialize;
 
 /// How far around now the calendars are read (ms): what began a little while ago (it may still
-/// be under way) to what begins tomorrow, beyond the road's furthest horizon.
+/// be under way) to what begins tomorrow, beyond the road's furthest horizon. Only macOS reads them.
+#[cfg(target_os = "macos")]
 pub const BEHIND_MS: u64 = 3 * 60 * 60 * 1000;
+#[cfg(target_os = "macos")]
 pub const AHEAD_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// The meeting services whose links are recognised.
