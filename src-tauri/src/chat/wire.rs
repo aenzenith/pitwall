@@ -563,6 +563,13 @@ impl ChatInfo {
         }
     }
 
+    /// The commands a `reload_plugins` reply lists, in place of those it had; none listed keeps them.
+    pub fn take_commands(&mut self, reply: &Value) {
+        if let Some(commands) = reply.as_object().and_then(|fields| entries(fields, "commands")) {
+            self.commands = commands;
+        }
+    }
+
     /// What a frame of the process tells: a turn's `system/init`, a `system/status` that names
     /// the mode, a `system/commands_changed`. Whether anything changed.
     pub fn take(&mut self, frame: &Value) -> bool {

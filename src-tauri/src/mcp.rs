@@ -22,6 +22,16 @@ use serde_json::{json, Value};
 
 mod skills;
 
+/// The folder beside the settings that holds the plugin a chat takes the radio's skills from:
+/// Claude Code's print mode asks an MCP server for none (`skills::write_plugin`).
+pub const CHAT_PLUGIN_DIR: &str = "chat-skills";
+
+/// Writes the chats' plugin into `root` as the radio's switches stand (`on`: the tools switched
+/// on). Whether any skill is in it.
+pub fn chat_plugin(root: &Path, on: &[String]) -> std::io::Result<bool> {
+    skills::write_plugin(root, on)
+}
+
 /// The flag that runs the app as the MCP server: `<app> --mcp`.
 pub const MCP_FLAG: &str = "--mcp";
 /// The name Claude Code lists the server under.

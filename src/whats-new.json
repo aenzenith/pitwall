@@ -21,6 +21,27 @@
         "ja": "燃料ページの一日が0時から24時までになり、前日の同じ時刻よりどれだけ多いか少ないかが分かります。線にポインタを重ねると、その時点の数が読めます。",
         "zh-Hans": "燃料页面的一天现在从零点画到零点，还能看出比昨天同一时刻多了还是少了。把指针移到线上，就能看到任何时刻的数字。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Pitwall skills in chats too",
+        "tr": "Pitwall komutları sohbette de çalışır",
+        "de": "Pitwall-Skills jetzt auch im Chat",
+        "es": "Las skills de Pitwall, también en el chat",
+        "ru": "Навыки Pitwall теперь и в чате",
+        "ja": "Pitwall のスキルがチャットでも使えます",
+        "zh-Hans": "对话里也能用 Pitwall 技能"
+      },
+      "body": {
+        "en": "With the team radio on, type /pitwall: in a chat as well. The same skills as in a Claude Code terminal are waiting under Plugins.",
+        "tr": "Takım radyosu açıkken sohbette de /pitwall: yazabilirsin. Terminaldeki komutların aynısı Eklentiler altında seni bekler.",
+        "de": "Ist der Teamfunk an, kannst du /pitwall: jetzt auch im Chat tippen. Unter Plugins warten dieselben Skills wie im Claude-Code-Terminal.",
+        "es": "Con la radio del equipo encendida, ahora también puedes escribir /pitwall: en un chat. En Plugins tienes las mismas skills que en la terminal de Claude Code.",
+        "ru": "Когда командное радио включено, /pitwall: можно набрать и в чате. В разделе «Плагины» вас ждут те же навыки, что и в терминале Claude Code.",
+        "ja": "チーム無線がオンなら、チャットでも /pitwall: と入力できます。Claude Code のターミナルと同じスキルが「プラグイン」に並んでいます。",
+        "zh-Hans": "打开车队无线电后，在对话里也能输入 /pitwall:。和 Claude Code 终端里一样的技能就在“插件”下面。"
+      }
     }
   ]
 }

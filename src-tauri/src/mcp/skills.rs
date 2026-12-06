@@ -6,6 +6,15 @@
 //!
 //! Claude Code takes skills only over protocol `2026-07-28` (`mcp::MODERN`), which this server
 //! speaks to Claude Code alone: Codex never sees them.
+//!
+//! Claude Code's print mode, which a chat runs in, asks an MCP server for no skill. A chat is
+//! given the same files as a plugin of Pitwall's own instead (`write_plugin`), which Claude Code
+//! names `pitwall:<name>` as it names the server's.
+
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::sync::Mutex;
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -75,4 +84,83 @@ pub(super) fn listed(on: &[String]) -> impl Iterator<Item = &'static Skill> + '_
 /// to say which tool is off.
 pub(super) fn by_uri(uri: &str) -> Option<&'static Skill> {
     SKILLS.iter().find(|skill| skill.uri() == uri)
+}
+
+/// The plugin's manifest: its name is the server's, so a chat's skills are named as a terminal's.
+fn manifest() -> String {
+    format!("{}\n", json!({ "name": super::SERVER_NAME, "description": "Pitwall's team radio: how its tools go together for a piece of work." }))
+}
+
+/// Writes the chats' plugin into `root`, a folder of Pitwall's own: its manifest and the file of
+/// each skill whose tools are all switched on (`on`), the folder of each other skill taken out.
+/// Nothing else in `root` is touched, and a file already as it should be is not written again.
+/// Whether any skill is in it.
+pub(super) fn write_plugin(root: &Path, on: &[String]) -> std::io::Result<bool> {
+    // Chats start together after a quit: one writes at a time.
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _writing = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    keep(&root.join(".claude-plugin").join("plugin.json"), &manifest())?;
+    let mut any = false;
+    for skill in SKILLS {
+        let folder = root.join("skills").join(skill.name);
+        if listed(on).any(|listed| listed.name == skill.name) {
+            keep(&folder.join("SKILL.md"), skill.text)?;
+            any = true;
+        } else {
+            match fs::remove_dir_all(&folder) {
+                Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+        }
+    }
+    Ok(any)
+}
+
+/// `path` holding `text`: written only when it holds something else, through a file beside it
+/// that takes its place, so a Claude that starts meanwhile never reads half of it.
+fn keep(path: &Path, text: &str) -> std::io::Result<()> {
+    if fs::read(path).is_ok_and(|held| held == text.as_bytes()) {
+        return Ok(());
+    }
+    let Some(folder) = path.parent() else {
+        return Err(ErrorKind::InvalidInput.into());
+    };
+    fs::create_dir_all(folder)?;
+    let part = path.with_extension("part");
+    fs::write(&part, text)?;
+    fs::rename(&part, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The chats' plugin follows the switches as the server's list does, and takes out only a
+    /// skill's own folder: whatever else is in its folder stays.
+    #[test]
+    fn the_plugin_holds_the_skills_switched_on_and_nothing_else_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("chat-skills");
+        let all: Vec<String> = SKILLS.iter().flat_map(|skill| skill.needs.iter().map(|tool| tool.to_string())).collect();
+        let present = |name: &str| root.join("skills").join(name).join("SKILL.md").is_file();
+
+        assert!(write_plugin(&root, &all).unwrap());
+        assert!(SKILLS.iter().all(|skill| present(skill.name)));
+        assert_eq!(fs::read_to_string(root.join("skills/board/SKILL.md")).unwrap(), SKILLS[0].text);
+        let manifest: Value = serde_json::from_str(&fs::read_to_string(root.join(".claude-plugin/plugin.json")).unwrap()).unwrap();
+        assert_eq!(manifest["name"], "pitwall");
+
+        let stranger = root.join("skills").join("mine");
+        fs::create_dir_all(&stranger).unwrap();
+        fs::write(stranger.join("SKILL.md"), "kept").unwrap();
+        let without_board: Vec<String> = all.iter().filter(|tool| *tool != "board_note").cloned().collect();
+        assert!(write_plugin(&root, &without_board).unwrap());
+        assert!(!present("board"));
+        assert!(present("server") && present("lap") && present("team"));
+        assert_eq!(fs::read_to_string(stranger.join("SKILL.md")).unwrap(), "kept");
+
+        assert!(!write_plugin(&root, &[]).unwrap());
+        assert!(SKILLS.iter().all(|skill| !present(skill.name)));
+        assert!(stranger.join("SKILL.md").is_file());
+    }
 }

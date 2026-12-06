@@ -36,6 +36,14 @@ pub fn initialize(suggestions: bool) -> Value {
     })
 }
 
+/// Loads Pitwall's own plugin (`root`, absolute) into the session as `--plugin-dir` would, the
+/// plugins it has kept (`reload_plugins` with `add_plugins`): the radio's skills, which a chat's
+/// print mode never asks the server for. Refused, it changes nothing (managed settings that forbid
+/// such plugins, a sandbox on Windows), and an older CLI only reads its plugins again.
+pub fn add_plugin(root: &std::path::Path) -> Value {
+    json!({ "subtype": "reload_plugins", "add_plugins": [{ "type": "local", "path": root }] })
+}
+
 /// Asks the CLI to name the session from `text`, the message its turn began with, as Claude Code
 /// names one in its terminal: the title is kept as the session's `ai-title`, and one it has
 /// already is given back as it is (`persist`). The reply's `title` is null when there is nothing

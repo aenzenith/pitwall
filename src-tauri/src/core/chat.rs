@@ -52,6 +52,9 @@ const BUFFER_FRAMES: usize = 5_000;
 const BATCH: Duration = Duration::from_millis(16);
 /// How long a request of the core's waits for its reply; a later one is ignored.
 const REPLY_WAIT: Duration = Duration::from_secs(60);
+/// How long a chat's start waits for the radio's skills to load (`chat_skills`) before its
+/// messages go without them.
+const PLUGIN_WAIT: Duration = Duration::from_secs(5);
 /// Each step of the close ladder: after the end of stdin, after SIGTERM.
 const EXIT_WAIT: Duration = Duration::from_secs(5);
 /// How long a quit waits for its chats to end by themselves before they are stopped.
@@ -1456,6 +1459,13 @@ impl Core {
         // Of the account only its kind and provider are read (`of_initialize`).
         let known = self.chat_request(tab, generation, control::initialize(suggestions)).and_then(|reply| {
             let mut info = ChatInfo::of_initialize(&reply);
+            // The radio's skills, before any message goes: refused or unanswered, the chat goes
+            // on without them.
+            if let Some(root) = (tab.agent == Agent::Claude).then(|| self.chat_skills()).flatten() {
+                if let Ok(reply) = self.chat_ask(tab, generation, control::add_plugin(&root), PLUGIN_WAIT) {
+                    info.take_commands(&reply);
+                }
+            }
             self.chat_woken(tab, generation, &mut info)?;
             Ok(info)
         });
@@ -1560,6 +1570,32 @@ impl Core {
     /// A request of the core's to the process (`body`), its reply waited for `REPLY_WAIT`: the
     /// CLI's `response`, or its error. A reply that comes later is dropped.
     fn chat_request(&self, tab: &ChatTab, generation: u64, body: Value) -> Result<Value, String> {
+        self.chat_ask(tab, generation, body, REPLY_WAIT)
+    }
+
+    /// The radio's skills for a Claude chat: the plugin they are in (`mcp::chat_plugin`, beside
+    /// the settings), written as the radio's switches stand, while Claude's radio is on and some
+    /// skill's tools are all switched on; else none.
+    fn chat_skills(&self) -> Option<PathBuf> {
+        let on: Vec<String> = {
+            let inner = self.lock();
+            if !(inner.settings.radio.on && super::agents::agent_on(&inner, Agent::Claude)) {
+                return None;
+            }
+            crate::mcp::TOOLS.iter().filter(|tool| inner.settings.radio.allows(tool.name)).map(|tool| tool.name.to_string()).collect()
+        };
+        let root = self.cfg.settings_file.with_file_name(crate::mcp::CHAT_PLUGIN_DIR);
+        match crate::mcp::chat_plugin(&root, &on) {
+            Ok(any) => (any && root.is_absolute()).then_some(root),
+            Err(error) => {
+                eprintln!("[pitwall] chat skills: {error}");
+                None
+            }
+        }
+    }
+
+    /// `chat_request` with its own wait.
+    fn chat_ask(&self, tab: &ChatTab, generation: u64, body: Value, wait: Duration) -> Result<Value, String> {
         let id = control::request_id();
         let (reply, replied) = mpsc::channel();
         {
@@ -1572,7 +1608,7 @@ impl Core {
             shared.replies.insert(id.clone(), reply);
             shared.active = Instant::now();
         }
-        match replied.recv_timeout(REPLY_WAIT) {
+        match replied.recv_timeout(wait) {
             Ok(result) => result,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 tab.lock().replies.remove(&id);
