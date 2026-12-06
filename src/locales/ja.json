@@ -3068,6 +3068,7 @@
   "chat.notice.failedWhy": "うまくいきませんでした: {why}",
   "chat.notice.unanswered": "セッションが応答しませんでした。ターミナルで続けることができます。",
   "chat.remote.gone.ended": "チャットのプロセスが再起動したため、Remote Control はオフになりました。電話ボタンからもう一度オンにできます。",
+  "chat.remote.gone.exited": "チャットのプロセスが終了したため、Remote Control はオフになりました。電話ボタンからもう一度オンにできます。",
   "chat.remote.gone.failed": "Remote Control の接続が切れ、オフになりました。電話ボタンからもう一度オンにできます。",
   "chat.remote.gone.policy": "組織の設定で許可されていないため、Remote Control はオフになりました。",
   "chat.plugins.failed": {

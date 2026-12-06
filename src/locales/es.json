@@ -3278,6 +3278,7 @@
   "chat.notice.failedWhy": "No se pudo completar: {why}",
   "chat.notice.unanswered": "La sesión no respondió. Puedes seguir en una terminal.",
   "chat.remote.gone.ended": "Remote Control se apagó porque el proceso del chat volvió a arrancar. Puedes activarlo otra vez con el botón del teléfono.",
+  "chat.remote.gone.exited": "Remote Control se apagó porque el proceso del chat terminó. Puedes activarlo otra vez con el botón del teléfono.",
   "chat.remote.gone.failed": "La conexión de Remote Control se cortó y se apagó. Puedes activarla otra vez con el botón del teléfono.",
   "chat.remote.gone.policy": "Remote Control se apagó porque tu organización no lo permite.",
   "chat.plugins.failed": {

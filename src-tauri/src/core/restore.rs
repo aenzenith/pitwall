@@ -258,20 +258,20 @@ impl Core {
             .filter(|view| !view.elevated)
             .filter_map(|view| {
                 if view.kind == super::chat::CHAT {
-                    let (agent, session, cut) = chats.get(&view.id)?.clone();
+                    let chat = chats.get(&view.id)?.clone();
                     return Some(Tab {
                         id: view.id,
                         path: view.path.clone(),
                         name: view.name.clone(),
                         renamed: view.renamed,
-                        session: Some(session),
-                        agent,
+                        session: Some(chat.session),
+                        agent: chat.agent,
                         shell: None,
                         account: view.account.clone(),
                         kind: Some(super::chat::CHAT.into()),
                         pinned: view.pinned,
-                        read_only: false,
-                        cut,
+                        read_only: chat.read_only,
+                        cut: chat.working,
                         cols: 0,
                         rows: 0,
                         // The chat reads its earlier turns from the session's log again.
@@ -434,8 +434,7 @@ impl Core {
             let account = self.account_back_for(&launch, tab.account.as_deref());
             let chat = tab.kind.as_deref() == Some(super::chat::CHAT);
             let open = || match (&launch, chat) {
-                (Launch::Resume { session }, true) => self.chat_back(&tab.path, Agent::Claude, session, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account),
-                (Launch::ResumeCodex { session, .. }, true) => self.chat_back(&tab.path, Agent::Codex, session, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account),
+                (Launch::Resume { .. } | Launch::ResumeCodex { .. }, true) => self.chat_back(&tab.path, &launch, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account),
                 _ => self.open_terminal_with(&tab.path, &launch, (!name.is_empty()).then_some(name.clone()), tab.renamed, size, false, Some(&account)),
             };
             let id = match &session {

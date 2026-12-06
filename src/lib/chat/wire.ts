@@ -192,7 +192,7 @@ export type PitwallFrame =
   | { type: "pitwall"; kind: "error"; reason: string; text?: string }
   /** Remote Control came on, went off or its bridge moved; `reason` when it went: `off` (the
    * user's switch), `ended` (its process), `failed`, `policy`. */
-  | { type: "pitwall"; kind: "remote"; remote: ChatRemote | null; reason?: "off" | "ended" | "failed" | "policy" };
+  | { type: "pitwall"; kind: "remote"; remote: ChatRemote | null; reason?: "off" | "ended" | "exited" | "failed" | "policy" };
 
 /** Remote Control of a chat while it is on: the session's address on claude.ai and whether the
  * bridge is up. Held in memory only. */

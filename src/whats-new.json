@@ -42,6 +42,27 @@
         "ja": "チーム無線がオンなら、チャットでも /pitwall: と入力できます。Claude Code のターミナルと同じスキルが「プラグイン」に並んでいます。",
         "zh-Hans": "打开车队无线电后，在对话里也能输入 /pitwall:。和 Claude Code 终端里一样的技能就在“插件”下面。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Codex chats keep to what you allowed",
+        "tr": "Codex sohbetindeki izin hataları düzeltildi",
+        "de": "Codex-Chats halten sich an deine Erlaubnis",
+        "es": "Los chats de Codex respetan lo que permites",
+        "ru": "Чаты Codex держатся того, что вы разрешили",
+        "ja": "Codex チャットが許可した範囲を守るように",
+        "zh-Hans": "Codex 对话只做你允许的事"
+      },
+      "body": {
+        "en": "“Allow for this session” now stays in the chat instead of becoming one of Codex's rules, and a Read-only chat comes back read-only after Pitwall restarts.",
+        "tr": "“Bu oturumda hep izin ver” artık Codex kurallarına kalıcı olarak yazılmıyor, sohbette kalıyor. Salt okunur bir sohbet de Pitwall yeniden açılınca salt okunur dönüyor.",
+        "de": "„Für diese Sitzung erlauben“ bleibt jetzt im Chat und wird keine Codex-Regel mehr. Ein Chat im Modus „Nur lesen“ kommt nach einem Neustart von Pitwall auch so zurück.",
+        "es": "«Permitir en esta sesión» se queda ahora en el chat en vez de volverse una regla de Codex, y un chat en Solo lectura vuelve así cuando Pitwall se reinicia.",
+        "ru": "«Разрешать в этой сессии» теперь остаётся в чате и не превращается в правило Codex, а чат в режиме «Только чтение» после перезапуска Pitwall возвращается таким же.",
+        "ja": "「このセッション中は許可」が Codex のルールとして残らず、そのチャットの中だけで効くようになりました。読み取り専用のチャットは、Pitwall を再起動しても読み取り専用のまま戻ります。",
+        "zh-Hans": "“本次会话始终允许”现在只在这个对话里有效，不会再变成 Codex 规则；只读对话在 Pitwall 重启后也仍是只读。"
+      }
     }
   ]
 }

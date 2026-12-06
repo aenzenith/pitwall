@@ -326,8 +326,9 @@ impl Shared {
         self.remote.as_ref().map(|url| ChatRemote { url: url.clone(), connected: self.bridge == Some("connected") })
     }
 
-    /// Remote Control goes off with the process that held it (`reason`: `ended`), the bridge that
-    /// failed (`failed`) or the organisation that refuses it (`policy`): the window is told why.
+    /// Remote Control goes off with the process that held it (`reason`: `ended` when Pitwall ended
+    /// it, `exited` when it ended by itself), the bridge that failed (`failed`) or the
+    /// organisation that refuses it (`policy`): the window is told why.
     /// Whether it was on.
     fn remote_off(&mut self, tab: &ChatTab, reason: &str) -> bool {
         self.bridge = None;
@@ -1839,7 +1840,9 @@ impl Core {
             if shared.generation != generation {
                 return;
             }
-            shared.remote_off(tab, "ended");
+            // Pitwall ended it (a restart, an account move), or it ended by itself.
+            let why = if shared.closing { "ended" } else { "exited" };
+            shared.remote_off(tab, why);
             if shared.rest == Rest::Falling {
                 shared.running = false;
                 shared.ready = false;
@@ -2417,21 +2420,21 @@ impl Core {
         }
         self.chat_unrest(&tab);
         end_process(&tab, true);
-        let (session, running) = {
+        let (session, running, writes) = {
             let shared = tab.lock();
-            (shared.session.clone(), shared.running)
+            (shared.session.clone(), shared.running, codex_mode_now(&tab, &shared).writes())
         };
         if running {
             return Err(t!("chatCore.error.stillRunning"));
         }
         let (name, renamed) = self.chat_view(id).map(|view| (view.name, view.renamed)).unwrap_or_default();
         let account = tab.account().map_or_else(|| crate::accounts::MAIN.to_string(), |(id, _)| id);
+        // A chat that writes nothing as it stands (Read-only, Plan) goes on read-only there.
+        let mode = if writes { CodexMode::Normal } else { CodexMode::ReadOnly };
         let launch = match (tab.agent, self.session_now(&tab, &session)) {
-            // A chat that writes nothing (Read-only, Plan) goes on read-only there, as a new one.
-            (Agent::Codex, ChatSession::Resume(session)) => Launch::ResumeCodex { session, mode: if tab.codex.mode.writes() { CodexMode::Normal } else { CodexMode::ReadOnly } },
+            (Agent::Codex, ChatSession::Resume(session)) => Launch::ResumeCodex { session, mode },
             // A Codex thread with no turn yet has nothing the terminal could go on with.
             (Agent::Codex, ChatSession::New(_)) => {
-                let mode = if tab.codex.mode.writes() { CodexMode::Normal } else { CodexMode::ReadOnly };
                 Launch::Codex { prompt: None, start: Start { agent: Agent::Codex, codex: CodexStart { model: tab.codex.model, mode }, ..Start::default() }, images: None }
             }
             (_, ChatSession::Resume(session)) => Launch::Resume { session },
@@ -2830,12 +2833,15 @@ impl Core {
     /// A chat a record put back (a quit's, an update's): its session going on in a chat, with the
     /// name and the account it had; in the terminal instead while the project's chats aren't
     /// allowed, `claude` isn't found or the session has no log. The caller has made sure nothing
-    /// runs it (`open_once`).
-    pub(super) fn chat_back(self: &Arc<Self>, path: &str, agent: Agent, session: &str, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
-        if agent == Agent::Codex {
-            return self.codex_chat_back(path, session, name, renamed, account);
-        }
-        let in_terminal = || self.open_terminal_with(path, &Launch::Resume { session: session.to_string() }, name.clone(), renamed, None, false, Some(account));
+    /// runs it (`open_once`). `launch` is how a terminal would open it again (a Codex chat's with
+    /// its mode); any other launch opens in the terminal.
+    pub(super) fn chat_back(self: &Arc<Self>, path: &str, launch: &Launch, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
+        let session = match launch {
+            Launch::Resume { session } => session.as_str(),
+            Launch::ResumeCodex { session, mode } => return self.codex_chat_back(path, session, *mode, name, renamed, account),
+            _ => return self.open_terminal_with(path, launch, name, renamed, None, false, Some(account)),
+        };
+        let in_terminal = || self.open_terminal_with(path, launch, name.clone(), renamed, None, false, Some(account));
         let trusted = self.lock().settings.project(path).chat_trusted;
         let (Some(program), Some((log, _)), true) = (chat_program(), self.session_log(session), trusted) else {
             return in_terminal();
@@ -2846,33 +2852,43 @@ impl Core {
 
     /// `chat_back` for a Codex chat: its thread going on in a chat, its earlier turns read from
     /// Codex as it starts; in Codex's terminal instead while the project's chats aren't allowed,
-    /// `codex` isn't found or the thread has no rollout.
-    fn codex_chat_back(self: &Arc<Self>, path: &str, session: &str, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
-        let in_terminal = || self.open_terminal_with(path, &Launch::ResumeCodex { session: session.to_string(), mode: CodexMode::Normal }, name.clone(), renamed, None, false, Some(account));
+    /// `codex` isn't found or the thread has no rollout. One that wrote nothing (`mode`
+    /// read-only) comes back read-only either way.
+    fn codex_chat_back(self: &Arc<Self>, path: &str, session: &str, mode: CodexMode, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
+        let in_terminal = || self.open_terminal_with(path, &Launch::ResumeCodex { session: session.to_string(), mode }, name.clone(), renamed, None, false, Some(account));
         let trusted = self.lock().settings.project(path).chat_trusted;
         let (Some(program), Some(_), true) = (crate::chat::codex::program(), self.codex_rollout(session), trusted) else {
             return in_terminal();
         };
-        let made = self.chat_made(path, Agent::Codex, None, None, Some(account), program, None, false, name.clone(), renamed, false)?;
+        let mut made = self.chat_made(path, Agent::Codex, None, None, Some(account), program, None, false, name.clone(), renamed, false)?;
+        if mode == CodexMode::ReadOnly {
+            made.codex.mode = CodexChatMode::ReadOnly;
+        }
         self.make_chat(made, ChatSession::Resume(session.to_string()), Vec::new())
     }
 
-    /// The chats a record names: by tab, the session and whether a turn of it is at work. One
-    /// whose session has no log, and was sent nothing that will write one, isn't named.
-    pub(super) fn chat_records(&self) -> HashMap<u64, (Agent, String, bool)> {
+    /// The chats a record names: by tab, the session, whether a turn of it is at work and whether
+    /// it is a Codex chat that writes nothing (Read-only, Plan) as it stands now, which comes back
+    /// read-only. One whose session has no log, and was sent nothing that will write one, isn't
+    /// named.
+    pub(super) fn chat_records(&self) -> HashMap<u64, ChatRecord> {
         let tabs: Vec<Arc<ChatTab>> = self.chats().values().cloned().collect();
-        let chats: Vec<(u64, Agent, String, bool, bool)> = tabs
+        let chats: Vec<(u64, bool, ChatRecord)> = tabs
             .iter()
             .filter_map(|tab| {
                 let shared = tab.lock();
-                (!shared.gone && !shared.reset).then(|| (tab.id, tab.agent, shared.session.clone(), shared.sent, matches!(shared.state, ChatState::Running | ChatState::RequiresAction)))
+                (!shared.gone && !shared.reset).then(|| {
+                    let read_only = tab.agent == Agent::Codex && !codex_mode_now(tab, &shared).writes();
+                    let working = matches!(shared.state, ChatState::Running | ChatState::RequiresAction);
+                    (tab.id, shared.sent, ChatRecord { agent: tab.agent, session: shared.session.clone(), working, read_only })
+                })
             })
             .collect();
         let kept = |agent: Agent, session: &str| match agent {
             Agent::Claude => self.session_log(session).is_some(),
             Agent::Codex => self.codex_rollout(session).is_some(),
         };
-        chats.into_iter().filter(|(_, agent, session, sent, _)| *sent || kept(*agent, session)).map(|(id, agent, session, _, working)| (id, (agent, session, working))).collect()
+        chats.into_iter().filter(|(_, sent, chat)| *sent || kept(chat.agent, &chat.session)).map(|(id, _, chat)| (id, chat)).collect()
     }
 
     /// Where each running chat's session stands by the chat itself (its cards, its state), for the
@@ -2978,6 +2994,22 @@ impl Core {
 /// (the close ladder, `Rest::Falling`) once nothing of it runs, waits or is owed and nothing has
 /// happened in it for `Nap::after` (`may_rest`); whether the tab is on screen makes no
 /// difference. Its end is `chat_ended`'s to take in.
+/// The mode a Codex chat stands in now: what its last process took, else its start.
+fn codex_mode_now(tab: &ChatTab, shared: &Shared) -> CodexChatMode {
+    shared.info.as_ref().and_then(|info| info.permission_mode.as_deref()).and_then(CodexChatMode::parse).unwrap_or(tab.codex.mode)
+}
+
+/// A chat as a record names it (`Core::chat_records`).
+#[derive(Debug, Clone)]
+pub(super) struct ChatRecord {
+    pub agent: Agent,
+    pub session: String,
+    /// A turn of it is at work.
+    pub working: bool,
+    /// A Codex chat that writes nothing (Read-only, Plan): it comes back read-only.
+    pub read_only: bool,
+}
+
 /// What a Codex chat's next process opens with: its thread (`session`), and the mode, model and
 /// effort the chat stands in now (what its last process took, else its start); the thread's
 /// earlier turns go to the window with the tab's first process only.
@@ -2989,7 +3021,7 @@ fn codex_setup(tab: &ChatTab, session: &ChatSession) -> crate::chat::codex::Setu
         ChatSession::Resume(id) => Opening::Resume(id.clone()),
         ChatSession::Fork { from, at, .. } => Opening::Fork { from: from.clone(), at: at.clone() },
     };
-    let mode = shared.info.as_ref().and_then(|info| info.permission_mode.as_deref()).and_then(CodexChatMode::parse).unwrap_or(tab.codex.mode);
+    let mode = codex_mode_now(tab, &shared);
     let model = shared.kept.iter().find_map(|kept| match kept {
         ChatControl::SetModel { model } => Some(model.clone()),
         _ => None,

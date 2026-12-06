@@ -3464,6 +3464,7 @@
   "chat.notice.failedWhy": "Не получилось: {why}",
   "chat.notice.unanswered": "Сессия не ответила. Можно продолжить в терминале.",
   "chat.remote.gone.ended": "Remote Control выключен, потому что процесс чата перезапустился. Включить его снова можно кнопкой с телефоном.",
+  "chat.remote.gone.exited": "Remote Control выключен, потому что процесс чата завершился. Включить его снова можно кнопкой с телефоном.",
   "chat.remote.gone.failed": "Соединение Remote Control оборвалось и отключилось. Включить его снова можно кнопкой с телефоном.",
   "chat.remote.gone.policy": "Remote Control выключен, потому что ваша организация его не разрешает.",
   "chat.plugins.failed": {

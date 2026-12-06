@@ -502,7 +502,8 @@ impl Shim {
                 let decision = match (allow, place.as_deref(), amendment) {
                     (false, _, _) => json!(refused),
                     (true, None, _) => json!("accept"),
-                    (true, Some("session"), _) if session => json!("acceptForSession"),
+                    // This chat alone: never a rule kept in Codex's, where Codex offers no session.
+                    (true, Some("session"), _) => json!(if session { "acceptForSession" } else { "accept" }),
                     (true, Some(_), Some(amendment)) => json!({ "acceptWithExecpolicyAmendment": { "execpolicy_amendment": amendment } }),
                     (true, Some(_), None) if session => json!("acceptForSession"),
                     (true, Some(_), None) => json!("accept"),
@@ -562,10 +563,21 @@ impl Shim {
                 return out;
             }
         }
-        if self.cards.is_empty() && self.turn.is_some() {
-            self.set_state("running", &mut out);
-        }
+        self.cards_settled(&mut out);
         out
+    }
+
+    /// No card left open: the turn under way runs on, and with none (an MCP server's form that
+    /// came between turns) nothing waits any more.
+    fn cards_settled(&mut self, out: &mut Vec<Out>) {
+        if !self.cards.is_empty() {
+            return;
+        }
+        if self.turn.is_some() {
+            self.set_state("running", out);
+        } else if !self.starting {
+            self.set_state("idle", out);
+        }
     }
 
     /* ---------- from Codex ---------- */
@@ -775,6 +787,8 @@ impl Shim {
                 self.starting = false;
                 self.stop_answered(&mut out);
                 out.push(Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "codex", "text": text })));
+                // What was sent behind the command goes on without it.
+                self.flush(&mut out);
             }
         }
         out
@@ -1053,9 +1067,7 @@ impl Shim {
                 if let Some(card) = id.map(|id| format!("codex-{id}")).filter(|card| self.cards.contains_key(card)) {
                     self.cards.remove(&card);
                     out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": card })));
-                    if self.cards.is_empty() && self.turn.is_some() {
-                        self.set_state("running", &mut out);
-                    }
+                    self.cards_settled(&mut out);
                 }
             }
             _ => {}

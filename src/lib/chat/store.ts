@@ -105,7 +105,7 @@ export type ShellEntry = { kind: "shell"; key: string; run: string };
 export type InterruptEntry = { kind: "interrupt"; key: string };
 /** Remote Control went without the user's switch: its process ended, the bridge failed, or the
  * organisation turned it off. */
-export type RemoteEntry = { kind: "remote"; key: string; reason: "ended" | "failed" | "policy" };
+export type RemoteEntry = { kind: "remote"; key: string; reason: "ended" | "exited" | "failed" | "policy" };
 
 export type ChatEntry =
   | UserEntry
@@ -769,7 +769,7 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
       const url = str(remote?.url);
       model.remote = remote && url ? { url, connected: remote.connected === true } : null;
       const reason = str(frame.reason);
-      if (reason === "ended" || reason === "failed" || reason === "policy") push(target(model, inner), { kind: "remote", key: nextKey(inner, "r"), reason } as RemoteEntry);
+      if (reason === "ended" || reason === "exited" || reason === "failed" || reason === "policy") push(target(model, inner), { kind: "remote", key: nextKey(inner, "r"), reason } as RemoteEntry);
       return;
     }
     case "account": {

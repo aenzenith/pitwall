@@ -163,8 +163,9 @@ const items = computed<Item[]>(() => {
 });
 
 /** Why Remote Control went without the user's switch, in the chat's line. */
-const REMOTE_GONE: Record<"ended" | "failed" | "policy", Key> = {
+const REMOTE_GONE: Record<"ended" | "exited" | "failed" | "policy", Key> = {
   ended: "chat.remote.gone.ended",
+  exited: "chat.remote.gone.exited",
   failed: "chat.remote.gone.failed",
   policy: "chat.remote.gone.policy",
 };

@@ -3170,6 +3170,7 @@
   "chat.notice.failedWhy": "İşlem gerçekleşmedi: {why}",
   "chat.notice.unanswered": "Oturum yanıt vermedi. Terminalde devam edebilirsin.",
   "chat.remote.gone.ended": "Sohbetin süreci yeniden başladığı için Remote Control kapandı. Telefon düğmesinden yeniden açabilirsin.",
+  "chat.remote.gone.exited": "Sohbetin süreci sona erdiği için Remote Control kapandı. Telefon düğmesinden yeniden açabilirsin.",
   "chat.remote.gone.failed": "Remote Control bağlantısı koptu ve kapandı. Telefon düğmesinden yeniden açabilirsin.",
   "chat.remote.gone.policy": "Kuruluşun ayarları izin vermediği için Remote Control kapandı.",
   "chat.plugins.failed": {

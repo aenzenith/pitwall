@@ -294,6 +294,17 @@ fn a_codex_card_answers_only_what_the_user_said() {
     assert!(card["request"].get("permission_suggestions").is_none(), "nothing to keep: {card}");
     assert_eq!(decided(&mut shim, card["request_id"].as_str().unwrap(), allow(Some("userSettings"))), json!({ "decision": "accept" }));
 
+    // Codex's own offer for a command (`default_available_decisions`: the rule it proposes, no
+    // session): "always" for this chat alone (a command row's card) never keeps a rule in Codex's.
+    let mut shim = ready(CodexChatMode::Default);
+    turning(&mut shim, "01a2464b-4cb8-7bb3-a989-572c296d34fa");
+    let mut lasting = approval(9);
+    lasting["params"]["availableDecisions"] = json!(["accept", { "acceptWithExecpolicyAmendment": { "execpolicy_amendment": ["npm", "install"] } }, "cancel"]);
+    let out = shim.heard_codex(lasting);
+    let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request").unwrap();
+    assert_eq!(card["request"]["places"], json!(["userSettings"]));
+    assert_eq!(decided(&mut shim, card["request_id"].as_str().unwrap(), allow(Some("session"))), json!({ "decision": "accept" }));
+
     // A file change: a no is a decline.
     let mut shim = ready(CodexChatMode::Default);
     turning(&mut shim, "01a2464b-4cb8-7bb3-a989-572c296d34fa");

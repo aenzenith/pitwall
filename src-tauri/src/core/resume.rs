@@ -328,8 +328,7 @@ impl Core {
                 let account = self.account_back_for(&launch, tab.account.as_deref());
                 let chat = tab.kind.as_deref() == Some(super::chat::CHAT);
                 let open = || match (&launch, chat) {
-                    (Launch::Resume { session }, true) => self.chat_back(&project.path, Agent::Claude, session, tab.name.clone(), tab.name.is_some(), &account),
-                    (Launch::ResumeCodex { session, .. }, true) => self.chat_back(&project.path, Agent::Codex, session, tab.name.clone(), tab.name.is_some(), &account),
+                    (Launch::Resume { .. } | Launch::ResumeCodex { .. }, true) => self.chat_back(&project.path, &launch, tab.name.clone(), tab.name.is_some(), &account),
                     _ => self.open_terminal_with(&project.path, &launch, tab.name.clone(), tab.name.is_some(), None, false, Some(&account)),
                 };
                 let id = match &launch {

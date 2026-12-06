@@ -23,7 +23,12 @@ const emit = defineEmits<{ answer: [answer: ChatAnswer]; refocus: [] }>();
 const input = computed<Record<string, unknown>>(() => (props.request.input && typeof props.request.input === "object" ? props.request.input : {}));
 const tool = computed(() => props.request.tool_name);
 const mcp = computed(() => mcpTool(tool.value));
-const offer = computed(() => alwaysOffer(props.request));
+/** The compact form's "always" is this session's alone: a card that offers no session (a Codex
+ * command, kept only in Codex's own rules) has none there. */
+const offer = computed(() => {
+  const made = alwaysOffer(props.request);
+  return props.compact && made && !made.places.includes("session") ? null : made;
+});
 const strict = computed(() => !!props.request.requires_user_interaction);
 /** A Codex chat's card: its "no" takes no words (Codex is told only that it was declined). */
 const codex = computed(() => props.request.agent === "codex");

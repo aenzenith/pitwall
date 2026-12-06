@@ -3200,6 +3200,7 @@
   "chat.notice.failedWhy": "That didn't go through: {why}",
   "chat.notice.unanswered": "The session didn't answer. You can carry on in a terminal.",
   "chat.remote.gone.ended": "Remote Control went off because the chat's process started again. You can turn it back on from the phone button.",
+  "chat.remote.gone.exited": "Remote Control went off because the chat's process ended. You can turn it back on from the phone button.",
   "chat.remote.gone.failed": "The Remote Control connection dropped and went off. You can turn it back on from the phone button.",
   "chat.remote.gone.policy": "Remote Control went off because your organisation doesn't allow it.",
   "chat.plugins.failed": {

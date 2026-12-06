@@ -3068,6 +3068,7 @@
   "chat.notice.failedWhy": "操作没有成功：{why}",
   "chat.notice.unanswered": "会话没有响应。你可以在终端中继续。",
   "chat.remote.gone.ended": "由于对话进程已重新启动，Remote Control 已关闭。你可以通过手机按钮重新开启。",
+  "chat.remote.gone.exited": "由于对话进程已结束，Remote Control 已关闭。你可以通过手机按钮重新开启。",
   "chat.remote.gone.failed": "Remote Control 连接已断开并关闭。你可以通过手机按钮重新开启。",
   "chat.remote.gone.policy": "由于你所在的组织不允许，Remote Control 已关闭。",
   "chat.plugins.failed": {
