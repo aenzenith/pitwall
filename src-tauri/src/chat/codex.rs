@@ -364,7 +364,7 @@ impl Shim {
         match body.get("subtype").and_then(Value::as_str).unwrap_or_default() {
             "initialize" => {
                 self.init = Some(request);
-                let params = json!({ "clientInfo": { "name": "pitwall", "title": "Pitwall", "version": self.setup.version }, "capabilities": { "experimentalApi": true } });
+                let params = json!({ "clientInfo": { "name": crate::codex::CHAT_CLIENT, "title": "Pitwall", "version": self.setup.version }, "capabilities": { "experimentalApi": true } });
                 vec![self.rpc("initialize", params, Call::Initialize)]
             }
             "interrupt" => {

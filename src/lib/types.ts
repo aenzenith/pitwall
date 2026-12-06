@@ -789,6 +789,8 @@ export type SessionOrigin =
   | { kind: "terminal"; app: string | null }
   /** `claude-vscode`: a Claude Code tab in an editor window without the extension. */
   | { kind: "other"; entrypoint: string | null }
+  /** A Codex chat of Pitwall's that holds it no more: where it ran. */
+  | { kind: "chat" }
   | { kind: "unknown" };
 
 /** A stretch of a session's day: Claude working, or waiting on you. */

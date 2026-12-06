@@ -21,6 +21,27 @@
         "ja": "新しい Codex のチャットは最後に選んだモードで始まります。「自動」にしたら、次のチャットも「確認あり」に戻らず「自動」のままです。",
         "zh-Hans": "新的 Codex 对话现在会沿用你上次选的模式。切到“自动”之后，下一个对话也是“自动”，不会再变回“先询问”。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Closed Codex chats no longer show an unknown origin",
+        "tr": "Kapanan Codex sohbetlerinde “Kaynak bilinmiyor” görünmesi düzeltildi",
+        "de": "Geschlossene Codex-Chats zeigen keine unbekannte Herkunft mehr",
+        "es": "Los chats de Codex cerrados ya no salen con origen desconocido",
+        "ru": "Закрытые чаты Codex больше не показывают неизвестный источник",
+        "ja": "閉じた Codex のチャットに「実行場所不明」と出なくなりました",
+        "zh-Hans": "关掉的 Codex 对话不再显示“来源未知”"
+      },
+      "body": {
+        "en": "A Codex chat you closed now shows as ended on the Sessions page, run in Pitwall. Jobs Claude Code hands to its Codex plugin no longer show up as sessions either.",
+        "tr": "Kapattığın Codex sohbeti Oturumlar sayfasında artık bitmiş görünüyor ve Pitwall'da çalıştığı yazıyor. Claude Code'un Codex eklentisine verdiği işler de oturum olarak listelenmiyor.",
+        "de": "Ein Codex-Chat, den du geschlossen hast, steht in den Sitzungen jetzt als beendet und in Pitwall gelaufen. Aufgaben, die Claude Code seinem Codex-Plugin gibt, erscheinen auch nicht mehr als Sitzungen.",
+        "es": "Un chat de Codex que cerraste aparece ahora en Sesiones como terminado y abierto en Pitwall. Las tareas que Claude Code le pasa a su plugin de Codex ya no salen como sesiones.",
+        "ru": "Закрытый чат Codex теперь показан в «Сессиях» как завершённый и запущенный в Pitwall. А задачи, которые Claude Code передаёт своему плагину Codex, больше не появляются как сессии.",
+        "ja": "閉じた Codex のチャットは、セッションに終了済み・Pitwall で実行と表示されます。Claude Code が Codex プラグインに任せた作業も、セッションとして並ばなくなりました。",
+        "zh-Hans": "关掉的 Codex 对话现在在“会话”里显示为已结束、在 Pitwall 中运行。Claude Code 交给它的 Codex 插件的任务，也不会再当成会话列出来。"
+      }
     }
   ]
 }

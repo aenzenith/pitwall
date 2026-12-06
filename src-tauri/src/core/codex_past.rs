@@ -9,11 +9,15 @@
 
 use super::history::PastSession;
 use super::*;
-use crate::codex::RolloutMeta;
+use crate::codex::{Client, RolloutMeta};
 
 /// Whether a rollout's session is one the user had with Codex, as `codex resume` lists them: not
-/// one `codex exec` ran, nor one Codex ran for itself (an MCP call, a subagent, its own work).
+/// one `codex exec` ran, nor one Codex ran for itself (an MCP call, a subagent, its own work), nor
+/// a job Claude Code's Codex plugin handed it.
 fn interactive(meta: &RolloutMeta) -> bool {
+    if meta.client == Client::ClaudeCode {
+        return false;
+    }
     let source = meta
         .source
         .as_deref()

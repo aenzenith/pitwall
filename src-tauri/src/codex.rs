@@ -302,6 +302,39 @@ struct MetaPayload {
     source: Source,
     #[serde(deserialize_with = "text")]
     timestamp: Option<String>,
+    /// The name the client that started the thread gave Codex: only told apart (`Client`).
+    #[serde(deserialize_with = "text")]
+    originator: Option<String>,
+}
+
+/// The name Pitwall's Codex chat gives Codex's app server (`clientInfo`), which Codex writes as
+/// the `originator` of the threads it starts.
+pub const CHAT_CLIENT: &str = "pitwall";
+
+/// The name Claude Code's Codex plugin gives Codex's app server.
+const CLAUDE_CODE_CLIENT: &str = "Claude Code";
+
+/// Which client started a thread, by its `session_meta`'s `originator`; the name itself is never
+/// kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Client {
+    /// Codex's own (its TUI, an editor's extension, `exec`…), or none named.
+    #[default]
+    Other,
+    /// A Codex chat of Pitwall's: it runs in that chat, or where the hook ties it.
+    Pitwall,
+    /// Claude Code's Codex plugin: a job Claude handed Codex, no session of the user's.
+    ClaudeCode,
+}
+
+impl Client {
+    fn of(originator: Option<&str>) -> Self {
+        match originator {
+            Some(CHAT_CLIENT) => Self::Pitwall,
+            Some(CLAUDE_CODE_CLIENT) => Self::ClaudeCode,
+            _ => Self::Other,
+        }
+    }
 }
 
 /// A turn's start or end (`event_msg`): its kind and times, nothing else.
@@ -381,18 +414,20 @@ struct Meta {
     cwd: Option<String>,
     source: Source,
     started: Option<u64>,
+    client: Client,
 }
 
 impl Meta {
     /// A session of its own, in Codex's TUI or VS Code's (`cli`, `vscode`, or none written: Codex's
-    /// default is `vscode`). `exec` runs, MCP clients, the desktop app's threads and subagents'
-    /// threads are not.
+    /// default is `vscode`; a Codex chat of Pitwall's is `vscode` too). `exec` runs, MCP clients,
+    /// the desktop app's threads, subagents' threads and Claude Code's Codex plugin's are not.
     fn interactive(&self) -> bool {
-        match &self.source {
-            Source::Missing => true,
-            Source::Named(source) => source == "cli" || source == "vscode",
-            Source::Nested(_) => false,
-        }
+        self.client != Client::ClaudeCode
+            && match &self.source {
+                Source::Missing => true,
+                Source::Named(source) => source == "cli" || source == "vscode",
+                Source::Nested(_) => false,
+            }
     }
 
     /// The session a subagent's thread works for.
@@ -421,6 +456,7 @@ fn read_meta(file: &Path) -> Option<Meta> {
         cwd: payload.cwd.filter(|cwd| !cwd.is_empty()),
         source: payload.source,
         started,
+        client: Client::of(payload.originator.as_deref()),
     })
 }
 
@@ -435,6 +471,8 @@ pub struct RolloutMeta {
     pub source: Option<String>,
     /// When it began, in ms.
     pub started: Option<u64>,
+    /// Which client started it.
+    pub client: Client,
 }
 
 /// The `session_meta` of the rollout at `path` (its first line), or none.
@@ -445,7 +483,7 @@ pub fn rollout_meta(path: &Path) -> Option<RolloutMeta> {
         Source::Named(source) => Some(source),
         Source::Nested(key) => key,
     };
-    Some(RolloutMeta { id: meta.id, cwd: meta.cwd, source, started: meta.started })
+    Some(RolloutMeta { id: meta.id, cwd: meta.cwd, source, started: meta.started, client: meta.client })
 }
 
 /// A turn line of a rollout's tail.
@@ -1486,6 +1524,17 @@ impl CodexWatch {
         self.rollouts.values().any(|rollout| rollout.meta.as_ref().is_some_and(|meta| meta.id == id && matches!(&meta.source, Source::Named(name) if name == "cli")))
     }
 
+    /// Whether thread `id` is one a Codex chat of Pitwall's started, as its rollout read says.
+    pub fn is_chat(&self, id: &str) -> bool {
+        self.rollouts.values().any(|rollout| rollout.meta.as_ref().is_some_and(|meta| meta.id == id && meta.client == Client::Pitwall))
+    }
+
+    /// Whether thread `id` is no session of its own (an `exec` run, Claude Code's Codex plugin's
+    /// job…), as its rollout read says: what the day's file still holds of it lists nothing.
+    pub fn no_session(&self, id: &str) -> bool {
+        self.rollouts.values().any(|rollout| rollout.meta.as_ref().is_some_and(|meta| meta.id == id && !meta.interactive()))
+    }
+
     /// The rollout of thread `id`, when it was read.
     pub fn rollout_of(&self, id: &str) -> Option<PathBuf> {
         self.rollouts.iter().filter(|(_, rollout)| rollout.meta.as_ref().is_some_and(|meta| meta.id == id)).max_by_key(|(_, rollout)| rollout.modified_ms).map(|(file, _)| file.clone())
@@ -1709,5 +1758,37 @@ pub(crate) mod tests {
 
     fn json_line(id: &str, name: &str) -> String {
         serde_json::json!({ "id": id, "thread_name": name, "updated_at": "2026-11-02T10:00:00Z" }).to_string()
+    }
+
+    /// Claude Code's Codex plugin (`/codex:rescue`) runs its tasks in an app server of its own,
+    /// whose threads Codex writes as VS Code's (`source` `vscode`) under the plugin's name
+    /// (`originator` `Claude Code`): Claude's helpers, no session of the user's, as `exec` runs
+    /// aren't. That server outlives its tasks (an orphan of the plugin's lives on for hours), so as
+    /// sessions they stood idle on the road while it ran. Pitwall's own chats, written the same way
+    /// under its name, are sessions.
+    #[test]
+    fn claude_codes_codex_tasks_are_no_sessions() {
+        const TASK_ID: &str = "01a24b19-e59f-71d2-bb5e-965122d96e87";
+        const CHAT_ID: &str = "01a24b21-95b5-7772-804a-9314311374fb";
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("codex");
+        let registry = tmp.path().join("registry");
+        fs::create_dir_all(&registry).unwrap();
+        fs::write(registry.join("claude-seen.json"), r#"{"since":0,"paths":{}}"#).unwrap();
+        let by = |id: &str, originator: &str| LATEST.replace(LATEST_ID, id).replace("\"codex_vscode\"", &format!("\"{originator}\""));
+        write_rollouts(&home, &[(TASK_ID, &by(TASK_ID, "Claude Code")), (CHAT_ID, &by(CHAT_ID, "pitwall"))]);
+
+        let mut watch = CodexWatch::new(home.clone(), &registry);
+        watch.set_homes(vec![home.clone()]);
+        let listed = vec![PROJECT.to_string()];
+        // Pitwall's hook runs in the plugin's server too, and tells of its task.
+        let events = registry.join("codex-events");
+        for id in [TASK_ID, CHAT_ID] {
+            event(&events, &["event=SessionStart", &format!("session_id={id}"), "source=startup", &format!("cwd={PROJECT}"), "ppid=4242"]);
+        }
+        let scan = watch.scan(&listed);
+        assert!(of(&scan, TASK_ID).is_none(), "the plugin's task is no session");
+        assert!(of(&scan, CHAT_ID).is_some(), "Pitwall's own chat is");
+        assert_eq!(watch.tied().iter().map(|tie| tie.id.as_str()).collect::<Vec<_>>(), [CHAT_ID]);
     }
 }

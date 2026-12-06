@@ -124,6 +124,8 @@ pub enum SessionOrigin {
     Terminal { app: Option<String> },
     /// Started some other way (`sdk-ts`, the desktop app…).
     Other { entrypoint: Option<String> },
+    /// A Codex chat of Pitwall's that holds it no more (its thread's `originator`): where it ran.
+    Chat,
     Unknown,
 }
 
@@ -593,13 +595,19 @@ impl Core {
                 .collect(),
             Err(_) => HashMap::new(),
         };
-        // Codex's: its rollout's last write and its name, from what its watch read, and whether it
-        // is a thread of Codex's TUI.
+        // Codex's: its rollout's last write and its name, from what its watch read, whether it is
+        // a thread of Codex's TUI or of a Codex chat of Pitwall's, and the threads that are no
+        // session of their own, which only the day's file still holds (Claude Code's Codex
+        // plugin's jobs, from before they were told apart).
         let mut codex_cli: HashSet<String> = HashSet::new();
+        let mut codex_chat: HashSet<String> = HashSet::new();
+        let mut no_session: HashSet<String> = HashSet::new();
         if located.iter().any(|(id, _, _)| drafts[id].codex) {
             if let Ok(mut watch) = self.codex.lock() {
                 peeks.extend(located.iter().filter(|(id, _, _)| drafts[id].codex).filter_map(|(id, _, _)| Some((id.clone(), watch.peek(id)?))));
                 codex_cli.extend(located.iter().filter(|(id, _, _)| drafts[id].codex && watch.is_cli(id)).map(|(id, _, _)| id.clone()));
+                codex_chat.extend(located.iter().filter(|(id, _, _)| drafts[id].codex && watch.is_chat(id)).map(|(id, _, _)| id.clone()));
+                no_session.extend(located.iter().filter(|(id, _, _)| drafts[id].codex && watch.no_session(id)).map(|(id, _, _)| id.clone()));
             }
         }
 
@@ -607,7 +615,7 @@ impl Core {
         let mut rows: Vec<SessionRow> = Vec::new();
 
         for (id, path, folder) in located {
-            let Some(draft) = drafts.remove(&id) else {
+            let Some(draft) = drafts.remove(&id).filter(|_| !no_session.contains(&id)) else {
                 continue;
             };
             let peek = peeks.get(&id);
@@ -627,8 +635,11 @@ impl Core {
                 (Some(_), _) => Some(true),
                 // Codex's sessions the hook didn't tie to a process can't be told while a process of
                 // Codex's may hold them; once none may, one quiet a while has ended, as a click on it
-                // finds (`codex_liveness`). Those it told of end by it.
+                // finds (`codex_liveness`). Those it told of end by it. A Codex chat's thread runs
+                // only where Codex's running sessions have it, in its chat (`codex_chats`) or in the
+                // process the hook tied it to: no other process of Codex's holds it.
                 (None, _) if draft.codex => match codex_held {
+                    Some(_) if codex_chat.contains(&id) && now.saturating_sub(last) > WORKING_WINDOW_MS => Some(false),
                     Some((cli, other)) if !(if codex_cli.contains(&id) { cli } else { other }) && now.saturating_sub(last) > WORKING_WINDOW_MS => Some(false),
                     _ => None,
                 },
@@ -691,7 +702,8 @@ impl Core {
                     cache.origins.insert(id.clone(), (run.pid, origin.clone()));
                     origin
                 }
-                None => cache.origins.get(&id).map(|(_, origin)| origin.clone()).unwrap_or(SessionOrigin::Unknown),
+                // A Codex chat's thread no chat holds now ran in one of Pitwall's.
+                None => cache.origins.get(&id).map(|(_, origin)| origin.clone()).unwrap_or(if codex_chat.contains(&id) { SessionOrigin::Chat } else { SessionOrigin::Unknown }),
             };
 
             let today = draft.day.map(|day| SessionToday {

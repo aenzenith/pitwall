@@ -216,6 +216,8 @@ const elsewhere = computed(() => runsElsewhere(face.value.row));
 /** Where it runs isn't known, and it isn't ended (an ended one reopens either way): with no
  * process running it, it opens again in a Pitwall terminal. */
 const unknown = computed(() => face.value.row.origin.kind === "unknown" && face.value.row.phase !== "ended");
+/** Where an ended one ran, when that is known, as its row says it: of an earlier day's it isn't. */
+const placed = computed(() => face.value.row.phase !== "ended" || face.value.row.origin.kind !== "unknown");
 
 const spark = computed(() => (waiting.value ? "waiting" : face.value.row.phase === "working" ? "working" : "quiet"));
 
@@ -333,12 +335,14 @@ const fuel = computed(() => {
       <div class="where">
         <span class="project">{{ face.row.project }}</span>
         <span v-if="!face.row.path" class="outside">{{ t("sessions.outside") }}</span>
-        <span class="dot" aria-hidden="true">·</span>
         <template v-if="namesAgent">
-          <span class="agent"><AgentMark :agent="face.row.agent" :size="12" />{{ agentName(face.row.agent) }}</span>
           <span class="dot" aria-hidden="true">·</span>
+          <span class="agent"><AgentMark :agent="face.row.agent" :size="12" />{{ agentName(face.row.agent) }}</span>
         </template>
-        <OriginLabel :origin="face.row.origin" :project="face.row.project" :agent="face.row.agent" long />
+        <template v-if="placed">
+          <span class="dot" aria-hidden="true">·</span>
+          <OriginLabel :origin="face.row.origin" :project="face.row.project" :agent="face.row.agent" long />
+        </template>
       </div>
       <div class="path" :title="face.row.folder">{{ homePath(face.row.folder) }}</div>
       </template>

@@ -221,16 +221,17 @@ export type OriginIcon = "pitwall" | "editor" | "terminal" | "external" | "info"
 export type OriginView = { icon: OriginIcon | null; short: string; long: string };
 
 /** Where a session of `agent` runs, as the row and the details name it. Codex's is known only in
- * the tabs Pitwall started it in: any other it was seen running in is "elsewhere" (one never seen
- * running, as for Claude, unknown). */
+ * the tabs and chats Pitwall started it in: any other it was seen running in is "elsewhere" (one
+ * never seen running, as for Claude, unknown). */
 export function originView(origin: SessionOrigin, project: string, editor: string | undefined, agent: Agent = "claude"): OriginView {
-  if (agent === "codex" && origin.kind !== "pitwall" && origin.kind !== "unknown") {
+  if (agent === "codex" && origin.kind !== "pitwall" && origin.kind !== "chat" && origin.kind !== "unknown") {
     const text = t("sessions.origin.elsewhere");
     return { icon: null, short: text, long: text };
   }
   const app = editorName(editor);
   switch (origin.kind) {
-    case "pitwall": {
+    case "pitwall":
+    case "chat": {
       const text = t("sessions.origin.pitwall");
       return { icon: "pitwall", short: text, long: text };
     }
