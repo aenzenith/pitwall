@@ -8,15 +8,18 @@
 //! What goes through is held in the shim's memory only for as long as a turn needs it (a file
 //! change's diff until its card is answered, the plan a turn proposed), never written down or
 //! logged, as the core's buffer holds the frames. A thread's earlier turns are asked of Codex
-//! itself (`thread/turns/list`) when the tab first opens, for the tab's memory alone.
+//! itself (`thread/turns/list`) when the tab first opens, for the tab's memory alone. A new
+//! thread's title is asked of Codex as its own terminal asks it, in a thread of its own that
+//! writes nothing and reaches nothing of the chat (`Asking`).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
@@ -36,6 +39,47 @@ const IMPLEMENT: &str = "Implement the plan.";
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// The slash commands a Codex chat runs itself, beside the window's own.
 const COMMANDS: [(&str, &str); 2] = [("compact", "Summarize the conversation to free context"), ("review", "Review the changes not committed yet")];
+
+/// A thread's title as Codex's own terminal asks for it (`tui/src/app/thread_title.rs` and
+/// `temporary_structured_request.rs`, 0.174.0): the model it asks when Codex lists it, the longest
+/// title, prompt and answer, and how long it is waited for.
+const TITLE_MODEL: &str = "gpt-5.6-luna";
+const TITLE_CHARS: usize = 36;
+const TITLE_PROMPT_MAX: usize = 960;
+const TITLE_ANSWER_MAX: usize = 8 * 1024;
+const TITLE_WAIT: Duration = Duration::from_secs(30);
+/// How often the shim looks at what waits on time (a title asked for).
+const TICK: Duration = Duration::from_secs(5);
+/// What the title's thread runs without, as Codex's terminal starts it: no tool, hook, memory,
+/// plugin or skill; its MCP servers are turned off by name besides, and web search.
+const TITLE_OFF: [&str; 26] = [
+    "features.apps",
+    "features.code_mode",
+    "features.code_mode_only",
+    "features.context_management",
+    "features.current_time_reminder",
+    "features.deferred_executor",
+    "features.enable_fanout",
+    "features.goals",
+    "features.hooks",
+    "features.image_generation",
+    "features.memories",
+    "features.multi_agent",
+    "features.multi_agent_v2",
+    "features.plugins",
+    "features.request_permissions_tool",
+    "features.shell_snapshot",
+    "features.shell_tool",
+    "features.standalone_web_search",
+    "features.token_budget",
+    "features.tool_suggest",
+    "features.unified_exec",
+    "features.view_image",
+    "cloud.skills.enabled",
+    "skills.include_instructions",
+    "tools.experimental_request_user_input.enabled",
+    "tools.update_plan.enabled",
+];
 
 /// What a Codex chat's process opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,7 +129,14 @@ enum Call {
     Answer { request: String, how: Reply },
     /// The first accepted message names an unnamed thread through Codex itself.
     Name { title: String, version: u64 },
+    /// The title's own requests (`Asking`): the configuration, for its MCP servers' names; its
+    /// thread; its turn.
+    TitleConfig { version: u64 },
+    TitleThread { version: u64 },
+    TitleTurn { version: u64, thread: String },
     Ignore,
+    /// Nothing waits for it: its answer and its failure are let go.
+    Quiet,
 }
 
 #[derive(Debug)]
@@ -100,7 +151,9 @@ struct Message {
     uuid: String,
     input: Vec<Value>,
     text: String,
-    /// Plain user text alone, without shell output carried with the message.
+    /// Plain user text alone, without shell output carried with the message: what the thread's
+    /// title is asked about, and its first words, the title when none comes.
+    about: Option<String>,
     title: Option<String>,
     /// Pitwall's own (a plan's yes): no message of the user's, never echoed or given back.
     quiet: bool,
@@ -108,7 +161,8 @@ struct Message {
 
 impl Message {
     fn text(uuid: String, text: &str, quiet: bool) -> Self {
-        Self { uuid, input: vec![json!({ "type": "text", "text": text, "text_elements": [] })], text: text.to_string(), title: (!quiet).then(|| message_title(text)).flatten(), quiet }
+        let about = (!quiet).then(|| plain(text)).flatten();
+        Self { uuid, input: vec![json!({ "type": "text", "text": text, "text_elements": [] })], text: text.to_string(), title: about.as_deref().and_then(message_title), about, quiet }
     }
 }
 
@@ -123,6 +177,21 @@ enum Card {
     /// The plan a turn in plan mode proposed: nothing of Codex's waits, a turn starts on a yes.
     /// Its row (an `ExitPlanMode` call) is under that turn's id.
     Plan { turn: Value },
+}
+
+/// A thread's title asked of Codex in a thread of its own that no one sees (ephemeral: no rollout,
+/// read-only, never asking), as Codex's terminal asks it.
+#[derive(Debug)]
+struct Asking {
+    /// A reply to an ask that was given up is let go.
+    version: u64,
+    since: Instant,
+    prompt: String,
+    /// Codex's own small model, asked with low effort; else the chat's model as it is.
+    light: bool,
+    thread: Option<String>,
+    turn: Option<String>,
+    said: Option<String>,
 }
 
 /// What a turn runs with, as Codex last took it.
@@ -160,6 +229,13 @@ pub struct Shim {
     naming: bool,
     /// Supersedes pending automatic saves when a user or another client gives a name.
     name_version: u64,
+    /// The turn may have written the thread (its message's item came, or it ended): its name can
+    /// be saved.
+    written: bool,
+    asking: Option<Asking>,
+    asks: u64,
+    /// The title's threads: nothing of them reaches the chat.
+    apart: HashSet<String>,
     /// What the next turn runs with.
     model: Option<String>,
     effort: Option<String>,
@@ -208,6 +284,10 @@ impl Shim {
             title_from: None,
             naming: false,
             name_version: 0,
+            written: false,
+            asking: None,
+            asks: 0,
+            apart: HashSet::new(),
             model,
             effort,
             mode,
@@ -399,8 +479,8 @@ impl Shim {
         if !text.is_empty() {
             input.insert(0, json!({ "type": "text", "text": text, "text_elements": [] }));
         }
-        let title = texts.iter().filter(|text| !text.starts_with("<bash-input>") && !text.starts_with("<bash-stdout>")).cloned().collect::<Vec<_>>().join("\n");
-        let message = Message { uuid, input, text, title: message_title(&title), quiet: false };
+        let about = plain(&texts.iter().filter(|text| !text.starts_with("<bash-input>") && !text.starts_with("<bash-stdout>")).cloned().collect::<Vec<_>>().join("\n"));
+        let message = Message { uuid, input, text, title: about.as_deref().and_then(message_title), about, quiet: false };
         let priority = frame.get("priority").and_then(Value::as_str).unwrap_or("next");
         let mut out = Vec::new();
         if self.turn.is_some() || self.starting {
@@ -586,9 +666,14 @@ impl Shim {
     /// tells.
     pub fn heard_codex(&mut self, line: Value) -> Vec<Out> {
         let method = line.get("method").and_then(Value::as_str).map(str::to_string);
+        let params = line.get("params").cloned().unwrap_or(Value::Null);
+        // The title's thread is no part of the chat: its turn, items and words go nowhere.
+        let apart = params.get("threadId").and_then(Value::as_str).is_some_and(|thread| self.apart.contains(thread));
         match (method, line.get("id").cloned()) {
-            (Some(method), Some(id)) => self.request(&method, id, line.get("params").cloned().unwrap_or(Value::Null)),
-            (Some(method), None) => self.notification(&method, line.get("params").cloned().unwrap_or(Value::Null)),
+            (Some(_), Some(id)) if apart => vec![Out::Codex(json!({ "id": id, "error": { "code": -32601, "message": "Pitwall serves no such request" } }))],
+            (Some(method), None) if apart => self.title_heard(&method, &params),
+            (Some(method), Some(id)) => self.request(&method, id, params),
+            (Some(method), None) => self.notification(&method, params),
             (None, Some(id)) => {
                 let call = id.as_u64().and_then(|id| self.calls.remove(&id));
                 match (call, line.get("error")) {
@@ -677,14 +762,14 @@ impl Shim {
                     self.turn = Some(turn.to_string());
                 }
                 out.extend(messages.iter().filter(|message| !message.quiet).map(replay));
-                self.note_title(&messages);
+                self.note_title(&messages, &mut out);
                 if !self.stop_due(&mut out) {
                     self.flush(&mut out);
                 }
             }
             Call::Steer { messages } => {
                 out.extend(messages.iter().filter(|message| !message.quiet).map(replay));
-                self.note_title(&messages);
+                self.note_title(&messages, &mut out);
             }
             Call::Interrupt { request, cancelled } => {
                 let queued: Vec<&str> = self.later.iter().map(|message| message.uuid.as_str()).collect();
@@ -701,18 +786,152 @@ impl Shim {
                 }
             },
             Call::Name { title, version } => self.name_saved(title, version, &mut out),
-            Call::Ignore => {}
+            Call::TitleConfig { version } => {
+                // Of Codex's configuration only its MCP servers' names are read, to turn each off.
+                let servers: Map<String, Value> = result.pointer("/config/mcp_servers").and_then(Value::as_object).map(|servers| servers.keys().map(|name| (name.clone(), json!({ "enabled": false }))).collect()).unwrap_or_default();
+                self.title_thread(version, servers, &mut out);
+            }
+            Call::TitleThread { version } => {
+                let thread = result.pointer("/thread/id").and_then(Value::as_str).map(str::to_string);
+                // Read-only and written nowhere, else no prompt goes to it (a Codex that doesn't know
+                // `ephemeral` would keep it as a session of the user's).
+                let apart = result.pointer("/sandbox/type").and_then(Value::as_str) == Some("readOnly") && result.pointer("/thread/ephemeral").and_then(Value::as_bool) == Some(true);
+                if let Some(thread) = thread {
+                    self.apart.insert(thread.clone());
+                    match self.asking.as_mut().filter(|asking| asking.version == version) {
+                        Some(asking) if apart => {
+                            asking.thread = Some(thread.clone());
+                            let mut params = json!({ "threadId": thread, "input": [{ "type": "text", "text": asking.prompt, "text_elements": [] }], "outputSchema": title_schema() });
+                            if asking.light {
+                                params["effort"] = json!("low");
+                            }
+                            out.push(self.rpc("turn/start", params, Call::TitleTurn { version, thread }));
+                        }
+                        _ => {
+                            out.push(self.rpc("thread/unsubscribe", json!({ "threadId": thread }), Call::Quiet));
+                            self.title_given_up(version, &mut out);
+                        }
+                    }
+                } else {
+                    self.title_given_up(version, &mut out);
+                }
+            }
+            Call::TitleTurn { version, thread } => {
+                let turn = result.pointer("/turn/id").and_then(Value::as_str).map(str::to_string);
+                match self.asking.as_mut().filter(|asking| asking.version == version) {
+                    Some(asking) => asking.turn = turn,
+                    // Given up meanwhile: the turn goes no further.
+                    None => {
+                        if let Some(turn) = turn {
+                            out.push(self.rpc("turn/interrupt", json!({ "threadId": thread, "turnId": turn }), Call::Quiet));
+                        }
+                    }
+                }
+            }
+            Call::Ignore | Call::Quiet => {}
         }
         out
     }
 
     /// App-server does not run the TUI's automatic naming. The first message Codex accepted
-    /// gives a short title, saved with Codex's own API (`name_thread`) so every session list
-    /// sees it.
-    fn note_title(&mut self, messages: &[Message]) {
-        if self.title.is_none() && self.title_from.is_none() {
-            self.title_from = messages.iter().filter(|message| !message.quiet).find_map(|message| message.title.clone());
+    /// has Codex asked for a short title as its terminal asks (`ask_title`), saved with Codex's own
+    /// API (`name_thread`) so every session list sees it; the message's first words are saved
+    /// when none comes. A rename of the user's on its way asks for none.
+    fn note_title(&mut self, messages: &[Message], out: &mut Vec<Out>) {
+        if self.title.is_some() || self.title_from.is_some() {
+            return;
         }
+        let Some(message) = messages.iter().filter(|message| !message.quiet).find(|message| message.title.is_some()) else {
+            return;
+        };
+        self.title_from = message.title.clone();
+        if let (Some(about), false) = (message.about.clone(), self.naming) {
+            self.ask_title(&about, out);
+        }
+    }
+
+    /// The title's ask begins with Codex's configuration, for the names of the MCP servers its
+    /// thread turns off.
+    fn ask_title(&mut self, about: &str, out: &mut Vec<Out>) {
+        self.asks += 1;
+        let version = self.asks;
+        self.asking = Some(Asking { version, since: Instant::now(), prompt: title_prompt(about), light: false, thread: None, turn: None, said: None });
+        out.push(self.rpc("config/read", json!({ "includeLayers": false, "cwd": self.setup.cwd }), Call::TitleConfig { version }));
+    }
+
+    /// The title's thread: ephemeral, read-only, never asking, with nothing to act with.
+    fn title_thread(&mut self, version: u64, servers: Map<String, Value>, out: &mut Vec<Out>) {
+        if self.asking.as_ref().is_none_or(|asking| asking.version != version) {
+            return;
+        }
+        let mut config: Map<String, Value> = TITLE_OFF.iter().map(|key| (key.to_string(), json!(false))).collect();
+        config.insert("web_search".into(), json!("disabled"));
+        config.insert("mcp_servers".into(), Value::Object(servers));
+        let mut params = json!({ "cwd": self.setup.cwd, "approvalPolicy": "never", "sandbox": "read-only", "ephemeral": true, "threadSource": "thread_title", "config": config });
+        let light = self.models.iter().flatten().any(|model| model.get("id").or_else(|| model.get("model")).and_then(Value::as_str) == Some(TITLE_MODEL));
+        if let Some(model) = if light { Some(TITLE_MODEL.to_string()) } else { self.model.clone().or_else(|| self.applied.model.clone()) } {
+            params["model"] = json!(model);
+        }
+        if let Some(asking) = self.asking.as_mut() {
+            asking.light = light;
+        }
+        out.push(self.rpc("thread/start", params, Call::TitleThread { version }));
+    }
+
+    /// What the title's thread tells: its answer, then its turn's end, which names the chat's
+    /// thread with it (or with the message's first words) and lets the title's thread go.
+    fn title_heard(&mut self, method: &str, params: &Value) -> Vec<Out> {
+        let mut out = Vec::new();
+        let thread = params.get("threadId").and_then(Value::as_str);
+        let Some(asking) = self.asking.as_mut().filter(|asking| asking.thread.as_deref() == thread) else {
+            return out;
+        };
+        match method {
+            "item/completed" if params.pointer("/item/type").and_then(Value::as_str) == Some("agentMessage") => {
+                asking.said = params.pointer("/item/text").and_then(Value::as_str).filter(|text| text.len() <= TITLE_ANSWER_MAX).map(str::to_string);
+            }
+            "turn/completed" => {
+                let title = (params.pointer("/turn/status").and_then(Value::as_str) == Some("completed")).then(|| asking.said.as_deref().and_then(parse_title)).flatten();
+                if let Some(thread) = asking.thread.clone() {
+                    out.push(self.rpc("thread/unsubscribe", json!({ "threadId": thread }), Call::Quiet));
+                }
+                if let Some(title) = title.filter(|_| self.title.is_none()) {
+                    self.title_from = Some(title);
+                }
+                self.asking = None;
+                self.name_thread(&mut out);
+            }
+            _ => {}
+        }
+        out
+    }
+
+    /// No title came (a refusal, a thread that wasn't read-only or ephemeral, the wait ran out):
+    /// the message's first words name the thread, and a title's thread under way is stopped and
+    /// let go.
+    fn title_given_up(&mut self, version: u64, out: &mut Vec<Out>) {
+        if self.asking.as_ref().is_none_or(|asking| asking.version != version) {
+            return;
+        }
+        let Some(asking) = self.asking.take() else {
+            return;
+        };
+        if let Some(thread) = asking.thread {
+            if let Some(turn) = asking.turn {
+                out.push(self.rpc("turn/interrupt", json!({ "threadId": thread, "turnId": turn }), Call::Quiet));
+            }
+            out.push(self.rpc("thread/unsubscribe", json!({ "threadId": thread }), Call::Quiet));
+        }
+        self.name_thread(out);
+    }
+
+    /// What waits on time: a title asked for longer than Codex's terminal waits for one.
+    pub fn tick(&mut self) -> Vec<Out> {
+        let mut out = Vec::new();
+        if let Some(version) = self.asking.as_ref().filter(|asking| asking.since.elapsed() >= TITLE_WAIT).map(|asking| asking.version) {
+            self.title_given_up(version, &mut out);
+        }
+        out
     }
 
     /// Saves the noted title once the turn wrote the user's message into the thread (its
@@ -721,7 +940,7 @@ impl Shim {
     /// `session_meta` with the turn), and `thread/name/set` fails on it ("rollout … is empty",
     /// Codex 0.174.0).
     fn name_thread(&mut self, out: &mut Vec<Out>) {
-        if self.title.is_some() || self.naming {
+        if self.title.is_some() || self.naming || self.asking.is_some() || !self.written {
             return;
         }
         let (Some(thread), Some(title)) = (self.thread.clone(), self.title_from.clone()) else {
@@ -789,6 +1008,16 @@ impl Shim {
                     self.naming = false;
                 }
             }
+            Call::TitleConfig { version } | Call::TitleThread { version } => self.title_given_up(version, &mut out),
+            Call::TitleTurn { version, thread } => {
+                if self.asking.as_ref().is_some_and(|asking| asking.version == version) {
+                    if let Some(asking) = self.asking.as_mut() {
+                        asking.thread = Some(thread);
+                    }
+                    self.title_given_up(version, &mut out);
+                }
+            }
+            Call::Quiet => {}
             Call::Ignore => {
                 self.starting = false;
                 self.stop_answered(&mut out);
@@ -1105,6 +1334,7 @@ impl Shim {
         self.turn = None;
         self.starting = false;
         // A turn that ended without its message's item (or whose save failed) names it now.
+        self.written = true;
         self.name_thread(out);
         let plan = self.plan.take().map(|plan| (format!("codex-plan-{}", new_uuid()), plan));
         if let Some((id, plan)) = &plan {
@@ -1189,7 +1419,10 @@ impl Shim {
                 }
             }
             "plan" => self.plan = item.get("text").and_then(Value::as_str).map(str::to_string).filter(|plan| !plan.trim().is_empty()),
-            "userMessage" => self.name_thread(out),
+            "userMessage" => {
+                self.written = true;
+                self.name_thread(out);
+            }
             "contextCompaction" => out.push(self.system("compact_boundary", json!({ "compact_metadata": { "trigger": "manual" } }))),
             "exitedReviewMode" => {
                 if let Some(review) = item.get("review").and_then(Value::as_str).filter(|review| !review.trim().is_empty()) {
@@ -1475,6 +1708,49 @@ fn past_turn(turn: &Value) -> Vec<Value> {
 
 /// A short, single-line name from the user's text. Bound by characters, not bytes, so names
 /// in every language survive intact; shell carries, images and internal messages name none.
+/// A message's text without terminal escapes or control characters but its whitespace; none when
+/// nothing is left.
+fn plain(text: &str) -> Option<String> {
+    let text: String = super::wire::strip_ansi(text).chars().filter(|character| !character.is_control() || character.is_whitespace()).collect();
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+/// Codex's own words for a title (its terminal's, 0.174.0), with the message after them, the
+/// whole no longer than its terminal sends, never cut inside a character.
+fn title_prompt(about: &str) -> String {
+    let mut prompt = format!(
+        "Generate a concise, single-line task title of at most {TITLE_CHARS} characters and under five words where possible. Start with an imperative verb. Capitalize only the first word unless the user's language, proper nouns, acronyms, or code terms require otherwise. Preserve ticket references exactly. Write in the user's language. Do not use quotes, markdown, or trailing punctuation. Do not answer the request.\n\nUser prompt:\n"
+    );
+    for character in about.trim().chars() {
+        if prompt.len() + character.len_utf8() > TITLE_PROMPT_MAX {
+            break;
+        }
+        prompt.push(character);
+    }
+    prompt
+}
+
+/// The answer Codex is held to: one title, nothing else.
+fn title_schema() -> Value {
+    json!({ "type": "object", "properties": { "title": { "type": "string", "minLength": 1, "maxLength": TITLE_CHARS } }, "required": ["title"], "additionalProperties": false })
+}
+
+/// The title in Codex's answer, made one plain line as its terminal makes it: no quotes around
+/// it, no stop at its end, `TITLE_CHARS` at most.
+fn parse_title(answer: &str) -> Option<String> {
+    if !answer.trim_start().starts_with('{') {
+        return None;
+    }
+    let value: Value = serde_json::from_str(answer).ok()?;
+    let object = value.as_object().filter(|object| object.len() == 1)?;
+    let title = object.get("title")?.as_str()?;
+    let title: String = title.chars().filter(|character| !character.is_control() || character.is_whitespace()).collect();
+    let title = title.trim().trim_matches(|character| matches!(character, '"' | '\'' | '`' | '“' | '”' | '‘' | '’')).split_whitespace().collect::<Vec<_>>().join(" ");
+    let title = title.trim_end_matches(['.', '?', '!']).trim_end();
+    (!title.is_empty()).then(|| title.chars().take(TITLE_CHARS).collect())
+}
+
 fn message_title(text: &str) -> Option<String> {
     const TITLE_MAX: usize = 60;
     let plain = super::wire::strip_ansi(text);
@@ -1617,14 +1893,27 @@ fn lock(wired: &Mutex<Wired>) -> std::sync::MutexGuard<'_, Wired> {
     wired.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The four threads: Codex's writer and the core's, and a reader each way. The core closing its
-/// side closes Codex's stdin (Codex ends at its end); Codex's stdout ending closes the core's.
+/// The four threads: Codex's writer and the core's, and a reader each way, and a fifth that tells
+/// the shim the time (`Shim::tick`) until Codex's side is closed. The core closing its side closes
+/// Codex's stdin (Codex ends at its end); Codex's stdout ending closes the core's.
 fn run(shim: Shim, codex_in: impl Write + Send + 'static, codex_out: impl Read + Send + 'static, core_in: impl Read + Send + 'static, core_out: impl Write + Send + 'static) {
     let (to_codex, codex_lines) = mpsc::channel();
     let (to_core, core_lines) = mpsc::channel();
     writer(codex_in, codex_lines);
     writer(core_out, core_lines);
     let wired = Arc::new(Mutex::new(Wired { shim, codex: Some(to_codex), core: Some(to_core) }));
+    {
+        let wired = Arc::clone(&wired);
+        thread::spawn(move || loop {
+            thread::sleep(TICK);
+            let mut wired = lock(&wired);
+            if wired.codex.is_none() {
+                break;
+            }
+            let out = wired.shim.tick();
+            wired.send(out);
+        });
+    }
     {
         let wired = Arc::clone(&wired);
         thread::spawn(move || {

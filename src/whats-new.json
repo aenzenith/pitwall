@@ -1,46 +1,25 @@
 {
-  "since": "1.34.1",
+  "since": "1.34.2",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "Accounts you're not using keep their fuel",
-        "tr": "Bir süre kullanılmayan hesapta çıkan “Süresi doldu” düzeltildi",
-        "de": "Konten, die du gerade nicht nutzt, behalten ihren Tank",
-        "es": "Las cuentas que no usas ya no pierden su combustible",
-        "ru": "Топливо неиспользуемых аккаунтов больше не пропадает",
-        "ja": "しばらく使っていないアカウントの燃料が消えなくなりました",
-        "zh-Hans": "暂时不用的账户，燃料不再消失"
+        "en": "Codex chats get a proper title",
+        "tr": "Codex sohbetinin adına ilk mesajın yazılması düzeltildi",
+        "de": "Codex-Chats bekommen einen richtigen Titel",
+        "es": "Los chats de Codex tienen un título de verdad",
+        "ru": "У чатов Codex теперь настоящие названия",
+        "ja": "Codex のチャットにちゃんとしたタイトルが付くようになりました",
+        "zh-Hans": "Codex 对话有了像样的标题"
       },
       "body": {
-        "en": "An account you haven't used for a few hours no longer says its sign-in expired. Pitwall has Claude Code renew it, so its fuel stays in view.",
-        "tr": "Birkaç saattir kullanmadığın hesabın yakıtı artık kaybolmuyor. Pitwall girişi Claude Code'a kendisi yeniletiyor.",
-        "de": "Ein Konto, das du ein paar Stunden nicht benutzt hast, meldet keine abgelaufene Anmeldung mehr. Pitwall lässt sie von Claude Code erneuern, und sein Tank bleibt sichtbar.",
-        "es": "Una cuenta que no usas desde hace unas horas ya no dice que su sesión caducó. Pitwall le pide a Claude Code que la renueve y su combustible sigue a la vista.",
-        "ru": "Аккаунт, которым вы не пользовались несколько часов, больше не пишет, что вход истёк. Pitwall просит Claude Code обновить его, и топливо остаётся на виду.",
-        "ja": "数時間使っていないアカウントに「ログイン期限切れ」と出なくなりました。Pitwall が Claude Code に更新を頼むので、燃料はそのまま表示されます。",
-        "zh-Hans": "几个小时没用的账户不会再显示“登录已过期”了。Pitwall 会请 Claude Code 自己续上，燃料一直看得到。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Codex chats get their names",
-        "tr": "Codex sohbetlerinin adsız kalması düzeltildi",
-        "de": "Codex-Chats bekommen ihren Namen",
-        "es": "Los chats de Codex ya tienen nombre",
-        "ru": "Чаты Codex получают название",
-        "ja": "Codex のチャットに名前が付くようになりました",
-        "zh-Hans": "Codex 对话有名字了"
-      },
-      "body": {
-        "en": "A Codex chat is now named after your first message, on its tab and in your session lists, instead of staying an untitled session.",
-        "tr": "Codex sohbeti artık adını ilk mesajından alıyor. Sekmesinde ve oturum listelerinde “Adsız oturum” olarak kalmıyor.",
-        "de": "Ein Codex-Chat heißt jetzt nach deiner ersten Nachricht, auf seinem Tab und in den Sitzungslisten, statt eine unbenannte Sitzung zu bleiben.",
-        "es": "Un chat de Codex toma ahora el nombre de tu primer mensaje, en su pestaña y en las listas de sesiones, en vez de quedarse como sesión sin nombre.",
-        "ru": "Чат Codex теперь называется по вашему первому сообщению, и на вкладке, и в списках сессий, а не остаётся сессией без названия.",
-        "ja": "Codex のチャットは最初のメッセージから名前が付き、タブにもセッション一覧にも表示されます。もう「名前のないセッション」のままにはなりません。",
-        "zh-Hans": "Codex 对话现在会用你的第一条消息命名，标签和会话列表里都看得到，不再是“未命名会话”。"
+        "en": "Codex now gives the chat a short title about your first message, as it does in its own terminal, instead of using the message itself as the name.",
+        "tr": "Codex artık sohbete, kendi terminalinde yaptığı gibi kısa bir başlık koyuyor. İlk mesajın kendisi ad olarak kalmıyor.",
+        "de": "Codex gibt dem Chat jetzt einen kurzen Titel zu deiner ersten Nachricht, wie in seinem eigenen Terminal, statt die Nachricht selbst als Namen zu nehmen.",
+        "es": "Codex le pone ahora al chat un título corto sobre tu primer mensaje, como hace en su propia terminal, en vez de usar el mensaje como nombre.",
+        "ru": "Codex теперь сам даёт чату короткое название по вашему первому сообщению, как в своём терминале, а не берёт в название само сообщение.",
+        "ja": "最初のメッセージをそのまま名前にせず、Codex が自分のターミナルと同じように短いタイトルを付けます。",
+        "zh-Hans": "Codex 会像在自己的终端里一样，根据你的第一条消息起一个简短的标题，不再直接拿消息当名字。"
       }
     }
   ]

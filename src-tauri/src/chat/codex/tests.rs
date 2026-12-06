@@ -19,12 +19,33 @@ fn accepted_message(shim: &mut Shim, text: &str) -> Vec<Out> {
     let out = shim.heard_core(json!({ "type": "user", "uuid": new_uuid(), "message": { "role": "user", "content": [{ "type": "text", "text": text }] } }));
     let call = to_codex(&out).into_iter().find(|line| matches!(line["method"].as_str(), Some("turn/start" | "turn/steer"))).expect("the message is sent");
     assert!(!to_codex(&out).iter().any(|line| line["method"] == "thread/name/set"), "an unaccepted message names nothing");
+    let unwritten = !shim.written;
     let mut out = shim.heard_codex(json!({ "id": call["id"], "result": { "turn": { "id": "turn-1", "status": "inProgress" } } }));
+    let given_up = no_title(shim, &out);
+    out.extend(given_up);
     // Codex 0.174.0 refuses a name while a new thread's rollout is still empty ("rollout … is
     // empty"), as it is right after `turn/start` in a Git repository.
-    assert!(!to_codex(&out).iter().any(|line| line["method"] == "thread/name/set"), "nothing is named before Codex wrote the message");
+    assert!(!unwritten || !to_codex(&out).iter().any(|line| line["method"] == "thread/name/set"), "nothing is named before Codex wrote the message");
     out.extend(written(shim));
     out
+}
+
+/// Codex gives no title (its configuration can't be read): the message's first words name the
+/// thread.
+fn no_title(shim: &mut Shim, out: &[Out]) -> Vec<Out> {
+    to_codex(out).into_iter().filter(|line| line["method"] == "config/read").flat_map(|ask| shim.heard_codex(json!({ "id": ask["id"], "error": { "message": "no configuration" } }))).collect()
+}
+
+/// The title's ask through to its turn under way, from the reply that accepted the message: the
+/// title's thread `title`, its turn `title-turn`; what went to Codex for it.
+fn title_asked(shim: &mut Shim, out: &[Out], servers: Value) -> Vec<Value> {
+    let read = to_codex(out).into_iter().find(|line| line["method"] == "config/read").expect("the title is asked for");
+    let out = shim.heard_codex(json!({ "id": read["id"], "result": { "config": { "model": "gpt-6.1-sol", "mcp_servers": servers } } }));
+    let thread = to_codex(&out).into_iter().find(|line| line["method"] == "thread/start").expect("its thread starts");
+    let out = shim.heard_codex(json!({ "id": thread["id"], "result": { "thread": { "id": "title", "ephemeral": true }, "sandbox": { "type": "readOnly", "networkAccess": false } } }));
+    let turn = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").expect("its turn starts");
+    shim.heard_codex(json!({ "id": turn["id"], "result": { "turn": { "id": "title-turn" } } }));
+    vec![thread, turn]
 }
 
 /// Codex wrote the turn's message into the thread: its `userMessage` item is complete.
@@ -111,6 +132,8 @@ fn a_codex_chat_uses_user_text_without_images_or_shell_carries_for_its_name() {
         let out = shim.heard_core(json!({ "type": "user", "message": { "content": content } }));
         let start = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
         let mut out = shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "u" } } }));
+        let given_up = no_title(&mut shim, &out);
+        out.extend(given_up);
         out.extend(written(&mut shim));
         if text.is_some() {
             assert_eq!(automatic_name(&out)["params"]["name"], "İşletme raporu");
@@ -170,13 +193,81 @@ fn a_codex_turn_that_ends_unwritten_or_unnamed_names_its_thread_at_its_end() {
     let mut shim = ready(CodexChatMode::Default);
     let out = shim.heard_core(json!({ "type": "user", "message": { "content": [{ "type": "text", "text": "Kesilen mesaj" }] } }));
     let start = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
-    shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "u" } } }));
+    let out = shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "u" } } }));
+    no_title(&mut shim, &out);
     let out = shim.heard_codex(json!({ "method": "turn/completed", "params": { "threadId": "t", "turn": { "id": "u", "status": "interrupted" } } }));
     let name = automatic_name(&out);
     assert_eq!(name["params"]["name"], "Kesilen mesaj");
     // Refused again (the rollout still empty): the next message's item tries once more.
     shim.heard_codex(json!({ "id": name["id"], "error": { "message": "rollout is empty" } }));
     assert_eq!(automatic_name(&accepted_message(&mut shim, "Sonraki"))["params"]["name"], "Kesilen mesaj");
+}
+
+/// A new chat's title is Codex's own, asked as its terminal asks it in a thread of its own: nothing
+/// of that thread reaches the chat (its turn never becomes the chat's, so the user's next message
+/// is never steered into it), none of the MCP servers' settings goes out, and the name waits for
+/// the title and the thread's first write; a title that never comes gives the message's words.
+#[test]
+fn a_codex_chat_asks_codex_for_its_title_in_a_thread_apart() {
+    let mut shim = ready(CodexChatMode::Default);
+    shim.models = Some(vec![json!({ "id": "gpt-6-luna" }), json!({ "id": TITLE_MODEL })]);
+    let out = shim.heard_core(json!({ "type": "user", "message": { "content": [{ "type": "text", "text": "Ayarlar sayfasındaki checkbox'ları kit bileşenine taşı" }] } }));
+    let start = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
+    let out = shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "turn-1" } } }));
+    let asked = title_asked(&mut shim, &out, json!({ "pitwall": { "command": "/Applications/Pitwall.app", "env": { "TOKEN": "sekret" } }, "docs": { "url": "https://example.com" } }));
+    let thread = &asked[0]["params"];
+    assert_eq!([&thread["ephemeral"], &thread["approvalPolicy"], &thread["sandbox"], &thread["model"]], [&json!(true), &json!("never"), &json!("read-only"), &json!(TITLE_MODEL)]);
+    assert_eq!(thread["config"]["mcp_servers"], json!({ "pitwall": { "enabled": false }, "docs": { "enabled": false } }));
+    assert_eq!(thread["config"]["features.hooks"], false);
+    assert!(!asked[0].to_string().contains("sekret"));
+    let turn = &asked[1]["params"];
+    assert_eq!([&turn["threadId"], &turn["effort"]], [&json!("title"), &json!("low")]);
+    assert!(turn["input"][0]["text"].as_str().unwrap().ends_with("User prompt:\nAyarlar sayfasındaki checkbox'ları kit bileşenine taşı"));
+    assert!(to_codex(&written(&mut shim)).is_empty(), "nothing is named before the title comes");
+    let mut heard = Vec::new();
+    for line in [
+        json!({ "method": "warning", "params": { "threadId": "title", "message": "deprecated" } }),
+        json!({ "method": "turn/started", "params": { "threadId": "title", "turn": { "id": "title-turn" } } }),
+        json!({ "method": "item/started", "params": { "threadId": "title", "turnId": "title-turn", "item": { "type": "agentMessage", "id": "m" } } }),
+        json!({ "method": "item/agentMessage/delta", "params": { "threadId": "title", "turnId": "title-turn", "itemId": "m", "delta": "{" } }),
+        json!({ "method": "item/completed", "params": { "threadId": "title", "turnId": "title-turn", "item": { "type": "agentMessage", "id": "m", "text": "{\"title\":\"“Checkbox'ları kit bileşenine taşı.”\"}" } } }),
+        json!({ "method": "thread/tokenUsage/updated", "params": { "threadId": "title", "turnId": "title-turn", "tokenUsage": { "last": { "inputTokens": 900 } } } }),
+        json!({ "id": 900, "method": "item/commandExecution/requestApproval", "params": { "threadId": "title", "itemId": "c", "command": "ls" } }),
+    ] {
+        heard.extend(shim.heard_codex(line));
+    }
+    assert!(to_core(&heard).is_empty(), "nothing of the title's thread reaches the chat");
+    assert_eq!(to_codex(&heard), vec![json!({ "id": 900, "error": { "code": -32601, "message": "Pitwall serves no such request" } })]);
+    assert_eq!(shim.turn.as_deref(), Some("turn-1"));
+    let out = shim.heard_codex(json!({ "method": "turn/completed", "params": { "threadId": "title", "turn": { "id": "title-turn", "status": "completed" } } }));
+    assert!(to_codex(&out).iter().any(|line| line["method"] == "thread/unsubscribe" && line["params"]["threadId"] == "title"));
+    assert_eq!(automatic_name(&out)["params"], json!({ "threadId": shim.thread, "name": "Checkbox'ları kit bileşenine taşı" }));
+    assert!(to_core(&shim.heard_codex(json!({ "method": "turn/started", "params": { "threadId": "title", "turn": { "id": "late" } } }))).is_empty());
+
+    let mut shim = ready(CodexChatMode::Default);
+    let out = shim.heard_core(json!({ "type": "user", "message": { "content": [{ "type": "text", "text": "Uzun süren başlık" }] } }));
+    let start = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
+    let out = shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "turn-1" } } }));
+    let asked = title_asked(&mut shim, &out, json!({}));
+    assert_eq!(asked[0]["params"]["model"], "gpt-6.1-sol", "Codex's small model unlisted: the chat's own");
+    written(&mut shim);
+    assert!(shim.tick().is_empty());
+    shim.asking.as_mut().unwrap().since = Instant::now().checked_sub(TITLE_WAIT).unwrap();
+    let out = shim.tick();
+    let methods: Vec<Value> = to_codex(&out).into_iter().map(|line| line["method"].clone()).collect();
+    assert_eq!(methods, [json!("turn/interrupt"), json!("thread/unsubscribe"), json!("thread/name/set")]);
+    assert_eq!(automatic_name(&out)["params"]["name"], "Uzun süren başlık");
+}
+
+#[test]
+fn a_codex_title_answer_is_one_plain_line() {
+    assert_eq!(parse_title("{\"title\":\"  `Fix   the\\nbuild?!` \"}"), Some("Fix the build".into()));
+    assert_eq!(parse_title(&format!("{{\"title\":\"{}\"}}", "ş".repeat(50))), Some("ş".repeat(TITLE_CHARS)));
+    for answer in ["Fix the build", "{\"title\":\"x\",\"more\":1}", "{\"title\":\" ... \"}", "{\"title\":5}"] {
+        assert_eq!(parse_title(answer), None, "{answer}");
+    }
+    let prompt = title_prompt(&"界".repeat(400));
+    assert!(prompt.len() <= TITLE_PROMPT_MAX && prompt.ends_with('界'));
 }
 
 #[test]
