@@ -181,7 +181,7 @@ function openSettings(): void {
           @keydown="onRowKey($event, task)"
         >
           <span v-if="task.board" class="onboard">{{ t("clickup.pick.onBoard") }}</span>
-          <input v-else type="checkbox" :checked="picked.has(task.id)" tabindex="-1" aria-hidden="true" @click.stop="toggle(task)" />
+          <input v-else type="checkbox" data-h="check" :checked="picked.has(task.id)" tabindex="-1" aria-hidden="true" @click.stop="toggle(task)" />
           <span class="name">{{ task.name }}</span>
           <span class="status">{{ task.status }}</span>
           <span class="id">CU-{{ task.id }}</span>

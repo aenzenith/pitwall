@@ -166,6 +166,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", load));
         <label v-for="calendar in group.calendars" :key="calendar.id" data-h="row" class="row check">
           <input
             type="checkbox"
+            data-h="check"
             :checked="picked.includes(calendar.id)"
             :disabled="picked.length === 1 && picked[0] === calendar.id"
             @change="pick(calendar.id, $event)"

@@ -108,13 +108,12 @@
   color: var(--ink);
 }
 
-/* A box to tick, in the green every box in Settings has. */
+/* A box to tick: the kit's (`data-h="check"`), at the size every box in Settings has. */
 .row input[type="checkbox"]:not([role="switch"]) {
   flex-shrink: 0;
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--run);
 }
 
 /* One of a few, the picked one lit. */
