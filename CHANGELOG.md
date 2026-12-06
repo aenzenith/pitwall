@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.34.4](https://github.com/aenzenith/pitwall/compare/v1.34.3...v1.34.4) (2026-12-06)
+
+
+### Bug Fixes
+
+* **chat:** a new Codex chat went back to Ask first, not the mode picked ([0910f76](https://github.com/aenzenith/pitwall/commit/0910f76605943c5fd8d0da77d623d2c91799a654))
+* **sessions:** a closed Codex chat showed as running somewhere unknown ([7aaa26d](https://github.com/aenzenith/pitwall/commit/7aaa26dd143213c803c74844f1de7bec0dc3cba0))
+
 ## [1.34.3](https://github.com/aenzenith/pitwall/compare/v1.34.2...v1.34.3) (2026-12-06)
 
 
