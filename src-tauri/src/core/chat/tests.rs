@@ -541,6 +541,48 @@ fn the_settings_start_mode_takes_only_a_normal_start() {
     assert!(!args.iter().any(|arg| arg == "auto"), "{args:?}");
 }
 
+/// A new Codex chat starts in the mode the user last picked in one (`chat_control`'s
+/// `note_codex_mode`), kept in the settings' file, where nothing names another: a project's
+/// Read-only and a mode the radio named stand. Plan, a word not of the list and the window's patch
+/// change nothing, so nothing but the user's pick starts a Codex chat that writes unasked.
+#[test]
+fn a_codex_chat_starts_in_the_mode_last_picked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, sink) = heard();
+    let core = core_in(tmp.path(), sink);
+    let (path, _) = project(tmp.path(), &core);
+    core.chat_trust(&path).unwrap();
+    fs::create_dir_all(tmp.path().join("codex")).unwrap();
+    core.look_for_agents();
+    assert!(core.agent_on(Agent::Codex));
+    let start = |codex: Option<(CodexChatStart, bool)>| core.chat_made(&path, Agent::Codex, None, codex, None, PathBuf::from("codex"), None, false, None, false, false).unwrap().codex.mode;
+    let named = |mode| CodexChatStart { mode, ..CodexChatStart::default() };
+
+    // Before any pick: Codex's default, which asks first.
+    assert_eq!(start(None), CodexChatMode::Default);
+
+    core.note_codex_mode("auto");
+    assert_eq!(start(None), CodexChatMode::Auto);
+    let file: Value = serde_json::from_str(&fs::read_to_string(tmp.path().join("config").join("settings.json")).unwrap()).unwrap();
+    assert_eq!(file["chat"]["codexMode"], "auto", "a restart keeps it");
+    // A card's Normal takes it; a mode named stands.
+    assert_eq!(start(Some((named(CodexChatMode::Default), false))), CodexChatMode::Auto);
+    assert_eq!(start(Some((named(CodexChatMode::Default), true))), CodexChatMode::Default);
+    assert_eq!(start(Some((named(CodexChatMode::ReadOnly), false))), CodexChatMode::ReadOnly);
+
+    // Plan is one job's, a word not of the list is none, and the window has no say in it.
+    core.note_codex_mode("plan");
+    core.note_codex_mode("bypassPermissions");
+    core.set_chat_settings(json!({ "codexMode": "readOnly" }).as_object().unwrap()).unwrap();
+    assert_eq!(start(None), CodexChatMode::Auto);
+    assert_eq!(core.settings().chat.codex_mode, "auto");
+
+    // A project whose Codex starts read-only starts its chats so.
+    let project = crate::settings::ProjectSettings { codex_mode: CodexMode::ReadOnly, ..core.settings().project(&path) };
+    core.set_project_settings(&path, project);
+    assert_eq!(start(None), CodexChatMode::ReadOnly);
+}
+
 /// What the stand-in wrote into its log since its start number `start` (from 1), by `prefix`.
 fn since_start(log: &Path, start: usize, prefix: &str) -> Vec<String> {
     let text = log_of(log);

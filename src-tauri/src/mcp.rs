@@ -409,7 +409,7 @@ pub const TOOLS: &[Tool] = &[
                 },
                 "mode": {
                     "type": "string",
-                    "description": "Claude: normal, plan or acceptEdits. A chat: normal, plan, acceptEdits or auto. Codex: normal or readOnly. A Codex chat: readOnly, default (asks before each write and command), auto (writes in the project, asks to go outside it) or plan. The project's own when left out.",
+                    "description": "Claude: normal, plan or acceptEdits. A chat: normal, plan, acceptEdits or auto. Codex: normal or readOnly. A Codex chat: readOnly, default (asks before each write and command), auto (writes in the project, asks to go outside it) or plan. The project's own when left out; a chat whose project names none starts in the mode the user set or last picked.",
                 },
                 "name": { "type": "string", "description": "The tab's name. It takes its session's when left out." },
                 "account": {

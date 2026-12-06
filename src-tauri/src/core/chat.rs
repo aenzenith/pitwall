@@ -813,6 +813,23 @@ fn with_mode(start: ChatStart, mode: ChatMode) -> ChatStart {
     }
 }
 
+/// The mode a Codex chat starts in where nothing names one (`ChatSettings::codex_mode`): the one
+/// last picked in a Codex chat, but Plan, which no word of the settings starts; else Codex's
+/// default, which asks first.
+fn codex_start_mode(word: &str) -> CodexChatMode {
+    CodexChatMode::parse(word).filter(|mode| *mode != CodexChatMode::Plan).unwrap_or_default()
+}
+
+/// A Codex chat's `start`, its mode the one last picked where it names none (`default`: a
+/// project's or a card's Normal, a start with no choice); Read-only, Auto and Plan stay.
+fn codex_with_mode(start: CodexChatStart, mode: CodexChatMode) -> CodexChatStart {
+    if start.mode == CodexChatMode::Default {
+        CodexChatStart { mode, ..start }
+    } else {
+        start
+    }
+}
+
 /// What the window asks a chat to open with (`open_chat`).
 #[derive(Debug, Clone, Default)]
 pub struct ChatOpen {
@@ -820,7 +837,8 @@ pub struct ChatOpen {
     pub agent: Agent,
     /// The model, the mode and the effort; none: the project's own model and mode.
     pub start: Option<ChatStart>,
-    /// A Codex chat's model, mode and effort; none: the project's own Codex model and mode.
+    /// A Codex chat's model, mode and effort; none: the project's own Codex model and mode. Its
+    /// Normal (`default`) is the mode last picked in a Codex chat unless `exact`.
     pub codex: Option<CodexChatStart>,
     /// The Claude account by id (`accounts::MAIN` for the main one); none: the one in use.
     pub account: Option<String>,
@@ -832,8 +850,9 @@ pub struct ChatOpen {
     pub prompt: Option<ChatOutgoing>,
     /// In a git worktree of Pitwall's naming.
     pub worktree: bool,
-    /// `start`'s mode is the one picked (the empty panel's chat box): Normal stays Normal, the
-    /// settings' mode for a new chat (`with_mode`) taking no part.
+    /// `start`'s (or `codex`'s) mode is the one picked (the empty panel's chat box, the radio's
+    /// `mode`): Normal stays Normal, the settings' mode for a new chat (`with_mode`,
+    /// `codex_with_mode`) taking no part.
     pub exact: bool,
 }
 
@@ -1095,7 +1114,7 @@ impl Core {
             // named.
             let of = fork.as_ref().map(|(from, _)| from).or(session.as_ref()).filter(|id| is_uuid(id));
             let account = account.or_else(|| of.and_then(|id| self.codex_rollout(id)).map(|(account, _, _)| account));
-            let made = self.chat_made(path, Agent::Codex, None, codex, account.as_deref(), program, prompt, false, name, renamed, unasked)?;
+            let made = self.chat_made(path, Agent::Codex, None, codex.map(|start| (start, exact)), account.as_deref(), program, prompt, false, name, renamed, unasked)?;
             return self.open_codex_chat(made, session, fork);
         }
         let made = self.chat_made(path, Agent::Claude, start.map(|start| (start, exact)), None, account.as_deref(), program, prompt, worktree, name, renamed, unasked)?;
@@ -1185,14 +1204,14 @@ impl Core {
 
     /// Everything a chat in `path` needs checked before it opens: the folder, a listed project's,
     /// Claude on, the project's chats allowed (`UNTRUSTED`), the account, the first message.
-    /// `start`, and whether its mode stands as it is (`ChatOpen::exact`).
+    /// `start` and `codex`, each with whether its mode stands as it is (`ChatOpen::exact`).
     #[allow(clippy::too_many_arguments)]
     fn chat_made<'a>(
         &self,
         path: &'a str,
         agent: Agent,
         start: Option<(ChatStart, bool)>,
-        codex: Option<CodexChatStart>,
+        codex: Option<(CodexChatStart, bool)>,
         account: Option<&str>,
         program: PathBuf,
         prompt: Option<ChatOutgoing>,
@@ -1215,14 +1234,15 @@ impl Core {
             Agent::Codex => self.codex_start_with(account)?,
             Agent::Claude => None,
         };
-        let (trusted, account, own, codex_own, mode) = {
+        let (trusted, account, own, codex_own, mode, codex_mode) = {
             let inner = self.lock();
             let project = inner.settings.project(path);
             let account = match agent {
                 Agent::Claude => crate::accounts::start_with(&inner.settings.accounts, account)?.map(|account| (account.id.clone(), PathBuf::from(&account.dir))),
                 Agent::Codex => codex_account,
             };
-            (project.chat_trusted, account, project.start_with(Agent::Claude), project.start_with(Agent::Codex), chat_start_mode(&inner.settings.chat.mode))
+            let chat = &inner.settings.chat;
+            (project.chat_trusted, account, project.start_with(Agent::Claude), project.start_with(Agent::Codex), chat_start_mode(&chat.mode), codex_start_mode(&chat.codex_mode))
         };
         if !trusted {
             return Err(UNTRUSTED.into());
@@ -1235,7 +1255,11 @@ impl Core {
             agent,
             program,
             account,
-            codex: codex.unwrap_or_else(|| CodexChatStart::from_start(codex_own.codex)),
+            codex: match codex {
+                Some((start, true)) => start,
+                Some((start, false)) => codex_with_mode(start, codex_mode),
+                None => codex_with_mode(CodexChatStart::from_start(codex_own.codex), codex_mode),
+            },
             start: match start {
                 Some((start, true)) => start,
                 Some((start, false)) => with_mode(start, mode),
@@ -2276,6 +2300,10 @@ impl Core {
                 }
             }
         }
+        // The mode the user picked in a Codex chat is the next new one's (`ChatSettings::codex_mode`).
+        if let (Agent::Codex, ChatControl::SetMode { mode }) = (tab.agent, control) {
+            self.note_codex_mode(mode);
+        }
         wire::scrub_answer(&mut reply);
         if !control.carries_content() {
             wire::scrub_emails(&mut reply);
@@ -2724,8 +2752,10 @@ impl Core {
             let mut inner = self.lock();
             let mut merged = serde_json::to_value(&inner.settings.chat).map_err(|error| error.to_string())?;
             if let Some(fields) = merged.as_object_mut() {
-                // The ready prompts have a way of their own (`set_chat_examples`), which trims and bounds them.
-                for (key, value) in patch.iter().filter(|(key, _)| key.as_str() != "examples") {
+                // The ready prompts have a way of their own (`set_chat_examples`), which trims and
+                // bounds them; the Codex chat's start mode is what the user last picked in one
+                // (`note_codex_mode`), never the window's word.
+                for (key, value) in patch.iter().filter(|(key, _)| !matches!(key.as_str(), "examples" | "codexMode")) {
                     if fields.get(key).is_some_and(|known| std::mem::discriminant(known) == std::mem::discriminant(value)) {
                         fields.insert(key.clone(), value.clone());
                     }
@@ -2750,6 +2780,24 @@ impl Core {
         self.save_settings();
         self.notify();
         Ok(())
+    }
+
+    /// A mode the user picked in a Codex chat (`mode`, a word of `CodexChatMode`'s): a new Codex
+    /// chat starts in it from then on where nothing else names one (`codex_with_mode`). Plan is
+    /// one job's and stays out, as does any word not of the list.
+    fn note_codex_mode(&self, mode: &str) {
+        let Some(mode) = CodexChatMode::parse(mode).filter(|mode| *mode != CodexChatMode::Plan) else {
+            return;
+        };
+        {
+            let mut inner = self.lock();
+            if inner.settings.chat.codex_mode == mode.word() {
+                return;
+            }
+            inner.settings.chat.codex_mode = mode.word().to_string();
+        }
+        self.save_settings();
+        self.notify();
     }
 
     /// The empty chat's ready prompts, written whole as the window left them: each one trimmed, an

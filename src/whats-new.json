@@ -1,25 +1,25 @@
 {
-  "since": "1.34.2",
+  "since": "1.34.3",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "Codex chats get a proper title",
-        "tr": "Codex sohbetinin adına ilk mesajın yazılması düzeltildi",
-        "de": "Codex-Chats bekommen einen richtigen Titel",
-        "es": "Los chats de Codex tienen un título de verdad",
-        "ru": "У чатов Codex теперь настоящие названия",
-        "ja": "Codex のチャットにちゃんとしたタイトルが付くようになりました",
-        "zh-Hans": "Codex 对话有了像样的标题"
+        "en": "Codex chats keep the mode you picked",
+        "tr": "Codex sohbetinin her seferinde Sorarak kipine dönmesi düzeltildi",
+        "de": "Codex-Chats behalten deinen Modus",
+        "es": "Los chats de Codex recuerdan tu modo",
+        "ru": "Чаты Codex запоминают выбранный режим",
+        "ja": "Codex のチャットが選んだモードを覚えるようになりました",
+        "zh-Hans": "Codex 对话会记住你选的模式"
       },
       "body": {
-        "en": "Codex now gives the chat a short title about your first message, as it does in its own terminal, instead of using the message itself as the name.",
-        "tr": "Codex artık sohbete, kendi terminalinde yaptığı gibi kısa bir başlık koyuyor. İlk mesajın kendisi ad olarak kalmıyor.",
-        "de": "Codex gibt dem Chat jetzt einen kurzen Titel zu deiner ersten Nachricht, wie in seinem eigenen Terminal, statt die Nachricht selbst als Namen zu nehmen.",
-        "es": "Codex le pone ahora al chat un título corto sobre tu primer mensaje, como hace en su propia terminal, en vez de usar el mensaje como nombre.",
-        "ru": "Codex теперь сам даёт чату короткое название по вашему первому сообщению, как в своём терминале, а не берёт в название само сообщение.",
-        "ja": "最初のメッセージをそのまま名前にせず、Codex が自分のターミナルと同じように短いタイトルを付けます。",
-        "zh-Hans": "Codex 会像在自己的终端里一样，根据你的第一条消息起一个简短的标题，不再直接拿消息当名字。"
+        "en": "A new Codex chat now starts in the mode you last picked, so once you switch to Auto it stays Auto instead of going back to Ask first.",
+        "tr": "Yeni bir Codex sohbeti artık en son seçtiğin kiple açılıyor. Otomatik kipine geçtiysen sonraki sohbet de Otomatik başlıyor.",
+        "de": "Ein neuer Codex-Chat startet jetzt im zuletzt gewählten Modus. Hast du auf Automatisch gestellt, bleibt es dabei und springt nicht auf Nachfragen zurück.",
+        "es": "Un chat nuevo de Codex empieza ahora en el último modo que elegiste: si pasaste a Automático, sigue así y no vuelve a Preguntar primero.",
+        "ru": "Новый чат Codex теперь открывается в последнем выбранном режиме: если вы перешли на «Авто», он так и останется, а не вернётся к «С вопросами».",
+        "ja": "新しい Codex のチャットは最後に選んだモードで始まります。「自動」にしたら、次のチャットも「確認あり」に戻らず「自動」のままです。",
+        "zh-Hans": "新的 Codex 对话现在会沿用你上次选的模式。切到“自动”之后，下一个对话也是“自动”，不会再变回“先询问”。"
       }
     }
   ]

@@ -192,8 +192,9 @@ impl General {
             // calendar reads this Mac's own calendars, by their ids here.
             integrations: _,
         } = settings.clone();
-        // This Mac's own: whether Remote Control was explained here.
-        let chat = ChatSettings { remote_asked: false, ..chat };
+        // This Mac's own: whether Remote Control was explained here, and the mode a Codex chat
+        // last took here (a file never starts one that writes unasked).
+        let chat = ChatSettings { remote_asked: false, codex_mode: ChatSettings::default().codex_mode, ..chat };
 
         Self {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
@@ -225,7 +226,7 @@ impl General {
             fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
         } = serde_json::from_value(Value::Object(fields))?;
-        let chat = ChatSettings { remote_asked: settings.chat.remote_asked, ..chat };
+        let chat = ChatSettings { remote_asked: settings.chat.remote_asked, codex_mode: settings.chat.codex_mode.clone(), ..chat };
 
         Ok(Settings {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
@@ -1343,7 +1344,8 @@ mod tests {
         let team = |id: &str, projects: &[&str]| Team { id: id.into(), name: id.to_uppercase(), projects: projects.iter().map(|path| path.to_string()).collect(), ..Default::default() };
 
         core.set_favourite(here, true);
-        core.set_settings(Settings { script: "serve".into(), onboarded: true, order: vec![here.into()], teams: vec![team("t1", &[here, shared])], ..core.settings() });
+        let chat = ChatSettings { codex_mode: "readOnly".into(), ..ChatSettings::default() };
+        core.set_settings(Settings { script: "serve".into(), onboarded: true, order: vec![here.into()], teams: vec![team("t1", &[here, shared])], chat, ..core.settings() });
         core.set_project_settings(here, ProjectSettings { commands: vec![command("c1", "worker")], ..Default::default() });
         // Codex turned off here, by the user's word: no file turns it on again.
         core.agent_set_on(Agent::Codex, false).unwrap();
@@ -1356,7 +1358,7 @@ mod tests {
         let file = tmp.path().join("backup.json");
         let parts = json!({
             "settings": { "script": "dev", "launchAtLogin": true, "onboarded": false, "seenVersion": "0.0.1", "notify": false, "fuelAlert": false,
-                "agents": { "codex": { "on": true, "told": true, "radio": true } } },
+                "agents": { "codex": { "on": true, "told": true, "radio": true } }, "chat": { "codexMode": "auto" } },
             "projects": {
                 "favourites": [{ "path": theirs, "name": "theirs" }],
                 "added": [theirs, unstarred],
@@ -1380,6 +1382,8 @@ mod tests {
         assert_eq!((settings.notify, settings.fuel_alert), (true, true));
         // So are the agents: Codex stays off, its radio too. A project's agent travels with it.
         assert_eq!((settings.agents.codex.on, settings.agents.codex.radio), (Some(false), false));
+        // The mode a Codex chat last took here stays: no file starts one that writes unasked.
+        assert_eq!(settings.chat.codex_mode, "readOnly");
         let codex_project = settings.project(theirs);
         assert_eq!((codex_project.agent, codex_project.codex_model, codex_project.codex_mode), (Agent::Codex, Some(crate::start::CodexModel::Sol), crate::start::CodexMode::ReadOnly));
         // Projects, their settings and teams: the file's beside those that were here, and the

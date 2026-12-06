@@ -408,7 +408,7 @@ impl Core {
             start.model = model.or(start.model);
             start.mode = mode.unwrap_or(start.mode);
             let prompt = prompt.map(|text| ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false });
-            let open = ChatOpen { agent: Agent::Codex, codex: Some(start), account, prompt, ..ChatOpen::default() };
+            let open = ChatOpen { agent: Agent::Codex, codex: Some(start), account, prompt, exact: mode.is_some(), ..ChatOpen::default() };
             match crate::chat::codex::program() {
                 Some(program) => self.open_chat_as(path, open, program, name, renamed, true),
                 None => Err(t!("chatCore.error.noClaude.codex")),

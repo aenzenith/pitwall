@@ -996,7 +996,7 @@ impl Default for TerminalSettings {
 
 /// How chats open and behave (`src/lib/chat/wire.ts` `ChatSettings`, its defaults
 /// `CHAT_DEFAULTS`). The window reads them; the core reads `open` and `codex_open` (a board card
-/// of Claude's or Codex's given while it says `chat`), `mode` (what a chat starts in, `Core::chat_made`), `suggestions`, `hook_rows`
+/// of Claude's or Codex's given while it says `chat`), `mode` and `codex_mode` (what a chat starts in, `Core::chat_made`), `suggestions`, `hook_rows`
 /// and `continue_interrupted` (`chat_args`, the chat's environment).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1014,6 +1014,11 @@ pub struct ChatSettings {
     /// mode where auto mode isn't to be had) or `default`, read as `start::ChatMode`; any other
     /// word is `default`.
     pub mode: String,
+    /// The mode a Codex chat starts in where nothing else names one (its start's mode `default`):
+    /// the last one the user picked in a Codex chat (`Core::chat_control`; Plan, one job's, is
+    /// never kept), read as `start::CodexChatMode`; any other word is Codex's `default`, which
+    /// asks first. Written by the core alone, never by the window's patch, and this Mac's own.
+    pub codex_mode: String,
     pub suggestions: bool,
     pub scroll_on_send: bool,
     pub timestamps: bool,
@@ -1052,6 +1057,7 @@ impl Default for ChatSettings {
             codex_open: "terminal".into(),
             send_key: "enter".into(),
             mode: "auto".into(),
+            codex_mode: "default".into(),
             suggestions: true,
             scroll_on_send: true,
             timestamps: false,
