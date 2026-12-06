@@ -29,8 +29,9 @@ export type SearchOptions = { case: boolean; word: boolean; regex: boolean };
  * text cut around its first match (`cut`: words before it left out), its matches in that text. */
 export type FoundLine = { line: number; text: string; cut: boolean; ranges: Array<[number, number]> };
 export type Found = { files: Array<{ path: string; lines: FoundLine[] }>; hits: number; partial: boolean; bad: boolean };
-/** A file opened from the search at a line: the viewer goes there, ⌘F's bar filled with what was
- * searched for (`pattern` its own way of finding it, null when the page can't build it). */
+/** A file opened at a line: the viewer goes there. From the search, ⌘F's bar filled with what was
+ * searched for (`pattern` its own way of finding it, null when the page can't build it); with no
+ * `text` (a chat's diff, `openLine`), the line alone. */
 export type Goto = { file: string; line: number; text: string; pattern: RegExp | null };
 
 /** A folder's entries shown at first; "N more" asks for the rest. */
@@ -594,6 +595,13 @@ export function textPattern(text: string, options: SearchOptions): RegExp | null
 export function openAt(files: ProjectFiles, file: string, line: number, text: string, keep = false): void {
   files.goto = { file, line, text, pattern: textPattern(text, files.searchOptions) };
   openFile(files, file, keep);
+}
+
+/** `file` opened (in a tab of its own) and shown at `line`, the line picked: a line clicked in a
+ * chat's diff. */
+export function openLine(files: ProjectFiles, file: string, line: number): void {
+  files.goto = { file, line, text: "", pattern: null };
+  openFile(files, file, true);
 }
 
 /** `file` (from the project's folder, `/` between its parts) as the system writes its whole path. */

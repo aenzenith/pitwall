@@ -26,7 +26,7 @@ import { askAway, cardRequest, COLLAPSED_HEIGHT, focusPanel, foldPanel, followPr
 import { followStand, listenPanelState, standPanel } from "../lib/panelStand";
 import { shellRequest } from "../lib/flag";
 import { closeChord, dragRegion, isMac, isWindows, keys, terminalChord } from "../lib/platform";
-import { closeFiles, closeShownTab, filesWindows, frontFiles, minimizeFiles, openFile, projectFiles, raiseFiles, revealInTree, showFiles, toggleFiles, type FilesWin } from "../lib/explorer";
+import { closeFiles, closeShownTab, filesWindows, frontFiles, minimizeFiles, openFile, openLine, projectFiles, raiseFiles, revealInTree, showFiles, toggleFiles, type FilesWin } from "../lib/explorer";
 import { dirtyFiles } from "../lib/fileEdit";
 import { focusTerminal, listRequest, openInWindow, openTarget, pickOnPage, pickRequest } from "../lib/open";
 import { settingsAsked } from "../lib/projectSettings";
@@ -868,13 +868,14 @@ function showInList(path: string): void {
 
 /** From outside the window: the project's Files window, over the page shown, with `file` (a path
  * of the project's) open in it when one is named; Settings, which would cover it, closes. */
-function revealFiles(path: string, file?: string): void {
+function revealFiles(path: string, file?: string, line?: number): void {
   settingsOpen.value = false;
   showFiles(path);
   if (typeof file !== "string" || !file) return;
   const files = projectFiles(path);
   revealInTree(files, file);
-  openFile(files, file, true);
+  if (typeof line === "number" && line > 0) openLine(files, file, line);
+  else openFile(files, file, true);
 }
 
 // A page's double click where its project opens in the list (lib/open).
@@ -969,7 +970,7 @@ onMounted(async () => {
   });
   // Opened from the popover, the switcher or the mini tower where Settings › Projects says Files;
   // a chat's "Show in Files" in the terminals' own window, on its file.
-  unlistenFiles = await listen<{ path: string; file?: string }>("reveal-files", (event) => revealFiles(event.payload.path, event.payload.file));
+  unlistenFiles = await listen<{ path: string; file?: string; line?: number }>("reveal-files", (event) => revealFiles(event.payload.path, event.payload.file, event.payload.line));
   // A click on the 90 % notification: the Fuel page.
   // Codex's alert opens it on Codex.
   unlistenFuelReveal = await listen<{ agent?: Agent } | null>("reveal-fuel", (event) => {

@@ -161,6 +161,8 @@ const lines = ref(new Map<string, number>());
 const mode = computed(() => (active.value && props.files.diffOn.has(active.value) ? "diff" : "file"));
 const current = computed(() => (active.value ? (lines.value.get(active.value) ?? null) : null));
 const code = ref<InstanceType<typeof CodeView> | null>(null);
+/** The Markdown preview in place of the text, while it is shown. */
+const drawnMarkdown = ref<InstanceType<typeof MarkdownView> | null>(null);
 /** The viewer's own box: where the keyboard goes back to when the view that had it goes. */
 const viewerRoot = ref<HTMLElement | null>(null);
 
@@ -213,7 +215,9 @@ function showLine(line: number): void {
 }
 
 /** A line the search opened its file at: shown as the file once its text is read, the line
- * picked, ⌘F's bar filled with what was searched for (a Markdown preview stays as it is). */
+ * picked, ⌘F's bar filled with what was searched for (a Markdown preview stays as it is). A line
+ * sent with no words (a chat's diff, lib/explorer: `openLine`): that line alone, in sight, the
+ * preview's block that holds it too. */
 watch(
   () => [props.files.goto, active.value, view.value?.kind] as const,
   async ([goto, file, kind]) => {
@@ -226,6 +230,12 @@ watch(
     await nextTick();
     await nextTick();
     if (active.value !== goto.file) return;
+    if (!goto.text) {
+      if (editor.value) editor.value.goTo(goto.line);
+      else if (code.value) code.value.goTo(goto.line);
+      else drawnMarkdown.value?.goTo(goto.line);
+      return;
+    }
     if (editor.value) editor.value.findAt(goto.text, { ...props.files.searchOptions }, goto.line);
     else void code.value?.findAt(goto.text, goto.pattern, goto.line);
   },
@@ -542,7 +552,7 @@ defineExpose({
           <button type="button" class="control" data-h="btn" data-ghostbtn @click="api.explorerReveal(files.path, active)">{{ revealLabel }}</button>
         </span>
       </div>
-      <MarkdownView v-else-if="previewing && previewKind === 'markdown'" :key="active" :files="files" :file="active" :text="text" :current="current" @line="pickLine" @opened="linkClicks.arm" />
+      <MarkdownView v-else-if="previewing && previewKind === 'markdown'" ref="drawnMarkdown" :key="active" :files="files" :file="active" :text="text" :current="current" @line="pickLine" @opened="linkClicks.arm" />
       <ImageView v-else-if="previewing && previewKind === 'svg'" :key="active" :files="files" :file="active" />
       <DiffView v-else-if="mode === 'diff' && diffLines" :lines="diffLines" :palette="palette" :tokens="tokens" @line="showLine" />
       <CodeView v-else ref="code" :text="text" :palette="palette" :tokens="tokens" :gutter="gutter" :current="current" @line="pickLine" />

@@ -256,6 +256,14 @@ function toLine(box: HTMLElement, line: number): void {
   if (found) box.scrollTop = offsetIn(box, found) - box.clientHeight / 2 + found.offsetHeight / 2;
 }
 
+/** `line`'s block in sight, once the file is drawn (before that, its first drawing goes to the
+ * picked line itself): a line the window was sent to. */
+function goTo(line: number): void {
+  if (root.value && html.value !== null) toLine(root.value, line);
+}
+
+defineExpose({ goTo });
+
 /** A copy of maths takes it once, as drawn: not again from KaTeX's hidden MathML, which a copy
  * in WebKit takes for all its being out of view. The rest of the selection as the page shows it. */
 function onCopy(event: ClipboardEvent): void {

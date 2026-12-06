@@ -4,6 +4,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Jump from a diff into Files",
+        "tr": "Farktaki satıra Dosyalar'da gidebilirsin",
+        "de": "Vom Diff direkt in Dateien",
+        "es": "Del diff directo a Archivos",
+        "ru": "Из диффа прямо в Файлы",
+        "ja": "差分の行からファイルへ",
+        "zh-Hans": "从差异直接跳到文件"
+      },
+      "body": {
+        "en": "In a chat, click a line of a change's diff and the Files window opens that file right at that line.",
+        "tr": "Sohbette bir değişikliğin farkında bir satıra tıkladığında Dosyalar penceresi dosyayı tam o satırda açar.",
+        "de": "Klick im Chat auf eine Zeile im Diff einer Änderung, und das Dateien-Fenster öffnet die Datei genau an dieser Zeile.",
+        "es": "En un chat, haz clic en una línea del diff de un cambio y la ventana Archivos abre el archivo justo en esa línea.",
+        "ru": "Щёлкните в чате по строке в диффе изменения, и окно «Файлы» откроет файл прямо на этой строке.",
+        "ja": "チャットで変更の差分の行をクリックすると、ファイルウィンドウがそのファイルをちょうどその行で開きます。",
+        "zh-Hans": "在对话里点一下某个更改的差异中的一行，文件窗口就会在那一行打开这个文件。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Join a meeting with a double click",
         "tr": "Toplantıya çift tıkla katılabilirsin",
         "de": "Per Doppelklick ins Meeting",

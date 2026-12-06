@@ -5,7 +5,7 @@ import { computed, ref, shallowRef, watch } from "vue";
 import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { openFile, projectFiles, revealInTree, showFiles } from "../../lib/explorer";
+import { openFile, openLine, projectFiles, revealInTree, showFiles } from "../../lib/explorer";
 import type { ChangeEntry } from "../../lib/chat/store";
 import { changeMeta, diffLines, relPath, uncheckedWhy } from "../../lib/chat/tools";
 import { highlight } from "../../lib/highlight";
@@ -21,7 +21,8 @@ import ChatIcon from "./ChatIcon.vue";
  * A file of Değişiklikler (TS3): its path from the project's folder and what the session did to it
  * in all ("+3 −1", "yeni +18"); opened, each call's diff as the Files window draws one, coloured as
  * the file is. Hovered, a soft overlay slides in from the right: "Editörde aç" at the first line
- * changed, "Dosyalar'da göster" in the Files window. "Kayıttan beri" shows the file's whole change
+ * changed, "Dosyalar'da göster" in the Files window; a line of a diff clicked opens the Files window
+ * at it (the user's word, 2026-12-06). "Kayıttan beri" shows the file's whole change
  * since the last commit instead (Git's own diff). `bare`: its opened part alone, under the call's
  * own row in the conversation, the two ways out at the end of its switch's line.
  */
@@ -120,18 +121,20 @@ function openInEditor(line = firstLine.value): void {
   void api.openReference(props.path, rel.value, line, null, true).catch(() => false);
 }
 
-function showInFiles(): void {
+/** The file in the Files window, at `line` when a line of a diff was clicked. */
+function showInFiles(line?: number): void {
   if (!inside.value) return;
   // In the terminals' own window there are no Files windows: Pitwall's window shows it.
   if (document.documentElement.dataset.surface === "terminals") {
-    void emitTo("main", "reveal-files", { path: props.path, file: rel.value });
+    void emitTo("main", "reveal-files", { path: props.path, file: rel.value, line });
     void api.openWindow();
     return;
   }
   showFiles(props.path);
   const files = projectFiles(props.path);
   revealInTree(files, rel.value);
-  openFile(files, rel.value, true);
+  if (line) openLine(files, rel.value, line);
+  else openFile(files, rel.value, true);
 }
 
 </script>
@@ -148,7 +151,7 @@ function showInFiles(): void {
       <!-- The ways out of the row, sliding in over its right end while it is hovered. -->
       <div v-if="inside" class="overlay" data-nofind>
         <button type="button" data-h="btn" data-quiet class="out" @click="openInEditor()"><Icon name="editor" :size="12" />{{ t("chat.change.openEditor") }}</button>
-        <button type="button" data-h="btn" data-quiet class="out" @click="showInFiles"><Icon name="files" :size="12" />{{ t("chat.change.showFiles") }}</button>
+        <button type="button" data-h="btn" data-quiet class="out" @click="showInFiles()"><Icon name="files" :size="12" />{{ t("chat.change.showFiles") }}</button>
       </div>
     </div>
     <Collapse :show="bare || open">
@@ -161,19 +164,19 @@ function showInFiles(): void {
           <template v-if="bare">
             <span class="grow"></span>
             <button type="button" data-h="btn" data-quiet class="out" @click="openInEditor()"><Icon name="editor" :size="12" />{{ t("chat.change.openEditor") }}</button>
-            <button type="button" data-h="btn" data-quiet class="out" @click="showInFiles"><Icon name="files" :size="12" />{{ t("chat.change.showFiles") }}</button>
+            <button type="button" data-h="btn" data-quiet class="out" @click="showInFiles()"><Icon name="files" :size="12" />{{ t("chat.change.showFiles") }}</button>
           </template>
         </div>
         <template v-if="sinceCommit">
           <div v-if="gitBusy" class="none"><Spinner :size="11" /></div>
           <div v-else-if="!gitDiff" class="none">{{ t("chat.change.noGit") }}</div>
-          <DiffView v-else class="diff" :lines="gitDiff" :palette="[]" :tokens="null" @line="openInEditor" />
+          <DiffView v-else class="diff" :lines="gitDiff" :palette="[]" :tokens="null" @line="showInFiles" />
         </template>
         <template v-else>
           <!-- Under a tool's row (bare), the row says why auto mode left it undone. -->
           <div v-if="!drawn.length && sum.unchecked && !bare" class="none why selectable" data-find><Icon name="shield" :size="13" />{{ t(uncheckedWhy(sum.unchecked)) }}</div>
           <div v-else-if="!drawn.length && !sum.unchecked" class="none">{{ sum.running ? t("chat.change.running") : t("chat.change.noDiff") }}</div>
-          <DiffView v-for="each in drawn" :key="each.key" class="diff" :lines="each.lines" :palette="each.palette" :tokens="each.tokens" @line="openInEditor" />
+          <DiffView v-for="each in drawn" :key="each.key" class="diff" :lines="each.lines" :palette="each.palette" :tokens="each.tokens" @line="showInFiles" />
         </template>
       </div>
     </Collapse>
