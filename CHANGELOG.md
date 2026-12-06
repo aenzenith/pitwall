@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.34.0](https://github.com/aenzenith/pitwall/compare/v1.33.0...v1.34.0) (2026-12-06)
+
+
+### Features
+
+* **chat:** a diff line clicked in a chat opened the Files window at that line ([df76955](https://github.com/aenzenith/pitwall/commit/df7695532bb0f7ebe253e20aed1168cb4c11f4cc))
+* **radio:** Claude Code took Pitwall's skills over the team radio ([4bc7051](https://github.com/aenzenith/pitwall/commit/4bc70517f9cdb84122b155f792e02c4ea6c7ed07))
+
+
+### Bug Fixes
+
+* **chat:** a Codex chat was named from its first message and kept its plan in the chat ([1e73484](https://github.com/aenzenith/pitwall/commit/1e734841c930978ec404b4a5f016520bd483403c))
+* **chat:** a usage limit reached was shown in one error card, not two ([82b59eb](https://github.com/aenzenith/pitwall/commit/82b59eb4c30fa3d8a11639aa70cb355c45473eaf))
+* **terminal:** a Codex chat's Copy session ID showed Codex's icon and its thread's id ([dbc99c0](https://github.com/aenzenith/pitwall/commit/dbc99c021b924025e8e3f8548e834e894b4bfe7e))
+
+
+### Improvements
+
+* **board:** the Board page opened on the project the terminal panel showed ([c5f385f](https://github.com/aenzenith/pitwall/commit/c5f385f9437c4fdb9d86c8165cf57ba032bec840))
+* **overview:** a meeting opened with a double click, and its Join became the kit's ([64754e2](https://github.com/aenzenith/pitwall/commit/64754e2dacf9f4235aed254e65e8ae5e47dd9b52))
+
 ## [1.33.0](https://github.com/aenzenith/pitwall/compare/v1.32.1...v1.33.0) (2026-12-06)
 
 
