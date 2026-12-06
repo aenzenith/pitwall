@@ -24,7 +24,7 @@ import { SETTLE_MS, useCardDrag, type DropTarget } from "../lib/cardDrag";
 import { useCardImages } from "../lib/cardImages";
 import { t, type Key } from "../lib/i18n";
 import { useNativeMenu, type MenuPoint } from "../lib/nativeMenu";
-import { cardRequest, panelMeasure, panelTyping, revealTab, usePanelFollow } from "../lib/panel";
+import { cardRequest, panelMeasure, panelPath, panelTyping, revealTab, usePanelFollow } from "../lib/panel";
 import { ALL as EVERY_DAY, type Period } from "../lib/period";
 import { dragRegion, keys, primary } from "../lib/platform";
 import { messageState, useLastMessage } from "../lib/lastMessage";
@@ -59,9 +59,9 @@ const CardDialog = defineAsyncComponent(loadCardDialog);
  * The board: cards of work per project, given to Claude and followed through review to done.
  * One project's board (four columns, side by side or as a list), or every project's (a lane each), and beside it the selected
  * card's details: its session's, with the Pitwall terminal it runs in, or once its work is over
- * its note and what Claude last said. `projectPath`: the project
- * list's selection, the board it opens on. The board's cards come from `board`, their sessions'
- * state from `sessions` (WindowApp keeps both live while this page shows).
+ * its note and what Claude last said. `projectPath`: the project list's selection, the board it
+ * opens on when neither the terminal panel nor a pick names one. The board's cards come from
+ * `board`, their sessions' state from `sessions` (WindowApp keeps both live while this page shows).
  */
 const props = defineProps<{ projectPath: string | null }>();
 const emit = defineEmits<{ openSettings: []; openIntegrations: [] }>();
@@ -79,22 +79,26 @@ const listed = computed(() => new Set(projects.value.map((p) => p.path)));
 /** Every project's board, as the settings keep it. */
 const ALL = "all";
 
-/** The board shown last; until one was picked, the project list's selection. */
-function lastScope(): string | null {
+/** The board the page opens on: the terminal panel's project (lib/panel: `panelPath`) while it is
+ * a listed one; else the board shown last, and until one was picked, the project list's selection. */
+function openingScope(): string | null {
+  const panel = panelPath.value;
+  if (panel && listed.value.has(panel)) return panel;
   const kept = snapshot.value?.settings.boardScope;
   if (kept === ALL) return null;
   return kept ?? props.projectPath;
 }
 
 /** The project shown; null for every project's board. */
-const scope = ref<string | null>(lastScope());
+const scope = ref<string | null>(openingScope());
 const project = computed(() => (scope.value ? (projects.value.find((p) => p.path === scope.value) ?? null) : null));
 /** The agent the board's cards go to, as its texts name it: the project's; on every project's,
  * the one agent on, or null while more than one is. */
 const boardAgent = computed<Agent | null>(() => (project.value ? projectAgent(project.value) : multiAgent.value ? null : (agentsOn.value[0] ?? "claude")));
 
 /**
- * A board picked by hand: the page opens on it next time too. What Claude finished counts as seen
+ * A board picked by hand: the page opens on it next time too, while the terminal panel shows no
+ * listed project (the projects folder). What Claude finished counts as seen
  * on the board left (it was in sight) and on the one picked, as it does in a session's own tab;
  * the card that waited there is the one selected.
  */

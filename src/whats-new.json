@@ -44,6 +44,27 @@
       }
     },
     {
+      "kind": "new",
+      "title": {
+        "en": "The board opens on your project",
+        "tr": "Pano, çalıştığın projeyle açılır",
+        "de": "Das Board öffnet dein Projekt",
+        "es": "El tablero se abre en tu proyecto",
+        "ru": "Доска открывается на вашем проекте",
+        "ja": "ボードが作業中のプロジェクトで開きます",
+        "zh-Hans": "看板直接打开你手上的项目"
+      },
+      "body": {
+        "en": "The Board page now opens on the project the terminal panel shows, right where you were working.",
+        "tr": "Pano sayfası artık terminal panelinde açık olan projeyle açılır, kaldığın yerden devam edersin.",
+        "de": "Die Board-Seite öffnet jetzt das Projekt, das der Terminalbereich zeigt, also genau dort, wo du gerade arbeitest.",
+        "es": "La página Tablero ahora se abre con el proyecto que muestra el panel de terminales, justo donde estabas trabajando.",
+        "ru": "Страница «Доска» теперь открывается с проектом, который показан в панели терминалов, то есть там, где вы работаете.",
+        "ja": "ボードのページは、ターミナルパネルに表示中のプロジェクトで開くようになりました。作業していたところからそのまま続けられます。",
+        "zh-Hans": "看板页面现在会打开终端面板正在显示的项目，你在哪儿干活，它就停在哪儿。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "One card when the limit runs out",
