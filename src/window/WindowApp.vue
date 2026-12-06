@@ -1061,6 +1061,15 @@ function server(project: Project): string {
     <!-- The sidebar: one sheet of the HUD kit's glass (lib/hud/kit), flush to the window, its right
          line alone; under a modal its words dim and its glass stays (data-hglass). -->
     <aside class="sidebar" :inert="setupOpen" data-hroot="side" data-hglass data-h="sheet" data-bend="left" data-grid="0 0 0 0" data-cut="0 0 0 0" data-edge="r">
+      <!-- Windows: the glass under Pitwall's own title bar, one with the sidebar's (its part over the
+           sidebar, then the band on from its edge), and the pages' top line, which meets the
+           sidebar's line in a cut corner (data-hframe: a line and no plate). Its cut, 8, is the
+           sidebar's `--win-cut`. -->
+      <template v-if="isWindows">
+        <div class="win-cap" data-h="sheet" data-bend="left" data-edge="" data-grid="0 0 0 0" data-cut="0 0 0 0" aria-hidden="true"></div>
+        <div class="win-band" data-h="sheet" data-edge="" data-grid="0 0 0 0" data-cut="0 0 0 0" aria-hidden="true"></div>
+        <div class="win-frame" data-h="sheet" data-hframe data-bend="none" data-edge="tl" data-grid="0 0 0 0" data-cut="8 0 0 0" aria-hidden="true"></div>
+      </template>
       <!-- "deep": the logo and name drag the window too; so does the strip under the traffic lights.
            macOS only (lib/platform: dragRegion): Linux has the system's title bar, Windows its own. -->
       <div v-if="!isWindows" class="brand" :data-tauri-drag-region="dragRegion">
@@ -1528,13 +1537,57 @@ function server(project: Project): string {
   overflow: clip;
 }
 
-/* Windows: the title bar over the sidebar and the pages, one ground with the sidebar; the pages
-   lie in it like a sheet, their edge along the top and the left, rounded where the two meet. The
-   sidebar's first row is level with a page's heading. */
+/* Windows: the title bar over the sidebar and the pages, on the kit's glass, one with the sidebar's,
+   the night's road (or the day's) going under both as it goes under the pages. The pages' top line
+   meets the sidebar's line in a cut corner. The sidebar's first row is level with a page's heading.
+   The shell and the pages are see-through, as they are on macOS. */
 :root[data-platform="windows"] .shell {
   display: grid;
   grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
-  background: var(--bg-sidebar);
+  background: transparent;
+}
+
+/* The sidebar's glass under the title bar, down to where the sidebar's own line begins (the cut's
+   height below the bar): its bend and its width the sidebar's, so the two are one glass. */
+.win-cap {
+  position: absolute;
+  left: 0;
+  top: calc(-36px - var(--win-cut));
+  width: 100%;
+  height: calc(36px + var(--win-cut));
+  pointer-events: none;
+}
+
+.win-band {
+  position: absolute;
+  left: 100%;
+  top: calc(-36px - var(--win-cut));
+  width: calc(100vw - 100%);
+  height: 36px;
+  pointer-events: none;
+}
+
+/* The pages' top line and its cut corner alone, the cut's height: the sidebar's own line goes on
+   below it, so everything under the title bar stands as it did. */
+.win-frame {
+  position: absolute;
+  left: calc(100% - 1px);
+  top: calc(-1 * var(--win-cut));
+  width: calc(100vw - 100% + 1px);
+  height: var(--win-cut);
+  pointer-events: none;
+}
+
+:root[data-platform="windows"] .pages {
+  /* The edge the pages had keeps its room, so nothing in them moves: its line is the kit's. */
+  border-top: 1px solid transparent;
+  border-left: 1px solid transparent;
+  background: transparent;
+}
+
+/* A page keeps clear of that corner (`.page` clips already). */
+:root[data-platform="windows"] .page {
+  border-top-left-radius: 9px;
 }
 
 .title-row {
@@ -1571,29 +1624,11 @@ function server(project: Project): string {
 }
 
 :root[data-platform="windows"] .sidebar {
-  padding-top: 11px;
+  --win-cut: 8px;
+  position: relative;
+  margin-top: var(--win-cut);
+  padding-top: calc(11px - var(--win-cut));
   border-right: 0;
-}
-
-/* The page clips itself round that corner (`.page` clips already): the sheet doesn't, since the
-   docked terminal panel lies in it and the HUD kit would take its clip for a scroller, fading the
-   panel's glass out along the window's foot. */
-:root[data-platform="windows"] .pages {
-  border-top: 1px solid var(--line);
-  border-left: 1px solid var(--line);
-  border-top-left-radius: 10px;
-  background: var(--bg-app);
-}
-
-:root[data-platform="windows"] .page {
-  border-top-left-radius: 9px;
-}
-
-/* On the night's road (window/night/NightGround) the shell and the sheet the pages lie in are
-   see-through: the road shows under the title bar and the pages, the sidebar's glass over it. */
-:root[data-surface="main"][data-theme="dark"][data-platform="windows"] .shell,
-:root[data-surface="main"][data-theme="dark"][data-platform="windows"] .pages {
-  background: transparent;
 }
 
 /* Glass over the night's road in the dark theme (styles/night.css: `--glass-blur`), a ground of its
@@ -2634,18 +2669,6 @@ function server(project: Project): string {
   flex-shrink: 0;
   background: var(--bg-detail);
   border-left: 1px solid var(--line);
-}
-
-/* The Overview (window/overview): on Windows in the light theme the sheet the pages lie in, and the
-   shell under it, let the day's road through (window/night/NightGround) while it shows, as the
-   dark theme's do the night's; the title bar keeps its own ground. */
-:root[data-surface="main"][data-theme="light"][data-platform="windows"] .shell:has(.overview),
-:root[data-surface="main"][data-theme="light"][data-platform="windows"] .pages:has(.overview) {
-  background: transparent;
-}
-
-:root[data-surface="main"][data-theme="light"][data-platform="windows"] .shell:has(.overview) .title-row {
-  background: var(--bg-sidebar);
 }
 
 /* ---------- The HUD kit's look (lib/hud/kit, styles/hud.css; the approved canvas's shell) ----------

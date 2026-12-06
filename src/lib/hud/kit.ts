@@ -237,7 +237,7 @@ void main(){
   vec3 uWarmC = uP[b + 6].rgb; float uRim = uP[b + 6].w;
   vec4 uScan = vec4(uP[b + 7].xyz, 0.); float uFill = uP[b + 7].w;
   vec2 uSpot = uP[b + 8].xy; float uA = uP[b + 8].z, uFlat = uP[b + 8].w;
-  float uLift = uP[b + 9].x, uEdgeOn = uP[b + 9].y;
+  float uLift = uP[b + 9].x, uEdgeOn = uP[b + 9].y, uFrameOnly = uP[b + 9].z;
   vec2 p = vL;
   float px = 1. / uDpr;
   float d = plate(p);
@@ -247,6 +247,9 @@ void main(){
   // An edge without a line ends the sheet sharp, where the next surface or the window's edge is.
   if ((uExt.x > 0. && p.y < -uHalf.y) || (uExt.y > 0. && p.x > uHalf.x) || (uExt.z > 0. && p.y > uHalf.y) || (uExt.w > 0. && p.x < -uHalf.x)) discard;
   float inside = 1. - smoothstep(-px * .5, px * .5, d);
+  // A frame (data-hframe): a line and no plate. Its glass is only what its cuts take off its box, the
+  // corner a cut leaves between the sheets beside it (Windows' title band and the sidebar, WindowApp).
+  if (uFrameOnly > .5) { vec2 bq = uHalf - abs(p); inside = step(0., min(bq.x, bq.y)) * (1. - inside); }
   float sd = uSide == 0. ? 1. : uSide;
   float X = sd < 0. ? p.x + uHalf.x : uHalf.x - p.x;
   float W = uHalf.x * 2.;
@@ -271,14 +274,16 @@ void main(){
 
   vec2 n = vec2(0.);
   if (slow > .5 || d > -13.) { vec2 e = vec2(1., 0.); n = vec2(plate(p + e.xy) - plate(p - e.xy), plate(p + e.yx) - plate(p - e.yx)) * .5; }
-  float bevel = smoothstep(13., 0., -d);
+  float bevel = smoothstep(13., 0., -d) * (1. - uFrameOnly);
   vec2 bend = n * bevel * bevel * 10. + vec2(uSide * u * u * 7., 0.) - uPar * 1.5;
   vec2 uv = (gl_FragCoord.xy + vec2(-bend.x, bend.y) * uDpr) / uRes;
   vec2 t = uSoftPx * .7;
   vec3 soft = (texture(uSoft, uv + t).rgb + texture(uSoft, uv - t).rgb) * .5;
   vec3 sharp = texture(uRoad, uv).rgb;
 
-  float own = (.006 + .075 * u * u * u * u * (1. - uFlat) + .018 * exp(d / 16.) * (.35 + u)) * fill;
+  // A frame's glass is plain, as the sheets beside it are at their edge: no flat plate's ground, no glow.
+  float gFlat = uFlat * (1. - uFrameOnly);
+  float own = uFrameOnly > .5 ? .006 * fill : (.006 + .075 * u * u * u * u * (1. - uFlat) + .018 * exp(d / 16.) * (.35 + u)) * fill;
   float fw = fwidth(p.y);
   float scanL = (.5 + .5 * cos(p.y * 2.0944)) * .0075 * (1. - smoothstep(.5, 1.2, fw)) * fill * (1. - .6 * uFlat);
   float by = uScan.z - p.y;
@@ -305,13 +310,17 @@ void main(){
     // corner light at its ends. The pointer's spot lights it as it lights every other edge.
     float lined = (p.x < 0. ? step(uExt.w, .5) : step(uExt.y, .5)) * (p.y < 0. ? step(uExt.x, .5) : step(uExt.z, .5));
     vec2 cq = uHalf - abs(p);
-    float corner = lined * exp(-max(cq.x + cq.y - 16., 0.) / 8.);
+    // A frame's line keeps one brightness round its cut corner: no corner light.
+    float corner = lined * exp(-max(cq.x + cq.y - 16., 0.) / 8.) * (1. - uFrameOnly);
     float cw = .10 + .30 * corner;
     core = 1. - smoothstep(cw, cw + px * 1.3, ad);
     float spec = exp(-dot(p - uSpot, p - uSpot) / 30000.);
-    float rimA = .13 + .40 * u * u * u + .46 * corner + .34 * spec + .10 * uFlat;
-    float rim = core * rimA + exp(-ad / 3.2) * .05 * (rimA + .3) + exp(-max(d, 0.) / 10.) * .016 * step(0., d);
-    rim += hair(d + 4. - uPar.x * sd * 1.1, .1, px) * .05 * (.3 + u);
+    // A frame's line is drawn as the sidebar's own line is at its edge (u 0, not flat), so the two
+    // meet as one; the pointer's spot lights it as it lights every other edge.
+    float ur = u * (1. - uFrameOnly);
+    float rimA = .13 + .40 * ur * ur * ur + .46 * corner + .34 * spec + .10 * gFlat;
+    float rim = core * rimA + exp(-ad / 3.2) * .05 * (rimA + .3) + exp(-max(d, 0.) / 10.) * .016 * step(0., d) * (1. - uFrameOnly);
+    rim += hair(d + 4. - uPar.x * sd * 1.1, .1, px) * .05 * (.3 + ur);
     rimL = rim * drawn + spark * exp(-ad / 2.2) * 1.5 + frontier * .10;
     if (slow > .5 || uWarm.z > 0.) {
       vec2 wq = p - uWarm.xy;
@@ -322,17 +331,17 @@ void main(){
   float edgeL = uEdgeOn * (.05 + .25 * core) * inside;
   // Performans (uLite): a flat plate under its rim; no grid, scan, sheen, read, band or glow.
   if (uLite > .5) { gridL = 0.; scanL = 0.; sheen = 0.; readL = 0.; bandL = 0.; warmK = 0.; own *= .5; }
-  float shade = (1. - inside) * exp(-max(d, 0.) / 12.) * (.34 + .3 * uFlat) * smoothstep(0., 1., fillK);
+  float shade = (1. - inside) * exp(-max(d, 0.) / 12.) * (.34 + .3 * uFlat) * smoothstep(0., 1., fillK) * (1. - uFrameOnly);
   float dither = (h21(gl_FragCoord.xy) - .5) / 255. * fill;
 #ifdef DAY
-  vec3 frost = mix(soft, vec3(.955, .962, .972), mix(.74, .9, uFlat) + uLift * .05);
-  frost = mix(frost, sharp * .85 + .12, .16 * bevel * bevel * (1. - uFlat));
+  vec3 frost = mix(soft, vec3(.955, .962, .972), mix(.74, .9, gFlat) + uLift * .05);
+  frost = mix(frost, sharp * .85 + .12, .16 * bevel * bevel * (1. - gFlat));
   // Performans: no road blurred under it (Holo.under isn't drawn), a plate of one tone.
   if (uLite > .5) frost = vec3(.93, .937, .947) + uLift * .01;
   float lines = clamp(gridL * 1.6 + scanL * 1.4 + rimL * .9 + edgeL + readL * .5, 0., 1.);
   float lift = clamp((own * 2.4 + sheen * 5. + bandL * 3. + readL + hair(d + 1.6, .2, px) * .55) * fill, 0., .7);
   vec3 col = frost * fill;
-  float alpha = fill * mix(.93, .975, uFlat);
+  float alpha = fill * mix(.93, .975, gFlat);
   col = col * (1. - lines) + uInk * lines;
   alpha = lines + alpha * (1. - lines);
   col = mix(col, vec3(alpha), lift);
@@ -343,13 +352,13 @@ void main(){
   vec3 back = mix(soft, sharp, .05 + .65 * bevel * bevel) * mix(.50, .95, bevel * bevel);
   back = back * .92 + vec3(.0075, .0095, .0135);
   // A flat pane (a window, a dialog, a menu) has a stronger ground, so its words read.
-  back = mix(back, back * .42 + vec3(.022, .026, .034), uFlat) + vec3(.004, .005, .007) * uLift;
+  back = mix(back, back * .42 + vec3(.022, .026, .034), gFlat) + vec3(.004, .005, .007) * uLift;
   // Performans: no road blurred under it (Holo.under isn't drawn), a plate of one tone.
-  if (uLite > .5) back = mix(vec3(.026, .031, .040), vec3(.022, .026, .034), uFlat) + vec3(.004, .005, .007) * uLift;
+  if (uLite > .5) back = mix(vec3(.026, .031, .040), vec3(.022, .026, .034), gFlat) + vec3(.004, .005, .007) * uLift;
   vec3 c = uInk * (own + scanL + bandL + gridL + sheen + readL + rimL + edgeL);
   c += uWarmC * warmK;
   c += dither;
-  float fa = mix(fill, fill * .965, uFlat);
+  float fa = mix(fill, fill * .965, gFlat);
   o = vec4((back * fill + c) * uA, (fa + shade) * uA) * ck;
 #endif
 }`;
@@ -870,7 +879,7 @@ void main(){
         B[o + 24] = wc[0]; B[o + 25] = wc[1]; B[o + 26] = wc[2]; B[o + 27] = q.rim;
         B[o + 28] = q.scanY || 0; B[o + 29] = q.scanA || 0; B[o + 30] = q.band ?? 1e4; B[o + 31] = q.fill;
         B[o + 32] = s.spot[0] - (q.x + q.w / 2); B[o + 33] = s.spot[1] - (q.y + q.h / 2); B[o + 34] = q.alpha; B[o + 35] = q.flat ? 1 : 0;
-        B[o + 36] = q.lift || 0; B[o + 37] = q.edgeOn || 0; B[o + 38] = 0; B[o + 39] = 0;
+        B[o + 36] = q.lift || 0; B[o + 37] = q.edgeOn || 0; B[o + 38] = q.frame ? 1 : 0; B[o + 39] = 0;
         if (q.slot > top) top = q.slot;
       }
       // The sheets that go into the depth buffer, by the depth they go in at: one draw for each
@@ -883,7 +892,8 @@ void main(){
         for (const L of s.layers) {
           if (!L.root || L.a < 0.999) continue;
           for (const q of L.sheets) {
-            if (q.rim < 0.999 || q.fill < 0.999 || q.alpha < 0.999 || q.fold || q.clip || q.w < 24 || q.h < 24) continue;
+            // A frame (data-hframe) hides nothing: it has no plate.
+            if (q.frame || q.rim < 0.999 || q.fill < 0.999 || q.alpha < 0.999 || q.fold || q.clip || q.w < 24 || q.h < 24) continue;
             const z = (day && !q.flat) || (q.flat && PF && PF.paneRoadOnly) ? roadOnly : L.dz;
             if (day || q.flat) this.seeThrough = true;
             let j = zs.indexOf(z);
@@ -2074,7 +2084,7 @@ void main(){
           if (el.dataset.warm) { const [fx, fy, k, rr] = el.dataset.warm.split(/\s+/).map(Number); warm = [(fx - 0.5) * R.w, (fy - 0.5) * R.h, k, rr || 100]; warmC = tone(el.dataset.warmTone || "bad"); }
           // Inside a scroller (data-hclip) and reaching past its box: its glass is cut there.
           const sclip = clip && (R.x < clip[0] || R.y - Math.abs(rise) < clip[1] + 10 || R.x + R.w > clip[2] || R.y + R.h > clip[3] - 12) ? clip : null;
-          L.sheets.push({ slot: s, x: R.x, y: R.y, w: R.w, h: R.h, side, flat, ch: cut, ext, rise, clip: sclip, grid: [-R.w / 2 + g[0], -R.h / 2 + g[1], g[2], g[3]], rim, fill, alpha: L.ga * (el.dataset.alpha ? +el.dataset.alpha : 1), band, ...sc, warm, warmC, pop: it.pop, lift: el.dataset.lift ? +el.dataset.lift : 0, edgeOn: it.fold ? Math.abs(Math.sin(it.turn)) ** 2 : 0, fold: !!it.fold });
+          L.sheets.push({ slot: s, x: R.x, y: R.y, w: R.w, h: R.h, side, flat, ch: cut, ext, rise, clip: sclip, grid: [-R.w / 2 + g[0], -R.h / 2 + g[1], g[2], g[3]], rim, fill, alpha: L.ga * (el.dataset.alpha ? +el.dataset.alpha : 1), band, ...sc, warm, warmC, pop: it.pop, lift: el.dataset.lift ? +el.dataset.lift : 0, edgeOn: it.fold ? Math.abs(Math.sin(it.turn)) ** 2 : 0, fold: !!it.fold, frame: el.dataset.hframe !== undefined });
           if (it.fold) { const ee = Math.abs(Math.sin(it.turn)) ** 6; h.put(10, cx, cy, 0.5, R.h / 2 + 4, T.lock, 0.95 * ee * A, 0, 0, 0, s, 0, 0, 40); }
           break;
         }

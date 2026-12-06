@@ -154,6 +154,11 @@ html.h-gl input[role="switch"][data-h="switch"]::before {
 :where(html:not(.h-gl)) :where([data-edge]) { border-radius: 0; }
 :where(html:not(.h-gl)) :where([data-edge="r"]) { box-shadow: inset -1px 0 0 var(--glass-edge); }
 :where(html:not(.h-gl)) :where([data-edge="t"]) { box-shadow: inset 0 1px 0 var(--glass-edge); }
+:where(html:not(.h-gl)) :where([data-edge=""]) { box-shadow: none; }
+/* A frame (data-hframe, Windows' pages' top line in WindowApp): a line and no plate; the kit cuts its
+   corner, the CSS draws its top alone. */
+:where(html:not(.h-gl)) :where([data-hframe]) { background: none; box-shadow: inset 0 1px 0 var(--glass-edge); }
+:where(html:not(.h-gl)) :where([data-hframe])::before { content: none; }
 :where(html:not(.h-gl)) :where([data-h=row]:hover) { background: var(--fill); border-radius: 6px; }
 :where(html:not(.h-gl)) :where([data-h=row].on), :where(html:not(.h-gl)) :where([data-h=row][aria-selected=true]), :where(html:not(.h-gl)) :where([data-h=row][aria-current=page]), :where(html:not(.h-gl)) :where([data-h=row][data-on="1"]) { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); border-radius: 6px; }
 :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row].on), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row][aria-selected=true]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row][aria-current=page]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row][data-on="1"]) { background: rgba(20,24,32,.07); box-shadow: inset 0 0 0 1px rgba(20,24,32,.1); }
