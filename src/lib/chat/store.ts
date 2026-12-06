@@ -318,6 +318,9 @@ type Inner = {
   /** A `!` run ended since the last message: the core puts what it printed before the next one's
    * text, which the window never sees, so that message can't be sent again whole. */
   carried: boolean;
+  /** The card an API error (a limit reached, an overload) put up as Claude's message in the turn
+   * under way: the `result` that ends the turn tells of the same error, and puts up none. */
+  turnError: string | null;
 };
 
 const models = shallowReactive(new Map<number, ChatModel>());
@@ -361,6 +364,7 @@ function freshInner(): Inner {
     taskList: new Map(),
     pendingUsers: new Map(),
     carried: false,
+    turnError: null,
   };
 }
 
@@ -869,6 +873,7 @@ function addUser(model: ChatModel, inner: Inner, from: { uuid: string | null; te
       return known;
     }
   }
+  inner.turnError = null;
   const entry = push(target(model, inner), {
     kind: "user",
     key: nextKey(inner, "u"),
@@ -963,7 +968,7 @@ function assistant(model: ChatModel, inner: Inner, frame: AssistantFrame): void 
     const text = (message.content ?? []).map((block) => (block.type === "text" ? (block as { text: string }).text : "")).join("\n").trim();
     // Its streamed text, if any came, is the same words: the error takes its place.
     removeStreamed(model, inner, message.id, "text");
-    push(list, { kind: "error", key: nextKey(inner, "e"), code: frame.error, text } as ErrorEntry);
+    inner.turnError = push(list, { kind: "error", key: nextKey(inner, "e"), code: frame.error, text } as ErrorEntry).key;
     return;
   }
   for (const block of message.content ?? []) {
@@ -1458,7 +1463,10 @@ function result(model: ChatModel, inner: Inner, frame: ResultFrame): void {
   // A turn the user stopped is no failure (its interrupt line says what happened), nor one in
   // which auto mode only couldn't check a call (its row says so): lib/chat/outcome.
   const { aborted, failed, unchecked } = turnOutcome(frame);
-  if (failed) {
+  // An API error came as Claude's message and has its card already: the result says it again.
+  const told = inner.turnError !== null && list.some((each) => each.kind === "error" && each.key === inner.turnError);
+  inner.turnError = null;
+  if (failed && !told) {
     const text = (frame.errors?.length ? frame.errors.join("\n") : str(frame.result)) ?? "";
     push(list, { kind: "error", key: nextKey(inner, "e"), code: frame.terminal_reason ?? frame.subtype ?? null, text } as ErrorEntry);
   }

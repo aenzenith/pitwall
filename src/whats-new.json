@@ -1,235 +1,25 @@
 {
-  "since": "1.32.1",
+  "since": "1.33.0",
   "notes": [
     {
-      "kind": "new",
-      "title": {
-        "en": "Codex in the chat",
-        "tr": "Sohbette artık Codex de var",
-        "de": "Codex jetzt auch im Chat",
-        "es": "Codex ya está en el chat",
-        "ru": "Codex теперь и в чате",
-        "ja": "チャットで Codex も使えるようになりました",
-        "zh-Hans": "对话里也能用 Codex 了"
-      },
-      "body": {
-        "en": "Pick Codex under New chat and talk to it the way you talk to Claude, with cards for its commands and file changes. Settings › Terminal can make Codex's buttons open a chat too.",
-        "tr": "Yeni sohbet'te Codex'i seçip onunla Claude'la konuştuğun gibi konuşabilirsin; komutları ve dosya değişiklikleri kart olarak gelir. Ayarlar › Terminal'de Codex düğmelerinin de sohbet açmasını seçebilirsin.",
-        "de": "Wähle unter Neuer Chat Codex und sprich mit ihm wie mit Claude, mit Karten für seine Befehle und Dateiänderungen. Unter Einstellungen › Terminal öffnen auf Wunsch auch die Codex-Schaltflächen einen Chat.",
-        "es": "Elige Codex en Nuevo chat y habla con él como con Claude, con tarjetas para sus comandos y cambios de archivos. En Ajustes › Terminal puedes hacer que los botones de Codex también abran un chat.",
-        "ru": "Выберите Codex в «Новый чат» и общайтесь с ним, как с Claude: его команды и изменения файлов приходят карточками. В «Настройки › Терминал» можно сделать так, чтобы кнопки Codex тоже открывали чат.",
-        "ja": "「新しいチャット」で Codex を選べば、Claude と同じように話せます。コマンドやファイルの変更はカードで届きます。「設定 › ターミナル」で、Codex のボタンからもチャットを開くようにできます。",
-        "zh-Hans": "在“新对话”里选 Codex，就能像和 Claude 那样和它聊，它的命令和文件修改都会以卡片出现。也可以在“设置 › 终端”里让 Codex 按钮直接打开对话。"
-      }
-    },
-    {
       "kind": "fix",
       "title": {
-        "en": "Codex laps in the background can read again",
-        "tr": "Arka planda çalışan Codex işlerinin dosya okuyamaması düzeltildi",
-        "de": "Codex-Runden im Hintergrund lesen wieder",
-        "es": "Las tareas de Codex en segundo plano ya pueden leer",
-        "ru": "Задачи Codex в фоне снова читают файлы",
-        "ja": "バックグラウンドの Codex のラップがまたファイルを読めるようになりました",
-        "zh-Hans": "后台运行的 Codex 圈次又能读文件了"
+        "en": "One card when the limit runs out",
+        "tr": "Sohbette sınır dolunca iki hata kartı çıkması düzeltildi",
+        "de": "Nur noch eine Karte, wenn das Limit aufgebraucht ist",
+        "es": "Una sola tarjeta cuando se agota el límite",
+        "ru": "Одна карточка, когда лимит исчерпан",
+        "ja": "上限に達したときのカードが一枚になりました",
+        "zh-Hans": "额度用完时只显示一张卡片了"
       },
       "body": {
-        "en": "Since Codex 0.174, a job in a folder you haven't trusted in Codex couldn't open a single file, yet the run looked fine. It reads as it should again.",
-        "tr": "Codex 0.174'ten beri, Codex'te güvenmediğin bir klasördeki iş tek bir dosya bile açamıyor ama yine de sorunsuz bitmiş görünüyordu. Artık eskisi gibi okuyabiliyor.",
-        "de": "Seit Codex 0.174 konnte eine Aufgabe in einem Ordner, dem du in Codex nicht vertraust, keine einzige Datei öffnen und sah trotzdem erfolgreich aus. Jetzt liest sie wieder wie gewohnt.",
-        "es": "Desde Codex 0.174, una tarea en una carpeta en la que no confías en Codex no podía abrir ni un archivo, aunque parecía terminar bien. Ahora vuelve a leer como debe.",
-        "ru": "Начиная с Codex 0.174 задача в папке, которой вы не доверяете в Codex, не могла открыть ни одного файла, хотя выглядела успешной. Теперь она снова читает как надо.",
-        "ja": "Codex 0.174 から、Codex で信頼していないフォルダのタスクはファイルを一つも開けないのに、問題なく終わったように見えていました。今はまた普通に読めます。",
-        "zh-Hans": "从 Codex 0.174 起，在你没有在 Codex 里信任的文件夹中，任务连一个文件都打不开，看起来却一切正常。现在它又能正常读取了。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Cards with pictures start right away",
-        "tr": "Resimli kartların soruda takılması düzeltildi",
-        "de": "Karten mit Bildern starten sofort",
-        "es": "Las tarjetas con imágenes arrancan sin esperas",
-        "ru": "Карточки с картинками запускаются сразу",
-        "ja": "画像付きのカードがすぐ始まるようになりました",
-        "zh-Hans": "带图片的卡片能直接开工了"
-      },
-      "body": {
-        "en": "When a card or the empty panel hands Claude pictures, it no longer stops at its question about trusting a folder. It just reads them.",
-        "tr": "Bir kart ya da boş paneldeki kutu Claude'a resim verdiğinde Claude artık klasöre güvenip güvenmediğini sormuyor. Resimleri doğrudan okuyor.",
-        "de": "Gibt eine Karte oder das leere Panel Claude Bilder mit, fragt Claude nicht mehr, ob du einem Ordner vertraust. Es liest sie einfach.",
-        "es": "Cuando una tarjeta o el panel vacío le pasan imágenes a Claude, ya no se detiene a preguntar si confías en una carpeta. Simplemente las lee.",
-        "ru": "Когда карточка или пустая панель передаёт Claude картинки, он больше не спрашивает, доверяете ли вы папке, а сразу их читает.",
-        "ja": "カードや空のパネルから画像を渡しても、Claude がフォルダを信頼するか尋ねて止まることはなくなりました。そのまま画像を読みます。",
-        "zh-Hans": "通过卡片或空面板把图片交给 Claude 时，它不会再停下来问你是否信任某个文件夹，而是直接读取图片。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Read-only Codex stays read-only",
-        "tr": "Salt okunur Codex'in yeniden açılınca yazabilmesi düzeltildi",
-        "de": "Codex im Modus Nur lesen bleibt dabei",
-        "es": "Codex en Solo lectura se queda en solo lectura",
-        "ru": "Codex в режиме «Только чтение» таким и остаётся",
-        "ja": "読み取り専用の Codex が読み取り専用のままになりました",
-        "zh-Hans": "只读的 Codex 会一直保持只读"
-      },
-      "body": {
-        "en": "With an older Codex, a read-only session could start writing after it was opened again twice. Now it comes back read-only every time it wakes or is reopened.",
-        "tr": "Eski bir Codex'te salt okunur bir oturum iki kez yeniden açılınca dosya yazabiliyordu. Artık uyandığında ya da yeniden açıldığında her seferinde salt okunur geliyor.",
-        "de": "Mit einem älteren Codex konnte eine Sitzung in Nur lesen nach zweimaligem erneuten Öffnen schreiben. Jetzt kommt sie bei jedem Aufwachen und Wiederöffnen wieder schreibgeschützt zurück.",
-        "es": "Con un Codex antiguo, una sesión en Solo lectura podía empezar a escribir tras abrirse de nuevo dos veces. Ahora vuelve en solo lectura cada vez que despierta o se reabre.",
-        "ru": "В старом Codex сессия «Только чтение» после двух повторных открытий могла начать писать файлы. Теперь при каждом пробуждении и повторном открытии она снова только читает.",
-        "ja": "古い Codex では、読み取り専用のセッションを 2 回開き直すと書き込めるようになることがありました。今は再開しても開き直しても、毎回読み取り専用で戻ります。",
-        "zh-Hans": "在旧版 Codex 中，只读会话重新打开两次后可能开始写入文件。现在它每次唤醒或重新打开时都会以只读方式回来。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "No more false errors in auto mode",
-        "tr": "Otomatik kipte sohbetin yersiz hata göstermesi düzeltildi",
-        "de": "Keine falschen Fehler mehr im Auto-Modus",
-        "es": "Se acabaron los errores falsos en modo automático",
-        "ru": "Больше никаких ложных ошибок в автоматическом режиме",
-        "ja": "自動モードで誤ったエラーが出なくなりました",
-        "zh-Hans": "自动模式不再误报错误"
-      },
-      "body": {
-        "en": "When auto mode couldn't check a step, a chat that went fine ended in a red error box. Now only that step says it didn't run.",
-        "tr": "Otomatik kip bir adımı denetleyemediğinde, sorunsuz giden sohbet kırmızı bir hata kutusuyla bitiyordu. Artık yalnızca o adım yapılmadığını söylüyor.",
-        "de": "Konnte der Auto-Modus einen Schritt nicht prüfen, endete ein eigentlich gelungener Chat in einem roten Fehlerkasten. Jetzt sagt nur dieser Schritt, dass er nicht lief.",
-        "es": "Cuando el modo automático no podía revisar un paso, un chat que iba bien terminaba en un recuadro rojo de error. Ahora solo ese paso avisa de que no se ejecutó.",
-        "ru": "Если автоматический режим не мог проверить шаг, вполне удачный чат заканчивался красной ошибкой. Теперь только сам этот шаг сообщает, что не выполнен.",
-        "ja": "自動モードが手順を確認できなかったとき、うまくいったチャットが赤いエラーで終わっていました。今はその手順だけが、実行されなかったことを伝えます。",
-        "zh-Hans": "自动模式没能检查某一步时，本来顺利的对话会以红色错误框收尾。现在只有那一步会说明它没有执行。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "A reviewed card no longer leaves its session unread",
-        "tr": "İncelenen kartın oturumunun okunmamış kalması düzeltildi",
-        "de": "Geprüfte Karten lassen ihre Sitzung nicht mehr ungelesen",
-        "es": "Revisar una tarjeta ya no deja su sesión sin leer",
-        "ru": "Проверенная карточка больше не оставляет сессию непрочитанной",
-        "ja": "レビューしたカードのセッションが未読のまま残らなくなりました",
-        "zh-Hans": "审阅过的卡片不再让会话保持未读"
-      },
-      "body": {
-        "en": "Opening a card from the Overview now counts its session as read too, so moving it to Done is all it takes.",
-        "tr": "Genel bakışta bir kartı açtığında oturumu da okunmuş sayılıyor. Kartı Bitti'ye taşıman yetiyor, oturuma ayrıca tıklaman gerekmiyor.",
-        "de": "Öffnest du eine Karte in der Übersicht, gilt ihre Sitzung jetzt auch als gelesen. Nach Erledigt verschieben reicht.",
-        "es": "Al abrir una tarjeta desde el Resumen, su sesión también cuenta como leída. Basta con moverla a Hecho.",
-        "ru": "Когда ты открываешь карточку в «Обзоре», её сессия тоже считается прочитанной. Достаточно перенести карточку в «Готово».",
-        "ja": "概要でカードを開くと、そのセッションも既読になります。完了に移動するだけで済みます。",
-        "zh-Hans": "在概览里打开卡片时，它的会话也会算作已读。把卡片移到已完成就够了。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Other accounts save to memory without asking",
-        "tr": "Diğer hesaplarda hafızaya kayıt için izin sorulması düzeltildi",
-        "de": "Andere Konten merken sich Dinge, ohne zu fragen",
-        "es": "Las otras cuentas guardan en la memoria sin preguntar",
-        "ru": "Другие аккаунты сохраняют в память без вопросов",
-        "ja": "ほかのアカウントでもメモリへの保存を確認しなくなりました",
-        "zh-Hans": "其他账户写入记忆不再反复询问"
-      },
-      "body": {
-        "en": "Claude working with another account asked before every note it saved to memory. In Pitwall it now saves them as it does on the main account.",
-        "tr": "Başka bir hesapla çalışan Claude, hafızaya kaydettiği her not için izin istiyordu. Pitwall'da artık ana hesaptaki gibi sormadan kaydediyor.",
-        "de": "Lief Claude mit einem anderen Konto, fragte es vor jeder Notiz, die es sich merken wollte. In Pitwall speichert es sie jetzt wie beim Hauptkonto einfach ab.",
-        "es": "Con otra cuenta, Claude pedía permiso cada vez que guardaba algo en su memoria. En Pitwall ahora lo guarda sin preguntar, como con la cuenta principal.",
-        "ru": "С другим аккаунтом Claude спрашивал разрешения перед каждой заметкой в памяти. В Pitwall он теперь сохраняет их сразу, как в основном аккаунте.",
-        "ja": "別のアカウントで動く Claude は、メモリにメモを残すたびに許可を求めていました。Pitwall では、メインアカウントと同じように確認なしで保存します。",
-        "zh-Hans": "用其他账户时，Claude 每往记忆里存一条笔记都要先请求许可。现在在 Pitwall 里，它会像在主账户里一样直接保存。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "The horizon is a ruler now",
-        "tr": "Ufuk artık bir cetvel",
-        "de": "Der Horizont ist jetzt ein Lineal",
-        "es": "El horizonte ahora es una regla",
-        "ru": "Горизонт теперь — линейка",
-        "ja": "見通しが目盛りになりました",
-        "zh-Hans": "视野变成了一把标尺"
-      },
-      "body": {
-        "en": "On the Overview you can drag the horizon anywhere from an hour and a half to 12 hours. Next to it you see what time the road reaches.",
-        "tr": "Genel bakışta ufku bir buçuk saatten 12 saate kadar istediğin yere çekebilirsin. Yolun hangi saate kadar uzandığı da hemen yanında yazıyor.",
-        "de": "In der Übersicht ziehst du den Horizont jetzt beliebig zwischen anderthalb und 12 Stunden. Daneben siehst du, bis zu welcher Uhrzeit die Straße reicht.",
-        "es": "En el Resumen puedes llevar el horizonte a donde quieras, de hora y media a 12 horas. Al lado ves hasta qué hora llega la carretera.",
-        "ru": "В «Обзоре» горизонт можно перетащить куда угодно — от полутора до 12 часов. Рядом видно, до какого времени тянется дорога.",
-        "ja": "概要で見通しを 1 時間半から 12 時間まで好きな位置にドラッグできます。道が何時まで続くかもすぐ横に表示されます。",
-        "zh-Hans": "在概览里，视野可以拖到一个半小时到 12 小时之间的任意位置，旁边还会显示道路延伸到几点。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "A lighter way to draw Pitwall",
-        "tr": "Daha hafif çizen Performans kipi geldi",
-        "de": "Ein leichterer Grafikmodus ist da",
-        "es": "Llega un modo gráfico más ligero",
-        "ru": "Появилась облегчённая графика",
-        "ja": "軽い描画モードが加わりました",
-        "zh-Hans": "新增更轻量的画面模式"
-      },
-      "body": {
-        "en": "Pick Performance under Settings › General › Graphics: the road holds still, panels are flat and menus simply fade in. It's easier on the processor and the battery.",
-        "tr": "Ayarlar › Genel'deki Görsel kip satırından Performans seçilince yol durur, paneller düz çizilir ve menüler yalnızca belirerek açılır. İşlemci ve pil daha az yorulur.",
-        "de": "Wähle unter Einstellungen › Allgemein › Grafik „Leistung“: Die Straße steht still, Flächen sind schlicht und Menüs blenden nur weich ein. Das schont Prozessor und Akku.",
-        "es": "Elige Rendimiento en Ajustes › General › Gráficos: la carretera se queda quieta, los paneles son planos y los menús solo aparecen con un fundido. Así el procesador y la batería trabajan menos.",
-        "ru": "Выбери «Скорость» в Настройки › Основные › Графика: дорога стоит на месте, панели плоские, а меню просто плавно появляются. Процессор и батарея нагружаются меньше.",
-        "ja": "設定 › 一般 › 描画 でパフォーマンスを選ぶと、道路は止まり、パネルは平らになり、メニューはフェードだけで開きます。プロセッサとバッテリーの負担が減ります。",
-        "zh-Hans": "在 设置 › 通用 › 画面 中选择性能后，道路保持静止，面板变成平面，菜单只以淡入方式打开，处理器和电池的负担更小。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Your meetings on the Overview",
-        "tr": "Toplantıların artık genel bakışta",
-        "de": "Deine Meetings in der Übersicht",
-        "es": "Tus reuniones en el Resumen",
-        "ru": "Ваши встречи в обзоре",
-        "ja": "ミーティングが概要に表示されるようになりました",
-        "zh-Hans": "会议出现在概览里了"
-      },
-      "body": {
-        "en": "Connect your calendar under Settings › Integrations and your next Meet, Zoom or Teams meeting shows up on the road. One click on Join opens it in the browser.",
-        "tr": "Ayarlar › Entegrasyonlar'dan takvimini bağladığında sıradaki Meet, Zoom ya da Teams toplantın yolda görünür. Katıl'a bastığında toplantı tarayıcıda açılır.",
-        "de": "Verbinde unter Einstellungen › Integrationen deinen Kalender, dann steht dein nächstes Meet-, Zoom- oder Teams-Meeting auf der Strecke. Ein Klick auf Beitreten öffnet es im Browser.",
-        "es": "Conecta tu calendario en Ajustes › Integraciones y tu próxima reunión de Meet, Zoom o Teams aparecerá en la carretera. Un clic en Unirse la abre en el navegador.",
-        "ru": "Подключите календарь в «Настройки › Интеграции», и ближайшая встреча в Meet, Zoom или Teams появится на дороге. Один клик по «Войти» откроет её в браузере.",
-        "ja": "「設定 › 連携」でカレンダーを接続すると、次の Meet、Zoom、Teams のミーティングが道路に表示されます。「参加」を押せばブラウザで開きます。",
-        "zh-Hans": "在“设置 › 集成”里连接日历，下一场 Meet、Zoom 或 Teams 会议就会出现在道路上。点一下“加入”就会在浏览器中打开。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "A roomier board bar",
-        "tr": "Panonun üst çubuğu ferahladı",
-        "de": "Mehr Luft in der Board-Leiste",
-        "es": "Una barra del tablero más despejada",
-        "ru": "Панель доски стала просторнее",
-        "ja": "ボードのバーがすっきりしました",
-        "zh-Hans": "看板顶栏更清爽了"
-      },
-      "body": {
-        "en": "The project picker, the search and the days now have their own row under the title, just like in the Garage.",
-        "tr": "Proje seçici, arama ve günler artık Garajdaki gibi başlığın altında kendi satırında duruyor.",
-        "de": "Projektauswahl, Suche und Tage haben jetzt ihre eigene Zeile unter dem Titel, genau wie in der Garage.",
-        "es": "El selector de proyecto, la búsqueda y los días tienen ahora su propia fila bajo el título, igual que en el Garaje.",
-        "ru": "Выбор проекта, поиск и дни теперь стоят в своей строке под заголовком, как в Гараже.",
-        "ja": "プロジェクトの選択、検索、日付がタイトルの下の専用の行に移りました。ガレージと同じ並びです。",
-        "zh-Hans": "项目选择、搜索和日期现在单独排在标题下方的一行，和车库里一样。"
+        "en": "When Claude ran out of its usage limit in a chat, the same message came up in two red cards. Now it shows once.",
+        "tr": "Claude sohbette kullanım sınırına takıldığında aynı mesaj iki kırmızı kartta geliyordu. Artık tek kartta görünüyor.",
+        "de": "Wenn Claude im Chat sein Nutzungslimit aufgebraucht hatte, erschien dieselbe Meldung in zwei roten Karten. Jetzt erscheint sie nur einmal.",
+        "es": "Cuando Claude agotaba su límite de uso en un chat, el mismo mensaje salía en dos tarjetas rojas. Ahora sale una sola vez.",
+        "ru": "Когда в чате у Claude заканчивался лимит использования, одно и то же сообщение приходило в двух красных карточках. Теперь оно появляется один раз.",
+        "ja": "チャットで Claude が使用上限に達すると、同じメッセージが赤いカード二枚に出ていました。今は一枚だけ表示されます。",
+        "zh-Hans": "在对话里 Claude 的使用额度用完时，同一条提示会出现在两张红色卡片里。现在只会出现一次。"
       }
     }
   ]
