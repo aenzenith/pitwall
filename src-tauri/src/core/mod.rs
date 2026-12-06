@@ -326,9 +326,9 @@ struct Inner {
     login_ends: HashMap<String, (Instant, Option<String>, crate::accounts::login_end::LoginEnd)>,
     /// The calendar's meetings as last read, their links with them (`calendar.rs`). In memory only.
     meetings: Vec<crate::calendar::Meeting>,
-    /// Quiet was ended by hand while a meeting was under way: not quiet for meetings before this
-    /// moment, that meeting's end (`calendar.rs`). In memory only.
-    meeting_off: Option<u64>,
+    /// Quiet was ended by hand while these meetings were under way (their ids): each stays loud
+    /// until it ends, and a meeting that begins meanwhile is quiet (`calendar.rs`). In memory only.
+    meeting_off: Vec<String>,
 }
 
 pub struct Core {

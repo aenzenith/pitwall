@@ -63,6 +63,27 @@
         "ja": "「このセッション中は許可」が Codex のルールとして残らず、そのチャットの中だけで効くようになりました。読み取り専用のチャットは、Pitwall を再起動しても読み取り専用のまま戻ります。",
         "zh-Hans": "“本次会话始终允许”现在只在这个对话里有效，不会再变成 Codex 规则；只读对话在 Pitwall 重启后也仍是只读。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Overlapping meetings stay quiet",
+        "tr": "Üst üste binen toplantılarda sessizlik düzeltildi",
+        "de": "Überlappende Meetings bleiben still",
+        "es": "Las reuniones que se solapan siguen en silencio",
+        "ru": "Пересекающиеся встречи снова проходят тихо",
+        "ja": "重なった会議も静かに",
+        "zh-Hans": "重叠的会议也保持安静"
+      },
+      "body": {
+        "en": "If you turn quiet off during a meeting, a meeting that starts while it still runs is quiet again.",
+        "tr": "Bir toplantıda sessizliği kapatırsan, o sürerken başlayan yeni toplantı yine sessiz geçer.",
+        "de": "Schaltest du die Ruhe in einem Meeting aus, ist ein Meeting, das währenddessen beginnt, wieder still.",
+        "es": "Si quitas el silencio durante una reunión, la que empiece mientras sigue en marcha vuelve a ir en silencio.",
+        "ru": "Если вы выключили тишину во время встречи, встреча, которая начнётся, пока та идёт, снова будет тихой.",
+        "ja": "会議中に消音をオフにしても、その会議の途中で始まる次の会議はまた静かになります。",
+        "zh-Hans": "在会议中关掉安静后，在它进行期间开始的另一场会议仍会保持安静。"
+      }
     }
   ]
 }

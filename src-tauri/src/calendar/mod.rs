@@ -117,9 +117,14 @@ pub fn meetings(events: Vec<RawEvent>, now: u64) -> Vec<Meeting> {
     out
 }
 
+/// Whether `meeting` is under way at `now`.
+pub fn running(meeting: &Meeting, now: u64) -> bool {
+    meeting.start <= now && now < meeting.end
+}
+
 /// The meeting under way at `now` that ends last, among `meetings`: its end.
-pub fn under_way(meetings: &[Meeting], now: u64) -> Option<u64> {
-    meetings.iter().filter(|meeting| meeting.start <= now && now < meeting.end).map(|meeting| meeting.end).max()
+pub fn under_way<'a>(meetings: impl IntoIterator<Item = &'a Meeting>, now: u64) -> Option<u64> {
+    meetings.into_iter().filter(|meeting| running(meeting, now)).map(|meeting| meeting.end).max()
 }
 
 fn meeting_id(event: &str, start: u64) -> String {

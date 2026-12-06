@@ -74,6 +74,8 @@ impl Core {
         let changed = {
             let mut inner = self.lock();
             let changed = inner.meetings != meetings;
+            // A meeting no longer read (cancelled, past) holds no meeting loud any more.
+            inner.meeting_off.retain(|id| meetings.iter().any(|meeting| &meeting.id == id));
             inner.meetings = meetings;
             changed
         };
@@ -109,7 +111,7 @@ impl Core {
                 own.on = on;
             }
             if !on {
-                inner.meeting_off = None;
+                inner.meeting_off.clear();
             }
             turn
         };
@@ -202,13 +204,13 @@ pub(super) fn meeting_views(inner: &Inner) -> Vec<MeetingView> {
 /// quiet by hand (`Inner::meeting_off`).
 pub(super) fn meeting_quiet(inner: &Inner, now: u64) -> Option<u64> {
     let own = &inner.settings.integrations.calendar;
-    if !own.on || !own.quiet || inner.meeting_off.is_some_and(|off| now < off) {
+    if !own.on || !own.quiet {
         return None;
     }
-    calendar::under_way(&inner.meetings, now)
+    calendar::under_way(inner.meetings.iter().filter(|meeting| !inner.meeting_off.contains(&meeting.id)), now)
 }
 
-/// Quiet ended by hand: the meeting under way stays loud until it ends.
+/// Quiet ended by hand: the meetings under way stay loud until they end.
 pub(super) fn meeting_quiet_off(inner: &mut Inner, now: u64) {
-    inner.meeting_off = calendar::under_way(&inner.meetings, now);
+    inner.meeting_off = inner.meetings.iter().filter(|meeting| calendar::running(meeting, now)).map(|meeting| meeting.id.clone()).collect();
 }
