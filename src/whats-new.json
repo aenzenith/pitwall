@@ -21,6 +21,27 @@
         "ja": "数時間使っていないアカウントに「ログイン期限切れ」と出なくなりました。Pitwall が Claude Code に更新を頼むので、燃料はそのまま表示されます。",
         "zh-Hans": "几个小时没用的账户不会再显示“登录已过期”了。Pitwall 会请 Claude Code 自己续上，燃料一直看得到。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Codex chats get their names",
+        "tr": "Codex sohbetlerinin adsız kalması düzeltildi",
+        "de": "Codex-Chats bekommen ihren Namen",
+        "es": "Los chats de Codex ya tienen nombre",
+        "ru": "Чаты Codex получают название",
+        "ja": "Codex のチャットに名前が付くようになりました",
+        "zh-Hans": "Codex 对话有名字了"
+      },
+      "body": {
+        "en": "A Codex chat is now named after your first message, on its tab and in your session lists, instead of staying an untitled session.",
+        "tr": "Codex sohbeti artık adını ilk mesajından alıyor. Sekmesinde ve oturum listelerinde “Adsız oturum” olarak kalmıyor.",
+        "de": "Ein Codex-Chat heißt jetzt nach deiner ersten Nachricht, auf seinem Tab und in den Sitzungslisten, statt eine unbenannte Sitzung zu bleiben.",
+        "es": "Un chat de Codex toma ahora el nombre de tu primer mensaje, en su pestaña y en las listas de sesiones, en vez de quedarse como sesión sin nombre.",
+        "ru": "Чат Codex теперь называется по вашему первому сообщению, и на вкладке, и в списках сессий, а не остаётся сессией без названия.",
+        "ja": "Codex のチャットは最初のメッセージから名前が付き、タブにもセッション一覧にも表示されます。もう「名前のないセッション」のままにはなりません。",
+        "zh-Hans": "Codex 对话现在会用你的第一条消息命名，标签和会话列表里都看得到，不再是“未命名会话”。"
+      }
     }
   ]
 }

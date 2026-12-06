@@ -13,12 +13,23 @@ fn to_core(out: &[Out]) -> Vec<Value> {
     out.iter().filter_map(|line| if let Out::Core(line) = line { Some(line.clone()) } else { None }).collect()
 }
 
-/// Accept a text message, either as a new turn or as steering of the turn under way.
+/// Accept a text message, either as a new turn or as steering of the turn under way, and let
+/// Codex write it into the thread.
 fn accepted_message(shim: &mut Shim, text: &str) -> Vec<Out> {
     let out = shim.heard_core(json!({ "type": "user", "uuid": new_uuid(), "message": { "role": "user", "content": [{ "type": "text", "text": text }] } }));
     let call = to_codex(&out).into_iter().find(|line| matches!(line["method"].as_str(), Some("turn/start" | "turn/steer"))).expect("the message is sent");
     assert!(!to_codex(&out).iter().any(|line| line["method"] == "thread/name/set"), "an unaccepted message names nothing");
-    shim.heard_codex(json!({ "id": call["id"], "result": { "turn": { "id": "turn-1", "status": "inProgress" } } }))
+    let mut out = shim.heard_codex(json!({ "id": call["id"], "result": { "turn": { "id": "turn-1", "status": "inProgress" } } }));
+    // Codex 0.174.0 refuses a name while a new thread's rollout is still empty ("rollout … is
+    // empty"), as it is right after `turn/start` in a Git repository.
+    assert!(!to_codex(&out).iter().any(|line| line["method"] == "thread/name/set"), "nothing is named before Codex wrote the message");
+    out.extend(written(shim));
+    out
+}
+
+/// Codex wrote the turn's message into the thread: its `userMessage` item is complete.
+fn written(shim: &mut Shim) -> Vec<Out> {
+    shim.heard_codex(json!({ "method": "item/completed", "params": { "threadId": "t", "turnId": "turn-1", "item": { "type": "userMessage", "id": new_uuid(), "content": [] } } }))
 }
 
 fn automatic_name(out: &[Out]) -> Value {
@@ -78,7 +89,8 @@ fn a_codex_chat_never_names_a_rejected_message_or_an_internal_turn() {
     let mut out = Vec::new();
     shim.start(vec![Message::text(new_uuid(), IMPLEMENT, true)], &mut out);
     let start = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
-    let out = shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "internal" } } }));
+    let mut out = shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "internal" } } }));
+    out.extend(written(&mut shim));
     assert!(!to_codex(&out).iter().any(|line| line["method"] == "thread/name/set"));
     let name = automatic_name(&accepted_message(&mut shim, "Gerçek mesaj"));
     assert_eq!(name["params"]["name"], "Gerçek mesaj");
@@ -98,7 +110,8 @@ fn a_codex_chat_uses_user_text_without_images_or_shell_carries_for_its_name() {
         }
         let out = shim.heard_core(json!({ "type": "user", "message": { "content": content } }));
         let start = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
-        let out = shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "u" } } }));
+        let mut out = shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "u" } } }));
+        out.extend(written(&mut shim));
         if text.is_some() {
             assert_eq!(automatic_name(&out)["params"]["name"], "İşletme raporu");
         } else {
@@ -150,6 +163,20 @@ fn a_codex_failed_manual_rename_allows_an_unnamed_chat_to_be_named() {
     shim.heard_codex(json!({ "id": manual["id"], "error": { "message": "cannot save name" } }));
     assert!(!shim.naming);
     assert_eq!(automatic_name(&accepted_message(&mut shim, "İkinci mesaj"))["params"]["name"], "İlk mesaj");
+}
+
+#[test]
+fn a_codex_turn_that_ends_unwritten_or_unnamed_names_its_thread_at_its_end() {
+    let mut shim = ready(CodexChatMode::Default);
+    let out = shim.heard_core(json!({ "type": "user", "message": { "content": [{ "type": "text", "text": "Kesilen mesaj" }] } }));
+    let start = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
+    shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "u" } } }));
+    let out = shim.heard_codex(json!({ "method": "turn/completed", "params": { "threadId": "t", "turn": { "id": "u", "status": "interrupted" } } }));
+    let name = automatic_name(&out);
+    assert_eq!(name["params"]["name"], "Kesilen mesaj");
+    // Refused again (the rollout still empty): the next message's item tries once more.
+    shim.heard_codex(json!({ "id": name["id"], "error": { "message": "rollout is empty" } }));
+    assert_eq!(automatic_name(&accepted_message(&mut shim, "Sonraki"))["params"]["name"], "Kesilen mesaj");
 }
 
 #[test]

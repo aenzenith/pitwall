@@ -155,7 +155,7 @@ pub struct Shim {
     version: Option<String>,
     thread: Option<String>,
     title: Option<String>,
-    /// A failed save retries on the next accepted message, keeping the original title.
+    /// A failed save retries at the turn's end and with the next message, keeping the original title.
     title_from: Option<String>,
     naming: bool,
     /// Supersedes pending automatic saves when a user or another client gives a name.
@@ -677,14 +677,14 @@ impl Shim {
                     self.turn = Some(turn.to_string());
                 }
                 out.extend(messages.iter().filter(|message| !message.quiet).map(replay));
-                self.name_messages(&messages, &mut out);
+                self.note_title(&messages);
                 if !self.stop_due(&mut out) {
                     self.flush(&mut out);
                 }
             }
             Call::Steer { messages } => {
                 out.extend(messages.iter().filter(|message| !message.quiet).map(replay));
-                self.name_messages(&messages, &mut out);
+                self.note_title(&messages);
             }
             Call::Interrupt { request, cancelled } => {
                 let queued: Vec<&str> = self.later.iter().map(|message| message.uuid.as_str()).collect();
@@ -706,16 +706,22 @@ impl Shim {
         out
     }
 
-    /// App-server does not run the TUI's automatic naming. Persist a short first-message
-    /// title with its own API, after it accepted the message, so every session list sees it.
-    fn name_messages(&mut self, messages: &[Message], out: &mut Vec<Out>) {
-        if self.title.is_some() {
-            return;
-        }
-        if self.title_from.is_none() {
+    /// App-server does not run the TUI's automatic naming. The first message Codex accepted
+    /// gives a short title, saved with Codex's own API (`name_thread`) so every session list
+    /// sees it.
+    fn note_title(&mut self, messages: &[Message]) {
+        if self.title.is_none() && self.title_from.is_none() {
             self.title_from = messages.iter().filter(|message| !message.quiet).find_map(|message| message.title.clone());
         }
-        if self.naming {
+    }
+
+    /// Saves the noted title once the turn wrote the user's message into the thread (its
+    /// `userMessage` item), else at the turn's end. Not as the turn is accepted: until the turn
+    /// writes its first line a new thread's rollout is empty (in a Git repository Codex writes its
+    /// `session_meta` with the turn), and `thread/name/set` fails on it ("rollout … is empty",
+    /// Codex 0.174.0).
+    fn name_thread(&mut self, out: &mut Vec<Out>) {
+        if self.title.is_some() || self.naming {
             return;
         }
         let (Some(thread), Some(title)) = (self.thread.clone(), self.title_from.clone()) else {
@@ -1098,6 +1104,8 @@ impl Shim {
         self.changes.clear();
         self.turn = None;
         self.starting = false;
+        // A turn that ended without its message's item (or whose save failed) names it now.
+        self.name_thread(out);
         let plan = self.plan.take().map(|plan| (format!("codex-plan-{}", new_uuid()), plan));
         if let Some((id, plan)) = &plan {
             out.push(Out::Core(tool_use(&turn_id, id, "ExitPlanMode", json!({ "plan": plan }))));
@@ -1181,6 +1189,7 @@ impl Shim {
                 }
             }
             "plan" => self.plan = item.get("text").and_then(Value::as_str).map(str::to_string).filter(|plan| !plan.trim().is_empty()),
+            "userMessage" => self.name_thread(out),
             "contextCompaction" => out.push(self.system("compact_boundary", json!({ "compact_metadata": { "trigger": "manual" } }))),
             "exitedReviewMode" => {
                 if let Some(review) = item.get("review").and_then(Value::as_str).filter(|review| !review.trim().is_empty()) {
