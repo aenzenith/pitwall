@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.33.0](https://github.com/aenzenith/pitwall/compare/v1.32.1...v1.33.0) (2026-12-06)
+
+
+### Features
+
+* **calendar:** the Overview got upcoming meetings, joined in one click ([b9e09ee](https://github.com/aenzenith/pitwall/commit/b9e09ee7130d1c165222f4d0cfe0c4c6884d60ed))
+* **chat:** a chat could talk to Codex as well as Claude ([9533040](https://github.com/aenzenith/pitwall/commit/95330403baac94ed82c991249e22f6d83900be11))
+* **graphics:** Pitwall got a lighter Performance look ([ea0de67](https://github.com/aenzenith/pitwall/commit/ea0de67aa3630808de649da65eeb06f0c1c2d69b))
+* **overview:** the horizon became a ruler that reads any hour ([a54da6e](https://github.com/aenzenith/pitwall/commit/a54da6ef87a27fa6973f31ce9d277589d2e2f613))
+
+
+### Bug Fixes
+
+* **accounts:** another account's Claude asked before every memory write ([d012885](https://github.com/aenzenith/pitwall/commit/d0128858f1d67794b85c0da5798bed49bf6e68b6))
+* **chat:** a turn with a step auto mode couldn't check showed as failed ([9a2342b](https://github.com/aenzenith/pitwall/commit/9a2342ba2bdcbe7d3571b6521c14c2611487fe90))
+* **codex:** a read-only session could write once it was opened again ([19f7caa](https://github.com/aenzenith/pitwall/commit/19f7caabc8bba8091d5d97b1fa0c7602e8056be0))
+* **laps:** a background Codex run in an untrusted folder read nothing ([d516b85](https://github.com/aenzenith/pitwall/commit/d516b8560387a0a55243abf203f921a415eec7af))
+* **overview:** a card opened in review left its session's turn unseen ([4172472](https://github.com/aenzenith/pitwall/commit/4172472a54e7999904e1c5249299c17d3ab6b1e3))
+* **terminal:** a card's images left Claude waiting at a folder trust question ([6a07317](https://github.com/aenzenith/pitwall/commit/6a07317137d577af4c3f61c8bc878e01c149833a))
+
+
+### Improvements
+
+* **board:** the board's filters got a row of their own under its title ([e354105](https://github.com/aenzenith/pitwall/commit/e3541059c98761f23f48db04f51bb1097db24c54))
+
 ## [1.32.1](https://github.com/aenzenith/pitwall/compare/v1.32.0...v1.32.1) (2026-12-05)
 
 
