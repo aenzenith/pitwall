@@ -592,6 +592,12 @@ function onWordClick(event: MouseEvent): void {
   if (word?.dataset.act) act(word.dataset.act);
 }
 
+/** A double click on a meeting's words on the road joins it, as its "Katıl" does. */
+function onWordDouble(event: MouseEvent): void {
+  const what = (event.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
+  if (what?.startsWith("fly:meet:")) join(what.slice("fly:meet:".length));
+}
+
 /** The wheel over the road: the horizon further or nearer, 1.5 to 12 hours. With a moment flown to
  * it does nothing, either way: the camera stays on the moment until Esc, the back button or a click
  * on the empty road. */
@@ -1426,7 +1432,7 @@ onBeforeUnmount(() => {
   <main ref="root" :class="['overview', 'holo', { dragging: !!drag?.live, 'holo-wait': !cockpit.entered }]" @pointermove="onMove" @pointerleave="onLeave">
     <!-- The road under the panels: a click, a point and the wheel reach it here. -->
     <div ref="hits" class="hits" @click="onRoadClick" @wheel.prevent="onWheel"></div>
-    <div id="road-ink" ref="layer" :class="['lbls', { on: labelsOn, drag: !!drag?.live }]" aria-hidden="true" @click="onWordClick" @wheel.prevent="onWheel"></div>
+    <div id="road-ink" ref="layer" :class="['lbls', { on: labelsOn, drag: !!drag?.live }]" aria-hidden="true" @click="onWordClick" @dblclick="onWordDouble" @wheel.prevent="onWheel"></div>
     <!-- The agent whose light the pointer is over, just above it (placed each frame). -->
     <div v-if="pointedName" ref="tip" class="ltip" aria-hidden="true">
       <span>{{ pointedName }}</span>
@@ -1508,7 +1514,7 @@ onBeforeUnmount(() => {
         <span class="mw num">{{
           live(nearMeeting, now) ? t("overview.meeting.left", { time: length(nearMeeting.end - now) }) : t("overview.ahead.in", { time: length(nearMeeting.start - now) })
         }}</span>
-        <button type="button" class="jb" @click="join(nearMeeting.id)">{{ t("overview.meeting.join") }}<Icon name="arrow-up-right" :size="11" /></button>
+        <button type="button" class="mb jb" data-h="btn" data-primary data-cut="4" @click="join(nearMeeting.id)">{{ t("overview.meeting.join") }}<Icon name="arrow-up-right" :size="11" /></button>
       </span>
       <span class="sp" :data-tauri-drag-region="dragRegion"></span>
       <HorizonRuler />
@@ -1882,7 +1888,8 @@ onBeforeUnmount(() => {
   color: var(--crash-text);
 }
 
-/* The meeting near or under way: after the counts, a hairline before it; its "Katıl" lit. */
+/* The meeting near or under way: after the counts, a hairline before it; its "Katıl" the kit's
+   primary button. */
 .overview .pill.meet {
   gap: 8px;
   margin-left: 6px;
@@ -1900,32 +1907,10 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
-.overview .pill.meet .jb {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 5px;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  color: #0b0e14;
-  background: #dfe6ff;
-  border: 1px solid #dfe6ff;
-  box-shadow: 0 0 14px rgba(200, 212, 255, 0.4);
-}
-
-.overview .pill.meet .jb:hover {
-  filter: brightness(1.08);
-}
-
-:root[data-theme="light"] .overview .pill.meet .jb {
-  color: #fff;
-  background: #3f4f86;
-  border-color: #3f4f86;
-  box-shadow: none;
+.overview .pill.meet .mb.jb,
+:root .overview.holo .pill.meet .mb.jb,
+:root .overview.holo .pill.meet .mb.jb:hover {
+  color: var(--ov-strong);
 }
 
 .overview .pill i {
@@ -2475,19 +2460,20 @@ onBeforeUnmount(() => {
   color: var(--crash-text);
 }
 
-/* A meeting's row (OverviewAhead): its "Katıl" beside the row's own button, at its right; the
-   row lit while either is pointed at. */
+/* A meeting's row (OverviewAhead): its "Katıl", a button of the kit's, beside the row's own button,
+   over the room the row keeps for it (`.jsz`, as wide in every language); the row lit while either
+   is pointed at. One near or under way is the kit's primary. */
 .overview .arw {
   position: relative;
   flex-shrink: 0;
 }
 
 .overview .arw.meet .arow {
-  padding-right: 44px;
+  grid-template-columns: 40px 16px minmax(0, 1fr) auto;
 }
 
-.overview .arw.meet.worded .arow {
-  padding-right: 78px;
+.overview .arow .jsz {
+  visibility: hidden;
 }
 
 .overview .arw.meet:hover .arow {
@@ -2504,61 +2490,20 @@ onBeforeUnmount(() => {
 
 .overview .arw .jbtn {
   position: absolute;
-  top: 50%;
+  top: 0;
+  bottom: 0;
   right: 12px;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 5px;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  color: #dfe6ff;
-  background: rgba(200, 212, 255, 0.1);
-  border: 1px solid rgba(200, 212, 255, 0.32);
+  margin: auto 0;
 }
 
-.overview .arw .jbtn.ic {
-  width: 24px;
-  padding: 0;
-  justify-content: center;
-}
-
-.overview .arw .jbtn.hot {
-  color: #0b0e14;
-  background: #dfe6ff;
-  border-color: #dfe6ff;
-  box-shadow: 0 0 14px rgba(200, 212, 255, 0.4);
-}
-
-.overview .arw .jbtn:hover {
-  filter: brightness(1.15);
-}
-
-.overview .arw .jbtn:focus-visible {
-  outline: 1px solid rgba(255, 255, 255, 0.8);
-  outline-offset: 1px;
+.overview .mb.jbtn.near,
+:root .overview.holo .mb.jbtn.near,
+:root .overview.holo .mb.jbtn.near:hover {
+  color: var(--ov-strong);
 }
 
 :root[data-theme="light"] .overview .arw.meet .ak {
   color: #3f4f86;
-}
-
-:root[data-theme="light"] .overview .arw .jbtn {
-  color: #3f4f86;
-  background: rgba(63, 79, 134, 0.08);
-  border-color: rgba(63, 79, 134, 0.35);
-}
-
-:root[data-theme="light"] .overview .arw .jbtn.hot {
-  color: #fff;
-  background: #3f4f86;
-  border-color: #3f4f86;
-  box-shadow: none;
 }
 
 /* The lower sheet (the lane looked at, or what is ahead): as much as the column has room for. Its

@@ -18,7 +18,8 @@ import { dayOf, hoursText, length } from "./words";
  * agent's refill with the cards that wait for it, the moment its fuel runs dry before that, the
  * calendar's meetings (one under way stays until it ends). A row flies the camera there; pointed
  * at, its gate on the road lights up. A meeting's row has its "Katıl" beside it, never inside the
- * row's own button: worded on the first meeting and one near, an arrow on the others.
+ * row's own button: worded on the first meeting and one near, an arrow on the others; a double
+ * click on the row joins it too.
  */
 
 /** The rows shown. */
@@ -82,6 +83,7 @@ function gate(item: AheadItem): string {
         @focus="look.hotGate = gate(item)"
         @blur="look.hotGate = null"
         @click="fly(item.key)"
+        @dblclick="item.kind === 'meet' && join(item.meeting.id)"
       >
         <span class="at num">
           <span>{{ clock(item.at) }}</span>
@@ -94,11 +96,18 @@ function gate(item: AheadItem): string {
           <AgentMark v-else :agent="item.agent" :size="12" />
         </span>
         <span class="ax"><b>{{ text(item) }}</b><small>{{ sub(item) }}</small></span>
+        <!-- The room "Katıl" stands in, as wide as it is in every language. -->
+        <span v-if="item.kind === 'meet'" :class="['mb', 'jsz', { only: !worded(item) }]" aria-hidden="true">
+          <template v-if="worded(item)">{{ t("overview.meeting.join") }}</template><Icon name="arrow-up-right" :size="11" />
+        </span>
       </button>
       <button
         v-if="item.kind === 'meet'"
         type="button"
-        :class="['jbtn', { ic: !worded(item), hot: near(item.meeting, now) }]"
+        data-h="btn"
+        data-cut="4"
+        :data-primary="near(item.meeting, now) ? '' : undefined"
+        :class="['mb', 'jbtn', { only: !worded(item), near: near(item.meeting, now) }]"
         :aria-label="t('overview.meeting.join')"
         :title="worded(item) ? undefined : t('overview.meeting.join')"
         @focus="look.hotGate = gate(item)"

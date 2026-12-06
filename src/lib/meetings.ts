@@ -30,7 +30,16 @@ export function near(meeting: Meeting, at: number): boolean {
 /** The bar's chip: the soonest meeting near or under way. */
 export const nearMeeting = computed<Meeting | null>(() => meetings.value.find((meeting) => near(meeting, now.value)) ?? null);
 
+/** How long the same meeting isn't opened again (ms): a double click, on "Katıl" or on a meeting's
+ * row, opens its link once. */
+const AGAIN_MS = 2000;
+
+let last: { id: string; at: number } | null = null;
+
 /** "Katıl": the core opens the link; a meeting it no longer holds opens nothing. */
 export function join(id: string): void {
+  const at = Date.now();
+  if (last && last.id === id && at - last.at < AGAIN_MS) return;
+  last = { id, at };
   void api.calendarJoin(id).catch(() => {});
 }

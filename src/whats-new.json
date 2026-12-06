@@ -2,6 +2,27 @@
   "since": "1.33.0",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Join a meeting with a double click",
+        "tr": "Toplantıya çift tıkla katılabilirsin",
+        "de": "Per Doppelklick ins Meeting",
+        "es": "Únete a una reunión con doble clic",
+        "ru": "Встреча по двойному щелчку",
+        "ja": "ダブルクリックで会議に参加",
+        "zh-Hans": "双击就能加入会议"
+      },
+      "body": {
+        "en": "On the Overview, double-click a meeting under On the road, or its name on the road, and its link opens.",
+        "tr": "Genel bakışta Yolda'daki toplantıya ya da yoldaki adına çift tıklaman yeterli, bağlantısı hemen açılır.",
+        "de": "Doppelklicke in der Übersicht auf ein Meeting unter Unterwegs oder auf seinen Namen auf der Straße, dann öffnet sich sein Link.",
+        "es": "En el Resumen, haz doble clic en una reunión de En camino o en su nombre sobre la carretera y se abrirá su enlace.",
+        "ru": "В «Обзоре» дважды щёлкните встречу в разделе «Впереди» или её название на дороге, и откроется её ссылка.",
+        "ja": "「概要」の「この先」にある会議か、道路に出ている会議名をダブルクリックすると、そのリンクが開きます。",
+        "zh-Hans": "在“概览”里双击“前方”中的会议，或路面上的会议名，就会打开它的链接。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "One card when the limit runs out",
