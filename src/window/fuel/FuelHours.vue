@@ -11,11 +11,13 @@ import type { Agent, DaySummary } from "../../lib/types";
  * The Fuel page's day as it added up, on an axis from 00:00 to 24:00: today's tokens through the
  * day as a line, yesterday's at each time of its day as a dashed one behind it, and how far today
  * is from it now; each hour's tokens stand as faint bars under them. From the counts the two days'
- * files hold (`samples`); `FuelToday` shows it only while today has any. Pointed at, a moment tells
- * today's count then and yesterday's at the same time. Its marks are its own SVG, none of the kit's
- * (`data-hinert`): they change as the pointer moves.
+ * files hold (`samples`). Its frame (the axis, its hours and their names) stands at its full
+ * height from the first moment, before the day's file is read, so nothing under it moves when the
+ * counts come in: they are drawn into it then. Pointed at, a moment tells today's count then and
+ * yesterday's at the same time. Its marks are its own SVG, none of the kit's (`data-hinert`): they
+ * change as the pointer moves.
  */
-const props = defineProps<{ agent: Agent; stale: boolean; day: DaySummary; yesterday: DaySummary | null }>();
+const props = defineProps<{ agent: Agent; stale: boolean; day: DaySummary | null; yesterday: DaySummary | null }>();
 
 /** The plot's height; the hours' marks hang under it. */
 const H = 96;
@@ -51,21 +53,36 @@ onBeforeUnmount(() => sizes?.disconnect());
 
 /* ---------- the two days ---------- */
 
-const span = computed(() => props.day.end - props.day.start);
-/** Now, in ms since today's start. */
-const nowAt = computed(() => Math.min(Math.max(props.day.now, props.day.start), props.day.end) - props.day.start);
+/** Today's file, once read. */
+const live = computed(() => (props.day?.today ? props.day : null));
 
-/** Today's climb, held level from its last count to now. */
+/** The day the axis spans: today's file's, else (until it is read) today on this Mac's clock. */
+const frame = computed(() => {
+  if (live.value) return { start: live.value.start, end: live.value.end, now: live.value.now };
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { start: start.getTime(), end: end.getTime(), now: Date.now() };
+});
+
+const span = computed(() => frame.value.end - frame.value.start);
+/** Now, in ms since today's start. */
+const nowAt = computed(() => Math.min(Math.max(frame.value.now, frame.value.start), frame.value.end) - frame.value.start);
+
+/** Today's climb, held level from its last count to now; a level line at none when it counted
+ * nothing yet. None until its file is read. */
 const today = computed(() => {
-  const climb = climbOf(props.day, props.agent);
-  if (!climb) return null;
+  if (!live.value) return null;
+  const climb = climbOf(live.value, props.agent) ?? [[0, 0]];
   const [lastAt, lastTokens] = climb[climb.length - 1];
   if (nowAt.value > lastAt) climb.push([nowAt.value, lastTokens]);
-  return climb;
+  return climb.length > 1 ? climb : null;
 });
 
 /** Yesterday's climb at each time of its day, cut to today's length (a day with a clock change). */
 const before = computed(() => {
+  if (!live.value) return null;
   const climb = climbOf(props.yesterday, props.agent);
   return climb ? climb.filter(([at]) => at <= span.value) : null;
 });
@@ -95,7 +112,8 @@ const now = computed(() => {
 
 /** The hours' bars, each under its hour. */
 const bars = computed(() => {
-  const hours = hoursOf(props.day, props.agent, props.day.now);
+  if (!live.value) return [];
+  const hours = hoursOf(live.value, props.agent, live.value.now);
   const top = Math.max(1, ...hours.map((h) => h.tokens));
   return hours
     .map((h, i) => ({ i, x: x(h.from) + 1.5, w: Math.max(0.5, x(h.to) - x(h.from) - 3), h: (h.tokens / top) * BARS, from: h.from, to: h.to }))
@@ -109,15 +127,15 @@ const marks = computed(() => {
   for (let h = 0; h <= 24; h++) out.push({ x: Math.min(W.value, x(h * 3_600_000)), big: h % 6 === 0 });
   return out;
 });
-const quarters = computed(() => quartersOf(props.day));
+const quarters = computed(() => quartersOf(frame.value.start));
 
 /** The axis's names: 00:00, 06:00, 12:00, 18:00 and 24:00, but those too near now's, and now's. */
 const ticks = computed(() => {
   const nx = now.value.x;
-  const names = [...quarters.value.map((at) => ({ x: x(at), text: clockText(props.day.start + at, lang.value) })), { x: W.value, text: "24:00" }]
+  const names = [...quarters.value.map((at) => ({ x: x(at), text: clockText(frame.value.start + at, lang.value) })), { x: W.value, text: "24:00" }]
     .filter((tick) => Math.abs(tick.x - nx) > CLEAR)
     .map((tick) => ({ ...tick, now: false }));
-  names.push({ x: nx, text: clockText(props.day.now, lang.value), now: true });
+  names.push({ x: nx, text: clockText(frame.value.now, lang.value), now: true });
   const half = 16;
   return names.map((tick) => ({ ...tick, align: tick.x < half ? "start" : tick.x > W.value - half ? "end" : "middle" }));
 });
@@ -192,7 +210,7 @@ const read = computed(() => {
     y: todayCurve.value?.at(px) ?? y(mine),
     before: beforeCurve.value?.at(px) ?? null,
     hour,
-    clock: clockText(props.day.start + at, lang.value),
+    clock: clockText(frame.value.start + at, lang.value),
     mine: compactText(mine, lang.value),
     theirs: theirs === null ? null : compactText(theirs, lang.value),
     // Over the pointer, sliding from its left end at the day's start to its right end at the
@@ -231,11 +249,13 @@ const read = computed(() => {
       <path v-if="ghost" class="ghost rise" :d="ghost" />
       <text v-if="beforeLabel && gap?.named !== false" class="ghost-name rise" :x="W - 1" :y="beforeLabel.y" text-anchor="end">{{ beforeLabel.text }}</text>
 
-      <path class="area rise" :d="area" :fill="`url(#${id}-fill)`" />
-      <path class="glow draw" :d="line" pathLength="1" :filter="`url(#${id}-glow)`" />
-      <path class="line draw" :d="line" pathLength="1" />
+      <template v-if="line">
+        <path class="area rise" :d="area" :fill="`url(#${id}-fill)`" />
+        <path class="glow draw" :d="line" pathLength="1" :filter="`url(#${id}-glow)`" />
+        <path class="line draw" :d="line" pathLength="1" />
+      </template>
 
-      <g class="late">
+      <g v-if="today" class="late">
         <template v-if="gap">
           <path class="bracket" :d="`M${gap.bx + gap.tip},${gap.top} H${gap.bx} V${gap.bottom} H${gap.bx + gap.tip}`" />
           <circle class="then" :cx="now.x" :cy="now.before ?? 0" r="2.6" />
@@ -436,8 +456,8 @@ svg {
   color: var(--tone);
 }
 
-/* As it first shows: today's line is drawn from the left, what stands under it comes up, now's
-   point and its gap last. */
+/* As the counts come in (the frame stands already): today's line is drawn from the left, what
+   stands under it comes up, now's point and its gap last. */
 .draw {
   stroke-dasharray: 1;
   animation: draw 1.1s cubic-bezier(0.3, 0.6, 0.2, 1) both;

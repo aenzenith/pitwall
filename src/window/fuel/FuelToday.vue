@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import { dayName } from "../../lib/day";
 import { compactText, modelName, moneyText, percentText } from "../../lib/fuel";
-import { climbOf } from "../../lib/fuelHours";
 import { language, t } from "../../lib/i18n";
 import { api, visible } from "../../lib/store";
 import type { Agent, DaySummary, SpendToday } from "../../lib/types";
@@ -14,7 +13,8 @@ import FuelHours from "./FuelHours.vue";
  * `today`, the payload's own) or by project (the day's file, as the Today page reads it through
  * `day_summary`: each project's tokens and cost). A row picked tells its part in a sentence under
  * the list. Under the totals, the day as it added up beside yesterday (`FuelHours`), from the
- * counts the two days' files hold (`samples`); none from a core that doesn't send them.
+ * counts the two days' files hold (`samples`): its frame stands from the start, and the two days
+ * come into it together, so neither moves what is under it.
  */
 const props = defineProps<{ agent: Agent; today: SpendToday | null; stale: boolean }>();
 
@@ -33,29 +33,37 @@ const yesterday = ref<DaySummary | null>(null);
 let asked = 0;
 let timer = 0;
 let yesterdayAsked = "";
+let yesterdayRead: Promise<void> = Promise.resolve();
 
+/** Today's file, and (the first time, and on a new day) yesterday's before it is shown, so that
+ * the hours are drawn once with both rather than rescaled as yesterday's comes in. */
 async function load(): Promise<void> {
   const ask = ++asked;
   try {
     const summary = await api.daySummary(null);
     if (ask !== asked) return;
+    if (summary.today) await loadYesterday(dayName(summary.start - 1));
+    if (ask !== asked) return;
     day.value = summary;
-    if (summary.today) void loadYesterday(dayName(summary.start - 1));
   } catch {
     // Kept as it was; the next refresh tries again.
   }
 }
 
-async function loadYesterday(date: string): Promise<void> {
-  if (yesterdayAsked === date) return;
+/** Yesterday's file, read once a day: a second ask of the same day waits for the first. */
+function loadYesterday(date: string): Promise<void> {
+  if (yesterdayAsked === date) return yesterdayRead;
   yesterdayAsked = date;
-  try {
-    const summary = await api.daySummary(date);
-    if (yesterdayAsked === date) yesterday.value = summary;
-  } catch {
-    // The next refresh asks again.
-    if (yesterdayAsked === date) yesterdayAsked = "";
-  }
+  yesterdayRead = api.daySummary(date).then(
+    (summary) => {
+      if (yesterdayAsked === date) yesterday.value = summary;
+    },
+    () => {
+      // The next refresh asks again.
+      if (yesterdayAsked === date) yesterdayAsked = "";
+    },
+  );
+  return yesterdayRead;
 }
 
 /** Asked for as the side comes up (the hours and the projects are both of it), and kept up while
@@ -73,11 +81,6 @@ watch(visible, (on) => {
 watch(by, (to) => {
   if (to === "project") void load();
 });
-
-/* ---------- the hours ---------- */
-
-/** Whether today counted anything to draw. */
-const hours = computed(() => !!day.value?.today && climbOf(day.value, props.agent) !== null);
 
 /* ---------- the rows ---------- */
 
@@ -160,8 +163,8 @@ const costText = computed(() => (props.today && props.today.costUsd > 0 ? `≈ $
         <small>{{ t("fuel.side.cost") }}</small>
       </div>
     </div>
-    <FuelHours v-if="hours && day" :key="agent" :agent="agent" :stale="stale" :day="day" :yesterday="yesterday" />
-    <i :class="['rule', { below: hours }]" data-h="rule" data-fade="right" aria-hidden="true"></i>
+    <FuelHours :key="agent" :agent="agent" :stale="stale" :day="day" :yesterday="yesterday" />
+    <i class="rule" data-h="rule" data-fade="right" aria-hidden="true"></i>
     <div class="list" data-h="list" data-hclip role="listbox" :aria-label="t(by === 'model' ? 'fuel.side.models' : 'fuel.side.projects')">
       <button
         v-for="row in rows"
@@ -280,11 +283,7 @@ const costText = computed(() => (props.today && props.today.costUsd > 0 ? `≈ $
 .rule {
   display: block;
   height: 1px;
-  margin: 4px 0 6px;
-}
-
-.rule.below {
-  margin-top: 12px;
+  margin: 12px 0 6px;
 }
 
 .list {

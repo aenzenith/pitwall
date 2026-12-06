@@ -85,13 +85,13 @@ export function hoursOf(summary: DaySummary, agent: Agent, until: number): HourC
   return hours;
 }
 
-/** The moments of the day its axis names, 00:00, 06:00, 12:00 and 18:00 on this Mac's clock, in
- * ms since its start. */
-export function quartersOf(summary: DaySummary): number[] {
+/** The moments of the day starting at `start` its axis names, 00:00, 06:00, 12:00 and 18:00 on
+ * this Mac's clock, in ms since its start. */
+export function quartersOf(start: number): number[] {
   return [0, 6, 12, 18].map((hours) => {
-    const d = new Date(summary.start);
+    const d = new Date(start);
     d.setHours(hours, 0, 0, 0);
-    return d.getTime() - summary.start;
+    return d.getTime() - start;
   });
 }
 
