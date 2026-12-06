@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.34.1](https://github.com/aenzenith/pitwall/compare/v1.34.0...v1.34.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **calendar:** quiet ended in one meeting left a meeting that began meanwhile loud ([1b77090](https://github.com/aenzenith/pitwall/commit/1b770909527f81f941ee70edcc32646b45ef879e))
+* **chat:** a chat found none of the radio's /pitwall: skills ([1f7e7c4](https://github.com/aenzenith/pitwall/commit/1f7e7c4a0be322f24cf5681a76b1cd60aa503ad4))
+* **chat:** a Codex chat's "for this session" kept a lasting rule, and a read-only one came back writable ([a6f7c2d](https://github.com/aenzenith/pitwall/commit/a6f7c2d0d3c67caf4156d8b2fdacbab01d741418))
+
+
+### Improvements
+
+* **fuel:** the day's tokens were drawn beside yesterday's ([4bab484](https://github.com/aenzenith/pitwall/commit/4bab4849c8f4eea0cceaa58c8e347f73dd12dbb4))
+
 ## [1.34.0](https://github.com/aenzenith/pitwall/compare/v1.33.0...v1.34.0) (2026-12-06)
 
 
