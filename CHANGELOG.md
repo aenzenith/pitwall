@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.34.2](https://github.com/aenzenith/pitwall/compare/v1.34.1...v1.34.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **chat:** a Codex chat in a Git repository kept no name from its first message ([6c4a984](https://github.com/aenzenith/pitwall/commit/6c4a984451a96a8d3b60d1225ec2f0c6f7d90f01))
+* **fuel:** an account not in use lost its fuel as "Sign-in expired" ([03bc791](https://github.com/aenzenith/pitwall/commit/03bc7910a5d4054b1a71c5026a3826277c3d6ce1))
+
 ## [1.34.1](https://github.com/aenzenith/pitwall/compare/v1.34.0...v1.34.1) (2026-12-06)
 
 
