@@ -13,16 +13,171 @@ fn to_core(out: &[Out]) -> Vec<Value> {
     out.iter().filter_map(|line| if let Out::Core(line) = line { Some(line.clone()) } else { None }).collect()
 }
 
+/// Accept a text message, either as a new turn or as steering of the turn under way.
+fn accepted_message(shim: &mut Shim, text: &str) -> Vec<Out> {
+    let out = shim.heard_core(json!({ "type": "user", "uuid": new_uuid(), "message": { "role": "user", "content": [{ "type": "text", "text": text }] } }));
+    let call = to_codex(&out).into_iter().find(|line| matches!(line["method"].as_str(), Some("turn/start" | "turn/steer"))).expect("the message is sent");
+    assert!(!to_codex(&out).iter().any(|line| line["method"] == "thread/name/set"), "an unaccepted message names nothing");
+    shim.heard_codex(json!({ "id": call["id"], "result": { "turn": { "id": "turn-1", "status": "inProgress" } } }))
+}
+
+fn automatic_name(out: &[Out]) -> Value {
+    to_codex(out).into_iter().find(|line| line["method"] == "thread/name/set").expect("an accepted message names its thread")
+}
+
+#[test]
+fn a_codex_chat_saves_a_name_for_new_and_reopened_unnamed_threads() {
+    for opening in [Opening::New, Opening::Resume("known-thread".into()), Opening::Fork { from: "parent-thread".into(), at: None }] {
+        let mut shim = opened(CodexChatMode::Default, opening, None);
+        let name = automatic_name(&accepted_message(&mut shim, "  İşletme\n karşılığı\t düzelt  "));
+        assert_eq!(name["params"]["threadId"], shim.thread.as_deref().unwrap());
+        assert_eq!(name["params"]["name"], "İşletme karşılığı düzelt");
+        assert!(shim.title.is_none(), "a title is reported only after it is saved");
+        // Steering while the save waits must not send another rename.
+        assert!(!to_codex(&accepted_message(&mut shim, "ikinci mesaj")).iter().any(|line| line["method"] == "thread/name/set"));
+        let out = shim.heard_codex(json!({ "id": name["id"], "result": {} }));
+        assert!(to_core(&out).iter().any(|frame| frame["subtype"] == "session_title_changed" && frame["title"] == "İşletme karşılığı düzelt"));
+        assert_eq!(shim.title.as_deref(), Some("İşletme karşılığı düzelt"));
+        assert!(!to_codex(&accepted_message(&mut shim, "üçüncü mesaj")).iter().any(|line| line["method"] == "thread/name/set"));
+    }
+}
+
+#[test]
+fn a_codex_chat_preserves_an_existing_or_notified_name() {
+    for existing in [true, false] {
+        let mut shim = opened(CodexChatMode::Default, Opening::Resume("named-thread".into()), existing.then_some("Kullanıcının adı"));
+        if !existing {
+            shim.heard_codex(json!({ "method": "thread/name/updated", "params": { "threadId": shim.thread, "threadName": "Kullanıcının adı" } }));
+        }
+        assert!(!to_codex(&accepted_message(&mut shim, "bunu düzelt")).iter().any(|line| line["method"] == "thread/name/set"));
+        assert_eq!(shim.title.as_deref(), Some("Kullanıcının adı"));
+    }
+}
+
+#[test]
+fn a_codex_chat_retries_a_failed_name_without_failing_the_message() {
+    let mut shim = ready(CodexChatMode::ReadOnly);
+    let name = automatic_name(&accepted_message(&mut shim, "İlk mesaj"));
+    let out = shim.heard_codex(json!({ "id": name["id"], "error": { "message": "metadata temporarily unavailable" } }));
+    assert!(to_core(&out).is_empty(), "a failed name is not a failed user turn");
+    assert!(!shim.naming);
+    assert!(shim.title.is_none());
+    let retried = automatic_name(&accepted_message(&mut shim, "Sonraki mesaj"));
+    assert_eq!(retried["params"]["name"], "İlk mesaj");
+    let out = shim.heard_codex(json!({ "id": retried["id"], "result": {} }));
+    assert!(to_core(&out).iter().any(|frame| frame["title"] == "İlk mesaj"));
+}
+
+#[test]
+fn a_codex_chat_never_names_a_rejected_message_or_an_internal_turn() {
+    let mut shim = ready(CodexChatMode::Default);
+    let out = shim.heard_core(json!({ "type": "user", "message": { "content": [{ "type": "text", "text": "not accepted" }] } }));
+    let start = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
+    let out = shim.heard_codex(json!({ "id": start["id"], "error": { "message": "turn rejected" } }));
+    assert!(!to_codex(&out).iter().any(|line| line["method"] == "thread/name/set"));
+    let mut out = Vec::new();
+    shim.start(vec![Message::text(new_uuid(), IMPLEMENT, true)], &mut out);
+    let start = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
+    let out = shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "internal" } } }));
+    assert!(!to_codex(&out).iter().any(|line| line["method"] == "thread/name/set"));
+    let name = automatic_name(&accepted_message(&mut shim, "Gerçek mesaj"));
+    assert_eq!(name["params"]["name"], "Gerçek mesaj");
+}
+
+#[test]
+fn a_codex_chat_uses_user_text_without_images_or_shell_carries_for_its_name() {
+    for text in [None, Some("İşletme raporu")] {
+        let mut shim = ready(CodexChatMode::Default);
+        let mut content = vec![
+            json!({ "type": "text", "text": "<bash-input>pwd</bash-input>" }),
+            json!({ "type": "text", "text": "<bash-stdout>private output</bash-stdout><bash-stderr></bash-stderr>" }),
+            json!({ "type": "image", "source": { "media_type": "image/png", "data": "aW1hZ2U=" } }),
+        ];
+        if let Some(text) = text {
+            content.push(json!({ "type": "text", "text": text }));
+        }
+        let out = shim.heard_core(json!({ "type": "user", "message": { "content": content } }));
+        let start = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
+        let out = shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "u" } } }));
+        if text.is_some() {
+            assert_eq!(automatic_name(&out)["params"]["name"], "İşletme raporu");
+        } else {
+            assert!(!to_codex(&out).iter().any(|line| line["method"] == "thread/name/set"));
+            assert_eq!(automatic_name(&accepted_message(&mut shim, "Resmi incele"))["params"]["name"], "Resmi incele");
+        }
+    }
+}
+
+#[test]
+fn a_codex_automatic_name_never_overwrites_a_later_manual_rename() {
+    for automatic_first in [true, false] {
+        let mut shim = ready(CodexChatMode::Default);
+        let auto = automatic_name(&accepted_message(&mut shim, "Otomatik ad"));
+        let out = shim.heard_core(json!({ "type": "control_request", "request_id": "manual", "request": { "subtype": "rename_session", "title": "Benim başlığım" } }));
+        let manual = to_codex(&out).into_iter().find(|line| line["method"] == "thread/name/set").unwrap();
+        if automatic_first {
+            let out = shim.heard_codex(json!({ "id": auto["id"], "result": {} }));
+            assert!(to_core(&out).is_empty());
+        }
+        let out = shim.heard_codex(json!({ "id": manual["id"], "result": {} }));
+        assert!(to_core(&out).iter().any(|frame| frame["title"] == "Benim başlığım"));
+        if !automatic_first {
+            let out = shim.heard_codex(json!({ "id": auto["id"], "result": {} }));
+            assert!(to_core(&out).is_empty());
+        }
+        assert_eq!(shim.title.as_deref(), Some("Benim başlığım"));
+        assert!(!to_codex(&accepted_message(&mut shim, "Sonraki mesaj")).iter().any(|line| line["method"] == "thread/name/set"));
+    }
+}
+
+#[test]
+fn a_codex_name_notification_supersedes_a_pending_automatic_response() {
+    let mut shim = ready(CodexChatMode::Default);
+    let auto = automatic_name(&accepted_message(&mut shim, "Otomatik ad"));
+    shim.heard_codex(json!({ "method": "thread/name/updated", "params": { "threadId": shim.thread, "threadName": "Başka istemcinin adı" } }));
+    let out = shim.heard_codex(json!({ "id": auto["id"], "result": {} }));
+    assert!(to_core(&out).is_empty());
+    assert_eq!(shim.title.as_deref(), Some("Başka istemcinin adı"));
+    assert!(!shim.naming);
+}
+
+#[test]
+fn a_codex_failed_manual_rename_allows_an_unnamed_chat_to_be_named() {
+    let mut shim = ready(CodexChatMode::Default);
+    let out = shim.heard_core(json!({ "type": "control_request", "request_id": "manual", "request": { "subtype": "rename_session", "title": "Elle ad" } }));
+    let manual = to_codex(&out).into_iter().next().unwrap();
+    assert!(to_codex(&accepted_message(&mut shim, "İlk mesaj")).is_empty());
+    shim.heard_codex(json!({ "id": manual["id"], "error": { "message": "cannot save name" } }));
+    assert!(!shim.naming);
+    assert_eq!(automatic_name(&accepted_message(&mut shim, "İkinci mesaj"))["params"]["name"], "İlk mesaj");
+}
+
+#[test]
+fn a_codex_message_title_is_short_single_line_and_unicode_safe() {
+    assert_eq!(message_title(" \n\t "), None);
+    assert_eq!(message_title("\u{1b}[31mTürkçe\u{1b}[0m\n başlık\t karşılığı\0"), Some("Türkçe başlık karşılığı".into()));
+    assert_eq!(message_title(&"ş".repeat(60)), Some("ş".repeat(60)));
+    let long = message_title(&"界".repeat(100)).unwrap();
+    assert_eq!(long.chars().count(), 60);
+    assert_eq!(long, format!("{}…", "界".repeat(59)));
+}
+
 /// A shim brought up as Codex answered in the probe (P0): initialized, its thread started.
 fn ready(mode: CodexChatMode) -> Shim {
-    let mut shim = Shim::new(setup(mode));
+    opened(mode, Opening::New, None)
+}
+
+fn opened(mode: CodexChatMode, opening: Opening, name: Option<&str>) -> Shim {
+    let mut settings = setup(mode);
+    settings.opening = opening;
+    let mut shim = Shim::new(settings);
     shim.heard_core(json!({ "type": "control_request", "request_id": "req_1", "request": { "subtype": "initialize" } }));
     let out = shim.heard_codex(json!({ "id": 1, "result": { "userAgent": "pitwall/0.174.0 (Mac OS 26.4.0; arm64)", "codexHome": "/Users/me/.codex", "platformFamily": "unix", "platformOs": "macos" } }));
-    let started = to_codex(&out).into_iter().find(|line| line["method"] == "thread/start").expect("the thread is started");
+    let started = to_codex(&out).into_iter().find(|line| matches!(line["method"].as_str(), Some("thread/start" | "thread/resume" | "thread/fork"))).expect("the thread is opened");
     let id = started["id"].as_u64().unwrap();
     shim.heard_codex(json!({ "id": 2, "result": { "data": [{ "id": "gpt-6-luna", "displayName": "GPT-6 Luna", "hidden": false, "supportedReasoningEfforts": [{ "reasoningEffort": "low" }, { "reasoningEffort": "ultra" }] }] } }));
     shim.heard_codex(json!({ "id": id, "result": {
-        "thread": { "id": "01a2464b-4c96-70e1-add1-e0ac7c1228b6", "name": null },
+        "thread": { "id": "01a2464b-4c96-70e1-add1-e0ac7c1228b6", "name": name },
         "model": "gpt-6.1-sol", "reasoningEffort": "medium", "approvalPolicy": started["params"]["approvalPolicy"],
         "sandbox": if mode.writes() { json!({ "type": "workspaceWrite", "writableRoots": [], "networkAccess": true, "excludeTmpdirEnvVar": false, "excludeSlashTmp": false }) } else { json!({ "type": "readOnly", "networkAccess": false }) },
     } }));

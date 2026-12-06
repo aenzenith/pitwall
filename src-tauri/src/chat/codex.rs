@@ -40,7 +40,7 @@ const COMMANDS: [(&str, &str); 2] = [("compact", "Summarize the conversation to 
 /// What a Codex chat's process opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Opening {
-    /// A new thread: Codex names it, and the core takes its id as the tab's session.
+    /// A new thread: the core takes its id as the tab's session.
     New,
     Resume(String),
     /// A copy of `from` through its turn `at` (all of it with none).
@@ -83,12 +83,14 @@ enum Call {
     Interrupt { request: String, cancelled: Vec<String> },
     /// A control of the core's, answered as Codex answers it.
     Answer { request: String, how: Reply },
+    /// The first accepted message names an unnamed thread through Codex itself.
+    Name { title: String, version: u64 },
     Ignore,
 }
 
 #[derive(Debug)]
 enum Reply {
-    Rename(String),
+    Rename { title: String, version: u64 },
     Files,
 }
 
@@ -98,13 +100,15 @@ struct Message {
     uuid: String,
     input: Vec<Value>,
     text: String,
+    /// Plain user text alone, without shell output carried with the message.
+    title: Option<String>,
     /// Pitwall's own (a plan's yes): no message of the user's, never echoed or given back.
     quiet: bool,
 }
 
 impl Message {
     fn text(uuid: String, text: &str, quiet: bool) -> Self {
-        Self { uuid, input: vec![json!({ "type": "text", "text": text, "text_elements": [] })], text: text.to_string(), quiet }
+        Self { uuid, input: vec![json!({ "type": "text", "text": text, "text_elements": [] })], text: text.to_string(), title: (!quiet).then(|| message_title(text)).flatten(), quiet }
     }
 }
 
@@ -117,7 +121,8 @@ enum Card {
     Elicitation { rpc: Value },
     Permissions { rpc: Value, permissions: Value },
     /// The plan a turn in plan mode proposed: nothing of Codex's waits, a turn starts on a yes.
-    Plan,
+    /// Its row (an `ExitPlanMode` call) is under that turn's id.
+    Plan { turn: Value },
 }
 
 /// What a turn runs with, as Codex last took it.
@@ -150,6 +155,11 @@ pub struct Shim {
     version: Option<String>,
     thread: Option<String>,
     title: Option<String>,
+    /// A failed save retries on the next accepted message, keeping the original title.
+    title_from: Option<String>,
+    naming: bool,
+    /// Supersedes pending automatic saves when a user or another client gives a name.
+    name_version: u64,
     /// What the next turn runs with.
     model: Option<String>,
     effort: Option<String>,
@@ -160,6 +170,10 @@ pub struct Shim {
     turn: Option<String>,
     /// A `turn/start` went and wasn't answered: what comes meanwhile waits for its id.
     starting: bool,
+    /// The core's interrupt that came while the turn started, sent once the turn has its id.
+    stop: Option<(String, Vec<String>)>,
+    /// That interrupt went: nothing waiting is steered into the turn it stops.
+    stopping: bool,
     waiting: Vec<Message>,
     /// Messages for after the turn (`later`).
     later: VecDeque<Message>,
@@ -169,7 +183,8 @@ pub struct Shim {
     streams: HashMap<String, (Stream, usize)>,
     plan: Option<String>,
     window: Option<u64>,
-    servers: Vec<(String, String)>,
+    /// Each MCP server's name, state and, for one that failed to start, Codex's reason.
+    servers: Vec<(String, String, Option<String>)>,
     todos: u64,
     state: &'static str,
 }
@@ -190,6 +205,9 @@ impl Shim {
             version: None,
             thread: None,
             title: None,
+            title_from: None,
+            naming: false,
+            name_version: 0,
             model,
             effort,
             mode,
@@ -197,6 +215,8 @@ impl Shim {
             workspace: None,
             turn: None,
             starting: false,
+            stop: None,
+            stopping: false,
             waiting: Vec::new(),
             later: VecDeque::new(),
             cards: HashMap::new(),
@@ -275,6 +295,13 @@ impl Shim {
                 };
                 match (self.thread.clone(), self.turn.clone()) {
                     (Some(thread), Some(turn)) => vec![self.rpc("turn/interrupt", json!({ "threadId": thread, "turnId": turn }), Call::Interrupt { request, cancelled })],
+                    // Codex hasn't given the turn its id yet: it is stopped as soon as it has one.
+                    (Some(_), None) if self.starting => {
+                        let mut out = Vec::new();
+                        self.stop_answered(&mut out);
+                        self.stop = Some((request, cancelled));
+                        out
+                    }
                     _ => {
                         let queued: Vec<&str> = self.later.iter().map(|message| message.uuid.as_str()).collect();
                         vec![Self::reply_core(&request, json!({ "still_queued": queued, "cancelled": cancelled }))]
@@ -311,7 +338,10 @@ impl Shim {
                 let Some(thread) = self.thread.clone().filter(|_| !title.is_empty()) else {
                     return unserved();
                 };
-                vec![self.rpc("thread/name/set", json!({ "threadId": thread, "name": title }), Call::Answer { request, how: Reply::Rename(title) })]
+                self.name_version += 1;
+                self.naming = true;
+                let version = self.name_version;
+                vec![self.rpc("thread/name/set", json!({ "threadId": thread, "name": title }), Call::Answer { request, how: Reply::Rename { title, version } })]
             }
             "cancel_async_message" => {
                 let uuid = body.get("message_uuid").and_then(Value::as_str).unwrap_or_default();
@@ -327,7 +357,17 @@ impl Shim {
                 vec![self.rpc("fuzzyFileSearch", params, Call::Answer { request, how: Reply::Files })]
             }
             "mcp_status" => {
-                let servers: Vec<Value> = self.servers.iter().map(|(name, status)| json!({ "name": name, "status": status })).collect();
+                let servers: Vec<Value> = self
+                    .servers
+                    .iter()
+                    .map(|(name, status, error)| {
+                        let mut server = json!({ "name": name, "status": status });
+                        if let Some(error) = error {
+                            server["error"] = json!(error);
+                        }
+                        server
+                    })
+                    .collect();
                 vec![Self::reply_core(&request, json!({ "mcpServers": servers }))]
             }
             _ => unserved(),
@@ -359,7 +399,8 @@ impl Shim {
         if !text.is_empty() {
             input.insert(0, json!({ "type": "text", "text": text, "text_elements": [] }));
         }
-        let message = Message { uuid, input, text, quiet: false };
+        let title = texts.iter().filter(|text| !text.starts_with("<bash-input>") && !text.starts_with("<bash-stdout>")).cloned().collect::<Vec<_>>().join("\n");
+        let message = Message { uuid, input, text, title: message_title(&title), quiet: false };
         let priority = frame.get("priority").and_then(Value::as_str).unwrap_or("next");
         let mut out = Vec::new();
         if self.turn.is_some() || self.starting {
@@ -444,7 +485,8 @@ impl Shim {
         let Some(response) = frame.get("response") else {
             return Vec::new();
         };
-        let Some(card) = response.get("request_id").and_then(Value::as_str).and_then(|id| self.cards.remove(id)) else {
+        let id = response.get("request_id").and_then(Value::as_str).unwrap_or_default().to_string();
+        let Some(card) = self.cards.remove(&id) else {
             return Vec::new();
         };
         let body = response.get("response").cloned().unwrap_or(Value::Null);
@@ -496,7 +538,12 @@ impl Shim {
                 let granted = if allow { permissions } else { json!({}) };
                 out.push(Out::Codex(json!({ "id": rpc, "result": { "permissions": granted, "scope": "turn" } })));
             }
-            Card::Plan => {
+            Card::Plan { turn } => {
+                // Its row says what came of it: approved, or declined.
+                out.push(Out::Core(tool_result(&turn, &id, "", !allow, Value::Null)));
+                if !allow {
+                    out.push(Out::Core(json!({ "type": "system", "subtype": "permission_denied", "tool_use_id": id })));
+                }
                 if allow {
                     let picked = updates.iter().find(|update| update.get("type").and_then(Value::as_str) == Some("setMode")).and_then(|update| update.get("mode")).and_then(Value::as_str);
                     self.mode = match picked {
@@ -580,7 +627,7 @@ impl Shim {
             Call::Thread => {
                 let thread = result.get("thread");
                 self.thread = thread.and_then(|thread| thread.get("id")).and_then(Value::as_str).map(str::to_string);
-                self.title = thread.and_then(|thread| thread.get("name")).and_then(Value::as_str).map(str::to_string);
+                self.title = thread.and_then(|thread| thread.get("name")).and_then(Value::as_str).filter(|name| !name.trim().is_empty()).map(str::to_string);
                 self.applied = Applied {
                     model: result.get("model").and_then(Value::as_str).map(str::to_string),
                     effort: result.get("reasoningEffort").and_then(Value::as_str).map(str::to_string),
@@ -618,26 +665,64 @@ impl Shim {
                     self.turn = Some(turn.to_string());
                 }
                 out.extend(messages.iter().filter(|message| !message.quiet).map(replay));
-                self.flush(&mut out);
+                self.name_messages(&messages, &mut out);
+                if !self.stop_due(&mut out) {
+                    self.flush(&mut out);
+                }
             }
-            Call::Steer { messages } => out.extend(messages.iter().filter(|message| !message.quiet).map(replay)),
+            Call::Steer { messages } => {
+                out.extend(messages.iter().filter(|message| !message.quiet).map(replay));
+                self.name_messages(&messages, &mut out);
+            }
             Call::Interrupt { request, cancelled } => {
                 let queued: Vec<&str> = self.later.iter().map(|message| message.uuid.as_str()).collect();
                 out.push(Self::reply_core(&request, json!({ "still_queued": queued, "cancelled": cancelled })));
             }
             Call::Answer { request, how } => match how {
-                Reply::Rename(title) => {
+                Reply::Rename { title, version } => {
                     out.push(Self::reply_core(&request, json!({})));
-                    out.push(self.system("session_title_changed", json!({ "title": title })));
+                    self.name_saved(title, version, &mut out);
                 }
                 Reply::Files => {
                     let files: Vec<Value> = result.get("files").and_then(Value::as_array).into_iter().flatten().filter_map(|file| file.get("path").and_then(Value::as_str)).take(50).map(|path| json!({ "path": path, "type": "file" })).collect();
                     out.push(Self::reply_core(&request, json!({ "suggestions": files })));
                 }
             },
+            Call::Name { title, version } => self.name_saved(title, version, &mut out),
             Call::Ignore => {}
         }
         out
+    }
+
+    /// App-server does not run the TUI's automatic naming. Persist a short first-message
+    /// title with its own API, after it accepted the message, so every session list sees it.
+    fn name_messages(&mut self, messages: &[Message], out: &mut Vec<Out>) {
+        if self.title.is_some() {
+            return;
+        }
+        if self.title_from.is_none() {
+            self.title_from = messages.iter().filter(|message| !message.quiet).find_map(|message| message.title.clone());
+        }
+        if self.naming {
+            return;
+        }
+        let (Some(thread), Some(title)) = (self.thread.clone(), self.title_from.clone()) else {
+            return;
+        };
+        self.name_version += 1;
+        self.naming = true;
+        let version = self.name_version;
+        out.push(self.rpc("thread/name/set", json!({ "threadId": thread, "name": title }), Call::Name { title, version }));
+    }
+
+    fn name_saved(&mut self, title: String, version: u64, out: &mut Vec<Out>) {
+        if version != self.name_version {
+            return;
+        }
+        self.naming = false;
+        self.title_from = None;
+        self.title = Some(title.clone());
+        out.push(self.system("session_title_changed", json!({ "title": title })));
     }
 
     fn refused(&mut self, call: Call, error: &Value) -> Vec<Out> {
@@ -659,6 +744,7 @@ impl Shim {
             }
             Call::Start { messages } => {
                 self.starting = false;
+                self.stop_answered(&mut out);
                 let uuids: Vec<&str> = messages.iter().filter(|message| !message.quiet).map(|message| message.uuid.as_str()).collect();
                 let words: Vec<&str> = messages.iter().filter(|message| !message.quiet && !message.text.is_empty()).map(|message| message.text.as_str()).collect();
                 out.push(Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "codex", "text": text })));
@@ -674,9 +760,20 @@ impl Shim {
                 }
             }
             Call::Interrupt { request, cancelled } => out.push(Self::reply_core(&request, json!({ "still_queued": [], "cancelled": cancelled }))),
-            Call::Answer { request, .. } => out.push(Self::fail_core(&request, &text)),
+            Call::Answer { request, how } => {
+                if matches!(how, Reply::Rename { version, .. } if version == self.name_version) {
+                    self.naming = false;
+                }
+                out.push(Self::fail_core(&request, &text));
+            }
+            Call::Name { version, .. } => {
+                if version == self.name_version {
+                    self.naming = false;
+                }
+            }
             Call::Ignore => {
                 self.starting = false;
+                self.stop_answered(&mut out);
                 out.push(Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "codex", "text": text })));
             }
         }
@@ -709,9 +806,33 @@ impl Shim {
         }
     }
 
-    /// What waited for the turn's id goes into it; what waited for its end starts the next.
+    /// An interrupt that came while the turn started goes to Codex once the turn has its id;
+    /// whether it went.
+    fn stop_due(&mut self, out: &mut Vec<Out>) -> bool {
+        let (Some(thread), Some(turn)) = (self.thread.clone(), self.turn.clone()) else {
+            return false;
+        };
+        let Some((request, cancelled)) = self.stop.take() else {
+            return false;
+        };
+        self.stopping = true;
+        out.push(self.rpc("turn/interrupt", json!({ "threadId": thread, "turnId": turn }), Call::Interrupt { request, cancelled }));
+        true
+    }
+
+    /// An interrupt that waited for a turn that never came, or ended first: answered as one with
+    /// no turn under way.
+    fn stop_answered(&mut self, out: &mut Vec<Out>) {
+        if let Some((request, cancelled)) = self.stop.take() {
+            let queued: Vec<&str> = self.later.iter().map(|message| message.uuid.as_str()).collect();
+            out.push(Self::reply_core(&request, json!({ "still_queued": queued, "cancelled": cancelled })));
+        }
+    }
+
+    /// What waited for the turn's id goes into it; what waited for its end starts the next. Nothing
+    /// goes into a turn being stopped: it waits for that turn's end.
     fn flush(&mut self, out: &mut Vec<Out>) {
-        if self.starting {
+        if self.starting || (self.stopping && self.turn.is_some()) {
             return;
         }
         let waiting = std::mem::take(&mut self.waiting);
@@ -822,7 +943,9 @@ impl Shim {
                 self.starting = false;
                 self.turn = params.pointer("/turn/id").and_then(Value::as_str).map(str::to_string);
                 self.set_state("running", &mut out);
-                self.flush(&mut out);
+                if !self.stop_due(&mut out) {
+                    self.flush(&mut out);
+                }
             }
             "turn/completed" => self.turn_over(&params, &mut out),
             "item/started" => {
@@ -888,6 +1011,10 @@ impl Shim {
             }
             "thread/name/updated" => {
                 if let Some(name) = params.get("threadName").and_then(Value::as_str).filter(|name| !name.is_empty()) {
+                    self.name_version += 1;
+                    self.naming = false;
+                    self.title_from = None;
+                    self.title = Some(name.to_string());
                     out.push(self.system("session_title_changed", json!({ "title": name })));
                 }
             }
@@ -912,9 +1039,10 @@ impl Shim {
                     Some("cancelled") => "disabled",
                     _ => "pending",
                 };
+                let error = params.get("error").and_then(Value::as_str).map(super::wire::strip_ansi).map(|error| error.trim().to_string()).filter(|error| status == "failed" && !error.is_empty());
                 if !name.is_empty() {
-                    self.servers.retain(|(known, _)| *known != name);
-                    self.servers.push((name, status.to_string()));
+                    self.servers.retain(|(known, _, _)| *known != name);
+                    self.servers.push((name, status.to_string(), error));
                 }
             }
             "serverRequest/resolved" => {
@@ -936,20 +1064,32 @@ impl Shim {
     }
 
     /// The turn ended: what streams is closed, its cards are gone, the result told; a plan it
-    /// proposed in plan mode waits for its yes, and what was queued for its end starts.
+    /// proposed is a row of the chat's (an `ExitPlanMode` call, as Claude's), which in plan mode
+    /// waits for its yes, and what was queued for its end starts.
     fn turn_over(&mut self, params: &Value, out: &mut Vec<Out>) {
         let turn = params.get("turn").cloned().unwrap_or(Value::Null);
         let status = turn.get("status").and_then(Value::as_str).unwrap_or("completed");
+        let turn_id = turn.get("id").cloned().unwrap_or(Value::Null);
+        self.stop_answered(out);
+        self.stopping = false;
         for _ in std::mem::take(&mut self.streams) {
             out.push(stream(json!({ "type": "content_block_stop", "index": 0 })));
             out.push(stream(json!({ "type": "message_stop" })));
         }
-        for (card, _) in std::mem::take(&mut self.cards) {
+        for (card, was) in std::mem::take(&mut self.cards) {
             out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": card })));
+            // A plan set aside for another turn: its row no longer waits, nor says it was approved.
+            if let Card::Plan { turn } = was {
+                out.push(Out::Core(tool_result(&turn, &card, "", true, Value::Null)));
+            }
         }
         self.changes.clear();
         self.turn = None;
         self.starting = false;
+        let plan = self.plan.take().map(|plan| (format!("codex-plan-{}", new_uuid()), plan));
+        if let Some((id, plan)) = &plan {
+            out.push(Out::Core(tool_use(&turn_id, id, "ExitPlanMode", json!({ "plan": plan }))));
+        }
         if status == "interrupted" {
             out.push(Out::Core(json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": "[Request interrupted by user]" }] }, "parent_tool_use_id": null })));
         }
@@ -976,12 +1116,17 @@ impl Shim {
         }
         out.push(Out::Core(result));
         self.set_state("idle", out);
-        match self.plan.take().filter(|_| status == "completed" && self.mode == CodexChatMode::Plan && self.later.is_empty()) {
-            Some(plan) => {
-                let card = format!("codex-plan-{}", new_uuid());
-                self.cards.insert(card.clone(), Card::Plan);
+        match plan {
+            Some((card, plan)) if status == "completed" && self.mode == CodexChatMode::Plan && self.later.is_empty() => {
+                self.cards.insert(card.clone(), Card::Plan { turn: turn_id });
                 out.push(Out::Core(json!({ "type": "control_request", "request_id": card, "request": { "subtype": "can_use_tool", "tool_name": "ExitPlanMode", "input": { "plan": plan }, "tool_use_id": card } })));
                 self.set_state("requires_action", out);
+            }
+            // Not asked about (the turn didn't finish, the mode changed, a message waits for the
+            // turn's end): the row shows the plan, neither approved nor declined.
+            Some((card, _)) => {
+                out.push(Out::Core(tool_result(&turn_id, &card, "", true, Value::Null)));
+                self.flush(out);
             }
             None => self.flush(out),
         }
@@ -1211,13 +1356,15 @@ fn hunks_of(kind: &str, diff: &str) -> Vec<Value> {
             json!({ "oldStart": 1, "oldLines": count, "newStart": 0, "newLines": 0, "lines": lines })
         }
     };
+    // Codex gives a new or deleted file as its content (`format_file_change_diff`), whatever it
+    // begins with: YAML's or front matter's `---` is a line of it, not a diff's head.
     match kind {
-        "add" if !diff.starts_with("@@") && !diff.starts_with("---") => return vec![whole('+')],
-        "delete" if !diff.starts_with("@@") && !diff.starts_with("---") => return vec![whole('-')],
+        "add" => return vec![whole('+')],
+        "delete" => return vec![whole('-')],
         _ => {}
     }
     let mut hunks: Vec<Value> = Vec::new();
-    for line in diff.lines() {
+    for line in without_move(diff).lines() {
         if let Some(head) = line.strip_prefix("@@") {
             let numbers = |sign: char| -> (u64, u64) {
                 let part = head.split_whitespace().find(|part| part.starts_with(sign)).unwrap_or_default();
@@ -1237,6 +1384,15 @@ fn hunks_of(kind: &str, diff: &str) -> Vec<Value> {
         }
     }
     hunks
+}
+
+/// A moved file's diff without the line Codex puts after it (`\n\nMoved to: <path>`): no line of
+/// a unified diff begins so.
+fn without_move(diff: &str) -> &str {
+    match diff.rfind("\n\nMoved to: ") {
+        Some(at) if !diff[at + 2..].contains('\n') => &diff[..at],
+        _ => diff,
+    }
 }
 
 /// An agent's message or its reasoning, whole, as an `assistant` frame.
@@ -1279,9 +1435,11 @@ fn past_turn(turn: &Value) -> Vec<Value> {
                 }
             }
             "agentMessage" => frames.extend(said(item, &id)),
+            // The plan's row, as the turn showed it (`turn_over`).
             "plan" => {
                 if let Some(plan) = item.get("text").and_then(Value::as_str).filter(|plan| !plan.trim().is_empty()) {
-                    frames.push(json!({ "type": "assistant", "uuid": id, "message": { "id": item.get("id"), "role": "assistant", "content": [{ "type": "text", "text": plan }] }, "parent_tool_use_id": null }));
+                    let call = format!("codex-plan-{}", item.get("id").and_then(Value::as_str).unwrap_or_default());
+                    frames.push(tool_use(&id, &call, "ExitPlanMode", json!({ "plan": plan })));
                 }
             }
             "contextCompaction" => frames.push(json!({ "type": "system", "subtype": "compact_boundary", "compact_metadata": { "trigger": "auto" } })),
@@ -1292,6 +1450,24 @@ fn past_turn(turn: &Value) -> Vec<Value> {
         }
     }
     frames
+}
+
+/// A short, single-line name from the user's text. Bound by characters, not bytes, so names
+/// in every language survive intact; shell carries, images and internal messages name none.
+fn message_title(text: &str) -> Option<String> {
+    const TITLE_MAX: usize = 60;
+    let plain = super::wire::strip_ansi(text);
+    let plain: String = plain.chars().filter(|character| !character.is_control() || character.is_whitespace()).collect();
+    let plain = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    if plain.is_empty() {
+        return None;
+    }
+    let mut title: String = plain.chars().take(TITLE_MAX).collect();
+    if plain.chars().count() > TITLE_MAX {
+        title.pop();
+        title.push('…');
+    }
+    Some(title)
 }
 
 /// A model of Codex's list as the window's model menu reads one (`ChatModelInfo`).

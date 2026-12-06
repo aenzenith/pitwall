@@ -77,24 +77,34 @@ export type DiffRow = { kind: "ctx" | "add" | "del"; text: string };
 /** A Codex chat's file change in its card (`ApplyPatch`): where, how, and its lines. */
 export type PatchChange = { path: string; kind: "add" | "delete" | "update"; moved: string | null; rows: DiffRow[] };
 
-/** The rows of a unified diff as a card draws them: a new file's text every line added, a deleted
- * one's every line taken out, else the hunks' own lines, a gap between two hunks. */
+/** The rows of a change as a card draws them: a new file's text every line added, a deleted
+ * one's every line taken out, else the hunks' own lines, a gap between two hunks. Codex gives a
+ * new or deleted file as its content (`format_file_change_diff`), whatever it begins with: YAML's
+ * `---` is a line of it, not a diff's head. */
 export function patchRows(kind: PatchChange["kind"], diff: string): DiffRow[] {
-  const whole = !diff.startsWith("@@") && !diff.startsWith("---");
-  const lines = diff.replace(/\n$/, "").split("\n");
-  if (whole && kind === "add") return diff ? lines.map((text) => ({ kind: "add", text })) : [];
-  if (whole && kind === "delete") return diff ? lines.map((text) => ({ kind: "del", text })) : [];
+  const lines = (text: string) => text.replace(/\n$/, "").split("\n");
+  if (kind === "add") return diff ? lines(diff).map((text) => ({ kind: "add", text })) : [];
+  if (kind === "delete") return diff ? lines(diff).map((text) => ({ kind: "del", text })) : [];
   const rows: DiffRow[] = [];
   let hunks = 0;
-  for (const line of lines) {
+  // Before the first hunk is the diff's head (`---`, `+++`); in a hunk such a line is the file's
+  // (`++i;` added, `-- note` taken out).
+  for (const line of lines(withoutMove(diff))) {
     if (line.startsWith("@@")) {
       if (hunks++ > 0) rows.push({ kind: "ctx", text: "⋯" });
-    } else if (line.startsWith("+++") || line.startsWith("---")) continue;
+    } else if (!hunks || line.startsWith("\\")) continue;
     else if (line.startsWith("+")) rows.push({ kind: "add", text: line.slice(1) });
     else if (line.startsWith("-")) rows.push({ kind: "del", text: line.slice(1) });
-    else if (hunks) rows.push({ kind: "ctx", text: line.startsWith(" ") ? line.slice(1) : line });
+    else rows.push({ kind: "ctx", text: line.startsWith(" ") ? line.slice(1) : line });
   }
   return rows;
+}
+
+/** A moved file's diff without the line Codex puts after it (`\n\nMoved to: <path>`; the card
+ * names the move itself): no line of a unified diff begins so. */
+function withoutMove(diff: string): string {
+  const at = diff.lastIndexOf("\n\nMoved to: ");
+  return at >= 0 && !diff.slice(at + 2).includes("\n") ? diff.slice(0, at) : diff;
 }
 
 /** A Codex card's `changes`, each read leniently: a change without a path is left out. */

@@ -1656,7 +1656,7 @@ impl Core {
                         // The message's turn began: the session has it, and a log to keep a title.
                         if now == ChatState::Running {
                             let from = shared.title_from.take();
-                            // Codex names its threads itself (`thread/name/updated`).
+                            // The Codex shim saves a first-message name through `thread/name/set`.
                             if let Some(from) = from.filter(|_| tab.agent == Agent::Claude && shared.title.is_none() && !shared.naming) {
                                 shared.naming = true;
                                 name = Some((shared.session.clone(), from));
@@ -2889,7 +2889,7 @@ impl Core {
             Ok(mut watch) => open
                 .into_iter()
                 .filter_map(|(id, path, session)| {
-                    // A Codex chat's name is the one its thread was given (`thread/name/updated`).
+                    // The Codex shim reports both saved names and `thread/name/updated`.
                     let codex = codex_ids.contains(&id);
                     let title = told.get(&id).cloned().flatten().or_else(|| if codex { None } else { watch.peek(&session, &path)?.title })?;
                     Some((id, tab_name(&title)))

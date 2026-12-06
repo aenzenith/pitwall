@@ -84,7 +84,14 @@ const actionError = ref<string | null>(null);
 /** The sign-in addresses the CLI gave, by server, for a click to open. */
 const addresses = reactive<Record<string, string>>({});
 
+/** Reconnect or sign in: what a Claude chat's server offers (a Codex chat's none). */
+const hasButtons = (server: Server) => !codex.value && (server.status !== "disabled" || canSignIn(server));
+const facts = (server: Server) => [server.transport, server.serverInfo?.name && server.serverInfo?.version ? `${server.serverInfo.name} ${server.serverInfo.version}` : ""].filter(Boolean).join(" · ");
+/** A row opens only to something: its error, its facts, its buttons or a sign-in's address. */
+const hasDetails = (server: Server) => !!server.error || !!facts(server) || hasButtons(server) || !!addresses[server.name];
+
 function toggleOpen(server: Server): void {
+  if (opened.value !== server.name && !hasDetails(server)) return;
   opened.value = opened.value === server.name ? null : server.name;
 }
 
@@ -163,7 +170,7 @@ const rowId = (index: number) => `chat-mcp-${props.id}-${index}`;
           :data-row="i"
           role="option"
           :aria-selected="i === nav.active.value"
-          :aria-expanded="opened === server.name"
+          :aria-expanded="hasDetails(server) ? opened === server.name : undefined"
           data-h="row"
           :class="['row', { active: i === nav.active.value }]"
           @click="
@@ -192,15 +199,15 @@ const rowId = (index: number) => `chat-mcp-${props.id}-${index}`;
             @click.stop
             @change="toggle(server, $event)"
           />
-          <Icon name="chevron-down" :size="13" :class="['chevron', { open: opened === server.name }]" />
+          <Icon v-if="hasDetails(server)" name="chevron-down" :size="13" :class="['chevron', { open: opened === server.name }]" />
+          <!-- Nothing to open: the chevron's room kept, so the rows' states stay in one column. -->
+          <span v-else class="chevron-room" aria-hidden="true"></span>
         </div>
 
-        <div v-if="opened === server.name" class="details" @click.stop>
+        <div v-if="opened === server.name && hasDetails(server)" class="details" @click.stop>
           <p v-if="server.error" class="error">{{ server.error }}</p>
-          <p v-if="server.transport || server.serverInfo?.version" class="facts">
-            {{ [server.transport, server.serverInfo?.name && server.serverInfo?.version ? `${server.serverInfo.name} ${server.serverInfo.version}` : ""].filter(Boolean).join(" · ") }}
-          </p>
-          <div v-if="!codex" class="buttons">
+          <p v-if="facts(server)" class="facts">{{ facts(server) }}</p>
+          <div v-if="hasButtons(server)" class="buttons">
             <button v-if="server.status !== 'disabled'" type="button" data-h="btn" data-ghostbtn class="control small" :disabled="!!busy" :aria-busy="busy === `${server.name}:reconnect`" @click="reconnect(server)">
               <span :class="{ hidden: busy === `${server.name}:reconnect` }">{{ t("chatDialog.mcp.reconnect") }}</span>
               <Spinner v-if="busy === `${server.name}:reconnect`" class="over" :size="11" />
@@ -284,6 +291,11 @@ const rowId = (index: number) => `chat-mcp-${props.id}-${index}`;
 
 .chevron.open {
   transform: rotate(180deg);
+}
+
+.chevron-room {
+  flex-shrink: 0;
+  width: 13px;
 }
 
 .details {
