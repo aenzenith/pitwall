@@ -3928,6 +3928,8 @@
   "fuel.side.none": "今日、Claude はまだトークンを使っていません。",
   "fuel.side.none.codex": "今日、Codex はまだトークンを使っていません。",
   "fuel.side.noProjects": "今日、一覧のプロジェクトはどれもトークンを使っていません。",
-  "fuel.side.hours": "時間ごとのトークン",
-  "fuel.side.hoursTip": "線の各点は、Pitwall がその時間に数えたトークンを示します。閉じていた間に使った分は、もう一度開いた時間に入ります。"
+  "fuel.side.hours": "今日のトークンの累計と前日の比較",
+  "fuel.side.delta": "前日比 {delta}",
+  "fuel.side.yesterday": "前日 {tokens}",
+  "fuel.side.todayAt": "今日 {tokens}"
 }

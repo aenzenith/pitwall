@@ -1,24 +1,24 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
-import { clockText, compactText, modelName, moneyText, percentText } from "../../lib/fuel";
+import { dayName } from "../../lib/day";
+import { compactText, modelName, moneyText, percentText } from "../../lib/fuel";
+import { climbOf } from "../../lib/fuelHours";
 import { language, t } from "../../lib/i18n";
 import { api, visible } from "../../lib/store";
 import type { Agent, DaySummary, SpendToday } from "../../lib/types";
+import FuelHours from "./FuelHours.vue";
 
 /**
  * The Fuel page's side: what the agent picked used today, in all and split by model (its
  * `today`, the payload's own) or by project (the day's file, as the Today page reads it through
  * `day_summary`: each project's tokens and cost). A row picked tells its part in a sentence under
- * the list. Under the totals, the day's tokens hour by hour as a line, from the counts the day's
- * file holds (`samples`); none from a core that doesn't send them.
+ * the list. Under the totals, the day as it added up beside yesterday (`FuelHours`), from the
+ * counts the two days' files hold (`samples`); none from a core that doesn't send them.
  */
 const props = defineProps<{ agent: Agent; today: SpendToday | null; stale: boolean }>();
 
 const REFRESH_MS = 30_000;
-const HOUR_MS = 3_600_000;
-/** The hours drawn at least: a day just begun still reads as hours, not as one short dash. */
-const MIN_HOURS = 8;
 
 type Row = { key: string; name: string; tokens: number; cost: number | null; mono: boolean };
 
@@ -28,16 +28,33 @@ const picked = ref<{ model: string | null; project: string | null }>({ model: nu
 /* ---------- the projects' part: the day's file ---------- */
 
 const day = ref<DaySummary | null>(null);
+/** The day before today, for the hours' ghost: read once a day, as today's first comes in. */
+const yesterday = ref<DaySummary | null>(null);
 let asked = 0;
 let timer = 0;
+let yesterdayAsked = "";
 
 async function load(): Promise<void> {
   const ask = ++asked;
   try {
     const summary = await api.daySummary(null);
-    if (ask === asked) day.value = summary;
+    if (ask !== asked) return;
+    day.value = summary;
+    if (summary.today) void loadYesterday(dayName(summary.start - 1));
   } catch {
     // Kept as it was; the next refresh tries again.
+  }
+}
+
+async function loadYesterday(date: string): Promise<void> {
+  if (yesterdayAsked === date) return;
+  yesterdayAsked = date;
+  try {
+    const summary = await api.daySummary(date);
+    if (yesterdayAsked === date) yesterday.value = summary;
+  } catch {
+    // The next refresh asks again.
+    if (yesterdayAsked === date) yesterdayAsked = "";
   }
 }
 
@@ -57,53 +74,10 @@ watch(by, (to) => {
   if (to === "project") void load();
 });
 
-/* ---------- the hours: the day's counts ---------- */
+/* ---------- the hours ---------- */
 
-/** The start of the hour `at` is in, on this Mac's clock. */
-function hourOf(at: number): number {
-  const d = new Date(at);
-  d.setMinutes(0, 0, 0);
-  return d.getTime();
-}
-
-/** The hour after the one starting at `at` (a day with a clock change has one of 23 or 25). */
-function nextHour(at: number): number {
-  const d = new Date(at);
-  d.setHours(d.getHours() + 1);
-  return d.getTime();
-}
-
-/**
- * Each hour's tokens, from the first with any to the hour now: a count's rise over the one before
- * goes into the hour it was written in, so what was used while Pitwall was closed falls into the
- * first hour it counted again (the tooltip says so); a count lower than the one before (logs gone
- * from the day) adds nothing, and the next rise is over it.
- */
-const hours = computed(() => {
-  const summary = day.value;
-  const samples = (codex.value ? summary?.codexSpend : summary?.spend)?.samples;
-  if (!summary?.today || !samples?.length) return null;
-
-  const used = new Map<number, number>();
-  let before = 0;
-  for (const [at, tokens] of samples) {
-    const rise = Math.max(0, tokens - before);
-    before = tokens;
-    if (rise > 0) used.set(hourOf(at), (used.get(hourOf(at)) ?? 0) + rise);
-  }
-  if (!used.size) return null;
-
-  const last = hourOf(Math.min(Math.max(summary.now, ...used.keys()), summary.end - 1));
-  const starts: number[] = [];
-  for (let at = Math.min(...used.keys()); at <= last; at = nextHour(at)) starts.push(at);
-  while (starts.length < MIN_HOURS && starts[0] - HOUR_MS >= summary.start) starts.unshift(hourOf(starts[0] - HOUR_MS));
-
-  // Four hours named at most, each under its own point of the line: the first, the last and two between.
-  const n = starts.length;
-  const marks = [...new Set([0, 1, 2, 3].map((k) => Math.round((k * (n - 1)) / 3)))];
-  const ticks = marks.map((i) => ({ text: clockText(starts[i], lang.value), left: `${((i + 0.5) / n) * 100}%` }));
-  return { values: starts.map((at) => used.get(at) ?? 0), ticks };
-});
+/** Whether today counted anything to draw. */
+const hours = computed(() => !!day.value?.today && climbOf(day.value, props.agent) !== null);
 
 /* ---------- the rows ---------- */
 
@@ -186,12 +160,7 @@ const costText = computed(() => (props.today && props.today.costUsd > 0 ? `≈ $
         <small>{{ t("fuel.side.cost") }}</small>
       </div>
     </div>
-    <div v-if="hours" class="hours" role="img" :aria-label="t('fuel.side.hours')" :title="t('fuel.side.hoursTip')">
-      <i class="spark" data-h="spark" :data-tone="tone" data-shape="line" :data-values="hours.values.join(',')" aria-hidden="true"></i>
-      <div class="ticks" aria-hidden="true">
-        <span v-for="tick in hours.ticks" :key="tick.text" :style="{ left: tick.left }">{{ tick.text }}</span>
-      </div>
-    </div>
+    <FuelHours v-if="hours && day" :key="agent" :agent="agent" :stale="stale" :day="day" :yesterday="yesterday" />
     <i :class="['rule', { below: hours }]" data-h="rule" data-fade="right" aria-hidden="true"></i>
     <div class="list" data-h="list" data-hclip role="listbox" :aria-label="t(by === 'model' ? 'fuel.side.models' : 'fuel.side.projects')">
       <button
@@ -316,29 +285,6 @@ const costText = computed(() => (props.today && props.today.costUsd > 0 ? `≈ $
 
 .rule.below {
   margin-top: 12px;
-}
-
-.spark {
-  display: block;
-  height: 34px;
-}
-
-.ticks {
-  position: relative;
-  height: 12px;
-  margin-top: 5px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 12px;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.ticks > span {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  white-space: nowrap;
 }
 
 .list {

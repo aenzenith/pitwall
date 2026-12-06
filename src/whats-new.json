@@ -1,130 +1,25 @@
 {
-  "since": "1.33.0",
+  "since": "1.34.0",
   "notes": [
     {
       "kind": "new",
       "title": {
-        "en": "Jump from a diff into Files",
-        "tr": "Farktaki satıra Dosyalar'da gidebilirsin",
-        "de": "Vom Diff direkt in Dateien",
-        "es": "Del diff directo a Archivos",
-        "ru": "Из диффа прямо в Файлы",
-        "ja": "差分の行からファイルへ",
-        "zh-Hans": "从差异直接跳到文件"
+        "en": "Today, beside yesterday",
+        "tr": "Bugünü dünle yan yana görürsün",
+        "de": "Heute neben gestern",
+        "es": "Hoy, junto a ayer",
+        "ru": "Сегодня рядом со вчера",
+        "ja": "今日と昨日を並べて",
+        "zh-Hans": "今天和昨天并排看"
       },
       "body": {
-        "en": "In a chat, click a line of a change's diff and the Files window opens that file right at that line.",
-        "tr": "Sohbette bir değişikliğin farkında bir satıra tıkladığında Dosyalar penceresi dosyayı tam o satırda açar.",
-        "de": "Klick im Chat auf eine Zeile im Diff einer Änderung, und das Dateien-Fenster öffnet die Datei genau an dieser Zeile.",
-        "es": "En un chat, haz clic en una línea del diff de un cambio y la ventana Archivos abre el archivo justo en esa línea.",
-        "ru": "Щёлкните в чате по строке в диффе изменения, и окно «Файлы» откроет файл прямо на этой строке.",
-        "ja": "チャットで変更の差分の行をクリックすると、ファイルウィンドウがそのファイルをちょうどその行で開きます。",
-        "zh-Hans": "在对话里点一下某个更改的差异中的一行，文件窗口就会在那一行打开这个文件。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Join a meeting with a double click",
-        "tr": "Toplantıya çift tıkla katılabilirsin",
-        "de": "Per Doppelklick ins Meeting",
-        "es": "Únete a una reunión con doble clic",
-        "ru": "Встреча по двойному щелчку",
-        "ja": "ダブルクリックで会議に参加",
-        "zh-Hans": "双击就能加入会议"
-      },
-      "body": {
-        "en": "On the Overview, double-click a meeting under On the road, or its name on the road, and its link opens.",
-        "tr": "Genel bakışta Yolda'daki toplantıya ya da yoldaki adına çift tıklaman yeterli, bağlantısı hemen açılır.",
-        "de": "Doppelklicke in der Übersicht auf ein Meeting unter Unterwegs oder auf seinen Namen auf der Straße, dann öffnet sich sein Link.",
-        "es": "En el Resumen, haz doble clic en una reunión de En camino o en su nombre sobre la carretera y se abrirá su enlace.",
-        "ru": "В «Обзоре» дважды щёлкните встречу в разделе «Впереди» или её название на дороге, и откроется её ссылка.",
-        "ja": "「概要」の「この先」にある会議か、道路に出ている会議名をダブルクリックすると、そのリンクが開きます。",
-        "zh-Hans": "在“概览”里双击“前方”中的会议，或路面上的会议名，就会打开它的链接。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Pitwall skills in Claude Code",
-        "tr": "Claude Code'da Pitwall komutlarını kullanabilirsin",
-        "de": "Pitwall-Skills in Claude Code",
-        "es": "Skills de Pitwall en Claude Code",
-        "ru": "Навыки Pitwall в Claude Code",
-        "ja": "Claude Code で Pitwall のスキル",
-        "zh-Hans": "在 Claude Code 里用 Pitwall 技能"
-      },
-      "body": {
-        "en": "With the team radio on, type /pitwall: in a Claude Code terminal. Claude works a board card, checks the dev server, adds a lap or hands a job to another tab, step by step.",
-        "tr": "Takım radyosu açıkken Claude Code terminalinde /pitwall: yaz. Claude bir pano kartını baştan sona işler, sunucuya bakar, tur ekler ya da bir işi başka sekmeye verir.",
-        "de": "Ist der Teamfunk an, tippe in einem Claude-Code-Terminal /pitwall:. Claude bearbeitet dann eine Board-Karte, prüft den Dev-Server, legt eine Runde an oder gibt eine Aufgabe an einen anderen Tab ab.",
-        "es": "Con la radio del equipo encendida, escribe /pitwall: en un terminal de Claude Code. Claude trabaja una tarjeta del tablero, revisa el servidor, añade una vuelta o pasa un trabajo a otra pestaña.",
-        "ru": "Когда командное радио включено, наберите /pitwall: в терминале Claude Code. Claude возьмёт карточку с доски, проверит dev-сервер, добавит круг или передаст задачу другой вкладке.",
-        "ja": "チーム無線をオンにして Claude Code のターミナルで /pitwall: と入力すると、Claude がボードのカードを進めたり、開発サーバーを確かめたり、ラップを足したり、別のタブに仕事を任せたりします。",
-        "zh-Hans": "打开车队无线电后，在 Claude Code 终端里输入 /pitwall:，Claude 就会处理看板卡片、查看开发服务器、添加圈次，或把任务交给另一个标签页。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "The board opens on your project",
-        "tr": "Pano, çalıştığın projeyle açılır",
-        "de": "Das Board öffnet dein Projekt",
-        "es": "El tablero se abre en tu proyecto",
-        "ru": "Доска открывается на вашем проекте",
-        "ja": "ボードが作業中のプロジェクトで開きます",
-        "zh-Hans": "看板直接打开你手上的项目"
-      },
-      "body": {
-        "en": "The Board page now opens on the project the terminal panel shows, right where you were working.",
-        "tr": "Pano sayfası artık terminal panelinde açık olan projeyle açılır, kaldığın yerden devam edersin.",
-        "de": "Die Board-Seite öffnet jetzt das Projekt, das der Terminalbereich zeigt, also genau dort, wo du gerade arbeitest.",
-        "es": "La página Tablero ahora se abre con el proyecto que muestra el panel de terminales, justo donde estabas trabajando.",
-        "ru": "Страница «Доска» теперь открывается с проектом, который показан в панели терминалов, то есть там, где вы работаете.",
-        "ja": "ボードのページは、ターミナルパネルに表示中のプロジェクトで開くようになりました。作業していたところからそのまま続けられます。",
-        "zh-Hans": "看板页面现在会打开终端面板正在显示的项目，你在哪儿干活，它就停在哪儿。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "One card when the limit runs out",
-        "tr": "Sohbette sınır dolunca iki hata kartı çıkması düzeltildi",
-        "de": "Nur noch eine Karte, wenn das Limit aufgebraucht ist",
-        "es": "Una sola tarjeta cuando se agota el límite",
-        "ru": "Одна карточка, когда лимит исчерпан",
-        "ja": "上限に達したときのカードが一枚になりました",
-        "zh-Hans": "额度用完时只显示一张卡片了"
-      },
-      "body": {
-        "en": "When Claude ran out of its usage limit in a chat, the same message came up in two red cards. Now it shows once.",
-        "tr": "Claude sohbette kullanım sınırına takıldığında aynı mesaj iki kırmızı kartta geliyordu. Artık tek kartta görünüyor.",
-        "de": "Wenn Claude im Chat sein Nutzungslimit aufgebraucht hatte, erschien dieselbe Meldung in zwei roten Karten. Jetzt erscheint sie nur einmal.",
-        "es": "Cuando Claude agotaba su límite de uso en un chat, el mismo mensaje salía en dos tarjetas rojas. Ahora sale una sola vez.",
-        "ru": "Когда в чате у Claude заканчивался лимит использования, одно и то же сообщение приходило в двух красных карточках. Теперь оно появляется один раз.",
-        "ja": "チャットで Claude が使用上限に達すると、同じメッセージが赤いカード二枚に出ていました。今は一枚だけ表示されます。",
-        "zh-Hans": "在对话里 Claude 的使用额度用完时，同一条提示会出现在两张红色卡片里。现在只会出现一次。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Fixes in Codex chats",
-        "tr": "Codex sohbetindeki aksaklıklar düzeltildi",
-        "de": "Korrekturen im Codex-Chat",
-        "es": "Arreglos en el chat de Codex",
-        "ru": "Исправления в чате Codex",
-        "ja": "Codex チャットの不具合を直しました",
-        "zh-Hans": "修好了 Codex 对话里的几处问题"
-      },
-      "body": {
-        "en": "A chat now takes its name from your first message and keeps Codex's plan. File change cards show new files right, MCP rows no longer open empty, and Copy session ID shows Codex's icon.",
-        "tr": "Sohbet artık adını ilk mesajından alıyor, Codex'in önerdiği plan da sohbette kalıyor. Dosya değişikliği kartları yeni dosyanın satırlarını doğru gösteriyor, MCP satırları boş açılmıyor, Oturum kimliğini kopyala satırında da artık Codex'in simgesi çıkıyor.",
-        "de": "Ein Chat bekommt jetzt seinen Namen aus deiner ersten Nachricht, und der Plan von Codex bleibt im Chat stehen. Karten für Dateiänderungen zeigen neue Dateien richtig, MCP-Zeilen öffnen sich nicht mehr leer, und „Sitzungs-ID kopieren“ trägt das Codex-Symbol.",
-        "es": "Ahora el chat toma su nombre de tu primer mensaje y el plan de Codex se queda en el chat. Las tarjetas de cambios muestran bien los archivos nuevos, las filas MCP ya no se abren vacías y Copiar ID de la sesión lleva el icono de Codex.",
-        "ru": "Чат теперь получает название по вашему первому сообщению, а план Codex остаётся в чате. Карточки изменений правильно показывают новые файлы, строки MCP больше не раскрываются пустыми, а у «Скопировать ID сессии» теперь значок Codex.",
-        "ja": "チャットに最初のメッセージから名前が付くようになり、Codex のプランもチャットに残ります。ファイル変更のカードは新しいファイルの行を正しく表示し、MCP の行が空で開くこともなくなりました。「セッション ID をコピー」にも Codex のアイコンが付きます。",
-        "zh-Hans": "对话现在会用你的第一条消息命名，Codex 提出的计划也会留在对话里。文件修改卡片能正确显示新文件的内容，MCP 行不会再展开成空白，“复制会话 ID”也换成了 Codex 的图标。"
+        "en": "On the Fuel page the day now runs from midnight to midnight, and you can see how far ahead of or behind yesterday you are. Point at the line to read any moment.",
+        "tr": "Yakıt sayfasındaki gün artık gece yarısından gece yarısına uzanıyor ve dünün aynı saatine göre ne kadar önde ya da geride olduğunu görüyorsun. Çizginin üzerine gelince o anın sayısını okursun.",
+        "de": "Auf der Seite Tank reicht der Tag jetzt von Mitternacht bis Mitternacht, und du siehst, wie weit du vor oder hinter gestern liegst. Fahr über die Linie, um jeden Moment abzulesen.",
+        "es": "En Combustible el día va ahora de medianoche a medianoche, y ves cuánto vas por delante o por detrás de ayer. Pasa el puntero por la línea para leer cualquier momento.",
+        "ru": "На странице «Топливо» день теперь идёт от полуночи до полуночи, и видно, насколько вы впереди или позади вчерашнего. Наведите на линию, чтобы увидеть любой момент.",
+        "ja": "燃料ページの一日が0時から24時までになり、前日の同じ時刻よりどれだけ多いか少ないかが分かります。線にポインタを重ねると、その時点の数が読めます。",
+        "zh-Hans": "燃料页面的一天现在从零点画到零点，还能看出比昨天同一时刻多了还是少了。把指针移到线上，就能看到任何时刻的数字。"
       }
     }
   ]

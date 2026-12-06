@@ -4052,6 +4052,8 @@
   "fuel.side.none": "Bugün Claude hiç token harcamadı.",
   "fuel.side.none.codex": "Bugün Codex hiç token harcamadı.",
   "fuel.side.noProjects": "Bugün listelenen projelerin hiçbiri token harcamadı.",
-  "fuel.side.hours": "Saat saat token",
-  "fuel.side.hoursTip": "Çizginin her noktası, Pitwall'ın o saatte saydığı tokenları gösterir. Kapalıyken harcananlar, yeniden açıldığı saate yazılır."
+  "fuel.side.hours": "Gün boyunca biriken token, dünküyle birlikte",
+  "fuel.side.delta": "düne göre {delta}",
+  "fuel.side.yesterday": "dün {tokens}",
+  "fuel.side.todayAt": "bugün {tokens}"
 }

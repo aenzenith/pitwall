@@ -4086,6 +4086,8 @@
   "fuel.side.none": "Claude hasn't used any tokens today.",
   "fuel.side.none.codex": "Codex hasn't used any tokens today.",
   "fuel.side.noProjects": "None of the listed projects has used tokens today.",
-  "fuel.side.hours": "Tokens by hour",
-  "fuel.side.hoursTip": "Each point shows what Pitwall counted in that hour. What was used while it was closed lands in the hour it opened again."
+  "fuel.side.hours": "Tokens through the day, beside yesterday's",
+  "fuel.side.delta": "{delta} vs yesterday",
+  "fuel.side.yesterday": "yesterday {tokens}",
+  "fuel.side.todayAt": "today {tokens}"
 }
