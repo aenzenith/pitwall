@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.3](https://github.com/aenzenith/pitwall/compare/v1.34.2...v1.34.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **chat:** a Codex chat was named with its first message, not a title ([50d305d](https://github.com/aenzenith/pitwall/commit/50d305d256a97bd99d40c991e3af640cbaed4e4e))
+
 ## [1.34.2](https://github.com/aenzenith/pitwall/compare/v1.34.1...v1.34.2) (2026-12-06)
 
 
