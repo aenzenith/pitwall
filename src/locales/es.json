@@ -4174,5 +4174,5 @@
   "fuel.side.none.codex": "Codex no ha usado ningún token hoy.",
   "fuel.side.noProjects": "Ninguno de los proyectos de la lista ha usado tokens hoy.",
   "fuel.side.hours": "Tokens por hora",
-  "fuel.side.hoursTip": "Cada barra muestra lo que Pitwall contó en esa hora. Lo que se usó mientras estaba cerrado cuenta en la hora en que volvió a abrirse."
+  "fuel.side.hoursTip": "Cada punto de la línea muestra lo que Pitwall contó en esa hora. Lo que se usó mientras estaba cerrado cuenta en la hora en que volvió a abrirse."
 }

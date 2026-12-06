@@ -170,9 +170,11 @@ html.h-gl input[role="switch"][data-h="switch"]::before {
 :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=bar]) { background: linear-gradient(90deg, var(--tone, var(--soft)) calc(var(--hv, 0) * 100%), rgba(20,24,32,.1) 0); }
 :where(html:not(.h-gl)) :where([data-h=dial]) { border-radius: 50%; background: conic-gradient(from 225deg, var(--tone, var(--soft)) calc(var(--hv, 0) * 270deg), rgba(255,255,255,.1) 0 270deg, transparent 0); -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 86% 99%, transparent 100%); mask: radial-gradient(closest-side, transparent 84%, #000 86% 99%, transparent 100%); }
 :where(html:not(.h-gl)) :where([data-h=spark]) { border-bottom: 1px solid var(--line); }
-/* The kit's CSS spark (core/kit.js, cssSpark): bars, spans and now's line in a child of its own. */
+/* The kit's CSS spark (core/kit.js, cssSpark): bars or a line, spans and now's line in a child of its own. */
 :where(html:not(.h-gl)) :where([data-h=spark] > .hsk) { position: absolute; inset: 0; pointer-events: none; }
 :where(html:not(.h-gl)) :where([data-h=spark] > .hsk > b) { position: absolute; background: var(--tone, var(--soft)); border-radius: 1px; }
+:where(html:not(.h-gl)) :where([data-h=spark] > .hsk > svg) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+:where(html:not(.h-gl)) :where([data-h=spark] > .hsk > svg > polyline) { fill: none; stroke: var(--tone, var(--soft)); stroke-width: 1.6px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 :where(html:not(.h-gl)) :where([data-h=spark] > .hsk > s) { position: absolute; top: 0; bottom: 0; min-width: 1px; background: var(--tone, var(--soft)); border-radius: 2px; opacity: .8; }
 :where(html:not(.h-gl)) :where([data-h=spark] > .hsk > s.w) { top: 22%; bottom: 22%; opacity: .55; }
 :where(html:not(.h-gl)) :where([data-h=spark] > .hsk > u) { position: absolute; top: -4px; bottom: -4px; width: 1px; margin-left: -.5px; background: var(--strong); }

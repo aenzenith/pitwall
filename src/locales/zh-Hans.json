@@ -3929,5 +3929,5 @@
   "fuel.side.none.codex": "Codex 今天还没有用过 token。",
   "fuel.side.noProjects": "列表中的项目今天都没有用过 token。",
   "fuel.side.hours": "每小时的 token",
-  "fuel.side.hoursTip": "每根柱子表示 Pitwall 在那个小时里统计到的 token。它关闭期间用掉的，会计入它重新打开的那个小时。"
+  "fuel.side.hoursTip": "折线上的每个点表示 Pitwall 在那个小时里统计到的 token。它关闭期间用掉的，会计入它重新打开的那个小时。"
 }

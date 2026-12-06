@@ -4053,5 +4053,5 @@
   "fuel.side.none.codex": "Bugün Codex hiç token harcamadı.",
   "fuel.side.noProjects": "Bugün listelenen projelerin hiçbiri token harcamadı.",
   "fuel.side.hours": "Saat saat token",
-  "fuel.side.hoursTip": "Her çubuk, Pitwall'ın o saatte saydığı tokenları gösterir. Kapalıyken harcananlar, yeniden açıldığı saate yazılır."
+  "fuel.side.hoursTip": "Çizginin her noktası, Pitwall'ın o saatte saydığı tokenları gösterir. Kapalıyken harcananlar, yeniden açıldığı saate yazılır."
 }

@@ -4087,5 +4087,5 @@
   "fuel.side.none.codex": "Codex hasn't used any tokens today.",
   "fuel.side.noProjects": "None of the listed projects has used tokens today.",
   "fuel.side.hours": "Tokens by hour",
-  "fuel.side.hoursTip": "Each bar shows what Pitwall counted in that hour. What was used while it was closed lands in the hour it opened again."
+  "fuel.side.hoursTip": "Each point shows what Pitwall counted in that hour. What was used while it was closed lands in the hour it opened again."
 }

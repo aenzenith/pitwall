@@ -509,6 +509,12 @@ void main(){
     float d = abs(p.x);
     float y01 = abs(p.y) / b.y;
     a = ((1. - smoothstep(.3, .3 + px * 1.5, d)) + exp(-d / 5.) * .35 + exp(-d / 26.) * .08) * (1. - smoothstep(.75, 1., y01));
+  } else if (type == 13) {    // a line's piece: from (-b.x, y) to (b.x, z), w its half width; v4.x, v4.y: its left, right end is the line's
+    vec2 pa = p - vec2(-b.x, v1.y), ba = vec2(2. * b.x, v1.z - v1.y);
+    float d = length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0., 1.)) - v1.w;
+    // Each column is one piece's alone, so the pieces meet without a seam or a doubled joint.
+    float own = max(step(-b.x, p.x), v4.x) * max(1. - step(b.x, p.x), v4.y);
+    a = ((1. - smoothstep(-px * .6, px * .6, d)) + exp(-max(d, 0.) / 2.4) * .22) * own;
   } else if (type == 11) {    // a meter; y: its value (0-1), z: a ghost's place (<0 none), w: segments; v4.x pointed at
     float x01 = (p.x + b.x) / (2. * b.x);
     float d = box(p, b);
@@ -1129,11 +1135,12 @@ void main(){
   }
   const offOf = (el) => !!(el.disabled || el.getAttribute("aria-disabled") === "true" || el.closest(".dis, [aria-disabled=true]"));
   /** A spark's numbers, read once per change of its attributes: values (commas, semicolons or
-   * spaces between them, negatives too), spans "a-b:tone" ("!" a wait), the domain and now. */
+   * spaces between them, negatives too), spans "a-b:tone" ("!" a wait), the domain and now; with
+   * data-shape="line" the values are drawn as a line through each one's middle, not as bars. */
   const NUM = "-?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?";
   const SPAN_RE = new RegExp(`(${NUM})\\s*-\\s*(${NUM})(?:\\s*:\\s*([A-Za-z]+!?))?`, "g"), DOMAIN_RE = new RegExp(`^\\s*(${NUM})\\s*-\\s*(${NUM})`);
   function sparkOf(el) {
-    const d = el.dataset, key = (d.values ?? "") + "|" + (d.spans ?? "\u0000") + "|" + (d.domain ?? "") + "|" + (d.now ?? "");
+    const d = el.dataset, key = (d.values ?? "") + "|" + (d.spans ?? "\u0000") + "|" + (d.domain ?? "") + "|" + (d.now ?? "") + "|" + (d.shape ?? "");
     let c = el._hsk;
     if (c && c.key === key) return c;
     const values = d.values ? d.values.split(/[\s,;]+/).filter(Boolean).map(Number).filter(Number.isFinite) : [];
@@ -1142,7 +1149,7 @@ void main(){
     const spans = [];
     if (d.spans) for (const m of d.spans.matchAll(SPAN_RE)) { const t = m[3] || ""; spans.push([+m[1], +m[2], t.replace("!", "") || "ink", t.endsWith("!")]); }
     const nw = d.now !== undefined && d.now !== "" ? +d.now : NaN;
-    c = el._hsk = { key, values, d0, d1, spans, now: nw, line: d.spans !== undefined || (Number.isFinite(nw) && !!d.domain) };
+    c = el._hsk = { key, values, d0, d1, spans, now: nw, line: d.spans !== undefined || (Number.isFinite(nw) && !!d.domain), trace: d.shape === "line" };
     return c;
   }
   const ROOT_Z = { side: 10, page: 20, panel: 40, window: 60, dialog: 80, menu: 90, tip: 100 };
@@ -1742,7 +1749,7 @@ void main(){
     Element.prototype.animate = told;
   }
   // Attributes that change only what is drawn, never where: a frame, no measure.
-  const DRAWN = new Set(["data-v", "data-on", "data-state", "data-spans", "data-values", "data-tone", "data-now", "data-domain", "data-max", "data-ghost", "data-burn", "data-sel", "data-fill", "aria-checked", "data-pulse", "data-agent"]);
+  const DRAWN = new Set(["data-v", "data-on", "data-state", "data-spans", "data-values", "data-tone", "data-now", "data-domain", "data-shape", "data-max", "data-ghost", "data-burn", "data-sel", "data-fill", "aria-checked", "data-pulse", "data-agent"]);
   const ownCss = (n) => n.nodeType === 1 && n.classList.contains("hsk");
   // What the kit writes itself (a root's opacity and mask, a meter's --hv, a sheet's h-flat) never
   // makes it measure: right after the write its records are taken and dropped. The page's code never
@@ -2156,7 +2163,18 @@ void main(){
           const sp = sparkOf(el);
           if (sp.values.length) {
             const vs = sp.values, lo = Math.min(0, ...vs), mx = Math.max(1e-6, ...vs), n = vs.length, bw = R.w / n;
-            if (lo >= 0) vs.forEach((v, i) => { const bh = Math.max(0.6, (v / mx) * R.h); h.put(0, R.x + bw * (i + 0.5), R.y + R.h - bh / 2, Math.max(0.5, bw * 0.32), bh / 2, col, (0.35 + 0.55 * (v / mx)) * k, 0, 0, 0.6, sIdx, 0, 0, 3, 0, 0, 0, 0, clip); });
+            if (sp.trace) {
+              // A line through each value's middle, piece by piece (MARK_FS type 13), over a faint zero
+              // line; one value alone is a short level dash.
+              const span = Math.max(1e-6, Math.max(0, mx) - lo), top = Math.max(0, mx);
+              const yOf = (v) => R.y + ((top - v) / span) * R.h;
+              h.put(0, cx, yOf(0), R.w / 2, 0.25, I, 0.12 * k, 0, 0, 0, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
+              const pts = n === 1 ? [[R.x + R.w * 0.25, yOf(vs[0])], [R.x + R.w * 0.75, yOf(vs[0])]] : vs.map((v, i) => [R.x + bw * (i + 0.5), yOf(v)]);
+              for (let i = 1; i < pts.length; i++) {
+                const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], my = (y0 + y1) / 2;
+                h.put(13, (x0 + x1) / 2, my, Math.max(0.25, (x1 - x0) / 2), Math.abs(y1 - y0) / 2 + 0.8, col, 0.9 * k, y0 - my, y1 - my, 0.8, sIdx, 0, 0, 6, i === 1 ? 1 : 0, i === pts.length - 1 ? 1 : 0, 0, 0, clip);
+              }
+            } else if (lo >= 0) vs.forEach((v, i) => { const bh = Math.max(0.6, (v / mx) * R.h); h.put(0, R.x + bw * (i + 0.5), R.y + R.h - bh / 2, Math.max(0.5, bw * 0.32), bh / 2, col, (0.35 + 0.55 * (v / mx)) * k, 0, 0, 0.6, sIdx, 0, 0, 3, 0, 0, 0, 0, clip); });
             else {
               // Under zero too: the bars stand up and hang down from the zero line.
               const span = Math.max(1e-6, Math.max(0, mx) - lo), top = Math.max(Math.abs(lo), mx), y0 = R.y + (Math.max(0, mx) / span) * R.h;
@@ -2472,7 +2490,12 @@ void main(){
     if (!box) { box = document.createElement("span"); box.className = "hsk"; box.setAttribute("aria-hidden", "true"); el.appendChild(box); }
     const pc = (v) => (v * 100).toFixed(2) + "%";
     let html = "";
-    if (sp.values.length) {
+    if (sp.values.length && sp.trace) {
+      const vs = sp.values, lo = Math.min(0, ...vs), mx = Math.max(1e-6, ...vs), span = Math.max(1e-6, Math.max(0, mx) - lo), n = vs.length;
+      const yOf = (v) => (((Math.max(0, mx) - v) / span) * 100).toFixed(2);
+      const pts = n === 1 ? `25,${yOf(vs[0])} 75,${yOf(vs[0])}` : vs.map((v, i) => `${(((i + 0.5) / n) * 100).toFixed(2)},${yOf(v)}`).join(" ");
+      html += `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${pts}"/></svg>`;
+    } else if (sp.values.length) {
       const vs = sp.values, lo = Math.min(0, ...vs), mx = Math.max(1e-6, ...vs), span = Math.max(1e-6, Math.max(0, mx) - lo), top = Math.max(Math.abs(lo), mx), n = vs.length, y0 = Math.max(0, mx) / span;
       html += vs.map((v, i) => { const hh = Math.max(0.03, Math.abs(v) / span); return `<b style="left:${pc((i + 0.18) / n)};width:${pc(0.64 / n)};top:${pc(v >= 0 ? y0 - hh : y0)};height:${pc(hh)};opacity:${(0.4 + 0.6 * (Math.abs(v) / top)).toFixed(2)}"></b>`; }).join("");
     }

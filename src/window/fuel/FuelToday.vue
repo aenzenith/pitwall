@@ -10,14 +10,14 @@ import type { Agent, DaySummary, SpendToday } from "../../lib/types";
  * The Fuel page's side: what the agent picked used today, in all and split by model (its
  * `today`, the payload's own) or by project (the day's file, as the Today page reads it through
  * `day_summary`: each project's tokens and cost). A row picked tells its part in a sentence under
- * the list. Under the totals, the day's tokens hour by hour, from the counts the day's file holds
- * (`samples`); none from a core that doesn't send them.
+ * the list. Under the totals, the day's tokens hour by hour as a line, from the counts the day's
+ * file holds (`samples`); none from a core that doesn't send them.
  */
 const props = defineProps<{ agent: Agent; today: SpendToday | null; stale: boolean }>();
 
 const REFRESH_MS = 30_000;
 const HOUR_MS = 3_600_000;
-/** The hours drawn at least: a day just begun still reads as hours, not as one wide bar. */
+/** The hours drawn at least: a day just begun still reads as hours, not as one short dash. */
 const MIN_HOURS = 8;
 
 type Row = { key: string; name: string; tokens: number; cost: number | null; mono: boolean };
@@ -98,7 +98,7 @@ const hours = computed(() => {
   for (let at = Math.min(...used.keys()); at <= last; at = nextHour(at)) starts.push(at);
   while (starts.length < MIN_HOURS && starts[0] - HOUR_MS >= summary.start) starts.unshift(hourOf(starts[0] - HOUR_MS));
 
-  // Four hours named at most, each under its own bar: the first, the last and two between.
+  // Four hours named at most, each under its own point of the line: the first, the last and two between.
   const n = starts.length;
   const marks = [...new Set([0, 1, 2, 3].map((k) => Math.round((k * (n - 1)) / 3)))];
   const ticks = marks.map((i) => ({ text: clockText(starts[i], lang.value), left: `${((i + 0.5) / n) * 100}%` }));
@@ -187,7 +187,7 @@ const costText = computed(() => (props.today && props.today.costUsd > 0 ? `≈ $
       </div>
     </div>
     <div v-if="hours" class="hours" role="img" :aria-label="t('fuel.side.hours')" :title="t('fuel.side.hoursTip')">
-      <i class="spark" data-h="spark" :data-tone="tone" :data-values="hours.values.join(',')" aria-hidden="true"></i>
+      <i class="spark" data-h="spark" :data-tone="tone" data-shape="line" :data-values="hours.values.join(',')" aria-hidden="true"></i>
       <div class="ticks" aria-hidden="true">
         <span v-for="tick in hours.ticks" :key="tick.text" :style="{ left: tick.left }">{{ tick.text }}</span>
       </div>
