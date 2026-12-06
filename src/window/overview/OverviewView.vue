@@ -1511,7 +1511,6 @@ onBeforeUnmount(() => {
         <button type="button" class="jb" @click="join(nearMeeting.id)">{{ t("overview.meeting.join") }}<Icon name="arrow-up-right" :size="11" /></button>
       </span>
       <span class="sp" :data-tauri-drag-region="dragRegion"></span>
-      <span class="hzl">{{ t("overview.horizon") }}</span>
       <HorizonRuler />
     </div>
 
@@ -1851,13 +1850,6 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
-/* Narrow, the horizon's buttons say enough without their label. */
-@media (max-width: 1180px) {
-  .overview .gbar .hzl {
-    display: none;
-  }
-}
-
 .overview .gbar .sp {
   flex: 1;
   align-self: stretch;
@@ -1976,16 +1968,6 @@ onBeforeUnmount(() => {
   to {
     transform: rotate(360deg);
   }
-}
-
-.overview .hzl {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ov-dim);
-  margin-right: 2px;
-  white-space: nowrap;
 }
 
 /* ---------- the lower thirds ---------- */
@@ -4396,7 +4378,7 @@ onBeforeUnmount(() => {
 
 :root[data-theme="light"] .overview .gbar .tt,
 :root[data-theme="light"] .overview .pill,
-:root[data-theme="light"] .overview .hzl,
+:root[data-theme="light"] .overview .hzr .read,
 :root[data-theme="light"] .overview .fhint,
 :root[data-theme="light"] .overview .none,
 :root[data-theme="light"] .overview .lb.nw,

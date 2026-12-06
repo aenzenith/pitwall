@@ -12,11 +12,11 @@ import { hoursText } from "./words";
  * The horizon's ruler on the Overview's bar (the user's pick of 5 Dec, Y1 with Y2's reading): the
  * wheel's whole range, 1.5 to 12 hours, on a scale of ratios (a turn of the wheel moves the mark as
  * far wherever it stands), its mark where the camera's horizon is this frame and a small notch where
- * it is heading for; beside it, the clock the road reaches to and how far that is. Dragged, the mark
+ * it is heading for; left of it, how far the road reaches and the clock it reaches to. Dragged, the mark
  * takes to 2, 4, 8 and 12; a moment flown to holds it, as it holds the wheel.
  */
 
-/** The ruler's width: narrower where the bar's label gives way too (the page's 1180 px). */
+/** The ruler's width: narrower under the page's 1180 px. */
 const narrow = window.matchMedia("(max-width: 1180px)");
 const W = ref(narrow.matches ? 150 : 200);
 const onNarrow = (): void => {
@@ -132,7 +132,12 @@ function onKey(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <span :class="['hzr', { held: !!look.fly }]" data-h="seg">
+  <span :class="['hzr', { held: !!look.fly }]">
+    <span class="read" data-hinert aria-hidden="true">
+      <span class="len">{{ endLength }}</span>
+      <span class="len size">{{ widest }}</span>
+      <span class="at">{{ endClock }}</span>
+    </span>
     <span
       class="rule"
       role="slider"
@@ -178,36 +183,24 @@ function onKey(event: KeyboardEvent): void {
         <rect class="mark" x="-1" :y="BASE - 7" width="2" height="14" :transform="`translate(${xs} 0)`" />
       </svg>
     </span>
-    <span class="read" data-hinert aria-hidden="true">
-      <span class="at">{{ endClock }}</span>
-      <span class="len">{{ endLength }}</span>
-      <span class="len size">{{ widest }}</span>
-    </span>
   </span>
 </template>
 
 <style scoped>
+/* No plate of its own: the ruler and its reading stand on the bar as they are. */
 .hzr {
   display: inline-flex;
   align-items: stretch;
   height: 36px;
   color: var(--ov-ink);
-  background: rgba(0, 0, 0, 0.22);
-  border: 1px solid var(--ov-line);
   border-radius: 7px;
   flex-shrink: 0;
-}
-
-/* The kit draws the plate where it draws. */
-:global(:root.h-gl) .hzr {
-  background: none;
-  border-color: transparent;
 }
 
 .rule {
   display: flex;
   align-items: center;
-  padding-left: 4px;
+  padding-left: 2px;
   cursor: pointer;
   outline: none;
 }
@@ -284,27 +277,28 @@ text.lit {
   filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.55));
 }
 
-/* The clock the road reaches to over how far that is; the widest length, unseen, sets the width. */
+/* Left of the ruler, how far the road reaches over the clock it reaches to, both against the ruler;
+   the widest length, unseen, sets the width, its room left on the bar's side. */
 .read {
   display: inline-grid;
   align-content: center;
   justify-items: end;
-  padding: 0 10px 0 9px;
-  border-left: 1px solid var(--ov-line);
+  padding: 2px 12px 0 0;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  line-height: 1;
   white-space: nowrap;
 }
 
-.read .at {
+.read .len {
   grid-area: 1 / 1;
   font-size: 12.5px;
   color: var(--ov-ink);
 }
 
-.read .len {
+.read .at {
   grid-area: 2 / 1;
+  margin-top: 1px;
   font-size: 10px;
   color: var(--ov-dim);
 }
@@ -313,9 +307,9 @@ text.lit {
   visibility: hidden;
 }
 
-/* At the window's narrowest the clock alone says where the road reaches. */
+/* At the window's narrowest how far alone says where the road reaches. */
 @media (max-width: 1000px) {
-  .read .len {
+  .read .at {
     display: none;
   }
 }
