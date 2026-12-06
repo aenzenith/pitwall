@@ -46,6 +46,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Pitwall skills in Claude Code",
+        "tr": "Claude Code'da Pitwall komutlarını kullanabilirsin",
+        "de": "Pitwall-Skills in Claude Code",
+        "es": "Skills de Pitwall en Claude Code",
+        "ru": "Навыки Pitwall в Claude Code",
+        "ja": "Claude Code で Pitwall のスキル",
+        "zh-Hans": "在 Claude Code 里用 Pitwall 技能"
+      },
+      "body": {
+        "en": "With the team radio on, type /pitwall: in a Claude Code terminal. Claude works a board card, checks the dev server, adds a lap or hands a job to another tab, step by step.",
+        "tr": "Takım radyosu açıkken Claude Code terminalinde /pitwall: yaz. Claude bir pano kartını baştan sona işler, sunucuya bakar, tur ekler ya da bir işi başka sekmeye verir.",
+        "de": "Ist der Teamfunk an, tippe in einem Claude-Code-Terminal /pitwall:. Claude bearbeitet dann eine Board-Karte, prüft den Dev-Server, legt eine Runde an oder gibt eine Aufgabe an einen anderen Tab ab.",
+        "es": "Con la radio del equipo encendida, escribe /pitwall: en un terminal de Claude Code. Claude trabaja una tarjeta del tablero, revisa el servidor, añade una vuelta o pasa un trabajo a otra pestaña.",
+        "ru": "Когда командное радио включено, наберите /pitwall: в терминале Claude Code. Claude возьмёт карточку с доски, проверит dev-сервер, добавит круг или передаст задачу другой вкладке.",
+        "ja": "チーム無線をオンにして Claude Code のターミナルで /pitwall: と入力すると、Claude がボードのカードを進めたり、開発サーバーを確かめたり、ラップを足したり、別のタブに仕事を任せたりします。",
+        "zh-Hans": "打开车队无线电后，在 Claude Code 终端里输入 /pitwall:，Claude 就会处理看板卡片、查看开发服务器、添加圈次，或把任务交给另一个标签页。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "The board opens on your project",
         "tr": "Pano, çalıştığın projeyle açılır",
         "de": "Das Board öffnet dein Projekt",

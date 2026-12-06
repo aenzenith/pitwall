@@ -20,6 +20,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+mod skills;
+
 /// The flag that runs the app as the MCP server: `<app> --mcp`.
 pub const MCP_FLAG: &str = "--mcp";
 /// The name Claude Code lists the server under.
@@ -29,8 +31,23 @@ const ENDPOINT_FILE: &str = "radio.json";
 /// How the two ends talk, as the endpoint's file and a hello say it (`v`). This end lives as long
 /// as its session, across the app's updates: an end of another version is told so.
 pub(crate) const ENDPOINT_VERSION: u32 = 1;
-/// The protocol versions this server speaks, the newest first. The tools are the same in all.
+/// The protocol versions this server speaks through `initialize`, the newest first. The tools
+/// are the same in all.
 const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+/// The one version spoken through `server/discover`, to Claude Code alone: the one it takes
+/// skills over. From it on Codex shares one server across its chats, so Codex never gets it.
+const MODERN: &str = "2026-07-28";
+/// The client a `server/discover` must come from: Claude Code, as it names itself.
+const CLAUDE_CODE: &str = "claude-code";
+const META_CLIENT: &str = "io.modelcontextprotocol/clientInfo";
+const META_SERVER: &str = "io.modelcontextprotocol/serverInfo";
+const META_SUBSCRIPTION: &str = "io.modelcontextprotocol/subscriptionId";
+const SKILLS_EXTENSION: &str = "io.modelcontextprotocol/skills";
+/// How long a client may keep the answer to `server/discover`: it changes only with the app.
+const DISCOVER_TTL_MS: u64 = 3_600_000;
+/// How long a client may keep the tool list: a switch flipped meanwhile is told as a change of
+/// the list all the same (`Line::changed`).
+const TOOLS_TTL_MS: u64 = 300_000;
 /// The longest line either end reads: a card's note fits many times over.
 pub(crate) const LINE_MAX: usize = 256 * 1024;
 /// The app is there or it isn't: a local port answers at once.
@@ -749,22 +766,93 @@ fn switched_on(file: Option<&Path>) -> Vec<String> {
     file.and_then(Endpoint::read).map(|endpoint| endpoint.tools).unwrap_or_default()
 }
 
-/// The answer to one request; `None` for what takes none (a notification, an answer to
-/// something never asked). `listed`: the tools as Claude Code was last given them.
-fn answer(file: Option<&Path>, message: &Value, listed: &mut Option<Vec<String>>) -> Option<Value> {
-    let done = |id: &Value, result: Value| Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }));
-    let failed = |id: &Value, code: i32, text: &str| Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": text } }));
+/// What a line to Claude Code (or Codex) has come to: the protocol it speaks, the tools as the
+/// client was last given them, and where it listens for their changes.
+#[derive(Default)]
+struct Line {
+    /// The tools as the client was last given them (`tools/list`).
+    listed: Option<Vec<String>>,
+    /// `server/discover` was answered: the line speaks `MODERN` until an `initialize` comes.
+    modern: bool,
+    /// Whether Codex started this server, asked once, when a `server/discover` comes.
+    codex: Option<bool>,
+    /// The open `subscriptions/listen` that asked for the tool list's changes, by its id.
+    listen: Option<Value>,
+}
 
+impl Line {
+    /// Whether a `server/discover` with `params` is Claude Code's, in a server Codex didn't start:
+    /// the one client spoken to over `MODERN`.
+    fn claude_asks(&mut self, params: Option<&Value>) -> bool {
+        let client = params.and_then(|params| params.get("_meta")).and_then(|meta| meta.get(META_CLIENT));
+        let claude = client.and_then(|client| client.get("name")).and_then(Value::as_str) == Some(CLAUDE_CODE);
+        claude && !*self.codex.get_or_insert_with(for_codex)
+    }
+
+    /// The note owed before the answer to `message` when a switch was flipped in Settings since
+    /// the client was given the tool list: Claude Code reads it once a session, and asks for it
+    /// again on this note. Over `MODERN` a note goes only to the subscription that asked for it,
+    /// and waits until there is one.
+    fn changed(&mut self, file: Option<&Path>, message: &Value) -> Option<Value> {
+        if !other_request(message) {
+            return None;
+        }
+        let on = switched_on(file);
+        if self.listed.as_ref()? == &on {
+            return None;
+        }
+        let note = if self.modern {
+            let id = self.listen.as_ref()?;
+            json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed", "params": { "_meta": { META_SUBSCRIPTION: id } } })
+        } else {
+            json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" })
+        };
+        self.listed = Some(on);
+        Some(note)
+    }
+}
+
+/// A result to the request `id`. Over `MODERN` each says it is complete and, with `keep`, how
+/// long and for whom a client may keep it (milliseconds, `public` or `private`).
+fn done(id: &Value, mut result: Value, modern: bool, keep: Option<(u64, &str)>) -> Option<Value> {
+    if modern {
+        result["resultType"] = json!("complete");
+        if let Some((ttl, scope)) = keep {
+            result["ttlMs"] = json!(ttl);
+            result["cacheScope"] = json!(scope);
+        }
+    }
+    Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+fn failed(id: &Value, code: i32, text: &str) -> Option<Value> {
+    Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": text } }))
+}
+
+/// The answer to one message; `None` for what takes none (a notification, an answer to
+/// something never asked, a subscription that stays open). Over `MODERN` (Claude Code's alone)
+/// the line also hands out the skills (`mcp/skills.rs`) and the subscription to the tool list.
+fn answer(file: Option<&Path>, message: &Value, line: &mut Line) -> Option<Value> {
     let Some(method) = message.get("method").and_then(Value::as_str) else {
         // No request at all (a batch, a bare value); an answer of the client's own takes none.
         let stray = message.get("result").is_some() || message.get("error").is_some();
         return if stray { None } else { failed(&Value::Null, -32600, "Invalid request") };
     };
-    let id = message.get("id").filter(|id| !id.is_null())?;
     let params = message.get("params");
+    let Some(id) = message.get("id").filter(|id| !id.is_null()) else {
+        // The client let its subscription go.
+        let request = params.and_then(|params| params.get("requestId"));
+        if method == "notifications/cancelled" && request.is_some() && request == line.listen.as_ref() {
+            line.listen = None;
+        }
+        return None;
+    };
+    let modern = line.modern;
+    let uri = || params.and_then(|params| params.get("uri")).and_then(Value::as_str).unwrap_or_default();
 
     match method {
         "initialize" => {
+            line.modern = false;
             let asked = params.and_then(|params| params.get("protocolVersion")).and_then(Value::as_str);
             let version = PROTOCOLS.iter().find(|known| Some(**known) == asked).unwrap_or(&PROTOCOLS[0]);
             done(
@@ -775,14 +863,31 @@ fn answer(file: Option<&Path>, message: &Value, listed: &mut Option<Vec<String>>
                     "serverInfo": { "name": SERVER_NAME, "title": "Pitwall", "version": env!("CARGO_PKG_VERSION") },
                     "instructions": INSTRUCTIONS,
                 }),
+                false,
+                None,
             )
         }
-        "ping" => done(id, json!({})),
+        // Not found to anyone but Claude Code: Codex and the others fall back to `initialize`.
+        "server/discover" if line.claude_asks(params) => {
+            line.modern = true;
+            done(
+                id,
+                json!({
+                    "supportedVersions": [MODERN],
+                    "capabilities": { "tools": { "listChanged": true }, "resources": {}, "extensions": { SKILLS_EXTENSION: {} } },
+                    "instructions": INSTRUCTIONS,
+                    "_meta": { META_SERVER: { "name": SERVER_NAME, "title": "Pitwall", "version": env!("CARGO_PKG_VERSION") } },
+                }),
+                true,
+                Some((DISCOVER_TTL_MS, "private")),
+            )
+        }
+        "ping" => done(id, json!({}), modern, None),
         "tools/list" => {
             let on = switched_on(file);
             let tools: Vec<Value> = TOOLS.iter().filter(|tool| on.iter().any(|name| name == tool.name)).map(Tool::listing).collect();
-            *listed = Some(on);
-            done(id, json!({ "tools": tools }))
+            line.listed = Some(on);
+            done(id, json!({ "tools": tools }), modern, Some((TOOLS_TTL_MS, "private")))
         }
         "tools/call" => {
             let name = params.and_then(|params| params.get("name")).and_then(Value::as_str).unwrap_or_default();
@@ -791,7 +896,37 @@ fn answer(file: Option<&Path>, message: &Value, listed: &mut Option<Vec<String>>
             }
             let args = params.and_then(|params| params.get("arguments")).cloned().unwrap_or(Value::Null);
             let reply = call(file, name, args);
-            done(id, json!({ "content": [{ "type": "text", "text": reply.text }], "isError": reply.error }))
+            done(id, json!({ "content": [{ "type": "text", "text": reply.text }], "isError": reply.error }), modern, None)
+        }
+        // The request stays open: it is acknowledged now, and the tool list's changes come under
+        // its id (`Line::changed`) until the client cancels it or the line ends.
+        "subscriptions/listen" if modern => {
+            let tools = params.and_then(|params| params.pointer("/notifications/toolsListChanged")) == Some(&Value::Bool(true));
+            line.listen = tools.then(|| id.clone());
+            let agreed = if tools { json!({ "toolsListChanged": true }) } else { json!({}) };
+            Some(json!({
+                "jsonrpc": "2.0",
+                "method": "notifications/subscriptions/acknowledged",
+                "params": { "_meta": { META_SUBSCRIPTION: id }, "notifications": agreed },
+            }))
+        }
+        "skills/list" if modern => {
+            let on = switched_on(file);
+            let skills: Vec<Value> = skills::listed(&on).map(skills::Skill::entry).collect();
+            done(id, json!({ "skills": skills }), modern, Some((skills::LIST_TTL_MS, "private")))
+        }
+        "skills/get" if modern => match skills::by_uri(uri()) {
+            Some(skill) => done(id, json!({ "skill": skill.entry() }), modern, Some((skills::LIST_TTL_MS, "private"))),
+            None => failed(id, -32602, &format!("Unknown skill: {}", uri())),
+        },
+        "resources/read" if modern => match skills::by_uri(uri()) {
+            Some(skill) => done(id, json!({ "contents": skill.contents() }), modern, Some((skills::FILE_TTL_MS, "public"))),
+            None => failed(id, -32602, &format!("Unknown resource: {}", uri())),
+        },
+        // The skills' files are read through their skills alone.
+        "resources/list" if modern => done(id, json!({ "resources": [] }), modern, Some((skills::LIST_TTL_MS, "private"))),
+        "resources/templates/list" if modern => {
+            done(id, json!({ "resourceTemplates": [] }), modern, Some((skills::LIST_TTL_MS, "private")))
         }
         _ => failed(id, -32601, &format!("Method not found: {method}")),
     }
@@ -806,9 +941,7 @@ fn other_request(message: &Value) -> bool {
 /// Answers Claude Code until it closes the stream. A line that is no JSON gets a parse error and
 /// the next one is read: nothing Claude Code sends ends the server.
 fn serve(mut input: impl BufRead, mut output: impl Write, file: Option<&Path>) {
-    // Claude Code reads the tool list once a session: a switch flipped in Settings since reaches
-    // it as a note before the next answer, and it asks for the list again.
-    let mut listed: Option<Vec<String>> = None;
+    let mut state = Line::default();
 
     loop {
         let reply = match read_line(&mut input) {
@@ -816,16 +949,12 @@ fn serve(mut input: impl BufRead, mut output: impl Write, file: Option<&Path>) {
             Ok(Some(line)) if line.trim().is_empty() => continue,
             Ok(Some(line)) => match serde_json::from_str::<Value>(&line) {
                 Ok(message) => {
-                    if let Some(before) = listed.as_mut().filter(|_| other_request(&message)) {
-                        let on = switched_on(file);
-                        if *before != on {
-                            *before = on;
-                            if send(&mut output, &json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" })).is_err() {
-                                return;
-                            }
+                    if let Some(note) = state.changed(file, &message) {
+                        if send(&mut output, &note).is_err() {
+                            return;
                         }
                     }
-                    answer(file, &message, &mut listed)
+                    answer(file, &message, &mut state)
                 }
                 Err(_) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } })),
             },
@@ -861,7 +990,7 @@ mod tests {
 
     /// From protocol version `2026-07-28` on, Codex pools one server across its chats: one
     /// server would then be many sessions', and the radio's rule of one server, one session,
-    /// one project would go without a word. This server never offers that version or a later
+    /// one project would go without a word. `initialize` never offers that version or a later
     /// one, whatever a client asks for.
     #[test]
     fn no_protocol_from_the_pooled_one_on_is_offered() {
@@ -870,9 +999,44 @@ mod tests {
 
         for asked in [POOLED, "2027-01-01", "2025-11-25", "2024-11-05", "bogus"] {
             let message = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": asked } });
-            let answer = answer(None, &message, &mut None).unwrap();
+            let answer = answer(None, &message, &mut Line::default()).unwrap();
             let given = answer.pointer("/result/protocolVersion").and_then(Value::as_str).unwrap();
             assert!(given < POOLED && PROTOCOLS.contains(&given), "{asked}: {given}");
+        }
+    }
+
+    /// `server/discover`, the way to that version, is answered to Claude Code alone, in a
+    /// server Codex didn't start: Codex, a server Codex started and every other client are told
+    /// it isn't there, fall back to `initialize` and get neither the version nor the skills.
+    #[test]
+    fn only_claude_code_is_spoken_to_over_the_pooled_version() {
+        let discover = |client: Option<&str>| {
+            let meta = match client {
+                Some(name) => json!({ "io.modelcontextprotocol/protocolVersion": MODERN, META_CLIENT: { "name": name, "version": "1" } }),
+                None => json!({ "io.modelcontextprotocol/protocolVersion": MODERN }),
+            };
+            json!({ "jsonrpc": "2.0", "id": "probe", "method": "server/discover", "params": { "_meta": meta } })
+        };
+        let skills = json!({ "jsonrpc": "2.0", "id": 2, "method": "skills/list", "params": {} });
+
+        for (client, codex, spoken) in [
+            (Some(CLAUDE_CODE), false, true),
+            (Some(CLAUDE_CODE), true, false),
+            (Some("codex-mcp-client"), false, false),
+            (Some("codex-mcp-client"), true, false),
+            (Some("opencode"), false, false),
+            (None, false, false),
+        ] {
+            let mut line = Line { codex: Some(codex), ..Line::default() };
+            let reply = answer(None, &discover(client), &mut line).unwrap();
+            let versions = reply.pointer("/result/supportedVersions").cloned();
+            assert_eq!(versions == Some(json!([MODERN])), spoken, "{client:?}, codex {codex}: {reply}");
+            assert_eq!(line.modern, spoken, "{client:?}, codex {codex}");
+            if !spoken {
+                assert_eq!(reply.pointer("/error/code"), Some(&json!(-32601)), "{client:?}, codex {codex}: {reply}");
+                let listed = answer(None, &skills, &mut line).unwrap();
+                assert_eq!(listed.pointer("/error/code"), Some(&json!(-32601)), "{client:?}, codex {codex}: {listed}");
+            }
         }
     }
 }
