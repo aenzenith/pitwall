@@ -2494,8 +2494,13 @@ function pin(id: number, pinned: boolean): void {
  * the tab's own agent's before another's, the latest. */
 function tabSession(term: TerminalView): { agent: Agent; id: string } | null {
   if (term.kind === "chat") {
-    const id = peekChat(term.id)?.session ?? term.chat?.session ?? null;
-    return id ? { agent: "claude", id } : null;
+    const agent = chatAgent(term);
+    const model = peekChat(term.id);
+    // A new Codex chat's id is Codex's to give (its thread's): until the thread answers, the view
+    // holds the one Pitwall made for the tab, which no Codex session has. The chat's own frames
+    // name the thread once there is one.
+    const id = agent === "codex" ? (model ? model.session : term.chat?.state === "starting" ? null : (term.chat?.session ?? null)) : (model?.session ?? term.chat?.session ?? null);
+    return id ? { agent, id } : null;
   }
   const rank = (row: SessionRow): number[] => [row.phase === "ended" ? 0 : 1, row.agent === term.kind ? 1 : 0, row.since ?? 0];
   const better = (a: SessionRow, b: SessionRow): boolean => {

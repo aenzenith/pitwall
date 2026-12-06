@@ -55,13 +55,13 @@
         "zh-Hans": "修好了 Codex 对话里的几处问题"
       },
       "body": {
-        "en": "A chat now takes its name from your first message, and Codex's plan stays in the chat. File change cards show new files' lines right, and MCP rows no longer open empty.",
-        "tr": "Sohbet artık adını ilk mesajından alıyor, Codex'in önerdiği plan da sohbette kalıyor. Dosya değişikliği kartları yeni dosyanın satırlarını doğru gösteriyor, MCP satırları da boş açılmıyor.",
-        "de": "Ein Chat bekommt jetzt seinen Namen aus deiner ersten Nachricht, und der Plan von Codex bleibt im Chat stehen. Karten für Dateiänderungen zeigen die Zeilen neuer Dateien richtig, und MCP-Zeilen öffnen sich nicht mehr leer.",
-        "es": "Ahora el chat toma su nombre de tu primer mensaje y el plan de Codex se queda en el chat. Las tarjetas de cambios muestran bien las líneas de los archivos nuevos y las filas MCP ya no se abren vacías.",
-        "ru": "Чат теперь получает название по вашему первому сообщению, а план Codex остаётся в чате. Карточки изменений правильно показывают строки новых файлов, а строки MCP больше не раскрываются пустыми.",
-        "ja": "チャットに最初のメッセージから名前が付くようになり、Codex のプランもチャットに残ります。ファイル変更のカードは新しいファイルの行を正しく表示し、MCP の行が空で開くこともなくなりました。",
-        "zh-Hans": "对话现在会用你的第一条消息命名，Codex 提出的计划也会留在对话里。文件修改卡片能正确显示新文件的内容，MCP 行也不会再展开成空白。"
+        "en": "A chat now takes its name from your first message and keeps Codex's plan. File change cards show new files right, MCP rows no longer open empty, and Copy session ID shows Codex's icon.",
+        "tr": "Sohbet artık adını ilk mesajından alıyor, Codex'in önerdiği plan da sohbette kalıyor. Dosya değişikliği kartları yeni dosyanın satırlarını doğru gösteriyor, MCP satırları boş açılmıyor, Oturum kimliğini kopyala satırında da artık Codex'in simgesi çıkıyor.",
+        "de": "Ein Chat bekommt jetzt seinen Namen aus deiner ersten Nachricht, und der Plan von Codex bleibt im Chat stehen. Karten für Dateiänderungen zeigen neue Dateien richtig, MCP-Zeilen öffnen sich nicht mehr leer, und „Sitzungs-ID kopieren“ trägt das Codex-Symbol.",
+        "es": "Ahora el chat toma su nombre de tu primer mensaje y el plan de Codex se queda en el chat. Las tarjetas de cambios muestran bien los archivos nuevos, las filas MCP ya no se abren vacías y Copiar ID de la sesión lleva el icono de Codex.",
+        "ru": "Чат теперь получает название по вашему первому сообщению, а план Codex остаётся в чате. Карточки изменений правильно показывают новые файлы, строки MCP больше не раскрываются пустыми, а у «Скопировать ID сессии» теперь значок Codex.",
+        "ja": "チャットに最初のメッセージから名前が付くようになり、Codex のプランもチャットに残ります。ファイル変更のカードは新しいファイルの行を正しく表示し、MCP の行が空で開くこともなくなりました。「セッション ID をコピー」にも Codex のアイコンが付きます。",
+        "zh-Hans": "对话现在会用你的第一条消息命名，Codex 提出的计划也会留在对话里。文件修改卡片能正确显示新文件的内容，MCP 行不会再展开成空白，“复制会话 ID”也换成了 Codex 的图标。"
       }
     }
   ]
