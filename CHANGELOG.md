@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.4](https://github.com/aenzenith/pitwall/compare/v1.35.3...v1.35.4) (2026-12-07)
+
+
+### Bug Fixes
+
+* **checkpoint:** a red gate's click opened nothing and the page listed by name ([e3f370d](https://github.com/aenzenith/pitwall/commit/e3f370d36c2070fcf6ec69e557b937b2baf77571))
+
 ## [1.35.3](https://github.com/aenzenith/pitwall/compare/v1.35.2...v1.35.3) (2026-12-07)
 
 
