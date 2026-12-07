@@ -744,6 +744,7 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
         :key="asking.ask.value.id"
         :ask="asking.ask.value"
         :sent="asking.sent.value"
+        :agent="agent"
         @pick="asking.pick"
         @toggle="asking.toggle"
         @submit="asking.submit"
@@ -814,6 +815,7 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
             :ask="lapScreen.ask.value"
             :sent="lapScreen.sent.value"
             :headed="false"
+            :agent="lapRun.agent ?? 'claude'"
             @pick="lapScreen.pick"
             @toggle="lapScreen.toggle"
             @submit="lapScreen.submit"
@@ -881,7 +883,7 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
         </button>
         <button type="button" class="mb" data-h="btn" :disabled="!listed" @click="showChanges"><Icon name="source-control" :size="11" />{{ t("overview.call.changes") }}</button>
         <span class="sp"></span>
-        <button type="button" class="flink" :disabled="!card" @click="onBoard">{{ t("overview.call.onBoard") }}</button>
+        <button type="button" class="flink" data-h="btn" data-ghostbtn :disabled="!card" @click="onBoard">{{ t("overview.call.onBoard") }}</button>
       </div>
       <p v-if="error" class="ferr" role="alert">{{ error }}</p>
     </div>
@@ -1068,6 +1070,17 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
 
 :root.h-gl .call-float .rsend[data-tone="codex"] {
   color: var(--codex-text);
+}
+
+/* The card on the Board: the kit's ghost button, its plate as wide as the buttons' beside it. */
+:root.h-gl .call-float .flink {
+  height: 24px;
+  padding: 0 9px;
+}
+
+:root.h-gl .call-float .flink:hover:not(:disabled) {
+  color: var(--fl-ink);
+  text-decoration: none;
 }
 
 :root.h-gl .call-float .rsend kbd {

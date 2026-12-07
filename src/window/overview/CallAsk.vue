@@ -5,6 +5,7 @@ import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t } from "../../lib/i18n";
 import { keys } from "../../lib/platform";
+import type { Agent } from "../../lib/types";
 import type { Ask, AskRow } from "./askCall";
 
 /**
@@ -17,8 +18,9 @@ import type { Ask, AskRow } from "./askCall";
  * under it once it has its answer (Return too, in a multiple choice), its answers sent together
  * once each has one.
  */
-/** `headed`: false where the call already names the wait over it (a lap's run, its state line). */
-const props = withDefaults(defineProps<{ ask: Ask; sent: boolean; headed?: boolean }>(), { headed: true });
+/** `headed`: false where the call already names the wait over it (a lap's run, its state line).
+ * `agent`: whose wait it is, the tone of its Next and Send. */
+const props = withDefaults(defineProps<{ ask: Ask; sent: boolean; headed?: boolean; agent?: Agent }>(), { headed: true, agent: "claude" });
 const emit = defineEmits<{ pick: [row: AskRow, words: string]; toggle: [row: AskRow]; submit: [words: string]; esc: []; go: [tab: number]; words: [text: string] }>();
 
 const root = ref<HTMLElement | null>(null);
@@ -149,7 +151,7 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
 
 <template>
   <section ref="root" class="cask" tabindex="-1" :aria-label="ask.head" :aria-busy="sent" @keydown="onKey">
-    <div v-if="ask.tabs" class="tabs" role="tablist">
+    <div v-if="ask.tabs" class="tabs" data-h="seg" role="tablist">
       <button
         v-for="(each, index) in ask.tabs"
         :key="each.key"
@@ -172,7 +174,7 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
 
     <div v-if="ask.rows.length" :class="['rows', { roomy: hasDescriptions }]" :role="ask.multi ? 'group' : 'listbox'" :aria-label="ask.lead || ask.head">
       <template v-for="(row, index) in ask.rows" :key="row.key">
-        <label v-if="shown(row)" :class="['row', 'field', { on: at === index }]" @pointerdown="at = index">
+        <label v-if="shown(row)" :class="['row', 'field', { on: at === index }]" data-h="field" @pointerdown="at = index">
           <span v-if="ask.multi" class="box ghost" aria-hidden="true"></span>
           <span class="k">{{ row.n }}</span>
           <input
@@ -193,6 +195,7 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
         <button
           v-else
           type="button"
+          data-h="row"
           :class="['row', { on: at === index, no: row.deny, ticked: row.checked === true }]"
           :role="ask.multi ? 'checkbox' : 'option'"
           :aria-checked="ask.multi ? row.checked === true : undefined"
@@ -215,14 +218,25 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
 
     <div class="foot">
       <!-- A form's Next, but on its last question: Send beside it, quieter, for a form answered whole. -->
-      <button v-if="ask.next !== null" type="button" class="next" :disabled="sent || !ask.answered" @click="goTab(ask.next)">
+      <button v-if="ask.next !== null" type="button" class="next" data-h="btn" data-primary :data-tone="agent" :disabled="sent || !ask.answered" @click="goTab(ask.next)">
         {{ t("setup.next") }}<span class="arrow" aria-hidden="true">→</span>
       </button>
-      <button v-if="ask.submit" ref="sendButton" type="button" :class="['send', { quiet: ask.next !== null }]" :disabled="sent || !ask.ready" @click="emit('submit', words)">
+      <button
+        v-if="ask.submit"
+        ref="sendButton"
+        type="button"
+        :class="['send', { quiet: ask.next !== null }]"
+        data-h="btn"
+        :data-primary="ask.next === null ? '' : undefined"
+        :data-ghostbtn="ask.next === null ? undefined : ''"
+        :data-tone="ask.next === null ? agent : undefined"
+        :disabled="sent || !ask.ready"
+        @click="emit('submit', words)"
+      >
         <Spinner v-if="sent" :size="11" />{{ ask.submit }}
       </button>
       <span class="sp"></span>
-      <button type="button" class="esc" :disabled="sent" @click="emit('esc')"><span class="k">{{ keys("Escape") }}</span>{{ ask.esc }}</button>
+      <button type="button" class="esc" data-h="btn" data-ghostbtn :disabled="sent" @click="emit('esc')"><span class="k">{{ keys("Escape") }}</span>{{ ask.esc }}</button>
     </div>
   </section>
 </template>
@@ -600,5 +614,61 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
 .esc:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* The kit's seg, whose height and frame are its row of one line: here its tabs wrap, and it is
+   as wide as they are. */
+.tabs[data-h] {
+  align-self: flex-start;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+}
+
+:root:not(.h-gl) .tabs[data-h] {
+  box-shadow: none;
+}
+
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   As the chat's question card: the questions' tabs are the kit's seg, the choices its rows (lit
+   under the pointer, locked where the keys rest), a row that takes words its field, Next and Send
+   its buttons in the agent's tone, Esc and a Send beside Next its ghost buttons. Their own grounds
+   and frames step back. */
+:root.h-gl .tab,
+:root.h-gl .tab:hover:not(:disabled),
+:root.h-gl .tab.on,
+:root.h-gl .row,
+:root.h-gl .row:hover:not(:disabled),
+:root.h-gl .row.on {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The buttons keep their corners, for the keyboard's ring (tokens.css). */
+:root.h-gl .next,
+:root.h-gl .next:hover:not(:disabled),
+:root.h-gl .send,
+:root.h-gl .send:hover:not(:disabled),
+:root.h-gl .esc,
+:root.h-gl .esc:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root.h-gl .box {
+  border-radius: 0;
+}
+
+:root.h-gl .next[data-tone="claude"],
+:root.h-gl .send[data-tone="claude"] {
+  color: var(--claude-text);
+}
+
+:root.h-gl .next[data-tone="codex"],
+:root.h-gl .send[data-tone="codex"] {
+  color: var(--codex-text);
 }
 </style>
