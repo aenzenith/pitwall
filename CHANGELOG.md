@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.7](https://github.com/aenzenith/pitwall/compare/v1.35.6...v1.35.7) (2026-12-07)
+
+
+### Bug Fixes
+
+* **laps:** opening the Laps page switched the terminal panel to another project ([c3e296d](https://github.com/aenzenith/pitwall/commit/c3e296dfe6367a7a6d9afcc7a78fd1d172e7850b))
+
 ## [1.35.6](https://github.com/aenzenith/pitwall/compare/v1.35.5...v1.35.6) (2026-12-07)
 
 
