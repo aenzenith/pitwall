@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.5](https://github.com/aenzenith/pitwall/compare/v1.35.4...v1.35.5) (2026-12-07)
+
+
+### Bug Fixes
+
+* **checkpoint:** a gate's double click let its lane go and closed its call ([e75b00f](https://github.com/aenzenith/pitwall/commit/e75b00fe8c322fd402cdc04fe917c1c2b3542b3c))
+
 ## [1.35.4](https://github.com/aenzenith/pitwall/compare/v1.35.3...v1.35.4) (2026-12-07)
 
 
