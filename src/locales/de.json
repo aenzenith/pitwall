@@ -1548,6 +1548,8 @@
   "checkpoint.span.ms": "{m} Min. {s} s",
   "checkpoint.span.m": "{m} Min.",
   "checkpoint.span.s": "{s} s",
+  "checkpoint.span.hm": "{h} Std. {m} Min.",
+  "checkpoint.span.h": "{h} Std.",
   "checkpoint.pr.draft": "Entwurf",
   "checkpoint.pr.approvals": {
     "one": "{count} Freigabe",

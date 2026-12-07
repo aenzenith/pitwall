@@ -853,7 +853,9 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
     if (ci && ci.steps.length) {
       // Its bar is the run's jobs: a sector light each, a running one lit as far as it has come.
       const n = ci.steps.length;
-      const gap = 0.07 * u;
+      // A matrix of many jobs narrows its gaps (a quarter of a sector's room at most), so the
+      // sectors keep to the lane's width.
+      const gap = Math.min(0.07 * u, (xr - xl) / (n * 4));
       const w = (xr - xl - gap * (n - 1)) / n;
       ci.steps.forEach((step, k) => {
         const sc = step.s === "ok" ? pal.run : step.s === "failed" ? pal.crash : step.s === "running" ? pal.white : pal.grey;

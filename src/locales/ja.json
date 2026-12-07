@@ -1506,6 +1506,8 @@
   "checkpoint.span.ms": "{m} 分 {s} 秒",
   "checkpoint.span.m": "{m} 分",
   "checkpoint.span.s": "{s} 秒",
+  "checkpoint.span.hm": "{h} 時間 {m} 分",
+  "checkpoint.span.h": "{h} 時間",
   "checkpoint.pr.draft": "下書き",
   "checkpoint.pr.approvals": {
     "other": "承認 {count} 件"

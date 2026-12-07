@@ -1632,6 +1632,8 @@
   "checkpoint.span.ms": "{m} мин {s} с",
   "checkpoint.span.m": "{m} мин",
   "checkpoint.span.s": "{s} с",
+  "checkpoint.span.hm": "{h} ч {m} мин",
+  "checkpoint.span.h": "{h} ч",
   "checkpoint.pr.draft": "Черновик",
   "checkpoint.pr.approvals": {
     "one": "{count} одобрение",

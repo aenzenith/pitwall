@@ -1528,6 +1528,8 @@
   "checkpoint.span.ms": "{m} dk {s} sn",
   "checkpoint.span.m": "{m} dk",
   "checkpoint.span.s": "{s} sn",
+  "checkpoint.span.hm": "{h} sa {m} dk",
+  "checkpoint.span.h": "{h} sa",
   "checkpoint.pr.draft": "Taslak",
   "checkpoint.pr.approvals": {
     "other": "{count} onay"

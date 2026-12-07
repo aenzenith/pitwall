@@ -53,9 +53,15 @@ export function runTitle(run: CodeRun): string {
   return t(`checkpoint.runState.${run.state}`, { run: run.label });
 }
 
-/** A length as minutes and seconds: "6 dk 12 sn", "45 sn". */
+/** A length as minutes and seconds: "6 dk 12 sn", "45 sn"; an hour or more as hours and minutes:
+ * "2 sa 12 dk". */
 export function span(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(seconds / 3600);
+  if (h) {
+    const minutes = Math.floor((seconds % 3600) / 60);
+    return minutes ? t("checkpoint.span.hm", { h, m: minutes }) : t("checkpoint.span.h", { h });
+  }
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   if (m && s) return t("checkpoint.span.ms", { m, s });

@@ -137,15 +137,17 @@ impl Client<'_> {
     }
 
     /// The branch's newest commit's runs, each workflow's newest, as one run whose steps are all
-    /// their jobs.
+    /// their jobs. Only the runs a commit set off: GitHub's own (Dependabot's updates, its
+    /// `dynamic` runs) and those on a timer come week after week on the same head commit, and
+    /// counted with its CI they stretched the run over weeks and hid the CI behind them.
     fn run(&mut self, repo: &Repo, branch: &str) -> Result<Option<Run>, Problem> {
-        let list = self.json(&format!("{}/actions/runs?branch={}&per_page=40&exclude_pull_requests=true", Self::base(repo), enc(branch)))?;
+        let list = self.json(&format!("{}/actions/runs?branch={}&per_page=100&exclude_pull_requests=true", Self::base(repo), enc(branch)))?;
         let runs: Vec<&Value> = list
             .get("workflow_runs")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter(|run| text_of(run.get("head_branch")) == branch && !matches!(text_of(run.get("conclusion")).as_str(), "skipped" | "neutral"))
+            .filter(|run| text_of(run.get("head_branch")) == branch && !matches!(text_of(run.get("conclusion")).as_str(), "skipped" | "neutral") && !matches!(text_of(run.get("event")).as_str(), "dynamic" | "schedule"))
             .collect();
         let Some(head) = runs.first().map(|run| text_of(run.get("head_sha"))) else {
             return Ok(None);
