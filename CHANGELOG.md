@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.6](https://github.com/aenzenith/pitwall/compare/v1.35.5...v1.35.6) (2026-12-07)
+
+
+### Bug Fixes
+
+* **chat:** the caret stayed a line below the text when the box widened ([b6603c4](https://github.com/aenzenith/pitwall/commit/b6603c47b2a3ad35acde9b469602082c6912eb43))
+
 ## [1.35.5](https://github.com/aenzenith/pitwall/compare/v1.35.4...v1.35.5) (2026-12-07)
 
 
