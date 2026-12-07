@@ -2524,6 +2524,12 @@ pub fn hosts_project(state: State<'_, AppState>, host: String, path: String, on:
     state.core.hosts_project(&host, &path, on)
 }
 
+/// A red run hidden (`hidden`) or shown again: the Kontrol noktası page's right-click.
+#[tauri::command]
+pub fn hosts_hide(state: State<'_, AppState>, path: String, hidden: bool) -> Result<(), String> {
+    state.core.hosts_hide(&path, hidden)
+}
+
 #[tauri::command]
 pub fn hosts_refresh(state: State<'_, AppState>) {
     state.core.hosts_refresh();

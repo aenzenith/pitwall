@@ -694,6 +694,7 @@ export const api = {
   bitbucketDisconnect: () => invoke<import("./types").HostsView>("bitbucket_disconnect"),
   hostsOption: (host: import("./types").Host, option: string, on: boolean) => invoke("hosts_option", { host, option, on }),
   hostsProject: (host: import("./types").Host, path: string, on: boolean) => invoke("hosts_project", { host, path, on }),
+  hostsHide: (path: string, hidden: boolean) => invoke("hosts_hide", { path, hidden }),
   hostsRefresh: () => invoke("hosts_refresh"),
   /** The red step's log tail, read now and kept by the caller alone. */
   hostsLog: (path: string) => invoke<import("./types").RunLog>("hosts_log", { path }),

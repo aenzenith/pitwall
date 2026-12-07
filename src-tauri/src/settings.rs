@@ -187,15 +187,18 @@ pub struct Integrations {
 }
 
 /// Settings › Integrations › Bitbucket or GitHub (`core/hosts.rs`): the host's switch, the listed
-/// projects turned off (by path), whether its runs and reviews stand on the Overview's road
-/// (`overview`), whether the reviews asked of the user are read (`reviews`), and which changes are
-/// told (`notify`).
+/// projects turned off (by path), the projects whose red runs the user hid until they show them
+/// again (`hidden`, by path), whether its runs and reviews stand on the Overview's road (`overview`),
+/// whether the reviews asked of the user are read (`reviews`), and which changes are told
+/// (`notify`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct HostSettings {
     pub on: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub off: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
     pub overview: bool,
     pub reviews: bool,
     pub notify: HostNotify,
@@ -203,7 +206,7 @@ pub struct HostSettings {
 
 impl Default for HostSettings {
     fn default() -> Self {
-        Self { on: true, off: Vec::new(), overview: true, reviews: true, notify: HostNotify::default() }
+        Self { on: true, off: Vec::new(), hidden: Vec::new(), overview: true, reviews: true, notify: HostNotify::default() }
     }
 }
 

@@ -611,6 +611,7 @@ pub fn run() {
             commands::bitbucket_disconnect,
             commands::hosts_option,
             commands::hosts_project,
+            commands::hosts_hide,
             commands::hosts_refresh,
             commands::hosts_log,
             commands::hosts_open,

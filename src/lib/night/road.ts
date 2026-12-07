@@ -5,7 +5,7 @@
 import { computed } from "vue";
 
 import { agentOf, agentOn } from "../agents";
-import { clock, codeOf, failedStep, hostSettings, runEnd } from "../checkpoint";
+import { clock, codeOf, failedStep, hostSettings, isHidden, runEnd } from "../checkpoint";
 import { t } from "../i18n";
 import { lapAgent } from "../laps";
 import { meetings, SERVICE_NAMES } from "../meetings";
@@ -85,7 +85,8 @@ export const road = computed<Road>(() => {
   }
 
   // Kontrol noktası: each lane's newest CI run a gate, and each review asked of the user, while its
-  // host's "Show on the Overview" is on (lib/checkpoint). Where it stands moves with now (paint: gateAt).
+  // host's "Show on the Overview" is on (lib/checkpoint), but a red run the user hid. Where it stands
+  // moves with now (paint: gateAt).
   list.forEach((lane, i) => {
     const code = lane.root ? null : codeOf(lane.path);
     if (!code || hostSettings(code.host)?.overview === false) return;
@@ -94,7 +95,7 @@ export const road = computed<Road>(() => {
       gates.push({ key: `ci-ask:${lane.path}:${ask.id}`, lap: `ci-ask:${lane.path}:${ask.id}`, lane: i, at: minutes(ask.at), name: "", running: false, ci });
     }
     const run = code.run;
-    if (!run || run.state === "stopped") return;
+    if (!run || run.state === "stopped" || isHidden(code)) return;
     const pr = code.pr ? `#${code.pr.id}` : code.branch;
     const steps = run.steps.map((step) => ({ s: step.state, from: step.started ? minutes(step.started) : undefined, len: step.expected ? step.expected / 60_000 : undefined }));
     const base = { key: `ci:${lane.path}`, lap: `ci:${lane.path}`, lane: i, name: "", running: false };

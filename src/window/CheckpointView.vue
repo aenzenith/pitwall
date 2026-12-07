@@ -2,20 +2,23 @@
 // The checkpoint (Kontrol noktası): every listed project's pull request, the reviews asked of the
 // user and each branch's newest CI run, read from Bitbucket and GitHub (core/hosts.rs), in four
 // groups (reviews asked, red, running, green), each run's jobs as sectors. The row picked opens on
-// the right whole, its red step's log with it (detail/CodeBlock).
+// the right whole, its red step's log with it (detail/CodeBlock). A red row's right-click hides it
+// until the user shows it again: it waits folded at the foot, under "Hidden".
 import { computed, onMounted, ref, watch } from "vue";
 
+import Icon from "../components/Icon.vue";
 import SectorBar from "../components/SectorBar.vue";
 import Spinner from "../components/Spinner.vue";
-import { HOST_NAMES, codes, checkpointPick, isRed, runSub, runWhen } from "../lib/checkpoint";
+import { HOST_NAMES, codes, checkpointPick, isHidden, isRed, runSub, runWhen } from "../lib/checkpoint";
 import { ago } from "../lib/format";
 import { t } from "../lib/i18n";
+import { useNativeMenu } from "../lib/nativeMenu";
 import { api, now, snapshot } from "../lib/store";
 import type { CodeView, Host, RunStep } from "../lib/types";
 import CodeBlock from "./detail/CodeBlock.vue";
 
 type Tone = "ask" | "bad" | "live" | "ok";
-type Row = { key: string; path: string; name: string; host: Host; line: string; sub: string; tone: Tone; when: string; steps: RunStep[] | null; stopped?: boolean };
+type Row = { key: string; path: string; name: string; host: Host; line: string; sub: string; tone: Tone; when: string; steps: RunStep[] | null; stopped?: boolean; hidden?: boolean };
 
 const nameOf = (path: string): string => snapshot.value?.projects.find((p) => p.path === path)?.name ?? path.split("/").pop() ?? path;
 
@@ -41,6 +44,7 @@ const rows = computed<Row[]>(() => {
       when: runWhen(run, now.value),
       steps: run.steps,
       stopped: run.state === "stopped",
+      hidden: isHidden(code),
     });
   }
   return out;
@@ -56,8 +60,21 @@ const GROUPS: { id: Tone; label: "checkpoint.group.ask" | "checkpoint.group.red"
 /** Both hosts, or one of them. */
 const seg = ref<"all" | Host>("all");
 const hostsShown = computed(() => new Set(codes.value.map((code: CodeView) => code.host)));
-const shown = computed(() => GROUPS.map((group) => ({ ...group, rows: rows.value.filter((row) => row.tone === group.id && (seg.value === "all" || row.host === seg.value)) })));
+const hostOk = (row: Row) => seg.value === "all" || row.host === seg.value;
+const shown = computed(() => GROUPS.map((group) => ({ ...group, rows: rows.value.filter((row) => row.tone === group.id && !row.hidden && hostOk(row)) })));
 const empty = computed(() => !rows.value.length);
+
+/** The red runs hidden, at the foot: folded until the user opens them (the page's memory). */
+const hiddenRows = computed(() => rows.value.filter((row) => row.hidden && hostOk(row)));
+const hiddenOpen = ref(false);
+
+/** A red row's right-click: hide it, or show a hidden one again. */
+const menu = useNativeMenu();
+function rowMenu(event: MouseEvent, row: Row): void {
+  if (row.tone !== "bad") return;
+  const hide = !row.hidden;
+  void menu.popup(event, [{ text: t(hide ? "checkpoint.menu.hide" : "checkpoint.menu.show"), action: () => void api.hostsHide(row.path, hide) }]);
+}
 
 /** The row picked: a notification's or "Kontrol noktasında aç"'s project, else the first red one,
  * else the first. */
@@ -77,7 +94,8 @@ watch(
 );
 const picked = computed(() => {
   const listed = shown.value.flatMap((group) => group.rows);
-  return listed.find((row) => row.key === chosen.value) ?? listed.find((row) => row.tone === "bad") ?? listed[0] ?? null;
+  const folded = hiddenOpen.value ? hiddenRows.value : [];
+  return [...listed, ...folded].find((row) => row.key === chosen.value) ?? listed.find((row) => row.tone === "bad") ?? listed[0] ?? folded[0] ?? null;
 });
 
 /** Everything read again as the page opens, at most once a minute. */
@@ -120,6 +138,7 @@ onMounted(() => {
             :data-on="picked?.key === row.key ? '1' : undefined"
             :class="['row', row.tone, { on: picked?.key === row.key, stopped: row.stopped }]"
             @click="chosen = row.key"
+            @contextmenu.prevent="rowMenu($event, row)"
           >
             <span class="sg">
               <Spinner v-if="row.tone === 'live'" :size="10" />
@@ -135,6 +154,31 @@ onMounted(() => {
             <SectorBar v-if="row.steps" class="rsb" :steps="row.steps" labels />
             <span class="when">{{ row.when }}</span>
           </button>
+        </template>
+        <template v-if="hiddenRows.length">
+          <button type="button" :class="['gl', 'section-label', 'hid-head', { open: hiddenOpen }]" :aria-expanded="hiddenOpen" @click="hiddenOpen = !hiddenOpen">
+            <Icon class="fold" name="chevron" :size="10" />{{ t("checkpoint.group.hidden") }} <span class="n">{{ hiddenRows.length }}</span>
+          </button>
+          <template v-if="hiddenOpen">
+            <button
+              v-for="row in hiddenRows"
+              :key="row.key"
+              type="button"
+              data-h="row"
+              :data-on="picked?.key === row.key ? '1' : undefined"
+              :class="['row', 'bad', 'hid', { on: picked?.key === row.key }]"
+              @click="chosen = row.key"
+              @contextmenu.prevent="rowMenu($event, row)"
+            >
+              <span class="sg"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg></span>
+              <span class="tx">
+                <span class="l1"><b>{{ row.name }}</b><span class="ln">{{ row.line }}</span></span>
+                <span class="l2"><span lang="en">{{ HOST_NAMES[row.host] }}</span> · {{ row.sub }}</span>
+              </span>
+              <SectorBar v-if="row.steps" class="rsb" :steps="row.steps" labels />
+              <span class="when">{{ row.when }}</span>
+            </button>
+          </template>
         </template>
       </section>
       <section v-if="!empty && picked" class="side" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 0 0 0">
@@ -249,6 +293,28 @@ onMounted(() => {
   background: transparent;
   text-align: left;
   color: var(--text-soft);
+}
+/* The hidden red runs: a fold at the foot, its rows quiet. */
+.hid-head {
+  margin-top: 10px;
+  border: 0;
+  background: transparent;
+  align-items: center;
+  text-align: left;
+  color: var(--text-subtle);
+}
+.hid-head .fold {
+  transition: transform 0.15s;
+}
+.hid-head.open .fold {
+  transform: rotate(90deg);
+}
+.row.hid {
+  opacity: 0.55;
+}
+.row.bad.hid .sg,
+.row.bad.hid .l2 {
+  color: var(--text-subtle);
 }
 .row .sg {
   display: inline-flex;

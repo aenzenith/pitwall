@@ -1300,7 +1300,7 @@ export type CodeAsk = { id: number; title: string; author: string; at: number };
 
 /** What the host said of a project: never an address or a token. `problem`: why the last read
  * failed (what was read before stays). */
-export type CodeView = { path: string; host: Host; branch: string; pr: CodePr | null; run: CodeRun | null; asks: CodeAsk[]; problem?: HostProblem };
+export type CodeView = { path: string; host: Host; branch: string; pr: CodePr | null; run: CodeRun | null; asks: CodeAsk[]; problem?: HostProblem; hidden?: boolean };
 
 /** Why a read failed, one of the core's fixed reasons (`hosts::Problem`). */
 export type HostProblem = "token" | "scope" | "notFound" | "limited" | "server" | "network" | "timeout" | "answer" | "off" | "noGh";

@@ -39,8 +39,14 @@ export function isRed(run: CodeRun | null | undefined): boolean {
   return run?.state === "failed" || run?.state === "nostart";
 }
 
-/** The sidebar's count: red runs, runs that couldn't start and reviews asked. */
-export const checkpointCount = computed(() => codes.value.reduce((n, code) => n + (isRed(code.run) ? 1 : 0) + code.asks.length, 0));
+/** Its red run is hidden by the user (the page's right-click) until they show it again: out of the
+ * sidebar's count, the road and the lane panel, at the page's foot. */
+export function isHidden(code: CodeView | null | undefined): boolean {
+  return !!code?.hidden && isRed(code.run);
+}
+
+/** The sidebar's count: red runs not hidden, runs that couldn't start and reviews asked. */
+export const checkpointCount = computed(() => codes.value.reduce((n, code) => n + (isRed(code.run) && !isHidden(code) ? 1 : 0) + code.asks.length, 0));
 
 export const HOST_NAMES: Record<Host, string> = { bitbucket: "Bitbucket", github: "GitHub" };
 

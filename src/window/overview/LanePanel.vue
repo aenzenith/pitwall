@@ -10,7 +10,7 @@ import { agentOf } from "../../lib/agents";
 import { cardAgent } from "../../lib/board";
 import { serverLines, useAddress } from "../../lib/address";
 import { filesShown, toggleFiles } from "../../lib/explorer";
-import { HOST_NAMES, clock, codeOf, delta, failedStep, giveLabel, giveRun, giveRunMenu, hostSettings, isRed, reviewLine, runCall, runEnd, runSub, runTitle, span } from "../../lib/checkpoint";
+import { HOST_NAMES, clock, codeOf, delta, failedStep, giveLabel, giveRun, giveRunMenu, hostSettings, isHidden, isRed, reviewLine, runCall, runEnd, runSub, runTitle, span } from "../../lib/checkpoint";
 import { ago, editorName, gitLine, heldLine } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { resultLabel } from "../../lib/laps";
@@ -55,13 +55,13 @@ const server = computed(() => serverLines(project.value, address.value, now.valu
 const held = computed(() => project.value.commands.flatMap((command) => (command.held ? [{ ...command, why: heldLine(command.held) }] : [])));
 
 /** What Bitbucket or GitHub said of the project (Kontrol noktası): its pull request, the reviews asked
- * of the user and its newest run, while the host's "Show on the Overview" is on. No log here: the
- * run's row opens its call. */
+ * of the user and its newest run (none while the user hid its red run), while the host's "Show on
+ * the Overview" is on. No log here: the run's row opens its call. */
 const code = computed(() => {
   const read = props.lane.root ? null : codeOf(props.lane.path);
-  return read && hostSettings(read.host)?.overview !== false && (read.pr || read.run || read.asks.length) ? read : null;
+  return read && hostSettings(read.host)?.overview !== false && (read.pr || (read.run && !isHidden(read)) || read.asks.length) ? read : null;
 });
-const run = computed(() => code.value?.run ?? null);
+const run = computed(() => (isHidden(code.value) ? null : (code.value?.run ?? null)));
 const red = computed(() => failedStep(run.value));
 const codeAgent = computed(() => projectAgent(project.value));
 /** The run row's right: when it ends, its pace against the last green run, or its length. */

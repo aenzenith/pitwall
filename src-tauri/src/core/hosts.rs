@@ -15,6 +15,12 @@
 //! projects turned off, the gates on the Overview, the reviews, the four notifications) are this
 //! Mac's own (`settings.integrations`), in no backup.
 //!
+//! A red run the user hid (the Kontrol noktası page's right-click) stays hidden, its project's
+//! later red runs with it, until the user shows it again: it leaves the sidebar's count, the road
+//! and the lane panel, waits at the page's foot, and its project's red runs are told of nothing.
+//! The projects hidden are kept by path in the host's settings (`HostSettings::hidden`), nothing
+//! of a run with them.
+//!
 //! What changed between two reads is told through `Core::signal`: a run that ended red or never
 //! started, one back to green, a review asked, the user's pull request approved or merged; each
 //! by its switch, the first read of a project told of nothing. The phone hears the project's name
@@ -128,6 +134,9 @@ pub struct CodeView {
     /// The last read failed, why (`Problem::id`); what was read before stays.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<&'static str>,
+    /// Its red run is hidden by the user (`HostSettings::hidden`); set for the windows alone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 /// A project as the core holds it: its view and the repository it was read from.
@@ -472,11 +481,11 @@ impl Core {
                         // A hot round reads the run alone; a GitHub round whose search failed keeps the asks.
                         let pr = if target.run_only { kept.and_then(|kept| kept.view.pr.clone()) } else { found.pr };
                         let asks = if target.run_only || (target.repo.host == Host::Github && !asked_github) { kept.map(|kept| kept.view.asks.clone()).unwrap_or_default() } else { found.asks };
-                        CodeView { path: target.path.clone(), host: target.repo.host, branch: target.branch.clone(), pr, run: found.run, asks, problem: None }
+                        CodeView { path: target.path.clone(), host: target.repo.host, branch: target.branch.clone(), pr, run: found.run, asks, problem: None, hidden: false }
                     }
                     Err(problem) => match before.as_ref().filter(|_| same_branch) {
                         Some(before) => CodeView { problem: Some(problem.id()), ..before.view.clone() },
-                        None => CodeView { path: target.path.clone(), host: target.repo.host, branch: target.branch.clone(), pr: None, run: None, asks: Vec::new(), problem: Some(problem.id()) },
+                        None => CodeView { path: target.path.clone(), host: target.repo.host, branch: target.branch.clone(), pr: None, run: None, asks: Vec::new(), problem: Some(problem.id()), hidden: false },
                     },
                 };
                 if let Some(before) = before.as_ref().filter(|_| same_branch) {
@@ -515,16 +524,17 @@ impl Core {
             Host::Github => &inner.settings.integrations.github,
         };
         let mut told = Vec::new();
+        let hidden = own.hidden.iter().any(|hidden| same_path(hidden, &target.path));
         let signal = |kind: SignalKind, detail: String, body: String| (Signal { kind, path: target.path.clone(), name: target.name.clone(), detail: Some(detail), agent: Agent::Claude }, body);
         if let Some(run) = &now.run {
             let was = before.run.as_ref().filter(|old| old.id == run.id).map(|old| old.state);
             let changed = was != Some(run.state);
             match run.state {
-                RunState::Failed if changed && own.notify.failed => {
+                RunState::Failed if changed && own.notify.failed && !hidden => {
                     let step = run.failed_step().map(|step| step.name.clone()).unwrap_or_default();
                     told.push(signal(SignalKind::RunFailed, run.label.clone(), t!("core.hosts.signal.failed", run = run.label, step = step)));
                 }
-                RunState::Nostart if changed && own.notify.failed => {
+                RunState::Nostart if changed && own.notify.failed && !hidden => {
                     told.push(signal(SignalKind::RunFailed, run.label.clone(), t!("core.hosts.signal.nostart", run = run.label)));
                 }
                 RunState::Ok if changed && own.notify.green && matches!(last_end, Some(RunState::Failed | RunState::Nostart)) => {
@@ -717,6 +727,23 @@ impl Core {
         Ok(())
     }
 
+    /// A red run hidden or shown again (the Kontrol noktası page's right-click): hidden, its
+    /// project's red runs stay out of sight until the user shows them again.
+    pub fn hosts_hide(self: &Arc<Self>, path: &str, hidden: bool) -> Result<(), String> {
+        {
+            let mut inner = self.lock();
+            let host = inner.code.get(path).map(|read| read.repo.host).ok_or_else(|| "no run".to_string())?;
+            let own = host_settings_mut(&mut inner, host);
+            own.hidden.retain(|kept| !same_path(kept, path));
+            if hidden {
+                own.hidden.push(path.to_string());
+            }
+        }
+        self.save_settings();
+        self.notify();
+        Ok(())
+    }
+
     /// Everything read again now (the page's refresh).
     pub fn hosts_refresh(self: &Arc<Self>) {
         self.hosts_read(false);
@@ -837,6 +864,14 @@ impl Core {
     }
 }
 
+/// A host's settings, to change.
+fn host_settings_mut(inner: &mut Inner, host: Host) -> &mut HostSettings {
+    match host {
+        Host::Bitbucket => &mut inner.settings.integrations.bitbucket,
+        Host::Github => &mut inner.settings.integrations.github,
+    }
+}
+
 /// Whether each host is there to be read, for the snapshot: on and, for Bitbucket, a token kept.
 pub(super) fn hosts_summary(inner: &Inner) -> HostsSummary {
     let own = &inner.settings.integrations;
@@ -866,6 +901,7 @@ pub(super) fn code_views(inner: &Inner) -> Vec<CodeView> {
             if !own.reviews {
                 view.asks.clear();
             }
+            view.hidden = view.run.as_ref().is_some_and(|run| matches!(run.state, RunState::Failed | RunState::Nostart)) && own.hidden.iter().any(|hidden| same_path(hidden, &view.path));
             view
         })
         .collect();
