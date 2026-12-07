@@ -1,25 +1,25 @@
 {
-  "since": "1.35.5",
+  "since": "1.35.6",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "The chat's caret stays with your text",
-        "tr": "Sohbette alt satırda kalan imleç düzeltildi",
-        "de": "Der Cursor im Chat bleibt bei deinem Text",
-        "es": "El cursor del chat se queda junto a tu texto",
-        "ru": "Курсор в чате остаётся рядом с текстом",
-        "ja": "チャットのカーソルが文字のそばに留まります",
-        "zh-Hans": "对话里的光标会停在文字旁边"
+        "en": "The Laps page leaves your terminal where it was",
+        "tr": "Turlar sayfasında başka projeye atlayan terminal düzeltildi",
+        "de": "Runden lässt dein Terminal, wo es war",
+        "es": "Vueltas deja tu terminal donde estaba",
+        "ru": "Страница «Круги» больше не переключает терминал",
+        "ja": "ラップを開いてもターミナルはそのままです",
+        "zh-Hans": "打开圈次页时终端不再跳到别的项目"
       },
       "body": {
-        "en": "When the chat's box got wider, the caret could be left a line below instead of at the end of your text. It now stays where you type.",
-        "tr": "Sohbetin yazı kutusu genişleyince imleç bazen yazının sonunda değil, bir alt satırda kalıyordu. Artık hep yazdığın yerde durur.",
-        "de": "Wurde das Eingabefeld im Chat breiter, blieb der Cursor manchmal eine Zeile tiefer statt am Ende deines Textes stehen. Jetzt bleibt er dort, wo du schreibst.",
-        "es": "Cuando el cuadro del chat se ensanchaba, el cursor a veces se quedaba una línea más abajo en vez de al final del texto. Ahora se queda donde escribes.",
-        "ru": "Когда поле чата становилось шире, курсор иногда оставался строкой ниже, а не в конце текста. Теперь он стоит там, где вы пишете.",
-        "ja": "チャットの入力欄が広がると、カーソルが文末ではなく一行下に残ることがありました。今は入力している位置にとどまります。",
-        "zh-Hans": "对话输入框变宽时，光标有时会停在下一行，而不是文字末尾。现在它会一直留在你输入的地方。"
+        "en": "Opening Laps used to switch the terminal panel to another project. Now it stays put, and only moves when you pick a job.",
+        "tr": "Turlar sayfasına geçince alttaki terminal başka bir projeye geçiyordu. Artık yerinde kalır, yalnız bir iş seçtiğinde onun projesine geçer.",
+        "de": "Beim Öffnen von Runden sprang der Terminalbereich bisher zu einem anderen Projekt. Jetzt bleibt er, wo er ist, und wechselt erst, wenn du eine Aufgabe auswählst.",
+        "es": "Al abrir Vueltas, el panel de terminales saltaba a otro proyecto. Ahora se queda donde está y solo cambia cuando eliges una tarea.",
+        "ru": "Раньше при открытии «Кругов» панель терминалов переключалась на другой проект. Теперь она остаётся на месте и меняется, только когда вы выбираете задачу.",
+        "ja": "これまではラップを開くと、ターミナルパネルが別のプロジェクトに切り替わっていました。今はそのままで、タスクを選んだときだけ切り替わります。",
+        "zh-Hans": "以前打开圈次页时，终端面板会跳到另一个项目。现在它会留在原处，只有在你选中任务时才会切换。"
       }
     }
   ]

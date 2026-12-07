@@ -25,9 +25,10 @@ import { vPanelRoom } from "../lib/panelRoom";
  * Turlar (TN1): the jobs that run on a schedule while Pitwall runs. Left the tower, in the user's
  * order, counting down each second while the window shows; right the job picked, with its runs.
  * Takvim opens the month over it; Yeni iş, under the tower (on the empty page, in its middle),
- * the wide dialog: the head has no second one (the user's word, 2026-11-06). The panel follows
- * the job picked, its project or the folder it runs in; a run's own terminal shows in its dialog
- * alone. A right-click on a job in the tower picks it and opens its menu (`towerMenu`).
+ * the wide dialog: the head has no second one (the user's word, 2026-11-06). The page opens on a
+ * job of the project the panel shows, and the panel follows only a job the user picks, its project
+ * or the folder it runs in: coming to the page never moves it; a run's own terminal shows in its
+ * dialog alone. A right-click on a job in the tower picks it and opens its menu (`towerMenu`).
  */
 
 const emit = defineEmits<{ openProject: [path: string] }>();
@@ -62,7 +63,16 @@ const today = computed(() => dayName(now.value));
 const selectedId = ref<string | null>(null);
 /** A job just saved: picked before the core's next `laps` has it. */
 let awaited: string | null = null;
+/** The job the user picked (a click, its menu, a banner's run, a save): the one the panel follows. */
+const pickedId = ref<string | null>(null);
 
+function pick(id: string): void {
+  selectedId.value = id;
+  pickedId.value = id;
+}
+
+// The page's own pick (coming to it, a job gone): the first of the project the panel shows, else
+// the first in the tower.
 watch(
   ordered,
   (list) => {
@@ -71,15 +81,20 @@ watch(
       return;
     }
     if (selectedId.value && selectedId.value === awaited) return;
-    selectedId.value = list[0]?.id ?? null;
+    const shown = panelPath.value;
+    selectedId.value = (shown ? list.find((lap) => lap.place.path === shown) : undefined)?.id ?? list[0]?.id ?? null;
   },
   { immediate: true },
 );
 
 const selected = computed<LapView | null>(() => (selectedId.value ? (byId.value.get(selectedId.value) ?? null) : null));
 
-// The panel shows the job's project or folder; never a run's tab, which is the laps' own.
-usePanelFollow(() => (selected.value && selected.value.place.path ? { path: selected.value.place.path, tab: null } : null));
+// The panel shows the project or folder of the job the user picked; never a run's tab, which is the
+// laps' own. The page's own pick moves nothing: coming to Turlar leaves the panel where it was.
+usePanelFollow(() => {
+  const lap = selected.value;
+  return lap && lap.id === pickedId.value && lap.place.path ? { path: lap.place.path, tab: null } : null;
+});
 
 /* ---------- the dialogs ---------- */
 
@@ -151,7 +166,7 @@ watch(
     lapAsked.value = null;
     const lap = now.laps.find((one) => one.running?.run === run || one.last.some((mark) => mark.id === run));
     if (!lap) return;
-    selectedId.value = lap.id;
+    pick(lap.id);
     openRun(lap.id, run);
   },
   { immediate: true },
@@ -167,7 +182,7 @@ watch(
 
 function saved(id: string): void {
   awaited = id;
-  selectedId.value = id;
+  pick(id);
   void loadLaps();
 }
 
@@ -203,7 +218,7 @@ async function runDays(lap: LapView): Promise<Array<{ date: string; at: number }
  * Sürdür lets run). What writes is dimmed while another Pitwall holds the laps. */
 async function towerMenu(id: string, at: MenuPoint): Promise<void> {
   if (!byId.value.has(id)) return;
-  selectedId.value = id;
+  pick(id);
   const days = await runDays(byId.value.get(id)!);
   // The job may have gone while its days were asked.
   const lap = byId.value.get(id);
@@ -336,7 +351,7 @@ function move(moved: string, beside: string, after: boolean): void {
         :now="now"
         :today="today"
         :elsewhere="elsewhere"
-        @select="(id) => (selectedId = id)"
+        @select="pick"
         @open-run="openRun"
         @new="editing = { lap: null }"
         @move="move"
