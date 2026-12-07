@@ -13,7 +13,7 @@ import Spinner from "../components/Spinner.vue";
 import { HOST_NAMES, codes, checkpointPick, isHidden, isRed, runSub, runWhen } from "../lib/checkpoint";
 import { ago } from "../lib/format";
 import { t } from "../lib/i18n";
-import { useNativeMenu } from "../lib/nativeMenu";
+import { showProjectMenu, type ProjectMenuEntry } from "../lib/projectMenu";
 import { api, now, snapshot } from "../lib/store";
 import type { CodeView, Host, RunStep } from "../lib/types";
 import CodeBlock from "./detail/CodeBlock.vue";
@@ -81,12 +81,13 @@ const empty = computed(() => !rows.value.length);
 const hiddenRows = computed(() => rows.value.filter((row) => row.hidden && hostOk(row)));
 const hiddenOpen = ref(false);
 
-/** A red row's right-click: hide it, or show a hidden one again. */
-const menu = useNativeMenu();
+/** A row's right-click: its project's menu (lib/projectMenu), and under it a red row's hide, or a
+ * hidden one's show again. */
 function rowMenu(event: MouseEvent, row: Row): void {
-  if (row.tone !== "bad") return;
   const hide = !row.hidden;
-  void menu.popup(event, [{ text: t(hide ? "checkpoint.menu.hide" : "checkpoint.menu.show"), action: () => void api.hostsHide(row.path, hide) }]);
+  const extra: ProjectMenuEntry[] =
+    row.tone === "bad" ? [{ kind: "item", key: "hide", label: t(hide ? "checkpoint.menu.hide" : "checkpoint.menu.show"), icon: hide ? "minus" : "eye", enabled: true, run: () => void api.hostsHide(row.path, hide) }] : [];
+  showProjectMenu(event, { kind: "project", path: row.path }, extra);
 }
 
 /** The row picked: a notification's or "Kontrol noktasında aç"'s project, else the first red one,

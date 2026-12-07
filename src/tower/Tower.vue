@@ -26,6 +26,7 @@ import { AGENT_ORDER, agentKey } from "../lib/format";
 import { isStale, leadOf, left, LOW_LEFT, percentText } from "../lib/fuel";
 import { language, t } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
+import { actsInMain, nativeProjectMenu, projectMenuEntries } from "../lib/projectMenu";
 import { openFromOutside } from "../lib/open";
 import { api, connectFuel, fuel, now, snapshot } from "../lib/store";
 import { codes, towerRows, towerSession, towerSettings, towerState } from "../lib/tower";
@@ -161,8 +162,16 @@ function said(project: Project): string {
 
 const menu = useNativeMenu();
 
-/** The tower's own options, as a menu: under the button that asked, or where the pointer is. */
+/** The tower's own options, as a menu: under the button that asked, or where the pointer is; a right
+ * click on a project, its menu as its row's in Pitwall's window, in the system's look
+ * (lib/projectMenu), what reaches beyond the core done in Pitwall's window. */
 function options(event: MouseEvent): void {
+  const path = event.type === "contextmenu" && event.target instanceof Element ? event.target.closest<HTMLElement>("[data-path]")?.dataset.path : undefined;
+  const project = path ? snapshot.value?.projects.find((p) => p.path === path) : undefined;
+  if (project) {
+    void menu.popup(event, nativeProjectMenu(projectMenuEntries({ kind: "project", path: project.path }, project, actsInMain, [], false)));
+    return;
+  }
   const button = (event.currentTarget as HTMLElement | null)?.closest("button")?.getBoundingClientRect();
   const { form, hideStopped } = settings.value;
   const entries: MenuEntry[] = [

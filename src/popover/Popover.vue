@@ -16,6 +16,7 @@ import { useHudWindow } from "../lib/hud/bare";
 import { projectTick } from "../lib/hud/tick";
 import { t } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
+import { actsInMain, nativeProjectMenu, projectMenuEntries } from "../lib/projectMenu";
 import { openFromOutside, openTarget } from "../lib/open";
 import { atWork } from "../lib/pages";
 import { missed, notifications, quiet, quietLine, waits } from "../lib/quiet";
@@ -164,9 +165,10 @@ function openQuietHours(): void {
   void api.openWindow();
 }
 
-/** Right-click on a row: nothing more is told about the project, or it is again. */
+/** Right-click on a row: the project's menu, as its row's in Pitwall's window, in the system's look
+ * (lib/projectMenu); what reaches beyond the core is done in Pitwall's window. */
 function rowMenu(event: MouseEvent, project: Project): void {
-  void menu.popup(event, [{ text: t(project.muted ? "notifications.unmute" : "notifications.mute"), action: () => void api.muteProject(project.path, !project.muted) }]);
+  void menu.popup(event, nativeProjectMenu(projectMenuEntries({ kind: "project", path: project.path }, project, actsInMain, [], false)));
 }
 
 /** Pressed from the keyboard, the button turns busy (disabled) and would drop the focus: the row keeps it. */

@@ -4,20 +4,17 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import AgentMark from "../../components/AgentMark.vue";
 import ServerDot from "../../components/ServerDot.vue";
 import { clock } from "../../lib/day";
-import { toggleFiles } from "../../lib/explorer";
 import { t } from "../../lib/i18n";
-import { lapNewIn } from "../../lib/laps";
-import { useNativeMenu } from "../../lib/nativeMenu";
+import { showProjectMenu } from "../../lib/projectMenu";
 import { KIT } from "../../lib/hud/kit";
 import { HUD_TICK } from "../../lib/hud/types";
 import { cardAgent } from "../../lib/board";
 import { towerPainter } from "../../lib/night/cockpit";
 import { look } from "../../lib/night/live";
 import { openInWindow, openTarget } from "../../lib/open";
-import { isMac, isWindows } from "../../lib/platform";
 import { isWait, lapList, lapOn, lapping, tower, towerRank, type Lane } from "../../lib/overview";
 import { rowKeys } from "../../lib/rows";
-import { api, now, sessions } from "../../lib/store";
+import { now, sessions } from "../../lib/store";
 import type { Agent } from "../../lib/types";
 import { bring, focusLane, openProject, selectLane, toggleServer } from "./acts";
 
@@ -136,23 +133,12 @@ onBeforeUnmount(() => {
 
 /* ---------- acts ---------- */
 
-const menu = useNativeMenu();
-
-/** Right-click: the project's files or its editor, as the project list's row menu begins; the
- * projects folder's a job of the laps' in it and Finder, as its row's menu in the terminal column. */
+/** Right-click: the project's menu, as its row's in the terminal column (lib/projectMenu); the
+ * projects folder's its tabs, a job of the laps' in it and Finder. */
 function rowMenu(event: MouseEvent, lane: Lane): void {
+  event.preventDefault();
   selectLane(lane.path);
-  if (lane.root) {
-    void menu.popup(event, [
-      { text: t("projectMenu.addLap"), action: () => (lapNewIn.value = lane.path) },
-      { text: t(isMac ? "files.reveal.mac" : isWindows ? "files.reveal.windows" : "files.reveal.linux"), action: () => void api.revealFolder(lane.path).catch(() => undefined) },
-    ]);
-    return;
-  }
-  void menu.popup(event, [
-    { text: t("files.show"), accelerator: "CmdOrCtrl+Shift+E", action: () => toggleFiles(lane.path) },
-    { text: t("common.openInEditor"), action: () => void api.openEditor(lane.path) },
-  ]);
+  showProjectMenu(event, lane.root ? { kind: "root", path: lane.path } : { kind: "project", path: lane.path });
 }
 
 /** A click looks at the row's lane, or lets it go; the second click of a double click (which opens

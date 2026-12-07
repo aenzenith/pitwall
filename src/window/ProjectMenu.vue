@@ -3,72 +3,43 @@ import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 
 import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
-import { agentOn } from "../lib/agents";
-import { phase } from "../lib/format";
 import { t } from "../lib/i18n";
-import { isMac, isWindows } from "../lib/platform";
-import { api, snapshot } from "../lib/store";
-import type { Agent, Folder, Project } from "../lib/types";
+import type { MenuPoint } from "../lib/nativeMenu";
+import { projectMenuEntries, type ProjectMenuActs, type ProjectMenuEntry, type ProjectMenuItem, type ProjectMenuSubEntry, type ProjectMenuTarget } from "../lib/projectMenu";
+import { updateProjectSettings } from "../lib/projectSettings";
+import { snapshot } from "../lib/store";
+import type { CustomCommand, Project } from "../lib/types";
+import CommandDialog from "./CommandDialog.vue";
 
 /**
- * A right click on a row of the terminals' project column (TerminalProjects): Pitwall's own menu,
- * since its rows carry the states the list's own do (the dev server's, each command's). For a
- * listed project: its dev server under a head that says how it is, its commands (a running one's
- * click stops it; one marked "ask first" asks on the row, a second click runs it) and its links,
- * each in a list to the right, a new tab of the terminal, its files, its editor and Finder, its
- * star, its notifications, its settings and, when it was added, its removal. For a folder of the
- * projects folder that isn't listed: added and shown, added with a star, its editor and Finder. For
- * the projects folder itself (core/root.rs), no project: a new tab of each kind, a new job of the
- * laps' in it, and Finder.
+ * A project's right click, wherever its row is (lib/projectMenu): Pitwall's own menu, since its
+ * rows carry the states the list's own do (the dev server's, each command's). Its rows are made in
+ * lib/projectMenu, the same everywhere: for a listed project its dev server under a head that says
+ * how it is, its commands (a running one's click stops it; one marked "ask first" asks on the row,
+ * a second click runs it) and its links, each in a list to the right, a new tab of the terminal,
+ * its files, its editor and Finder, its star, its notifications, its settings, the page's own rows
+ * and, when it was added, its removal. For a folder of the projects folder that isn't listed: added
+ * and shown, added with a star, its editor and Finder. For the projects folder itself
+ * (core/root.rs), no project: a new tab of each kind, a new job of the laps' in it, and Finder.
+ * "New command…" opens its dialog here; what else a row does beyond the core is the window's
+ * (`acts`: the terminal panel's, or the main window's for its pages).
  */
-const emit = defineEmits<{
-  /** The dev server's output, in the panel. */
-  output: [path: string];
-  /** A new tab of the project's: a shell, a chat or an agent's session, as "+" opens them. */
-  open: [path: string, kind: "shell" | "chat" | Agent];
-  files: [path: string];
-  settings: [path: string];
-  newCommand: [path: string];
-  /** A project to show in the panel (a folder just added). */
-  pick: [path: string];
-  /** The Turlar page's new job, to run in the projects folder. */
-  lap: [path: string];
-}>();
+const props = withDefaults(
+  defineProps<{
+    acts: Omit<ProjectMenuActs, "newCommand">;
+    /** "Show files" shows its keys: where the window leaves them to it. */
+    keys?: boolean;
+  }>(),
+  { keys: true },
+);
 
-type Target = { kind: "project"; path: string } | { kind: "folder"; folder: Folder } | { kind: "root"; path: string };
-type Dot = "on" | "bad" | "busy" | "idle";
-type Item = {
-  kind: "item";
-  key: string;
-  label: string;
-  icon?: "external" | "terminal" | "restart" | "stop" | "play" | "files" | "editor" | "folder-open" | "star" | "star-filled" | "bell" | "bell-off" | "settings" | "trash" | "plus" | "chat" | "link" | "pulse" | "laps";
-  agent?: Agent;
-  keys?: string;
-  /** Its list to the right. */
-  sub?: SubEntry[];
-  enabled: boolean;
-  danger?: boolean;
-  run?: () => void;
-};
-type Entry = { kind: "head"; key: string; label: string; dot: Dot; meta?: string } | { kind: "sep"; key: string } | Item;
-type SubItem = {
-  kind: "item";
-  key: string;
-  label: string;
-  dot?: Dot;
-  /** A running command's: its click stops it. */
-  stop?: boolean;
-  icon?: "link" | "plus" | "terminal" | "chat";
-  agent?: Agent;
-  meta?: string;
-  enabled: boolean;
-  /** Its click leaves the menu open (the first click on an "ask first" command). */
-  stays?: boolean;
-  run: () => void;
-};
-type SubEntry = { kind: "sep"; key: string } | SubItem;
+type Entry = ProjectMenuEntry;
+type Item = ProjectMenuItem;
+type SubEntry = ProjectMenuSubEntry;
 
-const target = ref<Target | null>(null);
+const target = ref<ProjectMenuTarget | null>(null);
+/** The page's own rows, under the list. */
+const extra = ref<Entry[]>([]);
 const open = computed(() => target.value !== null);
 const active = ref(-1);
 const subOf = ref<number | null>(null);
@@ -92,167 +63,30 @@ const project = computed<Project | null>(() => {
   return snapshot.value?.projects.find((p) => p.path === at.path) ?? null;
 });
 
-const revealLabel = computed(() => t(isMac ? "files.reveal.mac" : isWindows ? "files.reveal.windows" : "files.reveal.linux"));
+/* ---------- "New command…" ---------- */
 
-function sep(key: string): Entry & SubEntry {
-  return { kind: "sep", key };
+/** The dialog the details' Commands open, its command added to the project's. */
+const commandFor = ref<{ path: string; name: string } | null>(null);
+
+function newCommand(path: string): void {
+  const name = snapshot.value?.projects.find((p) => p.path === path)?.name ?? "";
+  commandFor.value = { path, name };
 }
 
-function commandDot(status: Project["commands"][number]["status"]): Dot {
-  if (status === "running") return "on";
-  if (status === "failed") return "bad";
-  if (status === "busy") return "busy";
-  return "idle";
+function saveCommand(command: CustomCommand): void {
+  const to = commandFor.value;
+  commandFor.value = null;
+  if (!to) return;
+  const added = { ...command, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` };
+  void updateProjectSettings(to.path, (settings) => ({ ...settings, commands: [...(settings.commands ?? []), added] }));
 }
 
-/** The project's commands, then "New command…". */
-function commandsSub(p: Project): SubEntry[] {
-  const made: SubEntry[] = p.commands.map((command): SubItem => {
-    const running = command.status === "running";
-    const asks = command.confirm && !running && asking.value === command.id;
-    return {
-      kind: "item",
-      key: `command-${command.id}`,
-      label: asks ? t("projectMenu.runAgain", { name: command.name }) : command.name,
-      dot: commandDot(command.status),
-      stop: running,
-      enabled: command.status !== "busy",
-      stays: command.confirm && !running && !asks,
-      run: () => {
-        if (running) void api.stopCommand(p.path, command.id);
-        // `asks` as the row was drawn: picking it closes the menu first, which forgets `asking`.
-        else if (command.confirm && !asks) asking.value = command.id;
-        else void api.runCommand(p.path, command.id);
-      },
-    };
-  });
-  if (made.length) made.push(sep("cs"));
-  made.push({ kind: "item", key: "new-command", label: t("projectMenu.newCommand"), icon: "plus", enabled: true, run: () => emit("newCommand", p.path) });
-  return made;
-}
-
-/** The project's links, each opened in the browser. */
-function linksSub(p: Project): SubEntry[] {
-  return (p.settings.links ?? []).map((link, at): SubItem => ({
-    kind: "item",
-    key: `link-${at}`,
-    label: link.name || link.url,
-    icon: "link",
-    enabled: true,
-    run: () => void api.openUrl(link.url),
-  }));
-}
-
-/** A new tab: a shell, then a chat and each agent that is on, as "+" lists them. */
-function terminalSub(path: string): SubItem[] {
-  const made: SubItem[] = [{ kind: "item", key: "shell", label: t("terminal.newTab"), icon: "terminal", enabled: true, run: () => emit("open", path, "shell") }];
-  if (agentOn("claude")) {
-    made.push({ kind: "item", key: "chat", label: t("chat.new"), icon: "chat", enabled: true, run: () => emit("open", path, "chat") });
-    made.push({ kind: "item", key: "claude", label: t("terminal.newClaude"), agent: "claude", enabled: true, run: () => emit("open", path, "claude") });
-  }
-  if (agentOn("codex")) made.push({ kind: "item", key: "codex", label: t("terminal.newCodex"), agent: "codex", enabled: true, run: () => emit("open", path, "codex") });
-  return made;
-}
-
-function serverDot(p: Project): Dot {
-  if (p.status === "running") return "on";
-  if (p.status === "crashed") return "bad";
-  if (p.status === "busy") return "busy";
-  return "idle";
-}
-
-function projectEntries(p: Project): Entry[] {
-  const busy = p.status === "busy";
-  // A server a VS Code window runs is that window's: it is shown, never started or stopped here.
-  const own = !p.owner;
-  const head: Entry = {
-    kind: "head",
-    key: "server",
-    label: busy ? phase(p) : t(`status.${p.status}`),
-    dot: serverDot(p),
-    meta: p.status === "running" && p.port ? `:${p.port}` : undefined,
-  };
-  const server: Entry[] = [];
-  if (p.status === "running") {
-    server.push(
-      { kind: "item", key: "browser", label: t("common.openInBrowser"), icon: "external", enabled: true, run: () => void api.openBrowser(p.path) },
-      { kind: "item", key: "output", label: t("switcher.showOutput"), icon: "pulse", enabled: true, run: () => emit("output", p.path) },
-      { kind: "item", key: "restart", label: t("common.restart"), icon: "restart", enabled: own, run: () => void api.act(p.path, "restart") },
-      { kind: "item", key: "stop", label: t("common.stop"), icon: "stop", enabled: own, run: () => void api.act(p.path, "stop") },
-    );
-  } else {
-    server.push({ kind: "item", key: "start", label: t("common.start"), icon: "play", enabled: own && !busy, run: () => void api.act(p.path, "start") });
-    if (p.status === "crashed" || busy) server.push({ kind: "item", key: "output", label: t("switcher.showOutput"), icon: "pulse", enabled: true, run: () => emit("output", p.path) });
-  }
-
-  const made: Entry[] = [head, ...server, sep("s1")];
-  made.push({ kind: "item", key: "commands", label: t("common.commands"), icon: "terminal", sub: commandsSub(p), enabled: true });
-  const links = linksSub(p);
-  if (links.length) made.push({ kind: "item", key: "links", label: t("common.links"), icon: "link", sub: links, enabled: true });
-  made.push({ kind: "item", key: "new", label: t("projectMenu.newIn"), icon: "plus", sub: terminalSub(p.path), enabled: true });
-  // Its keys only where the panel leaves them to the window: elsewhere Ctrl+Shift+E in the panel
-  // splits a pane down (lib/panes: `paneAction`).
-  made.push(
-    sep("s2"),
-    { kind: "item", key: "files", label: t("files.show"), icon: "files", keys: isMac ? "⇧⌘E" : undefined, enabled: true, run: () => emit("files", p.path) },
-    { kind: "item", key: "editor", label: t("common.openInEditor"), icon: "editor", enabled: true, run: () => void api.openEditor(p.path) },
-    { kind: "item", key: "reveal", label: revealLabel.value, icon: "folder-open", enabled: true, run: () => void api.revealFolder(p.path) },
-    sep("s3"),
-    {
-      kind: "item",
-      key: "star",
-      label: t(p.favourite ? "projectMenu.unfavourite" : "window.addFavourite"),
-      icon: p.favourite ? "star-filled" : "star",
-      enabled: true,
-      run: () => void api.setFavourite(p.path, !p.favourite),
-    },
-    { kind: "item", key: "mute", label: t(p.muted ? "notifications.unmute" : "notifications.mute"), icon: p.muted ? "bell" : "bell-off", enabled: true, run: () => void api.muteProject(p.path, !p.muted) },
-    { kind: "item", key: "settings", label: t("detail.projectSettings"), icon: "settings", enabled: true, run: () => emit("settings", p.path) },
-  );
-  // Out of the list, star and all, as the list's own menu takes it.
-  if (p.added || p.favourite) made.push(sep("s4"), { kind: "item", key: "remove", label: t("window.removeProject"), icon: "trash", danger: true, enabled: true, run: () => void api.removeProject(p.path) });
-  return made;
-}
-
-function folderEntries(folder: Folder): Entry[] {
-  return [
-    { kind: "item", key: "add", label: t("projectMenu.addAndOpen"), icon: "plus", enabled: true, run: () => void addFolder(folder.path, false) },
-    { kind: "item", key: "add-star", label: t("projectMenu.addAndStar"), icon: "star", enabled: true, run: () => void addFolder(folder.path, true) },
-    sep("f1"),
-    { kind: "item", key: "editor", label: t("common.openInEditor"), icon: "editor", enabled: true, run: () => void api.openEditor(folder.path) },
-    { kind: "item", key: "reveal", label: revealLabel.value, icon: "folder-open", enabled: true, run: () => void api.revealFolder(folder.path) },
-  ];
-}
-
-/** The projects folder: its new tabs as "+" lists them, a job of the laps' in it, and Finder. */
-function rootEntries(path: string): Entry[] {
-  const tabs = terminalSub(path).map((entry): Item => ({ kind: "item", key: entry.key, label: entry.label, icon: entry.icon, agent: entry.agent, enabled: entry.enabled, run: entry.run }));
-  return [
-    ...tabs,
-    sep("r1"),
-    { kind: "item", key: "lap", label: t("projectMenu.addLap"), icon: "laps", enabled: true, run: () => emit("lap", path) },
-    sep("r2"),
-    { kind: "item", key: "reveal", label: revealLabel.value, icon: "folder-open", enabled: true, run: () => void api.revealFolder(path) },
-  ];
-}
-
-/** Added to Pitwall without a star (as the quick switcher adds one), or with one; then shown. */
-async function addFolder(path: string, star: boolean): Promise<void> {
-  try {
-    await api.addProject(path);
-    if (star) await api.setFavourite(path, true);
-    emit("pick", path);
-  } catch {
-    // Not added: the column's row stays a folder's.
-  }
-}
+const acts = computed<ProjectMenuActs>(() => ({ ...props.acts, newCommand }));
 
 const entries = computed<Entry[]>(() => {
   const at = target.value;
   if (!at) return [];
-  if (at.kind === "folder") return folderEntries(at.folder);
-  if (at.kind === "root") return rootEntries(at.path);
-  return project.value ? projectEntries(project.value) : [];
+  return projectMenuEntries(at, project.value, acts.value, extra.value, props.keys);
 });
 
 /** The rows the keyboard moves over: the items that can be picked, by their place. */
@@ -263,10 +97,16 @@ const subEntries = computed<SubEntry[]>(() => {
 });
 const subItems = computed(() => subEntries.value.flatMap((entry, at) => (entry.kind === "item" && entry.enabled ? [at] : [])));
 
-/** Opens the menu where the pointer is, kept inside the window. */
-function show(event: MouseEvent, what: Target): void {
+/** A command's row: the question while it asks. */
+function subLabel(entry: SubEntry & { kind: "item" }): string {
+  return entry.confirm && asking.value === entry.key ? t("projectMenu.runAgain", { name: entry.label }) : entry.label;
+}
+
+/** Opens the menu where the pointer is, kept inside the window; `rows`: the page's own. */
+function show(event: MenuPoint, what: ProjectMenuTarget, rows: Entry[] = []): void {
   hide();
   target.value = what;
+  extra.value = rows;
   asking.value = null;
   active.value = -1;
   const left = Math.max(8, Math.min(event.clientX, window.innerWidth - WIDTH - 8));
@@ -359,7 +199,12 @@ function pick(at: number): void {
 function pickSub(at: number): void {
   const entry = subEntries.value[at];
   if (entry?.kind !== "item" || !entry.enabled) return;
-  if (!entry.stays) hide();
+  // An "ask first" command's first click asks on its row; the menu stays.
+  if (entry.confirm && asking.value !== entry.key) {
+    asking.value = entry.key;
+    return;
+  }
+  hide();
   entry.run();
 }
 
@@ -406,7 +251,7 @@ function onKey(event: KeyboardEvent): void {
   event.stopPropagation();
 }
 
-defineExpose({ show, hide, open });
+defineExpose({ show, hide, open, newCommand });
 
 onBeforeUnmount(hide);
 </script>
@@ -422,7 +267,7 @@ onBeforeUnmount(hide);
         data-cut="6 6 6 6"
         role="menu"
         tabindex="-1"
-        :aria-label="target?.kind === 'folder' ? target.folder.name : project?.name"
+        :aria-label="target?.kind === 'folder' ? target.folder.name : (project?.name ?? undefined)"
         :style="{ ...place, width: `${WIDTH}px` }"
         @keydown="onKey"
         @mousedown.prevent
@@ -480,7 +325,7 @@ onBeforeUnmount(hide);
             :aria-disabled="!entry.enabled || undefined"
             data-h="row"
             :data-on="subActive === j ? '1' : undefined"
-            :class="['mi', 'si', { hv: subActive === j, off: !entry.enabled, asking: !!asking && entry.key === `command-${asking}` }]"
+            :class="['mi', 'si', { hv: subActive === j, off: !entry.enabled, asking: !!asking && entry.key === asking }]"
             @mouseenter="entry.enabled && (subActive = j)"
             @mouseleave="subActive === j && (subActive = -1)"
             @click="pickSub(j)"
@@ -488,13 +333,14 @@ onBeforeUnmount(hide);
             <span v-if="entry.dot" :class="['dot', entry.dot]"></span>
             <AgentMark v-else-if="entry.agent" :agent="entry.agent" :size="14" />
             <Icon v-else-if="entry.icon" :name="entry.icon" :size="14" class="mark" />
-            <span class="lb">{{ entry.label }}</span>
+            <span class="lb">{{ subLabel(entry) }}</span>
             <span v-if="entry.stop" class="stop" :title="t('common.stop')"><Icon name="stop" :size="11" /></span>
           </div>
         </template>
       </div>
     </template>
   </Teleport>
+  <CommandDialog v-if="commandFor" :command="null" :project-name="commandFor.name" @save="saveCommand" @close="commandFor = null" />
 </template>
 
 <style scoped>

@@ -117,7 +117,7 @@ import { isWindows, keys, primary } from "../lib/platform";
 import { sessionWaits } from "../lib/sessions";
 import { lapNewIn } from "../lib/laps";
 import { shellIcon } from "../lib/shells";
-import { settingsAsked, updateProjectSettings } from "../lib/projectSettings";
+import { settingsAsked } from "../lib/projectSettings";
 import { projectCodexChoice } from "../lib/start";
 import { api, now, panelPlaces, rootPlace, sessions, snapshot, visible } from "../lib/store";
 import { useHoverTip } from "../lib/hoverTip";
@@ -129,10 +129,9 @@ import { firstPick, SEND_KEY, sendBox, sendCounts, sendKey, sendLocks, type Skip
 import { doubleClickAgent, terminalSettings } from "../lib/terminalSettings";
 import { attach, findKey, finds, findStep, fitView, focusView, lent, measure, openFind, paneKeys, showTabs, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
-import type { Agent, AgentStartChoice, ChatStartChoice, CustomCommand, Project, SessionRow, Shell, ShellChoice, TerminalView } from "../lib/types";
+import type { Agent, AgentStartChoice, ChatStartChoice, Project, SessionRow, Shell, ShellChoice, TerminalView } from "../lib/types";
 import AddMenu from "./AddMenu.vue";
 import ChatView from "./chat/ChatView.vue";
-import CommandDialog from "./CommandDialog.vue";
 import OutputLog from "./detail/OutputLog.vue";
 import OutputSearch from "./detail/OutputSearch.vue";
 import LayoutMenu from "./LayoutMenu.vue";
@@ -1033,21 +1032,8 @@ function settingsFromMenu(path: string): void {
   listRequest.value = { path, at: Date.now() };
 }
 
-/** "New command…": the dialog the details' Commands open, its command added to the project's. */
-const commandFor = ref<{ path: string; name: string } | null>(null);
-
-function newCommandFromMenu(path: string): void {
-  const name = snapshot.value?.projects.find((p) => p.path === path)?.name ?? "";
-  commandFor.value = { path, name };
-}
-
-function saveCommandFromMenu(command: CustomCommand): void {
-  const to = commandFor.value;
-  commandFor.value = null;
-  if (!to) return;
-  const added = { ...command, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` };
-  void updateProjectSettings(to.path, (settings) => ({ ...settings, commands: [...(settings.commands ?? []), added] }));
-}
+/** What the menu's rows do beyond the core, in the panel ("New command…" is the menu's own). */
+const menuActs = { output: outputFromMenu, open: openFromMenu, files: filesFromMenu, settings: settingsFromMenu, lap: lapFromMenu, pick: pickAdded };
 
 /* ---------- the history ---------- */
 
@@ -3593,17 +3579,7 @@ defineExpose({ openTerminal, closeShown });
       </Transition>
     </div>
     <ContextMenu ref="tabMenuView" />
-    <ProjectMenu
-      ref="projectMenuView"
-      @output="outputFromMenu"
-      @open="openFromMenu"
-      @files="filesFromMenu"
-      @settings="settingsFromMenu"
-      @new-command="newCommandFromMenu"
-      @pick="pickAdded"
-      @lap="lapFromMenu"
-    />
-    <CommandDialog v-if="commandFor" :command="null" :project-name="commandFor.name" @save="saveCommandFromMenu" @close="commandFor = null" />
+    <ProjectMenu ref="projectMenuView" :acts="menuActs" />
     <!-- After an administrator's shell was asked for, or a start that put none back: a line of its
          own under the terminals (they give up its height), until it is closed. -->
     <Transition name="fade">

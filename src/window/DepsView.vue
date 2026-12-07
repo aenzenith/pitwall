@@ -37,6 +37,7 @@ import {
   type DepState,
 } from "../lib/deps";
 import { useNativeMenu } from "../lib/nativeMenu";
+import { showProjectMenu, type ProjectMenuEntry } from "../lib/projectMenu";
 import { pickRequest } from "../lib/open";
 import { dragRegion } from "../lib/platform";
 import { rowKeys } from "../lib/rows";
@@ -273,20 +274,22 @@ function focusList(): void {
   document.querySelector<HTMLElement>('.deps-rows [data-path][tabindex="0"]')?.focus();
 }
 
-/** Right-click on a project in the list: the native menu with what can be done for it, each
- * install by its own command. */
+/** Right-click on a project in the list: its menu (lib/projectMenu), and under it what the Garage
+ * does for it: each install by its own command, a scan, a check again and its details. */
 function rowMenu(event: MouseEvent, entry: Entry): void {
+  event.preventDefault();
   const { project, report } = entry;
   const checks = shownChecks(report, hidden.value);
   const scannable = checks.filter(canScan).map((check) => check.ecosystem);
-  void menu.popup(event, [
-    ...checks.filter(canInstall).map((check) => ({ text: check.installCommand ?? "", enabled: !anyInstalling(report), action: () => void install(project.path, check.ecosystem) })),
-    { text: t("deps.scanButton"), enabled: scannable.length > 0, action: () => void scan(project.path, scannable) },
-    { text: t("deps.recheck"), action: () => void api.depsCheck(project.path).catch(() => undefined) },
-    "separator",
-    { text: t("sessions.openProject"), action: () => emit("openProject", project.path) },
-    { text: t("common.openInEditor"), action: () => void api.openEditor(project.path) },
-  ]);
+  const extra: ProjectMenuEntry[] = [
+    ...checks.filter(canInstall).map(
+      (check): ProjectMenuEntry => ({ kind: "item", key: `install-${check.ecosystem}`, label: check.installCommand ?? "", icon: "download", enabled: !anyInstalling(report), run: () => void install(project.path, check.ecosystem) }),
+    ),
+    { kind: "item", key: "scan", label: t("deps.scanButton"), icon: "search", enabled: scannable.length > 0, run: () => void scan(project.path, scannable) },
+    { kind: "item", key: "recheck", label: t("deps.recheck"), icon: "restart", enabled: true, run: () => void api.depsCheck(project.path).catch(() => undefined) },
+    { kind: "item", key: "open-project", label: t("sessions.openProject"), icon: "arrow-right", enabled: true, run: () => emit("openProject", project.path) },
+  ];
+  showProjectMenu(event, { kind: "project", path: project.path }, extra);
 }
 
 /* ---------- text ---------- */

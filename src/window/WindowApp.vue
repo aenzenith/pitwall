@@ -21,8 +21,8 @@ import { filters, isFilter, openOrAtWork, type Filter, type Page, type View } fr
 import { onBoard } from "../lib/board";
 import { headKey, hintKey, parseKey, rowKey, useGroupReorder } from "../lib/groupReorder";
 import { useReorder } from "../lib/reorder";
-import { useNativeMenu, type MenuEntry, type MenuPoint } from "../lib/nativeMenu";
-import { askAway, cardRequest, COLLAPSED_HEIGHT, focusPanel, foldPanel, followProject, openInPanel, panelAway, panelPath, panelStand, panelTyping, revealTab, showOutput, terminalCollapsed } from "../lib/panel";
+import { useNativeMenu, type MenuPoint } from "../lib/nativeMenu";
+import { askAway, cardRequest, COLLAPSED_HEIGHT, focusPanel, foldPanel, followProject, openAsPlus, openInPanel, panelAway, panelPath, panelStand, panelTyping, revealTab, showOutput, terminalCollapsed } from "../lib/panel";
 import { followStand, listenPanelState, standPanel } from "../lib/panelStand";
 import { shellRequest } from "../lib/flag";
 import { closeChord, dragRegion, isMac, isWindows, keys, terminalChord } from "../lib/platform";
@@ -30,6 +30,7 @@ import { closeFiles, closeShownTab, filesWindows, frontFiles, minimizeFiles, ope
 import { dirtyFiles } from "../lib/fileEdit";
 import { focusTerminal, listRequest, openInWindow, openTarget, pickOnPage, pickRequest } from "../lib/open";
 import { settingsAsked } from "../lib/projectSettings";
+import { menuSep, registerProjectMenu, type ProjectAct, type ProjectMenuActs, type ProjectMenuEntry, type ProjectMenuSubEntry } from "../lib/projectMenu";
 import { rowKeys } from "../lib/rows";
 import { needsAttention } from "../lib/deps";
 import { api, board, connectBoard, connectDeps, connectFuel, connectLaps, connectSessions, connectUpdate, deps, fuel, laps, loadBoard, loadSessions, now, panelPlace, sessions, snapshot, update, visible } from "../lib/store";
@@ -48,6 +49,7 @@ import { checkpointCount, checkpointPick, hostsOn, pageAsked, runCall } from "..
 import FuelView from "./FuelView.vue";
 import LapsView from "./LapsView.vue";
 import ProjectDetail from "./ProjectDetail.vue";
+import ProjectMenu from "./ProjectMenu.vue";
 import ProjectSuggestions from "./ProjectSuggestions.vue";
 import ResumeDialog from "./ResumeDialog.vue";
 import SessionsView from "./SessionsView.vue";
@@ -658,38 +660,72 @@ function focusSelected(): void {
 
 const menu = useNativeMenu();
 
-/** Right-click on a row: the project's files or its editor; the project goes to another team, to a new one, or out of its own. */
+/** Right-click on a row: the project's menu (window/ProjectMenu), and under it what the list does
+ * with it: its team (another, a new one, or out of its own) and, while `pitwall://` links are
+ * answered, its links to copy. */
 function rowMenu(event: MouseEvent, project: Project): void {
+  event.preventDefault();
   selectProject(project.path);
   const own = teamOf(project.path);
-  const entries: MenuEntry[] = [
-    { text: t("files.show"), accelerator: "CmdOrCtrl+Shift+E", action: () => toggleFiles(project.path) },
-    { text: t("common.openInEditor"), action: () => void api.openEditor(project.path) },
-    "separator",
-  ];
-  entries.push(...teams.value.filter((team) => team.id !== own?.id).map((team) => ({ text: t("team.moveTo", { team: team.name }), action: () => moveToTeam(project.path, team.id) })));
-  entries.push({ text: t("team.newMenu"), action: () => (teamAsk.value = { kind: "create", projects: [project.path], show: false }) });
-  if (own) entries.push("separator", { text: t("team.leave"), action: () => void leaveTeam(project.path) });
-  entries.push("separator", { text: t(project.muted ? "notifications.unmute" : "notifications.mute"), action: () => void api.muteProject(project.path, !project.muted) });
-  // Out of the list, star and all; a VS Code window that has it open, or a server of it that runs, still shows it.
-  if (project.added || project.favourite) entries.push("separator", { text: t("window.removeProject"), action: () => void api.removeProject(project.path) });
+  const team: ProjectMenuSubEntry[] = teams.value
+    .filter((each) => each.id !== own?.id)
+    .map((each): ProjectMenuSubEntry => ({ kind: "item", key: `team-${each.id}`, label: t("team.moveTo", { team: each.name }), icon: "users", enabled: true, run: () => moveToTeam(project.path, each.id) }));
+  team.push({ kind: "item", key: "team-new", label: t("team.newMenu"), icon: "plus", enabled: true, run: () => (teamAsk.value = { kind: "create", projects: [project.path], show: false }) });
+  if (own) team.push(menuSep("team-s"), { kind: "item", key: "team-leave", label: t("team.leave"), icon: "minus", enabled: true, run: () => void leaveTeam(project.path) });
+  const extra: ProjectMenuEntry[] = [{ kind: "item", key: "team", label: t("team.kind"), icon: "users", sub: team, enabled: true }];
   // While `pitwall://` links are answered: the project's own, to copy (Raycast, Shortcuts, scripts).
   // Not for a name another listed project shares: a link on it does nothing.
   const named = projects.value.filter((other) => other.name === project.name).length;
-  if (snapshot.value?.settings.cli?.links && named === 1) entries.push("separator", { text: t("cli.copyLink"), items: linkEntries(project.path) });
-  void menu.popup(event, entries);
+  if (snapshot.value?.settings.cli?.links && named === 1) extra.push({ kind: "item", key: "copy-link", label: t("cli.copyLink"), icon: "copy", sub: linkEntries(project.path), enabled: true });
+  projectMenuView.value?.show(event, { kind: "project", path: project.path }, extra);
 }
 
 /** A project's `pitwall://` links, each copied by its line of the row's menu. */
-function linkEntries(path: string): MenuEntry[] {
+function linkEntries(path: string): ProjectMenuSubEntry[] {
   const copy = (action: import("../lib/types").LinkAction) => () => void api.cliCopyLink(path, action);
   return [
-    { text: t("common.start"), action: copy("start") },
-    { text: t("common.restart"), action: copy("restart") },
-    { text: t("common.stop"), action: copy("stop") },
-    "separator",
-    { text: t("cli.link.show"), action: copy("show") },
+    { kind: "item", key: "link-start", label: t("common.start"), icon: "play", enabled: true, run: copy("start") },
+    { kind: "item", key: "link-restart", label: t("common.restart"), icon: "restart", enabled: true, run: copy("restart") },
+    { kind: "item", key: "link-stop", label: t("common.stop"), icon: "stop", enabled: true, run: copy("stop") },
+    menuSep("link-s"),
+    { kind: "item", key: "link-show", label: t("cli.link.show"), icon: "window", enabled: true, run: copy("show") },
   ];
+}
+
+/* ---------- a project's menu, on every page ---------- */
+
+const projectMenuView = ref<InstanceType<typeof ProjectMenu> | null>(null);
+
+/** What the menu's rows do beyond the core, from a page: in the terminal panel (wherever it
+ * stands, lib/panel), the Files window, the project's details, the Turlar page. */
+const pageActs: Omit<ProjectMenuActs, "newCommand"> = {
+  output: (path) => {
+    settingsOpen.value = false;
+    showOutput(path, null);
+  },
+  open: (path, kind) => {
+    settingsOpen.value = false;
+    if (kind === "shell") openInPanel(path, false);
+    else openAsPlus(path, kind);
+  },
+  files: (path) => revealFiles(path),
+  settings: (path) => {
+    settingsAsked.value = path;
+    revealProject(path);
+  },
+  lap: (path) => {
+    settingsOpen.value = false;
+    lapNewIn.value = path;
+  },
+  // A folder's rows are the terminal column's alone.
+  pick: () => undefined,
+};
+
+/** A row of the popover's or the mini tower's menu, done here (lib/projectMenu: `actsInMain`). */
+function projectAct({ path, act }: ProjectAct): void {
+  if (act === "output" || act === "files" || act === "settings" || act === "lap") pageActs[act](path);
+  else if (act === "newCommand") projectMenuView.value?.newCommand(path);
+  else pageActs.open(path, act);
 }
 
 /** The Files windows open, as the sidebar lists them under Garage: each by its project's name. */
@@ -826,6 +862,7 @@ let unlistenFuelReveal: UnlistenFn | null = null;
 let unlistenTerminal: UnlistenFn | null = null;
 let unlistenFocus: UnlistenFn | null = null;
 let unlistenPage: UnlistenFn | null = null;
+let unlistenProjectAct: UnlistenFn | null = null;
 
 /** From the switcher (`/`): that page of the window. Settings opens over the page shown and "Add
  * project" asks for the folder; any other page closes Settings, which would cover it. */
@@ -982,6 +1019,9 @@ function openClaudeTerminal(): void {
 onMounted(async () => {
   window.addEventListener("keydown", onKey);
   window.addEventListener("focus", lookForAgents);
+  registerProjectMenu((at, target, extra) => projectMenuView.value?.show(at, target, extra));
+  // A row of the popover's or the mini tower's project menu that is done here.
+  unlistenProjectAct = await listen<ProjectAct>("project-act", (event) => projectAct(event.payload));
   unlistenReveal = await listen<{ path: string; job: string }>("reveal-output", (event) => revealOutput(event.payload.path, event.payload.job));
   // `settings`: the project's settings asked for (the terminals' own window's project menu).
   unlistenProject = await listen<{ path: string; settings?: boolean }>("reveal-project", (event) => {
@@ -1040,6 +1080,8 @@ onBeforeUnmount(() => {
   unlistenTerminal?.();
   unlistenFocus?.();
   unlistenPage?.();
+  unlistenProjectAct?.();
+  registerProjectMenu(null);
   unlistenResize?.();
   unlistenPanelState?.();
 });
@@ -1515,6 +1557,9 @@ function server(project: Project): string {
 
     <!-- The selected project's files, floating over whatever page is up (⇧⌘E, the details' button). -->
     <FilesWindows />
+
+    <!-- A project's right click on a page (lib/projectMenu: `showProjectMenu`). -->
+    <ProjectMenu ref="projectMenuView" :acts="pageActs" />
 
     <SettingsView v-if="settingsOpen" :start-tab="settingsTab" :start-part="settingsPart" :start-agent="settingsAgent" @close="settingsOpen = false" @open-update="updateOpen = true" @open-setup="openSetup" @open-whats-new="whatsNewOpen = true" />
     <!-- Opened from Settings › About too: the later dialog comes up over that one. -->
