@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.35.1](https://github.com/aenzenith/pitwall/compare/v1.35.0...v1.35.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **checkpoint:** GitHub's own runs passed for CI and long runs overflowed ([6e30a1d](https://github.com/aenzenith/pitwall/commit/6e30a1dd407f09f7a5cd0c0201cf5aacf3a49d7b))
+* **checkpoint:** Settings left out Bitbucket's user scope ([c71e836](https://github.com/aenzenith/pitwall/commit/c71e836161e01601ebf393cf6e7ac6bea8069fb7))
+
 ## [1.35.0](https://github.com/aenzenith/pitwall/compare/v1.34.4...v1.35.0) (2026-12-07)
 
 
