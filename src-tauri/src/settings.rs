@@ -174,11 +174,67 @@ impl ProjectClickUp {
 }
 
 /// Settings › Integrations: each integration's switch. This Mac's own, in no backup.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Integrations {
     pub clickup: IntegrationSwitch,
     pub calendar: CalendarSettings,
+    /// The checkpoint's hosts (`core/hosts.rs`): Bitbucket reads nothing before its token is
+    /// given, GitHub nothing before the user turns it on.
+    pub bitbucket: HostSettings,
+    #[serde(default = "HostSettings::github")]
+    pub github: HostSettings,
+}
+
+/// Settings › Integrations › Bitbucket or GitHub (`core/hosts.rs`): the host's switch, the listed
+/// projects turned off (by path), whether its runs and reviews stand on the Overview's road
+/// (`overview`), whether the reviews asked of the user are read (`reviews`), and which changes are
+/// told (`notify`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HostSettings {
+    pub on: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub off: Vec<String>,
+    pub overview: bool,
+    pub reviews: bool,
+    pub notify: HostNotify,
+}
+
+impl Default for HostSettings {
+    fn default() -> Self {
+        Self { on: true, off: Vec::new(), overview: true, reviews: true, notify: HostNotify::default() }
+    }
+}
+
+impl HostSettings {
+    /// GitHub's: off until the user turns it on, as it reads with their own `gh` session.
+    pub fn github() -> Self {
+        Self { on: false, ..Self::default() }
+    }
+}
+
+/// What a host's changes are told of: a run that ended red or couldn't start, one back to green,
+/// a review asked, the user's pull request approved or merged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HostNotify {
+    pub failed: bool,
+    pub green: bool,
+    pub review: bool,
+    pub done: bool,
+}
+
+impl Default for HostNotify {
+    fn default() -> Self {
+        Self { failed: true, green: false, review: true, done: false }
+    }
+}
+
+impl Default for Integrations {
+    fn default() -> Self {
+        Self { clickup: IntegrationSwitch::default(), calendar: CalendarSettings::default(), bitbucket: HostSettings::default(), github: HostSettings::github() }
+    }
 }
 
 /// Settings › Integrations › Takvim (`calendar/`, `core/calendar.rs`; macOS only so far). Off until

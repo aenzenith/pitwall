@@ -50,6 +50,7 @@ mod codex_usage;
 mod codex_spend;
 mod voice;
 mod calendar;
+mod hosts;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -202,6 +203,11 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
         CoreEvent::RevealPage(page) => {
             tray::show_main(app);
             let _ = app.emit("reveal-page", serde_json::json!({ "page": page }));
+        }
+        // The checkpoint's page, as a page is shown, the project's row picked.
+        CoreEvent::RevealCheckpoint(path) => {
+            tray::show_main(app);
+            let _ = app.emit("reveal-page", serde_json::json!({ "page": "checkpoint", "path": path }));
         }
         // The Fuel page, as a page is shown, on that agent's part.
         CoreEvent::RevealFuel(agent) => {
@@ -600,6 +606,15 @@ pub fn run() {
             commands::calendar_option,
             commands::calendar_join,
             commands::calendar_privacy,
+            commands::hosts_view,
+            commands::bitbucket_connect,
+            commands::bitbucket_disconnect,
+            commands::hosts_option,
+            commands::hosts_project,
+            commands::hosts_refresh,
+            commands::hosts_log,
+            commands::hosts_open,
+            commands::hosts_card,
             commands::sessions_meta,
             commands::set_sessions_meta,
             commands::terminal_buffer,

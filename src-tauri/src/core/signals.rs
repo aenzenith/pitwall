@@ -70,6 +70,15 @@ pub enum SignalKind {
     /// (`Core::update_waits`); `detail` is the version. About no project: `path` is empty, and it
     /// never leaves for the phone.
     Update,
+    /// A branch's CI run ended red, or ended without starting a job (`hosts.rs`); `detail` is the
+    /// run's label.
+    RunFailed,
+    /// A branch's CI run is green after a red one; `detail` is the run's label.
+    RunGreen,
+    /// A review was asked of the user; `detail` is the pull request's `#id`.
+    ReviewAsked,
+    /// The user's pull request was approved or merged; `detail` is its `#id`.
+    PrDone,
 }
 
 /// One thing worth telling the user, as its source saw it.
@@ -114,6 +123,12 @@ impl SignalKind {
     /// Opening it brings a Claude session up, not Pitwall's window.
     pub fn is_claudes(self) -> bool {
         self.waits() || self == Self::ClaudeLongTurn
+    }
+
+    /// Bitbucket's or GitHub's (`hosts.rs`): its banner is worded by its source, its click opens
+    /// the checkpoint's page.
+    pub fn is_hosts(self) -> bool {
+        matches!(self, Self::RunFailed | Self::RunGreen | Self::ReviewAsked | Self::PrDone)
     }
 
     /// A lap's run ended (`laps/`): its `detail` is the job's name, and its `path` may be a folder
@@ -241,6 +256,11 @@ fn decide(settings: &Settings, signal: &Signal, quiet: bool, again: bool) -> Ver
         LapDone | LapFailed => (true, None),
         // Told once a version (`Core::update_waits`), with no switch of its own.
         Update => (true, None),
+        // Each host's own boxes decided it before it came (`hosts.rs`); a red run and a review asked
+        // sound as a crash and a command's end do.
+        RunFailed => (true, Some(&sounds.server_crashed)),
+        ReviewAsked => (true, Some(&sounds.command_done)),
+        RunGreen | PrDone => (true, None),
     };
     let sound = sound.filter(|id| !id.is_empty());
 
@@ -301,6 +321,8 @@ fn banner(signal: &Signal, paused: bool) -> Option<Banner> {
         CommandFailed => t!("core.signal.commandFailed", name = detail),
         DepsWaiting => t!("core.signal.deps"),
         FuelHigh | CardReview | Update => return None,
+        // Worded by the checkpoint itself (`signal_with`).
+        RunFailed | RunGreen | ReviewAsked | PrDone => return None,
         // The job's name; the project's (or the folder's) is the title.
         LapDone => t!("core.signal.lapDone", name = detail),
         LapFailed if paused => t!("core.signal.lapPaused", name = detail),
@@ -499,6 +521,13 @@ impl Core {
     /// The one door.
     pub(super) fn signal(&self, signal: Signal) {
         self.signals(vec![signal]);
+    }
+
+    /// A signal whose banner's words its source gives (the checkpoint's, `hosts.rs`): titled with
+    /// the project's name, under the door's own id.
+    pub(super) fn signal_with(&self, signal: Signal, body: String) {
+        let banner = Banner { id: banner_id(&signal), title: signal.name.clone(), body };
+        self.tell(vec![(Some(banner), signal)], true);
     }
 
     /// Several at once (the turns one scan found waiting): each on its own, one sound for the lot.
@@ -863,6 +892,7 @@ impl Core {
             LapDone | LapFailed => self.emit(CoreEvent::RevealPage("laps")),
             // The window, with the update's dialog over it.
             Update => self.emit(CoreEvent::RevealPage("update")),
+            RunFailed | RunGreen | ReviewAsked | PrDone => self.emit(CoreEvent::RevealCheckpoint(path.to_string())),
         }
     }
 }
@@ -871,7 +901,7 @@ impl Core {
 mod tests {
     use super::*;
 
-    const KINDS: [SignalKind; 13] = [
+    const KINDS: [SignalKind; 17] = [
         SignalKind::ClaudeAsking,
         SignalKind::ClaudePermission,
         SignalKind::ClaudeFinished,
@@ -885,6 +915,10 @@ mod tests {
         SignalKind::LapDone,
         SignalKind::LapFailed,
         SignalKind::Update,
+        SignalKind::RunFailed,
+        SignalKind::RunGreen,
+        SignalKind::ReviewAsked,
+        SignalKind::PrDone,
     ];
 
     fn about(kind: SignalKind, path: &str) -> Signal {

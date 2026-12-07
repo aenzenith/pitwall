@@ -1,19 +1,23 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
 import Marquee from "../../components/Marquee.vue";
+import SectorBar from "../../components/SectorBar.vue";
+import Spinner from "../../components/Spinner.vue";
 import { agentOf } from "../../lib/agents";
 import { cardAgent } from "../../lib/board";
 import { serverLines, useAddress } from "../../lib/address";
 import { filesShown, toggleFiles } from "../../lib/explorer";
-import { editorName, gitLine, heldLine } from "../../lib/format";
+import { HOST_NAMES, clock, codeOf, delta, failedStep, giveLabel, giveRun, giveRunMenu, hostSettings, isRed, reviewLine, runCall, runEnd, runSub, runTitle, span } from "../../lib/checkpoint";
+import { ago, editorName, gitLine, heldLine } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { resultLabel } from "../../lib/laps";
 import { fuels, isWait, lapList, lapOn, tower, tray, trayAgent, unreadRun, waiting, type Lane, type LaneAgent } from "../../lib/overview";
 import { cockpitGive } from "../../lib/night/cockpit";
 import { isMac, isWindows, keys } from "../../lib/platform";
+import { projectAgent } from "../../lib/start";
 import { api, now, sessions, snapshot } from "../../lib/store";
 import type { Card } from "../../lib/types";
 import AddressLine from "../detail/AddressLine.vue";
@@ -49,6 +53,35 @@ const server = computed(() => serverLines(project.value, address.value, now.valu
 
 /** The commands that started with the server and wait for the user: a box each, under it. */
 const held = computed(() => project.value.commands.flatMap((command) => (command.held ? [{ ...command, why: heldLine(command.held) }] : [])));
+
+/** What Bitbucket or GitHub said of the project (Kontrol noktası): its pull request, the reviews asked
+ * of the user and its newest run, while the host's "Show on the Overview" is on. No log here: the
+ * run's row opens its call. */
+const code = computed(() => {
+  const read = props.lane.root ? null : codeOf(props.lane.path);
+  return read && hostSettings(read.host)?.overview !== false && (read.pr || read.run || read.asks.length) ? read : null;
+});
+const run = computed(() => code.value?.run ?? null);
+const red = computed(() => failedStep(run.value));
+const codeAgent = computed(() => projectAgent(project.value));
+/** The run row's right: when it ends, its pace against the last green run, or its length. */
+const runRight = computed(() => {
+  const r = run.value;
+  if (!r) return "";
+  if (r.state === "running") {
+    const end = runEnd(r);
+    return end ? clock(end) : "";
+  }
+  if (r.state === "ok") return delta(r) ?? (r.ended ? span(r.ended - r.started) : "");
+  return r.ended ? span(r.ended - r.started) : "";
+});
+const runStrip = computed(() => (isRed(run.value) ? "bad" : run.value?.state === "ok" ? "run" : "white"));
+const giving = ref(false);
+function giveCode(): void {
+  if (giving.value) return;
+  giving.value = true;
+  void giveRun(props.lane.path).finally(() => (giving.value = false));
+}
 
 /** A session's name, as the Sessions page lists it. */
 function titleOf(agent: LaneAgent): string {
@@ -149,6 +182,57 @@ const laps = computed(() =>
         </div>
       </div>
 
+      <!-- Kontrol noktası: the branch's pull request, the reviews asked of the user, the newest run. -->
+      <div v-if="code" class="psec kod">
+        <div class="pl"><span>{{ t("checkpoint.section") }} · <span lang="en">{{ HOST_NAMES[code.host] }}</span></span><i data-h="rule" data-fade="right" aria-hidden="true"></i></div>
+        <div v-if="code.pr" class="prow">
+          <Icon name="pull-request" :size="12" class="kpr" />
+          <span class="pt"><b>#{{ code.pr.id }} {{ code.pr.title }}</b><small :class="{ okw: code.pr.approvals > 0 && !code.pr.changes }">{{ reviewLine(code) }}</small></span>
+        </div>
+        <template v-for="ask in code.asks" :key="ask.id">
+          <div class="prow kask">
+            <Icon name="eye" :size="12" class="keye" />
+            <span class="pt"><b>#{{ ask.id }} {{ ask.title }}</b><small>{{ t("checkpoint.ask.line", { who: ask.author }) }}</small></span>
+            <span class="num pm kwt">{{ ago(ask.at, now) }}</span>
+          </div>
+          <div class="kacts">
+            <button type="button" data-h="btn" data-tone="warn" class="mb kw" @click="api.hostsOpen(lane.path, 'ask', ask.id)"><Icon name="arrow-up-right" :size="11" />{{ t("checkpoint.ask.review") }}</button>
+            <span class="khint">{{ t(`checkpoint.ask.hint.${code.host}`) }}</span>
+          </div>
+        </template>
+        <div
+          v-if="run"
+          :class="['prow', 'card', 'krun', run.state]"
+          :data-strip="runStrip"
+          role="button"
+          tabindex="0"
+          :title="t('checkpoint.run.openTitle')"
+          @click="runCall = lane.path"
+          @keydown.enter.prevent="runCall = lane.path"
+        >
+          <span class="kg">
+            <Spinner v-if="run.state === 'running'" :size="10" />
+            <Icon v-else-if="isRed(run)" name="close" :size="11" />
+            <Icon v-else-if="run.state === 'ok'" name="check" :size="11" />
+            <Icon v-else name="minus" :size="11" />
+          </span>
+          <span class="pt"><b>{{ runTitle(run) }}</b><small :class="{ bad: isRed(run) }">{{ runSub(run, now) }}</small></span>
+          <span class="num pm">{{ runRight }}</span>
+        </div>
+        <div v-if="run" class="ksec"><SectorBar :steps="run.steps" labels /></div>
+        <div v-if="run?.state === 'nostart'" class="kacts">
+          <button type="button" data-h="btn" class="mb" @click="api.hostsOpen(lane.path, 'run')"><Icon name="arrow-up-right" :size="11" />{{ t(`checkpoint.openHost.${code.host}`) }}</button>
+          <span class="khint">{{ t("checkpoint.noLog") }}</span>
+        </div>
+        <div v-if="red" class="kacts">
+          <span class="ksplit">
+            <button type="button" data-h="btn" :data-tone="codeAgent" class="mb cl" :disabled="giving" @click="giveCode"><AgentMark :agent="codeAgent" :size="11" />{{ giveLabel(codeAgent) }}</button>
+            <button type="button" data-h="btn" :data-tone="codeAgent" class="mb cl only" :aria-label="t('checkpoint.give.more')" :title="t('checkpoint.give.more')" @click="giveRunMenu(lane.path)"><Icon name="chevron-down" :size="10" /></button>
+          </span>
+          <button type="button" data-h="btn" class="mb" @click="runCall = lane.path">{{ t("checkpoint.details") }}</button>
+        </div>
+      </div>
+
       <div v-if="lane.agents.length" class="psec">
         <div class="pl"><span>{{ t("settings.agents") }}</span><i data-h="rule" data-fade="right" aria-hidden="true"></i></div>
         <div v-for="agent in lane.agents" :key="agent.key" :class="['prow', 'agent', agent.agent, agent.state]">
@@ -195,3 +279,71 @@ const laps = computed(() =>
     </div>
   </div>
 </template>
+
+<style>
+/* Kontrol noktası's section of the lane's panel (the Overview's own words: the rows, buttons and
+   labels above it are OverviewView's). */
+.overview .psec.kod .kpr {
+  color: var(--ov-dim);
+  flex-shrink: 0;
+}
+.overview .psec.kod .okw {
+  color: var(--run-text);
+}
+.overview .psec.kod .kg {
+  width: 12px;
+  display: inline-flex;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--run-text);
+}
+.overview .psec.kod .krun {
+  cursor: pointer;
+}
+.overview .psec.kod .krun.failed .kg,
+.overview .psec.kod .krun.nostart .kg,
+.overview .psec.kod .krun.failed .pm,
+.overview .psec.kod .krun.nostart .pm {
+  color: var(--crash-text);
+}
+.overview .psec.kod .krun.running .kg,
+.overview .psec.kod .krun.stopped .kg {
+  color: var(--ov-dim);
+}
+.overview .psec.kod .krun.ok .pm {
+  color: var(--run-text);
+}
+.overview .psec.kod .ksplit {
+  display: inline-flex;
+  gap: 2px;
+}
+.overview .psec.kod .kwt,
+.overview .psec.kod .keye,
+.overview .psec.kod .kask small,
+.overview .psec.kod .mb.kw {
+  color: var(--warn-text);
+}
+.overview .psec.kod .keye {
+  flex-shrink: 0;
+}
+.overview .psec.kod .khint {
+  align-self: center;
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--ov-dim);
+}
+.overview .psec.kod .ksec {
+  padding: 2px 22px 6px 26px;
+}
+.overview .psec.kod .ksec .sectors {
+  width: 100%;
+}
+.overview .psec.kod .kacts {
+  display: flex;
+  gap: 6px;
+  padding: 0 4px 4px 26px;
+}
+:root .overview.holo .psec.kod .mb.cl[data-tone="codex"] {
+  color: var(--ov-codex-text);
+}
+</style>

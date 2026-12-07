@@ -1,0 +1,334 @@
+<script setup lang="ts">
+// The checkpoint (Kontrol noktası): every listed project's pull request, the reviews asked of the
+// user and each branch's newest CI run, read from Bitbucket and GitHub (core/hosts.rs), in four
+// groups (reviews asked, red, running, green), each run's jobs as sectors. The row picked opens on
+// the right whole, its red step's log with it (detail/CodeBlock).
+import { computed, onMounted, ref, watch } from "vue";
+
+import SectorBar from "../components/SectorBar.vue";
+import Spinner from "../components/Spinner.vue";
+import { HOST_NAMES, codes, checkpointPick, isRed, runSub, runWhen } from "../lib/checkpoint";
+import { ago } from "../lib/format";
+import { t } from "../lib/i18n";
+import { api, now, snapshot } from "../lib/store";
+import type { CodeView, Host, RunStep } from "../lib/types";
+import CodeBlock from "./detail/CodeBlock.vue";
+
+type Tone = "ask" | "bad" | "live" | "ok";
+type Row = { key: string; path: string; name: string; host: Host; line: string; sub: string; tone: Tone; when: string; steps: RunStep[] | null; stopped?: boolean };
+
+const nameOf = (path: string): string => snapshot.value?.projects.find((p) => p.path === path)?.name ?? path.split("/").pop() ?? path;
+
+const rows = computed<Row[]>(() => {
+  const out: Row[] = [];
+  for (const code of codes.value) {
+    const name = nameOf(code.path);
+    const host = code.host;
+    for (const ask of code.asks) {
+      out.push({ key: `${code.path}#ask${ask.id}`, path: code.path, name, host, line: `#${ask.id} ${ask.title}`, sub: t("checkpoint.ask.line", { who: ask.author }), tone: "ask", when: ago(ask.at, now.value), steps: null });
+    }
+    const run = code.run;
+    if (!run) continue;
+    const tone: Tone = isRed(run) ? "bad" : run.state === "running" ? "live" : "ok";
+    out.push({
+      key: `${code.path}#run`,
+      path: code.path,
+      name,
+      host,
+      line: code.pr ? `#${code.pr.id} ${code.pr.title}` : `${run.label} · ${code.branch}`,
+      sub: code.pr ? `${run.label} · ${runSub(run, now.value)}` : runSub(run, now.value),
+      tone,
+      when: runWhen(run, now.value),
+      steps: run.steps,
+      stopped: run.state === "stopped",
+    });
+  }
+  return out;
+});
+
+const GROUPS: { id: Tone; label: "checkpoint.group.ask" | "checkpoint.group.red" | "checkpoint.group.running" | "checkpoint.group.green" }[] = [
+  { id: "ask", label: "checkpoint.group.ask" },
+  { id: "bad", label: "checkpoint.group.red" },
+  { id: "live", label: "checkpoint.group.running" },
+  { id: "ok", label: "checkpoint.group.green" },
+];
+
+/** Both hosts, or one of them. */
+const seg = ref<"all" | Host>("all");
+const hostsShown = computed(() => new Set(codes.value.map((code: CodeView) => code.host)));
+const shown = computed(() => GROUPS.map((group) => ({ ...group, rows: rows.value.filter((row) => row.tone === group.id && (seg.value === "all" || row.host === seg.value)) })));
+const empty = computed(() => !rows.value.length);
+
+/** The row picked: a notification's or "Kontrol noktasında aç"'s project, else the first red one,
+ * else the first. */
+const chosen = ref<string | null>(null);
+function pickPath(path: string): void {
+  const row = rows.value.find((r) => r.path === path && r.tone !== "ask") ?? rows.value.find((r) => r.path === path);
+  if (row) chosen.value = row.key;
+}
+watch(
+  checkpointPick,
+  (path) => {
+    if (!path) return;
+    pickPath(path);
+    checkpointPick.value = null;
+  },
+  { immediate: true },
+);
+const picked = computed(() => {
+  const listed = shown.value.flatMap((group) => group.rows);
+  return listed.find((row) => row.key === chosen.value) ?? listed.find((row) => row.tone === "bad") ?? listed[0] ?? null;
+});
+
+/** Everything read again as the page opens, at most once a minute. */
+let asked = 0;
+onMounted(() => {
+  if (Date.now() - asked > 60_000) {
+    asked = Date.now();
+    void api.hostsRefresh();
+  }
+});
+</script>
+
+<template>
+  <main class="checkpoint">
+    <header class="checkpoint-bar" data-tauri-drag-region>
+      <div class="heading">
+        <span class="title">{{ t("checkpoint.title") }}</span>
+        <span class="subtitle">{{ t("checkpoint.subtitle") }}</span>
+      </div>
+      <span class="grow"></span>
+      <div v-if="hostsShown.size > 1" class="seg" data-h="seg" role="group" :aria-label="t('checkpoint.hosts')">
+        <button type="button" data-h="btn" :data-sel="seg === 'all' ? '1' : '0'" :class="{ on: seg === 'all' }" @click="seg = 'all'">{{ t("checkpoint.all") }}</button>
+        <button v-for="host in ['bitbucket', 'github'] as Host[]" :key="host" type="button" data-h="btn" lang="en" :data-sel="seg === host ? '1' : '0'" :class="{ on: seg === host }" @click="seg = host">{{ HOST_NAMES[host] }}</button>
+      </div>
+    </header>
+    <div :class="['body', { solo: empty }]">
+      <section class="col" data-h="sheet" data-bend="left" data-cut="4 14 4 14" data-grid="0 0 0 0">
+        <div v-if="empty" class="empty">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12" /></svg>
+          <b>{{ t("checkpoint.empty.title") }}</b>
+          <span>{{ t("checkpoint.empty.body") }}</span>
+        </div>
+        <template v-for="group in shown" :key="group.id">
+          <div v-if="group.rows.length" class="gl section-label">{{ t(group.label) }} <span class="n">{{ group.rows.length }}</span></div>
+          <button
+            v-for="row in group.rows"
+            :key="row.key"
+            type="button"
+            data-h="row"
+            :data-on="picked?.key === row.key ? '1' : undefined"
+            :class="['row', row.tone, { on: picked?.key === row.key, stopped: row.stopped }]"
+            @click="chosen = row.key"
+          >
+            <span class="sg">
+              <Spinner v-if="row.tone === 'live'" :size="10" />
+              <svg v-else-if="row.tone === 'bad'" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              <svg v-else-if="row.tone === 'ask'" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+              <svg v-else-if="row.stopped" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 12h12" /></svg>
+              <svg v-else width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+            </span>
+            <span class="tx">
+              <span class="l1"><b>{{ row.name }}</b><span class="ln">{{ row.line }}</span></span>
+              <span class="l2"><span lang="en">{{ HOST_NAMES[row.host] }}</span> · {{ row.sub }}</span>
+            </span>
+            <SectorBar v-if="row.steps" class="rsb" :steps="row.steps" labels />
+            <span class="when">{{ row.when }}</span>
+          </button>
+        </template>
+      </section>
+      <section v-if="!empty && picked" class="side" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 0 0 0">
+        <div class="side-head">
+          <span class="sh-name">{{ picked.name }}</span>
+        </div>
+        <CodeBlock :key="picked.path" :path="picked.path" full />
+      </section>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.checkpoint {
+  position: relative;
+  flex-grow: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+}
+.checkpoint-bar {
+  height: 56px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px 0 22px;
+}
+.heading {
+  display: flex;
+  flex-direction: column;
+}
+.title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.subtitle {
+  font-size: 12px;
+  color: var(--text-subtle);
+}
+.grow {
+  flex: 1;
+}
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+}
+.seg button {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.seg button.on {
+  color: var(--text-strong);
+}
+.body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 560px;
+  gap: 14px;
+  padding: 4px 14px 14px;
+}
+.body.solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.col {
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+}
+.side {
+  padding: 6px 0;
+  overflow: auto;
+}
+.side-head {
+  padding: 14px 20px 4px;
+}
+.sh-name {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.gl {
+  padding: 14px 12px 6px;
+  display: flex;
+  gap: 8px;
+}
+.gl:first-child {
+  padding-top: 4px;
+}
+.gl .n {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+.row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--text-soft);
+}
+.row .sg {
+  display: inline-flex;
+  justify-content: center;
+  color: var(--run-text);
+}
+.row.bad .sg {
+  color: var(--bad-text);
+}
+.row.live .sg,
+.row.stopped .sg {
+  color: var(--text-muted);
+}
+.row.ask .sg {
+  color: var(--warn-text);
+}
+.tx {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.l1 {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+.l1 b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text-strong);
+  flex-shrink: 0;
+}
+.ln {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.l2 {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row.bad .l2 {
+  color: var(--bad-text);
+}
+.rsb {
+  width: 150px;
+  margin-right: 14px;
+}
+.when {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-subtle);
+  min-width: 78px;
+  text-align: right;
+}
+.empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  max-width: 380px;
+  color: var(--text-subtle);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.empty svg {
+  color: var(--text-faint);
+  margin-bottom: 4px;
+}
+.empty b {
+  font-weight: 500;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+</style>

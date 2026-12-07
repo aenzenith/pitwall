@@ -42,6 +42,9 @@ import DayView from "./DayView.vue";
 import NightGround from "./night/NightGround.vue";
 import OverviewView from "./overview/OverviewView.vue";
 import DepsView from "./DepsView.vue";
+import CheckpointView from "./CheckpointView.vue";
+import RunCall from "./checkpoint/RunCall.vue";
+import { checkpointCount, checkpointPick, hostsOn, pageAsked, runCall } from "../lib/checkpoint";
 import FuelView from "./FuelView.vue";
 import LapsView from "./LapsView.vue";
 import ProjectDetail from "./ProjectDetail.vue";
@@ -838,6 +841,23 @@ function revealPage(page: Page, tab?: SettingsTab): void {
   }
 }
 
+// A page asked for from inside another (lib/checkpoint: the board for a run's card, the checkpoint).
+watch(pageAsked, (page) => {
+  if (!page) return;
+  pageAsked.value = null;
+  revealPage(page);
+});
+
+// Kontrol noktası goes with its sidebar row: with neither Bitbucket nor GitHub on, the page shown
+// (or asked for by a notification that came before it went off) gives way to the Overview.
+watch(
+  [view, hostsOn, () => !!snapshot.value],
+  ([page, on, ready]) => {
+    if (page === "checkpoint" && ready && !on) view.value = "overview";
+  },
+  { immediate: true },
+);
+
 // The projects folder's "Add a job to laps…" (lib/laps: `lapNewIn`): the Turlar page, whose new
 // job's dialog opens there.
 watch(lapNewIn, (path) => {
@@ -990,8 +1010,9 @@ onMounted(async () => {
   // lap's session waits on, the Turlar page with that run's dialog open (lib/laps: `lapAsked`).
   // A new version that waits (its notification, the popover's line, the tray's menu): its dialog.
   // A chat's settings button in the terminals' own window: Settings › Claude.
-  unlistenPage = await listen<{ page: Page | "update"; tab?: SettingsTab; agent?: Agent; run?: string; lap?: string }>("reveal-page", (event) => {
+  unlistenPage = await listen<{ page: Page | "update"; tab?: SettingsTab; agent?: Agent; run?: string; lap?: string; path?: string }>("reveal-page", (event) => {
     if (event.payload.page === "update") return void (updateAsked.value = true);
+    if (event.payload.page === "checkpoint" && event.payload.path) checkpointPick.value = event.payload.path;
     if (event.payload.agent) fuelPicked.value = agentOf(event.payload.agent);
     if (event.payload.run) lapAsked.value = event.payload.run;
     if (event.payload.lap) lapNewIn.value = event.payload.lap;
@@ -1180,6 +1201,12 @@ function server(project: Project): string {
           <button data-h="row" type="button" :class="{ on: view === 'board' }" :aria-current="view === 'board' ? 'page' : undefined" @click="turnTo('board')">
             <Icon name="board" /> <span class="nav-label">{{ t("board.nav") }}</span>
           </button>
+          <!-- The checkpoint: while Bitbucket or GitHub is there to read; its count is what waits on
+               the user (red runs, runs that couldn't start, reviews asked). -->
+          <button v-if="hostsOn" data-h="row" type="button" :class="{ on: view === 'checkpoint' }" :aria-current="view === 'checkpoint' ? 'page' : undefined" @click="turnTo('checkpoint')">
+            <Icon name="pull-request" /> <span class="nav-label">{{ t("checkpoint.nav") }}</span>
+            <span v-if="checkpointCount" class="deps-badge" :aria-label="t('checkpoint.waiting', { count: checkpointCount })">{{ checkpointCount }}</span>
+          </button>
           <button data-h="row" type="button" :class="{ on: view === 'laps' }" :aria-current="view === 'laps' ? 'page' : undefined" @click="turnTo('laps')">
             <Icon name="laps" /> <span class="nav-label">{{ t("laps.nav") }}</span>
             <span v-if="lapsDot" class="nav-dot" data-h="dot" data-tone="lap" :data-pulse="lapsGoing > 0 ? '' : undefined" role="img" :aria-label="lapsDot" :title="lapsDot"></span>
@@ -1250,6 +1277,7 @@ function server(project: Project): string {
       @open-claude="openClaudeTerminal"
     />
     <BoardView v-else-if="view === 'board'" :project-path="selected?.path ?? null" @open-settings="openSettings('claude')" @open-integrations="openSettings('integrations')" />
+    <CheckpointView v-else-if="view === 'checkpoint'" />
     <LapsView v-else-if="view === 'laps'" @open-project="revealProject" />
     <DepsView v-else-if="view === 'deps'" @open-project="revealProject" @open-output="revealOutput" />
 
@@ -1506,6 +1534,8 @@ function server(project: Project): string {
     <!-- A chat's start: the project's first chat asked once, a session open elsewhere, a failure
          (lib/chat/open: chatAsks), one at a time. -->
     <StartChatDialog v-if="chatAsks.length" :key="chatAsks[0].id" :ask="chatAsks[0]" />
+    <!-- A CI run's details, over whichever page asked for it (the Overview, a project's details). -->
+    <RunCall v-if="runCall" :key="runCall" :path="runCall" @close="runCall = null" />
   </div>
 </template>
 

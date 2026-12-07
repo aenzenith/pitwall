@@ -139,7 +139,13 @@ export type RoadLane = {
 
 /** A lap's gate: its next run ahead, or the run under way (where it began), or (`ended`: how it
  * ended) a run that ended whose result wasn't opened yet (where it was due), until it is. */
-export type RoadGate = { key: string; lap: string; lane: number; at: number; name: string; running: boolean; ended?: RunResult };
+export type RoadGate = { key: string; lap: string; lane: number; at: number; name: string; running: boolean; ended?: RunResult; ci?: RoadCi };
+/** A branch's CI run on its lane (Kontrol noktası, lib/checkpoint), or a review asked of the user: a gate
+ * whose bar is the run's jobs. `at`: a running run's expected end (else when it began), an ended
+ * run's end, a review's ask. Each job's `from` and `len` (the road's minutes): a running one's
+ * start and its length in the last green run, for how far its light has come. `head` and `sub`:
+ * its words. */
+export type RoadCi = { state: "running" | "failed" | "ok" | "ask" | "nostart"; steps: Array<{ s: string; from?: number; len?: number }>; head: string; sub: string };
 /** A lap of no lane: a gantry over the whole road. `next`: its coming run, at its moment; `run`, a
  * run under way, and `wait`, one that waits on a permission (`tool`), stand at now (`at`: when it
  * began); `fail`: its last run failed (`at`: when it was due), a small red gantry just behind now;
@@ -215,10 +221,23 @@ const MEET_NEAR = 10;
  * opened stays in sight, at its moment while that is this near, then here. */
 const ENDED_BACK = 30;
 
+/** How far behind now (minutes) a CI gate waits at most: a red run's and one that couldn't start
+ * stay there until a new run; a green one, until `CI_GREEN` after its end. */
+const CI_BACK: Record<RoadCi["state"], number> = { running: 0, failed: 5, nostart: 6, ok: 7, ask: 3 };
+/** How long (minutes) a green run's gate stays on the road. */
+const CI_GREEN = 20;
+
 /** Where a lap's gate stands (the road's minutes): at its moment; a run that ended, no further
- * behind now than `ENDED_BACK`. */
+ * behind now than `ENDED_BACK`. A CI run's: a running one at its expected end, at now once it is
+ * late; one that ended, and a review asked, just behind now. */
 function gateAt(gate: RoadGate, look: Look): number {
+  if (gate.ci) return Math.max(gate.at, look.now - CI_BACK[gate.ci.state]);
   return gate.ended ? Math.max(gate.at, look.now - ENDED_BACK) : gate.at;
+}
+
+/** A green run's gate, gone from the road `CI_GREEN` after it ended. */
+function gateGone(gate: RoadGate, look: Look): boolean {
+  return gate.ci?.state === "ok" && look.now - gate.at > CI_GREEN;
 }
 
 export function zOf(look: Look, at: number): number {
@@ -813,23 +832,51 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
   // The laps: a gate across the lane at its moment.
   for (const gate of road.gates) {
     const at = gateAt(gate, look);
-    if (at > tMax || at < tMin) continue;
+    if (at > tMax || at < tMin || gateGone(gate, look)) continue;
     const [gx0, gx1] = laneSpan(road, gate.lane);
     const cx = (gx0 + gx1) / 2;
     const u = Math.min(1, (gx1 - gx0) / LANE_WIDTH);
     const zz = z(at);
     const hg = look.hotGate === `lap:${gate.lap}` ? 2 : 1;
-    // A run that ended, its result not opened yet: steady, red when it failed.
-    const c = gate.ended === "failed" ? pal.crash : pal.lap;
-    const a0 = (gate.running ? 0.42 : gate.ended ? 0.34 : 0.24) * hg;
+    const ci = gate.ci;
+    // A run that ended, its result not opened yet: steady, red when it failed. A CI run's: red when
+    // it failed or couldn't start, green when it passed, yellow for a review asked, cool white while
+    // it runs.
+    const c = ci ? (ci.state === "failed" || ci.state === "nostart" ? pal.crash : ci.state === "ok" ? pal.run : ci.state === "ask" ? pal.warn : pal.meet) : gate.ended === "failed" ? pal.crash : pal.lap;
+    const a0 = (ci ? (ci.state === "ok" || ci.state === "nostart" ? 0.3 : 0.5) : gate.running ? 0.42 : gate.ended ? 0.34 : 0.24) * hg;
     const xl = gx0 + 0.12 * u;
     const xr = gx1 - 0.12 * u;
     for (let y = 0; y <= 1.05; y += 0.07) {
       scene.put(xl, y, zz, 0.08, c, a0);
       scene.put(xr, y, zz, 0.08, c, a0);
     }
+    if (ci && ci.steps.length) {
+      // Its bar is the run's jobs: a sector light each, a running one lit as far as it has come.
+      const n = ci.steps.length;
+      const gap = 0.07 * u;
+      const w = (xr - xl - gap * (n - 1)) / n;
+      ci.steps.forEach((step, k) => {
+        const sc = step.s === "ok" ? pal.run : step.s === "failed" ? pal.crash : step.s === "running" ? pal.white : pal.grey;
+        const x0 = xl + k * (w + gap);
+        const part = step.s !== "running" ? 1 : step.from === undefined || !step.len ? 0.5 : Math.min(0.96, Math.max(0.04, (look.now - step.from) / step.len));
+        const fillTo = x0 + w * part;
+        for (let x = x0; x <= x0 + w + 1e-6; x += 0.035) {
+          const lit = x <= fillTo;
+          scene.put(x, 1.05, zz, 0.09, lit ? sc : pal.grey, (lit ? (step.s === "running" ? 0.95 : 0.85) : 0.22) * hg);
+        }
+        if (step.s === "failed") scene.put(x0 + w / 2, 1.05, zz, 0.9, pal.crash, 0.16 * hg);
+      });
+      scene.put(cx, 1.05, zz, 1.6, c, 0.07 * hg);
+      continue;
+    }
+    if (ci?.state === "nostart") {
+      // No job started: the bar dashed, unlit.
+      for (let x = xl; x <= xr; x += 0.05) if (Math.floor((x - xl) / 0.15) % 2 === 0) scene.put(x, 1.05, zz, 0.07, c, 0.55 * hg);
+      continue;
+    }
     for (let x = xl; x <= xr; x += 0.05) scene.put(x, 1.05, zz, 0.07, c, a0 * 0.9);
     scene.put(cx, 1.05, zz, 1.6, c, 0.05 * hg);
+    if (ci) continue;
     if (gate.running) {
       const ax = cx - 0.5 * u;
       trail(scene, ax, 0, zz, c, 0.4, 0.05);
@@ -1082,6 +1129,15 @@ const WORK_ALTS: ReadonlyArray<readonly [number, number]> = [
   [0, -44],
   [0, -66],
 ];
+/** A CI gate's words: where they stand, then up over the gate's neighbours' words, then aside,
+ * off a panel the step up would meet. */
+const GATE_ALTS: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [0, -42],
+  [0, -84],
+  [64, -84],
+  [-64, -84],
+];
 const WAIT_ALTS: ReadonlyArray<readonly [number, number]> = [
   [0, 0],
   [0, -40],
@@ -1214,6 +1270,27 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
     }
   });
   for (const gate of road.gates) {
+    if (gate.ci) {
+      // A CI run's or a review's words over its gate: a click opens the lane's panel, a double
+      // click the run's call (OverviewView).
+      const at = gateAt(gate, look);
+      if (at > tMax || gateGone(gate, look)) continue;
+      out.push({
+        id: `lp${gate.key}`,
+        x: laneX(road, gate.lane),
+        rest: (laneSpan(road, gate.lane, true)[0] + laneSpan(road, gate.lane, true)[1]) / 2,
+        y: 1.2,
+        z: zOf(look, at),
+        cls: `ci ${gate.ci.state}`,
+        act: `code:${gate.lane}${gate.ci.state === "ask" ? ":ask" : ""}`,
+        keep: true,
+        // Over another word, it steps up, a hairline down to its bar.
+        alts: GATE_ALTS,
+        leadFrom: [laneX(road, gate.lane), 1.05, zOf(look, at)],
+        html: `<b>${esc(gate.ci.head)}</b><span>${esc(gate.ci.sub)}</span>`,
+      });
+      continue;
+    }
     if (gate.ended) {
       // A run that ended, its result not opened yet: how it ended, over its name; it opens.
       const at = gateAt(gate, look);

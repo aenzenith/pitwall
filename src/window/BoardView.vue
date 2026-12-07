@@ -45,6 +45,7 @@ import DeleteDialog from "./board/DeleteDialog.vue";
 import ClickUpPicker from "./board/ClickUpPicker.vue";
 import ClickUpMark from "./settings/ClickUpMark.vue";
 import { clickup, clickupOf, clickupReady } from "../lib/clickup";
+import { boardGiveFor } from "../lib/checkpoint";
 import GivePanel from "./board/GivePanel.vue";
 import SessionDetail from "./sessions/SessionDetail.vue";
 import SessionNotice from "./sessions/SessionNotice.vue";
@@ -703,6 +704,20 @@ function giveMenu(at: MenuPoint, id: string): void {
   const p = projects.value.find((listed) => listed.path === card.path);
   givePanel.value = { id, anchor, initial: { agent: projectAgent(p), claude: projectChoice(p), codex: projectCodexChoice(p) }, linkable: openSessions(card).length > 0 };
 }
+
+/** "Claude'a ver ▾" of a red CI run (Kontrol noktası, lib/checkpoint): its card, written at the top of
+ * "Up next", picked on its project's board with its ways to give open, once the board holds it. */
+watch(
+  () => [boardGiveFor.value, byId.value] as const,
+  ([asked]) => {
+    if (!asked || !byId.value.has(asked.id)) return;
+    boardGiveFor.value = null;
+    if (scope.value !== asked.path) scope.value = asked.path;
+    selectedId.value = asked.id;
+    void nextTick(() => giveMenu({ clientX: 0, clientY: 0 }, asked.id));
+  },
+  { immediate: true },
+);
 
 /** `keyed`: closed from the keyboard, which goes back to the arrow it was opened from. */
 function closeGivePanel(keyed = false): void {

@@ -5,13 +5,15 @@
 import { computed } from "vue";
 
 import { agentOf, agentOn } from "../agents";
+import { clock, codeOf, failedStep, hostSettings, runEnd } from "../checkpoint";
+import { t } from "../i18n";
 import { lapAgent } from "../laps";
 import { meetings, SERVICE_NAMES } from "../meetings";
 import { fuels, lanes, lapAhead, lapList, lapOn, today, unreadRun, waiting } from "../overview";
 import { terminalOrder } from "../panel";
 import { paneLayouts } from "../panes";
 import { sessions } from "../store";
-import { minutes, type Road, type RoadArch, type RoadCard, type RoadDry, type RoadGantry, type RoadGate, type RoadLane, type RoadMeet } from "./paint";
+import { minutes, type Road, type RoadArch, type RoadCard, type RoadCi, type RoadDry, type RoadGantry, type RoadGate, type RoadLane, type RoadMeet } from "./paint";
 import { tabOrder, tabsShown } from "./tabOrder";
 
 /** Each lane's agents that run in its project's tabs, in the tabs' order (lib/night/tabOrder), by
@@ -81,6 +83,35 @@ export const road = computed<Road>(() => {
     }
     if (lapAhead(lap, agentOn) && lap.nextAt !== null) gates.push({ key: `next:${lap.id}`, lap: lap.id, lane, at: minutes(lap.nextAt), name: lap.name, running: false });
   }
+
+  // Kontrol noktası: each lane's newest CI run a gate, and each review asked of the user, while its
+  // host's "Show on the Overview" is on (lib/checkpoint). Where it stands moves with now (paint: gateAt).
+  list.forEach((lane, i) => {
+    const code = lane.root ? null : codeOf(lane.path);
+    if (!code || hostSettings(code.host)?.overview === false) return;
+    for (const ask of code.asks) {
+      const ci: RoadCi = { state: "ask", steps: [], head: t("checkpoint.gate.ask", { id: ask.id }), sub: ask.author };
+      gates.push({ key: `ci-ask:${lane.path}:${ask.id}`, lap: `ci-ask:${lane.path}:${ask.id}`, lane: i, at: minutes(ask.at), name: "", running: false, ci });
+    }
+    const run = code.run;
+    if (!run || run.state === "stopped") return;
+    const pr = code.pr ? `#${code.pr.id}` : code.branch;
+    const steps = run.steps.map((step) => ({ s: step.state, from: step.started ? minutes(step.started) : undefined, len: step.expected ? step.expected / 60_000 : undefined }));
+    const base = { key: `ci:${lane.path}`, lap: `ci:${lane.path}`, lane: i, name: "", running: false };
+    if (run.state === "running") {
+      const end = runEnd(run);
+      const done = run.steps.filter((step) => step.state === "ok").length;
+      const head = end ? t("checkpoint.gate.ends", { time: clock(end) }) : t("checkpoint.gate.running");
+      gates.push({ ...base, at: minutes(end ?? run.started), ci: { state: "running", steps, head, sub: `${pr} · ${t("checkpoint.gate.jobs", { done, all: run.steps.length })}` } });
+    } else if (run.state === "nostart") {
+      gates.push({ ...base, at: minutes(run.ended ?? run.started), ci: { state: "nostart", steps: [], head: t("checkpoint.gate.nostart"), sub: `${pr} · ${t("checkpoint.gate.noJobs")}` } });
+    } else if (run.state === "failed") {
+      const red = failedStep(run);
+      gates.push({ ...base, at: minutes(run.ended ?? run.started), ci: { state: "failed", steps, head: t("checkpoint.gate.failed"), sub: red ? `${pr} · ${red.name}` : pr } });
+    } else if (run.ended) {
+      gates.push({ ...base, at: minutes(run.ended), ci: { state: "ok", steps, head: t("checkpoint.gate.ok"), sub: pr } });
+    }
+  });
 
   const cards = waiting.value;
   const arches: RoadArch[] = [];

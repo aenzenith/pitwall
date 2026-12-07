@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { getVersion } from "@tauri-apps/api/app";
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
 import ClaudeLogo from "../components/ClaudeLogo.vue";
 import Icon from "../components/Icon.vue";
@@ -41,7 +41,10 @@ import ClickUpPart from "./settings/ClickUpPart.vue";
 import ClickUpMark from "./settings/ClickUpMark.vue";
 import CalendarMark from "./settings/CalendarMark.vue";
 import CalendarPart from "./settings/CalendarPart.vue";
+import CodeHostPart from "./settings/CodeHostPart.vue";
+import HostMark from "./settings/HostMark.vue";
 import { clickup, clickupConnecting, clickupOn, clickupView, forgetClickUpLists } from "../lib/clickup";
+import { HOST_NAMES, bitbucketConnecting, hostsView, loadHostsView } from "../lib/checkpoint";
 import { calendarAsking, calendarSetOn, calendarSettings, calendarView, loadCalendarView } from "../lib/calendar";
 import type { IntegrationRow } from "../lib/integrations";
 
@@ -296,10 +299,47 @@ watch(
   },
   { immediate: true },
 );
+/** Bitbucket's and GitHub's marks, as the list draws a row's mark. */
+const BitbucketMark = defineComponent({ props: { size: Number }, setup: (props) => () => h(HostMark, { host: "bitbucket", size: props.size }) });
+const GithubMark = defineComponent({ props: { size: Number }, setup: (props) => () => h(HostMark, { host: "github", size: props.size }) });
+/** Bitbucket's row (Kontrol noktası): how its token stands, and its switch once one is kept. */
+const bitbucketRow = computed<IntegrationRow>(() => {
+  const view = hostsView.value?.bitbucket;
+  const connected = !!view?.connected;
+  const on = !!snapshot.value?.settings.integrations?.bitbucket?.on;
+  let line = t("hosts.state.none");
+  if (bitbucketConnecting.value) line = t("hosts.state.checking");
+  else if (connected && !on) line = t("hosts.state.off");
+  else if (connected && view?.refused) line = t("hosts.state.refused");
+  else if (connected) line = view?.name || view?.email || "";
+  return { id: "bitbucket", name: HOST_NAMES.bitbucket, mark: BitbucketMark, line, warn: connected && on && !!view?.refused && !bitbucketConnecting.value, faded: connected && !on, on: connected ? on : null };
+});
+/** GitHub's row: whether gh is there and signed in, and its switch once it is. */
+const githubRow = computed<IntegrationRow>(() => {
+  const gh = hostsView.value?.github;
+  const ready = !!gh?.found && !!gh.login;
+  const on = !!snapshot.value?.settings.integrations?.github?.on;
+  let line = "";
+  if (gh && !gh.found) line = t("hosts.gh.missing");
+  else if (gh && !gh.login) line = t("hosts.gh.signedOut");
+  else if (ready && !on) line = t("hosts.state.off");
+  else if (ready) line = t("hosts.gh.as", { login: gh?.login ?? "" });
+  return { id: "github", name: HOST_NAMES.github, mark: GithubMark, line, faded: ready && !on, on: ready ? on : null };
+});
+// The hosts' rows say how they stand: asked as the tab shows.
+watch(
+  () => shown.value === "integrations",
+  (seen) => {
+    if (seen) void loadHostsView();
+  },
+  { immediate: true },
+);
 /** Every integration's row, in the list's order. */
-const integrationRows = computed<IntegrationRow[]>(() => (isMac ? [clickupRow.value, calendarRow.value] : [clickupRow.value]));
+const integrationRows = computed<IntegrationRow[]>(() => [bitbucketRow.value, githubRow.value, clickupRow.value, ...(isMac ? [calendarRow.value] : [])]);
 /** An integration's switch: each goes to the core by its own command. */
 const turnIntegration: Record<string, (on: boolean) => Promise<unknown>> = {
+  bitbucket: (on) => api.hostsOption("bitbucket", "on", on),
+  github: (on) => api.hostsOption("github", "on", on),
   clickup: (on) => clickup.setOn(on),
   calendar: (on) => calendarSetOn(on),
 };
@@ -1295,7 +1335,8 @@ function setGround(choice: Ground): void {
           <div class="ag-part own" data-h="pane" data-cut="8 8 8 8" data-alpha=".72">
             <div class="ag-in own fadey" data-hclip>
               <div class="agent-part own">
-                <ClickUpPart v-if="integration === 'clickup'" :seen="shown === 'integrations'" />
+                <CodeHostPart v-if="integration === 'bitbucket' || integration === 'github'" :key="integration" :host="integration as 'bitbucket' | 'github'" />
+                <ClickUpPart v-else-if="integration === 'clickup'" :seen="shown === 'integrations'" />
                 <CalendarPart v-else-if="integration === 'calendar'" :seen="shown === 'integrations'" />
               </div>
             </div>

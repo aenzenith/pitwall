@@ -687,6 +687,21 @@ export const api = {
   quietStart: (span: "hour" | "morning" | "open") => invoke("quiet_start", { span }),
   quietEnd: () => invoke("quiet_end"),
 
+  /* The checkpoint (core/hosts.rs): Bitbucket and GitHub, read only. */
+  hostsView: () => invoke<import("./types").HostsView>("hosts_view"),
+  /** "Bağlan": the token is asked of Bitbucket first; a failure is a reason's id (`token`, `scope`…). */
+  bitbucketConnect: (email: string, token: string) => invoke<import("./types").HostsView>("bitbucket_connect", { email, token }),
+  bitbucketDisconnect: () => invoke<import("./types").HostsView>("bitbucket_disconnect"),
+  hostsOption: (host: import("./types").Host, option: string, on: boolean) => invoke("hosts_option", { host, option, on }),
+  hostsProject: (host: import("./types").Host, path: string, on: boolean) => invoke("hosts_project", { host, path, on }),
+  hostsRefresh: () => invoke("hosts_refresh"),
+  /** The red step's log tail, read now and kept by the caller alone. */
+  hostsLog: (path: string) => invoke<import("./types").RunLog>("hosts_log", { path }),
+  /** A page of the host in the browser: the branch's pull request, its run, or a review asked (`id`). */
+  hostsOpen: (path: string, what: "pr" | "run" | "ask", id?: number) => invoke("hosts_open", { path, what, id }),
+  /** The run's card, at the top of "Up next": the window gives it. */
+  hostsCard: (path: string) => invoke<Card>("hosts_card", { path }),
+
   /* The calendar (core/calendar.rs): Settings › Integrations › Takvim and the Overview's meetings. */
   /** Where the system stands on the calendars, and the calendars there are. */
   calendarView: () => invoke<import("./types").CalendarView>("calendar_view"),

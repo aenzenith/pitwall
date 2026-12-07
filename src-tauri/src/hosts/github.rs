@@ -1,0 +1,308 @@
+//! GitHub's REST API, read with the token of the user's own `gh` session (`gh auth token`), asked
+//! for each read and never kept: Pitwall stores no GitHub token. Of a repository: the branch's
+//! newest workflow runs (one commit's, each workflow's newest) and their jobs, its open pull
+//! request and that pull request's reviews; across the account, the pull requests whose review
+//! was asked of the user (`user-review-requested:@me`). Answers are asked again with their `ETag`,
+//! and a 304 costs nothing of GitHub's limit.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use serde_json::Value;
+
+use super::{enc, get, text_of, time_of, Ask, Auth, Found, Pr, Problem, Repo, Run, RunState, Step, StepState};
+
+pub const API: &str = "https://api.github.com";
+const GH_LIMIT: Duration = Duration::from_secs(10);
+const ETAGS_MAX: usize = 400;
+
+/// What GitHub answered last, by address, for the next conditional request; and the jobs of runs
+/// that ended, which no longer change. In memory only.
+#[derive(Default)]
+pub struct Cache {
+    etags: HashMap<String, (String, Value)>,
+    jobs: HashMap<u64, Vec<Step>>,
+}
+
+pub struct Client<'a> {
+    pub api: &'a str,
+    pub token: &'a str,
+    pub cache: &'a mut Cache,
+}
+
+/// What Settings shows of `gh`: whether it is there, its version, the account it is signed in
+/// with and whether its token may read private repositories (`repo`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Gh {
+    pub found: bool,
+    pub version: Option<String>,
+    pub login: Option<String>,
+    pub repo: bool,
+}
+
+fn gh_program() -> Option<std::path::PathBuf> {
+    crate::process::terminal_program("gh")
+}
+
+/// The token of the user's `gh` session for github.com, asked of `gh` now and never kept.
+pub fn gh_token() -> Result<String, Problem> {
+    let gh = gh_program().ok_or(Problem::NoGh)?;
+    let mut command = crate::process::terminal_command(&gh, &[("GH_PROMPT_DISABLED", "1")]);
+    command.args(["auth", "token", "--hostname", "github.com"]).stdin(std::process::Stdio::null());
+    let output = crate::process::output_within(&mut command, GH_LIMIT).map_err(|_| Problem::NoGh)?;
+    let token = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if !output.status.success() || token.is_empty() || token.len() > 400 || !token.bytes().all(|byte| byte.is_ascii_graphic()) {
+        return Err(Problem::Token);
+    }
+    Ok(token)
+}
+
+/// `gh --version` and `gh auth status`, read for Settings: never the token.
+pub fn gh_status() -> Gh {
+    let Some(gh) = gh_program() else {
+        return Gh::default();
+    };
+    let run = |args: &[&str]| -> String {
+        let mut command = crate::process::terminal_command(&gh, &[("GH_PROMPT_DISABLED", "1")]);
+        command.args(args).stdin(std::process::Stdio::null());
+        crate::process::output_within(&mut command, GH_LIMIT).map(|output| format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))).unwrap_or_default()
+    };
+    let version = run(&["--version"]).lines().next().and_then(|line| line.strip_prefix("gh version ")).and_then(|rest| rest.split_whitespace().next()).map(str::to_owned);
+    let status = run(&["auth", "status", "--hostname", "github.com"]);
+    let login = status.lines().find_map(|line| {
+        let rest = line.split_once(" account ")?.1;
+        let name = rest.split_whitespace().next()?;
+        name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-').then(|| name.to_string())
+    });
+    let repo = status.lines().filter(|line| line.contains("Token scopes")).any(|line| line.contains("'repo'"));
+    Gh { found: true, version, login, repo }
+}
+
+impl Client<'_> {
+    /// A GET of `path`, asked again with what was last answered there: a 304 is that answer.
+    fn json(&mut self, path: &str) -> Result<Value, Problem> {
+        let url = format!("{}{path}", self.api);
+        let known = self.cache.etags.get(&url).map(|(etag, _)| etag.clone());
+        let reply = get(&url, Auth::Bearer(self.token), known.as_deref())?;
+        match reply.value {
+            Some(value) => {
+                if let Some(etag) = reply.etag {
+                    if self.cache.etags.len() > ETAGS_MAX {
+                        self.cache.etags.clear();
+                    }
+                    self.cache.etags.insert(url, (etag, value.clone()));
+                }
+                Ok(value)
+            }
+            None => self.cache.etags.get(&url).map(|(_, value)| value.clone()).ok_or(Problem::Answer),
+        }
+    }
+
+    fn base(repo: &Repo) -> String {
+        format!("/repos/{}/{}", repo.owner, repo.name)
+    }
+
+    /// The branch's runs and its pull request; the asks come from `asks`, across the account.
+    pub fn read(&mut self, repo: &Repo, branch: &str) -> Result<Found, Problem> {
+        let run = self.run(repo, branch)?;
+        let pr = self.pr(repo, branch)?;
+        Ok(Found { pr, run, asks: Vec::new() })
+    }
+
+    fn pr(&mut self, repo: &Repo, branch: &str) -> Result<Option<Pr>, Problem> {
+        let list = self.json(&format!("{}/pulls?head={}&state=open&per_page=5", Self::base(repo), enc(&format!("{}:{branch}", repo.owner))))?;
+        let Some(found) = list.as_array().into_iter().flatten().find(|pr| text_of(pr.pointer("/head/ref")) == branch).cloned() else {
+            return Ok(None);
+        };
+        let id = found.get("number").and_then(Value::as_u64).ok_or(Problem::Answer)?;
+        let reviews = self.json(&format!("{}/pulls/{id}/reviews?per_page=100", Self::base(repo))).unwrap_or(Value::Null);
+        // Each reviewer's latest verdict.
+        let mut last: HashMap<String, String> = HashMap::new();
+        for review in reviews.as_array().into_iter().flatten() {
+            let state = text_of(review.get("state"));
+            if matches!(state.as_str(), "APPROVED" | "CHANGES_REQUESTED" | "DISMISSED") {
+                last.insert(text_of(review.pointer("/user/login")), state);
+            }
+        }
+        Ok(Some(Pr {
+            id,
+            title: text_of(found.get("title")),
+            from: branch.to_string(),
+            to: text_of(found.pointer("/base/ref")),
+            approvals: last.values().filter(|state| *state == "APPROVED").count() as u32,
+            changes: last.values().filter(|state| *state == "CHANGES_REQUESTED").count() as u32,
+            draft: found.get("draft").and_then(Value::as_bool).unwrap_or(false),
+        }))
+    }
+
+    /// The branch's newest commit's runs, each workflow's newest, as one run whose steps are all
+    /// their jobs.
+    fn run(&mut self, repo: &Repo, branch: &str) -> Result<Option<Run>, Problem> {
+        let list = self.json(&format!("{}/actions/runs?branch={}&per_page=40&exclude_pull_requests=true", Self::base(repo), enc(branch)))?;
+        let runs: Vec<&Value> = list
+            .get("workflow_runs")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|run| text_of(run.get("head_branch")) == branch && !matches!(text_of(run.get("conclusion")).as_str(), "skipped" | "neutral"))
+            .collect();
+        let Some(head) = runs.first().map(|run| text_of(run.get("head_sha"))) else {
+            return Ok(None);
+        };
+        // Each workflow's newest run of that commit.
+        let mut group: Vec<&Value> = Vec::new();
+        for run in runs.iter().filter(|run| text_of(run.get("head_sha")) == head) {
+            let workflow = run.get("workflow_id").and_then(Value::as_u64);
+            if !group.iter().any(|kept| kept.get("workflow_id").and_then(Value::as_u64) == workflow) {
+                group.push(run);
+            }
+        }
+        let states: Vec<RunState> = group.iter().map(|run| run_state(run)).collect();
+        let state = [RunState::Failed, RunState::Nostart, RunState::Running, RunState::Stopped].into_iter().find(|state| states.contains(state)).unwrap_or(RunState::Ok);
+        let done = !states.contains(&RunState::Running);
+
+        // The last green run of each workflow: the branch's earlier commits'.
+        let greens: Vec<&Value> = group
+            .iter()
+            .filter_map(|run| {
+                let workflow = run.get("workflow_id").and_then(Value::as_u64);
+                runs.iter().find(|old| text_of(old.get("head_sha")) != head && old.get("workflow_id").and_then(Value::as_u64) == workflow && text_of(old.get("conclusion")) == "success").copied()
+            })
+            .collect();
+        let previous = greens.iter().filter_map(|run| run_length(run)).max();
+
+        let mut steps: Vec<Step> = Vec::new();
+        for run in &group {
+            let id = run.get("id").and_then(Value::as_u64).ok_or(Problem::Answer)?;
+            steps.extend(self.jobs(repo, id, run_state(run) != RunState::Running)?);
+        }
+        if !done {
+            let mut old: Vec<Step> = Vec::new();
+            for run in &greens {
+                if let Some(id) = run.get("id").and_then(Value::as_u64) {
+                    old.extend(self.jobs(repo, id, true).unwrap_or_default());
+                }
+            }
+            for step in &mut steps {
+                step.expected = old.iter().find(|old| old.name == step.name).and_then(|old| old.took);
+            }
+        }
+
+        let lead = group.iter().zip(&states).find(|(_, run_state)| **run_state == state).map(|(run, _)| *run).unwrap_or(group[0]);
+        let started = group.iter().filter_map(|run| time_of(run.get("run_started_at")).or_else(|| time_of(run.get("created_at")))).min().unwrap_or(0);
+        let ended = done.then(|| group.iter().filter_map(|run| time_of(run.get("updated_at"))).max()).flatten();
+        let name = text_of(lead.get("name"));
+        Ok(Some(Run {
+            label: if name.is_empty() { "CI".into() } else { name },
+            number: lead.get("run_number").and_then(Value::as_u64).unwrap_or(0),
+            state,
+            started,
+            ended,
+            previous,
+            steps,
+            commit: head.chars().take(7).collect(),
+            id: lead.get("id").and_then(Value::as_u64).unwrap_or(0).to_string(),
+        }))
+    }
+
+    /// A run's jobs as steps; `done`: the run ended, so they are kept and not asked again.
+    fn jobs(&mut self, repo: &Repo, run: u64, done: bool) -> Result<Vec<Step>, Problem> {
+        if let Some(steps) = self.cache.jobs.get(&run) {
+            return Ok(steps.clone());
+        }
+        let list = self.json(&format!("{}/actions/runs/{run}/jobs?per_page=100", Self::base(repo)))?;
+        let steps: Vec<Step> = list
+            .get("jobs")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            // A job its workflow skipped (a matrix's or a condition's) ran nothing: no sector.
+            .filter(|job| text_of(job.get("conclusion")) != "skipped")
+            .map(|job| {
+                let state = match (text_of(job.get("status")).as_str(), text_of(job.get("conclusion")).as_str()) {
+                    ("completed", "success") => StepState::Ok,
+                    ("completed", "failure" | "timed_out" | "startup_failure") => StepState::Failed,
+                    ("completed", _) => StepState::Skipped,
+                    ("in_progress", _) => StepState::Running,
+                    _ => StepState::Pending,
+                };
+                let started = time_of(job.get("started_at"));
+                let ended = time_of(job.get("completed_at"));
+                let part = job.get("steps").and_then(Value::as_array).into_iter().flatten().find(|step| text_of(step.get("conclusion")) == "failure").map(|step| text_of(step.get("name")));
+                Step {
+                    name: text_of(job.get("name")),
+                    state,
+                    started,
+                    took: started.zip(ended).map(|(started, ended)| ended.saturating_sub(started)),
+                    expected: None,
+                    part: part.filter(|part| !part.is_empty()),
+                    id: job.get("id").and_then(Value::as_u64).unwrap_or(0).to_string(),
+                    run,
+                }
+            })
+            .collect();
+        if done {
+            if self.cache.jobs.len() > 60 {
+                self.cache.jobs.clear();
+            }
+            self.cache.jobs.insert(run, steps.clone());
+        }
+        Ok(steps)
+    }
+
+    /// The open pull requests whose review was asked of the user by name (not of a team they are
+    /// in), by repository: `owner/name` as GitHub writes it, lowercased.
+    pub fn asks(&mut self) -> Result<HashMap<String, Vec<Ask>>, Problem> {
+        let query = "is:pr is:open archived:false user-review-requested:@me";
+        let list = self.json(&format!("/search/issues?q={}&per_page=50", enc(query)))?;
+        let mut found: HashMap<String, Vec<Ask>> = HashMap::new();
+        for item in list.get("items").and_then(Value::as_array).into_iter().flatten() {
+            let repo = text_of(item.get("repository_url")).rsplitn(3, '/').take(2).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("/").to_ascii_lowercase();
+            let Some(id) = item.get("number").and_then(Value::as_u64) else {
+                continue;
+            };
+            found.entry(repo).or_default().push(Ask {
+                id,
+                title: text_of(item.get("title")),
+                author: text_of(item.pointer("/user/login")),
+                at: time_of(item.get("updated_at")).or_else(|| time_of(item.get("created_at"))).unwrap_or(0),
+            });
+        }
+        Ok(found)
+    }
+
+    /// The last lines of a job's log.
+    pub fn log(&self, repo: &Repo, job: &str) -> Result<Vec<String>, Problem> {
+        if job.is_empty() || !job.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(Problem::NotFound);
+        }
+        super::log_tail(&format!("{}{}/actions/jobs/{job}/logs", self.api, Self::base(repo)), Auth::Bearer(self.token))
+    }
+
+    pub fn pr_page(repo: &Repo, id: u64) -> String {
+        format!("{}/pull/{id}", repo.page())
+    }
+
+    pub fn run_page(repo: &Repo, run: &str, job: Option<(u64, &str)>) -> String {
+        match job {
+            Some((run, job)) if !job.is_empty() => format!("{}/actions/runs/{run}/job/{job}", repo.page()),
+            _ => format!("{}/actions/runs/{run}", repo.page()),
+        }
+    }
+}
+
+fn run_state(run: &Value) -> RunState {
+    match (text_of(run.get("status")).as_str(), text_of(run.get("conclusion")).as_str()) {
+        ("completed", "success") => RunState::Ok,
+        ("completed", "failure" | "timed_out") => RunState::Failed,
+        ("completed", "startup_failure") => RunState::Nostart,
+        ("completed", _) => RunState::Stopped,
+        _ => RunState::Running,
+    }
+}
+
+fn run_length(run: &Value) -> Option<u64> {
+    let started = time_of(run.get("run_started_at")).or_else(|| time_of(run.get("created_at")))?;
+    Some(time_of(run.get("updated_at"))?.saturating_sub(started))
+}

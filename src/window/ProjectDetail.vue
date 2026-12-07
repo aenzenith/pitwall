@@ -14,6 +14,7 @@ import DetailHeader from "./detail/DetailHeader.vue";
 import LinksBlock from "./detail/LinksBlock.vue";
 import ProjectSettingsPane from "./detail/ProjectSettingsPane.vue";
 import ServerBlock from "./detail/ServerBlock.vue";
+import CodeBlock from "./detail/CodeBlock.vue";
 import { vPanelRoom } from "../lib/panelRoom";
 
 const props = defineProps<{ project: Project }>();
@@ -140,6 +141,7 @@ watch(
       <div v-panel-room class="sections" data-hclip>
         <ServerBlock :project="project" :address="address" />
         <ClaudeCard :project="project" />
+        <CodeBlock :path="project.path" />
         <LinksBlock :project="project" :found="found" />
         <CommandsBlock v-model:confirming="confirming" :project="project" :tab="tab" @show="showTab" @edit="editCommand" @remove="removeCommand" />
       </div>

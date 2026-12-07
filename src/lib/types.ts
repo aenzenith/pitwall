@@ -259,7 +259,7 @@ export type Settings = {
   /** The list's teams, in the order they are drawn; changed through the `team*` commands only. */
   teams?: Team[];
   /** Settings › Integrations' switches (lib/clickup); changed through their own commands only. */
-  integrations?: { clickup?: { on?: boolean }; calendar?: CalendarSettings };
+  integrations?: { clickup?: { on?: boolean }; calendar?: CalendarSettings; bitbucket?: HostSettings; github?: HostSettings };
   /** What was open at the last quit, at the next start: asked for, put back, or left. */
   resume: "ask" | "always" | "never";
   /** The newest version whose notes were shown. */
@@ -434,6 +434,10 @@ export type Snapshot = {
   claudeQuiet?: number;
   /** ClickUp's token is kept, and whether ClickUp turned it down (lib/clickup); nothing else of it. */
   clickup?: { connected: boolean; refused: boolean };
+  /** Whether Bitbucket and GitHub are there to be read (core/hosts.rs); none from an older core. */
+  hosts?: { bitbucket: boolean; github: boolean };
+  /** What they said of each project read: its pull request, its newest run, the reviews asked. */
+  code?: CodeView[];
 };
 
 /* ---------- First run and the projects folder (discover_projects, add_projects) ---------- */
@@ -956,7 +960,7 @@ export type PhoneChannel = "ntfy" | "telegram" | "webhook";
 export type PhoneWhen = "locked" | "idle" | "always";
 
 /** The events offered, each with its box. */
-export type PhoneEvents = { asked: boolean; permission: boolean; finished: boolean; crashed: boolean; fuel: boolean; card: boolean; lapDone: boolean; lapFailed: boolean };
+export type PhoneEvents = { asked: boolean; permission: boolean; finished: boolean; crashed: boolean; fuel: boolean; card: boolean; lapDone: boolean; lapFailed: boolean; code?: boolean };
 
 /** The channel as Settings sends it. Each channel keeps its address while another is picked. */
 export type PhoneConfig = {
@@ -1001,7 +1005,13 @@ export type SignalKind =
   | "lap-done"
   | "lap-failed"
   /** A new version of Pitwall waits for the user; `detail` is its version. */
-  | "update";
+  | "update"
+  /** The checkpoint's (core/hosts.rs): a run red or that couldn't start, back to green (`detail`:
+   * the run's label), a review asked, the user's pull request approved or merged (`#id`). */
+  | "run-failed"
+  | "run-green"
+  | "review-asked"
+  | "pr-done";
 
 /** Something the user wasn't told while it was quiet. `path` and `name` are empty for what is
  * about no project (the fuel alert); a lap's may be a folder no listed project holds, named by
@@ -1259,3 +1269,48 @@ export type AgentAccountSync = { id: string; state: "syncing" } | { id: string; 
  * `--version` said it (null while it is off, not found or silent), and its home folder, `~` for
  * the home folder. */
 export type AgentDetail = { id: Agent; version: string | null; home: string };
+
+/* ---------- The checkpoint: Bitbucket and GitHub (core/hosts.rs) ---------- */
+
+export type Host = "bitbucket" | "github";
+
+/** A host's switches (Settings › Integrations › Bitbucket or GitHub): this Mac's own. */
+export type HostSettings = {
+  on: boolean;
+  /** The listed projects turned off, by path. */
+  off?: string[];
+  overview: boolean;
+  reviews: boolean;
+  notify: { failed: boolean; green: boolean; review: boolean; done: boolean };
+};
+
+export type StepState = "pending" | "running" | "ok" | "failed" | "skipped";
+export type RunState = "running" | "ok" | "failed" | "nostart" | "stopped";
+
+/** One job of a run: Bitbucket's step, GitHub's job. Times in ms. */
+export type RunStep = { name: string; state: StepState; started: number | null; took: number | null; expected: number | null; part?: string };
+
+/** A branch's newest run. `previous`: how long its last green run took (ms). */
+export type CodeRun = { label: string; number: number; state: RunState; started: number; ended: number | null; previous: number | null; steps: RunStep[]; commit: string };
+
+export type CodePr = { id: number; title: string; from: string; to: string; approvals: number; changes: number; draft: boolean };
+
+/** A review asked of the user, not yet given. */
+export type CodeAsk = { id: number; title: string; author: string; at: number };
+
+/** What the host said of a project: never an address or a token. `problem`: why the last read
+ * failed (what was read before stays). */
+export type CodeView = { path: string; host: Host; branch: string; pr: CodePr | null; run: CodeRun | null; asks: CodeAsk[]; problem?: HostProblem };
+
+/** Why a read failed, one of the core's fixed reasons (`hosts::Problem`). */
+export type HostProblem = "token" | "scope" | "notFound" | "limited" | "server" | "network" | "timeout" | "answer" | "off" | "noGh";
+
+/** Settings › Integrations › Bitbucket and GitHub as the core shows them. */
+export type HostsView = {
+  bitbucket: { connected: boolean; email: string | null; token: string | null; name: string | null; refused: boolean };
+  github: { found: boolean; version: string | null; login: string | null; repo: boolean };
+  projects: { path: string; name: string; host: Host; repo: string }[];
+};
+
+/** A red step's end, read when its details open: its log's last lines and its failed tests. */
+export type RunLog = { lines: string[]; tests: string[] };

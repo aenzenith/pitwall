@@ -104,6 +104,10 @@ const LINES: Record<SignalKind, Key | AgentKey> = {
   "card-review": "missed.cardReview",
   "lap-done": "missed.lapDone",
   "lap-failed": "missed.lapFailed",
+  "run-failed": "missed.runFailed",
+  "run-green": "missed.runGreen",
+  "review-asked": "missed.reviewAsked",
+  "pr-done": "missed.prDone",
   update: "missed.update",
 };
 

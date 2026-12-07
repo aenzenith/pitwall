@@ -82,6 +82,8 @@ mod chat;
 mod plugins;
 mod clickup;
 mod calendar;
+mod hosts;
+pub use hosts::{CodeView, HostsSummary, HostsView, RunLog};
 pub use calendar::CalendarView;
 pub use clickup::{ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskPicked, TaskRow};
 pub use chat::{ChatBuffer, ChatInterruptReceipt, ChatOpen};
@@ -170,6 +172,9 @@ pub enum CoreEvent {
     /// notification, or on the popover's or the switcher's project, that has no session to bring
     /// up where it runs.
     OpenOutside { path: String, target: &'static str },
+    /// Show the checkpoint's page with this project's row picked (a click on a CI run's or a
+    /// review's notification, `hosts.rs`).
+    RevealCheckpoint(String),
     /// Show the Fuel page on this agent's part (a fuel alert's line in the list of what was missed).
     RevealFuel(Agent),
     /// The laps changed: every job, for the main window (`laps/`).
@@ -337,6 +342,11 @@ struct Inner {
     /// Quiet was ended by hand while these meetings were under way (their ids): each stays loud
     /// until it ends, and a meeting that begins meanwhile is quiet (`calendar.rs`). In memory only.
     meeting_off: Vec<String>,
+    /// What Bitbucket and GitHub said of each listed project, by its path (`hosts.rs`). In memory
+    /// only.
+    code: HashMap<String, hosts::CodeRead>,
+    /// Bitbucket's token is kept (`hosts.rs`): the snapshot's part of it.
+    bitbucket_token: bool,
 }
 
 pub struct Core {
@@ -399,6 +409,8 @@ pub struct Core {
     /// ClickUp (`clickup.rs`): its token and the writes waiting; never held together with `inner`
     /// or the board.
     clickup: clickup::ClickUp,
+    /// Bitbucket's token and both hosts' reading (`hosts.rs`); never held together with `inner`.
+    hosts: hosts::Hosts,
     /// Pitwall's hook in Codex's own home (`codex_hooks.rs`), made at its first use.
     codex_hook: std::sync::OnceLock<crate::codex_hooks::CodexHook>,
     /// Codex's day tokens, as `day_tokens` holds Claude's.
@@ -457,6 +469,8 @@ impl Core {
         let laps = laps::Laps::load(&cfg.settings_file, now_ms());
         let clickup = clickup::ClickUp::load(&cfg.settings_file);
         let clickup_summary = clickup.summary();
+        let hosts = hosts::Hosts::load(&cfg.settings_file);
+        let bitbucket_token = hosts.summary();
 
         Arc::new(Self {
             registry,
@@ -469,6 +483,7 @@ impl Core {
                 claude_hook_outdated: hook_status.outdated,
                 board_unsaved: board.read_only(),
                 clickup: clickup_summary,
+                bitbucket_token,
                 whats_new,
                 found,
                 ..Inner::default()
@@ -501,6 +516,7 @@ impl Core {
             sink,
             phone: relay::Phone::default(),
             clickup,
+            hosts,
             codex_hook: std::sync::OnceLock::new(),
             codex_day_tokens: Mutex::new(day_tokens::DayTokens::default()),
         })
@@ -608,6 +624,8 @@ impl Core {
         self.clickup_tick();
         // The calendar's meetings are read again, off this thread (`calendar.rs`).
         self.calendar_tick(tick);
+        // Bitbucket's and GitHub's runs, pull requests and reviews are read, off this thread (`hosts.rs`).
+        self.hosts_tick(tick);
 
         // A lap whose moment came runs (`laps/`), and the laps' tabs no one needs close.
         self.laps_due();

@@ -2489,3 +2489,62 @@ pub fn sessions_meta(state: State<'_, AppState>) -> crate::chat::meta::SessionsM
 pub fn set_sessions_meta(state: State<'_, AppState>, patch: crate::chat::meta::SessionsMetaPatch) -> Result<crate::chat::meta::SessionsMeta, String> {
     state.core.set_sessions_meta(patch)
 }
+
+/* ---------- the checkpoint: Bitbucket and GitHub (core/hosts.rs) ---------- */
+
+/// Settings › Integrations › Bitbucket and GitHub: asks `gh` for its state, so off the main thread.
+#[tauri::command]
+pub async fn hosts_view(app: AppHandle) -> Result<crate::core::HostsView, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.hosts_view()).await.map_err(|error| error.to_string())
+}
+
+/// "Bağlan": the token is asked of Bitbucket before it is kept. A failure is a fixed reason's id.
+#[tauri::command]
+pub async fn bitbucket_connect(app: AppHandle, email: String, token: String) -> Result<crate::core::HostsView, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.bitbucket_connect(&email, &token)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn bitbucket_disconnect(app: AppHandle) -> Result<crate::core::HostsView, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.bitbucket_disconnect()).await.map_err(|error| error.to_string())?
+}
+
+/// One of a host's switches (`on`, `overview`, `reviews`, `notify.failed|green|review|done`).
+#[tauri::command]
+pub fn hosts_option(state: State<'_, AppState>, host: String, option: String, on: bool) -> Result<(), String> {
+    state.core.hosts_option(&host, &option, on)
+}
+
+/// A listed project's own switch for its host.
+#[tauri::command]
+pub fn hosts_project(state: State<'_, AppState>, host: String, path: String, on: bool) -> Result<(), String> {
+    state.core.hosts_project(&host, &path, on)
+}
+
+#[tauri::command]
+pub fn hosts_refresh(state: State<'_, AppState>) {
+    state.core.hosts_refresh();
+}
+
+/// The red step's log tail, read now for the run's details and kept nowhere.
+#[tauri::command]
+pub async fn hosts_log(app: AppHandle, path: String) -> Result<crate::core::RunLog, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.hosts_log(&path)).await.map_err(|error| error.to_string())?
+}
+
+/// A page of the host in the browser: `pr`, `run`, or `ask` with the pull request's `id`.
+#[tauri::command]
+pub fn hosts_open(state: State<'_, AppState>, path: String, what: String, id: Option<u64>) -> Result<(), String> {
+    state.core.hosts_open(&path, &what, id)
+}
+
+/// "Claude'a ver": the run's card at the top of the project's "Up next"; the window gives it.
+#[tauri::command]
+pub async fn hosts_card(app: AppHandle, path: String) -> Result<crate::core::Card, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.hosts_card(&path)).await.map_err(|error| error.to_string())?
+}

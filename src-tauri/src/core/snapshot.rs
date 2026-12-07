@@ -141,6 +141,10 @@ pub struct Snapshot {
     pub claude_quiet: Option<u64>,
     /// ClickUp's token is kept, and whether ClickUp turned it down (`clickup.rs`): nothing else of it.
     pub clickup: super::ClickUpSummary,
+    /// Whether Bitbucket and GitHub are there to be read, and what they said of each project read
+    /// (`hosts.rs`): never a token or an address.
+    pub hosts: super::HostsSummary,
+    pub code: Vec<super::CodeView>,
 }
 
 /// The last `Snapshot::seq` given.
@@ -304,6 +308,8 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         claude_heard: inner.claude_heard,
         claude_quiet: inner.claude_quiet,
         clickup: inner.clickup,
+        hosts: super::hosts::hosts_summary(inner),
+        code: super::hosts::code_views(inner),
     }
 }
 

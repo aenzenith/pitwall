@@ -2,6 +2,27 @@
   "since": "1.34.4",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Your pull requests and CI, at the checkpoint",
+        "tr": "PR'ların ve CI koşuların artık Pitwall'da",
+        "de": "Pull Requests und CI am Checkpoint",
+        "es": "Tus pull requests y tu CI, en el punto de control",
+        "ru": "Пул-реквесты и CI на контрольной точке",
+        "ja": "プルリクエストと CI がチェックポイントに",
+        "zh-Hans": "拉取请求和 CI 都在检查点"
+      },
+      "body": {
+        "en": "Connect Bitbucket or GitHub in Settings › Integrations and your runs stand as gates on the Overview, all together on the Checkpoint page. A red one goes to Claude in one click.",
+        "tr": "Ayarlar › Entegrasyonlar'dan Bitbucket ya da GitHub'ı bağla. Koşuların Genel bakışta kapı olarak durur, hepsi bir arada Kontrol noktası sayfasında görünür. Kırmızı olanı tek tıkla Claude'a verirsin.",
+        "de": "Verbinde Bitbucket oder GitHub unter Einstellungen › Integrationen: Deine Läufe stehen als Tore in der Übersicht und gesammelt am Checkpoint. Einen roten gibst du mit einem Klick an Claude.",
+        "es": "Conecta Bitbucket o GitHub en Ajustes › Integraciones y tus ejecuciones aparecen como puertas en el Resumen, y todas juntas en el Punto de control. Una en rojo se la das a Claude con un clic.",
+        "ru": "Подключите Bitbucket или GitHub в «Настройки › Интеграции», и прогоны встанут воротами в «Обзоре», а все вместе — на странице «Контрольная точка». Красный отдаётся Claude в один клик.",
+        "ja": "設定 › 連携 で Bitbucket か GitHub をつなぐと、実行が概要にゲートとして立ち、チェックポイントにまとめて並びます。赤くなったものはワンクリックで Claude に渡せます。",
+        "zh-Hans": "在 设置 › 集成 里连上 Bitbucket 或 GitHub，你的运行会以闸门的样子出现在概览上，也会集中在检查点页面。红了的那个，点一下就能交给 Claude。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Notifications open Pitwall, not your editor",

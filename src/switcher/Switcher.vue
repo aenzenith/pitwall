@@ -236,11 +236,14 @@ const linkMatches = computed<LinkMatch[]>(() => {
  */
 const pageMatches = computed<PageMatch[]>(() => {
   const q = needle.value;
-  if (!q) return pages.map((page) => ({ page, score: 0, hits: new Set<number>() }));
+  // Kontrol noktası is there while Bitbucket or GitHub is, as in the sidebar.
+  const hosts = snapshot.value?.hosts;
+  const shown = pages.filter((page) => page.id !== "checkpoint" || !!(hosts?.bitbucket || hosts?.github));
+  if (!q) return shown.map((page) => ({ page, score: 0, hits: new Set<number>() }));
 
   const found: PageMatch[] = [];
 
-  for (const page of pages) {
+  for (const page of shown) {
     const hit = fuzzy(t(page.label), q);
     if (hit) found.push({ page, score: hit.score, hits: new Set(hit.hits) });
   }

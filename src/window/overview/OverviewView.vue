@@ -6,6 +6,7 @@ import Icon from "../../components/Icon.vue";
 import { agentOn } from "../../lib/agents";
 import { clock } from "../../lib/day";
 import { showFiles, toggleFiles } from "../../lib/explorer";
+import { runCall } from "../../lib/checkpoint";
 import { lapNewIn } from "../../lib/laps";
 import { join, live, nearMeeting } from "../../lib/meetings";
 import { agentKey } from "../../lib/format";
@@ -508,7 +509,8 @@ function act(what: string): void {
   // A meeting's "Katıl" on the road: the core opens its link.
   if (kind === "join") return join(what.slice(5));
   if (!lane) return;
-  if (kind === "lane") focusLane(lane.path);
+  // A CI gate (Kontrol noktası): the lane's panel, whose Kod section it is.
+  if (kind === "lane" || kind === "code") focusLane(lane.path);
   else if (kind === "agent") {
     const key = drawnLane.agents[Number(b)]?.key;
     const agent = lane.agents.find((each) => each.key === key);
@@ -592,10 +594,14 @@ function onWordClick(event: MouseEvent): void {
   if (word?.dataset.act) act(word.dataset.act);
 }
 
-/** A double click on a meeting's words on the road joins it, as its "Katıl" does. */
+/** A double click on a meeting's words on the road joins it, as its "Katıl" does; on a CI run's
+ * gate it opens the run's call. */
 function onWordDouble(event: MouseEvent): void {
   const what = (event.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
   if (what?.startsWith("fly:meet:")) join(what.slice("fly:meet:".length));
+  const [kind, lane, ask] = what?.split(":") ?? [];
+  const path = kind === "code" && !ask ? road.value.lanes[Number(lane)]?.path : undefined;
+  if (path) runCall.value = path;
 }
 
 /** The wheel over the road: the horizon further or nearer, 1.5 to 12 hours. With a moment flown to
@@ -4021,6 +4027,86 @@ onBeforeUnmount(() => {
 .overview .lb.gt:hover {
   background: rgba(157, 180, 214, 0.18);
   color: #fff;
+}
+
+/* A CI run's gate (Kontrol noktası): what it is over the branch, in its colour; a click opens the
+   lane's panel, a double click the run's call. */
+.overview .lb.ci {
+  flex-direction: column;
+  gap: 1px;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(209, 219, 255, 0.45);
+  background: rgba(14, 18, 28, 0.82);
+  color: var(--ov-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  z-index: 3;
+}
+
+.overview .lb.ci span {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ov-soft);
+}
+
+.overview .lb.ci.failed {
+  border-color: rgba(241, 76, 76, 0.6);
+  background: rgba(40, 14, 14, 0.82);
+  color: var(--crash-text);
+  box-shadow: 0 0 18px rgba(241, 76, 76, 0.3);
+}
+
+.overview .lb.ci.failed span {
+  color: #f0a0a0;
+}
+
+.overview .lb.ci.nostart {
+  border: 1px dashed rgba(241, 76, 76, 0.55);
+  background: rgba(28, 12, 12, 0.78);
+  color: var(--crash-text);
+}
+
+.overview .lb.ci.nostart span {
+  color: #e09a9a;
+}
+
+.overview .lb.ci.ok {
+  border-color: rgba(115, 201, 145, 0.5);
+  color: var(--run-text);
+}
+
+.overview .lb.ci.ask {
+  border-color: rgba(224, 180, 0, 0.55);
+  background: rgba(34, 28, 8, 0.82);
+  color: var(--warn-text);
+}
+
+:root[data-theme="light"] .overview .lb.ci {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--text-strong);
+  box-shadow: 0 2px 10px rgba(20, 22, 28, 0.18);
+}
+
+:root[data-theme="light"] .overview .lb.ci span {
+  color: var(--text-muted);
+}
+
+:root[data-theme="light"] .overview .lb.ci.failed,
+:root[data-theme="light"] .overview .lb.ci.nostart {
+  background: rgba(255, 244, 243, 0.94);
+  color: var(--crash-text);
+}
+
+:root[data-theme="light"] .overview .lb.ci.ok {
+  color: var(--run-text);
+}
+
+:root[data-theme="light"] .overview .lb.ci.ask {
+  background: rgba(255, 250, 235, 0.94);
+  color: var(--warn-text);
 }
 
 /* A lap of no lane: its gantry's words at its left end. Quiet ahead, a chip at now. */
