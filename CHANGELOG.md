@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.3](https://github.com/aenzenith/pitwall/compare/v1.35.2...v1.35.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **overview:** the call's answer seemed to move under the pointer ([277c9ca](https://github.com/aenzenith/pitwall/commit/277c9cae6288effb95616bd3aa1333a33d6dfb3b))
+
 ## [1.35.2](https://github.com/aenzenith/pitwall/compare/v1.35.1...v1.35.2) (2026-12-07)
 
 
