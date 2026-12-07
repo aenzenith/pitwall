@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The checkpoint (Kontrol noktası): every listed project's pull request, the reviews asked of the
 // user and each branch's newest CI run, read from Bitbucket and GitHub (core/hosts.rs), in four
-// groups (reviews asked, red, running, green), each run's jobs as sectors. The row picked opens on
-// the right whole, its red step's log with it (detail/CodeBlock). A red row's right-click hides it
+// groups (reviews asked, red, running, green), each newest first, each run's jobs as sectors. The
+// row picked opens on the right whole, its red step's log with it (detail/CodeBlock). The green runs
+// of the last day stand open, the older ones folded under "Older". A red row's right-click hides it
 // until the user shows it again: it waits folded at the foot, under "Hidden".
 import { computed, onMounted, ref, watch } from "vue";
 
@@ -18,7 +19,8 @@ import type { CodeView, Host, RunStep } from "../lib/types";
 import CodeBlock from "./detail/CodeBlock.vue";
 
 type Tone = "ask" | "bad" | "live" | "ok";
-type Row = { key: string; path: string; name: string; host: Host; line: string; sub: string; tone: Tone; when: string; steps: RunStep[] | null; stopped?: boolean; hidden?: boolean };
+/** `at`: when it happened (a run its end, else its start; a review when it was asked), newest first. */
+type Row = { at: number; key: string; path: string; name: string; host: Host; line: string; sub: string; tone: Tone; when: string; steps: RunStep[] | null; stopped?: boolean; hidden?: boolean };
 
 const nameOf = (path: string): string => snapshot.value?.projects.find((p) => p.path === path)?.name ?? path.split("/").pop() ?? path;
 
@@ -28,12 +30,13 @@ const rows = computed<Row[]>(() => {
     const name = nameOf(code.path);
     const host = code.host;
     for (const ask of code.asks) {
-      out.push({ key: `${code.path}#ask${ask.id}`, path: code.path, name, host, line: `#${ask.id} ${ask.title}`, sub: t("checkpoint.ask.line", { who: ask.author }), tone: "ask", when: ago(ask.at, now.value), steps: null });
+      out.push({ at: ask.at, key: `${code.path}#ask${ask.id}`, path: code.path, name, host, line: `#${ask.id} ${ask.title}`, sub: t("checkpoint.ask.line", { who: ask.author }), tone: "ask", when: ago(ask.at, now.value), steps: null });
     }
     const run = code.run;
     if (!run) continue;
     const tone: Tone = isRed(run) ? "bad" : run.state === "running" ? "live" : "ok";
     out.push({
+      at: run.ended ?? run.started,
       key: `${code.path}#run`,
       path: code.path,
       name,
@@ -61,7 +64,17 @@ const GROUPS: { id: Tone; label: "checkpoint.group.ask" | "checkpoint.group.red"
 const seg = ref<"all" | Host>("all");
 const hostsShown = computed(() => new Set(codes.value.map((code: CodeView) => code.host)));
 const hostOk = (row: Row) => seg.value === "all" || row.host === seg.value;
-const shown = computed(() => GROUPS.map((group) => ({ ...group, rows: rows.value.filter((row) => row.tone === group.id && !row.hidden && hostOk(row)) })));
+/** How long a green run stands open before it folds under "Older". */
+const FRESH_MS = 24 * 60 * 60_000;
+/** The older green runs: folded until the user opens them (the page's memory). */
+const olderOpen = ref(false);
+const shown = computed(() =>
+  GROUPS.map((group) => {
+    const all = rows.value.filter((row) => row.tone === group.id && !row.hidden && hostOk(row)).sort((a, b) => b.at - a.at);
+    const old = (row: Row) => group.id === "ok" && now.value - row.at > FRESH_MS;
+    return { ...group, all: all.length, rows: all.filter((row) => !old(row)), older: all.filter(old) };
+  }),
+);
 const empty = computed(() => !rows.value.length);
 
 /** The red runs hidden, at the foot: folded until the user opens them (the page's memory). */
@@ -93,7 +106,7 @@ watch(
   { immediate: true },
 );
 const picked = computed(() => {
-  const listed = shown.value.flatMap((group) => group.rows);
+  const listed = shown.value.flatMap((group) => [...group.rows, ...(olderOpen.value ? group.older : [])]);
   const folded = hiddenOpen.value ? hiddenRows.value : [];
   return [...listed, ...folded].find((row) => row.key === chosen.value) ?? listed.find((row) => row.tone === "bad") ?? listed[0] ?? folded[0] ?? null;
 });
@@ -129,9 +142,36 @@ onMounted(() => {
           <span>{{ t("checkpoint.empty.body") }}</span>
         </div>
         <template v-for="group in shown" :key="group.id">
-          <div v-if="group.rows.length" class="gl section-label">{{ t(group.label) }} <span class="n">{{ group.rows.length }}</span></div>
+          <div v-if="group.all" class="gl section-label">{{ t(group.label) }} <span class="n">{{ group.all }}</span></div>
           <button
             v-for="row in group.rows"
+            :key="row.key"
+            type="button"
+            data-h="row"
+            :data-on="picked?.key === row.key ? '1' : undefined"
+            :class="['row', row.tone, { on: picked?.key === row.key, stopped: row.stopped }]"
+            @click="chosen = row.key"
+            @contextmenu.prevent="rowMenu($event, row)"
+          >
+            <span class="sg">
+              <Spinner v-if="row.tone === 'live'" :size="10" />
+              <svg v-else-if="row.tone === 'bad'" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              <svg v-else-if="row.tone === 'ask'" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+              <svg v-else-if="row.stopped" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 12h12" /></svg>
+              <svg v-else width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+            </span>
+            <span class="tx">
+              <span class="l1"><b>{{ row.name }}</b><span class="ln">{{ row.line }}</span></span>
+              <span class="l2"><span lang="en">{{ HOST_NAMES[row.host] }}</span> · {{ row.sub }}</span>
+            </span>
+            <SectorBar v-if="row.steps" class="rsb" :steps="row.steps" labels />
+            <span class="when">{{ row.when }}</span>
+          </button>
+          <button v-if="group.older.length" type="button" :class="['gl', 'section-label', 'hid-head', 'older', { open: olderOpen }]" :aria-expanded="olderOpen" @click="olderOpen = !olderOpen">
+            <Icon class="fold" name="chevron" :size="10" />{{ t("checkpoint.group.older") }} <span class="n">{{ group.older.length }}</span>
+          </button>
+          <button
+            v-for="row in olderOpen ? group.older : []"
             :key="row.key"
             type="button"
             data-h="row"
@@ -302,6 +342,11 @@ onMounted(() => {
   align-items: center;
   text-align: left;
   color: var(--text-subtle);
+}
+/* The older green runs' fold, inside the green group. */
+.hid-head.older {
+  margin-top: 2px;
+  padding-left: 22px;
 }
 .hid-head .fold {
   transition: transform 0.15s;

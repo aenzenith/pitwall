@@ -1515,6 +1515,7 @@
   "checkpoint.group.running": "En marcha",
   "checkpoint.group.green": "En verde",
   "checkpoint.group.hidden": "Ocultas",
+  "checkpoint.group.older": "Más antiguas",
   "checkpoint.menu.hide": "Ocultar",
   "checkpoint.menu.show": "Volver a mostrar",
   "checkpoint.ask.line": "{who} te pidió una revisión",

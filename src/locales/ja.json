@@ -1457,6 +1457,7 @@
   "checkpoint.group.running": "実行中",
   "checkpoint.group.green": "緑",
   "checkpoint.group.hidden": "非表示",
+  "checkpoint.group.older": "以前",
   "checkpoint.menu.hide": "非表示にする",
   "checkpoint.menu.show": "再表示",
   "checkpoint.ask.line": "{who} がレビューを依頼しました",

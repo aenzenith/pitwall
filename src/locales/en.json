@@ -1499,6 +1499,7 @@
   "checkpoint.group.running": "Running",
   "checkpoint.group.green": "Green",
   "checkpoint.group.hidden": "Hidden",
+  "checkpoint.group.older": "Older",
   "checkpoint.menu.hide": "Hide",
   "checkpoint.menu.show": "Show again",
   "checkpoint.ask.line": "{who} asked you for a review",

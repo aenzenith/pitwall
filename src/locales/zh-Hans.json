@@ -1457,6 +1457,7 @@
   "checkpoint.group.running": "运行中",
   "checkpoint.group.green": "绿色",
   "checkpoint.group.hidden": "已隐藏",
+  "checkpoint.group.older": "更早",
   "checkpoint.menu.hide": "隐藏",
   "checkpoint.menu.show": "重新显示",
   "checkpoint.ask.line": "{who} 请你审查",

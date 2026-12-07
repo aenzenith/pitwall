@@ -6,7 +6,7 @@ import Icon from "../../components/Icon.vue";
 import { agentOn } from "../../lib/agents";
 import { clock } from "../../lib/day";
 import { showFiles, toggleFiles } from "../../lib/explorer";
-import { runCall, seeGreen } from "../../lib/checkpoint";
+import { codeOf, isRed, runCall, seeGreen } from "../../lib/checkpoint";
 import { lapNewIn } from "../../lib/laps";
 import { join, live, nearMeeting } from "../../lib/meetings";
 import { agentKey } from "../../lib/format";
@@ -511,9 +511,13 @@ function act(what: string): void {
   // A meeting's "Katıl" on the road: the core opens its link.
   if (kind === "join") return join(what.slice(5));
   if (!lane) return;
-  // A CI gate (Kontrol noktası): the lane's panel, whose Kod section it is; a green run's gate,
-  // once clicked, leaves the road (after a double click's time, which opens the run's call).
-  if (kind === "lane" || kind === "code") {
+  // A CI gate (Kontrol noktası): a red run's opens the run's call over the road, its lane looked
+  // at behind it; any other the lane's panel, whose Kod section it is, and a green run's, once
+  // clicked, leaves the road (after a double click's time, which opens the run's call).
+  if (kind === "code" && !b && isRed(codeOf(lane.path)?.run)) {
+    selectLane(lane.path);
+    runCall.value = lane.path;
+  } else if (kind === "lane" || kind === "code") {
     if (kind === "code" && !b) window.setTimeout(() => seeGreen(lane.path), SEEN_AFTER_MS);
     focusLane(lane.path);
   }

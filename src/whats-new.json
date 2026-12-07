@@ -1,25 +1,25 @@
 {
-  "since": "1.35.2",
+  "since": "1.35.3",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "Your answer stays put in the call",
-        "tr": "Çağrıda kayan cevap düzeltildi",
-        "de": "Deine Antwort bleibt im Anruf stehen",
-        "es": "Tu respuesta ya no se mueve en la llamada",
-        "ru": "Ответ в вызове больше не «уезжает»",
-        "ja": "通話で選んだ答えが動かなくなりました",
-        "zh-Hans": "通话里选好的答案不再乱跳"
+        "en": "A red gate opens its run with one click",
+        "tr": "Tıklayınca ayrıntısı açılmayan kırmızı kapı düzeltildi",
+        "de": "Ein rotes Tor öffnet seinen Lauf mit einem Klick",
+        "es": "Una puerta roja abre su ejecución con un clic",
+        "ru": "Красные ворота открывают запуск одним щелчком",
+        "ja": "赤いゲートはクリックひとつで実行を開きます",
+        "zh-Hans": "点一下红色的门就能打开运行详情"
       },
       "body": {
-        "en": "When Claude asks several questions, the choice you picked keeps its mark. Moving the mouse over the other choices no longer makes it look like your answer changed.",
-        "tr": "Claude birkaç soru sorduğunda seçtiğin cevap işaretli kalıyor. Fareyi diğer seçeneklerin üstünden geçirince artık cevabın değişmiş gibi görünmüyor.",
-        "de": "Stellt Claude mehrere Fragen, behält die gewählte Antwort ihre Markierung. Fährst du mit der Maus über die anderen, sieht es nicht mehr so aus, als hätte sie sich geändert.",
-        "es": "Cuando Claude hace varias preguntas, la opción que elegiste queda marcada. Pasar el ratón por las demás ya no hace parecer que cambiaste de respuesta.",
-        "ru": "Когда Claude задаёт несколько вопросов, выбранный ответ остаётся отмеченным. Если провести мышью по другим вариантам, больше не кажется, что он сменился.",
-        "ja": "Claude が複数の質問をするとき、選んだ答えには印が残ります。ほかの選択肢の上をマウスが通っても、答えが変わったようには見えません。",
-        "zh-Hans": "Claude 一次问好几个问题时，你选的答案会一直带着标记。鼠标划过其他选项，也不会再像是答案被改了。"
+        "en": "On the Overview, clicking a red run's gate now opens its details. The Checkpoint page lists the newest first and folds green runs older than a day.",
+        "tr": "Genel bakışta kırmızı bir koşunun kapısına tıklayınca artık ayrıntısı açılır. Kontrol noktası da en yeniyi üstte gösterir, bir günden eski yeşilleri katlar.",
+        "de": "In der Übersicht öffnet ein Klick auf das Tor eines roten Laufs jetzt seine Details. Checkpoint zeigt die neuesten oben und klappt grüne Läufe ein, die älter als einen Tag sind.",
+        "es": "En el Resumen, al hacer clic en la puerta de una ejecución roja se abren sus detalles. Punto de control muestra primero las más recientes y pliega las verdes de hace más de un día.",
+        "ru": "В обзоре щелчок по воротам красного запуска теперь открывает подробности. Контрольная точка показывает новые сверху и сворачивает зелёные старше суток.",
+        "ja": "概要で赤い実行のゲートをクリックすると、詳細が開くようになりました。チェックポイントは新しい順に並び、1日より前の緑の実行は折りたたまれます。",
+        "zh-Hans": "在概览中点击红色运行的门，现在会打开它的详情。检查点按从新到旧排列，并把一天前的绿色运行折叠起来。"
       }
     }
   ]

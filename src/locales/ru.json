@@ -1583,6 +1583,7 @@
   "checkpoint.group.running": "Идут",
   "checkpoint.group.green": "Зелёные",
   "checkpoint.group.hidden": "Скрытые",
+  "checkpoint.group.older": "Более ранние",
   "checkpoint.menu.hide": "Скрыть",
   "checkpoint.menu.show": "Показать снова",
   "checkpoint.ask.line": "{who} просит вас о ревью",

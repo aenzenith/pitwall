@@ -1479,6 +1479,7 @@
   "checkpoint.group.running": "Çalışıyor",
   "checkpoint.group.green": "Yeşil",
   "checkpoint.group.hidden": "Gizlenenler",
+  "checkpoint.group.older": "Daha eski",
   "checkpoint.menu.hide": "Gizle",
   "checkpoint.menu.show": "Geri getir",
   "checkpoint.ask.line": "{who} senden inceleme istedi",
