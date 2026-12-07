@@ -287,7 +287,9 @@ fn no_agent_is_called_past_a_gate_a_guard_or_a_switch() {
         (gated("l-out-none", ScriptGate::OnOutput, "exit 0"), given(vec![]), Some(Reason::Gate)),
         (gated("l-out-some", ScriptGate::OnOutput, "echo found"), given(vec![]), None),
         (fueled("l-fuel-skip", FuelThen::Skip), over(300), Some(Reason::Fuel)),
-        (fueled("l-fuel-wait", FuelThen::Wait), over(300), None),
+        // Its refill far enough off that a slow runner reaches the guard before it (300 ms once
+        // didn't, on CI's Linux: the refill was past and the run was skipped).
+        (fueled("l-fuel-wait", FuelThen::Wait), over(2_000), None),
         (fueled("l-fuel-late", FuelThen::Wait), over(5 * 3_600_000), Some(Reason::Fuel)),
         // A job with its own account goes by that account's reading, not the one in use's…
         (own("l-fuel-own", FuelThen::Skip), over(300), None),
