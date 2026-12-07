@@ -196,6 +196,9 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
                 None => app.emit("reveal-project", serde_json::json!({ "path": path })),
             };
         }
+        // A click on a notification, or on the popover's or the switcher's project, with no
+        // session to bring up where it runs: the project as Settings › Projects says.
+        CoreEvent::OpenOutside { path, target } => tray::reveal_outside(app, &path, target),
         CoreEvent::RevealPage(page) => {
             tray::show_main(app);
             let _ = app.emit("reveal-page", serde_json::json!({ "page": page }));

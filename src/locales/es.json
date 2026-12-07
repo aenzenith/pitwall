@@ -230,7 +230,7 @@
   "open.from.pages": "Desde otras páginas",
   "open.from.outside": "Desde la barra de menús, la minitorre y el selector rápido",
   "open.pagesHint": "Un doble clic en un proyecto en las demás páginas.",
-  "open.outsideHint": "Un clic en un proyecto en la barra de menús, {enter} en el selector rápido, un doble clic en la minitorre. Si Claude te espera ahí, la barra de menús y el selector rápido traen primero su sesión.",
+  "open.outsideHint": "Se usa al hacer clic en un proyecto de la barra de menús o en una notificación de Claude, pulsar {enter} en el selector rápido o hacer doble clic en la minitorre. Si Claude te espera ahí, la barra de menús, el selector rápido y la notificación traen primero su sesión.",
   "open.files": "Ventana de archivos",
   "open.editor": "Editor",
   "open.list": "Lista de proyectos",

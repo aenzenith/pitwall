@@ -220,7 +220,7 @@
   "open.from.pages": "从其他页面",
   "open.from.outside": "从菜单栏、迷你塔和快速切换器",
   "open.pagesHint": "在其他页面双击项目时。",
-  "open.outsideHint": "在菜单栏中点击项目、在快速切换器中按 {enter}、在迷你塔中双击时。若 Claude 在那里等你，菜单栏和快速切换器会先打开它的会话。",
+  "open.outsideHint": "在菜单栏中点击项目或 Claude 的通知、在快速切换器中按 {enter}、在迷你塔中双击时，会使用此设置。若 Claude 在那里等你，菜单栏、快速切换器和通知会先打开它的会话。",
   "open.files": "文件窗口",
   "open.editor": "编辑器",
   "open.list": "项目列表",

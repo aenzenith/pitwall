@@ -165,6 +165,11 @@ pub enum CoreEvent {
     RevealProject { path: String, job: Option<String> },
     /// Show this page of the main window (`deps`, `fuel`, `board`).
     RevealPage(&'static str),
+    /// Open this project in Pitwall's window as Settings › Projects says for outside the window,
+    /// `target` being `terminal`, `files` or `list` (`Core::open_outside`): a click on a
+    /// notification, or on the popover's or the switcher's project, that has no session to bring
+    /// up where it runs.
+    OpenOutside { path: String, target: &'static str },
     /// Show the Fuel page on this agent's part (a fuel alert's line in the list of what was missed).
     RevealFuel(Agent),
     /// The laps changed: every job, for the main window (`laps/`).

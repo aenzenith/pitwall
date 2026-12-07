@@ -224,7 +224,7 @@
   "open.from.pages": "Diğer sayfalardan",
   "open.from.outside": "Menü çubuğu, mini kule ve hızlı geçişten",
   "open.pagesHint": "Diğer sayfalarda bir projeye çift tıklayınca.",
-  "open.outsideHint": "Menü çubuğunda bir projeye tıklayınca, hızlı geçişte {enter} tuşuna basınca ya da mini kulede çift tıklayınca. Claude seni bekliyorsa menü çubuğu ve hızlı geçiş önce onun oturumunu açar.",
+  "open.outsideHint": "Menü çubuğunda bir projeye ya da Claude'un bildirimine tıkladığında, hızlı geçişte {enter} tuşuna bastığında ya da mini kulede çift tıkladığında bu seçim kullanılır. Claude seni bekliyorsa menü çubuğu, hızlı geçiş ve bildirim önce onun oturumunu açar.",
   "open.files": "Dosyalar penceresi",
   "open.editor": "Editör",
   "open.list": "Proje listesi",

@@ -87,6 +87,39 @@ impl Core {
         self.mark_seen(path);
     }
 
+    /// A project opened from outside the window with no session of it to bring up where it runs
+    /// (a click on a notification, on the popover's or the switcher's project; `reveal.rs`): as
+    /// Settings › Projects says for outside the window, as the tray's menu opens it
+    /// (`Settings::open_outside`), Pitwall's window on its terminal, its Files window or its row,
+    /// or its editor. The projects folder, a place of the terminals' own (`root.rs`), opens on its
+    /// terminals unless that choice is the editor; a folder that is neither has only its editor.
+    /// `true` when it went to the editor.
+    pub(super) fn open_outside(&self, path: &str) -> bool {
+        let listed = self.listed_paths();
+        let place = {
+            let inner = self.lock();
+            match listed.iter().find(|listed| same_path(listed, path)) {
+                Some(project) => Some((project.clone(), inner.settings.open_outside(project))),
+                None => super::root::root_of(&inner, &listed)
+                    .filter(|root| same_path(root, path) && Path::new(root).is_dir())
+                    .map(|root| {
+                        let target = if inner.settings.open_outside(&root) == "editor" { "editor" } else { "terminal" };
+                        (root, target)
+                    }),
+            }
+        };
+        match place {
+            Some((path, target)) if target != "editor" => {
+                self.emit(CoreEvent::OpenOutside { path, target });
+                false
+            }
+            _ => {
+                self.launch_editor(path);
+                true
+            }
+        }
+    }
+
     /// Brings the project's editor window to the front, or opens the folder in a new window.
     pub(super) fn launch_editor(&self, path: &str) {
         let settings = self.lock().settings.clone();

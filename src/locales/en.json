@@ -226,7 +226,7 @@
   "open.from.pages": "From other pages",
   "open.from.outside": "From the menu bar, mini tower and quick switcher",
   "open.pagesHint": "A double-click on a project on the other pages.",
-  "open.outsideHint": "A click on a project in the menu bar, {enter} in the quick switcher, a double-click in the mini tower. Where Claude waits on you, the menu bar and the quick switcher bring its session up first.",
+  "open.outsideHint": "It applies when you click a project in the menu bar or a notification of Claude's, press {enter} in the quick switcher or double-click in the mini tower. Where Claude waits on you, the menu bar, the quick switcher and the notification bring its session up first.",
   "open.files": "Files window",
   "open.editor": "Editor",
   "open.list": "Project list",

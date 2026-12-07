@@ -510,6 +510,19 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Pitwall's window on a project opened from outside it, where Settings › Projects says so
+/// (`Settings::open_outside`): its terminal (`terminal`), its Files window (`files`) or its row in
+/// the list (anything else). The tray's menu, and the core's `CoreEvent::OpenOutside`.
+pub fn reveal_outside<R: Runtime>(app: &AppHandle<R>, path: &str, target: &str) {
+    show_main(app);
+    let event = match target {
+        "files" => "reveal-files",
+        "terminal" => "focus-terminal",
+        _ => "reveal-project",
+    };
+    let _ = app.emit(event, serde_json::json!({ "path": path }));
+}
+
 /// Puts the main window up, in front, with the keyboard.
 pub fn present_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(main) = app.get_webview_window(MAIN) {
@@ -1074,15 +1087,7 @@ mod menu {
                 if let (Some(path), Some(state)) = (id.strip_prefix(PROJECT), app.try_state::<AppState>()) {
                     match state.core.settings().open_outside(path) {
                         "editor" => state.core.open_editor(path),
-                        target => {
-                            super::show_main(app);
-                            let event = match target {
-                                "files" => "reveal-files",
-                                "terminal" => "focus-terminal",
-                                _ => "reveal-project",
-                            };
-                            let _ = app.emit(event, serde_json::json!({ "path": path }));
-                        }
+                        target => super::reveal_outside(app, path, target),
                     }
                 }
             }

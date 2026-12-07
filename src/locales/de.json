@@ -226,7 +226,7 @@
   "open.from.pages": "Von anderen Seiten",
   "open.from.outside": "Aus Menüleiste, Mini-Turm und Projektumschalter",
   "open.pagesHint": "Ein Doppelklick auf ein Projekt auf den anderen Seiten.",
-  "open.outsideHint": "Ein Klick auf ein Projekt in der Menüleiste, {enter} im Projektumschalter, ein Doppelklick im Mini-Turm. Wartet Claude dort auf dich, holen Menüleiste und Projektumschalter zuerst seine Sitzung nach vorn.",
+  "open.outsideHint": "Das gilt, wenn du ein Projekt in der Menüleiste oder eine Benachrichtigung von Claude anklickst, im Projektumschalter {enter} drückst oder im Mini-Turm doppelklickst. Wartet Claude dort auf dich, holen Menüleiste, Projektumschalter und Benachrichtigung zuerst seine Sitzung nach vorn.",
   "open.files": "Dateien-Fenster",
   "open.editor": "Editor",
   "open.list": "Projektliste",

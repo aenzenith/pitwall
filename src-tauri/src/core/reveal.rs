@@ -1,21 +1,24 @@
 //! A click on a Claude session (the day view, the Sessions page, the Overview; the popover, the
 //! switcher and a notification, which name only its project: `open_claude`) brings it up where
 //! it runs. In one of Pitwall's own terminals, the main window shows that terminal (the board
-//! card it was given from, else the project's terminal panel). Elsewhere the project's
-//! window comes to the front, and that window's extension (a `reveal-claude` command) shows the
-//! Claude Code tab or the terminal the session runs in. One no process of Claude Code's runs
-//! (finished, or just stopped) opens again in a Pitwall terminal, wherever it ran, even with its
-//! project open in an editor; only one Pitwall has no tab for (a folder that isn't listed, a log
-//! outside the project's own Claude folder) goes to the editor as before, a finished one into a
-//! Claude Code tab. Anything that can't be proven safe only brings the window up: a session
-//! opened a second time would have two processes writing one log.
+//! card it was given from, else the project's terminal panel). In an editor's window, that
+//! window comes to the front, and its extension (a `reveal-claude` command) shows the Claude Code
+//! tab or the terminal the session runs in. One no process of Claude Code's runs (finished, or
+//! just stopped) opens again in a Pitwall terminal, wherever it ran, even with its project open in
+//! an editor. Whatever Pitwall can't bring up where it runs (a session in a terminal app, one it
+//! has no tab for: a folder that isn't listed, a log outside the project's own Claude folder, a
+//! project with nothing waiting) opens the project as Settings › Projects says for outside the
+//! window (`open_outside`), a finished one into a Claude Code tab when that is the editor.
+//! Anything that can't be proven safe is never opened again: a session opened a second time would
+//! have two processes writing one log.
 //!
 //! Which sessions run, and under which processes, comes from Claude Code's
 //! `~/.claude/sessions/<pid>.json` (see `sessions.rs` for what is read of it).
 //!
-//! A Codex session (`codex_liveness`) comes up in its tab of Pitwall's terminals; one that runs
-//! elsewhere only brings the project's window up (nothing links into VS Code's Codex); one that
-//! has ended opens again in a new tab (`codex resume`). While Codex is off nothing of it is read.
+//! A Codex session (`codex_liveness`) comes up in its tab of Pitwall's terminals; any other opens
+//! again in a new tab (`codex resume`), wherever else it runs (nothing links into VS Code's Codex),
+//! and one with no tab to open it in opens its project as `open_outside` does. While Codex is off
+//! nothing of it is read.
 
 use super::sessions::{lineage, terminal_app, Running};
 use super::terminal::Launch;
@@ -193,7 +196,8 @@ impl Core {
     /// A project whose Claude waits on you, opened where no one session is named (the popover,
     /// the switcher, a notification's click): the session that began to wait last comes up
     /// where it runs, as `reveal_claude` brings it. With none to name (its turn was read from a
-    /// log no running session owns), the project's editor window.
+    /// log no running session owns, or was looked at since the notification), the project as
+    /// Settings › Projects says for outside the window (`open_outside`).
     pub fn open_claude(self: &Arc<Self>, path: &str) {
         self.open_waiting(path, None);
     }
@@ -211,7 +215,10 @@ impl Core {
             Some(session) => self.reveal_claude(path, &session),
             None => match self.lap_going_in(path) {
                 Some(run) => self.emit(CoreEvent::RevealLap(run)),
-                None => self.open_editor(path),
+                None => {
+                    self.open_outside(path);
+                    self.mark_seen(path);
+                }
             },
         }
     }
@@ -260,8 +267,9 @@ impl Core {
     /// A Codex session brought up: its tab of Pitwall's terminals while it runs in one; else a new
     /// tab of them that opens it (`reopen_codex`), even while it runs elsewhere (a terminal app,
     /// an editor's Codex): Codex itself lets one process at a time write a thread (its writer
-    /// lock), so a second one says so in the tab and writes nothing. The project's window only
-    /// when there is no tab to open it in.
+    /// lock), so a second one says so in the tab and writes nothing. The project as Settings ›
+    /// Projects says for outside the window (`open_outside`) only when there is no tab to open it
+    /// in.
     fn reveal_codex_as(self: &Arc<Self>, path: &str, session: &str, liveness: Liveness) {
         if let Liveness::Running { lineage, .. } = &liveness {
             if let Some((id, path)) = self.pitwall_terminal(lineage) {
@@ -270,7 +278,7 @@ impl Core {
             }
         }
         if !self.reopen_codex(path, session) {
-            self.launch_editor(path);
+            self.open_outside(path);
         }
     }
 
@@ -298,13 +306,14 @@ impl Core {
         }
     }
 
-    /// Opens a Codex session again (`codex resume`) in a new tab of its project's terminals, with
-    /// the Codex account whose home keeps its rollout, and shows it; a card that holds it follows
-    /// it there. `false` when there is no such tab to open: a folder that isn't listed has no
-    /// terminals, and a session without a rollout nothing to open. Held as `reopen` holds
-    /// Claude's (`open_once`): never a second tab of Pitwall's on one session.
+    /// Opens a Codex session again (`codex resume`) in a new tab of its project's terminals (or
+    /// the projects folder's, `terminal_places`), with the Codex account whose home keeps its
+    /// rollout, and shows it; a card that holds it follows it there. `false` when there is no such
+    /// tab to open: another folder has no terminals, and a session without a rollout nothing to
+    /// open. Held as `reopen` holds Claude's (`open_once`): never a second tab of Pitwall's on one
+    /// session.
     fn reopen_codex(self: &Arc<Self>, path: &str, session: &str) -> bool {
-        let Some(path) = self.listed_paths().into_iter().find(|listed| same_path(listed, path)) else {
+        let Some(path) = self.terminal_places().into_iter().find(|place| same_path(place, path)) else {
             return false;
         };
         let Some((account, _, _)) = self.codex_rollout(session) else {
@@ -363,27 +372,45 @@ impl Core {
                 self.registry.send_reveal(&target, path, session, terminal);
             }
             Reveal::Reopen if self.reopen(path, session) => {}
-            // Without a terminal to open it in, the editor: a finished session in a Claude Code
-            // tab of the window that has its project, or of the one opening now.
+            // Without a terminal to open it in, the project as Settings says for outside the
+            // window; where that is the editor, a finished session in a Claude Code tab of the
+            // window that has its project, or of the one opening now.
             Reveal::Reopen if liveness == Liveness::Ended => {
-                self.launch_editor(path);
-                match finished_window(path, &self.registry.read_peers()) {
-                    Some(peer) => self.registry.send_reveal(&peer.window_id, path, session, None),
-                    None => self.reveal_when_open(path, session),
+                if self.open_outside(path) {
+                    match finished_window(path, &self.registry.read_peers()) {
+                        Some(peer) => self.registry.send_reveal(&peer.window_id, path, session, None),
+                        None => self.reveal_when_open(path, session),
+                    }
                 }
             }
-            Reveal::Reopen | Reveal::Window => self.launch_editor(path),
+            // Running in an editor whose window takes no `reveal-claude`: that editor is where it
+            // runs. Anywhere else (a terminal app, nothing told), the project as Settings says.
+            Reveal::Window if self.runs_in_editor(session, &liveness) => self.launch_editor(path),
+            Reveal::Reopen | Reveal::Window => {
+                self.open_outside(path);
+            }
         }
     }
 
+    /// Whether running session `session` runs in an editor, VS Code, Cursor or Windsurf: in its
+    /// Claude Code tab (`claude-vscode`), or under it as `terminal_app` names the nearest app among
+    /// its parents (a terminal of its), from the sessions as `liveness` just read them.
+    fn runs_in_editor(&self, session: &str, liveness: &Liveness) -> bool {
+        let Liveness::Running { entrypoint, .. } = liveness else {
+            return false;
+        };
+        let app = || self.running_cached().and_then(|running| running.get(session).and_then(|run| run.app));
+        entrypoint.as_deref() == Some("claude-vscode") || matches!(app(), Some("VS Code" | "Cursor" | "Windsurf"))
+    }
+
     /// Opens a session no process runs again (`claude --resume`) in a new tab of its
-    /// project's terminals and shows it; a card that holds it follows it there. `false` when
-    /// there is no such tab to open: a folder that isn't listed has no terminals, and Claude Code
-    /// finds a session only from the folder it ran in. Asked again while Claude may still run it
+    /// project's terminals (or the projects folder's, `terminal_places`) and shows it; a card
+    /// that holds it follows it there. `false` when there is no such tab to open: another folder
+    /// has no terminals, and Claude Code finds a session only from the folder it ran in. Asked again while Claude may still run it
     /// in the tab it was opened in (before its process is listed), that tab comes up instead:
     /// never a second process on one log. Once Claude has ended there, it opens again.
     fn reopen(self: &Arc<Self>, path: &str, session: &str) -> bool {
-        let Some(path) = self.listed_paths().into_iter().find(|listed| same_path(listed, path)) else {
+        let Some(path) = self.terminal_places().into_iter().find(|place| same_path(place, path)) else {
             return false;
         };
         let log = self.cfg.claude_dir.join(crate::claude::encode_project_path(&path)).join(format!("{session}.jsonl"));
