@@ -1,5 +1,6 @@
 //! Bitbucket Cloud's API 2.0, read with the user's API token and Atlassian e-mail (Basic auth;
-//! the token's scopes `read:repository`, `read:pullrequest`, `read:pipeline`). Of a repository:
+//! the token's scopes `read:user` for `GET /user`, `read:repository`, `read:pullrequest`,
+//! `read:pipeline`). Of a repository:
 //! the branch's open pull request (title, branches, its reviewers' approvals), its newest pipeline
 //! and that pipeline's steps, the open pull requests whose review was asked of the user, and,
 //! when asked for, a step's log tail and the names of its failed tests.

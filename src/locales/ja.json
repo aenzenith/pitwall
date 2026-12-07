@@ -1527,7 +1527,7 @@
   "hosts.state.off": "オフ",
   "hosts.state.refused": "トークンが拒否されました",
   "hosts.bb.token": "Atlassian API トークン",
-  "hosts.bb.tokenHint": "Atlassian アカウントで「API token with scopes」として作成します。Bitbucket を選び、リポジトリ、プルリクエスト、パイプラインの 3 つの読み取り権限だけを付ければ十分です。Pitwall は Bitbucket に何も書き込みません。",
+  "hosts.bb.tokenHint": "Atlassian アカウントで「API token with scopes」として作成します。Bitbucket を選び、ユーザー、リポジトリ、プルリクエスト、パイプラインの 4 つの読み取り権限だけを付ければ十分です。Pitwall は Bitbucket に何も書き込みません。",
   "hosts.bb.email": "Atlassian のメールアドレス",
   "hosts.bb.makeToken": "トークンを作成",
   "hosts.bb.refused": "Bitbucket がトークンを拒否しました。Pitwall が再び読めるように、トークンを変更してください。",

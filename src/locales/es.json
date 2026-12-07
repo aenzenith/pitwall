@@ -1587,7 +1587,7 @@
   "hosts.state.off": "Desactivado",
   "hosts.state.refused": "Token rechazado",
   "hosts.bb.token": "Token de API de Atlassian",
-  "hosts.bb.tokenHint": "Lo creas en tu cuenta de Atlassian como «API token with scopes». Basta con elegir Bitbucket y solo sus tres permisos de lectura: repositorios, pull requests y pipelines. Pitwall no escribe nada en Bitbucket.",
+  "hosts.bb.tokenHint": "Lo creas en tu cuenta de Atlassian como «API token with scopes». Basta con elegir Bitbucket y solo sus cuatro permisos de lectura: usuario, repositorios, pull requests y pipelines. Pitwall no escribe nada en Bitbucket.",
   "hosts.bb.email": "Correo de Atlassian",
   "hosts.bb.makeToken": "Crear un token",
   "hosts.bb.refused": "Bitbucket rechazó el token. Cámbialo para que Pitwall pueda volver a leer.",

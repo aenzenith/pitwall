@@ -163,7 +163,7 @@ function project(path: string, event: Event): void {
         <button v-if="changing" type="button" data-h="btn" class="control" :disabled="state === 'checking'" @click="cancelChange">{{ t("common.cancel") }}</button>
         <button v-else type="button" data-h="btn" class="control" @click="api.openUrl(ATLASSIAN_TOKENS)"><Icon name="arrow-up-right" :size="12" />{{ t("hosts.bb.makeToken") }}</button>
       </form>
-      <small class="scopes">read:repository:bitbucket · read:pullrequest:bitbucket · read:pipeline:bitbucket</small>
+      <small class="scopes">read:user:bitbucket · read:repository:bitbucket · read:pullrequest:bitbucket · read:pipeline:bitbucket</small>
     </div>
   </template>
 

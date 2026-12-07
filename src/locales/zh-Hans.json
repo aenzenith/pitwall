@@ -1527,7 +1527,7 @@
   "hosts.state.off": "已关闭",
   "hosts.state.refused": "令牌被拒绝",
   "hosts.bb.token": "Atlassian API 令牌",
-  "hosts.bb.tokenHint": "在 Atlassian 账号中以“API token with scopes”创建。只需选择 Bitbucket 及其三个读取权限：仓库、拉取请求和流水线。Pitwall 不会向 Bitbucket 写入任何内容。",
+  "hosts.bb.tokenHint": "在 Atlassian 账号中以“API token with scopes”创建。只需选择 Bitbucket 及其四个读取权限：用户、仓库、拉取请求和流水线。Pitwall 不会向 Bitbucket 写入任何内容。",
   "hosts.bb.email": "Atlassian 邮箱",
   "hosts.bb.makeToken": "创建令牌",
   "hosts.bb.refused": "Bitbucket 拒绝了这个令牌。请更换令牌，让 Pitwall 能重新读取。",

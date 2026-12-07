@@ -1,46 +1,25 @@
 {
-  "since": "1.34.4",
+  "since": "1.35.0",
   "notes": [
-    {
-      "kind": "new",
-      "title": {
-        "en": "Your pull requests and CI, at the checkpoint",
-        "tr": "PR'ların ve CI koşuların artık Pitwall'da",
-        "de": "Pull Requests und CI am Checkpoint",
-        "es": "Tus pull requests y tu CI, en el punto de control",
-        "ru": "Пул-реквесты и CI на контрольной точке",
-        "ja": "プルリクエストと CI がチェックポイントに",
-        "zh-Hans": "拉取请求和 CI 都在检查点"
-      },
-      "body": {
-        "en": "Connect Bitbucket or GitHub in Settings › Integrations and your runs stand as gates on the Overview, all together on the Checkpoint page. A red one goes to Claude in one click.",
-        "tr": "Ayarlar › Entegrasyonlar'dan Bitbucket ya da GitHub'ı bağla. Koşuların Genel bakışta kapı olarak durur, hepsi bir arada Kontrol noktası sayfasında görünür. Kırmızı olanı tek tıkla Claude'a verirsin.",
-        "de": "Verbinde Bitbucket oder GitHub unter Einstellungen › Integrationen: Deine Läufe stehen als Tore in der Übersicht und gesammelt am Checkpoint. Einen roten gibst du mit einem Klick an Claude.",
-        "es": "Conecta Bitbucket o GitHub en Ajustes › Integraciones y tus ejecuciones aparecen como puertas en el Resumen, y todas juntas en el Punto de control. Una en rojo se la das a Claude con un clic.",
-        "ru": "Подключите Bitbucket или GitHub в «Настройки › Интеграции», и прогоны встанут воротами в «Обзоре», а все вместе — на странице «Контрольная точка». Красный отдаётся Claude в один клик.",
-        "ja": "設定 › 連携 で Bitbucket か GitHub をつなぐと、実行が概要にゲートとして立ち、チェックポイントにまとめて並びます。赤くなったものはワンクリックで Claude に渡せます。",
-        "zh-Hans": "在 设置 › 集成 里连上 Bitbucket 或 GitHub，你的运行会以闸门的样子出现在概览上，也会集中在检查点页面。红了的那个，点一下就能交给 Claude。"
-      }
-    },
     {
       "kind": "fix",
       "title": {
-        "en": "Notifications open Pitwall, not your editor",
-        "tr": "Bildirime tıklayınca editörün açılması düzeltildi",
-        "de": "Benachrichtigungen öffnen Pitwall statt des Editors",
-        "es": "Las notificaciones abren Pitwall, no tu editor",
-        "ru": "Уведомления открывают Pitwall, а не редактор",
-        "ja": "通知からエディタが開いてしまう問題を修正しました",
-        "zh-Hans": "点通知不再打开编辑器"
+        "en": "Bitbucket now names every scope it needs",
+        "tr": "Bitbucket jetonunda eksik yazılan izin düzeltildi",
+        "de": "Bitbucket nennt jetzt alle nötigen Bereiche",
+        "es": "Bitbucket ya pide todos los permisos que necesita",
+        "ru": "Bitbucket теперь называет все нужные права",
+        "ja": "Bitbucket に必要な権限の案内を修正しました",
+        "zh-Hans": "Bitbucket 所需权限的说明已修正"
       },
       "body": {
-        "en": "When there's no session left to show, clicking a Claude or Codex notification now opens the project in Pitwall the way Settings › Projects says, instead of your editor.",
-        "tr": "Gösterilecek oturum kalmadığında Claude ya da Codex bildirimine tıklamak projeyi artık editörde açmıyor. Proje, Ayarlar › Projeler'de seçtiğin yerde, Pitwall'da açılıyor.",
-        "de": "Gibt es keine Sitzung mehr zu zeigen, öffnet ein Klick auf eine Benachrichtigung von Claude oder Codex das Projekt jetzt in Pitwall, so wie du es unter Einstellungen › Projekte gewählt hast.",
-        "es": "Si ya no queda una sesión que mostrar, un clic en una notificación de Claude o Codex abre ahora el proyecto en Pitwall, como elegiste en Ajustes › Proyectos, y no en tu editor.",
-        "ru": "Если показывать уже нечего, щелчок по уведомлению Claude или Codex теперь открывает проект в Pitwall, как выбрано в «Настройки › Проекты», а не в редакторе.",
-        "ja": "見せるセッションがもう残っていないとき、Claude や Codex の通知をクリックすると、エディタではなく 設定 › プロジェクト で選んだとおりに Pitwall でプロジェクトが開きます。",
-        "zh-Hans": "没有可显示的会话时，点 Claude 或 Codex 的通知会按你在 设置 › 项目 里的选择在 Pitwall 中打开项目，不再打开编辑器。"
+        "en": "Settings asked for three read scopes, but connecting needs the user scope too. If your token was turned down, make one with all four.",
+        "tr": "Ayarlar üç okuma izni istiyordu ama bağlanmak için kullanıcı izni de gerekiyor. Jetonun reddedildiyse dört izni de seçip yenisini oluştur.",
+        "de": "Die Einstellungen nannten drei Leserechte, zum Verbinden braucht es aber auch das Benutzerrecht. Wurde dein Token abgelehnt, erstelle eines mit allen vier.",
+        "es": "Ajustes pedía tres permisos de lectura, pero para conectar también hace falta el de usuario. Si tu token fue rechazado, crea uno con los cuatro.",
+        "ru": "Настройки просили три права на чтение, но для подключения нужно ещё право пользователя. Если токен отклонили, создайте новый со всеми четырьмя.",
+        "ja": "設定では 3 つの読み取り権限を案内していましたが、接続にはユーザーの権限も必要です。トークンが拒否されたら、4 つすべてを付けて作り直してください。",
+        "zh-Hans": "设置里原来只写了三个读取权限，但连接还需要用户权限。如果令牌被拒，请勾选全部四个重新创建。"
       }
     }
   ]

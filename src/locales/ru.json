@@ -1659,7 +1659,7 @@
   "hosts.state.off": "Выключено",
   "hosts.state.refused": "Токен отклонён",
   "hosts.bb.token": "API-токен Atlassian",
-  "hosts.bb.tokenHint": "Его создают в аккаунте Atlassian как «API token with scopes». Достаточно выбрать Bitbucket и только три права на чтение: репозитории, pull request’ы и пайплайны. Pitwall ничего не пишет в Bitbucket.",
+  "hosts.bb.tokenHint": "Его создают в аккаунте Atlassian как «API token with scopes». Достаточно выбрать Bitbucket и только четыре права на чтение: пользователь, репозитории, pull request’ы и пайплайны. Pitwall ничего не пишет в Bitbucket.",
   "hosts.bb.email": "Почта Atlassian",
   "hosts.bb.makeToken": "Создать токен",
   "hosts.bb.refused": "Bitbucket отклонил токен. Смените его, чтобы Pitwall снова мог читать.",

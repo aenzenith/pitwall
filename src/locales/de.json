@@ -1571,7 +1571,7 @@
   "hosts.state.off": "Aus",
   "hosts.state.refused": "Token abgelehnt",
   "hosts.bb.token": "Atlassian-API-Token",
-  "hosts.bb.tokenHint": "Du erstellst es in deinem Atlassian-Konto als „API token with scopes“. Es reicht, Bitbucket und nur seine drei Leserechte zu wählen: Repositorys, Pull Requests und Pipelines. Pitwall schreibt nichts nach Bitbucket.",
+  "hosts.bb.tokenHint": "Du erstellst es in deinem Atlassian-Konto als „API token with scopes“. Es reicht, Bitbucket und nur seine vier Leserechte zu wählen: Benutzer, Repositorys, Pull Requests und Pipelines. Pitwall schreibt nichts nach Bitbucket.",
   "hosts.bb.email": "Atlassian-E-Mail",
   "hosts.bb.makeToken": "Token erstellen",
   "hosts.bb.refused": "Bitbucket hat das Token abgelehnt. Ändere es, damit Pitwall wieder lesen kann.",

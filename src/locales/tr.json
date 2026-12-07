@@ -1549,7 +1549,7 @@
   "hosts.state.off": "Kapalı",
   "hosts.state.refused": "Jeton reddedildi",
   "hosts.bb.token": "Atlassian API jetonu",
-  "hosts.bb.tokenHint": "Jetonu Atlassian hesabında \"API token with scopes\" olarak oluşturursun. Bitbucket'ı ve yalnız üç okuma iznini seçmen yeterlidir: depo, PR ve pipeline. Pitwall Bitbucket'a hiçbir şey yazmaz.",
+  "hosts.bb.tokenHint": "Jetonu Atlassian hesabında \"API token with scopes\" olarak oluşturursun. Bitbucket'ı ve yalnız dört okuma iznini seçmen yeterlidir: kullanıcı, depo, PR ve pipeline. Pitwall Bitbucket'a hiçbir şey yazmaz.",
   "hosts.bb.email": "Atlassian e-postan",
   "hosts.bb.makeToken": "Jeton oluştur",
   "hosts.bb.refused": "Bitbucket jetonu reddetti. Pitwall'un yeniden okuyabilmesi için jetonu değiştirmen gerekir.",
