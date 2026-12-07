@@ -34,6 +34,9 @@ export type AskRow = {
   deny: boolean;
   /** A multiple choice's box; null for a single choice. */
   checked: boolean | null;
+  /** A form's single choice: the answer it holds (a question gone back to), kept apart from the
+   * row the keys and the pointer rest on. */
+  chosen: boolean;
 };
 
 /** A form's question, by its header. */
@@ -201,8 +204,10 @@ export function useChatAsk(asked: { pending: () => ChatPending | null; path: () 
       const q = all[at];
       if (!q) return null;
       const picked = picks[at] ?? [];
-      const rows: AskRow[] = q.options.map((option, i) => ({ key: `o${i}`, n: i + 1, label: option.label, description: option.description, input: null, deny: false, checked: q.multi ? picked.includes(option.label) : null }));
-      rows.push({ key: "other", n: rows.length + 1, label: t("chatInput.question.other"), description: "", input: "free", deny: false, checked: null });
+      // A single choice's answer: the choice picked, else the words typed (`answerOf`).
+      const own = !q.multi && !picked.length && !!(drafts[at] ?? "").trim();
+      const rows: AskRow[] = q.options.map((option, i) => ({ key: `o${i}`, n: i + 1, label: option.label, description: option.description, input: null, deny: false, checked: q.multi ? picked.includes(option.label) : null, chosen: !q.multi && picked[0] === option.label }));
+      rows.push({ key: "other", n: rows.length + 1, label: t("chatInput.question.other"), description: "", input: "free", deny: false, checked: null, chosen: own });
       const form = all.length > 1;
       return {
         id: `${pending.requestId}:${at}`,
@@ -233,12 +238,12 @@ export function useChatAsk(asked: { pending: () => ChatPending | null; path: () 
     const input = r.input && typeof r.input === "object" ? r.input : {};
     const doing = r.tool_name === "Bash" ? field(input, "description") : (r.description ?? "").trim();
     const notes = [doing, r.decision_reason ? t("chatInput.perm.reason", { reason: r.decision_reason }) : "", r.blocked_path ? t("chatInput.perm.blocked", { path: r.blocked_path }) : ""].filter(Boolean);
-    const rows: AskRow[] = [{ key: "yes", n: 1, label: t("chatInput.perm.yes"), description: "", input: null, deny: false, checked: null }];
+    const rows: AskRow[] = [{ key: "yes", n: 1, label: t("chatInput.perm.yes"), description: "", input: null, deny: false, checked: null, chosen: false }];
     if (offer) {
       const label = offer.mode === "acceptEdits" ? t("chatInput.perm.alwaysEdits") : offer.mode ? t("chatInput.perm.alwaysMode", { mode: t(MODE_KEYS[offer.mode] ?? "chatInput.mode.default") }) : t("chatInput.perm.always");
-      rows.push({ key: "always", n: 2, label, description: [...offer.rules, ...offer.directories.map((dir) => relativePath(dir, asked.path()))].join(", "), input: null, deny: false, checked: null });
+      rows.push({ key: "always", n: 2, label, description: [...offer.rules, ...offer.directories.map((dir) => relativePath(dir, asked.path()))].join(", "), input: null, deny: false, checked: null, chosen: false });
     }
-    rows.push({ key: "no", n: rows.length + 1, label: t("chatInput.perm.deny"), description: "", input: "tell", deny: true, checked: null });
+    rows.push({ key: "no", n: rows.length + 1, label: t("chatInput.perm.deny"), description: "", input: "tell", deny: true, checked: null, chosen: false });
     return {
       id: pending.requestId,
       head: permissionHead(tool),
@@ -507,7 +512,7 @@ export function useScreenAsk(asked: {
     // A multiple choice's own words are typed in the tab, not here; a form's review is its answers
     // and the send button, not the TUI's own Submit and Cancel.
     const shown = form && s.review ? [] : s.rows.filter((row) => !(s.multi && row.free));
-    const rows = shown.map<AskRow>((row) => ({ key: `r${row.n}`, n: row.n, label: row.free ? t("chatInput.question.other") : row.label, description: row.description, input: row.free ? "free" : null, deny: row.deny, checked: row.checked }));
+    const rows = shown.map<AskRow>((row) => ({ key: `r${row.n}`, n: row.n, label: row.free ? t("chatInput.question.other") : row.label, description: row.description, input: row.free ? "free" : null, deny: row.deny, checked: row.checked, chosen: !s.multi && row.chosen }));
     const chosen = s.rows.find((row) => row.chosen) ?? s.rows[s.cursor];
     return {
       id: `${s.tab}|${s.header}|${s.question}|${s.command}|${s.review}|${s.rows.map((row) => row.label).join("|")}`,

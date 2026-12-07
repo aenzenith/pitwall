@@ -35,6 +35,20 @@ const fields = ref<HTMLInputElement[]>([]);
 
 const shown = (row: AskRow): boolean => row.input === "free" || telling.value === row.key;
 
+/** A form's single choice keeps its answer (a round mark, the row lit): the keys and the pointer
+ * only draw a faint plate where they rest, so that passing over the rows never seems to change it.
+ * Elsewhere a pick answers at once, and the row the keys rest on is the lit one. */
+const keeps = computed(() => !!props.ask.tabs && !props.ask.multi);
+const lit = (index: number): boolean => (keeps.value ? props.ask.rows[index]?.chosen === true : at.value === index);
+const pointed = (index: number): boolean => keeps.value && at.value === index && !props.ask.rows[index]?.chosen;
+
+/** The pointer off the rows: the keys back on the answer, unless its words are being typed. */
+function leaveRows(): void {
+  if (!keeps.value || props.sent || document.activeElement instanceof HTMLInputElement) return;
+  const chosen = props.ask.rows.findIndex((row) => row.chosen);
+  if (chosen >= 0) at.value = chosen;
+}
+
 function focusRoot(): void {
   root.value?.focus({ preventScroll: true });
 }
@@ -172,10 +186,10 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
     <pre v-if="ask.command" class="cmd selectable">{{ ask.command }}</pre>
     <p v-for="note in ask.notes" :key="note" class="note selectable">{{ note }}</p>
 
-    <div v-if="ask.rows.length" :class="['rows', { roomy: hasDescriptions }]" :role="ask.multi ? 'group' : 'listbox'" :aria-label="ask.lead || ask.head">
+    <div v-if="ask.rows.length" :class="['rows', { roomy: hasDescriptions }]" :role="ask.multi ? 'group' : 'listbox'" :aria-label="ask.lead || ask.head" @mouseleave="leaveRows">
       <template v-for="(row, index) in ask.rows" :key="row.key">
-        <label v-if="shown(row)" :class="['row', 'field', { on: at === index }]" data-h="field" @pointerdown="at = index">
-          <span v-if="ask.multi" class="box ghost" aria-hidden="true"></span>
+        <label v-if="shown(row)" :class="['row', 'field', { on: lit(index), at: at === index, pointed: pointed(index) }]" data-h="field" @pointerdown="at = index">
+          <span v-if="ask.multi || keeps" :class="['box', ask.multi ? 'ghost' : 'round']" aria-hidden="true"></span>
           <span class="k">{{ row.n }}</span>
           <input
             ref="fields"
@@ -196,16 +210,17 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
           v-else
           type="button"
           data-h="row"
-          :class="['row', { on: at === index, no: row.deny, ticked: row.checked === true }]"
+          :class="['row', { on: lit(index), pointed: pointed(index), no: row.deny, ticked: row.checked === true }]"
           :role="ask.multi ? 'checkbox' : 'option'"
           :aria-checked="ask.multi ? row.checked === true : undefined"
-          :aria-selected="ask.multi ? undefined : at === index"
+          :aria-selected="ask.multi ? undefined : lit(index)"
           :disabled="sent"
           tabindex="-1"
           @mouseenter="at = index"
           @click="choose(row)"
         >
           <span v-if="ask.multi" class="box" aria-hidden="true"><Icon v-if="row.checked" name="check" :size="10" /></span>
+          <span v-else-if="keeps" class="box round" aria-hidden="true"></span>
           <span class="k">{{ row.n }}</span>
           <span class="txt">
             <span class="lbl">{{ row.label }}</span>
@@ -397,6 +412,11 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
   box-shadow: inset 0 0 0 1px var(--fl-row-ring);
 }
 
+/* Where the keys rest in a form's single choice, its answer lit elsewhere: a plate, no ring. */
+.row.pointed {
+  background: var(--fl-row-hover);
+}
+
 .row:disabled {
   cursor: default;
 }
@@ -439,6 +459,23 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
 
 .row.ticked .box {
   border-color: var(--fl-ink);
+}
+
+/* A form's single choice: a round mark, its answer's filled. */
+.box.round {
+  border-radius: 50%;
+}
+
+.row.on .box.round {
+  border-color: var(--fl-ink);
+}
+
+.row.on .box.round::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fl-ink);
 }
 
 /* A field's place for the box it has none of: its digit stands under the others'. */
@@ -508,7 +545,7 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
   opacity: 0;
 }
 
-.field.on .enter {
+.field.at .enter {
   opacity: 1;
 }
 
@@ -658,7 +695,11 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
   box-shadow: none;
 }
 
-:root.h-gl .box {
+:root.h-gl .row.pointed {
+  background: var(--fill);
+}
+
+:root.h-gl .box:not(.round) {
   border-radius: 0;
 }
 

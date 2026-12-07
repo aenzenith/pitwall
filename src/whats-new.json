@@ -1,25 +1,25 @@
 {
-  "since": "1.35.1",
+  "since": "1.35.2",
   "notes": [
     {
-      "kind": "new",
+      "kind": "fix",
       "title": {
-        "en": "Green gates leave with a click",
-        "tr": "Yeşil kapılar tek tıkla kalkıyor",
-        "de": "Grüne Tore verschwinden per Klick",
-        "es": "Las puertas en verde se van con un clic",
-        "ru": "Зелёные ворота убираются одним щелчком",
-        "ja": "緑のゲートはクリックで消えます",
-        "zh-Hans": "绿色的门点一下就消失"
+        "en": "Your answer stays put in the call",
+        "tr": "Çağrıda kayan cevap düzeltildi",
+        "de": "Deine Antwort bleibt im Anruf stehen",
+        "es": "Tu respuesta ya no se mueve en la llamada",
+        "ru": "Ответ в вызове больше не «уезжает»",
+        "ja": "通話で選んだ答えが動かなくなりました",
+        "zh-Hans": "通话里选好的答案不再乱跳"
       },
       "body": {
-        "en": "Click a passed run's gate on the Overview once and it leaves the road right away.",
-        "tr": "Genel bakışta geçen bir koşunun kapısına bir kez tıklaman yeter, pistten hemen çekilir.",
-        "de": "Ein Klick auf das Tor eines bestandenen Laufs in der Übersicht, und es verlässt sofort die Strecke.",
-        "es": "Haz clic una vez en la puerta de una ejecución que pasó en el Resumen y sale de la pista al momento.",
-        "ru": "Щёлкните по воротам успешного запуска в обзоре, и они сразу уйдут с трассы.",
-        "ja": "概要で成功した実行のゲートを一度クリックすると、すぐにコースから消えます。",
-        "zh-Hans": "在概览中点一下已通过运行的门，它就会立刻离开赛道。"
+        "en": "When Claude asks several questions, the choice you picked keeps its mark. Moving the mouse over the other choices no longer makes it look like your answer changed.",
+        "tr": "Claude birkaç soru sorduğunda seçtiğin cevap işaretli kalıyor. Fareyi diğer seçeneklerin üstünden geçirince artık cevabın değişmiş gibi görünmüyor.",
+        "de": "Stellt Claude mehrere Fragen, behält die gewählte Antwort ihre Markierung. Fährst du mit der Maus über die anderen, sieht es nicht mehr so aus, als hätte sie sich geändert.",
+        "es": "Cuando Claude hace varias preguntas, la opción que elegiste queda marcada. Pasar el ratón por las demás ya no hace parecer que cambiaste de respuesta.",
+        "ru": "Когда Claude задаёт несколько вопросов, выбранный ответ остаётся отмеченным. Если провести мышью по другим вариантам, больше не кажется, что он сменился.",
+        "ja": "Claude が複数の質問をするとき、選んだ答えには印が残ります。ほかの選択肢の上をマウスが通っても、答えが変わったようには見えません。",
+        "zh-Hans": "Claude 一次问好几个问题时，你选的答案会一直带着标记。鼠标划过其他选项，也不会再像是答案被改了。"
       }
     }
   ]
