@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.35.0](https://github.com/aenzenith/pitwall/compare/v1.34.4...v1.35.0) (2026-12-07)
+
+
+### Features
+
+* **checkpoint:** pull requests and CI from Bitbucket and GitHub ([b0fcd66](https://github.com/aenzenith/pitwall/commit/b0fcd664b806afb89185369e188ebf0286ace438))
+
+
+### Bug Fixes
+
+* **notifications:** a click on a notification opened the editor ([42783bb](https://github.com/aenzenith/pitwall/commit/42783bb6ad617cc0a64b60a89f7937394eb57f94))
+
 ## [1.34.4](https://github.com/aenzenith/pitwall/compare/v1.34.3...v1.34.4) (2026-12-06)
 
 
