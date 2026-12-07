@@ -1,46 +1,25 @@
 {
-  "since": "1.35.0",
+  "since": "1.35.1",
   "notes": [
     {
-      "kind": "fix",
+      "kind": "new",
       "title": {
-        "en": "Bitbucket now names every scope it needs",
-        "tr": "Bitbucket jetonunda eksik yazılan izin düzeltildi",
-        "de": "Bitbucket nennt jetzt alle nötigen Bereiche",
-        "es": "Bitbucket ya pide todos los permisos que necesita",
-        "ru": "Bitbucket теперь называет все нужные права",
-        "ja": "Bitbucket に必要な権限の案内を修正しました",
-        "zh-Hans": "Bitbucket 所需权限的说明已修正"
+        "en": "Green gates leave with a click",
+        "tr": "Yeşil kapılar tek tıkla kalkıyor",
+        "de": "Grüne Tore verschwinden per Klick",
+        "es": "Las puertas en verde se van con un clic",
+        "ru": "Зелёные ворота убираются одним щелчком",
+        "ja": "緑のゲートはクリックで消えます",
+        "zh-Hans": "绿色的门点一下就消失"
       },
       "body": {
-        "en": "Settings asked for three read scopes, but connecting needs the user scope too. If your token was turned down, make one with all four.",
-        "tr": "Ayarlar üç okuma izni istiyordu ama bağlanmak için kullanıcı izni de gerekiyor. Jetonun reddedildiyse dört izni de seçip yenisini oluştur.",
-        "de": "Die Einstellungen nannten drei Leserechte, zum Verbinden braucht es aber auch das Benutzerrecht. Wurde dein Token abgelehnt, erstelle eines mit allen vier.",
-        "es": "Ajustes pedía tres permisos de lectura, pero para conectar también hace falta el de usuario. Si tu token fue rechazado, crea uno con los cuatro.",
-        "ru": "Настройки просили три права на чтение, но для подключения нужно ещё право пользователя. Если токен отклонили, создайте новый со всеми четырьмя.",
-        "ja": "設定では 3 つの読み取り権限を案内していましたが、接続にはユーザーの権限も必要です。トークンが拒否されたら、4 つすべてを付けて作り直してください。",
-        "zh-Hans": "设置里原来只写了三个读取权限，但连接还需要用户权限。如果令牌被拒，请勾选全部四个重新创建。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Checkpoint reads GitHub runs properly",
-        "tr": "Kontrol noktasında yanlış görünen koşular düzeltildi",
-        "de": "Checkpoint liest GitHub-Läufe richtig",
-        "es": "El punto de control lee bien las ejecuciones de GitHub",
-        "ru": "Контрольная точка правильно читает прогоны GitHub",
-        "ja": "チェックポイントが GitHub の実行を正しく読むようになりました",
-        "zh-Hans": "检查点能正确读取 GitHub 的运行了"
-      },
-      "body": {
-        "en": "Dependabot's and scheduled runs no longer pass for your CI or stretch a run over weeks. Runs with many jobs fit their row, and a job's full name shows when you point at it.",
-        "tr": "Dependabot'un ve zamanlanmış koşular artık CI koşusu sayılmıyor, bir koşu da haftalarca sürmüş gibi görünmüyor. Çok işli koşular satırına sığıyor, bir işin üstüne gelince tam adı görünüyor.",
-        "de": "Läufe von Dependabot und zeitgesteuerte Läufe gelten nicht mehr als dein CI und strecken keinen Lauf mehr über Wochen. Läufe mit vielen Jobs passen in ihre Zeile, und zeigst du auf einen Job, siehst du seinen ganzen Namen.",
-        "es": "Las ejecuciones de Dependabot y las programadas ya no pasan por tu CI ni alargan una ejecución durante semanas. Las que tienen muchos jobs caben en su fila, y al pasar el puntero por un job ves su nombre completo.",
-        "ru": "Прогоны Dependabot и по расписанию больше не выдаются за ваш CI и не растягивают прогон на недели. Прогоны со множеством задач помещаются в строку, а полное имя задачи видно при наведении.",
-        "ja": "Dependabot やスケジュールの実行が CI として扱われ、実行が何週間も続いたように見えることはなくなりました。ジョブの多い実行も行に収まり、ジョブにポインタを合わせると名前が全部見えます。",
-        "zh-Hans": "Dependabot 和定时触发的运行不再被当成你的 CI，也不会把一次运行拉长成好几周。作业很多的运行也能放进它那一行，指针停在作业上就能看到全名。"
+        "en": "Click a passed run's gate on the Overview once and it leaves the road right away.",
+        "tr": "Genel bakışta geçen bir koşunun kapısına bir kez tıklaman yeter, pistten hemen çekilir.",
+        "de": "Ein Klick auf das Tor eines bestandenen Laufs in der Übersicht, und es verlässt sofort die Strecke.",
+        "es": "Haz clic una vez en la puerta de una ejecución que pasó en el Resumen y sale de la pista al momento.",
+        "ru": "Щёлкните по воротам успешного запуска в обзоре, и они сразу уйдут с трассы.",
+        "ja": "概要で成功した実行のゲートを一度クリックすると、すぐにコースから消えます。",
+        "zh-Hans": "在概览中点一下已通过运行的门，它就会立刻离开赛道。"
       }
     }
   ]

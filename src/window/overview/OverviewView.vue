@@ -6,7 +6,7 @@ import Icon from "../../components/Icon.vue";
 import { agentOn } from "../../lib/agents";
 import { clock } from "../../lib/day";
 import { showFiles, toggleFiles } from "../../lib/explorer";
-import { runCall } from "../../lib/checkpoint";
+import { runCall, seeGreen } from "../../lib/checkpoint";
 import { lapNewIn } from "../../lib/laps";
 import { join, live, nearMeeting } from "../../lib/meetings";
 import { agentKey } from "../../lib/format";
@@ -113,6 +113,8 @@ usePanelFollow(() => (look.focus ? { path: look.focus, tab: null } : null));
  * of the two once, for a few seconds. */
 let quietTab: { path: string; until: number; echoes: Set<"tab" | "pick"> } | null = null;
 const QUIET_MS = 3000;
+/** How long a clicked green gate stays, so that a second click still makes a double click. */
+const SEEN_AFTER_MS = 450;
 
 /** Whether a request to bring up `path` is the echo of a light's own click; any other request ends
  * the quiet. */
@@ -509,8 +511,12 @@ function act(what: string): void {
   // A meeting's "Katıl" on the road: the core opens its link.
   if (kind === "join") return join(what.slice(5));
   if (!lane) return;
-  // A CI gate (Kontrol noktası): the lane's panel, whose Kod section it is.
-  if (kind === "lane" || kind === "code") focusLane(lane.path);
+  // A CI gate (Kontrol noktası): the lane's panel, whose Kod section it is; a green run's gate,
+  // once clicked, leaves the road (after a double click's time, which opens the run's call).
+  if (kind === "lane" || kind === "code") {
+    if (kind === "code" && !b) window.setTimeout(() => seeGreen(lane.path), SEEN_AFTER_MS);
+    focusLane(lane.path);
+  }
   else if (kind === "agent") {
     const key = drawnLane.agents[Number(b)]?.key;
     const agent = lane.agents.find((each) => each.key === key);

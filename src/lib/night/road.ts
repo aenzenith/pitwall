@@ -5,7 +5,7 @@
 import { computed } from "vue";
 
 import { agentOf, agentOn } from "../agents";
-import { clock, codeOf, failedStep, hostSettings, isHidden, runEnd } from "../checkpoint";
+import { clock, codeOf, failedStep, hostSettings, greenGone, isHidden, runEnd } from "../checkpoint";
 import { t } from "../i18n";
 import { lapAgent } from "../laps";
 import { meetings, SERVICE_NAMES } from "../meetings";
@@ -95,7 +95,7 @@ export const road = computed<Road>(() => {
       gates.push({ key: `ci-ask:${lane.path}:${ask.id}`, lap: `ci-ask:${lane.path}:${ask.id}`, lane: i, at: minutes(ask.at), name: "", running: false, ci });
     }
     const run = code.run;
-    if (!run || run.state === "stopped" || isHidden(code)) return;
+    if (!run || run.state === "stopped" || isHidden(code) || greenGone(code)) return;
     const pr = code.pr ? `#${code.pr.id}` : code.branch;
     const steps = run.steps.map((step) => ({ s: step.state, from: step.started ? minutes(step.started) : undefined, len: step.expected ? step.expected / 60_000 : undefined }));
     const base = { key: `ci:${lane.path}`, lap: `ci:${lane.path}`, lane: i, name: "", running: false };

@@ -45,6 +45,24 @@ export function isHidden(code: CodeView | null | undefined): boolean {
   return !!code?.hidden && isRed(code.run);
 }
 
+/** The green runs whose gate on the road was clicked, by project: in the page's memory alone. */
+const greenSeen = ref(new Map<string, string>());
+
+function greenKey(run: CodeRun): string {
+  return `${run.number}:${run.commit}:${run.ended}`;
+}
+
+/** Its green run's gate was clicked: gone from the road at once, before its 20 minutes are up. */
+export function greenGone(code: CodeView): boolean {
+  return code.run?.state === "ok" && greenSeen.value.get(code.path) === greenKey(code.run);
+}
+
+/** A click on a project's gate on the road: its green run is seen (a red one stays until hidden). */
+export function seeGreen(path: string): void {
+  const run = codeOf(path)?.run;
+  if (run?.state === "ok") greenSeen.value.set(path, greenKey(run));
+}
+
 /** The sidebar's count: red runs not hidden, runs that couldn't start and reviews asked. */
 export const checkpointCount = computed(() => codes.value.reduce((n, code) => n + (isRed(code.run) && !isHidden(code) ? 1 : 0) + code.asks.length, 0));
 
