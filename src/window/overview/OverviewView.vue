@@ -6,7 +6,7 @@ import Icon from "../../components/Icon.vue";
 import { agentOn } from "../../lib/agents";
 import { clock } from "../../lib/day";
 import { showFiles, toggleFiles } from "../../lib/explorer";
-import { codeOf, isRed, runCall, seeGreen } from "../../lib/checkpoint";
+import { codeOf, runCall, seeGreen } from "../../lib/checkpoint";
 import { lapNewIn } from "../../lib/laps";
 import { join, live, nearMeeting } from "../../lib/meetings";
 import { agentKey } from "../../lib/format";
@@ -113,8 +113,6 @@ usePanelFollow(() => (look.focus ? { path: look.focus, tab: null } : null));
  * of the two once, for a few seconds. */
 let quietTab: { path: string; until: number; echoes: Set<"tab" | "pick"> } | null = null;
 const QUIET_MS = 3000;
-/** How long a clicked green gate stays, so that a second click still makes a double click. */
-const SEEN_AFTER_MS = 450;
 
 /** Whether a request to bring up `path` is the echo of a light's own click; any other request ends
  * the quiet. */
@@ -511,16 +509,16 @@ function act(what: string): void {
   // A meeting's "Katıl" on the road: the core opens its link.
   if (kind === "join") return join(what.slice(5));
   if (!lane) return;
-  // A CI gate (Kontrol noktası): a red run's opens the run's call over the road, its lane looked
-  // at behind it; any other the lane's panel, whose Kod section it is, and a green run's, once
-  // clicked, leaves the road (after a double click's time, which opens the run's call).
-  if (kind === "code" && !b && isRed(codeOf(lane.path)?.run)) {
+  // A CI gate (Kontrol noktası), one click: its lane looked at (never let go, as a click on the lane
+  // would) and, whatever its colour, the run's call opened over the road, a green run's gate leaving
+  // the road with it; a review's has no run of its own and shows the lane's panel, whose Kod
+  // section holds it.
+  if (kind === "code") {
     selectLane(lane.path);
+    if (b || !codeOf(lane.path)?.run) return;
     runCall.value = lane.path;
-  } else if (kind === "lane" || kind === "code") {
-    if (kind === "code" && !b) window.setTimeout(() => seeGreen(lane.path), SEEN_AFTER_MS);
-    focusLane(lane.path);
-  }
+    seeGreen(lane.path);
+  } else if (kind === "lane") focusLane(lane.path);
   else if (kind === "agent") {
     const key = drawnLane.agents[Number(b)]?.key;
     const agent = lane.agents.find((each) => each.key === key);
@@ -604,14 +602,11 @@ function onWordClick(event: MouseEvent): void {
   if (word?.dataset.act) act(word.dataset.act);
 }
 
-/** A double click on a meeting's words on the road joins it, as its "Katıl" does; on a CI run's
- * gate it opens the run's call. */
+/** A double click on a meeting's words on the road joins it, as its "Katıl" does. A CI gate takes
+ * none: its one click does what it does. */
 function onWordDouble(event: MouseEvent): void {
   const what = (event.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
   if (what?.startsWith("fly:meet:")) join(what.slice("fly:meet:".length));
-  const [kind, lane, ask] = what?.split(":") ?? [];
-  const path = kind === "code" && !ask ? road.value.lanes[Number(lane)]?.path : undefined;
-  if (path) runCall.value = path;
 }
 
 /** The wheel over the road: the horizon further or nearer, 1.5 to 12 hours. With a moment flown to

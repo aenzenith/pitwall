@@ -1,25 +1,25 @@
 {
-  "since": "1.35.3",
+  "since": "1.35.4",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "A red gate opens its run with one click",
-        "tr": "Tıklayınca ayrıntısı açılmayan kırmızı kapı düzeltildi",
-        "de": "Ein rotes Tor öffnet seinen Lauf mit einem Klick",
-        "es": "Una puerta roja abre su ejecución con un clic",
-        "ru": "Красные ворота открывают запуск одним щелчком",
-        "ja": "赤いゲートはクリックひとつで実行を開きます",
-        "zh-Hans": "点一下红色的门就能打开运行详情"
+        "en": "Every gate opens its run with one click",
+        "tr": "Çift tıklayınca kapanan şerit ve ayrıntı düzeltildi",
+        "de": "Jedes Tor öffnet seinen Lauf mit einem Klick",
+        "es": "Cada puerta abre su ejecución con un clic",
+        "ru": "Любые ворота открывают запуск одним щелчком",
+        "ja": "どのゲートもクリックひとつで実行を開きます",
+        "zh-Hans": "每扇门点一下就能打开运行详情"
       },
       "body": {
-        "en": "On the Overview, clicking a red run's gate now opens its details. The Checkpoint page lists the newest first and folds green runs older than a day.",
-        "tr": "Genel bakışta kırmızı bir koşunun kapısına tıklayınca artık ayrıntısı açılır. Kontrol noktası da en yeniyi üstte gösterir, bir günden eski yeşilleri katlar.",
-        "de": "In der Übersicht öffnet ein Klick auf das Tor eines roten Laufs jetzt seine Details. Checkpoint zeigt die neuesten oben und klappt grüne Läufe ein, die älter als einen Tag sind.",
-        "es": "En el Resumen, al hacer clic en la puerta de una ejecución roja se abren sus detalles. Punto de control muestra primero las más recientes y pliega las verdes de hace más de un día.",
-        "ru": "В обзоре щелчок по воротам красного запуска теперь открывает подробности. Контрольная точка показывает новые сверху и сворачивает зелёные старше суток.",
-        "ja": "概要で赤い実行のゲートをクリックすると、詳細が開くようになりました。チェックポイントは新しい順に並び、1日より前の緑の実行は折りたたまれます。",
-        "zh-Hans": "在概览中点击红色运行的门，现在会打开它的详情。检查点按从新到旧排列，并把一天前的绿色运行折叠起来。"
+        "en": "A running or green run's gate now opens its details too, and a quick second click no longer closes them or lets go of the lane.",
+        "tr": "Genel bakışta çalışan ya da yeşil bir koşunun kapısına tek tıklamak da artık ayrıntısını açar. Hızlı ikinci tık ne ayrıntıyı kapatır ne de şeridi bırakır.",
+        "de": "Auch das Tor eines laufenden oder grünen Laufs öffnet jetzt seine Details, und ein schneller zweiter Klick schließt sie nicht mehr und lässt die Spur nicht los.",
+        "es": "La puerta de una ejecución en marcha o en verde también abre ahora sus detalles, y un segundo clic rápido ya no los cierra ni suelta el carril.",
+        "ru": "Ворота идущего или зелёного запуска теперь тоже открывают подробности, а быстрый второй щелчок больше не закрывает их и не отпускает полосу.",
+        "ja": "実行中や緑の実行のゲートでも詳細が開くようになりました。素早く2回目をクリックしても、詳細が閉じたりレーンが外れたりしません。",
+        "zh-Hans": "运行中或绿色运行的门现在也会打开详情，快速点第二下也不会再关掉详情或放开车道。"
       }
     }
   ]

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // A run's call (Kontrol noktası): its details, floating over the page as the Overview's call does. A
-// gate on the road double-clicked, a run row of a lane's panel or a project's "Ayrıntı" opens it.
+// run's gate on the road clicked, a run row of a lane's panel or a project's "Ayrıntı" opens it.
 // It holds the pull request, the run's length against the last green one, its jobs as sectors and
 // the red step with its log's last lines, read as it opens (`hosts_log`) and let go as it closes.
-// Esc, ⌘W or a click outside closes it.
+// Esc, ⌘W or a click outside closes it, but the second click of a double click: the first opened it.
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
@@ -66,6 +66,10 @@ function dismiss(): void {
 }
 
 const backdrop = useBackdropClose(dialog, dismiss);
+/** A click outside, unless it is a double click's second, whose first opened the call. */
+function onOutside(event: MouseEvent): void {
+  if (event.detail < 2) backdrop.click(event);
+}
 
 function onCancel(event: Event): void {
   event.preventDefault();
@@ -139,7 +143,7 @@ function openHost(): void {
     @cancel="onCancel"
     @keydown="onKey"
     @pointerdown="backdrop.down"
-    @click="backdrop.click"
+    @click="onOutside"
   >
     <template v-if="code && run">
       <div class="fhd">
