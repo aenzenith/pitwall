@@ -179,6 +179,34 @@ function onScroll(): void {
   if (mirror.value && field.value) mirror.value.scrollTop = field.value.scrollTop;
 }
 
+/*
+ * WebKit keeps the caret where it last drew it when the field's width changes and the text moves
+ * to another line under an unchanged selection: a word that went down a line as the box narrowed
+ * (the conversation's scrollbar taking its room) and came back up as it widened left the caret on
+ * the line below, past the place the word had stood. A new width takes the selection one character
+ * away and back, so the caret is drawn where the text now is; never in the middle of a composition.
+ */
+let fieldWidth = 0;
+let composing = false;
+let fieldWatch: ResizeObserver | null = null;
+
+function onComposing(event: CompositionEvent): void {
+  composing = event.type === "compositionstart";
+}
+
+function caretAnew(): void {
+  const el = field.value;
+  if (!el || el.clientWidth === fieldWidth) return;
+  fieldWidth = el.clientWidth;
+  if (composing || document.activeElement !== el) return;
+  const { selectionStart: start, selectionEnd: end, selectionDirection: direction, scrollTop } = el;
+  const away = start > 0 ? start - 1 : end + 1;
+  if (away > el.value.length) return;
+  el.setSelectionRange(away, away);
+  el.setSelectionRange(start, end, direction ?? undefined);
+  el.scrollTop = scrollTop;
+}
+
 /** Puts `text` in place of `start…end`, as typing would (the field's undo keeps it). */
 function replaceRange(start: number, end: number, text: string): void {
   const el = field.value;
@@ -1408,6 +1436,10 @@ function heldKey(each: QueuedMessage, event: KeyboardEvent): void {
 onMounted(() => {
   if (field.value) field.value.value = draft.value.text;
   fit(true);
+  if (field.value) {
+    fieldWatch = new ResizeObserver(caretAnew);
+    fieldWatch.observe(field.value);
+  }
   window.addEventListener("resize", placeMenus);
   if (chipsRow.value) {
     chipsWatch = new ResizeObserver(weigh);
@@ -1437,6 +1469,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("resize", placeMenus);
   chipsWatch?.disconnect();
   refsWatch?.disconnect();
+  fieldWatch?.disconnect();
   waveWatch?.disconnect();
   // An empty draft with nothing kept needn't outlive its view.
   if (isBlank(draft.value)) forgetDraft(props.id);
@@ -1626,6 +1659,8 @@ onBeforeUnmount(() => {
           @select="onCaret"
           @focus="onCaret"
           @scroll="onScroll"
+          @compositionstart="onComposing"
+          @compositionend="onComposing"
           @paste="onPaste"
           @pointerdown="stopCountdown(false)"
         ></textarea>

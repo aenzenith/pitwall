@@ -1,25 +1,25 @@
 {
-  "since": "1.35.4",
+  "since": "1.35.5",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "Every gate opens its run with one click",
-        "tr": "Çift tıklayınca kapanan şerit ve ayrıntı düzeltildi",
-        "de": "Jedes Tor öffnet seinen Lauf mit einem Klick",
-        "es": "Cada puerta abre su ejecución con un clic",
-        "ru": "Любые ворота открывают запуск одним щелчком",
-        "ja": "どのゲートもクリックひとつで実行を開きます",
-        "zh-Hans": "每扇门点一下就能打开运行详情"
+        "en": "The chat's caret stays with your text",
+        "tr": "Sohbette alt satırda kalan imleç düzeltildi",
+        "de": "Der Cursor im Chat bleibt bei deinem Text",
+        "es": "El cursor del chat se queda junto a tu texto",
+        "ru": "Курсор в чате остаётся рядом с текстом",
+        "ja": "チャットのカーソルが文字のそばに留まります",
+        "zh-Hans": "对话里的光标会停在文字旁边"
       },
       "body": {
-        "en": "A running or green run's gate now opens its details too, and a quick second click no longer closes them or lets go of the lane.",
-        "tr": "Genel bakışta çalışan ya da yeşil bir koşunun kapısına tek tıklamak da artık ayrıntısını açar. Hızlı ikinci tık ne ayrıntıyı kapatır ne de şeridi bırakır.",
-        "de": "Auch das Tor eines laufenden oder grünen Laufs öffnet jetzt seine Details, und ein schneller zweiter Klick schließt sie nicht mehr und lässt die Spur nicht los.",
-        "es": "La puerta de una ejecución en marcha o en verde también abre ahora sus detalles, y un segundo clic rápido ya no los cierra ni suelta el carril.",
-        "ru": "Ворота идущего или зелёного запуска теперь тоже открывают подробности, а быстрый второй щелчок больше не закрывает их и не отпускает полосу.",
-        "ja": "実行中や緑の実行のゲートでも詳細が開くようになりました。素早く2回目をクリックしても、詳細が閉じたりレーンが外れたりしません。",
-        "zh-Hans": "运行中或绿色运行的门现在也会打开详情，快速点第二下也不会再关掉详情或放开车道。"
+        "en": "When the chat's box got wider, the caret could be left a line below instead of at the end of your text. It now stays where you type.",
+        "tr": "Sohbetin yazı kutusu genişleyince imleç bazen yazının sonunda değil, bir alt satırda kalıyordu. Artık hep yazdığın yerde durur.",
+        "de": "Wurde das Eingabefeld im Chat breiter, blieb der Cursor manchmal eine Zeile tiefer statt am Ende deines Textes stehen. Jetzt bleibt er dort, wo du schreibst.",
+        "es": "Cuando el cuadro del chat se ensanchaba, el cursor a veces se quedaba una línea más abajo en vez de al final del texto. Ahora se queda donde escribes.",
+        "ru": "Когда поле чата становилось шире, курсор иногда оставался строкой ниже, а не в конце текста. Теперь он стоит там, где вы пишете.",
+        "ja": "チャットの入力欄が広がると、カーソルが文末ではなく一行下に残ることがありました。今は入力している位置にとどまります。",
+        "zh-Hans": "对话输入框变宽时，光标有时会停在下一行，而不是文字末尾。现在它会一直留在你输入的地方。"
       }
     }
   ]
