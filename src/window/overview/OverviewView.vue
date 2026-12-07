@@ -1971,7 +1971,7 @@ onBeforeUnmount(() => {
 .overview .banners {
   position: absolute;
   left: 50%;
-  top: 64px;
+  top: 74px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -2125,7 +2125,7 @@ onBeforeUnmount(() => {
 .overview .lcol,
 .overview .rcol {
   position: absolute;
-  top: 66px;
+  top: 76px;
   bottom: 14px;
   display: flex;
   flex-direction: column;

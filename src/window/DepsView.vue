@@ -687,7 +687,7 @@ input[type="search"]::placeholder {
   min-height: 0;
   display: flex;
   gap: 18px;
-  padding: 6px 18px 14px;
+  padding: 22px 18px 14px;
   container: deps-split / inline-size;
 }
 

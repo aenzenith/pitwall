@@ -288,7 +288,7 @@ onMounted(() => {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 560px;
   gap: 14px;
-  padding: 4px 14px 14px;
+  padding: 20px 14px 14px;
 }
 .body.solo {
   grid-template-columns: minmax(0, 1fr);

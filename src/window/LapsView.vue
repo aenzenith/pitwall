@@ -483,7 +483,7 @@ function move(moved: string, beside: string, after: boolean): void {
   min-height: 0;
   display: flex;
   gap: 12px;
-  padding: 8px 12px calc(10px + var(--panel-over, 0px));
+  padding: 24px 12px calc(10px + var(--panel-over, 0px));
 }
 
 .legend {

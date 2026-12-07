@@ -198,7 +198,7 @@ watch(
 /* A sheet beside the list's, level with its top (the kit draws its ground and edges; without WebGL,
    the CSS glass). */
 .detail {
-  margin: 60px 12px 12px 0;
+  margin: 76px 12px 12px 0;
   background: none;
   border-left: 0;
 }

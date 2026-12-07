@@ -623,7 +623,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
 /* Today's side, as tall as the page, its bottom where the foot's is. */
 .today {
   flex: 0 0 clamp(280px, 25%, 340px);
-  margin: 16px 16px 12px 2px;
+  margin: 26px 16px 12px 2px;
 }
 
 /* A narrow window keeps its room for the dials. */
@@ -674,7 +674,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px 20px 0;
+  padding: 30px 20px 0;
 }
 
 /* The agents, then the picked one's account: one line, top left, where the plan is with one. */

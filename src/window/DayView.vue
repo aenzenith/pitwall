@@ -183,7 +183,7 @@ onBeforeUnmount(() => window.clearInterval(timer));
   min-height: 0;
   display: flex;
   gap: 12px;
-  padding: 0 14px calc(12px + var(--panel-over, 0px));
+  padding: 16px 14px calc(12px + var(--panel-over, 0px));
 }
 
 .column {

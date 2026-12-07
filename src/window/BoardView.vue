@@ -1162,14 +1162,15 @@ const ghostStyle = computed(() =>
   min-height: 0;
   display: flex;
   gap: 12px;
-  padding: 0 12px var(--panel-over, 0px);
+  padding: 16px 12px var(--panel-over, 0px);
 }
 
 /* The kit fades a sheet out over the top 10px and the foot 12px of the box that clips it (the
    scroller, else the main column), and a sheet's top rises by up to 16px toward its bent side, so
    that box reaches 26px above the sheets and 12px below them: the main column's padding, which
-   the scroller takes back as its own. 16px of it lie under the bar, which stands above it (as the
-   notices do over the scroller) so that its clicks stay its own. The details stand 10px in. */
+   the scroller takes back as its own. 16px of it lie in the room's own top, the air under the bar;
+   the bar stands above it all the same (as the notices do over the scroller) so that its clicks
+   stay its own. The details stand 10px in. */
 .board-room > :not(.board-main) {
   margin: 10px 0 12px;
 }

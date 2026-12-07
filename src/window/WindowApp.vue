@@ -2862,7 +2862,7 @@ function server(project: Project): string {
 }
 
 .table {
-  margin: 4px 16px 12px 12px;
+  margin: 20px 16px 12px 12px;
 }
 
 .thead {
@@ -2892,7 +2892,7 @@ function server(project: Project): string {
 }
 
 .detail-empty {
-  margin: 60px 12px 12px 0;
+  margin: 76px 12px 12px 0;
   background: none;
   border-left: 0;
 }
