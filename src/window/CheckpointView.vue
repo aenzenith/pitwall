@@ -76,6 +76,9 @@ const shown = computed(() =>
   }),
 );
 const empty = computed(() => !rows.value.length);
+/** The first round since the start (or since a host was turned on) isn't over: empty means not yet
+ * read, and the page says it is reading rather than that there is nothing. */
+const reading = computed(() => !!snapshot.value?.hosts?.reading);
 
 /** The red runs hidden, at the foot: folded until the user opens them (the page's memory). */
 const hiddenRows = computed(() => rows.value.filter((row) => row.hidden && hostOk(row)));
@@ -138,9 +141,10 @@ onMounted(() => {
     <div :class="['body', { solo: empty }]">
       <section class="col" data-h="sheet" data-bend="left" data-cut="4 14 4 14" data-grid="0 0 0 0">
         <div v-if="empty" class="empty">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12" /></svg>
-          <b>{{ t("checkpoint.empty.title") }}</b>
-          <span>{{ t("checkpoint.empty.body") }}</span>
+          <Spinner v-if="reading" :size="18" />
+          <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12" /></svg>
+          <b>{{ t(reading ? "checkpoint.reading.title" : "checkpoint.empty.title") }}</b>
+          <span>{{ t(reading ? "checkpoint.reading.body" : "checkpoint.empty.body") }}</span>
         </div>
         <template v-for="group in shown" :key="group.id">
           <div v-if="group.all" class="gl section-label">{{ t(group.label) }} <span class="n">{{ group.all }}</span></div>

@@ -1510,6 +1510,8 @@
   },
   "checkpoint.empty.title": "Aún no hay nada en el punto de control",
   "checkpoint.empty.body": "Aquí aparecen los proyectos de la lista cuya rama tiene un pull request o una ejecución de CI. Un proyecto llega solo cuando su remoto está en Bitbucket o GitHub.",
+  "checkpoint.reading.title": "Leyendo tus proyectos",
+  "checkpoint.reading.body": "Pitwall está pidiendo el pull request y la ejecución de CI de cada rama. Cada proyecto aparece aquí en cuanto se lee.",
   "checkpoint.group.ask": "Revisiones que te piden",
   "checkpoint.group.red": "En rojo",
   "checkpoint.group.running": "En marcha",

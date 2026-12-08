@@ -1452,6 +1452,8 @@
   },
   "checkpoint.empty.title": "チェックポイントにはまだ何もありません",
   "checkpoint.empty.body": "ブランチにプルリクエストや CI の実行があるプロジェクトがここに表示されます。リモートが Bitbucket か GitHub にあるプロジェクトは自動で加わります。",
+  "checkpoint.reading.title": "プロジェクトを読み込んでいます",
+  "checkpoint.reading.body": "Pitwall が各ブランチのプルリクエストと CI の実行を問い合わせています。読み込んだプロジェクトから順にここに表示されます。",
   "checkpoint.group.ask": "あなたへのレビュー依頼",
   "checkpoint.group.red": "赤",
   "checkpoint.group.running": "実行中",

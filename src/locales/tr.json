@@ -1474,6 +1474,8 @@
   },
   "checkpoint.empty.title": "Kontrol noktasında henüz bir şey yok",
   "checkpoint.empty.body": "Dalında PR ya da CI koşusu olan listelenmiş projeler burada görünür. Bir proje, uzak adresi Bitbucket'ta ya da GitHub'da olduğunda kendiliğinden gelir.",
+  "checkpoint.reading.title": "Projeler okunuyor",
+  "checkpoint.reading.body": "Pitwall her dalın PR'ını ve CI koşusunu soruyor. Her proje okunur okunmaz burada görünür.",
   "checkpoint.group.ask": "Senden istenen incelemeler",
   "checkpoint.group.red": "Kırmızı",
   "checkpoint.group.running": "Çalışıyor",

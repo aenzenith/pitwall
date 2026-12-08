@@ -1452,6 +1452,8 @@
   },
   "checkpoint.empty.title": "检查点上还没有内容",
   "checkpoint.empty.body": "分支有拉取请求或 CI 运行的已列出项目会显示在这里。项目的远程仓库在 Bitbucket 或 GitHub 上时，会自动加入。",
+  "checkpoint.reading.title": "正在读取项目",
+  "checkpoint.reading.body": "Pitwall 正在查询每个分支的拉取请求和 CI 运行。每个项目读取完就会立即显示在这里。",
   "checkpoint.group.ask": "请你审查的",
   "checkpoint.group.red": "红色",
   "checkpoint.group.running": "运行中",

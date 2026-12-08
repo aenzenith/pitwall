@@ -1494,6 +1494,8 @@
   },
   "checkpoint.empty.title": "Noch nichts am Checkpoint",
   "checkpoint.empty.body": "Hier erscheinen gelistete Projekte, deren Branch einen Pull Request oder einen CI-Lauf hat. Ein Projekt kommt von selbst dazu, sobald sein Remote auf Bitbucket oder GitHub liegt.",
+  "checkpoint.reading.title": "Projekte werden gelesen",
+  "checkpoint.reading.body": "Pitwall fragt für jeden Branch den Pull Request und den CI-Lauf ab. Jedes Projekt erscheint hier, sobald es gelesen ist.",
   "checkpoint.group.ask": "Reviews für dich",
   "checkpoint.group.red": "Rot",
   "checkpoint.group.running": "Läuft",

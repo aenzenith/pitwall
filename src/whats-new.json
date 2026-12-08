@@ -21,6 +21,27 @@
         "ja": "GitHub や Bitbucket で再実行した CI は、古い赤いステップではなく新しいジョブを表示するようになりました。一部の Bitbucket のログを開いても、Pitwall が閉じなくなりました。",
         "zh-Hans": "在 GitHub 或 Bitbucket 上重新运行的 CI，现在会显示新的任务，而不是旧的红色步骤。打开某些 Bitbucket 日志也不会再让 Pitwall 关闭。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "The checkpoint fills in right away",
+        "tr": "Kontrol noktasının açılışta boş kalması düzeltildi",
+        "de": "Der Checkpoint füllt sich sofort",
+        "es": "El punto de control se llena enseguida",
+        "ru": "Контрольная точка заполняется сразу",
+        "ja": "チェックポイントがすぐに埋まります",
+        "zh-Hans": "检查点会立刻开始显示"
+      },
+      "body": {
+        "en": "Right after Pitwall starts, the Checkpoint page fills in one project at a time, and says it is reading meanwhile.",
+        "tr": "Pitwall açılınca Kontrol noktası sayfası birkaç saniyede dolmaya başlıyor, projeler okundukça tek tek geliyor. Okuma sürerken sayfa bunu söylüyor.",
+        "de": "Gleich nach dem Start füllt sich die Checkpoint-Seite Projekt für Projekt und zeigt solange, dass sie liest.",
+        "es": "Nada más arrancar Pitwall, la página Punto de control se va llenando proyecto a proyecto y, mientras tanto, avisa de que está leyendo.",
+        "ru": "Сразу после запуска Pitwall страница «Контрольная точка» заполняется проект за проектом, а пока идёт чтение, говорит об этом.",
+        "ja": "Pitwall を起動するとすぐに、チェックポイントのページがプロジェクトごとに埋まっていき、その間は読み込み中であることを表示します。",
+        "zh-Hans": "Pitwall 启动后，检查点页面会马上按项目逐个填充，读取期间也会提示正在读取。"
+      }
     }
   ]
 }

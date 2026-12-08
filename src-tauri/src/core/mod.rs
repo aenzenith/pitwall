@@ -347,6 +347,9 @@ struct Inner {
     code: HashMap<String, hosts::CodeRead>,
     /// Bitbucket's token is kept (`hosts.rs`): the snapshot's part of it.
     bitbucket_token: bool,
+    /// A full round of the checkpoint's reads ended since the start, or since a host was turned
+    /// on (`hosts.rs`): until then the snapshot says it is reading.
+    hosts_read: bool,
 }
 
 pub struct Core {

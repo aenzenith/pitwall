@@ -435,7 +435,8 @@ export type Snapshot = {
   /** ClickUp's token is kept, and whether ClickUp turned it down (lib/clickup); nothing else of it. */
   clickup?: { connected: boolean; refused: boolean };
   /** Whether Bitbucket and GitHub are there to be read (core/hosts.rs); none from an older core. */
-  hosts?: { bitbucket: boolean; github: boolean };
+  /** `reading`: a host is there and its first full round isn't over (core/hosts.rs). */
+  hosts?: { bitbucket: boolean; github: boolean; reading?: boolean };
   /** What they said of each project read: its pull request, its newest run, the reviews asked. */
   code?: CodeView[];
 };

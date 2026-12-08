@@ -1578,6 +1578,8 @@
   },
   "checkpoint.empty.title": "На контрольной точке пока пусто",
   "checkpoint.empty.body": "Здесь появляются проекты из списка, у ветки которых есть pull request или CI-запуск. Проект попадает сюда сам, как только его remote оказывается на Bitbucket или GitHub.",
+  "checkpoint.reading.title": "Проекты читаются",
+  "checkpoint.reading.body": "Pitwall запрашивает pull request и CI-запуск каждой ветки. Каждый проект появляется здесь, как только он прочитан.",
   "checkpoint.group.ask": "Вас просят о ревью",
   "checkpoint.group.red": "Красные",
   "checkpoint.group.running": "Идут",

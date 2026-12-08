@@ -493,6 +493,8 @@ impl Core {
                 }
             }
             core.notify();
+            // The checkpoint's first read needs the branches just read.
+            core.hosts_git_read();
         });
     }
 

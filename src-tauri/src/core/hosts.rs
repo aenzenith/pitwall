@@ -4,9 +4,11 @@
 //! CI run and the reviews asked of the user, read off the loop's thread and held in memory alone
 //! (`Inner::code`). Nothing is ever written to either host.
 //!
-//! When: half a minute after a start and every five minutes after; a project whose run goes, or
-//! that was just pushed (its branch's `ahead` fell to 0), every 30 s, its run alone. A 429 (or
-//! GitHub's spent limit) holds that host's requests back until it says.
+//! When: as soon as the projects' Git state is read at a start (half a minute after it at the
+//! latest) and every five minutes after; a project whose run goes, or that was just pushed (its
+//! branch's `ahead` fell to 0), every 30 s, its run alone. Each project goes to the windows as soon
+//! as it is read, and until a start's first round is over the snapshot says it is reading. A 429
+//! (or GitHub's spent limit) holds that host's requests back until it says.
 //!
 //! Bitbucket is read with the user's API token and Atlassian e-mail, kept in `bitbucket.json`
 //! beside the settings, readable by the user alone, in no backup and no snapshot, never sent back
@@ -41,6 +43,8 @@ const FILE: &str = "bitbucket.json";
 const READ_FIRST: u64 = 30;
 const READ_EVERY: u64 = 300;
 const HOT_EVERY: u64 = 30;
+/// How long a full round waits for the projects' Git state at a start, before it reads without.
+const GIT_WAIT: Duration = Duration::from_secs(10);
 /// A push keeps its project read every 30 s for this long (ms): its run may take a while to show.
 const PUSH_HOT_MS: u64 = 3 * 60_000;
 /// The e-mail and the token at most.
@@ -70,6 +74,11 @@ pub(super) struct Hosts {
     /// The caches a round reads with, held by the round alone.
     caches: Mutex<Caches>,
     busy: AtomicBool,
+    /// A full round was asked for while one went: another follows it.
+    again: AtomicBool,
+    /// The projects' Git state was read once (`hosts_git_read`), and a full round began since.
+    git_seen: AtomicBool,
+    started: AtomicBool,
 }
 
 #[derive(Default)]
@@ -109,6 +118,9 @@ impl Hosts {
             }),
             caches: Mutex::new(Caches::default()),
             busy: AtomicBool::new(false),
+            again: AtomicBool::new(false),
+            git_seen: AtomicBool::new(false),
+            started: AtomicBool::new(false),
         }
     }
 
@@ -118,6 +130,10 @@ impl Hosts {
 
     pub(super) fn summary(&self) -> bool {
         self.state().stored.connected()
+    }
+
+    fn caches(&self) -> MutexGuard<'_, Caches> {
+        self.caches.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -152,6 +168,8 @@ pub(super) struct CodeRead {
 pub struct HostsSummary {
     pub bitbucket: bool,
     pub github: bool,
+    /// A host is there and its first full round isn't over: the page says it is reading.
+    pub reading: bool,
 }
 
 /// Settings › Integrations › Bitbucket and GitHub as shown.
@@ -257,7 +275,8 @@ impl Core {
         if tick.is_multiple_of(5) {
             self.hosts_look_for_pushes();
         }
-        if tick == READ_FIRST || (tick > READ_FIRST && tick.is_multiple_of(READ_EVERY)) {
+        let first = tick == READ_FIRST && !self.hosts.started.load(Ordering::SeqCst);
+        if first || (tick > READ_FIRST && tick.is_multiple_of(READ_EVERY)) {
             self.hosts_read(false);
         } else if tick > READ_FIRST && tick.is_multiple_of(HOT_EVERY) {
             self.hosts_read(true);
@@ -298,8 +317,18 @@ impl Core {
         }
     }
 
-    /// A round of reads, off the caller's thread, one round at a time. `hot`: only the projects
-    /// whose run goes or that were just pushed, their run alone.
+    /// The projects' Git state was read (`refresh_git`): a start's first round, which needs their
+    /// branches, begins now rather than at `READ_FIRST`.
+    pub(super) fn hosts_git_read(self: &Arc<Self>) {
+        self.hosts.git_seen.store(true, Ordering::SeqCst);
+        if !self.hosts.started.load(Ordering::SeqCst) {
+            self.hosts_read(false);
+        }
+    }
+
+    /// A round of reads, off the caller's thread, one round at a time; a full one asked for while
+    /// another goes follows it. `hot`: only the projects whose run goes or that were just pushed,
+    /// their run alone.
     pub(super) fn hosts_read(self: &Arc<Self>, hot: bool) {
         let ready = [Host::Bitbucket, Host::Github].map(|host| self.host_ready(host));
         if !ready.contains(&true) {
@@ -311,12 +340,18 @@ impl Core {
             return;
         }
         if self.hosts.busy.swap(true, Ordering::SeqCst) {
+            if !hot {
+                self.hosts.again.store(true, Ordering::SeqCst);
+            }
             return;
         }
         let core = Arc::clone(self);
         thread::spawn(move || {
             core.hosts_round(hot);
             core.hosts.busy.store(false, Ordering::SeqCst);
+            if core.hosts.again.swap(false, Ordering::SeqCst) {
+                core.hosts_read(false);
+            }
         });
     }
 
@@ -357,7 +392,17 @@ impl Core {
     }
 
     fn hosts_round(self: &Arc<Self>, hot: bool) {
+        if !hot {
+            // A start's first round waits for the projects' Git state: without their branches
+            // nothing would be read.
+            let until = Instant::now() + GIT_WAIT;
+            while !self.hosts.git_seen.load(Ordering::SeqCst) && Instant::now() < until {
+                thread::sleep(Duration::from_millis(200));
+            }
+            self.hosts.started.store(true, Ordering::SeqCst);
+        }
         let targets = self.hosts_targets(hot);
+        let read: HashSet<String> = targets.iter().map(|target| target.path.clone()).collect();
         let (stored, bb_api, gh_api, until) = {
             let state = self.hosts.state();
             (state.stored.clone(), state.bb_api.clone(), state.gh_api.clone(), state.until.clone())
@@ -366,65 +411,74 @@ impl Core {
         let waits = |host: Host| until.get(&host).is_some_and(|at| *at > now);
         let reviews = |host: Host| self.host_settings(host).reviews;
 
-        let mut guard = self.hosts.caches.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let caches = &mut *guard;
-        let mut results: Vec<(Target, Result<hosts::Found, Problem>)> = Vec::new();
-
         // GitHub: one token from `gh` for the round, and the asks across the account once.
-        let github: Vec<&Target> = targets.iter().filter(|target| target.repo.host == Host::Github).collect();
+        let github = targets.iter().any(|target| target.repo.host == Host::Github);
         let mut gh_token: Result<String, Problem> = Err(Problem::Off);
         let mut gh_asks: Option<HashMap<String, Vec<Ask>>> = None;
-        if !github.is_empty() && waits(Host::Github) {
+        if github && waits(Host::Github) {
             gh_token = Err(Problem::Limited(until[&Host::Github]));
-        } else if !github.is_empty() {
+        } else if github {
             gh_token = github::gh_token();
             if let Ok(token) = &gh_token {
                 if !hot && reviews(Host::Github) {
-                    let mut client = github::Client { api: &gh_api, token, cache: &mut caches.github };
-                    match client.asks() {
+                    let found = github::Client { api: &gh_api, token, cache: &mut self.hosts.caches().github }.asks();
+                    match found {
                         Ok(found) => gh_asks = Some(found),
                         Err(problem) => self.hosts_heard(Host::Github, problem),
                     }
                 }
             }
         }
+        let asked_github = gh_asks.is_some();
 
+        // Each project goes to the windows as soon as it is read.
         for target in targets {
-            let result = match target.repo.host {
-                Host::Bitbucket if waits(Host::Bitbucket) => Err(Problem::Limited(until[&Host::Bitbucket])),
-                Host::Bitbucket => {
-                    let client = bitbucket::Client { api: &bb_api, email: &stored.email, token: &stored.token };
-                    let me = (!target.run_only && reviews(Host::Bitbucket) && !stored.uuid.is_empty()).then_some(stored.uuid.as_str());
-                    let cache = caches.bitbucket.entry(format!("{}/{}", target.repo.owner, target.repo.name)).or_default();
-                    client.read(&target.repo, &target.branch, me, cache).map(|mut found| {
-                        if target.run_only {
-                            found.pr = None;
-                        }
-                        found
-                    })
-                }
-                Host::Github => match &gh_token {
-                    Ok(token) => {
-                        let mut client = github::Client { api: &gh_api, token, cache: &mut caches.github };
-                        client.read(&target.repo, &target.branch).map(|mut found| {
-                            let key = format!("{}/{}", target.repo.owner, target.repo.name).to_ascii_lowercase();
-                            found.asks = gh_asks.as_ref().and_then(|asks| asks.get(&key).cloned()).unwrap_or_default();
+            let result = {
+                let mut guard = self.hosts.caches();
+                let caches = &mut *guard;
+                match target.repo.host {
+                    Host::Bitbucket if waits(Host::Bitbucket) => Err(Problem::Limited(until[&Host::Bitbucket])),
+                    Host::Bitbucket => {
+                        let client = bitbucket::Client { api: &bb_api, email: &stored.email, token: &stored.token };
+                        let me = (!target.run_only && reviews(Host::Bitbucket) && !stored.uuid.is_empty()).then_some(stored.uuid.as_str());
+                        let cache = caches.bitbucket.entry(format!("{}/{}", target.repo.owner, target.repo.name)).or_default();
+                        client.read(&target.repo, &target.branch, me, cache).map(|mut found| {
+                            if target.run_only {
+                                found.pr = None;
+                            }
                             found
                         })
                     }
-                    Err(problem) => Err(*problem),
-                },
+                    Host::Github => match &gh_token {
+                        Ok(token) => {
+                            let mut client = github::Client { api: &gh_api, token, cache: &mut caches.github };
+                            client.read(&target.repo, &target.branch).map(|mut found| {
+                                let key = format!("{}/{}", target.repo.owner, target.repo.name).to_ascii_lowercase();
+                                found.asks = gh_asks.as_ref().and_then(|asks| asks.get(&key).cloned()).unwrap_or_default();
+                                found
+                            })
+                        }
+                        Err(problem) => Err(*problem),
+                    },
+                }
             };
             if let Err(problem) = &result {
                 self.hosts_heard(target.repo.host, *problem);
             } else if target.repo.host == Host::Bitbucket {
                 self.hosts_heard_well();
             }
-            results.push((target, result));
+            self.hosts_take(target, result, asked_github);
         }
-        let asked_github = gh_asks.is_some();
-        drop(guard);
-        self.hosts_take(results, hot, asked_github);
+
+        // After a full round: the projects no longer read go, and a start's first read is over.
+        if !hot {
+            {
+                let mut inner = self.lock();
+                inner.code.retain(|path, _| read.contains(path));
+                inner.hosts_read = true;
+            }
+            self.notify();
+        }
     }
 
     /// What a failed request says of the host: a 429 holds it back, a 401 marks Bitbucket's token
@@ -462,58 +516,52 @@ impl Core {
         }
     }
 
-    /// The round's results in: each project's view replaced (a failure keeps what was read, with
-    /// its reason), the projects no longer read dropped after a full round, and what changed told.
-    fn hosts_take(self: &Arc<Self>, results: Vec<(Target, Result<hosts::Found, Problem>)>, hot: bool, asked_github: bool) {
+    /// A project's read in: its view replaced (a failure keeps what was read, with its reason) and
+    /// what changed told.
+    fn hosts_take(self: &Arc<Self>, target: Target, result: Result<hosts::Found, Problem>, asked_github: bool) {
+        let last_end = self.hosts.state().ended.get(&target.path).copied();
         let mut told: Vec<(Signal, String)> = Vec::new();
-        let mut merged_checks: Vec<(String, String, Repo, u64)> = Vec::new();
-        let ends: HashMap<String, RunState> = self.hosts.state().ended.clone();
-        {
+        let mut merged: Option<u64> = None;
+        let ended = {
             let mut inner = self.lock();
-            let read: HashSet<String> = results.iter().map(|(target, _)| target.path.clone()).collect();
-            if !hot {
-                inner.code.retain(|path, _| read.contains(path));
-            }
-            for (target, result) in results {
-                let before = inner.code.get(&target.path).cloned();
-                let same_branch = before.as_ref().is_some_and(|before| before.view.branch == target.branch && before.repo == target.repo);
-                let view = match result {
-                    Ok(found) => {
-                        let kept = before.as_ref().filter(|_| same_branch);
-                        // A hot round reads the run alone; a GitHub round whose search failed keeps the asks.
-                        let pr = if target.run_only { kept.and_then(|kept| kept.view.pr.clone()) } else { found.pr };
-                        let asks = if target.run_only || (target.repo.host == Host::Github && !asked_github) { kept.map(|kept| kept.view.asks.clone()).unwrap_or_default() } else { found.asks };
-                        CodeView { path: target.path.clone(), host: target.repo.host, branch: target.branch.clone(), pr, run: found.run, asks, problem: None, hidden: false }
-                    }
-                    Err(problem) => match before.as_ref().filter(|_| same_branch) {
-                        Some(before) => CodeView { problem: Some(problem.id()), ..before.view.clone() },
-                        None => CodeView { path: target.path.clone(), host: target.repo.host, branch: target.branch.clone(), pr: None, run: None, asks: Vec::new(), problem: Some(problem.id()), hidden: false },
-                    },
-                };
-                if let Some(before) = before.as_ref().filter(|_| same_branch) {
-                    told.extend(self.hosts_changes(&inner, &target, &before.view, &view, ends.get(&target.path).copied()));
-                    // The user's pull request is gone from the branch: merged, or declined.
-                    if let (Some(pr), None, false) = (&before.view.pr, &view.pr, target.run_only) {
-                        if view.problem.is_none() {
-                            merged_checks.push((target.path.clone(), target.name.clone(), target.repo.clone(), pr.id));
-                        }
+            let before = inner.code.get(&target.path).cloned();
+            let same_branch = before.as_ref().is_some_and(|before| before.view.branch == target.branch && before.repo == target.repo);
+            let view = match result {
+                Ok(found) => {
+                    let kept = before.as_ref().filter(|_| same_branch);
+                    // A hot round reads the run alone; a GitHub round whose search failed keeps the asks.
+                    let pr = if target.run_only { kept.and_then(|kept| kept.view.pr.clone()) } else { found.pr };
+                    let asks = if target.run_only || (target.repo.host == Host::Github && !asked_github) { kept.map(|kept| kept.view.asks.clone()).unwrap_or_default() } else { found.asks };
+                    CodeView { path: target.path.clone(), host: target.repo.host, branch: target.branch.clone(), pr, run: found.run, asks, problem: None, hidden: false }
+                }
+                Err(problem) => match before.as_ref().filter(|_| same_branch) {
+                    Some(before) => CodeView { problem: Some(problem.id()), ..before.view.clone() },
+                    None => CodeView { path: target.path.clone(), host: target.repo.host, branch: target.branch.clone(), pr: None, run: None, asks: Vec::new(), problem: Some(problem.id()), hidden: false },
+                },
+            };
+            if let Some(before) = before.as_ref().filter(|_| same_branch) {
+                told.extend(self.hosts_changes(&inner, &target, &before.view, &view, last_end));
+                // The user's pull request is gone from the branch: merged, or declined.
+                if let (Some(pr), None, false) = (&before.view.pr, &view.pr, target.run_only) {
+                    if view.problem.is_none() {
+                        merged = Some(pr.id);
                     }
                 }
-                inner.code.insert(target.path.clone(), CodeRead { view, repo: target.repo });
             }
-        }
-        let ended: Vec<(String, RunState)> = {
-            let inner = self.lock();
-            inner.code.iter().filter_map(|(path, read)| read.view.run.as_ref().filter(|run| run.state != RunState::Running).map(|run| (path.clone(), run.state))).collect()
+            let ended = view.run.as_ref().filter(|run| run.state != RunState::Running).map(|run| run.state);
+            inner.code.insert(target.path.clone(), CodeRead { view, repo: target.repo.clone() });
+            ended
         };
-        self.hosts.state().ended.extend(ended);
+        if let Some(state) = ended {
+            self.hosts.state().ended.insert(target.path.clone(), state);
+        }
         self.notify();
         for (signal, body) in told {
             self.signal_with(signal, body);
         }
-        for (path, name, repo, id) in merged_checks {
-            if self.hosts_merged(&repo, id) && self.host_settings(repo.host).notify.done {
-                let signal = Signal { kind: SignalKind::PrDone, path, name, detail: Some(format!("#{id}")), agent: Agent::Claude };
+        if let Some(id) = merged {
+            if self.hosts_merged(&target.repo, id) && self.host_settings(target.repo.host).notify.done {
+                let signal = Signal { kind: SignalKind::PrDone, path: target.path, name: target.name, detail: Some(format!("#{id}")), agent: Agent::Claude };
                 self.signal_with(signal, t!("core.hosts.signal.merged", id = id));
             }
         }
@@ -637,7 +685,12 @@ impl Core {
         let stored = Stored { email: email.into(), token: token.into(), uuid: me.uuid, name: me.name, refused: false };
         self.bitbucket_save(&stored).map_err(|error| error.to_string())?;
         self.hosts.state().stored = stored;
-        self.lock().settings.integrations.bitbucket.on = true;
+        {
+            let mut inner = self.lock();
+            inner.settings.integrations.bitbucket.on = true;
+            // Its projects are read now: the page says so until the round is over.
+            inner.hosts_read = false;
+        }
         self.save_settings();
         self.bitbucket_told();
         self.hosts_read(false);
@@ -693,6 +746,9 @@ impl Core {
             }
             if option == "on" && !on {
                 inner.code.retain(|_, read| read.repo.host != host);
+            }
+            if option == "on" && on {
+                inner.hosts_read = false;
             }
         }
         if option == "on" && host == Host::Github {
@@ -877,7 +933,8 @@ fn host_settings_mut(inner: &mut Inner, host: Host) -> &mut HostSettings {
 /// Whether each host is there to be read, for the snapshot: on and, for Bitbucket, a token kept.
 pub(super) fn hosts_summary(inner: &Inner) -> HostsSummary {
     let own = &inner.settings.integrations;
-    HostsSummary { bitbucket: own.bitbucket.on && inner.bitbucket_token, github: own.github.on }
+    let (bitbucket, github) = (own.bitbucket.on && inner.bitbucket_token, own.github.on);
+    HostsSummary { bitbucket, github, reading: (bitbucket || github) && !inner.hosts_read }
 }
 
 impl HostsSummary {
