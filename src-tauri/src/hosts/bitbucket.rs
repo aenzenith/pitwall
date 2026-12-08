@@ -13,19 +13,26 @@ use super::{enc, get, text_of, time_of, Ask, Auth, Found, Pr, Problem, Repo, Run
 
 pub const API: &str = "https://api.bitbucket.org/2.0";
 
-/// The steps of a pipeline that ended, by its uuid: they no longer change.
+/// The steps of a pipeline that ended, by its uuid, its run and when that run ended
+/// (`ended_key`): they no longer change until it is run again, which keeps its uuid.
 #[derive(Default)]
 pub struct Cache {
     steps: HashMap<String, Vec<Step>>,
 }
 
 impl Cache {
-    fn keep(&mut self, uuid: &str, steps: &[Step]) {
+    fn keep(&mut self, key: String, steps: &[Step]) {
         if self.steps.len() > 40 {
             self.steps.clear();
         }
-        self.steps.insert(uuid.to_string(), steps.to_vec());
+        self.steps.insert(key, steps.to_vec());
     }
+}
+
+/// A pipeline's run that ended: a rerun of its steps keeps its uuid but ends anew.
+fn ended_key(pipeline: &Value) -> String {
+    let run = pipeline.get("run_number").and_then(Value::as_u64).unwrap_or(1);
+    format!("{}#{run}@{}", text_of(pipeline.get("uuid")), text_of(pipeline.get("completed_on")))
 }
 
 pub struct Client<'a> {
@@ -142,12 +149,13 @@ impl Client<'_> {
             return Err(Problem::Answer);
         }
         let done = text_of(latest.pointer("/state/name")) == "COMPLETED";
-        let mut steps = match cache.steps.get(&uuid) {
+        let key = ended_key(latest);
+        let mut steps = match cache.steps.get(&key) {
             Some(steps) if done => steps.clone(),
             _ => self.steps(&base, &uuid)?,
         };
         if done {
-            cache.keep(&uuid, &steps);
+            cache.keep(key, &steps);
         }
 
         let green = mine.iter().skip(1).find(|p| text_of(p.pointer("/state/result/name")) == "SUCCESSFUL");
@@ -156,9 +164,10 @@ impl Client<'_> {
         if !done {
             if let Some(green) = green {
                 let id = text_of(green.get("uuid"));
-                let old = match cache.steps.get(&id) {
+                let key = ended_key(green);
+                let old = match cache.steps.get(&key) {
                     Some(old) => Some(old.clone()),
-                    None => self.steps(&base, &id).ok().inspect(|old| cache.keep(&id, old)),
+                    None => self.steps(&base, &id).ok().inspect(|old| cache.keep(key, old)),
                 };
                 for step in &mut steps {
                     step.expected = old.iter().flatten().find(|old| old.name == step.name).and_then(|old| old.took);

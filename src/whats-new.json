@@ -1,25 +1,25 @@
 {
-  "since": "1.35.7",
+  "since": "1.35.8",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "Sidebar clicks fold the terminal every time",
-        "tr": "Kenar çubuğuna tıklayınca daralmayan terminal düzeltildi",
-        "de": "Die Seitenleiste klappt das Terminal jetzt immer zu",
-        "es": "La barra lateral ya pliega siempre la terminal",
-        "ru": "Боковая панель теперь всегда сворачивает терминал",
-        "ja": "サイドバーを押すと、いつでもターミナルが折りたたまれます",
-        "zh-Hans": "点侧边栏时终端总会收起"
+        "en": "The checkpoint keeps up with re-runs",
+        "tr": "Kontrol noktasında yeniden çalıştırılan koşular düzeltildi",
+        "de": "Der Checkpoint folgt neu gestarteten Läufen",
+        "es": "El punto de control sigue las ejecuciones relanzadas",
+        "ru": "Контрольная точка видит перезапуски",
+        "ja": "再実行した CI がチェックポイントに正しく出ます",
+        "zh-Hans": "检查点能跟上重新运行的 CI"
       },
       "body": {
-        "en": "Clicking the page you were already on, or a filter or team of the project list, left the terminal panel open. Now every click folds it.",
-        "tr": "Bulunduğun sayfaya ya da proje listesinin bir filtresine, takımına tıklayınca alttaki terminal açık kalıyordu. Artık her tıkta daralır.",
-        "de": "Ein Klick auf die Seite, auf der du schon warst, oder auf einen Filter oder ein Team der Projektliste ließ den Terminalbereich offen. Jetzt klappt ihn jeder Klick zu.",
-        "es": "Hacer clic en la página en la que ya estabas, o en un filtro o equipo de la lista de proyectos, dejaba abierto el panel de terminales. Ahora cada clic lo pliega.",
-        "ru": "Щелчок по странице, на которой вы уже были, или по фильтру либо команде списка проектов оставлял панель терминалов открытой. Теперь её сворачивает каждый щелчок.",
-        "ja": "いま開いているページや、プロジェクト一覧のフィルタ・チームを押しても、ターミナルパネルは開いたままでした。今はどれを押しても折りたたまれます。",
-        "zh-Hans": "以前点击当前所在的页面，或项目列表的筛选和团队时，终端面板会保持展开。现在每次点击都会收起它。"
+        "en": "A CI run you re-ran on GitHub or Bitbucket now shows its new jobs instead of the old red one. Opening some Bitbucket logs no longer closes Pitwall.",
+        "tr": "GitHub'da ya da Bitbucket'ta yeniden çalıştırdığın CI koşusu artık eski kırmızı adımı değil, yeni işlerini gösteriyor. Bazı Bitbucket loglarını açmak da artık Pitwall'u kapatmıyor.",
+        "de": "Ein CI-Lauf, den du auf GitHub oder Bitbucket neu gestartet hast, zeigt jetzt seine neuen Jobs statt des alten roten Schritts. Manche Bitbucket-Logs schließen Pitwall beim Öffnen nicht mehr.",
+        "es": "Una ejecución de CI que relanzaste en GitHub o Bitbucket ahora muestra sus nuevos trabajos y no el paso rojo anterior. Abrir algunos registros de Bitbucket ya no cierra Pitwall.",
+        "ru": "Прогон CI, который вы перезапустили на GitHub или Bitbucket, теперь показывает новые задания, а не старый красный шаг. Некоторые логи Bitbucket больше не закрывают Pitwall при открытии.",
+        "ja": "GitHub や Bitbucket で再実行した CI は、古い赤いステップではなく新しいジョブを表示するようになりました。一部の Bitbucket のログを開いても、Pitwall が閉じなくなりました。",
+        "zh-Hans": "在 GitHub 或 Bitbucket 上重新运行的 CI，现在会显示新的任务，而不是旧的红色步骤。打开某些 Bitbucket 日志也不会再让 Pitwall 关闭。"
       }
     }
   ]

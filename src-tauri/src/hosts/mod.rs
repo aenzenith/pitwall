@@ -325,11 +325,12 @@ fn clean_line(line: &str) -> String {
         }
         out.push(c);
     }
-    // GitHub's `2026-12-06T17:22:01.1234567Z ` in front of each line.
-    let stamped = out.len() > 29 && out.as_bytes()[4] == b'-' && out.as_bytes()[10] == b'T' && out[..28].contains('Z');
-    if stamped {
-        if let Some((_, rest)) = out.split_once("Z ") {
-            return rest.chars().take(400).collect();
+    // GitHub's `2026-12-06T17:22:01.1234567Z ` in front of each line, looked for in bytes: a line
+    // of a log may hold any letter right after a date of its own.
+    let bytes = out.as_bytes();
+    if bytes.len() > 29 && bytes[4] == b'-' && bytes[10] == b'T' {
+        if let Some(at) = bytes[..29].windows(2).position(|pair| pair == b"Z ") {
+            return out[at + 2..].chars().take(400).collect();
         }
     }
     out.chars().take(400).collect()

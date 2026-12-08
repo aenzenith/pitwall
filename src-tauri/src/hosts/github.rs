@@ -17,11 +17,12 @@ const GH_LIMIT: Duration = Duration::from_secs(10);
 const ETAGS_MAX: usize = 400;
 
 /// What GitHub answered last, by address, for the next conditional request; and the jobs of runs
-/// that ended, which no longer change. In memory only.
+/// that ended, by the run and its attempt: a run re-run keeps its id and runs its jobs again.
+/// In memory only.
 #[derive(Default)]
 pub struct Cache {
     etags: HashMap<String, (String, Value)>,
-    jobs: HashMap<u64, Vec<Step>>,
+    jobs: HashMap<(u64, u64), Vec<Step>>,
 }
 
 pub struct Client<'a> {
@@ -177,13 +178,13 @@ impl Client<'_> {
         let mut steps: Vec<Step> = Vec::new();
         for run in &group {
             let id = run.get("id").and_then(Value::as_u64).ok_or(Problem::Answer)?;
-            steps.extend(self.jobs(repo, id, run_state(run) != RunState::Running)?);
+            steps.extend(self.jobs(repo, id, attempt(run), run_state(run) != RunState::Running)?);
         }
         if !done {
             let mut old: Vec<Step> = Vec::new();
             for run in &greens {
                 if let Some(id) = run.get("id").and_then(Value::as_u64) {
-                    old.extend(self.jobs(repo, id, true).unwrap_or_default());
+                    old.extend(self.jobs(repo, id, attempt(run), true).unwrap_or_default());
                 }
             }
             for step in &mut steps {
@@ -208,9 +209,10 @@ impl Client<'_> {
         }))
     }
 
-    /// A run's jobs as steps; `done`: the run ended, so they are kept and not asked again.
-    fn jobs(&mut self, repo: &Repo, run: u64, done: bool) -> Result<Vec<Step>, Problem> {
-        if let Some(steps) = self.cache.jobs.get(&run) {
+    /// A run's jobs as steps, of its attempt; `done`: that attempt ended, so they are kept and not
+    /// asked again. A running attempt is always asked.
+    fn jobs(&mut self, repo: &Repo, run: u64, attempt: u64, done: bool) -> Result<Vec<Step>, Problem> {
+        if let Some(steps) = self.cache.jobs.get(&(run, attempt)).filter(|_| done) {
             return Ok(steps.clone());
         }
         let list = self.json(&format!("{}/actions/runs/{run}/jobs?per_page=100", Self::base(repo)))?;
@@ -248,7 +250,7 @@ impl Client<'_> {
             if self.cache.jobs.len() > 60 {
                 self.cache.jobs.clear();
             }
-            self.cache.jobs.insert(run, steps.clone());
+            self.cache.jobs.insert((run, attempt), steps.clone());
         }
         Ok(steps)
     }
@@ -302,6 +304,11 @@ fn run_state(run: &Value) -> RunState {
         ("completed", _) => RunState::Stopped,
         _ => RunState::Running,
     }
+}
+
+/// Which attempt of a run this is: 1, and one more each time it was re-run.
+fn attempt(run: &Value) -> u64 {
+    run.get("run_attempt").and_then(Value::as_u64).unwrap_or(1)
 }
 
 fn run_length(run: &Value) -> Option<u64> {

@@ -374,7 +374,9 @@ impl Core {
         let github: Vec<&Target> = targets.iter().filter(|target| target.repo.host == Host::Github).collect();
         let mut gh_token: Result<String, Problem> = Err(Problem::Off);
         let mut gh_asks: Option<HashMap<String, Vec<Ask>>> = None;
-        if !github.is_empty() && !waits(Host::Github) {
+        if !github.is_empty() && waits(Host::Github) {
+            gh_token = Err(Problem::Limited(until[&Host::Github]));
+        } else if !github.is_empty() {
             gh_token = github::gh_token();
             if let Ok(token) = &gh_token {
                 if !hot && reviews(Host::Github) {
