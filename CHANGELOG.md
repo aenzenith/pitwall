@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.35.10](https://github.com/aenzenith/pitwall/compare/v1.35.9...v1.35.10) (2026-12-08)
+
+
+### Bug Fixes
+
+* **chat:** the terminals' window showed text through the pinned message ([de3b9d7](https://github.com/aenzenith/pitwall/commit/de3b9d78988be7cd62bdc0d03fabff775f48e6e2))
+* **clickup:** a card's task status flipped with every turn of its session ([62a9bcb](https://github.com/aenzenith/pitwall/commit/62a9bcbcd2aec2d0b0f6a6653b15e61b5e0aff82))
+
 ## [1.35.9](https://github.com/aenzenith/pitwall/compare/v1.35.8...v1.35.9) (2026-12-08)
 
 
