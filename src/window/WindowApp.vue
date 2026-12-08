@@ -20,7 +20,6 @@ import { language, t } from "../lib/i18n";
 import { filters, isFilter, openOrAtWork, type Filter, type Page, type View } from "../lib/pages";
 import { onBoard } from "../lib/board";
 import { headKey, hintKey, parseKey, rowKey, useGroupReorder } from "../lib/groupReorder";
-import { useReorder } from "../lib/reorder";
 import { useNativeMenu, type MenuPoint } from "../lib/nativeMenu";
 import { askAway, cardRequest, COLLAPSED_HEIGHT, focusPanel, foldPanel, followProject, openAsPlus, openInPanel, panelAway, panelPath, panelStand, panelTyping, revealTab, showOutput, terminalCollapsed } from "../lib/panel";
 import { followStand, listenPanelState, standPanel } from "../lib/panelStand";
@@ -36,7 +35,7 @@ import { needsAttention } from "../lib/deps";
 import { api, board, connectBoard, connectDeps, connectFuel, connectLaps, connectSessions, connectUpdate, deps, fuel, laps, loadBoard, loadSessions, now, panelPlace, sessions, snapshot, update, visible } from "../lib/store";
 import { lapAsked, lapNewIn } from "../lib/laps";
 import { radio } from "../lib/overview";
-import { applyDrop, claudeNotes, type ClaudeNote, createTeam, deleteTeam, leaveTeam, looseProjects, membersOf, moveToTeam, nudgeTeam, orderTeams, renameTeam, startTeam, stopTeam, teamAsk, teamOf, teams, teamState } from "../lib/teams";
+import { applyDrop, createTeam, deleteTeam, leaveTeam, looseProjects, membersOf, moveToTeam, nudgeTeam, renameTeam, startTeam, stopTeam, teamAsk, teamOf, teams, teamState } from "../lib/teams";
 import type { Agent, Card, Project, Team } from "../lib/types";
 import BoardView from "./BoardView.vue";
 import DayView from "./DayView.vue";
@@ -55,6 +54,7 @@ import ResumeDialog from "./ResumeDialog.vue";
 import SessionsView from "./SessionsView.vue";
 import SetupView from "./SetupView.vue";
 import TeamDetail from "./TeamDetail.vue";
+import TeamsDialog from "./team/TeamsDialog.vue";
 import TerminalPanel from "./TerminalPanel.vue";
 import SettingsView from "./SettingsView.vue";
 import UpdateDialog from "./UpdateDialog.vue";
@@ -271,10 +271,8 @@ watch(
 
 const query = ref("");
 const selectedPath = ref<string | null>(null);
-/** The team whose own view the list shows (its sidebar entry), in place of a filter's. */
-const teamFilter = ref<string | null>(null);
-/** The projects in no team, shown on their own (the last entry under the sidebar's teams). */
-const looseShown = ref(false);
+/** The teams' dialog (team/TeamsDialog), opened from the page's top right. */
+const teamsOpen = ref(false);
 /** The team selected in the list: its details show in place of a project's. */
 const selectedTeamId = ref<string | null>(null);
 const tbody = ref<HTMLElement | null>(null);
@@ -332,55 +330,10 @@ function pressHead(section: Section): void {
 
 const projects = computed(() => snapshot.value?.projects ?? []);
 const current = computed(() => filters.find((f) => f.id === filter.value) ?? filters[0]);
-const shownTeam = computed(() => teams.value.find((team) => team.id === teamFilter.value) ?? null);
-/** The toolbar's heading and the list's name: the team shown, the projects in no team, else the filter. */
-const heading = computed(() => shownTeam.value?.name ?? t(looseShown.value ? "team.loose" : current.value.label));
-/** What the list draws from before a search and "Only favourites and open": the team shown, the
- * projects in no team, else the filter's. */
-const pool = computed(() => (shownTeam.value ? membersOf(shownTeam.value) : looseShown.value ? looseProjects.value : projects.value.filter((p) => current.value.test(p))));
-
-/** The sidebar's teams, each with how many of its projects run. */
-const teamNav = computed(() => teams.value.map((team) => ({ team, ...teamState(team) })));
-/** The sidebar's last entry under the teams, the projects in no team: counted as a team is. */
-const looseNav = computed(() => ({
-  total: looseProjects.value.length,
-  running: looseProjects.value.filter((project) => project.status === "running").length,
-  claude: claudeNotes(looseProjects.value),
-}));
-
-/** A team entry's light (the kit's dot, before its count), as the canvas has it: what its agents
- * are at, what waits on you first, breathing while something does. Its rows may be folded away.
- * Its tone is the agent's whose state it shows: of the projects' agents at work, one waiting on
- * you before one at work, Claude's when both stand alike (each project by its row, `rowAgent`). */
-function teamLight(notes: ClaudeNote[], projects: Project[]): Record<string, string | undefined> {
-  const text = notes.map((note) => note.text).join(" · ");
-  const at = projects.flatMap((project) => {
-    const agent = rowAgent(project);
-    return agent ? [{ agent, waiting: !!project.claude }] : [];
-  });
-  const lead = at.some((one) => one.waiting) ? at.filter((one) => one.waiting) : at;
-  const tone: Agent = lead.some((one) => one.agent === "claude") ? "claude" : (lead[0]?.agent ?? "claude");
-  return { title: text, "aria-label": text, "data-tone": tone, "data-pulse": notes[0]?.phase === "waiting" ? "" : undefined };
-}
-
-/** The sidebar's team entries, dragged into order as the list's rows are (lib/reorder): the
- * teams' own order, the same one their heads are dragged into in the list. */
-const teamList = ref<HTMLElement | null>(null);
-const teamDrag = useReorder(teamList, (moved, beside, after) => {
-  const ids = teams.value.map((team) => team.id).filter((id) => id !== moved);
-  const at = ids.indexOf(beside);
-  if (at < 0) return;
-  ids.splice(after ? at + 1 : at, 0, moved);
-  orderTeams(ids);
-});
-
-/** ⌥↑ and ⌥↓ on a sidebar entry move its team one place, the keyboard staying on it. */
-function onTeamNavKey(event: KeyboardEvent, id: string): void {
-  if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
-  event.preventDefault();
-  nudgeTeam(id, event.key === "ArrowUp" ? -1 : 1);
-  void nextTick(() => Array.from(teamList.value?.querySelectorAll<HTMLElement>("[data-path]") ?? []).find((entry) => entry.dataset.path === id)?.focus());
-}
+/** The toolbar's heading and the list's name: the filter's. */
+const heading = computed(() => t(current.value.label));
+/** What the list draws from before a search and "Only favourites and open": the filter's. */
+const pool = computed(() => projects.value.filter((p) => current.value.test(p)));
 
 /** "Only favourites and open" (the toolbar's switch, kept in the settings): the favourites, and
  * another project only while it is open or at work. */
@@ -396,10 +349,9 @@ function setFavouritesOnly(on: boolean): void {
   void api.setFavouritesOnly(on);
 }
 
-/** The list is drawn in groups, each under its head: a team's own view, and every project while
- * there are teams. The other filters, the projects in no team and a search stay flat, as with no
- * team at all. */
-const grouped = computed(() => query.value.trim() === "" && (shownTeam.value !== null || (!looseShown.value && filter.value === "all" && teams.value.length > 0)));
+/** The list is drawn in groups, each under its head, while every project is shown and there are
+ * teams. The other filters and a search stay flat, as with no team at all. */
+const grouped = computed(() => query.value.trim() === "" && filter.value === "all" && teams.value.length > 0);
 
 /** A stretch of the list: a group under its head (`team` null: the projects in no team, whose
  * head draws nothing), or the whole flat list (`head` false). Groups never fold. */
@@ -418,8 +370,6 @@ const sections = computed<Section[]>(() => {
     const state = teamState(team);
     return { key: `team:${team.id}`, head: true, team, rows: membersOf(team).filter(drawn), total: state.total, running: state.running, busy: state.busy };
   };
-  if (shownTeam.value) return [ofTeam(shownTeam.value)];
-
   // A team none of whose rows the switch leaves is left out whole; one with no project yet stays.
   const list = teams.value.map(ofTeam).filter((section) => section.rows.length || !section.total);
   const loose = looseProjects.value.filter(drawn);
@@ -430,8 +380,8 @@ const sections = computed<Section[]>(() => {
 /** The rows drawn, top to bottom. */
 const rows = computed(() => sections.value.flatMap((section) => section.rows));
 /** Something to draw: a flat list with a row, the groups while a project is listed and one of them
- * is drawn, a team's own view always. */
-const listShown = computed(() => (grouped.value ? shownTeam.value !== null || (projects.value.length > 0 && sections.value.length > 0) : rows.value.length > 0));
+ * is drawn. */
+const listShown = computed(() => (grouped.value ? projects.value.length > 0 && sections.value.length > 0 : rows.value.length > 0));
 /** The projects "Only favourites and open" leaves out of what the filter or the team shows. */
 const hiddenCount = computed(() => {
   if (!favouritesOnly.value) return 0;
@@ -506,13 +456,6 @@ function count(id: Filter): number {
   return f ? projects.value.filter(f.test).length : 0;
 }
 
-// A team that is gone takes its own view with it, and the last team the projects in no team's
-// view: the list is back on its filter.
-watch(teams, (list) => {
-  if (teamFilter.value && !list.some((team) => team.id === teamFilter.value)) teamFilter.value = null;
-  if (!list.length) looseShown.value = false;
-});
-
 /**
  * A page taken from the sidebar or the switcher, the one shown too, and each of the list's filters
  * and teams: the open terminal panel folds to its tab row (a card into its sidebar entry), as a
@@ -529,33 +472,10 @@ function turnTo(page: "projects" | View): void {
 
 function pick(id: Filter): void {
   filter.value = id;
-  teamFilter.value = null;
-  looseShown.value = false;
   turnTo("projects");
   // The list itself, not the setup steps over it.
   setupOpen.value = false;
 }
-
-/** A team's sidebar entry: the list shows that team alone, selected until a row is clicked. */
-function pickTeam(id: string): void {
-  teamFilter.value = id;
-  looseShown.value = false;
-  query.value = "";
-  turnTo("projects");
-  setupOpen.value = false;
-  selectedTeamId.value = id;
-}
-
-/** The sidebar's entry for the projects in no team: the list shows them alone, flat. */
-function pickLoose(): void {
-  teamFilter.value = null;
-  looseShown.value = true;
-  query.value = "";
-  turnTo("projects");
-  setupOpen.value = false;
-  selectedTeamId.value = null;
-}
-
 
 function toggle(project: Project): void {
   void api.act(project.path, project.status === "running" ? "stop" : "start");
@@ -616,7 +536,7 @@ function onHeadKey(event: KeyboardEvent): boolean {
   event.preventDefault();
   const by = event.key === "ArrowDown" ? 1 : -1;
   if (event.altKey) {
-    if (!id || shownTeam.value) return true;
+    if (!id) return true;
     nudgeTeam(id, by);
     // The head moved in the page: the keyboard stays on it.
     void nextTick(() => lines().find((line) => line.dataset.group === id)?.focus());
@@ -671,7 +591,7 @@ function rowMenu(event: MouseEvent, project: Project): void {
   const team: ProjectMenuSubEntry[] = teams.value
     .filter((each) => each.id !== own?.id)
     .map((each): ProjectMenuSubEntry => ({ kind: "item", key: `team-${each.id}`, label: t("team.moveTo", { team: each.name }), icon: "users", enabled: true, run: () => moveToTeam(project.path, each.id) }));
-  team.push({ kind: "item", key: "team-new", label: t("team.newMenu"), icon: "plus", enabled: true, run: () => (teamAsk.value = { kind: "create", projects: [project.path], show: false }) });
+  team.push({ kind: "item", key: "team-new", label: t("team.newMenu"), icon: "plus", enabled: true, run: () => (teamAsk.value = { kind: "create", projects: [project.path] }) });
   if (own) team.push(menuSep("team-s"), { kind: "item", key: "team-leave", label: t("team.leave"), icon: "minus", enabled: true, run: () => void leaveTeam(project.path) });
   const extra: ProjectMenuEntry[] = [{ kind: "item", key: "team", label: t("team.kind"), icon: "users", sub: team, enabled: true }];
   // While `pitwall://` links are answered: the project's own, to copy (Raycast, Shortcuts, scripts).
@@ -792,16 +712,14 @@ const teamChoices = computed(() => {
   return [...projects.value.filter((project) => asked.includes(project.path)), ...loose].map((project) => ({ path: project.path, name: project.name }));
 });
 
-/** A name was given: a team is renamed, or made with the projects ticked. A team made from the
- * sidebar is shown on its own; one made from a row's menu is selected where the list stands. */
+/** A name was given: a team is renamed, or made with the projects ticked and selected where the
+ * list stands (its head, while the list draws it, shows its details). */
 async function saveTeamName(name: string, projects: string[]): Promise<void> {
   const ask = teamAsk.value;
   if (ask?.kind === "rename") renameTeam(ask.team.id, name);
   if (ask?.kind !== "create") return;
   const team = await createTeam(name, projects);
-  if (!team) return;
-  if (ask.show) pickTeam(team.id);
-  else selectedTeamId.value = team.id;
+  if (team) selectedTeamId.value = team.id;
 }
 
 function removeAskedTeam(): void {
@@ -912,13 +830,11 @@ function revealProject(path: string): void {
   selectProject(path);
 }
 
-/** A project the list doesn't draw (a filter, a team's own view, a search or "Only favourites and
- * open" hid it): the list goes to every project, where its row is. */
+/** A project the list doesn't draw (a filter, a search or "Only favourites and open" hid it): the
+ * list goes to every project, where its row is. */
 function showInList(path: string): void {
   if (rows.value.some((p) => p.path === path)) return;
   filter.value = "all";
-  teamFilter.value = null;
-  looseShown.value = false;
   query.value = "";
   const project = projects.value.find((p) => p.path === path);
   if (project && !drawn(project)) setFavouritesOnly(false);
@@ -943,7 +859,7 @@ watch(listRequest, (asked) => {
 
 // A project brought up on its terminal from outside the window (lib/open: pickRequest): selected
 // in the list too, its row in sight; the keyboard stays in the terminal. A list that doesn't draw
-// it (a filter, a team, a search, "Only favourites and open") goes to every project for it.
+// it (a filter, a search, "Only favourites and open") goes to every project for it.
 watch(pickRequest, (asked) => {
   const path = asked?.path;
   if (!path || view.value !== "projects" || !projects.value.some((p) => p.path === path)) return;
@@ -956,7 +872,7 @@ watch(pickRequest, (asked) => {
 // the list goes to every project and selects the one the terminal panel shows, its row in sight;
 // the keyboard stays where it is (the user's word, 2026-11-05). Picked while empty, it stays.
 watch(
-  () => (view.value === "projects" && filter.value === "waiting" && !shownTeam.value && !looseShown.value ? pool.value.length : null),
+  () => (view.value === "projects" && filter.value === "waiting" ? pool.value.length : null),
   (left, was) => {
     if (left !== 0 || !was) return;
     filter.value = "all";
@@ -1184,56 +1100,12 @@ function server(project: Project): string {
             v-for="f in filters"
             :key="f.id"
             type="button"
-            :class="{ on: view === 'projects' && !shownTeam && !looseShown && filter === f.id }"
-            :aria-current="view === 'projects' && !shownTeam && !looseShown && filter === f.id ? 'page' : undefined"
+            :class="{ on: view === 'projects' && filter === f.id }"
+            :aria-current="view === 'projects' && filter === f.id ? 'page' : undefined"
             @click="pick(f.id)"
           >
             <Icon :name="f.icon" /> {{ t(f.label) }}
             <span :class="['count', { hot: f.id === 'waiting' && count(f.id) > 0 }]">{{ count(f.id) }}</span>
-          </button>
-        </nav>
-        <!-- The teams: an entry each, the list's view of that team alone. Its label and "+" are
-             always here, so the first team can be made. -->
-        <nav :aria-label="t('team.section')" class="nav team-nav">
-          <div class="team-nav-head">
-            <span class="section-label">{{ t("team.section") }}</span>
-            <button type="button" class="team-add" data-h="btn" data-quiet :aria-label="t('team.new')" :title="t('team.new')" @click="teamAsk = { kind: 'create', projects: [], show: true }">
-              <Icon name="plus" :size="13" />
-            </button>
-          </div>
-          <!-- Dragged into order, or moved with ⌥↑ and ⌥↓; a press that doesn't travel is a click. -->
-          <div ref="teamList" :class="['team-list', teamDrag.listClass()]">
-            <button data-h="row"
-              v-for="entry in teamNav"
-              :key="entry.team.id"
-              type="button"
-              :data-path="entry.team.id"
-              :class="[{ on: view === 'projects' && shownTeam?.id === entry.team.id }, teamDrag.rowClass(entry.team.id)]"
-              :style="teamDrag.rowStyle(entry.team.id)"
-              :aria-current="view === 'projects' && shownTeam?.id === entry.team.id ? 'page' : undefined"
-              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-              @pointerdown="teamDrag.down($event, entry.team.id)"
-              @click="teamDrag.isClick() && pickTeam(entry.team.id)"
-              @keydown="onTeamNavKey($event, entry.team.id)"
-              @contextmenu="teamMenu($event, entry.team)"
-            >
-              <Icon name="users" /> <span class="nav-label">{{ entry.team.name }}</span>
-              <!-- What Claude is at in the team, what waits on you first: its rows may be folded away. -->
-              <span v-if="entry.claude.length" class="nav-dot" data-h="dot" role="img" v-bind="teamLight(entry.claude, membersOf(entry.team))"></span>
-              <span :class="['team-count', { live: entry.running > 0 }]" :aria-label="t('team.runningOf', { running: entry.running, total: entry.total })">{{ entry.running }}/{{ entry.total }}</span>
-            </button>
-          </div>
-          <!-- The projects in no team, last and never dragged: there while there is a team. -->
-          <button data-h="row"
-            v-if="teams.length"
-            type="button"
-            :class="{ on: view === 'projects' && looseShown }"
-            :aria-current="view === 'projects' && looseShown ? 'page' : undefined"
-            @click="pickLoose"
-          >
-            <Icon name="user" /> <span class="nav-label">{{ t("team.loose") }}</span>
-            <span v-if="looseNav.claude.length" class="nav-dot" data-h="dot" role="img" v-bind="teamLight(looseNav.claude, looseProjects)"></span>
-            <span :class="['team-count', { live: looseNav.running > 0 }]" :aria-label="t('team.runningOf', { running: looseNav.running, total: looseNav.total })">{{ looseNav.running }}/{{ looseNav.total }}</span>
           </button>
         </nav>
         <div class="nav today">
@@ -1325,22 +1197,30 @@ function server(project: Project): string {
     <DepsView v-else-if="view === 'deps'" @open-project="revealProject" @open-output="revealOutput" />
 
     <template v-else>
-      <main class="main">
-        <!-- Its heading and free space drag the window; the search box and buttons stay clickable. -->
-        <div class="toolbar" :data-tauri-drag-region="dragRegion">
-          <div class="heading">{{ heading }}</div>
-          <!-- Every project, or the favourites and those open or at work: the one shown is lit. -->
-          <div class="list-scope" data-h="seg" role="group" :aria-label="t('window.favouritesOnly')">
-            <button type="button" :class="{ on: !favouritesOnly }" :aria-pressed="!favouritesOnly" @click="setFavouritesOnly(false)">{{ t("window.scopeAll") }}</button>
-            <button type="button" :class="{ on: favouritesOnly }" :aria-pressed="favouritesOnly" :title="t('window.favouritesOnly')" @click="setFavouritesOnly(true)">
-              <Icon :name="favouritesOnly ? 'star-filled' : 'star'" :size="13" class="scope-icon" /><span class="scope-text">{{ t("window.scopeOpen") }}</span>
-            </button>
-          </div>
-          <label class="list-search" data-h="field">
-            <Icon name="search" :size="13" />
-            <input id="search" v-model="query" type="search" :placeholder="t('common.searchProjects')" :aria-label="t('common.searchProjects')" @keydown.down.prevent="focusSelected" />
-          </label>
+      <!-- Its heading and free space drag the window; the search box and buttons stay clickable.
+           It spans the page, the details' room too: the heading on the left, the list's search,
+           its choices and the teams on the right (the user's word, 2026-12-08). Out of the list's
+           clip, which would cut the kit's plates of what lies over the details. -->
+      <div class="toolbar" :data-tauri-drag-region="dragRegion">
+        <div class="heading">{{ heading }}</div>
+        <label class="list-search" data-h="field">
+          <Icon name="search" :size="13" />
+          <input id="search" v-model="query" type="search" :placeholder="t('common.searchProjects')" :aria-label="t('common.searchProjects')" @keydown.down.prevent="focusSelected" />
+        </label>
+        <!-- Every project, or the favourites and those open or at work: the one shown is lit. -->
+        <div class="list-scope" data-h="seg" role="group" :aria-label="t('window.favouritesOnly')">
+          <button type="button" :class="{ on: !favouritesOnly }" :aria-pressed="!favouritesOnly" @click="setFavouritesOnly(false)">{{ t("window.scopeAll") }}</button>
+          <button type="button" :class="{ on: favouritesOnly }" :aria-pressed="favouritesOnly" :title="t('window.favouritesOnly')" @click="setFavouritesOnly(true)">
+            <Icon :name="favouritesOnly ? 'star-filled' : 'star'" :size="13" class="scope-icon" /><span class="scope-text">{{ t("window.scopeOpen") }}</span>
+          </button>
         </div>
+        <!-- The teams (team/TeamsDialog; no longer in the sidebar, the user's word, 2026-12-08). -->
+        <button type="button" class="teams-open" data-h="btn" aria-haspopup="dialog" @click="teamsOpen = true">
+          <Icon name="users" :size="13" />
+          {{ t("team.section") }}
+        </button>
+      </div>
+      <main class="main">
 
         <!-- An agent found on this Mac and on: told once, under the page's head (settings/AgentFound). -->
         <AgentFound :hidden="setupOpen" />
@@ -1475,8 +1355,7 @@ function server(project: Project): string {
                   </button>
                 </span>
               </div>
-              <!-- A team with no project yet: one line under its head says how one gets in; in the
-                   team's own view, where there is no row to drag, only that it has none. -->
+              <!-- A team with no project yet: one line under its head says how one gets in. -->
               <div
                 v-if="section.team && !section.rows.length"
                 role="row"
@@ -1485,7 +1364,7 @@ function server(project: Project): string {
                 :class="['ghint', { lit: section.team.id === litTeam, chosen: section.team.id === selectedTeam?.id }, drag.lineClass(hintKey(section.team.id))]"
                 :style="teamLineStyle(hintKey(section.team.id), section.team)"
               >
-                <span role="gridcell" aria-colspan="5">{{ t(section.total ? "window.favouritesHidden" : shownTeam ? "team.noMembers" : "team.empty") }}</span>
+                <span role="gridcell" aria-colspan="5">{{ t(section.total ? "window.favouritesHidden" : "team.empty") }}</span>
               </div>
             </template>
           </div>
@@ -1495,9 +1374,6 @@ function server(project: Project): string {
           <PitwallGlyph :size="44" />
           <template v-if="hiddenCount && !query.trim()">
             <p>{{ t("window.favouritesHidden") }}</p>
-          </template>
-          <template v-else-if="looseShown && !pool.length">
-            <p>{{ t("team.pickNone") }}</p>
           </template>
           <template v-else-if="projects.length">
             <p>{{ t("window.noMatch") }}</p>
@@ -1572,8 +1448,9 @@ function server(project: Project): string {
     <FlagDialog />
     <!-- Files with changes not saved, asked about before a tab, a Files window or Pitwall closes. -->
     <UnsavedDialog />
-    <!-- Naming a team (a new one, or a rename) and deleting one, asked for from the sidebar, the
-         list or the team's details (lib/teams: teamAsk). -->
+    <!-- The teams' dialog, from the projects page's top right; over it, or over the list or the
+         team's details, naming a team (a new one, or a rename) and deleting one (lib/teams: teamAsk). -->
+    <TeamsDialog v-if="teamsOpen" :covered="teamAsk !== null" @close="teamsOpen = false" />
     <TeamNameDialog v-if="teamAsk?.kind === 'create'" :name="null" :choices="teamChoices" :picked="teamAsk.projects" @save="saveTeamName" @close="teamAsk = null" />
     <TeamNameDialog v-else-if="teamAsk?.kind === 'rename'" :name="teamAsk.team.name" @save="saveTeamName" @close="teamAsk = null" />
     <TeamDeleteDialog v-else-if="teamAsk?.kind === 'delete'" :team="teamAsk.team" @remove="removeAskedTeam" @close="teamAsk = null" />
@@ -1843,11 +1720,6 @@ function server(project: Project): string {
   margin-top: 12px;
 }
 
-/* The teams, between the filters and the pages. */
-.team-nav {
-  margin-top: 12px;
-}
-
 /* The Files windows open, under the pages. */
 .files-nav {
   margin-top: 12px;
@@ -1893,93 +1765,6 @@ function server(project: Project): string {
   margin-left: 8px;
 }
 
-.team-nav-head {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  height: 26px;
-  padding: 0 4px 0 10px;
-}
-
-.team-nav-head .section-label {
-  flex-grow: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* The entries themselves, apart from the label's row: the box a dragged one stays in. */
-.team-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-/* Drag to reorder, as the list's rows (lib/reorder): the entry lifts and follows the pointer,
-   the others slide aside, and on release it slides into place. */
-.team-list.reordering button {
-  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.team-list.reordering button:hover:not(.on, .dragging) {
-  background: transparent;
-}
-
-.team-list button.dragging {
-  position: relative;
-  z-index: 2;
-  background: var(--bg-lit-solid);
-  color: var(--text-strong);
-  box-shadow: 0 10px 18px -12px var(--shade-drag);
-  transition: none;
-}
-
-.team-list.reordering button.dragging.settling {
-  transition: transform 160ms ease-out;
-}
-
-.team-list.frozen button {
-  transition: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .team-list.reordering button,
-  .team-list.reordering button.dragging.settling {
-    transition: none;
-  }
-}
-
-/* Smaller than a sidebar entry: it sits on the label's line. */
-.nav .team-add {
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  justify-content: center;
-  padding: 0;
-  border-radius: 6px;
-  color: var(--text-subtle);
-}
-
-.nav .team-add:hover {
-  background: var(--bg-icon-hover);
-  color: var(--text-strong);
-}
-
-/* How many of the team's projects run, of how many: green once one does. */
-.team-count {
-  flex-shrink: 0;
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--text-subtle);
-  white-space: nowrap;
-}
-
-.team-count.live {
-  color: var(--run);
-}
-
 /* A long name gives way; the badge beside it never does. */
 .nav-label {
   min-width: 0;
@@ -2017,16 +1802,14 @@ function server(project: Project): string {
 }
 
 /* An entry's state light, as the canvas has it: the kit's dot (data-h="dot", drawn by the kit,
-   the CSS glass's own without it), right before the entry's count. A team's: what its agents are
-   at, breathing while one waits on you. Turlar's: a run going (breathing) or a result not opened
-   yet, before the failures' count when both show. */
+   the CSS glass's own without it), right before the entry's count. Turlar's: a run going
+   (breathing) or a result not opened yet, before the failures' count when both show. */
 .nav-dot {
   width: 7px;
   height: 7px;
   margin-left: auto;
 }
 
-.nav-dot + .team-count,
 .nav-dot + .laps-badge {
   margin-left: 0;
 }
@@ -2064,7 +1847,7 @@ function server(project: Project): string {
 }
 
 /* The shortest window (560px): the sidebar's parts close up, each entry as tall as ever, so that
-   with no team all of them show without scrolling. */
+   all of them show without scrolling. */
 @media (max-height: 600px) {
   .sidebar {
     padding-bottom: 8px;
@@ -2074,14 +1857,9 @@ function server(project: Project): string {
     padding-bottom: 8px;
   }
 
-  .team-nav,
   .today,
   .files-nav {
     margin-top: 6px;
-  }
-
-  .team-nav-head {
-    height: 22px;
   }
 
   .foot {
@@ -2089,26 +1867,33 @@ function server(project: Project): string {
   }
 }
 
+/* The page's head lies over it (`.toolbar`): the list begins under it. */
 .main {
   flex-grow: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  padding-top: 56px;
   overflow: clip;
 }
 
+/* The page's head, over the list and the details' room alike (the pages' top), its right edge on
+   the details' (their 12px). */
 .toolbar {
   container-type: inline-size;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
   height: 56px;
-  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 12px 0 20px;
 }
 
-/* A narrow list gives the heading's room and then the search box's to the list's two choices,
+/* A narrow page gives the heading's room and then the search box's to the list's two choices,
    whose names are never cut. */
 .heading {
   font-size: 15px;
@@ -2233,8 +2018,9 @@ function server(project: Project): string {
 }
 
 /* Without room for its words once the heading and the search box have given theirs, the second
-   choice is its star alone (still its tooltip, and read out). */
-@container (max-width: 409px) {
+   choice is its star alone (still its tooltip, and read out). The head spans the details too: 800px
+   of it is the list's 409px of old, beside the details' 392px. */
+@container (max-width: 800px) {
   .list-scope button:last-child {
     width: 30px;
     padding: 0;
@@ -2747,6 +2533,17 @@ function server(project: Project): string {
   border-left: 1px solid var(--line);
 }
 
+/* The teams' button, last in the page's head, as tall as its search box. */
+.teams-open {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 12px;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+}
+
 /* ---------- The HUD kit's look (lib/hud/kit, styles/hud.css; the approved canvas's shell) ----------
    The sidebar is one sheet of the kit's glass, flush to the window with its right line alone; its
    rows' light (a hover, the page shown) is the kit's. While the kit draws (the root's `h-gl`) the CSS
@@ -2821,18 +2618,6 @@ function server(project: Project): string {
   font-weight: 600;
 }
 
-.team-nav-head {
-  margin-top: 12px;
-  padding: 0 6px 0 10px;
-}
-
-.team-nav-head .section-label {
-  font: 600 10.5px var(--font);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-
 .foot {
   border-top: 1px solid var(--line);
 }
@@ -2858,10 +2643,6 @@ function server(project: Project): string {
 
 /* The projects page as the canvas has it: the list a sheet under the page's head, its rows the kit's
    (their light, the selection's lock, the state's tick), the details a sheet beside it. */
-.main .toolbar {
-  border-bottom: 0;
-}
-
 .table {
   margin: 20px 16px 12px 12px;
 }

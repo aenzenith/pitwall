@@ -321,8 +321,8 @@ export function applyDrop(change: Drop): void {
 
 /* ---------- the small dialogs ---------- */
 
-/** A dialog about a team, asked for from the list, the sidebar or the team's details; the window
- * shows it. `create`: a new team with these projects; `show`: the list goes to it afterwards. */
-export type TeamAsk = { kind: "create"; projects: string[]; show: boolean } | { kind: "rename"; team: Team } | { kind: "delete"; team: Team };
+/** A dialog about a team, asked for from the list, the teams' dialog or the team's details; the
+ * window shows it. `create`: a new team with these projects. */
+export type TeamAsk = { kind: "create"; projects: string[] } | { kind: "rename"; team: Team } | { kind: "delete"; team: Team };
 
 export const teamAsk = ref<TeamAsk | null>(null);
