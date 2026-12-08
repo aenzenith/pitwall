@@ -633,7 +633,7 @@ function keepPlace(): void {
 
 /* Which message stands stuck at the conversation's top (ChatTurn's sticky `.user`, `top: 8px`), or
    is about to: the one of the turn across that edge, and of a turn whose top is less than
-   `STICK_EARLY` under it, marked `data-stuck` on the row itself; in the main window what scrolls
+   `STICK_EARLY` under it, marked `data-stuck` on the row itself; where the kit draws what scrolls
    under it is masked (`underStuck`). Told in the frame the view moves in (on its scroll,
    and as the thread's size changes), never a frame late as an observer's word comes, and a little
    before the message sticks, as WebKit moves the view in a thread of its own a frame before the
@@ -666,8 +666,9 @@ function stickTop(): void {
   stuckRows = rows;
 }
 
-/* M1 (the user's pick, 29 Nov): in the main window, where the HUD kit draws, the stuck message has
-   no ground of its own. What scrolls under it is masked in its turn's box (ChatTurn's `.flow`,
+/* M1 (the user's pick, 29 Nov): where the HUD kit draws (the main window, the terminals' window:
+   ChatTurn's `onKit`, which takes the message's ground away in both), the stuck message has no
+   ground of its own. What scrolls under it is masked in its turn's box (ChatTurn's `.flow`,
    `data-under`) down to where the message ends (`--under`, from the box's top; a cut one's cut) and
    fades in under it, so it goes into the panel's glass there; the kit's own plates and frames in
    that box, drawn under the page where no mask reaches, fade with it (`data-alpha`). A message about
@@ -676,7 +677,7 @@ function stickTop(): void {
    of it, and for that frame the words under the message's end showed through it. Once the view
    rests the band is told again without it. ChatTurn cuts a long message on the same scroll before
    this reads it (its listener captures). */
-const ON_KIT = document.documentElement.dataset.surface === "main";
+const ON_KIT = ["main", "terminals"].includes(document.documentElement.dataset.surface ?? "");
 /** How far under the message what scrolls under it fades in (ChatTurn's `.flow[data-under]`). */
 const UNDER_FADE = 16;
 const LEAD_MOST = 120;

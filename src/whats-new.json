@@ -21,6 +21,27 @@
         "ja": "プロジェクトをつなぐと、Pitwall はカードが「次に」か「完了」に移ったときだけタスクのステータスを変えます。ほかの列は自分で選べます。",
         "zh-Hans": "现在关联项目后，Pitwall 只在卡片移到“待办”或“已完成”时更改任务状态。其他列可以自己选一个。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Chat reads cleanly in the Terminals window",
+        "tr": "Ayrı penceredeki sohbette üst mesajın karışması düzeltildi",
+        "de": "Chat im Terminals-Fenster wieder gut lesbar",
+        "es": "El chat se lee bien en la ventana Terminales",
+        "ru": "Чат в окне «Терминалы» снова читается",
+        "ja": "ターミナルウィンドウのチャットが読みやすくなりました",
+        "zh-Hans": "终端窗口里的对话不再重叠"
+      },
+      "body": {
+        "en": "With the terminals in their own window, the message pinned at the top of a chat no longer lets the text under it show through.",
+        "tr": "Terminaller ayrı penceredeyken sohbetin en üstünde duran mesajının altından artık yazılar görünmüyor.",
+        "de": "Sind die Terminals in einem eigenen Fenster, scheint unter deiner Nachricht oben im Chat kein Text mehr durch.",
+        "es": "Con los terminales en su propia ventana, tu mensaje fijado arriba del chat ya no deja ver el texto que pasa por debajo.",
+        "ru": "Когда терминалы открыты в отдельном окне, сквозь твоё сообщение вверху чата больше не проступает текст.",
+        "ja": "ターミナルを別ウィンドウにしているとき、チャット上部に残る自分のメッセージの下から文字が透けなくなりました。",
+        "zh-Hans": "终端在单独窗口中时，固定在对话顶部的消息不再透出下面的文字。"
+      }
     }
   ]
 }
