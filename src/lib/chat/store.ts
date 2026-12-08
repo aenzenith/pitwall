@@ -166,16 +166,37 @@ export type ChangeEntry = {
   history: boolean;
 };
 
-/** A row of Görevler: a subagent, a background shell, a workflow or a monitor. */
+/** A step a subagent took, as its own frames tell of it (`parent_tool_use_id`): a call, with the
+ * few short fields of its input its row needs, or what it said of itself between them (`text`).
+ * Page memory only, as the conversation's rows are. */
+export type TaskStep = {
+  key: string;
+  /** The call's id; null for its words. */
+  id: string | null;
+  name: string;
+  input: Record<string, string | number>;
+  text: string | null;
+  at: number | null;
+  state: "running" | "done" | "failed";
+};
+
+/** A row of Görevler: a subagent, a background shell, a Codex job, a workflow or a monitor. */
 export type TaskEntry = {
   key: string;
   /** The CLI's task id, once it is known. */
   task: string | null;
   /** The call that started it (the Agent/Task tool's, a Bash call's). */
   tool: string | null;
-  kind: "agent" | "shell" | "other";
+  /** `codex`: Claude Code's Codex plugin given a job (its `codex-companion.mjs`), named by it. */
+  kind: "agent" | "shell" | "codex" | "other";
   description: string;
   agentType: string | null;
+  /** The model the call asked for (the Agent tool's `model`), when it named one. */
+  model: string | null;
+  /** The task whose subagent started this one (its key): drawn under it. */
+  parent: string | null;
+  /** A subagent's last steps, oldest first (`STEPS_MOST`); `tools` counts all of them. */
+  steps: TaskStep[];
   state: "running" | "done" | "failed" | "stopped";
   started: number | null;
   ended: number | null;
@@ -239,6 +260,9 @@ export type ChatUi = {
   planMode: PlanMode;
   /** The comments and words written on the waiting plan, while its screen isn't shown. */
   planNotes: PlanNotes | null;
+  /** The task the card's Görevler shows on its right (its key), picked in its list or on the strip
+   * over the status line; the latest one at work while none is. */
+  task: string | null;
 };
 
 export type ChatModel = {
@@ -297,6 +321,9 @@ type Inner = {
   /** Tasks by task id and by the call that started them. */
   tasks: Map<string, TaskEntry>;
   taskTools: Map<string, TaskEntry>;
+  /** A subagent's own calls, by id: the task they are steps of, and the step. */
+  subTools: Map<string, TaskEntry>;
+  steps: Map<string, TaskStep>;
   /** The task id of each Bash call running in the foreground (every one gets a task), for when
    * it goes to the background. */
   bashTasks: Map<string, CommandEntry>;
@@ -340,6 +367,7 @@ function freshUi(): ChatUi {
     planFolded: null,
     planMode: "auto",
     planNotes: null,
+    task: null,
   };
 }
 
@@ -354,6 +382,8 @@ function freshInner(): Inner {
     changes: new Map(),
     tasks: new Map(),
     taskTools: new Map(),
+    subTools: new Map(),
+    steps: new Map(),
     bashTasks: new Map(),
     users: new Map(),
     inHistory: false,
@@ -401,6 +431,11 @@ function emptyModel(id: number, ui: ChatUi = freshUi()): ChatModel {
     bookmarks: new Set<string>(),
     ui,
   }) as ChatModel;
+}
+
+/** The call `tool` of chat `id` (a task's Agent call: what it was asked, what it answered). */
+export function toolOf(id: number, tool: string | null): ToolEntry | null {
+  return tool ? (inners.get(id)?.tools.get(tool) ?? null) : null;
 }
 
 /** The chat `id`'s model, made empty the first time it is asked for. */
@@ -953,7 +988,7 @@ function assistant(model: ChatModel, inner: Inner, frame: AssistantFrame): void 
   model.retry = null;
   // A subagent's: it counts toward its task, and stays out of the conversation.
   if (frame.parent_tool_use_id) {
-    subagentStep(inner, frame.parent_tool_use_id, message.content ?? [], message.usage, message.id);
+    subagentStep(inner, frame.parent_tool_use_id, message.content ?? [], message.usage, message.id, timeOf(frame.timestamp));
     return;
   }
   if (frame.uuid) inner.chain = frame.uuid;
@@ -1111,6 +1146,9 @@ function toolSettled(model: ChatModel, inner: Inner, tool: ToolEntry): void {
       kind: "agent",
       description: str(input.description) ?? str(input.name) ?? "",
       agentType: str(input.subagent_type),
+      model: str(input.model),
+      parent: null,
+      steps: [],
       state: inner.inHistory ? "done" : "running",
       started: tool.started,
       ended: null,
@@ -1142,13 +1180,52 @@ function toolSettled(model: ChatModel, inner: Inner, tool: ToolEntry): void {
   }
 }
 
-function subagentStep(inner: Inner, parent: string, content: ContentBlock[], usage: AssistantFrame["message"]["usage"], message: string): void {
+/** The steps a subagent's task keeps, its latest; what it said between them cut to `SAID_MOST`. */
+const STEPS_MOST = 150;
+const SAID_MOST = 400;
+/** The fields of a step's input its row reads (`toolLook`), each cut to `FIELD_MOST`: a Write's
+ * content or an Edit's strings are never kept. */
+const STEP_FIELDS = ["file_path", "notebook_path", "offset", "command", "description", "pattern", "glob", "path", "url", "query", "skill", "name", "subject"];
+const FIELD_MOST = 600;
+
+function stepInput(input: Record<string, unknown> | undefined): Record<string, string | number> {
+  const kept: Record<string, string | number> = {};
+  for (const field of STEP_FIELDS) {
+    const value = input?.[field];
+    if (typeof value === "string" && value) kept[field] = value.length > FIELD_MOST ? value.slice(0, FIELD_MOST) : value;
+    else if (typeof value === "number" && Number.isFinite(value)) kept[field] = value;
+  }
+  return kept;
+}
+
+function addStep(inner: Inner, task: TaskEntry, step: Omit<TaskStep, "key">): void {
+  const made = push(task.steps, { ...step, key: nextKey(inner, "s") } as TaskStep);
+  if (step.id) inner.steps.set(step.id, made);
+  while (task.steps.length > STEPS_MOST) {
+    const gone = task.steps.shift();
+    if (gone?.id) inner.steps.delete(gone.id);
+  }
+}
+
+function subagentStep(inner: Inner, parent: string, content: ContentBlock[], usage: AssistantFrame["message"]["usage"], message: string, stamp: number | null): void {
   const task = inner.taskTools.get(parent);
   if (!task) return;
+  const at = inner.inHistory ? null : (stamp ?? Date.now());
   for (const block of content) {
     if (block.type === "tool_use") {
+      const use = block as { id?: unknown; name?: unknown; input?: unknown };
+      const id = str(use.id);
+      if (id && inner.subTools.has(id)) continue;
       task.tools = (task.tools ?? 0) + 1;
-      task.lastTool = str((block as { name?: unknown }).name);
+      task.lastTool = str(use.name);
+      if (!id) continue;
+      inner.subTools.set(id, task);
+      addStep(inner, task, { id, name: str(use.name) ?? "", input: stepInput(record(use.input) ?? undefined), text: null, at, state: task.state === "running" ? "running" : "done" });
+    } else if (block.type === "text") {
+      const said = ((block as { text?: unknown }).text as string | undefined)?.trim() ?? "";
+      const last = task.steps[task.steps.length - 1];
+      if (!said || (last && last.id === null && last.text === said.slice(0, SAID_MOST))) continue;
+      addStep(inner, task, { id: null, name: "", input: {}, text: said.slice(0, SAID_MOST), at, state: "done" });
     }
   }
   if (usage && !inner.counted.has(message)) {
@@ -1157,12 +1234,53 @@ function subagentStep(inner: Inner, parent: string, content: ContentBlock[], usa
   }
 }
 
+/** A subagent's calls came back: their steps are over. */
+function subagentResults(inner: Inner, content: unknown): void {
+  if (!Array.isArray(content)) return;
+  for (const block of content as Record<string, unknown>[]) {
+    if (block?.type !== "tool_result") continue;
+    const step = inner.steps.get(str(block.tool_use_id) ?? "");
+    if (step) step.state = block.is_error === true ? "failed" : "done";
+  }
+}
+
+/** Every step of a task that is over is over too. */
+function settleSteps(task: TaskEntry): void {
+  if (task.state === "running") return;
+  for (const step of task.steps) if (step.state === "running") step.state = task.state === "failed" ? "failed" : "done";
+}
+
+/** What Claude Code's Codex plugin was asked, from the command that asked it
+ * (`node …/codex-companion.mjs task "$(cat <<'EOF' … EOF)"`): the first line of a job's prompt,
+ * its tags taken off, else the plugin's word for what it does ("adversarial review"); "" when it
+ * names neither; null for a command of anything else. */
+export function codexJob(command: string): string | null {
+  const at = /codex-companion\.mjs["']?\s+/.exec(command);
+  if (!at) return null;
+  const rest = command.slice(at.index + at[0].length);
+  const sub = /^[a-z][a-z-]*/.exec(rest)?.[0] ?? "";
+  if (sub !== "task") return sub.replace(/-/g, " ");
+  const doc = /<<-?\s*['"]?(\w+)['"]?[^\n]*\n([\s\S]*?)(?:\n\s*\1\b|$)/.exec(rest);
+  const quoted = /\s(["'])((?:(?!\1)[^$])[\s\S]*?)\1/.exec(rest);
+  const text = doc?.[2] ?? quoted?.[2] ?? "";
+  return (
+    text
+      .replace(/<[^<>\n]*>/g, " ")
+      .split("\n")
+      .map((line) => line.trim())
+      .find(Boolean) ?? ""
+  );
+}
+
 // ---- what comes back: tool results, the user's own lines
 
 const INTERRUPTED = /^\[Request interrupted by user[^\]]*\]$/;
 
 function user(model: ChatModel, inner: Inner, frame: UserFrame): void {
-  if (frame.parent_tool_use_id) return;
+  if (frame.parent_tool_use_id) {
+    subagentResults(inner, frame.message?.content);
+    return;
+  }
   const content = frame.message?.content;
   const blocks = Array.isArray(content) ? content : null;
   const results = blocks ? blocks.filter((block) => block.type === "tool_result") : [];
@@ -1357,6 +1475,7 @@ function toolResult(model: ChatModel, inner: Inner, block: { tool_use_id: string
     // A subagent in the foreground ends with its call's result, whenever its task said so.
     if (task.state === "running") task.state = error ? "failed" : "done";
     if (now !== null) task.ended = now;
+    settleSteps(task);
   }
   if (tool?.name === "TaskCreate" && !error) {
     const made = record(record(data)?.task);
@@ -1524,6 +1643,7 @@ function settleAll(model: ChatModel, inner: Inner, how: "stopped" | "exited" | n
     if (task.state === "running" && (all || !task.background)) {
       task.state = "stopped";
       task.ended = now;
+      settleSteps(task);
     }
   }
 }
@@ -1533,7 +1653,10 @@ function settleHistory(model: ChatModel): void {
   for (const entry of model.history) if ((entry.kind === "text" || entry.kind === "thinking" || entry.kind === "tool") && entry.streaming) entry.streaming = false;
   for (const command of model.commands) if (command.history && command.state === "running") command.state = command.background ? "stopped" : "done";
   for (const change of model.changes) if (change.history && change.state === "running") change.state = "done";
-  for (const task of model.tasks) if (task.history && task.state === "running") task.state = "done";
+  for (const task of model.tasks) {
+    if (task.history && task.state === "running") task.state = "done";
+    settleSteps(task);
+  }
 }
 
 function system(model: ChatModel, inner: Inner, frame: { subtype: string; [key: string]: unknown }, live: boolean): void {
@@ -1591,6 +1714,7 @@ function system(model: ChatModel, inner: Inner, frame: { subtype: string; [key: 
       if (!task) return;
       const usage = record(frame.usage);
       if (num(usage?.total_tokens) !== null) task.tokens = num(usage?.total_tokens);
+      if (num(usage?.tool_uses) !== null) task.tools = num(usage?.tool_uses);
       if (str(frame.summary)) task.summary = str(frame.summary);
       taskState(model, inner, task, str(frame.status) ?? "completed");
       return;
@@ -1656,6 +1780,9 @@ function foldTask(model: ChatModel, from: TaskEntry, into: TaskEntry): void {
   into.task = from.task ?? into.task;
   into.background ||= from.background;
   into.agentType ??= from.agentType;
+  into.model ??= from.model;
+  into.parent ??= from.parent;
+  if (!into.steps.length && from.steps.length) into.steps = from.steps;
   into.tokens ??= from.tokens;
   into.tools ??= from.tools;
   into.lastTool ??= from.lastTool;
@@ -1687,6 +1814,12 @@ function taskStarted(model: ChatModel, inner: Inner, frame: Record<string, unkno
     if (id) inner.bashTasks.set(id, command);
     return;
   }
+  // A subagent's own call (its Bash): a step of that subagent while it runs in the foreground,
+  // unless it gives Codex a job; a row under the subagent's once it goes to the background.
+  const owner = tool && !byTool && !byId ? inner.subTools.get(tool) : undefined;
+  const line = command?.command ?? (tool ? str(inner.steps.get(tool)?.input.command) : null) ?? str(frame.description) ?? "";
+  const codex = codexJob(line);
+  if (owner && codex === null && frame.is_backgrounded !== true) return;
   // A Bash call sent to the background is its command's row, and a task of its own.
   if (command && id) command.background = id;
   if (!task) {
@@ -1694,11 +1827,14 @@ function taskStarted(model: ChatModel, inner: Inner, frame: Record<string, unkno
       key: nextKey(inner, "g"),
       task: id,
       tool,
-      kind: type.includes("agent") ? "agent" : type.includes("bash") || type.includes("shell") ? "shell" : "other",
-      description: str(frame.description) ?? command?.command ?? "",
+      kind: codex !== null ? "codex" : type.includes("agent") ? "agent" : type.includes("bash") || type.includes("shell") ? "shell" : "other",
+      description: codex ?? str(frame.description) ?? command?.command ?? "",
       agentType: str(frame.subagent_type),
+      model: null,
+      parent: owner?.key ?? null,
+      steps: [],
       state: "running",
-      started: inner.inHistory ? null : ((tool ? inner.tools.get(tool)?.started : null) ?? Date.now()),
+      started: inner.inHistory ? null : ((tool ? (inner.tools.get(tool)?.started ?? inner.steps.get(tool)?.at) : null) ?? Date.now()),
       ended: null,
       tokens: null,
       tools: null,
@@ -1723,6 +1859,7 @@ function taskState(model: ChatModel, inner: Inner, task: TaskEntry, status: stri
   if (!state) return;
   task.state = state;
   if (state !== "running") task.ended = task.ended ?? (inner.inHistory ? null : Date.now());
+  settleSteps(task);
   // A background Bash run's row ends with its task.
   if (task.task && state !== "running") {
     for (const command of model.commands) {

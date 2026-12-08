@@ -62,6 +62,7 @@ import ChatIcon from "./ChatIcon.vue";
 import ChatLongText from "./ChatLongText.vue";
 import ChatTurn, { type Turn } from "./ChatTurn.vue";
 import Composer from "./Composer.vue";
+import CrewStrip from "./CrewStrip.vue";
 import DetailCard from "./DetailCard.vue";
 import PlanScreen from "./PlanScreen.vue";
 import PlanStart from "./PlanStart.vue";
@@ -950,6 +951,20 @@ function toggleCard(tab: DetailTab): void {
   ui.value.card = ui.value.card === tab ? null : tab;
 }
 
+/** A row of the strip over the line: the card's Görevler, on that task (Y4, 8 Dec). */
+function pickTask(key: string): void {
+  ui.value.task = key;
+  ui.value.card = "tasks";
+}
+
+// The card shut, the task picked in it is let go: it opens again on what is at work.
+watch(
+  () => ui.value.card,
+  (card) => {
+    if (!card) ui.value.task = null;
+  },
+);
+
 const mainBox = ref<HTMLElement | null>(null);
 const footBox = ref<HTMLElement | null>(null);
 const lineBox = ref<HTMLElement | null>(null);
@@ -1730,6 +1745,8 @@ const retryText = computed(() => {
         </button>
         <!-- Always the foot's top row, over the notices, the to-do list and the cards (the user's
              word, 16 Nov). -->
+        <!-- The tasks at work, over the line, while the card is shut (Y4, the user's pick of 8 Dec). -->
+        <CrewStrip v-if="lineShown" :tasks="model.tasks" :path="path" :now="tick" @pick="pickTask" />
         <div v-if="lineShown" ref="lineBox" class="status-line">
           <!-- What Claude is at while the turn runs: the breathing ring a working tab's name has
                before it, and a light sweeping over the words; nothing turning (the user's word,

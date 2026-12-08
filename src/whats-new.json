@@ -21,6 +21,27 @@
         "ja": "サイドバーがすっきりしました。「プロジェクト」ページ右上の「チーム」ボタンから、チームの並べ替え・名前の変更・新規作成ができます。一覧は今までどおりチームごとにまとまります。",
         "zh-Hans": "侧边栏更清爽了：“项目”页右上角的“团队”按钮可以打开你的团队，进行排序、重命名或新建。列表仍按团队分组显示项目。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Watch your subagents at work",
+        "tr": "Alt ajanları artık canlı izleyebilirsin",
+        "de": "Subagenten lassen sich live verfolgen",
+        "es": "Sigue a tus subagentes en directo",
+        "ru": "Субагентов теперь видно в работе",
+        "ja": "サブエージェントの作業がその場で見えます",
+        "zh-Hans": "实时查看子代理的工作"
+      },
+      "body": {
+        "en": "When Claude hands work off, each running agent gets a line above the message box. Click one to follow its steps as they happen and read its report when it's done.",
+        "tr": "Claude bir işi dağıttığında çalışan her ajan yazı kutusunun üstünde bir satırda görünür. Birine tıklayınca adımlarını anında izler, bitince raporunu okursun.",
+        "de": "Wenn Claude Arbeit abgibt, bekommt jeder laufende Agent eine Zeile über dem Eingabefeld. Ein Klick zeigt dir seine Schritte live und am Ende seinen Bericht.",
+        "es": "Cuando Claude reparte trabajo, cada agente en marcha aparece en una línea sobre el cuadro de mensaje. Haz clic en uno para seguir sus pasos al momento y leer su informe al terminar.",
+        "ru": "Когда Claude раздаёт работу, каждый запущенный агент получает строку над полем ввода. Нажми на неё, чтобы следить за его шагами и прочитать отчёт, когда он закончит.",
+        "ja": "Claude が作業を任せると、動いているエージェントがメッセージ欄の上に1行ずつ表示されます。クリックすると進み具合をその場で追え、終わればレポートも読めます。",
+        "zh-Hans": "Claude 分派任务后，每个正在运行的代理都会在输入框上方显示一行。点开即可实时跟进它的每一步，结束后还能阅读它的报告。"
+      }
     }
   ]
 }

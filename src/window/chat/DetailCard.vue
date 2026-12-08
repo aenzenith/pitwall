@@ -8,7 +8,7 @@ import type { ChatAnswer, ChatPending } from "../../lib/chat/wire";
 import { t } from "../../lib/i18n";
 import ChangeRow from "./ChangeRow.vue";
 import CommandRow from "./CommandRow.vue";
-import TaskRow from "./TaskRow.vue";
+import TasksPane from "./TasksPane.vue";
 
 /**
  * The card over the status line (CK3, the user's pick of 16 Nov): Görevler, Değişiklikler and
@@ -184,17 +184,8 @@ watch(
           <p v-if="!files.length" class="empty">{{ t(ui.recent ? "chat.side.noChangesRecent" : "chat.side.noChanges") }}</p>
         </template>
         <template v-else>
-          <TaskRow
-            v-for="task in tasks"
-            :id="id"
-            :key="task.key"
-            :task="task"
-            :open="ui.open.has(task.key)"
-            :now="now"
-            @toggle="toggle(task.key)"
-            @long="(title, text) => emit('long', title, text)"
-          />
-          <p v-if="!tasks.length" class="empty">{{ t(ui.recent ? "chat.side.noTasksRecent" : "chat.side.noTasks") }}</p>
+          <TasksPane v-if="tasks.length" :id="id" :path="path" :ui="ui" :tasks="tasks" :now="now" @long="(title, text) => emit('long', title, text)" />
+          <p v-else class="empty">{{ t(ui.recent ? "chat.side.noTasksRecent" : "chat.side.noTasks") }}</p>
         </template>
       </div>
     </div>

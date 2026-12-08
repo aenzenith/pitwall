@@ -40,6 +40,7 @@ const meta = computed(() => {
 const kindLabel = computed(() => {
   if (props.task.kind === "agent") return props.task.agentType ?? t("chat.task.agent");
   if (props.task.kind === "shell") return t("chat.task.shell");
+  if (props.task.kind === "codex") return "Codex";
   return t("chat.task.other");
 });
 
