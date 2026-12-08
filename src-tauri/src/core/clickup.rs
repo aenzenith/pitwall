@@ -497,17 +497,13 @@ fn parse_statuses(value: &Value) -> Vec<StatusInfo> {
     statuses.into_iter().map(|(_, status)| status).collect()
 }
 
-/// The status Pitwall offers for each column of a list's: up next, the first `open` one; the
-/// agent's, the first `custom` one or one that says "progress"; to review, one that says
-/// "review"; done, the first `closed` one. A column with none of them changes nothing.
+/// The status Pitwall offers for each column of a list's: up next, the first `open` one; done,
+/// the first `closed` one. The agent's column and to review change nothing until the user picks
+/// one: a card goes back and forth between them with each turn of its session, and its task's
+/// status would with it (the user's word, 2026-12-08). A column with none of them changes nothing.
 fn suggest(statuses: &[StatusInfo]) -> ColumnStatuses {
     let find = |test: &dyn Fn(&StatusInfo) -> bool| statuses.iter().find(|status| test(status)).map(|status| status.name.clone());
-    ColumnStatuses {
-        queued: find(&|status| status.kind == "open"),
-        claude: find(&|status| status.kind == "custom" || status.name.to_lowercase().contains("progress")),
-        review: find(&|status| status.name.to_lowercase().contains("review")),
-        done: find(&|status| status.kind == "closed"),
-    }
+    ColumnStatuses { queued: find(&|status| status.kind == "open"), claude: None, review: None, done: find(&|status| status.kind == "closed") }
 }
 
 /// A task of an answer: its id, name, status and list.

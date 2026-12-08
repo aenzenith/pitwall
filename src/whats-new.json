@@ -1,46 +1,25 @@
 {
-  "since": "1.35.8",
+  "since": "1.35.9",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "The checkpoint keeps up with re-runs",
-        "tr": "Kontrol noktasında yeniden çalıştırılan koşular düzeltildi",
-        "de": "Der Checkpoint folgt neu gestarteten Läufen",
-        "es": "El punto de control sigue las ejecuciones relanzadas",
-        "ru": "Контрольная точка видит перезапуски",
-        "ja": "再実行した CI がチェックポイントに正しく出ます",
-        "zh-Hans": "检查点能跟上重新运行的 CI"
+        "en": "ClickUp tasks stop flipping with every turn",
+        "tr": "ClickUp görevinin durumunun her turda değişmesi düzeltildi",
+        "de": "ClickUp-Aufgaben springen nicht mehr hin und her",
+        "es": "Las tareas de ClickUp ya no cambian de estado a cada turno",
+        "ru": "Задачи ClickUp больше не меняют статус на каждом ходу",
+        "ja": "ClickUp のステータスがターンごとに変わらなくなりました",
+        "zh-Hans": "ClickUp 任务状态不再随每轮来回切换"
       },
       "body": {
-        "en": "A CI run you re-ran on GitHub or Bitbucket now shows its new jobs instead of the old red one. Opening some Bitbucket logs no longer closes Pitwall.",
-        "tr": "GitHub'da ya da Bitbucket'ta yeniden çalıştırdığın CI koşusu artık eski kırmızı adımı değil, yeni işlerini gösteriyor. Bazı Bitbucket loglarını açmak da artık Pitwall'u kapatmıyor.",
-        "de": "Ein CI-Lauf, den du auf GitHub oder Bitbucket neu gestartet hast, zeigt jetzt seine neuen Jobs statt des alten roten Schritts. Manche Bitbucket-Logs schließen Pitwall beim Öffnen nicht mehr.",
-        "es": "Una ejecución de CI que relanzaste en GitHub o Bitbucket ahora muestra sus nuevos trabajos y no el paso rojo anterior. Abrir algunos registros de Bitbucket ya no cierra Pitwall.",
-        "ru": "Прогон CI, который вы перезапустили на GitHub или Bitbucket, теперь показывает новые задания, а не старый красный шаг. Некоторые логи Bitbucket больше не закрывают Pitwall при открытии.",
-        "ja": "GitHub や Bitbucket で再実行した CI は、古い赤いステップではなく新しいジョブを表示するようになりました。一部の Bitbucket のログを開いても、Pitwall が閉じなくなりました。",
-        "zh-Hans": "在 GitHub 或 Bitbucket 上重新运行的 CI，现在会显示新的任务，而不是旧的红色步骤。打开某些 Bitbucket 日志也不会再让 Pitwall 关闭。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "The checkpoint fills in right away",
-        "tr": "Kontrol noktasının açılışta boş kalması düzeltildi",
-        "de": "Der Checkpoint füllt sich sofort",
-        "es": "El punto de control se llena enseguida",
-        "ru": "Контрольная точка заполняется сразу",
-        "ja": "チェックポイントがすぐに埋まります",
-        "zh-Hans": "检查点会立刻开始显示"
-      },
-      "body": {
-        "en": "Right after Pitwall starts, the Checkpoint page fills in one project at a time, and says it is reading meanwhile.",
-        "tr": "Pitwall açılınca Kontrol noktası sayfası birkaç saniyede dolmaya başlıyor, projeler okundukça tek tek geliyor. Okuma sürerken sayfa bunu söylüyor.",
-        "de": "Gleich nach dem Start füllt sich die Checkpoint-Seite Projekt für Projekt und zeigt solange, dass sie liest.",
-        "es": "Nada más arrancar Pitwall, la página Punto de control se va llenando proyecto a proyecto y, mientras tanto, avisa de que está leyendo.",
-        "ru": "Сразу после запуска Pitwall страница «Контрольная точка» заполняется проект за проектом, а пока идёт чтение, говорит об этом.",
-        "ja": "Pitwall を起動するとすぐに、チェックポイントのページがプロジェクトごとに埋まっていき、その間は読み込み中であることを表示します。",
-        "zh-Hans": "Pitwall 启动后，检查点页面会马上按项目逐个填充，读取期间也会提示正在读取。"
+        "en": "When you link a project now, Pitwall only sets a task's status as its card goes to Up next or Done. You can still pick one for the other columns yourself.",
+        "tr": "Yeni bağladığın projede Pitwall görevin durumunu yalnız kart Sıradaki ya da Bitti sütununa geçince değiştirir. Öbür sütunlar için istersen kendin bir durum seçebilirsin.",
+        "de": "Wenn du jetzt ein Projekt verknüpfst, setzt Pitwall den Status nur noch, wenn die Karte nach „Als Nächstes“ oder „Erledigt“ geht. Für die anderen Spalten kannst du selbst einen wählen.",
+        "es": "Al vincular un proyecto, Pitwall ahora solo cambia el estado de la tarea cuando su tarjeta pasa a Siguiente o a Hecho. Para las demás columnas puedes elegir uno tú.",
+        "ru": "Теперь при привязке проекта Pitwall меняет статус задачи, только когда её карточка уходит в «Далее» или «Готово». Для остальных колонок статус можно выбрать самому.",
+        "ja": "プロジェクトをつなぐと、Pitwall はカードが「次に」か「完了」に移ったときだけタスクのステータスを変えます。ほかの列は自分で選べます。",
+        "zh-Hans": "现在关联项目后，Pitwall 只在卡片移到“待办”或“已完成”时更改任务状态。其他列可以自己选一个。"
       }
     }
   ]
