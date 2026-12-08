@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.35.11](https://github.com/aenzenith/pitwall/compare/v1.35.10...v1.35.11) (2026-12-08)
+
+
+### Improvements
+
+* **chat:** running subagents got a strip of their own and a pane to watch them in ([c8d7f3e](https://github.com/aenzenith/pitwall/commit/c8d7f3ebe03152317b33bddca50f48edadf992fd))
+* **teams:** the teams moved from the sidebar into a dialog of their own ([65b2065](https://github.com/aenzenith/pitwall/commit/65b2065419bafc805fcd859b5847c7949dd26aa2))
+
 ## [1.35.10](https://github.com/aenzenith/pitwall/compare/v1.35.9...v1.35.10) (2026-12-08)
 
 
