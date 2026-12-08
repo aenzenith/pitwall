@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.35.9](https://github.com/aenzenith/pitwall/compare/v1.35.8...v1.35.9) (2026-12-08)
+
+
+### Bug Fixes
+
+* **checkpoint:** a re-run kept its old red jobs and a log line could close Pitwall ([dad6d89](https://github.com/aenzenith/pitwall/commit/dad6d89d29a0cbf3a2805688e43d663f6428ad7d))
+* **checkpoint:** the page stayed empty for a while after a start ([90c5933](https://github.com/aenzenith/pitwall/commit/90c5933266555d4a00e9bbe5c6d8f5de61403893))
+
 ## [1.35.8](https://github.com/aenzenith/pitwall/compare/v1.35.7...v1.35.8) (2026-12-08)
 
 
