@@ -514,15 +514,16 @@ watch(teams, (list) => {
 });
 
 /**
- * Another page taken from the sidebar or the switcher: the open terminal panel folds to its tab
- * row (a card into its sidebar entry), as a press on the page does (TerminalPanel), so the page comes up whole (the user's word,
- * 2026-11-02); not while Settings › General keeps the panel open on a press outside it. The list's
- * filters and teams are one page: going among them leaves the panel as it is.
+ * A page taken from the sidebar or the switcher, the one shown too, and each of the list's filters
+ * and teams: the open terminal panel folds to its tab row (a card into its sidebar entry), as a
+ * press on the page does (TerminalPanel), so the page comes up whole (the user's word, 2026-11-02;
+ * the page shown and the filters too since 2026-12-08); not while Settings › Terminal keeps the
+ * panel open on a press outside it.
  */
 function turnTo(page: "projects" | View): void {
   // A card folds into its sidebar entry as well; a window of its own stays as it is (the user's
   // word, 2026-11-14).
-  if (view.value !== page && panelStand.value !== "window" && snapshot.value?.settings.panelFoldOutside !== false) foldPanel();
+  if (panelStand.value !== "window" && snapshot.value?.settings.panelFoldOutside !== false) foldPanel();
   view.value = page;
 }
 

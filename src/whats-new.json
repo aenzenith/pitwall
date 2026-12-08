@@ -1,25 +1,25 @@
 {
-  "since": "1.35.6",
+  "since": "1.35.7",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "The Laps page leaves your terminal where it was",
-        "tr": "Turlar sayfasında başka projeye atlayan terminal düzeltildi",
-        "de": "Runden lässt dein Terminal, wo es war",
-        "es": "Vueltas deja tu terminal donde estaba",
-        "ru": "Страница «Круги» больше не переключает терминал",
-        "ja": "ラップを開いてもターミナルはそのままです",
-        "zh-Hans": "打开圈次页时终端不再跳到别的项目"
+        "en": "Sidebar clicks fold the terminal every time",
+        "tr": "Kenar çubuğuna tıklayınca daralmayan terminal düzeltildi",
+        "de": "Die Seitenleiste klappt das Terminal jetzt immer zu",
+        "es": "La barra lateral ya pliega siempre la terminal",
+        "ru": "Боковая панель теперь всегда сворачивает терминал",
+        "ja": "サイドバーを押すと、いつでもターミナルが折りたたまれます",
+        "zh-Hans": "点侧边栏时终端总会收起"
       },
       "body": {
-        "en": "Opening Laps used to switch the terminal panel to another project. Now it stays put, and only moves when you pick a job.",
-        "tr": "Turlar sayfasına geçince alttaki terminal başka bir projeye geçiyordu. Artık yerinde kalır, yalnız bir iş seçtiğinde onun projesine geçer.",
-        "de": "Beim Öffnen von Runden sprang der Terminalbereich bisher zu einem anderen Projekt. Jetzt bleibt er, wo er ist, und wechselt erst, wenn du eine Aufgabe auswählst.",
-        "es": "Al abrir Vueltas, el panel de terminales saltaba a otro proyecto. Ahora se queda donde está y solo cambia cuando eliges una tarea.",
-        "ru": "Раньше при открытии «Кругов» панель терминалов переключалась на другой проект. Теперь она остаётся на месте и меняется, только когда вы выбираете задачу.",
-        "ja": "これまではラップを開くと、ターミナルパネルが別のプロジェクトに切り替わっていました。今はそのままで、タスクを選んだときだけ切り替わります。",
-        "zh-Hans": "以前打开圈次页时，终端面板会跳到另一个项目。现在它会留在原处，只有在你选中任务时才会切换。"
+        "en": "Clicking the page you were already on, or a filter or team of the project list, left the terminal panel open. Now every click folds it.",
+        "tr": "Bulunduğun sayfaya ya da proje listesinin bir filtresine, takımına tıklayınca alttaki terminal açık kalıyordu. Artık her tıkta daralır.",
+        "de": "Ein Klick auf die Seite, auf der du schon warst, oder auf einen Filter oder ein Team der Projektliste ließ den Terminalbereich offen. Jetzt klappt ihn jeder Klick zu.",
+        "es": "Hacer clic en la página en la que ya estabas, o en un filtro o equipo de la lista de proyectos, dejaba abierto el panel de terminales. Ahora cada clic lo pliega.",
+        "ru": "Щелчок по странице, на которой вы уже были, или по фильтру либо команде списка проектов оставлял панель терминалов открытой. Теперь её сворачивает каждый щелчок.",
+        "ja": "いま開いているページや、プロジェクト一覧のフィルタ・チームを押しても、ターミナルパネルは開いたままでした。今はどれを押しても折りたたまれます。",
+        "zh-Hans": "以前点击当前所在的页面，或项目列表的筛选和团队时，终端面板会保持展开。现在每次点击都会收起它。"
       }
     }
   ]
