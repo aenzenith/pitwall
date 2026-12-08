@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.35.8](https://github.com/aenzenith/pitwall/compare/v1.35.7...v1.35.8) (2026-12-08)
+
+
+### Bug Fixes
+
+* **terminal:** a sidebar click on the page shown left the panel open ([b0301c6](https://github.com/aenzenith/pitwall/commit/b0301c62ccc2f09c37265d2323309b2063595460))
+
 ## [1.35.7](https://github.com/aenzenith/pitwall/compare/v1.35.6...v1.35.7) (2026-12-07)
 
 
