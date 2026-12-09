@@ -34,13 +34,13 @@
         "zh-Hans": "退出后终端也能继续工作"
       },
       "body": {
-        "en": "Pick Keep running under Settings › General, or choose it on the chequered flag as you quit. Your tabs work on while Pitwall is closed and are waiting when you open it again.",
-        "tr": "Ayarlar › Genel'de \"Pitwall kapanınca oturumlar\" için Sürsün'ü seç ya da çıkarken damalı bayraktan bunu söyle. Pitwall kapalıyken sekmeler çalışmaya devam eder, yeniden açınca seni bekler.",
-        "de": "Wähle unter Einstellungen › Allgemein „Weiterlaufen“ oder entscheide es beim Beenden in der Zielflagge. Deine Tabs arbeiten weiter, solange Pitwall zu ist, und warten beim nächsten Öffnen auf dich.",
-        "es": "Elige Siguen en Ajustes › General, o decídelo en la bandera a cuadros al salir. Tus pestañas siguen trabajando con Pitwall cerrado y te esperan al volver a abrirlo.",
-        "ru": "Выбери «Оставлять» в «Настройки › Основные» или реши это в клетчатом флаге при выходе. Вкладки продолжат работать, пока Pitwall закрыт, и дождутся тебя, когда ты его откроешь.",
-        "ja": "「設定 › 一般」で「続ける」を選ぶか、終了時のチェッカーフラッグで選んでください。Pitwall を閉じている間もタブは動き続け、次に開いたときにそのまま待っています。",
-        "zh-Hans": "在“设置 › 通用”里选择“继续运行”，或在退出时的方格旗里选择。Pitwall 关闭期间标签页照常工作，再次打开时它们都在。"
+        "en": "On macOS and Linux, pick Keep running under Settings › General, or choose it on the chequered flag as you quit. Your tabs work on while Pitwall is closed and are waiting when you open it again.",
+        "tr": "macOS ve Linux'ta Ayarlar › Genel'de \"Pitwall kapanınca oturumlar\" için Sürsün'ü seç ya da çıkarken damalı bayraktan bunu söyle. Pitwall kapalıyken sekmeler çalışmaya devam eder, yeniden açınca seni bekler.",
+        "de": "Unter macOS und Linux wählst du unter Einstellungen › Allgemein „Weiterlaufen“ oder entscheidest es beim Beenden in der Zielflagge. Deine Tabs arbeiten weiter, solange Pitwall zu ist, und warten beim nächsten Öffnen auf dich.",
+        "es": "En macOS y Linux, elige Siguen en Ajustes › General, o decídelo en la bandera a cuadros al salir. Tus pestañas siguen trabajando con Pitwall cerrado y te esperan al volver a abrirlo.",
+        "ru": "На macOS и Linux выбери «Оставлять» в «Настройки › Основные» или реши это в клетчатом флаге при выходе. Вкладки продолжат работать, пока Pitwall закрыт, и дождутся тебя, когда ты его откроешь.",
+        "ja": "macOS と Linux では、「設定 › 一般」で「続ける」を選ぶか、終了時のチェッカーフラッグで選んでください。Pitwall を閉じている間もタブは動き続け、次に開いたときにそのまま待っています。",
+        "zh-Hans": "在 macOS 和 Linux 上，在“设置 › 通用”里选择“继续运行”，或在退出时的方格旗里选择。Pitwall 关闭期间标签页照常工作，再次打开时它们都在。"
       }
     },
     {
@@ -55,13 +55,13 @@
         "zh-Hans": "意外关闭后终端还在"
       },
       "body": {
-        "en": "If Pitwall closes unexpectedly, your terminals wait for it. Open it again within ten minutes and they're back, still running.",
-        "tr": "Pitwall beklenmedik şekilde kapanırsa terminallerin onu bekler. On dakika içinde yeniden açarsan sekmeler çalışır halde geri gelir.",
-        "de": "Wenn Pitwall unerwartet schließt, warten deine Terminals darauf. Öffnest du es innerhalb von zehn Minuten wieder, sind sie zurück und laufen noch.",
-        "es": "Si Pitwall se cierra de forma inesperada, tus terminales lo esperan. Ábrelo antes de diez minutos y vuelven, todavía en marcha.",
-        "ru": "Если Pitwall неожиданно закроется, терминалы подождут его. Открой его в течение десяти минут, и они вернутся, всё ещё работая.",
-        "ja": "Pitwall が予期せず閉じても、ターミナルは待っています。10 分以内に開き直せば、動いたまま戻ってきます。",
-        "zh-Hans": "如果 Pitwall 意外关闭，你的终端会等着它。十分钟内重新打开，它们就会回来，仍在运行。"
+        "en": "On macOS and Linux, if Pitwall closes unexpectedly, your terminals wait for it. Open it again within ten minutes and they're back, still running.",
+        "tr": "macOS ve Linux'ta Pitwall beklenmedik şekilde kapanırsa terminallerin onu bekler. On dakika içinde yeniden açarsan sekmeler çalışır halde geri gelir.",
+        "de": "Wenn Pitwall unter macOS und Linux unerwartet schließt, warten deine Terminals darauf. Öffnest du es innerhalb von zehn Minuten wieder, sind sie zurück und laufen noch.",
+        "es": "En macOS y Linux, si Pitwall se cierra de forma inesperada, tus terminales lo esperan. Ábrelo antes de diez minutos y vuelven, todavía en marcha.",
+        "ru": "Если на macOS и Linux Pitwall неожиданно закроется, терминалы подождут его. Открой его в течение десяти минут, и они вернутся, всё ещё работая.",
+        "ja": "macOS と Linux では、Pitwall が予期せず閉じても、ターミナルは待っています。10 分以内に開き直せば、動いたまま戻ってきます。",
+        "zh-Hans": "在 macOS 和 Linux 上，如果 Pitwall 意外关闭，你的终端会等着它。十分钟内重新打开，它们就会回来，仍在运行。"
       }
     },
     {
