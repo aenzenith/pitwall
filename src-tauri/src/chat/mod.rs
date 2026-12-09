@@ -17,10 +17,15 @@ pub mod process;
 pub mod reader;
 pub mod wire;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+/// A line the core sends down a chat's writer to learn that what it sent before reached the
+/// holder (a quit that lets the process run on, `Flushed`): never written to the process. U+001E
+/// is a byte no JSON line holds unescaped.
+pub const FENCE: &str = "\u{1e}fence";
 
 /// Where a chat's process stands: the CLI's own `session_state_changed`, and the core's ends.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChatState {
     /// Started, its `initialize` not answered yet.

@@ -179,8 +179,8 @@ impl Core {
         if keeping {
             standing.tabs = standing.tabs.into_iter().map(super::restore::Tab::into_held).collect();
         }
-        // A chat's process is Pitwall's own and ends with it: kept with the agents, the chat comes
-        // back at the next start instead.
+        // A chat whose process is Pitwall's own (Windows, a holder that couldn't start apart) ends
+        // with it: kept with the agents, the chat comes back at the next start instead.
         let cut = |tab: &super::restore::Tab| keeping && tab.held.is_none() && tab.session.is_some() && tab.kind.as_deref() == Some(super::chat::CHAT);
         if never {
             standing.servers.clear();

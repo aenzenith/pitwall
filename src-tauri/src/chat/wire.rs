@@ -457,7 +457,7 @@ pub struct PluginInfo {
 
 /// A plugin that didn't load (`system/init`'s `plugin_errors`): its name and what went wrong, in
 /// the CLI's words with any path or email taken out (`short_error`); never where it lies.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginError {
     pub plugin: String,
     pub message: String,
@@ -473,8 +473,8 @@ impl PluginError {
 
 /// What the core learned of the process (`wire.ts` `ChatInfo`): its `initialize` reply, then each
 /// turn's `system/init`, `system/status` and `system/commands_changed`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ChatInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,

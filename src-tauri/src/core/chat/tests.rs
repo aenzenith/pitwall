@@ -7,6 +7,8 @@ use crate::chat::control::Always;
 thread_local! {
     /// The `claude` a test's chats run: a stand-in script.
     pub(super) static PROGRAM: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    /// The `codex` a test's Codex chats run: a stand-in script.
+    pub(super) static CODEX_PROGRAM: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
     /// How long a test's chats are left alone before they sleep, and how often they are looked at.
     pub(super) static NAP: RefCell<Option<(Duration, Duration)>> = const { RefCell::new(None) };
 }
@@ -272,6 +274,156 @@ fn a_chat_comes_back_at_once_after_a_quit_that_kept_the_agents() {
         assert!(again.contains(&format!("--resume {session}")), "{again}");
         next.dispose();
     }
+}
+
+/// A chat kept by a quit runs on in its holder and the next start takes it back as it stood: the
+/// same process (never a second one on its session, its stdin never closed), its open card still
+/// open, an answer to it reaching that process and what the process says after it reaching the
+/// tab. A second process on the session, or a card lost or doubled, would go unseen until the
+/// conversation broke.
+#[test]
+fn a_kept_chat_runs_on_through_the_quit_and_comes_back_as_it_stood() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, sink) = heard();
+    let core = core_in(tmp.path(), sink);
+    core.holds.detach_in_tests();
+    let (path, log) = project(tmp.path(), &core);
+    core.chat_trust(&path).unwrap();
+    fs::create_dir_all(tmp.path().join("claude").join("sessions")).unwrap();
+    let id = core.open_chat(&path, ChatOpen::default()).unwrap().id;
+    wait_for("the card", || pending(&core, id) == ["cli-1"]);
+    let session = session_of(&core, id);
+
+    core.keep_sessions_at_quit();
+    core.save_last_session();
+    core.dispose();
+    assert!(!log_of(&log).contains("eof"), "the process's stdin stayed open: {}", log_of(&log));
+
+    let (_, sink) = heard();
+    let next = core_in(tmp.path(), sink);
+    assert_eq!(next.reattach_holders(), 1);
+    let restored = next.restore();
+    next.resume_start(restored.is_some());
+    next.discovery_over();
+    let views: Vec<TerminalView> = next.snapshot().projects.into_iter().flat_map(|project| project.terminals).collect();
+    let back: Vec<(&str, Option<String>)> = views.iter().map(|view| (view.kind.as_str(), view.chat.as_ref().and_then(|chat| chat.session.clone()))).collect();
+    assert_eq!(back, [(CHAT, Some(session.clone()))], "the chat came back once, on its session");
+    let id = views[0].id;
+    assert_eq!(pending(&next, id), ["cli-1"], "its card is still open");
+    assert_eq!(log_of(&log).matches("start").count(), 1, "no second process: {}", log_of(&log));
+
+    next.chat_answer(id, "cli-1", &ChatAnswer::Deny { message: String::new(), interrupt: false }).unwrap();
+    wait_for("the answer to reach the same process", || log_of(&log).contains("\"request_id\":\"cli-1\""));
+    wait_for("what it asked after", || pending(&next, id) == ["cli-3"]);
+    assert_eq!(log_of(&log).matches("start").count(), 1, "{}", log_of(&log));
+    next.dispose();
+    wait_for("its end with the quit that ends it", || log_of(&log).contains("eof"));
+}
+
+/// A stand-in for `codex app-server`: answers what a Codex chat's shim asks as it starts (its
+/// title's thread refused), and a turn of its thread with a command to approve (request 900). It
+/// writes into `log` that it started, each turn it starts, every answer to its requests it gets,
+/// and `eof` when its stdin ends.
+const FAKE_CODEX: &str = r#"#!/usr/bin/env python3
+import json, sys
+LOG = '@LOG@'
+THREAD = '01a2464b-4c96-70e1-add1-e0ac7c1228b6'
+def log(text):
+    with open(LOG, 'a') as f:
+        f.write(text + '\n')
+def say(line):
+    sys.stdout.write(json.dumps(line) + '\n')
+    sys.stdout.flush()
+log('start')
+while True:
+    raw = sys.stdin.readline()
+    if not raw:
+        break
+    try:
+        line = json.loads(raw)
+    except ValueError:
+        continue
+    method, id = line.get('method'), line.get('id')
+    if method is None:
+        if id is not None:
+            log('answer %s %s' % (id, json.dumps(line.get('result'), sort_keys=True)))
+        continue
+    if id is None:
+        continue
+    params = line.get('params') or {}
+    if method == 'initialize':
+        say({'id': id, 'result': {'userAgent': 'pitwall/0.174.0', 'platformFamily': 'unix', 'platformOs': 'macos'}})
+    elif method == 'model/list':
+        say({'id': id, 'result': {'data': []}})
+    elif method == 'thread/start' and params.get('ephemeral'):
+        say({'id': id, 'error': {'code': -32600, 'message': 'no'}})
+    elif method in ('thread/start', 'thread/resume'):
+        say({'id': id, 'result': {'thread': {'id': THREAD, 'name': None}, 'model': 'gpt-6.1-sol', 'reasoningEffort': 'medium', 'approvalPolicy': params.get('approvalPolicy'), 'sandbox': {'type': 'readOnly', 'networkAccess': False}}})
+    elif method == 'turn/start':
+        log('turn')
+        say({'id': id, 'result': {'turn': {'id': 'turn-1', 'status': 'inProgress'}}})
+        say({'method': 'turn/started', 'params': {'threadId': THREAD, 'turn': {'id': 'turn-1'}}})
+        say({'id': 900, 'method': 'item/commandExecution/requestApproval', 'params': {'threadId': THREAD, 'turnId': 'turn-1', 'itemId': 'c', 'command': 'ls'}})
+    elif method == 'thread/turns/list':
+        say({'id': id, 'result': {'data': []}})
+    else:
+        say({'id': id, 'result': {}})
+log('eof')
+"#;
+
+/// A Codex chat kept by a quit comes back as a Claude one does: the same app server (never a
+/// second on its thread), its card still open and answered once, by the user, to that process.
+/// Its shim's state comes back from the checkpoint the shim made; without it the turn would be
+/// started again or the card answered twice, and nothing would show it.
+#[test]
+fn a_kept_codex_chat_runs_on_through_the_quit_and_comes_back_as_it_stood() {
+    let tmp = tempfile::tempdir().unwrap();
+    // Codex's home, found as each core starts.
+    fs::create_dir_all(tmp.path().join("codex")).unwrap();
+    let (_, sink) = heard();
+    let core = core_in(tmp.path(), sink);
+    core.holds.detach_in_tests();
+    assert!(core.agent_on(Agent::Codex));
+    let (path, _) = project(tmp.path(), &core);
+    core.chat_trust(&path).unwrap();
+    let log = tmp.path().join("codex.log");
+    let program = tmp.path().join("bin").join("codex");
+    fs::write(&program, FAKE_CODEX.replace("@LOG@", &log.to_string_lossy())).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    CODEX_PROGRAM.with(|own| *own.borrow_mut() = Some(program));
+
+    let id = ready_chat(&core, &path, ChatOpen { agent: Agent::Codex, ..ChatOpen::default() });
+    core.chat_send(id, ChatOutgoing::text("list the files".into())).unwrap();
+    wait_for("the card", || pending(&core, id).len() == 1);
+    let card = pending(&core, id);
+    let session = session_of(&core, id);
+
+    core.keep_sessions_at_quit();
+    core.save_last_session();
+    core.dispose();
+    assert!(!log_of(&log).contains("eof"), "the app server's stdin stayed open: {}", log_of(&log));
+
+    let (_, sink) = heard();
+    let next = core_in(tmp.path(), sink);
+    assert_eq!(next.reattach_holders(), 1);
+    let restored = next.restore();
+    next.resume_start(restored.is_some());
+    next.discovery_over();
+    let views: Vec<TerminalView> = next.snapshot().projects.into_iter().flat_map(|project| project.terminals).collect();
+    let back: Vec<(&str, Option<String>)> = views.iter().map(|view| (view.kind.as_str(), view.chat.as_ref().and_then(|chat| chat.session.clone()))).collect();
+    assert_eq!(back, [(CHAT, Some(session.clone()))], "the chat came back once, on its thread");
+    let id = views[0].id;
+    assert_eq!(pending(&next, id), card, "its card is still open");
+
+    next.chat_answer(id, &card[0], &ChatAnswer::Deny { message: String::new(), interrupt: false }).unwrap();
+    wait_for("the answer to reach the same app server", || log_of(&log).contains("answer 900"));
+    let said = log_of(&log);
+    let count = |what: &str| said.lines().filter(|line| line.starts_with(what)).count();
+    assert_eq!(count("start"), 1, "no second app server: {said}");
+    assert_eq!(count("turn"), 1, "no second turn: {said}");
+    assert_eq!(count("answer 900"), 1, "answered once: {said}");
+    next.dispose();
+    wait_for("its end with the quit that ends it", || log_of(&log).contains("eof"));
 }
 
 /// An ended session clicked where it is brought up (the Overview's light, the mini tower, a card)

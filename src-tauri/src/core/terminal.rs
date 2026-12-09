@@ -685,6 +685,10 @@ impl Core {
     /// What tab `id` is, for its holder's meta (`TabMeta`), when its holder is one of its own:
     /// written as it opens and whenever its name, pin or session changes.
     pub(super) fn held_meta(&self, id: u64) {
+        if let Some(tab) = self.chats().get(&id).cloned() {
+            self.chat_meta_sent(&tab);
+            return;
+        }
         let (held, start, codex) = {
             let sessions = self.terminal_sessions();
             let Some(session) = sessions.get(&id).filter(|session| session.pane.held_id().is_some()) else {

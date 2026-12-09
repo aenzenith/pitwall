@@ -58,6 +58,9 @@ const ATTACH_WAIT: Duration = Duration::from_secs(2);
 const DRAIN_WAIT: Duration = Duration::from_secs(5);
 /// How many lines of a terminal's history come back with its screen at a start.
 const HISTORY_LINES: u32 = 2000;
+/// The schema of a chat's checkpoint (`Held::checkpoint`, `core/chat.rs` `Kept`): a core finds
+/// no other usable.
+pub(super) const CHAT_SCHEMA: u32 = 1;
 
 /// What a quit does to the sessions that run in holders of their own (`Core::dispose`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -575,6 +578,12 @@ impl Held {
         }
     }
 
+    /// Ends the child's whole session (`Kill`) and waits for the holder's answer: a session that
+    /// must be gone before anything opens it again. Whether it answered.
+    pub(super) fn end_now(&self) -> bool {
+        self.client.call(|op| Ctl::Kill { op, grace_ms: QUIT_KILL_MS }, KILL_WAIT).is_ok()
+    }
+
     /// The child ended and its end was taken: the holder may go.
     pub(super) fn release(&self) {
         match &self.host {
@@ -669,9 +678,16 @@ impl Held {
     /// A line the holder can never take (past `LINE_CAP`, which `Core::chat_send` refuses before)
     /// is let go and the next one goes.
     pub(super) fn write_line(&self, line: &[u8]) -> bool {
+        self.write_noted(line, None)
+    }
+
+    /// `write_line`, with the note the holder keeps beside the line in its log (CONTRACT.md §11):
+    /// what a core that comes back to the holder needs to know of the line (a Codex chat's
+    /// JSON-RPC call).
+    pub(super) fn write_noted(&self, line: &[u8], note: Option<&[u8]>) -> bool {
         let op = self.client.op();
         loop {
-            match self.client.input_op(op, line, None, INPUT_WAIT) {
+            match self.client.input_op(op, line, note, INPUT_WAIT) {
                 Ok(result) => return result.get("whole").and_then(Value::as_bool).unwrap_or(true),
                 Err(CallError::Failed(code)) if code == "full" => thread::sleep(FULL_RETRY),
                 Err(CallError::Failed(code)) if code == "too-large" || code == "malformed" => {
@@ -690,11 +706,11 @@ impl Held {
         let _ = self.client.send(|op| Ctl::CloseInput { op });
     }
 
-    /// Lets the holder drop its log of a chat up to `covers`, every line of which was read: a
-    /// checkpoint that keeps nothing of the core's (schema 0, which no core reads), so that a log
-    /// read already isn't held twice. A core that came back to it would recover from the agent.
-    pub(super) fn trim(&self, covers: u64) {
-        let _ = self.client.send(|op| Ctl::Checkpoint { op: Some(op), schema: 0, covers, blob: String::new() });
+    /// A chat's checkpoint (CONTRACT.md §11): what the core holds of the chat once it read the
+    /// holder's log up to `covers` (`blob`, schema `CHAT_SCHEMA`), which the holder hands the
+    /// next core that takes it, with the log's lines after it; the lines up to it go.
+    pub(super) fn checkpoint(&self, covers: u64, blob: String) {
+        let _ = self.client.send(|op| Ctl::Checkpoint { op: Some(op), schema: CHAT_SCHEMA, covers, blob });
     }
 
     /// Ends the child's whole session (`Kill`): a hang-up, `SIGTERM`, and `SIGKILL` once `grace`
@@ -888,18 +904,37 @@ impl super::Core {
                     continue;
                 }
             };
+            let tab: super::terminal::TabMeta = serde_json::from_value(meta.tab.clone()).unwrap_or_default();
             if held.client.welcome.state == State::Exited {
-                // Its child ended while no Pitwall was there: nothing of it comes back.
+                // Its child ended while no Pitwall was there: a shell's tab never comes back; a
+                // chat's process that ended is opened again on its session by the record that
+                // names it, as one whose holder is gone.
                 let _ = held.client.call(|op| Ctl::Release { op }, ATTACH_WAIT);
-                self.found_as(&meta.id, Found::Ended);
+                if !(held.client.welcome.kind == Kind::Pipe && tab.kind == super::chat::CHAT) {
+                    self.found_as(&meta.id, Found::Ended);
+                }
                 continue;
             }
-            let tab: super::terminal::TabMeta = serde_json::from_value(meta.tab.clone()).unwrap_or_default();
             let place = self.terminal_places().iter().any(|place| crate::registry::same_path(place, &tab.path)) && Path::new(&tab.path).is_dir();
-            if tab.apart || !place || held.client.welcome.kind != Kind::Pty || tab.kind == super::chat::CHAT {
+            let chat = held.client.welcome.kind == Kind::Pipe && tab.kind == super::chat::CHAT;
+            if tab.apart || !place || !(chat || held.client.welcome.kind == Kind::Pty && tab.kind != super::chat::CHAT) {
                 // The laps' own never come back (`TerminalView::apart`), nor a tab of a place the
-                // terminals no longer have; a chat's holder isn't taken back yet (phase 5b).
+                // terminals no longer have.
                 let _ = held.client.call(|op| Ctl::Kill { op, grace_ms: QUIT_KILL_MS }, KILL_WAIT);
+                continue;
+            }
+            if chat {
+                // A chat comes back from its checkpoint (`chat_back_held`); one that can't was
+                // ended, and the record that names it opens its session again, as when its holder
+                // is gone; while its end isn't sure, nothing opens it a second time.
+                match self.chat_back_held(held, events, &meta.tab) {
+                    Ok(id) => {
+                        self.found_as(&meta.id, Found::Tab(id));
+                        back += 1;
+                    }
+                    Err(true) => {}
+                    Err(false) => self.found_as(&meta.id, Found::Elsewhere),
+                }
                 continue;
             }
             if let Some(id) = self.terminal_back(held, events, tab) {

@@ -510,3 +510,147 @@ fn a_codex_chats_environment_is_its_accounts_alone() {
         }
     }
 }
+
+/// A user's message as the core writes it.
+fn user_message(uuid: &str, content: Value) -> Value {
+    json!({ "type": "user", "uuid": uuid, "message": { "role": "user", "content": content }, "priority": "next" })
+}
+
+/// The request among `out` of `method`, and the note it goes to the holder's log with.
+fn sent_request(shim: &Shim, out: &[Out], method: &str) -> (Value, Option<Vec<u8>>) {
+    let line = to_codex(out).into_iter().find(|line| line["method"] == method).expect("the request is sent");
+    let note = shim.calls.get(&line["id"].as_u64().unwrap()).and_then(note_of);
+    (line, note)
+}
+
+/// A shim brought back from its snapshot never asks Codex for a turn twice: a `turn/start` sent
+/// before the snapshot is known by its id (its echo in the log changes nothing, its answer gives
+/// the turn), and one the log alone tells of (sent by the user's action after the snapshot) comes
+/// back from its note, so the message's echo still comes, and what the core sends meanwhile waits
+/// for the turn rather than starting another. Its note never carries the message's pictures twice.
+#[test]
+fn a_codex_chat_brought_back_never_starts_a_turn_twice() {
+    for after in [true, false] {
+        let mut shim = ready(CodexChatMode::Default);
+        let early = shim.snapshot();
+        let uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        let content = json!([{ "type": "text", "text": "first" }, { "type": "image", "source": { "media_type": "image/png", "data": "aW1hZ2U=" } }]);
+        let out = shim.heard_core(user_message(uuid, content));
+        let (start, note) = sent_request(&shim, &out, "turn/start");
+        let note = note.expect("a request goes with its note");
+        assert!(!String::from_utf8_lossy(&note).contains("aW1hZ2U="), "the note carries the message's picture again");
+        let snapshot = if after { shim.snapshot() } else { early };
+
+        let mut back = Shim::restore(setup(CodexChatMode::Default), snapshot).expect("a snapshot this version reads");
+        assert!(back.written(start.to_string().as_bytes(), Some(&note)).is_empty());
+        assert!(back.starting, "the turn is under way as the log tells");
+        let out = back.heard_core(user_message("7c9e6679-7425-40de-944b-e07fc1f90ae7", json!([{ "type": "text", "text": "second" }])));
+        assert!(to_codex(&out).is_empty(), "a message while the turn starts waits for it");
+
+        let mut out = back.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "turn-1", "status": "inProgress" } } }));
+        out.extend(back.heard_codex(json!({ "method": "turn/started", "params": { "turn": { "id": "turn-1" } } })));
+        assert_eq!(back.turn.as_deref(), Some("turn-1"));
+        let echo = to_core(&out).into_iter().find(|frame| frame["isReplay"] == true).expect("the message's echo comes");
+        assert_eq!(echo["uuid"], uuid);
+        assert_eq!(echo["message"]["content"][0]["text"], "first");
+        assert_eq!(echo["message"]["content"][1]["omitted"], true);
+        let steer = to_codex(&out).into_iter().find(|line| line["method"] == "turn/steer").expect("the waiting message joins the turn");
+        assert_eq!(steer["params"]["input"][0]["text"], "second");
+        out.extend(back.heard_codex(json!({ "method": "turn/completed", "params": { "threadId": "t", "turn": { "id": "turn-1", "status": "completed" } } })));
+        assert!(!to_codex(&out).iter().any(|line| line["method"] == "turn/start"), "a second turn was started: {after}");
+    }
+}
+
+/// A card open at the snapshot is answered once: bringing the shim back shows it nowhere again,
+/// the answer the log holds (given before the Pitwall that showed it went) closes it, and the
+/// core's answer to it then reaches Codex no more.
+#[test]
+fn a_codex_card_open_at_a_snapshot_is_answered_once() {
+    let mut shim = ready(CodexChatMode::Default);
+    turning(&mut shim, "turn-1");
+    let out = shim.heard_codex(json!({ "id": 10, "method": "item/commandExecution/requestApproval", "params": { "threadId": "t", "turnId": "turn-1", "itemId": "exec-1", "command": "npm install" } }));
+    let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request").unwrap()["request_id"].as_str().unwrap().to_string();
+    let snapshot = shim.snapshot();
+    let allow = json!({ "type": "control_response", "response": { "subtype": "success", "request_id": card, "response": { "behavior": "allow", "updatedInput": {} } } });
+    let answer = to_codex(&shim.heard_core(allow.clone())).into_iter().next().expect("Codex is answered");
+
+    let mut back = Shim::restore(Setup { history: true, ..setup(CodexChatMode::Default) }, snapshot).unwrap();
+    let out = back.ask_back();
+    assert!(to_core(&out).is_empty(), "the card is shown again");
+    assert!(back.cards.contains_key(&card));
+    let out = back.written(answer.to_string().as_bytes(), None);
+    assert!(to_core(&out).iter().any(|frame| frame["type"] == "control_cancel_request" && frame["request_id"] == card));
+    assert!(!back.cards.contains_key(&card));
+    assert!(to_codex(&back.heard_core(allow)).is_empty(), "the card was answered twice");
+}
+
+/// In use the log's echo of what the shim just sent changes nothing: a request waiting keeps its
+/// call, one answered gets none back, and the echo of a card's answer closes nothing more.
+#[test]
+fn a_codex_requests_echo_changes_nothing() {
+    let mut shim = ready(CodexChatMode::Default);
+    let out = shim.heard_core(user_message("0f8fad5b-d9cb-469f-a165-70867728950e", json!([{ "type": "text", "text": "go" }])));
+    let (start, note) = sent_request(&shim, &out, "turn/start");
+    let before = shim.snapshot();
+    assert!(shim.written(start.to_string().as_bytes(), note.as_deref()).is_empty());
+    assert_eq!(shim.snapshot(), before);
+    shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "turn-1" } } }));
+    let next = shim.next;
+    assert!(shim.written(start.to_string().as_bytes(), note.as_deref()).is_empty());
+    assert!(!shim.calls.contains_key(&start["id"].as_u64().unwrap()), "an answered call came back");
+    assert_eq!(shim.next, next);
+
+    let out = shim.heard_codex(json!({ "id": 10, "method": "item/fileChange/requestApproval", "params": { "threadId": "t", "turnId": "turn-1", "itemId": "patch-1" } }));
+    let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request").unwrap()["request_id"].as_str().unwrap().to_string();
+    let answer = decided(&mut shim, &card, json!({ "behavior": "allow", "updatedInput": {} }));
+    assert!(shim.written(json!({ "id": 10, "result": answer }).to_string().as_bytes(), None).is_empty());
+}
+
+/// Brought back to a window that holds nothing, a chat shows its past again as far as the window
+/// was, never what came after (that comes again from the log); the calls it was shown begin come
+/// next, then what was made meanwhile, in order, the checkpoint marked among it.
+#[test]
+fn a_codex_chat_brought_back_shows_its_past_up_to_where_the_window_was() {
+    let mut shim = opened(CodexChatMode::Default, Opening::Resume("01a2464b-4c96-70e1-add1-e0ac7c1228b6".into()), None);
+    turning(&mut shim, "turn-2");
+    shim.heard_codex(json!({ "method": "item/completed", "params": { "turnId": "turn-2", "item": { "type": "agentMessage", "id": "m1", "text": "Looking." } } }));
+    let command = json!({ "type": "commandExecution", "id": "c1", "command": "ls", "commandActions": [], "status": "inProgress" });
+    shim.heard_codex(json!({ "method": "item/started", "params": { "turnId": "turn-2", "item": command } }));
+    let snapshot = shim.snapshot();
+
+    let (to_codex, lines) = mpsc::channel();
+    let wire = wire_back(Setup { history: true, ..setup(CodexChatMode::Default) }, snapshot, to_codex).expect("a snapshot this version reads");
+    let ask = lines.recv_timeout(Duration::from_secs(5)).expect("the past is asked for");
+    // The log holds the ask before anything Codex says after it.
+    wire.codex.written(ask.line.as_bytes(), ask.note.as_deref(), 100);
+    let ask: Value = serde_json::from_str(&ask.line).unwrap();
+    assert_eq!(ask["method"], "thread/turns/list");
+    let done =json!({ "type": "commandExecution", "id": "c1", "command": "ls", "commandActions": [], "status": "completed", "exitCode": 0, "aggregatedOutput": "a.ts\n" });
+    wire.codex.heard(json!({ "method": "item/completed", "params": { "turnId": "turn-2", "item": done } }), 101);
+    wire.codex.heard(json!({ "method": "item/completed", "params": { "turnId": "turn-2", "item": { "type": "agentMessage", "id": "m2", "text": "Done." } } }), 102);
+    wire.codex.checkpoint();
+    assert!(wire.output.try_recv().is_err(), "a frame went before the past");
+
+    let user = |text: &str| json!({ "type": "userMessage", "id": new_uuid(), "content": [{ "type": "text", "text": text }] });
+    let turns = json!([
+        { "id": "turn-2", "items": [user("fix the test"), { "type": "reasoning", "id": "r1" }, { "type": "agentMessage", "id": "m1", "text": "Looking." }, done, { "type": "agentMessage", "id": "m2", "text": "Done." }] },
+        { "id": "turn-1", "items": [user("earlier"), { "type": "agentMessage", "id": "m0", "text": "Earlier." }] },
+    ]);
+    wire.codex.heard(json!({ "id": ask["id"], "result": { "data": turns } }), 103);
+    let frames: Vec<Value> = wire.output.try_iter().collect();
+    let history = frames[0]["frames"].as_array().expect("the past comes first");
+    let said: Vec<&Value> = history.iter().map(|frame| &frame["message"]["id"]).filter(|id| id.is_string()).collect();
+    assert_eq!(said, [&json!("m0"), &json!("m1")], "the past runs past where the window was: {history:?}");
+    assert_eq!(history.iter().filter(|frame| frame["type"] == "user").count(), 2);
+    let rest: Vec<String> = frames[1..]
+        .iter()
+        .map(|frame| match (frame["type"].as_str(), frame["kind"].as_str()) {
+            (_, Some(kind)) => kind.to_string(),
+            (Some("assistant"), _) => format!("call {}", frame["message"]["content"][0]["id"].as_str().or(frame["message"]["id"].as_str()).unwrap_or_default()),
+            (Some(kind), _) => format!("{kind} {}", frame["message"]["content"][0]["tool_use_id"].as_str().unwrap_or_default()),
+            _ => String::new(),
+        })
+        .collect();
+    assert_eq!(rest, ["call c1", "user c1", "call m2", "checkpoint"]);
+    assert_eq!(frames[4]["seq"], 102);
+}

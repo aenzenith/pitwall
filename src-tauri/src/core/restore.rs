@@ -349,7 +349,7 @@ impl Core {
                         // The chat reads its earlier turns from the session's log again.
                         scrollback: String::new(),
                         held: None,
-                        hold: None,
+                        hold: chat.hold,
                     });
                 }
                 let state = states.iter().find(|state| state.id == view.id)?;

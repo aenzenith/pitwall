@@ -21,6 +21,7 @@ use std::io::Read;
 use std::sync::mpsc;
 use std::sync::Condvar;
 
+use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
@@ -64,8 +65,11 @@ const KILL_SLACK: Duration = Duration::from_secs(3);
 const QUIT_GRACE: Duration = Duration::from_millis(600);
 /// How long the end of a chat's process waits for what it wrote last to be read.
 const READ_WAIT: Duration = Duration::from_secs(2);
-/// After how many lines read the holder is let drop its log of them (`Held::trim`).
-const TRIM_EVERY: u64 = 256;
+/// After how many lines read a checkpoint is written (`Core::chat_checkpoint`): the holder then
+/// drops its log of them.
+const CHECKPOINT_EVERY: u64 = 256;
+/// How long a quit waits for a Codex chat's checkpoint, which the shim makes.
+const CHECKPOINT_WAIT: Duration = Duration::from_secs(1);
 /// How long a quit waits for its chats to end by themselves before they are stopped.
 const QUIT_WAIT: Duration = Duration::from_secs(2);
 /// The end of stderr kept in memory, and the part of it the window is told of an error with.
@@ -287,6 +291,19 @@ struct Shared {
     remote: Option<String>,
     /// How the bridge last stood (`system/bridge_state`, `bridge_word`), while one runs.
     bridge: Option<&'static str>,
+    /// The last line of the holder's log whose frames the tab took (`Kept`): a checkpoint covers
+    /// it.
+    covered: u64,
+    /// The checkpoints written, and what the last one covered.
+    checkpoints: u64,
+    checked: u64,
+    /// The last of the process's own messages the tab took, by the uuid the session's log keeps it
+    /// under: where a chat taken back from its holder reads its earlier turns up to.
+    last: Option<String>,
+    /// A Codex chat's shim, which makes its checkpoints (`Codex::checkpoint`).
+    codex: Option<crate::chat::codex::Codex>,
+    /// The fences its writer passed (`Flushed`).
+    flushed: Option<Arc<Flushed>>,
 }
 
 impl Shared {
@@ -334,6 +351,12 @@ impl Shared {
             kept: Vec::new(),
             remote: None,
             bridge: None,
+            covered: 0,
+            checkpoints: 0,
+            checked: 0,
+            last: None,
+            codex: None,
+            flushed: None,
         }
     }
 
@@ -793,12 +816,21 @@ pub(super) fn chat_program() -> Option<PathBuf> {
 }
 
 /// The program a chat of `agent` runs: `claude` (`chat_program`), or `codex` on the terminal's
-/// `PATH` for its app server.
+/// `PATH` for its app server (`codex_program`).
 fn chat_program_of(agent: Agent) -> Result<PathBuf, String> {
     match agent {
         Agent::Claude => chat_program().ok_or_else(|| t!("chatCore.error.noClaude")),
-        Agent::Codex => crate::chat::codex::program().ok_or_else(|| t!("chatCore.error.noClaude.codex")),
+        Agent::Codex => codex_program().ok_or_else(|| t!("chatCore.error.noClaude.codex")),
     }
+}
+
+/// `codex` on the terminal's `PATH`, whose app server a Codex chat runs.
+fn codex_program() -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(program) = tests::CODEX_PROGRAM.with(|program| program.borrow().clone()) {
+        return Some(program);
+    }
+    crate::chat::codex::program()
 }
 
 /// What a sentence about `agent` being off says (`terminal.claudeOff`, its `.codex` twin).
@@ -1103,7 +1135,8 @@ impl Core {
         let mut entries = Vec::new();
         for tab in tabs {
             let shared = tab.lock();
-            if let Some(pid) = shared.pid.filter(|_| shared.running) {
+            // One in a holder of its own lives by its holder, as a terminal does.
+            if let Some(pid) = shared.pid.filter(|_| shared.running && !shared.hold.as_ref().is_some_and(|hold| hold.detached)) {
                 entries.push(PidEntry { path: tab.path.clone(), pid });
             }
             entries.extend(shared.shells.values().map(|&pid| PidEntry { path: tab.path.clone(), pid }));
@@ -1354,6 +1387,7 @@ impl Core {
         self.send_chat_events(view.id, events);
         {
             let mut shared = tab.lock();
+            shared.last = last_said(&history);
             if !history.is_empty() {
                 // Moved in, not copied by `json!`: a long session's turns are many MB of values.
                 let mut frame = own("history", json!({}));
@@ -1408,26 +1442,15 @@ impl Core {
                 (crate::chat::codex::command(&tab.program, &setup.cwd, home.as_deref()), Some(setup))
             }
         };
-        let meta = json!({ "kind": CHAT, "agent": tab.agent });
-        let (held, events) = self.holds.open(hold::Kind::Pipe, hold::spawn_of_command(&command), meta, false).map_err(|error| t!("chatCore.error.start", error = error))?;
+        // A holder of its own where this system has one (CONTRACT.md §11): the process runs on
+        // through a quit that keeps the sessions, and the next Pitwall takes it back
+        // (`chat_back_held`). The laps never run a chat.
+        let meta = self.chat_meta(tab, session.id());
+        let (held, events) = self.holds.open(hold::Kind::Pipe, hold::spawn_of_command(&command), meta, true).map_err(|error| t!("chatCore.error.start", error = error))?;
         let held = Arc::new(held);
-
-        // The core's lines go to the process through its holder, a Codex chat's through the shim,
-        // whose own lines to Codex go so; the frames come back to the reader as the holder's lines
-        // of its stdout, or as the shim makes them of Codex's.
-        let (writer, stdout, frames): (mpsc::Sender<String>, Stdout, Frames) = match setup {
-            None => {
-                let (writer, lines) = mpsc::channel();
-                write_held(&held, lines);
-                let (to_reader, frames) = mpsc::channel();
-                (writer, Stdout::Frames(to_reader), Box::new(frames.into_iter()))
-            }
-            Some(setup) => {
-                let (to_codex, codex_lines) = mpsc::channel();
-                write_held(&held, codex_lines);
-                let wire = crate::chat::codex::wire(setup, to_codex);
-                (wire.input, Stdout::Codex(wire.codex), Box::new(wire.output.into_iter().map(Ok)))
-            }
+        let Some(Pipes { writer, stdout, frames, codex, flushed }) = pipes(&held, setup.map(CodexPipe::New)) else {
+            held.end(Duration::ZERO);
+            return Err(t!("chatCore.error.start", error = "shim"));
         };
 
         let generation = {
@@ -1443,6 +1466,10 @@ impl Core {
             shared.pid = held.child;
             shared.hold = Some(Arc::clone(&held));
             shared.writer = Some(writer);
+            shared.codex = codex;
+            shared.flushed = Some(flushed);
+            shared.covered = 0;
+            shared.checked = 0;
             shared.running = true;
             shared.woken = wake;
             shared.ready = false;
@@ -1471,6 +1498,23 @@ impl Core {
             shared.generation
         };
 
+        self.chat_threads(tab, generation, held, events, stdout, frames, 1);
+        {
+            let core = Arc::clone(self);
+            let tab = Arc::clone(tab);
+            thread::spawn(move || core.chat_initialize(&tab, generation, suggestions));
+        }
+
+        self.record_pids();
+        self.chat_changed(tab, false);
+        Ok(())
+    }
+
+    /// The threads of a chat's process: the frames' reader, and the holder's reader, which reads
+    /// the holder's log from `from` on (a chat taken back from its holder reads what came after its
+    /// checkpoint).
+    #[allow(clippy::too_many_arguments)]
+    fn chat_threads(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, held: Arc<hold::Held>, events: mpsc::Receiver<hold::Event>, stdout: Stdout, frames: Frames, from: u64) {
         let (read, how) = mpsc::channel::<End>();
         {
             let core = Arc::clone(self);
@@ -1479,8 +1523,8 @@ impl Core {
                 let mut end = End::Eof;
                 for frame in frames {
                     match frame {
-                        Ok(frame) => {
-                            core.chat_frame(&tab, generation, frame);
+                        Ok((frame, seq)) => {
+                            core.chat_frame(&tab, generation, frame, seq);
                         }
                         Err(lost) => {
                             end = lost;
@@ -1497,17 +1541,8 @@ impl Core {
         {
             let core = Arc::clone(self);
             let tab = Arc::clone(tab);
-            thread::spawn(move || core.chat_held(&tab, generation, &held, &events, stdout, &how));
+            thread::spawn(move || core.chat_held(&tab, generation, &held, &events, stdout, &how, from));
         }
-        {
-            let core = Arc::clone(self);
-            let tab = Arc::clone(tab);
-            thread::spawn(move || core.chat_initialize(&tab, generation, suggestions));
-        }
-
-        self.record_pids();
-        self.chat_changed(tab, false);
-        Ok(())
     }
 
     /// Reads what the holder of a chat's process sends: its stdout's lines handed on (`Stdout`),
@@ -1516,11 +1551,12 @@ impl Core {
     /// holder let go, which takes down what the process left running in its session (a server, a
     /// background command, an MCP server), whether it ended by itself or was closed. A holder
     /// that went without telling the end ended its process.
-    fn chat_held(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, held: &hold::Held, events: &mpsc::Receiver<hold::Event>, stdout: Stdout, how: &mpsc::Receiver<End>) {
+    #[allow(clippy::too_many_arguments)]
+    fn chat_held(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, held: &hold::Held, events: &mpsc::Receiver<hold::Event>, stdout: Stdout, how: &mpsc::Receiver<End>, from: u64) {
         let mut stdout = Some(stdout);
         let mut tail: VecDeque<u8> = VecDeque::new();
         // Each line of the holder's log comes once, in order: one that skips some lost them.
-        let mut next = 1;
+        let mut next = from;
         let mut code = None;
         let mut exited = false;
         while let Ok(event) = events.recv() {
@@ -1532,16 +1568,13 @@ impl Core {
                         }
                     }
                     next = next.max(line.seq + 1);
-                    if line.seq % TRIM_EVERY == 0 {
-                        held.trim(line.seq);
-                    }
                     match line.dir {
                         hold::Dir::Stdout => {
                             let Some(to) = stdout.as_ref() else {
                                 continue;
                             };
                             match reader::line(&line.bytes, line.flags & hold::LINE_CUT != 0) {
-                                Ok(Some(frame)) => to.frame(frame),
+                                Ok(Some(frame)) => to.frame(frame, line.seq),
                                 Ok(None) => {}
                                 // Nothing after a line that can't be read is read.
                                 Err(end) => {
@@ -1559,7 +1592,25 @@ impl Core {
                             let over = tail.len().saturating_sub(STDERR_KEEP);
                             tail.drain(..over);
                         }
-                        hold::Dir::Written => {}
+                        // What the core wrote: as it went, or, for a chat taken back, what the last
+                        // Pitwall wrote after its checkpoint (an answer to a card, a Codex call).
+                        hold::Dir::Written => match stdout.as_ref() {
+                            Some(Stdout::Codex(codex)) => codex.written(&line.bytes, line.note.as_deref(), line.seq),
+                            // In the frames' order: a card replayed comes before its answer.
+                            Some(Stdout::Frames(reader)) => {
+                                if let Some(request) = answered_in(&line.bytes) {
+                                    let _ = reader.send(Ok((json!({ "type": "pitwall", "kind": "answered", "requestId": request }), line.seq)));
+                                }
+                            }
+                            None => {}
+                        },
+                    }
+                }
+                // The holder's log was cut past its bounds: what the tab holds no longer follows
+                // the process. It goes on as one whose output can't be read.
+                hold::Event::Ctl(hold::Ctl::LogLost { .. }) => {
+                    if let Some(stdout) = stdout.take() {
+                        stdout.end(End::Failed);
                     }
                 }
                 hold::Event::Ctl(hold::Ctl::Exited { code: at_end, .. }) => {
@@ -1609,6 +1660,11 @@ impl Core {
                     shared.ready = true;
                     if shared.rest == Rest::Waking {
                         shared.rest = Rest::Awake;
+                    }
+                    // A first checkpoint, so that a crash finds one however little was said
+                    // (a Codex chat's shim makes its own).
+                    if shared.codex.is_none() {
+                        write_checkpoint(tab, &mut shared, None);
                     }
                     tab.changed.notify_all();
                     shared.info = Some(info.clone());
@@ -1752,12 +1808,42 @@ impl Core {
     /// `keep_alive` dropped, the state, the title and what it tells of itself kept, the rest
     /// passed on as it came, made fit for the window (`wire::sanitize`); an untitled session named
     /// once a message's turn began (`chat_name`). Always reads on.
-    fn chat_frame(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, mut frame: Value) -> bool {
+    fn chat_frame(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, mut frame: Value, seq: u64) -> bool {
         let (mut state, mut title, mut adopted, mut name, mut remote) = (false, false, None, None, false);
         {
             let mut shared = tab.lock();
             if shared.generation != generation || !shared.running {
                 return true;
+            }
+            // An answer the core wrote, as the holder logged it (`answered_in`): the card it
+            // answered is closed, if it still stands (a chat taken back whose last Pitwall answered
+            // it after its checkpoint).
+            if frame.get("type").and_then(Value::as_str) == Some("pitwall") && frame.get("kind").and_then(Value::as_str) == Some("answered") {
+                shared.covered = shared.covered.max(seq);
+                let request = frame.get("requestId").and_then(Value::as_str).unwrap_or_default();
+                let Some(at) = shared.pending.iter().position(|pending| pending.id == request) else {
+                    return true;
+                };
+                shared.pending.remove(at);
+                tab.push(&mut shared, own("answered", json!({ "requestId": request })));
+                drop(shared);
+                self.chat_changed(tab, true);
+                return true;
+            }
+            // A Codex chat's checkpoint, which its shim makes: the tab took every frame of the
+            // holder's log up to its seq.
+            if frame.get("type").and_then(Value::as_str) == Some("pitwall") && frame.get("kind").and_then(Value::as_str) == Some("checkpoint") {
+                shared.covered = shared.covered.max(frame.get("seq").and_then(Value::as_u64).unwrap_or(0));
+                let shim = frame.get_mut("shim").map(Value::take);
+                write_checkpoint(tab, &mut shared, shim);
+                return true;
+            }
+            // A Claude chat's, every `CHECKPOINT_EVERY` lines, where the last frame left it.
+            if seq > 0 {
+                if shared.codex.is_none() && shared.covered >= shared.checked + CHECKPOINT_EVERY {
+                    write_checkpoint(tab, &mut shared, None);
+                }
+                shared.covered = seq;
             }
             // After a reset the process goes on under a new session: the tab's from then on, with
             // no log until a message goes to it, and no dry run or name of the last.
@@ -1777,6 +1863,12 @@ impl Core {
             let subtype = frame.get("subtype").and_then(Value::as_str).unwrap_or_default().to_string();
             if matches!(kind.as_str(), "user" | "assistant") {
                 stamp(&mut frame);
+                // The conversation's own (not a subagent's): where the session's log stands.
+                if frame.get("parent_tool_use_id").is_none_or(Value::is_null) {
+                    if let Some(uuid) = frame.get("uuid").and_then(Value::as_str).filter(|uuid| is_uuid(uuid)) {
+                        shared.last = Some(uuid.to_string());
+                    }
+                }
             }
             note_work(&mut shared, &kind, &subtype, &frame);
             if unsaid(&shared, &kind, &subtype) {
@@ -1883,11 +1975,14 @@ impl Core {
         }
         if let Some((was, now)) = adopted {
             // Nothing opens the new session again while its Claude runs here; the last is free.
-            let mut cache = self.sessions_cache();
-            if cache.reopened.get(&was) == Some(&tab.id) {
-                cache.reopened.remove(&was);
+            {
+                let mut cache = self.sessions_cache();
+                if cache.reopened.get(&was) == Some(&tab.id) {
+                    cache.reopened.remove(&was);
+                }
+                cache.reopened.insert(now, tab.id);
             }
-            cache.reopened.insert(now, tab.id);
+            self.chat_meta_sent(tab);
         }
         if state || title || remote {
             self.chat_changed(tab, state);
@@ -2746,9 +2841,14 @@ impl Core {
     /// transcript after the end of stdin); what still runs is ended by its holder, and stopped
     /// with the rest besides (`chat_groups`).
     pub(super) fn quit_chats(&self) {
+        let leave = self.leaving();
         let tabs: Vec<Arc<ChatTab>> = self.chats().values().cloned().collect();
         let mut ending = Vec::new();
         for tab in tabs {
+            // Kept by this quit: its process runs on in its holder.
+            if leave != hold::Leave::End && self.chat_let_go(&tab, leave) {
+                continue;
+            }
             let mut shared = tab.lock();
             shared.stop_shells();
             if let Some(generation) = close_input(&tab, &mut shared) {
@@ -2986,6 +3086,257 @@ impl Core {
         self.open_chat_as(&card.path, open, program, Some(tab_name(&card.title)), false, unasked)
     }
 
+    /// What a chat's holder keeps of its tab for the Pitwall that takes it back (`ChatMeta`): its
+    /// place, name and account, the session it runs and how it was started.
+    pub(super) fn chat_meta(&self, tab: &ChatTab, session: &str) -> Value {
+        let (name, renamed, pinned) = {
+            let inner = self.lock();
+            inner.terminal_list.iter().find(|view| view.id == tab.id).map_or((String::new(), false, false), |view| (view.name.clone(), view.renamed, view.pinned))
+        };
+        let meta = ChatMeta {
+            kind: CHAT.into(),
+            path: tab.path.clone(),
+            agent: tab.agent,
+            name,
+            renamed,
+            pinned,
+            account: tab.account().map(|(id, _)| id),
+            session: session.to_string(),
+            model: tab.start.model.map(|model| model.alias().to_string()),
+            mode: Some(tab.start.mode.word().to_string()),
+            effort: tab.start.effort.map(|effort| effort.word().to_string()),
+            codex_model: tab.codex.model.map(|model| model.id().to_string()),
+            codex_mode: Some(tab.codex.mode.word().to_string()),
+            codex_effort: tab.codex.effort.map(|effort| effort.word().to_string()),
+            worktree: tab.worktree.clone(),
+        };
+        serde_json::to_value(meta).unwrap_or(Value::Null)
+    }
+
+    /// The holder of chat `tab` is told what the tab is now (`SetMeta`): its name, its pin, its
+    /// session.
+    pub(super) fn chat_meta_sent(&self, tab: &ChatTab) {
+        let (hold, session) = {
+            let shared = tab.lock();
+            (shared.hold.clone(), shared.session.clone())
+        };
+        let Some(hold) = hold.filter(|hold| hold.detached) else {
+            return;
+        };
+        let _sending = hold.meta_lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        hold.set_meta(self.chat_meta(tab, &session));
+    }
+
+    /// At a quit that keeps the sessions (`leave` not `End`): a chat whose holder is a process of
+    /// its own is let go with a checkpoint where it stands, and its process runs on for the next
+    /// Pitwall (`chat_back_held`). False: it isn't such a chat, and ends with Pitwall.
+    fn chat_let_go(&self, tab: &Arc<ChatTab>, leave: hold::Leave) -> bool {
+        let (hold, codex, before, remote, writer) = {
+            let mut shared = tab.lock();
+            let hold = shared.hold.clone().filter(|hold| hold.detached);
+            // One whose `initialize` wasn't answered yet holds messages no checkpoint keeps.
+            if !shared.running || !shared.ready || shared.gone || hold.is_none() {
+                return false;
+            }
+            // Its `!` runs are Pitwall's own: they end with it.
+            shared.stop_shells();
+            if shared.codex.is_none() {
+                write_checkpoint(tab, &mut shared, None);
+            }
+            let writer = shared.writer.clone().zip(shared.flushed.clone());
+            (hold, shared.codex.clone(), shared.checkpoints, shared.remote.take().is_some(), writer)
+        };
+        let Some(hold) = hold else {
+            return false;
+        };
+        // Remote Control goes off with this Pitwall: the address isn't kept for the next one, which
+        // shows the chat without it, so its bridge mustn't stay up unseen.
+        if remote {
+            hold.write_line(control::request_line(&control::request_id(), json!({ "subtype": "remote_control", "enabled": false })).to_string().as_bytes());
+        }
+        if let Some(codex) = codex {
+            // The shim makes a Codex chat's checkpoint, which reaches the tab after the frames
+            // before it.
+            codex.checkpoint();
+            let deadline = Instant::now() + CHECKPOINT_WAIT;
+            let mut shared = tab.lock();
+            while shared.checkpoints == before {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                shared = tab.changed.wait_timeout(shared, left).map(|(guard, _)| guard).unwrap_or_else(|poisoned| poisoned.into_inner().0);
+            }
+        }
+        // What was sent to it (a message, an answer to a card the checkpoint has closed) reaches the
+        // holder before it is let go, so that the next Pitwall finds it in the log.
+        if let Some((writer, flushed)) = writer {
+            flushed.fence(&writer, CHECKPOINT_WAIT);
+        }
+        // Nothing of this process reaches the tab any more: its connection's end is no end of the
+        // process's. Its writer stays as it is, so that its stdin isn't closed before the holder
+        // was let go.
+        tab.lock().generation += 1;
+        if !hold.leave(leave) {
+            // A holder that didn't take the intent ends with the rest.
+            hold.end(QUIT_GRACE);
+        }
+        true
+    }
+
+    /// A chat whose holder outlived the Pitwall that started it (a quit that kept the sessions, an
+    /// update's restart, a crash), taken back at a start (`reattach_holders`): its tab made again
+    /// from the holder's meta (`ChatMeta`) and its last checkpoint (`Kept`), its earlier turns read
+    /// from the session's log up to where the checkpoint stands (a Codex chat's asked of Codex by
+    /// the shim brought back), then what the holder's log holds after the checkpoint read as it
+    /// comes: what the process did while no Pitwall was there. Nothing is sent to the process for
+    /// it. The tab's id; else, when the chat can't be made again (no checkpoint, one of another
+    /// schema, its agent off), the holder is ended, and whether it surely ended: only then may the
+    /// record that names the chat open its session again.
+    pub(super) fn chat_back_held(self: &Arc<Self>, held: hold::Held, events: mpsc::Receiver<hold::Event>, meta: &Value) -> Result<u64, bool> {
+        let ended = |held: &hold::Held| Err(held.end_now());
+        let Ok(meta) = serde_json::from_value::<ChatMeta>(meta.clone()) else {
+            return ended(&held);
+        };
+        if !self.agent_on(meta.agent) || !is_uuid(&meta.session) {
+            return ended(&held);
+        }
+        // The holder sends the checkpoint before any line of its log (CONTRACT.md §11).
+        let (covers, blob) = match events.recv_timeout(Duration::from_secs(2)) {
+            Ok(hold::Event::Ctl(hold::Ctl::Checkpoint { schema, covers, blob, .. })) if schema == hold::CHAT_SCHEMA => (covers, blob),
+            _ => return ended(&held),
+        };
+        let Ok(mut blob) = serde_json::from_str::<Value>(&blob) else {
+            return ended(&held);
+        };
+        if blob.get("v").and_then(Value::as_u64) != Some(KEPT_V) {
+            return ended(&held);
+        }
+        let shim = blob.get_mut("shim").map(Value::take).filter(|shim| !shim.is_null());
+        let Ok(kept) = serde_json::from_value::<Kept>(blob.get_mut("core").map(Value::take).unwrap_or(Value::Null)) else {
+            return ended(&held);
+        };
+        if (meta.agent == Agent::Codex) != shim.is_some() {
+            return ended(&held);
+        }
+        let account = {
+            let inner = self.lock();
+            match meta.agent {
+                Agent::Claude => crate::accounts::start_with(&inner.settings.accounts, meta.account.as_deref()).ok().flatten().map(|account| (account.id.clone(), PathBuf::from(&account.dir))),
+                Agent::Codex => None,
+            }
+        };
+        let account = match meta.agent {
+            Agent::Codex => self.codex_start_with(meta.account.as_deref()).ok().flatten(),
+            Agent::Claude => account,
+        };
+        let program = match meta.agent {
+            Agent::Claude => chat_program().unwrap_or_else(|| PathBuf::from("claude")),
+            Agent::Codex => codex_program().unwrap_or_else(|| PathBuf::from("codex")),
+        };
+        let session = kept.session.clone();
+        let state = kept.state.filter(|state| matches!(state, ChatState::Idle | ChatState::Running | ChatState::RequiresAction)).unwrap_or(ChatState::Idle);
+        let view = {
+            let mut inner = self.lock();
+            inner.next_run += 1;
+            let view = TerminalView {
+                id: inner.next_run,
+                path: meta.path.clone(),
+                name: if meta.name.is_empty() { t!("chatCore.tabName") } else { meta.name.clone() },
+                kind: CHAT.into(),
+                chat: Some(ChatView { session: Some(session.clone()), state, title: kept.title.clone(), remote: false, agent: meta.agent }),
+                shell: None,
+                elevated: false,
+                renamed: meta.renamed,
+                unasked: true,
+                account: account.as_ref().map(|(id, _)| id.clone()),
+                apart: false,
+                pinned: meta.pinned,
+                by: None,
+                rest: None,
+            };
+            inner.terminal_list.push(view.clone());
+            view
+        };
+        let (out, frames_out) = mpsc::channel();
+        let tab = Arc::new(ChatTab {
+            id: view.id,
+            path: meta.path.clone(),
+            account: Mutex::new(account),
+            agent: meta.agent,
+            start: ChatStart::of(meta.model.as_deref(), meta.mode.as_deref(), meta.effort.as_deref()),
+            codex: CodexChatStart::of(meta.codex_model.as_deref(), meta.codex_mode.as_deref(), meta.codex_effort.as_deref()),
+            origin: ChatSession::Resume(session.clone()),
+            worktree: meta.worktree.clone(),
+            program,
+            nap: nap(),
+            shared: Mutex::new(Shared::new(session.clone(), kept.sent)),
+            changed: Condvar::new(),
+            out,
+        });
+        self.send_chat_events(view.id, frames_out);
+        let held = Arc::new(held);
+        let setup = (meta.agent == Agent::Codex).then(|| {
+            let mut setup = codex_setup(&tab, &ChatSession::Resume(session.clone()));
+            setup.history = true;
+            setup
+        });
+        let Some(Pipes { writer, stdout, frames, codex, flushed }) = pipes(&held, setup.zip(shim).map(|(setup, shim)| CodexPipe::Back(setup, shim))) else {
+            self.lock().terminal_list.retain(|known| known.id != view.id);
+            return ended(&held);
+        };
+        // A Claude chat's earlier turns: the session's log up to the last of its messages the
+        // checkpoint covers; all of it when the log doesn't hold that one.
+        let history = match (meta.agent, &kept.last, self.session_log(&session)) {
+            (Agent::Claude, Some(last), Some((log, _))) => {
+                let cut = history::read_to(&log, Some(last));
+                if cut.is_empty() {
+                    history::read(&log)
+                } else {
+                    cut
+                }
+            }
+            _ => Vec::new(),
+        };
+        {
+            let mut shared = tab.lock();
+            kept.restore(&mut shared, state);
+            shared.generation = 1;
+            shared.pid = held.child;
+            shared.hold = Some(Arc::clone(&held));
+            shared.writer = Some(writer);
+            shared.codex = codex;
+            shared.flushed = Some(flushed);
+            shared.running = true;
+            shared.ready = true;
+            shared.covered = covers;
+            shared.checked = covers;
+            if !history.is_empty() {
+                let mut frame = own("history", json!({}));
+                frame["frames"] = Value::Array(history);
+                tab.push(&mut shared, frame);
+            }
+            if let Some(info) = shared.info.clone() {
+                tab.push(&mut shared, own("info", json!({ "info": info })));
+            }
+            tab.push(&mut shared, own("state", json!({ "state": state })));
+            // The cards still open: the window draws them from their requests.
+            let cards: Vec<Value> = shared.pending.iter().map(|pending| json!({ "type": "control_request", "request_id": pending.id, "request": pending.request })).collect();
+            for card in cards {
+                tab.push(&mut shared, card);
+            }
+        }
+        self.chats().insert(view.id, Arc::clone(&tab));
+        // Its session is this tab's: nothing opens it again while its process runs here.
+        self.sessions_cache().reopened.insert(session, view.id);
+        self.chat_threads(&tab, 1, held, events, stdout, frames, covers + 1);
+        watch_rest(&tab);
+        self.record_pids();
+        self.chat_changed(&tab, true);
+        self.notify();
+        Ok(view.id)
+    }
+
     /// A chat a record put back (a quit's, an update's): its session going on in a chat, with the
     /// name and the account it had; in the terminal instead while the project's chats aren't
     /// allowed, `claude` isn't found or the session has no log. The caller has made sure nothing
@@ -3036,7 +3387,8 @@ impl Core {
                 (!shared.gone && !shared.reset).then(|| {
                     let read_only = tab.agent == Agent::Codex && !codex_mode_now(tab, &shared).writes();
                     let working = matches!(shared.state, ChatState::Running | ChatState::RequiresAction);
-                    (tab.id, shared.sent, ChatRecord { agent: tab.agent, session: shared.session.clone(), working, read_only })
+                    let hold = shared.hold.as_ref().filter(|hold| hold.detached && shared.running).map(|hold| hold.id.clone());
+                    (tab.id, shared.sent, ChatRecord { agent: tab.agent, session: shared.session.clone(), working, read_only, hold })
                 })
             })
             .collect();
@@ -3164,6 +3516,8 @@ pub(super) struct ChatRecord {
     pub working: bool,
     /// A Codex chat that writes nothing (Read-only, Plan): it comes back read-only.
     pub read_only: bool,
+    /// Its holder's id, while its process runs in a holder of its own (`Tab::hold`).
+    pub hold: Option<String>,
 }
 
 /// What a Codex chat's next process opens with: its thread (`session`), and the mode, model and
@@ -3258,22 +3612,23 @@ fn shell_output(tab: &ChatTab, run: &str, mut source: Box<dyn Read + Send>) -> S
 
 /// What a chat's reader reads: frames, until the process's stdout ends or what it wrote can't be
 /// read (`End`).
-type Frames = Box<dyn Iterator<Item = Result<Value, End>> + Send>;
+type Frames = Box<dyn Iterator<Item = Result<(Value, u64), End>> + Send>;
 
 /// Where a chat's stdout goes as its holder hands it on: to the frames' reader (Claude's CLI
 /// writes the frames itself), or to the shim (Codex's app server, whose lines it makes frames of).
 enum Stdout {
-    Frames(mpsc::Sender<Result<Value, End>>),
+    Frames(mpsc::Sender<Result<(Value, u64), End>>),
     Codex(crate::chat::codex::Codex),
 }
 
 impl Stdout {
-    fn frame(&self, frame: Value) {
+    /// A frame of the process's, and the seq of the holder's log line it was.
+    fn frame(&self, frame: Value, seq: u64) {
         match self {
             Stdout::Frames(reader) => {
-                let _ = reader.send(Ok(frame));
+                let _ = reader.send(Ok((frame, seq)));
             }
-            Stdout::Codex(codex) => codex.heard(frame),
+            Stdout::Codex(codex) => codex.heard(frame, seq),
         }
     }
 
@@ -3290,12 +3645,263 @@ impl Stdout {
     }
 }
 
-/// One writer: each line to the process through its holder, in the order sent, each taken before
-/// the next; its stdin ends with the channel, once what was sent before went.
-fn write_held(held: &Arc<hold::Held>, lines: mpsc::Receiver<String>) {
+/// What a chat's holder keeps of its tab (`Core::chat_meta`), in its meta: the place, the name and
+/// the account it shows, the session it runs and how it was started, words of `start.rs`'s lists
+/// alone; nothing the chat said.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(super) struct ChatMeta {
+    /// `chat`, as `TabMeta::kind` reads it.
+    pub kind: String,
+    pub path: String,
+    pub agent: Agent,
+    pub name: String,
+    pub renamed: bool,
+    pub pinned: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    pub session: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codex_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codex_mode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codex_effort: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<String>,
+}
+
+/// The version of a checkpoint's blob (`Kept`) this Pitwall writes and reads.
+const KEPT_V: u64 = 1;
+/// What marks a line the core wrote as a possible answer to a card (`Core::chat_written`).
+const ANSWER_MARK: &[u8] = b"control_response";
+
+/// The last of the conversation's own messages in `frames` (a session's log), by its uuid: where
+/// a chat taken back from its holder reads its log up to (`Shared::last`).
+fn last_said(frames: &[Value]) -> Option<String> {
+    frames
+        .iter()
+        .rev()
+        .filter(|frame| matches!(frame.get("type").and_then(Value::as_str), Some("user" | "assistant")) && frame.get("parent_tool_use_id").is_none_or(Value::is_null))
+        .find_map(|frame| frame.get("uuid").and_then(Value::as_str).filter(|uuid| is_uuid(uuid)).map(str::to_string))
+}
+
+/// The card a line the core wrote to a Claude chat's process answers: the request id of a
+/// `control_response`, read only of lines that hold one.
+fn answered_in(bytes: &[u8]) -> Option<String> {
+    if !bytes.windows(ANSWER_MARK.len()).any(|window| window == ANSWER_MARK) {
+        return None;
+    }
+    let frame = serde_json::from_slice::<Value>(bytes).ok()?;
+    if frame.get("type").and_then(Value::as_str) != Some("control_response") {
+        return None;
+    }
+    frame.pointer("/response/request_id").and_then(Value::as_str).map(str::to_string)
+}
+
+/// What a chat's checkpoint keeps of its tab (`write_checkpoint`): what the holder's log can't
+/// give back once the lines it covers are dropped. It lives in the holder's memory alone, handed
+/// to the Pitwall that takes the chat back, never written down. Not the chat's frames: the tab
+/// taken back reads its earlier turns from the session's log up to `last` (a Codex chat's, the
+/// shim asks Codex for them), and its cards from `pending`.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    last: Option<String>,
+    pending: Vec<KeptRequest>,
+    info: Option<ChatInfo>,
+    state: Option<ChatState>,
+    since: u64,
+    turn_began: u64,
+    finished: Option<u64>,
+    interrupted: bool,
+    session: String,
+    sent: bool,
+    reset: bool,
+    title: Option<String>,
+    title_from: Option<String>,
+    background: Vec<String>,
+    pinned: bool,
+    awake: bool,
+    streams: HashMap<String, String>,
+}
+
+/// A card's request, as the CLI asked it (`Pending`).
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct KeptRequest {
+    id: String,
+    request: Value,
+    at: u64,
+}
+
+impl Kept {
+    fn of(shared: &Shared) -> Self {
+        Self {
+            last: shared.last.clone(),
+            pending: shared.pending.iter().map(|pending| KeptRequest { id: pending.id.clone(), request: pending.request.clone(), at: pending.at }).collect(),
+            info: shared.info.clone(),
+            state: Some(shared.state),
+            since: shared.since,
+            turn_began: shared.turn_began,
+            finished: shared.finished,
+            interrupted: shared.interrupted,
+            session: shared.session.clone(),
+            sent: shared.sent,
+            reset: shared.reset,
+            title: shared.title.clone(),
+            title_from: shared.title_from.clone(),
+            background: shared.background.iter().cloned().collect(),
+            pinned: shared.pinned,
+            awake: shared.awake,
+            streams: shared.streams.clone(),
+        }
+    }
+
+    /// Into the tab taken back, standing as `state`.
+    fn restore(self, shared: &mut Shared, state: ChatState) {
+        shared.last = self.last;
+        shared.pending = self.pending.into_iter().map(|pending| Pending { id: pending.id, request: pending.request, at: pending.at }).collect();
+        shared.info = self.info;
+        shared.state = state;
+        shared.since = self.since;
+        shared.turn_began = self.turn_began;
+        shared.finished = self.finished;
+        shared.interrupted = self.interrupted;
+        shared.reset = self.reset;
+        shared.title = self.title;
+        shared.title_from = self.title_from;
+        shared.background = self.background.into_iter().collect();
+        shared.pinned = self.pinned;
+        shared.awake = self.awake;
+        shared.streams = self.streams;
+    }
+}
+
+/// Writes chat `tab`'s checkpoint where it stands (`Shared::covered`), the shim's snapshot with
+/// it for a Codex chat (`shim`).
+fn write_checkpoint(tab: &ChatTab, shared: &mut Shared, shim: Option<Value>) {
+    let Some(hold) = shared.hold.clone() else {
+        return;
+    };
+    let blob = json!({ "v": KEPT_V, "core": Kept::of(shared), "shim": shim });
+    hold.checkpoint(shared.covered, blob.to_string());
+    shared.checked = shared.covered;
+    shared.checkpoints += 1;
+    tab.changed.notify_all();
+}
+
+/// What a chat's Codex shim starts from: a new start, or a checkpoint's snapshot
+/// (`chat_back_held`).
+enum CodexPipe {
+    New(crate::chat::codex::Setup),
+    Back(crate::chat::codex::Setup, Value),
+}
+
+/// A chat process's pipes through its holder (`pipes`).
+struct Pipes {
+    writer: mpsc::Sender<String>,
+    stdout: Stdout,
+    frames: Frames,
+    codex: Option<crate::chat::codex::Codex>,
+    flushed: Arc<Flushed>,
+}
+
+/// How many fences (`crate::chat::FENCE`) a chat's writer passed: what was sent before each had
+/// reached the holder.
+#[derive(Default)]
+struct Flushed {
+    count: Mutex<u64>,
+    changed: Condvar,
+}
+
+impl Flushed {
+    fn passed(&self) -> u64 {
+        *self.count.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn pass(&self) {
+        *self.count.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) += 1;
+        self.changed.notify_all();
+    }
+
+    /// Sends a fence down `writer` and waits until it passed, `wait` at most: false when it didn't.
+    fn fence(&self, writer: &mpsc::Sender<String>, wait: Duration) -> bool {
+        let before = self.passed();
+        if writer.send(crate::chat::FENCE.to_string()).is_err() {
+            return false;
+        }
+        let deadline = Instant::now() + wait;
+        let mut count = self.count.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        while *count == before {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            count = self.changed.wait_timeout(count, left).map(|(guard, _)| guard).unwrap_or_else(|poisoned| poisoned.into_inner().0);
+        }
+        true
+    }
+}
+
+/// The core's lines go to the process through its holder, a Codex chat's through the shim, whose
+/// own lines to Codex go so with their notes; the frames come back to the reader as the holder's
+/// lines of its stdout, or as the shim makes them of Codex's. None: the shim couldn't be brought
+/// back from its snapshot.
+fn pipes(held: &Arc<hold::Held>, codex: Option<CodexPipe>) -> Option<Pipes> {
+    let flushed = Arc::new(Flushed::default());
+    match codex {
+        None => {
+            let (writer, lines) = mpsc::channel();
+            write_held(held, lines, Arc::clone(&flushed));
+            let (to_reader, frames) = mpsc::channel();
+            Some(Pipes { writer, stdout: Stdout::Frames(to_reader), frames: Box::new(frames.into_iter()), codex: None, flushed })
+        }
+        Some(pipe) => {
+            let (to_codex, codex_lines) = mpsc::channel();
+            let wire = match pipe {
+                CodexPipe::New(setup) => crate::chat::codex::wire(setup, to_codex),
+                CodexPipe::Back(setup, shim) => crate::chat::codex::wire_back(setup, shim, to_codex)?,
+            };
+            write_codex(held, codex_lines, Arc::clone(&flushed));
+            let codex = wire.codex.clone();
+            Some(Pipes { writer: wire.input, stdout: Stdout::Codex(wire.codex), frames: Box::new(wire.output.into_iter().map(|frame| Ok((frame, 0)))), codex: Some(codex), flushed })
+        }
+    }
+}
+
+/// `write_held` for a Codex chat's shim: each line with its note (`ToCodex`).
+fn write_codex(held: &Arc<hold::Held>, lines: mpsc::Receiver<crate::chat::codex::ToCodex>, flushed: Arc<Flushed>) {
     let held = Arc::clone(held);
     thread::spawn(move || {
         for line in lines {
+            if line.line == crate::chat::FENCE {
+                flushed.pass();
+                continue;
+            }
+            if !held.write_noted(line.line.as_bytes(), line.note.as_deref()) {
+                return;
+            }
+        }
+        held.close_input();
+    });
+}
+
+/// One writer: each line to the process through its holder, in the order sent, each taken before
+/// the next; its stdin ends with the channel, once what was sent before went.
+fn write_held(held: &Arc<hold::Held>, lines: mpsc::Receiver<String>, flushed: Arc<Flushed>) {
+    let held = Arc::clone(held);
+    thread::spawn(move || {
+        for line in lines {
+            if line == crate::chat::FENCE {
+                flushed.pass();
+                continue;
+            }
             if !held.write_line(line.as_bytes()) {
                 return;
             }

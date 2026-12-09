@@ -11,6 +11,13 @@
 //! itself (`thread/turns/list`) when the tab first opens, for the tab's memory alone. A new
 //! thread's title is asked of Codex as its own terminal asks it, in a thread of its own that
 //! writes nothing and reaches nothing of the chat (`Asking`).
+//!
+//! The process outlives the Pitwall that started it (its holder, CONTRACT.md §11), so the shim can
+//! be brought back: each request goes to the holder's log with a note naming its call, and the
+//! shim tells the core, after the frames of what it was given, a snapshot of itself to keep as the
+//! holder's checkpoint (`Wired::mark`). A Pitwall that comes back to the holder rebuilds the shim
+//! from it (`wire_back`) and hands it the log's entries after it, Codex's lines and its own, so
+//! that nothing is asked of Codex twice.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
@@ -20,6 +27,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use super::reader::{self, End};
@@ -47,8 +55,23 @@ const TITLE_CHARS: usize = 36;
 const TITLE_PROMPT_MAX: usize = 960;
 const TITLE_ANSWER_MAX: usize = 8 * 1024;
 const TITLE_WAIT: Duration = Duration::from_secs(30);
-/// How often the shim looks at what waits on time (a title asked for).
+/// How often the shim looks at what waits on time (a title asked for, the thread's past after a
+/// reattach).
 const TICK: Duration = Duration::from_secs(5);
+/// How far the holder's log may run past the last checkpoint the shim marked before it marks the
+/// next (CONTRACT.md §11).
+pub const CHECKPOINT_EVERY: u64 = 256;
+
+/// The id of the request for a thread's past after a reattach (`Shim::ask_back`): past any id a
+/// shim gives its own requests, so that it never stands for one the last Pitwall sent.
+const BACK_ID: u64 = 1 << 52;
+/// The version of the shim's snapshot (`Shim::snapshot`): one of another is none this one reads.
+const SNAPSHOT: u64 = 1;
+/// The most a note holds (`NOTE_CAP`, CONTRACT.md §8): a request whose note would be larger goes
+/// without one.
+const NOTE_MAX: usize = 1 << 20;
+/// How long what the shim tells the core after a reattach waits for the thread's past.
+const BACK_WAIT: Duration = Duration::from_secs(10);
 /// What the title's thread runs without, as Codex's terminal starts it: no tool, hook, memory,
 /// plugin or skill; its MCP servers are turned off by name besides, and web search.
 const TITLE_OFF: [&str; 26] = [
@@ -81,7 +104,7 @@ const TITLE_OFF: [&str; 26] = [
 ];
 
 /// What a Codex chat's process opens.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Opening {
     /// A new thread: the core takes its id as the tab's session.
     New,
@@ -91,12 +114,13 @@ pub enum Opening {
 }
 
 /// What the shim starts with.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Setup {
     pub opening: Opening,
     pub cwd: String,
     /// One of `start::CodexModel`, or Codex's own.
     pub model: Option<String>,
+    #[serde(with = "mode_word")]
     pub mode: CodexChatMode,
     pub effort: Option<String>,
     /// The thread's earlier turns go to the window: the tab's first process only.
@@ -112,8 +136,9 @@ pub enum Out {
     Core(Value),
 }
 
-/// What one of the shim's requests to Codex was for.
-#[derive(Debug)]
+/// What one of the shim's requests to Codex was for: what its note names (`note_of`).
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "call")]
 enum Call {
     Initialize,
     Models,
@@ -136,16 +161,18 @@ enum Call {
     Ignore,
     /// Nothing waits for it: its answer and its failure are let go.
     Quiet,
+    /// The thread's past asked again after a reattach, cut where the window was (`wire_back`).
+    Back,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 enum Reply {
     Rename { title: String, version: u64 },
     Files,
 }
 
 /// A message of the user's, as Codex takes it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Message {
     uuid: String,
     input: Vec<Value>,
@@ -166,7 +193,7 @@ impl Message {
 }
 
 /// A card open in the window, by what answers it.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 enum Card {
     Command { rpc: Value, amendment: Option<Value>, session: bool },
     Patch { rpc: Value, session: bool },
@@ -180,10 +207,12 @@ enum Card {
 
 /// A thread's title asked of Codex in a thread of its own that no one sees (ephemeral: no rollout,
 /// read-only, never asking), as Codex's terminal asks it.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 struct Asking {
     /// A reply to an ask that was given up is let go.
     version: u64,
+    /// A shim brought back waits for it anew.
+    #[serde(skip, default = "Instant::now")]
     since: Instant,
     prompt: String,
     /// Codex's own small model, asked with low effort; else the chat's model as it is.
@@ -194,7 +223,7 @@ struct Asking {
 }
 
 /// What a turn runs with, as Codex last took it.
-#[derive(Debug, Default, Clone, PartialEq)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 struct Applied {
     model: Option<String>,
     effort: Option<String>,
@@ -204,12 +233,44 @@ struct Applied {
 }
 
 /// What a streaming item is drawn as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 enum Stream {
     Text,
     Thinking,
 }
 
+/// How far the window was shown the thread, for its past a reattach asks of Codex again to stop
+/// there (`cut`): what came after it comes again from the holder's log.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Shown {
+    /// The turn it was last shown of; none for every turn the thread had as it opened.
+    turn: Option<String>,
+    /// That turn ended: it was shown whole.
+    whole: bool,
+    /// The last of its items the window was given done (`drawn`), by id, and how many were: Codex
+    /// may name an item of its past otherwise than it did as it ran.
+    item: Option<String>,
+    items: usize,
+    /// How many of its user messages were shown: each `turn/start` or `turn/steer` Codex took is one
+    /// item of the turn.
+    users: usize,
+}
+
+/// What waits for the thread's past after a reattach (`wire_back`): where the window was as the
+/// snapshot had it, the calls it had been shown begin and not end, and the frames for the core
+/// made meanwhile, in order.
+struct Back {
+    since: Instant,
+    shown: Shown,
+    begun: Vec<Value>,
+    held: Vec<Value>,
+}
+
+/// The chat's state as the shim last told it (`Shim::set_state`): a snapshot holds it by its word
+/// (`state_word`), never borrowed from what it was read from.
+type State = &'static str;
+
+#[derive(Serialize, Deserialize)]
 pub struct Shim {
     setup: Setup,
     next: u64,
@@ -219,6 +280,9 @@ pub struct Shim {
     models: Option<Vec<Value>>,
     ready: bool,
     turns_due: bool,
+    /// The thread's past as it first opened, until the core's `initialize` is answered: never in a
+    /// snapshot.
+    #[serde(skip)]
     history: Vec<Value>,
     version: Option<String>,
     thread: Option<String>,
@@ -238,6 +302,7 @@ pub struct Shim {
     /// What the next turn runs with.
     model: Option<String>,
     effort: Option<String>,
+    #[serde(with = "mode_word")]
     mode: CodexChatMode,
     applied: Applied,
     /// The thread's own workspace-write policy, as Codex gave it (the user's network setting).
@@ -261,7 +326,18 @@ pub struct Shim {
     /// Each MCP server's name, state and, for one that failed to start, Codex's reason.
     servers: Vec<(String, String, Option<String>)>,
     todos: u64,
-    state: &'static str,
+    #[serde(with = "state_word")]
+    state: State,
+    /// How far the window was shown the thread.
+    shown: Option<Shown>,
+    /// The calls of the items under way the window was shown begin (their `tool_use` frames), by
+    /// item: a reattach shows them again, since their past is cut before them.
+    begun: Vec<(String, Vec<Value>)>,
+    /// The latest entry of the holder's log the shim was given (`Codex::heard`, `Codex::written`).
+    seq: u64,
+    /// The thread's past asked after a reattach, and what waits for it.
+    #[serde(skip)]
+    back: Option<Back>,
 }
 
 impl Shim {
@@ -306,7 +382,146 @@ impl Shim {
             servers: Vec::new(),
             todos: 0,
             state: "idle",
+            shown: None,
+            begun: Vec::new(),
+            seq: 0,
+            back: None,
         }
+    }
+
+    /* ---------- a reattach ---------- */
+
+    /// What the shim is, for a holder's checkpoint: everything it goes on with but the thread's
+    /// past it holds for the core's `initialize`.
+    pub fn snapshot(&self) -> Value {
+        let mut snapshot = serde_json::to_value(self).unwrap_or(Value::Null);
+        if let Some(snapshot) = snapshot.as_object_mut() {
+            snapshot.insert("v".into(), json!(SNAPSHOT));
+        }
+        snapshot
+    }
+
+    /// The shim `snapshot` was taken of, with `setup` but for what it opens: the thread it has,
+    /// once it has one. None when the snapshot isn't one this version reads.
+    pub fn restore(setup: Setup, snapshot: Value) -> Option<Self> {
+        if snapshot.get("v").and_then(Value::as_u64) != Some(SNAPSHOT) {
+            return None;
+        }
+        let mut shim: Self = serde_json::from_value(snapshot).ok()?;
+        let opening = match &shim.thread {
+            Some(thread) => Opening::Resume(thread.clone()),
+            None => shim.setup.opening.clone(),
+        };
+        shim.setup = Setup { opening, ..setup };
+        Some(shim)
+    }
+
+    /// A shim brought back to a window that holds nothing: the thread's past is asked of Codex
+    /// again, and what the shim tells the core meanwhile waits behind it (`pass`). Nothing is asked
+    /// when the window was shown nothing, or isn't to be given the past.
+    fn ask_back(&mut self) -> Vec<Out> {
+        let (Some(thread), Some(shown), true) = (self.thread.clone(), self.shown.clone(), self.setup.history) else {
+            return Vec::new();
+        };
+        // The window saw no stream begin: the messages under way come whole as they end.
+        self.streams.clear();
+        let begun = self.begun.iter().flat_map(|(_, frames)| frames.iter().cloned()).collect();
+        self.back = Some(Back { since: Instant::now(), shown, begun, held: Vec::new() });
+        // Under an id no request of the last Pitwall's has: what it sent after the snapshot comes
+        // in the log under the ids from `next` on (`written`).
+        self.calls.insert(BACK_ID, Call::Back);
+        vec![Out::Codex(json!({ "id": BACK_ID, "method": "thread/turns/list", "params": { "threadId": thread, "limit": HISTORY_TURNS, "sortDirection": "desc", "itemsView": "full" } }))]
+    }
+
+    /// What goes to the core now of `out`: while the thread's past is awaited after a reattach,
+    /// none of it, held in order for after it.
+    fn pass(&mut self, out: Vec<Out>) -> Vec<Out> {
+        let Some(back) = self.back.as_mut() else {
+            return out;
+        };
+        out.into_iter()
+            .filter_map(|line| match line {
+                Out::Core(frame) => {
+                    back.held.push(frame);
+                    None
+                }
+                codex => Some(codex),
+            })
+            .collect()
+    }
+
+    /// The thread's past isn't waited for any longer (it failed, or was too long coming): what
+    /// waited goes on without it.
+    fn let_back(&mut self, out: &mut Vec<Out>) {
+        if let Some(back) = self.back.take() {
+            out.extend(back.begun.into_iter().chain(back.held).map(Out::Core));
+        }
+    }
+
+    /// A line the shim wrote to Codex, as the holder's log has it with its note: in use the echo of
+    /// what was just sent, which changes nothing; after a reattach what was sent after the
+    /// snapshot. A request at or past `next` is one this shim never made, its call given back from
+    /// its note; one below it is its own, waiting or answered, and stays so. An answer to Codex's
+    /// own request closes the card it answered.
+    pub fn written(&mut self, line: &[u8], note: Option<&[u8]>) -> Vec<Out> {
+        let mut out = Vec::new();
+        let Ok(line) = serde_json::from_slice::<Value>(line) else {
+            return out;
+        };
+        match (line.get("method"), line.get("id")) {
+            (Some(_), Some(id)) => {
+                let Some(id) = id.as_u64().filter(|id| *id >= self.next && *id < BACK_ID) else {
+                    return out;
+                };
+                self.next = id + 1;
+                if let Some(call) = note.and_then(|note| call_of(note, &line)) {
+                    self.sent(&call);
+                    self.calls.insert(id, call);
+                }
+            }
+            (None, Some(id)) => {
+                let card = card_of(id);
+                if self.cards.remove(&card).is_some() {
+                    out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": card })));
+                    self.cards_settled(&mut out);
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+
+    /// What sending `call` had set, for a request the shim learns of from the log alone (an action
+    /// of the user's, which the log doesn't hold, sent after the snapshot): the turn starting, a
+    /// name on its way, the queued messages it took or cancelled.
+    fn sent(&mut self, call: &Call) {
+        let taken: Vec<&str> = match call {
+            Call::Start { messages } | Call::Steer { messages } => messages.iter().map(|message| message.uuid.as_str()).collect(),
+            Call::Interrupt { cancelled, .. } => cancelled.iter().map(String::as_str).collect(),
+            _ => Vec::new(),
+        };
+        self.waiting.retain(|message| !taken.contains(&message.uuid.as_str()));
+        self.later.retain(|message| !taken.contains(&message.uuid.as_str()));
+        match call {
+            Call::Start { .. } | Call::Ignore if self.turn.is_none() => {
+                self.starting = true;
+                self.plan = None;
+            }
+            Call::Name { version, .. } | Call::Answer { how: Reply::Rename { version, .. }, .. } => {
+                self.name_version = self.name_version.max(*version);
+                self.naming = true;
+            }
+            _ => {}
+        }
+    }
+
+    /// Where the window was shown `turn`: from its start when it is another than the last.
+    fn shown_in(&mut self, turn: &str) -> &mut Shown {
+        let shown = self.shown.get_or_insert_with(Shown::default);
+        if shown.turn.as_deref() != Some(turn) {
+            *shown = Shown { turn: Some(turn.to_string()), ..Shown::default() };
+        }
+        shown
     }
 
     /* ---------- what goes out ---------- */
@@ -734,6 +949,10 @@ impl Shim {
                 if self.applied.writes == Some(true) {
                     self.workspace = result.get("sandbox").cloned();
                 }
+                // A thread opened again: the window holds its past, given now or by the last process.
+                if self.setup.opening != Opening::New {
+                    self.shown = Some(Shown::default());
+                }
                 self.ready = true;
                 match self.thread.clone() {
                     Some(thread) if self.setup.history && self.setup.opening != Opening::New => {
@@ -755,10 +974,24 @@ impl Shim {
                 self.turns_due = false;
                 self.finish(&mut out);
             }
+            // The past after a reattach: up to where the window was, then what waited for it. Nothing
+            // else changes with it; one given up on is let go.
+            Call::Back => {
+                if let Some(back) = self.back.take() {
+                    let mut turns = result.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
+                    turns.reverse();
+                    let frames: Vec<Value> = cut(turns, &back.shown).iter().flat_map(past_turn).collect();
+                    if !frames.is_empty() {
+                        out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": frames })));
+                    }
+                    out.extend(back.begun.into_iter().chain(back.held).map(Out::Core));
+                }
+            }
             Call::Start { messages } => {
                 self.starting = false;
                 if let Some(turn) = result.pointer("/turn/id").and_then(Value::as_str) {
                     self.turn = Some(turn.to_string());
+                    self.shown_in(turn).users += 1;
                 }
                 out.extend(messages.iter().filter(|message| !message.quiet).map(replay));
                 self.note_title(&messages, &mut out);
@@ -767,6 +1000,9 @@ impl Shim {
                 }
             }
             Call::Steer { messages } => {
+                if let Some(turn) = self.turn.clone() {
+                    self.shown_in(&turn).users += 1;
+                }
                 out.extend(messages.iter().filter(|message| !message.quiet).map(replay));
                 self.note_title(&messages, &mut out);
             }
@@ -924,9 +1160,13 @@ impl Shim {
         self.name_thread(out);
     }
 
-    /// What waits on time: a title asked for longer than Codex's terminal waits for one.
+    /// What waits on time: a title asked for longer than Codex's terminal waits for one, and the
+    /// thread's past after a reattach, waited for `BACK_WAIT` at most.
     pub fn tick(&mut self) -> Vec<Out> {
         let mut out = Vec::new();
+        if self.back.as_ref().is_some_and(|back| back.since.elapsed() >= BACK_WAIT) {
+            self.let_back(&mut out);
+        }
         if let Some(version) = self.asking.as_ref().filter(|asking| asking.since.elapsed() >= TITLE_WAIT).map(|asking| asking.version) {
             self.title_given_up(version, &mut out);
         }
@@ -978,6 +1218,7 @@ impl Shim {
                 self.turns_due = false;
                 self.finish(&mut out);
             }
+            Call::Back => self.let_back(&mut out),
             Call::Start { messages } => {
                 self.starting = false;
                 self.stop_answered(&mut out);
@@ -1101,10 +1342,7 @@ impl Shim {
     }
 
     fn request(&mut self, method: &str, id: Value, params: Value) -> Vec<Out> {
-        let card = format!("codex-{}", match &id {
-            Value::String(id) => id.clone(),
-            other => other.to_string(),
-        });
+        let card = card_of(&id);
         let mut out = Vec::new();
         let request = match method {
             "item/commandExecution/requestApproval" => {
@@ -1294,11 +1532,7 @@ impl Shim {
                 }
             }
             "serverRequest/resolved" => {
-                let id = params.get("requestId").map(|id| match id {
-                    Value::String(id) => id.clone(),
-                    other => other.to_string(),
-                });
-                if let Some(card) = id.map(|id| format!("codex-{id}")).filter(|card| self.cards.contains_key(card)) {
+                if let Some(card) = params.get("requestId").map(card_of).filter(|card| self.cards.contains_key(card)) {
                     self.cards.remove(&card);
                     out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": card })));
                     self.cards_settled(&mut out);
@@ -1330,6 +1564,10 @@ impl Shim {
             }
         }
         self.changes.clear();
+        self.begun.clear();
+        if let Some(turn) = turn_id.as_str() {
+            self.shown_in(turn).whole = true;
+        }
         self.turn = None;
         self.starting = false;
         // A turn that ended without its message's item (or whose save failed) names it now.
@@ -1393,19 +1631,30 @@ impl Shim {
                 out.push(stream(json!({ "type": "message_start", "message": { "id": id, "role": "assistant" } })));
                 out.push(stream(json!({ "type": "content_block_start", "index": 0, "content_block": block })));
             }
-            "fileChange" => {
-                if let Some(changes) = item.get("changes") {
-                    self.changes.insert(id.clone(), changes.clone());
+            _ => {
+                if kind == "fileChange" {
+                    if let Some(changes) = item.get("changes") {
+                        self.changes.insert(id.clone(), changes.clone());
+                    }
                 }
-                out.extend(tool_uses(item, &turn).into_iter().map(Out::Core));
+                let calls = tool_uses(item, &turn);
+                if !calls.is_empty() {
+                    self.begun.push((id, calls.clone()));
+                }
+                out.extend(calls.into_iter().map(Out::Core));
             }
-            _ => out.extend(tool_uses(item, &turn).into_iter().map(Out::Core)),
         }
     }
 
     fn item_completed(&mut self, item: &Value, turn: &str, out: &mut Vec<Out>) {
         let id = item.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
         let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
+        self.begun.retain(|(begun, _)| *begun != id);
+        if drawn(item) {
+            let shown = self.shown_in(turn);
+            shown.item = Some(id.clone());
+            shown.items += 1;
+        }
         let turn = json!(turn);
         match kind {
             "agentMessage" | "reasoning" => {
@@ -1785,6 +2034,142 @@ fn workspace_write() -> Value {
     json!({ "type": "workspaceWrite", "writableRoots": [], "networkAccess": false, "excludeTmpdirEnvVar": false, "excludeSlashTmp": false })
 }
 
+/// The card a request of Codex's is in the window, by the request's id.
+fn card_of(id: &Value) -> String {
+    match id {
+        Value::String(id) => format!("codex-{id}"),
+        other => format!("codex-{other}"),
+    }
+}
+
+/* ---------- a reattach ---------- */
+
+/// Whether the window is given an item once it is done, as it runs and in the thread's past alike
+/// (`past_turn`): what the agent said, a compaction, a tool's call. Never the user's words (their
+/// echo comes as Codex takes them), the agent's thinking (left out of the past) or a plan (its row
+/// comes at the turn's end).
+fn drawn(item: &Value) -> bool {
+    match item.get("type").and_then(Value::as_str).unwrap_or_default() {
+        "agentMessage" | "contextCompaction" | "commandExecution" | "fileChange" | "mcpToolCall" | "dynamicToolCall" | "webSearch" | "imageView" => true,
+        "collabAgentToolCall" => item.get("tool").and_then(Value::as_str) == Some("spawnAgent"),
+        _ => false,
+    }
+}
+
+/// The turns of the thread's past, oldest first, through where the window was (`Shown`): every
+/// turn before its turn and, of that one unless it ended, its user messages and done items as far
+/// as the window was shown them. All of them when its turn isn't among them (every turn the
+/// thread had, or one Codex didn't list yet).
+fn cut(mut turns: Vec<Value>, shown: &Shown) -> Vec<Value> {
+    let Some(at) = shown.turn.as_ref().and_then(|turn| turns.iter().position(|listed| listed.get("id").and_then(Value::as_str) == Some(turn))) else {
+        return turns;
+    };
+    turns.truncate(at + 1);
+    if shown.whole {
+        return turns;
+    }
+    if let Some(items) = turns[at].get_mut("items").and_then(Value::as_array_mut) {
+        // Codex names its done items as it ran them, else they are counted.
+        let last = shown.item.as_ref().and_then(|last| items.iter().position(|item| drawn(item) && item.get("id").and_then(Value::as_str) == Some(last)));
+        let (mut index, mut users, mut done) = (0, 0, 0);
+        items.retain(|item| {
+            let at = index;
+            index += 1;
+            if item.get("type").and_then(Value::as_str) == Some("userMessage") {
+                users += 1;
+                return users <= shown.users;
+            }
+            if !drawn(item) {
+                return false;
+            }
+            done += 1;
+            match last {
+                Some(last) => at <= last,
+                None => done <= shown.items,
+            }
+        });
+    }
+    turns
+}
+
+/// The note a request goes to the holder's log with (CONTRACT.md §11): the call its id is. A
+/// message's input is the request's own, so the note keeps how many of its blocks are the
+/// message's, never its text or pictures twice, and of its plain words what a title is asked with.
+/// None past `NOTE_MAX`.
+fn note_of(call: &Call) -> Option<Vec<u8>> {
+    let mut call = serde_json::to_value(call).ok()?;
+    for message in call.get_mut("messages").and_then(Value::as_array_mut).into_iter().flatten() {
+        let Some(message) = message.as_object_mut() else {
+            continue;
+        };
+        let blocks = message.remove("input").and_then(|input| input.as_array().map(Vec::len)).unwrap_or(0);
+        message.remove("text");
+        message.insert("blocks".into(), json!(blocks));
+        if let Some(about) = message.get("about").and_then(Value::as_str).filter(|about| about.len() > TITLE_PROMPT_MAX) {
+            let mut end = TITLE_PROMPT_MAX;
+            while !about.is_char_boundary(end) {
+                end -= 1;
+            }
+            let about = about[..end].to_string();
+            message.insert("about".into(), json!(about));
+        }
+    }
+    let note = serde_json::to_vec(&call).ok()?;
+    (note.len() <= NOTE_MAX).then_some(note)
+}
+
+/// The call a request's note names (`note_of`), its messages given their input and text back
+/// from the request's line.
+fn call_of(note: &[u8], line: &Value) -> Option<Call> {
+    let mut call: Value = serde_json::from_slice(note).ok()?;
+    let mut input = line.pointer("/params/input").and_then(Value::as_array).cloned().unwrap_or_default().into_iter();
+    for message in call.get_mut("messages").and_then(Value::as_array_mut).into_iter().flatten() {
+        let Some(message) = message.as_object_mut() else {
+            continue;
+        };
+        let blocks = message.remove("blocks").and_then(|blocks| blocks.as_u64()).and_then(|blocks| usize::try_from(blocks).ok()).unwrap_or(0);
+        let own: Vec<Value> = input.by_ref().take(blocks).collect();
+        let text = own.iter().find(|block| block.get("type").and_then(Value::as_str) == Some("text")).and_then(|block| block.get("text")).and_then(Value::as_str).unwrap_or_default().to_string();
+        message.insert("text".into(), json!(text));
+        message.insert("input".into(), Value::Array(own));
+    }
+    serde_json::from_value(call).ok()
+}
+
+/// A Codex chat's mode in a snapshot, by its word (`CodexChatMode::word`).
+mod mode_word {
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    use crate::start::CodexChatMode;
+
+    pub fn serialize<S: Serializer>(mode: &CodexChatMode, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(mode.word())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<CodexChatMode, D::Error> {
+        let word = String::deserialize(deserializer)?;
+        CodexChatMode::parse(&word).ok_or_else(|| D::Error::custom("no such mode"))
+    }
+}
+
+/// The chat's state in a snapshot: one of those the shim tells (`Shim::set_state`).
+mod state_word {
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    const STATES: [&str; 3] = ["idle", "running", "requires_action"];
+
+    pub fn serialize<S: Serializer>(state: &str, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(state)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<&'static str, D::Error> {
+        let state = String::deserialize(deserializer)?;
+        STATES.into_iter().find(|known| *known == state).ok_or_else(|| D::Error::custom("no such state"))
+    }
+}
+
 /* ---------- the process ---------- */
 
 /// The command a Codex chat runs, not started: `codex app-server` in the project's folder, with
@@ -1815,6 +2200,13 @@ fn prepare(command: &mut Command, home: Option<&Path>) {
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
 }
 
+/// A line to Codex and the note the holder keeps beside it in its log (CONTRACT.md §11).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToCodex {
+    pub line: String,
+    pub note: Option<Vec<u8>>,
+}
+
 /// The shim between the core and a Codex chat's app server: the core writes `input` as it writes
 /// a `claude`'s stdin and reads `output` as its stdout; what Codex writes is handed in through
 /// `codex`, and what goes to Codex goes out on the channel `wire` was given, a line at a time,
@@ -1825,27 +2217,56 @@ pub struct Wire {
     pub codex: Codex,
 }
 
-/// Codex's side of the shim: its stdout, as the holder hands it on.
+/// Codex's side of the shim: the holder's log of the chat, its entries handed on as they come
+/// (or come again, after a reattach), each with its seq.
+#[derive(Clone)]
 pub struct Codex {
     wired: Arc<Mutex<Wired>>,
 }
 
 impl Codex {
-    /// A line Codex wrote, read (`reader::line`).
-    pub fn heard(&self, line: Value) {
+    /// A line Codex wrote, read (`reader::line`): the log's entry `seq`, live or replayed.
+    pub fn heard(&self, line: Value, seq: u64) {
         let mut wired = lock(&self.wired);
+        wired.shim.seq = wired.shim.seq.max(seq);
         let out = wired.shim.heard_codex(line);
+        let sent = out.iter().any(|line| matches!(line, Out::Codex(_)));
         wired.send(out);
+        // What the shim asked of Codex of itself is never asked again by a replay of this line.
+        if sent || wired.due() {
+            wired.mark();
+        }
+    }
+
+    /// A line the shim wrote to Codex and its note, the log's entry `seq`: the echo of what it just
+    /// sent, or one replayed after a reattach.
+    pub fn written(&self, line: &[u8], note: Option<&[u8]>, seq: u64) {
+        let mut wired = lock(&self.wired);
+        wired.shim.seq = wired.shim.seq.max(seq);
+        let out = wired.shim.written(line, note);
+        wired.send(out);
+        if wired.due() {
+            wired.mark();
+        }
+    }
+
+    /// A checkpoint is marked now (a quit that leaves Codex running): nothing once Codex ended.
+    pub fn checkpoint(&self) {
+        lock(&self.wired).mark();
     }
 
     /// Codex's stdout ended (`End::Eof`), or what it wrote can't be read: the core is told so,
     /// and both sides close: Codex's stdin, and the core's output.
     pub fn ended(&self, end: End) {
         let mut wired = lock(&self.wired);
+        // What waited for the thread's past goes first.
+        let mut out = Vec::new();
+        wired.shim.let_back(&mut out);
         if end != End::Eof {
             let text = if end == End::TooLong { t!("chatCore.error.lineTooLong") } else { t!("chatCore.error.wire") };
-            wired.send(vec![Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "wire", "text": text }))]);
+            out.push(Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "wire", "text": text })));
         }
+        wired.send(out);
         wired.core = None;
         wired.codex = None;
     }
@@ -1855,17 +2276,23 @@ impl Codex {
 /// other's.
 struct Wired {
     shim: Shim,
-    codex: Option<mpsc::Sender<String>>,
+    codex: Option<mpsc::Sender<ToCodex>>,
     core: Option<mpsc::Sender<Value>>,
+    /// The seq of the last checkpoint marked.
+    marked: u64,
 }
 
 impl Wired {
+    /// Each request goes to Codex with the note of its call (`note_of`); the frames for the core
+    /// wait while the thread's past is awaited after a reattach (`Shim::pass`).
     fn send(&mut self, out: Vec<Out>) {
-        for line in out {
+        for line in self.shim.pass(out) {
             match line {
                 Out::Codex(line) => {
+                    let request = line.get("method").and(line.get("id")).and_then(Value::as_u64);
+                    let note = request.and_then(|id| self.shim.calls.get(&id)).and_then(note_of);
                     if let Some(codex) = &self.codex {
-                        let _ = codex.send(line.to_string());
+                        let _ = codex.send(ToCodex { line: line.to_string(), note });
                     }
                 }
                 Out::Core(line) => {
@@ -1875,6 +2302,23 @@ impl Wired {
                 }
             }
         }
+    }
+
+    /// The log ran `CHECKPOINT_EVERY` past the last checkpoint.
+    fn due(&self) -> bool {
+        self.shim.seq >= self.marked + CHECKPOINT_EVERY
+    }
+
+    /// Tells the core, after every frame made of the log's entries through the latest it was
+    /// given, the shim as it is: what the core keeps as the holder's checkpoint covering that
+    /// entry (`{"type":"pitwall","kind":"checkpoint","seq":…,"shim":…}`).
+    fn mark(&mut self) {
+        if self.core.is_none() {
+            return;
+        }
+        self.marked = self.shim.seq;
+        let marker = json!({ "type": "pitwall", "kind": "checkpoint", "seq": self.shim.seq, "shim": self.shim.snapshot() });
+        self.send(vec![Out::Core(marker)]);
     }
 }
 
@@ -1886,10 +2330,25 @@ fn lock(wired: &Mutex<Wired>) -> std::sync::MutexGuard<'_, Wired> {
 /// lines, and one that tells the shim the time (`Shim::tick`) until Codex's side is closed. The
 /// core closing its side closes Codex's stdin (Codex ends at its end); Codex's stdout ending
 /// (`Codex::ended`) closes the core's.
-pub fn wire(setup: Setup, to_codex: mpsc::Sender<String>) -> Wire {
+pub fn wire(setup: Setup, to_codex: mpsc::Sender<ToCodex>) -> Wire {
+    wire_shim(Shim::new(setup), Vec::new(), to_codex)
+}
+
+/// A shim brought back from a checkpoint's snapshot (`Shim::snapshot`), for a Codex chat whose
+/// holder outlived the Pitwall that started it. None when the snapshot isn't one this version reads.
+pub fn wire_back(setup: Setup, shim: Value, to_codex: mpsc::Sender<ToCodex>) -> Option<Wire> {
+    let mut shim = Shim::restore(setup, shim)?;
+    let asked = shim.ask_back();
+    Some(wire_shim(shim, asked, to_codex))
+}
+
+/// `wire` for `shim`, which says `first` before anything else.
+fn wire_shim(shim: Shim, first: Vec<Out>, to_codex: mpsc::Sender<ToCodex>) -> Wire {
     let (input, core_lines) = mpsc::channel::<String>();
     let (to_core, output) = mpsc::channel();
-    let wired = Arc::new(Mutex::new(Wired { shim: Shim::new(setup), codex: Some(to_codex), core: Some(to_core) }));
+    let marked = shim.seq;
+    let wired = Arc::new(Mutex::new(Wired { shim, codex: Some(to_codex), core: Some(to_core), marked }));
+    lock(&wired).send(first);
     {
         let wired = Arc::clone(&wired);
         thread::spawn(move || loop {
@@ -1899,18 +2358,31 @@ pub fn wire(setup: Setup, to_codex: mpsc::Sender<String>) -> Wire {
                 break;
             }
             let out = wired.shim.tick();
+            let sent = out.iter().any(|line| matches!(line, Out::Codex(_)));
             wired.send(out);
+            if sent {
+                wired.mark();
+            }
         });
     }
     {
         let wired = Arc::clone(&wired);
         thread::spawn(move || {
             for line in core_lines {
+                // Through to the writer after what the lines before it made.
+                if line == super::FENCE {
+                    if let Some(codex) = &lock(&wired).codex {
+                        let _ = codex.send(ToCodex { line, note: None });
+                    }
+                    continue;
+                }
                 match reader::line(line.as_bytes(), false) {
                     Ok(Some(frame)) => {
                         let mut wired = lock(&wired);
                         let out = wired.shim.heard_core(frame);
                         wired.send(out);
+                        // What the user did is no line of the log: the shim after it is kept at once.
+                        wired.mark();
                     }
                     Ok(None) => {}
                     Err(_) => break,
