@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.36.3](https://github.com/aenzenith/pitwall/compare/v1.36.2...v1.36.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **chat:** a message queued behind a Claude turn survived a quit, an update and a crash ([f4ccf44](https://github.com/aenzenith/pitwall/commit/f4ccf440c1fbb6013f7964daf4ff5cb0128e3891))
+* **resume:** Codex chats and tabs came back after a quit beside an untied codex ([6d9ccc0](https://github.com/aenzenith/pitwall/commit/6d9ccc0f4848b197dd1407596dd6032bb7939401))
+* **terminal:** kept tabs came back with their agents' waits and Codex sessions tied ([7dfddb1](https://github.com/aenzenith/pitwall/commit/7dfddb15bb22268f1e471b22f20dedd67379bbb6))
+
 ## [1.36.2](https://github.com/aenzenith/pitwall/compare/v1.36.1...v1.36.2) (2026-12-09)
 
 
