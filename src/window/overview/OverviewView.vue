@@ -509,13 +509,13 @@ function act(what: string): void {
   // A meeting's "Katıl" on the road: the core opens its link.
   if (kind === "join") return join(what.slice(5));
   if (!lane) return;
-  // A CI gate (Kontrol noktası), one click: its lane looked at (never let go, as a click on the lane
-  // would) and, whatever its colour, the run's call opened over the road, a green run's gate leaving
+  // A CI gate (Kontrol noktası), one click: whatever its colour, the run's call opened over the
+  // road, as an agent's light opens its own, its lane not looked at for it (the user's word,
+  // 2026-12-09: "oturum bitti izin vs şeyine tıklayınca gibi dialog"), a green run's gate leaving
   // the road with it; a review's has no run of its own and shows the lane's panel, whose Kod
   // section holds it.
   if (kind === "code") {
-    selectLane(lane.path);
-    if (b || !codeOf(lane.path)?.run) return;
+    if (b || !codeOf(lane.path)?.run) return selectLane(lane.path);
     runCall.value = lane.path;
     seeGreen(lane.path);
   } else if (kind === "lane") focusLane(lane.path);
@@ -4035,7 +4035,7 @@ onBeforeUnmount(() => {
 }
 
 /* A CI run's gate (Kontrol noktası): what it is over the branch, in its colour; a click opens the
-   lane's panel, a double click the run's call. */
+   run's call over the road (a review's, the lane's panel). */
 .overview .lb.ci {
   flex-direction: column;
   gap: 1px;
@@ -4089,6 +4089,12 @@ onBeforeUnmount(() => {
   color: var(--warn-text);
 }
 
+/* Pointed at: its ground a step lighter over its own colour, its words and edge brighter. */
+.overview .lb.ci:hover {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1));
+  filter: brightness(1.2);
+}
+
 :root[data-theme="light"] .overview .lb.ci {
   background: rgba(255, 255, 255, 0.92);
   color: var(--text-strong);
@@ -4112,6 +4118,11 @@ onBeforeUnmount(() => {
 :root[data-theme="light"] .overview .lb.ci.ask {
   background: rgba(255, 250, 235, 0.94);
   color: var(--warn-text);
+}
+
+:root[data-theme="light"] .overview .lb.ci:hover {
+  background-image: linear-gradient(rgba(15, 17, 20, 0.07), rgba(15, 17, 20, 0.07));
+  filter: none;
 }
 
 /* A lap of no lane: its gantry's words at its left end. Quiet ahead, a chip at now. */

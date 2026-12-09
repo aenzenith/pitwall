@@ -1273,8 +1273,8 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
   });
   for (const gate of road.gates) {
     if (gate.ci) {
-      // A CI run's or a review's words over its gate: a click opens the lane's panel, a double
-      // click the run's call (OverviewView).
+      // A CI run's or a review's words over its gate: a click opens the run's call, a review's
+      // the lane's panel (OverviewView).
       const at = gateAt(gate, look);
       if (at > tMax || gateGone(gate, look)) continue;
       out.push({
