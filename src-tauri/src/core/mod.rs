@@ -24,7 +24,7 @@ use crate::git::GitInfo;
 use crate::hooks::ClaudeHook;
 use crate::i18n::{self, t};
 use crate::ports::Reservations;
-use crate::process::{self, kill_tree};
+use crate::process;
 use crate::registry::{now_ms, same_path, Favourite, Issue, PidEntry, Registry, WindowRecord};
 use crate::resolve::PackageManager;
 use crate::settings::{ProjectSettings, Settings};
@@ -40,6 +40,7 @@ mod claude_state;
 mod dependencies;
 mod discover;
 mod history;
+mod hold;
 mod jobs;
 mod layout;
 mod open;
@@ -152,8 +153,9 @@ pub enum CoreEvent {
     Notify { path: String, title: String, body: String },
     /// Play one of Pitwall's sounds (`sound.rs`), by id.
     Sound(String),
-    /// Output of a project terminal.
-    Terminal { id: u64, seq: u64, data: String },
+    /// Output of a project terminal; `answers`, whether its holder answers the terminal's
+    /// queries (`TerminalBuffer::answers`) as it is drawn.
+    Terminal { id: u64, seq: u64, data: String, answers: bool },
     /// A project terminal ended.
     TerminalExit { id: u64 },
     /// Show this terminal in the main window: a Claude session runs in it.
@@ -418,6 +420,8 @@ pub struct Core {
     codex_hook: std::sync::OnceLock<crate::codex_hooks::CodexHook>,
     /// Codex's day tokens, as `day_tokens` holds Claude's.
     codex_day_tokens: Mutex<day_tokens::DayTokens>,
+    /// The terminals' holders (`hold.rs`).
+    holds: hold::Holds,
 }
 
 fn folder_name(path: &str) -> String {
@@ -474,6 +478,7 @@ impl Core {
         let clickup_summary = clickup.summary();
         let hosts = hosts::Hosts::load(&cfg.settings_file);
         let bitbucket_token = hosts.summary();
+        let holds = hold::Holds::new(cfg.settings_file.parent().unwrap_or(Path::new(".")));
 
         Arc::new(Self {
             registry,
@@ -494,6 +499,7 @@ impl Core {
             terminals: Mutex::new(HashMap::new()),
             chat_tabs: Mutex::new(HashMap::new()),
             shown: Arc::default(),
+            holds,
             rests: Mutex::new(HashMap::new()),
             activity: Mutex::new(activity::Recorder::default()),
             day_tokens: Mutex::new(day_tokens::DayTokens::default()),
@@ -533,8 +539,11 @@ impl Core {
         (self.sink)(event);
     }
 
-    /// Quit: every server goes, nothing is left behind.
+    /// Quit: every server goes, nothing is left behind but the terminal tabs whose holders run on
+    /// (`hold.rs`): kept when this quit keeps them (`Core::leaving`: an update's restart, a switch
+    /// to another Pitwall, "Ajanlar çalışsın, kapat", Settings' "Sürsün"), else ended with the rest.
     pub fn dispose(&self) {
+        let leave = self.leaving();
         self.flush_day_tokens();
         self.record_app("stop");
         self.board_quit();
@@ -553,10 +562,9 @@ impl Core {
         pids.extend(self.chat_groups().into_iter().map(|entry| entry.pid));
         pids.sort_unstable();
         pids.dedup();
-        // The tabs' jobs go with their shells. On Windows a tab's whole tree is in a job of its
-        // own (`process::contain`), which ending the shell ends.
-        #[cfg(unix)]
-        self.hang_up_terminals();
+        // The tabs' jobs go with their shells, or run on with them in their holders. On Windows a
+        // tab's whole tree is in a job of its holder's, which ending the shell ends.
+        self.let_go_terminals(leave);
 
         if !pids.is_empty() {
             process::stop_groups(&pids, Duration::from_millis(600), Duration::ZERO);

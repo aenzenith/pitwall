@@ -14,7 +14,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::layout::SavedLayout;
-use super::restore::write_private;
+use super::restore::{write_private, HeldTab};
 use super::reveal::{is_session_id, Liveness, Opened};
 use super::shells::{shell_or_none, Shell};
 use super::terminal::{Launch, TAB_NAME_MAX};
@@ -49,6 +49,29 @@ struct OpenTab {
     /// when so, as no record before it has it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     read_only: bool,
+    /// It ran on in its holder, a process of its own (`hold.rs`), when Pitwall quit: the next
+    /// start takes it back from the holder whatever Settings says of the rest, and this record
+    /// keeps only its place among the panes (and its session, for a holder gone by then).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held: Option<HeldTab>,
+    /// The tab it came back as from its holder (`Core::reattach_holders`), in this run only.
+    #[serde(skip)]
+    taken: Option<u64>,
+    /// Its holder runs, but not for this Pitwall: neither offered nor opened. It keeps its holder
+    /// (`held`), which a later start looks for again.
+    #[serde(skip)]
+    away: bool,
+    /// It came back from its holder in the run that kept this offer unanswered, and is no more:
+    /// it keeps its place among the panes and is never opened again. Written only when so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    gone: bool,
+}
+
+impl OpenTab {
+    /// Still to be put back: not one that ran on in its holder.
+    fn offered(&self) -> bool {
+        self.taken.is_none() && !self.away && !self.gone
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -121,7 +144,7 @@ pub(super) fn offer(inner: &Inner) -> Option<ResumeOffer> {
                 name: folder_name(&project.path),
                 server: project.server,
                 commands: project.commands.iter().filter_map(|id| known.iter().find(|command| &command.id == id)).map(|command| command.name.clone()).collect(),
-                terminals: project.tabs.len(),
+                terminals: project.tabs.iter().filter(|tab| tab.offered()).count(),
             }
         })
         .collect();
@@ -138,12 +161,25 @@ impl Core {
     /// that was never answered is kept for the next start instead.
     pub fn save_last_session(&self) {
         let file = self.resume_file();
-        if self.lock().settings.resume == "never" {
+        // Tabs whose holders run on are taken back at the next start, whatever Settings says of
+        // the rest: the record keeps their places among the panes.
+        let keeping = self.keeps_sessions();
+        let never = self.lock().settings.resume == "never";
+        if never && !keeping {
             let _ = fs::remove_file(&file);
             return;
         }
 
-        let standing = self.standing();
+        let mut standing = self.standing();
+        if keeping {
+            standing.tabs = standing.tabs.into_iter().map(super::restore::Tab::into_held).collect();
+        }
+        if never {
+            standing.servers.clear();
+            standing.commands.clear();
+            standing.elevated.clear();
+            standing.tabs.retain(|tab| tab.held.is_some());
+        }
         let mut projects: Vec<OpenProject> = Vec::new();
         let mut entry = |path: &str| -> usize {
             match projects.iter().position(|project| project.path == path) {
@@ -166,7 +202,25 @@ impl Core {
         }
         for tab in &standing.tabs {
             let name = tab.renamed.then(|| tab.name.clone());
-            filled.push((entry(&tab.path), false, None, Some(OpenTab { name, session: tab.session.clone(), agent: tab.agent, shell: tab.shell, account: tab.account.clone(), kind: tab.kind.clone(), pinned: tab.pinned, read_only: tab.read_only })));
+            filled.push((
+                entry(&tab.path),
+                false,
+                None,
+                Some(OpenTab {
+                    name,
+                    session: tab.session.clone(),
+                    agent: tab.agent,
+                    shell: tab.shell,
+                    account: tab.account.clone(),
+                    kind: tab.kind.clone(),
+                    pinned: tab.pinned,
+                    read_only: tab.read_only,
+                    held: tab.held.clone(),
+                    taken: None,
+                    away: false,
+                    gone: false,
+                }),
+            ));
         }
         let elevated: Vec<usize> = standing.elevated.iter().map(|(path, _)| entry(path)).collect();
         for (at, server, command, tab) in filled {
@@ -195,7 +249,16 @@ impl Core {
         // record only counts them, for the next start to say so.
         let open = projects.iter().any(|project| project.server || !project.commands.is_empty() || !project.tabs.is_empty());
         let record = match (open, self.lock().resume.take()) {
-            (false, Some(kept)) => Record { v: 1, at: kept.at, projects: kept.projects },
+            (false, Some(mut kept)) => {
+                // A tab that came back from its holder is closed by now (it would be open else):
+                // it stays only as a place, so that the offer never opens it as a new tab.
+                for tab in kept.projects.iter_mut().flat_map(|project| project.tabs.iter_mut()) {
+                    if tab.taken.take().is_some() {
+                        tab.gone = true;
+                    }
+                }
+                Record { v: 1, at: kept.at, projects: kept.projects }
+            }
             (false, None) if projects.is_empty() => {
                 let _ = fs::remove_file(&file);
                 return;
@@ -224,13 +287,54 @@ impl Core {
             let inner = self.lock();
             (inner.settings.resume.clone(), inner.settings.clone())
         };
-        if restored || mode == "never" {
+        if restored {
             return;
         }
-        let Ok(record) = serde_json::from_slice::<Record>(&raw) else {
+        let Ok(mut record) = serde_json::from_slice::<Record>(&raw) else {
             return;
         };
         if record.v != 1 {
+            return;
+        }
+        // The tabs that ran on in their holders came back already (`Core::reattach_holders`);
+        // one whose holder is gone (a logout, a restart of the Mac) is put back as any other.
+        for project in &mut record.projects {
+            for tab in &mut project.tabs {
+                let Some(held) = tab.held.clone() else {
+                    continue;
+                };
+                match self.holds.found(&held.id) {
+                    Some(super::hold::Found::Tab(id)) => {
+                        tab.taken = Some(id);
+                        tab.held = None;
+                    }
+                    Some(super::hold::Found::Elsewhere) => tab.away = true,
+                    // Its shell ended while Pitwall was closed: it keeps its place, never opened.
+                    Some(super::hold::Found::Ended) => {
+                        tab.held = None;
+                        tab.gone = true;
+                    }
+                    None => {
+                        tab.held = None;
+                        tab.session = held.session;
+                    }
+                }
+            }
+        }
+        // A project whose tabs all ran on is laid out as it was at once, whatever is asked.
+        let mut laid = false;
+        for project in &mut record.projects {
+            if !project.tabs.is_empty() && project.tabs.iter().all(|tab| !tab.offered()) {
+                if let Some(saved) = project.layout.take() {
+                    let tabs = &project.tabs;
+                    laid |= self.lay_terminals(&project.path, saved, |at| tabs.get(at).and_then(|tab| tab.taken));
+                }
+            }
+        }
+        if laid {
+            self.notify();
+        }
+        if mode == "never" {
             return;
         }
 
@@ -252,7 +356,7 @@ impl Core {
             })
             .collect();
         let elevated = projects.iter().map(|project| project.elevated).sum();
-        let projects: Vec<OpenProject> = projects.into_iter().filter(|project| project.server || !project.commands.is_empty() || !project.tabs.is_empty()).collect();
+        let projects: Vec<OpenProject> = projects.into_iter().filter(|project| project.server || !project.commands.is_empty() || project.tabs.iter().any(OpenTab::offered)).collect();
         if projects.is_empty() {
             // Nothing else to put back: the panel only says what wasn't.
             if elevated > 0 {
@@ -321,6 +425,11 @@ impl Core {
             // The terminal each of the record's tabs came back as; none for one that stayed away.
             let mut opened: Vec<Option<u64>> = Vec::new();
             for tab in &project.tabs {
+                // Back from its holder, or another Pitwall's: never opened a second time.
+                if !tab.offered() {
+                    opened.push(tab.taken);
+                    continue;
+                }
                 let Some(launch) = self.launch_of(tab) else {
                     opened.push(None);
                     continue;

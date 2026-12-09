@@ -3,10 +3,13 @@
 //! live here. Terminals outlive their view: switching projects or hiding the panel keeps them, and
 //! the last part of their output is kept to draw them again.
 
-use std::io::Write;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 
-use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
+use portable_pty::CommandBuilder;
+use serde::Deserialize;
+
+use super::hold::{self, Held};
 
 use super::board::tab_name;
 use super::reveal::is_session_id;
@@ -103,6 +106,9 @@ pub struct TerminalView {
 pub struct TerminalBuffer {
     pub data: String,
     pub seq: u64,
+    /// The tab's holder answers the terminal's queries (where the cursor is, what the terminal
+    /// is): the window's terminal must answer none of them, or the program hears two answers.
+    pub answers: bool,
 }
 
 /// What a terminal starts with.
@@ -186,6 +192,9 @@ enum Pty {
     Output(Vec<u8>),
     /// The tab is shown now (`set_tabs_shown`): what was held for it goes at once.
     Shown,
+    /// The holder's model is gone (`Degraded`): what came before goes to the window as the
+    /// holder's answered output, and the window's terminal answers what comes after.
+    Degraded,
     /// The shell ended, `failed` with a code other than 0 (`code`; none when it couldn't be read):
     /// what was read before goes first, then the tab.
     Exited { failed: bool, code: Option<u32> },
@@ -199,14 +208,50 @@ pub(super) struct TabFacts {
     pub start: Option<Start>,
 }
 
+/// Where a tab's terminal is: its holder's (`core/hold.rs`), a process of its own where it can
+/// outlive Pitwall, else on Pitwall's threads. An administrator's tab keeps one there for good:
+/// Windows' sudo asks in it, and nothing of it may outlive the app; so does a tab of the laps'.
+pub(super) struct Pane {
+    held: Arc<Held>,
+    size: (u16, u16),
+}
+
+impl Pane {
+
+    fn size(&self) -> Option<(u16, u16)> {
+        Some(self.size)
+    }
+
+    /// The terminal's foreground process group, told from its shell's entry in the process
+    /// table.
+    #[cfg(unix)]
+    fn group(&self, shell: Option<u32>) -> Option<u32> {
+        process::terminal_group(shell?)
+    }
+
+    /// The holder ends the shell's whole session: a hang-up, then the rest of its tree.
+    fn kill(&mut self) {
+        self.held.kill();
+    }
+
+    /// Its holder answers the terminal's queries.
+    fn answers(&self) -> bool {
+        self.held.answers.load(Ordering::SeqCst)
+    }
+
+    /// Its holder's id, when the holder is a process of its own that can outlive Pitwall.
+    pub(super) fn held_id(&self) -> Option<&str> {
+        self.held.detached.then_some(self.held.id.as_str())
+    }
+}
+
 pub(super) struct Session {
-    master: Box<dyn MasterPty + Send>,
+    pane: Pane,
     /// What the user types, for the tab's own writer thread: a write to the terminal blocks
     /// while its input queue is full (a long paste, a command that reads nothing), and must never
     /// do so under the terminals' lock, which the thread reading its output waits for, or on the
     /// caller's thread (the main one).
-    input: mpsc::Sender<String>,
-    killer: Box<dyn ChildKiller + Send + Sync>,
+    input: Input,
     pid: Option<u32>,
     path: String,
     scrollback: String,
@@ -235,15 +280,21 @@ impl Session {
         self.codex
     }
 
+    /// Its shell for the pids file (`record_pids`), whose groups the next start ends: none for a
+    /// tab whose holder is a process of its own, which a quit may keep and a start takes back
+    /// (`Core::reattach_holders`); after a crash it ends its child itself, ten minutes on.
     pub(super) fn pid_entry(&self) -> Option<PidEntry> {
+        if self.pane.held_id().is_some() {
+            return None;
+        }
         self.pid.map(|pid| PidEntry { path: self.path.clone(), pid })
     }
 
     /// Something other than the shell holds the terminal: a command it started is running.
     #[cfg(unix)]
     fn foreground(&self) -> bool {
-        match (self.master.process_group_leader(), self.pid) {
-            (Some(group), Some(shell)) => group > 0 && group as u32 != shell,
+        match (self.pane.group(self.pid), self.pid) {
+            (Some(group), Some(shell)) => group > 0 && group != shell,
             _ => false,
         }
     }
@@ -266,6 +317,55 @@ pub(super) struct TabState {
     pub(super) scrollback: String,
     /// The mode its Codex was started with (`Session::codex`), for the records.
     pub(super) codex: CodexMode,
+    /// Its holder's id when the holder is a process of its own (`Pane::held_id`): a quit that keeps
+    /// the sessions lets it run on, and the records name it rather than open it again.
+    pub(super) hold: Option<String>,
+}
+
+/// What a holder of its own keeps of its tab (`SetMeta`, CONTRACT.md §5), for the Pitwall that
+/// takes it back (`Core::terminal_back`): what the tab's view and its records hold, never a
+/// command line, an environment, a prompt or anything the terminal showed. Readable by the user
+/// alone, in the holder's meta, gone with the holder.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(super) struct TabMeta {
+    pub path: String,
+    /// `shell` | `claude` | `codex` (`TerminalView::kind`).
+    pub kind: String,
+    pub name: String,
+    pub renamed: bool,
+    /// The account it runs with, by id (`TerminalView::account`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
+    /// The laps' own: never taken back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
+    /// The model and the mode its Claude was started with (`Session::start`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<Start>,
+    /// Its Codex was started read-only (`Session::codex`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
+    /// The agent's session last seen running under it (`Inner::tab_seen`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// Its session rested (`rest.rs`), its agent's process ended: it rests on where it comes back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<HeldRest>,
+}
+
+/// A tab's rest as its holder's meta keeps it (`TabMeta::rest`).
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct HeldRest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+    #[serde(default)]
+    pub since: u64,
 }
 
 impl Core {
@@ -399,9 +499,6 @@ impl Core {
             _ => (None, false),
         };
         let (cols, rows) = size.filter(|&(cols, rows)| cols > 0 && rows > 0).unwrap_or((80, 24));
-        let pair = native_pty_system()
-            .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
-            .map_err(|error| error.to_string())?;
 
         let shell_path = CommandBuilder::new_default_prog().get_shell();
         let mut command = match launch {
@@ -456,25 +553,12 @@ impl Core {
         };
         let kind = agent.map_or("shell", Agent::tab_kind);
 
-        let mut child = pair.slave.spawn_command(command).map_err(|error| error.to_string())?;
-        drop(pair.slave);
-
-        let reader = pair.master.try_clone_reader().map_err(|error| error.to_string())?;
-        let mut writer = pair.master.take_writer().map_err(|error| error.to_string())?;
-        let (input, typed) = mpsc::channel::<String>();
-        thread::spawn(move || {
-            for data in typed {
-                if writer.write_all(data.as_bytes()).and_then(|_| writer.flush()).is_err() {
-                    break;
-                }
-            }
-        });
-        let killer = child.clone_killer();
-        let pid = child.process_id();
-        // On Windows, where the shell leads no process group, it gets a job of its own instead.
-        if let Some(pid) = pid {
-            process::contain(pid);
-        }
+        let (output, read) = mpsc::channel::<Pty>();
+        // A tab of its own outlives Pitwall; an administrator's and the laps' end with it.
+        let detach = !elevated && !apart;
+        let tab = serde_json::json!({ "path": path, "kind": kind, "apart": apart });
+        let opened = Instant::now();
+        let (pane, pid, input) = self.held_pane(command, tab, (cols, rows), output.clone(), detach, elevated.then_some(opened))?;
 
         let view = {
             let mut inner = self.lock();
@@ -495,8 +579,6 @@ impl Core {
             view
         };
 
-        let (output, read) = mpsc::channel::<Pty>();
-        let exited = output.clone();
         let start = match launch {
             Launch::Claude { start, .. } | Launch::Move { start, .. } => Some(*start),
             _ => None,
@@ -506,28 +588,134 @@ impl Core {
             Launch::ResumeCodex { mode, .. } => *mode,
             _ => CodexMode::Normal,
         };
-        let session = Session { master: pair.master, input, killer, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output.clone(), opened: Instant::now(), elevated, start, codex };
+        let session = Session { pane, input, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output, opened, elevated, start, codex };
         self.terminal_sessions().insert(view.id, session);
+        self.held_meta(view.id);
         self.record_pids();
         self.notify();
-
-        thread::spawn(move || read_terminal(reader, output));
 
         let core = Arc::clone(self);
         let id = view.id;
         thread::spawn(move || core.stream_terminal(id, apart, read));
 
-        let core = Arc::clone(self);
-        thread::spawn(move || {
-            let status = child.wait().ok();
-            let (failed, code) = (!status.as_ref().is_some_and(|status| status.success()), status.map(|status| status.exit_code()));
-            // Through the thread that sends the output, after what the shell printed last.
-            if exited.send(Pty::Exited { failed, code }).is_err() {
-                core.forget_terminal(id);
-            }
-        });
-
         Ok(view)
+    }
+
+    /// `command` run by a holder (`core/hold.rs`), one of its own with `detach`: what it sends is
+    /// handed on to `output`, its child's end last, and the holder is let go once that end was
+    /// taken.
+    fn held_pane(self: &Arc<Self>, command: CommandBuilder, tab: serde_json::Value, (cols, rows): (u16, u16), output: mpsc::Sender<Pty>, detach: bool, refusal: Option<Instant>) -> Result<(Pane, Option<u32>, Input), String> {
+        let spawn = hold::spawn_of(&command, cols, rows);
+        let (held, events) = self.holds.open(hold::Kind::Pty, spawn, tab, detach)?;
+        let held = Arc::new(held);
+        let pid = held.child;
+        let input = held_io(&held, events, output, 0, refusal);
+        Ok((Pane { held, size: (cols, rows) }, pid, input))
+    }
+
+    /// A tab whose holder a start found running (`Core::reattach_holders`): it comes back as it
+    /// was, its screen and the history above it drawn from the holder's own (`Held::screen`), and
+    /// joins whatever follows tabs as one just opened does (its agent's session is found under
+    /// its shell, its card follows it). Its id.
+    pub(super) fn terminal_back(self: &Arc<Self>, held: Held, events: mpsc::Receiver<hold::Event>, tab: TabMeta) -> Option<u64> {
+        let cols = held.client.welcome.cols;
+        let rows = held.client.welcome.rows;
+        let shown = held.screen().unwrap_or_default();
+        let (scrollback, from) = (shown.text, shown.seq);
+        let held = Arc::new(held);
+        let pid = held.child;
+        let (output, read) = mpsc::channel::<Pty>();
+        if !shown.pending.is_empty() {
+            // Read with the output after it, by the same decoder: never a half character alone.
+            let _ = output.send(Pty::Output(shown.pending));
+        }
+        let input = held_io(&held, events, output.clone(), from, None);
+
+        let kind = match tab.kind.as_str() {
+            "claude" | "codex" => tab.kind.clone(),
+            _ => "shell".to_string(),
+        };
+        let view = {
+            let mut inner = self.lock();
+            inner.next_run += 1;
+            let id = inner.next_run;
+            let name: String = tab.name.trim().chars().take(TAB_NAME_MAX).collect();
+            let name = if name.is_empty() { kind.clone() } else { name };
+            let view = TerminalView {
+                id,
+                path: tab.path.clone(),
+                name,
+                kind: kind.clone(),
+                chat: None,
+                shell: None,
+                elevated: false,
+                renamed: tab.renamed,
+                unasked: false,
+                account: tab.account.clone(),
+                apart: false,
+                pinned: tab.pinned,
+                by: None,
+                rest: None,
+            };
+            if let (Some(agent), Some(session)) = (Agent::of_tab(&kind), tab.session.clone().filter(|session| is_session_id(session))) {
+                inner.tab_seen.insert(id, (agent, session));
+            }
+            inner.terminal_list.push(view.clone());
+            view
+        };
+        let codex = if tab.read_only { CodexMode::ReadOnly } else { CodexMode::Normal };
+        let session = Session { pane: Pane { held, size: (cols, rows) }, input, pid, path: tab.path.clone(), scrollback, seq: 0, held: 0, wake: output, opened: Instant::now(), elevated: false, start: tab.start, codex };
+        self.terminal_sessions().insert(view.id, session);
+        self.held_meta(view.id);
+        let session = tab.session.filter(|session| is_session_id(session));
+        match (tab.rest, Agent::of_tab(&kind), &session, pid) {
+            (Some(rest), Some(agent), Some(session), Some(shell)) if self.agent_on(agent) => self.rest_back(view.id, agent, session.clone(), shell, rest),
+            _ => {
+                if let Some(session) = &session {
+                    self.board_resumed(session, view.id);
+                }
+            }
+        }
+        let core = Arc::clone(self);
+        let id = view.id;
+        thread::spawn(move || core.stream_terminal(id, false, read));
+        Some(view.id)
+    }
+
+    /// What tab `id` is, for its holder's meta (`TabMeta`), when its holder is one of its own:
+    /// written as it opens and whenever its name, pin or session changes.
+    pub(super) fn held_meta(&self, id: u64) {
+        let (held, start, codex) = {
+            let sessions = self.terminal_sessions();
+            let Some(session) = sessions.get(&id).filter(|session| session.pane.held_id().is_some()) else {
+                return;
+            };
+            (Arc::clone(&session.pane.held), session.start, session.codex)
+        };
+        let _sending = held.meta_lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let tab = {
+            let inner = self.lock();
+            let Some(view) = inner.terminal_list.iter().find(|view| view.id == id) else {
+                return;
+            };
+            TabMeta {
+                path: view.path.clone(),
+                kind: view.kind.clone(),
+                name: view.name.clone(),
+                renamed: view.renamed,
+                account: view.account.clone(),
+                pinned: view.pinned,
+                apart: view.apart,
+                start,
+                read_only: codex == CodexMode::ReadOnly,
+                session: inner.tab_seen.get(&id).map(|(_, session)| session.clone()),
+                rest: None,
+            }
+        };
+        let tab = TabMeta { rest: self.held_rest(id), ..tab };
+        if let Ok(tab) = serde_json::to_value(tab) {
+            held.set_meta(tab);
+        }
     }
 
     /// Sends a terminal's output on to the window: output after a pause at once, the rest
@@ -557,6 +745,7 @@ impl Core {
                 },
             };
             let mut now = matches!(first, Pty::Shown);
+            let mut degraded = false;
             if !now {
                 if let Some(wait) = sent.and_then(|sent| GATHER.checked_sub(sent.elapsed())) {
                     thread::sleep(wait);
@@ -566,6 +755,11 @@ impl Core {
                 match message {
                     Pty::Output(bytes) => pending.extend_from_slice(&bytes),
                     Pty::Shown => now = true,
+                    // What comes after it waits in the channel for the next round.
+                    Pty::Degraded => {
+                        degraded = true;
+                        break;
+                    }
                     Pty::Exited { failed, code } => {
                         exited = Some((failed, code));
                         break;
@@ -580,9 +774,16 @@ impl Core {
                 sent = Some(Instant::now());
                 since = since.or(sent);
             }
-            if now || exited.is_some() || apart || held.len() >= HOLD_BYTES || self.shown.has(id) {
+            if now || degraded || exited.is_some() || apart || held.len() >= HOLD_BYTES || self.shown.has(id) {
                 self.emit_terminal(id, &std::mem::take(&mut held));
                 since = None;
+            }
+            if degraded {
+                // Only now, the output before it sent as answered by the holder: no query of it
+                // is answered a second time.
+                if let Some(session) = self.terminal_sessions().get(&id) {
+                    session.pane.held.answers.store(false, Ordering::SeqCst);
+                }
             }
         }
 
@@ -595,8 +796,8 @@ impl Core {
     }
 
     /// An administrator's tab whose sudo ended as one Windows refused the permission ends
-    /// (`refused_exit`): no shell opened. The tab stays with the core's own line saying so, its
-    /// process forgotten, until it is closed.
+    /// (`refused_exit`): no shell opened. The tab stays with the core's own line saying so (put in
+    /// by its reader, `read_held`), its process forgotten, until it is closed.
     fn refused(&self, id: u64, failed: bool, code: Option<u32>) -> bool {
         let refused = match self.terminal_sessions().get_mut(&id) {
             Some(session) if session.elevated && refused_exit(failed, code, session.opened.elapsed()) => {
@@ -606,7 +807,6 @@ impl Core {
             _ => false,
         };
         if refused {
-            self.send_terminal(id, &format!("\r\n\x1b[2m── {} ──\x1b[0m\r\n", t!("terminal.adminDenied")));
             self.record_pids();
         }
         refused
@@ -616,20 +816,19 @@ impl Core {
     /// it: the modes an agent ended by force left on, put off (`rest.rs`). Its own thread sends it
     /// on, in order.
     pub(super) fn say_in_terminal(&self, id: u64, data: &str) {
-        if let Some(session) = self.terminal_sessions().get(&id) {
-            let _ = session.wake.send(Pty::Output(data.as_bytes().to_vec()));
+        let target = self.terminal_sessions().get(&id).map(|session| (Arc::clone(&session.pane.held), session.wake.clone()));
+        if let Some((held, output)) = target {
+            // Through the holder (`Feed`), its screen and a later reattach show it too; an older
+            // holder's terminal alone is told.
+            if !held.feed(data.as_bytes()) {
+                let _ = output.send(Pty::Output(data.as_bytes().to_vec()));
+            }
         }
     }
 
     /// Where what is typed into tab `id` goes, for a writer of its own (`rest.rs`).
-    pub(super) fn terminal_input(&self, id: u64) -> Option<mpsc::Sender<String>> {
+    pub(super) fn terminal_input(&self, id: u64) -> Option<Input> {
         self.terminal_sessions().get(&id).map(|session| session.input.clone())
-    }
-
-    /// Output into the terminal's scrollback and on to the window.
-    fn send_terminal(&self, id: u64, data: &str) {
-        self.keep_terminal(id, data);
-        self.emit_terminal(id, data);
     }
 
     /// Output into the terminal's scrollback, the window still to be sent it (`emit_terminal`).
@@ -661,18 +860,18 @@ impl Core {
             rest = after;
         }
 
-        let first = match self.terminal_sessions().get_mut(&id) {
+        let (first, answers) = match self.terminal_sessions().get_mut(&id) {
             Some(session) => {
                 session.held = 0;
                 let first = session.seq + 1;
                 session.seq += chunks.len() as u64;
-                first
+                (first, session.pane.answers())
             }
             None => return,
         };
 
         for (seq, chunk) in (first..).zip(chunks) {
-            self.emit(CoreEvent::Terminal { id, seq, data: chunk.to_string() });
+            self.emit(CoreEvent::Terminal { id, seq, data: chunk.to_string(), answers });
         }
     }
 
@@ -740,6 +939,7 @@ impl Core {
         };
 
         if renamed {
+            self.held_meta(id);
             self.notify();
         }
     }
@@ -759,6 +959,7 @@ impl Core {
         };
 
         if changed {
+            self.held_meta(id);
             self.notify();
         }
     }
@@ -860,11 +1061,20 @@ impl Core {
         if seen.is_empty() {
             return;
         }
-        let mut inner = self.lock();
-        for (tab, agent, session) in seen {
-            if inner.terminal_list.iter().any(|t| t.id == tab) {
-                inner.tab_seen.insert(tab, (agent, session));
+        let changed: Vec<u64> = {
+            let mut inner = self.lock();
+            let mut changed = Vec::new();
+            for (tab, agent, session) in seen {
+                if inner.terminal_list.iter().any(|t| t.id == tab) && inner.tab_seen.get(&tab).is_none_or(|(_, was)| *was != session) {
+                    inner.tab_seen.insert(tab, (agent, session));
+                    changed.push(tab);
+                }
             }
+            changed
+        };
+        // A holder of its own keeps the session for the Pitwall that takes it back.
+        for tab in changed {
+            self.held_meta(tab);
         }
     }
 
@@ -898,20 +1108,23 @@ impl Core {
         if names.is_empty() {
             return;
         }
-        let named = {
+        let named: Vec<u64> = {
             let mut inner = self.lock();
-            let mut named = false;
+            let mut named = Vec::new();
             for (terminal, name) in names {
                 // Renamed by the user meanwhile: theirs stays.
                 if let Some(view) = inner.terminal_list.iter_mut().find(|t| t.id == terminal && !t.renamed && t.name != name) {
                     view.name = name;
-                    named = true;
+                    named.push(terminal);
                 }
             }
             named
         };
 
-        if named {
+        if !named.is_empty() {
+            for id in named {
+                self.held_meta(id);
+            }
             self.notify();
         }
     }
@@ -930,8 +1143,13 @@ impl Core {
         if cols == 0 || rows == 0 {
             return;
         }
-        if let Some(session) = self.terminal_sessions().get(&id) {
-            let _ = session.master.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });
+        let held = self.terminal_sessions().get_mut(&id).map(|session| {
+            session.pane.size = (cols, rows);
+            Arc::clone(&session.pane.held)
+        });
+        // Told the holder off the tabs' lock: a holder slow to read holds no other tab.
+        if let Some(held) = held {
+            held.resize(cols, rows);
         }
     }
 
@@ -940,12 +1158,16 @@ impl Core {
     pub fn terminal_buffer(&self, id: u64) -> TerminalBuffer {
         self.terminal_sessions()
             .get(&id)
-            .map(|session| TerminalBuffer { data: session.scrollback[..session.scrollback.len() - session.held].to_string(), seq: session.seq })
-            .unwrap_or(TerminalBuffer { data: String::new(), seq: 0 })
+            .map(|session| TerminalBuffer {
+                data: session.scrollback[..session.scrollback.len() - session.held].to_string(),
+                seq: session.seq,
+                answers: session.pane.answers(),
+            })
+            .unwrap_or(TerminalBuffer { data: String::new(), seq: 0, answers: false })
     }
 
-    /// Closes a tab: the pseudo-terminal goes (the shell and its jobs get SIGHUP), then the
-    /// shell's process group is ended for good.
+    /// Closes a tab: its holder hangs up the shell and its jobs, then ends what is left of its
+    /// session for good.
     pub fn close_terminal(&self, id: u64) {
         if self.close_chat(id) {
             return;
@@ -955,18 +1177,9 @@ impl Core {
         };
 
         let pid = session.pid;
-        let _ = session.killer.kill();
+        session.pane.kill();
         drop(session);
         self.tab_gone(pid);
-
-        if let Some(pid) = pid {
-            kill_tree(pid, false);
-            thread::spawn(move || {
-                thread::sleep(Duration::from_millis(600));
-                kill_tree(pid, true);
-            });
-        }
-
         self.forget_terminal(id);
     }
 
@@ -1048,7 +1261,7 @@ impl Core {
     pub(super) fn terminal_foreground(&self, id: u64) -> Option<u32> {
         let sessions = self.terminal_sessions();
         let session = sessions.get(&id)?;
-        let group = u32::try_from(session.master.process_group_leader()?).ok()?;
+        let group = session.pane.group(session.pid)?;
         (group > 1 && Some(group) != session.pid).then_some(group)
     }
 
@@ -1076,8 +1289,7 @@ impl Core {
     pub(super) fn terminal_facts(&self, id: u64) -> Option<TabFacts> {
         let sessions = self.terminal_sessions();
         let session = sessions.get(&id)?;
-        let size = session.master.get_size().ok().map(|size| (size.cols, size.rows));
-        Some(TabFacts { shell: session.pid, size, start: session.start })
+        Some(TabFacts { shell: session.pid, size: session.pane.size(), start: session.start })
     }
 
     /// Tab `id` is one of the laps' own (`TerminalView::apart`).
@@ -1096,19 +1308,36 @@ impl Core {
         true
     }
 
-    /// Every terminal's shell, for shutdown.
+    /// Every terminal's shell whose holder runs on Pitwall's threads, for shutdown: a holder of its
+    /// own ends its child itself, or keeps it (`let_go_terminals`).
     pub(super) fn terminal_pids(&self) -> Vec<u32> {
-        self.terminal_sessions().values().filter_map(|session| session.pid).collect()
+        self.terminal_sessions().values().filter(|session| session.pane.held_id().is_none()).filter_map(|session| session.pid).collect()
     }
 
-    /// Quit: every tab's shell gets SIGHUP and hangs up its jobs, as a closed tab's does
-    /// (`close_terminal`). A job sent to the background is a process group of its own, which
-    /// ending the shell's group alone leaves running.
-    #[cfg(unix)]
-    pub(super) fn hang_up_terminals(&self) {
-        for session in self.terminal_sessions().values_mut() {
-            let _ = session.killer.kill();
-        }
+    /// Quit: every tab whose holder is a process of its own is kept or ended as `leave` says, and
+    /// every other tab's session ended, a hang-up first as a closed tab's (`close_terminal`): its
+    /// shell, its jobs and what they left behind. Each holder is asked at once and waited for
+    /// (`Held::leave`), so that a kept one is let go before Pitwall's end and an ended one's child
+    /// is gone.
+    pub(super) fn let_go_terminals(&self, leave: hold::Leave) {
+        let held: Vec<Arc<Held>> = self.terminal_sessions().values().map(|session| Arc::clone(&session.pane.held)).collect();
+        let waits: Vec<_> = held
+            .into_iter()
+            .map(|held| {
+                thread::spawn(move || {
+                    // One to end that didn't answer is ended by its process (`end_unreached`).
+                    let unreached = !held.leave(leave) && leave == hold::Leave::End && held.detached;
+                    unreached.then(|| held.id.clone())
+                })
+            })
+            .collect();
+        let unreached: Vec<String> = waits.into_iter().filter_map(|wait| wait.join().ok().flatten()).collect();
+        // All at once, each given its few seconds to go.
+        thread::scope(|scope| {
+            for id in &unreached {
+                scope.spawn(move || self.end_unreached(id));
+            }
+        });
     }
 
     /// Every open tab's process, size and last output, for a restart (`restore.rs`).
@@ -1116,15 +1345,16 @@ impl Core {
         self.terminal_sessions()
             .iter()
             .map(|(id, session)| {
-                let size = session.master.get_size().ok();
+                let (cols, rows) = session.pane.size().unwrap_or((0, 0));
                 TabState {
                     id: *id,
                     pid: session.pid,
-                    cols: size.as_ref().map_or(0, |size| size.cols),
-                    rows: size.as_ref().map_or(0, |size| size.rows),
+                    cols,
+                    rows,
                     foreground: session.foreground(),
                     scrollback: session.scrollback.clone(),
                     codex: session.codex,
+                    hold: session.pane.held_id().map(str::to_string),
                 }
             })
             .collect()
@@ -1415,17 +1645,113 @@ fn refused_exit(failed: bool, code: Option<u32>, age: Duration) -> bool {
     code.is_some_and(|code| CANCELLED.contains(&code)) || (failed && age < REFUSED_WITHIN)
 }
 
-/// Hands a terminal's output on as it is read (`stream_terminal`), until the terminal closes.
-/// Once its tab has gone nothing takes it, but it is read to the end all the same: a job left
-/// running in it writes on.
-fn read_terminal(mut reader: Box<dyn Read + Send>, output: mpsc::Sender<Pty>) {
-    let mut buffer = [0u8; 16 * 1024];
-    loop {
-        let read = match reader.read(&mut buffer) {
-            Ok(0) | Err(_) => break,
-            Ok(read) => read,
-        };
-        let _ = output.send(Pty::Output(buffer[..read].to_vec()));
+/// Where what is typed into a held terminal goes: its writer thread, in order. What was handed
+/// over and not yet taken by the holder is counted on the holder (`Held::queued`), so that a quit
+/// that lets the holder run on first waits for it (`Held::leave`).
+#[derive(Clone)]
+pub(super) struct Input {
+    tx: mpsc::Sender<String>,
+    held: Arc<Held>,
+}
+
+impl Input {
+    pub(super) fn send(&self, data: String) -> Result<(), mpsc::SendError<String>> {
+        self.held.queued.fetch_add(1, Ordering::SeqCst);
+        self.tx.send(data).inspect_err(|_| {
+            self.held.queued.fetch_sub(1, Ordering::SeqCst);
+        })
+    }
+}
+
+/// A held terminal's two threads: one writes what is typed (`Held::write`, in order, each piece
+/// taken before the next), one reads what the holder sends (`read_held`) from output seq `from`
+/// on. Where what is typed goes.
+fn held_io(held: &Arc<Held>, events: mpsc::Receiver<hold::Event>, output: mpsc::Sender<Pty>, from: u64, refusal: Option<Instant>) -> Input {
+    let (tx, typed) = mpsc::channel::<String>();
+    let writer = Arc::clone(held);
+    thread::spawn(move || {
+        for data in typed {
+            let taken = writer.write(data.as_bytes());
+            writer.queued.fetch_sub(1, Ordering::SeqCst);
+            if !taken {
+                // The holder takes no more: what still waits is lost with it, and no quit waits for it.
+                writer.queued.store(0, Ordering::SeqCst);
+                break;
+            }
+        }
+    });
+    let reader = Arc::clone(held);
+    thread::spawn(move || read_held(&reader, events, output, from, refusal));
+    Input { tx, held: Arc::clone(held) }
+}
+
+/// Hands a terminal's output on (`stream_terminal`) from seq `next` (a fresh tab's 0, a found
+/// one's snapshot): the holder's output in its order, then its child's end, after which the
+/// holder is let go. A holder that went without telling the end ended its child, unless Pitwall
+/// let it go at a quit (`Held::leave`). An admin tab whose child ended as a refused prompt does
+/// (`refusal`, when it opened) says so in the terminal first.
+fn read_held(held: &Held, events: mpsc::Receiver<hold::Event>, output: mpsc::Sender<Pty>, mut next: u64, refusal: Option<Instant>) {
+    for event in events.iter() {
+        let Some(event) = forward_held(event, &output, &mut next) else { continue };
+        match event {
+            // The holder's model is gone: it answers no query from now on, the window's does, from
+            // the output after this on (`Pty::Degraded`).
+            hold::Event::Ctl(hold::Ctl::Degraded { .. }) => {
+                let _ = output.send(Pty::Degraded);
+            }
+            hold::Event::Ctl(hold::Ctl::Exited { code, .. }) => {
+                let code = code.and_then(|code| u32::try_from(code).ok());
+                if refusal.is_some_and(|opened| refused_exit(code != Some(0), code, opened.elapsed())) {
+                    let message = format!("\r\n\x1b[2m── {} ──\x1b[0m\r\n", t!("terminal.adminDenied"));
+                    if held.feed(message.as_bytes()) {
+                        // Feed's answer comes after its output on the wire, and the client queued
+                        // that output before the call woke: it goes on before the end does.
+                        for event in events.try_iter() {
+                            if matches!(forward_held(event, &output, &mut next), Some(hold::Event::Ctl(hold::Ctl::Degraded { .. }))) {
+                                let _ = output.send(Pty::Degraded);
+                            }
+                        }
+                    } else {
+                        let _ = output.send(Pty::Output(message.into_bytes()));
+                    }
+                }
+                let _ = output.send(Pty::Exited { failed: code != Some(0), code });
+                held.release();
+                return;
+            }
+            hold::Event::Closed => break,
+            _ => {}
+        }
+    }
+    if held.letting_go.load(Ordering::SeqCst) {
+        return;
+    }
+    let _ = output.send(Pty::Exited { failed: true, code: None });
+}
+
+/// Output, and a `Gap`'s redraw, handed on from seq `next`; any other event back. What ends at or
+/// before `next` the terminal has (a found tab's snapshot covers it), and an overlap is cut. A
+/// `Gap` (output dropped on its way, or a snapshot's cut sequence ended: a zero-width one) resets
+/// the terminal and draws the holder's screen as of its `to`, unless the terminal stands past it.
+fn forward_held(event: hold::Event, output: &mpsc::Sender<Pty>, next: &mut u64) -> Option<hold::Event> {
+    match event {
+        hold::Event::Output { seq, bytes } => {
+            let end = seq + bytes.len() as u64;
+            if end > *next {
+                let skip = usize::try_from(next.saturating_sub(seq)).unwrap_or(usize::MAX).min(bytes.len());
+                *next = end;
+                let _ = output.send(Pty::Output(bytes[skip..].to_vec()));
+            }
+            None
+        }
+        hold::Event::Ctl(hold::Ctl::Gap { to, screen, .. }) => {
+            if to >= *next {
+                *next = to;
+                let _ = output.send(Pty::Output(hold::redraw(screen.as_ref())));
+            }
+            None
+        }
+        other => Some(other),
     }
 }
 
@@ -1480,6 +1806,32 @@ fn trim_scrollback(scrollback: &mut String) {
 mod tests {
     use super::*;
     use crate::start::{CodexMode, CodexModel, CodexStart, Mode, Model};
+
+    /// A found tab's terminal stands at its snapshot's seq: what the holder queued before it is
+    /// dropped, an overlap cut, an older `Gap` left alone, and one at or past it (a cut sequence
+    /// ended) applied. Output shown twice or a screen drawn back in time would stay in the tab.
+    #[test]
+    fn a_found_tab_takes_its_output_once_from_its_snapshot_on() {
+        let screen = |seq| Some(pitwall_hold::proto::Screen { seq, cols: 80, rows: 24, alt: false, data: format!("at{seq}"), pending: String::new(), history_end: None, history_open: None });
+        let (output, read) = mpsc::channel();
+        let mut next = 10;
+        let events = [
+            hold::Event::Output { seq: 4, bytes: b"abcdef".to_vec() },
+            hold::Event::Ctl(hold::Ctl::Gap { from: 2, to: 8, screen: screen(8) }),
+            hold::Event::Output { seq: 8, bytes: b"ghijkl".to_vec() },
+            hold::Event::Ctl(hold::Ctl::Gap { from: 14, to: 14, screen: screen(14) }),
+            hold::Event::Output { seq: 14, bytes: b"mn".to_vec() },
+        ];
+        for event in events {
+            assert!(forward_held(event, &output, &mut next).is_none());
+        }
+        let got: Vec<Vec<u8>> = read.try_iter().map(|pty| match pty {
+            Pty::Output(bytes) => bytes,
+            _ => panic!("only output goes on"),
+        }).collect();
+        assert_eq!(got, [b"ijkl".to_vec(), b"\x1bcat14".to_vec(), b"mn".to_vec()]);
+        assert_eq!(next, 16);
+    }
 
     /// Every way a Claude session starts, with what it must put on the command line, written out:
     /// on Unix as part of the shell's line, on Windows as arguments of `cmd.exe`.
@@ -1810,6 +2162,82 @@ mod tests {
         assert_eq!(heard.lock().unwrap().last(), Some(&Heard::Exit));
 
         core.dispose();
+    }
+
+    /// A tab kept at a quit runs on in its holder and the next start takes it back as itself:
+    /// what it showed, then what is typed into it, each once, and no end told for it at the quit.
+    /// A quit that ends everything ("Close everything") ends it, whatever came before, and no
+    /// start after finds it. A session ended that was to be kept, or kept that was to end, or
+    /// output shown twice, would go unseen.
+    #[cfg(unix)]
+    #[test]
+    fn a_kept_tab_comes_back_as_itself_and_an_ended_one_never() {
+        let tmp = tempfile::tempdir().unwrap();
+        let holders = tmp.path().join("config").join("hold");
+        let running = || pitwall_hold::meta::list(&holders).into_iter().filter(|meta| pitwall_hold::meta::life(meta) == pitwall_hold::meta::Life::Alive).count();
+
+        let (first, project, heard) = shell_core(tmp.path());
+        first.add_project(&project).unwrap();
+        first.holds.detach_in_tests();
+        let id = first.open_terminal(&project, false, Some((80, 24))).unwrap().id;
+        assert!(first.terminal_sessions().get(&id).is_some_and(|session| session.pane.held.detached));
+        first.write_terminal(id, "printf 'kept%s\\n' -$((40+2))\r");
+        assert!(wait_for(Duration::from_secs(15), || text_of(&heard).contains("kept-42")), "{:?}", heard.lock().unwrap());
+        first.keep_sessions_at_quit();
+        first.dispose();
+        assert_eq!(running(), 1, "the kept tab's holder didn't run on");
+        assert!(!heard.lock().unwrap().contains(&Heard::Exit), "the kept tab was told ended");
+        drop(first);
+
+        let (second, _, heard) = shell_core(tmp.path());
+        assert_eq!(second.reattach_holders(), 1);
+        let back = second.terminal_tabs();
+        assert_eq!(back.len(), 1);
+        let id = back[0].id;
+        assert!(second.terminal_buffer(id).data.contains("kept-42"), "the tab came back without what it showed");
+        second.write_terminal(id, "printf 'again%s\\n' -$((40+3))\r");
+        assert!(wait_for(Duration::from_secs(15), || text_of(&heard).contains("again-43")), "{:?}", heard.lock().unwrap());
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(text_of(&heard).matches("again-43").count(), 1, "output came twice");
+        second.end_sessions_at_quit();
+        second.dispose();
+        assert!(wait_for(Duration::from_secs(10), || running() == 0), "the tab ended at the quit runs on");
+        drop(second);
+
+        let (third, _, _) = shell_core(tmp.path());
+        assert_eq!(third.reattach_holders(), 0);
+        third.dispose();
+    }
+
+    /// A tab whose Claude rested (its process ended, the first key starts it again) and that ran
+    /// on through a quit comes back resting with its session: else it would come back a bare
+    /// shell, and its session would read as ended.
+    #[test]
+    fn a_kept_tab_that_rested_comes_back_resting() {
+        let tmp = tempfile::tempdir().unwrap();
+        let session = "6f1c2a3b-4d5e-4f60-8a1b-2c3d4e5f6a7b".to_string();
+        let (first, project, _) = shell_core(tmp.path());
+        first.add_project(&project).unwrap();
+        first.holds.detach_in_tests();
+        let id = first.open_terminal(&project, false, Some((80, 24))).unwrap().id;
+        let shell = first.terminal_sessions().get(&id).and_then(|session| session.pid).unwrap();
+        {
+            let mut inner = first.lock();
+            inner.terminal_list.iter_mut().find(|view| view.id == id).unwrap().kind = "claude".into();
+            inner.tab_seen.insert(id, (Agent::Claude, session.clone()));
+        }
+        first.rest_back(id, Agent::Claude, session.clone(), shell, HeldRest { cwd: None, started_at: None, since: 7 });
+        first.keep_sessions_at_quit();
+        first.dispose();
+        drop(first);
+
+        let (second, _, _) = shell_core(tmp.path());
+        assert_eq!(second.reattach_holders(), 1);
+        let back = second.terminal_tabs()[0].id;
+        assert_eq!(second.rest_session(back), Some((session.clone(), true)), "the tab came back without its rest");
+        assert_eq!(second.resting_sessions().get(&session), Some(&7));
+        second.end_sessions_at_quit();
+        second.dispose();
     }
 
     /// How many events a tab at work costs the window, shown and not: a line every few

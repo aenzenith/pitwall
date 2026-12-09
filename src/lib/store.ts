@@ -398,7 +398,7 @@ export const api = {
   setPanesHeight: (height: number) => invoke("set_panes_height", { height }),
   /** How the panel lays a project's terminals out; null: one at a time. */
   setTerminalLayout: (path: string, layout: TerminalLayout | null) => invoke("set_terminal_layout", { path, layout }),
-  terminalBuffer: (id: number) => invoke<{ data: string; seq: number }>("terminal_buffer", { id }),
+  terminalBuffer: (id: number) => invoke<{ data: string; seq: number; answers: boolean }>("terminal_buffer", { id }),
   /** Windows: the terminals run on the ConPTY bundled beside the app, not Windows' own (lib/terminals: `windowsPty`). */
   conptyBundled: () => invoke<boolean>("conpty_bundled"),
   /** The panel to `mode` (lib/panelStand): the core opens or closes the terminals' window. `panel`,
@@ -800,8 +800,10 @@ export const api = {
   flagShown: () => invoke("flag_shown"),
   /** The held quit is given up: Pitwall stays, and the next quit asks again. */
   flagKeep: () => invoke("flag_keep"),
-  /** The held quit goes on. */
+  /** The held quit goes on, and the terminal tabs and chats end with Pitwall. */
   flagQuit: () => invoke("flag_quit"),
+  /** The held quit goes on, and the terminal tabs and chats run on in their holders. */
+  flagQuitKeep: () => invoke("flag_quit_keep"),
   /** Every server and every running command stops; each shows in the state until it is down. */
   flagStopAll: () => invoke("flag_stop_all"),
   /** The project shown in the list, for the new shell tab its terminal panel then opens. */

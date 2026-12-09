@@ -1,13 +1,18 @@
 //! What a restart for an update (`update.rs`) does to what is open, and what it puts back: the
-//! dev servers this app ran, its terminal tabs with their last output, and the Claude sessions
-//! in them (`claude --resume`) and Codex's (`codex resume`, while Codex is on). The record is written beside the settings just before the
-//! restart, read once and deleted at the next start.
+//! dev servers this app ran are started again; the terminal tabs whose holders are processes of
+//! their own (`hold.rs`) run on through it, a turn at work and a command in a shell too, and the
+//! next start takes them back where they stood (`Core::reattach_holders`). The record is written
+//! beside the settings just before the restart, read once and deleted at the next start: a held
+//! tab is in it by its holder's id (its place in the panes, and its session for the case its
+//! holder is gone by then, a logout between the two), and every other tab with its last output
+//! and the Claude session in it (`claude --resume`) or Codex's (`codex resume`, while Codex is on).
 //!
-//! A command that was running in a tab is not started again, and a Claude turn at work is lost
-//! (its session comes back): the plan names both, so the user decides before the restart. A
-//! tab's command line is never read; a running command is told from the terminal alone. An
-//! administrator's tab (Windows) is never written down, only counted: Windows asks for its
-//! permission each time, and nothing but the user opens one.
+//! In a tab whose holder runs on Pitwall's own threads (one that couldn't start apart), a command
+//! that was running is not started again and a Claude turn at work is lost (its session comes
+//! back): the plan names both, so the user decides before the restart. A tab's command line is
+//! never read; a running command is told from the terminal alone. An administrator's tab
+//! (Windows) is never written down, only counted: Windows asks for its permission each time, and
+//! nothing but the user opens one.
 
 use serde::{Deserialize, Serialize};
 
@@ -36,9 +41,9 @@ const RESET: &str = "\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b
 /// One thing a restart cuts off for good.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Cut {
-    /// `claude`: a turn at work in a tab (its session is opened again); `codex`: the same of
-    /// Codex's. `shell`: a command running in a tab. `admin`: an administrator's tab (Windows), which never comes back.
-    /// `command`: a running custom command that is one-off or asks first.
+    /// `admin`: an administrator's tab (Windows), which never comes back. `command`: a running
+    /// custom command that is one-off or asks first. `claude`, `codex`: an agent at work in a tab
+    /// that is opened again (`Reopened`), its turn cut off; `shell`: a command running in one.
     pub kind: &'static str,
     /// The project's name.
     pub project: String,
@@ -53,13 +58,46 @@ pub struct RestartPlan {
     pub cut: Vec<Cut>,
     /// The projects whose dev server is started again, by name.
     pub servers: Vec<String>,
-    /// The projects of the Claude sessions opened again, one entry per session.
+    /// The projects of the Claude sessions in the tabs that run on, one entry per session.
     pub claude: Vec<String>,
-    /// The projects of the Codex sessions opened again, the same way; none with Claude alone.
+    /// The projects of the Codex sessions, the same way; none with Claude alone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub codex: Vec<String>,
+    /// The terminal tabs that run on (their holders are processes of their own; a chat's never
+    /// is), and in how many projects.
+    pub terminals: usize,
+    pub terminal_projects: usize,
+    /// The tabs that end with Pitwall and are opened again after it, where there are any: on
+    /// Windows every one, elsewhere those whose holder couldn't be a process of its own.
+    #[serde(skip_serializing_if = "Reopened::is_empty")]
+    pub reopened: Reopened,
+}
+
+/// Tabs a restart closes and opens again, their agents' sessions resumed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reopened {
+    pub claude: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub codex: Vec<String>,
     pub terminals: usize,
     pub terminal_projects: usize,
+}
+
+impl Reopened {
+    fn of(tabs: &[Tab]) -> Reopened {
+        let projects: HashSet<&str> = tabs.iter().map(|tab| tab.path.as_str()).collect();
+        Reopened {
+            claude: tabs.iter().filter(|tab| tab.session.is_some() && tab.agent == Agent::Claude).map(|tab| folder_name(&tab.path)).collect(),
+            codex: tabs.iter().filter(|tab| tab.session.is_some() && tab.agent == Agent::Codex).map(|tab| folder_name(&tab.path)).collect(),
+            terminals: tabs.len(),
+            terminal_projects: projects.len(),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.terminals == 0
+    }
 }
 
 /// What came back after a restart.
@@ -72,6 +110,8 @@ pub struct Restored {
     pub sessions: usize,
     /// Codex's sessions among them, apart from Claude's (`sessions`).
     pub codex: usize,
+    /// The tabs that ran on through the restart, taken back from their holders.
+    pub kept: usize,
     /// The main window was up.
     pub window: bool,
 }
@@ -117,6 +157,38 @@ pub(super) struct Tab {
     cols: u16,
     rows: u16,
     scrollback: String,
+    /// The tab runs on in its holder, a process of its own (`hold.rs`): the start after takes it
+    /// back from the holder, not from this record. Written only so; the session then goes here
+    /// rather than in `session`, so that a Pitwall before holders, reading the record, opens no
+    /// second process on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) held: Option<HeldTab>,
+    /// Its holder's id while it runs (`TabState::hold`), for `held`.
+    #[serde(skip)]
+    pub(super) hold: Option<String>,
+}
+
+/// A tab of a record that runs on in its holder (`Tab::held`): the holder's id, and the session
+/// to open again in its place should the holder be gone at the next start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub(super) struct HeldTab {
+    pub(super) id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) session: Option<String>,
+}
+
+impl Tab {
+    /// As a record keeps it when the quit or restart lets its holder run on: by the holder's id,
+    /// its session set apart, nothing it showed.
+    pub(super) fn into_held(mut self) -> Tab {
+        if let Some(id) = self.hold.clone() {
+            self.held = Some(HeldTab { id, session: self.session.take() });
+            self.scrollback.clear();
+            self.cut = false;
+        }
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -276,6 +348,8 @@ impl Core {
                         rows: 0,
                         // The chat reads its earlier turns from the session's log again.
                         scrollback: String::new(),
+                        held: None,
+                        hold: None,
                     });
                 }
                 let state = states.iter().find(|state| state.id == view.id)?;
@@ -299,6 +373,8 @@ impl Core {
                     rows: state.rows,
                     // `claude --resume` draws the conversation itself.
                     scrollback: if session.is_some() { String::new() } else { state.scrollback.clone() },
+                    held: None,
+                    hold: state.hold.clone(),
                 })
             })
             .collect();
@@ -339,35 +415,42 @@ impl Core {
         }
     }
 
-    /// What a restart would cut off and what it would bring back.
+    /// What a restart would cut off, what runs on through it and what it would bring back. The
+    /// terminal tabs whose holders are processes of their own run on (`hold.rs`), a turn at work
+    /// or a command in a shell too: none of them is cut off. One whose holder runs on Pitwall's
+    /// threads ends with it, as every tab did before holders: its turn at work or its running
+    /// command is cut off, and it comes back by the record.
     pub fn restart_plan(&self) -> RestartPlan {
         let standing = self.standing();
-        let mut cut: Vec<Cut> = standing
-            .tabs
-            .iter()
-            .filter(|tab| tab.cut)
-            .map(|tab| Cut { kind: if tab.session.is_some() { tab.agent.id() } else { "shell" }, project: folder_name(&tab.path), name: tab.name.clone() })
-            .collect();
-        // An administrator's tab never comes back.
-        cut.extend(standing.elevated.iter().map(|(path, name)| Cut { kind: "admin", project: folder_name(path), name: name.clone() }));
+        // An administrator's tab ends with Pitwall and never comes back.
+        let mut cut: Vec<Cut> = standing.elevated.iter().map(|(path, name)| Cut { kind: "admin", project: folder_name(path), name: name.clone() }).collect();
+        // A tab whose holder is a process of its own runs on; any other ends with Pitwall and is
+        // opened again, cut off at what it was doing.
+        let (running, reopened): (Vec<Tab>, Vec<Tab>) = standing.tabs.into_iter().partition(|tab| tab.hold.is_some());
+        cut.extend(reopened.iter().filter(|tab| tab.cut).map(|tab| Cut { kind: if tab.session.is_some() { tab.agent.id() } else { "shell" }, project: folder_name(&tab.path), name: tab.name.clone() }));
         cut.extend(
             standing.commands.iter().filter(|(_, _, _, again)| !again).map(|(path, _, name, _)| Cut { kind: "command", project: folder_name(path), name: name.clone() }),
         );
 
-        let projects: HashSet<&str> = standing.tabs.iter().map(|tab| tab.path.as_str()).collect();
+        let running = Reopened::of(&running);
         RestartPlan {
             cut,
             servers: standing.servers.iter().map(|path| folder_name(path)).collect(),
-            claude: standing.tabs.iter().filter(|tab| tab.session.is_some() && tab.agent == Agent::Claude).map(|tab| folder_name(&tab.path)).collect(),
-            codex: standing.tabs.iter().filter(|tab| tab.session.is_some() && tab.agent == Agent::Codex).map(|tab| folder_name(&tab.path)).collect(),
-            terminals: standing.tabs.len(),
-            terminal_projects: projects.len(),
+            claude: running.claude,
+            codex: running.codex,
+            terminals: running.terminals,
+            terminal_projects: running.terminal_projects,
+            reopened: Reopened::of(&reopened),
         }
     }
 
-    /// Writes down what runs now, for the start that follows a restart to `version`.
+    /// Writes down what runs now, for the start that follows a restart to `version`. A tab whose
+    /// holder runs on is written by its holder's id alone (`Tab::into_held`).
     pub fn save_restore(&self, version: &str, window: bool) -> Result<(), String> {
-        let standing = self.standing();
+        let mut standing = self.standing();
+        if self.keeps_sessions() {
+            standing.tabs = standing.tabs.into_iter().map(Tab::into_held).collect();
+        }
         let layouts = {
             let inner = self.lock();
             inner
@@ -417,11 +500,35 @@ impl Core {
         let listed: Vec<String> = self.terminal_places();
         let known = |path: &str| listed.iter().any(|listed| same_path(listed, path)) && Path::new(path).is_dir();
 
-        let mut restored = Restored { version: record.version, servers: 0, terminals: 0, sessions: 0, codex: 0, window: record.window };
+        let mut restored = Restored { version: record.version, servers: 0, terminals: 0, sessions: 0, codex: 0, kept: 0, window: record.window };
         // The terminal each of the record's tabs came back as, and its project.
         let mut opened: Vec<Option<(u64, String)>> = vec![None; record.tabs.len()];
 
-        for (at, tab) in record.tabs.into_iter().enumerate().filter(|(_, tab)| known(&tab.path)) {
+        for (at, mut tab) in record.tabs.into_iter().enumerate().filter(|(_, tab)| known(&tab.path)) {
+            // A tab that ran on in its holder was taken back already (`Core::reattach_holders`):
+            // it keeps its place. One another Pitwall holds, or whose holder doesn't answer, is
+            // left to it; one whose holder is gone (a logout between the two) opens its session
+            // again, as any other.
+            if let Some(held) = tab.held.take() {
+                match self.holds.found(&held.id) {
+                    Some(super::hold::Found::Tab(id)) => {
+                        opened[at] = Some((id, tab.path.clone()));
+                        // Back as it was, its agent's session never stopped: the notification
+                        // counts it with the rest.
+                        restored.kept += 1;
+                        restored.terminals += 1;
+                        match (held.session.is_some(), tab.agent) {
+                            (true, Agent::Claude) => restored.sessions += 1,
+                            (true, Agent::Codex) => restored.codex += 1,
+                            (false, _) => {}
+                        }
+                        continue;
+                    }
+                    // Another Pitwall's, or its shell ended meanwhile: not opened here.
+                    Some(super::hold::Found::Elsewhere | super::hold::Found::Ended) => continue,
+                    None => tab.session = held.session,
+                }
+            }
             // An agent's session while that agent is off comes back as a shell: nothing of it is read.
             let session = tab.session.filter(|id| is_session_id(id)).filter(|_| self.agent_on(tab.agent));
             let launch = match (&session, tab.agent) {
@@ -524,7 +631,7 @@ mod tests {
 
     #[cfg(unix)]
     fn tab(path: &str, session: Option<&str>) -> Tab {
-        Tab { id: 0, path: path.into(), name: "zsh".into(), renamed: false, session: session.map(str::to_string), agent: Agent::Claude, shell: None, account: None, kind: None, pinned: false, read_only: false, cut: false, cols: 80, rows: 24, scrollback: "old output\r\n".into() }
+        Tab { id: 0, path: path.into(), name: "zsh".into(), renamed: false, session: session.map(str::to_string), agent: Agent::Claude, shell: None, account: None, kind: None, pinned: false, read_only: false, cut: false, cols: 80, rows: 24, scrollback: "old output\r\n".into(), held: None, hold: None }
     }
 
     fn write(core: &Core, at: u64, servers: Vec<String>, tabs: Vec<Tab>) {
@@ -544,7 +651,7 @@ mod tests {
         assert!(!core.restore_file().exists(), "a stale record is deleted too");
 
         write(&core, now_ms(), Vec::new(), Vec::new());
-        assert_eq!(core.restore(), Some(Restored { version: "9.9.9".into(), servers: 0, terminals: 0, sessions: 0, codex: 0, window: true }));
+        assert_eq!(core.restore(), Some(Restored { version: "9.9.9".into(), servers: 0, terminals: 0, sessions: 0, codex: 0, kept: 0, window: true }));
         assert_eq!(core.restore(), None);
         assert!(!core.restore_file().exists());
     }
@@ -635,33 +742,6 @@ mod tests {
         thread::sleep(Duration::from_millis(500));
         assert!(!migrated.exists(), "an ask-first command was run");
         assert!(!watched.exists(), "an ask-first worker came back unasked");
-
-        core.dispose();
-    }
-
-    /// A restart ends whatever runs in a tab, and nothing starts it again: the plan must name a
-    /// running command, or the dialog would promise that everything comes back. A shell at its
-    /// prompt is no such thing.
-    #[cfg(unix)]
-    #[test]
-    fn a_command_running_in_a_tab_is_named_and_an_idle_shell_is_not() {
-        let tmp = tempfile::tempdir().unwrap();
-        let project = tmp.path().join("paddock");
-        fs::create_dir_all(&project).unwrap();
-        let project = project.to_string_lossy().into_owned();
-
-        let core = core_in(tmp.path());
-        core.add_project(&project).unwrap();
-        let tab = core.open_terminal(&project, false, Some((80, 24))).unwrap();
-
-        // The shell reads its start files first; at its prompt nothing is cut.
-        assert!(wait_for(|| !core.terminal_buffer(tab.id).data.is_empty() && core.restart_plan().cut.is_empty()), "the shell never came to rest");
-        let plan = core.restart_plan();
-        assert_eq!((plan.terminals, plan.terminal_projects, plan.servers.len(), plan.claude.len()), (1, 1, 0, 0));
-
-        core.write_terminal(tab.id, "sleep 60\r");
-        let named = Cut { kind: "shell", project: "paddock".into(), name: tab.name.clone() };
-        assert!(wait_for(|| core.restart_plan().cut == vec![named.clone()]), "{:?}", core.restart_plan());
 
         core.dispose();
     }

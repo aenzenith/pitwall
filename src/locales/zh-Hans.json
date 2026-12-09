@@ -1736,14 +1736,19 @@
   "update.openPage": "打开下载页面",
   "update.dialog.ready": "Pitwall {version} 已就绪",
   "update.dialog.available": "Pitwall {version} 已发布",
-  "update.dialog.text": "已安装的版本是 {current}。安装时 Pitwall 会重启；打开的一切都会恢复。",
+  "update.dialog.text": "已安装的版本是 {current}。安装时 Pitwall 会重启；终端标签页会继续运行，其他一切都会恢复。",
+  "update.dialog.textBack": "已安装的版本是 {current}。安装时 Pitwall 会重启；打开的一切都会恢复。",
   "update.dialog.textCut": {
+    "other": "已安装的版本是 {current}。安装时 Pitwall 会重启；终端标签页会继续运行，但 {count} 项工作会中断。"
+  },
+  "update.dialog.textCutBack": {
     "other": "已安装的版本是 {current}。安装时 Pitwall 会重启；大部分会恢复，{count} 项工作会中断。"
   },
   "update.dialog.textAvailable": "此安装无法自行更新；请从下载页面安装新版本。",
   "update.dialog.onQuit": "选“稍后”则退出时安装。",
   "update.dialog.cut": "会中断",
   "update.dialog.back": "会恢复",
+  "update.dialog.keeps": "会继续运行",
   "update.cut.claude": "Claude 正在工作",
   "update.cut.claude.codex": "Codex 正在工作",
   "update.cut.claudeOutcome": "本轮中断，会话会重新打开",
@@ -1763,17 +1768,23 @@
   "update.back.claude.codex": {
     "other": "{count} 个 Codex 会话"
   },
-  "update.back.claudeOutcome": {
-    "other": "从上次的位置打开"
-  },
   "update.back.terminals": {
     "other": "{count} 个终端标签页"
   },
   "update.back.terminalsIn": {
     "other": "{count} 个项目中"
   },
+  "update.back.claudeOutcome": {
+    "other": "从上次的位置打开"
+  },
   "update.back.terminalsOutcome": {
     "other": "带着上次的输出打开，shell 是新的"
+  },
+  "update.keep.sessionsOutcome": {
+    "other": "进行中的轮次不会中断"
+  },
+  "update.keep.terminalsOutcome": {
+    "other": "其中的内容不会重启"
   },
   "update.error.download": "更新未安装：无法验证签名，或下载中断。",
   "update.error.install": "无法安装更新。已安装的版本照常运行。",
@@ -2868,10 +2879,16 @@
   "flag.bringUp": "调到前台：{name}",
   "flag.none": "没有未处理的事项。",
   "flag.atQuit": "退出时显示",
-  "flag.quitAnyway": "仍然退出",
+  "flag.quitKeep": "退出，Claude 继续运行",
+  "flag.quitKeep.agents": "退出，智能体继续运行",
+  "flag.quitAll": "全部关闭",
   "flag.keys": "方向键在各行及其按钮之间移动。Return 打开该行。",
   "flag.settings.section": "退出",
   "flag.settings.atQuit": "退出时显示方格旗",
+  "flag.settings.sessions": "退出 Pitwall 时的会话",
+  "flag.settings.sessionsHint": "选择继续运行时，终端标签页在 Pitwall 关闭期间也会继续运行。为更新而重启时，它们总会继续运行。",
+  "flag.settings.sessionsEnd": "关闭",
+  "flag.settings.sessionsKeep": "继续运行",
   "start.model": "模型",
   "start.model.auto": "由 Claude Code 决定",
   "start.model.fable": "Fable",
@@ -3979,6 +3996,7 @@
   "chatCore.error.noLog": "没有可用来打开此会话的日志。",
   "chatCore.error.unsure": "暂时无法判断此会话是否仍在运行。请稍后再试。",
   "chatCore.error.notRunning": "此对话中的 Claude 没有在运行。",
+  "chatCore.error.tooLarge": "这条消息太大，无法发送。请少附加一些文件，或附加更小的文件。",
   "chatCore.error.stillRunning": "此对话中的 Claude 仍在运行。",
   "chatCore.error.notPending": "这个问题已经回答过或已被撤回。",
   "chatCore.error.noAnswer": "Claude Code 没有及时响应。",

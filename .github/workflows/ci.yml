@@ -67,3 +67,10 @@ jobs:
 
       - name: Core tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      # The holder (`pitwall-hold`) is a crate of its own, not part of the app's workspace.
+      - name: Holder clippy
+        run: cargo clippy --manifest-path src-tauri/hold/Cargo.toml --locked --all-targets -- -D warnings
+
+      - name: Holder tests
+        run: cargo test --manifest-path src-tauri/hold/Cargo.toml --locked

@@ -1,12 +1,13 @@
 //! A chat's `claude` process: started as a lap's agent in the background is
 //! (`core/laps/run.rs` `lap_background`), the program found on the terminal's `PATH` and run
 //! directly with the terminal's environment, so its pid is Claude's own and no shell reads any
-//! word of its line; in the project's own folder, in a process group of its own (a job object on
-//! Windows), its three pipes the core's.
+//! word of its line; in the project's own folder. The core has its holder start it
+//! (`core/hold.rs`), in a session of its own (a job object on Windows), its three pipes the
+//! holder's.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 
 use crate::process;
 
@@ -78,20 +79,9 @@ fn prepare(command: &mut Command, account: Option<&Path>, continue_interrupted: 
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
 }
 
-/// Starts it, the leader of a process group of its own (on Windows started suspended in a job of
-/// its own, `process::spawn_contained`), so a stop takes what it started down with it.
-pub fn spawn(spawn: &Spawn) -> std::io::Result<Child> {
-    process::spawn_contained(&mut command(spawn))
-}
-
 /// The `claude` a chat runs, on the terminal's `PATH`.
 pub fn program() -> Option<PathBuf> {
     process::terminal_program("claude")
-}
-
-/// Signals the process's whole group: SIGTERM, or SIGKILL with `force` (Windows ends its job).
-pub fn stop(pid: u32, force: bool) -> bool {
-    process::kill_tree(pid, force)
 }
 
 #[cfg(all(test, unix))]

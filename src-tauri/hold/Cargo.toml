@@ -1,0 +1,32 @@
+[package]
+name = "pitwall-hold"
+version = "0.1.0"
+description = "Holds a Pitwall terminal's or chat's process so that it outlives the app"
+authors = ["Mustafa Sarı"]
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "pitwall_hold"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pitwall-hold"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+getrandom = "0.3"
+base64 = "0.22"
+alacritty_terminal = "0.26"
+portable-pty = "0.9.0"
+libc = "0.2.189"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_ErrorReporting", "Win32_System_Diagnostics_Debug"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

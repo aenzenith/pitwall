@@ -1769,8 +1769,13 @@
   "update.openPage": "İndirme sayfasını aç",
   "update.dialog.ready": "Pitwall {version} hazır",
   "update.dialog.available": "Pitwall {version} çıktı",
-  "update.dialog.text": "Kurulu sürüm {current}. Kurmak için Pitwall yeniden başlar; açık olan her şey geri gelir.",
+  "update.dialog.text": "Kurulu sürüm {current}. Kurmak için Pitwall yeniden başlar; terminal sekmeleri çalışmayı sürdürür, açık olan diğer her şey geri gelir.",
+  "update.dialog.textBack": "Kurulu sürüm {current}. Kurmak için Pitwall yeniden başlar; açık olan her şey geri gelir.",
   "update.dialog.textCut": {
+    "one": "Kurulu sürüm {current}. Kurmak için Pitwall yeniden başlar; terminal sekmeleri çalışmayı sürdürür ama {count} iş yarıda kalır.",
+    "other": "Kurulu sürüm {current}. Kurmak için Pitwall yeniden başlar; terminal sekmeleri çalışmayı sürdürür ama {count} iş yarıda kalır."
+  },
+  "update.dialog.textCutBack": {
     "one": "Kurulu sürüm {current}. Kurmak için Pitwall yeniden başlar; çoğu şey geri gelir, {count} iş yarıda kalır.",
     "other": "Kurulu sürüm {current}. Kurmak için Pitwall yeniden başlar; çoğu şey geri gelir, {count} iş yarıda kalır."
   },
@@ -1778,6 +1783,7 @@
   "update.dialog.onQuit": "Sonra dersen çıkışta kurulur.",
   "update.dialog.cut": "Yarıda kalır",
   "update.dialog.back": "Geri gelir",
+  "update.dialog.keeps": "Çalışmayı sürdürür",
   "update.cut.claude": "Claude çalışıyor",
   "update.cut.claude.codex": "Codex çalışıyor",
   "update.cut.claudeOutcome": "Tur kesilir, oturum geri açılır",
@@ -1801,10 +1807,6 @@
     "one": "{count} Codex oturumu",
     "other": "{count} Codex oturumu"
   },
-  "update.back.claudeOutcome": {
-    "one": "Kaldığı yerden açılır",
-    "other": "Kaldığı yerden açılır"
-  },
   "update.back.terminals": {
     "one": "{count} terminal sekmesi",
     "other": "{count} terminal sekmesi"
@@ -1813,9 +1815,21 @@
     "one": "{count} projede",
     "other": "{count} projede"
   },
+  "update.back.claudeOutcome": {
+    "one": "Kaldığı yerden açılır",
+    "other": "Kaldığı yerden açılır"
+  },
   "update.back.terminalsOutcome": {
     "one": "Son çıktısıyla açılır, kabuk yenidir",
     "other": "Son çıktısıyla açılır, kabuk yenidir"
+  },
+  "update.keep.sessionsOutcome": {
+    "one": "Süren tur yarıda kalmaz",
+    "other": "Süren turlar yarıda kalmaz"
+  },
+  "update.keep.terminalsOutcome": {
+    "one": "İçinde hiçbir şey yeniden başlamaz",
+    "other": "İçlerinde hiçbir şey yeniden başlamaz"
   },
   "update.error.download": "Güncelleme kurulmadı: imza doğrulanamadı ya da indirme yarıda kaldı.",
   "update.error.install": "Güncelleme kurulamadı. Kurulu sürüm olduğu gibi çalışıyor.",
@@ -2963,10 +2977,16 @@
   "flag.bringUp": "Öne getir: {name}",
   "flag.none": "Açık kalan bir şey yok.",
   "flag.atQuit": "Çıkarken göster",
-  "flag.quitAnyway": "Yine de çık",
+  "flag.quitKeep": "Claude çalışsın, kapat",
+  "flag.quitKeep.agents": "Ajanlar çalışsın, kapat",
+  "flag.quitAll": "Hepsini kapat",
   "flag.keys": "Ok tuşları satırlar ve düğmeleri arasında gezinir. Return satırı açar.",
   "flag.settings.section": "Çıkış",
   "flag.settings.atQuit": "Çıkarken damalı bayrağı göster",
+  "flag.settings.sessions": "Pitwall kapanınca oturumlar",
+  "flag.settings.sessionsHint": "Sürsün seçiliyse terminal sekmeleri Pitwall kapalıyken de çalışır. Güncelleme için yeniden başlarken her zaman sürerler.",
+  "flag.settings.sessionsEnd": "Kapansın",
+  "flag.settings.sessionsKeep": "Sürsün",
   "start.model": "Model",
   "start.model.auto": "Claude Code'un seçtiği",
   "start.model.fable": "Fable",
@@ -4101,6 +4121,7 @@
   "chatCore.error.noLog": "Bu oturumu açmak için gereken kayıt bulunamadı.",
   "chatCore.error.unsure": "Bu oturumun hâlâ çalışıp çalışmadığı henüz anlaşılamıyor. Birazdan yeniden dene.",
   "chatCore.error.notRunning": "Bu sohbette Claude çalışmıyor.",
+  "chatCore.error.tooLarge": "Bu mesaj gönderilemeyecek kadar büyük. Daha az ya da daha küçük dosya ekle.",
   "chatCore.error.stillRunning": "Bu sohbette Claude hâlâ çalışıyor.",
   "chatCore.error.notPending": "Bu soru zaten yanıtlandı ya da geri çekildi.",
   "chatCore.error.noAnswer": "Claude Code zamanında yanıt vermedi.",

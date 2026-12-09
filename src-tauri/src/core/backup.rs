@@ -182,8 +182,9 @@ impl General {
             // how tall its terminal panel is for panes, where that panel stands and what its
             // empty box opened last, and how much memory its idle sessions may hold.
             tower: _, cli: _, panes_height: _, terminal_place: _, terminal_start: _, rest_above: _,
-            // This Mac's own: how its windows are drawn goes with its graphics.
-            look: _,
+            // This Mac's own: how its windows are drawn goes with its graphics, and whether its
+            // terminal tabs run on after a quit goes with its processes.
+            look: _, sessions_at_quit: _,
             // This Mac's own: Claude's accounts are folders and Keychain items here.
             accounts: _,
             // This Mac's own: which agents are installed and followed here, and their accounts.

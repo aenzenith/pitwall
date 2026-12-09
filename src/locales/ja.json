@@ -1736,14 +1736,19 @@
   "update.openPage": "ダウンロードページを開く",
   "update.dialog.ready": "Pitwall {version} の準備ができました",
   "update.dialog.available": "Pitwall {version} が出ました",
-  "update.dialog.text": "インストール済みのバージョンは {current} です。インストールのため Pitwall が再起動します。開いているものはすべて元に戻ります。",
+  "update.dialog.text": "インストール済みのバージョンは {current} です。インストールのため Pitwall が再起動します。ターミナルタブは動き続け、ほかのものはすべて元に戻ります。",
+  "update.dialog.textBack": "インストール済みのバージョンは {current} です。インストールのため Pitwall が再起動します。開いているものはすべて元に戻ります。",
   "update.dialog.textCut": {
+    "other": "インストール済みのバージョンは {current} です。インストールのため Pitwall が再起動します。ターミナルタブは動き続けますが、{count} 件の作業が中断されます。"
+  },
+  "update.dialog.textCutBack": {
     "other": "インストール済みのバージョンは {current} です。インストールのため Pitwall が再起動します。ほとんどは元に戻りますが、{count} 件の作業が中断されます。"
   },
   "update.dialog.textAvailable": "このインストールは自動でアップデートできません。ダウンロードページから新しいバージョンをインストールしてください。",
   "update.dialog.onQuit": "あとでなら終了時に適用されます。",
   "update.dialog.cut": "中断されるもの",
   "update.dialog.back": "元に戻るもの",
+  "update.dialog.keeps": "動き続けるもの",
   "update.cut.claude": "Claude が作業中",
   "update.cut.claude.codex": "Codex が作業中",
   "update.cut.claudeOutcome": "ターンは中断され、セッションは開き直されます",
@@ -1763,17 +1768,23 @@
   "update.back.claude.codex": {
     "other": "{count} 個の Codex セッション"
   },
-  "update.back.claudeOutcome": {
-    "other": "続きから開きます"
-  },
   "update.back.terminals": {
     "other": "{count} 個のターミナルタブ"
   },
   "update.back.terminalsIn": {
     "other": "{count} 件のプロジェクト"
   },
+  "update.back.claudeOutcome": {
+    "other": "続きから開きます"
+  },
   "update.back.terminalsOutcome": {
     "other": "最後の出力付きで開きます。シェルは新規です"
+  },
+  "update.keep.sessionsOutcome": {
+    "other": "進行中のターンは中断されません"
+  },
+  "update.keep.terminalsOutcome": {
+    "other": "中のものは再起動されません"
   },
   "update.error.download": "アップデートはインストールされませんでした。署名を検証できなかったか、ダウンロードが中断されました。",
   "update.error.install": "アップデートをインストールできませんでした。インストール済みのバージョンはそのまま動作します。",
@@ -2868,10 +2879,16 @@
   "flag.bringUp": "前面に表示: {name}",
   "flag.none": "開いたままのものはありません。",
   "flag.atQuit": "終了時に表示",
-  "flag.quitAnyway": "このまま終了",
+  "flag.quitKeep": "Claude を動かしたまま終了",
+  "flag.quitKeep.agents": "エージェントを動かしたまま終了",
+  "flag.quitAll": "すべて閉じて終了",
   "flag.keys": "矢印キーで行とそのボタンの間を移動します。returnで行を開きます。",
   "flag.settings.section": "終了時",
   "flag.settings.atQuit": "終了時にチェッカーフラッグを表示",
+  "flag.settings.sessions": "Pitwall 終了時のセッション",
+  "flag.settings.sessionsHint": "続ける場合、ターミナルタブは Pitwall を閉じている間も動き続けます。アップデートのための再起動では常に動き続けます。",
+  "flag.settings.sessionsEnd": "閉じる",
+  "flag.settings.sessionsKeep": "続ける",
   "start.model": "モデル",
   "start.model.auto": "Claude Code に任せる",
   "start.model.fable": "Fable",
@@ -3979,6 +3996,7 @@
   "chatCore.error.noLog": "このセッションを開くためのログがありません。",
   "chatCore.error.unsure": "このセッションがまだ動いているかどうか、まだわかりません。少ししてからもう一度試してください。",
   "chatCore.error.notRunning": "このチャットでは Claude が動いていません。",
+  "chatCore.error.tooLarge": "このメッセージは大きすぎて送信できません。添付するファイルを減らすか、小さいファイルにしてください。",
   "chatCore.error.stillRunning": "このチャットではまだ Claude が動いています。",
   "chatCore.error.notPending": "この問いはすでに答えられたか、取り下げられています。",
   "chatCore.error.noAnswer": "Claude Code が時間内に応答しませんでした。",

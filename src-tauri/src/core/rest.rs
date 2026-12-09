@@ -228,7 +228,37 @@ impl Core {
             self.sessions_changed();
             self.sessions_cache().codex_stale = true;
             self.notify();
+            // A tab held apart carries its rest to the Pitwall that takes it back (`rest_back`).
+            self.held_meta(id);
         }
+    }
+
+    /// What tab `id`'s rest is, for its holder's meta: its session's start and since when it
+    /// idles, while it rests and doesn't wake.
+    pub(super) fn held_rest(&self, id: u64) -> Option<super::terminal::HeldRest> {
+        self.rests().get(&id).filter(|rest| rest.waking.is_none()).map(|rest| super::terminal::HeldRest { cwd: rest.cwd.clone(), started_at: rest.started_at, since: rest.since })
+    }
+
+    /// A tab taken back from its holder (`terminal_back`) whose session rested when Pitwall let it
+    /// go: it rests on, its agent's process long ended, and the first key starts it again there.
+    pub(super) fn rest_back(&self, id: u64, agent: Agent, session: String, shell: u32, rest: super::terminal::HeldRest) {
+        self.rests().insert(
+            id,
+            Rest {
+                agent,
+                session,
+                shell,
+                cwd: rest.cwd,
+                started_at: rest.started_at,
+                since: rest.since,
+                ending: None,
+                ended: Some(Instant::now()),
+                waking: None,
+                up: None,
+                held: Vec::new(),
+            },
+        );
+        self.show_rest(id, Some(RestState::Resting));
     }
 
     /// The session tab `id` rests with, and whether it rests settled: its agent's process ended,

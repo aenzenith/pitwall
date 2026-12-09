@@ -1,0 +1,240 @@
+{
+ "alt tabs": {
+  "input": "\u001b[3g\u001b[5G\u001bH\u001b[?1049h\r\tA",
+  "lines": [
+   "        A",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 9,
+  "y": 0,
+  "replies": ""
+ },
+ "alt tabs 47": {
+  "input": "\u001b[3g\u001b[5G\u001bH\u001b[?47h\r\tA",
+  "lines": [
+   "        A",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 9,
+  "y": 0,
+  "replies": ""
+ },
+ "normal tabs back": {
+  "input": "\u001b[3g\u001b[5G\u001bH\u001b[?1049h\u001b[?1049l\r\tB",
+  "lines": [
+   "    B",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 5,
+  "y": 0,
+  "replies": ""
+ },
+ "alt region cpr": {
+  "input": "\u001b[2;4r\u001b[?1049h\u001b[?6h\u001b[6n",
+  "lines": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 0,
+  "y": 0,
+  "replies": "\u001b[1;1R"
+ },
+ "alt region scroll": {
+  "input": "\u001b[2;4r\u001b[?1049h\u001b[6;1H1\r\n2\r\n3",
+  "lines": [
+   "",
+   "",
+   "",
+   "1",
+   "2",
+   "3"
+  ],
+  "x": 1,
+  "y": 5,
+  "replies": ""
+ },
+ "normal region back": {
+  "input": "\u001b[2;4r\u001b[?1049h\u001b[?1049l\u001b[4;1H1\n2\n3",
+  "lines": [
+   "",
+   "1",
+   " 2",
+   "  3",
+   "",
+   ""
+  ],
+  "x": 3,
+  "y": 3,
+  "replies": ""
+ },
+ "saved charset": {
+  "input": "\u001b(0\u001b7\u001b(B\u001b8q",
+  "lines": [
+   "─",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 1,
+  "y": 0,
+  "replies": ""
+ },
+ "shift after restore": {
+  "input": "\u001b(0\u001b7\u001b(B\u001b8\u000e\u000fq",
+  "lines": [
+   "q",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 1,
+  "y": 0,
+  "replies": ""
+ },
+ "restore in g1": {
+  "input": "\u001b)0\u001b7\u001b)B\u000e\u001b8q\u000fq",
+  "lines": [
+   "qq",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 2,
+  "y": 0,
+  "replies": ""
+ },
+ "ls2": {
+  "input": "\u001b*0\u001bnq\u000fq",
+  "lines": [
+   "─q",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 2,
+  "y": 0,
+  "replies": ""
+ },
+ "1049 charset": {
+  "input": "\u001b(0\u001b[?1049h\u001b(B\u001b[?1049lq",
+  "lines": [
+   "─",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 1,
+  "y": 0,
+  "replies": ""
+ },
+ "47 charset": {
+  "input": "\u001b(0\u001b7\u001b(B\u001b8\u001b[?47hq",
+  "lines": [
+   "─",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 1,
+  "y": 0,
+  "replies": ""
+ },
+ "decsca": {
+  "input": "\u001b[1\"q\u001bP$q\"q\u001b\\\u001b[0m\u001bP$q\"q\u001b\\",
+  "lines": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 0,
+  "y": 0,
+  "replies": "\u001bP1$r1\"q\u001b\\\u001bP1$r0\"q\u001b\\"
+ },
+ "decsca colour 0": {
+  "input": "\u001b[1\"q\u001b[38;5;0m\u001bP$q\"q\u001b\\",
+  "lines": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 0,
+  "y": 0,
+  "replies": "\u001bP1$r1\"q\u001b\\"
+ },
+ "decsca colon colour": {
+  "input": "\u001b[1\"q\u001b[38:2::1:2:3;2;0m\u001bP$q\"q\u001b\\",
+  "lines": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 0,
+  "y": 0,
+  "replies": "\u001bP1$r0\"q\u001b\\"
+ },
+ "decsca saved": {
+  "input": "\u001b[1\"q\u001b7\u001b[0\"q\u001b8\u001bP$q\"q\u001b\\",
+  "lines": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 0,
+  "y": 0,
+  "replies": "\u001bP1$r1\"q\u001b\\"
+ },
+ "cpr pending wrap": {
+  "input": "01234567890123456789\u001b[6n",
+  "lines": [
+   "01234567890123456789",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "x": 20,
+  "y": 0,
+  "replies": "\u001b[1;21R"
+ }
+}

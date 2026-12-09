@@ -16,8 +16,9 @@ import type { RestartPlan, UpdateView } from "../lib/types";
 /**
  * Names the new version and asks before the restart that installs it. What the restart would do to
  * what is open is asked of the core as the dialog opens: with nothing cut off it is two lines, else
- * it lists what is cut off for good and what comes back. Restart installs; Later, Esc or a click
- * outside leaves it. An install that can't replace itself gets the way to the download page instead.
+ * it lists what is cut off for good, what runs on through it (the terminal tabs held apart) and what
+ * comes back. Restart installs; Later, Esc or a click outside leaves it. An install that can't
+ * replace itself gets the way to the download page instead.
  */
 const props = defineProps<{ update: UpdateView }>();
 const emit = defineEmits<{ close: [] }>();
@@ -52,8 +53,8 @@ onMounted(() => {
 
 type Row = { mark: "claude" | "codex" | "terminal" | "server"; working?: boolean; name: string; sub: string; outcome: string };
 
-/** Cut off for good: a Claude turn at work, a command running in a shell tab or on its own, an
- * administrator's tab (Windows). */
+/** Cut off for good: a custom command running on its own, an administrator's tab (Windows), and in
+ * a tab opened again an agent's turn at work or a command in its shell. */
 const cut = computed<Row[]>(() =>
   (plan.value?.cut ?? []).map((entry) => {
     const name = `${entry.project} · ${entry.name}`;
@@ -64,22 +65,49 @@ const cut = computed<Row[]>(() =>
   }),
 );
 
-/** Comes back: a line each for the servers, Claude's sessions and the tabs, where there are any. */
-const back = computed<Row[]>(() => {
+/** Runs on through the restart: a line each for Claude's sessions, Codex's and the tabs, where
+ * there are any. */
+const kept = computed<Row[]>(() => {
   const rows: Row[] = [];
   if (!plan.value) return rows;
-  const { servers, claude, codex = [], terminals, terminalProjects } = plan.value;
-  if (servers.length) rows.push({ mark: "server", name: t("update.back.servers", { count: servers.length }), sub: servers.join(", "), outcome: t("update.back.serversOutcome", { count: servers.length }) });
+  const { claude, codex = [], terminals, terminalProjects } = plan.value;
   // One entry a session: a project with two of them is named once.
+  if (claude.length) rows.push({ mark: "claude", name: t("update.back.claude", { count: claude.length }), sub: [...new Set(claude)].join(", "), outcome: t("update.keep.sessionsOutcome", { count: claude.length }) });
+  if (codex.length) rows.push({ mark: "codex", name: t("update.back.claude.codex", { count: codex.length }), sub: [...new Set(codex)].join(", "), outcome: t("update.keep.sessionsOutcome", { count: codex.length }) });
+  if (terminals) rows.push({ mark: "terminal", name: t("update.back.terminals", { count: terminals }), sub: t("update.back.terminalsIn", { count: terminalProjects }), outcome: t("update.keep.terminalsOutcome", { count: terminals }) });
+  return rows;
+});
+
+/** Comes back: the servers, started again, and the tabs opened again with their agents' sessions. */
+const back = computed<Row[]>(() => {
+  const rows: Row[] = [];
+  const servers = plan.value?.servers ?? [];
+  if (servers.length) rows.push({ mark: "server", name: t("update.back.servers", { count: servers.length }), sub: servers.join(", "), outcome: t("update.back.serversOutcome", { count: servers.length }) });
+  const reopened = plan.value?.reopened;
+  if (!reopened) return rows;
+  const { claude, codex = [], terminals, terminalProjects } = reopened;
   if (claude.length) rows.push({ mark: "claude", name: t("update.back.claude", { count: claude.length }), sub: [...new Set(claude)].join(", "), outcome: t("update.back.claudeOutcome", { count: claude.length }) });
   if (codex.length) rows.push({ mark: "codex", name: t("update.back.claude.codex", { count: codex.length }), sub: [...new Set(codex)].join(", "), outcome: t("update.back.claudeOutcome", { count: codex.length }) });
   if (terminals) rows.push({ mark: "terminal", name: t("update.back.terminals", { count: terminals }), sub: t("update.back.terminalsIn", { count: terminalProjects }), outcome: t("update.back.terminalsOutcome", { count: terminals }) });
   return rows;
 });
 
+/** The lead line: tabs that run on are named only where there are some. */
+const lead = computed(() => {
+  const running = (plan.value?.terminals ?? 0) > 0;
+  if (cut.value.length) return t(running ? "update.dialog.textCut" : "update.dialog.textCutBack", { current, count: cut.value.length });
+  return t(running ? "update.dialog.text" : "update.dialog.textBack", { current });
+});
+
 /** With nothing cut off there is nothing to weigh: no lists at all. */
 const groups = computed(() =>
-  cut.value.length ? [{ label: t("update.dialog.cut"), rows: cut.value }, { label: t("update.dialog.back"), rows: back.value }].filter((group) => group.rows.length) : [],
+  cut.value.length
+    ? [
+        { label: t("update.dialog.cut"), rows: cut.value },
+        { label: t("update.dialog.keeps"), rows: kept.value },
+        { label: t("update.dialog.back"), rows: back.value },
+      ].filter((group) => group.rows.length)
+    : [],
 );
 
 /** When it works the app goes away under the dialog, so only a failure ever comes back. */
@@ -120,7 +148,7 @@ function onBackdrop(event: MouseEvent): void {
         <p class="text">
           <template v-if="manual">{{ t("update.dialog.textAvailable") }}</template>
           <template v-else-if="plan">
-            {{ cut.length ? t("update.dialog.textCut", { current, count: cut.length }) : t("update.dialog.text", { current }) }}
+            {{ lead }}
             <button type="button" class="notes" @click="api.openLink('releases')">{{ t("update.notes") }}</button>
           </template>
         </p>

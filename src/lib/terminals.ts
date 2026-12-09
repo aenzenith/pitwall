@@ -114,6 +114,47 @@ const FIND: Record<ResolvedTheme, NonNullable<ISearchOptions["decorations"]>> = 
   light: { matchBackground: "#fbeeb0", matchOverviewRuler: "#e0b400", activeMatchBackground: "#f2c200", activeMatchColorOverviewRuler: "#8a6a00" },
 };
 
+type Chunk = { data: string | Uint8Array; answers: boolean; quiet: boolean; done?: () => void };
+
+/** Keep query ownership with the bytes xterm is parsing, including writes queued before degradation. */
+export class TerminalWrites {
+  answers = false;
+  quiet = false;
+  private chunks: Chunk[] = [];
+
+  constructor(private term: Terminal) {
+    const held = () => this.answers || this.quiet;
+    const parser = term.parser;
+    parser.registerCsiHandler({ final: "n" }, held);
+    parser.registerCsiHandler({ prefix: "?", final: "n" }, held);
+    parser.registerCsiHandler({ final: "c" }, held);
+    parser.registerCsiHandler({ prefix: ">", final: "c" }, held);
+    parser.registerCsiHandler({ intermediates: "$", final: "p" }, held);
+    parser.registerCsiHandler({ prefix: "?", intermediates: "$", final: "p" }, held);
+    parser.registerDcsHandler({ intermediates: "$", final: "q" }, held);
+  }
+
+  get pending(): number { return this.chunks.length; }
+
+  write(data: string | Uint8Array, answers: boolean, quiet = false, done?: () => void): void {
+    this.chunks.push({ data, answers, quiet, done });
+    if (this.chunks.length === 1) this.next();
+  }
+
+  private next(): void {
+    const chunk = this.chunks[0];
+    if (!chunk) return;
+    this.answers = chunk.answers;
+    this.quiet = chunk.quiet;
+    this.term.write(chunk.data, () => {
+      this.chunks.shift();
+      this.quiet = false;
+      chunk.done?.();
+      this.next();
+    });
+  }
+}
+
 type View = {
   id: number;
   term: Terminal;
@@ -127,14 +168,11 @@ type View = {
   /** Chunks up to this number are already drawn (or in the history being drawn). */
   seq: number;
   /** Chunks that arrive while the history is still loading. */
-  queue: Array<{ seq: number; data: string }> | null;
+  queue: Array<{ seq: number; data: string; answers: boolean }> | null;
   cols: number;
   rows: number;
-  /** Writes handed to xterm and not parsed yet: it sleeps only with none. */
-  writing: number;
-  /** While a sleep's output is drawn again: what xterm answers to it (a program's question about
-   *  the terminal, asked while no one could answer) comes too late and goes nowhere. */
-  quiet: boolean;
+  /** Ordered writes and their query ownership; replay never sends stale answers. */
+  output: TerminalWrites;
   /** While what it held asleep is drawn again, at the size it had: a fit waits for its end
    *  (`refit`: whether the shell is to hear it; null, none asked). */
   waking: boolean;
@@ -167,6 +205,7 @@ type Asleep = {
   cols: number;
   rows: number;
   told: { cols: number; rows: number };
+  answers: boolean;
 };
 const asleep = new Map<number, Asleep>();
 const SLEEP_AFTER_MS = 2 * 60_000;
@@ -175,12 +214,13 @@ const SWEEP_MS = 30_000;
 const PENDING_MAX = 512 * 1024;
 const encoder = new TextEncoder();
 
-void listen<{ id: number; seq: number; data: string }>("terminal", (event) => {
-  const { id, seq, data } = event.payload;
+void listen<{ id: number; seq: number; data: string; answers: boolean }>("terminal", (event) => {
+  const { id, seq, data, answers } = event.payload;
   const sleeping = asleep.get(id);
   if (sleeping) {
     if (seq <= sleeping.seq) return;
     sleeping.seq = seq;
+    sleeping.answers = answers;
     sleeping.pending.push(data);
     sleeping.size += data.length;
     if (sleeping.size > PENDING_MAX) fold(id);
@@ -191,17 +231,13 @@ void listen<{ id: number; seq: number; data: string }>("terminal", (event) => {
   if (view.queue) view.queue.push(event.payload);
   else if (seq > view.seq) {
     view.seq = seq;
-    put(view, fromConpty(data));
+    put(view, fromConpty(data), answers);
   }
 });
 
 /** Hands xterm what the terminal is to draw, counted until it is parsed; `done` after it. */
-function put(view: View, data: string | Uint8Array, done?: () => void): void {
-  view.writing++;
-  view.term.write(data, () => {
-    view.writing--;
-    done?.();
-  });
+function put(view: View, data: string | Uint8Array, answers: boolean, quiet = false, done?: () => void): void {
+  view.output.write(data, answers, quiet, done);
 }
 
 void listen<number>("terminal-exit", (event) => dispose(event.payload));
@@ -451,10 +487,10 @@ function create(id: number): View {
         return true;
     }
   });
-  const view: View = { id, term, fit, search, asked: null, element, theme, seq: 0, queue: [], cols: 0, rows: 0, writing: 0, quiet: false, waking: false, refit: null, follows: 0, hidden: 0 };
+  const view: View = { id, term, fit, search, asked: null, element, theme, seq: 0, queue: [], cols: 0, rows: 0, output: new TerminalWrites(term), waking: false, refit: null, follows: 0, hidden: 0 };
   views.set(id, view);
   term.onData((data) => {
-    if (view.quiet && data.startsWith("\x1b")) return;
+    if (view.output.quiet && data.startsWith("\x1b")) return;
     void api.writeTerminal(id, data);
   });
 
@@ -465,12 +501,12 @@ function create(id: number): View {
 
   // History first; chunks that arrived meanwhile are kept only if they are newer than it.
   void api.terminalBuffer(id).then((buffer) => {
-    put(view, fromConpty(buffer.data));
+    put(view, fromConpty(buffer.data), buffer.answers, true);
     view.seq = buffer.seq;
     for (const chunk of view.queue ?? []) {
       if (chunk.seq > view.seq) {
         view.seq = chunk.seq;
-        put(view, fromConpty(chunk.data));
+        put(view, fromConpty(chunk.data), chunk.answers);
       }
     }
     view.queue = null;
@@ -487,11 +523,9 @@ function wake(view: View, sleeping: Asleep): void {
   view.rows = sleeping.told.rows;
   view.queue = null;
   view.waking = true;
-  put(view, sleeping.snapshot);
-  if (sleeping.pending.length) view.quiet = true;
-  for (const data of sleeping.pending) put(view, fromConpty(data));
-  put(view, "", () => {
-    view.quiet = false;
+  put(view, sleeping.snapshot, sleeping.answers, true);
+  for (const data of sleeping.pending) put(view, fromConpty(data), sleeping.answers, true);
+  put(view, "", sleeping.answers, true, () => {
     view.waking = false;
     // The keyboard came before its modes did: a program that asked to hear of it hears it now.
     if (view.term.modes.sendFocusMode && view.element.contains(document.activeElement)) void api.writeTerminal(view.id, "\x1b[I");
@@ -537,14 +571,14 @@ function unserialized(term: Terminal): string | null {
 function sleep(view: View): void {
   const { term } = view;
   const buffer = term.buffer.active;
-  if (view.writing || view.queue || view.waking || view.follows) return;
+  if (view.output.pending || view.queue || view.waking || view.follows) return;
   if (buffer.type !== "normal" || buffer.viewportY !== buffer.baseY || term.hasSelection() || term.modes.synchronizedOutputMode) return;
   const beyond = unserialized(term);
   if (beyond === null) return;
   const serialize = new SerializeAddon();
   term.loadAddon(serialize);
   const snapshot = encoder.encode(serialize.serialize() + beyond);
-  asleep.set(view.id, { snapshot, pending: [], size: 0, seq: view.seq, cols: term.cols, rows: term.rows, told: { cols: view.cols, rows: view.rows } });
+  asleep.set(view.id, { snapshot, pending: [], size: 0, seq: view.seq, cols: term.cols, rows: term.rows, told: { cols: view.cols, rows: view.rows }, answers: view.output.answers });
   views.delete(view.id);
   term.dispose();
   view.element.remove();

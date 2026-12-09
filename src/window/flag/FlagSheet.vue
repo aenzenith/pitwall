@@ -5,8 +5,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
+import { isWindows } from "../../lib/platform";
 import { clock, duration } from "../../lib/day";
-import { AGENT_ORDER, agentKey } from "../../lib/format";
+import { AGENT_ORDER, agentKey, agentsKey } from "../../lib/format";
 import { useBackdropClose } from "../../lib/dialog";
 import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
 import { shellRequest } from "../../lib/flag";
@@ -43,7 +44,8 @@ const STOP_LIMIT_MS = 35_000;
 const dialog = ref<HTMLDialogElement | null>(null);
 const backdrop = useBackdropClose(dialog);
 useReturnFocus();
-const cancelButton = ref<HTMLButtonElement | null>(null);
+const keepButton = ref<HTMLButtonElement | null>(null);
+const endButton = ref<HTMLButtonElement | null>(null);
 const closeButton = ref<HTMLButtonElement | null>(null);
 
 const flag = ref<Flag>(props.first);
@@ -177,7 +179,8 @@ const parts = computed<Part[]>(() => {
 const rows = computed(() => parts.value.flatMap((part) => part.rows));
 
 /** Wide once it has had rows, and from then on: what was open going while it is up (a commit
- * made, everything stopped) leaves the dialog the width it came up with. */
+ * made, everything stopped) leaves the dialog the width it came up with. At a quit it is wide
+ * whatever it holds, for the three buttons of its foot. */
 const wide = ref(parts.value.length > 0);
 watch(parts, (list) => {
   if (list.length) wide.value = true;
@@ -319,9 +322,16 @@ function setAtQuit(event: Event): void {
   void api.flagSet(box.checked).catch(() => (box.checked = atQuit.value));
 }
 
-/** "Quit anyway": the app goes away under the dialog, so only a failure ever comes back. Until
- * then the dialog has had its answer: its rows and buttons stand still, and nothing closes it. */
+/** Which of a quit's two answers Settings › General › Quitting picks, the one Return gives and the
+ * one drawn as the dialog's own: the terminal tabs run on, or they end with Pitwall. On Windows
+ * every tab ends with Pitwall for now: there is no answer to pick. */
+const keeps = computed(() => !isWindows && snapshot.value?.settings.sessionsAtQuit === "keep");
+
+/** "Keep the agents running and quit" or "Close everything": the app goes away under the dialog,
+ * so only a failure ever comes back. Until then the dialog has had its answer: its rows and
+ * buttons stand still, the one pressed spins, and nothing closes it. */
 const quitting = ref(false);
+const quitKept = ref(false);
 
 function close(): void {
   if (!quitting.value) dialog.value?.close();
@@ -339,11 +349,12 @@ function closed(): void {
   else emit("close");
 }
 
-async function quit(): Promise<void> {
+async function quit(runOn: boolean): Promise<void> {
   if (quitting.value) return;
   quitting.value = true;
+  quitKept.value = runOn;
   try {
-    await api.flagQuit();
+    await (runOn ? api.flagQuitKeep() : api.flagQuit());
   } catch {
     quitting.value = false;
   }
@@ -371,8 +382,9 @@ function onVisibility(visible: boolean, minimized = false): void {
 }
 
 onMounted(async () => {
-  // The safe answer is the one Return gives: Cancel on a held quit, Close otherwise.
-  openUnfocused(dialog.value, () => cancelButton.value ?? closeButton.value);
+  // Return gives the quit's answer the setting picks, as it stands when the key is pressed; Close
+  // for the day.
+  openUnfocused(dialog.value, () => (keeps.value ? keepButton.value : endButton.value) ?? closeButton.value);
   shown();
 
   const win = getCurrentWindow();
@@ -394,7 +406,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <dialog data-h="pane" data-hroot="dialog" data-modal ref="dialog" :class="['dialog', { bare: !wide }]" :aria-label="t('flag.title')" @close="closed" @cancel="keep" @keydown.esc="keep" @pointerdown="backdrop.down" @click="quitting || backdrop.click($event)">
+  <dialog data-h="pane" data-hroot="dialog" data-modal ref="dialog" :class="['dialog', { bare: !wide && mode !== 'quit' }]" :aria-label="t('flag.title')" @close="closed" @cancel="keep" @keydown.esc="keep" @pointerdown="backdrop.down" @click="quitting || backdrop.click($event)">
     <div class="head">
       <Icon name="flag" :size="18" class="glyph" />
       <span class="title">{{ t("flag.title") }}</span>
@@ -497,10 +509,34 @@ onBeforeUnmount(() => {
           <span>{{ t("flag.atQuit") }}</span>
         </label>
         <span class="grow"></span>
-        <button ref="cancelButton" type="button" data-h="btn" class="control" :disabled="quitting" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button type="button" data-h="btn" data-primary class="control primary" :disabled="quitting" :aria-busy="quitting" @click="quit">
-          <span :class="{ hidden: quitting }">{{ t("flag.quitAnyway") }}</span>
-          <Spinner v-if="quitting" class="over" :size="12" />
+        <button type="button" data-h="btn" class="control" :disabled="quitting" @click="dialog?.close()">{{ t("common.cancel") }}</button>
+        <!-- The setting's answer is the dialog's own: drawn as such, and given by Return. -->
+        <button
+          v-if="!isWindows"
+          ref="keepButton"
+          type="button"
+          data-h="btn"
+          :data-primary="keeps ? '' : undefined"
+          :class="['control', { primary: keeps }]"
+          :disabled="quitting"
+          :aria-busy="quitting && quitKept"
+          @click="quit(true)"
+        >
+          <span :class="{ hidden: quitting && quitKept }">{{ t(agentsKey("flag.quitKeep")) }}</span>
+          <Spinner v-if="quitting && quitKept" class="over" :size="12" />
+        </button>
+        <button
+          ref="endButton"
+          type="button"
+          data-h="btn"
+          :data-primary="keeps ? undefined : ''"
+          :class="['control', { primary: !keeps }]"
+          :disabled="quitting"
+          :aria-busy="quitting && !quitKept"
+          @click="quit(false)"
+        >
+          <span :class="{ hidden: quitting && !quitKept }">{{ t("flag.quitAll") }}</span>
+          <Spinner v-if="quitting && !quitKept" class="over" :size="12" />
         </button>
       </template>
       <template v-else>

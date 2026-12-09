@@ -380,38 +380,11 @@ fn cmd_argument(command_line: &str) -> String {
     format!("\"{command_line}\"")
 }
 
-/// Puts a process that is already running (a terminal's shell) in a job of its own on Windows,
-/// so ending it ends whatever it starts later too. Elsewhere it already leads its own process
-/// group.
+/// Puts a process that is already running (a lap's script) in a job of its own on Windows, so
+/// ending it ends whatever it starts later too. Elsewhere it already leads its own process group.
 #[cfg(windows)]
 pub fn contain(pid: u32) {
     win::contain(pid);
-}
-
-#[cfg(not(windows))]
-pub fn contain(_pid: u32) {}
-
-/// Starts `command` (made by `command`) so that stopping it takes everything it starts down with
-/// it: the leader of a process group of its own, or on Windows suspended, put in a job of its own
-/// and only then let run, so nothing it starts (the `node` under a `claude.cmd`) slips out, as
-/// `spawn_shell_with` does. A child that can't be let run is stopped and is an error.
-#[cfg(unix)]
-pub fn spawn_contained(command: &mut Command) -> std::io::Result<Child> {
-    std::os::unix::process::CommandExt::process_group(command, 0);
-    command.spawn()
-}
-
-#[cfg(windows)]
-pub fn spawn_contained(command: &mut Command) -> std::io::Result<Child> {
-    use std::os::windows::process::CommandExt;
-
-    let mut child = command.creation_flags(win::CREATE_NO_WINDOW | win::CREATE_SUSPENDED).spawn()?;
-    if let Err(error) = win::start_in_job(&child) {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(error);
-    }
-    Ok(child)
 }
 
 /// A pid that can name a process group we started: never 0 (our own group) or 1 (launchd's),
@@ -491,6 +464,37 @@ pub fn group_alive(pgid: u32) -> bool {
 #[cfg(windows)]
 pub fn group_alive(pid: u32) -> bool {
     win::job_alive(pid).unwrap_or_else(|| process_alive(pid))
+}
+
+/// The foreground process group of the terminal `pid` runs in, as the process table has it:
+/// a held terminal's shell, whose terminal the holder has, not Pitwall (`core/hold.rs`).
+#[cfg(target_os = "macos")]
+pub fn terminal_group(pid: u32) -> Option<u32> {
+    if pid == 0 || pid > i32::MAX as u32 {
+        return None;
+    }
+    // SAFETY: a plain C struct; all zeroes is a valid value.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    // SAFETY: proc_pidinfo writes at most `size` bytes into `info`.
+    let written = unsafe {
+        libc::proc_pidinfo(pid as libc::c_int, libc::PROC_PIDTBSDINFO, 0, (&mut info as *mut libc::proc_bsdinfo).cast(), size)
+    };
+    (written == size && info.e_tpgid > 0).then_some(info.e_tpgid)
+}
+
+#[cfg(target_os = "linux")]
+pub fn terminal_group(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // The command may hold spaces and parentheses: fields count from the last ')'.
+    let rest = stat.rsplit_once(')')?.1;
+    let tpgid: i64 = rest.split_whitespace().nth(5)?.parse().ok()?;
+    u32::try_from(tpgid).ok().filter(|&group| group > 0)
+}
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
+pub fn terminal_group(_pid: u32) -> Option<u32> {
+    None
 }
 
 /// The process exists (another user's, or one not reaped yet, counts too).

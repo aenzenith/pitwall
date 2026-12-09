@@ -51,6 +51,7 @@ mod codex_spend;
 mod voice;
 mod calendar;
 mod hosts;
+mod handover;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -95,6 +96,7 @@ struct TerminalData {
     id: u64,
     seq: u64,
     data: String,
+    answers: bool,
 }
 
 /// A terminal for the main window to show (`reveal-terminal`).
@@ -149,8 +151,8 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
         }
         CoreEvent::Notify { path, title, body } => notify(app, path, title, body),
         CoreEvent::Sound(id) => play_sound(app, id),
-        CoreEvent::Terminal { id, seq, data } => {
-            let _ = app.emit_to(MAIN, "terminal", TerminalData { id, seq, data });
+        CoreEvent::Terminal { id, seq, data, answers } => {
+            let _ = app.emit_to(MAIN, "terminal", TerminalData { id, seq, data, answers });
         }
         CoreEvent::TerminalExit { id } => {
             let _ = app.emit_to(MAIN, "terminal-exit", id);
@@ -307,6 +309,11 @@ const AUTOSTART_ARG: &str = "--autostart";
 pub fn run() {
     // Started from inside a Claude session or by npm (a dev run), the app is no part of either.
     process::leave_claude_session();
+    // The installed app while a dev build runs, or the other way round: the one running hands
+    // its sessions over and goes, before the single-instance check would send this one to it.
+    if let Some(config) = handover::config_dir() {
+        handover::ask(&config);
+    }
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
@@ -383,6 +390,9 @@ pub fn run() {
             sessions::Sessions::start(app.handle());
             update::Update::start(app.handle());
 
+            // The tabs whose holders a Pitwall before this one left running come back first, so
+            // that the cleanup of processes after it leaves their sessions alone.
+            core.reattach_holders();
             core.reap_orphans();
             core.record_app("start");
             // The team radio's endpoint, when it is on.
@@ -395,6 +405,7 @@ pub fn run() {
             let restored = core.restore();
             // After a quit: what was open, put back or offered as Settings says.
             core.resume_start(restored.is_some());
+            core.discovery_over();
             // Not after that restart: what ran came back, and what was stopped stays stopped.
             if restored.is_none() {
                 core.start_launch_teams();
@@ -454,6 +465,8 @@ pub fn run() {
             for url in std::mem::take(&mut *early_links()) {
                 open_link(app.handle(), &url);
             }
+            // Another binary's Pitwall that starts may ask for the sessions from now on.
+            handover::listen(app.handle(), &app.path().app_config_dir()?);
 
             Ok(())
         })
@@ -802,6 +815,7 @@ pub fn run() {
             commands::flag_shown,
             commands::flag_keep,
             commands::flag_quit,
+            commands::flag_quit_keep,
             commands::flag_stop_all,
             commands::flag_terminal,
             commands::flag_board,
@@ -845,6 +859,9 @@ pub fn run() {
                 // What is open, for the next start; then every server goes.
                 state.core.save_last_session();
                 state.core.dispose();
+                if let Ok(config) = app.path().app_config_dir() {
+                    handover::forget(&config);
+                }
                 // An update that waits goes in on the way out; a restart for it took it already.
                 state.update.install_on_quit();
             }

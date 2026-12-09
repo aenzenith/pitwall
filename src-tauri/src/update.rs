@@ -335,6 +335,8 @@ impl Update {
         self.set(app, |view| view.status = "installing");
 
         let window = app.get_webview_window(MAIN).is_some_and(|main| main.is_visible().unwrap_or(false));
+        // The tabs' holders run on through the restart, and the new version takes them back.
+        state.core.hand_over_sessions();
         if let Err(error) = state.core.save_restore(&update.version, window) {
             eprintln!("[pitwall] update: nothing will be restored: {error}");
         }
@@ -350,6 +352,7 @@ impl Update {
                     app.restart();
                 }
                 state.core.discard_restore();
+                state.core.sessions_stay();
                 *lock(&self.ready) = Some((update, bytes));
                 self.set(app, |view| {
                     view.status = "failed";

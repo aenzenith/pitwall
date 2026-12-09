@@ -102,6 +102,7 @@
     }
   },
   "bundle": {
+    "externalBin": ["binaries/pitwall-hold"],
     "active": true,
     "targets": [
       "app",

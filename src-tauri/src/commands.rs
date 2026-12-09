@@ -1692,9 +1692,19 @@ pub fn flag_keep(state: State<'_, AppState>) {
     state.core.quit_dropped();
 }
 
-/// "Quit anyway": the quit that was held goes on.
+/// "Close everything": the quit that was held goes on, and every terminal tab's and chat's
+/// session ends with it, whatever Settings says of quits the flag doesn't hold.
 #[tauri::command]
-pub fn flag_quit(app: AppHandle) {
+pub fn flag_quit(app: AppHandle, state: State<'_, AppState>) {
+    state.core.end_sessions_at_quit();
+    app.exit(0);
+}
+
+/// "Keep the agents running and quit": the quit that was held goes on, and the terminal tabs and
+/// chats run on in their holders.
+#[tauri::command]
+pub fn flag_quit_keep(app: AppHandle, state: State<'_, AppState>) {
+    state.core.keep_sessions_at_quit();
     app.exit(0);
 }
 

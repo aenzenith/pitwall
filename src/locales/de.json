@@ -1791,8 +1791,13 @@
   "update.openPage": "Download-Seite öffnen",
   "update.dialog.ready": "Pitwall {version} ist bereit",
   "update.dialog.available": "Pitwall {version} ist da",
-  "update.dialog.text": "Installiert ist Version {current}. Zum Installieren startet Pitwall neu; alles, was offen ist, kommt zurück.",
+  "update.dialog.text": "Installiert ist Version {current}. Zum Installieren startet Pitwall neu; Terminal-Tabs laufen weiter, alles andere kommt zurück.",
+  "update.dialog.textBack": "Installiert ist Version {current}. Zum Installieren startet Pitwall neu; alles, was offen ist, kommt zurück.",
   "update.dialog.textCut": {
+    "one": "Installiert ist Version {current}. Zum Installieren startet Pitwall neu; Terminal-Tabs laufen weiter, aber {count} Vorgang wird abgebrochen.",
+    "other": "Installiert ist Version {current}. Zum Installieren startet Pitwall neu; Terminal-Tabs laufen weiter, aber {count} Vorgänge werden abgebrochen."
+  },
+  "update.dialog.textCutBack": {
     "one": "Installiert ist Version {current}. Zum Installieren startet Pitwall neu; das meiste kommt zurück, {count} Vorgang wird abgebrochen.",
     "other": "Installiert ist Version {current}. Zum Installieren startet Pitwall neu; das meiste kommt zurück, {count} Vorgänge werden abgebrochen."
   },
@@ -1800,6 +1805,7 @@
   "update.dialog.onQuit": "Später: beim Beenden installiert.",
   "update.dialog.cut": "Wird abgebrochen",
   "update.dialog.back": "Kommt zurück",
+  "update.dialog.keeps": "Läuft weiter",
   "update.cut.claude": "Claude arbeitet",
   "update.cut.claude.codex": "Codex arbeitet",
   "update.cut.claudeOutcome": "Der Durchgang wird abgebrochen, die Sitzung wieder geöffnet",
@@ -1823,10 +1829,6 @@
     "one": "{count} Codex-Sitzung",
     "other": "{count} Codex-Sitzungen"
   },
-  "update.back.claudeOutcome": {
-    "one": "Öffnet sich an gleicher Stelle",
-    "other": "Öffnen sich an gleicher Stelle"
-  },
   "update.back.terminals": {
     "one": "{count} Terminal-Tab",
     "other": "{count} Terminal-Tabs"
@@ -1835,9 +1837,21 @@
     "one": "in {count} Projekt",
     "other": "in {count} Projekten"
   },
+  "update.back.claudeOutcome": {
+    "one": "Öffnet sich an gleicher Stelle",
+    "other": "Öffnen sich an gleicher Stelle"
+  },
   "update.back.terminalsOutcome": {
     "one": "Öffnet sich mit der letzten Ausgabe, in neuer Shell",
     "other": "Öffnen sich mit der letzten Ausgabe, in neuer Shell"
+  },
+  "update.keep.sessionsOutcome": {
+    "one": "Ein laufender Durchgang wird nicht abgebrochen",
+    "other": "Laufende Durchgänge werden nicht abgebrochen"
+  },
+  "update.keep.terminalsOutcome": {
+    "one": "Darin startet nichts neu",
+    "other": "Darin startet nichts neu"
   },
   "update.error.download": "Das Update wurde nicht installiert: Die Signatur ließ sich nicht prüfen, oder der Download brach ab.",
   "update.error.install": "Das Update ließ sich nicht installieren. Die installierte Version läuft unverändert weiter.",
@@ -2985,10 +2999,16 @@
   "flag.bringUp": "Nach vorn holen: {name}",
   "flag.none": "Es ist nichts mehr offen.",
   "flag.atQuit": "Beim Beenden anzeigen",
-  "flag.quitAnyway": "Trotzdem beenden",
+  "flag.quitKeep": "Beenden, Claude läuft weiter",
+  "flag.quitKeep.agents": "Beenden, Agenten laufen weiter",
+  "flag.quitAll": "Alles beenden",
   "flag.keys": "Die Pfeiltasten wechseln zwischen den Zeilen und ihren Schaltflächen. Return öffnet eine Zeile.",
   "flag.settings.section": "Beenden",
   "flag.settings.atQuit": "Beim Beenden die Zielflagge zeigen",
+  "flag.settings.sessions": "Sitzungen beim Beenden von Pitwall",
+  "flag.settings.sessionsHint": "Laufen sie weiter, arbeiten Terminal-Tabs auch bei geschlossenem Pitwall. Ein Neustart für ein Update lässt sie immer weiterlaufen.",
+  "flag.settings.sessionsEnd": "Beenden",
+  "flag.settings.sessionsKeep": "Weiterlaufen",
   "start.model": "Modell",
   "start.model.auto": "Wahl von Claude Code",
   "start.model.fable": "Fable",
@@ -4139,6 +4159,7 @@
   "chatCore.error.noLog": "Von dieser Sitzung gibt es kein Protokoll, aus dem sie sich öffnen ließe.",
   "chatCore.error.unsure": "Noch lässt sich nicht sagen, ob diese Sitzung noch läuft. Versuch es gleich noch einmal.",
   "chatCore.error.notRunning": "In diesem Chat läuft Claude gerade nicht.",
+  "chatCore.error.tooLarge": "Diese Nachricht ist zu groß zum Senden. Hänge weniger oder kleinere Dateien an.",
   "chatCore.error.stillRunning": "In diesem Chat läuft Claude noch.",
   "chatCore.error.notPending": "Diese Frage wurde schon beantwortet oder zurückgezogen.",
   "chatCore.error.noAnswer": "Claude Code hat nicht rechtzeitig geantwortet.",

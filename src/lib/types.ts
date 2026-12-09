@@ -140,6 +140,9 @@ export type Ground = "scene" | "frozen" | "plain";
  * (the road still, flat panes, menus and dialogs only fading in). This Mac's own. */
 export type Look = "quality" | "performance";
 
+/** What a quit does to the terminal tabs and chats (`Settings.sessionsAtQuit`). */
+export type SessionsAtQuit = "end" | "keep";
+
 export type Project = {
   path: string;
   name: string;
@@ -256,6 +259,11 @@ export type Settings = {
   ground?: Ground;
   /** How the windows are drawn (lib/theme); none from an older core. */
   look?: Look;
+  /** What a quit does to the terminal tabs and chats (Settings › General › Quitting): `end`, they
+   * end with Pitwall; `keep`, they run on and the next start takes them back. The chequered flag's
+   * buttons answer a quit it holds whatever this says. None from an older core: `end`. This Mac's
+   * own. */
+  sessionsAtQuit?: SessionsAtQuit;
   /** The list's teams, in the order they are drawn; changed through the `team*` commands only. */
   teams?: Team[];
   /** Settings › Integrations' switches (lib/clickup); changed through their own commands only. */
@@ -934,22 +942,26 @@ export type UpdateView = {
   onQuit: boolean;
 };
 
-/** What a restart for the update would do to what is open; for the dialog. */
+/** What a restart for the update would do to what is open; for the dialog. The terminal tabs and
+ * chats whose holders are processes of their own run on through it, a turn at work or a command in
+ * a shell too; any other tab (every one on Windows) is closed and opened again (`reopened`). */
 export type RestartPlan = {
-  /** Cut off for good. `claude`: a Claude turn at work in one of Pitwall's tabs (its session is
-   *  reopened, the turn is lost). `shell`: a command running in a shell tab. `admin`: an
-   *  administrator's tab (Windows), which never comes back. `command`: a running one-off custom
-   *  command. `name` is the tab's or the command's name. */
-  cut: Array<{ kind: "claude" | "codex" | "shell" | "admin" | "command"; project: string; name: string }>;
+  /** Cut off for good. `admin`: an administrator's tab (Windows), which never comes back.
+   *  `command`: a running one-off custom command. `claude`, `codex`: an agent's turn at work in a
+   *  tab that is opened again; `shell`: a command running in one. `name` is the tab's or the
+   *  command's name. */
+  cut: Array<{ kind: "admin" | "command" | "claude" | "codex" | "shell"; project: string; name: string }>;
   /** Project names whose dev server is started again. */
   servers: string[];
-  /** Project names of the Claude sessions opened again, one entry per session. */
+  /** Project names of the Claude sessions in tabs and chats, which run on, one entry per session. */
   claude: string[];
   /** The same of Codex's sessions; absent with Claude alone. */
   codex?: string[];
-  /** Tabs opened again, and in how many projects. */
+  /** Tabs and chats, which run on, and in how many projects. */
   terminals: number;
   terminalProjects: number;
+  /** The tabs closed and opened again, the same way; absent with none. */
+  reopened?: { claude: string[]; codex?: string[]; terminals: number; terminalProjects: number };
 };
 
 /* ---------- The phone's channel (core/relay.rs: phone_config, phone_set) ---------- */

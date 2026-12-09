@@ -1818,8 +1818,14 @@
   "update.openPage": "Abrir la página de descarga",
   "update.dialog.ready": "Pitwall {version} está listo",
   "update.dialog.available": "Salió Pitwall {version}",
-  "update.dialog.text": "La versión instalada es la {current}. Para instalar la nueva, Pitwall se reinicia; todo lo que está abierto vuelve.",
+  "update.dialog.text": "La versión instalada es la {current}. Para instalar la nueva, Pitwall se reinicia; las pestañas de terminal siguen en marcha y todo lo demás vuelve.",
+  "update.dialog.textBack": "La versión instalada es la {current}. Para instalar la nueva, Pitwall se reinicia; todo lo que está abierto vuelve.",
   "update.dialog.textCut": {
+    "one": "La versión instalada es la {current}. Para instalar la nueva, Pitwall se reinicia; las pestañas de terminal siguen en marcha, pero {count} tarea queda a medias.",
+    "many": "La versión instalada es la {current}. Para instalar la nueva, Pitwall se reinicia; las pestañas de terminal siguen en marcha, pero {count} tareas quedan a medias.",
+    "other": "La versión instalada es la {current}. Para instalar la nueva, Pitwall se reinicia; las pestañas de terminal siguen en marcha, pero {count} tareas quedan a medias."
+  },
+  "update.dialog.textCutBack": {
     "one": "La versión instalada es la {current}. Para instalar la nueva, Pitwall se reinicia; casi todo vuelve, {count} tarea queda a medias.",
     "many": "La versión instalada es la {current}. Para instalar la nueva, Pitwall se reinicia; casi todo vuelve, {count} tareas quedan a medias.",
     "other": "La versión instalada es la {current}. Para instalar la nueva, Pitwall se reinicia; casi todo vuelve, {count} tareas quedan a medias."
@@ -1828,6 +1834,7 @@
   "update.dialog.onQuit": "Luego: se instala al salir.",
   "update.dialog.cut": "Queda a medias",
   "update.dialog.back": "Vuelve",
+  "update.dialog.keeps": "Sigue en marcha",
   "update.cut.claude": "Claude está trabajando",
   "update.cut.claude.codex": "Codex está trabajando",
   "update.cut.claudeOutcome": "El turno se corta, la sesión se vuelve a abrir",
@@ -1855,11 +1862,6 @@
     "many": "{count} sesiones de Codex",
     "other": "{count} sesiones de Codex"
   },
-  "update.back.claudeOutcome": {
-    "one": "Se abre donde quedó",
-    "many": "Se abren donde quedaron",
-    "other": "Se abren donde quedaron"
-  },
   "update.back.terminals": {
     "one": "{count} pestaña de terminal",
     "many": "{count} pestañas de terminal",
@@ -1870,10 +1872,25 @@
     "many": "en {count} proyectos",
     "other": "en {count} proyectos"
   },
+  "update.back.claudeOutcome": {
+    "one": "Se abre donde quedó",
+    "many": "Se abren donde quedaron",
+    "other": "Se abren donde quedaron"
+  },
   "update.back.terminalsOutcome": {
     "one": "Se abre con su última salida, con un shell nuevo",
     "many": "Se abren con su última salida, con un shell nuevo",
     "other": "Se abren con su última salida, con un shell nuevo"
+  },
+  "update.keep.sessionsOutcome": {
+    "one": "Un turno en marcha no se corta",
+    "many": "Los turnos en marcha no se cortan",
+    "other": "Los turnos en marcha no se cortan"
+  },
+  "update.keep.terminalsOutcome": {
+    "one": "Nada en ella se reinicia",
+    "many": "Nada en ellas se reinicia",
+    "other": "Nada en ellas se reinicia"
   },
   "update.error.download": "La actualización no se instaló: no se pudo verificar la firma o la descarga quedó a medias.",
   "update.error.install": "No se pudo instalar la actualización. La versión instalada sigue funcionando tal cual.",
@@ -3057,10 +3074,16 @@
   "flag.bringUp": "Traer al frente: {name}",
   "flag.none": "No queda nada abierto.",
   "flag.atQuit": "Mostrar al salir",
-  "flag.quitAnyway": "Salir de todos modos",
+  "flag.quitKeep": "Salir y que Claude siga",
+  "flag.quitKeep.agents": "Salir y que los agentes sigan",
+  "flag.quitAll": "Cerrar todo",
   "flag.keys": "Las flechas recorren las filas y sus botones. Retorno abre una fila.",
   "flag.settings.section": "Salida",
   "flag.settings.atQuit": "Mostrar la bandera a cuadros al salir",
+  "flag.settings.sessions": "Sesiones al salir de Pitwall",
+  "flag.settings.sessionsHint": "Si siguen, las pestañas de terminal continúan mientras Pitwall está cerrado. El reinicio de una actualización siempre las mantiene en marcha.",
+  "flag.settings.sessionsEnd": "Se cierran",
+  "flag.settings.sessionsKeep": "Siguen",
   "start.model": "Modelo",
   "start.model.auto": "El que elija Claude Code",
   "start.model.fable": "Fable",
@@ -4224,6 +4247,7 @@
   "chatCore.error.noLog": "No hay ningún registro de esta sesión desde el que abrirla.",
   "chatCore.error.unsure": "Todavía no se sabe si esta sesión sigue en marcha. Vuelve a intentarlo en un momento.",
   "chatCore.error.notRunning": "Claude no está en marcha en este chat.",
+  "chatCore.error.tooLarge": "Este mensaje es demasiado grande para enviarlo. Adjunta menos archivos o archivos más pequeños.",
   "chatCore.error.stillRunning": "Claude sigue en marcha en este chat.",
   "chatCore.error.notPending": "Esta pregunta ya se respondió o se retiró.",
   "chatCore.error.noAnswer": "Claude Code no respondió a tiempo.",

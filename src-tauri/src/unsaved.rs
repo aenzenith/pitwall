@@ -8,13 +8,15 @@
 //! restarting or shutting down), which is turned down and asked about in the window, so that the
 //! user quits again from there; the system's logout then stops, as it does for an editor with
 //! unsaved work. A restart for an update asks in the page before it starts (`UpdateDialog.vue`).
+//! A hand-over to another Pitwall starting (`handover.rs`) asks as a quit does, and the one that
+//! asked is told the answer.
 //!
 //! A held quit never traps the app: without the main window there is nothing unsaved, and a
 //! page that didn't say it heard the ask within `SHOW_WITHIN` (gone, or hung) lets the quit go
 //! on. Once it heard, the quit waits for its answer, however long the user takes.
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{mpsc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -39,13 +41,15 @@ static WAITING: Mutex<Option<Waiting>> = Mutex::new(None);
 /// When the user last said to go on with a quit of Pitwall's own.
 static CLEARED: Mutex<Option<Instant>> = Mutex::new(None);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Waiting {
     /// One of Pitwall's own menus or buttons: on a yes the quit goes on to the chequered flag.
     Own,
     /// AppKit's `terminate:`: on a yes Pitwall quits, as that quit always did.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     System,
+    /// Another Pitwall asked for the sessions (`handover.rs`): on a yes they are handed over.
+    #[cfg_attr(not(unix), allow(dead_code))]
+    HandOver(mpsc::Sender<bool>),
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -72,32 +76,43 @@ pub fn holds<R: Runtime>(app: &AppHandle<R>) -> bool {
 
 /// Asks the page, unless nothing is unsaved: whether the quit waits for its answer.
 fn ask<R: Runtime>(app: &AppHandle<R>, waiting: Waiting) -> bool {
-    if COUNT.load(Ordering::SeqCst) == 0 {
-        return false;
-    }
-    // Without the main window there is no page, and nothing of it to lose.
-    if app.get_webview_window(MAIN).is_none() {
-        return false;
-    }
-    {
+    let ask = {
         let mut current = lock(&WAITING);
-        // Asked again while the dialog is up: it already asks.
+        // A competing hand-over must hear a refusal, rather than wait on another quit's answer.
         if current.is_some() {
+            if let Waiting::HandOver(asked) = waiting {
+                let _ = asked.send(false);
+            }
             return true;
         }
+        if COUNT.load(Ordering::SeqCst) == 0 {
+            return false;
+        }
+        // Without the main window there is no page, and nothing of it to lose.
+        if app.get_webview_window(MAIN).is_none() {
+            return false;
+        }
         *current = Some(waiting);
-    }
-    let ask = ASKED.fetch_add(1, Ordering::SeqCst) + 1;
+        ASKED.fetch_add(1, Ordering::SeqCst) + 1
+    };
     tray::show_main(app);
     let _ = app.emit_to(MAIN, ASK, ());
 
     let app = app.clone();
     thread::spawn(move || {
         thread::sleep(SHOW_WITHIN);
-        if ASKED.load(Ordering::SeqCst) == ask && SHOWN.load(Ordering::SeqCst) != ask {
-            if let Some(waiting) = lock(&WAITING).take() {
-                go_on(&app, waiting);
+        // Checked and taken under one lock, which every new ask counts itself under: what is taken
+        // is this ask's own quit, never one asked after it was answered or let go.
+        let waiting = {
+            let mut current = lock(&WAITING);
+            if ASKED.load(Ordering::SeqCst) == ask && SHOWN.load(Ordering::SeqCst) != ask {
+                current.take()
+            } else {
+                None
             }
+        };
+        if let Some(waiting) = waiting {
+            go_on(&app, waiting);
         }
     });
     true
@@ -115,6 +130,8 @@ pub fn answer<R: Runtime>(app: &AppHandle<R>, go: bool) {
     };
     if go {
         go_on(app, waiting);
+    } else if let Waiting::HandOver(asked) = waiting {
+        let _ = asked.send(false);
     }
 }
 
@@ -125,7 +142,19 @@ fn go_on<R: Runtime>(app: &AppHandle<R>, waiting: Waiting) {
             crate::flag::request_quit(app);
         }
         Waiting::System => app.exit(0),
+        Waiting::HandOver(asked) => {
+            // The listener alone commits the hand-over after the asker confirms it is waiting.
+            let _ = asked.send(true);
+        }
     }
+}
+
+/// Another Pitwall asks for the sessions (`handover.rs`): with nothing unsaved, or no page to
+/// ask, true, and the caller hands them over; else the page asks, `asked` hears the answer and a
+/// yes lets the caller request confirmation. A competing quit refuses the hand-over at once.
+#[cfg_attr(not(unix), allow(dead_code))]
+pub fn hand_over<R: Runtime>(app: &AppHandle<R>, asked: mpsc::Sender<bool>) -> bool {
+    !ask(app, Waiting::HandOver(asked))
 }
 
 /// On macOS, AppKit's `terminate:` asks the app's delegate first

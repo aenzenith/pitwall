@@ -23,7 +23,7 @@ import { tabKey } from "../lib/tabs";
 import { groundIn, resolveLook, resolvedTheme } from "../lib/theme";
 import { DOUBLE_CLICKS, doubleClickAgent, readTerminal, type DoubleClick, type TerminalSettings } from "../lib/terminalSettings";
 import { agentOn, agents } from "../lib/agents";
-import type { Agent, AgentDetail, ExtensionStatus, Ground, Look, OpenTarget, Settings, Theme } from "../lib/types";
+import type { Agent, AgentDetail, ExtensionStatus, Ground, Look, OpenTarget, SessionsAtQuit, Settings, Theme } from "../lib/types";
 import BackupSection from "./backup/BackupSection.vue";
 import NotificationsPage from "./settings/NotificationsPage.vue";
 import AccountsSection from "./settings/AccountsSection.vue";
@@ -962,6 +962,16 @@ function setResume(mode: Settings["resume"]): void {
   void save();
 }
 
+/** What a quit does to the terminal tabs, as the core reads it: none, or a word it
+ * doesn't know, is the end. Picked in the Quitting part (FlagSection), saved with the form. */
+const sessionsAtQuit = computed<SessionsAtQuit>(() => (form.sessionsAtQuit === "keep" ? "keep" : "end"));
+
+function setSessionsAtQuit(choice: SessionsAtQuit): void {
+  if (sessionsAtQuit.value === choice) return;
+  form.sessionsAtQuit = choice;
+  void save();
+}
+
 /** The theme switch's pick: saved here, whatever it is made of (its own `change`s are kept from
  * the form, which would save a second time). */
 function setTheme(theme: Theme): void {
@@ -1614,7 +1624,7 @@ function setGround(choice: Ground): void {
 
           <!-- Each its own part, label and rows, saved by its own commands (`@change.stop`). -->
           <div @change.stop>
-            <FlagSection />
+            <FlagSection :sessions="sessionsAtQuit" @sessions="setSessionsAtQuit" />
             <TowerSection />
             <CliSection />
           </div>

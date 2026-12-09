@@ -926,6 +926,14 @@ pub struct Settings {
     /// graphics), in no backup.
     #[serde(deserialize_with = "look_or_quality")]
     pub look: String,
+    /// What a quit does to the terminal tabs (Settings › General › Quitting, macOS and Linux;
+    /// `SESSIONS_AT_QUIT`): `end`, they end with Pitwall; `keep`, they run on in their holders
+    /// (`core/hold.rs`) and the next start takes them back. The chequered flag's buttons answer a
+    /// quit it holds whatever this says, and an update's restart keeps them always. A file before
+    /// it, or a word that isn't one of them, reads as `end`. This Mac's own (its processes), in no
+    /// backup.
+    #[serde(deserialize_with = "sessions_at_quit_or_end")]
+    pub sessions_at_quit: String,
     /// The list's teams, in the order they are drawn (`core/teams.rs`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub teams: Vec<Team>,
@@ -1005,6 +1013,16 @@ pub const LOOKS: [&str; 2] = ["quality", "performance"];
 fn look_or_quality<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     let value = Value::deserialize(deserializer)?;
     Ok(value.as_str().filter(|look| LOOKS.contains(look)).unwrap_or(LOOKS[0]).to_string())
+}
+
+/// What a quit can do to the terminal tabs (`Settings::sessions_at_quit`), the end
+/// first: the default, as Pitwall did before holders.
+pub const SESSIONS_AT_QUIT: [&str; 2] = ["end", "keep"];
+
+/// The choice as a file or the form has it: one of `SESSIONS_AT_QUIT`, the end for anything else.
+fn sessions_at_quit_or_end<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(value.as_str().filter(|choice| SESSIONS_AT_QUIT.contains(choice)).unwrap_or(SESSIONS_AT_QUIT[0]).to_string())
 }
 
 /// What the empty terminal panel's box can open (`Settings::terminal_start`).
@@ -1187,6 +1205,7 @@ impl Default for Settings {
             theme: "system".into(),
             ground: GROUNDS[0].into(),
             look: LOOKS[0].into(),
+            sessions_at_quit: SESSIONS_AT_QUIT[0].into(),
             teams: Vec::new(),
             resume: "ask".into(),
             seen_version: None,

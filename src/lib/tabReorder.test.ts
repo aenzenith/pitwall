@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 
 import { useTabReorder, type Elsewhere } from "./tabReorder";
+
+// Only the parser is used below; no holder connection, store or terminal DOM renderer is opened.
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
+vi.mock("./accounts", async () => ({ accountLabel: vi.fn(), accountName: vi.fn(), codexAccounts: (await import("vue")).ref([]) }));
+vi.mock("./i18n", () => ({ t: (key: string) => key }));
+vi.mock("./platform", () => ({ isLinux: false, isMac: true, isWindows: false, keys: {}, primary: "Meta", terminalChord: vi.fn(), windowsBuild: vi.fn() }));
+vi.mock("./store", async () => ({ api: {}, panelPlaces: (await import("vue")).ref([]) }));
+vi.mock("./theme", async () => ({ resolvedTheme: (await import("vue")).ref("dark"), themeAt: vi.fn() }));
+
+import { Terminal } from "@xterm/xterm";
+import { TerminalWrites } from "./terminals";
 
 /** A row of three tabs on the page. */
 function row(): HTMLElement {
@@ -41,5 +52,36 @@ describe("a tab dragged in the terminal panel's row", () => {
       await new Promise((resolve) => setTimeout(resolve, 250));
       expect(tabs.dragging.value, where).toBeNull();
     }
+  });
+});
+
+// No DOM renderer is opened: the real xterm parser still writes asynchronously and answers CPR.
+describe("query ownership while terminal output is queued", () => {
+  it("swallows the holder's queued CPR and answers only the query after degradation", async () => {
+    const term = new Terminal({ cols: 80, rows: 24, allowProposedApi: true });
+    try {
+      const output = new TerminalWrites(term);
+      const replies: string[] = [];
+      term.onData((data) => replies.push(data));
+      await new Promise<void>((done) => {
+        output.write("\x1b[2;3H\x1b[6n", true);
+        output.write("\x1b[4;5H\x1b[6n", false, false, done);
+      });
+      expect(replies).toEqual(["\x1b[4;5R"]);
+    } finally { term.dispose(); }
+  });
+
+  it("replays history quietly even after degradation, then answers live queries", async () => {
+    const term = new Terminal({ allowProposedApi: true });
+    try {
+      const output = new TerminalWrites(term);
+      const replies: string[] = [];
+      term.onData((data) => { if (!output.quiet) replies.push(data); });
+      await new Promise<void>((done) => {
+        output.write("\x1b[6n\x1b[c", false, true);
+        output.write("\x1b[3;7H\x1b[6n", false, false, done);
+      });
+      expect(replies).toEqual(["\x1b[3;7R"]);
+    } finally { term.dispose(); }
   });
 });

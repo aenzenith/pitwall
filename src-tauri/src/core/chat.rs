@@ -17,8 +17,7 @@
 //! on the chat's session (`chat_wake`), and nothing tells of either: no `chat-exit`, no state, and
 //! to the rest of the core its session runs on, idle (`chats_asleep`, `chat_truths`).
 
-use std::io::{Read, Write};
-use std::process::ExitStatus;
+use std::io::Read;
 use std::sync::mpsc;
 use std::sync::Condvar;
 
@@ -26,6 +25,7 @@ use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
 use super::board::tab_name;
+use super::hold;
 use super::reveal::{Liveness, Opened};
 use super::terminal::Launch;
 use super::*;
@@ -57,6 +57,15 @@ const REPLY_WAIT: Duration = Duration::from_secs(60);
 const PLUGIN_WAIT: Duration = Duration::from_secs(5);
 /// Each step of the close ladder: after the end of stdin, after SIGTERM.
 const EXIT_WAIT: Duration = Duration::from_secs(5);
+/// What the holder's `Kill` takes besides its grace: the hang-up's moment before `SIGTERM`, and
+/// the wait after `SIGKILL`.
+const KILL_SLACK: Duration = Duration::from_secs(3);
+/// How long what still runs at a quit's end is given between `SIGTERM` and `SIGKILL`.
+const QUIT_GRACE: Duration = Duration::from_millis(600);
+/// How long the end of a chat's process waits for what it wrote last to be read.
+const READ_WAIT: Duration = Duration::from_secs(2);
+/// After how many lines read the holder is let drop its log of them (`Held::trim`).
+const TRIM_EVERY: u64 = 256;
 /// How long a quit waits for its chats to end by themselves before they are stopped.
 const QUIT_WAIT: Duration = Duration::from_secs(2);
 /// The end of stderr kept in memory, and the part of it the window is told of an error with.
@@ -216,6 +225,11 @@ struct Shared {
     /// The lines to the process's stdin; none: its stdin is closed.
     writer: Option<mpsc::Sender<String>>,
     pid: Option<u32>,
+    /// The process it fell asleep from, whose entry Claude Code may still list a moment after it
+    /// ended (`chats_asleep`).
+    slept_pid: Option<u32>,
+    /// The holder that runs the process (`core/hold.rs`): its end goes through it.
+    hold: Option<Arc<hold::Held>>,
     /// Which process of the tab it is (`chat_restart` starts another).
     generation: u64,
     /// A process runs and wasn't reaped yet.
@@ -291,6 +305,7 @@ impl Shared {
             replies: HashMap::new(),
             writer: None,
             pid: None,
+            hold: None,
             generation: 0,
             running: false,
             ready: false,
@@ -311,6 +326,7 @@ impl Shared {
             rest: Rest::Awake,
             roused: false,
             woken: false,
+            slept_pid: None,
             active: Instant::now(),
             background: HashSet::new(),
             pinned: false,
@@ -1013,6 +1029,19 @@ impl Core {
                 continue;
             }
             let stand_in = resting_pid(tab.id);
+            if let Some(listed) = running.get_mut(&shared.session) {
+                // The tab's own process, listed as it is: the one it fell asleep from, still listed
+                // as it ends, or, while it wakes, the one just started, listed before its number
+                // was kept: a child of Pitwall itself (a chat's runs under its holder, on Pitwall's
+                // threads), as no agent in a terminal is (it runs under the tab's shell).
+                let own = Some(listed.pid) == shared.pid.filter(|_| shared.running)
+                    || Some(listed.pid) == shared.slept_pid
+                    || (shared.rest == Rest::Waking && !shared.running && listed.lineage.get(1) == Some(&std::process::id()));
+                if own && !listed.lineage.contains(&stand_in) {
+                    listed.lineage.push(stand_in);
+                }
+                continue;
+            }
             let pid = shared.pid.filter(|_| shared.running).unwrap_or(stand_in);
             let lineage = if pid == stand_in { vec![pid] } else { vec![pid, stand_in] };
             running.entry(shared.session.clone()).or_insert_with(|| super::sessions::Running {
@@ -1355,51 +1384,64 @@ impl Core {
         Ok(view)
     }
 
-    /// Starts the tab's process on `session`: its writer, reader, stderr drain and waiter, and the
-    /// `initialize` request. `wake`: for a chat asleep, whose tab is told nothing of the start (it
-    /// stays idle) and whose last turn, over long ago, is never gone on with; a tab closed or
-    /// taken out of its sleep meanwhile starts none.
+    /// Starts the tab's process on `session` in a holder of its own (`core/hold.rs`): its writer,
+    /// the holder's reader, the frames' reader, and the `initialize` request. `wake`: for a chat
+    /// asleep, whose tab is told nothing of the start (it stays idle) and whose last turn, over
+    /// long ago, is never gone on with; a tab closed or taken out of its sleep meanwhile starts
+    /// none.
     fn start_chat(self: &Arc<Self>, tab: &Arc<ChatTab>, session: ChatSession, wake: bool) -> Result<(), String> {
         let (suggestions, hook_events, continued) = {
             let inner = self.lock();
             let chat = &inner.settings.chat;
             (chat.suggestions, chat.hook_rows, chat.continue_interrupted)
         };
-        type Pipes = (Box<dyn Write + Send>, Box<dyn Read + Send>, Box<dyn Read + Send>);
-        let (mut child, (mut stdin, stdout, stderr)): (std::process::Child, Pipes) = match tab.agent {
+        let (command, setup) = match tab.agent {
             Agent::Claude => {
                 let args = chat_args(tab.start, &session, suggestions, hook_events, tab.worktree.as_deref()).ok_or_else(refused)?;
                 let spawn = cli::Spawn { program: tab.program.clone(), args, cwd: PathBuf::from(&tab.path), account: tab.account().map(|(_, dir)| dir), continue_interrupted: continued && !wake };
-                let mut child = cli::spawn(&spawn).map_err(|error| t!("chatCore.error.start", error = error))?;
-                let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
-                    cli::stop(child.id(), true);
-                    let _ = child.wait();
-                    return Err(t!("chatCore.error.start", error = "no pipes"));
-                };
-                (child, (Box::new(stdin), Box::new(stdout), Box::new(stderr)))
+                (cli::command(&spawn), None)
             }
             // Codex's app server, behind the shim that speaks the CLI's frames to the core.
             Agent::Codex => {
-                let spawn = crate::chat::codex::Spawn { program: tab.program.clone(), home: tab.account().map(|(_, dir)| dir), setup: codex_setup(tab, &session) };
-                let spawned = crate::chat::codex::spawn(spawn).map_err(|error| t!("chatCore.error.start", error = error))?;
-                (spawned.child, (spawned.input, spawned.output, spawned.stderr))
+                let setup = codex_setup(tab, &session);
+                let home = tab.account().map(|(_, dir)| dir);
+                (crate::chat::codex::command(&tab.program, &setup.cwd, home.as_deref()), Some(setup))
             }
         };
-        let pid = child.id();
+        let meta = json!({ "kind": CHAT, "agent": tab.agent });
+        let (held, events) = self.holds.open(hold::Kind::Pipe, hold::spawn_of_command(&command), meta, false).map_err(|error| t!("chatCore.error.start", error = error))?;
+        let held = Arc::new(held);
 
-        let (writer, lines) = mpsc::channel::<String>();
+        // The core's lines go to the process through its holder, a Codex chat's through the shim,
+        // whose own lines to Codex go so; the frames come back to the reader as the holder's lines
+        // of its stdout, or as the shim makes them of Codex's.
+        let (writer, stdout, frames): (mpsc::Sender<String>, Stdout, Frames) = match setup {
+            None => {
+                let (writer, lines) = mpsc::channel();
+                write_held(&held, lines);
+                let (to_reader, frames) = mpsc::channel();
+                (writer, Stdout::Frames(to_reader), Box::new(frames.into_iter()))
+            }
+            Some(setup) => {
+                let (to_codex, codex_lines) = mpsc::channel();
+                write_held(&held, codex_lines);
+                let wire = crate::chat::codex::wire(setup, to_codex);
+                (wire.input, Stdout::Codex(wire.codex), Box::new(wire.output.into_iter().map(Ok)))
+            }
+        };
+
         let generation = {
             let mut shared = tab.lock();
             if wake && (shared.gone || shared.rest != Rest::Waking || shared.running) {
                 drop(shared);
-                cli::stop(pid, true);
-                let _ = child.wait();
+                held.end(Duration::ZERO);
                 return Ok(());
             }
             shared.generation += 1;
             // The last process's Remote Control went with it (one a restart or a move ended).
             shared.remote_off(tab, "ended");
-            shared.pid = Some(pid);
+            shared.pid = held.child;
+            shared.hold = Some(Arc::clone(&held));
             shared.writer = Some(writer);
             shared.running = true;
             shared.woken = wake;
@@ -1429,27 +1471,23 @@ impl Core {
             shared.generation
         };
 
-        // One writer: each line and its break, in the order sent; stdin ends with the channel.
-        thread::spawn(move || {
-            for line in lines {
-                if stdin.write_all(line.as_bytes()).and_then(|()| stdin.write_all(b"\n")).and_then(|()| stdin.flush()).is_err() {
-                    break;
-                }
-            }
-        });
-
-        let tail: Arc<Mutex<VecDeque<u8>>> = Arc::new(Mutex::new(VecDeque::new()));
-        {
-            let tail = Arc::clone(&tail);
-            thread::spawn(move || drain(stderr, &tail));
-        }
-
         let (read, how) = mpsc::channel::<End>();
         {
             let core = Arc::clone(self);
             let tab = Arc::clone(tab);
             thread::spawn(move || {
-                let end = reader::read(stdout, reader::LINE_CAP, |frame| core.chat_frame(&tab, generation, frame));
+                let mut end = End::Eof;
+                for frame in frames {
+                    match frame {
+                        Ok(frame) => {
+                            core.chat_frame(&tab, generation, frame);
+                        }
+                        Err(lost) => {
+                            end = lost;
+                            break;
+                        }
+                    }
+                }
                 if end != End::Eof {
                     core.chat_wire_lost(&tab, generation, end);
                 }
@@ -1459,13 +1497,7 @@ impl Core {
         {
             let core = Arc::clone(self);
             let tab = Arc::clone(tab);
-            thread::spawn(move || {
-                let status = child.wait().ok();
-                // What it wrote last is read before its end is told; a pipe a child of its still
-                // holds open is waited for a moment only.
-                let end = how.recv_timeout(Duration::from_secs(2)).unwrap_or(End::Eof);
-                core.chat_ended(&tab, generation, status, end, &tail);
-            });
+            thread::spawn(move || core.chat_held(&tab, generation, &held, &events, stdout, &how));
         }
         {
             let core = Arc::clone(self);
@@ -1476,6 +1508,79 @@ impl Core {
         self.record_pids();
         self.chat_changed(tab, false);
         Ok(())
+    }
+
+    /// Reads what the holder of a chat's process sends: its stdout's lines handed on (`Stdout`),
+    /// the end of its stderr kept in memory (`STDERR_KEEP`), its own lines as written skipped; at
+    /// the process's end, what it wrote last read before the end is told (`chat_ended`), and the
+    /// holder let go, which takes down what the process left running in its session (a server, a
+    /// background command, an MCP server), whether it ended by itself or was closed. A holder
+    /// that went without telling the end ended its process.
+    fn chat_held(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, held: &hold::Held, events: &mpsc::Receiver<hold::Event>, stdout: Stdout, how: &mpsc::Receiver<End>) {
+        let mut stdout = Some(stdout);
+        let mut tail: VecDeque<u8> = VecDeque::new();
+        // Each line of the holder's log comes once, in order: one that skips some lost them.
+        let mut next = 1;
+        let mut code = None;
+        let mut exited = false;
+        while let Ok(event) = events.recv() {
+            match event {
+                hold::Event::Line(line) => {
+                    if line.seq > next {
+                        if let Some(stdout) = stdout.take() {
+                            stdout.end(End::Failed);
+                        }
+                    }
+                    next = next.max(line.seq + 1);
+                    if line.seq % TRIM_EVERY == 0 {
+                        held.trim(line.seq);
+                    }
+                    match line.dir {
+                        hold::Dir::Stdout => {
+                            let Some(to) = stdout.as_ref() else {
+                                continue;
+                            };
+                            match reader::line(&line.bytes, line.flags & hold::LINE_CUT != 0) {
+                                Ok(Some(frame)) => to.frame(frame),
+                                Ok(None) => {}
+                                // Nothing after a line that can't be read is read.
+                                Err(end) => {
+                                    if let Some(stdout) = stdout.take() {
+                                        stdout.end(end);
+                                    }
+                                }
+                            }
+                        }
+                        hold::Dir::Stderr => {
+                            tail.extend(&line.bytes);
+                            if line.flags & hold::LINE_EOF == 0 {
+                                tail.push_back(b'\n');
+                            }
+                            let over = tail.len().saturating_sub(STDERR_KEEP);
+                            tail.drain(..over);
+                        }
+                        hold::Dir::Written => {}
+                    }
+                }
+                hold::Event::Ctl(hold::Ctl::Exited { code: at_end, .. }) => {
+                    code = at_end;
+                    exited = true;
+                    break;
+                }
+                hold::Event::Closed => break,
+                _ => {}
+            }
+        }
+        if let Some(stdout) = stdout.take() {
+            stdout.end(if exited { End::Eof } else { End::Failed });
+        }
+        // What it wrote last is read before its end is told, a moment at most.
+        let end = how.recv_timeout(READ_WAIT).unwrap_or(End::Eof);
+        let stderr = String::from_utf8_lossy(tail.make_contiguous()).into_owned();
+        self.chat_ended(tab, generation, code, end, &stderr);
+        if exited {
+            held.release();
+        }
     }
 
     /// Sends `initialize` and waits for its reply: then the tab knows the process (`info`), and
@@ -1853,12 +1958,7 @@ impl Core {
     /// The process of a chat that falls asleep (`Rest::Falling`) ends unsaid: the tab stays idle
     /// with what it holds, tells the window nothing, and wakes at once when something was sent or
     /// asked meanwhile.
-    fn chat_ended(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, status: Option<ExitStatus>, end: End, tail: &Mutex<VecDeque<u8>>) {
-        let code = status.and_then(|status| status.code());
-        let stderr = {
-            let mut tail = tail.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            String::from_utf8_lossy(tail.make_contiguous()).into_owned()
-        };
+    fn chat_ended(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, code: Option<i32>, end: End, stderr: &str) {
         let (pid, gone, wake) = {
             let mut shared = tab.lock();
             if shared.generation != generation {
@@ -1867,6 +1967,8 @@ impl Core {
             // Pitwall ended it (a restart, an account move), or it ended by itself.
             let why = if shared.closing { "ended" } else { "exited" };
             shared.remote_off(tab, why);
+            // Its holder is let go by its reader (`chat_held`).
+            shared.hold = None;
             if shared.rest == Rest::Falling {
                 shared.running = false;
                 shared.ready = false;
@@ -1886,6 +1988,7 @@ impl Core {
                 shared.roused = false;
                 shared.rest = if wake { Rest::Waking } else { Rest::Asleep };
                 tab.changed.notify_all();
+                shared.slept_pid = shared.pid;
                 (shared.pid.take(), shared.gone, wake)
             } else {
                 let reason = if end != End::Eof || shared.wire_lost {
@@ -1908,16 +2011,11 @@ impl Core {
                 shared.background.clear();
                 tab.close_pending(&mut shared, true);
                 // What was held for it never went: handed back (`give_back`).
-                let told = (reason != ChatExitReason::Closed).then(|| last_bytes(&stderr, STDERR_TOLD).to_string()).filter(|text| !text.trim().is_empty());
+                let told = (reason != ChatExitReason::Closed).then(|| last_bytes(stderr, STDERR_TOLD).to_string()).filter(|text| !text.trim().is_empty());
                 tab.exited(&mut shared, code, reason, told);
                 (shared.pid.take(), shared.gone, false)
             }
         };
-        // What it started and left in its group (a server, a background command, an MCP server)
-        // goes with it, whether it ended by itself or was closed.
-        if let Some(pid) = pid.filter(|&pid| process::group_alive(pid)) {
-            process::kill_tree(pid, true);
-        }
         if gone {
             let mut chats = self.chats();
             if chats.get(&tab.id).is_some_and(|known| Arc::ptr_eq(known, tab)) {
@@ -2168,6 +2266,11 @@ impl Core {
         message.checked(!shared.carry.is_empty())?;
         let uuid = new_uuid();
         let line = wire::user_message(&message, &uuid, &shared.carry).to_string();
+        // The holder takes a line of at most `LINE_CAP` with its newline; a longer one would never
+        // reach the agent, so it is refused here rather than shown as sent.
+        if line.len() >= hold::LINE_CAP {
+            return Err(t!("chatCore.error.tooLarge"));
+        }
         let carry = shared.carry.clone();
         let wake = shared.send(Waiting { uuid: uuid.clone(), line, text: message.text.clone(), carry })?;
         shared.title_from = title_source(&message.text);
@@ -2640,8 +2743,8 @@ impl Core {
 
     /// Quit: every chat's turn under way is stopped and its stdin closed at once, its `!` runs
     /// stopped, and the chats get `QUIT_WAIT` together to end by themselves (the CLI writes its
-    /// transcript after the end of stdin); what still runs is stopped with the rest
-    /// (`terminal_pids`).
+    /// transcript after the end of stdin); what still runs is ended by its holder, and stopped
+    /// with the rest besides (`chat_groups`).
     pub(super) fn quit_chats(&self) {
         let tabs: Vec<Arc<ChatTab>> = self.chats().values().cloned().collect();
         let mut ending = Vec::new();
@@ -2655,7 +2758,12 @@ impl Core {
         }
         let deadline = Instant::now() + QUIT_WAIT;
         for (tab, generation) in &ending {
-            wait_gone(tab, *generation, deadline.saturating_duration_since(Instant::now()));
+            if !wait_gone(tab, *generation, deadline.saturating_duration_since(Instant::now())) {
+                let shared = tab.lock();
+                if let Some(hold) = shared.hold.as_ref().filter(|_| shared.generation == *generation) {
+                    hold.end(QUIT_GRACE);
+                }
+            }
         }
     }
 
@@ -3148,18 +3256,52 @@ fn shell_output(tab: &ChatTab, run: &str, mut source: Box<dyn Read + Send>) -> S
     tail
 }
 
-/// Reads stderr to its end, its last `STDERR_KEEP` bytes kept in memory.
-fn drain(mut stderr: impl Read, tail: &Mutex<VecDeque<u8>>) {
-    let mut buffer = [0u8; 4096];
-    while let Ok(read) = stderr.read(&mut buffer) {
-        if read == 0 {
-            break;
+/// What a chat's reader reads: frames, until the process's stdout ends or what it wrote can't be
+/// read (`End`).
+type Frames = Box<dyn Iterator<Item = Result<Value, End>> + Send>;
+
+/// Where a chat's stdout goes as its holder hands it on: to the frames' reader (Claude's CLI
+/// writes the frames itself), or to the shim (Codex's app server, whose lines it makes frames of).
+enum Stdout {
+    Frames(mpsc::Sender<Result<Value, End>>),
+    Codex(crate::chat::codex::Codex),
+}
+
+impl Stdout {
+    fn frame(&self, frame: Value) {
+        match self {
+            Stdout::Frames(reader) => {
+                let _ = reader.send(Ok(frame));
+            }
+            Stdout::Codex(codex) => codex.heard(frame),
         }
-        let mut tail = tail.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        tail.extend(&buffer[..read]);
-        let over = tail.len().saturating_sub(STDERR_KEEP);
-        tail.drain(..over);
     }
+
+    /// Nothing more is read: the process's stdout ended (`End::Eof`), or what it wrote can't be.
+    fn end(self, end: End) {
+        match self {
+            Stdout::Frames(reader) => {
+                if end != End::Eof {
+                    let _ = reader.send(Err(end));
+                }
+            }
+            Stdout::Codex(codex) => codex.ended(end),
+        }
+    }
+}
+
+/// One writer: each line to the process through its holder, in the order sent, each taken before
+/// the next; its stdin ends with the channel, once what was sent before went.
+fn write_held(held: &Arc<hold::Held>, lines: mpsc::Receiver<String>) {
+    let held = Arc::clone(held);
+    thread::spawn(move || {
+        for line in lines {
+            if !held.write_line(line.as_bytes()) {
+                return;
+            }
+        }
+        held.close_input();
+    });
 }
 
 /// Stops the turn under way and closes the process's stdin: what a close begins with. The
@@ -3181,8 +3323,9 @@ fn close_input(tab: &ChatTab, shared: &mut Shared) -> Option<u64> {
 }
 
 /// The close ladder: the turn under way interrupted, stdin closed, `EXIT_WAIT` for the process to
-/// end (it writes its transcript after the end of its input), SIGTERM to its group, `EXIT_WAIT`,
-/// SIGKILL. `closing`: its end is a close, no failure. Returns once it ended or the ladder ran out.
+/// end (it writes its transcript after the end of its input), then its holder's `Kill`: a hang-up
+/// and SIGTERM to its session, `EXIT_WAIT`, SIGKILL. `closing`: its end is a close, no failure.
+/// Returns once it ended or the ladder ran out.
 fn end_process(tab: &ChatTab, closing: bool) {
     let generation = {
         let mut shared = tab.lock();
@@ -3193,19 +3336,19 @@ fn end_process(tab: &ChatTab, closing: bool) {
         shared.closing = closing && !wire_lost;
         generation
     };
-    for force in [false, true] {
-        if wait_gone(tab, generation, EXIT_WAIT) {
-            return;
-        }
+    if wait_gone(tab, generation, EXIT_WAIT) {
+        return;
+    }
+    {
         let shared = tab.lock();
         if shared.generation != generation || !shared.running {
             return;
         }
-        if let Some(pid) = shared.pid {
-            cli::stop(pid, force);
+        if let Some(hold) = &shared.hold {
+            hold.end(EXIT_WAIT);
         }
     }
-    wait_gone(tab, generation, Duration::from_secs(1));
+    wait_gone(tab, generation, EXIT_WAIT + KILL_SLACK);
 }
 
 /// Waits up to `wait` for the process of `generation` to have ended. Whether it has.

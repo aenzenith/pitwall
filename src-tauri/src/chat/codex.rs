@@ -2,8 +2,8 @@
 //! chat's `claude` writes and what the core writes to a chat turned into Codex's requests, so the
 //! core's chat (`core/chat.rs`) and the window's store (`src/lib/chat/store.ts`) run a Codex chat
 //! as they run a Claude one. `Shim` is that translation, a state machine with no I/O of its own,
-//! tested here on lines as Codex wrote them; `spawn` sets it between the process and the core with
-//! two pipes and four threads.
+//! tested here on lines as Codex wrote them; `wire` sets it between the core and the process,
+//! which the core's holder runs, with two channels and two threads.
 //!
 //! What goes through is held in the shim's memory only for as long as a turn needs it (a file
 //! change's diff until its card is answered, the plan a turn proposed), never written down or
@@ -14,9 +14,8 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -1788,28 +1787,11 @@ fn workspace_write() -> Value {
 
 /* ---------- the process ---------- */
 
-/// What a Codex chat's process is started with.
-pub struct Spawn {
-    /// The `codex` program (`process::terminal_program`).
-    pub program: PathBuf,
-    /// A Codex account's home (`CODEX_HOME`); none: the main one, given no variable.
-    pub home: Option<PathBuf>,
-    pub setup: Setup,
-}
-
-/// A Codex chat's process with the shim between it and the core: the core writes to `input` and
-/// reads `output` as it does a `claude`'s pipes.
-pub struct Spawned {
-    pub child: Child,
-    pub input: Box<dyn Write + Send>,
-    pub output: Box<dyn Read + Send>,
-    pub stderr: Box<dyn Read + Send>,
-}
-
 /// The command a Codex chat runs, not started: `codex app-server` in the project's folder, with
 /// the terminal's environment, Claude's and Codex's session variables and npm's taken out, never
 /// `CLAUDE_CONFIG_DIR`, and `CODEX_HOME` for an account that isn't the main one (whose home is the
-/// one Pitwall follows, the app's own `CODEX_HOME` or `~/.codex`, left as it is).
+/// one Pitwall follows, the app's own `CODEX_HOME` or `~/.codex`, left as it is). The core's
+/// holder starts it (`core/hold.rs`), in a session of its own (a job on Windows).
 pub fn command(program: &Path, cwd: &str, home: Option<&Path>) -> Command {
     let mut command = crate::process::terminal_command(program, &[]);
     command.arg("app-server").current_dir(cwd);
@@ -1833,26 +1815,47 @@ fn prepare(command: &mut Command, home: Option<&Path>) {
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
 }
 
-/// Starts `codex app-server` (a process group of its own; a job on Windows) and the shim between
-/// it and the core.
-pub fn spawn(spawn: Spawn) -> std::io::Result<Spawned> {
-    let mut child = crate::process::spawn_contained(&mut command(&spawn.program, &spawn.setup.cwd, spawn.home.as_deref()))?;
-    let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
-        crate::process::kill_tree(child.id(), true);
-        let _ = child.wait();
-        return Err(std::io::Error::other("no pipes"));
-    };
-    let (core_reads, shim_writes) = std::io::pipe()?;
-    let (shim_reads, core_writes) = std::io::pipe()?;
-    run(Shim::new(spawn.setup), stdin, stdout, shim_reads, shim_writes);
-    Ok(Spawned { child, input: Box::new(core_writes), output: Box::new(core_reads), stderr: Box::new(stderr) })
+/// The shim between the core and a Codex chat's app server: the core writes `input` as it writes
+/// a `claude`'s stdin and reads `output` as its stdout; what Codex writes is handed in through
+/// `codex`, and what goes to Codex goes out on the channel `wire` was given, a line at a time,
+/// whose end closes Codex's stdin.
+pub struct Wire {
+    pub input: mpsc::Sender<String>,
+    pub output: mpsc::Receiver<Value>,
+    pub codex: Codex,
+}
+
+/// Codex's side of the shim: its stdout, as the holder hands it on.
+pub struct Codex {
+    wired: Arc<Mutex<Wired>>,
+}
+
+impl Codex {
+    /// A line Codex wrote, read (`reader::line`).
+    pub fn heard(&self, line: Value) {
+        let mut wired = lock(&self.wired);
+        let out = wired.shim.heard_codex(line);
+        wired.send(out);
+    }
+
+    /// Codex's stdout ended (`End::Eof`), or what it wrote can't be read: the core is told so,
+    /// and both sides close: Codex's stdin, and the core's output.
+    pub fn ended(&self, end: End) {
+        let mut wired = lock(&self.wired);
+        if end != End::Eof {
+            let text = if end == End::TooLong { t!("chatCore.error.lineTooLong") } else { t!("chatCore.error.wire") };
+            wired.send(vec![Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "wire", "text": text }))]);
+        }
+        wired.core = None;
+        wired.codex = None;
+    }
 }
 
 /// The shim and where its lines go, under one lock: what one side says is in order with the
 /// other's.
 struct Wired {
     shim: Shim,
-    codex: Option<mpsc::Sender<Value>>,
+    codex: Option<mpsc::Sender<String>>,
     core: Option<mpsc::Sender<Value>>,
 }
 
@@ -1862,7 +1865,7 @@ impl Wired {
             match line {
                 Out::Codex(line) => {
                     if let Some(codex) = &self.codex {
-                        let _ = codex.send(line);
+                        let _ = codex.send(line.to_string());
                     }
                 }
                 Out::Core(line) => {
@@ -1875,33 +1878,18 @@ impl Wired {
     }
 }
 
-/// One writer of NDJSON: each line and its break, in the order sent; the pipe closes with the
-/// channel.
-fn writer(mut sink: impl Write + Send + 'static, lines: mpsc::Receiver<Value>) {
-    thread::spawn(move || {
-        for line in lines {
-            let mut text = line.to_string();
-            text.push('\n');
-            if sink.write_all(text.as_bytes()).and_then(|()| sink.flush()).is_err() {
-                break;
-            }
-        }
-    });
-}
-
 fn lock(wired: &Mutex<Wired>) -> std::sync::MutexGuard<'_, Wired> {
     wired.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The four threads: Codex's writer and the core's, and a reader each way, and a fifth that tells
-/// the shim the time (`Shim::tick`) until Codex's side is closed. The core closing its side closes
-/// Codex's stdin (Codex ends at its end); Codex's stdout ending closes the core's.
-fn run(shim: Shim, codex_in: impl Write + Send + 'static, codex_out: impl Read + Send + 'static, core_in: impl Read + Send + 'static, core_out: impl Write + Send + 'static) {
-    let (to_codex, codex_lines) = mpsc::channel();
-    let (to_core, core_lines) = mpsc::channel();
-    writer(codex_in, codex_lines);
-    writer(core_out, core_lines);
-    let wired = Arc::new(Mutex::new(Wired { shim, codex: Some(to_codex), core: Some(to_core) }));
+/// Sets the shim up with `to_codex`, where its lines to Codex go: a thread that reads the core's
+/// lines, and one that tells the shim the time (`Shim::tick`) until Codex's side is closed. The
+/// core closing its side closes Codex's stdin (Codex ends at its end); Codex's stdout ending
+/// (`Codex::ended`) closes the core's.
+pub fn wire(setup: Setup, to_codex: mpsc::Sender<String>) -> Wire {
+    let (input, core_lines) = mpsc::channel::<String>();
+    let (to_core, output) = mpsc::channel();
+    let wired = Arc::new(Mutex::new(Wired { shim: Shim::new(setup), codex: Some(to_codex), core: Some(to_core) }));
     {
         let wired = Arc::clone(&wired);
         thread::spawn(move || loop {
@@ -1917,30 +1905,21 @@ fn run(shim: Shim, codex_in: impl Write + Send + 'static, codex_out: impl Read +
     {
         let wired = Arc::clone(&wired);
         thread::spawn(move || {
-            reader::read(core_in, reader::LINE_CAP, |frame| {
-                let mut wired = lock(&wired);
-                let out = wired.shim.heard_core(frame);
-                wired.send(out);
-                true
-            });
+            for line in core_lines {
+                match reader::line(line.as_bytes(), false) {
+                    Ok(Some(frame)) => {
+                        let mut wired = lock(&wired);
+                        let out = wired.shim.heard_core(frame);
+                        wired.send(out);
+                    }
+                    Ok(None) => {}
+                    Err(_) => break,
+                }
+            }
             lock(&wired).codex = None;
         });
     }
-    thread::spawn(move || {
-        let end = reader::read(codex_out, reader::LINE_CAP, |line| {
-            let mut wired = lock(&wired);
-            let out = wired.shim.heard_codex(line);
-            wired.send(out);
-            true
-        });
-        let mut wired = lock(&wired);
-        if end != End::Eof {
-            let text = if end == End::TooLong { t!("chatCore.error.lineTooLong") } else { t!("chatCore.error.wire") };
-            wired.send(vec![Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "wire", "text": text }))]);
-        }
-        wired.core = None;
-        wired.codex = None;
-    });
+    Wire { input, output, codex: Codex { wired } }
 }
 
 /// The `codex` a chat runs, on the terminal's `PATH`.

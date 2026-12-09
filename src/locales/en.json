@@ -1791,8 +1791,13 @@
   "update.openPage": "Open the download page",
   "update.dialog.ready": "Pitwall {version} is ready",
   "update.dialog.available": "Pitwall {version} is out",
-  "update.dialog.text": "Version {current} is installed. Pitwall restarts to install the new one; everything open comes back.",
+  "update.dialog.text": "Version {current} is installed. Pitwall restarts to install the new one; terminal tabs keep running, and everything else comes back.",
+  "update.dialog.textBack": "Version {current} is installed. Pitwall restarts to install the new one; everything open comes back.",
   "update.dialog.textCut": {
+    "one": "Version {current} is installed. Pitwall restarts to install the new one; terminal tabs keep running, but {count} task is cut off.",
+    "other": "Version {current} is installed. Pitwall restarts to install the new one; terminal tabs keep running, but {count} tasks are cut off."
+  },
+  "update.dialog.textCutBack": {
     "one": "Version {current} is installed. Pitwall restarts to install the new one; most things come back, {count} task is cut off.",
     "other": "Version {current} is installed. Pitwall restarts to install the new one; most things come back, {count} tasks are cut off."
   },
@@ -1800,6 +1805,7 @@
   "update.dialog.onQuit": "Later installs it on quit.",
   "update.dialog.cut": "Cut off",
   "update.dialog.back": "Comes back",
+  "update.dialog.keeps": "Keeps running",
   "update.cut.claude": "Claude is working",
   "update.cut.claude.codex": "Codex is working",
   "update.cut.claudeOutcome": "The turn is cut off, the session reopens",
@@ -1823,10 +1829,6 @@
     "one": "{count} Codex session",
     "other": "{count} Codex sessions"
   },
-  "update.back.claudeOutcome": {
-    "one": "Reopens where it left off",
-    "other": "Reopen where they left off"
-  },
   "update.back.terminals": {
     "one": "{count} terminal tab",
     "other": "{count} terminal tabs"
@@ -1835,9 +1837,21 @@
     "one": "in {count} project",
     "other": "in {count} projects"
   },
+  "update.back.claudeOutcome": {
+    "one": "Reopens where it left off",
+    "other": "Reopen where they left off"
+  },
   "update.back.terminalsOutcome": {
     "one": "Opens with its last output, in a new shell",
     "other": "Open with their last output, in new shells"
+  },
+  "update.keep.sessionsOutcome": {
+    "one": "A turn at work isn't cut off",
+    "other": "Turns at work aren't cut off"
+  },
+  "update.keep.terminalsOutcome": {
+    "one": "Nothing in it restarts",
+    "other": "Nothing in them restarts"
   },
   "update.error.download": "The update wasn't installed: its signature couldn't be verified, or the download was cut short.",
   "update.error.install": "The update couldn't be installed. The installed version runs on as it is.",
@@ -2985,10 +2999,16 @@
   "flag.bringUp": "Bring up: {name}",
   "flag.none": "Nothing is left open.",
   "flag.atQuit": "Show when quitting",
-  "flag.quitAnyway": "Quit anyway",
+  "flag.quitKeep": "Quit, keep Claude running",
+  "flag.quitKeep.agents": "Quit, keep agents running",
+  "flag.quitAll": "Close everything",
   "flag.keys": "Arrow keys move between the rows and their buttons. Return opens a row.",
   "flag.settings.section": "Quitting",
   "flag.settings.atQuit": "Show the chequered flag when quitting",
+  "flag.settings.sessions": "Sessions when Pitwall quits",
+  "flag.settings.sessionsHint": "With Keep running, terminal tabs go on working while Pitwall is closed. A restart for an update always keeps them running.",
+  "flag.settings.sessionsEnd": "End",
+  "flag.settings.sessionsKeep": "Keep running",
   "start.model": "Model",
   "start.model.auto": "Claude Code's choice",
   "start.model.fable": "Fable",
@@ -4139,6 +4159,7 @@
   "chatCore.error.noLog": "There's no log of this session to open it from.",
   "chatCore.error.unsure": "Can't tell yet whether this session still runs. Try again in a moment.",
   "chatCore.error.notRunning": "Claude isn't running in this chat.",
+  "chatCore.error.tooLarge": "This message is too large to send. Attach fewer or smaller files.",
   "chatCore.error.stillRunning": "Claude is still running in this chat.",
   "chatCore.error.notPending": "This question was already answered or withdrawn.",
   "chatCore.error.noAnswer": "Claude Code didn't answer in time.",

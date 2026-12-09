@@ -6,8 +6,9 @@
 //!
 //! Only Pitwall's entries go, as **Remove hook** and **Turn radio off** take them out
 //! (`ClaudeHook::take_out`, `CodexHook::take_out`, Claude Code's and Codex's own CLIs); nothing else
-//! is read of Claude's or Codex's but those files, and nothing of Pitwall's own is deleted. It
-//! prints nothing and always ends well, within `LIMIT`.
+//! is read of Claude's or Codex's but those files. Of Pitwall's own only the holders go: every
+//! terminal tab left running in one ends, and their folder is deleted once none is left
+//! (`hold::end_every_holder`). It prints nothing and always ends well, within `LIMIT`.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -38,11 +39,15 @@ pub fn uninstall_mode(mut args: impl Iterator<Item = OsString>) -> bool {
     let Some(home) = dirs::home_dir() else {
         return true;
     };
-    let settings = dirs::config_dir().map(|config| config.join(IDENTIFIER).join("settings.json"));
+    let config = dirs::config_dir().map(|config| config.join(IDENTIFIER));
+    let settings = config.as_ref().map(|config| config.join("settings.json"));
 
     // What outlasts the limit is left: the process ends, and the CLIs it started with it.
     let (done, finished) = mpsc::channel();
     std::thread::spawn(move || {
+        if let Some(config) = &config {
+            super::hold::end_every_holder(config);
+        }
         clean(&home, settings.as_deref());
         let _ = done.send(());
     });
