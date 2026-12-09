@@ -48,7 +48,11 @@ onBeforeUnmount(() => {
 
 const rows = computed(() => placed(props.tasks.filter((task) => task.state === "running" || leaving.has(task.key))));
 const shown = computed(() =>
-  rows.value.slice(0, MOST).map((row) => ({ ...row, title: taskTitle(row.task), tag: taskTag(row.task), mono: titleMono(row.task), doing: doing(row.task, props.tasks, props.path) })),
+  rows.value.slice(0, MOST).map((row) => {
+    const now = doing(row.task, props.tasks, props.path);
+    // Nothing to tell of what it is at (a shell, a Codex job): its name takes that room as well.
+    return { ...row, title: taskTitle(row.task), tag: taskTag(row.task), mono: titleMono(row.task), doing: now, whole: row.task.state === "running" && !now };
+  }),
 );
 const more = computed(() => rows.value.slice(MOST).filter((row) => row.task.state === "running").length);
 
@@ -71,7 +75,7 @@ function ended(task: TaskEntry): string {
       :key="row.task.key"
       type="button"
       data-h="row"
-      :class="['crew-line', row.task.state, { child: row.child }]"
+      :class="['crew-line', row.task.state, { child: row.child, whole: row.whole }]"
       @click="emit('pick', row.task.key)"
     >
       <span :class="['st', row.task.state, row.task.kind]">
@@ -84,7 +88,7 @@ function ended(task: TaskEntry): string {
         <span :class="['name', { mono: row.mono }]">{{ row.title }}</span>
         <span v-if="row.tag" class="tag">{{ row.tag }}</span>
       </span>
-      <span class="doing">
+      <span v-if="!row.whole" class="doing">
         <template v-if="row.task.state !== 'running'"
           ><span :class="['end', row.task.state]">{{ ended(row.task) }}</span></template
         >
@@ -175,6 +179,10 @@ function ended(task: TaskEntry): string {
   align-items: center;
   gap: 7px;
   min-width: 0;
+}
+
+.whole .who {
+  grid-column: 2 / 4;
 }
 
 .child .who {
@@ -282,6 +290,10 @@ function ended(task: TaskEntry): string {
 
   .doing {
     display: none;
+  }
+
+  .whole .who {
+    grid-column: auto;
   }
 }
 
