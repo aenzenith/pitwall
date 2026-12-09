@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.36.0](https://github.com/aenzenith/pitwall/compare/v1.35.11...v1.36.0) (2026-12-09)
+
+
+### Features
+
+* **terminal:** terminal tabs kept running through an update, a quit and a crash ([0c3bfc0](https://github.com/aenzenith/pitwall/commit/0c3bfc0d09815ab41c1896c4bedad35d310193f6))
+
+
+### Bug Fixes
+
+* **ci:** the dev switch's unix-only parts no longer failed clippy on Windows ([712849d](https://github.com/aenzenith/pitwall/commit/712849de8cddf61df69369764c5e0af072464abf))
+* **terminal:** a holders' folder an administrator's token made no longer kept Windows terminals from opening ([b319d36](https://github.com/aenzenith/pitwall/commit/b319d363b89a8ee18383507769a031b3fe11db68))
+
 ## [1.35.11](https://github.com/aenzenith/pitwall/compare/v1.35.10...v1.35.11) (2026-12-08)
 
 
