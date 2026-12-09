@@ -422,6 +422,10 @@ impl Core {
     /// What a tab comes back as: its agent's session going on, or a shell. None for a session
     /// that isn't known to have ended: a running session is never opened a second time
     /// (`reveal.rs`), so its tab stays away; so does an agent's session while that agent is off.
+    /// A Codex session that a `codex` process no hook tied may hold (`codex_runs_unseen`: the
+    /// Codex plugin of Claude Code leaves its app server running) comes back all the same, as a
+    /// click opens it: Codex lets one process at a time write a thread, so a second one says so
+    /// in its tab and writes nothing (the user's word, 2026-11-03).
     fn launch_of(&self, tab: &OpenTab) -> Option<Launch> {
         let Some(session) = &tab.session else {
             return Some(Launch::Shell { shell: tab.shell, elevated: false });
@@ -432,7 +436,14 @@ impl Core {
         }
         match tab.agent {
             Agent::Claude => matches!(self.liveness(&session), Liveness::Stopped | Liveness::Ended).then_some(Launch::Resume { session }),
-            Agent::Codex => matches!(self.codex_liveness(&session), Liveness::Stopped | Liveness::Ended).then_some(Launch::ResumeCodex { session, mode: super::restore::codex_mode(tab.read_only) }),
+            Agent::Codex => {
+                let back = match self.codex_liveness(&session) {
+                    Liveness::Stopped | Liveness::Ended => true,
+                    Liveness::Running { .. } => false,
+                    Liveness::Unknown => self.codex_running().is_some() && self.codex_rollout(&session).is_some(),
+                };
+                back.then_some(Launch::ResumeCodex { session, mode: super::restore::codex_mode(tab.read_only) })
+            }
         }
     }
 

@@ -3364,7 +3364,7 @@ impl Core {
     fn codex_chat_back(self: &Arc<Self>, path: &str, session: &str, mode: CodexMode, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
         let in_terminal = || self.open_terminal_with(path, &Launch::ResumeCodex { session: session.to_string(), mode }, name.clone(), renamed, None, false, Some(account));
         let trusted = self.lock().settings.project(path).chat_trusted;
-        let (Some(program), Some(_), true) = (crate::chat::codex::program(), self.codex_rollout(session), trusted) else {
+        let (Some(program), Some(_), true) = (codex_program(), self.codex_rollout(session), trusted) else {
             return in_terminal();
         };
         let mut made = self.chat_made(path, Agent::Codex, None, None, Some(account), program, None, false, name.clone(), renamed, false)?;

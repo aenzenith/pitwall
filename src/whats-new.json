@@ -21,6 +21,27 @@
         "ja": "終了やアップデート、クラッシュの後に Codex のセッションをクリックすると、二重に開かず動いているタブが前に出ます。あなたの許可を待っているエージェントも、ちゃんと待機中と表示されます。",
         "zh-Hans": "退出、更新或崩溃之后，点击 Codex 会话会切到它正在运行的标签页，不会再开一份。等你批准的智能体也会正确显示为等待中。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Codex sessions come back after a quit",
+        "tr": "Çıkıştan sonra geri gelmeyen Codex oturumları düzeltildi",
+        "de": "Codex-Sitzungen kommen nach dem Beenden zurück",
+        "es": "Las sesiones de Codex vuelven tras salir",
+        "ru": "Сессии Codex возвращаются после выхода",
+        "ja": "終了後に Codex のセッションが戻るようになりました",
+        "zh-Hans": "退出后 Codex 会话会回来了"
+      },
+      "body": {
+        "en": "Codex chats and tabs open when you quit come back at the next start, even while another Codex runs on your Mac, like Claude Code's Codex plugin.",
+        "tr": "Çıkarken açık olan Codex sohbetleri ve sekmeleri bir sonraki açılışta yerine döner. Mac'inde Claude Code'un Codex eklentisi gibi başka bir Codex çalışsa da artık kaybolmazlar.",
+        "de": "Codex-Chats und -Tabs, die beim Beenden offen waren, sind beim nächsten Start wieder da, auch wenn auf deinem Mac ein anderes Codex läuft, etwa das Codex-Plugin von Claude Code.",
+        "es": "Los chats y pestañas de Codex abiertos al salir vuelven en el siguiente inicio, aunque otro Codex esté corriendo en tu Mac, como el plugin de Codex de Claude Code.",
+        "ru": "Чаты и вкладки Codex, открытые при выходе, возвращаются при следующем запуске, даже если на Mac работает другой Codex, например плагин Codex для Claude Code.",
+        "ja": "終了時に開いていた Codex のチャットやタブが、次の起動で戻ってきます。Claude Code の Codex プラグインのように、ほかの Codex が Mac で動いていても消えません。",
+        "zh-Hans": "退出时开着的 Codex 对话和标签页，下次启动会回来。即使 Mac 上还有别的 Codex 在运行（比如 Claude Code 的 Codex 插件），它们也不会丢。"
+      }
     }
   ]
 }

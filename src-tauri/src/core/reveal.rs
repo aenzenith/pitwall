@@ -572,7 +572,10 @@ impl Core {
         }
         let rollout = self.codex_rollout(session);
         let cli = rollout.as_ref().is_some_and(|(_, file, _)| codex_cli(file));
-        if codex_runs_unseen(&running, cli) {
+        // A thread a Codex chat of Pitwall's started runs while a chat holds it or the hook ties it
+        // (`running`), never unseen in another Codex: one of those running says nothing of it.
+        let chat = rollout.as_ref().is_some_and(|(_, file, _)| codex_chat(file));
+        if !chat && codex_runs_unseen(&running, cli) {
             return Liveness::Unknown;
         }
 
@@ -609,6 +612,11 @@ impl Core {
 /// editor's (`vscode`, or none written) or anything else's.
 pub(super) fn codex_cli(file: &Path) -> bool {
     crate::codex::rollout_meta(file).is_some_and(|meta| meta.source.as_deref() == Some("cli"))
+}
+
+/// Whether the rollout at `file` is a thread a Codex chat of Pitwall's started (its `originator`).
+fn codex_chat(file: &Path) -> bool {
+    crate::codex::rollout_meta(file).is_some_and(|meta| meta.client == crate::codex::Client::Pitwall)
 }
 
 /// Whether a process of Codex's runs (`process::is_codex`; only tested) that may hold a session

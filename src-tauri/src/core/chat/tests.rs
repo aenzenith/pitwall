@@ -426,6 +426,61 @@ fn a_kept_codex_chat_runs_on_through_the_quit_and_comes_back_as_it_stood() {
     wait_for("its end with the quit that ends it", || log_of(&log).contains("eof"));
 }
 
+/// A Codex chat a quit ended comes back from the quit's record as a chat on its thread, and an
+/// ended one opens again on its thread, while another Codex runs on the Mac (a terminal's, an
+/// editor's, Claude Code's Codex plugin's): no process of Codex's but a chat's or one the hook ties
+/// holds a thread a Codex chat of Pitwall's started. Without it the record's chat is left out
+/// unsaid, and opening it says Pitwall can't tell whether it runs, for as long as that Codex runs.
+#[test]
+fn a_codex_chat_comes_back_after_a_quit_while_another_codex_runs() {
+    use std::os::unix::process::CommandExt;
+    let tmp = tempfile::tempdir().unwrap();
+    fs::create_dir_all(tmp.path().join("codex")).unwrap();
+    let (_, sink) = heard();
+    let core = core_in(tmp.path(), sink);
+    let (path, _) = project(tmp.path(), &core);
+    core.chat_trust(&path).unwrap();
+    let log = tmp.path().join("codex.log");
+    let program = tmp.path().join("bin").join("codex");
+    fs::write(&program, FAKE_CODEX.replace("@LOG@", &log.to_string_lossy())).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    CODEX_PROGRAM.with(|own| *own.borrow_mut() = Some(program));
+    let id = ready_chat(&core, &path, ChatOpen { agent: Agent::Codex, ..ChatOpen::default() });
+    core.chat_send(id, ChatOutgoing::text("list the files".into())).unwrap();
+    wait_for("the card", || pending(&core, id).len() == 1);
+    let thread = session_of(&core, id);
+    // Its rollout, as Codex writes it for a thread Pitwall's chat started.
+    let day = tmp.path().join("codex").join("sessions").join("2026").join("12").join("09");
+    fs::create_dir_all(&day).unwrap();
+    let meta = json!({ "timestamp": "2026-12-09T10:00:00.000Z", "type": "session_meta", "payload": { "id": thread, "session_id": thread, "timestamp": "2026-12-09T10:00:00.000Z", "cwd": path, "originator": "pitwall", "source": "vscode" } });
+    fs::write(day.join(format!("rollout-2026-12-09T10-00-00-{thread}.jsonl")), format!("{meta}\n")).unwrap();
+    core.save_last_session();
+    core.dispose();
+    wait_for("the app server's end", || log_of(&log).contains("eof"));
+
+    // Another Codex, tied to no session Pitwall follows.
+    let mut elsewhere = std::process::Command::new("/bin/sleep").arg0("codex").arg("60").spawn().unwrap();
+    let (_, sink) = heard();
+    let next = core_in(tmp.path(), sink);
+    next.reattach_holders();
+    let restored = next.restore();
+    next.resume_start(restored.is_some());
+    next.discovery_over();
+    next.resume_restore(false);
+    let chats = || next.snapshot().projects.into_iter().flat_map(|project| project.terminals).filter(|view| view.kind == CHAT).map(|view| (view.id, view.chat.and_then(|chat| chat.session))).collect::<Vec<_>>();
+    let back = chats();
+    assert_eq!(back.iter().map(|(_, session)| session.clone()).collect::<Vec<_>>(), [Some(thread.clone())], "the chat came back from the record");
+
+    // Closed, it opens again on its thread as the Sessions page opens it.
+    assert!(next.close_chat(back[0].0));
+    wait_for("the chat's end", || next.chats().is_empty());
+    let again = next.open_chat(&path, ChatOpen { agent: Agent::Codex, session: Some(thread.clone()), ..ChatOpen::default() });
+    let _ = elsewhere.kill();
+    let _ = elsewhere.wait();
+    assert!(again.as_ref().is_ok_and(|view| view.chat.as_ref().and_then(|chat| chat.session.clone()) == Some(thread.clone())), "{again:?}");
+    next.dispose();
+}
+
 /// An ended session clicked where it is brought up (the Overview's light, the mini tower, a card)
 /// opens again where Settings › Terminal says a clicked ended session opens: in a chat while it
 /// says so, as the Sessions page opens it; in the terminal while it doesn't.
