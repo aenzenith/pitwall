@@ -16,18 +16,24 @@
 
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::AppHandle;
+#[cfg(unix)]
+use tauri::{Manager, Runtime};
 
+#[cfg(unix)]
 use crate::{AppState, MAIN};
 
 /// The record's version for a hand-over: no update's, so that no "updated" notification says
 /// what was put back.
+#[cfg(unix)]
 const HANDED_OVER: &str = "handover";
 /// The app's identifier (`tauri.conf.json`): its settings folder's name.
 const IDENTIFIER: &str = "com.aenzenith.pitwall";
 
 /// The running Pitwall, as it writes itself down for another one to ask.
+#[cfg(unix)]
 #[derive(Serialize, Deserialize)]
 struct Running {
     pid: u32,
@@ -47,6 +53,7 @@ pub fn config_dir() -> Option<PathBuf> {
 
 /// Hands the sessions over and goes: as a restart for an update, its tabs' holders run on and
 /// what is open is written down for the Pitwall that starts.
+#[cfg(unix)]
 pub fn go<R: Runtime>(app: &AppHandle<R>) {
     if let Some(state) = app.try_state::<AppState>() {
         state.core.hand_over_sessions();
