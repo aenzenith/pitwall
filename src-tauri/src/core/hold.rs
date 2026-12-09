@@ -987,7 +987,9 @@ mod tests {
         assert_eq!(written.written, written.bytes.len() as u64 + 1, "the line and its newline, whole");
         assert!(written.seq < lines.iter().find(|line| line.dir == Dir::Stdout).unwrap().seq);
         assert!(lines.windows(2).all(|pair| pair[1].seq == pair[0].seq + 1), "every line of the log, in order");
-        assert_eq!(lines.last().unwrap().flags & LINE_EOF, LINE_EOF);
+        // stdout and stderr are read apart, so which of their last lines is logged last isn't
+        // fixed: stdout's own last one carries the mark of a frame with no newline.
+        assert_eq!(lines.iter().rfind(|line| line.dir == Dir::Stdout).unwrap().flags & LINE_EOF, LINE_EOF);
         assert_eq!(end, (Some(0), lines.last().unwrap().seq));
         held.release();
     }
