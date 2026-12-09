@@ -65,6 +65,11 @@ struct OpenTab {
     /// it keeps its place among the panes and is never opened again. Written only when so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     gone: bool,
+    /// A chat the quit let run on with the agents ("Ajanlar çalışsın, kapat"), which its process,
+    /// Pitwall's own, couldn't: the next start puts it back at once, as its holders' tabs come
+    /// back, whatever Settings says of the rest. Written only when so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    cut: bool,
 }
 
 impl OpenTab {
@@ -174,11 +179,14 @@ impl Core {
         if keeping {
             standing.tabs = standing.tabs.into_iter().map(super::restore::Tab::into_held).collect();
         }
+        // A chat's process is Pitwall's own and ends with it: kept with the agents, the chat comes
+        // back at the next start instead.
+        let cut = |tab: &super::restore::Tab| keeping && tab.held.is_none() && tab.session.is_some() && tab.kind.as_deref() == Some(super::chat::CHAT);
         if never {
             standing.servers.clear();
             standing.commands.clear();
             standing.elevated.clear();
-            standing.tabs.retain(|tab| tab.held.is_some());
+            standing.tabs.retain(|tab| tab.held.is_some() || cut(tab));
         }
         let mut projects: Vec<OpenProject> = Vec::new();
         let mut entry = |path: &str| -> usize {
@@ -219,6 +227,7 @@ impl Core {
                     taken: None,
                     away: false,
                     gone: false,
+                    cut: cut(tab),
                 }),
             ));
         }
@@ -321,6 +330,30 @@ impl Core {
                 }
             }
         }
+        // The projects folder's tabs come back too (`root.rs`). Only listed projects whose folder
+        // is still there take part, and only a session id reaches an agent's command line.
+        let listed: Vec<String> = self.terminal_places();
+        record.projects.retain(|project| listed.iter().any(|known| same_path(known, &project.path)) && Path::new(&project.path).is_dir());
+        for project in &mut record.projects {
+            let known = settings.project(&project.path).commands;
+            project.commands.retain(|id| known.iter().any(|command| &command.id == id && command.keep_running && !command.confirm));
+            for tab in &mut project.tabs {
+                tab.session = tab.session.take().filter(|id| is_session_id(id));
+                tab.kind = tab.kind.take().filter(|kind| kind == super::chat::CHAT && tab.session.is_some());
+                tab.name = tab.name.take().map(|name| name.trim().chars().take(TAB_NAME_MAX).collect::<String>()).filter(|name| !name.is_empty());
+            }
+        }
+        // The chats the quit let run on with the agents come back at once, as the holders' tabs
+        // did; one that can't (its session runs elsewhere by now) stays away, never offered.
+        for project in &mut record.projects {
+            for tab in project.tabs.iter_mut().filter(|tab| tab.cut && tab.offered()) {
+                match tab.kind.is_some().then(|| self.put_back_tab(&project.path, tab)).flatten() {
+                    Some(id) => tab.taken = Some(id),
+                    None => tab.gone = true,
+                }
+            }
+        }
+
         // A project whose tabs all ran on is laid out as it was at once, whatever is asked.
         let mut laid = false;
         for project in &mut record.projects {
@@ -338,23 +371,7 @@ impl Core {
             return;
         }
 
-        // The projects folder's tabs come back too (`root.rs`).
-        let listed: Vec<String> = self.terminal_places();
-        let projects: Vec<OpenProject> = record
-            .projects
-            .into_iter()
-            .filter(|project| listed.iter().any(|known| same_path(known, &project.path)) && Path::new(&project.path).is_dir())
-            .map(|mut project| {
-                let known = settings.project(&project.path).commands;
-                project.commands.retain(|id| known.iter().any(|command| &command.id == id && command.keep_running && !command.confirm));
-                for tab in &mut project.tabs {
-                    tab.session = tab.session.take().filter(|id| is_session_id(id));
-                    tab.kind = tab.kind.take().filter(|kind| kind == super::chat::CHAT && tab.session.is_some());
-                    tab.name = tab.name.take().map(|name| name.trim().chars().take(TAB_NAME_MAX).collect::<String>()).filter(|name| !name.is_empty());
-                }
-                project
-            })
-            .collect();
+        let projects = record.projects;
         let elevated = projects.iter().map(|project| project.elevated).sum();
         let projects: Vec<OpenProject> = projects.into_iter().filter(|project| project.server || !project.commands.is_empty() || project.tabs.iter().any(OpenTab::offered)).collect();
         if projects.is_empty() {
@@ -419,6 +436,34 @@ impl Core {
         }
     }
 
+    /// One tab of the record opened again in `path`: a chat as a chat on its session, any other
+    /// as its terminal; pinned as it was. None when it doesn't open (`launch_of`).
+    fn put_back_tab(self: &Arc<Self>, path: &str, tab: &OpenTab) -> Option<u64> {
+        let launch = self.launch_of(tab)?;
+        let account = self.account_back_for(&launch, tab.account.as_deref());
+        let chat = tab.kind.as_deref() == Some(super::chat::CHAT);
+        let open = || match (&launch, chat) {
+            (Launch::Resume { .. } | Launch::ResumeCodex { .. }, true) => self.chat_back(path, &launch, tab.name.clone(), tab.name.is_some(), &account),
+            _ => self.open_terminal_with(path, &launch, tab.name.clone(), tab.name.is_some(), None, false, Some(&account)),
+        };
+        let id = match &launch {
+            // Once, whoever opens it first: a click in the terminals' history may have opened it
+            // since the start, before its agent lists its process.
+            Launch::Resume { session } | Launch::ResumeCodex { session, .. } => match self.open_once(session, open) {
+                Opened::New(view) => {
+                    self.board_resumed(session, view.id);
+                    Some(view.id)
+                }
+                Opened::Held(_) | Opened::Opening | Opened::Failed(_) => None,
+            },
+            _ => open().ok().map(|view| view.id),
+        };
+        if let Some(id) = id.filter(|_| tab.pinned) {
+            self.pin_terminal(id, true);
+        }
+        id
+    }
+
     fn put_back(self: &Arc<Self>, kept: Kept) {
         let mut laid = false;
         for project in &kept.projects {
@@ -430,32 +475,7 @@ impl Core {
                     opened.push(tab.taken);
                     continue;
                 }
-                let Some(launch) = self.launch_of(tab) else {
-                    opened.push(None);
-                    continue;
-                };
-                let account = self.account_back_for(&launch, tab.account.as_deref());
-                let chat = tab.kind.as_deref() == Some(super::chat::CHAT);
-                let open = || match (&launch, chat) {
-                    (Launch::Resume { .. } | Launch::ResumeCodex { .. }, true) => self.chat_back(&project.path, &launch, tab.name.clone(), tab.name.is_some(), &account),
-                    _ => self.open_terminal_with(&project.path, &launch, tab.name.clone(), tab.name.is_some(), None, false, Some(&account)),
-                };
-                let id = match &launch {
-                    // Once, whoever opens it first: a click in the terminals' history may have
-                    // opened it since the start, before its agent lists its process.
-                    Launch::Resume { session } | Launch::ResumeCodex { session, .. } => match self.open_once(session, open) {
-                        Opened::New(view) => {
-                            self.board_resumed(session, view.id);
-                            Some(view.id)
-                        }
-                        Opened::Held(_) | Opened::Opening | Opened::Failed(_) => None,
-                    },
-                    _ => open().ok().map(|view| view.id),
-                };
-                if let Some(id) = id.filter(|_| tab.pinned) {
-                    self.pin_terminal(id, true);
-                }
-                opened.push(id);
+                opened.push(self.put_back_tab(&project.path, tab));
             }
             if let Some(saved) = project.layout.clone() {
                 laid |= self.lay_terminals(&project.path, saved, |at| opened.get(at).copied().flatten());

@@ -371,6 +371,9 @@ impl Core {
                 self.launch_editor(&raise);
                 self.registry.send_reveal(&target, path, session, terminal);
             }
+            // Where Settings › Terminal says an ended session clicked opens again: a chat, while
+            // it says so and the project's chats are allowed.
+            Reveal::Reopen if self.cards_go_to_chats(path, Agent::Claude) && self.reopen_in_chat(path, session) => {}
             Reveal::Reopen if self.reopen(path, session) => {}
             // Without a terminal to open it in, the project as Settings says for outside the
             // window; where that is the editor, a finished session in a Claude Code tab of the
@@ -420,6 +423,37 @@ impl Core {
 
         let open = || self.open_terminal_as(&path, &Launch::Resume { session: session.to_string() }, None, false, None, false);
         let tab = match self.open_once(session, open) {
+            Opened::Opening => return true,
+            Opened::Failed(_) => return false,
+            Opened::Held(tab) => tab,
+            Opened::New(view) => {
+                self.board_resumed(session, view.id);
+                view.id
+            }
+        };
+
+        self.reveal_terminal(path, tab);
+        true
+    }
+
+    /// `reopen` in a chat of the project's (`chat_back`, with the account in use), as the Sessions
+    /// page opens an ended session while Settings › Terminal says so: once, as every opening goes
+    /// (`open_once`), and shown. `false` when there is no such tab to open.
+    fn reopen_in_chat(self: &Arc<Self>, path: &str, session: &str) -> bool {
+        let Some(path) = self.terminal_places().into_iter().find(|place| same_path(place, path)) else {
+            return false;
+        };
+        // Claude Code finds a session only from the folder it ran in.
+        if !self.cfg.claude_dir.join(crate::claude::encode_project_path(&path)).join(format!("{session}.jsonl")).is_file() {
+            return false;
+        }
+        let launch = Launch::Resume { session: session.to_string() };
+        // The account in use, as the terminal would open it with.
+        let account = {
+            let inner = self.lock();
+            crate::accounts::start_with(&inner.settings.accounts, None).ok().flatten().map_or_else(|| crate::accounts::MAIN.to_string(), |account| account.id.clone())
+        };
+        let tab = match self.open_once(session, || self.chat_back(&path, &launch, None, false, &account)) {
             Opened::Opening => return true,
             Opened::Failed(_) => return false,
             Opened::Held(tab) => tab,

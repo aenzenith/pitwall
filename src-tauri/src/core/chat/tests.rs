@@ -233,6 +233,72 @@ fn a_chat_is_recorded_by_its_session_alone_and_never_opened_twice() {
     wait_for("the ends of stdin", || log_of(&log).matches("eof").count() == 2);
 }
 
+/// A quit that lets the agents run on ("Ajanlar çalışsın, kapat") can't keep a chat's process,
+/// which is Pitwall's own: the chat comes back at the next start as its terminals do, at once and
+/// whatever Settings says of the rest, as a chat on its session, never offered or left out.
+#[test]
+fn a_chat_comes_back_at_once_after_a_quit_that_kept_the_agents() {
+    for resume in ["ask", "never"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_, sink) = heard();
+        let core = core_in(tmp.path(), sink);
+        let (path, log, _) = quiet_project(tmp.path(), &core);
+        core.lock().settings.resume = resume.into();
+        core.save_settings();
+        let id = ready_chat(&core, &path, ChatOpen::default());
+        core.chat_send(id, ChatOutgoing::text("go on".into())).unwrap();
+        let session = session_of(&core, id);
+        let logs = tmp.path().join("claude").join("projects").join("-paddock");
+        fs::create_dir_all(&logs).unwrap();
+        fs::write(logs.join(format!("{session}.jsonl")), "{\"type\":\"user\"}\n").unwrap();
+
+        core.keep_sessions_at_quit();
+        core.save_last_session();
+        core.dispose();
+        let before = starts(&log).len();
+
+        let (_, sink) = heard();
+        let next = core_in(tmp.path(), sink);
+        next.reattach_holders();
+        let restored = next.restore();
+        next.resume_start(restored.is_some());
+        next.discovery_over();
+        let views: Vec<TerminalView> = next.snapshot().projects.into_iter().flat_map(|project| project.terminals).collect();
+        let kinds: Vec<(&str, Option<String>)> = views.iter().map(|view| (view.kind.as_str(), view.chat.as_ref().and_then(|chat| chat.session.clone()))).collect();
+        assert_eq!(kinds, [(CHAT, Some(session.clone()))], "{resume}: the chat came back at once, as a chat");
+        assert_eq!(next.snapshot().resume, None, "{resume}: nothing left to ask about");
+        wait_for("the chat's process", || starts(&log).len() > before);
+        let again = starts(&log).pop().unwrap();
+        assert!(again.contains(&format!("--resume {session}")), "{again}");
+        next.dispose();
+    }
+}
+
+/// An ended session clicked where it is brought up (the Overview's light, the mini tower, a card)
+/// opens again where Settings › Terminal says a clicked ended session opens: in a chat while it
+/// says so, as the Sessions page opens it; in the terminal while it doesn't.
+#[test]
+fn an_ended_session_clicked_opens_again_where_settings_say() {
+    for (open, kind) in [("chat", CHAT), ("terminal", "claude")] {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_, sink) = heard();
+        let core = core_in(tmp.path(), sink);
+        let (path, _, _) = quiet_project(tmp.path(), &core);
+        core.lock().settings.chat.open = open.into();
+        let session = "0b7c2f4e-9a51-4c1d-8f3e-2d6a5b9c1e07";
+        let logs = tmp.path().join("claude").join("projects").join(crate::claude::encode_project_path(&path));
+        fs::create_dir_all(&logs).unwrap();
+        fs::write(logs.join(format!("{session}.jsonl")), "{\"type\":\"user\"}\n").unwrap();
+
+        core.reveal_claude(&path, session);
+        let views = || -> Vec<TerminalView> { core.snapshot().projects.into_iter().flat_map(|project| project.terminals).collect() };
+        wait_for("its tab", || !views().is_empty());
+        let kinds: Vec<String> = views().iter().map(|view| view.kind.clone()).collect();
+        assert_eq!(kinds, [kind], "{open}");
+        core.dispose();
+    }
+}
+
 /// A quieter stand-in: answers `initialize` and goes idle; runs a turn for each message (a
 /// `/clear` resets the conversation, and the process goes on under `CLEARED`); answers a rewind
 /// as possible; starts a turn by itself on `get_context_usage` (as a background task's

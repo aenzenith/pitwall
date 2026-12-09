@@ -1,109 +1,25 @@
 {
-  "since": "1.35.11",
+  "since": "1.36.0",
   "notes": [
     {
-      "kind": "new",
+      "kind": "fix",
       "title": {
-        "en": "Updates leave your terminals running",
-        "tr": "Güncelleme artık terminalleri kesmiyor",
-        "de": "Updates lassen deine Terminals weiterlaufen",
-        "es": "Las actualizaciones ya no cortan tus terminales",
-        "ru": "Обновление больше не обрывает терминалы",
-        "ja": "アップデートでターミナルが止まらない",
-        "zh-Hans": "更新不再打断终端"
+        "en": "Chats come back after you quit",
+        "tr": "Kapattıktan sonra dönmeyen sohbetler düzeltildi",
+        "de": "Chats kommen nach dem Beenden zurück",
+        "es": "Los chats vuelven después de salir",
+        "ru": "Чаты возвращаются после выхода",
+        "ja": "終了後にチャットが戻らない問題を修正しました",
+        "zh-Hans": "退出后对话不再丢失"
       },
       "body": {
-        "en": "On macOS and Linux, restarting for an update no longer cuts off your terminal tabs. What runs in them keeps going, and they're back as they were when Pitwall opens.",
-        "tr": "macOS ve Linux'ta güncelleme için yeniden başlatınca terminal sekmelerin kapanmıyor. İçlerinde çalışan iş sürer, Pitwall açılınca sekmeler kaldığı gibi karşına gelir.",
-        "de": "Unter macOS und Linux reißt der Neustart für ein Update deine Terminal-Tabs nicht mehr ab. Was darin läuft, läuft weiter, und wenn Pitwall wieder offen ist, sind sie wie vorher da.",
-        "es": "En macOS y Linux, reiniciar para actualizar ya no corta tus pestañas de terminal. Lo que corre en ellas sigue, y al abrirse Pitwall vuelven tal como estaban.",
-        "ru": "На macOS и Linux перезапуск ради обновления больше не обрывает вкладки терминала. Всё, что в них запущено, продолжает работать, а когда Pitwall откроется, вкладки будут на месте.",
-        "ja": "macOS と Linux では、アップデートのための再起動でターミナルタブが閉じなくなりました。中で動いている作業はそのまま続き、Pitwall が開くと元どおりに戻ります。",
-        "zh-Hans": "在 macOS 和 Linux 上，为更新而重启不会再关掉你的终端标签页。里面运行的任务会继续，Pitwall 打开后它们原样回来。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Terminals can keep working after you quit",
-        "tr": "Terminaller Pitwall kapanınca da çalışabiliyor",
-        "de": "Terminals arbeiten nach dem Beenden weiter",
-        "es": "Las terminales pueden seguir cuando sales",
-        "ru": "Терминалы могут работать и после выхода",
-        "ja": "終了してもターミナルを動かし続けられる",
-        "zh-Hans": "退出后终端也能继续工作"
-      },
-      "body": {
-        "en": "On macOS and Linux, pick Keep running under Settings › General, or choose it on the chequered flag as you quit. Your tabs work on while Pitwall is closed and are waiting when you open it again.",
-        "tr": "macOS ve Linux'ta Ayarlar › Genel'de \"Pitwall kapanınca oturumlar\" için Sürsün'ü seç ya da çıkarken damalı bayraktan bunu söyle. Pitwall kapalıyken sekmeler çalışmaya devam eder, yeniden açınca seni bekler.",
-        "de": "Unter macOS und Linux wählst du unter Einstellungen › Allgemein „Weiterlaufen“ oder entscheidest es beim Beenden in der Zielflagge. Deine Tabs arbeiten weiter, solange Pitwall zu ist, und warten beim nächsten Öffnen auf dich.",
-        "es": "En macOS y Linux, elige Siguen en Ajustes › General, o decídelo en la bandera a cuadros al salir. Tus pestañas siguen trabajando con Pitwall cerrado y te esperan al volver a abrirlo.",
-        "ru": "На macOS и Linux выбери «Оставлять» в «Настройки › Основные» или реши это в клетчатом флаге при выходе. Вкладки продолжат работать, пока Pitwall закрыт, и дождутся тебя, когда ты его откроешь.",
-        "ja": "macOS と Linux では、「設定 › 一般」で「続ける」を選ぶか、終了時のチェッカーフラッグで選んでください。Pitwall を閉じている間もタブは動き続け、次に開いたときにそのまま待っています。",
-        "zh-Hans": "在 macOS 和 Linux 上，在“设置 › 通用”里选择“继续运行”，或在退出时的方格旗里选择。Pitwall 关闭期间标签页照常工作，再次打开时它们都在。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Terminals survive a crash",
-        "tr": "Pitwall beklenmedik kapanınca terminaller geri geliyor",
-        "de": "Terminals überstehen einen Absturz",
-        "es": "Las terminales sobreviven a un cierre inesperado",
-        "ru": "Терминалы переживают сбой",
-        "ja": "予期せず閉じてもターミナルが戻る",
-        "zh-Hans": "意外关闭后终端还在"
-      },
-      "body": {
-        "en": "On macOS and Linux, if Pitwall closes unexpectedly, your terminals wait for it. Open it again within ten minutes and they're back, still running.",
-        "tr": "macOS ve Linux'ta Pitwall beklenmedik şekilde kapanırsa terminallerin onu bekler. On dakika içinde yeniden açarsan sekmeler çalışır halde geri gelir.",
-        "de": "Wenn Pitwall unter macOS und Linux unerwartet schließt, warten deine Terminals darauf. Öffnest du es innerhalb von zehn Minuten wieder, sind sie zurück und laufen noch.",
-        "es": "En macOS y Linux, si Pitwall se cierra de forma inesperada, tus terminales lo esperan. Ábrelo antes de diez minutos y vuelven, todavía en marcha.",
-        "ru": "Если на macOS и Linux Pitwall неожиданно закроется, терминалы подождут его. Открой его в течение десяти минут, и они вернутся, всё ещё работая.",
-        "ja": "macOS と Linux では、Pitwall が予期せず閉じても、ターミナルは待っています。10 分以内に開き直せば、動いたまま戻ってきます。",
-        "zh-Hans": "在 macOS 和 Linux 上，如果 Pitwall 意外关闭，你的终端会等着它。十分钟内重新打开，它们就会回来，仍在运行。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Teams have their own button",
-        "tr": "Takımlar sağ üstteki düğmeye taşındı",
-        "de": "Teams haben jetzt eine eigene Schaltfläche",
-        "es": "Los equipos tienen su propio botón",
-        "ru": "У групп теперь своя кнопка",
-        "ja": "チームは専用のボタンから",
-        "zh-Hans": "团队有了自己的按钮"
-      },
-      "body": {
-        "en": "The sidebar is lighter: the Teams button at the top right of Projects opens your teams to sort, rename or add one. The list still groups your projects by team.",
-        "tr": "Kenar çubuğu sadeleşti. Takımlarını artık Projeler sayfasının sağ üstündeki Takımlar düğmesinden sıralayıp yeniden adlandırabilir, yenisini açabilirsin. Liste projeleri yine takımlara göre gruplar.",
-        "de": "Die Seitenleiste ist aufgeräumter: Die Schaltfläche „Teams“ oben rechts in Projekte öffnet deine Teams zum Sortieren, Umbenennen und Anlegen. Die Liste gruppiert deine Projekte weiter nach Team.",
-        "es": "La barra lateral queda más limpia: el botón Equipos, arriba a la derecha en Proyectos, abre tus equipos para ordenarlos, renombrarlos o crear uno. La lista sigue agrupando los proyectos por equipo.",
-        "ru": "Боковая панель стала свободнее: кнопка «Группы» справа вверху на странице «Проекты» открывает твои группы, чтобы упорядочить, переименовать или создать новую. Список по-прежнему делит проекты по группам.",
-        "ja": "サイドバーがすっきりしました。「プロジェクト」ページ右上の「チーム」ボタンから、チームの並べ替え・名前の変更・新規作成ができます。一覧は今までどおりチームごとにまとまります。",
-        "zh-Hans": "侧边栏更清爽了：“项目”页右上角的“团队”按钮可以打开你的团队，进行排序、重命名或新建。列表仍按团队分组显示项目。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Watch your subagents at work",
-        "tr": "Alt ajanları artık canlı izleyebilirsin",
-        "de": "Subagenten lassen sich live verfolgen",
-        "es": "Sigue a tus subagentes en directo",
-        "ru": "Субагентов теперь видно в работе",
-        "ja": "サブエージェントの作業がその場で見えます",
-        "zh-Hans": "实时查看子代理的工作"
-      },
-      "body": {
-        "en": "When Claude hands work off, each running agent gets a line above the message box. Click one to follow its steps as they happen and read its report when it's done.",
-        "tr": "Claude bir işi dağıttığında çalışan her ajan yazı kutusunun üstünde bir satırda görünür. Birine tıklayınca adımlarını anında izler, bitince raporunu okursun.",
-        "de": "Wenn Claude Arbeit abgibt, bekommt jeder laufende Agent eine Zeile über dem Eingabefeld. Ein Klick zeigt dir seine Schritte live und am Ende seinen Bericht.",
-        "es": "Cuando Claude reparte trabajo, cada agente en marcha aparece en una línea sobre el cuadro de mensaje. Haz clic en uno para seguir sus pasos al momento y leer su informe al terminar.",
-        "ru": "Когда Claude раздаёт работу, каждый запущенный агент получает строку над полем ввода. Нажми на неё, чтобы следить за его шагами и прочитать отчёт, когда он закончит.",
-        "ja": "Claude が作業を任せると、動いているエージェントがメッセージ欄の上に1行ずつ表示されます。クリックすると進み具合をその場で追え、終わればレポートも読めます。",
-        "zh-Hans": "Claude 分派任务后，每个正在运行的代理都会在输入框上方显示一行。点开即可实时跟进它的每一步，结束后还能阅读它的报告。"
+        "en": "Quit with the agents left running and your chats are back in their tabs when Pitwall opens again. A session cut short no longer looks busy, and opens in a chat if that's what you picked.",
+        "tr": "Pitwall'u ajanları çalışır bırakarak kapattığında sohbetlerin bir sonraki açılışta sekmelerine döner. Yarıda kalan bir oturum da artık çalışıyormuş gibi görünmez, öyle seçtiysen sohbette açılır.",
+        "de": "Beendest du Pitwall und lässt die Agenten weiterlaufen, sind deine Chats beim nächsten Start wieder in ihren Tabs. Eine abgebrochene Sitzung wirkt nicht mehr beschäftigt und öffnet sich als Chat, wenn du das so eingestellt hast.",
+        "es": "Si sales de Pitwall dejando a los agentes en marcha, tus chats vuelven a sus pestañas al abrirlo otra vez. Una sesión cortada ya no parece ocupada y se abre en un chat si así lo elegiste.",
+        "ru": "Если закрыть Pitwall, оставив агентов работать, чаты вернутся в свои вкладки при следующем запуске. Прерванная сессия больше не выглядит занятой и открывается в чате, если ты так выбрал.",
+        "ja": "エージェントを動かしたまま Pitwall を終了すると、次に開いたときチャットが元のタブに戻ります。途中で切れたセッションが作業中に見えることもなくなり、設定どおりチャットで開きます。",
+        "zh-Hans": "让智能体继续运行并退出 Pitwall 后，下次打开时对话会回到原来的标签页。被中断的会话不再显示为仍在工作，并按你的设置在对话中打开。"
       }
     }
   ]

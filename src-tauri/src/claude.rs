@@ -56,6 +56,11 @@ pub struct Verdict {
     /// The time on the deciding line. Of a turn under way: that turn began no later
     /// (`log_state`).
     pub at: Option<u64>,
+    /// The deciding line is Claude Code's mark of a turn it cut (`interruptedByCancel`: Esc, or
+    /// its input closed, as Pitwall's quit closes a chat's): that turn is over, though no `Stop`
+    /// came and no process may be left to call the session idle (`cut_at`). The field alone is
+    /// read, never the line's text.
+    pub cut: bool,
 }
 
 /// Where one session stands, for the day's timeline.
@@ -200,7 +205,7 @@ pub fn read_tail(lines: &[&str]) -> Option<Verdict> {
         let stamped = entry.get("timestamp").and_then(Value::as_str).and_then(parse_iso_ms);
 
         if kind == Some("user") {
-            return Some(Verdict { turn: None, cwd, title: None, at: stamped });
+            return Some(Verdict { turn: None, cwd, title: None, at: stamped, cut: flag("interruptedByCancel") });
         }
 
         let message = entry.get("message");
@@ -216,16 +221,16 @@ pub fn read_tail(lines: &[&str]) -> Option<Verdict> {
             });
 
         if asking {
-            return Some(Verdict { turn: Some(Turn { kind: TurnKind::Asking, at }), cwd, title: None, at: stamped });
+            return Some(Verdict { turn: Some(Turn { kind: TurnKind::Asking, at }), cwd, title: None, at: stamped, cut: false });
         }
 
         let stop = message.and_then(|m| m.get("stop_reason")).and_then(Value::as_str);
 
         if stop.is_some_and(|reason| reason != "tool_use") {
-            return Some(Verdict { turn: Some(Turn { kind: TurnKind::Finished, at }), cwd, title: None, at: stamped });
+            return Some(Verdict { turn: Some(Turn { kind: TurnKind::Finished, at }), cwd, title: None, at: stamped, cut: false });
         }
 
-        return Some(Verdict { turn: None, cwd, title: None, at: stamped });
+        return Some(Verdict { turn: None, cwd, title: None, at: stamped, cut: false });
     }
 
     None
@@ -879,6 +884,13 @@ fn log_state(verdict: &Verdict, modified: u64, baseline: u64, recent: u64, busy:
     (phase, verdict.turn.filter(|_| phase == SessionPhase::Waiting))
 }
 
+/// When the session was last idle to Claude Code: what it said in its own status (`set_idle`),
+/// or the turn it cut, as its log's last line marks it (`Verdict::cut`), which tells so when no
+/// process is left to say it (a chat Pitwall's quit ended, a terminal closed under it).
+fn cut_at(said: Option<u64>, log: Option<&Log>) -> Option<u64> {
+    said.max(log.and_then(|log| log.verdict.as_ref()).filter(|verdict| verdict.cut).and_then(|verdict| verdict.at))
+}
+
 /// The log's last lines tell of a turn under way, and Claude Code called the session idle from
 /// the time on the last of them on (`idle`): that turn was interrupted, and is over.
 fn cut_short(verdict: &Verdict, idle: Option<u64>) -> bool {
@@ -1374,7 +1386,7 @@ impl ClaudeWatch {
                     // A busy session is followed however long ago it last wrote: its subagents
                     // log elsewhere.
                     let busy = busy_ids.contains(id);
-                    let idle = idle_at.get(id).copied();
+                    let idle = cut_at(idle_at.get(id).copied(), Some(log));
                     if !busy && hooked.get(id).map_or(0, |h| h.last).max(log.modified_ms) <= since {
                         continue;
                     }
@@ -1406,7 +1418,7 @@ impl ClaudeWatch {
 
                 let log = log_dir.as_deref().and_then(|dir| logs.get(dir)).and_then(|sessions| sessions.get(id));
 
-                let idle = idle_at.get(id).copied();
+                let idle = cut_at(idle_at.get(id).copied(), log);
                 if let Some((phase, turn)) = session.state(log.map_or(0, |log| log.modified_ms), baseline, recent, busy, idle) {
                     stated.insert(id);
                     states.push(session_state(id, folder_path, log, Some(&*session), phase, turn, idle));
@@ -1451,7 +1463,7 @@ impl ClaudeWatch {
             let log = extra.get(id).map(|(_, log)| log);
             let logged = session.transcript.as_deref().and_then(modified_ms).unwrap_or(0);
             let busy = busy_ids.contains(id);
-            let idle = idle_at.get(id).copied();
+            let idle = cut_at(idle_at.get(id).copied(), log);
             let (phase, turn) = match session.state(logged, baseline, recent, busy, idle) {
                 Some(state) => state,
                 None => match log.and_then(|log| log.verdict.as_ref()) {
@@ -1667,6 +1679,66 @@ mod tests {
         assert_eq!(read_tail(&[asking]).unwrap().turn.unwrap().kind, TurnKind::Asking);
         assert_eq!(read_tail(&[finished, working]).unwrap().turn, None);
         assert_eq!(read_tail(&[noise]), None);
+    }
+
+    /// A turn Claude Code cut (Esc, or its input closed: Pitwall's quit closes a chat's) is over,
+    /// with no `Stop` and no process left to call it idle: its log's last line says so by a field
+    /// of its own (`interruptedByCancel`), never by its text. Read from the log alone, and over
+    /// the hook's word that the turn was at work.
+    #[test]
+    fn a_turn_claude_code_cut_is_over_once_its_log_says_so() {
+        use std::time::Duration;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let claude = tmp.path().join("claude");
+        let registry = tmp.path().join("registry");
+        let events = registry.join("claude-events");
+        let project = "/Users/me/projects/paddock";
+        let session_dir = claude.join(encode_project_path(project));
+        fs::create_dir_all(&session_dir).unwrap();
+        fs::create_dir_all(&events).unwrap();
+        fs::write(registry.join("claude-seen.json"), r#"{"since":0,"paths":{}}"#).unwrap();
+
+        let now = now_ms();
+        let iso = |ms: u64| chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms as i64).unwrap().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let prompt = format!(r#"{{"type":"user","timestamp":"{}","cwd":"{project}","message":{{"role":"user","content":[{{"type":"text","text":"go on"}}]}}}}"#, iso(now - 30_000));
+        let tool = format!(r#"{{"type":"assistant","timestamp":"{}","message":{{"stop_reason":"tool_use","content":[{{"type":"tool_use","name":"Bash"}}]}}}}"#, iso(now - 20_000));
+        let refused = format!(r#"{{"type":"user","timestamp":"{}","toolUseResult":"User rejected tool use","message":{{"role":"user","content":[{{"type":"tool_result","is_error":true,"content":"x"}}]}}}}"#, iso(now - 10_000));
+        let cut = format!(r#"{{"type":"user","timestamp":"{}","interruptedByCancel":true,"message":{{"role":"user","content":[{{"type":"text","text":"[Request interrupted by user for tool use]"}}]}}}}"#, iso(now - 10_000));
+        let at_work = format!("{prompt}\n{tool}\n");
+        let was_cut = format!("{prompt}\n{tool}\n{refused}\n{cut}\n");
+
+        // s1: no hook heard of it, its log decides. s2: the hook heard its prompt.
+        fs::write(session_dir.join("s1.jsonl"), &at_work).unwrap();
+        fs::write(session_dir.join("s2.jsonl"), &at_work).unwrap();
+        let event = events.join("1.event");
+        fs::write(&event, format!("event=UserPromptSubmit\nsession_id=s2\ncwd={project}\n")).unwrap();
+        File::options().write(true).open(&event).unwrap().set_modified(SystemTime::now() - Duration::from_secs(30)).unwrap();
+
+        let mut watch = ClaudeWatch::new(claude, &registry);
+        let paths = vec![project.to_string()];
+        let phases = |watch: &mut ClaudeWatch| {
+            let result = watch.scan(&paths);
+            ["s1", "s2"].map(|id| result.sessions.iter().find(|s| s.id == id).map(|s| s.phase))
+        };
+        assert_eq!(phases(&mut watch), [Some(SessionPhase::Working); 2], "at work");
+
+        fs::write(session_dir.join("s1.jsonl"), &was_cut).unwrap();
+        fs::write(session_dir.join("s2.jsonl"), &was_cut).unwrap();
+        assert_eq!(phases(&mut watch), [Some(SessionPhase::Idle); 2], "cut: over, with no process to say so");
+
+        // Still busy to Claude Code (subagents it left at work in the background): at work.
+        watch.set_busy(HashSet::from(["s1".to_string(), "s2".to_string()]));
+        assert_eq!(phases(&mut watch), [Some(SessionPhase::Working); 2]);
+        watch.set_busy(HashSet::new());
+
+        // A prompt sent after the cut began a turn of its own.
+        let next = format!(r#"{{"type":"user","timestamp":"{}","message":{{"role":"user","content":[{{"type":"text","text":"again"}}]}}}}"#, iso(now - 1_000));
+        fs::write(session_dir.join("s1.jsonl"), format!("{was_cut}{next}\n")).unwrap();
+        fs::write(session_dir.join("s2.jsonl"), format!("{was_cut}{next}\n")).unwrap();
+        let event = events.join("2.event");
+        fs::write(&event, format!("event=UserPromptSubmit\nsession_id=s2\ncwd={project}\n")).unwrap();
+        assert_eq!(phases(&mut watch), [Some(SessionPhase::Working); 2], "a new turn");
     }
 
     /// A session's details are the one place message text is read: only what Claude last said,
