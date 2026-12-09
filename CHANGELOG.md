@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.36.1](https://github.com/aenzenith/pitwall/compare/v1.36.0...v1.36.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **chat:** a quit that kept the agents running no longer lost the chats ([53d6fc8](https://github.com/aenzenith/pitwall/commit/53d6fc8026de6b14392f477d87df458cbce6a1d7))
+
 ## [1.36.0](https://github.com/aenzenith/pitwall/compare/v1.35.11...v1.36.0) (2026-12-09)
 
 
