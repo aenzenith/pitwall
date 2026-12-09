@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 
 import Icon from "../../components/Icon.vue";
+import { follow } from "../../lib/hud/follow";
+import { lift, liftAttr } from "../../lib/hud/lift";
 import { t } from "../../lib/i18n";
 import { api } from "../../lib/store";
 
@@ -12,6 +14,7 @@ import { api } from "../../lib/store";
 defineProps<{ title: string; text: string }>();
 const emit = defineEmits<{ close: [] }>();
 
+const scrim = ref<HTMLElement | null>(null);
 const box = ref<HTMLElement | null>(null);
 const copied = ref(false);
 
@@ -32,11 +35,21 @@ function onKey(event: KeyboardEvent): void {
   emit("close");
 }
 
-onMounted(() => void nextTick(() => box.value?.focus()));
+/* In the top layer (lib/hud/lift), over the box of the chat it stands in (lib/hud/follow): the
+   details card is in the top layer too, so a window its Tasks or Commands opened stood under the
+   card (the user's word, 9 Dec). Lifted after it, it stands over it and dims it. */
+let unfollow = (): void => {};
+onMounted(() => {
+  const el = scrim.value;
+  lift(el);
+  unfollow = follow(el, () => el?.parentElement);
+  void nextTick(() => box.value?.focus());
+});
+onBeforeUnmount(() => unfollow());
 </script>
 
 <template>
-  <div class="long-scrim" @pointerdown.self="emit('close')">
+  <div ref="scrim" class="long-scrim" :popover="liftAttr" @pointerdown.self="emit('close')">
     <div ref="box" class="long" role="dialog" :aria-label="title" tabindex="-1" @keydown="onKey">
       <div class="head">
         <span class="title">{{ title }}</span>
@@ -64,6 +77,22 @@ onMounted(() => void nextTick(() => box.value?.focus()));
   justify-content: center;
   padding: 16px;
   background: var(--scrim);
+}
+
+/* In the top layer: over the box of the chat it stands in, as `inset: 0` put it there. */
+.long-scrim[popover] {
+  inset: auto;
+  margin: 0;
+  border: 0;
+  overflow: visible;
+  color: inherit;
+}
+
+.long-scrim:popover-open {
+  left: var(--fx);
+  top: var(--fy);
+  width: var(--fw);
+  height: var(--fh);
 }
 
 .long {
