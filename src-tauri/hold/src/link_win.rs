@@ -383,8 +383,9 @@ pub(crate) fn protect_dir(dir: &std::path::Path) -> io::Result<()> {
     use windows_sys::Win32::Foundation::ERROR_SUCCESS;
     use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SetNamedSecurityInfoW, SE_FILE_OBJECT};
     use windows_sys::Win32::Security::{
-        EqualSid, GetSecurityDescriptorDacl, ACL, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
-        PROTECTED_DACL_SECURITY_INFORMATION, PSID,
+        CreateWellKnownSid, EqualSid, GetSecurityDescriptorDacl, WinBuiltinAdministratorsSid, ACL,
+        DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSID,
+        SECURITY_MAX_SID_SIZE,
     };
     let path: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
     let buf = token_user()?;
@@ -402,7 +403,23 @@ pub(crate) fn protect_dir(dir: &std::path::Path) -> io::Result<()> {
     let found = Descriptor(found);
     // SAFETY: both SIDs are valid while their buffers live.
     if unsafe { EqualSid(owner, user.User.Sid) } == 0 {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "the holders' folder isn't the user's own"));
+        // What an administrator's elevated token makes (or any token of theirs with UAC off) is
+        // owned by the Administrators group, its default owner, not by the user: such a folder is
+        // given back to the user, the one owner a token may always name. Any other is refused.
+        let mut admins = [0u64; SECURITY_MAX_SID_SIZE.div_ceil(8) as usize];
+        let mut size = SECURITY_MAX_SID_SIZE;
+        // SAFETY: writes the well-known SID into a buffer of the size it says.
+        let made = unsafe { CreateWellKnownSid(WinBuiltinAdministratorsSid, null_mut(), admins.as_mut_ptr().cast(), &mut size) };
+        // SAFETY: both SIDs are valid while their buffers live.
+        let administrators = made != 0 && unsafe { EqualSid(owner, admins.as_mut_ptr().cast()) } != 0;
+        // SAFETY: sets the folder's owner to the user's own SID.
+        if !administrators
+            || unsafe {
+                SetNamedSecurityInfoW(path.as_ptr(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, user.User.Sid, null_mut(), null(), null())
+            } != ERROR_SUCCESS
+        {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "the holders' folder isn't the user's own"));
+        }
     }
     drop(found);
     let wanted = Descriptor::from_sddl(&format!("D:P(A;OICI;FA;;;{})", user_sid()?))?;
