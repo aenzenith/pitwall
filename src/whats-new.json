@@ -42,6 +42,27 @@
         "ja": "終了時に開いていた Codex のチャットやタブが、次の起動で戻ってきます。Claude Code の Codex プラグインのように、ほかの Codex が Mac で動いていても消えません。",
         "zh-Hans": "退出时开着的 Codex 对话和标签页，下次启动会回来。即使 Mac 上还有别的 Codex 在运行（比如 Claude Code 的 Codex 插件），它们也不会丢。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Queued messages stay after a restart",
+        "tr": "Yeniden açılışta kaybolan sıradaki mesaj düzeltildi",
+        "de": "Wartende Nachrichten bleiben nach einem Neustart",
+        "es": "Los mensajes en cola siguen tras reiniciar",
+        "ru": "Сообщения в очереди не пропадают после перезапуска",
+        "ja": "再起動しても順番待ちのメッセージが消えません",
+        "zh-Hans": "排队的消息在重启后还在"
+      },
+      "body": {
+        "en": "A message you wrote while Claude was still at work stays queued in the chat after a quit, an update or a crash, so you won't send it twice.",
+        "tr": "Claude çalışırken yazıp sıraya koyduğun mesaj, çıkış, güncelleme ya da çökmeden sonra da sohbette sırada durur. Böylece aynı mesajı iki kez göndermezsin.",
+        "de": "Eine Nachricht, die du geschrieben hast, während Claude noch arbeitete, bleibt nach dem Beenden, einem Update oder einem Absturz im Chat in der Warteschlange. So schickst du sie nicht doppelt.",
+        "es": "Un mensaje que escribiste mientras Claude seguía trabajando sigue en cola en el chat tras salir, actualizar o un cierre inesperado, así no lo envías dos veces.",
+        "ru": "Сообщение, написанное, пока Claude ещё работал, остаётся в очереди чата после выхода, обновления или сбоя, так что ты не отправишь его дважды.",
+        "ja": "Claude の作業中に書いて順番待ちにしたメッセージは、終了やアップデート、クラッシュの後もチャットに残ります。同じメッセージを二度送らずにすみます。",
+        "zh-Hans": "Claude 还在工作时你写下并排队的消息，在退出、更新或崩溃之后仍留在对话里排队，不用再发一遍。"
+      }
     }
   ]
 }

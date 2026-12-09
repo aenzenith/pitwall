@@ -68,6 +68,8 @@ const READ_WAIT: Duration = Duration::from_secs(2);
 /// After how many lines read a checkpoint is written (`Core::chat_checkpoint`): the holder then
 /// drops its log of them.
 const CHECKPOINT_EVERY: u64 = 256;
+/// The messages queued behind a turn a checkpoint keeps at most (`Shared::queued`).
+const QUEUED_KEEP: usize = 16;
 /// How long a quit waits for a Codex chat's checkpoint, which the shim makes.
 const CHECKPOINT_WAIT: Duration = Duration::from_secs(1);
 /// How long a quit waits for its chats to end by themselves before they are stopped.
@@ -264,6 +266,11 @@ struct Shared {
     naming: bool,
     /// The messages a dry run of `rewind_files` was asked for.
     dry_runs: HashSet<String>,
+    /// A Claude chat's messages sent while a turn was under way that the CLI hasn't taken in yet
+    /// (no echo of it, no `command_lifecycle` past `queued`), by uuid, as the buffer holds each
+    /// (`echoed`): a chat taken back shows them queued again (`Kept::queued`), as the window did.
+    /// A Codex chat's shim gives back its own.
+    queued: Vec<(String, Value)>,
     /// The `!` runs going, by run id: their process groups.
     shells: HashMap<String, u32>,
     carry: Vec<ShellCarry>,
@@ -338,6 +345,7 @@ impl Shared {
             title_from: None,
             naming: false,
             dry_runs: HashSet::new(),
+            queued: Vec::new(),
             shells: HashMap::new(),
             carry: Vec::new(),
             rest: Rest::Awake,
@@ -1463,6 +1471,8 @@ impl Core {
             shared.generation += 1;
             // The last process's Remote Control went with it (one a restart or a move ended).
             shared.remote_off(tab, "ended");
+            // So did its queue: what waited in it reaches no new process.
+            shared.queued.clear();
             shared.pid = held.child;
             shared.hold = Some(Arc::clone(&held));
             shared.writer = Some(writer);
@@ -1868,6 +1878,21 @@ impl Core {
                     if let Some(uuid) = frame.get("uuid").and_then(Value::as_str).filter(|uuid| is_uuid(uuid)) {
                         shared.last = Some(uuid.to_string());
                     }
+                }
+            }
+            // The CLI took a queued message in (its echo, its lifecycle past `queued`); a turn over,
+            // what still waits starts the next one with its echo, which a chat taken back replays.
+            if !shared.queued.is_empty() {
+                let took = match kind.as_str() {
+                    "user" if frame.get("isReplay").and_then(Value::as_bool) == Some(true) => frame.get("uuid").and_then(Value::as_str),
+                    "command_lifecycle" if frame.get("state").and_then(Value::as_str) != Some("queued") => frame.get("command_uuid").and_then(Value::as_str),
+                    _ => None,
+                };
+                if let Some(took) = took.map(str::to_string) {
+                    shared.queued.retain(|(uuid, _)| *uuid != took);
+                }
+                if kind == "result" {
+                    shared.queued.clear();
                 }
             }
             note_work(&mut shared, &kind, &subtype, &frame);
@@ -2373,6 +2398,14 @@ impl Core {
         // The turn it starts may change the files a dry run listed: it is asked again.
         shared.dry_runs.clear();
         let (live, held) = echoed(&uuid, &message);
+        // Behind a turn under way it waits in the CLI's queue: kept for a chat taken back, with a
+        // checkpoint now, so that a crash before the next one finds it too.
+        if tab.agent == Agent::Claude && matches!(shared.state, ChatState::Running | ChatState::RequiresAction) {
+            shared.queued.push((uuid.clone(), held.clone()));
+            let over = shared.queued.len().saturating_sub(QUEUED_KEEP);
+            shared.queued.drain(..over);
+            write_checkpoint(&tab, &mut shared, None);
+        }
         tab.push_as(&mut shared, live, Some(held));
         drop(shared);
         if wake {
@@ -2423,7 +2456,9 @@ impl Core {
         }
         let reply = self.chat_request(&tab, generation, body)?;
         let ids = |key: &str| -> Vec<String> { reply.get(key).and_then(Value::as_array).map(|ids| ids.iter().filter_map(Value::as_str).filter(|id| is_uuid(id)).map(str::to_string).collect()).unwrap_or_default() };
-        Ok(ChatInterruptReceipt { still_queued: ids("still_queued"), cancelled: ids("cancelled") })
+        let receipt = ChatInterruptReceipt { still_queued: ids("still_queued"), cancelled: ids("cancelled") };
+        tab.lock().queued.retain(|(uuid, _)| !receipt.cancelled.contains(uuid));
+        Ok(receipt)
     }
 
     /// One of the window's controls (`ChatControl`), checked against what the process said of
@@ -2464,6 +2499,10 @@ impl Core {
             Agent::Codex => codex_body(control, &known)?,
         };
         let mut reply = self.chat_request(tab, generation, body)?;
+        // Taken back from the CLI's queue (or begun already, its echo coming): no longer queued.
+        if let ChatControl::CancelQueued { message } = control {
+            tab.lock().queued.retain(|(uuid, _)| uuid != message);
+        }
         if let ChatControl::RemoteControl { on } = control {
             return self.chat_remote(tab, generation, *on, &reply);
         }
@@ -3320,6 +3359,16 @@ impl Core {
                 tab.push(&mut shared, own("info", json!({ "info": info })));
             }
             tab.push(&mut shared, own("state", json!({ "state": state })));
+            // The messages still in the CLI's queue, queued again in the window (a `sent` behind a
+            // turn under way) until the CLI takes them in; none once no turn is.
+            if matches!(state, ChatState::Running | ChatState::RequiresAction) {
+                let queued: Vec<Value> = shared.queued.iter().map(|(_, frame)| frame.clone()).collect();
+                for frame in queued {
+                    tab.push(&mut shared, frame);
+                }
+            } else {
+                shared.queued.clear();
+            }
             // The cards still open: the window draws them from their requests.
             let cards: Vec<Value> = shared.pending.iter().map(|pending| json!({ "type": "control_request", "request_id": pending.id, "request": pending.request })).collect();
             for card in cards {
@@ -3730,6 +3779,8 @@ struct Kept {
     pinned: bool,
     awake: bool,
     streams: HashMap<String, String>,
+    /// What the buffer holds of each message still in the CLI's queue (`Shared::queued`).
+    queued: Vec<Value>,
 }
 
 /// A card's request, as the CLI asked it (`Pending`).
@@ -3760,6 +3811,7 @@ impl Kept {
             pinned: shared.pinned,
             awake: shared.awake,
             streams: shared.streams.clone(),
+            queued: shared.queued.iter().map(|(_, frame)| frame.clone()).collect(),
         }
     }
 
@@ -3780,6 +3832,7 @@ impl Kept {
         shared.pinned = self.pinned;
         shared.awake = self.awake;
         shared.streams = self.streams;
+        shared.queued = self.queued.into_iter().filter_map(|frame| Some((frame.get("uuid")?.as_str()?.to_string(), frame))).collect();
     }
 }
 

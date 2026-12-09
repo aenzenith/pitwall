@@ -320,6 +320,45 @@ fn a_kept_chat_runs_on_through_the_quit_and_comes_back_as_it_stood() {
     wait_for("its end with the quit that ends it", || log_of(&log).contains("eof"));
 }
 
+/// A message written while a turn is under way waits in the CLI's queue, and the window shows it
+/// queued there. A chat kept by a quit comes back with it still queued, until the CLI takes it in:
+/// without it the message was gone from the chat until then, and a user who saw nothing wrote it
+/// again.
+#[test]
+fn a_kept_chat_comes_back_with_the_message_queued_behind_its_turn() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, sink) = heard();
+    let core = core_in(tmp.path(), sink);
+    core.holds.detach_in_tests();
+    let (path, log) = project(tmp.path(), &core);
+    core.chat_trust(&path).unwrap();
+    fs::create_dir_all(tmp.path().join("claude").join("sessions")).unwrap();
+    let id = core.open_chat(&path, ChatOpen::default()).unwrap().id;
+    // The stand-in's turn asks a card at once and never echoes a message: the CLI's queue holds it.
+    wait_for("the card", || pending(&core, id) == ["cli-1"] && core.chat_buffer(id, 0).is_ok_and(|buffer| buffer.state == ChatState::RequiresAction));
+    let words = "and then this one";
+    let uuid = core.chat_send(id, ChatOutgoing::text(words.into())).unwrap();
+
+    core.keep_sessions_at_quit();
+    core.save_last_session();
+    core.dispose();
+
+    let (_, sink) = heard();
+    let next = core_in(tmp.path(), sink);
+    assert_eq!(next.reattach_holders(), 1);
+    let id = next.snapshot().projects.into_iter().flat_map(|project| project.terminals).next().unwrap().id;
+    let frames = frames_of(&next, id);
+    let kind = |frame: &Value| frame.get("kind").and_then(Value::as_str).map(str::to_string);
+    let sent: Vec<usize> = frames.iter().enumerate().filter(|(_, frame)| kind(frame).as_deref() == Some("sent")).map(|(at, _)| at).collect();
+    assert_eq!(sent.len(), 1, "the queued message came back once: {frames:?}");
+    assert_eq!(frames[sent[0]]["uuid"], uuid.as_str());
+    assert_eq!(frames[sent[0]]["message"]["text"], words);
+    let state = frames.iter().position(|frame| kind(frame).as_deref() == Some("state")).unwrap();
+    assert!(state < sent[0], "queued behind the turn the state says is under way: {frames:?}");
+    next.dispose();
+    wait_for("its end with the quit that ends it", || log_of(&log).contains("eof"));
+}
+
 /// A stand-in for `codex app-server`: answers what a Codex chat's shim asks as it starts (its
 /// title's thread refused), and a turn of its thread with a command to approve (request 900). It
 /// writes into `log` that it started, each turn it starts, every answer to its requests it gets,
