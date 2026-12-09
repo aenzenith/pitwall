@@ -3498,7 +3498,7 @@ dependencies = [
 
 [[package]]
 name = "pitwall"
-version = "1.36.1"
+version = "1.36.2"
 dependencies = [
  "auto-launch",
  "base64 0.22.1",

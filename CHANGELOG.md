@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.36.2](https://github.com/aenzenith/pitwall/compare/v1.36.1...v1.36.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **chat:** a chat no longer ended with Pitwall when the sessions were kept running ([01f4bfb](https://github.com/aenzenith/pitwall/commit/01f4bfb552b90c6665b1161989754fab44f6a974))
+
 ## [1.36.1](https://github.com/aenzenith/pitwall/compare/v1.36.0...v1.36.1) (2026-12-09)
 
 
