@@ -1095,7 +1095,7 @@ function server(project: Project): string {
             <span v-if="radio.length" class="count hot">{{ radio.length }}</span>
           </button>
         </nav>
-        <nav :aria-label="t('window.filters')" class="nav">
+        <nav :aria-label="t('window.filters')" class="nav filters">
           <button data-h="row"
             v-for="f in filters"
             :key="f.id"
@@ -1716,6 +1716,8 @@ function server(project: Project): string {
   font-weight: 700;
 }
 
+/* The filters stand apart from the Overview above them, as the pages do from the filters. */
+.filters,
 .today {
   margin-top: 12px;
 }
@@ -1857,6 +1859,7 @@ function server(project: Project): string {
     padding-bottom: 8px;
   }
 
+  .filters,
   .today,
   .files-nav {
     margin-top: 6px;
