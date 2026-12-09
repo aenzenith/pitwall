@@ -482,6 +482,14 @@ impl Core {
         running.into_iter().filter(|(_, run)| idle(run)).filter_map(|(id, run)| Some((id, run.status_at?))).collect()
     }
 
+    /// The sessions Claude Code calls `waiting` now (a dialog on screen), by session id, with when
+    /// it said so (`ClaudeWatch::set_waiting`). Without `statusUpdatedAt` (an older Claude Code)
+    /// none is.
+    pub(super) fn waiting_sessions(&self) -> HashMap<String, u64> {
+        let running = self.running_cached().unwrap_or_default();
+        running.into_iter().filter(|(_, run)| run.status.as_deref() == Some("waiting")).filter_map(|(id, run)| Some((id, run.status_at?))).collect()
+    }
+
     /// The turns Claude Code calls under way (`busy`, or `waiting` on a prompt), by session id,
     /// with when it said so: of sessions in a terminal or VS Code only, which run the user's hooks
     /// (one an SDK started may load none). For the hook's silence (`ClaudeWatch::quiet`).

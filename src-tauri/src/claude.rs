@@ -872,8 +872,14 @@ fn dir_fits(dir: &str, encoded: &str, alone: bool) -> Option<bool> {
 
 /// A session decided by its log's last lines. `busy`: Claude Code itself calls it busy, which
 /// keeps a finished turn at work, and a silent one under way (`HookSession::state`). `idle`: it
-/// calls the session idle, since then (`cut_short`).
-fn log_state(verdict: &Verdict, modified: u64, baseline: u64, recent: u64, busy: bool, idle: Option<u64>) -> (SessionPhase, Option<Turn>) {
+/// calls the session idle, since then (`cut_short`). `waiting`: it calls the session `waiting`, a
+/// dialog on screen, since then: with a tool under way that is a permission it waits on, which
+/// the log never tells and whose hook event an earlier run of Pitwall's took (`set_waiting`);
+/// told as the hook tells one, only once it is newer than the project's last look.
+fn log_state(verdict: &Verdict, modified: u64, baseline: u64, recent: u64, busy: bool, idle: Option<u64>, waiting: Option<u64>) -> (SessionPhase, Option<Turn>) {
+    if let (None, Some(at)) = (verdict.turn, waiting.filter(|at| *at > baseline)) {
+        return (SessionPhase::Waiting, Some(Turn { kind: TurnKind::Permission, at }));
+    }
     let phase = match verdict.turn {
         Some(turn) if busy && turn.kind == TurnKind::Finished => SessionPhase::Working,
         Some(turn) if turn.at > baseline => SessionPhase::Waiting,
@@ -971,6 +977,8 @@ pub struct ClaudeWatch {
     busy: HashSet<String>,
     /// The sessions it calls idle now, and since when (`set_idle`).
     idle: HashMap<String, u64>,
+    /// The sessions it calls `waiting` now (a dialog on screen), and since when (`set_waiting`).
+    waiting: HashMap<String, u64>,
     /// When the hook's latest event came (Settings' "Last event"); 0 before the first. In memory
     /// only.
     heard: u64,
@@ -997,6 +1005,7 @@ impl ClaudeWatch {
             alone: None,
             busy: HashSet::new(),
             idle: HashMap::new(),
+            waiting: HashMap::new(),
             heard: 0,
             turns: HashMap::new(),
             opened: now_ms(),
@@ -1081,6 +1090,15 @@ impl ClaudeWatch {
     /// file isn't written yet for a prompt just sent.
     pub fn set_idle(&mut self, sessions: HashMap<String, u64>) {
         self.idle = sessions;
+    }
+
+    /// The sessions Claude Code itself calls `waiting` now (a dialog on screen), each with when it
+    /// said so (`statusUpdatedAt`), of processes that still run (read by the core). Of a session
+    /// the hook told nothing of in this run (a dialog opened before Pitwall started: its event was
+    /// read and deleted by the run before, whose tab a holder kept), the log decides, and a tool
+    /// under way then waits on a permission (`log_state`).
+    pub fn set_waiting(&mut self, sessions: HashMap<String, u64>) {
+        self.waiting = sessions;
     }
 
     /// The turns Claude Code calls under way now (`busy`, or `waiting` on a prompt), by session id,
@@ -1355,7 +1373,7 @@ impl ClaudeWatch {
 
         self.hooked.retain(|_, session| now.saturating_sub(session.last) < EVENT_MAX_AGE_MS);
         self.extra.retain(|_, (asked, _)| now.saturating_sub(*asked) < EXTRA_MAX_AGE_MS);
-        let Self { logs, hooked, listed, alone, extra, busy: busy_ids, idle: idle_at, .. } = self;
+        let Self { logs, hooked, listed, alone, extra, busy: busy_ids, idle: idle_at, waiting: waiting_at, .. } = self;
 
         // Each listed project's folder and log folder, as paths are compared, worked out once.
         let keys: Vec<Cow<str>> = listed.iter().map(|folder| path_key(folder)).collect();
@@ -1394,7 +1412,7 @@ impl ClaudeWatch {
                     let (phase, turn) = match hooked.get_mut(id).and_then(|h| h.state(log.modified_ms, baseline, recent, busy, idle)) {
                         Some(state) => state,
                         None => match &log.verdict {
-                            Some(verdict) if busy || log.modified_ms > since => log_state(verdict, log.modified_ms, baseline, recent, busy, idle),
+                            Some(verdict) if busy || log.modified_ms > since => log_state(verdict, log.modified_ms, baseline, recent, busy, idle, waiting_at.get(id).copied()),
                             _ => continue,
                         },
                     };
@@ -1467,7 +1485,7 @@ impl ClaudeWatch {
             let (phase, turn) = match session.state(logged, baseline, recent, busy, idle) {
                 Some(state) => state,
                 None => match log.and_then(|log| log.verdict.as_ref()) {
-                    Some(verdict) => log_state(verdict, logged, baseline, recent, busy, idle),
+                    Some(verdict) => log_state(verdict, logged, baseline, recent, busy, idle, waiting_at.get(id).copied()),
                     None => (SessionPhase::Idle, None),
                 },
             };
@@ -1739,6 +1757,52 @@ mod tests {
         let event = events.join("2.event");
         fs::write(&event, format!("event=UserPromptSubmit\nsession_id=s2\ncwd={project}\n")).unwrap();
         assert_eq!(phases(&mut watch), [Some(SessionPhase::Working); 2], "a new turn");
+    }
+
+    /// A permission dialog opened before Pitwall started (a tab a holder kept through a quit, an
+    /// update's restart or a crash): the hook's event of it was read and deleted by the run before,
+    /// and the log tells only of a tool under way. Claude Code's own `waiting` says what it waits
+    /// on, as the hook would have; once the project was looked at since, it is at work, as the
+    /// hook's is.
+    #[test]
+    fn a_dialog_opened_before_pitwall_started_waits_on_a_permission() {
+        let tmp = tempfile::tempdir().unwrap();
+        let claude = tmp.path().join("claude");
+        let registry = tmp.path().join("registry");
+        let project = "/Users/me/projects/paddock";
+        let session_dir = claude.join(encode_project_path(project));
+        fs::create_dir_all(&session_dir).unwrap();
+        fs::create_dir_all(registry.join("claude-events")).unwrap();
+        fs::write(registry.join("claude-seen.json"), r#"{"since":0,"paths":{}}"#).unwrap();
+
+        let now = now_ms();
+        let iso = |ms: u64| chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms as i64).unwrap().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let prompt = format!(r#"{{"type":"user","timestamp":"{}","cwd":"{project}","message":{{"role":"user","content":[{{"type":"text","text":"go on"}}]}}}}"#, iso(now - 30_000));
+        let tool = format!(r#"{{"type":"assistant","timestamp":"{}","message":{{"stop_reason":"tool_use","content":[{{"type":"tool_use","name":"Bash"}}]}}}}"#, iso(now - 20_000));
+        fs::write(session_dir.join("s1.jsonl"), format!("{prompt}\n{tool}\n")).unwrap();
+
+        let mut watch = ClaudeWatch::new(claude, &registry);
+        let paths = vec![project.to_string()];
+        let state = |watch: &mut ClaudeWatch| {
+            let result = watch.scan(&paths);
+            let session = result.sessions.iter().find(|s| s.id == "s1").map(|s| (s.phase, s.turn));
+            (session, result.waiting.get(project).copied(), result.working.contains(project))
+        };
+        assert_eq!(state(&mut watch), (Some((SessionPhase::Working, None)), None, true), "a tool under way");
+
+        let asked = now - 15_000;
+        watch.set_waiting(HashMap::from([("s1".to_string(), asked)]));
+        let permission = Turn { kind: TurnKind::Permission, at: asked };
+        assert_eq!(state(&mut watch), (Some((SessionPhase::Waiting, Some(permission))), Some(permission), false), "the dialog waits on you");
+
+        // Looked at since the dialog opened: at work, as a dialog the hook told of.
+        fs::write(registry.join("claude-seen.json"), format!(r#"{{"since":0,"paths":{{"{project}":{}}}}}"#, now - 5_000)).unwrap();
+        assert_eq!(state(&mut watch).0, Some((SessionPhase::Working, None)));
+
+        // Answered: Claude Code calls it busy again.
+        fs::write(registry.join("claude-seen.json"), r#"{"since":0,"paths":{}}"#).unwrap();
+        watch.set_waiting(HashMap::new());
+        assert_eq!(state(&mut watch).0, Some((SessionPhase::Working, None)));
     }
 
     /// A session's details are the one place message text is read: only what Claude last said,

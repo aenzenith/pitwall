@@ -1,25 +1,25 @@
 {
-  "since": "1.36.1",
+  "since": "1.36.2",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "Chats keep going while Pitwall is closed",
-        "tr": "Kapanışta yarıda kesilen sohbetler düzeltildi",
-        "de": "Chats laufen weiter, während Pitwall zu ist",
-        "es": "Los chats siguen mientras Pitwall está cerrado",
-        "ru": "Чаты больше не обрываются при выходе",
-        "ja": "終了時にチャットが途中で止まる問題を修正しました",
-        "zh-Hans": "退出时对话不再中断"
+        "en": "Kept tabs come back as they stood",
+        "tr": "Geri dönen sekmelerdeki karışıklık düzeltildi",
+        "de": "Weiterlaufende Tabs kommen richtig zurück",
+        "es": "Las pestañas que siguieron vuelven como estaban",
+        "ru": "Сохранённые вкладки возвращаются как были",
+        "ja": "続いていたタブが元どおり戻るようになりました",
+        "zh-Hans": "保留的标签页按原样回来"
       },
       "body": {
-        "en": "Quit with the agents left running, or restart for an update, and your chats carry on with their turn. They're back as they stood when Pitwall opens, any question they asked waiting for you.",
-        "tr": "Ajanları çalışır bırakıp çıktığında ya da güncelleme için yeniden başlattığında sohbetlerin işini sürdürür. Pitwall açılınca kaldıkları haliyle döner, bu arada sordukları bir şey varsa seni bekler.",
-        "de": "Beendest du Pitwall und lässt die Agenten laufen oder startest du für ein Update neu, arbeiten deine Chats einfach weiter. Beim nächsten Öffnen sind sie wie vorher da, und ihre Fragen warten auf dich.",
-        "es": "Si sales dejando a los agentes en marcha o reinicias para actualizar, tus chats siguen con lo que hacían. Al abrir Pitwall están tal como los dejaste, y si preguntaron algo, te espera.",
-        "ru": "Если выйти, оставив агентов работать, или перезапустить ради обновления, чаты продолжают свою работу. Когда Pitwall откроется, они будут на месте, а их вопросы дождутся тебя.",
-        "ja": "エージェントを動かしたまま終了しても、アップデートで再起動しても、チャットは作業を続けます。次に開くと元のまま戻り、途中の質問もあなたを待っています。",
-        "zh-Hans": "让智能体继续运行并退出，或为更新而重启时，对话会接着干活。再次打开 Pitwall 时它们原样还在，期间提的问题也会等你回答。"
+        "en": "After a quit, an update or a crash, clicking a Codex session brings up the tab it runs in instead of opening it twice, and an agent waiting for your OK shows as waiting.",
+        "tr": "Çıkış, güncelleme ya da çökmeden sonra bir Codex oturumuna tıklayınca ikinci kopyası açılmaz, çalıştığı sekme öne gelir. Onayını bekleyen bir ajan da artık çalışıyor değil, seni bekliyor görünür.",
+        "de": "Nach dem Beenden, einem Update oder einem Absturz holt ein Klick auf eine Codex-Sitzung ihren Tab nach vorn, statt sie ein zweites Mal zu öffnen. Ein Agent, der auf dein OK wartet, wird auch als wartend angezeigt.",
+        "es": "Tras salir, actualizar o un cierre inesperado, al pulsar una sesión de Codex se muestra la pestaña donde corre en vez de abrirla otra vez. Y un agente que espera tu permiso aparece esperando.",
+        "ru": "После выхода, обновления или сбоя щелчок по сессии Codex открывает вкладку, где она уже идёт, а не запускает её второй раз. А агент, который ждёт твоего разрешения, так и показан ждущим.",
+        "ja": "終了やアップデート、クラッシュの後に Codex のセッションをクリックすると、二重に開かず動いているタブが前に出ます。あなたの許可を待っているエージェントも、ちゃんと待機中と表示されます。",
+        "zh-Hans": "退出、更新或崩溃之后，点击 Codex 会话会切到它正在运行的标签页，不会再开一份。等你批准的智能体也会正确显示为等待中。"
       }
     }
   ]

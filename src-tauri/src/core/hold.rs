@@ -753,6 +753,14 @@ pub(super) fn redraw(screen: Option<&proto::Screen>) -> Vec<u8> {
     bytes
 }
 
+/// When a holder started, from its stamp (`meta::stamp`: macOS's `secs.micros`, Linux's
+/// `boot:ticks`), for the order its tab comes back in; one that can't be read last.
+fn started(stamp: &str) -> (u64, u64) {
+    let time = stamp.rsplit(':').next().unwrap_or(stamp);
+    let mut parts = time.split('.').map(|part| part.parse::<u64>().unwrap_or(u64::MAX));
+    (parts.next().unwrap_or(u64::MAX), parts.next().unwrap_or(0))
+}
+
 /// A size the holder takes: within its bounds (`proto::size_ok`), a window far wider than a
 /// terminal ever is drawn at the most it holds, never refused.
 fn fit(cols: u16, rows: u16) -> (u16, u16) {
@@ -873,7 +881,10 @@ impl super::Core {
             eprintln!("[pitwall] hold: the discovery lock couldn't be taken; no held tab is opened again");
             return 0;
         };
-        let metas = meta::list(&dir);
+        let mut metas = meta::list(&dir);
+        // In the order their holders started, the order the tabs were opened in: after a crash
+        // no record says how they stood, and the folder's own order is none.
+        metas.sort_by_key(|meta| started(&meta.stamp));
         let named: Vec<String> = metas.iter().map(|meta| meta.bin.clone()).filter(|bin| !bin.is_empty()).collect();
         let mut back = 0;
         for meta in metas {

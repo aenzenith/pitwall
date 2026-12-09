@@ -272,6 +272,9 @@ struct Inner {
     /// (`remember_tab_sessions`): the one the radio's `tab_wake` starts again once its agent has
     /// ended there. In memory only, gone with the tab.
     tab_seen: HashMap<u64, (Agent, String)>,
+    /// The permission request open in each Codex tab, as its holder's meta keeps it
+    /// (`TabMeta::wait`, `remember_tab_sessions`). In memory only, gone with the tab.
+    tab_waits: HashMap<u64, terminal::HeldWait>,
     /// How the panel lays each project's terminals out, by project, while not one at a time
     /// (`layout.rs`).
     terminal_layouts: HashMap<String, layout::TerminalLayout>,

@@ -354,6 +354,24 @@ pub(super) struct TabMeta {
     /// Its session rested (`rest.rs`), its agent's process ended: it rests on where it comes back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<HeldRest>,
+    /// The permission request its Codex has open (`HeldWait`): the hook told the Pitwall that
+    /// wrote this, and no event of it comes again for the one that takes the tab back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait: Option<HeldWait>,
+}
+
+/// A Codex tab's open permission request as its holder's meta keeps it (`TabMeta::wait`,
+/// `CodexWatch::permission_of`): the thread that asked (empty: the session's own), the tool's
+/// name, never its input, and since when.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct HeldWait {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub thread: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    #[serde(default)]
+    pub since: u64,
 }
 
 /// A tab's rest as its holder's meta keeps it (`TabMeta::rest`).
@@ -659,6 +677,10 @@ impl Core {
             };
             if let (Some(agent), Some(session)) = (Agent::of_tab(&kind), tab.session.clone().filter(|session| is_session_id(session))) {
                 inner.tab_seen.insert(id, (agent, session));
+                // Kept on for the next Pitwall until the hook says it was answered.
+                if let (Agent::Codex, None, Some(wait)) = (agent, &tab.rest, tab.wait.clone()) {
+                    inner.tab_waits.insert(id, wait);
+                }
             }
             inner.terminal_list.push(view.clone());
             view
@@ -670,8 +692,12 @@ impl Core {
         let session = tab.session.filter(|session| is_session_id(session));
         match (tab.rest, Agent::of_tab(&kind), &session, pid) {
             (Some(rest), Some(agent), Some(session), Some(shell)) if self.agent_on(agent) => self.rest_back(view.id, agent, session.clone(), shell, rest),
-            _ => {
+            (rest, agent, _, _) => {
                 if let Some(session) = &session {
+                    // Its Codex runs on in it: tied again, as the hook had tied it.
+                    if let (None, Some(Agent::Codex), Some(shell)) = (rest, agent, pid) {
+                        self.codex_tie_back(session, shell, &tab.path, tab.wait.clone());
+                    }
                     self.board_resumed(session, view.id);
                 }
             }
@@ -714,6 +740,7 @@ impl Core {
                 read_only: codex == CodexMode::ReadOnly,
                 session: inner.tab_seen.get(&id).map(|(_, session)| session.clone()),
                 rest: None,
+                wait: inner.tab_waits.get(&id).cloned(),
             }
         };
         let tab = TabMeta { rest: self.held_rest(id), ..tab };
@@ -1048,6 +1075,9 @@ impl Core {
         }
         let shells = self.terminal_shells();
         let mut seen = Vec::new();
+        // The Codex tabs whose sessions were looked for: of these, one with none open has no
+        // permission request open either.
+        let mut codex_looked: Vec<u64> = Vec::new();
         for agent in Agent::ALL {
             let ids: Vec<u64> = open.iter().filter(|(_, of)| *of == agent).map(|(id, _)| *id).collect();
             if ids.is_empty() || !self.agent_on(agent) {
@@ -1060,9 +1090,25 @@ impl Core {
             let Some(running) = running else {
                 continue;
             };
+            if agent == Agent::Codex {
+                codex_looked.clone_from(&ids);
+            }
             seen.extend(tab_sessions(&running, &shells, &ids).into_iter().map(|(tab, (session, _))| (tab, agent, session.clone())));
         }
-        if seen.is_empty() {
+        // The permission request each Codex tab's session has open, as the hook told it: its
+        // holder keeps it for the Pitwall that takes the tab back, which hears no event of it.
+        let waits: HashMap<u64, HeldWait> = match self.codex.lock() {
+            Ok(codex) if !codex_looked.is_empty() => seen
+                .iter()
+                .filter(|(_, agent, _)| *agent == Agent::Codex)
+                .filter_map(|(tab, _, session)| {
+                    let (thread, tool, since) = codex.permission_of(session)?;
+                    Some((*tab, HeldWait { thread, tool, since }))
+                })
+                .collect(),
+            _ => HashMap::new(),
+        };
+        if seen.is_empty() && codex_looked.is_empty() {
             return;
         }
         let changed: Vec<u64> = {
@@ -1072,6 +1118,18 @@ impl Core {
                 if inner.terminal_list.iter().any(|t| t.id == tab) && inner.tab_seen.get(&tab).is_none_or(|(_, was)| *was != session) {
                     inner.tab_seen.insert(tab, (agent, session));
                     changed.push(tab);
+                }
+            }
+            for tab in codex_looked {
+                let wait = waits.get(&tab).cloned();
+                if inner.tab_waits.get(&tab) != wait.as_ref() {
+                    match wait {
+                        Some(wait) => inner.tab_waits.insert(tab, wait),
+                        None => inner.tab_waits.remove(&tab),
+                    };
+                    if !changed.contains(&tab) {
+                        changed.push(tab);
+                    }
                 }
             }
             changed
@@ -1198,6 +1256,7 @@ impl Core {
             let before = inner.terminal_list.len();
             inner.terminal_list.retain(|t| t.id != id);
             inner.tab_seen.remove(&id);
+            inner.tab_waits.remove(&id);
             before != inner.terminal_list.len()
         };
         self.rest_gone(id);
@@ -2211,6 +2270,59 @@ mod tests {
         let (third, _, _) = shell_core(tmp.path());
         assert_eq!(third.reattach_holders(), 0);
         third.dispose();
+    }
+
+    /// A Codex tab a holder kept through a quit comes back with its session known to run in it,
+    /// though the hook's events of it went to the Pitwall before. Brought up (the Overview's
+    /// light, the Sessions page, the terminals' history), it shows that tab. It read as unknown
+    /// while its own `codex` ran untied, and a click opened it a second time in a new tab
+    /// (`codex resume`), beside the one that ran it.
+    #[cfg(unix)]
+    #[test]
+    fn a_kept_codex_tab_is_brought_up_not_opened_again() {
+        use super::super::reveal::{Liveness, Resumed};
+        use super::super::sessions::lineage;
+        use crate::codex::tests::{write_rollouts, CLI, CLI_ID};
+        use crate::process;
+        let tmp = tempfile::tempdir().unwrap();
+        write_rollouts(&tmp.path().join("codex"), &[(CLI_ID, CLI)]);
+        let (first, project, _) = shell_core(tmp.path());
+        first.add_project(&project).unwrap();
+        first.holds.detach_in_tests();
+        let id = first.open_terminal(&project, false, Some((80, 24))).unwrap().id;
+        let shell = first.terminal_sessions().get(&id).and_then(|session| session.pid).unwrap();
+        {
+            let mut inner = first.lock();
+            inner.terminal_list.iter_mut().find(|view| view.id == id).unwrap().kind = "codex".into();
+            inner.tab_seen.insert(id, (Agent::Codex, CLI_ID.to_string()));
+        }
+        first.held_meta(id);
+        // Codex's TUI at work in it, as the tab's command starts it.
+        first.write_terminal(id, "/bin/bash -c 'exec -a codex /bin/sleep 60'\r");
+        let codex_in = |shell: u32| process::process_table().is_some_and(|table| table.iter().any(|(pid, info)| process::is_codex(info) && lineage(&table, *pid).contains(&shell)));
+        assert!(wait_for(Duration::from_secs(15), || codex_in(shell)), "no codex in the tab");
+        // Its Codex asks for a permission, as the hook tells this Pitwall: the tab's holder keeps
+        // it, for the next Pitwall hears no event of it.
+        let codex = process::process_table().and_then(|table| table.iter().find(|(pid, info)| process::is_codex(info) && lineage(&table, **pid).contains(&shell)).map(|(pid, _)| *pid)).unwrap();
+        let asked = crate::registry::now_ms() - 5_000;
+        first.codex.lock().unwrap().tie_back(CLI_ID, codex, &project, Some((String::new(), Some("exec_command".into()), asked)));
+        first.sessions_cache().codex_stale = true;
+        first.remember_tab_sessions();
+        assert_eq!(first.lock().tab_waits.get(&id).map(|wait| wait.since), Some(asked), "the wait is the holder's");
+        first.keep_sessions_at_quit();
+        first.dispose();
+        drop(first);
+
+        let (second, _, _) = shell_core(tmp.path());
+        assert_eq!(second.reattach_holders(), 1);
+        assert!(second.agent_on(Agent::Codex));
+        let liveness = second.codex_liveness(CLI_ID);
+        assert!(matches!(&liveness, Liveness::Running { lineage, .. } if lineage.contains(&shell)), "{liveness:?}");
+        assert_eq!(second.codex.lock().unwrap().permission_of(CLI_ID), Some((String::new(), Some("exec_command".into()), asked)), "the permission it waits on");
+        assert_eq!(second.resume_codex(&project, CLI_ID), Resumed::Shown);
+        assert_eq!(second.terminal_tabs().len(), 1, "the session was opened a second time");
+        second.end_sessions_at_quit();
+        second.dispose();
     }
 
     /// A tab whose Claude rested (its process ended, the first key starts it again) and that ran

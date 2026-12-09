@@ -161,6 +161,7 @@ impl Core {
         let busy = self.busy_sessions();
         let idle = self.idle_sessions();
         let turns = self.turns_under_way();
+        let waiting = self.waiting_sessions();
         // Taken before the watch is locked: the laps take their lock alone.
         let apart = self.lap_sessions();
         // So are the chats' own states, which stand over what the hook and the logs say, and the
@@ -179,6 +180,7 @@ impl Core {
 
             watch.set_busy(busy);
             watch.set_idle(idle);
+            watch.set_waiting(waiting);
             watch.set_turns(turns);
             // The hook's latest event and its silence, for Settings' hook row.
             let (heard, quiet) = (watch.heard(), watch.quiet(now_ms()));

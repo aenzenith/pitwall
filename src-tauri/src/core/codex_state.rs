@@ -51,6 +51,23 @@ fn running_of(table: &HashMap<u32, ProcessInfo>, tied: &[Tied]) -> HashMap<Strin
     found
 }
 
+/// The `codex` process that runs in a tab whose shell is `shell`: the nearest to the shell of
+/// those under it (Codex's TUI, as the hook's parent names it; what it starts is under it), the
+/// lowest pid should two be there; none when no `codex` runs under it.
+fn codex_under(table: &HashMap<u32, ProcessInfo>, shell: u32) -> Option<u32> {
+    let mut found: Vec<u32> = table
+        .iter()
+        .filter(|(_, process)| process::is_codex(process))
+        .map(|(pid, _)| *pid)
+        .filter(|pid| {
+            let chain = lineage(table, *pid);
+            chain.iter().position(|at| *at == shell).is_some_and(|at| !chain[..at].iter().skip(1).any(|pid| table.get(pid).is_some_and(process::is_codex)))
+        })
+        .collect();
+    found.sort_unstable();
+    found.first().copied()
+}
+
 impl Core {
     /// Pitwall's hook in Codex's own home (`CoreConfig::codex_home`).
     fn codex_hook(&self) -> &CodexHook {
@@ -128,6 +145,26 @@ impl Core {
             return vec![watch.agent()];
         }
         Vec::new()
+    }
+
+    /// A Codex tab a holder kept (`terminal_back`): Codex session `session` runs on in it, tied
+    /// again to the `codex` process under the tab's shell `shell` (`CodexWatch::tie_back`), as the
+    /// hook had tied it for the Pitwall before this one, which took its events. Else, until the
+    /// hook's next event, nothing tells that it runs here: a click on it would open it a second
+    /// time (`reveal_codex_as`), and its process would hold every other session back
+    /// (`codex_runs_unseen`). A permission request its holder kept open (`wait`) waits on as the
+    /// hook told it. Nothing while Codex is off, or when no `codex` runs in the tab.
+    pub(super) fn codex_tie_back(&self, session: &str, shell: u32, path: &str, wait: Option<super::terminal::HeldWait>) {
+        if !self.agent_on(Agent::Codex) {
+            return;
+        }
+        let Some(pid) = process::process_table().and_then(|table| codex_under(&table, shell)) else {
+            return;
+        };
+        if let Ok(mut codex) = self.codex.lock() {
+            codex.tie_back(session, pid, path, wait.map(|wait| (wait.thread, wait.tool, wait.since)));
+        }
+        self.sessions_cache().codex_stale = true;
     }
 
     /// Codex's sessions whose process runs now, by session id, as `running_cached` has Claude's:

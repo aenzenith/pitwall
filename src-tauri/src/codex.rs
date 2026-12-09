@@ -1486,6 +1486,38 @@ impl CodexWatch {
             .min()
     }
 
+    /// Ties session `id` to Codex process `ppid` again, as the hook's events had: a session that
+    /// runs on in a tab a holder kept through a quit, an update's restart or a crash
+    /// (`Core::terminal_back`), whose events the Pitwall before this one read and deleted. What it
+    /// stands at is left to its rollout (`HookPhase::Log`) until the hook's next event, but for a
+    /// permission request that Pitwall's hook told of, open still (`wait`: the thread that asked,
+    /// the tool, since when; its tab's holder kept it); nothing changes for a session the hook
+    /// already told of in this run.
+    pub fn tie_back(&mut self, id: &str, ppid: u32, cwd: &str, wait: Option<(String, Option<String>, u64)>) {
+        if self.hooked.contains_key(id) {
+            return;
+        }
+        let mut session = HookSession::new(now_ms());
+        session.ppid = Some(ppid);
+        session.cwd = Some(cwd.to_string());
+        if let Some((thread, tool, since)) = wait {
+            session.phase = HookPhase::Waiting(TurnKind::Permission);
+            session.since = since;
+            session.asker = Some(thread);
+            session.tool = tool;
+        }
+        self.hooked.insert(id.to_string(), session);
+        self.moved = true;
+    }
+
+    /// The permission request session `id` has open, as the hook told it: the thread that asked
+    /// (empty: the session's own), the tool's name and since when. For its tab's holder
+    /// (`TabMeta::wait`).
+    pub fn permission_of(&self, id: &str) -> Option<(String, Option<String>, u64)> {
+        let session = self.hooked.get(id).filter(|session| session.phase == HookPhase::Waiting(TurnKind::Permission))?;
+        Some((session.asker.clone().unwrap_or_default(), session.tool.clone(), session.since))
+    }
+
     /// The sessions the hook told of that haven't ended, with the hook's parent: those whose
     /// process may run.
     pub fn tied(&self) -> Vec<Tied> {
