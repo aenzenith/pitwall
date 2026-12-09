@@ -283,18 +283,21 @@ fn an_ended_session_clicked_opens_again_where_settings_say() {
         let tmp = tempfile::tempdir().unwrap();
         let (_, sink) = heard();
         let core = core_in(tmp.path(), sink);
-        let (path, _, _) = quiet_project(tmp.path(), &core);
+        let (path, log, _) = quiet_project(tmp.path(), &core);
         core.lock().settings.chat.open = open.into();
         let session = "0b7c2f4e-9a51-4c1d-8f3e-2d6a5b9c1e07";
         let logs = tmp.path().join("claude").join("projects").join(crate::claude::encode_project_path(&path));
         fs::create_dir_all(&logs).unwrap();
         fs::write(logs.join(format!("{session}.jsonl")), "{\"type\":\"user\"}\n").unwrap();
 
-        core.reveal_claude(&path, session);
+        // `reveal_claude`'s work, on this thread: the stand-in for `claude` is this thread's.
+        core.reveal_now(&path, session);
         let views = || -> Vec<TerminalView> { core.snapshot().projects.into_iter().flat_map(|project| project.terminals).collect() };
-        wait_for("its tab", || !views().is_empty());
         let kinds: Vec<String> = views().iter().map(|view| view.kind.clone()).collect();
         assert_eq!(kinds, [kind], "{open}");
+        if kind == CHAT {
+            wait_for("the stand-in's start", || starts(&log).iter().any(|start| start.contains(&format!("--resume {session}"))));
+        }
         core.dispose();
     }
 }

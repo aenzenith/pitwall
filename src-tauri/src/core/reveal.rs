@@ -223,7 +223,7 @@ impl Core {
         }
     }
 
-    fn reveal_now(self: &Arc<Self>, path: &str, session: &str) {
+    pub(super) fn reveal_now(self: &Arc<Self>, path: &str, session: &str) {
         if is_session_id(session) && self.is_codex_session(session) {
             let liveness = self.codex_liveness(session);
             return self.reveal_codex_as(path, session, liveness);
