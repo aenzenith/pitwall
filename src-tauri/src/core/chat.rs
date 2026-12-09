@@ -4027,6 +4027,7 @@ mod tests;
 mod tests {
     thread_local! {
         pub(super) static PROGRAM: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+        pub(super) static CODEX_PROGRAM: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
         pub(super) static NAP: std::cell::RefCell<Option<(std::time::Duration, std::time::Duration)>> = const { std::cell::RefCell::new(None) };
     }
 }
