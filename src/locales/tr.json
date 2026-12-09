@@ -3342,8 +3342,11 @@
   "chat.task.noSteps": "Henüz bir adım atmadı.",
   "chat.task.waitsCodex": "Codex'i bekliyor",
   "chat.task.thinking": "Düşünüyor",
-  "chat.task.more": {
-    "other": "{count} iş daha çalışıyor"
+  "chat.task.count": {
+    "other": "{count} iş"
+  },
+  "chat.task.failedCount": {
+    "other": "{count} başarısız"
   },
   "chat.task.axisMinutes": "{count} dk",
   "chat.task.axisSeconds": "{count} sn",

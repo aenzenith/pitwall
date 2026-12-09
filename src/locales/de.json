@@ -3375,9 +3375,12 @@
   "chat.task.noSteps": "Es hat noch keinen Schritt gemacht.",
   "chat.task.waitsCodex": "Wartet auf Codex",
   "chat.task.thinking": "Denkt nach",
-  "chat.task.more": {
-    "one": "{count} weitere läuft",
-    "other": "{count} weitere laufen"
+  "chat.task.count": {
+    "one": "{count} Aufgabe",
+    "other": "{count} Aufgaben"
+  },
+  "chat.task.failedCount": {
+    "other": "{count} fehlgeschlagen"
   },
   "chat.task.axisMinutes": "{count} min",
   "chat.task.axisSeconds": "{count} s",

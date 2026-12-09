@@ -3651,11 +3651,14 @@
   "chat.task.noSteps": "Шагов пока не было.",
   "chat.task.waitsCodex": "Ждёт Codex",
   "chat.task.thinking": "Думает",
-  "chat.task.more": {
-    "one": "ещё {count} выполняется",
-    "few": "ещё {count} выполняются",
-    "many": "ещё {count} выполняются",
-    "other": "ещё {count} выполняются"
+  "chat.task.count": {
+    "one": "{count} задача",
+    "few": "{count} задачи",
+    "many": "{count} задач",
+    "other": "{count} задачи"
+  },
+  "chat.task.failedCount": {
+    "other": "сбоев: {count}"
   },
   "chat.task.axisMinutes": "{count} мин",
   "chat.task.axisSeconds": "{count} с",

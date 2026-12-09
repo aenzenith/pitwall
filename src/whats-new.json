@@ -1,67 +1,25 @@
 {
-  "since": "1.36.2",
+  "since": "1.36.3",
   "notes": [
     {
-      "kind": "fix",
+      "kind": "new",
       "title": {
-        "en": "Kept tabs come back as they stood",
-        "tr": "Geri dönen sekmelerdeki karışıklık düzeltildi",
-        "de": "Weiterlaufende Tabs kommen richtig zurück",
-        "es": "Las pestañas que siguieron vuelven como estaban",
-        "ru": "Сохранённые вкладки возвращаются как были",
-        "ja": "続いていたタブが元どおり戻るようになりました",
-        "zh-Hans": "保留的标签页按原样回来"
+        "en": "Many agents, one line",
+        "tr": "Kalabalık ajanlar tek satırda",
+        "de": "Viele Agenten in einer Zeile",
+        "es": "Varios agentes en una línea",
+        "ru": "Много агентов в одной строке",
+        "ja": "たくさんのエージェントも1行に",
+        "zh-Hans": "多个代理，一行看全"
       },
       "body": {
-        "en": "After a quit, an update or a crash, clicking a Codex session brings up the tab it runs in instead of opening it twice, and an agent waiting for your OK shows as waiting.",
-        "tr": "Çıkış, güncelleme ya da çökmeden sonra bir Codex oturumuna tıklayınca ikinci kopyası açılmaz, çalıştığı sekme öne gelir. Onayını bekleyen bir ajan da artık çalışıyor değil, seni bekliyor görünür.",
-        "de": "Nach dem Beenden, einem Update oder einem Absturz holt ein Klick auf eine Codex-Sitzung ihren Tab nach vorn, statt sie ein zweites Mal zu öffnen. Ein Agent, der auf dein OK wartet, wird auch als wartend angezeigt.",
-        "es": "Tras salir, actualizar o un cierre inesperado, al pulsar una sesión de Codex se muestra la pestaña donde corre en vez de abrirla otra vez. Y un agente que espera tu permiso aparece esperando.",
-        "ru": "После выхода, обновления или сбоя щелчок по сессии Codex открывает вкладку, где она уже идёт, а не запускает её второй раз. А агент, который ждёт твоего разрешения, так и показан ждущим.",
-        "ja": "終了やアップデート、クラッシュの後に Codex のセッションをクリックすると、二重に開かず動いているタブが前に出ます。あなたの許可を待っているエージェントも、ちゃんと待機中と表示されます。",
-        "zh-Hans": "退出、更新或崩溃之后，点击 Codex 会话会切到它正在运行的标签页，不会再开一份。等你批准的智能体也会正确显示为等待中。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Codex sessions come back after a quit",
-        "tr": "Çıkıştan sonra geri gelmeyen Codex oturumları düzeltildi",
-        "de": "Codex-Sitzungen kommen nach dem Beenden zurück",
-        "es": "Las sesiones de Codex vuelven tras salir",
-        "ru": "Сессии Codex возвращаются после выхода",
-        "ja": "終了後に Codex のセッションが戻るようになりました",
-        "zh-Hans": "退出后 Codex 会话会回来了"
-      },
-      "body": {
-        "en": "Codex chats and tabs open when you quit come back at the next start, even while another Codex runs on your Mac, like Claude Code's Codex plugin.",
-        "tr": "Çıkarken açık olan Codex sohbetleri ve sekmeleri bir sonraki açılışta yerine döner. Mac'inde Claude Code'un Codex eklentisi gibi başka bir Codex çalışsa da artık kaybolmazlar.",
-        "de": "Codex-Chats und -Tabs, die beim Beenden offen waren, sind beim nächsten Start wieder da, auch wenn auf deinem Mac ein anderes Codex läuft, etwa das Codex-Plugin von Claude Code.",
-        "es": "Los chats y pestañas de Codex abiertos al salir vuelven en el siguiente inicio, aunque otro Codex esté corriendo en tu Mac, como el plugin de Codex de Claude Code.",
-        "ru": "Чаты и вкладки Codex, открытые при выходе, возвращаются при следующем запуске, даже если на Mac работает другой Codex, например плагин Codex для Claude Code.",
-        "ja": "終了時に開いていた Codex のチャットやタブが、次の起動で戻ってきます。Claude Code の Codex プラグインのように、ほかの Codex が Mac で動いていても消えません。",
-        "zh-Hans": "退出时开着的 Codex 对话和标签页，下次启动会回来。即使 Mac 上还有别的 Codex 在运行（比如 Claude Code 的 Codex 插件），它们也不会丢。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Queued messages stay after a restart",
-        "tr": "Yeniden açılışta kaybolan sıradaki mesaj düzeltildi",
-        "de": "Wartende Nachrichten bleiben nach einem Neustart",
-        "es": "Los mensajes en cola siguen tras reiniciar",
-        "ru": "Сообщения в очереди не пропадают после перезапуска",
-        "ja": "再起動しても順番待ちのメッセージが消えません",
-        "zh-Hans": "排队的消息在重启后还在"
-      },
-      "body": {
-        "en": "A message you wrote while Claude was still at work stays queued in the chat after a quit, an update or a crash, so you won't send it twice.",
-        "tr": "Claude çalışırken yazıp sıraya koyduğun mesaj, çıkış, güncelleme ya da çökmeden sonra da sohbette sırada durur. Böylece aynı mesajı iki kez göndermezsin.",
-        "de": "Eine Nachricht, die du geschrieben hast, während Claude noch arbeitete, bleibt nach dem Beenden, einem Update oder einem Absturz im Chat in der Warteschlange. So schickst du sie nicht doppelt.",
-        "es": "Un mensaje que escribiste mientras Claude seguía trabajando sigue en cola en el chat tras salir, actualizar o un cierre inesperado, así no lo envías dos veces.",
-        "ru": "Сообщение, написанное, пока Claude ещё работал, остаётся в очереди чата после выхода, обновления или сбоя, так что ты не отправишь его дважды.",
-        "ja": "Claude の作業中に書いて順番待ちにしたメッセージは、終了やアップデート、クラッシュの後もチャットに残ります。同じメッセージを二度送らずにすみます。",
-        "zh-Hans": "Claude 还在工作时你写下并排队的消息，在退出、更新或崩溃之后仍留在对话里排队，不用再发一遍。"
+        "en": "When several agents work in a chat, they share one line: a small mark for each and the latest step. The to-dos now sit right over the message box, and everything slides into place.",
+        "tr": "Sohbette birkaç ajan aynı anda çalışınca hepsi tek satırda toplanır. Her birinin küçük bir işareti olur, satır da en son atılan adımı söyler. Yapılacaklar artık mesaj kutusunun hemen üstündedir ve her şey yerine kayarak gelir.",
+        "de": "Arbeiten mehrere Agenten in einem Chat, teilen sie sich eine Zeile: ein kleines Zeichen für jeden und dazu der neueste Schritt. Die Aufgabenliste steht jetzt direkt über dem Eingabefeld, und alles gleitet sanft an seinen Platz.",
+        "es": "Cuando varios agentes trabajan en un chat, comparten una línea: una pequeña marca para cada uno y el último paso. Los pendientes quedan justo encima del cuadro de mensaje y todo entra deslizándose.",
+        "ru": "Когда в чате работают несколько агентов, они делят одну строку: у каждого своя метка, а рядом последний шаг. Список дел теперь стоит прямо над полем сообщения, и всё появляется плавно.",
+        "ja": "チャットで複数のエージェントが動くと、1行にまとまります。それぞれに小さな印がつき、いちばん新しい一歩が表示されます。ToDoはメッセージ欄のすぐ上に移り、どれもすっと滑り込みます。",
+        "zh-Hans": "聊天里有多个代理同时工作时，它们共用一行：每个一道小标记，旁边是最新的一步。待办事项现在紧挨在消息框上方，一切都平滑地滑入。"
       }
     }
   ]

@@ -3237,8 +3237,11 @@
   "chat.task.noSteps": "まだステップはありません。",
   "chat.task.waitsCodex": "Codex を待っています",
   "chat.task.thinking": "考え中",
-  "chat.task.more": {
-    "other": "ほか {count} 件が実行中"
+  "chat.task.count": {
+    "other": "{count} 件"
+  },
+  "chat.task.failedCount": {
+    "other": "{count} 件失敗"
   },
   "chat.task.axisMinutes": "{count}分",
   "chat.task.axisSeconds": "{count}秒",

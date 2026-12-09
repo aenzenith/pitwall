@@ -7,8 +7,10 @@
  * motion. `keep`: shut, what it holds is hidden, not dropped (what was typed in it stays).
  * `fit`: it is a flex column that may be given less height than what it holds, which scrolls
  * inside; what it holds then follows the ease, so the ease doesn't follow what it holds.
+ * `instant`: it comes and goes at once, as under reduced motion (a view coming up whose rows stand
+ * where they are).
  */
-const props = defineProps<{ show: boolean; keep?: boolean; fit?: boolean }>();
+const props = defineProps<{ show: boolean; keep?: boolean; fit?: boolean; instant?: boolean }>();
 
 const EASE = "height 0.2s cubic-bezier(0.2, 0, 0, 1)";
 
@@ -26,7 +28,7 @@ function finish(box: HTMLElement): void {
 }
 
 function ease(box: HTMLElement, from: number, to: number, done: () => void, inner: HTMLElement | null): void {
-  if (from === to || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (from === to || props.instant || matchMedia("(prefers-reduced-motion: reduce)").matches) {
     done();
     return;
   }

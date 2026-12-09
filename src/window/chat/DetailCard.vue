@@ -82,7 +82,10 @@ const inner = ref<HTMLElement | null>(null);
 const natural = ref<number | null>(null);
 const moving = ref(false);
 let movingTimer: ReturnType<typeof setTimeout> | undefined;
-const height = computed(() => (natural.value === null ? null : Math.min(natural.value, Math.max(60, props.most - HEAD))));
+/** The rows' room at most. It stands on the body from the first frame too, before its first height
+ * is read, so the card unfolding from the line (ChatView's cardFold) reads the height it ends at. */
+const room = computed(() => Math.max(60, props.most - HEAD));
+const height = computed(() => (natural.value === null ? null : Math.min(natural.value, room.value)));
 
 const sizer = new ResizeObserver(() => {
   const next = inner.value?.offsetHeight ?? 0;
@@ -161,7 +164,7 @@ watch(
         <Icon name="close" :size="12" />
       </button>
     </div>
-    <div ref="body" :class="['body', { moving, following }]" :style="height === null ? undefined : { height: `${height}px` }">
+    <div ref="body" :class="['body', { moving, following }]" :style="height === null ? { maxHeight: `${room}px` } : { maxHeight: `${room}px`, height: `${height}px` }">
       <div ref="inner" class="inner" role="tabpanel" @transitionrun="follow">
         <template v-if="tab === 'commands'">
           <CommandRow
@@ -203,6 +206,16 @@ watch(
   background: var(--bg-panel);
   box-shadow: var(--shadow-dialog);
   user-select: none;
+}
+
+/* Unfolding up from the line or folding back (ChatView's cardFold): what it holds keeps its height
+   and stands at the foot, its edge easing over it. */
+.detail-card.folding {
+  justify-content: flex-end;
+}
+
+.detail-card.folding > * {
+  flex-shrink: 0;
 }
 
 .head {

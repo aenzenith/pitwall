@@ -10,6 +10,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRe
 
 import AgentMark from "../../components/AgentMark.vue";
 import ClaudeDot from "../../components/ClaudeDot.vue";
+import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import type { Shot } from "../../lib/cardImages";
@@ -1025,17 +1026,74 @@ watch(
 );
 onBeforeUnmount(() => cancelAnimationFrame(cardFollow));
 
-/** The card's way out (`card-leave-active`, 0.16 s): while the HUD kit runs, the hole the card cuts
- * in the view under it is the kit's, and with WebGL its pane and frames too, and the kit reads no CSS
- * opacity: they fade with its words through the kit (`kit-fade`), else they stood whole as the words
- * went and dropped at the end, a frame sliding down and gone at once (the user's word, 29 Nov). The
- * slide stays CSS's, and the fade begins in the frame it does: Vue puts `card-leave-to` on two frames
- * after the leave began. */
-const CARD_LEAVE = 0.16;
-function cardLeave(el: Element): void {
-  if (!KIT.started || !(el instanceof HTMLElement) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  el.classList.add("kit-fade");
-  requestAnimationFrame(() => requestAnimationFrame(() => KIT.fade(el, 0, CARD_LEAVE)));
+/** The card unfolds up from the line it stands on and folds back into it (the user's pick, 9 Dec):
+ * its height eases from nothing, its foot in sight first and its edge rising over the line; it
+ * stands over the conversation, so nothing under it moves. What it holds is read again each frame
+ * on the way in, as the card takes its own height a moment after it came (DetailCard). While the
+ * HUD kit runs, the kit reads no CSS opacity: on the way out its pane, frames and words fade through
+ * the kit, else they stood whole as the words went and dropped at the end (the user's word, 29 Nov),
+ * and on the way in the kit fades a popup in by itself. Without the kit the card fades as it eases. */
+const CARD_OPEN = 0.22;
+const CARD_SHUT = 0.16;
+function cardFold(box: HTMLElement, open: boolean, done: () => void): void {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    done();
+    return;
+  }
+  const secs = open ? CARD_OPEN : CARD_SHUT;
+  const fades = !KIT.started;
+  // Its rows don't give way to the eased box (`folding`): they go under its edge, read whole here.
+  const whole = (): number => [...box.children].reduce((sum, child) => sum + (child as HTMLElement).offsetHeight, 0) + box.offsetHeight - box.clientHeight;
+  box.classList.add("folding");
+  box.style.height = `${open ? 0 : box.offsetHeight}px`;
+  if (fades) box.style.opacity = open ? "0" : "1";
+  void box.offsetHeight;
+  // The kit's fade writes the opacity each frame, which a transition would chase a beat behind.
+  box.style.transition = `height ${secs}s ${open ? "cubic-bezier(0.2, 0, 0, 1)" : "ease"}${fades ? `, opacity ${secs}s ease` : ""}`;
+  let to = open ? whole() : 0;
+  box.style.height = `${to}px`;
+  if (fades) box.style.opacity = open ? "1" : "0";
+  let frame = 0;
+  const follow = (): void => {
+    const now = whole();
+    if (now !== to) box.style.height = `${(to = now)}px`;
+    frame = requestAnimationFrame(follow);
+  };
+  if (open) frame = requestAnimationFrame(follow);
+  let over = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ended = (event: TransitionEvent): void => {
+    if (event.target === box && event.propertyName === "height") end();
+  };
+  const end = (): void => {
+    if (over) return;
+    over = true;
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    box.removeEventListener("transitionend", ended);
+    // A card going is gone with this call: it keeps its last frame.
+    if (open) {
+      box.classList.remove("folding");
+      box.style.removeProperty("height");
+      box.style.removeProperty("transition");
+      if (fades) box.style.removeProperty("opacity");
+    }
+    done();
+  };
+  box.addEventListener("transitionend", ended);
+  timer = setTimeout(end, secs * 1000 + 250);
+}
+function cardEnter(el: Element, done: () => void): void {
+  if (el instanceof HTMLElement) cardFold(el, true, done);
+  else done();
+}
+function cardLeave(el: Element, done: () => void): void {
+  if (!(el instanceof HTMLElement)) {
+    done();
+    return;
+  }
+  if (KIT.started && !matchMedia("(prefers-reduced-motion: reduce)").matches) KIT.fade(el, 0, CARD_SHUT);
+  cardFold(el, false, done);
 }
 
 /** Esc shuts the card first, wherever the keyboard is in this view (the composer too), unless a
@@ -1150,6 +1208,12 @@ const exited = computed(() => model.value.state === "exited");
 /** The plugins that didn't load, as the latest `system/init` said (P3). */
 const pluginErrors = computed(() => model.value.info?.pluginErrors ?? []);
 const starting = computed(() => model.value.state === "starting" && !model.value.info);
+
+/** The foot's rows stand where they are as the view comes up (a tab shown again, the panel opened,
+ * a chat put back and its past read): only what comes and goes while the chat runs eases. */
+const settled = ref(false);
+onMounted(() => setTimeout(() => (settled.value = true), 600));
+const still = computed(() => !settled.value || starting.value);
 
 // What the CLI says of itself is what the empty panel's chat box offers before its chat is there
 // (lib/chat/draft); a line that box couldn't run is run here, once the chat is ready for it.
@@ -1738,92 +1802,95 @@ const retryText = computed(() => {
         <div v-if="ui.card && lineShown" class="scrim" aria-hidden="true" @pointerdown="ui.card = null"></div>
       </Transition>
 
-      <!-- Over the composer: the status line, then notices, the to-do list, the cards waiting on the user. -->
+      <!-- Over the composer: the status line, then notices, the tasks at work, the to-do list, the
+           cards waiting on the user. Each row comes and goes easing its height and the room under
+           it, so the foot never jumps (the user's word, 9 Dec); at once as the view comes up. -->
       <div ref="footBox" class="foot" :style="{ '--bar': `${bar}px` }">
         <button v-if="!ui.stuck && !empty" type="button" data-h="btn" class="to-end" :title="t('chat.toEnd')" :aria-label="t('chat.toEnd')" @click="toEnd(true)">
           <Icon name="chevron-down" :size="14" />
         </button>
         <!-- Always the foot's top row, over the notices, the to-do list and the cards (the user's
              word, 16 Nov). -->
-        <!-- The tasks at work, over the line, while the card is shut (Y4, the user's pick of 8 Dec). -->
-        <CrewStrip v-if="lineShown" :tasks="model.tasks" :path="path" :now="tick" @pick="pickTask" />
-        <div v-if="lineShown" ref="lineBox" class="status-line">
-          <!-- What Claude is at while the turn runs: the breathing ring a working tab's name has
-               before it, and a light sweeping over the words; nothing turning (the user's word,
-               15 Nov: a spinner that never seemed to turn on its centre; 16 Nov: the tab's ring). -->
-          <div v-if="phase" :class="['phase', { stuck: phase.stuck }]" role="status">
-            <Icon v-if="phase.stuck" name="info" :size="12" />
-            <ClaudeDot v-else :live="WORKING" />
-            <span :class="['words', { shimmer: !phase.stuck }]">
-              <template v-if="phase.turn"
-                ><span v-for="each in turnWords" :key="each" class="width" aria-hidden="true">{{ each }}</span></template
+        <Collapse :show="lineShown" :instant="still">
+          <div ref="lineBox" class="status-line">
+            <!-- What Claude is at while the turn runs: the breathing ring a working tab's name has
+                 before it, and a light sweeping over the words; nothing turning (the user's word,
+                 15 Nov: a spinner that never seemed to turn on its centre; 16 Nov: the tab's ring). -->
+            <div v-if="phase" :class="['phase', { stuck: phase.stuck }]" role="status">
+              <Icon v-if="phase.stuck" name="info" :size="12" />
+              <ClaudeDot v-else :live="WORKING" />
+              <span :class="['words', { shimmer: !phase.stuck }]">
+                <template v-if="phase.turn"
+                  ><span v-for="each in turnWords" :key="each" class="width" aria-hidden="true">{{ each }}</span></template
+                >
+                <span class="text">{{ phase.text }}</span>
+                <!-- A new width (the words of a compaction coming or going) starts the light again
+                     from the left, never from where the other width had it. -->
+                <span v-if="!phase.stuck" :key="phase.turn ? 'turn' : 'alone'" class="band" aria-hidden="true"><span class="lit">{{ phase.text }}</span></span>
+              </span>
+              <span class="faint">{{ elapsed }}</span>
+              <button v-if="phase.stuck" type="button" data-h="btn" data-ghostbtn class="control small" @click="interrupt">{{ t("chat.status.stop") }}</button>
+            </div>
+            <span class="grow"></span>
+            <div class="ghosts" role="group" :aria-label="t('chat.side.title')">
+              <!-- The side questions, until their panel is closed: it opens again as it was left;
+                   lit while it shows, the icon blinking while an answer is still coming. -->
+              <button
+                v-if="btwLine"
+                type="button"
+                data-h="btn"
+                data-quiet
+                :class="['ghost', { on: btwLine.open }]"
+                :aria-pressed="btwLine.open"
+                :aria-label="btwLine.label"
+                @click="openBtw"
               >
-              <span class="text">{{ phase.text }}</span>
-              <!-- A new width (the words of a compaction coming or going) starts the light again
-                   from the left, never from where the other width had it. -->
-              <span v-if="!phase.stuck" :key="phase.turn ? 'turn' : 'alone'" class="band" aria-hidden="true"><span class="lit">{{ phase.text }}</span></span>
-            </span>
-            <span class="faint">{{ elapsed }}</span>
-            <button v-if="phase.stuck" type="button" data-h="btn" data-ghostbtn class="control small" @click="interrupt">{{ t("chat.status.stop") }}</button>
+                <ChatIcon name="question" :size="13" :class="['lead', { working: btwLine.busy }]" />
+                <span class="word" aria-hidden="true">{{ btwLine.label }}</span>
+                <span v-if="btwLine.count" class="num" aria-hidden="true">{{ btwLine.count }}</span>
+              </button>
+              <button
+                v-for="ghost in ghosts"
+                :key="ghost.tab"
+                type="button"
+                data-h="btn"
+                data-quiet
+                :class="['ghost', { on: ui.card === ghost.tab }]"
+                :aria-pressed="ui.card === ghost.tab"
+                :aria-label="ghost.state ? `${ghost.label}, ${ghost.state}` : ghost.label"
+                :title="ghost.state ?? undefined"
+                @click="toggleCard(ghost.tab)"
+              >
+                <!-- Something of it at work: its own icon blinks, no ring (the user's word, 16 Nov);
+                     orange while a command waits for permission. -->
+                <ChatIcon :name="ghost.icon" :size="13" :class="['lead', ghost.live?.phase]" />
+                <!-- In a narrow line, the number alone. -->
+                <span class="word" aria-hidden="true">{{ ghost.label }}</span>
+                <span class="num" aria-hidden="true">{{ ghost.count }}</span>
+              </button>
+            </div>
+            <!-- The card stands on the line, as wide as the composer (CK3, the user's pick of 16 Nov),
+                 unfolding up from it (the user's pick, 9 Dec). -->
+            <Transition :css="false" @enter="cardEnter" @leave="cardLeave">
+              <DetailCard
+                v-if="ui.card"
+                :id="id"
+                class="card"
+                :path="path"
+                :model="model"
+                :now="tick"
+                :pending-by-tool="pendingByTool"
+                :tab="ui.card"
+                :most="cardMost"
+                :style="cardPlace"
+                @tab="(tab) => (ui.card = tab)"
+                @close="ui.card = null"
+                @long="(title, text) => (long = { title, text })"
+                @answer="answer"
+              />
+            </Transition>
           </div>
-          <span class="grow"></span>
-          <div class="ghosts" role="group" :aria-label="t('chat.side.title')">
-            <!-- The side questions, until their panel is closed: it opens again as it was left;
-                 lit while it shows, the icon blinking while an answer is still coming. -->
-            <button
-              v-if="btwLine"
-              type="button"
-              data-h="btn"
-              data-quiet
-              :class="['ghost', { on: btwLine.open }]"
-              :aria-pressed="btwLine.open"
-              :aria-label="btwLine.label"
-              @click="openBtw"
-            >
-              <ChatIcon name="question" :size="13" :class="['lead', { working: btwLine.busy }]" />
-              <span class="word" aria-hidden="true">{{ btwLine.label }}</span>
-              <span v-if="btwLine.count" class="num" aria-hidden="true">{{ btwLine.count }}</span>
-            </button>
-            <button
-              v-for="ghost in ghosts"
-              :key="ghost.tab"
-              type="button"
-              data-h="btn"
-              data-quiet
-              :class="['ghost', { on: ui.card === ghost.tab }]"
-              :aria-pressed="ui.card === ghost.tab"
-              :aria-label="ghost.state ? `${ghost.label}, ${ghost.state}` : ghost.label"
-              :title="ghost.state ?? undefined"
-              @click="toggleCard(ghost.tab)"
-            >
-              <!-- Something of it at work: its own icon blinks, no ring (the user's word, 16 Nov);
-                   orange while a command waits for permission. -->
-              <ChatIcon :name="ghost.icon" :size="13" :class="['lead', ghost.live?.phase]" />
-              <!-- In a narrow line, the number alone. -->
-              <span class="word" aria-hidden="true">{{ ghost.label }}</span>
-              <span class="num" aria-hidden="true">{{ ghost.count }}</span>
-            </button>
-          </div>
-          <!-- The card stands on the line, as wide as the composer (CK3, the user's pick of 16 Nov). -->
-          <Transition name="card" @leave="cardLeave">
-            <DetailCard
-              v-if="ui.card"
-              :id="id"
-              class="card"
-              :path="path"
-              :model="model"
-              :now="tick"
-              :pending-by-tool="pendingByTool"
-              :tab="ui.card"
-              :most="cardMost"
-              :style="cardPlace"
-              @tab="(tab) => (ui.card = tab)"
-              @close="ui.card = null"
-              @long="(title, text) => (long = { title, text })"
-              @answer="answer"
-            />
-          </Transition>
-        </div>
+        </Collapse>
         <div v-if="rateText" data-h="pane" data-plain data-cut="6 6 6 6" :data-warm-tone="model.rateLimit?.status === 'rejected' ? 'bad' : 'warn'" data-warm=".02 .5 .35 260" :class="['banner', { bad: model.rateLimit?.status === 'rejected' }]">
           <Icon name="fuel" :size="12" /><span class="grow">{{ rateText }}</span>
           <button type="button" data-h="btn" data-quiet class="x" :aria-label="t('common.close')" @click="closeLimit">×</button>
@@ -1839,12 +1906,17 @@ const retryText = computed(() => {
           <button type="button" data-h="btn" data-ghostbtn class="control small" @click="confirmTerminal = null">{{ t("common.cancel") }}</button>
           <button type="button" data-h="btn" data-primary class="control small primary" @click="toTerminal">{{ t("chat.exit.terminal") }}</button>
         </div>
-        <!-- The to-do list and the card scroll inside their own room, so the conversation keeps some. -->
-        <div v-if="model.todos?.length || (cards.length && !planCard) || planBarShown" class="pinned">
-          <TodoList v-if="model.todos?.length" :todos="model.todos" :folded="ui.todosFolded" @fold="ui.todosFolded = !ui.todosFolded" />
-          <ChatCard v-if="cards.length && !planCard" :id="id" :key="cards[0].requestId" :path="path" :pending="cards[0]" :more="cards.length - 1" :compact="false" @answer="(given) => answer(cards[0], given)" @terminal="toTerminal" />
+        <!-- The tasks at work, right over the to-do list (the user's word, 9 Dec). -->
+        <CrewStrip :tasks="model.tasks" :path="path" :now="tick" :still="still" @pick="pickTask" />
+        <!-- The to-do list and the card scroll inside their own room, so the conversation keeps some;
+             the to-do list right over the composer, the card waiting on the user nearer still. -->
+        <div class="pinned">
+          <Collapse :show="!!model.todos?.length" fit :instant="still">
+            <div class="todo-room"><TodoList :todos="model.todos ?? []" :folded="ui.todosFolded" @fold="ui.todosFolded = !ui.todosFolded" /></div>
+          </Collapse>
+          <ChatCard v-if="cards.length && !planCard" :id="id" :key="cards[0].requestId" class="pin" :path="path" :pending="cards[0]" :more="cards.length - 1" :compact="false" @answer="(given) => answer(cards[0], given)" @terminal="toTerminal" />
           <!-- Claude's plan folded away: it waits here, opened again or approved as it is. -->
-          <div v-if="planBarShown" ref="planBar" data-h="pane" data-plain data-cut="7 7 7 7" data-warm=".04 .12 .45 150" data-warm-tone="claude" class="plan-bar">
+          <div v-if="planBarShown" ref="planBar" data-h="pane" data-plain data-cut="7 7 7 7" data-warm=".04 .12 .45 150" data-warm-tone="claude" class="plan-bar pin">
             <ChatIcon name="plan" :size="14" class="plan-bar-icon" />
             <div class="plan-bar-q">
               <b>{{ t(agent === "codex" ? "chatInput.plan.waiting.codex" : "chatInput.plan.waiting") }}</b>
@@ -2315,11 +2387,12 @@ const retryText = computed(() => {
 }
 
 /* As wide as the thread and over it: centred in the room the scroll bar leaves (`--bar`). */
+/* Its rows have no gap between them: each holds the room under it, which comes and goes with it as
+   its height eases (Collapse), never at once at the start or the end of the ease. */
 .foot {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
   flex: none;
   width: calc(100% - var(--bar, 0px));
   max-width: 900px;
@@ -2357,7 +2430,6 @@ const retryText = computed(() => {
 .pinned {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -2366,8 +2438,20 @@ const retryText = computed(() => {
 
 /* Short of room, the to-do list gives its up before a question's card does, down to its least
    (TodoList: its head, and one item while open). */
-.pinned > .todo-list {
+.pinned > :deep(.collapse) {
   flex-shrink: 10000;
+}
+
+.todo-room {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: 8px;
+}
+
+.pin,
+.banner {
+  margin-bottom: 8px;
 }
 
 /* Claude's plan folded onto the composer: one row, Claude's colour in its edge and head as a card's. */
@@ -2501,7 +2585,7 @@ const retryText = computed(() => {
   align-items: center;
   gap: 8px;
   min-height: 26px;
-  margin: -2px 0 -4px;
+  margin: -2px 0 4px;
 }
 
 /* Its words go before the buttons do: cut at the end. */
@@ -2635,33 +2719,7 @@ const retryText = computed(() => {
   bottom: calc(100% + 6px);
 }
 
-.card-enter-active,
-.card-leave-active {
-  transition:
-    opacity 0.16s ease,
-    transform 0.16s ease;
-}
-
-.card-enter-from,
-.card-leave-to {
-  opacity: 0;
-  transform: translateY(6px);
-}
-
-/* The kit fades the card on its way out (cardLeave): its opacity is the kit's alone, written each
-   frame, which a transition would chase a beat behind and whose first frame, at 1, is left to the
-   class. The slide alone is CSS's. */
-.card-leave-active.kit-fade {
-  transition: transform 0.16s ease;
-}
-
-.card-leave-to.kit-fade {
-  opacity: 1;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .card-enter-active,
-  .card-leave-active,
   .scrim-enter-active,
   .scrim-leave-active {
     transition: none;
