@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.36.4](https://github.com/aenzenith/pitwall/compare/v1.36.3...v1.36.4) (2026-12-09)
+
+
+### Improvements
+
+* **chat:** many running tasks were drawn on one line in the chat ([6480a24](https://github.com/aenzenith/pitwall/commit/6480a24d7b9e1c4acef3783ab73623ab65d1dcb6))
+
 ## [1.36.3](https://github.com/aenzenith/pitwall/compare/v1.36.2...v1.36.3) (2026-12-09)
 
 
