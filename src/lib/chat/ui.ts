@@ -99,6 +99,8 @@ export type ComposerProps = {
   disabled: boolean;
   /** The field's words while it is empty, instead of the chat's own (the empty panel's box). */
   placeholder?: string;
+  /** The view comes up (ChatView's `still`): the queue stands where it is, nothing eases. */
+  still?: boolean;
 };
 /**
  * What `Composer.vue` emits. `send` carries the finished message (the uuid is the core's);

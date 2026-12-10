@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
+import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { filterCommands, isKnownCommand, menuCommands, modelOf, needsArgs, nextMode, parseCommand, routeCommand, skillNames, type MenuCommand, type Route } from "../../lib/chat/commands";
@@ -1365,6 +1366,60 @@ watch(
  * with its pencil. */
 const onKit = ["main", "terminals"].includes(document.documentElement.dataset.surface ?? "");
 
+/** A queued message comes and goes easing its height, as the queue does (Collapse's curve): at once
+ * while the view comes up (`still`) and under reduced motion. A new target (one going as it came)
+ * eases on from where the last one stood. */
+const SLOT_EASE = "height 0.2s cubic-bezier(0.2, 0, 0, 1)";
+const slotRuns = new WeakMap<HTMLElement, { end: (event: TransitionEvent) => void; timer: ReturnType<typeof setTimeout> }>();
+
+function slotStop(slot: HTMLElement): void {
+  const run = slotRuns.get(slot);
+  if (!run) return;
+  slotRuns.delete(slot);
+  clearTimeout(run.timer);
+  slot.removeEventListener("transitionend", run.end);
+}
+
+function slotEase(el: Element, opening: boolean, done: () => void): void {
+  const slot = el as HTMLElement;
+  slotStop(slot);
+  const from = opening ? 0 : slot.offsetHeight;
+  const to = opening ? slot.offsetHeight : 0;
+  if (from === to || props.still || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    done();
+    return;
+  }
+  slot.style.overflow = "hidden";
+  slot.style.transition = "none";
+  slot.style.height = `${from}px`;
+  void slot.offsetHeight;
+  slot.style.transition = SLOT_EASE;
+  slot.style.height = `${to}px`;
+  const finish = (): void => {
+    slotStop(slot);
+    done();
+  };
+  const end = (event: TransitionEvent): void => {
+    if (event.target === slot && event.propertyName === "height") finish();
+  };
+  slot.addEventListener("transitionend", end);
+  // Done all the same should no end come (the view hidden on the way).
+  slotRuns.set(slot, { end, timer: setTimeout(finish, 450) });
+}
+
+const slotIn = (el: Element, done: () => void) => slotEase(el, true, done);
+const slotOut = (el: Element, done: () => void) => slotEase(el, false, done);
+/** One going as it came: its height stays where the ease left it, for the way out to go on from. */
+const slotCut = (el: Element) => slotStop(el as HTMLElement);
+
+function slotSettle(el: Element): void {
+  const slot = el as HTMLElement;
+  slotStop(slot);
+  slot.style.height = "";
+  slot.style.overflow = "";
+  slot.style.transition = "";
+}
+
 /** A press on a queued message's own button, not on its words. */
 const onQx = (event: Event) => event.target instanceof Element && !!event.target.closest(".qx, .qe");
 
@@ -1478,45 +1533,51 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" :class="['composer', { off: disabled }]">
-    <!-- M1: how the queued messages go, over their plates. -->
-    <div v-if="onKit && queued.length" class="qhead">
-      <span class="qcap">{{ t("chatInput.queue") }}</span>
-      <span class="qcount">{{ queued.length }}</span>
-      <span class="qwhen">{{ t("chatInput.queue.order") }}</span>
-      <span class="qgrow"></span>
-      <span v-if="!disabled && queued.some((each) => each.editable && each.held === undefined)" class="qdbl">{{ t("chatInput.queue.dblHint") }}</span>
-    </div>
-    <div v-if="queued.length" class="queue" role="list" :aria-label="t('chatInput.queue')">
-      <template v-for="(each, i) in queued" :key="each.uuid">
-        <!-- Taken back from the CLI's queue to be edited: an edited message's editor (ChatTurn),
-             where its row stood. -->
-        <div v-if="each.held !== undefined" data-h="pane" data-plain data-cut="7 7 7 7" class="qedit" role="listitem">
-          <textarea :data-held="each.uuid" class="selectable" rows="3" :value="each.held" :aria-label="t('chatInput.queue.edit')" @input="heldInput(each, $event)" @keydown="heldKey(each, $event)"></textarea>
-          <div class="qfoot">
-            <span class="qhint">{{ t("chatInput.queue.hint", { keys: isMac ? "⌘↩" : "Ctrl+Enter" }) }}</span>
-            <span class="qgrow"></span>
-            <button type="button" data-h="btn" data-ghostbtn class="qbtn" @click="releaseQueued(each, true)">{{ t("common.cancel") }}</button>
-            <button type="button" data-h="btn" data-primary class="qbtn primary" :disabled="!each.held.trim()" @click="releaseQueued(each, false)">{{ t("chatInput.queue.save") }}</button>
+    <!-- The queue comes and goes easing its height, as the agents' strip does (the user's word,
+         10 Dec): the composer's gap under it is its own room, eased with it. -->
+    <Collapse :show="queued.length > 0" :instant="still">
+      <div class="qroom">
+        <!-- M1: how the queued messages go, over their plates. -->
+        <div v-if="onKit" class="qhead">
+          <span class="qcap">{{ t("chatInput.queue") }}</span>
+          <span class="qcount">{{ queued.length }}</span>
+          <span class="qwhen">{{ t("chatInput.queue.order") }}</span>
+          <span class="qgrow"></span>
+          <span v-if="!disabled && queued.some((each) => each.editable && each.held === undefined)" class="qdbl">{{ t("chatInput.queue.dblHint") }}</span>
+        </div>
+        <!-- Each message comes and goes easing its height too, the gap under it with it. -->
+        <TransitionGroup tag="div" class="queue" role="list" :aria-label="t('chatInput.queue')" :css="false" @enter="slotIn" @leave="slotOut" @after-enter="slotSettle" @enter-cancelled="slotCut" @after-leave="slotSettle">
+          <div v-for="(each, i) in queued" :key="each.uuid" class="qslot" role="listitem">
+            <!-- Taken back from the CLI's queue to be edited: an edited message's editor (ChatTurn),
+                 where its row stood. -->
+            <div v-if="each.held !== undefined" data-h="pane" data-plain data-cut="7 7 7 7" class="qedit">
+              <textarea :data-held="each.uuid" class="selectable" rows="3" :value="each.held" :aria-label="t('chatInput.queue.edit')" @input="heldInput(each, $event)" @keydown="heldKey(each, $event)"></textarea>
+              <div class="qfoot">
+                <span class="qhint">{{ t("chatInput.queue.hint", { keys: isMac ? "⌘↩" : "Ctrl+Enter" }) }}</span>
+                <span class="qgrow"></span>
+                <button type="button" data-h="btn" data-ghostbtn class="qbtn" @click="releaseQueued(each, true)">{{ t("common.cancel") }}</button>
+                <button type="button" data-h="btn" data-primary class="qbtn primary" :disabled="!each.held.trim()" @click="releaseQueued(each, false)">{{ t("chatInput.queue.save") }}</button>
+              </div>
+            </div>
+            <div
+              v-else
+              class="qrow"
+              :data-h="onKit ? 'card' : undefined"
+              :data-cut="onKit ? '5' : undefined"
+              :title="t(each.editable ? 'chatInput.queue.editTip' : 'chatInput.queue.noEditTip')"
+              @mousedown="queuedDown(each, $event)"
+              @dblclick="queuedDouble(each, $event)"
+            >
+              <span v-if="onKit" class="qn">{{ i + 1 }}</span>
+              <span v-if="!onKit || each.priority !== 'next'" class="qtag">{{ t(each.priority === "now" ? "chatInput.queue.now" : each.priority === "later" ? "chatInput.queue.later" : "chatInput.queue") }}</span>
+              <span class="qtext selectable" @copy="copyQueued">{{ each.text }}</span>
+              <button v-if="onKit && each.editable && !disabled" class="qe" type="button" data-h="btn" data-quiet :title="t('chatInput.queue.edit')" :aria-label="t('chatInput.queue.edit')" @click="editQueuedRow(each)"><Icon name="pencil" :size="12" /></button>
+              <button class="qx" type="button" data-h="btn" data-quiet :title="t('chatInput.queue.cancel')" :aria-label="t('chatInput.queue.cancel')" @click="emit('cancelQueued', each.uuid)"><Icon name="close" :size="12" /></button>
+            </div>
           </div>
-        </div>
-        <div
-          v-else
-          class="qrow"
-          role="listitem"
-          :data-h="onKit ? 'card' : undefined"
-          :data-cut="onKit ? '5' : undefined"
-          :title="t(each.editable ? 'chatInput.queue.editTip' : 'chatInput.queue.noEditTip')"
-          @mousedown="queuedDown(each, $event)"
-          @dblclick="queuedDouble(each, $event)"
-        >
-          <span v-if="onKit" class="qn">{{ i + 1 }}</span>
-          <span v-if="!onKit || each.priority !== 'next'" class="qtag">{{ t(each.priority === "now" ? "chatInput.queue.now" : each.priority === "later" ? "chatInput.queue.later" : "chatInput.queue") }}</span>
-          <span class="qtext selectable" @copy="copyQueued">{{ each.text }}</span>
-          <button v-if="onKit && each.editable && !disabled" class="qe" type="button" data-h="btn" data-quiet :title="t('chatInput.queue.edit')" :aria-label="t('chatInput.queue.edit')" @click="editQueuedRow(each)"><Icon name="pencil" :size="12" /></button>
-          <button class="qx" type="button" data-h="btn" data-quiet :title="t('chatInput.queue.cancel')" :aria-label="t('chatInput.queue.cancel')" @click="emit('cancelQueued', each.uuid)"><Icon name="close" :size="12" /></button>
-        </div>
-      </template>
-    </div>
+        </TransitionGroup>
+      </div>
+    </Collapse>
 
     <!-- The speech model, offered at the first press without it and fetched here (SMK). -->
     <div v-if="card" data-h="pane" data-plain data-cut="7 7 7 7" class="vcard" role="group" :aria-label="t('chatInput.voice.card.title')">
@@ -1831,11 +1892,25 @@ onBeforeUnmount(() => {
 
 /* ---- the queue ---- */
 
+/* It eases to nothing (Collapse) with the composer's gap under it: that gap is its own room, and
+   the box gives the column's back. Each message holds the room under it the same way, so none
+   comes or goes at once at the start or the end of its ease. */
+.composer > :deep(.collapse) {
+  margin-bottom: -6px;
+}
+
+.qroom {
+  padding-bottom: 3px;
+}
+
 .queue {
   display: flex;
   flex-direction: column;
-  gap: 3px;
   padding: 0 4px;
+}
+
+.qslot {
+  padding-bottom: 3px;
 }
 
 .qrow {
@@ -2952,7 +3027,7 @@ button.chip-btn:hover:not(:disabled) {
   align-items: center;
   gap: 8px;
   height: 20px;
-  margin-bottom: -2px;
+  margin-bottom: 4px;
   padding: 0 4px 0 6px;
   font-size: 11.5px;
   color: var(--dim);
@@ -2986,8 +3061,15 @@ button.chip-btn:hover:not(:disabled) {
 }
 
 :root:is([data-surface="main"], [data-surface="terminals"]) .queue {
-  gap: 4px;
   padding: 0;
+}
+
+:root:is([data-surface="main"], [data-surface="terminals"]) .qroom {
+  padding-bottom: 2px;
+}
+
+:root:is([data-surface="main"], [data-surface="terminals"]) .qslot {
+  padding-bottom: 4px;
 }
 
 :root:is([data-surface="main"], [data-surface="terminals"]) .qrow {

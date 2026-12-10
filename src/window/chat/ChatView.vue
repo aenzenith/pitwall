@@ -1951,6 +1951,7 @@ const retryText = computed(() => {
           :remote="model.remote"
           :agent="agent"
           :disabled="exited"
+          :still="still"
           @send="send"
           @shell="shell"
           @interrupt="interrupt"
