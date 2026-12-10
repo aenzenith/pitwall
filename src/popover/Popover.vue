@@ -68,6 +68,9 @@ const summary = computed(() => {
   if (!s || s.projects.length === 0) return t("popover.noProjects");
   const parts = [t("popover.running", { count: s.running })];
   if (s.waiting > 0) parts.push(t("popover.waiting", { count: s.waiting }));
+  // Posta's new mail written to the user, while it is on.
+  const mail = s.settings.integrations?.mail?.on ? (s.mail?.fresh ?? 0) : 0;
+  if (mail > 0) parts.push(t("popover.mail", { count: mail }));
   return parts.join(" · ");
 });
 

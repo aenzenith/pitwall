@@ -307,6 +307,28 @@ pub struct Card {
     /// one whose id isn't letters and digits is no task (`CardClickUp::of_file`).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "part_or_none")]
     pub clickup: Option<CardClickUp>,
+    /// The mail it was made of (Posta's "Karta çevir", `mail/`): its account's id and its
+    /// Message-ID, by which the mail is looked for again. In the board's file and a backup; one
+    /// that doesn't hold to `CardMail::of_file` is no bond.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "part_or_none")]
+    pub mail: Option<CardMail>,
+}
+
+/// A card's mail (`Card::mail`): the account it came to and its Message-ID. Nothing else of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardMail {
+    pub account: String,
+    pub message_id: String,
+}
+
+impl CardMail {
+    /// A bond as the board's file or a backup has it: none unless the account is named by an id
+    /// Posta makes (`[A-Za-z0-9-]{1,40}`) and the Message-ID is printable ASCII with no space, at
+    /// most 998 bytes.
+    pub(super) fn of_file(self) -> Option<Self> {
+        (super::mail::is_account_id(&self.account) && super::mail::is_message_id(&self.message_id)).then_some(self)
+    }
 }
 
 /// A card's ClickUp task (`Card::clickup`): its id, where it is and its status as Pitwall last
@@ -690,6 +712,12 @@ fn read_cards(file: &Path, now: u64) -> (Vec<Card>, bool, bool, Vec<Card>) {
             changed |= kept.as_ref() != Some(&task);
             card.clickup = kept;
         }
+        // A mail's bond that doesn't hold is none.
+        if let Some(mail) = card.mail.take() {
+            let kept = mail.clone().of_file();
+            changed |= kept.as_ref() != Some(&mail);
+            card.mail = kept;
+        }
         // Only a card up next waits for a moment, whatever the file says.
         if card.column != Column::Queued && card.schedule.take().is_some() {
             changed = true;
@@ -938,6 +966,16 @@ impl Core {
     /// `board_add_by`, the card bound to a ClickUp task (`clickup.rs`): refused when another card
     /// holds that task already, looked at under the same lock that adds it.
     pub(super) fn board_add_with(&self, path: &str, title: &str, note: &str, images: &[NewImage], by: Option<Agent>, clickup: Option<CardClickUp>) -> Result<Card, String> {
+        self.board_add_bound(path, title, note, images, by, clickup, None)
+    }
+
+    /// A card made of a mail (Posta's "Karta çevir"), bound to it by its Message-ID.
+    pub(super) fn board_add_mail(&self, path: &str, title: &str, note: &str, mail: Option<CardMail>) -> Result<Card, String> {
+        self.board_add_bound(path, title, note, &[], None, None, mail)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn board_add_bound(&self, path: &str, title: &str, note: &str, images: &[NewImage], by: Option<Agent>, clickup: Option<CardClickUp>, mail: Option<CardMail>) -> Result<Card, String> {
         let title = title.trim();
         if title.is_empty() {
             return Err("a card needs a title".into());
@@ -983,6 +1021,7 @@ impl Core {
             by,
             taken: false,
             clickup,
+            mail,
         };
         board.cards.push(card.clone());
         board.place(&card.id, Column::Queued, usize::MAX, now);
@@ -2028,6 +2067,7 @@ mod tests {
             by: None,
             taken: false,
             clickup: None,
+            mail: None,
         }
     }
 

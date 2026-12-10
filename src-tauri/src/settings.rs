@@ -101,6 +101,40 @@ pub struct ProjectSettings {
     /// the rest of the project's settings.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "clickup_or_none")]
     pub clickup: Option<ProjectClickUp>,
+    /// Posta's rules that bind a mail to the project (`core/mail/`, `docs/MAIL.md` §1): a sender's
+    /// address, a domain, a recipient or a word of the subject. In a backup like the rest of the
+    /// project's settings; an entry that doesn't fit, or whose value isn't plain one-line text, is
+    /// dropped as it is read (`mail_rules`), and each is held to `mail::rules::valid` where it is
+    /// added or used. Changed through Posta's own commands only.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "mail_rules")]
+    pub mail: Vec<crate::mail::rules::Rule>,
+}
+
+/// The longest value a mail rule keeps: an address is 254 bytes at most.
+const MAIL_RULE_MAX: usize = 254;
+
+/// A project's mail rules as a file or a backup has them: every entry that is a rule of a known
+/// kind whose value is plain text on one line, trimmed, at most `MAIL_RULE_MAX` bytes; the rest
+/// dropped. Whether a value is an address or a domain that may be bound is `mail::rules::valid`'s
+/// to say where a rule is added or used.
+fn mail_rules<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<crate::mail::rules::Rule>, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    let entries = match value {
+        Value::Array(entries) => entries,
+        _ => Vec::new(),
+    };
+    let mut rules: Vec<crate::mail::rules::Rule> = Vec::new();
+    for entry in entries {
+        let Ok(mut rule) = serde_json::from_value::<crate::mail::rules::Rule>(entry) else {
+            continue;
+        };
+        rule.value = rule.value.trim().to_string();
+        let plain = !rule.value.is_empty() && rule.value.len() <= MAIL_RULE_MAX && !rule.value.chars().any(char::is_control);
+        if plain && !rules.contains(&rule) {
+            rules.push(rule);
+        }
+    }
+    Ok(rules)
 }
 
 /// A project's ClickUp list (`ProjectSettings::clickup`): where it is, by the names it had when it
@@ -184,6 +218,80 @@ pub struct Integrations {
     pub bitbucket: HostSettings,
     #[serde(default = "HostSettings::github")]
     pub github: HostSettings,
+    /// Posta (`core/mail/`, `docs/MAIL.md`): off until the user turns it on; its accounts with it.
+    pub mail: MailSettings,
+}
+
+/// Settings › Integrations › Posta. Nothing is read or asked of any server while `on` is false or
+/// an account's own switch is off. No secret is ever kept here: a password or a refresh token is
+/// in the system's keyring alone (`mail::secret`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MailSettings {
+    pub on: bool,
+    pub accounts: Vec<MailAccount>,
+    /// The Overview's chip, on until the user turns it off.
+    pub overview: bool,
+    /// The count beside the menu bar's icon, on until the user turns it off.
+    pub bar: bool,
+    /// A message's remote images are fetched as it opens, with no "Göster" first.
+    pub remote_images: bool,
+    pub notify: MailNotify,
+}
+
+impl Default for MailSettings {
+    fn default() -> Self {
+        Self { on: false, accounts: Vec::new(), overview: true, bar: true, remote_images: false, notify: MailNotify::default() }
+    }
+}
+
+/// Which new mail is told of: `mine` (to the user from a person, or bound to a project), `all`,
+/// or none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum MailNotify {
+    #[default]
+    Mine,
+    All,
+    Off,
+}
+
+/// One of Posta's accounts: where its servers are and who it is. Its password or refresh token is
+/// the keyring's, under its id; nothing of it is a field here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MailAccount {
+    /// Letters, digits and `-` (`core::mail::is_account_id`): the keyring item's user, and a part
+    /// of each message's id.
+    pub id: String,
+    pub name: String,
+    pub address: String,
+    pub provider: MailProvider,
+    pub on: bool,
+    /// An `imap` account's servers; Google's and Microsoft's are their own (`mail::oauth`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imap: Option<crate::mail::Server>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smtp: Option<crate::mail::Server>,
+    /// An `imap` account's login name.
+    pub user: String,
+    /// Markdown, put below `-- ` in what is sent.
+    pub signature: String,
+}
+
+impl Default for MailAccount {
+    fn default() -> Self {
+        Self { id: String::new(), name: String::new(), address: String::new(), provider: MailProvider::Imap, on: true, imap: None, smtp: None, user: String::new(), signature: String::new() }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum MailProvider {
+    Google,
+    Microsoft,
+    #[default]
+    Imap,
 }
 
 /// Settings › Integrations › Bitbucket or GitHub (`core/hosts.rs`): the host's switch, the listed
@@ -236,7 +344,7 @@ impl Default for HostNotify {
 
 impl Default for Integrations {
     fn default() -> Self {
-        Self { clickup: IntegrationSwitch::default(), calendar: CalendarSettings::default(), bitbucket: HostSettings::default(), github: HostSettings::github() }
+        Self { clickup: IntegrationSwitch::default(), calendar: CalendarSettings::default(), bitbucket: HostSettings::default(), github: HostSettings::github(), mail: MailSettings::default() }
     }
 }
 
@@ -463,6 +571,8 @@ pub struct Sounds {
     pub server_crashed: String,
     pub server_ready: String,
     pub command_done: String,
+    /// New mail Posta tells of (`SignalKind::MailNew`).
+    pub mail_new: String,
 }
 
 impl Default for Sounds {
@@ -473,6 +583,7 @@ impl Default for Sounds {
             server_crashed: "yellowflag".into(),
             server_ready: "lightsout".into(),
             command_done: String::new(),
+            mail_new: "chime".into(),
         }
     }
 }

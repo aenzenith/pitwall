@@ -282,7 +282,9 @@ defineExpose({ open });
       <Icon name="chevron-down" :size="11" class="ksel-more" />
     </button>
 
-    <div v-if="open" ref="pop" class="ksel-pop" :popover="liftAttr" data-hroot="menu" data-h="pane" data-cut="6 6 6 6" :style="place" @mousedown="keep">
+    <!-- A step over a menu's own layer (90): opened inside a menu (a popover's project pick), the
+         menu's words are masked under it rather than showing through. -->
+    <div v-if="open" ref="pop" class="ksel-pop" :popover="liftAttr" data-hroot="menu" data-z="92" data-h="pane" data-cut="6 6 6 6" :style="place" @mousedown="keep">
       <label v-if="search" class="ksel-search">
         <Icon name="search" :size="13" />
         <input

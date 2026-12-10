@@ -309,6 +309,8 @@ impl Core {
             let mut inner = self.lock();
             // Whether its chats were allowed is `chat_trust`'s alone: a form never takes it away.
             project.chat_trusted = inner.settings.project(path).chat_trusted;
+            // Nor its mail rules, which are Posta's commands' alone (`core/mail/`).
+            project.mail = inner.settings.project(path).mail;
             // Its lock file is looked for again where it runs now (`detect_managers`).
             let moved = inner.settings.project(path).folder != project.folder;
             if moved {

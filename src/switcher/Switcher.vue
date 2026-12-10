@@ -236,9 +236,10 @@ const linkMatches = computed<LinkMatch[]>(() => {
  */
 const pageMatches = computed<PageMatch[]>(() => {
   const q = needle.value;
-  // Kontrol noktası is there while Bitbucket or GitHub is, as in the sidebar.
+  // Kontrol noktası is there while Bitbucket or GitHub is, and Posta while it is on, as in the sidebar.
   const hosts = snapshot.value?.hosts;
-  const shown = pages.filter((page) => page.id !== "checkpoint" || !!(hosts?.bitbucket || hosts?.github));
+  const mail = !!snapshot.value?.settings.integrations?.mail?.on;
+  const shown = pages.filter((page) => (page.id !== "checkpoint" || !!(hosts?.bitbucket || hosts?.github)) && (page.id !== "mail" || mail));
   if (!q) return shown.map((page) => ({ page, score: 0, hits: new Set<number>() }));
 
   const found: PageMatch[] = [];

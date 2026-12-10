@@ -37,6 +37,7 @@ import OverviewRadio from "./OverviewRadio.vue";
 import OverviewTower from "./OverviewTower.vue";
 import OverviewTray from "./OverviewTray.vue";
 import { around, length, momentParams } from "./words";
+import { mailSettings, mailSummary } from "../../lib/mail";
 
 /** The radio (OverviewRadio) and the cards up next (OverviewTray) in the lower corners: hidden for
  * now, the user's word 2026-11-28 (to be looked at again). Return still answers the radio's first
@@ -94,6 +95,9 @@ const crashCount = computed(() => lanes.value.filter((lane) => lane.serving === 
 const working = computed(() => around(t("overview.working", { count: workingCount.value }), String(workingCount.value)));
 const waits = computed(() => around(t("popover.waiting", { count: waitCount.value }), String(waitCount.value)));
 const servers = computed(() => around(t("flag.servers", { count: serverCount.value }), String(serverCount.value)));
+/** Posta's count (while it is on and the Overview shows it): the new mail written to the user. */
+const mailFreshCount = computed(() => (mailSettings.value.overview ? (mailSummary.value?.fresh ?? 0) : 0));
+const mailFreshWords = computed(() => around(t("mail.chip.fresh", { count: mailFreshCount.value }), String(mailFreshCount.value)));
 
 /* ---------- the lane looked at ---------- */
 
@@ -1527,6 +1531,11 @@ onBeforeUnmount(() => {
         }}</span>
         <button type="button" class="mb jb" data-h="btn" data-primary data-cut="4" @click="join(nearMeeting.id)">{{ t("overview.meeting.join") }}<Icon name="arrow-up-right" :size="11" /></button>
       </span>
+      <!-- Posta: the new mail written to the user, a count as the others are; pointed at, the kit
+           lights its plate, and a click opens Posta. -->
+      <button v-if="mailFreshCount" type="button" class="pill mailp" data-h="btn" data-quiet data-cut="3" @click="emit('openPage', 'mail')">
+        <i data-h="dot" data-tone="white" aria-hidden="true"></i>{{ mailFreshWords[0] }}<b>{{ mailFreshWords[1] }}</b>{{ mailFreshWords[2] }}
+      </button>
       <span class="sp" :data-tauri-drag-region="dragRegion"></span>
       <HorizonRuler />
     </div>
@@ -1897,6 +1906,31 @@ onBeforeUnmount(() => {
 
 .overview .pill .crt {
   color: var(--crash-text);
+}
+
+/* Posta's count: drawn as the other counts are (a light, its words, the number), as text with
+   no ground or border of the system's button; a button all the same, whose plate the kit lights
+   only while it is pointed at (without WebGL, the CSS glass's quiet button's ground). */
+.overview .pill.mailp {
+  width: auto;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ov-muted);
+  cursor: pointer;
+}
+
+.overview .pill.mailp:hover,
+.overview .pill.mailp:focus-visible {
+  color: var(--ov-strong);
+}
+
+html:not(.h-gl) .overview .pill.mailp:hover {
+  border-radius: 6px;
+  background: var(--fill);
 }
 
 /* The meeting near or under way: after the counts, a hairline before it; its "Katıl" the kit's

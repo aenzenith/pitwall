@@ -185,6 +185,11 @@ jobs:
       APPLE_ID: ${{ secrets.APPLE_ID }}
       APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # Posta's sign-in with Google and Microsoft: read at compile time (`option_env!` in
+      # `src-tauri/src/mail/oauth.rs`). Without them the release offers IMAP alone.
+      PITWALL_GOOGLE_CLIENT_ID: ${{ secrets.PITWALL_GOOGLE_CLIENT_ID }}
+      PITWALL_GOOGLE_CLIENT_SECRET: ${{ secrets.PITWALL_GOOGLE_CLIENT_SECRET }}
+      PITWALL_MICROSOFT_CLIENT_ID: ${{ secrets.PITWALL_MICROSOFT_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v5
         with:

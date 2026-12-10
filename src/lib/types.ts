@@ -69,6 +69,8 @@ export type ProjectSettings = {
   open?: Partial<OpenSettings>;
   /** The ClickUp list it is bound to (Settings › Integrations › ClickUp, lib/clickup); unset: none. */
   clickup?: ProjectClickUp;
+  /** The rules that bind a mail to it (Settings › Integrations › Posta, lib/mail); unset: none. */
+  mail?: MailRule[];
 };
 
 /** A project's ClickUp list: where it is by the names it had when picked, the status each column
@@ -212,7 +214,7 @@ export type Settings = {
   /** The count of Claude sessions at work in the menu bar, in orange. */
   claudesInBar: boolean;
   /** Which of Pitwall's sounds each event plays (src-tauri/sounds); "" for none. */
-  sounds: { claudeFinished: string; claudeAsking: string; serverCrashed: string; serverReady: string; commandDone: string };
+  sounds: { claudeFinished: string; claudeAsking: string; serverCrashed: string; serverReady: string; commandDone: string; mailNew?: string };
   launchAtLogin: boolean;
   shortcut: boolean;
   /** Global-hotkey form: `Ctrl+Alt+KeyP`, `Alt+Space`. */
@@ -267,7 +269,7 @@ export type Settings = {
   /** The list's teams, in the order they are drawn; changed through the `team*` commands only. */
   teams?: Team[];
   /** Settings › Integrations' switches (lib/clickup); changed through their own commands only. */
-  integrations?: { clickup?: { on?: boolean }; calendar?: CalendarSettings; bitbucket?: HostSettings; github?: HostSettings };
+  integrations?: { clickup?: { on?: boolean }; calendar?: CalendarSettings; bitbucket?: HostSettings; github?: HostSettings; mail?: MailSettings };
   /** What was open at the last quit, at the next start: asked for, put back, or left. */
   resume: "ask" | "always" | "never";
   /** The newest version whose notes were shown. */
@@ -447,6 +449,8 @@ export type Snapshot = {
   hosts?: { bitbucket: boolean; github: boolean; reading?: boolean };
   /** What they said of each project read: its pull request, its newest run, the reviews asked. */
   code?: CodeView[];
+  /** Posta's counts (core/mail): null while it is off; none from an older core. */
+  mail?: MailSummary | null;
 };
 
 /* ---------- First run and the projects folder (discover_projects, add_projects) ---------- */
@@ -898,6 +902,8 @@ export type Card = {
   taken?: boolean;
   /** The ClickUp task it is bound to (lib/clickup); unset: none. */
   clickup?: CardClickUp | null;
+  /** The mail it was made from (Posta's "Karta çevir", lib/mail): its account and Message-ID. */
+  mail?: { account: string; messageId: string } | null;
 };
 
 /** A card's ClickUp task: its id, its list, its status as last read or written, when Pitwall last
@@ -973,7 +979,7 @@ export type PhoneChannel = "ntfy" | "telegram" | "webhook";
 export type PhoneWhen = "locked" | "idle" | "always";
 
 /** The events offered, each with its box. */
-export type PhoneEvents = { asked: boolean; permission: boolean; finished: boolean; crashed: boolean; fuel: boolean; card: boolean; lapDone: boolean; lapFailed: boolean; code?: boolean };
+export type PhoneEvents = { asked: boolean; permission: boolean; finished: boolean; crashed: boolean; fuel: boolean; card: boolean; lapDone: boolean; lapFailed: boolean; code?: boolean; mail?: boolean };
 
 /** The channel as Settings sends it. Each channel keeps its address while another is picked. */
 export type PhoneConfig = {
@@ -1024,7 +1030,10 @@ export type SignalKind =
   | "run-failed"
   | "run-green"
   | "review-asked"
-  | "pr-done";
+  | "pr-done"
+  /** Posta's (core/mail): a new mail Settings › Integrations › Posta says to tell of; `detail` is
+   * its sender's name. */
+  | "mail-new";
 
 /** Something the user wasn't told while it was quiet. `path` and `name` are empty for what is
  * about no project (the fuel alert); a lap's may be a folder no listed project holds, named by
@@ -1052,6 +1061,167 @@ export type CalendarView = {
   access: "allowed" | "notAsked" | "writeOnly" | "denied";
   calendars: Array<{ id: string; title: string; account: string }>;
 };
+
+/* ---------- Posta: the mail client (core/mail, lib/mail; docs/MAIL.md §5) ---------- */
+
+/** Settings › Integrations › Posta, as the settings keep it: off until the user turns it on; the
+ * accounts (what of them isn't secret, the core's own); the Overview's chip and the menu bar's count
+ * (on until turned off); remote images (off until turned on); which new mail is told. */
+export type MailSettings = {
+  on: boolean;
+  accounts?: Array<{ id: string; name?: string; address?: string; provider?: MailProvider; on?: boolean }>;
+  overview: boolean;
+  bar: boolean;
+  remoteImages: boolean;
+  notify: "mine" | "all" | "off";
+};
+export type MailProvider = "google" | "microsoft" | "imap";
+export type MailProblem = "auth" | "noMailbox" | "expired" | "offline" | "tls" | "server" | "notFound" | "tooBig" | "noOAuth" | "cancelled" | "timeout" | "refused" | "keyring" | "busy" | "agent" | "noFolder";
+export type MailAccountState = "connecting" | "ok" | "expired" | "auth" | "noMailbox" | "offline" | "off";
+/** A server of an IMAP account: where it is and how it is reached. */
+export type MailServer = { host: string; port: number; security: "tls" | "starttls" };
+
+export type MailAccountView = {
+  id: string;
+  name: string;
+  address: string;
+  provider: MailProvider;
+  /** The account's own switch. */
+  on: boolean;
+  state: MailAccountState;
+  problem?: MailProblem;
+  /** INBOX UNSEEN (STATUS). */
+  unread: number;
+  /** ms */
+  syncedAt?: number;
+  imap?: MailServer;
+  smtp?: MailServer;
+  /** IMAP login name (imap provider only). */
+  user?: string;
+  signature: string;
+  roles: { archive: boolean; sent: boolean; drafts: boolean; trash: boolean };
+};
+/** Snapshot.mail (null while off). */
+export type MailSummary = {
+  accounts: { id: string; name: string; state: MailAccountState; unread: number }[];
+  /** "For you" unread (chip N, menu bar, popover). */
+  fresh: number;
+  /** Outbox items waiting/sending. */
+  sending: number;
+};
+export type MailFolder = {
+  account: string;
+  path: string;
+  name: string;
+  role?: "inbox" | "sent" | "drafts" | "trash" | "archive" | "all" | "junk" | "flagged";
+  depth: number;
+  unread?: number;
+  selectable: boolean;
+};
+export type MailScope =
+  | { kind: "inbox" }
+  | { kind: "sent" }
+  | { kind: "drafts" }
+  | { kind: "archive" }
+  | { kind: "folder"; account: string; path: string }
+  | { kind: "project"; path: string };
+export type MailAddr = { name: string; address: string };
+export type MailItem = {
+  /** Opaque: account + folder + uidvalidity + uid. */
+  id: string;
+  account: string;
+  folder: string;
+  from: MailAddr;
+  to: MailAddr[];
+  cc: MailAddr[];
+  subject: string;
+  snippet: string;
+  /** ms */
+  date: number;
+  seen: boolean;
+  flagged: boolean;
+  answered: boolean;
+  draft: boolean;
+  attachments: boolean;
+  bulk: boolean;
+  toYou: boolean;
+  /** Messages of its conversation among those loaded (1 = alone). */
+  thread: number;
+  /** The bound project's path. */
+  project?: string;
+  bind?: "thread" | "from" | "to" | "domain" | "subject";
+  /** ≥2 projects tie. */
+  clash?: string[];
+};
+export type MailList = { items: MailItem[]; partial: MailProblem[]; more: boolean };
+export type MailAttachment = { index: number; name: string; mime: string; size: number };
+export type MailBody = {
+  item: MailItem;
+  replyTo: MailAddr[];
+  /** Raw HTML (lib/mailHtml cleans it); cid: parts already data URLs. */
+  html?: string;
+  text?: string;
+  attachments: MailAttachment[];
+  /** Others of the thread among loaded, oldest first. */
+  conversation: MailItem[];
+  /** Git-author suggestion. */
+  suggest?: { path: string; name: string };
+  /** Id of a board card bound to this mail. */
+  card?: string;
+};
+export type MailDraft = {
+  /** One per composer (crypto.randomUUID). */
+  nonce: string;
+  account: string;
+  to: MailAddr[];
+  cc: MailAddr[];
+  bcc: MailAddr[];
+  subject: string;
+  markdown: string;
+  /** The mail answered (threads In-Reply-To/References). */
+  reply?: { id: string; all: boolean };
+  /** The mail forwarded (its attachments go along). */
+  forward?: string;
+  /** From mail_attach_pick. */
+  attachments: { token: string; name: string; size: number }[];
+  /** The server draft it came from (replaced on save, deleted on send). */
+  draftId?: string;
+  /** The Message-ID the core gave it (a draft handed back from a failed send or an undo): sent back
+   * unchanged, so a mail sent again is the same mail. */
+  messageId?: string;
+  /** The thread a server draft opened again answered, carried unchanged when the mail it answers
+   * isn't held: a reply stays in its thread. */
+  inReplyTo?: string;
+  references?: string[];
+};
+/** A waiting mail of the outbox that `mail_outbox_park` couldn't put into its server's Drafts (it
+ * still waits), with why when the core knows. */
+export type MailParkFailure = { nonce: string; problem?: MailProblem };
+export type MailOutbox = {
+  nonce: string;
+  account: string;
+  subject: string;
+  /** The send moment, ms. */
+  at: number;
+  state: "waiting" | "sending" | "sent" | "failed";
+  problem?: MailProblem;
+};
+export type MailRule = { kind: "from" | "domain" | "to" | "subject"; value: string };
+/** Settings › Integrations › Posta (`mail_view`). */
+export type MailView = {
+  on: boolean;
+  overview: boolean;
+  bar: boolean;
+  remoteImages: boolean;
+  notify: "mine" | "all" | "off";
+  /** Compiled in. */
+  oauth: { google: boolean; microsoft: boolean };
+  accounts: MailAccountView[];
+  rules: { path: string; name: string; rules: MailRule[] }[];
+  /** Conversation bonds kept. */
+  bonds: number;
+};
+export type MailPreset = { provider: MailProvider; imap?: MailServer; smtp?: MailServer; note?: "appPassword" | "icloud" };
 
 /** Settings › Notifications. Claude's own switch is `Settings.notify`. */
 export type NotificationSettings = {

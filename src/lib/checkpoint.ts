@@ -171,7 +171,7 @@ export async function giveRun(path: string): Promise<void> {
 export const boardGiveFor = ref<{ id: string; path: string } | null>(null);
 
 /** A page the window turns to, asked from inside another (WindowApp watches it). */
-export const pageAsked = ref<"board" | "checkpoint" | null>(null);
+export const pageAsked = ref<"board" | "checkpoint" | "mail" | null>(null);
 
 /** The chevron: the run's card is written, and the board opens on it with its ways to give. */
 export async function giveRunMenu(path: string): Promise<Card> {

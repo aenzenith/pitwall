@@ -108,6 +108,7 @@ const LINES: Record<SignalKind, Key | AgentKey> = {
   "run-green": "missed.runGreen",
   "review-asked": "missed.reviewAsked",
   "pr-done": "missed.prDone",
+  "mail-new": "missed.mailNew",
   update: "missed.update",
 };
 
@@ -133,9 +134,11 @@ export function missedLine(entry: Missed): string {
 }
 
 /** Whose it is: its project, or the page it is about when it is no project's (a job in a folder
- * is the Turlar page's). */
+ * is the Turlar page's, a mail bound to no project Posta's). */
 export function missedName(entry: Missed): string {
-  return entry.name || t(entry.kind === "lap-done" || entry.kind === "lap-failed" ? "laps.nav" : "fuel.nav");
+  if (entry.name) return entry.name;
+  if (entry.kind === "mail-new") return t("mail.nav");
+  return t(entry.kind === "lap-done" || entry.kind === "lap-failed" ? "laps.nav" : "fuel.nav");
 }
 
 /** What a missed line's dot says: Claude's, something that broke, something that waits, or a thing done. */

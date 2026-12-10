@@ -41,12 +41,14 @@ import ClickUpPart from "./settings/ClickUpPart.vue";
 import ClickUpMark from "./settings/ClickUpMark.vue";
 import CalendarMark from "./settings/CalendarMark.vue";
 import CalendarPart from "./settings/CalendarPart.vue";
+import MailPart from "./settings/MailPart.vue";
 import CodeHostPart from "./settings/CodeHostPart.vue";
 import HostMark from "./settings/HostMark.vue";
 import { clickup, clickupConnecting, clickupOn, clickupView, forgetClickUpLists } from "../lib/clickup";
 import { HOST_NAMES, bitbucketConnecting, hostsView, loadHostsView } from "../lib/checkpoint";
 import { calendarAsking, calendarSetOn, calendarSettings, calendarView, loadCalendarView } from "../lib/calendar";
 import type { IntegrationRow } from "../lib/integrations";
+import { loadMailView, mailOn, mailSettings, mailSettingsAsked, mailView, needsUser } from "../lib/mail";
 
 type Tab = "general" | "projects" | "servers" | "editor" | "terminal" | "files" | "claude" | "integrations" | "notifications" | "about";
 
@@ -96,7 +98,10 @@ const soundEvents: Array<{ id: keyof Settings["sounds"]; label: Key; claude: boo
   { id: "serverCrashed", label: "sound.event.serverCrashed", claude: false },
   { id: "serverReady", label: "sound.event.serverReady", claude: false },
   { id: "commandDone", label: "sound.event.commandDone", claude: false },
+  { id: "mailNew", label: "sound.event.mailNew", claude: false },
 ];
+/** The sounds offered: Posta's while it is on. */
+const shownSounds = computed(() => soundEvents.filter((event) => event.id !== "mailNew" || mailOn.value));
 
 function soundName(id: string): string {
   return t(soundOptions.find((sound) => sound.id === id)?.label ?? "sound.none");
@@ -248,8 +253,9 @@ watch(agentPicked, turnAgent);
 /** The Agents tab shows the list and one agent's part, which scrolls by itself; so does Integrations. */
 const split = computed(() => (shown.value === "claude" && agentsTab.value) || shown.value === "integrations");
 
-/** Settings › Integrations: the integration whose part shows. */
-const integration = ref("clickup");
+/** Settings › Integrations: the integration whose part shows (Posta's when its page asked). */
+const integration = ref(mailSettingsAsked.value ? "mail" : "clickup");
+mailSettingsAsked.value = false;
 /** ClickUp's row: how it stands, and its switch once a token is kept. */
 const clickupRow = computed<IntegrationRow>(() => {
   const connected = !!clickupView.value?.connected;
@@ -299,6 +305,27 @@ watch(
   },
   { immediate: true },
 );
+/** Posta's row: how its accounts stand, and its switch. */
+const MailMark = defineComponent({ props: { size: Number }, setup: (props) => () => h(Icon, { name: "mail", size: props.size }) });
+const mailRow = computed<IntegrationRow>(() => {
+  const own = mailSettings.value;
+  const accounts = mailView.value?.accounts ?? [];
+  const missing = accounts.filter((account) => account.on && needsUser(account.state));
+  const lost = missing.length > 0;
+  let line = t("mail.settings.off");
+  // A mailbox that didn't open needs IMAP turned on, not a new sign-in.
+  if (own.on && lost) line = missing.every((account) => account.state === "noMailbox") ? t("mail.state.noMailbox") : t("mail.settings.lost");
+  else if (own.on) line = accounts.length ? t("mail.subtitle.accounts", { count: accounts.length }) : t("mail.settings.noAccounts");
+  return { id: "mail", name: t("mail.nav"), mark: MailMark, line, warn: own.on && lost, faded: !own.on, on: own.on };
+});
+// Posta's row says how its accounts stand: asked as the tab shows.
+watch(
+  () => shown.value === "integrations",
+  (seen) => {
+    if (seen) void loadMailView();
+  },
+  { immediate: true },
+);
 /** Bitbucket's and GitHub's marks, as the list draws a row's mark. */
 const BitbucketMark = defineComponent({ props: { size: Number }, setup: (props) => () => h(HostMark, { host: "bitbucket", size: props.size }) });
 const GithubMark = defineComponent({ props: { size: Number }, setup: (props) => () => h(HostMark, { host: "github", size: props.size }) });
@@ -335,13 +362,14 @@ watch(
   { immediate: true },
 );
 /** Every integration's row, in the list's order. */
-const integrationRows = computed<IntegrationRow[]>(() => [bitbucketRow.value, githubRow.value, clickupRow.value, ...(isMac ? [calendarRow.value] : [])]);
+const integrationRows = computed<IntegrationRow[]>(() => [bitbucketRow.value, githubRow.value, clickupRow.value, ...(isMac ? [calendarRow.value] : []), mailRow.value]);
 /** An integration's switch: each goes to the core by its own command. */
 const turnIntegration: Record<string, (on: boolean) => Promise<unknown>> = {
   bitbucket: (on) => api.hostsOption("bitbucket", "on", on),
   github: (on) => api.hostsOption("github", "on", on),
   clickup: (on) => clickup.setOn(on),
   calendar: (on) => calendarSetOn(on),
+  mail: async (on) => (mailView.value = await api.mailSetOn(on)),
 };
 function turnOn(id: string, on: boolean): void {
   void turnIntegration[id]?.(on);
@@ -403,7 +431,7 @@ const form = reactive<Settings>({
   fuelEvery: 15,
   serversInBar: true,
   claudesInBar: true,
-  sounds: { claudeFinished: "boxbox", claudeAsking: "limiter", serverCrashed: "yellowflag", serverReady: "lightsout", commandDone: "" },
+  sounds: { claudeFinished: "boxbox", claudeAsking: "limiter", serverCrashed: "yellowflag", serverReady: "lightsout", commandDone: "", mailNew: "chime" },
   launchAtLogin: false,
   shortcut: true,
   shortcutKeys: isMac ? "Alt+Shift+KeyP" : "Ctrl+Alt+KeyP",
@@ -1348,6 +1376,7 @@ function setGround(choice: Ground): void {
                 <CodeHostPart v-if="integration === 'bitbucket' || integration === 'github'" :key="integration" :host="integration as 'bitbucket' | 'github'" />
                 <ClickUpPart v-else-if="integration === 'clickup'" :seen="shown === 'integrations'" />
                 <CalendarPart v-else-if="integration === 'calendar'" :seen="shown === 'integrations'" />
+                <MailPart v-else-if="integration === 'mail'" :seen="shown === 'integrations'" />
               </div>
             </div>
           </div>
@@ -1360,13 +1389,13 @@ function setGround(choice: Ground): void {
           <NotificationsPage>
             <template #sounds>
               <div class="rows" role="group" aria-labelledby="notif-sounds" @change="save">
-                <div v-for="event in soundEvents" :key="event.id" class="row sound-row">
+                <div v-for="event in shownSounds" :key="event.id" class="row sound-row">
                   <label :for="`sound-${event.id}`" class="name">{{ t(event.label) }}</label>
                   <select data-h="field"
                     :id="`sound-${event.id}`"
                     v-model="form.sounds[event.id]"
                     :disabled="event.claude && !form.notify"
-                    @change="api.playSound(form.sounds[event.id])"
+                    @change="api.playSound(form.sounds[event.id] ?? '')"
                   >
                     <option value="">{{ t("sound.none") }}</option>
                     <option v-for="sound in soundOptions" :key="sound.id" :value="sound.id">{{ t(sound.label) }}</option>
@@ -1375,9 +1404,9 @@ function setGround(choice: Ground): void {
                     type="button"
                     data-h="btn" data-quiet class="play"
                     :disabled="!form.sounds[event.id] || (event.claude && !form.notify)"
-                    :aria-label="t('settings.playSound', { name: soundName(form.sounds[event.id]) })"
-                    :title="t('settings.playSound', { name: soundName(form.sounds[event.id]) })"
-                    @click="api.playSound(form.sounds[event.id])"
+                    :aria-label="t('settings.playSound', { name: soundName(form.sounds[event.id] ?? '') })"
+                    :title="t('settings.playSound', { name: soundName(form.sounds[event.id] ?? '') })"
+                    @click="api.playSound(form.sounds[event.id] ?? '')"
                   >
                     <Icon name="play" :size="12" />
                   </button>

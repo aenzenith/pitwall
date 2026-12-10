@@ -20,7 +20,7 @@ const CHANNELS: Array<{ id: PhoneChannel; name: string }> = [
 ];
 const WHEN: Record<PhoneWhen, Key> = { locked: "phone.when.locked", idle: "phone.when.idle", always: "phone.when.always" };
 /** Claude's three, a crash and the fuel down the first column, the rest down the second (a lap's
- * two, then the checkpoint's CI and pull requests). */
+ * two, the checkpoint's CI and pull requests, then Posta's new mail). */
 const EVENTS: Array<{ id: keyof PhoneEvents; label: Key }> = [
   { id: "asked", label: "phone.event.asked" },
   { id: "permission", label: "phone.event.permission" },
@@ -31,6 +31,7 @@ const EVENTS: Array<{ id: keyof PhoneEvents; label: Key }> = [
   { id: "lapDone", label: "phone.event.lapDone" },
   { id: "lapFailed", label: "phone.event.lapFailed" },
   { id: "code", label: "phone.event.code" },
+  { id: "mail", label: "phone.event.mail" },
 ];
 
 /** An event's words: Claude's alone as they always were; once the places name agents, the events
@@ -53,7 +54,7 @@ const form = reactive<PhoneConfig>({
   telegramChat: "",
   webhookUrl: "",
   when: "always",
-  events: { asked: true, permission: true, finished: false, crashed: true, fuel: true, card: false, lapDone: false, lapFailed: false, code: false },
+  events: { asked: true, permission: true, finished: false, crashed: true, fuel: true, card: false, lapDone: false, lapFailed: false, code: false, mail: false },
 });
 /** The channel as the core holds it; null until it answered. */
 const view = ref<PhoneView | null>(null);
@@ -81,7 +82,7 @@ function take(next: PhoneView, sent?: PhoneConfig): void {
   form.channel = next.channel;
   form.when = next.when;
   // An older core's events lack a lap's two and the checkpoint's: off, as they start.
-  form.events = { ...next.events, lapDone: next.events.lapDone ?? false, lapFailed: next.events.lapFailed ?? false, code: next.events.code ?? false };
+  form.events = { ...next.events, lapDone: next.events.lapDone ?? false, lapFailed: next.events.lapFailed ?? false, code: next.events.code ?? false, mail: next.events.mail ?? false };
 }
 
 function load(): void {

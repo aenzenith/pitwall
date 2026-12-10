@@ -44,6 +44,8 @@ import OverviewView from "./overview/OverviewView.vue";
 import DepsView from "./DepsView.vue";
 import CheckpointView from "./CheckpointView.vue";
 import RunCall from "./checkpoint/RunCall.vue";
+import MailView from "./mail/MailView.vue";
+import { listenMail, mailFresh, mailOn } from "../lib/mail";
 import { checkpointCount, checkpointPick, hostsOn, pageAsked, runCall } from "../lib/checkpoint";
 import FuelView from "./FuelView.vue";
 import LapsView from "./LapsView.vue";
@@ -60,6 +62,7 @@ import SettingsView from "./SettingsView.vue";
 import UpdateDialog from "./UpdateDialog.vue";
 import FlagDialog from "./FlagDialog.vue";
 import UnsavedDialog from "./files/UnsavedDialog.vue";
+import MailQuitAsk from "./mail/MailQuitAsk.vue";
 import FilesWindows from "./files/FilesWindows.vue";
 import { KIT } from "../lib/hud/kit";
 import { projectTick } from "../lib/hud/tick";
@@ -115,6 +118,12 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   void lapsLink?.then((unlisten) => unlisten(), () => undefined);
+});
+
+/** Posta's events (lib/mail): a list that changed, the outbox, a banner's mail. Heard for the
+ * window's life. */
+onMounted(() => {
+  void listenMail();
 });
 
 /** Beside Turlar: the jobs whose last run failed or that paused themselves. */
@@ -814,6 +823,15 @@ watch(
   { immediate: true },
 );
 
+// Posta goes with its sidebar row too: turned off, its page gives way to the Overview.
+watch(
+  [view, mailOn, () => !!snapshot.value],
+  ([page, on, ready]) => {
+    if (page === "mail" && ready && !on) view.value = "overview";
+  },
+  { immediate: true },
+);
+
 // The projects folder's "Add a job to laps…" (lib/laps: `lapNewIn`): the Turlar page, whose new
 // job's dialog opens there.
 watch(lapNewIn, (path) => {
@@ -1122,6 +1140,11 @@ function server(project: Project): string {
             <Icon name="pull-request" /> <span class="nav-label">{{ t("checkpoint.nav") }}</span>
             <span v-if="checkpointCount" class="deps-badge" :aria-label="t('checkpoint.waiting', { count: checkpointCount })">{{ checkpointCount }}</span>
           </button>
+          <!-- Posta: while it is on; its count is the new mail written to the user. -->
+          <button v-if="mailOn" data-h="row" type="button" :class="{ on: view === 'mail' }" :aria-current="view === 'mail' ? 'page' : undefined" @click="turnTo('mail')">
+            <Icon name="mail" /> <span class="nav-label">{{ t("mail.nav") }}</span>
+            <span v-if="mailFresh" class="deps-badge" :aria-label="t('mail.fresh', { count: mailFresh })">{{ mailFresh }}</span>
+          </button>
           <button data-h="row" type="button" :class="{ on: view === 'laps' }" :aria-current="view === 'laps' ? 'page' : undefined" @click="turnTo('laps')">
             <Icon name="laps" /> <span class="nav-label">{{ t("laps.nav") }}</span>
             <span v-if="lapsDot" class="nav-dot" data-h="dot" data-tone="lap" :data-pulse="lapsGoing > 0 ? '' : undefined" role="img" :aria-label="lapsDot" :title="lapsDot"></span>
@@ -1193,6 +1216,7 @@ function server(project: Project): string {
     />
     <BoardView v-else-if="view === 'board'" :project-path="selected?.path ?? null" @open-settings="openSettings('claude')" @open-integrations="openSettings('integrations')" />
     <CheckpointView v-else-if="view === 'checkpoint'" />
+    <MailView v-else-if="view === 'mail'" @open-settings="openSettings('integrations')" />
     <LapsView v-else-if="view === 'laps'" @open-project="revealProject" />
     <DepsView v-else-if="view === 'deps'" @open-project="revealProject" @open-output="revealOutput" />
 
@@ -1448,6 +1472,7 @@ function server(project: Project): string {
     <FlagDialog />
     <!-- Files with changes not saved, asked about before a tab, a Files window or Pitwall closes. -->
     <UnsavedDialog />
+    <MailQuitAsk />
     <!-- The teams' dialog, from the projects page's top right; over it, or over the list or the
          team's details, naming a team (a new one, or a rename) and deleting one (lib/teams: teamAsk). -->
     <TeamsDialog v-if="teamsOpen" :covered="teamAsk !== null" @close="teamsOpen = false" />

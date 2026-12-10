@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import { useBackdropClose } from "../../lib/dialog";
-import { asking, askUnsaved, dirtyFiles, saveAll, type Buffer, type Refusal } from "../../lib/fileEdit";
+import { asking, saveAll, settleForQuit, type Buffer, type Refusal } from "../../lib/fileEdit";
 import { t } from "../../lib/i18n";
 import { api, snapshot } from "../../lib/store";
 import FileIcon from "./FileIcon.vue";
@@ -105,7 +105,7 @@ async function quitAsked(): Promise<void> {
   void api.filesUnsavedShown().catch(() => undefined);
   if (quitting) return;
   quitting = true;
-  const go = await askUnsaved("quit", dirtyFiles());
+  const go = await settleForQuit();
   quitting = false;
   void api.filesQuitAnswer(go).catch(() => undefined);
 }

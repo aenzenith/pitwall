@@ -84,6 +84,8 @@ mod plugins;
 mod clickup;
 mod calendar;
 mod hosts;
+mod mail;
+pub use mail::{AccountPatch, ImapForm, MailAccountView, MailBody, MailDraft, MailFolderView, MailItem, MailList, MailPresetView, MailScope, MailSummary, MailView, OutboxView, ParkFailure, PickedView};
 pub use hosts::{CodeView, HostsSummary, HostsView, RunLog};
 pub use calendar::CalendarView;
 pub use clickup::{ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskPicked, TaskRow};
@@ -181,6 +183,13 @@ pub enum CoreEvent {
     RevealFuel(Agent),
     /// The laps changed: every job, for the main window (`laps/`).
     Laps(laps::LapsState),
+    /// Posta read something new of this account (new mail, a flag changed elsewhere, its state):
+    /// the main window's list is asked for again (`mail/`).
+    MailChanged(String),
+    /// Posta's outbox moved: every message in it, for the main window.
+    MailOutbox(Vec<mail::OutboxView>),
+    /// Show the Posta page, with this mail open when there is one (a click on its banner).
+    RevealMail(Option<String>),
     /// Show the Turlar page with this run's dialog open, its terminal there (a click on the banner
     /// of what a lap's session waits on, `lap_waits`).
     RevealLap(String),
@@ -355,6 +364,8 @@ struct Inner {
     /// A full round of the checkpoint's reads ended since the start, or since a host was turned
     /// on (`hosts.rs`): until then the snapshot says it is reading.
     hosts_read: bool,
+    /// What the snapshot says of Posta (`mail/`): counts and the accounts' states. Memory only.
+    mail: mail::MailSummary,
 }
 
 pub struct Core {
@@ -425,6 +436,9 @@ pub struct Core {
     codex_day_tokens: Mutex<day_tokens::DayTokens>,
     /// The terminals' holders (`hold.rs`).
     holds: hold::Holds,
+    /// Posta (`mail/`): its watchers, what is read, the outbox and the bonds; never held together
+    /// with `inner`.
+    mail: mail::Mail,
 }
 
 fn folder_name(path: &str) -> String {
@@ -482,6 +496,7 @@ impl Core {
         let hosts = hosts::Hosts::load(&cfg.settings_file);
         let bitbucket_token = hosts.summary();
         let holds = hold::Holds::new(cfg.settings_file.parent().unwrap_or(Path::new(".")));
+        let mail = mail::Mail::load(&cfg.settings_file);
 
         Arc::new(Self {
             registry,
@@ -531,6 +546,7 @@ impl Core {
             hosts,
             codex_hook: std::sync::OnceLock::new(),
             codex_day_tokens: Mutex::new(day_tokens::DayTokens::default()),
+            mail,
         })
     }
 
@@ -546,6 +562,9 @@ impl Core {
     /// (`hold.rs`): kept when this quit keeps them (`Core::leaving`: an update's restart, a switch
     /// to another Pitwall, "Ajanlar çalışsın, kapat", Settings' "Sürsün"), else ended with the rest.
     pub fn dispose(&self) {
+        // A message that waits in Posta's outbox goes into its Drafts, never sent (10 s at most).
+        self.mail_quit();
+        self.mail_bonds_flush();
         let leave = self.leaving();
         self.flush_day_tokens();
         self.record_app("stop");
@@ -640,6 +659,8 @@ impl Core {
         self.calendar_tick(tick);
         // Bitbucket's and GitHub's runs, pull requests and reviews are read, off this thread (`hosts.rs`).
         self.hosts_tick(tick);
+        // Posta: its watchers as the settings say, the outbox's due mail, the bonds (`mail/`).
+        self.mail_tick(tick);
 
         // A lap whose moment came runs (`laps/`), and the laps' tabs no one needs close.
         self.laps_due();

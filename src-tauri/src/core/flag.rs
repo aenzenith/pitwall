@@ -421,6 +421,7 @@ mod tests {
             by: None,
             taken: false,
             clickup: None,
+            mail: None,
         }
     }
 

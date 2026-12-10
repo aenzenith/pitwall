@@ -1515,6 +1515,22 @@ void main(){
   // mask, so a root holding one in its DOM may be masked and dimmed all the same.
   const topLayer = (n) => { for (const q of [":modal", ":popover-open"]) { try { if (n.matches(q)) return true; } catch { /* an engine without it */ } } return false; };
   const meets = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+  // A pane's hole has its corners cut as its glass has (a flat pane's data-cut, tl tr br bl, 8 each
+  // without one): what lies under a cut corner (a mail's white page under the composer) stays drawn
+  // there, rather than a square of the canvas's dark showing past the pane's edge.
+  const holeCut = (r) => {
+    if (r.dataset.h !== "pane") return [0, 0, 0, 0];
+    const v = r.dataset.cut ? r.dataset.cut.trim().split(/\s+/).map((n) => Math.max(0, +n || 0)) : [8, 8, 8, 8];
+    while (v.length < 4) v.push(v[v.length - 1] ?? 0);
+    return v.slice(0, 4);
+  };
+  const holeShape = (p) => {
+    const [tl, tr, br, bl] = p.cut;
+    if (!tl && !tr && !br && !bl) return p.a >= 1 ? "linear-gradient(#000 0 0)" : `linear-gradient(rgba(0,0,0,${p.a}) 0 0)`;
+    const w = Math.round(p.b.width), h = Math.round(p.b.height);
+    const points = `${tl},0 ${w - tr},0 ${w},${tr} ${w},${h - br} ${w - br},${h} ${bl},${h} 0,${h - bl} 0,${tl}`;
+    return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'><polygon points='${points}' fill-opacity='${p.a}'/></svg>`)}")`;
+  };
   // The page's roots, and the roots and lifted elements in each, as holes() last found them: found
   // again only when elements came or went or a root was made (heard, scan). Their boxes are read each time.
   let holeSet = null;
@@ -1526,7 +1542,7 @@ void main(){
     // pane, dimmed under a modal too, keeps its full hole. So does a popup fading in once the scan has
     // it (_hIn): its glass is whole from that frame, and its fade in asks for no holes() again (only
     // one held unseen by heard, not scanned yet, has none).
-    const panes = all.filter((r) => (OCCLUDE.has(r.dataset.hroot) || r.dataset.float === "1") && !r.hidden && !unseen(r)).map((r) => ({ r, z: zOf(r), b: r.getBoundingClientRect(), a: r._hLeave ? Math.round(clamp(r._hA ?? 1) * 20) / 20 : r._hIn || (r._hA ?? 1) > 0.05 ? 1 : 0 })).filter((p) => p.b.width > 1 && p.b.height > 1 && p.a > 0);
+    const panes = all.filter((r) => (OCCLUDE.has(r.dataset.hroot) || r.dataset.float === "1") && !r.hidden && !unseen(r)).map((r) => ({ r, z: zOf(r), b: r.getBoundingClientRect(), a: r._hLeave ? Math.round(clamp(r._hA ?? 1) * 20) / 20 : r._hIn || (r._hA ?? 1) > 0.05 ? 1 : 0, cut: holeCut(r) })).filter((p) => p.b.width > 1 && p.b.height > 1 && p.a > 0);
     const ink = document.getElementById("road-ink");
     if (ink) all.push(ink);
     for (const r of all) {
@@ -1537,12 +1553,12 @@ void main(){
       // a drag's ghost) lies over, which the hole would cut.
       const lifted = r === ink ? [] : holeSet.lifted.get(r).filter((n) => !n.hidden).map((n) => ({ n, z: n.dataset.hroot ? zOf(n) : Infinity, b: n.getBoundingClientRect() })).filter((l) => l.b.width > 0 && l.b.height > 0);
       const over = panes.filter((p) => p.z > z && meets(p.b, b) && !(r.contains(p.r) && !topLayer(p.r)) && !lifted.some((l) => l.n !== p.r && l.z > p.z && !topLayer(l.n) && meets(l.b, p.b)));
-      const key = over.map((p) => [p.b.left - b.left, p.b.top - b.top, p.b.width, p.b.height].map(Math.round).join(",") + "@" + p.a).join(";");
+      const key = over.map((p) => [p.b.left - b.left, p.b.top - b.top, p.b.width, p.b.height].map(Math.round).join(",") + "@" + p.a + "/" + p.cut.join(" ")).join(";");
       if (r._holes === key) continue;
       r._holes = key;
       if (!over.length) { for (const k of ["mask-image", "-webkit-mask-image", "mask-position", "-webkit-mask-position", "mask-size", "-webkit-mask-size", "mask-repeat", "-webkit-mask-repeat", "mask-composite", "-webkit-mask-composite"]) r.style.removeProperty(k); note(r, "style"); continue; }
       const full = "linear-gradient(#000 0 0)";
-      const img = [full, ...over.map((p) => (p.a >= 1 ? full : `linear-gradient(rgba(0,0,0,${p.a}) 0 0)`))].join(",");
+      const img = [full, ...over.map((p) => holeShape(p))].join(",");
       const pos = ["0 0", ...over.map((p) => `${Math.round(p.b.left - b.left)}px ${Math.round(p.b.top - b.top)}px`)].join(",");
       const size = ["100% 100%", ...over.map((p) => `${Math.round(p.b.width)}px ${Math.round(p.b.height)}px`)].join(",");
       r.style.setProperty("-webkit-mask-image", img);

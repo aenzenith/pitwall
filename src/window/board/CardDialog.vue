@@ -7,10 +7,12 @@ import Spinner from "../../components/Spinner.vue";
 import { agentName, agentsOn } from "../../lib/agents";
 import { cardAgent, columnLabel } from "../../lib/board";
 import { useCardImages, useNoteImages } from "../../lib/cardImages";
+import { pageAsked } from "../../lib/checkpoint";
 import { clickup, clickupOf, clickupReady, failureText, isTaskLink, matches, type TaskRow } from "../../lib/clickup";
 import { useBackdropClose } from "../../lib/dialog";
 import { useReturnFocus } from "../../lib/dialogFocus";
 import { language, t } from "../../lib/i18n";
+import { mailOn, mailPick } from "../../lib/mail";
 import { createNoteEditor, type NoteBlock, type NoteEditor, type SlashAt } from "../../lib/noteEditor";
 import { stamp } from "../../lib/period";
 import { keys, primary } from "../../lib/platform";
@@ -425,6 +427,33 @@ function leave(): void {
   dialog.value?.close();
 }
 
+/* ---------- Posta: the mail a card was made from, found again by its Message-ID ---------- */
+
+const mailBusy = ref(false);
+const mailGone = ref(false);
+
+/** Opens Posta on the card's mail; with changes not saved, the footer asks first. */
+async function openMail(): Promise<void> {
+  if (!props.card?.mail || mailBusy.value) return;
+  if (dirty.value) {
+    leave();
+    return;
+  }
+  mailBusy.value = true;
+  try {
+    const id = await api.mailCardOpen(props.card.id);
+    mailGone.value = !id;
+    if (!id) return;
+    mailPick.value = id;
+    pageAsked.value = "mail";
+    dialog.value?.close();
+  } catch {
+    mailGone.value = true;
+  } finally {
+    mailBusy.value = false;
+  }
+}
+
 /** Cancel closes as it says, whatever was written. */
 function cancel(): void {
   dialog.value?.close();
@@ -506,6 +535,15 @@ function onNoteArea(event: MouseEvent): void {
               <AgentMark :agent="card.by" :size="13" />
               <span>{{ agentName(card.by) }}</span>
               <span class="cd-meta">· {{ t("board.dialog.byRadio", { when: stamp(card.createdAt, Date.now()) }) }}</span>
+            </span>
+          </div>
+          <div v-if="card?.mail && mailOn" class="cd-prop">
+            <span class="cd-label"><Icon name="mail" :size="14" />{{ t("mail.nav") }}</span>
+            <span class="cd-value">
+              <button type="button" class="cd-mail" data-h="btn" data-quiet :aria-busy="mailBusy" @click="openMail">
+                <Spinner v-if="mailBusy" :size="11" />{{ t("mail.card.openMail") }}
+              </button>
+              <span v-if="mailGone" class="cd-meta">{{ t("mail.card.mailGone") }}</span>
             </span>
           </div>
           <!-- ClickUp (Y3): the card's task, found by its name or its link. -->
@@ -723,6 +761,14 @@ function onNoteArea(event: MouseEvent): void {
   min-width: 0;
   overflow: hidden;
   color: var(--text);
+}
+
+/* A quiet kit button is a 26 px square for an icon; this one carries words. */
+.cd-mail {
+  width: auto;
+  padding: 0 8px;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .cd-meta {

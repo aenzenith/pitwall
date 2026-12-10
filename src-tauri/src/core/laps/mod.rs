@@ -1515,7 +1515,10 @@ impl Core {
     /// state, count or list takes in (`set_apart` in `claude_state.rs`) and no card takes
     /// (`codex_adopt`).
     pub(super) fn lap_sessions(&self) -> HashSet<String> {
-        self.laps().sessions()
+        let mut apart = self.laps().sessions();
+        // Posta's agent drafting a reply is no project's session either (`mail/agent.rs`).
+        apart.extend(self.mail_agent_sessions());
+        apart
     }
 
     /// A session as the last scan has it: the laps' own first (`lap_scanned`), else any other

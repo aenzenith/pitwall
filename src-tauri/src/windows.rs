@@ -21,7 +21,7 @@ const FALLBACK: Duration = Duration::from_secs(3);
 /// session in one of Pitwall's terminals) send the main window just before opening it. If the
 /// window's page isn't listening yet they would be lost, so the last one waits here and is sent
 /// again once it is.
-const FOR_MAIN: [&str; 7] = ["reveal-project", "reveal-files", "reveal-output", "reveal-fuel", "reveal-terminal", "focus-terminal", "reveal-page"];
+const FOR_MAIN: [&str; 8] = ["reveal-project", "reveal-files", "reveal-output", "reveal-fuel", "reveal-terminal", "focus-terminal", "reveal-page", "reveal-mail"];
 
 /// The most events kept for another window's page (`wait_for`): past it, the oldest go.
 const MAX_KEPT: usize = 32;
@@ -69,7 +69,8 @@ fn own_page(url: &tauri::Url, dev: Option<&tauri::Url>) -> bool {
         // Windows and Android serve the app from here; a dev build's pages come from its dev
         // server (`devUrl`), that one and no other.
         "http" | "https" => url.host_str() == Some("tauri.localhost") || (cfg!(debug_assertions) && dev.is_some_and(|dev| dev.origin() == url.origin())),
-        "about" => url.as_str() == "about:blank",
+        // `about:srcdoc` is a frame the page filled itself (a mail's body, `src/lib/mailHtml.ts`).
+        "about" => matches!(url.as_str(), "about:blank" | "about:srcdoc"),
         _ => false,
     }
 }
@@ -104,6 +105,8 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
     let dev = app.config().build.dev_url.clone();
     let build = || {
         let dev = dev.clone();
+        let opener = app.clone();
+        let main = label == MAIN;
         WebviewWindowBuilder::from_config(app, &config).and_then(|builder| {
             #[cfg(target_os = "macos")]
             let builder = match frames {
@@ -112,6 +115,17 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
             };
             builder
                 .on_navigation(move |url| own_page(url, dev.as_ref()))
+                // No page makes a window. A link in a mail's body asks for one (its frame runs no
+                // script, so only a click on it does): the main window's goes to the browser
+                // through `open_url`, as any web address does.
+                .on_new_window(move |url, _| {
+                    if main && matches!(url.scheme(), "http" | "https" | "mailto") {
+                        if let Some(state) = opener.try_state::<crate::AppState>() {
+                            let _ = state.core.open_url(url.as_str());
+                        }
+                    }
+                    tauri::webview::NewWindowResponse::Deny
+                })
                 // A reload (or a crashed page coming back) is not listening until it says so again.
                 .on_page_load(|window, load| {
                     if load.event() == PageLoadEvent::Started {
@@ -388,7 +402,7 @@ mod tests {
     fn a_window_goes_to_pitwall_s_own_pages_only() {
         let url = |text: &str| tauri::Url::parse(text).unwrap();
         let dev = url("http://localhost:1420/");
-        for own in ["tauri://localhost/", "tauri://localhost/window.html", "http://tauri.localhost/", "https://tauri.localhost/index.html", "about:blank"] {
+        for own in ["tauri://localhost/", "tauri://localhost/window.html", "http://tauri.localhost/", "https://tauri.localhost/index.html", "about:blank", "about:srcdoc"] {
             assert!(own_page(&url(own), None), "{own} is Pitwall's");
             assert!(own_page(&url(own), Some(&dev)), "{own} is Pitwall's");
         }
@@ -400,7 +414,8 @@ mod tests {
             "javascript:alert(1)",
             "data:text/html,<script>1</script>",
             "blob:https://evil.test/x",
-            "about:srcdoc",
+            "about:srcdoc#x",
+            "about:config",
             "ftp://localhost/",
             "http://localhost:9999/",
             "http://127.0.0.1:1420/",

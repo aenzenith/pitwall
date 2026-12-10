@@ -54,6 +54,19 @@ ignore = "0.4.34"
 # aren't in the app: each is downloaded once, when the user asks for it.
 cpal = "0.17"
 whisper-rs = "0.16"
+# Posta (`mail/`): IMAP on a small tokio runtime each connection owns (async-imap over the
+# system's TLS), messages read (mail-parser) and built and sent (lettre), Markdown made HTML, the
+# keyring for an account's secret, and a CSPRNG for PKCE and Message-IDs.
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+tokio = { version = "1", features = ["rt", "net", "time", "io-util"] }
+tokio-native-tls = "0.3"
+native-tls = "0.2"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+mail-parser = { version = "1.0", features = ["full_encoding"] }
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "builder", "native-tls"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+keyring-core = "1"
+getrandom = "0.3"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -80,6 +93,8 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std"
 # whisper.cpp on the GPU (Metal) on a Mac.
 whisper-rs = { version = "0.16", features = ["metal"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication", "NSApplication", "NSResponder", "NSWindow", "NSPanel", "NSScreen", "NSEvent", "NSSound", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSImage", "NSFont", "NSColor", "NSAppearance", "NSAttributedString", "objc2-core-foundation", "block2", "libc"] }
+# Posta's secrets in the login keychain (the classic one: no access group to sign for).
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
 
 # Pitwall's sounds elsewhere: WAV only. On Linux cpal links ALSA (`libasound2-dev` to build).
 [target.'cfg(not(target_os = "macos"))'.dependencies]
@@ -91,9 +106,13 @@ rodio = { version = "0.22.2", default-features = false, features = ["playback", 
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Shell"] }
 tauri-winrt-notification = "0.8.1"
 windows-registry = "0.6.1"
+# Posta's secrets in the Credential Manager.
+windows-native-keyring-store = "1"
 
 # Notifications over D-Bus, in pure Rust (zbus): no libdbus to build against.
 [target.'cfg(target_os = "linux")'.dependencies]
 notify-rust = { version = "4.18.1", default-features = false, features = ["z"] }
 # The Files window's "Move to Trash" (`core/explorer_write.rs`): the desktop's trash, freedesktop's way.
 trash = { version = "5.4.0", default-features = false, features = ["freedesktop"] }
+# Posta's secrets in the Secret Service, over zbus as the notifications are (pure Rust crypto).
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }

@@ -2,7 +2,7 @@
 // Inline stroke icons; currentColor follows the button. Claude's own is components/ClaudeLogo.
 withDefaults(
   defineProps<{
-    name: "play" | "pull-request" | "stop" | "restart" | "back" | "search" | "external" | "window" | "power" | "plus" | "star" | "star-filled" | "chevron" | "settings" | "editor" | "folder" | "close" | "pencil" | "terminal" | "coffee" | "calendar" | "grid" | "pulse" | "chat" | "link" | "copy" | "check" | "server" | "speaker" | "info" | "fuel" | "sparkles" | "lock" | "tools" | "wifi-off" |"board" | "list" | "chevron-down" | "flag" | "shuffle" | "clock" | "eye" | "download" | "users" | "user" | "sun" | "moon" | "monitor" | "upload" | "more" | "grip" | "bell" | "trash" | "bell-off" | "filter" | "skip" | "file" | "folder-open" | "minus" | "collapse" | "diff" | "files" | "source-control" | "commit" | "arrow-right" | "arrow-up-right" | "layout" | "split-right" | "split-down" | "maximize" | "minimize" | "powershell" | "shield" | "case" | "word" | "regex" | "laps" | "pause" | "zap" | "panel-dock" | "panel-float" | "panel-window" | "pin" | "fan-out" | "enter" | "sidebar" | "heading" | "list-ordered" | "checklist" | "quote" | "image" | "gauge" | "radio" | "phone";
+    name: "play" | "pull-request" | "stop" | "restart" | "back" | "search" | "external" | "window" | "power" | "plus" | "star" | "star-filled" | "chevron" | "settings" | "editor" | "folder" | "close" | "pencil" | "terminal" | "coffee" | "calendar" | "grid" | "pulse" | "chat" | "link" | "copy" | "check" | "server" | "speaker" | "info" | "fuel" | "sparkles" | "lock" | "tools" | "wifi-off" |"board" | "list" | "chevron-down" | "flag" | "shuffle" | "clock" | "eye" | "download" | "users" | "user" | "sun" | "moon" | "monitor" | "upload" | "more" | "grip" | "bell" | "trash" | "bell-off" | "filter" | "skip" | "file" | "folder-open" | "minus" | "collapse" | "diff" | "files" | "source-control" | "commit" | "arrow-right" | "arrow-up-right" | "layout" | "split-right" | "split-down" | "maximize" | "minimize" | "powershell" | "shield" | "case" | "word" | "regex" | "laps" | "pause" | "zap" | "panel-dock" | "panel-float" | "panel-window" | "pin" | "fan-out" | "enter" | "sidebar" | "heading" | "list-ordered" | "checklist" | "quote" | "image" | "gauge" | "radio" | "phone" | "mail" | "reply" | "reply-all" | "forward" | "archive" | "paperclip" | "inbox" | "send" | "at" | "bold" | "italic" | "strike" | "code";
     size?: number;
   }>(),
   { size: 15 },
@@ -12,6 +12,20 @@ withDefaults(
 <template>
   <svg :width="size" :height="size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path v-if="name === 'play'" d="M8 5.5v13l10.5-6.5z" />
+    <g v-else-if="name === 'mail'"><rect x="3.5" y="5.5" width="17" height="13" rx="2.2" /><path d="m4.5 7 7.5 6 7.5-6" /></g>
+    <g v-else-if="name === 'reply'"><path d="M9.5 7 4.5 12l5 5" /><path d="M4.5 12H14a5.5 5.5 0 0 1 5.5 5.5V19" /></g>
+    <g v-else-if="name === 'reply-all'"><path d="M8.5 7 3.5 12l5 5" /><path d="M12.5 7l-5 5 5 5" /><path d="M7.5 12H15a5 5 0 0 1 5 5v2" /></g>
+    <g v-else-if="name === 'forward'"><path d="m14.5 7 5 5-5 5" /><path d="M19.5 12H10a5.5 5.5 0 0 0-5.5 5.5V19" /></g>
+    <g v-else-if="name === 'archive'"><rect x="3.5" y="4.5" width="17" height="4.5" rx="1.2" /><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" /><path d="M10 13h4" /></g>
+    <path v-else-if="name === 'paperclip'" d="m20 11.5-7.8 7.8a4.6 4.6 0 0 1-6.5-6.5l8.1-8.1a3 3 0 0 1 4.3 4.3l-8.1 8.1a1.5 1.5 0 0 1-2.1-2.1l7.4-7.4" />
+    <g v-else-if="name === 'inbox'"><path d="M3.5 13.5 6 5.5h12l2.5 8V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /><path d="M3.5 13.5h5l1.5 2.5h4l1.5-2.5h5" /></g>
+    <g v-else-if="name === 'send'"><path d="M20.5 3.5 10 14" /><path d="m20.5 3.5-6.5 17-4-6.5-6.5-4z" /></g>
+    <!-- The reply editor's marks (mail/MailEditor). -->
+    <path v-else-if="name === 'bold'" d="M7.5 5h5.25a3.5 3.5 0 0 1 0 7H7.5zM7.5 12h6.25a3.5 3.5 0 0 1 0 7H7.5z" stroke-width="2.3" />
+    <path v-else-if="name === 'italic'" d="M10.5 5h7M6.5 19h7M14 5l-4 14" />
+    <g v-else-if="name === 'strike'"><path d="M4.5 12h15" /><path d="M16.6 7.6C16 5.9 14.3 5 12.1 5 9.6 5 7.6 6.3 7.6 8.4c0 1.5 1 2.5 2.7 3.1" /><path d="M7.6 16.4c.6 1.7 2.4 2.6 4.6 2.6 2.6 0 4.6-1.3 4.6-3.4 0-.9-.3-1.6-.9-2.1" /></g>
+    <g v-else-if="name === 'code'"><path d="m8.5 7-5 5 5 5" /><path d="m15.5 7 5 5-5 5" /></g>
+    <g v-else-if="name === 'at'"><circle cx="12" cy="12" r="3.6" /><path d="M15.6 12v1.4a2.6 2.6 0 0 0 5.2 0V12a8.8 8.8 0 1 0-3.5 7" /></g>
     <!-- The Overview: a dial, its needle on the road ahead. -->
     <g v-else-if="name === 'gauge'"><path d="M4.2 16.5a8.5 8.5 0 1 1 15.6 0" /><path d="m12 14 3.6-4.6" /><circle cx="12" cy="14.6" r="1.4" fill="currentColor" stroke="none" /></g>
     <!-- The checkpoint: a branch joining another, as a pull request's mark. -->

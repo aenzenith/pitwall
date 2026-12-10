@@ -518,8 +518,11 @@ fn laps_here(laps: Vec<Lap>, listed: &[String]) -> Vec<Lap> {
 /// one it brings or replaces doesn't, until that is switched on here.
 fn put_projects(settings: &mut Settings, part: &ProjectsPart) {
     for (path, project) in &part.settings {
-        // Whether its chats were allowed is this Mac's own: never the file's to say.
-        let project = ProjectSettings { chat_trusted: false, ..project.clone().upgraded() };
+        // Whether its chats were allowed is this Mac's own: never the file's to say. Its mail
+        // rules come as Posta takes one it is given (`mail::rules::valid`): a public mail domain,
+        // a value that is no address or domain, goes.
+        let mut project = ProjectSettings { chat_trusted: false, ..project.clone().upgraded() };
+        project.mail = super::mail::valid_rules(std::mem::take(&mut project.mail));
         if !path.is_empty() && project != ProjectSettings::default() {
             let trusted = settings.projects.get(path).is_some_and(|own| own.chat_trusted);
             settings.projects.insert(path.clone(), ProjectSettings { chat_trusted: trusted, ..project });
@@ -590,6 +593,12 @@ fn move_project(settings: &mut Settings, from: &str, to: &str) {
         for link in theirs.links {
             if !ours.links.contains(&link) {
                 ours.links.push(link);
+            }
+        }
+        // Posta's rules go with the project (`docs/MAIL.md` §1), joined as its links are.
+        for rule in theirs.mail {
+            if !ours.mail.contains(&rule) {
+                ours.mail.push(rule);
             }
         }
 
@@ -826,6 +835,8 @@ impl Core {
             card.session = card.session.filter(|session| is_session_id(session));
             // Its ClickUp task, as the board's own file takes one (`CardClickUp::of_file`).
             card.clickup = card.clickup.and_then(super::board::CardClickUp::of_file);
+            // Its mail, as the board's own file takes one (`CardMail::of_file`).
+            card.mail = card.mail.and_then(super::board::CardMail::of_file);
             // A card told to wait was told so where the backup was made: here it arrives as any
             // other card up next, with the model and the mode it was last started with.
             card.schedule = None;
@@ -1655,6 +1666,7 @@ mod tests {
             double_click: None,
             chat_trusted: false,
             clickup: None,
+            mail: Vec::new(),
         };
         core.set_project_settings(&old, kept.clone());
         core.mute_project(&old, true);

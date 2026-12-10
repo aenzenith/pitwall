@@ -145,6 +145,9 @@ pub struct Snapshot {
     /// (`hosts.rs`): never a token or an address.
     pub hosts: super::HostsSummary,
     pub code: Vec<super::CodeView>,
+    /// Posta's counts and its accounts' states (`mail/`), none while it is off: never an address,
+    /// a sender or a subject.
+    pub mail: Option<super::MailSummary>,
 }
 
 /// The last `Snapshot::seq` given.
@@ -310,6 +313,7 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         clickup: inner.clickup,
         hosts: super::hosts::hosts_summary(inner),
         code: super::hosts::code_views(inner),
+        mail: inner.settings.integrations.mail.on.then(|| inner.mail.clone()),
     }
 }
 

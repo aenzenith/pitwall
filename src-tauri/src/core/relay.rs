@@ -107,11 +107,13 @@ struct Events {
     /// The checkpoint's: a CI run red or back to green, a review asked, a pull request approved or
     /// merged (`hosts.rs`).
     code: bool,
+    /// New mail in Posta (`mail/`): the project's name, or "Posta", alone.
+    mail: bool,
 }
 
 impl Default for Events {
     fn default() -> Self {
-        Self { asked: true, permission: true, finished: false, crashed: true, fuel: true, card: false, lap_done: false, lap_failed: false, code: false }
+        Self { asked: true, permission: true, finished: false, crashed: true, fuel: true, card: false, lap_done: false, lap_failed: false, code: false, mail: false }
     }
 }
 
@@ -143,6 +145,8 @@ fn offer(signal: &Signal, events: &Events) -> Option<Offer> {
         SignalKind::RunGreen => ("ci-green", "phone.event.ciGreen", events.code),
         SignalKind::ReviewAsked => ("review-asked", "phone.event.reviewAsked", events.code),
         SignalKind::PrDone => ("pr-done", "phone.event.prDone", events.code),
+        // The bound project's name, or "Posta": never a sender, a subject or an address.
+        SignalKind::MailNew => ("mail-new", "phone.event.mailNew", events.mail),
         _ => return None,
     };
     let agents = matches!(kind, SignalKind::ClaudeAsking | SignalKind::ClaudePermission | SignalKind::ClaudeFinished | SignalKind::FuelHigh);
@@ -858,7 +862,7 @@ mod tests {
         let core = core_in(tmp.path());
         let (address, requests) = listener(200, "");
 
-        let all = Events { asked: true, permission: true, finished: true, crashed: true, fuel: true, card: true, lap_done: true, lap_failed: true, code: true };
+        let all = Events { asked: true, permission: true, finished: true, crashed: true, fuel: true, card: true, lap_done: true, lap_failed: true, code: true, mail: true };
         // Set as it is, whatever moments this system offers: the gate is the same on each.
         let set = |on: bool, when: When, events: Events| {
             let config = PhoneConfig { on, channel: Channel::Webhook, webhook_url: address.clone(), when, events, ..PhoneConfig::default() };

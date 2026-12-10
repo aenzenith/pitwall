@@ -555,6 +555,8 @@ struct Title {
     claudes: Option<String>,
     fuel: Option<(BarFuel, String)>,
     codex: Option<(BarFuel, String)>,
+    /// Posta's "for you" unread, while Settings shows it (`settings.integrations.mail.bar`).
+    mail: Option<String>,
 }
 
 /// The one in the bar now, so a refresh that changes none of it leaves it alone.
@@ -596,7 +598,8 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
     let fuel = app.try_state::<AppState>().and_then(|state| state.fuel.bar(settings)).map(percent);
     let codex = app.try_state::<AppState>().and_then(|state| state.fuel.codex_bar(settings)).map(percent);
 
-    let title = Title { servers: count(settings.servers_in_bar, snapshot.running), claudes: count(settings.claudes_in_bar, working), fuel, codex };
+    let fresh = snapshot.mail.as_ref().map_or(0, |mail| mail.fresh);
+    let title = Title { servers: count(settings.servers_in_bar, snapshot.running), claudes: count(settings.claudes_in_bar, working), fuel, codex, mail: count(settings.integrations.mail.bar, fresh) };
     if TITLE.lock().map_or(true, |mut shown| shown.replace(title.clone()).as_ref() != Some(&title)) {
         set_title(&tray, title.clone());
     }
@@ -628,6 +631,10 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
             tooltip = format!("{tooltip} · {}", t!(&agent_key(agent, "core.tray.working"), count = at_work));
         }
     }
+    // Posta's new mail for the user, named.
+    if fresh > 0 {
+        tooltip = format!("{tooltip} · {}", t!("core.tray.mail", count = fresh));
+    }
     // After the title: setting the tooltip also fits the icon's click area to the item's new width.
     let _ = tray.set_tooltip(Some(tooltip));
 
@@ -638,7 +645,7 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
 /// Puts the text beside the icon. macOS colours the counts and draws the fuel's dial into the
 /// title; elsewhere the parts follow one another as plain text.
 fn set_title<R: Runtime>(tray: &TrayIcon<R>, title: Title) {
-    if title.servers.is_none() && title.claudes.is_none() && title.fuel.is_none() && title.codex.is_none() {
+    if title.servers.is_none() && title.claudes.is_none() && title.fuel.is_none() && title.codex.is_none() && title.mail.is_none() {
         let _ = tray.set_title(None::<String>);
         return;
     }
@@ -658,7 +665,7 @@ fn set_title<R: Runtime>(tray: &TrayIcon<R>, title: Title) {
         // With Codex's fuel, each share after its agent's name.
         let named = title.codex.is_some();
         let share = |agent: Agent, fuel: Option<(BarFuel, String)>| fuel.map(|(_, percent)| if named { format!("{} {percent}", agent.name()) } else { percent });
-        let parts: Vec<String> = [title.servers, title.claudes, share(Agent::Claude, title.fuel), share(Agent::Codex, title.codex)].into_iter().flatten().collect();
+        let parts: Vec<String> = [title.servers, title.claudes, share(Agent::Claude, title.fuel), share(Agent::Codex, title.codex), title.mail.map(|count| format!("✉ {count}"))].into_iter().flatten().collect();
         let _ = tray.set_title(Some(parts.join(" · ")));
     }
 }
@@ -825,6 +832,13 @@ mod bar {
                 fuel.low.then(|| tint(LOW))
             };
             append(&text, &format!(" {percent}"), ink.as_deref());
+        }
+        // Posta's count last, in the bar's own ink: no colour of its own.
+        if let Some(mail) = &title.mail {
+            if text.length() > 0 {
+                append(&text, "  ", None);
+            }
+            append(&text, &format!("\u{2709}\u{FE0E} {mail}"), None);
         }
 
         let font = NSFont::menuBarFontOfSize(0.0);

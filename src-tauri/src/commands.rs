@@ -2564,3 +2564,294 @@ pub async fn hosts_card(app: AppHandle, path: String) -> Result<crate::core::Car
     let core = std::sync::Arc::clone(&app.state::<AppState>().core);
     tauri::async_runtime::spawn_blocking(move || core.hosts_card(&path)).await.map_err(|error| error.to_string())?
 }
+
+/* ---------- Posta (Settings › Integrations › Posta, the Posta page; `core/mail/`) ---------- */
+
+use crate::core::{Core, MailDraft, MailView};
+use crate::mail::Problem;
+
+/// A Posta call that may wait on a server (or the user, in a dialog): off the main thread. Its
+/// failure is a fixed reason, never a server's text.
+async fn mail_off_thread<T: Send + 'static>(app: AppHandle, call: impl FnOnce(std::sync::Arc<Core>) -> Result<T, Problem> + Send + 'static) -> Result<T, Problem> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || call(core)).await.map_err(|_| Problem::Server)?
+}
+
+#[tauri::command]
+pub fn mail_view(state: State<'_, AppState>) -> MailView {
+    state.core.mail_view()
+}
+
+/// Posta's switch; off, what waited in the outbox goes into the Drafts first.
+#[tauri::command]
+pub async fn mail_set_on(app: AppHandle, on: bool) -> Result<MailView, Problem> {
+    mail_off_thread(app, move |core| Ok(core.mail_set_on(on))).await
+}
+
+/// `overview`, `bar`, `remoteImages` (true or false) or `notify` (`mine`, `all`, `off`).
+#[tauri::command]
+pub fn mail_option(state: State<'_, AppState>, key: String, value: serde_json::Value) -> Result<MailView, Problem> {
+    state.core.mail_option(&key, &value)
+}
+
+/// What the address's domain alone says of its servers; nothing is fetched.
+#[tauri::command]
+pub fn mail_preset(state: State<'_, AppState>, address: String) -> crate::core::MailPresetView {
+    state.core.mail_preset(&address)
+}
+
+/// An account with a password: its IMAP and SMTP logins tried first, nothing kept when they fail.
+#[tauri::command]
+pub async fn mail_account_add_imap(app: AppHandle, name: String, address: String, user: String, password: String, imap: crate::mail::Server, smtp: crate::mail::Server) -> Result<crate::core::MailAccountView, Problem> {
+    let form = crate::core::ImapForm { name, address, user, password, imap, smtp };
+    mail_off_thread(app, move |core| core.mail_account_add_imap(form)).await
+}
+
+/// An account signed in with Google or Microsoft in the browser (5 minutes at most).
+#[tauri::command]
+pub async fn mail_account_add_oauth(app: AppHandle, provider: crate::settings::MailProvider, name: String) -> Result<crate::core::MailAccountView, Problem> {
+    mail_off_thread(app, move |core| core.mail_account_add_oauth(provider, &name)).await
+}
+
+#[tauri::command]
+pub fn mail_oauth_cancel(state: State<'_, AppState>) {
+    state.core.mail_oauth_cancel();
+}
+
+/// An account's name, signature, switch, servers or login name: given as `patch`, or each as an
+/// argument of its own.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn mail_account_edit(
+    app: AppHandle,
+    id: String,
+    patch: Option<crate::core::AccountPatch>,
+    name: Option<String>,
+    signature: Option<String>,
+    on: Option<bool>,
+    imap: Option<crate::mail::Server>,
+    smtp: Option<crate::mail::Server>,
+    user: Option<String>,
+) -> Result<crate::core::MailAccountView, Problem> {
+    let given = patch.unwrap_or_default();
+    let patch = crate::core::AccountPatch {
+        name: name.or(given.name),
+        signature: signature.or(given.signature),
+        on: on.or(given.on),
+        imap: imap.or(given.imap),
+        smtp: smtp.or(given.smtp),
+        user: user.or(given.user),
+    };
+    mail_off_thread(app, move |core| core.mail_account_edit(&id, patch)).await
+}
+
+/// An `imap` account's new password, tried before it is kept.
+#[tauri::command]
+pub async fn mail_account_password(app: AppHandle, id: String, password: String) -> Result<crate::core::MailAccountView, Problem> {
+    mail_off_thread(app, move |core| core.mail_account_password(&id, &password)).await
+}
+
+/// An OAuth account signed in again.
+#[tauri::command]
+pub async fn mail_account_renew(app: AppHandle, id: String) -> Result<crate::core::MailAccountView, Problem> {
+    mail_off_thread(app, move |core| core.mail_account_renew(&id)).await
+}
+
+/// An account whose mailbox didn't open, tried again now.
+#[tauri::command]
+pub fn mail_account_retry(state: State<'_, AppState>, id: String) -> Result<crate::core::MailAccountView, Problem> {
+    state.core.mail_account_retry(&id)
+}
+
+/// An account gone, its keyring item with it.
+#[tauri::command]
+pub async fn mail_account_remove(app: AppHandle, id: String) -> Result<MailView, Problem> {
+    mail_off_thread(app, move |core| core.mail_account_remove(&id)).await
+}
+
+#[tauri::command]
+pub fn mail_folders(state: State<'_, AppState>) -> Vec<crate::core::MailFolderView> {
+    state.core.mail_folders()
+}
+
+#[tauri::command]
+pub async fn mail_list(app: AppHandle, scope: crate::core::MailScope, query: Option<String>) -> Result<crate::core::MailList, Problem> {
+    mail_off_thread(app, move |core| core.mail_list(scope, query.as_deref())).await
+}
+
+/// A message opened, and marked seen.
+#[tauri::command]
+pub async fn mail_open(app: AppHandle, id: String) -> Result<crate::core::MailBody, Problem> {
+    mail_off_thread(app, move |core| core.mail_open(&id)).await
+}
+
+/// The remote pictures its HTML names, as `data:` URLs; any other address is refused.
+#[tauri::command]
+pub async fn mail_images(app: AppHandle, id: String, urls: Vec<String>) -> Result<std::collections::HashMap<String, String>, Problem> {
+    mail_off_thread(app, move |core| core.mail_images(&id, &urls)).await
+}
+
+/// An attachment saved where the user picks in the system's dialog, under a name made safe: the
+/// file's name, none when the dialog was cancelled. The page never names a path.
+#[tauri::command]
+pub async fn mail_attachment_save(app: AppHandle, id: String, index: usize) -> Result<Option<String>, Problem> {
+    let dialogs = app.clone();
+    mail_off_thread(app, move |core| {
+        let name = core.mail_attachment_name(&id, index)?;
+        let mut dialog = dialogs.dialog().file().set_title(t!("core.dialog.mailAttachmentSave")).set_file_name(&name);
+        if let Some(downloads) = dirs::download_dir().filter(|dir| dir.is_dir()) {
+            dialog = dialog.set_directory(downloads);
+        }
+        let Some(file) = dialog.blocking_save_file().and_then(|file| file.into_path().ok()) else {
+            return Ok(None);
+        };
+        let bytes = core.mail_attachment_bytes(&id, index)?;
+        std::fs::write(&file, bytes).map_err(|_| Problem::Refused)?;
+        let shown = file.file_name().map(|name| name.to_string_lossy().into_owned());
+        core.mail_saved(Some(file));
+        Ok(shown)
+    })
+    .await
+}
+
+/// The attachment saved last, in Finder (Explorer, the file manager).
+#[tauri::command]
+pub fn mail_attachment_reveal(state: State<'_, AppState>) -> bool {
+    state.core.mail_saved(None).filter(|file| file.is_file()).is_some_and(|file| tauri_plugin_opener::reveal_item_in_dir(file).is_ok())
+}
+
+/// Read or unread (`seen`), flagged or not (`flagged`).
+#[tauri::command]
+pub async fn mail_mark(app: AppHandle, ids: Vec<String>, what: String, on: bool) -> Result<(), Problem> {
+    mail_off_thread(app, move |core| core.mail_mark(&ids, &what, on)).await
+}
+
+#[tauri::command]
+pub async fn mail_archive(app: AppHandle, ids: Vec<String>) -> Result<(), Problem> {
+    mail_off_thread(app, move |core| core.mail_move(&ids, false)).await
+}
+
+#[tauri::command]
+pub async fn mail_trash(app: AppHandle, ids: Vec<String>) -> Result<(), Problem> {
+    mail_off_thread(app, move |core| core.mail_move(&ids, true)).await
+}
+
+/// Files picked in the system's dialog to go with a message, held in memory (25 MB at most).
+#[tauri::command]
+pub async fn mail_attach_pick(app: AppHandle) -> Result<Vec<crate::core::PickedView>, Problem> {
+    let dialogs = app.clone();
+    mail_off_thread(app, move |core| {
+        let picked = dialogs.dialog().file().set_title(t!("core.dialog.mailAttach")).blocking_pick_files().unwrap_or_default();
+        let files: Vec<std::path::PathBuf> = picked.into_iter().filter_map(|file| file.into_path().ok()).collect();
+        core.mail_attach_take(files)
+    })
+    .await
+}
+
+/// "Gönder": it waits 10 s (the undo strip), then goes.
+#[tauri::command]
+pub fn mail_send(state: State<'_, AppState>, draft: MailDraft) -> Result<crate::core::OutboxView, Problem> {
+    state.core.mail_send(draft)
+}
+
+#[tauri::command]
+pub fn mail_send_now(state: State<'_, AppState>, nonce: String) -> Result<crate::core::OutboxView, Problem> {
+    state.core.mail_send_now(&nonce)
+}
+
+/// The files the open composers still hold: kept past the hour's sweep.
+#[tauri::command]
+pub fn mail_attach_keep(state: State<'_, AppState>, tokens: Vec<String>) {
+    state.core.mail_attach_keep(&tokens);
+}
+
+/// "Geri al": back to the composer, while it hasn't begun to go.
+#[tauri::command]
+pub fn mail_send_undo(state: State<'_, AppState>, nonce: String) -> Result<MailDraft, Problem> {
+    state.core.mail_send_undo(&nonce)
+}
+
+#[tauri::command]
+pub fn mail_outbox(state: State<'_, AppState>) -> Vec<crate::core::OutboxView> {
+    state.core.mail_outbox()
+}
+
+/// A quit held for the outbox: every message that waits goes into its account's Drafts now, never
+/// sent. Those that couldn't be parked come back (and stay in the outbox), for the page to ask.
+#[tauri::command]
+pub async fn mail_outbox_park(app: AppHandle) -> Result<Vec<crate::core::ParkFailure>, Problem> {
+    mail_off_thread(app, |core| Ok(core.mail_outbox_park())).await
+}
+
+/// The user quits anyway: what still waits in the outbox is dropped, neither sent nor parked.
+#[tauri::command]
+pub fn mail_outbox_drop(state: State<'_, AppState>) {
+    state.core.mail_outbox_drop();
+}
+
+/// The composer's text kept in the account's Drafts: the draft's new id.
+#[tauri::command]
+pub async fn mail_draft_save(app: AppHandle, draft: MailDraft) -> Result<String, Problem> {
+    mail_off_thread(app, move |core| core.mail_draft_save(&draft)).await
+}
+
+#[tauri::command]
+pub async fn mail_draft_open(app: AppHandle, id: String) -> Result<MailDraft, Problem> {
+    mail_off_thread(app, move |core| core.mail_draft_open(&id)).await
+}
+
+#[tauri::command]
+pub async fn mail_draft_discard(app: AppHandle, draft: MailDraft) -> Result<(), Problem> {
+    mail_off_thread(app, move |core| core.mail_draft_discard(&draft)).await
+}
+
+/// "Projeye bağla ›": `thread`, `from` or `domain`.
+#[tauri::command]
+pub async fn mail_bind(app: AppHandle, id: String, scope: String, path: String) -> Result<crate::core::MailItem, Problem> {
+    mail_off_thread(app, move |core| core.mail_bind(&id, &scope, &path)).await
+}
+
+#[tauri::command]
+pub async fn mail_unbind(app: AppHandle, id: String) -> Result<crate::core::MailItem, Problem> {
+    mail_off_thread(app, move |core| core.mail_unbind(&id)).await
+}
+
+#[tauri::command]
+pub fn mail_rule_add(state: State<'_, AppState>, path: String, rule: crate::mail::rules::Rule) -> Result<MailView, Problem> {
+    state.core.mail_rule_add(&path, &rule)
+}
+
+#[tauri::command]
+pub fn mail_rule_remove(state: State<'_, AppState>, path: String, rule: crate::mail::rules::Rule) -> Result<MailView, Problem> {
+    state.core.mail_rule_remove(&path, &rule)
+}
+
+/// "Hepsini unut": every conversation bond, and their file.
+#[tauri::command]
+pub fn mail_bonds_forget(state: State<'_, AppState>) -> MailView {
+    state.core.mail_bonds_forget()
+}
+
+/// "Karta çevir": a card in the project's "Up next", the mail's text in its note when asked.
+#[tauri::command]
+pub async fn mail_card(app: AppHandle, id: String, path: String, with_text: bool) -> Result<crate::core::Card, Problem> {
+    mail_off_thread(app, move |core| core.mail_card(&id, &path, with_text)).await
+}
+
+/// The mail a card was made of, looked for by its Message-ID: its id.
+#[tauri::command]
+pub async fn mail_card_open(app: AppHandle, card_id: String) -> Result<Option<String>, Problem> {
+    mail_off_thread(app, move |core| core.mail_card_open(&card_id)).await
+}
+
+/// "Claude'a yazdır": a reply drafted by the project's agent (none: the first agent on, from the
+/// mail alone), read-only, 3 minutes at most; `note` is what the user told it of the reply.
+#[tauri::command]
+pub async fn mail_agent_draft(app: AppHandle, id: String, path: Option<String>, note: Option<String>) -> Result<String, Problem> {
+    mail_off_thread(app, move |core| core.mail_agent_draft(&id, path.as_deref(), note.as_deref().unwrap_or(""))).await
+}
+
+#[tauri::command]
+pub fn mail_agent_cancel(state: State<'_, AppState>) {
+    state.core.mail_agent_cancel();
+}

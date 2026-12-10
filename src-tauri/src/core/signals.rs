@@ -79,6 +79,10 @@ pub enum SignalKind {
     ReviewAsked,
     /// The user's pull request was approved or merged; `detail` is its `#id`.
     PrDone,
+    /// New mail came to Posta (`mail/`) that its notify setting tells of; `detail` is the
+    /// sender's name (else address), `path` the project it is bound to (empty when none) and
+    /// `name` that project's name, else "Posta". Its banner names the sender and the subject.
+    MailNew,
 }
 
 /// One thing worth telling the user, as its source saw it.
@@ -261,6 +265,8 @@ fn decide(settings: &Settings, signal: &Signal, quiet: bool, again: bool) -> Ver
         RunFailed => (true, Some(&sounds.server_crashed)),
         ReviewAsked => (true, Some(&sounds.command_done)),
         RunGreen | PrDone => (true, None),
+        // Posta's notify setting decided it before it came (`mail/watch.rs`).
+        MailNew => (true, Some(&sounds.mail_new)),
     };
     let sound = sound.filter(|id| !id.is_empty());
 
@@ -321,8 +327,8 @@ fn banner(signal: &Signal, paused: bool) -> Option<Banner> {
         CommandFailed => t!("core.signal.commandFailed", name = detail),
         DepsWaiting => t!("core.signal.deps"),
         FuelHigh | CardReview | Update => return None,
-        // Worded by the checkpoint itself (`signal_with`).
-        RunFailed | RunGreen | ReviewAsked | PrDone => return None,
+        // Worded by the checkpoint itself (`signal_with`), and by Posta (`signal_mail`).
+        RunFailed | RunGreen | ReviewAsked | PrDone | MailNew => return None,
         // The job's name; the project's (or the folder's) is the title.
         LapDone => t!("core.signal.lapDone", name = detail),
         LapFailed if paused => t!("core.signal.lapPaused", name = detail),
@@ -528,6 +534,13 @@ impl Core {
     pub(super) fn signal_with(&self, signal: Signal, body: String) {
         let banner = Banner { id: banner_id(&signal), title: signal.name.clone(), body };
         self.tell(vec![(Some(banner), signal)], true);
+    }
+
+    /// New mail (`mail/watch.rs`): its banner's title the sender, its body the subject, its id the
+    /// mail's own (`item`), so that a click opens it.
+    pub(super) fn signal_mail(&self, signal: Signal, item: &str, title: String, body: String) {
+        let id = format!("{BANNER}{}:{}{DETAIL}{item}", signal.kind.id(), signal.path);
+        self.tell(vec![(Some(Banner { id, title, body }), signal)], true);
     }
 
     /// Several at once (the turns one scan found waiting): each on its own, one sound for the lot.
@@ -835,7 +848,9 @@ impl Core {
             return;
         };
         self.notify();
-        self.open_signal(entry.kind, &entry.path, entry.detail.as_deref(), entry.agent);
+        // A mail's line names its sender, which opens nothing: the page comes up.
+        let detail = entry.detail.as_deref().filter(|_| entry.kind != SignalKind::MailNew);
+        self.open_signal(entry.kind, &entry.path, detail, entry.agent);
     }
 
     pub fn missed_clear(&self) {
@@ -893,6 +908,8 @@ impl Core {
             // The window, with the update's dialog over it.
             Update => self.emit(CoreEvent::RevealPage("update")),
             RunFailed | RunGreen | ReviewAsked | PrDone => self.emit(CoreEvent::RevealCheckpoint(path.to_string())),
+            // Its banner's detail is the mail's id.
+            MailNew => self.emit(CoreEvent::RevealMail(detail.map(str::to_string))),
         }
     }
 }
@@ -901,7 +918,7 @@ impl Core {
 mod tests {
     use super::*;
 
-    const KINDS: [SignalKind; 17] = [
+    const KINDS: [SignalKind; 18] = [
         SignalKind::ClaudeAsking,
         SignalKind::ClaudePermission,
         SignalKind::ClaudeFinished,
@@ -919,6 +936,7 @@ mod tests {
         SignalKind::RunGreen,
         SignalKind::ReviewAsked,
         SignalKind::PrDone,
+        SignalKind::MailNew,
     ];
 
     fn about(kind: SignalKind, path: &str) -> Signal {

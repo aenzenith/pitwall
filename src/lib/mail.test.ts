@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// What a quit does to Posta's mail can't be undone: a word dropped or a mail sent stays so. The core
+// is a mock that keeps what it was asked, in order; nothing of Tauri, the files or the page is opened.
+const { calls, saved, saves, api } = vi.hoisted(() => {
+  const calls: string[] = [];
+  const saved: string[] = [];
+  const saves: Array<(id: string) => void> = [];
+  const api = {
+    mailOutboxPark: vi.fn(async () => {
+      calls.push("park");
+      return [];
+    }),
+    mailOutboxDrop: vi.fn(async () => undefined),
+    mailOutbox: vi.fn(async () => []),
+    mailDraftSave: vi.fn((draft: { markdown: string; to: unknown[] }) => {
+      calls.push("save");
+      saved.push(JSON.stringify({ markdown: draft.markdown, to: draft.to }));
+      return new Promise<string>((resolve) => saves.push(resolve));
+    }),
+  };
+  return { calls, saved, saves, api };
+});
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ listen: vi.fn() }) }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+vi.mock("./checkpoint", () => ({ pageAsked: vi.fn() }));
+vi.mock("./day", () => ({ clock: vi.fn(), dayName: vi.fn() }));
+vi.mock("./fileEdit", async () => ({ beside: { count: (await import("vue")).ref(0), settle: null } }));
+vi.mock("./i18n", async () => ({ language: (await import("vue")).ref("en"), t: (key: string) => key }));
+vi.mock("./mailHtml", () => ({ mailText: vi.fn() }));
+vi.mock("./store", async () => ({ api, snapshot: (await import("vue")).ref(null) }));
+
+import { beside } from "./fileEdit";
+import { composer, hasWords, keepDraft, outbox, quitAsk, unkept, type Composer } from "./mail";
+
+function written(markdown: string, to = ""): Composer {
+  const draft = { nonce: "n", account: "acc", to: [], cc: [], bcc: [], subject: "", markdown, attachments: [] };
+  return { key: 1, draft, typed: { to, cc: "", bcc: "" }, kept: null };
+}
+
+/** Every save asked for so far answered. */
+async function answerSaves(): Promise<void> {
+  for (let round = 0; round < 10; round++) {
+    while (saves.length) saves.shift()!(`d${saved.length}`);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+beforeEach(() => {
+  calls.length = 0;
+  saved.length = 0;
+  saves.length = 0;
+  composer.value = null;
+  outbox.value = [];
+  quitAsk.value = null;
+});
+
+describe("a composer saved as a draft", () => {
+  it("keeps what was typed during the save as unsaved, and saves it in another round", async () => {
+    const box = written("A");
+    const keeping = keepDraft(box);
+    // The user types while the save is on its way.
+    box.draft.markdown = "AB";
+    await answerSaves();
+    expect(await keeping).toBe(true);
+    expect(saved.map((each) => JSON.parse(each).markdown)).toEqual(["A", "AB"]);
+    expect(unkept(box)).toBe(false);
+  });
+
+  it("never counts an address that isn't whole as kept", async () => {
+    const box = written("Hi", "alice@");
+    const keeping = keepDraft(box);
+    await answerSaves();
+    expect(await keeping).toBe(false);
+    expect(box.typed.to).toBe("alice@");
+    expect(hasWords(box) && unkept(box)).toBe(true);
+  });
+});
+
+describe("a quit", () => {
+  it("parks the outbox before it saves any composer, so no waiting mail goes out meanwhile", async () => {
+    composer.value = written("Hi");
+    outbox.value = [{ nonce: "w", account: "acc", subject: "", at: Date.now() + 1000, state: "waiting" }];
+    const settling = beside.settle!("quit");
+    await answerSaves();
+    expect(await settling).toBe(true);
+    expect(calls).toEqual(["park", "save"]);
+  });
+
+  it("asks before it lets go of an address that isn't whole", async () => {
+    composer.value = written("Hi", "alice@");
+    const settling = beside.settle!("quit");
+    await answerSaves();
+    expect(quitAsk.value?.count).toBe(1);
+    expect(quitAsk.value?.problems).toContain("mail.compose.badAddress");
+    quitAsk.value!.done(false);
+    expect(await settling).toBe(false);
+    expect(composer.value?.typed.to).toBe("alice@");
+  });
+});

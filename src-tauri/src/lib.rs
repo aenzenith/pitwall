@@ -52,6 +52,7 @@ mod voice;
 mod calendar;
 mod hosts;
 mod handover;
+mod mail;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -220,6 +221,19 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
         CoreEvent::RevealLap(run) => {
             tray::show_main(app);
             let _ = app.emit("reveal-page", serde_json::json!({ "page": "laps", "run": run }));
+        }
+        // Only the window shows Posta: its list is asked for again, its outbox moved.
+        CoreEvent::MailChanged(account) => {
+            let _ = app.emit_to(MAIN, "mail-changed", serde_json::json!({ "account": account }));
+        }
+        CoreEvent::MailOutbox(outbox) => {
+            let _ = app.emit_to(MAIN, "mail-outbox", outbox);
+        }
+        // A click on a mail's banner: the Posta page, with that mail open; held for the main
+        // window's page until it listens, as a page is.
+        CoreEvent::RevealMail(id) => {
+            tray::show_main(app);
+            let _ = app.emit("reveal-mail", serde_json::json!({ "id": id }));
         }
     }
 }
@@ -845,6 +859,47 @@ pub fn run() {
             commands::agent_details,
             commands::codex_radio_state,
             commands::codex_radio_set,
+            commands::mail_view,
+            commands::mail_set_on,
+            commands::mail_option,
+            commands::mail_preset,
+            commands::mail_account_add_imap,
+            commands::mail_account_add_oauth,
+            commands::mail_oauth_cancel,
+            commands::mail_account_edit,
+            commands::mail_account_password,
+            commands::mail_account_renew,
+            commands::mail_account_retry,
+            commands::mail_account_remove,
+            commands::mail_folders,
+            commands::mail_list,
+            commands::mail_open,
+            commands::mail_images,
+            commands::mail_attachment_save,
+            commands::mail_attachment_reveal,
+            commands::mail_mark,
+            commands::mail_archive,
+            commands::mail_trash,
+            commands::mail_attach_pick,
+            commands::mail_send,
+            commands::mail_send_now,
+            commands::mail_send_undo,
+            commands::mail_attach_keep,
+            commands::mail_outbox,
+            commands::mail_outbox_park,
+            commands::mail_outbox_drop,
+            commands::mail_draft_save,
+            commands::mail_draft_open,
+            commands::mail_draft_discard,
+            commands::mail_bind,
+            commands::mail_unbind,
+            commands::mail_rule_add,
+            commands::mail_rule_remove,
+            commands::mail_bonds_forget,
+            commands::mail_card,
+            commands::mail_card_open,
+            commands::mail_agent_draft,
+            commands::mail_agent_cancel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

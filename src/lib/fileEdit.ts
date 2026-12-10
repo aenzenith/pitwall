@@ -5,7 +5,7 @@
 // and a quit with changes not saved asks first (unsaved.rs).
 
 import { Transaction, type EditorState, type Text } from "@codemirror/state";
-import { markRaw, reactive, shallowReactive, watch } from "vue";
+import { markRaw, reactive, ref, shallowReactive, watch } from "vue";
 
 import { editorState, eolOf, fromDisk, guessIndent, indentExtension, indentation, textOf, type Eol } from "./codeEditor";
 import { closeFilesNow, dropTab, loadFolder, loadMarks, peekFiles, readFile, type FileView, type ProjectFiles } from "./explorer";
@@ -465,15 +465,30 @@ export async function closeWindowAsking(path: string): Promise<void> {
   closeFilesNow(path);
 }
 
+/**
+ * What else the page holds that a quit or an update's restart would lose, beside the files: Posta's
+ * composer and the mails still waiting in its outbox (lib/mail). Counted with the files for the core
+ * (a quit is held while there is any), and settled before the files are asked about: false keeps
+ * Pitwall as it is.
+ */
+export const beside = { count: ref(0), settle: null as ((reason: "quit" | "update") => Promise<boolean>) | null };
+
 /** Before a restart for an update (UpdateDialog): whatever is unsaved, asked about. */
-export function settleForUpdate(): Promise<boolean> {
+export async function settleForUpdate(): Promise<boolean> {
+  if (beside.settle && !(await beside.settle("update"))) return false;
   return askUnsaved("update", dirtyFiles());
+}
+
+/** Before a quit the core holds (UnsavedDialog): the mail first, then the files. */
+export async function settleForQuit(): Promise<boolean> {
+  if (beside.settle && !(await beside.settle("quit"))) return false;
+  return askUnsaved("quit", dirtyFiles());
 }
 
 /* ---------- the core told how many are unsaved, for a quit ---------- */
 
 watch(
-  () => dirtyFiles().length,
+  () => dirtyFiles().length + beside.count.value,
   (count) => void api.filesUnsaved(count).catch(() => undefined),
 );
 

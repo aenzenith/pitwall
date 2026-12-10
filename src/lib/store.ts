@@ -47,6 +47,21 @@ import type {
 } from "./types";
 import { dayName } from "./day";
 import type { PhoneConfig, PhoneView } from "./types";
+import type {
+  MailAccountView,
+  MailBody,
+  MailDraft,
+  MailFolder,
+  MailItem,
+  MailList,
+  MailOutbox,
+  MailParkFailure,
+  MailPreset,
+  MailRule,
+  MailScope,
+  MailServer,
+  MailView,
+} from "./types";
 import type { CalendarDay, DayRow, Lap, LapKind, LapResult, LapRun, LapsState, LapTerminal, LapWhen } from "./laps";
 import type { Found } from "./explorer";
 import type { ChatAnswer, ChatBuffer, ChatControl, ChatInterruptReceipt, ChatOutgoing, ChatSettings, SessionsMeta, SessionsMetaPatch } from "./chat/wire";
@@ -715,6 +730,72 @@ export const api = {
   calendarJoin: (id: string) => invoke("calendar_join", { id }),
   /** macOS's own page for the calendars' permission. */
   calendarPrivacy: () => invoke("calendar_privacy"),
+
+  /* Posta (core/mail; docs/MAIL.md §5): the mail page, its composer and Settings › Integrations › Posta.
+   * Every failure is one of the core's fixed reasons (`MailProblem`), never a server's words. */
+  mailView: () => invoke<MailView>("mail_view"),
+  /** Posta's row switch: off reads nothing and closes every connection. */
+  mailSetOn: (on: boolean) => invoke<MailView>("mail_set_on", { on }),
+  mailOption: (key: "overview" | "bar" | "remoteImages" | "notify", value: boolean | string) => invoke<MailView>("mail_option", { key, value }),
+  /** The servers an address's domain is known to use; nothing is fetched. */
+  mailPreset: (address: string) => invoke<MailPreset>("mail_preset", { address }),
+  /** Tests the IMAP login and the SMTP sign-in first; nothing is kept when either fails. */
+  mailAccountAddImap: (account: { name: string; address: string; user: string; password: string; imap: MailServer; smtp: MailServer }) =>
+    invoke<MailAccountView>("mail_account_add_imap", account),
+  /** Opens the provider's sign-in in the browser and waits for it (5 minutes at most). */
+  mailAccountAddOauth: (provider: "google" | "microsoft", name: string) => invoke<MailAccountView>("mail_account_add_oauth", { provider, name }),
+  mailOauthCancel: () => invoke("mail_oauth_cancel"),
+  mailAccountEdit: (id: string, patch: { name?: string; signature?: string; on?: boolean; imap?: MailServer; smtp?: MailServer; user?: string }) =>
+    invoke<MailAccountView>("mail_account_edit", { id, ...patch }),
+  /** An IMAP account's new password, tested before it is kept. */
+  mailAccountPassword: (id: string, password: string) => invoke<MailAccountView>("mail_account_password", { id, password }),
+  /** An OAuth account signs in again. */
+  mailAccountRenew: (id: string) => invoke<MailAccountView>("mail_account_renew", { id }),
+  mailAccountRetry: (id: string) => invoke<MailAccountView>("mail_account_retry", { id }),
+  mailAccountRemove: (id: string) => invoke<MailView>("mail_account_remove", { id }),
+  mailFolders: () => invoke<MailFolder[]>("mail_folders"),
+  mailList: (scope: MailScope, query?: string) => invoke<MailList>("mail_list", { scope, query: query || undefined }),
+  /** The mail whole, marked seen. */
+  mailOpen: (id: string) => invoke<MailBody>("mail_open", { id }),
+  /** The remote images the mail's HTML names, as data URLs, by their addresses. */
+  mailImages: (id: string, urls: string[]) => invoke<Record<string, string>>("mail_images", { id, urls }),
+  /** The system's save dialog for an attachment: the saved file's name, or null when cancelled. */
+  mailAttachmentSave: (id: string, index: number) => invoke<string | null>("mail_attachment_save", { id, index }),
+  mailAttachmentReveal: () => invoke("mail_attachment_reveal"),
+  mailMark: (ids: string[], what: "seen" | "flagged", on: boolean) => invoke("mail_mark", { ids, what, on }),
+  mailArchive: (ids: string[]) => invoke("mail_archive", { ids }),
+  mailTrash: (ids: string[]) => invoke("mail_trash", { ids }),
+  /** The system's open dialog: the files picked, held by the core until sent or discarded. */
+  mailAttachPick: () => invoke<{ token: string; name: string; size: number }[]>("mail_attach_pick"),
+  /** Waits 10 seconds in the outbox before it goes. */
+  mailSend: (draft: MailDraft) => invoke<MailOutbox>("mail_send", { draft }),
+  mailSendNow: (nonce: string) => invoke<MailOutbox>("mail_send_now", { nonce }),
+  /** The waiting mail back, for the composer. */
+  mailSendUndo: (nonce: string) => invoke<MailDraft>("mail_send_undo", { nonce }),
+  mailAttachKeep: (tokens: string[]) => invoke<void>("mail_attach_keep", { tokens }),
+  mailOutbox: () => invoke<MailOutbox[]>("mail_outbox"),
+  /** Every waiting mail put into its server's Drafts at once (a quit, an update's restart): those
+   * that couldn't be come back, with why when the core knows (they still wait). */
+  mailOutboxPark: () => invoke<MailParkFailure[]>("mail_outbox_park"),
+  /** Every mail still waiting let go unsent (the user's "Quit anyway" after some couldn't be put in Drafts). */
+  mailOutboxDrop: () => invoke("mail_outbox_drop"),
+  /** Into the server's Drafts: the draft's id there. */
+  mailDraftSave: (draft: MailDraft) => invoke<string>("mail_draft_save", { draft }),
+  mailDraftOpen: (id: string) => invoke<MailDraft>("mail_draft_open", { id }),
+  /** The server's copy deleted and the attachments picked dropped. */
+  mailDraftDiscard: (draft: MailDraft) => invoke("mail_draft_discard", { draft }),
+  mailBind: (id: string, scope: "thread" | "from" | "domain", path: string) => invoke<MailItem>("mail_bind", { id, scope, path }),
+  mailUnbind: (id: string) => invoke<MailItem>("mail_unbind", { id }),
+  mailRuleAdd: (path: string, rule: MailRule) => invoke<MailView>("mail_rule_add", { path, rule }),
+  mailRuleRemove: (path: string, rule: MailRule) => invoke<MailView>("mail_rule_remove", { path, rule }),
+  mailBondsForget: () => invoke<MailView>("mail_bonds_forget"),
+  /** A card in the project's "Up next", its title the subject; the mail's text in its note when asked. */
+  mailCard: (id: string, path: string, withText: boolean) => invoke<Card>("mail_card", { id, path, withText }),
+  /** The project's agent writes a reply, read-only, in the background (3 minutes at most). */
+  mailAgentDraft: (id: string, path: string | null, note: string) => invoke<string>("mail_agent_draft", { id, path, note }),
+  mailAgentCancel: () => invoke("mail_agent_cancel"),
+  /** The mail a card was made from, found again by its Message-ID. */
+  mailCardOpen: (cardId: string) => invoke<string | null>("mail_card_open", { cardId }),
   /** `questions`: questions and permissions still come through; `sounds`: the sounds are held too. */
   quietOption: (option: "questions" | "sounds", on: boolean) => invoke("quiet_option", { option, on }),
   /** The quiet hours: on or off, from when to when (`HH:MM`). */

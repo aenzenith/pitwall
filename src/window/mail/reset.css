@@ -1,0 +1,17 @@
+/* The browser's own edge and ground step off Posta's kit elements, so they show the kit's light
+   (WebGL) or, without it, hud.css's glass, whose unlayered :where() rules this layer never outweighs
+   (as dialog.css does for the dialogs and board/reset.css for the board). Each part of the page
+   takes it as a scoped style. */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button,
+  input[data-h],
+  select[data-h],
+  textarea[data-h],
+  dialog[data-h] {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}

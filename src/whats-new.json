@@ -1,25 +1,25 @@
 {
-  "since": "1.36.3",
+  "since": "1.36.4",
   "notes": [
     {
       "kind": "new",
       "title": {
-        "en": "Many agents, one line",
-        "tr": "Kalabalık ajanlar tek satırda",
-        "de": "Viele Agenten in einer Zeile",
-        "es": "Varios agentes en una línea",
-        "ru": "Много агентов в одной строке",
-        "ja": "たくさんのエージェントも1行に",
-        "zh-Hans": "多个代理，一行看全"
+        "en": "Your mail, right in Pitwall",
+        "tr": "Postaların artık Pitwall'da",
+        "de": "Deine Mails direkt in Pitwall",
+        "es": "Tu correo, dentro de Pitwall",
+        "ru": "Почта прямо в Pitwall",
+        "ja": "メールも Pitwall で",
+        "zh-Hans": "邮件也在 Pitwall 里"
       },
       "body": {
-        "en": "When several agents work in a chat, they share one line: a small mark for each and the latest step. The to-dos now sit right over the message box, and everything slides into place.",
-        "tr": "Sohbette birkaç ajan aynı anda çalışınca hepsi tek satırda toplanır. Her birinin küçük bir işareti olur, satır da en son atılan adımı söyler. Yapılacaklar artık mesaj kutusunun hemen üstündedir ve her şey yerine kayarak gelir.",
-        "de": "Arbeiten mehrere Agenten in einem Chat, teilen sie sich eine Zeile: ein kleines Zeichen für jeden und dazu der neueste Schritt. Die Aufgabenliste steht jetzt direkt über dem Eingabefeld, und alles gleitet sanft an seinen Platz.",
-        "es": "Cuando varios agentes trabajan en un chat, comparten una línea: una pequeña marca para cada uno y el último paso. Los pendientes quedan justo encima del cuadro de mensaje y todo entra deslizándose.",
-        "ru": "Когда в чате работают несколько агентов, они делят одну строку: у каждого своя метка, а рядом последний шаг. Список дел теперь стоит прямо над полем сообщения, и всё появляется плавно.",
-        "ja": "チャットで複数のエージェントが動くと、1行にまとまります。それぞれに小さな印がつき、いちばん新しい一歩が表示されます。ToDoはメッセージ欄のすぐ上に移り、どれもすっと滑り込みます。",
-        "zh-Hans": "聊天里有多个代理同时工作时，它们共用一行：每个一道小标记，旁边是最新的一步。待办事项现在紧挨在消息框上方，一切都平滑地滑入。"
+        "en": "Gmail, Outlook and any IMAP account land on one page. Tie a mail to a project, turn it into a card, or let Claude draft the reply. Turn it on in Settings › Integrations › Mail.",
+        "tr": "Gmail, Outlook ve IMAP hesaplarının postaları tek sayfada toplanır. Bir postayı projeye bağlayabilir, karta çevirebilir ya da yanıtını Claude'a yazdırabilirsin. Ayarlar › Entegrasyonlar › Posta'dan açılır.",
+        "de": "Gmail, Outlook und jedes IMAP-Konto landen auf einer Seite. Verknüpfe eine Mail mit einem Projekt, mach eine Karte daraus oder lass Claude die Antwort entwerfen. Du schaltest es unter Einstellungen › Integrationen › Mail ein.",
+        "es": "Gmail, Outlook y cualquier cuenta IMAP llegan a una sola página. Vincula un correo a un proyecto, conviértelo en tarjeta o deja que Claude redacte la respuesta. Se activa en Ajustes › Integraciones › Correo.",
+        "ru": "Gmail, Outlook и любой IMAP-ящик собраны на одной странице. Письмо можно привязать к проекту, превратить в карточку или попросить Claude набросать ответ. Включается в Настройках › Интеграции › Почта.",
+        "ja": "Gmail、Outlook、IMAP のメールがひとつのページに集まります。メールをプロジェクトに結びつけたり、カードにしたり、返信の下書きを Claude に任せたりできます。設定 › 連携 › メールでオンにします。",
+        "zh-Hans": "Gmail、Outlook 和任何 IMAP 账户的邮件汇集在同一页。你可以把邮件关联到项目、转成卡片，或让 Claude 起草回复。在“设置 › 集成 › 邮件”中开启。"
       }
     }
   ]

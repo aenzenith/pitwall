@@ -1,0 +1,699 @@
+<script setup lang="ts">
+// The composer: a pane floating over the page, as the Files window's are, its head dragged to move
+// it. From (an account), To, Cc and Bcc as chips, the subject and the text, written as in a mail app
+// and kept as Markdown (MailEditor); the mail
+// answered or forwarded under a fold (it goes below the text as a quote, lib/mail `composed`), the
+// files picked and those a forward takes along. Send puts it in the outbox (it waits ten seconds at
+// the page's foot); closing it, or another composer asked for in its place (a reply, a draft, a send
+// taken back), asks first whether the draft is kept while it holds words that are nowhere else.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+
+import AgentMark from "../../components/AgentMark.vue";
+import Icon from "../../components/Icon.vue";
+import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
+import Spinner from "../../components/Spinner.vue";
+import { agentKey } from "../../lib/format";
+import { t } from "../../lib/i18n";
+import {
+  LINES,
+  closeComposer,
+  composer,
+  fileSize,
+  keepDraft,
+  longWhen,
+  mailView,
+  problemText,
+  replaced,
+  replacing,
+  sendMail,
+  takeLine,
+  unkept,
+  type Composer,
+  type Line,
+} from "../../lib/mail";
+import { isMac } from "../../lib/platform";
+import { api, snapshot } from "../../lib/store";
+import type { MailAddr } from "../../lib/types";
+import MailAsk, { type AskButton } from "./MailAsk.vue";
+import MailEditor from "./MailEditor.vue";
+
+// Keyed by the composer's own key: this one is the composer it was made for.
+const box = composer.value as Composer;
+const draft = box.draft;
+// What is typed into an address line lives on the composer, so a quit can save it (lib/mail).
+const typed = box.typed;
+
+const LABELS: Record<Line, "mail.compose.to" | "mail.compose.cc" | "mail.compose.bcc"> = { to: "mail.compose.to", cc: "mail.compose.cc", bcc: "mail.compose.bcc" };
+
+const shown = ref<Record<Line, boolean>>({ to: true, cc: draft.cc.length > 0, bcc: draft.bcc.length > 0 });
+const inputs: Partial<Record<Line, HTMLInputElement | null>> = {};
+const text = ref<InstanceType<typeof MailEditor> | null>(null);
+const root = ref<HTMLElement | null>(null);
+
+const accounts = computed<KitOption[]>(() =>
+  (mailView.value?.accounts ?? [])
+    .filter((account) => account.on || account.id === draft.account)
+    .map((account) => ({ value: account.id, label: account.name, detail: account.address })),
+);
+
+const sending = ref(false);
+const saving = ref(false);
+// A send that timed out may have gone all the same: it says where to look before sending again.
+const problem = ref(box.problem === "timeout" ? t("mail.outbox.maybeSent") : box.problem ? problemText(box.problem) : "");
+const quoteOpen = ref(false);
+const small = ref(false);
+
+const title = computed(() => draft.subject.trim() || t(draft.reply ? "mail.compose.reply" : draft.forward ? "mail.compose.forward" : "mail.compose.new"));
+const projectName = computed(() => (box.agent ? (snapshot.value?.projects.find((project) => project.path === box.agent?.project)?.name ?? "") : ""));
+
+/* ---------- addresses ---------- */
+
+// The lines whose typed text isn't an address: shown on the line until it is typed again.
+const bad = ref<Record<Line, boolean>>({ to: false, cc: false, bcc: false });
+
+/** What was typed into a line, as chips: the addresses that are whole go, the rest stays typed. */
+function take(line: Line): boolean {
+  const whole = takeLine(box, line);
+  bad.value[line] = !whole;
+  return whole;
+}
+
+function lineKey(line: Line, event: KeyboardEvent): void {
+  if (event.isComposing) return;
+  if (event.key === "Enter" || event.key === "," || event.key === ";" || (event.key === "Tab" && !event.shiftKey && typed[line].trim())) {
+    if (event.key === "Tab" && !typed[line].trim()) return;
+    if (!typed[line].trim() && event.key === "Enter") return;
+    event.preventDefault();
+    take(line);
+  } else if (event.key === "Backspace" && !typed[line] && draft[line].length) {
+    event.preventDefault();
+    draft[line].pop();
+  }
+}
+
+function drop(line: Line, at: number): void {
+  draft[line].splice(at, 1);
+  inputs[line]?.focus();
+}
+
+function showLine(line: Line): void {
+  shown.value[line] = true;
+  void nextTick(() => inputs[line]?.focus());
+}
+
+function chip(addr: MailAddr): string {
+  return addr.name || addr.address;
+}
+
+/* ---------- attachments ---------- */
+
+const picking = ref(false);
+
+async function attach(): Promise<void> {
+  if (picking.value) return;
+  picking.value = true;
+  problem.value = "";
+  try {
+    const picked = await api.mailAttachPick();
+    draft.attachments.push(...picked.filter((file) => !draft.attachments.some((each) => each.token === file.token)));
+  } catch (reason) {
+    problem.value = problemText(reason);
+  } finally {
+    picking.value = false;
+  }
+}
+
+/* ---------- send, save, close ---------- */
+
+const addressed = computed(() => draft.to.length + draft.cc.length + draft.bcc.length > 0 || LINES.some((line) => typed[line].trim()));
+
+async function send(): Promise<void> {
+  if (sending.value || saving.value) return;
+  problem.value = "";
+  // Every line taken, so each bad one shows.
+  const whole = LINES.map((line) => take(line)).every(Boolean);
+  if (!whole) {
+    problem.value = t("mail.compose.badAddress");
+    return;
+  }
+  if (!draft.to.length && !draft.cc.length && !draft.bcc.length) {
+    problem.value = t("mail.compose.noOne");
+    return;
+  }
+  if (!draft.account) {
+    problem.value = t("mail.compose.noAccount");
+    return;
+  }
+  sending.value = true;
+  try {
+    await sendMail(box);
+  } catch (reason) {
+    problem.value = problemText(reason);
+    sending.value = false;
+  }
+}
+
+/** Saved as a draft: true once every word of it is kept (lib/mail `keepDraft`). An address line
+ * holding what isn't an address keeps it typed and says so on its line; the composer stays open. */
+async function saveDraft(): Promise<boolean> {
+  if (saving.value || sending.value) return false;
+  saving.value = true;
+  problem.value = "";
+  try {
+    if (await keepDraft(box)) return true;
+    for (const line of LINES) bad.value[line] = typed[line].trim() !== "";
+    if (LINES.some((line) => bad.value[line])) problem.value = t("mail.compose.badAddress");
+    return false;
+  } catch (reason) {
+    problem.value = problemText(reason);
+    return false;
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function saveAndClose(): Promise<void> {
+  if (await saveDraft()) leave();
+}
+
+function leave(): void {
+  closeComposer(box.key);
+}
+
+/** The question up: this composer closed, or another one asked for in its place. */
+const asking = ref<"close" | "replace" | null>(null);
+const ASK: AskButton[] = [
+  { id: "discard", label: t("mail.compose.discard"), tone: "danger" },
+  { id: "cancel", label: t("common.cancel") },
+  { id: "save", label: t("mail.compose.saveDraft"), tone: "primary" },
+];
+
+/** Closed: at once when nothing of it would be lost (nothing written, or saved as it is). */
+function close(): void {
+  if (sending.value) return;
+  if (unkept(box)) asking.value = "close";
+  else leave();
+}
+
+async function discard(): Promise<void> {
+  try {
+    await api.mailDraftDiscard(draft);
+  } catch {
+    // The draft on the server stays; the composer goes all the same.
+  }
+}
+
+/** Save draft, Delete or Cancel; for another composer asked for, Cancel keeps this one and lets that
+ * one go (set aside at the page's foot when it holds words of its own). */
+async function answered(id: string): Promise<void> {
+  const why = asking.value;
+  asking.value = null;
+  if (why === "replace") {
+    if (id === "save") replaced(await saveDraft());
+    else if (id === "discard") {
+      await discard();
+      replaced(true);
+    } else replaced(false);
+    return;
+  }
+  if (id === "save") await saveAndClose();
+  else if (id === "discard") {
+    await discard();
+    leave();
+  }
+}
+
+// Another composer asked for in this one's place: nothing to lose comes in at once (lib/mail), else
+// this one asks first, the question already up taking that turn.
+watch(
+  () => !!replacing.value && !sending.value,
+  (ask) => {
+    if (ask) asking.value = "replace";
+  },
+  { immediate: true },
+);
+
+function dropAgent(): void {
+  draft.markdown = "";
+  box.agent = null;
+  void nextTick(() => text.value?.focus());
+}
+
+function keys(event: KeyboardEvent): void {
+  if (event.defaultPrevented) return;
+  if (event.key === "Enter" && (isMac ? event.metaKey : event.ctrlKey)) {
+    event.preventDefault();
+    void send();
+  } else if (event.key === "Escape" && !asking.value) {
+    event.preventDefault();
+    close();
+  }
+}
+
+/* ---------- where it floats ---------- */
+
+const place = ref({ right: 70, bottom: 84 });
+let drag: { x: number; y: number; right: number; bottom: number } | null = null;
+
+function grab(event: PointerEvent): void {
+  if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
+  drag = { x: event.clientX, y: event.clientY, ...place.value };
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+}
+
+function pull(event: PointerEvent): void {
+  if (!drag) return;
+  const width = root.value?.offsetWidth ?? 620;
+  const height = root.value?.offsetHeight ?? 400;
+  const right = Math.min(Math.max(drag.right - (event.clientX - drag.x), 8), window.innerWidth - width - 8);
+  const bottom = Math.min(Math.max(drag.bottom - (event.clientY - drag.y), 8), window.innerHeight - Math.min(height, 40) - 8);
+  place.value = { right, bottom };
+}
+
+function letGo(): void {
+  drag = null;
+}
+
+onMounted(() => {
+  if (!draft.to.length && !draft.reply) inputs.to?.focus();
+  else text.value?.focus();
+});
+
+onBeforeUnmount(() => {
+  drag = null;
+});
+</script>
+
+<template>
+  <Teleport to="body">
+    <section
+      ref="root"
+      :class="['mail-compose', { small }]"
+      data-hroot="window"
+      data-h="pane"
+      data-cut="10 10 10 10"
+      data-z="30"
+      data-float="1"
+      role="dialog"
+      :aria-label="title"
+      :style="{ right: `${place.right}px`, bottom: `${place.bottom}px` }"
+      @keydown="keys"
+    >
+      <header class="cbar" @pointerdown="grab" @pointermove="pull" @pointerup="letGo" @pointercancel="letGo">
+        <Icon name="mail" :size="14" />
+        <span class="ct">{{ title }}</span>
+        <span class="grow"></span>
+        <button
+          type="button"
+          class="ib"
+          data-h="btn"
+          data-quiet
+          :title="t(small ? 'common.expand' : 'mail.compose.minimize')"
+          :aria-label="t(small ? 'common.expand' : 'mail.compose.minimize')"
+          @click="small = !small"
+        >
+          <Icon :name="small ? 'maximize' : 'minus'" :size="14" />
+        </button>
+        <button type="button" class="ib" data-h="btn" data-quiet :title="t('common.close')" :aria-label="t('common.close')" :disabled="sending" @click="close">
+          <Icon name="close" :size="13" />
+        </button>
+      </header>
+
+      <div v-show="!small" class="cform">
+        <div class="cl">
+          <span class="ck">{{ t("mail.compose.from") }}</span>
+          <KitSelect
+            class="cfrom"
+            :options="accounts"
+            :value="draft.account || null"
+            :label="t('mail.compose.from')"
+            :placeholder="t('mail.compose.pickAccount')"
+            @pick="draft.account = $event"
+          />
+        </div>
+        <template v-for="line in LINES" :key="line">
+          <div v-if="shown[line]" class="cl">
+            <span class="ck">{{ t(LABELS[line]) }}</span>
+            <span class="cfld chips" data-h="field" @click.self="inputs[line]?.focus()">
+              <span v-for="(addr, at) in draft[line]" :key="addr.address" class="tok" data-h="card" data-cut="3" :title="addr.address">
+                <span class="tn">{{ chip(addr) }}</span>
+                <button type="button" class="tx" data-h="btn" data-quiet :aria-label="t('mail.compose.removeAddr', { name: chip(addr) })" @click="drop(line, at)">
+                  <Icon name="close" :size="9" />
+                </button>
+              </span>
+              <input
+                :ref="(el) => (inputs[line] = el as HTMLInputElement | null)"
+                v-model="typed[line]"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                :aria-label="t(LABELS[line])"
+                :aria-invalid="bad[line] || undefined"
+                @keydown="lineKey(line, $event)"
+                @input="bad[line] = false"
+                @blur="take(line)"
+              />
+            </span>
+            <template v-if="line === 'to'">
+              <button v-if="!shown.cc" type="button" class="sb" data-h="btn" data-cut="3" @click="showLine('cc')">{{ t("mail.compose.cc") }}</button>
+              <button v-if="!shown.bcc" type="button" class="sb" data-h="btn" data-cut="3" @click="showLine('bcc')">{{ t("mail.compose.bcc") }}</button>
+            </template>
+          </div>
+        </template>
+        <div class="cl">
+          <span class="ck">{{ t("mail.compose.subject") }}</span>
+          <span class="cfld" data-h="field"><input v-model="draft.subject" type="text" spellcheck="false" :aria-label="t('mail.compose.subject')" /></span>
+        </div>
+
+        <div v-if="box.agent" class="dstrip" data-h="row" data-state="review" :data-agent="box.agent.agent" data-tick="2" :data-tone="box.agent.agent">
+          <AgentMark :agent="box.agent.agent" :size="12" />
+          <span>{{ t(agentKey("mail.agent.drafted", box.agent.agent)) }}</span>
+          <span v-if="projectName" class="dh">{{ projectName }}</span>
+          <span class="grow"></span>
+          <button type="button" class="sb" data-h="btn" data-cut="3" @click="dropAgent">{{ t("mail.compose.clear") }}</button>
+        </div>
+
+        <MailEditor ref="text" v-model="draft.markdown" :placeholder="t('mail.compose.placeholder')" :label="t('mail.compose.body')" />
+
+        <template v-if="box.quote">
+          <button type="button" class="qfold" data-h="btn" data-cut="3" :aria-expanded="quoteOpen" @click="quoteOpen = !quoteOpen">
+            <Icon :name="quoteOpen ? 'chevron-down' : 'chevron'" :size="10" />
+            <span>{{ t(draft.forward ? "mail.compose.forwarded" : "mail.compose.quoted", { name: box.quote.from, when: longWhen(box.quote.date, Date.now()) }) }}</span>
+          </button>
+          <div v-if="quoteOpen" class="quote">
+            <i class="qbar" data-h="rule" aria-hidden="true"></i>
+            <pre class="qtext">{{ box.quote.text }}</pre>
+          </div>
+        </template>
+
+        <div v-if="box.carried?.length || draft.attachments.length" class="files">
+          <span v-for="file in box.carried ?? []" :key="`c${file.index}`" class="file" data-h="row">
+            <Icon name="paperclip" :size="12" /><span class="fn">{{ file.name }}</span
+            ><span class="fs">{{ fileSize(file.size) }}</span>
+          </span>
+          <span v-for="(file, at) in draft.attachments" :key="file.token" class="file" data-h="row">
+            <Icon name="paperclip" :size="12" /><span class="fn">{{ file.name }}</span
+            ><span class="fs">{{ fileSize(file.size) }}</span>
+            <button type="button" class="tx" data-h="btn" data-quiet :aria-label="t('mail.compose.removeFile', { name: file.name })" @click="draft.attachments.splice(at, 1)">
+              <Icon name="close" :size="9" />
+            </button>
+          </span>
+        </div>
+
+        <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
+
+        <div class="cfoot">
+          <button type="button" class="ib" data-h="btn" data-quiet :title="t('mail.compose.attach')" :aria-label="t('mail.compose.attach')" :disabled="picking" @click="attach">
+            <Spinner v-if="picking" :size="12" /><Icon v-else name="paperclip" :size="14" />
+          </button>
+          <span class="grow"></span>
+          <span class="kh">{{ isMac ? "⌘" : "Ctrl" }} ↵</span>
+          <button type="button" class="ab" data-h="btn" data-cut="4" :disabled="saving || sending" :aria-busy="saving" @click="saveAndClose">
+            <span :class="{ hidden: saving }">{{ t("mail.compose.keepDraft") }}</span><Spinner v-if="saving" class="over" :size="12" />
+          </button>
+          <button type="button" class="ab" data-h="btn" data-primary data-cut="4" :disabled="sending || saving || !addressed" :aria-busy="sending" @click="send">
+            <span :class="['lab', { hidden: sending }]"
+              ><Icon name="send" :size="13" /><span>{{ t("mail.compose.send") }}</span></span
+            >
+            <Spinner v-if="sending" class="over" :size="12" />
+          </button>
+        </div>
+      </div>
+    </section>
+    <MailAsk v-if="asking" :title="t('mail.compose.askTitle')" :buttons="ASK" safe="cancel" @answer="answered" />
+  </Teleport>
+</template>
+
+<style scoped src="./reset.css"></style>
+<style scoped>
+.mail-compose {
+  position: fixed;
+  width: 620px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.cbar {
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 8px 0 16px;
+  color: var(--text-muted);
+  cursor: grab;
+}
+.cbar:active {
+  cursor: grabbing;
+}
+.ct {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grow {
+  flex: 1;
+}
+.ib {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.cform {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 16px 14px;
+}
+.cl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ck {
+  width: 52px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.cfrom {
+  width: 260px;
+}
+.cfld {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px;
+}
+.cfld.chips {
+  flex-wrap: wrap;
+  padding: 3px 8px;
+  cursor: text;
+}
+.cfld input {
+  flex: 1;
+  min-width: 120px;
+  height: 24px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* What was typed and isn't an address: its words in the bad tone, the line's own problem. */
+.cfld input[aria-invalid="true"] {
+  color: var(--bad-text);
+}
+.tok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  max-width: 100%;
+  padding: 0 2px 0 8px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.tn {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tx {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.sb {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dstrip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 4px 3px 14px;
+  font-size: 12px;
+  color: var(--claude-soft);
+}
+.dstrip[data-tone="codex"] {
+  color: var(--codex-text);
+}
+.dh {
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.qfold {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 10px 0 8px;
+  font-size: 12px;
+  color: var(--text-soft);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.quote {
+  display: flex;
+  gap: 12px;
+  max-height: 160px;
+}
+.qbar {
+  width: 1px;
+  height: auto;
+  flex-shrink: 0;
+  align-self: stretch;
+}
+.qtext {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: auto;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-subtle);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  max-width: 100%;
+  padding: 0 4px 0 9px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.fn {
+  min-width: 0;
+  font-family: var(--font-mono);
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fs {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+  padding-right: 5px;
+}
+.problem {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bad-text);
+}
+.cfoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.kh {
+  color: var(--text-faint);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.ab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px 0 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--text-soft);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.ab[data-primary] {
+  color: var(--text-strong);
+}
+.ab:disabled,
+.ib:disabled {
+  cursor: default;
+}
+.lab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hidden {
+  visibility: hidden;
+}
+.over {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+</style>

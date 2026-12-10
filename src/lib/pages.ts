@@ -6,7 +6,7 @@ import type { Project } from "./types";
 /** The project list's filters. */
 export type Filter = "all" | "running" | "favourites" | "waiting";
 /** A page of the window other than the project list. */
-export type View = "overview" | "day" | "sessions" | "board" | "checkpoint" | "laps" | "fuel" | "deps";
+export type View = "overview" | "day" | "sessions" | "board" | "checkpoint" | "mail" | "laps" | "fuel" | "deps";
 /** A sidebar entry: `add` asks for a folder, `settings` opens over the page shown. */
 export type Page = Filter | View | "add" | "settings";
 
@@ -41,7 +41,7 @@ export function openOrAtWork(project: Project): boolean {
 export type PageEntry = {
   id: Page;
   label: Key;
-  icon: "gauge" | "grid" | "pulse" | "star" | "chat" | "calendar" | "sparkles" | "board" | "pull-request" | "laps" | "fuel" | "tools" | "plus" | "settings";
+  icon: "gauge" | "grid" | "pulse" | "star" | "chat" | "calendar" | "sparkles" | "board" | "pull-request" | "mail" | "laps" | "fuel" | "tools" | "plus" | "settings";
   test?: (p: Project) => boolean;
 };
 
@@ -52,6 +52,7 @@ export const pages: PageEntry[] = [
   { id: "sessions", label: "sessions.nav", icon: "sparkles" },
   { id: "board", label: "board.nav", icon: "board" },
   { id: "checkpoint", label: "checkpoint.nav", icon: "pull-request" },
+  { id: "mail", label: "mail.nav", icon: "mail" },
   { id: "laps", label: "laps.nav", icon: "laps" },
   { id: "fuel", label: "fuel.nav", icon: "fuel" },
   { id: "deps", label: "deps.nav", icon: "tools" },
