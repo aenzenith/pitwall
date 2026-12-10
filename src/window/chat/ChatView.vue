@@ -673,7 +673,10 @@ function stickTop(): void {
    ground of its own. What scrolls under it is masked in its turn's box (ChatTurn's `.flow`,
    `data-under`) down to where the message ends (`--under`, from the box's top; a cut one's cut) and
    fades in under it, so it goes into the panel's glass there; the kit's own plates and frames in
-   that box, drawn under the page where no mask reaches, fade with it (`data-alpha`). A message about
+   that box, drawn under the page where no mask reaches, are cut on the same line (`data-hfrom`: the
+   kit draws each from so far under its top). A whole one faded as it went under, but a tall one
+   (an error's card) was drawn over the message down from its top (the user's word, 10 Dec: "üste
+   çıkma var mevcut üst mesaja"). A message about
    to stick is told too, and while the user scrolls the band reaches as much further down as the
    view last moved (`lead`): the view moves on in a thread of its own a frame before the page hears
    of it, and for that frame the words under the message's end showed through it. Once the view
@@ -682,9 +685,11 @@ function stickTop(): void {
 const ON_KIT = ["main", "terminals"].includes(document.documentElement.dataset.surface ?? "");
 /** How far under the message what scrolls under it fades in (ChatTurn's `.flow[data-under]`). */
 const UNDER_FADE = 16;
+/** Where the kit's cut lies under the message's end: its soft edge (10 px) halfway down the words'. */
+const UNDER_CUT = (UNDER_FADE - 10) / 2;
 const LEAD_MOST = 120;
 let underBoxes: HTMLElement[] = [];
-let underFaded = new Set<HTMLElement>();
+let underCut = new Set<HTMLElement>();
 let underTop = 0;
 let underRest: ReturnType<typeof setTimeout> | undefined;
 function underStuck(rows: HTMLElement[]): void {
@@ -701,7 +706,7 @@ function underStuck(rows: HTMLElement[]): void {
     }, 120);
   // Read first, then written: nothing is laid out twice in a frame.
   const boxes: { flow: HTMLElement; under: number }[] = [];
-  const fades: { el: HTMLElement; value: string | undefined }[] = [];
+  const cuts: { el: HTMLElement; value: string }[] = [];
   for (const row of rows) {
     const flow = row.parentElement && [...row.parentElement.children].find((el): el is HTMLElement => el instanceof HTMLElement && el.classList.contains("flow"));
     if (!flow) continue;
@@ -714,8 +719,8 @@ function underStuck(rows: HTMLElement[]): void {
     for (const el of flow.querySelectorAll<HTMLElement>("[data-h]")) {
       const r = el.getBoundingClientRect();
       if (r.top > end + 4 * UNDER_FADE) break;
-      const alpha = Math.max(0, Math.min(1, (r.bottom - end) / Math.max(1, Math.min(r.height, 60))));
-      fades.push({ el, value: alpha >= 0.995 ? undefined : String(Math.round(alpha * 20) / 20) });
+      const from = Math.round(end + UNDER_CUT - r.top);
+      if (from > 0) cuts.push({ el, value: String(from) });
     }
   }
   for (const flow of underBoxes) {
@@ -730,20 +735,19 @@ function underStuck(rows: HTMLElement[]): void {
   }
   underBoxes = boxes.map((each) => each.flow);
   let changed = false;
-  const faded = new Set<HTMLElement>();
-  for (const { el, value } of fades) {
-    if (value !== undefined) faded.add(el);
-    if (el.dataset.alpha === value) continue;
-    if (value === undefined) delete el.dataset.alpha;
-    else el.dataset.alpha = value;
+  const cut = new Set<HTMLElement>();
+  for (const { el, value } of cuts) {
+    cut.add(el);
+    if (el.dataset.hfrom === value) continue;
+    el.dataset.hfrom = value;
     changed = true;
   }
-  for (const el of underFaded) {
-    if (faded.has(el) || el.dataset.alpha === undefined) continue;
-    delete el.dataset.alpha;
+  for (const el of underCut) {
+    if (cut.has(el) || el.dataset.hfrom === undefined) continue;
+    delete el.dataset.hfrom;
     changed = true;
   }
-  underFaded = faded;
+  underCut = cut;
   if (changed) KIT.dirty();
 }
 

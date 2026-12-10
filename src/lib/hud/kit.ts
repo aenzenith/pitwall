@@ -90,6 +90,8 @@ export const KIT: HudKit = (() => {
   /* ---------- the shaders ---------- */
 
   const NOCLIP = [-1e5, -1e5, 1e5, 1e5];
+  /** A clip box (or none) with its top brought down to `top` (data-hfrom). */
+  const cutTop = (c, top) => (c ? [c[0], Math.max(c[1], top), c[2], c[3]] : [NOCLIP[0], top, NOCLIP[2], NOCLIP[3]]);
   const OPAQUE = 100; // added to a mark's type: drawn opaque (a layer's screens, MARK_FS)
   // A plate's four cuts, each 0..31 px, packed into its one cut number past CUTS (MARK_FS `cut`).
   const CUTS = 1000;
@@ -2046,7 +2048,12 @@ void main(){
       if (!it.shown || L.a <= 0.003) continue;
       const el = it.el, R = it.r, cx = R.x + R.w / 2, cy = R.y + R.h / 2, A = L.a * (el.dataset.alpha ? +el.dataset.alpha : 1);
       const sIdx = it.sheetEl ? slots.get(it.sheetEl) ?? 0 : 0;
-      const clip = it.clip;
+      // data-hfrom: drawn only from so many px under its top, that edge as soft as a scroller's top
+      // (what scrolls under a chat message stuck over it, ChatView's `underStuck`): read each frame,
+      // as data-alpha is. One under it whole is not drawn at all, its shadow neither.
+      const hfrom = el.dataset.hfrom ? +el.dataset.hfrom : 0;
+      if (hfrom >= R.h) continue;
+      const clip = hfrom > 0 ? cutTop(it.clip, R.y + hfrom) : it.clip;
       const ent = still ? 1 : out3((time - it.born - 0.25) / 0.3);
       switch (it.kind) {
         case "sheet": case "pane": {
@@ -2093,7 +2100,7 @@ void main(){
           if (!Lk || Lk.a < 0.01) break;
           const y = Lk.ry + Lk.rh / 2, x = Lk.rx + Lk.rw / 2;
           const k = A * Lk.a * ent;
-          const lc = it.lockClip || clip;
+          const lc = hfrom > 0 ? cutTop(it.lockClip || it.clip, R.y + hfrom) : it.lockClip || clip;
           h.put(8, x, y, Lk.rw / 2, Lk.rh / 2, I, 0.085 * k * (1 + Lk.flash * 0.8), 1, 1, 0.3, sIdx, 0, 0, 2, 0, 0, 0, 0, lc);
           h.put(3, x, y, Lk.rw / 2, Lk.rh / 2, T.lock, 0.9 * k, Lk.open, Lk.flash, Math.min(12, Lk.rh / 2.5), sIdx, 0, 0, 10, 0, 0, 0, 0, lc);
           break;
