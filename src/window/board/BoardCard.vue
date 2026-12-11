@@ -123,12 +123,13 @@ const buttons = computed<"give" | "waiting" | "closed" | "review" | "bringUp" | 
 });
 
 /* The HUD (lib/hud): a card is the kit's card (lit when pointed at, a bracket while selected), a
-   row or a done row is its row, the dragged one a pane over the page. Its session's state is the
-   tick on its left: at work, waiting on you (the one that pulses), or finished and not seen. */
+   row or a done row is its row, the dragged one a pane over the page. A row's session state is the
+   tick on its left: at work, waiting on you (the one that pulses), or finished and not seen; a card
+   has none, its status line says it. */
 const kind = computed(() => (props.ghost ? "pane" : props.variant === "full" || props.variant === "compact" ? "card" : "row"));
 const tick = computed(() => {
   const status = props.status;
-  if (!status || status.closed || props.ghost) return undefined;
+  if (!status || status.closed || props.ghost || kind.value !== "row") return undefined;
   // A finished turn not looked at is marked "waiting" too (its dot): its bar is the finished one.
   return status.unseen ? "review" : status.mark === "waiting" ? "wait" : status.mark === "working" ? "work" : undefined;
 });
@@ -189,7 +190,7 @@ function giveMenu(event: Event): void {
     :data-on="selected ? '1' : undefined"
     :data-state="tick"
     :data-agent="tick ? cardAgent(card) : undefined"
-    data-tick="1"
+    :data-tick="tick ? '1' : undefined"
     :title="ghost ? undefined : t(draggable ? 'board.cardTitleDrag' : 'board.cardTitle')"
     @pointerdown="onPress"
     @click="onClick"
@@ -349,7 +350,7 @@ function giveMenu(event: Event): void {
   flex-direction: column;
   gap: 7px;
   min-width: 0;
-  padding: 10px 12px 11px 15px;
+  padding: 10px 12px 11px;
   cursor: pointer;
 }
 
@@ -370,7 +371,7 @@ function giveMenu(event: Event): void {
 
 .bcard.compact {
   gap: 4px;
-  padding: 7px 10px 7px 13px;
+  padding: 7px 10px;
 }
 
 /* On a card the title and note, and where it runs and its buttons, are lines of the card itself;
