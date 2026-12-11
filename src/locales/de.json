@@ -3203,6 +3203,7 @@
   "chat.empty.add": "Vorschlag hinzufügen",
   "chat.empty.addPlaceholder": "Schreib einen Vorschlag und drück Return",
   "chat.earlier": "Ältere Nachrichten zeigen ({count})",
+  "chat.earlierMore": "Ältere Nachrichten zeigen",
   "chat.toEnd": "Zum Ende",
   "chat.showAll": "Alles zeigen",
   "chat.copied": "Kopiert",

@@ -3203,6 +3203,7 @@
   "chat.empty.add": "Add a prompt",
   "chat.empty.addPlaceholder": "Write a prompt and press Return",
   "chat.earlier": "Show earlier messages ({count})",
+  "chat.earlierMore": "Show earlier messages",
   "chat.toEnd": "Go to the end",
   "chat.showAll": "Show all",
   "chat.copied": "Copied",

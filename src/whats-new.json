@@ -4,6 +4,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "Old chat messages no longer go missing",
+        "tr": "Sohbette kesilen eski mesajlar düzeltildi",
+        "de": "Fehlende ältere Chatnachrichten behoben",
+        "es": "Ya no faltan mensajes antiguos en el chat",
+        "ru": "Старые сообщения чата больше не пропадают",
+        "ja": "チャットの古いメッセージが欠ける問題を修正",
+        "zh-Hans": "修复了对话中较早消息缺失的问题"
+      },
+      "body": {
+        "en": "A session opened again in a chat showed only its last few turns. Now “Show earlier messages” takes you all the way back to its first message, in Codex too.",
+        "tr": "Bir oturumu sohbette yeniden açınca yalnızca son birkaç tur görünüyordu. Artık “Daha eski mesajları göster” ile ilk mesajına kadar geri gidebilirsin, Codex'te de.",
+        "de": "Ein im Chat wieder geöffnetes Gespräch zeigte nur seine letzten Runden. Mit „Ältere Nachrichten zeigen“ kommst du jetzt bis zur ersten Nachricht zurück, auch bei Codex.",
+        "es": "Al volver a abrir una sesión en el chat solo se veían sus últimos turnos. Ahora “Mostrar mensajes anteriores” te lleva hasta su primer mensaje, también en Codex.",
+        "ru": "Сессия, снова открытая в чате, показывала лишь последние ходы. Теперь «Показать более ранние сообщения» ведёт до самого первого сообщения, и в Codex тоже.",
+        "ja": "チャットで開き直したセッションは、最後の数ターンしか見えませんでした。いまは「以前のメッセージを表示」で最初のメッセージまでさかのぼれます。Codex でも同じです。",
+        "zh-Hans": "在对话中重新打开的会话以前只显示最后几轮。现在点“显示更早的消息”就能一直回到第一条消息，Codex 也一样。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Sidebar rows no longer vanish",
         "tr": "Kenar çubuğunda kaybolan satırlar düzeltildi",
         "de": "Verschwindende Zeilen in der Seitenleiste behoben",

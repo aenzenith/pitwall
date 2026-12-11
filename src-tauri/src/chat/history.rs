@@ -1,47 +1,161 @@
 //! A session's earlier turns (O1), for a chat that opens a session with a log: `--resume`
-//! replays nothing, so the core reads the log once, when the tab opens, and hands the turns to
-//! the window as frames of the shapes the process itself writes (`user`, `assistant`). Only
-//! those lines are read: never the `api-request*` lines (they can be large), the meta lines, a
-//! subagent's (`isSidechain`) or a compaction's summary; images and documents go without their
-//! data, and an assistant line without its thinking. What is read is held in the tab's memory
-//! only, as the stream is.
+//! replays nothing, so the core reads the log when the tab opens and hands the window its latest
+//! turns as frames of the shapes the process itself writes (`user`, `assistant`). Only those lines
+//! are read: never the `api-request*` lines (they can be large), the meta lines, a subagent's
+//! (`isSidechain`) or a compaction's summary; images and documents go without their data, and an
+//! assistant line without its thinking. The turns before those are given a page at a time as the
+//! window asks for them (`Older::page`), read again from the log where the first read found them:
+//! the tab keeps only where each such line is, never what it holds. What is read is held in the
+//! tab's memory only, as the stream is.
 
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{BufRead, BufReader};
-use std::path::Path;
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
 use super::wire::{drop_media, trim_tool_result};
 
-/// The most turns' frames kept: the latest.
+/// The most frames a page holds, its latest.
 pub const FRAMES_MAX: usize = 2_000;
-/// The most bytes of them kept.
+/// The most a page's frames weigh, as the window is given them (a log line weighs far more: a
+/// Read's whole file, a picture's data, which the frame goes without).
 pub const BYTES_MAX: usize = 8 * 1024 * 1024;
+/// The most of the user's turns a page holds: as many as the window draws at a time (`PAGE` in
+/// `src/window/chat/ChatView.vue`).
+pub const PAGE_TURNS: usize = 40;
 /// A log line longer than this isn't read.
 const LINE_MAX: usize = 8 * 1024 * 1024;
 
-/// The frames of the log at `file`, oldest first, the latest `FRAMES_MAX` of them and
-/// `BYTES_MAX` at most; none when it can't be read.
-pub fn read(file: &Path) -> Vec<Value> {
+/// A session's earlier turns as a chat opens on it: the latest page, and where the rest is.
+#[derive(Default)]
+pub struct Past {
+    pub frames: Vec<Value>,
+    /// What comes before `frames`; none when they begin the session.
+    pub older: Option<Older>,
+}
+
+/// Where a frame's line is in the log, and what it is.
+#[derive(Debug, Clone, Copy)]
+struct Spot {
+    at: u64,
+    len: u32,
+    /// What the frame weighs as the window is given it.
+    weight: u32,
+    /// A message the user wrote: a turn of the conversation begins with it (`prompt_of`).
+    prompt: bool,
+    /// Tools' results, which go with the calls before them.
+    result: bool,
+}
+
+/// The frames of a log before those a chat was given first, by where their lines are: what the
+/// window is given a page at a time, from the latest back (`page`).
+#[derive(Debug)]
+pub struct Older {
+    file: PathBuf,
+    /// How long the log was when it was read: one shorter now was written again, and the places
+    /// no longer hold those lines.
+    size: u64,
+    spots: Vec<Spot>,
+}
+
+/// A page of the earlier turns: its frames, oldest first, and what is still before them.
+#[derive(Debug)]
+pub struct Page {
+    pub frames: Vec<Value>,
+    /// What to ask for next (`Older::page`); 0 once the page begins the log.
+    pub before: usize,
+    /// The user's turns still before the page.
+    pub turns: usize,
+}
+
+impl Older {
+    /// Where the first page of what is before the frames given begins: the frames' count.
+    pub fn cursor(&self) -> usize {
+        self.spots.len()
+    }
+
+    /// The user's turns before the frames given.
+    pub fn turns(&self) -> usize {
+        turns_in(&self.spots)
+    }
+
+    /// The page of frames that ends before frame `before` (a cursor this gave), read again from the
+    /// log; none when `before` is no such place or the log no longer holds the lines where they
+    /// were.
+    pub fn page(&self, before: usize) -> Option<Page> {
+        let spots = self.spots.get(..before).filter(|spots| !spots.is_empty())?;
+        let start = page_start(spots);
+        let mut file = File::open(&self.file).ok()?;
+        if file.metadata().ok()?.len() < self.size {
+            return None;
+        }
+        let mut frames = Vec::with_capacity(spots.len() - start);
+        let mut line = Vec::new();
+        for spot in &spots[start..] {
+            line.resize(spot.len as usize, 0);
+            file.seek(SeekFrom::Start(spot.at)).ok()?;
+            file.read_exact(&mut line).ok()?;
+            frames.push(frame_of(&line)?);
+        }
+        Some(Page { frames, before: start, turns: turns_in(&spots[..start]) })
+    }
+}
+
+fn turns_in(spots: &[Spot]) -> usize {
+    spots.iter().filter(|spot| spot.prompt).count()
+}
+
+/// Where the page that ends with the last of `spots` begins: `PAGE_TURNS` of the user's turns, at
+/// one's first frame, unless `FRAMES_MAX` or `BYTES_MAX` cuts it sooner (one frame at least), and
+/// then never between a call and its result: the results go with the page before.
+fn page_start(spots: &[Spot]) -> usize {
+    let (mut start, mut weight, mut turns) = (spots.len(), 0usize, 0usize);
+    while let Some(spot) = start.checked_sub(1).map(|at| spots[at]) {
+        let taken = spots.len() - start;
+        if taken >= FRAMES_MAX || (taken > 0 && weight + spot.weight as usize > BYTES_MAX) {
+            break;
+        }
+        start -= 1;
+        weight += spot.weight as usize;
+        if spot.prompt {
+            turns += 1;
+            if turns >= PAGE_TURNS {
+                break;
+            }
+        }
+    }
+    while start + 1 < spots.len() && spots[start].result {
+        start += 1;
+    }
+    start
+}
+
+/// The latest page of the log at `file` and where the rest is; nothing when it can't be read.
+pub fn read(file: &Path) -> Past {
     read_to(file, None)
 }
 
-/// `read`, up to and with the entry `at` (a fork's cut) when one is named: the latest frames
-/// before it, however far back in the log it is; none when the log holds no such entry, rather
-/// than turns the fork doesn't have.
-pub fn read_to(file: &Path, at: Option<&str>) -> Vec<Value> {
+/// `read`, up to and with the entry `at` (a fork's cut) when one is named: the page before it,
+/// however far back in the log it is; nothing when the log holds no such entry, rather than turns
+/// the fork doesn't have.
+pub fn read_to(file: &Path, at: Option<&str>) -> Past {
     let Ok(opened) = File::open(file) else {
-        return Vec::new();
+        return Past::default();
     };
     let mut reader = BufReader::new(opened);
-    let mut frames: VecDeque<(Value, usize)> = VecDeque::new();
-    let mut bytes = 0usize;
+    let mut spots: Vec<Spot> = Vec::new();
+    // The latest frames, as many as a page can hold at most: the first page is of them.
+    let mut latest: VecDeque<(Value, usize)> = VecDeque::new();
+    let mut weight = 0usize;
     let mut line: Vec<u8> = Vec::new();
+    let mut read = 0u64;
+    let mut found = at.is_none();
     loop {
         line.clear();
-        match read_line(&mut reader, &mut line) {
+        let begun = read;
+        match read_line(&mut reader, &mut line, &mut read) {
             Ok(false) => break,
             Ok(true) => {}
             Err(()) => continue,
@@ -49,28 +163,120 @@ pub fn read_to(file: &Path, at: Option<&str>) -> Vec<Value> {
         let Some(frame) = frame_of(&line) else {
             continue;
         };
-        let size = line.len();
         let cut = at.is_some_and(|at| frame.get("uuid").and_then(Value::as_str) == Some(at));
-        bytes += size;
-        frames.push_back((frame, size));
-        while frames.len() > FRAMES_MAX || (bytes > BYTES_MAX && frames.len() > 1) {
-            if let Some((_, size)) = frames.pop_front() {
-                bytes -= size;
+        let size = weight_of(&frame);
+        spots.push(Spot { at: begun, len: u32::try_from(line.len()).unwrap_or(u32::MAX), weight: u32::try_from(size).unwrap_or(u32::MAX), prompt: prompt_of(&frame), result: result_of(&frame) });
+        weight += size;
+        latest.push_back((frame, size));
+        while latest.len() > FRAMES_MAX || (weight > BYTES_MAX && latest.len() > 1) {
+            if let Some((_, size)) = latest.pop_front() {
+                weight -= size;
             }
         }
         if cut {
-            return frames.into_iter().map(|(frame, _)| frame).collect();
+            found = true;
+            break;
         }
     }
-    if at.is_some() {
-        return Vec::new();
+    if !found {
+        return Past::default();
     }
-    frames.into_iter().map(|(frame, _)| frame).collect()
+    let start = page_start(&spots);
+    let skip = latest.len().saturating_sub(spots.len() - start);
+    let frames = latest.into_iter().skip(skip).map(|(frame, _)| frame).collect();
+    spots.truncate(start);
+    let older = (!spots.is_empty()).then(|| Older { file: file.to_path_buf(), size: read, spots });
+    Past { frames, older }
+}
+
+/// What a frame weighs as the window is given it: its JSON's length.
+fn weight_of(frame: &Value) -> usize {
+    struct Count(usize);
+    impl Write for Count {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 += bytes.len();
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut count = Count(0);
+    let _ = serde_json::to_writer(&mut count, frame);
+    count.0
+}
+
+/// A user frame of tools' results.
+fn result_of(frame: &Value) -> bool {
+    frame.get("type").and_then(Value::as_str) == Some("user")
+        && frame.pointer("/message/content").and_then(Value::as_array).is_some_and(|blocks| blocks.iter().any(|block| block.get("type").and_then(Value::as_str) == Some("tool_result")))
+}
+
+/// A message the user wrote, as the window draws one (`user` and `cliLine` in
+/// `src/lib/chat/store.ts`): words or an attachment of theirs, a slash command or a `!` line they
+/// typed; never a tool's result, the mark of an interrupted request or what the CLI wrote itself
+/// (a command's output, a reminder, a task's notification).
+fn prompt_of(frame: &Value) -> bool {
+    if frame.get("type").and_then(Value::as_str) != Some("user") {
+        return false;
+    }
+    let (text, attached) = match frame.pointer("/message/content") {
+        Some(Value::String(text)) => (text.clone(), 0),
+        Some(Value::Array(blocks)) => {
+            let kind = |block: &Value| block.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
+            if blocks.iter().any(|block| kind(block) == "tool_result") {
+                return false;
+            }
+            let text: Vec<&str> = blocks.iter().filter(|block| kind(block) == "text").filter_map(|block| block.get("text").and_then(Value::as_str)).collect();
+            (text.join("\n"), blocks.iter().filter(|block| matches!(kind(block).as_str(), "image" | "document")).count())
+        }
+        _ => return false,
+    };
+    let text = text.trim();
+    if text.is_empty() {
+        return attached > 0;
+    }
+    if text.starts_with("[Request interrupted by user") {
+        return false;
+    }
+    if text.contains("<command-name>") || text.contains("<bash-input>") {
+        return true;
+    }
+    if ["<local-command-stdout>", "<local-command-stderr>", "<bash-stdout>", "<bash-stderr>"].iter().any(|tag| text.contains(tag)) {
+        return false;
+    }
+    !cli_only(text)
+}
+
+/// Text made only of tagged blocks (`<a-b>…</a-b>`, one or more): the CLI's, never typed
+/// (`cliOnly` in `src/lib/chat/store.ts`).
+fn cli_only(text: &str) -> bool {
+    let mut rest = text;
+    while !rest.is_empty() {
+        let Some(open) = rest.strip_prefix('<') else {
+            return false;
+        };
+        let name_len = open.find(|ch: char| !(ch.is_ascii_lowercase() || ch == '-')).unwrap_or(open.len());
+        let name = &open[..name_len];
+        if name.is_empty() || !name.starts_with(|ch: char| ch.is_ascii_lowercase()) {
+            return false;
+        }
+        let Some(head_end) = open[name_len..].find('>') else {
+            return false;
+        };
+        let after = &open[name_len + head_end + 1..];
+        let close = format!("</{name}>");
+        let Some(closed) = after.find(&close) else {
+            return false;
+        };
+        rest = after[closed + close.len()..].trim_start();
+    }
+    true
 }
 
 /// One line into `line`, without its break: `Ok(false)` at the end, `Err` for one longer than
 /// `LINE_MAX` (skipped to its end, nothing of it held).
-fn read_line(reader: &mut impl BufRead, line: &mut Vec<u8>) -> Result<bool, ()> {
+fn read_line(reader: &mut impl BufRead, line: &mut Vec<u8>, read: &mut u64) -> Result<bool, ()> {
     let mut long = false;
     let mut any = false;
     loop {
@@ -96,6 +302,7 @@ fn read_line(reader: &mut impl BufRead, line: &mut Vec<u8>) -> Result<bool, ()> 
             Err(_) => return Ok(false),
         };
         reader.consume(used);
+        *read += used as u64;
         if done {
             return if long { Err(()) } else { Ok(true) };
         }

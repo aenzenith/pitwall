@@ -3284,6 +3284,7 @@
   "chat.empty.add": "Añadir una sugerencia",
   "chat.empty.addPlaceholder": "Escribe una sugerencia y pulsa Return",
   "chat.earlier": "Mostrar mensajes anteriores ({count})",
+  "chat.earlierMore": "Mostrar mensajes anteriores",
   "chat.toEnd": "Ir al final",
   "chat.showAll": "Mostrar todo",
   "chat.copied": "Copiado",

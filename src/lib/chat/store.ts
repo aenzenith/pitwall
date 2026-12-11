@@ -29,6 +29,7 @@ import {
   type ChatExit,
   type ChatFrame,
   type ChatInfo,
+  type ChatOlderPlace,
   type ChatOutgoing,
   type ChatPending,
   type ChatRemote,
@@ -300,6 +301,10 @@ export type ChatModel = {
   cost: number | null;
   /** Remote Control while it is on: the session's address and whether the bridge is up. */
   remote: ChatRemote | null;
+  /** What is still before the earliest turns held, asked for a page at a time (`loadOlder`). */
+  older: ChatOlderPlace | null;
+  /** A page of them is on its way. */
+  olderLoading: boolean;
   bookmarks: Set<string>;
   ui: ChatUi;
 };
@@ -428,6 +433,8 @@ function emptyModel(id: number, ui: ChatUi = freshUi()): ChatModel {
     lastFrame: Date.now(),
     cost: null,
     remote: null,
+    older: null,
+    olderLoading: false,
     bookmarks: new Set<string>(),
     ui,
   }) as ChatModel;
@@ -690,6 +697,7 @@ function apply(model: ChatModel, inner: Inner, frame: ChatFrame, live: boolean):
       const trigger = str((frame as { trigger?: unknown }).trigger);
       if (trigger === "clear") {
         model.history = [];
+        model.older = null;
         model.entries = [];
         model.commands = [];
         model.changes = [];
@@ -755,6 +763,7 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
       for (const each of frames) apply(model, inner, each, false);
       inner.inHistory = was;
       settleHistory(model);
+      model.older = olderPlace(frame.older);
       return;
     }
     case "state":
@@ -1649,6 +1658,74 @@ function settleAll(model: ChatModel, inner: Inner, how: "stopped" | "exited" | n
 }
 
 /** The log's turns are over: nothing in them still runs. */
+/** A `history` frame's or a page's `older`, as the core gave it; null for anything else. */
+function olderPlace(value: unknown): ChatOlderPlace | null {
+  const place = record(value);
+  const cursor = place?.cursor;
+  const turns = num(place?.turns);
+  const counted = turns !== null && turns >= 0 ? turns : null;
+  if (typeof cursor === "string" && cursor) return { cursor, turns: counted };
+  if (typeof cursor === "number" && Number.isInteger(cursor) && cursor > 0) return { cursor, turns: counted };
+  return null;
+}
+
+/** The page of earlier turns before the earliest the chat holds, put before them (`older`). False
+ * when there is none, one is on its way, or it couldn't be had; the place stays, to be asked again. */
+export async function loadOlder(id: number): Promise<boolean> {
+  const model = models.get(id);
+  const inner = inners.get(id);
+  const place = model?.older;
+  if (!model || !inner || !place || model.olderLoading) return false;
+  model.olderLoading = true;
+  try {
+    const page = await api.chatOlder(id, place.cursor);
+    // Read again from the start meanwhile, or closed: the page is of a chat no longer drawn.
+    if (models.get(id) !== model || inners.get(id) !== inner || model.older !== place) return false;
+    putBefore(model, inner, page.frames ?? []);
+    model.older = olderPlace(page.older);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    model.olderLoading = false;
+  }
+}
+
+/** Frames of earlier turns read as a chat of their own, then put before what the chat holds: its
+ * conversation, commands, changes and tasks, and what the page knows of them beside what the chat
+ * knows. What only its latest turns say (the to-do list, a retry, the context used) stays theirs. */
+function putBefore(model: ChatModel, inner: Inner, frames: ChatFrame[]): void {
+  const past = emptyModel(model.id);
+  const own = freshInner();
+  // Keys go on from the chat's: the page's never stand for one it has.
+  own.key = inner.key;
+  own.inHistory = true;
+  for (const frame of frames) apply(past, own, frame, false);
+  settleHistory(past);
+  inner.key = own.key;
+  model.history = [...past.history, ...model.history];
+  model.commands = [...past.commands, ...model.commands];
+  model.changes = [...past.changes, ...model.changes];
+  model.tasks = [...past.tasks, ...model.tasks];
+  const join = <K, V>(into: Map<K, V>, from: Map<K, V>) => {
+    for (const [key, value] of from) if (!into.has(key)) into.set(key, value);
+  };
+  join(inner.tools, own.tools);
+  join(inner.commands, own.commands);
+  join(inner.changes, own.changes);
+  join(inner.tasks, own.tasks);
+  join(inner.taskTools, own.taskTools);
+  join(inner.subTools, own.subTools);
+  join(inner.steps, own.steps);
+  join(inner.bashTasks, own.bashTasks);
+  join(inner.users, own.users);
+  join(inner.before, own.before);
+  for (const message of own.counted) inner.counted.add(message);
+  inner.pictured = [...own.pictured, ...inner.pictured];
+  // The messages the chat held first had nothing known before them: the page's last entry is.
+  if (own.chain !== null) for (const [uuid, before] of inner.before) if (before === null && !own.before.has(uuid)) inner.before.set(uuid, own.chain);
+}
+
 function settleHistory(model: ChatModel): void {
   for (const entry of model.history) if ((entry.kind === "text" || entry.kind === "thinking" || entry.kind === "tool") && entry.streaming) entry.streaming = false;
   for (const command of model.commands) if (command.history && command.state === "running") command.state = command.background ? "stopped" : "done";

@@ -20,6 +20,7 @@
 use std::io::Read;
 use std::sync::mpsc;
 use std::sync::Condvar;
+use std::sync::OnceLock;
 
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -123,6 +124,9 @@ pub(super) struct ChatTab {
     changed: Condvar,
     /// To the thread that sends its frames to the window.
     out: mpsc::Sender<Out>,
+    /// Where the earlier turns of a Claude chat's session are in its log, before those it was
+    /// given first: the window asks for them a page at a time (`chat_older`).
+    older: OnceLock<history::Older>,
 }
 
 /// How long a chat is left alone before it sleeps, and how often it is looked at.
@@ -672,6 +676,18 @@ fn own(kind: &str, fields: Value) -> Value {
 /// documents' data (a PDF may be larger than the whole buffer; their names and kinds stay), and
 /// what the buffer holds of it, its images' data out too (`"data": null, "omitted": true`, as a
 /// log's are), so that one message's pictures can't push the conversation out of the buffer.
+/// The window's first frame of a chat opened on a session with a past: its latest turns (moved
+/// in, not copied by `json!`: a long session's turns are many MB of values), and what is still
+/// before them, asked for a page at a time (`Core::chat_older`).
+fn history_frame(frames: Vec<Value>, older: Option<&history::Older>) -> Value {
+    let mut frame = own("history", json!({}));
+    frame["frames"] = Value::Array(frames);
+    if let Some(older) = older {
+        frame["older"] = json!({ "cursor": older.cursor(), "turns": older.turns() });
+    }
+    frame
+}
+
 fn echoed(uuid: &str, message: &ChatOutgoing) -> (Value, Value) {
     let mut echo = message.clone();
     for document in &mut echo.documents {
@@ -940,6 +956,18 @@ pub struct ChatBuffer {
     pub remote: Option<ChatRemote>,
 }
 
+/// A page of a chat's earlier turns (`wire.ts` `ChatOlder`): its frames, oldest first, and what
+/// is still before them (`cursor`, and `turns` when it is known), none once they begin the
+/// conversation.
+#[derive(Debug, Clone, Serialize)]
+pub struct ChatOlder {
+    pub frames: Vec<Value>,
+    pub older: Option<Value>,
+}
+
+/// The longest cursor a Codex chat's window gives back: Codex's own, as its `history` frame had it.
+const CURSOR_MAX: usize = 4096;
+
 /// Remote Control of a chat, while it is on (`wire.ts` `ChatRemote`): the session's address on
 /// claude.ai, for the composer's chip and its QR code, and whether the bridge is up.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1195,8 +1223,8 @@ impl Core {
                     return Err(refused());
                 }
                 let (log, _) = self.session_log(&from).ok_or_else(|| t!("chatCore.error.noLog"))?;
-                let frames = history::read_to(&log, at.as_deref());
-                self.make_chat(made, ChatSession::Fork { from, at, id: new_uuid() }, frames)
+                let past = history::read_to(&log, at.as_deref());
+                self.make_chat(made, ChatSession::Fork { from, at, id: new_uuid() }, past)
             }
             (Some(session), None) => {
                 if !is_uuid(&session) {
@@ -1211,9 +1239,9 @@ impl Core {
                     Liveness::Unknown => Err(t!("chatCore.error.noLog")),
                     Liveness::Ended | Liveness::Stopped => {
                         let (log, _) = self.session_log(&session).ok_or_else(|| t!("chatCore.error.noLog"))?;
-                        let frames = history::read(&log);
+                        let past = history::read(&log);
                         let resumed = session.clone();
-                        match self.open_once(&session, || self.make_chat(made, ChatSession::Resume(resumed), frames)) {
+                        match self.open_once(&session, || self.make_chat(made, ChatSession::Resume(resumed), past)) {
                             Opened::New(view) => Ok(view),
                             Opened::Held(tab) => self.chat_view(tab).ok_or_else(|| ELSEWHERE.to_string()),
                             Opened::Opening => Err(ELSEWHERE.to_string()),
@@ -1222,7 +1250,7 @@ impl Core {
                     }
                 }
             }
-            (None, None) => self.make_chat(made, ChatSession::New(new_uuid()), Vec::new()),
+            (None, None) => self.make_chat(made, ChatSession::New(new_uuid()), history::Past::default()),
         }
     }
 
@@ -1238,7 +1266,7 @@ impl Core {
                     return Err(refused());
                 }
                 self.codex_rollout(&from).ok_or_else(|| t!("chatCore.error.noLog"))?;
-                self.make_chat(made, ChatSession::Fork { from, at, id: new_uuid() }, Vec::new())
+                self.make_chat(made, ChatSession::Fork { from, at, id: new_uuid() }, history::Past::default())
             }
             (Some(session), None) => {
                 if !is_uuid(&session) {
@@ -1253,7 +1281,7 @@ impl Core {
                     Liveness::Unknown => Err(t!("chatCore.error.noLog")),
                     Liveness::Ended | Liveness::Stopped => {
                         let resumed = session.clone();
-                        match self.open_once(&session, || self.make_chat(made, ChatSession::Resume(resumed), Vec::new())) {
+                        match self.open_once(&session, || self.make_chat(made, ChatSession::Resume(resumed), history::Past::default())) {
                             Opened::New(view) => Ok(view),
                             Opened::Held(tab) => self.chat_view(tab).ok_or_else(|| ELSEWHERE.to_string()),
                             Opened::Opening => Err(ELSEWHERE.to_string()),
@@ -1262,7 +1290,7 @@ impl Core {
                     }
                 }
             }
-            (None, None) => self.make_chat(made, ChatSession::New(new_uuid()), Vec::new()),
+            (None, None) => self.make_chat(made, ChatSession::New(new_uuid()), history::Past::default()),
         }
     }
 
@@ -1343,10 +1371,10 @@ impl Core {
         })
     }
 
-    /// Makes the tab and starts its process on `session`, the earlier turns (`history`) its first
+    /// Makes the tab and starts its process on `session`, the earlier turns (`past`) its first
     /// frame and the first message held until the process is ready. Nothing stays of a tab whose
     /// process didn't start.
-    fn make_chat(self: &Arc<Self>, made: Made, session: ChatSession, history: Vec<Value>) -> Result<TerminalView, String> {
+    fn make_chat(self: &Arc<Self>, made: Made, session: ChatSession, past: history::Past) -> Result<TerminalView, String> {
         let session_id = session.id().to_string();
         let view = {
             let mut inner = self.lock();
@@ -1391,16 +1419,18 @@ impl Core {
             shared: Mutex::new(Shared::new(session_id.clone(), sent)),
             changed: Condvar::new(),
             out,
+            older: OnceLock::new(),
         });
         self.send_chat_events(view.id, events);
         {
             let mut shared = tab.lock();
-            shared.last = last_said(&history);
-            if !history.is_empty() {
-                // Moved in, not copied by `json!`: a long session's turns are many MB of values.
-                let mut frame = own("history", json!({}));
-                frame["frames"] = Value::Array(history);
+            shared.last = last_said(&past.frames);
+            if !past.frames.is_empty() {
+                let frame = history_frame(past.frames, past.older.as_ref());
                 tab.push(&mut shared, frame);
+            }
+            if let Some(older) = past.older {
+                let _ = tab.older.set(older);
             }
             if let Some(prompt) = &made.prompt {
                 let uuid = new_uuid();
@@ -2576,6 +2606,39 @@ impl Core {
         Ok(json!({ "url": if on { url } else { None } }))
     }
 
+    /// The page of a chat's earlier turns before `cursor` (the `older` of its `history` frame, or
+    /// of the last page): a Claude chat's read again from its session's log where the first read
+    /// found them (`history::Older`), a Codex chat's asked of Codex from the cursor it gave
+    /// (`thread/turns/list`, the shim's `pitwall_older`; one asleep is woken for it). Kept nowhere:
+    /// the window holds what it shows.
+    pub fn chat_older(self: &Arc<Self>, id: u64, cursor: &Value) -> Result<ChatOlder, String> {
+        let tab = self.chat(id).ok_or_else(gone)?;
+        match tab.agent {
+            Agent::Claude => {
+                let before = cursor.as_u64().and_then(|before| usize::try_from(before).ok()).ok_or_else(refused)?;
+                let page = tab.older.get().ok_or_else(refused)?.page(before).ok_or_else(|| t!("chatCore.error.noLog"))?;
+                let older = (page.before > 0).then(|| json!({ "cursor": page.before, "turns": page.turns }));
+                Ok(ChatOlder { frames: page.frames, older })
+            }
+            Agent::Codex => {
+                let cursor = cursor.as_str().filter(|cursor| !cursor.is_empty() && cursor.len() <= CURSOR_MAX).ok_or_else(refused)?;
+                let reply = self.chat_needing(&tab, || {
+                    let generation = {
+                        let shared = tab.lock();
+                        if !shared.running || !shared.ready {
+                            return Err(not_running());
+                        }
+                        shared.generation
+                    };
+                    self.chat_request(&tab, generation, json!({ "subtype": "pitwall_older", "cursor": cursor }))
+                })?;
+                let frames = reply.get("frames").and_then(Value::as_array).cloned().unwrap_or_default();
+                let older = reply.get("older").filter(|older| !older.is_null()).cloned();
+                Ok(ChatOlder { frames, older })
+            }
+        }
+    }
+
     /// What the tab holds after frame `since`, its state, what it knows of the process and the
     /// cards still open: for a window that draws it again.
     pub fn chat_buffer(&self, id: u64, since: u64) -> Result<ChatBuffer, String> {
@@ -3312,6 +3375,7 @@ impl Core {
             shared: Mutex::new(Shared::new(session.clone(), kept.sent)),
             changed: Condvar::new(),
             out,
+            older: OnceLock::new(),
         });
         self.send_chat_events(view.id, frames_out);
         let held = Arc::new(held);
@@ -3326,16 +3390,16 @@ impl Core {
         };
         // A Claude chat's earlier turns: the session's log up to the last of its messages the
         // checkpoint covers; all of it when the log doesn't hold that one.
-        let history = match (meta.agent, &kept.last, self.session_log(&session)) {
+        let past = match (meta.agent, &kept.last, self.session_log(&session)) {
             (Agent::Claude, Some(last), Some((log, _))) => {
                 let cut = history::read_to(&log, Some(last));
-                if cut.is_empty() {
+                if cut.frames.is_empty() {
                     history::read(&log)
                 } else {
                     cut
                 }
             }
-            _ => Vec::new(),
+            _ => history::Past::default(),
         };
         {
             let mut shared = tab.lock();
@@ -3350,10 +3414,12 @@ impl Core {
             shared.ready = true;
             shared.covered = covers;
             shared.checked = covers;
-            if !history.is_empty() {
-                let mut frame = own("history", json!({}));
-                frame["frames"] = Value::Array(history);
+            if !past.frames.is_empty() {
+                let frame = history_frame(past.frames, past.older.as_ref());
                 tab.push(&mut shared, frame);
+            }
+            if let Some(older) = past.older {
+                let _ = tab.older.set(older);
             }
             if let Some(info) = shared.info.clone() {
                 tab.push(&mut shared, own("info", json!({ "info": info })));
@@ -3420,7 +3486,7 @@ impl Core {
         if mode == CodexMode::ReadOnly {
             made.codex.mode = CodexChatMode::ReadOnly;
         }
-        self.make_chat(made, ChatSession::Resume(session.to_string()), Vec::new())
+        self.make_chat(made, ChatSession::Resume(session.to_string()), history::Past::default())
     }
 
     /// The chats a record names: by tab, the session, whether a turn of it is at work and whether

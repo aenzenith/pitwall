@@ -218,6 +218,14 @@ export type ChatExit = { id: number; code: number | null; reason: ChatExitReason
 export type ChatPending = { requestId: string; request: CliRequest };
 export type ChatBuffer = { seq: number; frames: ChatFrame[]; state: ChatState; info: ChatInfo | null; pending: ChatPending[]; remote?: ChatRemote | null };
 
+/** What is still before the earliest turns a chat holds (`Core::chat_older`): Codex's cursor or
+ * the place in the Claude session's log, and how many of the user's turns it holds when that is
+ * known (Codex doesn't tell). */
+export type ChatOlderPlace = { cursor: string | number; turns: number | null };
+
+/** A page of a chat's earlier turns, oldest first, and what is still before them. */
+export type ChatOlder = { frames: ChatFrame[]; older: ChatOlderPlace | null };
+
 // ---------------------------------------------------------------- what the window sends
 
 export type ChatOutgoing = {

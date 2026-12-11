@@ -3077,6 +3077,7 @@
   "chat.empty.add": "例を追加",
   "chat.empty.addPlaceholder": "例を書いて Return を押します",
   "chat.earlier": "以前のメッセージを表示（{count}）",
+  "chat.earlierMore": "以前のメッセージを表示",
   "chat.toEnd": "末尾へ移動",
   "chat.showAll": "すべて表示",
   "chat.copied": "コピーしました",

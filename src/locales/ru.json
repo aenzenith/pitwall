@@ -3455,6 +3455,7 @@
   "chat.empty.add": "Добавить подсказку",
   "chat.empty.addPlaceholder": "Напишите подсказку и нажмите Return",
   "chat.earlier": "Показать более ранние сообщения ({count})",
+  "chat.earlierMore": "Показать более ранние сообщения",
   "chat.toEnd": "В конец",
   "chat.showAll": "Показать всё",
   "chat.copied": "Скопировано",

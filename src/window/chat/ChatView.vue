@@ -30,6 +30,7 @@ import {
   limitClosed,
   limitKey,
   loadChat,
+  loadOlder,
   markUsed,
   noteControl,
   registerComposer,
@@ -289,7 +290,24 @@ onBeforeUnmount(() => {
   clearTimeout(letGo);
 });
 
+/** The turns before those drawn: those held and not drawn, and those still to be asked for
+ * (`older`), how many when that is known (Codex doesn't tell). */
+const earlierLabel = computed(() => {
+  const older = model.value.older;
+  if (older && older.turns === null) return t("chat.earlierMore");
+  return t("chat.earlier", { count: hiddenTurns.value + (older?.turns ?? 0) });
+});
+
 async function showEarlier(): Promise<void> {
+  // Fewer held than a page: the next page of what is still before them comes first.
+  if (hiddenTurns.value < PAGE && model.value.older) {
+    const before = turns.value.length;
+    await loadOlder(id.value);
+    if (gone) return;
+    // What a trim took out is counted from the conversation's start, which moved back.
+    if (trimmedFrom !== null) trimmedFrom += turns.value.length - before;
+  }
+  if (!hiddenTurns.value) return;
   shownCount.value += PAGE;
   await drawMore(PAGE);
   settle();
@@ -1790,7 +1808,9 @@ const retryText = computed(() => {
             <Icon name="info" :size="13" />
             <span>{{ t("chat.plugins.failed", { count: pluginErrors.length }) }}</span>
           </button>
-          <button v-if="hiddenTurns && whole" type="button" data-h="btn" data-quiet class="earlier" @click="showEarlier">{{ t("chat.earlier", { count: hiddenTurns }) }}</button>
+          <button v-if="(hiddenTurns || model.older) && whole" type="button" data-h="btn" data-quiet class="earlier" :disabled="model.olderLoading" :aria-busy="model.olderLoading" @click="showEarlier">
+            <Spinner v-if="model.olderLoading" :size="11" />{{ earlierLabel }}
+          </button>
           <ChatTurn
             v-for="turn in shownTurns"
             :key="turn.key"
@@ -2232,6 +2252,9 @@ const retryText = computed(() => {
 }
 
 .earlier {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   align-self: center;
   padding: 4px 10px;
   border: 0;

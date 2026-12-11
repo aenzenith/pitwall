@@ -163,6 +163,8 @@ enum Call {
     Quiet,
     /// The thread's past asked again after a reattach, cut where the window was (`wire_back`).
     Back,
+    /// A page of the turns before those the window holds, for the core's `pitwall_older`.
+    Older { request: String },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -284,6 +286,10 @@ pub struct Shim {
     /// snapshot.
     #[serde(skip)]
     history: Vec<Value>,
+    /// Where the turns before that past begin (Codex's `nextCursor`), given with it: never in a
+    /// snapshot.
+    #[serde(skip)]
+    older: Option<String>,
     version: Option<String>,
     thread: Option<String>,
     title: Option<String>,
@@ -353,6 +359,7 @@ impl Shim {
             ready: false,
             turns_due: false,
             history: Vec::new(),
+            older: None,
             version: None,
             thread: None,
             title: None,
@@ -649,6 +656,15 @@ impl Shim {
                 let query = body.get("query").and_then(Value::as_str).unwrap_or_default().to_string();
                 let params = json!({ "query": query, "roots": [self.setup.cwd], "cancellationToken": null });
                 vec![self.rpc("fuzzyFileSearch", params, Call::Answer { request, how: Reply::Files })]
+            }
+            // A page of the thread's earlier turns, from the cursor Codex gave with the last one
+            // (`Core::chat_older`).
+            "pitwall_older" => {
+                let (Some(thread), Some(cursor)) = (self.thread.clone(), body.get("cursor").and_then(Value::as_str).filter(|cursor| !cursor.is_empty())) else {
+                    return unserved();
+                };
+                let params = json!({ "threadId": thread, "cursor": cursor, "limit": HISTORY_TURNS, "sortDirection": "desc", "itemsView": "full" });
+                vec![self.rpc("thread/turns/list", params, Call::Older { request })]
             }
             "mcp_status" => {
                 let servers: Vec<Value> = self
@@ -971,8 +987,15 @@ impl Shim {
                 let mut turns = result.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
                 turns.reverse();
                 self.history = turns.iter().flat_map(past_turn).collect();
+                self.older = next_cursor(&result);
                 self.turns_due = false;
                 self.finish(&mut out);
+            }
+            Call::Older { request } => {
+                let mut turns = result.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
+                turns.reverse();
+                let frames: Vec<Value> = turns.iter().flat_map(past_turn).collect();
+                out.push(Self::reply_core(&request, json!({ "frames": frames, "older": older_of(next_cursor(&result)) })));
             }
             // The past after a reattach: up to where the window was, then what waited for it. Nothing
             // else changes with it; one given up on is let go.
@@ -982,7 +1005,7 @@ impl Shim {
                     turns.reverse();
                     let frames: Vec<Value> = cut(turns, &back.shown).iter().flat_map(past_turn).collect();
                     if !frames.is_empty() {
-                        out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": frames })));
+                        out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": frames, "older": older_of(next_cursor(&result)) })));
                     }
                     out.extend(back.begun.into_iter().chain(back.held).map(Out::Core));
                 }
@@ -1219,6 +1242,7 @@ impl Shim {
                 self.finish(&mut out);
             }
             Call::Back => self.let_back(&mut out),
+            Call::Older { request } => out.push(Self::fail_core(&request, &text)),
             Call::Start { messages } => {
                 self.starting = false;
                 self.stop_answered(&mut out);
@@ -1280,7 +1304,7 @@ impl Shim {
             return;
         };
         if !self.history.is_empty() {
-            out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": std::mem::take(&mut self.history) })));
+            out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": std::mem::take(&mut self.history), "older": older_of(self.older.take()) })));
         }
         let models: Vec<Value> = self.models.iter().flatten().filter(|model| model.get("hidden").and_then(Value::as_bool) != Some(true)).filter_map(model_info).collect();
         let commands: Vec<Value> = COMMANDS.iter().map(|(name, description)| json!({ "name": name, "description": description, "builtin": true })).collect();
@@ -1915,6 +1939,17 @@ fn said(item: &Value, turn: &Value) -> Option<Value> {
 /// A turn of the thread's past as the frames of a log (`history.rs`'s shapes): the user's words
 /// (pictures counted, not carried), what the agent said and the calls it made, its thinking left
 /// out.
+/// Where the turns before a page of `thread/turns/list` begin; none once it reached the first.
+fn next_cursor(result: &Value) -> Option<String> {
+    result.get("nextCursor").and_then(Value::as_str).filter(|cursor| !cursor.is_empty()).map(str::to_string)
+}
+
+/// A `history` frame's `older` (`Core::chat_older`): Codex's cursor; how many turns it holds isn't
+/// told.
+fn older_of(cursor: Option<String>) -> Value {
+    cursor.map_or(Value::Null, |cursor| json!({ "cursor": cursor, "turns": null }))
+}
+
 fn past_turn(turn: &Value) -> Vec<Value> {
     let id = turn.get("id").cloned().unwrap_or(Value::Null);
     let mut frames = Vec::new();

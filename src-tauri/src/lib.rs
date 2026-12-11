@@ -605,6 +605,7 @@ pub fn run() {
             commands::marketplaces,
             commands::marketplace_act,
             commands::chat_buffer,
+            commands::chat_older,
             commands::chat_to_terminal,
             commands::tab_move_account,
             commands::chat_restart,

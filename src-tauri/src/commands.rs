@@ -2253,6 +2253,14 @@ pub fn chat_buffer(state: State<'_, AppState>, id: u64, since: u64) -> Result<cr
     state.core.chat_buffer(id, since)
 }
 
+/// A page of a chat's earlier turns before `cursor`: read from the session's log, or asked of
+/// Codex (one asleep woken for it), off the main thread.
+#[tauri::command]
+pub async fn chat_older(app: AppHandle, id: u64, cursor: serde_json::Value) -> Result<crate::core::ChatOlder, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.chat_older(id, &cursor)).await.map_err(|error| error.to_string())?
+}
+
 /// Ends the chat (up to its close ladder) and opens its session in the terminal: off the main
 /// thread.
 #[tauri::command]

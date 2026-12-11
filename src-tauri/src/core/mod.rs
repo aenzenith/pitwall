@@ -89,7 +89,7 @@ pub use mail::{AccountPatch, Contact, Digest, ImapForm, MailAccountView, MailBod
 pub use hosts::{CodeView, HostsSummary, HostsView, RunLog};
 pub use calendar::CalendarView;
 pub use clickup::{ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskPicked, TaskRow};
-pub use chat::{ChatBuffer, ChatInterruptReceipt, ChatOpen};
+pub use chat::{ChatBuffer, ChatInterruptReceipt, ChatOlder, ChatOpen};
 pub(crate) use restore::write_private;
 mod agents;
 mod codex_state;

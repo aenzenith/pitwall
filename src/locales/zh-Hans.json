@@ -3077,6 +3077,7 @@
   "chat.empty.add": "添加提示",
   "chat.empty.addPlaceholder": "写下一条提示，然后按 Return",
   "chat.earlier": "显示更早的消息（{count}）",
+  "chat.earlierMore": "显示更早的消息",
   "chat.toEnd": "跳到末尾",
   "chat.showAll": "显示全部",
   "chat.copied": "已复制",

@@ -3181,6 +3181,7 @@
   "chat.empty.add": "Öneri ekle",
   "chat.empty.addPlaceholder": "Bir öneri yaz ve Return'e bas",
   "chat.earlier": "Daha eski mesajları göster ({count})",
+  "chat.earlierMore": "Daha eski mesajları göster",
   "chat.toEnd": "Sona git",
   "chat.showAll": "Tümünü göster",
   "chat.copied": "Kopyalandı",
