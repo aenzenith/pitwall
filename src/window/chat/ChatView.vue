@@ -859,6 +859,39 @@ watch([containLongChat, shownTurns], () => {
 }, { flush: "post" });
 onBeforeUnmount(() => clearTimeout(containTimer));
 
+/* Code and output that scroll in their own box (a code block, a tool's result, a command's output):
+   each one that overflows is a scrolled layer of WebKit's own, nine of them with its bar, its clip
+   and its copy button, on screen or not, and every frame's compositing walks them all (a long turn
+   of an agent's, its many code blocks, made thousands of them; measured 11 Dec: 1,659 layers, 235
+   with them skipped). Each one is skipped while out of sight (`content-visibility: auto`), keeping
+   the height it last had: it clips what it holds already, so none looks otherwise. A contained
+   turn's are skipped with it. */
+const SCROLLERS = ".chat-md pre, .result, .out";
+let skipTimer: ReturnType<typeof setTimeout> | undefined;
+function skipScrollersSoon(): void {
+  if (!canContain || skipTimer !== undefined || gone) return;
+  skipTimer = setTimeout(() => {
+    skipTimer = undefined;
+    const rows = [...(thread.value?.querySelectorAll<HTMLElement>(SCROLLERS) ?? [])].filter((el) => {
+      if (el.dataset.skips !== undefined || el.closest("[data-hcontent]")) return false;
+      const box = el.querySelector<HTMLElement>(":scope > code") ?? el;
+      return box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1;
+    });
+    // Every box read before any style is written. What it keeps is its content's height, inside its
+    // padding (and its bar), as `contain-intrinsic-block-size` takes it.
+    const sizes = rows.map((el) => {
+      const cs = getComputedStyle(el);
+      return Math.max(0, el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
+    });
+    rows.forEach((el, i) => {
+      el.style.containIntrinsicBlockSize = `auto ${sizes[i]}px`;
+      el.style.contentVisibility = "auto";
+      el.dataset.skips = "";
+    });
+  }, 250);
+}
+onBeforeUnmount(() => clearTimeout(skipTimer));
+
 let grower: ResizeObserver | null = null;
 onMounted(() => {
   following = ui.value.stuck;
@@ -875,6 +908,7 @@ onMounted(() => {
   });
   grower = new ResizeObserver(() => {
     containSoon();
+    skipScrollersSoon();
     if (following) toEnd();
     keepHeld();
     if (lookAgain !== undefined) refindSoon();
@@ -2857,6 +2891,16 @@ const retryText = computed(() => {
   syntax: "<number>";
   inherits: false;
   initial-value: 0;
+}
+
+/* Where the stuck message ends over its turn's box (`underStuck`, ChatTurn's `.flow[data-under]`
+   mask): never inherited either. It moves each time the view does under a message that grows, and
+   inherited it restyled the whole turn, every step of a long one, over a tenth of a second each time
+   (measured 11 Dec). */
+@property --under {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 
 ::highlight(chat-find) {

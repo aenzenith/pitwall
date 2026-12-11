@@ -23,6 +23,27 @@
       }
     },
     {
+      "kind": "fix",
+      "title": {
+        "en": "Long chats stay smooth",
+        "tr": "Uzun sohbetlerdeki takılma düzeltildi",
+        "de": "Lange Chats laufen flüssig",
+        "es": "Los chats largos van fluidos",
+        "ru": "Длинные чаты больше не тормозят",
+        "ja": "長いチャットもなめらかに",
+        "zh-Hans": "长对话也很流畅"
+      },
+      "body": {
+        "en": "A long conversation no longer stutters while Claude or Codex writes, and scrolling through one full of code is lighter.",
+        "tr": "Claude ya da Codex yazarken uzun bir sohbet artık takılmaz. İçinde bolca kod olan bir sohbette kaydırmak da hafifledi.",
+        "de": "Ein langer Chat ruckelt nicht mehr, während Claude oder Codex schreibt, und durch viel Code scrollst du leichter.",
+        "es": "Un chat largo ya no se traba mientras Claude o Codex escribe, y moverse por uno lleno de código es más ligero.",
+        "ru": "Длинный чат больше не подтормаживает, пока пишет Claude или Codex, а листать чат с кучей кода стало легче.",
+        "ja": "Claude や Codex が書いている間も長いチャットがカクつかなくなり、コードの多いチャットのスクロールも軽くなりました。",
+        "zh-Hans": "Claude 或 Codex 输出时，长对话不再卡顿；在满是代码的对话里滚动也更轻快了。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "More ways through your mail",
