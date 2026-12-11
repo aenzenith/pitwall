@@ -4423,7 +4423,6 @@
   "mail.bind.pick": "Projekt wählen",
   "mail.bind.search": "Projekte durchsuchen",
   "mail.bind.none": "Keine Projekte",
-  "mail.bind.pickOne": "Projekt wählen",
   "mail.bind.suggest": "Mit {name} verknüpfen",
   "mail.bind.remove": "Verknüpfung lösen",
   "mail.bind.why.thread": "Diese Unterhaltung ist mit dem Projekt verknüpft",

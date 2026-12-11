@@ -45,8 +45,8 @@ export type ContextSubItem = {
 /** A choice, a rule, or a head over the choices that follow it. */
 export type ContextSubEntry = ContextSubItem | { kind: "sep"; key: string } | { kind: "head"; key: string; label: string };
 
-/** A row, or a rule between rows. */
-export type ContextEntry = ContextItem | { kind: "sep"; key: string };
+/** A row, a rule between rows, or a head over the rows that follow it. */
+export type ContextEntry = ContextItem | { kind: "sep"; key: string } | { kind: "head"; key: string; label: string };
 
 /**
  * A right click's menu drawn by Pitwall in the kit's look (a pane of the HUD's, as ProjectMenu's
@@ -273,7 +273,8 @@ onBeforeUnmount(() => hide());
       @mouseleave="subOf === null && (active = -1)"
     >
       <template v-for="(entry, i) in entries" :key="entry.key">
-        <div v-if="entry.kind === 'sep'" class="msep" data-h="rule" role="separator"></div>
+        <div v-if="entry.kind === 'head'" class="mh" aria-hidden="true">{{ entry.label }}</div>
+        <div v-else-if="entry.kind === 'sep'" class="msep" data-h="rule" role="separator"></div>
         <div
           v-else
           role="menuitem"

@@ -2,6 +2,27 @@
   "since": "1.37.0",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Mail stays put while you read",
+        "tr": "Okuduğun posta artık yerinden oynamıyor",
+        "de": "Mails bleiben beim Lesen an ihrem Platz",
+        "es": "El correo se queda quieto mientras lees",
+        "ru": "Письмо стоит на месте, пока вы читаете",
+        "ja": "読んでいる間もメールはそのまま",
+        "zh-Hans": "阅读时邮件稳稳不动"
+      },
+      "body": {
+        "en": "The project, the earlier messages and a reply being drafted now live in their own buttons, so nothing pushes the mail down.",
+        "tr": "Proje, konuşmadaki önceki postalar ve yazılmakta olan yanıt artık kendi düğmelerinde duruyor, postayı aşağı iten bir şey kalmadı.",
+        "de": "Projekt, frühere Nachrichten und ein Antwortentwurf in Arbeit stecken jetzt in ihren eigenen Knöpfen, nichts schiebt die Mail mehr nach unten.",
+        "es": "El proyecto, los mensajes anteriores y la respuesta que se está redactando viven ahora en sus propios botones, así que nada empuja el correo hacia abajo.",
+        "ru": "Проект, прежние письма беседы и черновик ответа теперь живут в своих кнопках, и ничто не сдвигает письмо вниз.",
+        "ja": "プロジェクト、会話の以前のメール、作成中の返信はそれぞれのボタンに収まり、メールが下に押し出されることはなくなりました。",
+        "zh-Hans": "项目、会话里的早先邮件和正在起草的回复现在都放在各自的按钮里，不会再把邮件往下推。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Mail pictures no longer lag",

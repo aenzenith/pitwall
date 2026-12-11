@@ -4756,7 +4756,6 @@
   "mail.bind.pick": "Выберите проект",
   "mail.bind.search": "Поиск проектов",
   "mail.bind.none": "Нет проектов",
-  "mail.bind.pickOne": "Выбрать проект",
   "mail.bind.suggest": "Привязать к {name}",
   "mail.bind.remove": "Отвязать",
   "mail.bind.why.thread": "Эта переписка привязана к проекту",

@@ -4385,7 +4385,6 @@
   "mail.bind.pick": "Bir proje seç",
   "mail.bind.search": "Projelerde ara",
   "mail.bind.none": "Proje yok",
-  "mail.bind.pickOne": "Projeyi seç",
   "mail.bind.suggest": "{name} projesine bağla",
   "mail.bind.remove": "Bağı kaldır",
   "mail.bind.why.thread": "Bu konuşma bu projeye bağlı",

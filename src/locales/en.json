@@ -4424,7 +4424,6 @@
   "mail.bind.pick": "Pick a project",
   "mail.bind.search": "Search projects",
   "mail.bind.none": "No projects",
-  "mail.bind.pickOne": "Pick the project",
   "mail.bind.suggest": "Bind to {name}",
   "mail.bind.remove": "Unbind",
   "mail.bind.why.thread": "This conversation is bound to the project",

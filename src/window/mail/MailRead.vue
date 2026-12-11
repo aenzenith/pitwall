@@ -112,6 +112,26 @@ function openCard(): void {
   pageAsked.value = "board";
 }
 
+/** A menu under the button clicked, kept inside the window by the menu itself. */
+function menuUnder(event: MouseEvent, entries: ContextEntry[]): void {
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  menu.value?.show({ clientX: box.left, clientY: box.bottom + 4 }, entries);
+}
+
+/** The bound project's button: why it is bound, its red run, its card, and the unbinding. */
+function projectMenu(event: MouseEvent): void {
+  const path = props.item.project;
+  if (!path) return;
+  const entries: ContextEntry[] = [];
+  if (props.item.bind) entries.push({ kind: "head", key: "why", label: t(WHY[props.item.bind]) });
+  const run = red.value;
+  if (run) entries.push({ kind: "item", key: "red", label: runTitle(run), icon: "pull-request", danger: true, run: () => openOnCheckpoint(path) });
+  if (cardId.value) entries.push({ kind: "item", key: "card", label: t("mail.card.open"), icon: "board", run: openCard });
+  if (run || cardId.value) entries.push({ kind: "sep", key: "sep" });
+  entries.push({ kind: "item", key: "unbind", label: t("mail.bind.remove"), icon: "close", run: () => void unbind() });
+  menuUnder(event, entries);
+}
+
 /* ---------- the project picked in a pane under its button ---------- */
 
 type Pop = { kind: "bind" | "clash" | "write"; anchor: HTMLElement };
@@ -156,9 +176,19 @@ async function write(path: string | null, note: string): Promise<void> {
   }
 }
 
+/** The agent's button: its pane while nothing is written, the stop while its agent writes. */
 function askWrite(event: MouseEvent): void {
-  ask("write", event);
+  if (drafting.value) stopDraft();
+  else ask("write", event);
 }
+
+/** What the agent's button says it does: the reason it failed, what it is writing, or its word. */
+const agentTip = computed(() => {
+  if (draftError.value) return draftError.value;
+  const going = drafting.value;
+  if (!going) return t(agentKey("mail.agent.write", agent.value));
+  return going.path ? t(agentKey("mail.agent.writing", going.agent), { name: projectName(going.path) }) : t(agentKey("mail.agent.writingFree", going.agent));
+});
 
 function stopDraft(): void {
   draftAsk += 1;
@@ -189,7 +219,7 @@ function agentMenu(point: { clientX: number; clientY: number }): void {
 }
 
 function agentKeyDown(event: KeyboardEvent): void {
-  if (event.key !== "ArrowDown") return;
+  if (event.key !== "ArrowDown" || drafting.value) return;
   event.preventDefault();
   const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
   agentMenu({ clientX: box.left, clientY: box.bottom + 4 });
@@ -218,19 +248,19 @@ async function save(attachment: MailAttachment): Promise<void> {
 
 /* ---------- the conversation ---------- */
 
-const earlierOpen = ref(false);
 const earlier = computed(() => props.body?.conversation ?? []);
-const earlierWho = computed(() => {
-  const seen = new Set<string>();
-  const own = account.value?.address.toLowerCase();
-  for (const mail of earlier.value) seen.add(mail.from.address.toLowerCase() === own ? t("mail.read.you") : who(mail.from));
-  return [...seen].slice(0, 3).join(", ");
-});
+/** The menu lists this many of them, the latest first. */
+const EARLIER_SHOWN = 15;
 
-function openEarlier(event: KeyboardEvent, id: string): void {
-  if (event.key !== "Enter" && event.key !== " ") return;
-  event.preventDefault();
-  emit("select", id);
+/** The conversation's earlier mails, in a menu under the header's count: one picked opens. */
+function earlierMenu(event: MouseEvent): void {
+  const own = account.value?.address.toLowerCase();
+  const entries: ContextEntry[] = [{ kind: "head", key: "head", label: t("mail.read.earlier", { count: earlier.value.length }) }];
+  for (const mail of earlier.value.slice(-EARLIER_SHOWN).reverse()) {
+    const from = mail.from.address.toLowerCase() === own ? t("mail.read.you") : who(mail.from);
+    entries.push({ kind: "item", key: mail.id, label: `${from} · ${mail.snippet || mail.subject}`, meta: shortWhen(mail.date, now), run: () => emit("select", mail.id) });
+  }
+  menuUnder(event, entries);
 }
 
 const canArchive = computed(() => !!account.value?.roles.archive);
@@ -305,9 +335,15 @@ watch(
             <template v-if="item.to.length">{{ t("mail.read.to") }} {{ names(item.to) }}</template>
             <template v-if="item.cc.length"><template v-if="item.to.length"> · </template>{{ t("mail.read.cc") }} {{ names(item.cc) }}</template>
           </span>
+          <!-- The conversation's count opens its earlier mails in a menu, so nothing comes between
+               the actions and the body. -->
           <span class="wto">
             {{ t("mail.read.toAccount", { name: accountName(item.account) }) }} · {{ longWhen(item.date, now)
-            }}<template v-if="item.thread > 1"> · {{ t("mail.read.thread", { count: item.thread }) }}</template>
+            }}<template v-if="earlier.length">
+              · <button type="button" class="thr" data-h="btn" data-quiet data-cut="3" aria-haspopup="menu" @click="earlierMenu"
+                >{{ t("mail.read.thread", { count: Math.max(item.thread, earlier.length + 1) }) }}<Icon name="chevron-down" :size="10"
+              /></button></template
+            ><template v-else-if="item.thread > 1"> · {{ t("mail.read.thread", { count: item.thread }) }}</template>
           </span>
         </span>
       </div>
@@ -345,33 +381,87 @@ watch(
       <button type="button" class="ab card" data-h="btn" data-cut="4" :disabled="!body" :title="t('mail.card.title')" @click="carding = { give: false }">
         <Icon name="board" :size="13" /><span class="lbl">{{ t("mail.card.title") }}</span>
       </button>
-      <!-- No project yet: the card made of it, the one suggested and the pick, in the row between
-           the card and the agent. -->
-      <template v-if="!item.project && !item.clash?.length">
+      <!-- The project's place, between the card and the agent: the one bound (its menu holds why,
+           its red run, its card and the unbinding), the two that fit, or none yet (the card made of
+           it, the one suggested and the pick). A failure turns the button red, its reason the tip. -->
+      <button
+        v-if="item.project"
+        type="button"
+        :class="['ab', 'proj', { bad: !!bondError }]"
+        data-h="btn"
+        data-cut="4"
+        :data-tone="bondError ? 'bad' : undefined"
+        aria-haspopup="menu"
+        :disabled="bondBusy"
+        :title="bondError || (item.bind ? t(WHY[item.bind]) : projectName(item.project))"
+        @click="projectMenu"
+      >
+        <span :class="['lab', { hidden: bondBusy }]">
+          <i v-if="red" class="pdot" data-h="dot" data-tone="bad"></i><Icon v-else name="link" :size="13" /><span class="pn">{{ projectName(item.project) }}</span
+          ><Icon name="chevron-down" :size="10" class="cv" />
+        </span>
+        <Spinner v-if="bondBusy" class="over" :size="11" />
+      </button>
+      <button
+        v-else-if="item.clash?.length"
+        type="button"
+        :class="['ab', 'clash', { bad: !!bondError }]"
+        data-h="btn"
+        data-cut="4"
+        :data-tone="bondError ? 'bad' : 'warn'"
+        aria-haspopup="dialog"
+        :disabled="bondBusy"
+        :title="bondError || t('mail.bind.clash', { count: item.clash.length })"
+        @click="ask('clash', $event)"
+      >
+        <span :class="['lab', { hidden: bondBusy }]">
+          <Icon name="link" :size="13" /><span class="lbl">{{ t("mail.bind.clash", { count: item.clash.length }) }}</span><Icon name="chevron-down" :size="10" class="cv" />
+        </span>
+        <Spinner v-if="bondBusy" class="over" :size="11" />
+      </button>
+      <template v-else>
         <button v-if="cardId" type="button" class="ab" data-h="btn" data-cut="4" @click="openCard"><Icon name="board" :size="13" />{{ t("mail.card.open") }}</button>
         <button v-if="body?.suggest" type="button" class="ab" data-h="btn" data-cut="4" :disabled="bondBusy" @click="bind(body.suggest.path, 'from')">
           <Icon name="link" :size="13" />{{ t("mail.bind.suggest", { name: body.suggest.name }) }}
         </button>
-        <button type="button" class="ab bind" data-h="btn" data-cut="4" aria-haspopup="dialog" :disabled="bondBusy" :title="t('mail.bind.title')" @click="ask('bind', $event)">
+        <button
+          type="button"
+          :class="['ab', 'bind', { bad: !!bondError }]"
+          data-h="btn"
+          data-cut="4"
+          :data-tone="bondError ? 'bad' : undefined"
+          aria-haspopup="dialog"
+          :disabled="bondBusy"
+          :title="bondError || t('mail.bind.title')"
+          @click="ask('bind', $event)"
+        >
           <span :class="['lab', { hidden: bondBusy }]"><Icon name="link" :size="13" /><span class="lbl">{{ t("mail.bind.title") }}</span></span>
           <Spinner v-if="bondBusy" class="over" :size="11" />
         </button>
       </template>
+      <!-- The agent's button is also where its reply is being written (a click stops it) and where
+           it failed (red, the reason its tip). -->
       <button
         v-if="anyAgent"
         type="button"
-        class="ab agent"
+        :class="['ab', 'agent', { bad: !!draftError && !drafting }]"
         data-h="btn"
-        :data-tone="agent"
+        :data-tone="draftError && !drafting ? 'bad' : (drafting?.agent ?? agent)"
         data-cut="4"
-        :disabled="!body || !!drafting"
-        :aria-haspopup="'menu'"
-        :title="t(agentKey('mail.agent.write', agent))"
+        :disabled="!body"
+        :aria-haspopup="drafting ? undefined : 'menu'"
+        :aria-label="drafting ? `${agentTip} · ${t('common.stop')}` : undefined"
+        :title="agentTip"
         @click="askWrite"
-        @contextmenu.prevent="agentMenu($event)"
+        @contextmenu.prevent="!drafting && agentMenu($event)"
         @keydown="agentKeyDown"
       >
-        <AgentMark :agent="agent" :size="12" /><span class="lbl">{{ t(agentKey("mail.agent.write", agent)) }}</span>
+        <template v-if="drafting">
+          <Spinner :size="11" /><span class="lbl">{{ t(agentKey("mail.agent.writingFree", drafting.agent)) }}</span><Icon name="stop" :size="10" class="stopm" />
+        </template>
+        <template v-else>
+          <AgentMark :agent="agent" :size="12" /><span class="lbl">{{ t(agentKey("mail.agent.write", agent)) }}</span>
+        </template>
       </button>
       <span class="grow"></span>
       <!-- The quiet marks stand together at the right: on a pane too narrow for the row they go to
@@ -434,63 +524,12 @@ watch(
       </span>
     </div>
 
-    <!-- The project: bound (why, what goes on there), two that fit, a suggestion, or none yet. -->
-    <div v-if="item.project" class="bond" data-h="row" :data-state="red ? 'crash' : undefined" data-tick="2">
-      <span class="bp">{{ projectName(item.project) }}</span>
-      <span class="bl">{{ item.bind ? t(WHY[item.bind]) : "" }}</span>
-      <span class="grow"></span>
-      <button v-if="red" type="button" class="chipb bad" data-h="btn" data-cut="3" @click="openOnCheckpoint(item.project)">
-        <Icon name="pull-request" :size="12" />{{ runTitle(red) }}
-      </button>
-      <button v-if="cardId" type="button" class="chipb" data-h="btn" data-cut="3" @click="openCard"><Icon name="board" :size="12" />{{ t("mail.card.open") }}</button>
-      <button type="button" class="chipb" data-h="btn" data-cut="3" :disabled="bondBusy" @click="unbind">
-        <span :class="{ hidden: bondBusy }">{{ t("mail.bind.remove") }}</span><Spinner v-if="bondBusy" class="over" :size="11" />
-      </button>
-    </div>
-    <div v-else-if="item.clash?.length" class="bond" data-h="row" data-state="warn" data-tick="2">
-      <span class="bl">{{ t("mail.bind.clash", { count: item.clash.length }) }}</span>
-      <span class="grow"></span>
-      <button type="button" class="chipb" data-h="btn" data-cut="3" :disabled="bondBusy" @click="ask('clash', $event)">{{ t("mail.bind.pickOne") }}</button>
-    </div>
-    <p v-if="bondError" class="line bad" role="alert">{{ bondError }}</p>
-
-    <!-- The agent writing the reply. -->
-    <div v-if="drafting" class="dstrip" data-h="row" data-state="work" :data-agent="drafting.agent" data-tick="2" :data-tone="drafting.agent">
-      <AgentMark :agent="drafting.agent" :size="12" />
-      <span v-if="drafting.path">{{ t(agentKey("mail.agent.writing", drafting.agent), { name: projectName(drafting.path) }) }}</span>
-      <span v-else>{{ t(agentKey("mail.agent.writingFree", drafting.agent)) }}</span>
-      <Spinner :size="11" />
-      <span class="grow"></span>
-      <button type="button" class="sb" data-h="btn" data-cut="3" @click="stopDraft">{{ t("common.stop") }}</button>
-    </div>
-    <p v-else-if="draftError" class="line bad" role="alert">{{ draftError }}</p>
+    <!-- Nothing stands between the actions and the body: what the bond, the agent and the
+         conversation say is in their own buttons, so the body never moves down. A failure is also
+         said aloud, the button only showing it. -->
+    <p class="sr-only" role="alert">{{ bondError || draftError }}</p>
 
     <div class="scroll fadey" data-hclip>
-      <template v-if="earlier.length">
-        <button type="button" class="earlier" data-h="btn" data-cut="3" :aria-expanded="earlierOpen" @click="earlierOpen = !earlierOpen">
-          <Icon :name="earlierOpen ? 'chevron-down' : 'chevron'" :size="10" />
-          <span>{{ t("mail.read.earlier", { count: earlier.length }) }}</span>
-          <span class="eh">{{ earlierWho }}</span>
-        </button>
-        <template v-if="earlierOpen">
-          <div
-            v-for="mail in earlier"
-            :key="mail.id"
-            class="tc"
-            data-h="card"
-            data-cut="5"
-            role="button"
-            tabindex="0"
-            @click="emit('select', mail.id)"
-            @keydown="openEarlier($event, mail.id)"
-          >
-            <span class="tcw">{{ mail.from.address.toLowerCase() === account?.address.toLowerCase() ? t("mail.read.you") : who(mail.from) }}</span>
-            <span class="tcl">{{ mail.snippet || mail.subject }}</span>
-            <span class="tct">{{ shortWhen(mail.date, now) }}</span>
-          </div>
-        </template>
-      </template>
-
       <!-- Where the mail will stand: the kit's pane, its glass a shade lighter (data-alpha) so its
            ground and edge show, until it comes. -->
       <div v-if="!body && reading" class="wait" data-h="pane" data-cut="8 8 8 8" data-alpha="1.8"><Spinner :size="16" /></div>
@@ -718,49 +757,44 @@ watch(
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.bond {
-  margin: 0 14px 6px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 8px 10px 8px 14px;
-  font-size: 12px;
-  color: var(--text-subtle);
-}
-.bp {
-  flex-shrink: 0;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-weight: 500;
-  color: var(--text-strong);
-}
-/* Its words' width, cut only when the row runs out: .grow takes what is left. */
-.bl {
-  flex: 0 1 auto;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chipb {
-  position: relative;
+/* The conversation's count in the header's line, a quiet button in its words' face. */
+.thr {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 9px;
-  font-size: 11.5px;
+  gap: 3px;
+  width: auto;
+  height: auto;
+  padding: 0 4px;
+  margin: 0 -2px;
+  font: inherit;
+  line-height: inherit;
   color: var(--text-soft);
-  white-space: nowrap;
-  flex-shrink: 0;
 }
-.chipb.bad {
-  color: var(--crash-text);
-  flex-shrink: 1;
-  min-width: 0;
+.cv {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+/* The bound project's name, cut on a narrow pane; its red run a dot before it. */
+.pn {
+  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.pdot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+}
+.ab.clash {
+  color: var(--warn-text);
+}
+.ab.bad,
+.ab.bad .cv {
+  color: var(--bad-text);
+}
+.stopm {
+  flex-shrink: 0;
+  opacity: 0.85;
 }
 .line {
   margin: 0 22px 8px;
@@ -769,19 +803,6 @@ watch(
 }
 .bad {
   color: var(--bad-text);
-}
-.dstrip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  margin: 0 14px 8px;
-  padding: 3px 6px 3px 14px;
-  font-size: 12px;
-  color: var(--claude-soft);
-}
-.dstrip[data-tone="codex"] {
-  color: var(--codex-text);
 }
 .scroll {
   flex: 1;
@@ -843,52 +864,6 @@ watch(
   margin-top: 8px;
   font-size: 12px;
   color: var(--text-subtle);
-}
-.earlier {
-  align-self: flex-start;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 26px;
-  margin: 0 0 10px;
-  padding: 0 10px 0 8px;
-  font-size: 12px;
-  color: var(--text-soft);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.eh {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-faint);
-}
-.tc {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: baseline;
-  padding: 10px 14px;
-  margin-bottom: 8px;
-  font-size: 12.5px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.tcw {
-  font-weight: 500;
-  color: var(--text-name);
-  white-space: nowrap;
-}
-.tcl {
-  color: var(--text-subtle);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tct {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-faint);
-  white-space: nowrap;
 }
 .hidden {
   visibility: hidden;

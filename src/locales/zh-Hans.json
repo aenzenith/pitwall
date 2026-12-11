@@ -4258,7 +4258,6 @@
   "mail.bind.pick": "选择项目",
   "mail.bind.search": "搜索项目",
   "mail.bind.none": "没有项目",
-  "mail.bind.pickOne": "选择项目",
   "mail.bind.suggest": "关联到 {name}",
   "mail.bind.remove": "取消关联",
   "mail.bind.why.thread": "此对话已关联到该项目",

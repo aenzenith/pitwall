@@ -4515,7 +4515,6 @@
   "mail.bind.pick": "Elige un proyecto",
   "mail.bind.search": "Buscar proyectos",
   "mail.bind.none": "No hay proyectos",
-  "mail.bind.pickOne": "Elegir el proyecto",
   "mail.bind.suggest": "Vincular a {name}",
   "mail.bind.remove": "Quitar vínculo",
   "mail.bind.why.thread": "Esta conversación está vinculada al proyecto",

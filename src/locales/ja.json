@@ -4258,7 +4258,6 @@
   "mail.bind.pick": "プロジェクトを選択",
   "mail.bind.search": "プロジェクトを検索",
   "mail.bind.none": "プロジェクトなし",
-  "mail.bind.pickOne": "プロジェクトを選ぶ",
   "mail.bind.suggest": "{name} に紐付け",
   "mail.bind.remove": "紐付けを解除",
   "mail.bind.why.thread": "この会話はプロジェクトに紐付いています",
