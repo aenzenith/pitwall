@@ -51,6 +51,8 @@ type Placed = {
   dy: number;
   lead: string;
   fresh: boolean;
+  /** The opacity it shows now, easing toward what it should (FADE). */
+  op: number;
 };
 
 /** How a label comes and goes: out of nothing a little below where it stands, and back, on the
@@ -59,6 +61,10 @@ const COMING: Keyframe[] = [{ opacity: 0, translate: "0 6px" }, { translate: "0 
 const GOING: Keyframe[] = [{ translate: "0 0" }, { opacity: 0, translate: "0 6px" }];
 const COME: KeyframeAnimationOptions = { duration: 400, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
 const GO: KeyframeAnimationOptions = { duration: 320, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" };
+/** How quickly a label's opacity follows what it should show (s): about as its CSS transition of a
+ * quarter second did. Eased here, as its place is: a transition started by each frame's write cut
+ * the one before short, and WebKit kept every transition it cut, thousands in an afternoon. */
+const FADE = 0.08;
 
 const motionQuery = typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 
@@ -180,7 +186,7 @@ export class Labels {
         // Out of nothing: its size is read before it is shown, and its first opacity eases from 0.
         if (gentle(el)) el.style.opacity = "0";
         this.layer.appendChild(el);
-        entry = { el, html: "", cls: "", act: null, cap: 0, nat: 0, h: 0, sized: false, rest: null, item: null, dx: 0, out: null, alt: 0, dy: 0, lead: "", fresh: true };
+        entry = { el, html: "", cls: "", act: null, cap: 0, nat: 0, h: 0, sized: false, rest: null, item: null, dx: 0, out: null, alt: 0, dy: 0, lead: "", fresh: true, op: 0 };
         this.placed.set(item.id, entry);
         // A word that fades with its light's look (`fade`) needs no fade of its own.
         if (gentle(el) && item.fade === undefined) el.animate(COMING, COME);
@@ -332,7 +338,12 @@ export class Labels {
       const shows = alpha >= 0.03;
       entry.dx = each.dx + each.ax;
       entry.el.style.visibility = shows ? "visible" : "hidden";
-      entry.el.style.opacity = (shows ? alpha : 0).toFixed(3);
+      // Hidden at once, as before; shown, eased toward its alpha (FADE).
+      const to = shows ? alpha : 0;
+      entry.op = !shows || snap ? to : entry.op + (to - entry.op) * (1 - Math.exp(-dt / 1000 / FADE));
+      if (Math.abs(entry.op - to) < 0.003) entry.op = to;
+      else this.moving = true;
+      entry.el.style.opacity = entry.op.toFixed(3);
       entry.el.style.transform = `translate(${(at[0] + entry.dx).toFixed(1)}px,${(at[1] + entry.dy).toFixed(1)}px) translate(${item.ax ?? -50}%,${item.ay ?? -100}%)`;
       this.lead(each, project);
     }

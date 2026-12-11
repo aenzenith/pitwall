@@ -3552,7 +3552,6 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  transition: opacity 0.25s;
 }
 
 .overview .lb.act {
@@ -3610,7 +3609,6 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   padding: 3px 7px;
   border-radius: 5px;
   transition:
-    opacity 0.25s,
     color 0.2s,
     background 0.2s;
 }
@@ -4195,7 +4193,6 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   gap: 0;
   padding: 2px 7px;
   transition:
-    opacity 0.25s,
     color 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
     background-color 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
     border-color 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
