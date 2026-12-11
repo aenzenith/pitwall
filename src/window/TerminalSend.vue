@@ -309,6 +309,19 @@ defineExpose({ focus });
 </template>
 
 <style scoped>
+/* The browser's own ground and edge step off the window's kit buttons (its Send most of all, which
+   has no ground of its own here), so they show the kit's plate (WebGL) or, without it, hud.css's
+   glass, whose unlayered :where() rules this layer never outweighs (as dialog.css does). */
+@layer hud-reset {
+  button[data-h],
+  [data-h="seg"] > button {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
 .send-shade {
   position: absolute;
   inset: 0;
