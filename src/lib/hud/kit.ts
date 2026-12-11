@@ -1184,7 +1184,10 @@ void main(){
     }
     // A closed popup's copy, fading out where it was, stands as it was: no entrance again.
     const whole = FREEZE || wholeRoot(el) || !!(pop && pop._hGhost);
-    return { el, kind: el.dataset.h, pop: !!pop, r: { x: 0, y: 0, w: 0, h: 0 }, hover: 0, press: 0, charge: 0, flash: 0, sweep: 1, foc: 0, born: whole ? -1e4 : time + (+el.dataset.delay || 0), v: null, vv: 0, g: null, gv: 0, lock: null, turn: 0, scanT: 1, phase: FREEZE ? (++seq * 0.6180339) % 1 : Math.random(), scrollers: null, rows: null, _g: -1 };
+    // A window's own glass (a root that is its pane: Files, the mail composer, the terminal's find
+    // and send) comes whole with the window, as a popup's does (the user's word, 2026-12-11: the blur
+    // came late); its rim still sweeps round.
+    return { el, kind: el.dataset.h, pop: !!pop, win: el.dataset.hroot === "window", r: { x: 0, y: 0, w: 0, h: 0 }, hover: 0, press: 0, charge: 0, flash: 0, sweep: 1, foc: 0, born: whole ? -1e4 : time + (+el.dataset.delay || 0), v: null, vv: 0, g: null, gv: 0, lock: null, turn: 0, scanT: 1, phase: FREEZE ? (++seq * 0.6180339) % 1 : Math.random(), scrollers: null, rows: null, _g: -1 };
   }
   function scan() {
     needScan = false;
@@ -2099,8 +2102,9 @@ void main(){
           const rise = side === 0 || level ? 0 : side * Math.min(it.riseCap ?? 40, el.dataset.rise !== undefined ? clamp(+el.dataset.rise || 0, 0, 40) : Math.min(16, 0.055 * R.w));
           const g = el.dataset.grid ? el.dataset.grid.split(/\s+/).map(Number) : flat ? [0, 0, 0, 0] : [0, 0, 48, 40];
           const rim = still ? 1 : out3((time - it.born) / 0.55), sweep = still ? 1 : inOut((time - it.born - 0.2) / 0.55);
-          // A popup's glass is whole while its frontier sweeps across: SHEET_FS reads a negative fill so.
-          const fill = !it.pop ? sweep : sweep > 0.001 && sweep < 0.999 ? -sweep : 1;
+          // A popup's glass, and a window's own, is whole while its frontier sweeps across: SHEET_FS
+          // reads a negative fill so.
+          const fill = !(it.pop || it.win) ? sweep : sweep > 0.001 && sweep < 0.999 ? -sweep : 1;
           const band = still ? 1e4 : ((time * 26 + it.phase * 600) % (R.h + 420)) - R.h / 2 - 100;
           const sc = it.scanT < 1 ? { scanY: mix(-R.h / 2, R.h / 2 + 20, inOut(it.scanT)), scanA: Math.sin(Math.PI * it.scanT) ** 0.5 } : { scanY: 0, scanA: 0 };
           let warm = null, warmC = null;
