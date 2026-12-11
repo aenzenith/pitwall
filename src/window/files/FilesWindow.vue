@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import StatusIcon from "../../components/StatusIcon.vue";
@@ -7,7 +7,6 @@ import { agentOn } from "../../lib/agents";
 import { attachToChat, useChatLink } from "../../lib/chat/filesLink";
 import { absolutePath, changesOf, closeFiles, closeShownTab, COMMIT_TAB, filesWindows, followGit, forgetFiles, minimizeFiles, openFile, peekFiles, raiseFiles, refreshFiles, toggleFolder, type FilesWin, type Rect } from "../../lib/explorer";
 import { dirtyFiles, duplicate, followDisk, parentOf, startTreeEdit, type Buffer } from "../../lib/fileEdit";
-import { gitLine } from "../../lib/format";
 import { KIT } from "../../lib/hud/kit";
 import { holding, moving } from "../../lib/holding";
 import { t } from "../../lib/i18n";
@@ -388,6 +387,11 @@ function onKey(event: KeyboardEvent): void {
 /** What Git sees changed, on the Source control tab's badge. */
 const changeCount = computed(() => (files.value ? changesOf(files.value).length : 0));
 
+/** The status bar along the window's foot: the branch here, the file's own (FileViewer's)
+ *  put in after it. */
+const statusBar = ref<HTMLElement | null>(null);
+provide("files-status", statusBar);
+
 /** A tab shows its panel; the one shown, pressed again, hides it (the file takes the room). */
 function pickSide(side: "files" | "scm"): void {
   win.side = win.side === side ? null : side;
@@ -484,13 +488,14 @@ function winLeave(el: Element, done: () => void): void {
         <StatusIcon :project="project" ring="transparent" />
         <span class="title">{{ project.name }}</span>
         <span class="sub">{{ t("files.title") }}</span>
-        <span v-if="project.git" class="branch">{{ gitLine(project.git) }}</span>
         <span class="grow"></span>
         <button type="button" class="icon small" data-h="btn" data-quiet :aria-label="t('files.minimize')" :title="t('files.minimize')" @click="minimizeFiles(win)"><Icon name="minus" :size="14" /></button>
         <button type="button" class="icon small" data-h="btn" data-quiet :aria-label="t('common.close')" :title="t('common.close')" @click="closeFiles(win.path)"><Icon name="close" :size="13" /></button>
+        <span class="line across" data-h="rule" data-k="1.25" aria-hidden="true"></span>
       </header>
 
       <div class="body">
+        <span class="line down side-line" data-h="rule" data-k="1.67" aria-hidden="true"></span>
         <nav class="activity" data-h="list" :aria-label="t('scm.sideTabs')">
           <button type="button" data-h="row" :class="['side-tab', { on: win.side === 'files' }]" :aria-pressed="win.side === 'files'" :aria-label="t('files.title')" :title="t('files.title')" @click="pickSide('files')">
             <Icon name="files" :size="19" />
@@ -506,13 +511,11 @@ function winLeave(el: Element, done: () => void): void {
           :files="files"
           :style="{ width: `${win.tree}px` }"
           class="tree"
-          data-h="pane"
-          data-cut="7 7 7 7"
           @menu="(at, file, dir) => itemMenu(at, file, dir, [], true)"
           @act="treeAct"
           @created="created"
         />
-        <SourceControl v-else-if="win.side === 'scm'" :files="files" :project="project" :style="{ width: `${win.tree}px` }" v-model:split="win.scmSplit" class="tree" data-h="pane" data-cut="7 7 7 7" @menu="(event, file) => itemMenu(event, file, false)" />
+        <SourceControl v-else-if="win.side === 'scm'" :files="files" :project="project" :style="{ width: `${win.tree}px` }" v-model:split="win.scmSplit" class="tree" @menu="(event, file) => itemMenu(event, file, false)" />
         <div
           v-if="win.side"
           class="split"
@@ -526,9 +529,23 @@ function winLeave(el: Element, done: () => void): void {
           @pointerup="endSplit"
           @pointercancel="endSplit"
           @keydown="splitKey"
-        ></div>
+        >
+          <span class="line down" data-h="rule" data-k="1.67" aria-hidden="true"></span>
+        </div>
         <FileViewer ref="viewer" :files="files" :reveal-label="revealLabel" @menu="(event, file, head) => itemMenu(event, file, false, head)" />
       </div>
+
+      <footer ref="statusBar" class="statusbar">
+        <span class="line across" data-h="rule" data-k="1.25" aria-hidden="true"></span>
+        <template v-if="project.git">
+          <span class="git" :title="project.git.branch">
+            <Icon name="source-control" :size="12" />
+            <span class="git-branch">{{ project.git.branch }}</span>
+            <span v-if="project.git.ahead || project.git.behind" class="git-sync">↑{{ project.git.ahead }} ↓{{ project.git.behind }}</span>
+          </span>
+          <button type="button" class="icon refresh" data-h="btn" data-quiet :aria-label="t('scm.refresh')" :title="t('scm.refresh')" @click="refreshFiles(files)"><Icon name="restart" :size="12" /></button>
+        </template>
+      </footer>
 
       <template v-if="!win.maximized">
         <span v-for="edge in EDGES" :key="edge" :class="['edge', edge]" aria-hidden="true" @pointerdown="begin($event, edge)" @pointermove="move" @pointerup="end" @pointercancel="end"></span>
@@ -579,8 +596,9 @@ function winLeave(el: Element, done: () => void): void {
   --files-badge: rgba(201, 138, 0, 0.13);
 }
 
-/* The head is plain: no ground and no line of its own under it. */
+/* The head is plain, no ground of its own; the kit's line under it, edge to edge. */
 .bar {
+  position: relative;
   height: 38px;
   flex-shrink: 0;
   display: flex;
@@ -615,40 +633,107 @@ function winLeave(el: Element, done: () => void): void {
   white-space: nowrap;
 }
 
-.branch {
-  min-width: 0;
-  flex-shrink: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-faint);
-}
-
 .grow {
   flex: 1;
 }
 
+/* The room: the activity bar, the tree and the file side by side between the head and the
+   status bar, each ending on the same line. The file's screen runs to the window's right edge, a
+   pixel left for the frame's line. */
 .body {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
-  padding: 0 10px 10px 4px;
+  padding: 0 1px 0 4px;
 }
 
-/* The list of the tree's pane, on the window's glass beside it (cut 7). */
+/* The kit's lines, whole: under the head and over the status bar from one edge to the other, the
+   activity bar's and the tree's right sides from the one to the other, each ending on another or on
+   the frame (the user's word, 2026-12-11). */
+.line.across {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.bar > .line {
+  bottom: 0;
+}
+
+.statusbar > .line {
+  top: 0;
+}
+
+.line.down {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  height: auto;
+  pointer-events: none;
+}
+
+/* The activity bar's last pixel: the tree, or the file with no tree, starts beside it. */
+.side-line {
+  left: 49px;
+}
+
+/* The tree on the window's glass, no pane of its own. */
 .tree {
   flex-shrink: 0;
   min-width: 0;
 }
 
-/* The kit's CSS glass (Sade, no WebGL 2): a pane inside the window is a tint, not glass again. */
-:root:not(.h-gl) .tree {
-  background: var(--fill);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: inset 0 0 0 1px var(--line);
-  border-radius: 6px;
+/* The status bar along the window's foot: the branch at its left, the file's (FileViewer's) after it. */
+.statusbar {
+  position: relative;
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px 0 14px;
+  font-size: 11.5px;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+
+/* Where the bar is short, the branch gives way first: the file's cells and buttons keep their room. */
+.git {
+  flex: 0 100 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-soft);
+}
+
+.git :deep(svg) {
+  flex-shrink: 0;
+  color: var(--text-faint);
+}
+
+.git-branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.git-sync {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.refresh {
+  width: 24px;
+  height: 22px;
+  flex-shrink: 0;
 }
 
 /* VS Code's activity bar as a list of the kit's: the one shown takes its light. */
@@ -710,12 +795,17 @@ function winLeave(el: Element, done: () => void): void {
   cursor: col-resize;
 }
 
+/* Over the kit's line, brighter while the pointer can move it. */
+.split > .line {
+  left: 6px;
+}
+
 .split::after {
   content: "";
   position: absolute;
-  left: 3px;
-  top: 10px;
-  bottom: 10px;
+  left: 6px;
+  top: 0;
+  bottom: 0;
   width: 1px;
   background: transparent;
   transition: background 0.15s;

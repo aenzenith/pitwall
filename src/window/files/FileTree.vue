@@ -674,14 +674,15 @@ defineExpose({ focusSearch });
   min-height: 0;
 }
 
-/* The kit's field at the pane's top (lit while it has the keyboard), its three switches inside. */
+/* The kit's field at the pane's top (lit while it has the keyboard), its three switches inside; it ends
+   on the line the tabs beside it end on. */
 .search {
   display: flex;
   align-items: center;
   gap: 6px;
   height: 28px;
   box-sizing: border-box;
-  margin: 8px 8px 6px;
+  margin: 6px 8px 0;
   padding: 0 3px 0 9px;
   color: var(--text-faint);
   flex-shrink: 0;
@@ -741,7 +742,7 @@ defineExpose({ focusSearch });
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 4px 6px 12px;
+  padding: 6px 6px 12px;
 }
 
 /* The picked row is kept in view by its offset from here. */

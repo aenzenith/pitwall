@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
@@ -22,6 +22,9 @@ import ImageView, { type PictureInfo } from "./ImageView.vue";
 import MarkdownView from "./MarkdownView.vue";
 
 const props = defineProps<{ files: ProjectFiles; revealLabel: string }>();
+
+/** The window's status bar (FilesWindow), the bar at the foot goes into: the window's whole width. */
+const statusTo = inject<Ref<HTMLElement | null> | null>("files-status", null);
 const emit = defineEmits<{ menu: [event: MouseEvent, path: string, head: MenuEntry[]] }>();
 
 const active = computed(() => props.files.active);
@@ -557,7 +560,9 @@ defineExpose({
       <DiffView v-else-if="mode === 'diff' && diffLines" :lines="diffLines" :palette="palette" :tokens="tokens" @line="showLine" />
       <CodeView v-else ref="code" :text="text" :palette="palette" :tokens="tokens" :gutter="gutter" :current="current" @line="pickLine" />
 
+      <Teleport :to="statusTo || 'body'" :disabled="!statusTo" defer>
       <div class="status">
+        <span class="grow"></span>
         <template v-if="editorShown && buffer && caret">
           <button type="button" class="item cell" :title="t('files.edit.goto')" @click="editor?.openGoto()">{{ t("files.edit.caret", { line: caret.line, column: caret.column }) }}<template v-if="caret.picked > 1"> · {{ t("files.edit.carets", { count: caret.picked }) }}</template></button>
           <button type="button" class="item cell" :title="t('files.edit.indent')" @click="indentMenu">{{ buffer.indent === "\t" ? t("files.edit.tabs") : t("files.edit.spaces", { count: buffer.indent.length }) }}</button>
@@ -595,7 +600,6 @@ defineExpose({
           </button>
         </template>
         <span v-if="commit" class="item mono">{{ commit.slice(0, 12) }}</span>
-        <span class="grow"></span>
         <template v-if="!commit">
           <button v-if="buffer?.dirty" type="button" class="open save" data-h="btn" data-primary :disabled="buffer.saving" :title="`${t('common.save')} (${isMac ? '⌘S' : 'Ctrl+S'})`" @click="save">
             {{ t("common.save") }}<span class="key">{{ isMac ? "⌘S" : "Ctrl+S" }}</span>
@@ -606,6 +610,7 @@ defineExpose({
           <button type="button" class="icon" data-h="btn" data-quiet :aria-label="t('files.copyPath')" :title="t('files.copyPath')" @click="copyPath"><Icon name="copy" :size="13" /></button>
         </template>
       </div>
+      </Teleport>
     </template>
     <!-- No tab open: what to do, in the middle of the room the file takes. -->
     <div v-else class="state big placeholder">
@@ -618,7 +623,7 @@ defineExpose({
 <style scoped src="../detail/detail.css"></style>
 <style scoped>
 /* On the window's glass: the tabs as a list of the kit's, the path under them, the file on a
-   screen of its own, the bar at the foot. */
+   screen of its own, the bar at the foot (in the window's status bar). */
 .viewer {
   flex: 1;
   min-width: 0;
@@ -639,9 +644,11 @@ defineExpose({
   scrollbar-width: none;
 }
 
+/* Its right end, as the path's, a step in from the window's frame the file's screen runs to. */
 .tabs-wrap {
   position: relative;
   flex-shrink: 0;
+  margin-right: 8px;
 }
 
 /* Where tabs go on past an edge, they fade out under its arrow. */
@@ -802,12 +809,12 @@ defineExpose({
 }
 
 .crumbs {
-  height: 30px;
+  height: 26px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 0 2px 0 10px;
+  padding: 0 8px 0 10px;
 }
 
 .crumbs .eye {
@@ -922,12 +929,10 @@ button.crumb:hover {
   }
 }
 
-/* The file's screen: opaque, its own faint frame, a step in from the glass round it. */
+/* The file's screen: opaque, square, from the kit's line beside the tree to the window's right edge
+   and down to the status bar's line. */
 .viewer > :is(.code-view, .diff-view, .edit-area) {
   position: relative;
-  margin: 2px 2px 0;
-  border-radius: 4px;
-  box-shadow: inset 0 0 0 1px var(--files-edge);
 }
 
 /* The editor's room: the file's text, and a Markdown file's preview beside it once it is written. */
@@ -1079,14 +1084,16 @@ button.crumb:hover {
   margin-top: 6px;
 }
 
-/* The bar at the foot: what it says in cells parted by a line, its buttons the kit's. */
+/* The bar at the foot, in the window's status bar after its branch: what it says in cells parted by
+   a line, at its right end, its buttons the kit's. */
 .status {
-  height: 32px;
-  flex-shrink: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 2px;
-  padding: 0 0 0 8px;
   font-size: 11.5px;
   color: var(--text-subtle);
   white-space: nowrap;
@@ -1127,7 +1134,7 @@ button.crumb:hover {
   cursor: pointer;
 }
 
-.status .cell:first-child {
+.status .grow + .cell {
   border-left: 0;
 }
 

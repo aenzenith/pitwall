@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { changesOf, loadHistory, openCommit, openDiff, refreshFiles, type Commit, type ProjectFiles } from "../../lib/explorer";
+import { changesOf, loadHistory, openCommit, openDiff, type Commit, type ProjectFiles } from "../../lib/explorer";
 import { layout, type GraphRow } from "../../lib/gitGraph";
 import { KIT } from "../../lib/hud/kit";
 import { language, t } from "../../lib/i18n";
@@ -15,8 +15,8 @@ import FileIcon from "./FileIcon.vue";
 /**
  * The Files window's Source control tab, as VS Code's: what Git sees changed (a click shows the
  * change) over the history of the branch and its upstream drawn as a graph (a click opens the
- * commit), each scrolled on its own with a line between them that moves, and the branch along
- * the foot. Read only: nothing here writes to the repository.
+ * commit), each scrolled on its own with a line between them that moves; the branch is in the
+ * window's status bar. Read only: nothing here writes to the repository.
  */
 const props = defineProps<{ files: ProjectFiles; project: Project }>();
 const emit = defineEmits<{ menu: [event: MouseEvent, path: string] }>();
@@ -284,15 +284,6 @@ const branch = computed(() => props.project.git);
         </div>
       </section>
     </div>
-
-    <!-- The branch along the foot, level with the file's status bar beside it, and Refresh. -->
-    <div v-if="branch" class="foot">
-      <Icon name="source-control" :size="12" class="ico" />
-      <span class="branch-name">{{ branch.branch }}</span>
-      <span v-if="branch.ahead || branch.behind" class="sync">↑{{ branch.ahead }} ↓{{ branch.behind }}</span>
-      <span class="grow"></span>
-      <button type="button" class="icon" data-h="btn" data-quiet :aria-label="t('scm.refresh')" :title="t('scm.refresh')" @click="refreshFiles(files)"><Icon name="restart" :size="12" /></button>
-    </div>
   </aside>
 </template>
 
@@ -324,6 +315,12 @@ const branch = computed(() => props.project.git);
   display: flex;
   flex-direction: column;
   padding: 4px 6px 0;
+}
+
+/* The first heading in the band of the tabs beside it, level with them. The branch and Refresh are in
+   the window's status bar (FilesWindow). */
+.pane:first-child {
+  padding-top: 7px;
 }
 
 .pane.open {
@@ -372,46 +369,6 @@ const branch = computed(() => props.project.git);
 
 .sash:focus-visible {
   outline: none;
-}
-
-/* As the file's status bar (FileViewer): one bar along the pane's foot, level with it. */
-.foot {
-  height: 32px;
-  flex-shrink: 0;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 4px 0 12px;
-  border-top: 1px solid var(--line);
-  font-size: 11.5px;
-  color: var(--text-subtle);
-  white-space: nowrap;
-}
-
-.foot .grow {
-  flex: 1;
-}
-
-.foot .icon {
-  width: 24px;
-  height: 22px;
-}
-
-.branch-name {
-  color: var(--text-soft);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-}
-
-.sync {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-subtle);
-  white-space: nowrap;
 }
 
 .group {
