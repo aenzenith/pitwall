@@ -70,8 +70,9 @@ export function askAway(ask: PanelAsk, show: boolean): void {
 }
 
 /** How far the panel, open, lies over the page (its height as drawn, less its tab row's, which the
- * page keeps free): the page's lists keep that much room under their end, so every row can be
- * scrolled above it (WindowApp: `--panel-over`). */
+ * page keeps free). It only covers the page: no page is laid out again, scrolls in less room or
+ * moves its road's camera for it (the user's word, 2026-12-11); the Overview folds its lower panels
+ * away under it. */
 export const panelOver = ref(0);
 /** Collapsing and expanding animate for this long (ms). */
 export const COLLAPSE_MS = 220;

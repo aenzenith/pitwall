@@ -46,7 +46,6 @@ import { tabKey } from "../lib/tabs";
 import type { DepReport, Project } from "../lib/types";
 import DepDetails from "./deps/DepDetails.vue";
 import DepRow from "./deps/DepRow.vue";
-import { vPanelRoom } from "../lib/panelRoom";
 
 /** Every listed project's dependencies, whatever its languages, against their lock files: the
  * projects in a list, the selected one's topics beside it. Installs and migrations run from
@@ -396,7 +395,7 @@ watch(visible, (on) => {
       <!-- Each half scrolls on its own, never the window. -->
       <!-- The projects on a plate of the HUD's glass, rising toward the window's side. -->
       <div class="deps-col" data-h="sheet" data-bend="left" data-cut="4 12 4 12" data-delay="0.04">
-      <div v-panel-room class="deps-rows" role="listbox" data-h="list" data-hclip :aria-label="t('deps.title')" aria-describedby="deps-keys" @keydown="onListKey">
+      <div class="deps-rows" role="listbox" data-h="list" data-hclip :aria-label="t('deps.title')" aria-describedby="deps-keys" @keydown="onListKey">
         <template v-for="group in groups" :key="group.id">
           <div v-if="group.label" class="deps-group section-label" aria-hidden="true">{{ group.label }}</div>
           <DepRow
@@ -711,17 +710,7 @@ input[type="search"]::placeholder {
   flex-direction: column;
   gap: 2px;
   padding: 0 10px 10px;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: calc(10px + var(--panel-over, 0px));
-  scroll-padding-bottom: var(--panel-over, 0px);
 }
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.deps-rows::-webkit-scrollbar-track {
-  --panel-over: inherit;
-  margin-bottom: var(--panel-over, 0px);
-}
-
 
 /* In a narrow window (down to its least width) the list gives some of its room to the details. */
 @container deps-split (max-width: 860px) {

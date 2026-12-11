@@ -19,7 +19,6 @@ import LapDetail from "./laps/LapDetail.vue";
 import LapEditDialog from "./laps/LapEditDialog.vue";
 import LapResultDialog from "./laps/LapResultDialog.vue";
 import LapTower from "./laps/LapTower.vue";
-import { vPanelRoom } from "../lib/panelRoom";
 
 /**
  * Turlar (TN1): the jobs that run on a schedule while Pitwall runs. Left the tower, in the user's
@@ -344,7 +343,7 @@ function move(moved: string, beside: string, after: boolean): void {
       <button data-h="btn" data-primary type="button" class="control primary" @click="editing = { lap: null }"><Icon name="plus" :size="13" />{{ t("laps.edit.new") }}</button>
     </div>
 
-    <div v-else v-panel-room class="body">
+    <div v-else class="body">
       <LapTower
         :laps="ordered"
         :selected="selectedId"
@@ -477,13 +476,14 @@ function move(moved: string, beside: string, after: boolean): void {
   color: var(--text-muted);
 }
 
-/* The tower and the detail, two sheets, end above the terminal panel that lies over the page. */
+/* The tower and the detail, two sheets, down to the terminal panel's tab row; open, the panel lies
+   over them and they keep their height (the user's word, 2026-12-11). */
 .body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   gap: 12px;
-  padding: 24px 12px calc(10px + var(--panel-over, 0px));
+  padding: 24px 12px 10px;
 }
 
 .legend {

@@ -12,7 +12,6 @@ import { launchTeam, membersOf, setTeamProjects, startTeam, stopTeam, teamAsk, t
 import type { Team } from "../lib/types";
 import SwapLabel from "./team/SwapLabel.vue";
 import TeamClaude from "./team/TeamClaude.vue";
-import { vPanelRoom } from "../lib/panelRoom";
 
 /**
  * A team's details, in the pane a project's take: its name, starting and stopping it, the order
@@ -110,7 +109,7 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
     </header>
     <i class="head-rule" data-h="rule" data-fade="right" aria-hidden="true"></i>
 
-    <div v-panel-room class="sections" data-hclip>
+    <div class="sections" data-hclip>
       <!-- Each spins until the servers are really up or down; a start can be stopped on its way. -->
       <section class="block" :aria-label="t('common.devServer')">
         <div class="run">
@@ -268,17 +267,7 @@ function onMemberKey(event: KeyboardEvent, at: number): void {
   min-height: 0;
   padding-bottom: 24px;
   overflow-y: auto;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: calc(24px + var(--panel-over, 0px));
-  scroll-padding-bottom: var(--panel-over, 0px);
 }
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.sections::-webkit-scrollbar-track {
-  --panel-over: inherit;
-  margin-bottom: var(--panel-over, 0px);
-}
-
 
 .block:last-child {
   border-bottom: 0;

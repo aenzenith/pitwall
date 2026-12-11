@@ -27,7 +27,6 @@ import FuelNotice from "./fuel/FuelNotice.vue";
 import SessionPace from "./fuel/SessionPace.vue";
 import TripComputer from "./fuel/TripComputer.vue";
 import AccountRenewDialog from "./settings/AccountRenewDialog.vue";
-import { vPanelRoom } from "../lib/panelRoom";
 
 /** `terminalProject`: the project the terminal panel shows, where "Open Claude with <account>"
  * opens its tab; null when there is none. */
@@ -427,7 +426,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
 
       <!-- The cluster, its computer and the foot; beside them, what the agent used today. -->
       <div class="main">
-      <div ref="scroller" v-panel-room class="scroll" @scroll.passive="measureShade">
+      <div ref="scroller" class="scroll" @scroll.passive="measureShade">
         <div class="content">
           <!-- The Claude plan, top left on the page's ground, behind Claude's mark. -->
           <div v-if="!multi && limits?.plan" class="plan"><ClaudeLogo :size="32" />{{ t("fuel.plan", { plan: limits.plan }) }}</div>
@@ -656,15 +655,8 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
   overflow-y: auto;
   container-type: size;
   /* No room made for the terminal panel: it lies over the page, and the boxes stay where they are
-     as it grows (WindowApp: `--panel-over`). */
+     as it grows. */
 }
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.scroll::-webkit-scrollbar-track {
-  --panel-over: inherit;
-  margin-bottom: var(--panel-over, 0px);
-}
-
 
 /* The whole window: the cluster takes whatever height the rest leaves, its lower part down to the
    foot. */

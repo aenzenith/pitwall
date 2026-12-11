@@ -74,7 +74,6 @@ import TitleBar from "./TitleBar.vue";
 import AgentFound from "./settings/AgentFound.vue";
 import StartChatDialog from "./chat/StartChatDialog.vue";
 import { chatAsks } from "../lib/chat/open";
-import { vPanelRoom } from "../lib/panelRoom";
 
 const filter = ref<Filter>("all");
 /** The Overview (where the window opens), the project list, the day's timeline, Claude's sessions,
@@ -1269,7 +1268,6 @@ function server(project: Project): string {
                the other: the keyboard (lib/rows) and the drag (lib/groupReorder) count on it. -->
           <div
             ref="tbody"
-            v-panel-room
             data-h="list"
             :class="['tbody', { grouped }, drag.listClass()]"
             role="rowgroup"
@@ -2123,17 +2121,7 @@ function server(project: Project): string {
   min-height: 0;
   overflow-y: auto;
   padding: 10px;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: calc(10px + var(--panel-over, 0px));
-  scroll-padding-bottom: var(--panel-over, 0px);
 }
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.tbody::-webkit-scrollbar-track {
-  --panel-over: inherit;
-  margin-bottom: var(--panel-over, 0px);
-}
-
 
 /* In groups, each head brings its own room above it (team/TeamHead). */
 .tbody.grouped {

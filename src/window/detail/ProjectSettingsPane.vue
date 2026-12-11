@@ -10,7 +10,6 @@ import { CODEX_MODE_LABELS, CODEX_MODELS, CODEX_MODES, codexModelLabel, MODE_LAB
 import { api, snapshot } from "../../lib/store";
 import { codes } from "../../lib/tower";
 import type { Agent, ClaudeMode, ClaudeModel, CodexMode, CodexModel, Project } from "../../lib/types";
-import { vPanelRoom } from "../../lib/panelRoom";
 
 const props = defineProps<{ project: Project }>();
 /** `edit`: the command dialog (`null` for a new command); `close`: saved, back to the details. */
@@ -186,7 +185,7 @@ function setOpen(from: OpenFrom, value: string): void {
 </script>
 
 <template>
-  <div v-panel-room class="settings-pane" data-hclip>
+  <div class="settings-pane" data-hclip>
     <!-- Project settings, grouped: each per-project setting has its own fieldset. -->
     <form class="group" :aria-label="t('detail.serverSettings')" @submit.prevent="saveSettings">
       <div class="section-label">{{ t("common.devServer") }}</div>
@@ -367,17 +366,7 @@ function setOpen(from: OpenFrom, value: string): void {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: calc(20px + var(--panel-over, 0px));
-  scroll-padding-bottom: var(--panel-over, 0px);
 }
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.settings-pane::-webkit-scrollbar-track {
-  --panel-over: inherit;
-  margin-bottom: var(--panel-over, 0px);
-}
-
 
 .group {
   /* The line between two parts runs the pane's whole width, past its padding: the one line the

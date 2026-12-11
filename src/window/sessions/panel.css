@@ -70,17 +70,7 @@
   flex-direction: column;
   overflow-y: auto;
   padding-bottom: 20px;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: calc(20px + var(--panel-over, 0px));
-  scroll-padding-bottom: var(--panel-over, 0px);
 }
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.body::-webkit-scrollbar-track {
-  --panel-over: inherit;
-  margin-bottom: var(--panel-over, 0px);
-}
-
 /* "Show in terminal": the tab it runs in, in the terminal panel (TerminalPanel). A text button,
    its words level with the section's. */
 .to-terminal {

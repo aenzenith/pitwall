@@ -23,7 +23,6 @@ import type { DepPackage, DepReport, Project } from "../../lib/types";
 import DepMigrateDialog from "./DepMigrateDialog.vue";
 import DepScanDialog from "./DepScanDialog.vue";
 import DepTopicLine from "./DepTopicLine.vue";
-import { vPanelRoom } from "../../lib/panelRoom";
 
 /**
  * The selected project, beside the list: its name, framework and last check, then a card a
@@ -170,7 +169,7 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
       <button type="button" class="dep-btn" data-h="btn" @click="emit('openProject')">{{ t("sessions.openProject") }}</button>
     </header>
 
-    <div v-panel-room class="dep-detail-body" data-hclip>
+    <div class="dep-detail-body" data-hclip>
       <div v-if="topics.length" class="dep-topics">
         <!-- Each topic on a plate of the HUD's glass, lit warm from its left end while it needs the user. -->
         <div
@@ -324,17 +323,7 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
   overflow-y: auto;
   /* The kit fades a data-hclip scroller's top 10px away: a card's top line lying in it was lost. */
   padding: 12px 24px 18px;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: calc(18px + var(--panel-over, 0px));
-  scroll-padding-bottom: var(--panel-over, 0px);
 }
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.dep-detail-body::-webkit-scrollbar-track {
-  --panel-over: inherit;
-  margin-bottom: var(--panel-over, 0px);
-}
-
 
 /* A card a topic. No wider than its lines read well (the head above it neither): a button
    stays near what it acts on. */
@@ -389,7 +378,7 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
   }
 
   .dep-detail-body {
-    padding: 12px 16px calc(14px + var(--panel-over, 0px));
+    padding: 12px 16px 14px;
   }
 
   .dep-topics {

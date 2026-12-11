@@ -16,14 +16,6 @@
    `.night` (a picture shown large, a badge on a picture) keeps tokens.css's values: it is not
    selected here. */
 
-/* How far the docked terminal panel lies over the page: written onto the few elements that make
-   room for it (lib/panelRoom, `v-panel-room`) and never inherited, so a frame of the panel's slide
-   or drag restyles those elements alone rather than the whole page under them. */
-@property --panel-over {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 :root:is([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] {
   /* Grounds. */
   --bg-app: #07090d;

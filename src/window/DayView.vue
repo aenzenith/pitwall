@@ -16,7 +16,6 @@ import DayLegend from "./day/DayLegend.vue";
 import DaySide from "./day/DaySide.vue";
 import DayTimeline from "./day/DayTimeline.vue";
 import DayTotals from "./day/DayTotals.vue";
-import { vPanelRoom } from "../lib/panelRoom";
 
 /** Today is fetched again this often while it is shown. */
 const REFRESH_MS = 30_000;
@@ -121,8 +120,9 @@ onBeforeUnmount(() => window.clearInterval(timer));
     <DayHeader v-model:date="date" :day="day" />
 
     <!-- The HUD's room (lib/hud): the day's totals and its timeline stacked on the left, the
-         project's side on the right, each a sheet; they end above the terminal panel. -->
-    <div v-panel-room class="body">
+         project's side on the right, each a sheet; the terminal panel lies over them, open, and
+         never makes them shorter. -->
+    <div class="body">
       <div class="column" :aria-busy="day ? undefined : 'true'">
         <!-- The sheets stand from the first frame: until the day comes (the core reads its file and
              asks Git in every listed project) they hold its place, empty, so their glass comes in
@@ -176,14 +176,14 @@ onBeforeUnmount(() => window.clearInterval(timer));
   overflow: clip;
 }
 
-/* The sheets' room (the canvas's Today): two columns under the head, ending above the terminal
-   panel that lies over the page (WindowApp: `--panel-over`). */
+/* The sheets' room (the canvas's Today): two columns under the head, down to the terminal panel's
+   tab row; open, the panel lies over them and they keep their height (the user's word, 2026-12-11). */
 .body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   gap: 12px;
-  padding: 16px 14px calc(12px + var(--panel-over, 0px));
+  padding: 16px 14px 12px;
 }
 
 .column {

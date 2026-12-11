@@ -15,7 +15,6 @@ import LinksBlock from "./detail/LinksBlock.vue";
 import ProjectSettingsPane from "./detail/ProjectSettingsPane.vue";
 import ServerBlock from "./detail/ServerBlock.vue";
 import CodeBlock from "./detail/CodeBlock.vue";
-import { vPanelRoom } from "../lib/panelRoom";
 
 const props = defineProps<{ project: Project }>();
 
@@ -138,7 +137,7 @@ watch(
 
     <!-- The sections scroll on their own; the outputs are the terminal panel's (TerminalPanel). -->
     <div v-else class="stage">
-      <div v-panel-room class="sections" data-hclip>
+      <div class="sections" data-hclip>
         <ServerBlock :project="project" :address="address" />
         <ClaudeCard :project="project" />
         <CodeBlock :path="project.path" />
@@ -182,17 +181,7 @@ watch(
   inset: 0;
   padding-bottom: 24px;
   overflow-y: auto;
-  /* Room under the end for the terminal panel lying over the page (WindowApp: `--panel-over`). */
-  padding-bottom: calc(24px + var(--panel-over, 0px));
-  scroll-padding-bottom: var(--panel-over, 0px);
 }
-/* Its scrollbar ends where the panel begins: the list keeps its size, only the bar's track is
-   shorter (WindowApp: `--panel-over`). */
-.sections::-webkit-scrollbar-track {
-  --panel-over: inherit;
-  margin-bottom: var(--panel-over, 0px);
-}
-
 
 
 /* A sheet beside the list's, level with its top (the kit draws its ground and edges; without WebGL,

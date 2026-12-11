@@ -1508,8 +1508,8 @@ void main(){
 
   /* ---------- the words of a lower layer, masked where a higher pane stands ---------- */
 
-  // The docked panel too, while it is open: the app's page lies on under it (`--panel-over`) where the
-  // canvas's page ended above it, so the page's words are masked where the panel stands.
+  // The docked panel too, while it is open: the app's page lies on under it, its sheets keeping their
+  // height, so the page's words are masked where the panel stands.
   const OCCLUDE = new Set(["window", "dialog", "menu", "tip", "panel"]);
   // The top layer (an open modal <dialog>, a shown popover) is drawn out of its ancestors' opacity and
   // mask, so a root holding one in its DOM may be masked and dimmed all the same.

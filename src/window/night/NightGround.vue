@@ -21,7 +21,6 @@ import { busy as pace, NORMAL, share as particleShare, tunnel, working } from ".
 import { KIT } from "../../lib/hud/kit";
 import { clock } from "../../lib/day";
 import { Labels, type Rect } from "../../lib/night/labels";
-import { panelOver } from "../../lib/panel";
 import { loadToday } from "../../lib/overview";
 import { isWindows } from "../../lib/platform";
 import { now, visible } from "../../lib/store";
@@ -31,9 +30,8 @@ const props = defineProps<{
   /** The page shown: the Overview, or any other. */
   page: string;
   /** How high the docked terminal panel's folded bar stands along the bottom, in CSS pixels (0
-   * when it isn't docked); how far the panel stands open over the page is lib/panel's `panelOver`,
-   * read here rather than through this prop, so the window's shell isn't drawn again for each frame
-   * of the panel's slide. */
+   * when it isn't docked). The panel open only covers the road: on no page does the camera or the
+   * page's room follow its height (the user's word, 2026-12-11). */
   panel: number;
   /** The first run is up, over the whole window, sidebar and all: the road is centred on the
    * window and its lens unfitted (the Overview's fit is for the room its panels leave, and none are
@@ -41,9 +39,6 @@ const props = defineProps<{
   full?: boolean;
 }>();
 const FULL_FIT = { zoom: 1, x: 0, y: 0 };
-
-/** How high the terminal panel stands along the bottom, open or folded (0 when it isn't docked). */
-const panelHeight = (): number => (props.panel ? props.panel + panelOver.value : 0);
 
 /** The sidebar's width, and Windows' own title bar over everything: the page's room is what is
  * left, and the road is centred on it (the lens is shifted, the canvas still covers the window). */
@@ -235,7 +230,7 @@ function make(target: HTMLCanvasElement): void {
 /** What the HUD kit (lib/hud/kit) asks of the road: the page's room, a frame, how far off the
  * Overview the camera is. */
 const hudHost = {
-  lens: () => ({ x: side(), y: TOP, w: Math.max(1, window.innerWidth - side()), h: Math.max(1, window.innerHeight - TOP - panelHeight()) }),
+  lens: () => ({ x: side(), y: TOP, w: Math.max(1, window.innerWidth - side()), h: Math.max(1, window.innerHeight - TOP - props.panel) }),
   wake: () => wakeUp(),
   page: () => cam.pg,
 };
@@ -464,10 +459,10 @@ function frame(stamp: number): void {
   const a = 1 - Math.exp(-dt * 4);
   const pgTo = ov ? 0 : 1;
   const suTo = props.full ? 1 : 0;
-  // The Overview's road stands still under the terminal panel, which only covers it (the user's
-  // word, 2026-11-28): its camera and its fit never follow the panel's height, only its folded bar.
-  // Another page's room ends at the panel.
-  const tHTo = ov ? props.panel : panelHeight();
+  // The road stands still under the terminal panel, which only covers it (the user's word,
+  // 2026-11-28 for the Overview, 2026-12-11 for every other page): the camera and the fit never
+  // follow the panel's height, only its folded bar.
+  const tHTo = props.panel;
   // The Overview's own look, on its own road: none on the first run's (lib/night/demo), which keeps
   // a horizon of its own.
   const own = ov && !props.full;
@@ -677,7 +672,7 @@ function frame(stamp: number): void {
 setWaker(wakeUp);
 
 // What the road shows changed, or where it is looked from: a still ground draws it once more.
-watch([shownRoad, () => props.panel, panelOver, onOverview, moving, lite, now], wakeUp);
+watch([shownRoad, () => props.panel, onOverview, moving, lite, now], wakeUp);
 watch(() => [look.focus, look.hot, look.fly, look.hotGate, look.held?.target, look.held?.path], wakeUp);
 watch(visible, (on) => (on ? wakeUp() : cancel()));
 // The Overview draws at the screen's pixels, another page at half its own.

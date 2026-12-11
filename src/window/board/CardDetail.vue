@@ -92,16 +92,6 @@ function showTerminal(): void {
   border-bottom: 0;
 }
 
-/* The sheet ends above the terminal panel (BoardView's room), so the scroll needs no room for it. */
-.body {
-  padding-bottom: 20px;
-  scroll-padding-bottom: 0;
-}
-
-.body::-webkit-scrollbar-track {
-  margin-bottom: 0;
-}
-
 .to-terminal {
   height: 30px;
   padding: 0 12px;

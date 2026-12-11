@@ -166,7 +166,6 @@ const nowLeft = computed(() => (props.day.today ? `${pct(props.day.now, props.ra
      sheet's own room), so a lane's light stays whole while the lanes stand where the axis has them. */
   margin: -4px -6px;
   padding: 4px 6px;
-  /* The sheet ends above the terminal panel (DayView: `--panel-over`), so the lanes need no room for it. */
 }
 
 </style>

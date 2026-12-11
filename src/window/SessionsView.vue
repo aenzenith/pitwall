@@ -45,7 +45,6 @@ import GroupNameDialog from "./sessions/GroupNameDialog.vue";
 import SessionDetail from "./sessions/SessionDetail.vue";
 import SessionList from "./sessions/SessionList.vue";
 import SessionNotice from "./sessions/SessionNotice.vue";
-import { vPanelRoom } from "../lib/panelRoom";
 
 /** Every Claude Code session today, live (and every Codex session, while Codex is on: counts and
  * sections hold both, an agent picked beside the project narrows them); or, looking back, those of
@@ -685,9 +684,9 @@ onMounted(() => {
       <input id="session-search" v-model="query" data-h="field" type="search" :placeholder="t('sessions.search')" @keydown.down.prevent="focusSelected" />
     </header>
 
-    <!-- The HUD's room (lib/hud): the list's sheet and the details' sheet, ending above the
-         terminal panel. -->
-    <div v-panel-room class="body">
+    <!-- The HUD's room (lib/hud): the list's sheet and the details' sheet; the terminal panel
+         lies over them, open, and never makes them shorter. -->
+    <div class="body">
     <main ref="column" class="column" data-h="sheet" data-bend="left" data-cut="4 14 4 14" data-grid="0 0 0 0">
 
       <!-- The list's filters, level with the details' header line (56 + 44 = 100px). -->
@@ -845,14 +844,14 @@ onMounted(() => {
   overflow: clip;
 }
 
-/* The sheets' room (the canvas's Sessions), ending above the terminal panel lying over the page
-   (WindowApp: `--panel-over`). */
+/* The sheets' room (the canvas's Sessions), down to the terminal panel's tab row; open, the panel
+   lies over them and they keep their height (the user's word, 2026-12-11). */
 .body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   gap: 12px;
-  padding: 16px 14px calc(12px + var(--panel-over, 0px));
+  padding: 16px 14px 12px;
 }
 
 .column {

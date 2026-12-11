@@ -49,7 +49,6 @@ import { boardGiveFor } from "../lib/checkpoint";
 import GivePanel from "./board/GivePanel.vue";
 import SessionDetail from "./sessions/SessionDetail.vue";
 import SessionNotice from "./sessions/SessionNotice.vue";
-import { vPanelRoom } from "../lib/panelRoom";
 
 /** The card dialog and its note's editor (CodeMirror) load apart from the window, the first time a
  * card is written; once the board shows, they are fetched while nothing else happens. */
@@ -986,9 +985,9 @@ const ghostStyle = computed(() =>
       </div>
     </div>
 
-    <!-- The HUD's room (lib/hud): the board and the card's details side by side, each a sheet,
-         ending above the terminal panel that lies over the page (WindowApp: `--panel-over`). -->
-    <div v-panel-room class="board-room">
+    <!-- The HUD's room (lib/hud): the board and the card's details side by side, each a sheet;
+         the terminal panel lies over them, open, and never makes them shorter. -->
+    <div class="board-room">
       <main class="board-main">
         <div v-if="hook" class="board-notice">
           <SessionNotice compact icon="link" :tag="t('sessions.noHook.tag')" :title="t('board.noHook.title')">
@@ -1152,7 +1151,8 @@ const ghostStyle = computed(() =>
 }
 
 /* The sheets' room (the canvas's Board): the board and the details side by side under the bar,
-   ending above the terminal panel that lies over the page (WindowApp: `--panel-over`). The 8 px
+   down to the terminal panel's tab row; open, the panel lies over them and they keep their height
+   (the user's word, 2026-12-11). The 8 px
    over them leave the free tops their slope under the bar's lower line (lib/hud keeps it clear). */
 /* The columns and the details sheet; the sheet's width is the HUD's (SessionDetail and CardDetail
    read --detail-w). */
@@ -1162,7 +1162,7 @@ const ghostStyle = computed(() =>
   min-height: 0;
   display: flex;
   gap: 12px;
-  padding: 16px 12px var(--panel-over, 0px);
+  padding: 16px 12px 0;
 }
 
 /* The kit fades a sheet out over the top 10px and the foot 12px of the box that clips it (the

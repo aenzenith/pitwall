@@ -63,6 +63,27 @@
         "ja": "セッションページでセッションをクリックしても、下のパネルは表示中のプロジェクトのままです。",
         "zh-Hans": "在会话页面点击会话时，下方面板会停留在当前显示的项目上。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "The terminal no longer squeezes your pages",
+        "tr": "Terminal açılınca sayfaların daralması düzeltildi",
+        "de": "Das Terminal drückt keine Seiten mehr zusammen",
+        "es": "La terminal ya no encoge tus páginas",
+        "ru": "Терминал больше не сжимает страницы",
+        "ja": "ターミナルを開いてもページが縮まなくなりました",
+        "zh-Hans": "打开终端不再挤压页面"
+      },
+      "body": {
+        "en": "Open the terminal panel and it simply lies over the page: Board, Today and Sessions keep their size, lists keep their scroll, and the road behind stays still.",
+        "tr": "Terminal paneli açılınca artık sayfanın üstüne biner. Pano, Bugün ve Oturumlar boyunu korur, listelerin kaydırması bozulmaz, arkadaki yol da yerinden kıpırdamaz.",
+        "de": "Der Terminalbereich legt sich jetzt einfach über die Seite: Board, Heute und Sitzungen behalten ihre Größe, Listen ihre Scrollposition, und die Straße dahinter bleibt ruhig.",
+        "es": "El panel de terminales ahora se pone encima de la página: Tablero, Hoy y Sesiones mantienen su tamaño, las listas no pierden el desplazamiento y la carretera de fondo no se mueve.",
+        "ru": "Панель терминалов теперь просто ложится поверх страницы: Доска, Сегодня и Сессии сохраняют размер, списки не сбиваются, а дорога на фоне стоит на месте.",
+        "ja": "ターミナルパネルはページの上に重なるだけになりました。ボード、今日、セッションは大きさが変わらず、一覧のスクロールもそのまま、背景の道路も動きません。",
+        "zh-Hans": "终端面板现在只会盖在页面上方：看板、今天和会话保持原来的大小，列表的滚动不受影响，背后的道路也不再移动。"
+      }
     }
   ]
 }

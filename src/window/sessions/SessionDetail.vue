@@ -25,7 +25,6 @@ import OriginLabel from "./OriginLabel.vue";
 import RadioCalls from "./RadioCalls.vue";
 import SessionDay from "./SessionDay.vue";
 import SessionNotice from "./SessionNotice.vue";
-import { vPanelRoom } from "../../lib/panelRoom";
 
 /**
  * One session: what it is doing, its day and its tokens, what Claude last said in it, and when it
@@ -348,7 +347,7 @@ const fuel = computed(() => {
       </template>
     </header>
 
-    <div ref="scroller" v-panel-room class="body">
+    <div ref="scroller" class="body">
       <template v-if="!face.blank">
       <section class="block" :aria-label="section">
         <div class="section-label">{{ section }}</div>
@@ -450,14 +449,6 @@ const fuel = computed(() => {
   height: auto;
   padding: 18px 22px 12px;
   border-bottom: 0;
-}
-/* The sheet ends above the terminal panel (SessionsView: --panel-over), so the scroll needs no room for it. */
-.body {
-  padding-bottom: 20px;
-  scroll-padding-bottom: 0;
-}
-.body::-webkit-scrollbar-track {
-  margin-bottom: 0;
 }
 .card {
   padding: 12px 14px;
