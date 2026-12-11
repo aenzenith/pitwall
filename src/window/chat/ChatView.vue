@@ -70,6 +70,7 @@ import PlanStart from "./PlanStart.vue";
 import { chatAgent } from "../../lib/chat/agent";
 import ChatDialogHost from "./dialogs/ChatDialogHost.vue";
 import TodoList from "./TodoList.vue";
+import ToEndButton from "./ToEndButton.vue";
 
 /**
  * A chat tab (docs/SOHBET.md, TS3), where a terminal tab draws its xterm: the conversation on the
@@ -1844,9 +1845,8 @@ const retryText = computed(() => {
            cards waiting on the user. Each row comes and goes easing its height and the room under
            it, so the foot never jumps (the user's word, 9 Dec); at once as the view comes up. -->
       <div ref="footBox" class="foot" :style="{ '--bar': `${bar}px` }">
-        <button v-if="!ui.stuck && !empty" type="button" data-h="btn" class="to-end" :title="t('chat.toEnd')" :aria-label="t('chat.toEnd')" @click="toEnd(true)">
-          <Icon name="chevron-down" :size="14" />
-        </button>
+        <!-- In the top layer, over the dim too: it steps aside while the dim shows. -->
+        <ToEndButton v-if="!ui.stuck && !empty && !(ui.card && lineShown)" @go="toEnd(true)" />
         <!-- Always the foot's top row, over the notices, the to-do list and the cards (the user's
              word, 16 Nov). -->
         <Collapse :show="lineShown" :instant="still">
@@ -2400,31 +2400,6 @@ const retryText = computed(() => {
   margin-top: 10px;
 }
 
-/* Centred over the composer: clear of the rows' metas and chevrons along the right. */
-.to-end {
-  position: absolute;
-  top: -40px;
-  left: calc(50% - 14px);
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--line-dialog);
-  border-radius: 50%;
-  background: var(--bg-dialog);
-  -webkit-backdrop-filter: var(--glass-blur-strong);
-  backdrop-filter: var(--glass-blur-strong);
-  box-shadow: var(--shadow-menu);
-  color: var(--text-muted);
-}
-
-.to-end:hover {
-  color: var(--text);
-}
-
 /* As wide as the thread and over it: centred in the room the scroll bar leaves (`--bar`). */
 /* Its rows have no gap between them: each holds the room under it, which comes and goes with it as
    its height eases (Collapse), never at once at the start or the end of the ease. */
@@ -2857,16 +2832,6 @@ const retryText = computed(() => {
 :root.h-gl .x[data-h] {
   width: 22px;
   height: 22px;
-}
-
-/* Over the conversation's end: the kit's plate, on a frosted ground of its own cut as the kit cuts
-   it, so nothing that scrolls under it shows through. */
-:root.h-gl .to-end[data-h] {
-  border: 0;
-  border-radius: 0;
-  background: var(--chat-frost);
-  box-shadow: none;
-  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
 
 /* The status line's buttons and the small ones in the thread are the kit's quiet ones, words and

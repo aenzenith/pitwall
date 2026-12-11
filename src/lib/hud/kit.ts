@@ -1525,6 +1525,9 @@ void main(){
   // without one): what lies under a cut corner (a mail's white page under the composer) stays drawn
   // there, rather than a square of the canvas's dark showing past the pane's edge.
   const holeCut = (r) => {
+    // A button that is a root of its own (the chat's way to its end): its plate's cut, top left and
+    // bottom right (5 without a data-cut), so no square corner of the hole shows past the plate.
+    if (r.dataset.h === "btn") { const c = Math.max(0, +(r.dataset.cut || 5) || 0); return [c, 0, c, 0]; }
     if (r.dataset.h !== "pane") return [0, 0, 0, 0];
     const v = r.dataset.cut ? r.dataset.cut.trim().split(/\s+/).map((n) => Math.max(0, +n || 0)) : [8, 8, 8, 8];
     while (v.length < 4) v.push(v[v.length - 1] ?? 0);
