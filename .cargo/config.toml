@@ -3,3 +3,9 @@
 # processor. Off, it takes AVX2/FMA/F16C on x86-64 (`voice::engine::supported` checks them).
 [env]
 GGML_NATIVE = "OFF"
+
+# `npm run tauri dev` runs the app through `cargo run`: a debug build is signed first with the
+# releases' Developer ID, so the Keychain stops asking for Posta's items after each rebuild
+# (`tools/dev-sign.sh`). Every other binary (the tests) runs as it is.
+[target.'cfg(target_os = "macos")']
+runner = "tools/dev-sign.sh"
