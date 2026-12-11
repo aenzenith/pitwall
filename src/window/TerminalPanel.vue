@@ -130,6 +130,7 @@ import { doubleClickAgent, terminalSettings } from "../lib/terminalSettings";
 import { attach, findKey, finds, findStep, fitView, focusView, lent, measure, openFind, paneKeys, showTabs, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
 import type { Agent, AgentStartChoice, ChatStartChoice, Project, SessionRow, Shell, ShellChoice, TerminalView } from "../lib/types";
+import { foldInto, growFrom, letKitGo, swapBox } from "../lib/winMotion";
 import AddMenu from "./AddMenu.vue";
 import ChatView from "./chat/ChatView.vue";
 import OutputLog from "./detail/OutputLog.vue";
@@ -518,20 +519,16 @@ watch(
 
 /** A card minimised goes into its entry in the sidebar, as a Files window does, and grows back out
  * of it (the user's word, 14 Nov: "dosya pencerelerindeki gibi sidebara küçültsün"); its place and
- * size stay as they were. Meanwhile it is hidden, not taken down: its terminals stay attached. */
+ * size stay as they were. Meanwhile it is hidden, not taken down: its terminals stay attached. It
+ * fades where it stands while its line flies into the entry (lib/winMotion, the user's pick H1). */
 const cardMotion = ref<"in" | "out" | null>(null);
 let cardAnimation: Animation | null = null;
 const tucked = computed(() => floating.value && collapsed.value && cardMotion.value !== "in");
 
 /** The card's entry in the sidebar (WindowApp: `data-terminal-card`), where it folds into. */
-function cardEntry(): DOMRect {
+function cardEntry(): { el: HTMLElement | null; box: DOMRect } {
   const drawn = document.querySelector<HTMLElement>("[data-terminal-card]");
-  return drawn?.offsetWidth ? drawn.getBoundingClientRect() : new DOMRect(16, innerHeight / 2, 200, 32);
-}
-
-/** The card's box drawn as `to`: moved and scaled from its top left corner. */
-function toward(from: DOMRect, to: DOMRect): string {
-  return `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width}, ${to.height / from.height})`;
+  return drawn?.offsetWidth ? { el: drawn, box: drawn.getBoundingClientRect() } : { el: null, box: new DOMRect(16, innerHeight / 2, 200, 32) };
 }
 
 function foldCard(into: boolean): void {
@@ -540,36 +537,24 @@ function foldCard(into: boolean): void {
   cardAnimation = null;
   if (!el || stillMotion()) {
     cardMotion.value = null;
+    if (el) letKitGo(el);
     return;
   }
   cardMotion.value = into ? "in" : "out";
   const run = (): void => {
-    const box = el.getBoundingClientRect();
-    const entry = toward(box, cardEntry());
-    const motion = into
-      ? el.animate(
-          [
-            { transformOrigin: "0 0", transform: "none", opacity: 1 },
-            { transformOrigin: "0 0", transform: entry, opacity: 0.5, offset: 0.85 },
-            { transformOrigin: "0 0", transform: entry, opacity: 0 },
-          ],
-          { duration: 260, easing: "cubic-bezier(0.5, 0, 0.75, 0)", fill: "forwards" },
-        )
-      : el.animate(
-          [
-            { transformOrigin: "0 0", transform: entry, opacity: 0 },
-            { transformOrigin: "0 0", transform: entry, opacity: 0.6, offset: 0.15 },
-            { transformOrigin: "0 0", transform: "none", opacity: 1 },
-          ],
-          { duration: 280, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
-        );
+    const entry = cardEntry();
+    const motion = into ? foldInto(el, entry.el, entry.box) : growFrom(el, entry.el, entry.box);
     cardAnimation = motion;
     const end = (): void => {
       if (cardAnimation !== motion) return;
       cardAnimation = null;
       cardMotion.value = null;
-      // Hidden first (the next render), then the animation's last frame let go.
-      void nextTick(() => motion.cancel());
+      // Hidden first (the next render), then the animation's last frame let go, and the kit's
+      // alpha with it: the card comes back whole.
+      void nextTick(() => {
+        motion.cancel();
+        if (into) letKitGo(el);
+      });
     };
     motion.onfinish = end;
   };
@@ -604,9 +589,10 @@ function slide(ms = COLLAPSE_MS): void {
 
 /* ---------- from the bottom to a card and back ---------- */
 
-/** How long the panel takes to glide from one stand's box to the other's. */
-const MORPH_MS = 280;
-/** While it glides: its box on the window, from where it was to where it goes. */
+/** How long the panel takes to come in at its new box (lib/winMotion `swapBox`). */
+const SWAP_MS = 280;
+/** While it is pulled up off the bottom: its box on the window, frame by frame (`liftGlide`). While it
+ * comes in at a new box: no transition of its height, so it is laid out once, at the end's size. */
 const morph = ref<Record<string, string> | null>(null);
 let morphTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -622,9 +608,31 @@ function stillMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/**
+ * The panel at a new box at once (another stand, a card filling the page): laid out there once with
+ * no transition of its height, hidden, and coming in as the line of its old box arrives (the user's
+ * pick H1, 2026-12-11: the glide laid the whole panel out each frame, 20 to 40 ms a frame in WebKit).
+ * Called before the new box renders; where it ends is measured once it rendered.
+ */
+function swapTo(from: DOMRect, cut: string): void {
+  cancelAnimationFrame(morphFrame);
+  clearTimeout(morphTimer);
+  clearTimeout(settle);
+  animating.value = false;
+  morph.value = { transition: "none" };
+  void nextTick(() => {
+    const el = panel.value;
+    if (el) swapBox(el, from, el.getBoundingClientRect(), { cut });
+    // The terminal takes its new size in this same frame, while the panel is hidden: fitted later,
+    // it would hold up a frame of the line's flight.
+    if (!collapsed.value && active.value && !panesOn.value) fitView(active.value.id);
+    morphTimer = setTimeout(() => (morph.value = null), SWAP_MS);
+  });
+}
+
 // Docked, then a card (its button, Settings, the right-click menu), or a card back along the
-// bottom (those, or let go in the band): the panel glides from the box it had to its new one rather
-// than jumping there (the user's word). Pulled up by the pointer, it glides as `liftGlide` says.
+// bottom (those, or let go in the band): the panel stands at its new box, and a line flies there
+// from the box it had (the user's pick H1). Pulled up by the pointer, it glides as `liftGlide` says.
 watch(
   () => props.stand,
   (to, from) => {
@@ -633,22 +641,7 @@ watch(
     const el = panel.value;
     if (!el || !settled.value || to === "window" || from === "window" || move?.moving || sizing) return;
     if (stillMotion()) return;
-    cancelAnimationFrame(morphFrame);
-    const before = el.getBoundingClientRect();
-    void nextTick(() => {
-      const after = panel.value?.getBoundingClientRect();
-      if (!after) return;
-      clearTimeout(morphTimer);
-      slide(MORPH_MS);
-      morph.value = { ...onWindow(before), transition: "none" };
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          const ease = `${MORPH_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
-          morph.value = { ...onWindow(after), transition: ["left", "top", "width", "height", "border-radius"].map((what) => `${what} ${ease}`).join(", ") };
-        }),
-      );
-      morphTimer = setTimeout(() => (morph.value = null), MORPH_MS + 60);
-    });
+    swapTo(el.getBoundingClientRect(), from === "dock" ? "0 0 0 0" : "8 8 8 8");
   },
   { flush: "pre" },
 );
@@ -2376,29 +2369,10 @@ function growPanel(): void {
     cardGrown.to = cardRect.value;
   }
   keepCard();
-  if (from && !collapsed.value && !stillMotion()) glideCard(from);
+  // Animated, not there at once (the user's word, 2026-11-14: "animasyonlu olacak"): it comes in at
+  // its new box as the line of its old one arrives (`swapTo`).
+  if (from && !collapsed.value && !stillMotion()) swapTo(from, "8 8 8 8");
   else if (active.value && !panesOn.value) void nextTick(() => active.value && fitView(active.value.id));
-}
-
-/** The card glides from `from` to the box it was just given, rather than being there at once (the
- * user's word, 2026-11-14: "animasyonlu olacak"). Its end is known from `cardBox`, not measured: the
- * height's own transition would still show the old one. The shell keeps its size meanwhile and is
- * fitted at the end (`slide`). */
-function glideCard(from: DOMRect): void {
-  cancelAnimationFrame(morphFrame);
-  clearTimeout(morphTimer);
-  const box = cardBox.value;
-  const { x, y } = area.value;
-  const to = new DOMRect(x + box.left, y + box.top, box.width, shownHeight.value);
-  slide(MORPH_MS);
-  morph.value = { ...onWindow(from), transition: "none" };
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      const ease = `${MORPH_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
-      morph.value = { ...onWindow(to), transition: ["left", "top", "width", "height"].map((what) => `${what} ${ease}`).join(", ") };
-    }),
-  );
-  morphTimer = setTimeout(() => (morph.value = null), MORPH_MS + 60);
 }
 
 

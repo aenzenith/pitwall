@@ -84,6 +84,27 @@
         "ja": "ターミナルパネルはページの上に重なるだけになりました。ボード、今日、セッションは大きさが変わらず、一覧のスクロールもそのまま、背景の道路も動きません。",
         "zh-Hans": "终端面板现在只会盖在页面上方：看板、今天和会话保持原来的大小，列表的滚动不受影响，背后的道路也不再移动。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Windows no longer stutter as they move",
+        "tr": "Pencere geçişlerindeki takılma düzeltildi",
+        "de": "Fenster ruckeln nicht mehr",
+        "es": "Las ventanas ya no dan tirones",
+        "ru": "Окна больше не дёргаются",
+        "ja": "ウィンドウの動きがなめらかになりました",
+        "zh-Hans": "窗口切换不再卡顿"
+      },
+      "body": {
+        "en": "Files windows and the floating terminal card no longer stutter as they minimize, fill the window or dock. They fade where they stand, and a thin outline flies to where they go.",
+        "tr": "Dosyalar pencereleri ve yüzen terminal kartı küçülürken, büyürken ya da alta sabitlenirken artık takılmıyor. Pencere yerinde solup beliriyor, gittiği yeri de ince bir çizgi gösteriyor.",
+        "de": "Dateifenster und die schwebende Terminalkarte ruckeln beim Minimieren, Vergrößern und Andocken nicht mehr. Sie blenden an Ort und Stelle aus und ein, und eine feine Linie zeigt, wohin sie gehen.",
+        "es": "Las ventanas de Archivos y la tarjeta flotante de la terminal ya no dan tirones al minimizarse, agrandarse o fijarse abajo. Se desvanecen en su sitio y una línea fina muestra adónde van.",
+        "ru": "Окна «Файлы» и плавающая карточка терминала больше не дёргаются, когда сворачиваются, разворачиваются или закрепляются внизу. Они плавно гаснут и появляются на месте, а тонкая рамка показывает, куда они уходят.",
+        "ja": "ファイルウィンドウとフローティングのターミナルカードは、最小化や拡大、下への固定のときにカクつかなくなりました。その場でフェードし、行き先は細い枠線が示します。",
+        "zh-Hans": "文件窗口和浮动的终端卡片在最小化、放大或固定到底部时不再卡顿。它们在原处淡入淡出，一条细线会指出它们的去向。"
+      }
     }
   ]
 }

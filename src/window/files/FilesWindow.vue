@@ -14,6 +14,7 @@ import { t } from "../../lib/i18n";
 import { useNativeMenu, type MenuEntry, type MenuPoint } from "../../lib/nativeMenu";
 import { closeChord, isMac, isWindows, TITLE_BAR } from "../../lib/platform";
 import { api, snapshot, visible } from "../../lib/store";
+import { followKit, foldInto, growFrom, IN_EASE, stillMotion, swapBox } from "../../lib/winMotion";
 import FileTree from "./FileTree.vue";
 import FileViewer from "./FileViewer.vue";
 import SourceControl from "./SourceControl.vue";
@@ -78,20 +79,22 @@ function clamp(rect: Rect): Rect {
 const rect = computed(() => win.rect ?? fallback());
 /** The app's window, for the frame that fills it. */
 const viewport = reactive({ w: innerWidth, h: innerHeight });
-/** Filled or not, always the same four sides, so a double click can slide them (`zooming`). */
+/** Filled or not, always the same four sides. */
 const frame = computed<Rect>(() => (win.maximized ? { x: SIDE + 8, y: 8, w: viewport.w - SIDE - 16, h: viewport.h - 16 } : rect.value));
 const style = computed(() => ({ left: `${frame.value.x}px`, top: `${frame.value.y}px`, width: `${frame.value.w}px`, height: `${frame.value.h}px` }));
 
-/** The bar's double click: the window fills the app beside the sidebar, or goes back, its sides
- * sliding there (a real resize: the content is laid out again, never stretched). */
-const zooming = ref(false);
-let zoomTimer: number | undefined;
+/** The bar's double click: the window fills the app beside the sidebar, or goes back. It is laid out
+ * at its new size at once, hidden, and comes in there as its line arrives from the old box
+ * (lib/winMotion: never resized frame by frame). */
 function toggleMax(): void {
-  clearTimeout(zoomTimer);
-  zooming.value = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  KIT.touch(300);
+  const from = root.value?.getBoundingClientRect();
   win.maximized = !win.maximized;
-  zoomTimer = window.setTimeout(() => (zooming.value = false), 260);
+  KIT.touch(300);
+  if (!from) return;
+  void nextTick(() => {
+    const el = root.value;
+    if (el) swapBox(el, from, el.getBoundingClientRect(), { cut: "10 10 10 10" });
+  });
 }
 
 type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
@@ -240,7 +243,6 @@ onBeforeUnmount(() => {
   clearTimeout(timer);
   clearTimeout(follow);
   clearTimeout(diskTimer);
-  clearTimeout(zoomTimer);
   if (root.value) KIT.paint(root.value, null);
 });
 
@@ -395,7 +397,6 @@ function pickSide(side: "files" | "scm"): void {
 
 /* ---------- motion: it opens and closes in place, and folds into its sidebar entry and back ---------- */
 
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** The window comes back out of its sidebar entry (a click on it, the button, ⇧⌘E), not opened anew. */
 let fromSide = false;
 
@@ -407,86 +408,57 @@ watch(
   { flush: "sync" },
 );
 
-/** Its entry in the sidebar, where it folds into and grows out of. */
-function entry(): DOMRect {
+/** Its entry in the sidebar, where it folds into and grows out of (lib/winMotion), and that entry's box. */
+function entry(): { el: HTMLElement | null; box: DOMRect } {
   const drawn = document.querySelector<HTMLElement>(`.files-nav [data-files="${CSS.escape(win.path)}"]`);
-  return drawn?.offsetWidth ? drawn.getBoundingClientRect() : new DOMRect(16, innerHeight / 2, SIDE - 32, 32);
+  return drawn?.offsetWidth ? { el: drawn, box: drawn.getBoundingClientRect() } : { el: null, box: new DOMRect(16, innerHeight / 2, SIDE - 32, 32) };
 }
 
-/** The window's own box drawn as `to`: moved and scaled from its top left corner. */
-function toward(from: DOMRect, to: DOMRect): string {
-  return `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width}, ${to.height / from.height})`;
-}
-
-/** The kit's glass and light follow the window's own motion: its rect, measured each frame while
- * the motion runs, and its opacity as the root's alpha (`_hA`; `_hLeave` while it goes). */
-type KitRoot = HTMLElement & { _hA?: number; _hLeave?: boolean };
-function followKit(el: Element, motion: Animation, leaving: boolean): void {
-  const root = el as KitRoot;
-  root._hLeave = leaving;
-  KIT.touch(400);
-  const tick = () => {
-    if (motion.playState !== "running") {
-      if (!leaving) delete root._hA;
-      KIT.dirty();
-      return;
-    }
-    root._hA = Number(getComputedStyle(root).opacity);
-    KIT.touch(120);
-    requestAnimationFrame(tick);
-  };
-  tick();
-}
+/** Its cut, for the line that stands for it in a flight. */
+const cut = (): string => (win.maximized ? "0" : "10 10 10 10");
 
 function winEnter(el: Element, done: () => void): void {
   const growing = fromSide;
   fromSide = false;
-  if (still()) return done();
-  const box = el.getBoundingClientRect();
-  const motion = growing
-    ? el.animate(
-        [
-          { transformOrigin: "0 0", transform: toward(box, entry()), opacity: 0 },
-          { transformOrigin: "0 0", transform: toward(box, entry()), opacity: 0.6, offset: 0.15 },
-          { transformOrigin: "0 0", transform: "none", opacity: 1 },
-        ],
-        { duration: 280, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
-      )
-    : el.animate(
-        [
-          { transform: "scale(0.96)", opacity: 0 },
-          { transform: "none", opacity: 1 },
-        ],
-        { duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
-      );
+  if (stillMotion()) return done();
+  const box = el as HTMLElement;
+  let motion: Animation;
+  if (growing) {
+    const at = entry();
+    motion = growFrom(box, at.el, at.box, { cut: cut() });
+  } else {
+    motion = box.animate(
+      [
+        { transform: "translateY(6px)", opacity: 0 },
+        { transform: "none", opacity: 1 },
+      ],
+      { duration: 150, easing: IN_EASE },
+    );
+    followKit(box, motion, false);
+  }
   motion.onfinish = done;
   motion.oncancel = done;
-  followKit(el, motion, false);
 }
 
 function winLeave(el: Element, done: () => void): void {
-  if (still()) return done();
-  const box = el.getBoundingClientRect();
-  const motion =
-    win.minimized && win.open
-      ? el.animate(
-          [
-            { transformOrigin: "0 0", transform: "none", opacity: 1 },
-            { transformOrigin: "0 0", transform: toward(box, entry()), opacity: 0.5, offset: 0.85 },
-            { transformOrigin: "0 0", transform: toward(box, entry()), opacity: 0 },
-          ],
-          { duration: 260, easing: "cubic-bezier(0.5, 0, 0.75, 0)", fill: "forwards" },
-        )
-      : el.animate(
-          [
-            { transform: "none", opacity: 1 },
-            { transform: "scale(0.97)", opacity: 0 },
-          ],
-          { duration: 140, easing: "ease-in", fill: "forwards" },
-        );
+  if (stillMotion()) return done();
+  const box = el as HTMLElement;
+  let motion: Animation;
+  if (win.minimized && win.open) {
+    const at = entry();
+    motion = foldInto(box, at.el, at.box, { cut: cut() });
+  } else {
+    motion = box.animate(
+      [
+        { transform: "none", opacity: 1 },
+        { transform: "translateY(4px)", opacity: 0 },
+      ],
+      { duration: 110, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+    );
+    followKit(box, motion, true);
+  }
   motion.onfinish = done;
   motion.oncancel = done;
-  followKit(el, motion, true);
 }
 </script>
 
@@ -496,7 +468,7 @@ function winLeave(el: Element, done: () => void): void {
     <section
       v-if="shown && project && files"
       ref="root"
-      :class="['files-win', { max: win.maximized, zooming }]"
+      :class="['files-win', { max: win.maximized }]"
       :style="[style, { zIndex: win.z }]"
       data-hroot="window"
       data-h="pane"
@@ -617,14 +589,6 @@ function winLeave(el: Element, done: () => void): void {
   padding: 0 8px 0 15px;
   cursor: grab;
   white-space: nowrap;
-}
-
-.files-win.zooming {
-  transition:
-    left 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    top 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    width 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    height 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .files-win.max .bar {
