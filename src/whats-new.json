@@ -42,6 +42,27 @@
         "ja": "ニュースレターのように画像の多いメールでも、待たされずに画像が表示されます。",
         "zh-Hans": "像新闻简报这样图片很多的邮件，现在图片很快就会显示，不用再等。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Sessions no longer move the terminal",
+        "tr": "Oturum seçince terminalin proje değiştirmesi düzeltildi",
+        "de": "Sitzungen verschieben das Terminal nicht mehr",
+        "es": "Las sesiones ya no mueven la terminal",
+        "ru": "Сессии больше не переключают терминал",
+        "ja": "セッションを選んでもターミナルが動かなくなりました",
+        "zh-Hans": "选中会话不再切换终端"
+      },
+      "body": {
+        "en": "Clicking a session on the Sessions page leaves the panel below on the project it's showing.",
+        "tr": "Oturumlar sayfasında bir oturuma tıkladığında alttaki terminal artık gösterdiği projede kalıyor.",
+        "de": "Ein Klick auf eine Sitzung lässt den Bereich unten bei dem Projekt, das er gerade zeigt.",
+        "es": "Al hacer clic en una sesión, el panel de abajo se queda en el proyecto que estaba mostrando.",
+        "ru": "Щелчок по сессии на странице «Сессии» больше не переводит нижнюю панель на другой проект.",
+        "ja": "セッションページでセッションをクリックしても、下のパネルは表示中のプロジェクトのままです。",
+        "zh-Hans": "在会话页面点击会话时，下方面板会停留在当前显示的项目上。"
+      }
     }
   ]
 }

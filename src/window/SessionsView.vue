@@ -31,7 +31,7 @@ import { agentsTab, agoDays } from "../lib/format";
 import { KIT } from "../lib/hud/kit";
 import { t, type Key } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
-import { openInPanel, panelTyping, usePanelFollow } from "../lib/panel";
+import { openInPanel, panelPath, panelTyping, usePanelFollow } from "../lib/panel";
 import { dragRegion } from "../lib/platform";
 import { messageState, useLastMessage } from "../lib/lastMessage";
 import { ALL, dayLong, type Period } from "../lib/period";
@@ -624,27 +624,32 @@ const hiddenText = computed(() => {
 /* ---------- the terminals ---------- */
 
 /**
- * The terminal panel under the page (TerminalPanel) follows it: the project picked, else the
- * selected session's; a session running in one of its tabs, that tab, without the keyboard. While
- * the keyboard is in the panel it keeps its project and tab, and the list keeps its order (`hold`):
- * nothing moves under what is typed.
+ * The terminal panel under the page (TerminalPanel) follows the project picked in the page's
+ * picker, never the session selected: a click on a session leaves the panel on the project it
+ * shows. A session running in one of the tabs of the project the panel shows brings that tab up,
+ * without the keyboard. While the keyboard is in the panel it keeps its project and tab, and the
+ * list keeps its order (`hold`): nothing moves under what is typed.
  */
-const panelOf = computed(() => scope.value ?? selected.value?.path ?? null);
+const panelOf = computed(() => scope.value);
 const panelName = computed(() => projects.value.find((p) => p.path === panelOf.value)?.name ?? null);
 
 watch(panelTyping, (on) => hold("terminal", on));
 
-/** The tab the selected session runs in, when it is one of that project's. */
-const sessionTab = computed(() => {
+/** The project the panel shows (the page's pick, else where the panel already is) and the tab the
+ * selected session runs in there, when it is one of that project's. */
+const panelTarget = computed<{ path: string; tab: number | null } | null>(() => {
+  const path = panelOf.value ?? panelPath.value;
+  const project = path ? projects.value.find((p) => p.path === path) : undefined;
   const row = selected.value;
-  const project = projects.value.find((p) => p.path === panelOf.value);
-  return row && project ? (sessionTerminal(row, [project])?.id ?? null) : null;
+  const tab = row && project && row.path === project.path ? (sessionTerminal(row, [project])?.id ?? null) : null;
+  if (panelOf.value) return { path: panelOf.value, tab };
+  return path && tab !== null ? { path, tab } : null;
 });
 
-// Another session selected, another project picked, or the session's tab opened (reopened): that
-// project and tab. Not each time the project's state comes again: a tab picked by hand stays while
-// the selection does.
-usePanelFollow(() => (panelOf.value ? { path: panelOf.value, tab: sessionTab.value } : null));
+// Another project picked, another session selected that runs in a tab of the panel's project, or
+// the session's tab opened (reopened): that project and tab. Not each time the project's state
+// comes again: a tab picked by hand stays while the selection does.
+usePanelFollow(() => panelTarget.value);
 
 /** The empty page's "Open a Claude terminal": in the page's project when there is one, else in
  * the project selected in the list (WindowApp). */
