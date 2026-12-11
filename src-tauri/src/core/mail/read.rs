@@ -27,6 +27,8 @@ pub enum MailScope {
     Sent,
     Drafts,
     Archive,
+    /// The flagged mail: each account's flagged folder (Gmail's Starred), else its INBOX searched.
+    Flagged,
     Folder { account: String, path: String },
     Project { path: String },
 }
@@ -49,6 +51,12 @@ pub struct MailItem {
     pub draft: bool,
     pub attachments: bool,
     pub bulk: bool,
+    pub kind: engine::Kind,
+    /// How its list is left (`post`, `mail`, `web`): the way alone, never the address.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsubscribe: Option<&'static str>,
+    /// Its list was left in this run.
+    pub unsubscribed: bool,
     pub to_you: bool,
     pub thread: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -185,6 +193,7 @@ fn cut(text: &str, most: usize) -> String {
 struct Context {
     addresses: HashMap<String, String>,
     binder: Binder,
+    unsubscribed: HashSet<String>,
 }
 
 impl Context {
@@ -211,6 +220,9 @@ impl Context {
             draft: header.draft,
             attachments: header.attachments,
             bulk: header.bulk,
+            kind: header.kind,
+            unsubscribe: header.unsubscribe.as_ref().map(engine::unsubscribe::Way::name),
+            unsubscribed: header.unsubscribe.is_some() && Core::mail_is_unsubscribed(header, &self.unsubscribed),
             to_you: to_you(header, address),
             thread: thread_root(header).and_then(|root| threads.get(&root).copied()).unwrap_or(1).max(1),
             project,
@@ -226,21 +238,24 @@ impl Core {
         Context {
             addresses: mail.accounts.iter().map(|account| (account.id.clone(), account.address.clone())).collect(),
             binder: self.mail_binder(),
+            unsubscribed: self.mail_unsubscribed(),
         }
     }
 
     /// Every header held: each account's INBOX page, then what other lists read.
-    fn mail_known(&self) -> Vec<(ItemId, Header)> {
+    pub(super) fn mail_known(&self) -> Vec<(ItemId, Header)> {
         let mut known: Vec<(ItemId, Header)> = Vec::new();
         for (account, run) in locked(&self.mail.runs).iter() {
             if let Some(page) = &run.inbox {
                 known.extend(page.headers.iter().map(|header| (ItemId::new(account, &page.path, page.validity, header.uid), header.clone())));
             }
+            known.extend(super::older::known_of(account, run));
         }
+        let mut seen: HashSet<String> = known.iter().map(|(id, _)| id.text()).collect();
         for (id, header) in locked(&self.mail.extra).iter() {
-            if let Some(id) = ItemId::parse(id) {
-                if !known.iter().any(|(held, _)| *held == id) {
-                    known.push((id, header.clone()));
+            if let Some(parsed) = ItemId::parse(id) {
+                if seen.insert(parsed.text()) {
+                    known.push((parsed, header.clone()));
                 }
             }
         }
@@ -276,7 +291,7 @@ impl Core {
         Ok(header)
     }
 
-    fn mail_keep_extra(&self, id: &str, header: Header) {
+    pub(super) fn mail_keep_extra(&self, id: &str, header: Header) {
         let mut extra = locked(&self.mail.extra);
         extra.retain(|(held, _)| held != id);
         extra.push_back((id.to_string(), header));
@@ -295,6 +310,7 @@ impl Core {
                 page.headers.iter_mut().filter(|header| header.uid == item.uid).for_each(&change);
             }
         }
+        self.mail_flag_older(&item, &change);
         for (held, header) in locked(&self.mail.extra).iter_mut() {
             if ItemId::parse(held).is_some_and(|held| held.account == item.account && held.folder == item.folder && held.uid == item.uid) {
                 change(header);
@@ -306,10 +322,12 @@ impl Core {
     pub(super) fn mail_drop_known(&self, ids: &[ItemId]) {
         let gone = |account: &str, folder: &str, uid: u32| ids.iter().any(|id| id.account == account && id.folder == folder && id.uid == uid);
         for (account, run) in locked(&self.mail.runs).iter_mut() {
+            super::older::note_gone(run, ids.iter().filter(|id| id.account == *account));
             if let Some(page) = run.inbox.as_mut() {
                 let path = page.path.clone();
                 page.headers.retain(|header| !gone(account, &path, header.uid));
             }
+            super::older::drop_gone(account, run, &gone);
         }
         locked(&self.mail.extra).retain(|(held, _)| ItemId::parse(held).is_none_or(|held| !gone(&held.account, &held.folder, held.uid)));
         locked(&self.mail.bodies).retain(|(held, ..)| ItemId::parse(held).is_none_or(|held| !gone(&held.account, &held.folder, held.uid)));
@@ -352,6 +370,8 @@ impl Core {
         let accounts: Vec<&MailAccount> = mail.accounts.iter().filter(|account| account.on).collect();
         let mut partial: Vec<Problem> = Vec::new();
         let mut read: Vec<(ItemId, Header)> = Vec::new();
+        // Whether a folder of the list has messages below those read: its end asks for them.
+        let mut more = false;
 
         let inbox_of = |id: &str| locked(&self.mail.runs).get(id).map(|run| (run.inbox_path(), run.inbox.clone()));
         let role_of = |id: &str, role: Role| {
@@ -374,7 +394,9 @@ impl Core {
                         },
                         None => {
                             if let Some(page) = page {
-                                read.extend(page.headers.into_iter().map(|header| (ItemId::new(&account.id, &page.path, page.validity, header.uid), header)));
+                                let (headers, goes_on) = self.mail_with_older(&account.id, &page.path, page.validity, (page.exists, page.next), page.headers);
+                                more |= goes_on;
+                                read.extend(headers.into_iter().map(|header| (ItemId::new(&account.id, &page.path, page.validity, header.uid), header)));
                             }
                         }
                     }
@@ -391,7 +413,25 @@ impl Core {
                         continue;
                     };
                     match self.mail_read_folder(&account.id, &path, query) {
-                        Ok(found) => read.extend(found),
+                        Ok((found, goes_on)) => {
+                            more |= goes_on;
+                            read.extend(found);
+                        }
+                        Err(problem) => partial.push(problem),
+                    }
+                }
+            }
+            MailScope::Flagged => {
+                for account in &accounts {
+                    let found = match role_of(&account.id, Role::Flagged) {
+                        Some(path) => self.mail_read_folder(&account.id, &path, query),
+                        None => self.mail_flagged_inbox(&account.id, query).map(|found| (found, false)),
+                    };
+                    match found {
+                        Ok((found, goes_on)) => {
+                            more |= goes_on;
+                            read.extend(found);
+                        }
                         Err(problem) => partial.push(problem),
                     }
                 }
@@ -401,10 +441,15 @@ impl Core {
                     return Err(Problem::NotFound);
                 }
                 let held = inbox_of(account).and_then(|(inbox, page)| page.filter(|_| inbox == *path && query.is_none()));
-                match held {
-                    Some(page) => read.extend(page.headers.into_iter().map(|header| (ItemId::new(account, &page.path, page.validity, header.uid), header))),
-                    None => read.extend(self.mail_read_folder(account, path, query)?),
-                }
+                let (found, goes_on) = match held {
+                    Some(page) => {
+                        let (headers, goes_on) = self.mail_with_older(account, &page.path, page.validity, (page.exists, page.next), page.headers);
+                        (headers.into_iter().map(|header| (ItemId::new(account, &page.path, page.validity, header.uid), header)).collect(), goes_on)
+                    }
+                    None => self.mail_read_folder(account, path, query)?,
+                };
+                more |= goes_on;
+                read.extend(found);
             }
         }
 
@@ -416,20 +461,62 @@ impl Core {
             items.retain(|item| item.project.as_deref().is_some_and(|bound| same_path(bound, path)));
         }
         items.sort_by_key(|item| std::cmp::Reverse(item.date));
-        Ok(MailList { items, partial, more: false })
+        Ok(MailList { items, partial, more: more && query.is_none() })
+    }
+
+    /// The list's next page: each of its folders that goes on has the 200 messages below those
+    /// held read (`older`), then the list is made again. A search's list has none.
+    pub fn mail_list_more(&self, scope: MailScope) -> Result<MailList, Problem> {
+        let mail = self.mail_settings();
+        if !mail.on {
+            return Err(Problem::Refused);
+        }
+        let folders: Vec<(String, String)> = {
+            let runs = locked(&self.mail.runs);
+            let on = |id: &str| mail.accounts.iter().any(|account| account.on && account.id == id);
+            runs.iter()
+                .filter(|(id, _)| on(id))
+                .filter_map(|(id, run)| {
+                    let path = match &scope {
+                        MailScope::Inbox | MailScope::Project { .. } => Some(run.inbox_path()),
+                        MailScope::Sent => run.folder(Role::Sent).map(|folder| folder.path.clone()),
+                        MailScope::Drafts => run.folder(Role::Drafts).map(|folder| folder.path.clone()),
+                        MailScope::Archive => run.archive().map(|folder| folder.path.clone()),
+                        MailScope::Flagged => run.folder(Role::Flagged).map(|folder| folder.path.clone()),
+                        MailScope::Folder { account, path } => (account == id).then(|| path.clone()),
+                    };
+                    path.map(|path| (id.clone(), path))
+                })
+                .collect()
+        };
+        let mut failed = None;
+        for (account, path) in &folders {
+            if let Err(problem) = self.mail_read_older(account, path) {
+                failed.get_or_insert(problem);
+            }
+        }
+        let list = self.mail_list(scope, None)?;
+        match failed {
+            // Nothing new came of it: the end says why.
+            Some(problem) if list.more => Err(problem),
+            _ => Ok(list),
+        }
     }
 
     /// A folder's newest messages, or those a search finds there; held for what is opened next.
-    fn mail_read_folder(&self, account: &str, path: &str, query: Option<&str>) -> Result<Vec<(ItemId, Header)>, Problem> {
+    /// With no search, what was read below the page (`older`) joins it, and whether the list goes
+    /// on comes with it.
+    fn mail_read_folder(&self, account: &str, path: &str, query: Option<&str>) -> Result<(Vec<(ItemId, Header)>, bool), Problem> {
         if let Some(query) = query {
-            return self.mail_search(account, path, query);
+            return Ok((self.mail_search(account, path, query)?, false));
         }
         let page = self.mail_work(account, |imap| imap.page(path, PAGE))?;
-        let found: Vec<(ItemId, Header)> = page.headers.into_iter().map(|header| (ItemId::new(account, path, page.uid_validity, header.uid), header)).collect();
-        for (id, header) in &found {
-            self.mail_keep_extra(&id.text(), header.clone());
+        for header in &page.headers {
+            self.mail_keep_extra(&ItemId::new(account, path, page.uid_validity, header.uid).text(), header.clone());
         }
-        Ok(found)
+        let (headers, more) = self.mail_with_older(account, path, page.uid_validity, (Some(page.exists), page.uid_next), page.headers);
+        let found: Vec<(ItemId, Header)> = headers.into_iter().map(|header| (ItemId::new(account, path, page.uid_validity, header.uid), header)).collect();
+        Ok((found, more))
     }
 
     fn mail_search(&self, account: &str, path: &str, query: &str) -> Result<Vec<(ItemId, Header)>, Problem> {
@@ -679,7 +766,7 @@ impl Core {
     /* ---------- flags and moves ---------- */
 
     /// Message ids grouped by account and folder.
-    fn mail_grouped(ids: &[String]) -> Result<Vec<Group>, Problem> {
+    pub(super) fn mail_grouped(ids: &[String]) -> Result<Vec<Group>, Problem> {
         let mut groups: Vec<Group> = Vec::new();
         for id in ids {
             let item = ItemId::parse(id).ok_or(Problem::NotFound)?;
@@ -708,26 +795,6 @@ impl Core {
                     _ => header.flagged = on,
                 });
             }
-        }
-        self.mail_recount();
-        Ok(())
-    }
-
-    /// Archive (Gmail: to `\All`, the Inbox label dropped; else the `\Archive` folder) or trash.
-    pub fn mail_move(&self, ids: &[String], trash: bool) -> Result<(), Problem> {
-        for ((account, folder, validity), items) in Self::mail_grouped(ids)? {
-            let target = {
-                let runs = locked(&self.mail.runs);
-                let run = runs.get(&account).ok_or(Problem::NotFound)?;
-                let target = if trash { run.folder(Role::Trash) } else { run.archive() };
-                target.map(|folder| folder.path.clone()).ok_or(Problem::NoFolder)?
-            };
-            let uids: Vec<u32> = items.iter().map(|item| item.uid).collect();
-            // Never tried twice: a move a dropped connection may have made goes again only by the
-            // user's word.
-            self.mail_work_once(&account, |imap| imap.move_to(&folder, validity, &uids, &target))?;
-            self.mail_drop_known(&items);
-            self.emit(CoreEvent::MailChanged(account.clone()));
         }
         self.mail_recount();
         Ok(())
@@ -799,6 +866,7 @@ impl Core {
             message_id: None,
             in_reply_to: parsed.in_reply_to,
             references: parsed.references.into_iter().rev().take(THREAD_MOST).rev().collect(),
+            archive: false,
         })
     }
 

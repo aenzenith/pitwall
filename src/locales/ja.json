@@ -4167,7 +4167,8 @@
   "mail.list": "メール一覧",
   "mail.list.noMatch": "検索に一致するメールはありません。",
   "mail.list.empty": "ここにはメールがありません。",
-  "mail.list.more": "古いメールは検索で見つかります。",
+  "mail.list.loadingMore": "以前のメールを読み込んでいます…",
+  "mail.list.more": "古いメールを読み込む",
   "mail.draft.noOne": "宛先なし",
   "mail.noSubject": "(件名なし)",
   "mail.read.none": "読むメールを選んでください。",
@@ -4445,5 +4446,106 @@
   "mail.quit.text": "サーバーの下書きに保存できなかったものは、今終了すると失われます。",
   "mail.quit.textUpdate": "サーバーの下書きに保存できなかったものは、今再起動すると失われます。",
   "mail.quit.go": "このまま終了",
-  "mail.quit.goUpdate": "このまま再起動"
+  "mail.quit.goUpdate": "このまま再起動",
+  "mail.folder.flagged": "フラグ付き",
+  "mail.kind.person": "人",
+  "mail.kind.news": "ニュースレター",
+  "mail.kind.notice": "通知",
+  "mail.filter.all": "すべて",
+  "mail.filter.unread": "未読",
+  "mail.filter.flagged": "フラグ付き",
+  "mail.filter.attach": "添付あり",
+  "mail.filter.me": "自分宛て",
+  "mail.filter.title": "フィルター",
+  "mail.filter.chip": "フィルター: {name}",
+  "mail.filter.remove": "フィルターを解除",
+  "mail.list.noneShown": "この表示に合うメールはありません。",
+  "mail.undo.archived": {
+    "other": "{count} 件のメールをアーカイブしました。"
+  },
+  "mail.undo.trashed": {
+    "other": "{count} 件のメールをゴミ箱に移動しました。"
+  },
+  "mail.undo.spam": {
+    "other": "{count} 件のメールを迷惑メールにしました。"
+  },
+  "mail.undo.inbox": {
+    "other": "{count} 件のメールを受信トレイに戻しました。"
+  },
+  "mail.undo.moved": {
+    "other": "{count} 件のメールを「{folder}」に移動しました。"
+  },
+  "mail.move.title": {
+    "other": "{count} 件を移動"
+  },
+  "mail.move.search": "フォルダを検索",
+  "mail.move.last": "最近使ったフォルダ",
+  "mail.move.folders": "フォルダ",
+  "mail.move.none": "該当するフォルダはありません。",
+  "mail.move.inbox": "受信トレイ",
+  "mail.move.menu": "移動先",
+  "mail.spam.report": "迷惑メールにする",
+  "mail.spam.not": "迷惑メールではない",
+  "mail.menu.bind": "プロジェクトに紐づける…",
+  "mail.menu.card": "カードにする…",
+  "mail.menu.accountSettings": "アカウント設定…",
+  "mail.read.unflag": "フラグを外す",
+  "mail.allRead.menu": "すべて既読にする",
+  "mail.allRead.button": "すべて既読",
+  "mail.bulk.count": {
+    "other": "{count} 件を選択中"
+  },
+  "mail.bulk.all": "すべて選択",
+  "mail.bulk.clear": "選択を解除",
+  "mail.bulk.pick": "選択",
+  "mail.unread.head": {
+    "other": "未読 {count} 件"
+  },
+  "mail.digest.button": "要約",
+  "mail.digest.tip": "ここに表示されている未読メールを Claude が要約します。",
+  "mail.digest.tip.codex": "ここに表示されている未読メールを Codex が要約します。",
+  "mail.digest.going": "Claude が要約しています…",
+  "mail.digest.going.codex": "Codex が要約しています…",
+  "mail.digest.failed": "Claude は要約できませんでした。",
+  "mail.digest.failed.codex": "Codex は要約できませんでした。",
+  "mail.digest.title": "要約",
+  "mail.digest.count": {
+    "other": "{count} 件"
+  },
+  "mail.digest.asks": "返信待ち",
+  "mail.digest.info": "参考情報",
+  "mail.digest.archiveInfo": {
+    "other": "{count} 件をアーカイブ"
+  },
+  "mail.outbox.sentArchived": "送信してアーカイブ済み",
+  "mail.drag.count": {
+    "other": "{count} 件"
+  },
+  "mail.attach.count": {
+    "other": "添付ファイル {count} 件"
+  },
+  "mail.attach.saveAll": "すべて保存…",
+  "mail.attach.savedAll": {
+    "other": "{count} 件のファイルを保存しました。"
+  },
+  "mail.unsub.button": "配信停止",
+  "mail.unsub.done": "配信停止済み",
+  "mail.unsub.archive": {
+    "other": "この差出人の {count} 件をアーカイブ"
+  },
+  "mail.unsub.askTitle": "{name} の配信を停止しますか?",
+  "mail.unsub.askPost": "Pitwall が差出人の配信停止用アドレスへ、{name} アカウントの停止依頼を 1 回だけ送ります。ほかには何も送りません。",
+  "mail.unsub.askMail": "{name} アカウントから、差出人が指定したアドレスへ空の配信停止メールを送ります。",
+  "mail.unsub.askWeb": "差出人の配信停止ページがブラウザで開くので、そこで手続きを終えてください。",
+  "mail.unsub.openPage": "ページを開く",
+  "mail.compose.sendArchive": "送信してアーカイブ",
+  "mail.compose.sendWays": "送信オプション",
+  "mail.compose.hits": "候補のアドレス",
+  "mail.compose.hitCount": {
+    "other": "{count} 件"
+  },
+  "mail.compose.hitCountIn": {
+    "other": "{count} 件 · {name}"
+  },
+  "core.dialog.mailAttachmentsSaveAll": "添付ファイルの保存先フォルダを選択"
 }

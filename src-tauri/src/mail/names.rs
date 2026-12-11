@@ -4,7 +4,7 @@
 /// What a name becomes when nothing of it is left.
 const FALLBACK: &str = "attachment";
 /// The most a name may take, in bytes (APFS, ext4 and NTFS all stop near it).
-const MOST: usize = 255;
+pub const MOST: usize = 255;
 /// An extension longer than this is no extension worth keeping when a name is cut.
 const EXTENSION_MOST: usize = 32;
 

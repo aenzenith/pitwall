@@ -1172,6 +1172,9 @@ void main(){
   // 2026-11-30: the entrance tires the eyes there). A menu, a tooltip, a popover, a window or a dialog
   // the panel opens is a root of its own and still comes in; so do hover, press and the lock.
   const wholeRoot = (el) => { const r = el.closest("[data-hroot]"); return !!r && r.dataset.hwhole !== undefined; };
+  // Under data-hsteady (a list that makes its rows as they scroll into sight, Posta's) an element
+  // stands whole too, unless a root of its own (a menu) stands between them.
+  const steady = (el) => { const s = el.closest("[data-hsteady]"); if (!s) return false; const r = el.closest("[data-hroot]"); return !r || r.contains(s); };
   function make(el) {
     const pop = el.closest(POPUP);
     // Under Performans a dialog fades in as a popup does, glass and words together (its own CSS
@@ -1183,7 +1186,7 @@ void main(){
       else if (comes._hA === 0) { delete comes._hA; comes.style.removeProperty("opacity"); } // held by heard, then stilled
     }
     // A closed popup's copy, fading out where it was, stands as it was: no entrance again.
-    const whole = FREEZE || wholeRoot(el) || !!(pop && pop._hGhost);
+    const whole = FREEZE || wholeRoot(el) || steady(el) || !!(pop && pop._hGhost);
     // A window's own glass (a root that is its pane: Files, the mail composer, the terminal's find
     // and send) comes whole with the window, as a popup's does (the user's word, 2026-12-11: the blur
     // came late); its rim still sweeps round.
@@ -2136,6 +2139,11 @@ void main(){
             h.put(8, cx, cy, R.w / 2, R.h / 2, I, 0.085 * k, 1, 1, 0.3, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
             h.put(3, cx, cy, R.w / 2, R.h / 2, T.lock, 0.75 * k, 0, 0, Math.min(10, R.h / 3), sIdx, 0, 0, 10, 0, 0, 0, 0, clip);
           }
+          // One of several picked in a list (data-sel="1"): the list light's ground on each, its
+          // brackets staying on the one row the light is on.
+          if (inList && el.dataset.sel === "1" && S.get(it.listEl)?.lock?.el !== el) {
+            h.put(8, cx, cy, R.w / 2, R.h / 2, I, 0.07 * k, 1, 1, 0.3, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
+          }
           const st = el.dataset.state;
           if (st && STATE[st]) {
             const b = STATE[st](tone(el.dataset.agent || "claude"));
@@ -2743,7 +2751,7 @@ void main(){
    * a root marked data-hwhole stand whole (wholeRoot). */
   function enter(root, delay = 0) {
     scan();
-    for (const it of items) if (root.contains(it.el)) it.born = FREEZE || wholeRoot(it.el) ? -1e4 : time + delay + (+it.el.dataset.delay || 0);
+    for (const it of items) if (root.contains(it.el)) it.born = FREEZE || wholeRoot(it.el) || steady(it.el) ? -1e4 : time + delay + (+it.el.dataset.delay || 0);
     dirty = 3;
   }
 

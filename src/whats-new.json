@@ -4,6 +4,48 @@
     {
       "kind": "new",
       "title": {
+        "en": "More ways through your mail",
+        "tr": "Postada yeni araçlar",
+        "de": "Mehr Werkzeuge für deine Mails",
+        "es": "Más herramientas para tu correo",
+        "ru": "Новые инструменты в почте",
+        "ja": "メールに新しい道具",
+        "zh-Hans": "邮件有了新工具"
+      },
+      "body": {
+        "en": "Pick several mails and move them together, mark everything read, unsubscribe in one click, undo a move, and have Claude sum up what's unread.",
+        "tr": "Birden çok postayı seçip birlikte taşıyabilir, hepsini tek tıkla okundu yapabilir, bültenlerden çıkabilir, bir taşımayı geri alabilir ve okunmamışları Claude'a özetletebilirsin.",
+        "de": "Wähle mehrere Mails aus und verschiebe sie zusammen, markiere alles als gelesen, melde dich mit einem Klick ab, mach ein Verschieben rückgängig und lass Claude das Ungelesene zusammenfassen.",
+        "es": "Elige varios correos y muévelos juntos, márcalo todo como leído, date de baja con un clic, deshaz un movimiento y pide a Claude un resumen de lo que no has leído.",
+        "ru": "Выделяйте несколько писем и переносите их разом, отмечайте всё прочитанным, отписывайтесь в один клик, отменяйте перенос и просите Claude пересказать непрочитанное.",
+        "ja": "複数のメールをまとめて移動したり、すべて既読にしたり、ワンクリックで配信停止したりできます。移動の取り消しや、未読を Claude に要約してもらうこともできます。",
+        "zh-Hans": "可以选中多封邮件一起移动、一键全部标为已读、一键退订、撤销移动，还能让 Claude 总结未读邮件。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Mail no longer stutters or stops at 200",
+        "tr": "Posta'daki takılma ve 200'de kesilen liste düzeltildi",
+        "de": "Mail ruckelt nicht mehr und endet nicht bei 200",
+        "es": "El correo ya no se traba ni se corta en 200",
+        "ru": "Почта больше не подтормаживает и не обрывается на 200",
+        "ja": "メールのもたつきと 200 件で止まる一覧を修正",
+        "zh-Hans": "修复了邮件卡顿和列表止于 200 封的问题"
+      },
+      "body": {
+        "en": "The page and each mail open quickly however full your inbox is, and scrolling to the end of a list brings in older mail.",
+        "tr": "Gelen kutun ne kadar dolu olursa olsun sayfa da postalar da hızlı açılır. Listenin sonuna indiğinde eski postalar da gelir.",
+        "de": "Die Seite und jede Mail öffnen sich schnell, egal wie voll dein Posteingang ist, und am Ende einer Liste kommen ältere Mails nach.",
+        "es": "La página y cada correo se abren rápido por muy llena que esté tu bandeja, y al llegar al final de una lista se cargan los correos anteriores.",
+        "ru": "Страница и письма открываются быстро, сколько бы писем ни было во входящих, а в конце списка подгружаются более ранние.",
+        "ja": "受信トレイがどれだけいっぱいでも、ページもメールもすぐに開きます。一覧の最後まで行くと、以前のメールも読み込まれます。",
+        "zh-Hans": "无论收件箱有多满，页面和邮件都能很快打开；滚动到列表底部时，会继续加载更早的邮件。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Mail stays put while you read",
         "tr": "Okuduğun posta artık yerinden oynamıyor",
         "de": "Mails bleiben beim Lesen an ihrem Platz",

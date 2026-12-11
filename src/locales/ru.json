@@ -4665,7 +4665,8 @@
   "mail.list": "Письма",
   "mail.list.noMatch": "По вашему запросу писем нет.",
   "mail.list.empty": "Здесь нет писем.",
-  "mail.list.more": "Более старые письма можно найти через поиск.",
+  "mail.list.loadingMore": "Загружаются более ранние письма…",
+  "mail.list.more": "Загрузить старые письма",
   "mail.draft.noOne": "Нет получателя",
   "mail.noSubject": "(Без темы)",
   "mail.read.none": "Выберите письмо, чтобы прочитать его.",
@@ -4979,5 +4980,154 @@
   "mail.quit.text": "То, что не попало в черновики на сервере, пропадёт, если выйти сейчас.",
   "mail.quit.textUpdate": "То, что не попало в черновики на сервере, пропадёт, если перезапустить сейчас.",
   "mail.quit.go": "Всё равно выйти",
-  "mail.quit.goUpdate": "Всё равно перезапустить"
+  "mail.quit.goUpdate": "Всё равно перезапустить",
+  "mail.folder.flagged": "Отмеченные",
+  "mail.kind.person": "Люди",
+  "mail.kind.news": "Рассылки",
+  "mail.kind.notice": "Уведомления",
+  "mail.filter.all": "Все",
+  "mail.filter.unread": "Непрочитанные",
+  "mail.filter.flagged": "Отмеченные",
+  "mail.filter.attach": "С вложениями",
+  "mail.filter.me": "Мне",
+  "mail.filter.title": "Фильтр",
+  "mail.filter.chip": "Фильтр: {name}",
+  "mail.filter.remove": "Снять фильтр",
+  "mail.list.noneShown": "Здесь нет писем для этого вида.",
+  "mail.undo.archived": {
+    "one": "{count} письмо перенесено в архив.",
+    "few": "{count} письма перенесены в архив.",
+    "many": "{count} писем перенесено в архив.",
+    "other": "{count} письма перенесены в архив."
+  },
+  "mail.undo.trashed": {
+    "one": "{count} письмо перемещено в корзину.",
+    "few": "{count} письма перемещены в корзину.",
+    "many": "{count} писем перемещено в корзину.",
+    "other": "{count} письма перемещены в корзину."
+  },
+  "mail.undo.spam": {
+    "one": "{count} письмо помечено как спам.",
+    "few": "{count} письма помечены как спам.",
+    "many": "{count} писем помечено как спам.",
+    "other": "{count} письма помечены как спам."
+  },
+  "mail.undo.inbox": {
+    "one": "{count} письмо возвращено во входящие.",
+    "few": "{count} письма возвращены во входящие.",
+    "many": "{count} писем возвращено во входящие.",
+    "other": "{count} письма возвращены во входящие."
+  },
+  "mail.undo.moved": {
+    "one": "{count} письмо перемещено в «{folder}».",
+    "few": "{count} письма перемещены в «{folder}».",
+    "many": "{count} писем перемещено в «{folder}».",
+    "other": "{count} письма перемещены в «{folder}»."
+  },
+  "mail.move.title": {
+    "one": "Переместить {count} письмо",
+    "few": "Переместить {count} письма",
+    "many": "Переместить {count} писем",
+    "other": "Переместить {count} письма"
+  },
+  "mail.move.search": "Найти папку",
+  "mail.move.last": "Последняя",
+  "mail.move.folders": "Папки",
+  "mail.move.none": "Подходящей папки нет.",
+  "mail.move.inbox": "Входящие",
+  "mail.move.menu": "Переместить в",
+  "mail.spam.report": "Это спам",
+  "mail.spam.not": "Не спам",
+  "mail.menu.bind": "Привязать к проекту…",
+  "mail.menu.card": "Сделать карточку…",
+  "mail.menu.accountSettings": "Настройки аккаунта…",
+  "mail.read.unflag": "Снять отметку",
+  "mail.allRead.menu": "Отметить все как прочитанные",
+  "mail.allRead.button": "Все прочитаны",
+  "mail.bulk.count": {
+    "one": "Выбрано: {count}",
+    "few": "Выбрано: {count}",
+    "many": "Выбрано: {count}",
+    "other": "Выбрано: {count}"
+  },
+  "mail.bulk.all": "Выбрать все",
+  "mail.bulk.clear": "Снять выделение",
+  "mail.bulk.pick": "Выбрать",
+  "mail.unread.head": {
+    "one": "Непрочитанных: {count}",
+    "few": "Непрочитанных: {count}",
+    "many": "Непрочитанных: {count}",
+    "other": "Непрочитанных: {count}"
+  },
+  "mail.digest.button": "Сводка",
+  "mail.digest.tip": "Claude кратко пересказывает непрочитанные письма, которые видны здесь.",
+  "mail.digest.tip.codex": "Codex кратко пересказывает непрочитанные письма, которые видны здесь.",
+  "mail.digest.going": "Claude составляет сводку…",
+  "mail.digest.going.codex": "Codex составляет сводку…",
+  "mail.digest.failed": "Claude не смог составить сводку.",
+  "mail.digest.failed.codex": "Codex не смог составить сводку.",
+  "mail.digest.title": "Сводка",
+  "mail.digest.count": {
+    "one": "{count} письмо",
+    "few": "{count} письма",
+    "many": "{count} писем",
+    "other": "{count} письма"
+  },
+  "mail.digest.asks": "Ждут ответа",
+  "mail.digest.info": "Для сведения",
+  "mail.digest.archiveInfo": {
+    "one": "В архив: {count}",
+    "few": "В архив: {count}",
+    "many": "В архив: {count}",
+    "other": "В архив: {count}"
+  },
+  "mail.outbox.sentArchived": "Отправлено и в архиве",
+  "mail.drag.count": {
+    "one": "{count} письмо",
+    "few": "{count} письма",
+    "many": "{count} писем",
+    "other": "{count} письма"
+  },
+  "mail.attach.count": {
+    "one": "{count} вложение",
+    "few": "{count} вложения",
+    "many": "{count} вложений",
+    "other": "{count} вложения"
+  },
+  "mail.attach.saveAll": "Сохранить все…",
+  "mail.attach.savedAll": {
+    "one": "Сохранён {count} файл.",
+    "few": "Сохранено {count} файла.",
+    "many": "Сохранено {count} файлов.",
+    "other": "Сохранено {count} файла."
+  },
+  "mail.unsub.button": "Отписаться",
+  "mail.unsub.done": "Вы отписались",
+  "mail.unsub.archive": {
+    "one": "В архив: {count} от этого отправителя",
+    "few": "В архив: {count} от этого отправителя",
+    "many": "В архив: {count} от этого отправителя",
+    "other": "В архив: {count} от этого отправителя"
+  },
+  "mail.unsub.askTitle": "Отписаться от {name}?",
+  "mail.unsub.askPost": "Pitwall отправит один запрос на адрес отписки отправителя для аккаунта {name}. Больше ничего не передаётся.",
+  "mail.unsub.askMail": "С аккаунта {name} на адрес, указанный отправителем, уйдёт пустое письмо об отписке.",
+  "mail.unsub.askWeb": "Страница отписки отправителя откроется в браузере, там и завершите.",
+  "mail.unsub.openPage": "Открыть страницу",
+  "mail.compose.sendArchive": "Отправить и в архив",
+  "mail.compose.sendWays": "Варианты отправки",
+  "mail.compose.hits": "Предлагаемые адреса",
+  "mail.compose.hitCount": {
+    "one": "{count} письмо",
+    "few": "{count} письма",
+    "many": "{count} писем",
+    "other": "{count} письма"
+  },
+  "mail.compose.hitCountIn": {
+    "one": "{count} письмо · {name}",
+    "few": "{count} письма · {name}",
+    "many": "{count} писем · {name}",
+    "other": "{count} письма · {name}"
+  },
+  "core.dialog.mailAttachmentsSaveAll": "Выберите папку для вложений"
 }

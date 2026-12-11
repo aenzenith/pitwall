@@ -3,7 +3,7 @@
 // a card, a reply the project's agent writes, unread, flag, archive, trash), the project it is bound
 // to and what goes on there, the conversation's earlier mails folded above it, its body (MailFrame)
 // and its attachments. The list's copy of the mail is the header's until its body comes.
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import ContextMenu, { type ContextEntry } from "../../components/ContextMenu.vue";
@@ -19,13 +19,26 @@ import { isMac, isWindows } from "../../lib/platform";
 import { projectAgent } from "../../lib/start";
 import { api, board, snapshot } from "../../lib/store";
 import type { Agent, Card, MailAddr, MailAttachment, MailBody, MailItem } from "../../lib/types";
+import MailAsk from "./MailAsk.vue";
 import MailCardDialog from "./MailCardDialog.vue";
 import MailFrame from "./MailFrame.vue";
 import MailProjectPop, { type BindScope } from "./MailProjectPop.vue";
 
-const props = defineProps<{ item: MailItem; body: MailBody | null; reading: boolean; error: string }>();
+/** What the list's menu asked of this mail: its project's pick, a card, the agent's reply. */
+export type ReadAsk = { id: string; what: "bind" | "card" | "agent"; n: number };
+
+const props = defineProps<{
+  item: MailItem;
+  body: MailBody | null;
+  reading: boolean;
+  error: string;
+  ask?: ReadAsk | null;
+  /** The mail of the same sender the inbox holds, this one too: what a list left can archive. */
+  sameSender?: string[];
+}>();
 const emit = defineEmits<{
   archive: [id: string];
+  archiveAll: [ids: string[]];
   trash: [id: string];
   mark: [item: MailItem, what: "seen" | "flagged", on: boolean];
   changed: [item: MailItem];
@@ -246,6 +259,76 @@ async function save(attachment: MailAttachment): Promise<void> {
   }
 }
 
+/** Every attachment at once, into a folder the system's dialog picks. */
+const savingAll = ref(false);
+const attTotal = computed(() => fileSize((props.body?.attachments ?? []).reduce((sum, attachment) => sum + attachment.size, 0)));
+
+async function saveAll(): Promise<void> {
+  if (savingAll.value || saving.value !== null) return;
+  savingAll.value = true;
+  attachError.value = "";
+  try {
+    const got = await api.mailAttachmentsSaveAll(props.item.id);
+    if (got) saved.value = t("mail.attach.savedAll", { count: got.count });
+  } catch (reason) {
+    attachError.value = problemText(reason);
+  } finally {
+    savingAll.value = false;
+  }
+}
+
+/* ---------- the list left ---------- */
+
+/** "Abonelikten çık": asked first; a page of the list's opens in the browser, the rest Pitwall
+ * sends (one request, or an empty mail from this account). */
+const unsubAsking = ref(false);
+const unsubBusy = ref(false);
+const unsubError = ref("");
+const unsubDone = computed(() => props.item.unsubscribed);
+
+async function unsubscribe(answer: string): Promise<void> {
+  unsubAsking.value = false;
+  if (answer !== "yes" || unsubBusy.value) return;
+  unsubBusy.value = true;
+  unsubError.value = "";
+  try {
+    const got = await api.mailUnsubscribe(props.item.id);
+    if (got.done) emit("changed", { ...props.item, unsubscribed: true });
+  } catch (reason) {
+    unsubError.value = problemText(reason);
+  } finally {
+    unsubBusy.value = false;
+  }
+}
+
+const unsubText = computed(() => {
+  const way = props.item.unsubscribe;
+  return t(way === "post" ? "mail.unsub.askPost" : way === "mail" ? "mail.unsub.askMail" : "mail.unsub.askWeb", { name: accountName(props.item.account) });
+});
+
+/* ---------- what the list's menu asked ---------- */
+
+const readEl = ref<HTMLElement | null>(null);
+let askDone = 0;
+watch(
+  () => [props.ask?.n, !!props.body] as const,
+  async () => {
+    const asked = props.ask;
+    if (!asked || asked.id !== props.item.id || askDone === asked.n) return;
+    if (asked.what === "card") {
+      askDone = asked.n;
+      carding.value = { give: false };
+      return;
+    }
+    await nextTick();
+    const anchor = readEl.value?.querySelector<HTMLElement>(asked.what === "agent" ? ".ab.agent" : ".ab.bind, .ab.proj, .ab.clash");
+    if (!anchor) return;
+    askDone = asked.n;
+    pop.value = { kind: asked.what === "agent" ? "write" : props.item.clash?.length ? "clash" : "bind", anchor };
+  },
+  { immediate: true },
+);
+
 /* ---------- the conversation ---------- */
 
 const earlier = computed(() => props.body?.conversation ?? []);
@@ -322,7 +405,7 @@ watch(
 </script>
 
 <template>
-  <div class="read">
+  <div ref="readEl" class="read">
     <div class="rh">
       <div class="subj">{{ item.subject || t("mail.noSubject") }}</div>
       <div class="who">
@@ -346,6 +429,31 @@ watch(
             ><template v-else-if="item.thread > 1"> · {{ t("mail.read.thread", { count: item.thread }) }}</template>
           </span>
         </span>
+        <!-- A list's mail: the way to leave it, and once left, the rest of its mail archived; both
+             in the sender's row, in place of each other, so nothing under it moves. -->
+        <template v-if="item.unsubscribe">
+          <span class="grow"></span>
+          <span v-if="unsubDone" class="unsubd">
+            <Icon name="check" :size="12" class="ok" />{{ t("mail.unsub.done") }}
+            <button v-if="sameSender?.length" type="button" class="ab sm" data-h="btn" data-cut="3" @click="emit('archiveAll', sameSender)">
+              <Icon name="archive" :size="12" />{{ t("mail.unsub.archive", { count: sameSender.length }) }}
+            </button>
+          </span>
+          <button
+            v-else
+            type="button"
+            :class="['ab', 'sm', 'unsubb', { bad: !!unsubError }]"
+            data-h="btn"
+            data-cut="3"
+            :data-tone="unsubError ? 'bad' : undefined"
+            :title="unsubError || undefined"
+            :disabled="unsubBusy"
+            @click="unsubAsking = true"
+          >
+            <span :class="['lab', { hidden: unsubBusy }]">{{ t("mail.unsub.button") }}</span>
+            <Spinner v-if="unsubBusy" class="over" :size="11" />
+          </button>
+        </template>
       </div>
     </div>
 
@@ -527,7 +635,7 @@ watch(
     <!-- Nothing stands between the actions and the body: what the bond, the agent and the
          conversation say is in their own buttons, so the body never moves down. A failure is also
          said aloud, the button only showing it. -->
-    <p class="sr-only" role="alert">{{ bondError || draftError }}</p>
+    <p class="sr-only" role="alert">{{ bondError || draftError || unsubError }}</p>
 
     <div class="scroll fadey" data-hclip>
       <!-- Where the mail will stand: the kit's pane, its glass a shade lighter (data-alpha) so its
@@ -540,6 +648,15 @@ watch(
       <MailFrame v-else-if="body" :html="body.html" :text="body.text" :swap="swap" @blocked="blocked = $event" />
 
       <template v-if="body?.attachments.length">
+        <div v-if="body.attachments.length > 1" class="atthead">
+          <span class="ai"><Icon name="paperclip" :size="14" /></span>
+          <span>{{ t("mail.attach.count", { count: body.attachments.length }) }} · {{ attTotal }}</span>
+          <span class="grow"></span>
+          <button type="button" class="ab sm" data-h="btn" data-cut="3" :disabled="savingAll || saving !== null" @click="saveAll">
+            <span :class="['lab', { hidden: savingAll }]"><Icon name="download" :size="12" />{{ t("mail.attach.saveAll") }}</span>
+            <Spinner v-if="savingAll" class="over" :size="11" />
+          </button>
+        </div>
         <div v-for="attachment in body.attachments" :key="attachment.index" class="att" data-h="row">
           <span class="ai"><Icon name="paperclip" :size="14" /></span>
           <span class="an">{{ attachment.name }}</span>
@@ -575,6 +692,17 @@ watch(
       @close="pop = null"
     />
     <MailCardDialog v-if="carding" :item="item" :give="carding.give" @made="made" @close="carding = null" />
+    <MailAsk
+      v-if="unsubAsking"
+      :title="t('mail.unsub.askTitle', { name: item.from.name || item.from.address })"
+      :text="unsubText"
+      :buttons="[
+        { id: 'no', label: t('common.cancel') },
+        { id: 'yes', label: t(item.unsubscribe === 'web' ? 'mail.unsub.openPage' : 'mail.unsub.button'), tone: 'primary' },
+      ]"
+      safe="no"
+      @answer="unsubscribe"
+    />
     <ContextMenu ref="menu" />
   </div>
 </template>
@@ -834,9 +962,38 @@ watch(
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px 8px 12px;
-  margin-top: 8px;
+  padding: 3px 6px 3px 12px;
+  margin-top: 2px;
   flex-shrink: 0;
+}
+.mframe + .att {
+  margin-top: 10px;
+}
+/* Several attachments: their count and weight, and all of them saved at once. */
+.atthead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 6px 3px 12px;
+  margin-top: 10px;
+  margin-bottom: 2px;
+  font-size: 12px;
+  color: var(--text-subtle);
+}
+.unsubd {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+.unsubb,
+.unsubd .ab {
+  flex-shrink: 0;
+}
+.unsubd .ok {
+  color: var(--run-text);
 }
 .ai {
   color: var(--text-muted);

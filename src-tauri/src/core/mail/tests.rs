@@ -73,6 +73,7 @@ fn draft(nonce: &str) -> MailDraft {
         message_id: None,
         in_reply_to: None,
         references: Vec::new(),
+        archive: false,
     }
 }
 

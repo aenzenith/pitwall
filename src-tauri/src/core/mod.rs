@@ -85,7 +85,7 @@ mod clickup;
 mod calendar;
 mod hosts;
 mod mail;
-pub use mail::{AccountPatch, ImapForm, MailAccountView, MailBody, MailDraft, MailFolderView, MailItem, MailList, MailPresetView, MailScope, MailSummary, MailView, OutboxView, ParkFailure, PickedView};
+pub use mail::{AccountPatch, Contact, Digest, ImapForm, MailAccountView, MailBody, MailDraft, MailFolderView, MailItem, MailList, MailPlace, MailPresetView, MailScope, MailSummary, MailView, MoveDone, MoveTarget, OutboxView, ParkFailure, PickedView, SavedAll, Unsubscribed};
 pub use hosts::{CodeView, HostsSummary, HostsView, RunLog};
 pub use calendar::CalendarView;
 pub use clickup::{ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskPicked, TaskRow};

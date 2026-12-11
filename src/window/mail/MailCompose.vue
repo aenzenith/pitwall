@@ -9,6 +9,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
+import ContextMenu from "../../components/ContextMenu.vue";
 import Icon from "../../components/Icon.vue";
 import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
@@ -31,9 +32,10 @@ import {
   type Composer,
   type Line,
 } from "../../lib/mail";
+import { lift, liftAttr } from "../../lib/hud/lift";
 import { isMac } from "../../lib/platform";
 import { api, snapshot } from "../../lib/store";
-import type { MailAddr } from "../../lib/types";
+import type { MailAddr, MailContact } from "../../lib/types";
 import MailAsk, { type AskButton } from "./MailAsk.vue";
 import MailEditor from "./MailEditor.vue";
 
@@ -55,6 +57,13 @@ const accounts = computed<KitOption[]>(() =>
     .filter((account) => account.on || account.id === draft.account)
     .map((account) => ({ value: account.id, label: account.name, detail: account.address })),
 );
+
+/** An account's name beside an offered address, only while more than one account is on. */
+function hitNote(hit: MailContact): string {
+  const on = (mailView.value?.accounts ?? []).filter((account) => account.on);
+  const account = on.length > 1 ? on.find((each) => each.id === hit.account) : undefined;
+  return account ? t("mail.compose.hitCountIn", { count: hit.count, name: account.name }) : t("mail.compose.hitCount", { count: hit.count });
+}
 
 const sending = ref(false);
 const saving = ref(false);
@@ -80,6 +89,25 @@ function take(line: Line): boolean {
 
 function lineKey(line: Line, event: KeyboardEvent): void {
   if (event.isComposing) return;
+  // The addresses offered under the line: ↑/↓ walk them, ↵ or Tab takes one, Esc lets them go.
+  if (hits.value.length && hitsLine.value === line) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      hitAt.value = Math.max(0, Math.min(hits.value.length - 1, hitAt.value + (event.key === "ArrowDown" ? 1 : -1)));
+      return;
+    }
+    if (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) {
+      event.preventDefault();
+      const hit = hits.value[hitAt.value];
+      if (hit) takeHit(line, hit);
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      hits.value = [];
+      return;
+    }
+  }
   if (event.key === "Enter" || event.key === "," || event.key === ";" || (event.key === "Tab" && !event.shiftKey && typed[line].trim())) {
     if (event.key === "Tab" && !typed[line].trim()) return;
     if (!typed[line].trim() && event.key === "Enter") return;
@@ -90,6 +118,65 @@ function lineKey(line: Line, event: KeyboardEvent): void {
     draft[line].pop();
   }
 }
+
+/* ---------- the addresses offered as one is typed ---------- */
+
+/** The people of the mail held whose name or address holds what is typed (the core's memory). */
+const hits = ref<MailContact[]>([]);
+const hitsLine = ref<Line | null>(null);
+const hitAt = ref(0);
+const hitsAt = ref<{ left: number; top: number; width: number } | null>(null);
+const hitsPop = ref<HTMLElement | null>(null);
+let hitsTimer: number | undefined;
+let hitsAsk = 0;
+
+function lookUp(line: Line): void {
+  window.clearTimeout(hitsTimer);
+  // Each keystroke makes the answers asked for before it stale, those it clears too.
+  const mine = ++hitsAsk;
+  const typedNow = typed[line].trim();
+  if (typedNow.length < 2 || typedNow.includes(",") || typedNow.includes(";")) {
+    hits.value = [];
+    return;
+  }
+  // Until the new answer comes, those shown still fit what is typed now, so a Tab takes none
+  // that no longer does.
+  const lower = typedNow.toLowerCase();
+  hits.value = hitsLine.value === line ? hits.value.filter((hit) => `${hit.name} ${hit.address}`.toLowerCase().includes(lower)) : [];
+  hitAt.value = Math.min(hitAt.value, Math.max(0, hits.value.length - 1));
+  hitsTimer = window.setTimeout(async () => {
+    const got = await api.mailContacts(typedNow).catch(() => []);
+    // Shown only for what the field still holds, while it has the keyboard.
+    if (mine !== hitsAsk || typed[line].trim() !== typedNow || document.activeElement !== inputs[line]) return;
+    const have = new Set(LINES.flatMap((each) => draft[each].map((addr) => addr.address.toLowerCase())));
+    hits.value = got.filter((hit) => !have.has(hit.address.toLowerCase()));
+    hitsLine.value = line;
+    hitAt.value = 0;
+    const field = inputs[line]?.closest(".cfld") as HTMLElement | null;
+    const box = field?.getBoundingClientRect();
+    hitsAt.value = box ? { left: box.left, top: box.bottom + 4, width: box.width } : null;
+  }, 120);
+}
+
+function takeHit(line: Line, hit: MailContact): void {
+  if (!draft[line].some((addr) => addr.address.toLowerCase() === hit.address.toLowerCase())) draft[line].push({ name: hit.name, address: hit.address });
+  typed[line] = "";
+  bad.value[line] = false;
+  hits.value = [];
+  inputs[line]?.focus();
+}
+
+/** A name with what was typed in it marked: before, the match, after. */
+function marked(text: string): [string, string, string] {
+  const typedNow = (hitsLine.value ? typed[hitsLine.value] : "").trim().toLowerCase();
+  const at = typedNow ? text.toLowerCase().indexOf(typedNow) : -1;
+  if (at < 0) return [text, "", ""];
+  return [text.slice(0, at), text.slice(at, at + typedNow.length), text.slice(at + typedNow.length)];
+}
+
+watch(hitsPop, (el) => {
+  if (el) requestAnimationFrame(() => lift(el));
+});
 
 function drop(line: Line, at: number): void {
   draft[line].splice(at, 1);
@@ -127,8 +214,11 @@ async function attach(): Promise<void> {
 
 const addressed = computed(() => draft.to.length + draft.cc.length + draft.bcc.length > 0 || LINES.some((line) => typed[line].trim()));
 
-async function send(): Promise<void> {
+/** "Gönder", or with `archive` "Gönder ve arşivle" (a reply's): once it went, the conversation it
+ * answers is archived. */
+async function send(archive = false): Promise<void> {
   if (sending.value || saving.value) return;
+  hits.value = [];
   problem.value = "";
   // Every line taken, so each bad one shows.
   const whole = LINES.map((line) => take(line)).every(Boolean);
@@ -146,7 +236,7 @@ async function send(): Promise<void> {
   }
   sending.value = true;
   try {
-    await sendMail(box);
+    await sendMail(box, archive && !!draft.reply);
   } catch (reason) {
     problem.value = problemText(reason);
     sending.value = false;
@@ -243,7 +333,7 @@ function keys(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
   if (event.key === "Enter" && (isMac ? event.metaKey : event.ctrlKey)) {
     event.preventDefault();
-    void send();
+    void send(event.shiftKey);
   } else if (event.key === "Escape" && !asking.value) {
     event.preventDefault();
     close();
@@ -251,6 +341,17 @@ function keys(event: KeyboardEvent): void {
 }
 
 /* ---------- where it floats ---------- */
+
+/** The send button's other way: "Gönder ve arşivle", for a reply. */
+const sendMenu = ref<InstanceType<typeof ContextMenu> | null>(null);
+function openSendMenu(event: MouseEvent): void {
+  const group = (event.currentTarget as HTMLElement).closest(".sendg") as HTMLElement | null;
+  const box = (group ?? (event.currentTarget as HTMLElement)).getBoundingClientRect();
+  sendMenu.value?.show({ clientX: box.left, clientY: box.top - 6 }, [
+    { kind: "item", key: "send", label: t("mail.compose.send"), icon: "send", keys: isMac ? "⌘↵" : "Ctrl+↵", run: () => void send() },
+    { kind: "item", key: "archive", label: t("mail.compose.sendArchive"), icon: "archive", keys: isMac ? "⇧⌘↵" : "Ctrl+Shift+↵", run: () => void send(true) },
+  ], true);
+}
 
 const place = ref({ right: 70, bottom: 84 });
 let drag: { x: number; y: number; right: number; bottom: number } | null = null;
@@ -350,8 +451,14 @@ onBeforeUnmount(() => {
                 :aria-label="t(LABELS[line])"
                 :aria-invalid="bad[line] || undefined"
                 @keydown="lineKey(line, $event)"
-                @input="bad[line] = false"
-                @blur="take(line)"
+                @input="
+                  bad[line] = false;
+                  lookUp(line);
+                "
+                @blur="
+                  hits = [];
+                  take(line);
+                "
               />
             </span>
             <template v-if="line === 'to'">
@@ -411,7 +518,30 @@ onBeforeUnmount(() => {
           <button type="button" class="ab" data-h="btn" data-cut="4" :disabled="saving || sending" :aria-busy="saving" @click="saveAndClose">
             <span :class="{ hidden: saving }">{{ t("mail.compose.keepDraft") }}</span><Spinner v-if="saving" class="over" :size="12" />
           </button>
-          <button type="button" class="ab" data-h="btn" data-primary data-cut="4" :disabled="sending || saving || !addressed" :aria-busy="sending" @click="send">
+          <!-- A reply's send has a second way beside it: sent and its conversation archived. -->
+          <span v-if="draft.reply" class="sendg">
+            <button type="button" class="ab" data-h="btn" data-primary data-cut="4 0 0 4" :disabled="sending || saving || !addressed" :aria-busy="sending" @click="send()">
+              <span :class="['lab', { hidden: sending }]"
+                ><Icon name="send" :size="13" /><span>{{ t("mail.compose.send") }}</span></span
+              >
+              <Spinner v-if="sending" class="over" :size="12" />
+            </button>
+            <button
+              type="button"
+              class="ab sendc"
+              data-h="btn"
+              data-primary
+              data-cut="0 4 4 0"
+              aria-haspopup="menu"
+              :disabled="sending || saving || !addressed"
+              :title="t('mail.compose.sendWays')"
+              :aria-label="t('mail.compose.sendWays')"
+              @click="openSendMenu"
+            >
+              <Icon name="chevron-down" :size="11" />
+            </button>
+          </span>
+          <button v-else type="button" class="ab" data-h="btn" data-primary data-cut="4" :disabled="sending || saving || !addressed" :aria-busy="sending" @click="send()">
             <span :class="['lab', { hidden: sending }]"
               ><Icon name="send" :size="13" /><span>{{ t("mail.compose.send") }}</span></span
             >
@@ -421,6 +551,42 @@ onBeforeUnmount(() => {
       </div>
     </section>
     <MailAsk v-if="asking" :title="t('mail.compose.askTitle')" :buttons="ASK" safe="cancel" @answer="answered" />
+    <!-- The addresses offered under the line typed in: lifted over the composer, so nothing in it
+         moves. A press on one keeps the keyboard in the line. -->
+    <div
+      v-if="hits.length && hitsAt"
+      ref="hitsPop"
+      class="hits"
+      :popover="liftAttr"
+      data-hroot="menu"
+      data-h="pane"
+      data-cut="5 5 5 5"
+      :style="{ left: `${hitsAt.left}px`, top: `${hitsAt.top}px`, width: `${hitsAt.width}px` }"
+    >
+      <div data-h="list" class="hl" role="listbox" :aria-label="t('mail.compose.hits')">
+        <div
+          v-for="(hit, at) in hits"
+          :key="hit.address"
+          class="hr"
+          role="option"
+          data-h="row"
+          :aria-selected="at === hitAt"
+          :data-on="at === hitAt ? '1' : undefined"
+          @pointerdown.prevent="hitsLine && takeHit(hitsLine, hit)"
+          @mouseenter="hitAt = at"
+        >
+          <span class="hn"
+            ><template v-for="(piece, i) in marked(hit.name || hit.address)" :key="i"
+              ><b v-if="i === 1">{{ piece }}</b><template v-else>{{ piece }}</template></template
+            ></span
+          >
+          <span v-if="hit.name" class="ha">{{ hit.address }}</span>
+          <span class="grow"></span>
+          <span class="hc">{{ hitNote(hit) }}</span>
+        </div>
+      </div>
+    </div>
+    <ContextMenu ref="sendMenu" />
   </Teleport>
 </template>
 
@@ -695,5 +861,58 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   margin: auto;
+}
+.sendg {
+  display: inline-flex;
+  gap: 1px;
+}
+.sendc {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.hits {
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+  padding: 4px;
+}
+.hl {
+  display: flex;
+  flex-direction: column;
+}
+.hr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.hn {
+  color: var(--text);
+  white-space: nowrap;
+}
+.hn b {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ha {
+  min-width: 0;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hc {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
 }
 </style>

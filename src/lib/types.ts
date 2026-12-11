@@ -1123,6 +1123,7 @@ export type MailScope =
   | { kind: "sent" }
   | { kind: "drafts" }
   | { kind: "archive" }
+  | { kind: "flagged" }
   | { kind: "folder"; account: string; path: string }
   | { kind: "project"; path: string };
 export type MailAddr = { name: string; address: string };
@@ -1144,6 +1145,12 @@ export type MailItem = {
   draft: boolean;
   attachments: boolean;
   bulk: boolean;
+  /** A person's, a list's or newsletter's, or a machine's notice (the inbox's rows). */
+  kind: "person" | "news" | "notice";
+  /** How its list is left; the address stays in the core. */
+  unsubscribe?: "post" | "mail" | "web";
+  /** Its list was left in this run. */
+  unsubscribed: boolean;
   toYou: boolean;
   /** Messages of its conversation among those loaded (1 = alone). */
   thread: number;
@@ -1193,7 +1200,15 @@ export type MailDraft = {
    * isn't held: a reply stays in its thread. */
   inReplyTo?: string;
   references?: string[];
+  /** "Gönder ve arşivle": once it went, the conversation it answers is archived. */
+  archive?: boolean;
 };
+/** A move (`mail_move`, `mail_archive`, `mail_trash`): how many went, and what takes them back;
+ * `failed`, why an account's mail didn't move after another's did, and `kept`, the mail that stayed. */
+export type MailMoveDone = { moved: number; undo?: string; failed?: MailProblem; kept?: string[] };
+export type MailMoveTarget = { kind: "archive" } | { kind: "trash" } | { kind: "junk" } | { kind: "inbox" } | { kind: "folder"; path: string };
+export type MailContact = { name: string; address: string; count: number; account: string };
+export type MailDigest = { asks: { id: string; line: string }[]; info: { id: string; line: string }[] };
 /** A waiting mail of the outbox that `mail_outbox_park` couldn't put into its server's Drafts (it
  * still waits), with why when the core knows. */
 export type MailParkFailure = { nonce: string; problem?: MailProblem };
@@ -1205,6 +1220,8 @@ export type MailOutbox = {
   at: number;
   state: "waiting" | "sending" | "sent" | "failed";
   problem?: MailProblem;
+  /** Sent and its conversation archived: what takes the archive back. */
+  undo?: string;
 };
 export type MailRule = { kind: "from" | "domain" | "to" | "subject"; value: string };
 /** Settings › Integrations › Posta (`mail_view`). */

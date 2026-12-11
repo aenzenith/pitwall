@@ -4294,7 +4294,8 @@
   "mail.list": "Postalar",
   "mail.list.noMatch": "Aramana uyan posta yok.",
   "mail.list.empty": "Burada posta yok.",
-  "mail.list.more": "Daha eski postalar için aramayı kullan.",
+  "mail.list.loadingMore": "Eski postalar yükleniyor…",
+  "mail.list.more": "Eski postaları getir",
   "mail.draft.noOne": "Alıcı yok",
   "mail.noSubject": "(Konu yok)",
   "mail.read.none": "Okumak için bir posta seç.",
@@ -4584,5 +4585,122 @@
   "mail.quit.text": "Sunucunun Taslaklar klasörüne yazılamayanlar, şimdi çıkarsan kaybolur.",
   "mail.quit.textUpdate": "Sunucunun Taslaklar klasörüne yazılamayanlar, şimdi yeniden başlatırsan kaybolur.",
   "mail.quit.go": "Yine de çık",
-  "mail.quit.goUpdate": "Yine de yeniden başlat"
+  "mail.quit.goUpdate": "Yine de yeniden başlat",
+  "mail.folder.flagged": "Bayraklılar",
+  "mail.kind.person": "Kişiler",
+  "mail.kind.news": "Bültenler",
+  "mail.kind.notice": "Bildirimler",
+  "mail.filter.all": "Tümü",
+  "mail.filter.unread": "Okunmamış",
+  "mail.filter.flagged": "Bayraklı",
+  "mail.filter.attach": "Ekli",
+  "mail.filter.me": "Bana gelen",
+  "mail.filter.title": "Filtre",
+  "mail.filter.chip": "Filtre: {name}",
+  "mail.filter.remove": "Filtreyi kaldır",
+  "mail.list.noneShown": "Burada bu görünüme uyan posta yok.",
+  "mail.undo.archived": {
+    "one": "{count} posta arşivlendi.",
+    "other": "{count} posta arşivlendi."
+  },
+  "mail.undo.trashed": {
+    "one": "{count} posta çöpe taşındı.",
+    "other": "{count} posta çöpe taşındı."
+  },
+  "mail.undo.spam": {
+    "one": "{count} posta istenmeyen olarak işaretlendi.",
+    "other": "{count} posta istenmeyen olarak işaretlendi."
+  },
+  "mail.undo.inbox": {
+    "one": "{count} posta gelen kutusuna taşındı.",
+    "other": "{count} posta gelen kutusuna taşındı."
+  },
+  "mail.undo.moved": {
+    "one": "{count} posta {folder} klasörüne taşındı.",
+    "other": "{count} posta {folder} klasörüne taşındı."
+  },
+  "mail.move.title": {
+    "one": "{count} postayı taşı",
+    "other": "{count} postayı taşı"
+  },
+  "mail.move.search": "Klasör ara",
+  "mail.move.last": "Son kullanılan",
+  "mail.move.folders": "Klasörler",
+  "mail.move.none": "Uyan klasör yok.",
+  "mail.move.inbox": "Gelen kutusu",
+  "mail.move.menu": "Taşı",
+  "mail.spam.report": "İstenmeyen olarak işaretle",
+  "mail.spam.not": "İstenmeyen değil",
+  "mail.menu.bind": "Projeye bağla…",
+  "mail.menu.card": "Karta çevir…",
+  "mail.menu.accountSettings": "Hesap ayarları…",
+  "mail.read.unflag": "Bayrağı kaldır",
+  "mail.allRead.menu": "Tümünü okundu işaretle",
+  "mail.allRead.button": "Tümünü okundu",
+  "mail.bulk.count": {
+    "one": "{count} seçili",
+    "other": "{count} seçili"
+  },
+  "mail.bulk.all": "Tümünü seç",
+  "mail.bulk.clear": "Seçimi bırak",
+  "mail.bulk.pick": "Seç",
+  "mail.unread.head": {
+    "one": "{count} okunmamış",
+    "other": "{count} okunmamış"
+  },
+  "mail.digest.button": "Özetle",
+  "mail.digest.tip": "Burada görünen okunmamış postaları Claude özetler.",
+  "mail.digest.tip.codex": "Burada görünen okunmamış postaları Codex özetler.",
+  "mail.digest.going": "Claude postaları özetliyor…",
+  "mail.digest.going.codex": "Codex postaları özetliyor…",
+  "mail.digest.failed": "Claude postaları özetleyemedi.",
+  "mail.digest.failed.codex": "Codex postaları özetleyemedi.",
+  "mail.digest.title": "Özet",
+  "mail.digest.count": {
+    "one": "{count} posta",
+    "other": "{count} posta"
+  },
+  "mail.digest.asks": "Senden yanıt bekleyenler",
+  "mail.digest.info": "Bilgi için",
+  "mail.digest.archiveInfo": {
+    "one": "{count} postayı arşivle",
+    "other": "{count} postayı arşivle"
+  },
+  "mail.outbox.sentArchived": "Gönderildi ve arşivlendi",
+  "mail.drag.count": {
+    "one": "{count} posta",
+    "other": "{count} posta"
+  },
+  "mail.attach.count": {
+    "one": "{count} ek",
+    "other": "{count} ek"
+  },
+  "mail.attach.saveAll": "Tümünü kaydet…",
+  "mail.attach.savedAll": {
+    "one": "{count} dosya kaydedildi.",
+    "other": "{count} dosya kaydedildi."
+  },
+  "mail.unsub.button": "Abonelikten çık",
+  "mail.unsub.done": "Abonelikten çıkıldı",
+  "mail.unsub.archive": {
+    "one": "Bu göndericinin {count} postasını arşivle",
+    "other": "Bu göndericinin {count} postasını arşivle"
+  },
+  "mail.unsub.askTitle": "{name} aboneliğinden çıkılsın mı?",
+  "mail.unsub.askPost": "Pitwall, göndericinin kendi abonelik iptali adresine {name} hesabı için tek bir istek gönderir. Yanında başka bir şey gitmez.",
+  "mail.unsub.askMail": "{name} hesabından göndericinin verdiği adrese boş bir abonelik iptali postası gider.",
+  "mail.unsub.askWeb": "Göndericinin abonelik iptali sayfası tarayıcıda açılır, işlemi orada bitirirsin.",
+  "mail.unsub.openPage": "Sayfayı aç",
+  "mail.compose.sendArchive": "Gönder ve arşivle",
+  "mail.compose.sendWays": "Gönderme seçenekleri",
+  "mail.compose.hits": "Önerilen adresler",
+  "mail.compose.hitCount": {
+    "one": "{count} posta",
+    "other": "{count} posta"
+  },
+  "mail.compose.hitCountIn": {
+    "one": "{count} posta · {name}",
+    "other": "{count} posta · {name}"
+  },
+  "core.dialog.mailAttachmentsSaveAll": "Eklerin kaydedileceği klasörü seç"
 }

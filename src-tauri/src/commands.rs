@@ -2679,6 +2679,12 @@ pub async fn mail_list(app: AppHandle, scope: crate::core::MailScope, query: Opt
     mail_off_thread(app, move |core| core.mail_list(scope, query.as_deref())).await
 }
 
+/// A list's next page, as the user came to its end: the messages below those held.
+#[tauri::command]
+pub async fn mail_list_more(app: AppHandle, scope: crate::core::MailScope) -> Result<crate::core::MailList, Problem> {
+    mail_off_thread(app, move |core| core.mail_list_more(scope)).await
+}
+
 /// A message opened, and marked seen.
 #[tauri::command]
 pub async fn mail_open(app: AppHandle, id: String) -> Result<crate::core::MailBody, Problem> {
@@ -2727,13 +2733,67 @@ pub async fn mail_mark(app: AppHandle, ids: Vec<String>, what: String, on: bool)
 }
 
 #[tauri::command]
-pub async fn mail_archive(app: AppHandle, ids: Vec<String>) -> Result<(), Problem> {
-    mail_off_thread(app, move |core| core.mail_move(&ids, false)).await
+pub async fn mail_archive(app: AppHandle, ids: Vec<String>) -> Result<crate::core::MoveDone, Problem> {
+    mail_off_thread(app, move |core| core.mail_move_to(&ids, &crate::core::MoveTarget::Archive)).await
 }
 
 #[tauri::command]
-pub async fn mail_trash(app: AppHandle, ids: Vec<String>) -> Result<(), Problem> {
-    mail_off_thread(app, move |core| core.mail_move(&ids, true)).await
+pub async fn mail_trash(app: AppHandle, ids: Vec<String>) -> Result<crate::core::MoveDone, Problem> {
+    mail_off_thread(app, move |core| core.mail_move_to(&ids, &crate::core::MoveTarget::Trash)).await
+}
+
+/// A move to a folder of the messages' own account, to the Spam folder or back to the Inbox.
+#[tauri::command]
+pub async fn mail_move(app: AppHandle, ids: Vec<String>, target: crate::core::MoveTarget) -> Result<crate::core::MoveDone, Problem> {
+    mail_off_thread(app, move |core| core.mail_move_to(&ids, &target)).await
+}
+
+/// "Geri al" on the strip of a move: the messages back where they were.
+#[tauri::command]
+pub async fn mail_undo(app: AppHandle, token: String) -> Result<usize, Problem> {
+    mail_off_thread(app, move |core| core.mail_undo(&token)).await
+}
+
+/// "Tümünü okundu işaretle": every unread mail of the folders, on their servers.
+#[tauri::command]
+pub async fn mail_mark_all(app: AppHandle, places: Vec<crate::core::MailPlace>) -> Result<usize, Problem> {
+    mail_off_thread(app, move |core| core.mail_mark_all(&places)).await
+}
+
+/// "Abonelikten çık", once the user said yes in the window.
+#[tauri::command]
+pub async fn mail_unsubscribe(app: AppHandle, id: String) -> Result<crate::core::Unsubscribed, Problem> {
+    mail_off_thread(app, move |core| core.mail_unsubscribe(&id)).await
+}
+
+/// "Hepsini kaydet": every attachment into the folder the user picks in the system's dialog,
+/// none over a file there; none when the dialog was cancelled. The page never names a path.
+#[tauri::command]
+pub async fn mail_attachments_save_all(app: AppHandle, id: String) -> Result<Option<crate::core::SavedAll>, Problem> {
+    let dialogs = app.clone();
+    mail_off_thread(app, move |core| {
+        let mut dialog = dialogs.dialog().file().set_title(t!("core.dialog.mailAttachmentsSaveAll"));
+        if let Some(downloads) = dirs::download_dir().filter(|dir| dir.is_dir()) {
+            dialog = dialog.set_directory(downloads);
+        }
+        let Some(dir) = dialog.blocking_pick_folder().and_then(|dir| dir.into_path().ok()) else {
+            return Ok(None);
+        };
+        core.mail_save_all(&id, &dir).map(Some)
+    })
+    .await
+}
+
+/// The people of the mail held that a composer's address field offers.
+#[tauri::command]
+pub async fn mail_contacts(app: AppHandle, query: String) -> Result<Vec<crate::core::Contact>, Problem> {
+    mail_off_thread(app, move |core| Ok(core.mail_contacts(&query))).await
+}
+
+/// "Özetle": the unread mail summed up by an agent, from their senders, subjects and snippets.
+#[tauri::command]
+pub async fn mail_agent_digest(app: AppHandle, ids: Vec<String>) -> Result<crate::core::Digest, Problem> {
+    mail_off_thread(app, move |core| core.mail_agent_digest(&ids)).await
 }
 
 /// Files picked in the system's dialog to go with a message, held in memory (25 MB at most).

@@ -325,8 +325,10 @@ export async function openDraft(id: string): Promise<void> {
 }
 
 /** Into the outbox: the composer goes, and comes back with the draft if the send fails. */
-export async function sendMail(from: Composer): Promise<void> {
-  const box = await api.mailSend(composed(from, true));
+/** Sends what the composer holds; with `archive` (a reply's "Gönder ve arşivle") the conversation
+ * it answers is archived once it went. */
+export async function sendMail(from: Composer, archive = false): Promise<void> {
+  const box = await api.mailSend({ ...composed(from, true), archive });
   sentFrom.set(from.draft.nonce, { ...from, problem: null });
   takeOutbox([...outbox.value.filter((each) => each.nonce !== box.nonce), box]);
   closeComposer(from.key);

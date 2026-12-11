@@ -4167,7 +4167,8 @@
   "mail.list": "邮件列表",
   "mail.list.noMatch": "没有与搜索匹配的邮件。",
   "mail.list.empty": "这里没有邮件。",
-  "mail.list.more": "更早的邮件可以通过搜索找到。",
+  "mail.list.loadingMore": "正在加载更早的邮件…",
+  "mail.list.more": "加载更早的邮件",
   "mail.draft.noOne": "无收件人",
   "mail.noSubject": "（无主题）",
   "mail.read.none": "选择一封邮件来阅读。",
@@ -4445,5 +4446,106 @@
   "mail.quit.text": "未能存入服务器草稿箱的内容，现在退出就会丢失。",
   "mail.quit.textUpdate": "未能存入服务器草稿箱的内容，现在重新启动就会丢失。",
   "mail.quit.go": "仍要退出",
-  "mail.quit.goUpdate": "仍要重新启动"
+  "mail.quit.goUpdate": "仍要重新启动",
+  "mail.folder.flagged": "已标记",
+  "mail.kind.person": "个人",
+  "mail.kind.news": "订阅邮件",
+  "mail.kind.notice": "通知",
+  "mail.filter.all": "全部",
+  "mail.filter.unread": "未读",
+  "mail.filter.flagged": "已标记",
+  "mail.filter.attach": "有附件",
+  "mail.filter.me": "发给我",
+  "mail.filter.title": "筛选",
+  "mail.filter.chip": "筛选：{name}",
+  "mail.filter.remove": "移除筛选",
+  "mail.list.noneShown": "这里没有符合此视图的邮件。",
+  "mail.undo.archived": {
+    "other": "已归档 {count} 封邮件。"
+  },
+  "mail.undo.trashed": {
+    "other": "已将 {count} 封邮件移到废纸篓。"
+  },
+  "mail.undo.spam": {
+    "other": "已将 {count} 封邮件标为垃圾邮件。"
+  },
+  "mail.undo.inbox": {
+    "other": "已将 {count} 封邮件移回收件箱。"
+  },
+  "mail.undo.moved": {
+    "other": "已将 {count} 封邮件移到“{folder}”。"
+  },
+  "mail.move.title": {
+    "other": "移动 {count} 封邮件"
+  },
+  "mail.move.search": "查找文件夹",
+  "mail.move.last": "最近使用",
+  "mail.move.folders": "文件夹",
+  "mail.move.none": "没有匹配的文件夹。",
+  "mail.move.inbox": "收件箱",
+  "mail.move.menu": "移到",
+  "mail.spam.report": "标为垃圾邮件",
+  "mail.spam.not": "不是垃圾邮件",
+  "mail.menu.bind": "绑定到项目…",
+  "mail.menu.card": "转为卡片…",
+  "mail.menu.accountSettings": "账户设置…",
+  "mail.read.unflag": "取消标记",
+  "mail.allRead.menu": "全部标为已读",
+  "mail.allRead.button": "全部已读",
+  "mail.bulk.count": {
+    "other": "已选 {count} 封"
+  },
+  "mail.bulk.all": "全选",
+  "mail.bulk.clear": "取消选择",
+  "mail.bulk.pick": "选择",
+  "mail.unread.head": {
+    "other": "{count} 封未读"
+  },
+  "mail.digest.button": "摘要",
+  "mail.digest.tip": "Claude 会总结这里显示的未读邮件。",
+  "mail.digest.tip.codex": "Codex 会总结这里显示的未读邮件。",
+  "mail.digest.going": "Claude 正在总结邮件…",
+  "mail.digest.going.codex": "Codex 正在总结邮件…",
+  "mail.digest.failed": "Claude 没能总结这些邮件。",
+  "mail.digest.failed.codex": "Codex 没能总结这些邮件。",
+  "mail.digest.title": "摘要",
+  "mail.digest.count": {
+    "other": "{count} 封邮件"
+  },
+  "mail.digest.asks": "等你回复",
+  "mail.digest.info": "供参考",
+  "mail.digest.archiveInfo": {
+    "other": "归档 {count} 封"
+  },
+  "mail.outbox.sentArchived": "已发送并归档",
+  "mail.drag.count": {
+    "other": "{count} 封邮件"
+  },
+  "mail.attach.count": {
+    "other": "{count} 个附件"
+  },
+  "mail.attach.saveAll": "全部保存…",
+  "mail.attach.savedAll": {
+    "other": "已保存 {count} 个文件。"
+  },
+  "mail.unsub.button": "退订",
+  "mail.unsub.done": "已退订",
+  "mail.unsub.archive": {
+    "other": "归档此发件人的 {count} 封"
+  },
+  "mail.unsub.askTitle": "退订 {name}？",
+  "mail.unsub.askPost": "Pitwall 会向发件人自己的退订地址为 {name} 账户发送一次请求，不会附带其他内容。",
+  "mail.unsub.askMail": "将从 {name} 账户向发件人提供的地址发送一封空的退订邮件。",
+  "mail.unsub.askWeb": "发件人的退订页面会在浏览器中打开，你在那里完成退订。",
+  "mail.unsub.openPage": "打开页面",
+  "mail.compose.sendArchive": "发送并归档",
+  "mail.compose.sendWays": "发送选项",
+  "mail.compose.hits": "建议的地址",
+  "mail.compose.hitCount": {
+    "other": "{count} 封邮件"
+  },
+  "mail.compose.hitCountIn": {
+    "other": "{count} 封邮件 · {name}"
+  },
+  "core.dialog.mailAttachmentsSaveAll": "选择保存附件的文件夹"
 }

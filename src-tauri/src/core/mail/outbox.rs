@@ -76,6 +76,9 @@ pub struct MailDraft {
     pub in_reply_to: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<String>,
+    /// "Gönder ve arşivle": once it went, the conversation it answers is archived.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archive: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -99,6 +102,9 @@ pub struct OutboxView {
     pub state: OutState,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<Problem>,
+    /// Sent and its conversation archived: what takes the archive back (`Core::mail_undo`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undo: Option<String>,
 }
 
 /// A message that couldn't be put into its Drafts (`mail_outbox_park`): it stays in the outbox.
@@ -118,11 +124,12 @@ struct Item {
     ended: Option<u64>,
     /// On its way into the Drafts: neither sent, taken back nor parked again meanwhile.
     parking: bool,
+    undo: Option<String>,
 }
 
 impl Item {
     fn view(&self) -> OutboxView {
-        OutboxView { nonce: self.draft.nonce.clone(), account: self.draft.account.clone(), subject: self.draft.subject.clone(), at: self.at, state: self.state, problem: self.problem }
+        OutboxView { nonce: self.draft.nonce.clone(), account: self.draft.account.clone(), subject: self.draft.subject.clone(), at: self.at, state: self.state, problem: self.problem, undo: self.undo.clone() }
     }
 
     fn waits(&self) -> bool {
@@ -153,10 +160,17 @@ impl Outbox {
             return Ok(item.view());
         }
         self.items.retain(|item| item.draft.nonce != draft.nonce);
-        let item = Item { draft, at, state: OutState::Waiting, problem: None, ended: None, parking: false };
+        let item = Item { draft, at, state: OutState::Waiting, problem: None, ended: None, parking: false, undo: None };
         let view = item.view();
         self.items.push(item);
         Ok(view)
+    }
+
+    /// A sent message's conversation archived: its undo, shown on its strip.
+    pub(super) fn set_undo(&mut self, nonce: &str, undo: String) {
+        if let Some(item) = self.items.iter_mut().find(|item| item.draft.nonce == nonce && item.state == OutState::Sent) {
+            item.undo = Some(undo);
+        }
     }
 
     /// Whether a Message-ID went out in this run.
@@ -533,6 +547,11 @@ impl Core {
             locked(&core.mail.outbox).ended(&draft.nonce, came, now_ms());
             if sent {
                 core.mail_drop_picked(&draft);
+                if let Some(reply) = draft.reply.as_ref().filter(|_| draft.archive) {
+                    if let Some(undo) = core.mail_archive_answered(&reply.id) {
+                        locked(&core.mail.outbox).set_undo(&draft.nonce, undo);
+                    }
+                }
             }
             core.mail_outbox_told();
         });

@@ -440,7 +440,7 @@ impl Core {
         let unread = page.unseen.unwrap_or_else(|| page.headers.iter().filter(|header| !header.seen).count() as u32);
         counts.insert(inbox.clone(), unread);
 
-        let read = Page { path: inbox.clone(), validity: page.uid_validity, next: page.uid_next, headers: page.headers };
+        let read = Page { path: inbox.clone(), validity: page.uid_validity, next: page.uid_next, exists: Some(page.exists), headers: page.headers };
         let fresh = {
             let mut runs = locked(&self.mail.runs);
             // Checked under the lock that `mail_forget_read` takes after the flag is set.
@@ -455,7 +455,9 @@ impl Core {
                 // After a connect, or in a mailbox made anew: the baseline, nothing told.
                 _ => (Vec::new(), read.newest_uid()),
             };
-            *run = Run { state: AccountState::Ok, problem: None, unread, synced_at: Some(now_ms()), folders, counts, inbox: Some(read), baseline: Some(baseline), gmail };
+            // What was read below a list's page outlives a reconnect: a validity changed meanwhile drops it.
+            let (older, floors, gone) = (std::mem::take(&mut run.older), std::mem::take(&mut run.floors), std::mem::take(&mut run.gone));
+            *run = Run { state: AccountState::Ok, problem: None, unread, synced_at: Some(now_ms()), folders, counts, inbox: Some(read), baseline: Some(baseline), gmail, older, floors, gone };
             fresh
         };
         self.mail_tell(account, &inbox, fresh);
@@ -489,13 +491,15 @@ impl Core {
             (page.headers, page.uid_validity, page.uid_next, !renewed)
         };
         go_on()?;
-        let unread = imap.status(&inbox).map(|(unseen, _)| unseen).ok();
+        let status = imap.status(&inbox).ok();
+        let unread = status.map(|(unseen, _)| unseen);
+        let exists = status.map(|(_, exists)| exists);
 
         let fresh = {
             let mut runs = locked(&self.mail.runs);
             go_on()?;
             let run = runs.entry(account.id.clone()).or_default();
-            let mut read = Page { path: inbox.clone(), validity, next, headers };
+            let mut read = Page { path: inbox.clone(), validity, next, exists, headers };
             read.headers.sort_by_key(|header| std::cmp::Reverse(header.uid));
             read.headers.truncate(PAGE);
             let fresh: Vec<Header> = match run.baseline {

@@ -8,7 +8,7 @@
 //! async-imap traces what it reads at the `log` crate's trace level: Pitwall installs no logger.
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::future::Future;
 use std::io::{self, ErrorKind};
 use std::pin::Pin;
@@ -28,6 +28,13 @@ use tokio_native_tls::TlsStream;
 
 use super::compose::addrs;
 use super::{bare_id, classify, unescape, Auth, Body, Folder, Header, Inline, Page, Part, Problem, Role, Security, Server};
+
+/// What a folder is searched for by fixed syntax alone (`Imap::seek`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seek {
+    Unseen,
+    Flagged,
+}
 
 /// A flag Pitwall sets or clears.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,7 +56,7 @@ pub enum Change {
 }
 
 /// The header fields a list reads, nothing more of a message's head.
-const HEADER_FIELDS: &str = "FROM TO CC REPLY-TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE PRECEDENCE AUTO-SUBMITTED";
+const HEADER_FIELDS: &str = "FROM TO CC REPLY-TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST PRECEDENCE AUTO-SUBMITTED";
 /// The bytes of a message's first text part a snippet is made of.
 const SNIPPET_BYTES: usize = 3072;
 const SNIPPET_CHARS: usize = 200;
@@ -521,9 +528,11 @@ fn header_of(message: &Message, item: &Fetched, attachments: bool, snippet: Stri
     let from = addrs(message.from()).into_iter().next().unwrap_or_default();
     let list = raw_header(message, "List-Id").map(|value| list_id(&value)).filter(|id| !id.is_empty());
     let unsubscribe = message.headers().contains("List-Unsubscribe");
+    let leave = raw_header(message, "List-Unsubscribe").and_then(|value| super::unsubscribe::way(&value, raw_header(message, "List-Unsubscribe-Post").as_deref()));
     let precedence = raw_header(message, "Precedence");
     let automatic = raw_header(message, "Auto-Submitted");
     let bulk = classify::bulk(&from.address, list.is_some(), unsubscribe, precedence.as_deref(), automatic.as_deref());
+    let kind = classify::kind(&from.address, list.is_some(), unsubscribe, precedence.as_deref(), automatic.as_deref());
     let date = message.date().filter(|date| date.is_valid()).map(|date| date.to_timestamp().saturating_mul(1000)).or(item.internal).unwrap_or(0);
     Header {
         uid: item.uid,
@@ -545,6 +554,8 @@ fn header_of(message: &Message, item: &Fetched, attachments: bool, snippet: Stri
         list_id: list,
         bulk,
         snippet,
+        kind,
+        unsubscribe: leave,
     }
 }
 
@@ -914,6 +925,12 @@ async fn select_as(session: &mut Session, path: &str, validity: u32, reset: &Cel
 /// Reads the list entries of messages (by sequence numbers or UIDs), then their snippets, one
 /// FETCH for each section the snippets are in.
 async fn read_headers(session: &mut Session, set: &str, by_uid: bool) -> Result<Vec<Header>, Problem> {
+    Ok(read_headers_low(session, set, by_uid).await?.0)
+}
+
+/// `read_headers`, and the lowest UID the FETCH named, `\Deleted` ones too: where a page below
+/// them goes on from.
+async fn read_headers_low(session: &mut Session, set: &str, by_uid: bool) -> Result<(Vec<Header>, Option<u32>), Problem> {
     let query = format!("(UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS ({HEADER_FIELDS})])");
     let mut items: Vec<Fetched> = Vec::new();
     {
@@ -947,6 +964,7 @@ async fn read_headers(session: &mut Session, set: &str, by_uid: bool) -> Result<
             }
         }
     }
+    let low = items.iter().map(|item| item.uid).min();
     let parser = MessageParser::new();
     let mut headers: Vec<Header> = items
         .iter()
@@ -960,7 +978,7 @@ async fn read_headers(session: &mut Session, set: &str, by_uid: bool) -> Result<
         })
         .collect();
     headers.sort_unstable_by_key(|header| std::cmp::Reverse(header.uid));
-    Ok(headers)
+    Ok((headers, low))
 }
 
 /// The newest `newest` messages of the selected folder that holds `exists`.
@@ -970,6 +988,66 @@ async fn newest_headers(session: &mut Session, exists: u32, newest: usize) -> Re
     }
     let first = exists.saturating_sub(newest.min(u32::MAX as usize) as u32 - 1).max(1);
     read_headers(session, &format!("{first}:{exists}"), false).await
+}
+
+/// How many messages a Message-ID search may name before the rest are left unread.
+const FIND_MOST: usize = 20;
+/// The batches of `FIND_MOST` read at most: a Message-ID held by more messages than these is
+/// taken as not found.
+const FIND_BATCHES: usize = 10;
+
+/// Of the messages a Message-ID search found, the newest whose Message-ID is that very id.
+fn exact_uid<'a>(id: &str, found: impl Iterator<Item = (u32, Option<&'a str>)>) -> Option<u32> {
+    found.filter(|(_, message_id)| message_id.is_some_and(|message_id| bare_id(message_id) == bare_id(id))).map(|(uid, _)| uid).max()
+}
+
+/// The `count` messages just below `floor` (a UID) of the selected folder, newest first, the
+/// lowest UID they reached (`\Deleted` ones too, which no list shows: the next page goes on below
+/// it) and whether they reach its first message. The floor's own sequence number makes them a
+/// range; a floor gone meanwhile has the UIDs below it searched instead.
+async fn read_older(session: &mut Session, floor: u32, count: usize, nonsync: bool) -> Result<Below, Problem> {
+    let count = count.min(u32::MAX as usize) as u32;
+    if floor <= 1 || count == 0 {
+        return Ok(Below { headers: Vec::new(), floor, done: true });
+    }
+    let mut seq = None;
+    {
+        let mut stream = session.uid_fetch(floor.to_string(), "(UID)").await.map_err(problem)?;
+        while let Some(fetch) = stream.next().await {
+            let fetch = fetch.map_err(problem)?;
+            if fetch.uid == Some(floor) {
+                seq = Some(fetch.message);
+            }
+        }
+    }
+    if let Some(seq) = seq {
+        if seq <= 1 {
+            return Ok(Below { headers: Vec::new(), floor, done: true });
+        }
+        let first = seq.saturating_sub(count).max(1);
+        let (mut headers, low) = read_headers_low(session, &format!("{first}:{}", seq - 1), false).await?;
+        headers.retain(|header| header.uid < floor);
+        return Ok(Below { headers, floor: low.unwrap_or(floor).min(floor), done: first == 1 });
+    }
+    let found = search_ids(session, vec![Piece::Syntax(format!("UID SEARCH UID 1:{}", floor - 1))], nonsync).await?;
+    let done = found.len() <= count as usize;
+    let take: HashSet<u32> = found.into_iter().filter(|uid| *uid < floor).take(count as usize).collect();
+    if take.is_empty() {
+        return Ok(Below { headers: Vec::new(), floor, done: true });
+    }
+    let mut uids: Vec<u32> = take.iter().copied().collect();
+    uids.sort_unstable();
+    let mut headers = read_headers(session, &uid_set(&uids), true).await?;
+    headers.retain(|header| take.contains(&header.uid));
+    Ok(Below { headers, floor: uids[0].min(floor), done })
+}
+
+/// A page read below a list: its messages, the UID the next one goes on below, and whether none
+/// is left.
+pub struct Below {
+    pub headers: Vec<Header>,
+    pub floor: u32,
+    pub done: bool,
 }
 
 async fn status_of(session: &mut Session, path: &str) -> Result<(u32, u32), Problem> {
@@ -1248,6 +1326,62 @@ impl Imap {
         })
     }
 
+    /// The `count` messages below `floor` (a UID read under `validity`), newest first, where the
+    /// next page goes on and whether nothing is left below them: a list's next page, as the user
+    /// came to its end.
+    pub fn older(&mut self, path: &str, validity: u32, floor: u32, count: usize) -> Result<Below, Problem> {
+        let nonsync = self.caps.nonsync;
+        let reset = Cell::new(false);
+        let came = self.call(|mut session| {
+            let reset = &reset;
+            async move {
+                let result = async {
+                    select_as(&mut session, path, validity, reset).await?;
+                    read_older(&mut session, floor, count, nonsync).await
+                }
+                .await;
+                (session, result)
+            }
+        });
+        self.note_reset(path, &reset);
+        came
+    }
+
+    /// The messages whose UIDs lie from `low` to `high` (read under `validity`), newest first: what
+    /// came between a list's older messages and its newest page while it was held. None when more
+    /// than `most` lie there: nothing of them is read.
+    pub fn between(&mut self, path: &str, validity: u32, low: u32, high: u32, most: usize) -> Result<Option<Vec<Header>>, Problem> {
+        if low == 0 || high < low {
+            return Ok(Some(Vec::new()));
+        }
+        let nonsync = self.caps.nonsync;
+        let reset = Cell::new(false);
+        let came = self.call(|mut session| {
+            let reset = &reset;
+            async move {
+                let result = async {
+                    select_as(&mut session, path, validity, reset).await?;
+                    let found = search_ids(&mut session, vec![Piece::Syntax(format!("UID SEARCH UID {low}:{high}"))], nonsync).await?;
+                    let mut uids: Vec<u32> = found.into_iter().filter(|uid| (low..=high).contains(uid)).collect();
+                    if uids.len() > most {
+                        return Ok(None);
+                    }
+                    if uids.is_empty() {
+                        return Ok(Some(Vec::new()));
+                    }
+                    uids.sort_unstable();
+                    let mut headers = read_headers(&mut session, &uid_set(&uids), true).await?;
+                    headers.retain(|header| (low..=high).contains(&header.uid));
+                    Ok(Some(headers))
+                }
+                .await;
+                (session, result)
+            }
+        });
+        self.note_reset(path, &reset);
+        came
+    }
+
     /// The folder a call found made anew (its UIDVALIDITY changed under the ids it was given), once:
     /// what is held of it names other messages now.
     pub fn take_reset(&mut self) -> Option<String> {
@@ -1444,6 +1578,7 @@ impl Imap {
             return Ok(None);
         }
         let caps = self.caps;
+        let wanted = id.clone();
         let mut pieces = vec![Piece::Syntax("UID SEARCH ".to_string())];
         if !id.is_ascii() {
             pieces.push(Piece::Syntax("CHARSET UTF-8 ".to_string()));
@@ -1458,12 +1593,70 @@ impl Imap {
         let (validity, found) = self.call(|mut session| async move {
             let result = async {
                 let selected = select(&mut session, path).await?;
-                Ok((selected.uid_validity.unwrap_or(0), search_ids(&mut session, pieces, caps.nonsync).await?))
+                let found = search_ids(&mut session, pieces, caps.nonsync).await?;
+                // A HEADER search matches any Message-ID that holds the id: those found are read,
+                // the newest first and a batch at a time, and only the very id is taken.
+                let mut uids: Vec<u32> = found.into_iter().collect();
+                uids.sort_unstable_by(|a, b| b.cmp(a));
+                let mut exact = None;
+                for batch in uids.chunks(FIND_MOST).take(FIND_BATCHES) {
+                    let mut batch = batch.to_vec();
+                    batch.sort_unstable();
+                    let headers = read_headers(&mut session, &uid_set(&batch), true).await?;
+                    exact = exact_uid(&wanted, headers.iter().map(|header| (header.uid, header.message_id.as_deref())));
+                    if exact.is_some() {
+                        break;
+                    }
+                }
+                Ok((selected.uid_validity.unwrap_or(0), exact))
             }
             .await;
             (session, result)
         })?;
-        Ok(found.first().map(|uid| (validity, *uid)))
+        Ok(found.map(|uid| (validity, uid)))
+    }
+
+    /// The folder's UIDVALIDITY and the UIDs of its unread or its flagged messages, newest first:
+    /// fixed syntax alone, nothing typed.
+    pub fn seek(&mut self, path: &str, seek: Seek) -> Result<(u32, Vec<u32>), Problem> {
+        let caps = self.caps;
+        let pieces = vec![Piece::Syntax(match seek {
+            Seek::Unseen => "UID SEARCH UNSEEN".to_string(),
+            Seek::Flagged => "UID SEARCH FLAGGED".to_string(),
+        })];
+        self.call(|mut session| async move {
+            let result = async {
+                let selected = select(&mut session, path).await?;
+                Ok((selected.uid_validity.unwrap_or(0), search_ids(&mut session, pieces, caps.nonsync).await?))
+            }
+            .await;
+            (session, result)
+        })
+    }
+
+    /// Copies messages to another folder and leaves them where they are: Gmail's way to put a
+    /// label back (a message of `\All` given the Inbox again), where a MOVE out of `\All` would
+    /// trash it.
+    pub fn copy_to(&mut self, path: &str, validity: u32, uids: &[u32], to: &str) -> Result<(), Problem> {
+        let set = uid_set(uids);
+        if set.is_empty() {
+            return Ok(());
+        }
+        let target = mailbox(to)?;
+        let reset = Cell::new(false);
+        let came = self.call(|mut session| {
+            let reset = &reset;
+            async move {
+                let result = async {
+                    select_as(&mut session, path, validity, reset).await?;
+                    session.run_command_and_check_ok(format!("UID COPY {set} {target}")).await.map_err(problem)
+                }
+                .await;
+                (session, result)
+            }
+        });
+        self.note_reset(path, &reset);
+        came
     }
 
     /// Waits on a folder (IDLE, else NOOP polls every 60 s) until it changes, `most` passes, or
@@ -1496,6 +1689,14 @@ impl Imap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_undo_takes_only_the_very_message_id() {
+        let found = [(9, Some("otherabc@example.com")), (5, Some("abc@example.com")), (7, None)];
+        assert_eq!(exact_uid("<abc@example.com>", found.into_iter()), Some(5));
+        assert_eq!(exact_uid("abc@example.com", [(9, Some("<otherabc@example.com>"))].into_iter()), None);
+        assert_eq!(exact_uid("abc@example.com", [(3, Some("abc@example.com")), (8, Some("abc@example.com"))].into_iter()), Some(8));
+    }
 
     #[test]
     #[ignore]

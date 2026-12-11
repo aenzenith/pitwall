@@ -92,12 +92,22 @@ impl Core {
     /// project's is off), else the first agent on from the mail alone. `note` is what the user
     /// told it of the reply.
     pub fn mail_agent_draft(&self, id: &str, path: Option<&str>, note: &str) -> Result<String, Problem> {
+        if let Some(path) = path {
+            self.mail_project(path).ok_or(Problem::NotFound)?;
+        }
+        let header = self.mail_header(id)?;
+        let text = self.mail_text(id)?;
+        let given = prompt(&header.from, header.date, &header.subject, &text, note, path.is_some());
+        self.mail_agent_ask(path, &given)
+    }
+
+    /// An agent given `given` on stdin, read-only and with no session kept: the project's in its
+    /// folder, else the first agent on in Pitwall's own empty folder with no tool. Its answer.
+    pub(super) fn mail_agent_ask(&self, path: Option<&str>, given: &str) -> Result<String, Problem> {
         let project = match path {
             Some(path) => Some(self.mail_project(path).ok_or(Problem::NotFound)?.0),
             None => None,
         };
-        let header = self.mail_header(id)?;
-        let text = self.mail_text(id)?;
         let (settings, first_on) = {
             let inner = self.lock();
             let settings = project.as_deref().map(|path| inner.settings.project(path));
@@ -158,7 +168,7 @@ impl Core {
         }
 
         if let Some(mut stdin) = child.stdin.take() {
-            let given = prompt(&header.from, header.date, &header.subject, &text, note, project.is_some());
+            let given = given.to_string();
             std::thread::spawn(move || {
                 use std::io::Write;
                 let _ = stdin.write_all(given.as_bytes());

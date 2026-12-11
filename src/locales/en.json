@@ -4333,7 +4333,8 @@
   "mail.list": "Messages",
   "mail.list.noMatch": "No mail matches your search.",
   "mail.list.empty": "There is no mail here.",
-  "mail.list.more": "Search to find older mail.",
+  "mail.list.loadingMore": "Loading older mail…",
+  "mail.list.more": "Load older mail",
   "mail.draft.noOne": "No recipient",
   "mail.noSubject": "(No subject)",
   "mail.read.none": "Pick a mail to read it.",
@@ -4623,5 +4624,122 @@
   "mail.quit.text": "What couldn't be put in the server's Drafts is lost if you quit now.",
   "mail.quit.textUpdate": "What couldn't be put in the server's Drafts is lost if you restart now.",
   "mail.quit.go": "Quit anyway",
-  "mail.quit.goUpdate": "Restart anyway"
+  "mail.quit.goUpdate": "Restart anyway",
+  "mail.folder.flagged": "Flagged",
+  "mail.kind.person": "People",
+  "mail.kind.news": "Newsletters",
+  "mail.kind.notice": "Notifications",
+  "mail.filter.all": "All",
+  "mail.filter.unread": "Unread",
+  "mail.filter.flagged": "Flagged",
+  "mail.filter.attach": "With attachments",
+  "mail.filter.me": "To me",
+  "mail.filter.title": "Filter",
+  "mail.filter.chip": "Filter: {name}",
+  "mail.filter.remove": "Remove filter",
+  "mail.list.noneShown": "No mail here fits this view.",
+  "mail.undo.archived": {
+    "one": "{count} message was archived.",
+    "other": "{count} messages were archived."
+  },
+  "mail.undo.trashed": {
+    "one": "{count} message went to the trash.",
+    "other": "{count} messages went to the trash."
+  },
+  "mail.undo.spam": {
+    "one": "{count} message was marked as spam.",
+    "other": "{count} messages were marked as spam."
+  },
+  "mail.undo.inbox": {
+    "one": "{count} message went back to the inbox.",
+    "other": "{count} messages went back to the inbox."
+  },
+  "mail.undo.moved": {
+    "one": "{count} message was moved to {folder}.",
+    "other": "{count} messages were moved to {folder}."
+  },
+  "mail.move.title": {
+    "one": "Move {count} message",
+    "other": "Move {count} messages"
+  },
+  "mail.move.search": "Find a folder",
+  "mail.move.last": "Last used",
+  "mail.move.folders": "Folders",
+  "mail.move.none": "No folder fits.",
+  "mail.move.inbox": "Inbox",
+  "mail.move.menu": "Move to",
+  "mail.spam.report": "Report spam",
+  "mail.spam.not": "Not spam",
+  "mail.menu.bind": "Bind to a project…",
+  "mail.menu.card": "Make a card…",
+  "mail.menu.accountSettings": "Account settings…",
+  "mail.read.unflag": "Remove flag",
+  "mail.allRead.menu": "Mark all as read",
+  "mail.allRead.button": "Mark all read",
+  "mail.bulk.count": {
+    "one": "{count} selected",
+    "other": "{count} selected"
+  },
+  "mail.bulk.all": "Select all",
+  "mail.bulk.clear": "Clear selection",
+  "mail.bulk.pick": "Select",
+  "mail.unread.head": {
+    "one": "{count} unread",
+    "other": "{count} unread"
+  },
+  "mail.digest.button": "Summarize",
+  "mail.digest.tip": "Claude sums up the unread mail shown here.",
+  "mail.digest.tip.codex": "Codex sums up the unread mail shown here.",
+  "mail.digest.going": "Claude is summing up the mail…",
+  "mail.digest.going.codex": "Codex is summing up the mail…",
+  "mail.digest.failed": "Claude couldn't sum up the mail.",
+  "mail.digest.failed.codex": "Codex couldn't sum up the mail.",
+  "mail.digest.title": "Digest",
+  "mail.digest.count": {
+    "one": "{count} message",
+    "other": "{count} messages"
+  },
+  "mail.digest.asks": "Waiting on you",
+  "mail.digest.info": "For your information",
+  "mail.digest.archiveInfo": {
+    "one": "Archive {count}",
+    "other": "Archive {count}"
+  },
+  "mail.outbox.sentArchived": "Sent and archived",
+  "mail.drag.count": {
+    "one": "{count} message",
+    "other": "{count} messages"
+  },
+  "mail.attach.count": {
+    "one": "{count} attachment",
+    "other": "{count} attachments"
+  },
+  "mail.attach.saveAll": "Save all…",
+  "mail.attach.savedAll": {
+    "one": "{count} file was saved.",
+    "other": "{count} files were saved."
+  },
+  "mail.unsub.button": "Unsubscribe",
+  "mail.unsub.done": "Unsubscribed",
+  "mail.unsub.archive": {
+    "one": "Archive {count} from this sender",
+    "other": "Archive {count} from this sender"
+  },
+  "mail.unsub.askTitle": "Unsubscribe from {name}?",
+  "mail.unsub.askPost": "Pitwall sends one request to the sender's own unsubscribe address for your {name} account. Nothing else goes with it.",
+  "mail.unsub.askMail": "An empty unsubscribe mail goes from your {name} account to the address the sender gave.",
+  "mail.unsub.askWeb": "The sender's unsubscribe page opens in your browser, and you finish there.",
+  "mail.unsub.openPage": "Open page",
+  "mail.compose.sendArchive": "Send and archive",
+  "mail.compose.sendWays": "Send options",
+  "mail.compose.hits": "Suggested addresses",
+  "mail.compose.hitCount": {
+    "one": "{count} message",
+    "other": "{count} messages"
+  },
+  "mail.compose.hitCountIn": {
+    "one": "{count} message · {name}",
+    "other": "{count} messages · {name}"
+  },
+  "core.dialog.mailAttachmentsSaveAll": "Choose a folder for the attachments"
 }

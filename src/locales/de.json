@@ -4332,7 +4332,8 @@
   "mail.list": "Mails",
   "mail.list.noMatch": "Keine Mail passt zu deiner Suche.",
   "mail.list.empty": "Hier gibt es keine Mails.",
-  "mail.list.more": "Ältere Mails findest du über die Suche.",
+  "mail.list.loadingMore": "Ältere Mails werden geladen…",
+  "mail.list.more": "Ältere Mails laden",
   "mail.draft.noOne": "Kein Empfänger",
   "mail.noSubject": "(Kein Betreff)",
   "mail.read.none": "Wähle eine Mail aus, um sie zu lesen.",
@@ -4622,5 +4623,122 @@
   "mail.quit.text": "Was nicht in die Entwürfe des Servers kam, geht verloren, wenn du jetzt beendest.",
   "mail.quit.textUpdate": "Was nicht in die Entwürfe des Servers kam, geht verloren, wenn du jetzt neu startest.",
   "mail.quit.go": "Trotzdem beenden",
-  "mail.quit.goUpdate": "Trotzdem neu starten"
+  "mail.quit.goUpdate": "Trotzdem neu starten",
+  "mail.folder.flagged": "Markiert",
+  "mail.kind.person": "Personen",
+  "mail.kind.news": "Newsletter",
+  "mail.kind.notice": "Benachrichtigungen",
+  "mail.filter.all": "Alle",
+  "mail.filter.unread": "Ungelesen",
+  "mail.filter.flagged": "Markiert",
+  "mail.filter.attach": "Mit Anhang",
+  "mail.filter.me": "An mich",
+  "mail.filter.title": "Filter",
+  "mail.filter.chip": "Filter: {name}",
+  "mail.filter.remove": "Filter entfernen",
+  "mail.list.noneShown": "Hier passt keine Mail zu dieser Ansicht.",
+  "mail.undo.archived": {
+    "one": "{count} Nachricht wurde archiviert.",
+    "other": "{count} Nachrichten wurden archiviert."
+  },
+  "mail.undo.trashed": {
+    "one": "{count} Nachricht liegt jetzt im Papierkorb.",
+    "other": "{count} Nachrichten liegen jetzt im Papierkorb."
+  },
+  "mail.undo.spam": {
+    "one": "{count} Nachricht wurde als Spam markiert.",
+    "other": "{count} Nachrichten wurden als Spam markiert."
+  },
+  "mail.undo.inbox": {
+    "one": "{count} Nachricht ist wieder im Posteingang.",
+    "other": "{count} Nachrichten sind wieder im Posteingang."
+  },
+  "mail.undo.moved": {
+    "one": "{count} Nachricht wurde nach „{folder}“ verschoben.",
+    "other": "{count} Nachrichten wurden nach „{folder}“ verschoben."
+  },
+  "mail.move.title": {
+    "one": "{count} Nachricht verschieben",
+    "other": "{count} Nachrichten verschieben"
+  },
+  "mail.move.search": "Ordner suchen",
+  "mail.move.last": "Zuletzt benutzt",
+  "mail.move.folders": "Ordner",
+  "mail.move.none": "Kein Ordner passt.",
+  "mail.move.inbox": "Posteingang",
+  "mail.move.menu": "Verschieben nach",
+  "mail.spam.report": "Als Spam melden",
+  "mail.spam.not": "Kein Spam",
+  "mail.menu.bind": "Mit einem Projekt verbinden…",
+  "mail.menu.card": "Zur Karte machen…",
+  "mail.menu.accountSettings": "Kontoeinstellungen…",
+  "mail.read.unflag": "Markierung entfernen",
+  "mail.allRead.menu": "Alle als gelesen markieren",
+  "mail.allRead.button": "Alle gelesen",
+  "mail.bulk.count": {
+    "one": "{count} ausgewählt",
+    "other": "{count} ausgewählt"
+  },
+  "mail.bulk.all": "Alle auswählen",
+  "mail.bulk.clear": "Auswahl aufheben",
+  "mail.bulk.pick": "Auswählen",
+  "mail.unread.head": {
+    "one": "{count} ungelesen",
+    "other": "{count} ungelesen"
+  },
+  "mail.digest.button": "Zusammenfassen",
+  "mail.digest.tip": "Claude fasst die hier gezeigten ungelesenen Mails zusammen.",
+  "mail.digest.tip.codex": "Codex fasst die hier gezeigten ungelesenen Mails zusammen.",
+  "mail.digest.going": "Claude fasst die Mails zusammen…",
+  "mail.digest.going.codex": "Codex fasst die Mails zusammen…",
+  "mail.digest.failed": "Claude konnte die Mails nicht zusammenfassen.",
+  "mail.digest.failed.codex": "Codex konnte die Mails nicht zusammenfassen.",
+  "mail.digest.title": "Zusammenfassung",
+  "mail.digest.count": {
+    "one": "{count} Nachricht",
+    "other": "{count} Nachrichten"
+  },
+  "mail.digest.asks": "Wartet auf dich",
+  "mail.digest.info": "Zur Info",
+  "mail.digest.archiveInfo": {
+    "one": "{count} archivieren",
+    "other": "{count} archivieren"
+  },
+  "mail.outbox.sentArchived": "Gesendet und archiviert",
+  "mail.drag.count": {
+    "one": "{count} Nachricht",
+    "other": "{count} Nachrichten"
+  },
+  "mail.attach.count": {
+    "one": "{count} Anhang",
+    "other": "{count} Anhänge"
+  },
+  "mail.attach.saveAll": "Alle sichern…",
+  "mail.attach.savedAll": {
+    "one": "{count} Datei wurde gesichert.",
+    "other": "{count} Dateien wurden gesichert."
+  },
+  "mail.unsub.button": "Abbestellen",
+  "mail.unsub.done": "Abbestellt",
+  "mail.unsub.archive": {
+    "one": "{count} von diesem Absender archivieren",
+    "other": "{count} von diesem Absender archivieren"
+  },
+  "mail.unsub.askTitle": "{name} abbestellen?",
+  "mail.unsub.askPost": "Pitwall schickt eine einzige Anfrage an die Abmeldeadresse des Absenders, für dein Konto {name}. Sonst geht nichts mit.",
+  "mail.unsub.askMail": "Von deinem Konto {name} geht eine leere Abmeldemail an die Adresse, die der Absender angegeben hat.",
+  "mail.unsub.askWeb": "Die Abmeldeseite des Absenders öffnet sich im Browser, dort schließt du ab.",
+  "mail.unsub.openPage": "Seite öffnen",
+  "mail.compose.sendArchive": "Senden und archivieren",
+  "mail.compose.sendWays": "Sendeoptionen",
+  "mail.compose.hits": "Vorgeschlagene Adressen",
+  "mail.compose.hitCount": {
+    "one": "{count} Nachricht",
+    "other": "{count} Nachrichten"
+  },
+  "mail.compose.hitCountIn": {
+    "one": "{count} Nachricht · {name}",
+    "other": "{count} Nachrichten · {name}"
+  },
+  "core.dialog.mailAttachmentsSaveAll": "Ordner für die Anhänge wählen"
 }

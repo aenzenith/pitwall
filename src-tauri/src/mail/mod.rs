@@ -14,6 +14,7 @@ pub mod presets;
 pub mod rules;
 pub mod secret;
 pub mod smtp;
+pub mod unsubscribe;
 
 use serde::{Deserialize, Serialize};
 
@@ -145,6 +146,23 @@ pub struct Header {
     pub bulk: bool,
     /// At most 200 characters of its first text part, whitespace folded.
     pub snippet: String,
+    /// A person's, a list's or newsletter's, or a machine's notice (`classify::kind`).
+    #[serde(default)]
+    pub kind: Kind,
+    /// How its list is left (`List-Unsubscribe`, `List-Unsubscribe-Post`): kept in memory only and
+    /// never handed to the window, which learns only the way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsubscribe: Option<unsubscribe::Way>,
+}
+
+/// Who a message is from, as the inbox's rows split it (`classify::kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    #[default]
+    Person,
+    News,
+    Notice,
 }
 
 /// The newest messages of a folder, newest first.

@@ -50,6 +50,10 @@ import type { PhoneConfig, PhoneView } from "./types";
 import type {
   MailAccountView,
   MailBody,
+  MailContact,
+  MailDigest,
+  MailMoveDone,
+  MailMoveTarget,
   MailDraft,
   MailFolder,
   MailItem,
@@ -755,6 +759,7 @@ export const api = {
   mailAccountRemove: (id: string) => invoke<MailView>("mail_account_remove", { id }),
   mailFolders: () => invoke<MailFolder[]>("mail_folders"),
   mailList: (scope: MailScope, query?: string) => invoke<MailList>("mail_list", { scope, query: query || undefined }),
+  mailListMore: (scope: MailScope) => invoke<MailList>("mail_list_more", { scope }),
   /** The mail whole, marked seen. */
   mailOpen: (id: string) => invoke<MailBody>("mail_open", { id }),
   /** The remote images the mail's HTML names, as data URLs, by their addresses. */
@@ -763,8 +768,19 @@ export const api = {
   mailAttachmentSave: (id: string, index: number) => invoke<string | null>("mail_attachment_save", { id, index }),
   mailAttachmentReveal: () => invoke("mail_attachment_reveal"),
   mailMark: (ids: string[], what: "seen" | "flagged", on: boolean) => invoke("mail_mark", { ids, what, on }),
-  mailArchive: (ids: string[]) => invoke("mail_archive", { ids }),
-  mailTrash: (ids: string[]) => invoke("mail_trash", { ids }),
+  mailArchive: (ids: string[]) => invoke<MailMoveDone>("mail_archive", { ids }),
+  mailTrash: (ids: string[]) => invoke<MailMoveDone>("mail_trash", { ids }),
+  /** To a folder of the mail's own account, to Spam or back to the Inbox. */
+  mailMove: (ids: string[], target: MailMoveTarget) => invoke<MailMoveDone>("mail_move", { ids, target }),
+  /** "Geri al" on a move's strip: how many came back. */
+  mailUndo: (token: string) => invoke<number>("mail_undo", { token }),
+  /** Every unread mail of the folders, on their servers: how many. */
+  mailMarkAll: (places: { account: string; path: string }[]) => invoke<number>("mail_mark_all", { places }),
+  mailUnsubscribe: (id: string) => invoke<{ way: "post" | "mail" | "web"; done: boolean }>("mail_unsubscribe", { id }),
+  /** Every attachment into a folder the system's dialog picks; null when cancelled. */
+  mailAttachmentsSaveAll: (id: string) => invoke<{ count: number } | null>("mail_attachments_save_all", { id }),
+  mailContacts: (query: string) => invoke<MailContact[]>("mail_contacts", { query }),
+  mailAgentDigest: (ids: string[]) => invoke<MailDigest>("mail_agent_digest", { ids }),
   /** The system's open dialog: the files picked, held by the core until sent or discarded. */
   mailAttachPick: () => invoke<{ token: string; name: string; size: number }[]>("mail_attach_pick"),
   /** Waits 10 seconds in the outbox before it goes. */

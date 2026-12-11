@@ -4424,7 +4424,8 @@
   "mail.list": "Mensajes",
   "mail.list.noMatch": "Ningún correo coincide con tu búsqueda.",
   "mail.list.empty": "Aquí no hay correo.",
-  "mail.list.more": "Usa la búsqueda para encontrar correo más antiguo.",
+  "mail.list.loadingMore": "Cargando correo anterior…",
+  "mail.list.more": "Cargar correo más antiguo",
   "mail.draft.noOne": "Sin destinatario",
   "mail.noSubject": "(Sin asunto)",
   "mail.read.none": "Elige un correo para leerlo.",
@@ -4715,5 +4716,122 @@
   "mail.quit.text": "Lo que no se pudo guardar en Borradores del servidor se pierde si sales ahora.",
   "mail.quit.textUpdate": "Lo que no se pudo guardar en Borradores del servidor se pierde si reinicias ahora.",
   "mail.quit.go": "Salir de todos modos",
-  "mail.quit.goUpdate": "Reiniciar de todos modos"
+  "mail.quit.goUpdate": "Reiniciar de todos modos",
+  "mail.folder.flagged": "Marcados",
+  "mail.kind.person": "Personas",
+  "mail.kind.news": "Boletines",
+  "mail.kind.notice": "Notificaciones",
+  "mail.filter.all": "Todos",
+  "mail.filter.unread": "No leídos",
+  "mail.filter.flagged": "Marcados",
+  "mail.filter.attach": "Con adjuntos",
+  "mail.filter.me": "Para mí",
+  "mail.filter.title": "Filtro",
+  "mail.filter.chip": "Filtro: {name}",
+  "mail.filter.remove": "Quitar filtro",
+  "mail.list.noneShown": "Aquí no hay correo que encaje con esta vista.",
+  "mail.undo.archived": {
+    "one": "Se archivó {count} mensaje.",
+    "other": "Se archivaron {count} mensajes."
+  },
+  "mail.undo.trashed": {
+    "one": "{count} mensaje se movió a la papelera.",
+    "other": "{count} mensajes se movieron a la papelera."
+  },
+  "mail.undo.spam": {
+    "one": "{count} mensaje se marcó como spam.",
+    "other": "{count} mensajes se marcaron como spam."
+  },
+  "mail.undo.inbox": {
+    "one": "{count} mensaje volvió a la bandeja de entrada.",
+    "other": "{count} mensajes volvieron a la bandeja de entrada."
+  },
+  "mail.undo.moved": {
+    "one": "{count} mensaje se movió a {folder}.",
+    "other": "{count} mensajes se movieron a {folder}."
+  },
+  "mail.move.title": {
+    "one": "Mover {count} mensaje",
+    "other": "Mover {count} mensajes"
+  },
+  "mail.move.search": "Buscar carpeta",
+  "mail.move.last": "Usada por última vez",
+  "mail.move.folders": "Carpetas",
+  "mail.move.none": "Ninguna carpeta coincide.",
+  "mail.move.inbox": "Bandeja de entrada",
+  "mail.move.menu": "Mover a",
+  "mail.spam.report": "Marcar como spam",
+  "mail.spam.not": "No es spam",
+  "mail.menu.bind": "Vincular a un proyecto…",
+  "mail.menu.card": "Convertir en tarjeta…",
+  "mail.menu.accountSettings": "Ajustes de la cuenta…",
+  "mail.read.unflag": "Quitar marca",
+  "mail.allRead.menu": "Marcar todo como leído",
+  "mail.allRead.button": "Todo leído",
+  "mail.bulk.count": {
+    "one": "{count} seleccionado",
+    "other": "{count} seleccionados"
+  },
+  "mail.bulk.all": "Seleccionar todo",
+  "mail.bulk.clear": "Quitar selección",
+  "mail.bulk.pick": "Seleccionar",
+  "mail.unread.head": {
+    "one": "{count} sin leer",
+    "other": "{count} sin leer"
+  },
+  "mail.digest.button": "Resumir",
+  "mail.digest.tip": "Claude resume el correo sin leer que se ve aquí.",
+  "mail.digest.tip.codex": "Codex resume el correo sin leer que se ve aquí.",
+  "mail.digest.going": "Claude está resumiendo el correo…",
+  "mail.digest.going.codex": "Codex está resumiendo el correo…",
+  "mail.digest.failed": "Claude no pudo resumir el correo.",
+  "mail.digest.failed.codex": "Codex no pudo resumir el correo.",
+  "mail.digest.title": "Resumen",
+  "mail.digest.count": {
+    "one": "{count} mensaje",
+    "other": "{count} mensajes"
+  },
+  "mail.digest.asks": "Esperan tu respuesta",
+  "mail.digest.info": "Para tu información",
+  "mail.digest.archiveInfo": {
+    "one": "Archivar {count}",
+    "other": "Archivar {count}"
+  },
+  "mail.outbox.sentArchived": "Enviado y archivado",
+  "mail.drag.count": {
+    "one": "{count} mensaje",
+    "other": "{count} mensajes"
+  },
+  "mail.attach.count": {
+    "one": "{count} adjunto",
+    "other": "{count} adjuntos"
+  },
+  "mail.attach.saveAll": "Guardar todos…",
+  "mail.attach.savedAll": {
+    "one": "Se guardó {count} archivo.",
+    "other": "Se guardaron {count} archivos."
+  },
+  "mail.unsub.button": "Darse de baja",
+  "mail.unsub.done": "Baja hecha",
+  "mail.unsub.archive": {
+    "one": "Archivar {count} de este remitente",
+    "other": "Archivar {count} de este remitente"
+  },
+  "mail.unsub.askTitle": "¿Darse de baja de {name}?",
+  "mail.unsub.askPost": "Pitwall envía una sola petición a la dirección de baja del remitente para tu cuenta {name}. No se envía nada más.",
+  "mail.unsub.askMail": "Se envía un correo de baja vacío desde tu cuenta {name} a la dirección que indicó el remitente.",
+  "mail.unsub.askWeb": "La página de baja del remitente se abre en el navegador y terminas allí.",
+  "mail.unsub.openPage": "Abrir página",
+  "mail.compose.sendArchive": "Enviar y archivar",
+  "mail.compose.sendWays": "Opciones de envío",
+  "mail.compose.hits": "Direcciones sugeridas",
+  "mail.compose.hitCount": {
+    "one": "{count} mensaje",
+    "other": "{count} mensajes"
+  },
+  "mail.compose.hitCountIn": {
+    "one": "{count} mensaje · {name}",
+    "other": "{count} mensajes · {name}"
+  },
+  "core.dialog.mailAttachmentsSaveAll": "Elige una carpeta para los adjuntos"
 }

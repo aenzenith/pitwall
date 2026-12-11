@@ -85,8 +85,9 @@ const subEntries = computed<ContextSubEntry[]>(() => {
 /** The choices of the list the keyboard moves over, by their place among its entries. */
 const subItems = computed(() => subEntries.value.flatMap((entry, at) => (entry.kind === "item" && entry.enabled !== false ? [at] : [])));
 
-/** Opens the menu at `at` (a click's point), kept inside the window. */
-function show(at: MenuPoint, made: ContextEntry[]): void {
+/** Opens the menu at `at` (a click's point), kept inside the window; `above`, it ends there
+ * instead (a button at a window's foot, the menu over it). */
+function show(at: MenuPoint, made: ContextEntry[], above = false): void {
   if (open.value) hide();
   if (!made.some((entry) => entry.kind === "item")) return;
   back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -101,7 +102,7 @@ function show(at: MenuPoint, made: ContextEntry[]): void {
     const box = list.value;
     if (!box) return;
     const left = Math.max(MARGIN, Math.min(at.clientX, window.innerWidth - box.offsetWidth - MARGIN));
-    const top = Math.max(MARGIN, Math.min(at.clientY, window.innerHeight - box.offsetHeight - MARGIN));
+    const top = Math.max(MARGIN, Math.min(above ? at.clientY - box.offsetHeight : at.clientY, window.innerHeight - box.offsetHeight - MARGIN));
     place.value = { left: `${left}px`, top: `${top}px` };
     box.focus();
   });

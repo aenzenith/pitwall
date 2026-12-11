@@ -118,22 +118,21 @@ fn private(ip: IpAddr) -> bool {
 }
 
 /// An http(s) address checked: where it is, and the addresses its host has, every one public.
-struct Checked {
-    scheme: String,
-    origin: String,
-    host: String,
-    port: u16,
-    addresses: Vec<IpAddr>,
+pub(super) struct Checked {
+    pub(super) scheme: String,
+    pub(super) host: String,
+    pub(super) port: u16,
+    pub(super) addresses: Vec<IpAddr>,
 }
 
 /// Hands ureq the addresses `checked` found for the one host it checked, and nothing else: the
 /// connection goes to what was checked, never to a second answer of the name's (DNS rebinding).
 /// The certificate is still checked against the host's name.
 #[derive(Debug)]
-struct Pinned {
-    host: String,
-    port: u16,
-    addresses: Vec<IpAddr>,
+pub(super) struct Pinned {
+    pub(super) host: String,
+    pub(super) port: u16,
+    pub(super) addresses: Vec<IpAddr>,
 }
 
 impl Resolver for Pinned {
@@ -161,7 +160,7 @@ impl Resolver for Pinned {
 /// The scheme, host and port of an http(s) address and its host's addresses, refused when it
 /// names a user or a host on this machine or its network: a name with any such address among its
 /// answers is refused whole. The request connects to these addresses alone (`Pinned`).
-fn checked(url: &str, until: Instant) -> Result<Checked, Problem> {
+pub(super) fn checked(url: &str, until: Instant) -> Result<Checked, Problem> {
     let (scheme, rest) = url.split_once("://").ok_or(Problem::Refused)?;
     let scheme = scheme.to_ascii_lowercase();
     if scheme != "http" && scheme != "https" {
@@ -210,22 +209,21 @@ fn checked(url: &str, until: Instant) -> Result<Checked, Problem> {
     if addresses.is_empty() || addresses.iter().copied().any(private) {
         return Err(Problem::Refused);
     }
-    let origin = if authority.starts_with('[') { format!("{scheme}://[{host}]:{port}") } else { format!("{scheme}://{host}:{port}") };
-    Ok(Checked { scheme, origin, host, port, addresses })
+    Ok(Checked { scheme, host, port, addresses })
 }
 
-/// Where a redirect leads, made whole from the address it came from.
-fn follow(location: &str, scheme: &str, origin: &str) -> Option<String> {
+/// Where a redirect leads, made whole from the address it came from (RFC 3986 §5.2: a path beside
+/// it, `../`, a query or `//host` alike); what it leads to is checked as any other address.
+pub(super) fn follow(location: &str, current: &str) -> Option<String> {
     let location = location.trim();
     if remote(location) {
-        Some(location.to_string())
-    } else if let Some(rest) = location.strip_prefix("//") {
-        Some(format!("{scheme}://{rest}"))
-    } else if location.starts_with('/') {
-        Some(format!("{origin}{location}"))
-    } else {
-        None
+        return Some(location.to_string());
     }
+    // Empty, or a scheme of its own (`javascript:`, `data:`…).
+    if location.is_empty() || location.split(['/', '?', '#']).next().is_some_and(|first| first.contains(':')) {
+        return None;
+    }
+    tauri::Url::parse(current).ok()?.join(location).ok().map(String::from)
 }
 
 /// One picture as a `data:` URL: an image type only, ≤ 5 MB, ≤ 10 s, no cookie, no referrer.
@@ -236,7 +234,7 @@ pub fn fetch(url: &str) -> Result<String, Problem> {
         return Err(Problem::Refused);
     }
     for _ in 0..=HOPS_MOST {
-        let Checked { scheme, origin, host, port, addresses } = checked(&url, until)?;
+        let Checked { host, port, addresses, .. } = checked(&url, until)?;
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err(Problem::Timeout);
@@ -248,7 +246,7 @@ pub fn fetch(url: &str) -> Result<String, Problem> {
         let status = answer.status().as_u16();
         if matches!(status, 301 | 302 | 303 | 307 | 308) {
             let location = answer.headers().get("location").and_then(|value| value.to_str().ok()).unwrap_or("");
-            url = follow(location, &scheme, &origin).ok_or(Problem::Refused)?;
+            url = follow(location, &url).ok_or(Problem::Refused)?;
             continue;
         }
         if status == 404 || status == 410 {

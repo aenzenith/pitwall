@@ -28,8 +28,10 @@ use crate::settings::{MailAccount, MailNotify, MailProvider};
 mod accounts;
 mod agent;
 mod bonds;
+mod older;
 mod outbox;
 mod read;
+mod tools;
 mod watch;
 #[cfg(test)]
 mod tests;
@@ -37,6 +39,7 @@ mod tests;
 pub use accounts::ImapForm;
 pub use outbox::{MailDraft, OutboxView, ParkFailure};
 pub use read::{MailBody, MailItem, MailList, MailScope};
+pub use tools::{Contact, Digest, MailPlace, MoveDone, MoveTarget, SavedAll, Unsubscribed};
 
 /// The newest messages of an INBOX (and of a folder shown) kept in memory.
 const PAGE: usize = 200;
@@ -274,6 +277,9 @@ struct Page {
     validity: u32,
     /// The UIDNEXT its read saw: a folder past it when it is waited on has new mail (`Imap::idle`).
     next: Option<u32>,
+    /// How many messages the folder held as it was read (STATUS's MESSAGES, `\Deleted` ones
+    /// too), when known: its list goes on below the page while it holds more than the page.
+    exists: Option<u32>,
     headers: Vec<Header>,
 }
 
@@ -310,6 +316,15 @@ struct Run {
     /// connect, which tells nothing.
     baseline: Option<u32>,
     gmail: bool,
+    /// What lies below a folder's newest page, read as the user came to the end of its list
+    /// (`older`): the folders lately scrolled, the latest last.
+    older: Vec<older::Older>,
+    /// Where each folder's newest page read last ended (its validity, its lowest UID): the floor
+    /// its next page starts under.
+    floors: HashMap<String, (u32, u32)>,
+    /// The messages moved out of their folders lately (folder, validity, UID; `GONE_KEPT` at most):
+    /// a page read before a move and merged after it never brings one back.
+    gone: VecDeque<(String, u32, u32)>,
 }
 
 impl Run {
@@ -407,6 +422,10 @@ pub(super) struct Mail {
     agent_sessions: Arc<Mutex<HashSet<String>>>,
     /// The attachment saved last, for "Show in Finder". Memory only.
     saved: Mutex<Option<PathBuf>>,
+    /// The moves that can still be taken back (`Core::mail_undo`), the newest last. Memory only.
+    undos: Mutex<VecDeque<tools::Undo>>,
+    /// The lists left in this run (`Core::mail_unsubscribe`), by List-Id or sender. Memory only.
+    unsubscribed: Mutex<HashSet<String>>,
 }
 
 impl Mail {
@@ -431,6 +450,8 @@ impl Mail {
             agent: Mutex::default(),
             agent_sessions: Arc::default(),
             saved: Mutex::default(),
+            undos: Mutex::default(),
+            unsubscribed: Mutex::default(),
         }
     }
 }
@@ -543,9 +564,12 @@ impl Core {
                 .collect();
             (inner.settings.integrations.mail.clone(), rules)
         };
-        let runs = locked(&self.mail.runs).clone();
         let unsaved: HashSet<String> = locked(&self.mail.unsaved).keys().cloned().collect();
-        let accounts = mail.accounts.iter().map(|account| account_view(account, runs.get(&account.id), mail.on, unsaved.contains(&account.id))).collect();
+        // Read under the lock, not copied out: a run holds its lists' headers.
+        let accounts = {
+            let runs = locked(&self.mail.runs);
+            mail.accounts.iter().map(|account| account_view(account, runs.get(&account.id), mail.on, unsaved.contains(&account.id))).collect()
+        };
         MailView {
             on: mail.on,
             overview: mail.overview,
@@ -643,9 +667,9 @@ impl Core {
         let mail = self.mail_settings();
         let summary = if mail.on {
             let binder = self.mail_binder();
-            let runs = locked(&self.mail.runs).clone();
             let sending = locked(&self.mail.outbox).sending();
-            summarize(&mail, &runs, &binder, sending)
+            // Read under the lock, not copied out: a run holds its lists' headers.
+            summarize(&mail, &locked(&self.mail.runs), &binder, sending)
         } else {
             MailSummary::default()
         };
