@@ -1,25 +1,25 @@
 {
-  "since": "1.36.4",
+  "since": "1.37.0",
   "notes": [
     {
-      "kind": "new",
+      "kind": "fix",
       "title": {
-        "en": "Your mail, right in Pitwall",
-        "tr": "Postaların artık Pitwall'da",
-        "de": "Deine Mails direkt in Pitwall",
-        "es": "Tu correo, dentro de Pitwall",
-        "ru": "Почта прямо в Pitwall",
-        "ja": "メールも Pitwall で",
-        "zh-Hans": "邮件也在 Pitwall 里"
+        "en": "Mail pictures no longer lag",
+        "tr": "Postalarda geç gelen görseller düzeltildi",
+        "de": "Bilder in Mails laden wieder flott",
+        "es": "Las imágenes del correo ya no tardan",
+        "ru": "Картинки в письмах больше не тормозят",
+        "ja": "メールの画像がすぐ表示されるようになりました",
+        "zh-Hans": "邮件图片不再迟迟加载"
       },
       "body": {
-        "en": "Gmail, Outlook and any IMAP account land on one page. Tie a mail to a project, turn it into a card, or let Claude draft the reply. Turn it on in Settings › Integrations › Mail.",
-        "tr": "Gmail, Outlook ve IMAP hesaplarının postaları tek sayfada toplanır. Bir postayı projeye bağlayabilir, karta çevirebilir ya da yanıtını Claude'a yazdırabilirsin. Ayarlar › Entegrasyonlar › Posta'dan açılır.",
-        "de": "Gmail, Outlook und jedes IMAP-Konto landen auf einer Seite. Verknüpfe eine Mail mit einem Projekt, mach eine Karte daraus oder lass Claude die Antwort entwerfen. Du schaltest es unter Einstellungen › Integrationen › Mail ein.",
-        "es": "Gmail, Outlook y cualquier cuenta IMAP llegan a una sola página. Vincula un correo a un proyecto, conviértelo en tarjeta o deja que Claude redacte la respuesta. Se activa en Ajustes › Integraciones › Correo.",
-        "ru": "Gmail, Outlook и любой IMAP-ящик собраны на одной странице. Письмо можно привязать к проекту, превратить в карточку или попросить Claude набросать ответ. Включается в Настройках › Интеграции › Почта.",
-        "ja": "Gmail、Outlook、IMAP のメールがひとつのページに集まります。メールをプロジェクトに結びつけたり、カードにしたり、返信の下書きを Claude に任せたりできます。設定 › 連携 › メールでオンにします。",
-        "zh-Hans": "Gmail、Outlook 和任何 IMAP 账户的邮件汇集在同一页。你可以把邮件关联到项目、转成卡片，或让 Claude 起草回复。在“设置 › 集成 › 邮件”中开启。"
+        "en": "Mails full of pictures, like newsletters, now show them in a moment instead of keeping you waiting.",
+        "tr": "Bülten gibi bol görselli postalarda görseller artık seni bekletmeden gelir.",
+        "de": "Mails voller Bilder, etwa Newsletter, zeigen sie jetzt sofort, statt dich warten zu lassen.",
+        "es": "Los correos con muchas imágenes, como los boletines, ahora las muestran al momento en vez de hacerte esperar.",
+        "ru": "Письма с кучей картинок, вроде рассылок, теперь показывают их сразу и не заставляют ждать.",
+        "ja": "ニュースレターのように画像の多いメールでも、待たされずに画像が表示されます。",
+        "zh-Hans": "像新闻简报这样图片很多的邮件，现在图片很快就会显示，不用再等。"
       }
     }
   ]

@@ -312,7 +312,7 @@ impl Core {
             }
         }
         locked(&self.mail.extra).retain(|(held, _)| ItemId::parse(held).is_none_or(|held| !gone(&held.account, &held.folder, held.uid)));
-        locked(&self.mail.bodies).retain(|(held, _)| ItemId::parse(held).is_none_or(|held| !gone(&held.account, &held.folder, held.uid)));
+        locked(&self.mail.bodies).retain(|(held, ..)| ItemId::parse(held).is_none_or(|held| !gone(&held.account, &held.folder, held.uid)));
     }
 
     /* ---------- folders and lists ---------- */
@@ -454,7 +454,7 @@ impl Core {
     fn mail_body(&self, id: &str) -> Result<Arc<engine::Body>, Problem> {
         {
             let mut bodies = locked(&self.mail.bodies);
-            if let Some(at) = bodies.iter().position(|(held, _)| held == id) {
+            if let Some(at) = bodies.iter().position(|(held, ..)| held == id) {
                 let entry = bodies.remove(at).ok_or(Problem::NotFound)?;
                 let body = Arc::clone(&entry.1);
                 bodies.push_back(entry);
@@ -466,8 +466,8 @@ impl Core {
         // An account switched off meanwhile keeps nothing of it.
         self.mail_account_on(&item.account)?;
         let mut bodies = locked(&self.mail.bodies);
-        bodies.retain(|(held, _)| held != id);
-        bodies.push_back((id.to_string(), Arc::clone(&body)));
+        bodies.retain(|(held, ..)| held != id);
+        bodies.push_back((id.to_string(), Arc::clone(&body), Pictures::new()));
         while bodies.len() > BODIES {
             bodies.pop_front();
         }
@@ -549,19 +549,58 @@ impl Core {
     }
 
     /// The message's remote pictures as `data:` URLs: only those its HTML names, `IMAGES_MOST`
-    /// at most; one that can't be fetched is left out.
+    /// at most. Those fetched for it while its body is held come from memory, the rest are fetched
+    /// side by side; one that can't be fetched is left out.
     pub fn mail_images(&self, id: &str, urls: &[String]) -> Result<HashMap<String, String>, Problem> {
         let item = ItemId::parse(id).ok_or(Problem::NotFound)?;
         self.mail_account_on(&item.account)?;
         let body = self.mail_body(id)?;
         let named = body.html.as_deref().map(engine::images::remote_urls).unwrap_or_default();
-        let mut fetched = HashMap::new();
-        for url in named_only(urls, &named) {
-            if let Ok(data) = engine::images::fetch(&url) {
-                fetched.insert(url, data);
+        let asked = named_only(urls, &named);
+        let mut known: Pictures = locked(&self.mail.bodies)
+            .iter()
+            .find(|(held, ..)| held == id)
+            .map(|(_, _, pictures)| asked.iter().filter_map(|url| Some((url.clone(), pictures.get(url)?.clone()))).collect())
+            .unwrap_or_default();
+        let missing: Vec<String> = asked.into_iter().filter(|url| !known.contains_key(url)).collect();
+        let mut came = Pictures::new();
+        for (url, got) in engine::images::fetch_all(&missing) {
+            match got {
+                Ok(data) => {
+                    came.insert(url, Some(data));
+                }
+                Err(Problem::NotFound | Problem::Refused | Problem::TooBig) => {
+                    came.insert(url, None);
+                }
+                Err(_) => {}
             }
         }
-        Ok(fetched)
+        self.mail_keep_pictures(id, &came);
+        known.extend(came);
+        Ok(known.into_iter().filter_map(|(url, data)| Some((url, data?))).collect())
+    }
+
+    /// Pictures fetched for a held body, kept with it while it is held; the oldest bodies' are let
+    /// go while they weigh more than `PICTURES_BYTES` together. A body let go meanwhile (its
+    /// account switched off, its message gone) keeps none.
+    fn mail_keep_pictures(&self, id: &str, came: &Pictures) {
+        if came.is_empty() {
+            return;
+        }
+        let mut bodies = locked(&self.mail.bodies);
+        let Some((_, _, pictures)) = bodies.iter_mut().find(|(held, ..)| held == id) else {
+            return;
+        };
+        pictures.extend(came.iter().map(|(url, data)| (url.clone(), data.clone())));
+        let weight = |pictures: &Pictures| pictures.values().flatten().map(String::len).sum::<usize>();
+        let mut total: usize = bodies.iter().map(|(_, _, pictures)| weight(pictures)).sum();
+        for (_, _, pictures) in bodies.iter_mut() {
+            if total <= PICTURES_BYTES {
+                break;
+            }
+            total -= weight(pictures);
+            pictures.clear();
+        }
     }
 
     /// An attachment's name, as safe to save (`names::safe_file_name`).

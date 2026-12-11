@@ -1,7 +1,9 @@
 //! Remote pictures a message's HTML names, fetched only when the user asks (`docs/MAIL.md` §1).
 
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
-use std::sync::LazyLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -19,6 +21,9 @@ const BYTES_MOST: u64 = 5 * 1024 * 1024;
 const TIME_MOST: Duration = Duration::from_secs(10);
 /// Redirects followed, each one checked as the first address is.
 const HOPS_MOST: usize = 3;
+/// Pictures fetched side by side, so that a message waits for its slowest picture rather than
+/// for all of them one after another (twenty took 5 s in turn, half a second side by side).
+const AT_ONCE: usize = 8;
 /// What the request says it is: nothing that tells Pitwall (or the user) apart from a browser.
 const USER_AGENT: &str = "Mozilla/5.0";
 
@@ -271,6 +276,23 @@ pub fn fetch(url: &str) -> Result<String, Problem> {
         return Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)));
     }
     Err(Problem::Refused)
+}
+
+/// Each picture as `fetch` gives it, by address, `AT_ONCE` fetched at a time.
+pub fn fetch_all(urls: &[String]) -> HashMap<String, Result<String, Problem>> {
+    let next = AtomicUsize::new(0);
+    let fetched = Mutex::new(HashMap::new());
+    std::thread::scope(|scope| {
+        for _ in 0..AT_ONCE.min(urls.len()) {
+            scope.spawn(|| {
+                while let Some(url) = urls.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let got = fetch(url);
+                    fetched.lock().unwrap_or_else(PoisonError::into_inner).insert(url.clone(), got);
+                }
+            });
+        }
+    });
+    fetched.into_inner().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// A `cid:` URL's id as a Content-ID is written: its `%XX` escapes undone.

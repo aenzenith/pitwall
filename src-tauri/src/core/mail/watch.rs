@@ -264,7 +264,7 @@ impl Core {
         }
         let of = |id: &str| ItemId::parse(id).is_some_and(|held| held.account == account && held.folder == folder);
         locked(&self.mail.extra).retain(|(id, _)| !of(id));
-        locked(&self.mail.bodies).retain(|(id, _)| !of(id));
+        locked(&self.mail.bodies).retain(|(id, ..)| !of(id));
         self.mail_recount();
         self.emit(CoreEvent::MailChanged(account.to_string()));
     }

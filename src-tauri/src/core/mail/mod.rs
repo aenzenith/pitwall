@@ -42,6 +42,13 @@ pub use read::{MailBody, MailItem, MailList, MailScope};
 const PAGE: usize = 200;
 /// The bodies opened, kept in memory at most.
 const BODIES: usize = 20;
+/// What the pictures fetched for the bodies held may weigh together, as data URLs; the oldest
+/// bodies' are let go first.
+const PICTURES_BYTES: usize = 32 * 1024 * 1024;
+
+/// A held body's remote pictures, by address: its data URL, or `None` for one that can't come
+/// (gone, refused, too big). One whose time ran out or that found no network isn't kept.
+type Pictures = HashMap<String, Option<String>>;
 /// The headers read for a list other than an INBOX (a folder, a search), kept for the mail that is
 /// opened from it.
 const EXTRA: usize = 600;
@@ -369,7 +376,8 @@ struct Watcher {
 /// Posta's leaf on `Core`: never held together with `inner` (see the module's head).
 pub(super) struct Mail {
     runs: Mutex<HashMap<String, Run>>,
-    bodies: Mutex<VecDeque<(String, Arc<engine::Body>)>>,
+    /// The bodies opened, the newest last, each with the pictures fetched for it.
+    bodies: Mutex<VecDeque<(String, Arc<engine::Body>, Pictures)>>,
     extra: Mutex<VecDeque<(String, Header)>>,
     /// Shared with the threads that park what waited (`Core::mail_park_all`): one that ends after
     /// the quit stopped waiting for it still settles its entry.
@@ -600,7 +608,7 @@ impl Core {
         let of = |id: &str| account.is_none_or(|account| account == id);
         let prefix = |id: &str| account.is_none_or(|account| id.starts_with(&format!("{account}:")));
         locked(&self.mail.runs).retain(|id, _| !of(id));
-        locked(&self.mail.bodies).retain(|(id, _)| !prefix(id));
+        locked(&self.mail.bodies).retain(|(id, ..)| !prefix(id));
         locked(&self.mail.extra).retain(|(id, _)| !prefix(id));
         locked(&self.mail.tokens).retain(|id, _| !of(id));
         locked(&self.mail.sent_copies).retain(|copy| account.is_some_and(|account| !copy.of(account)));
