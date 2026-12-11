@@ -2,6 +2,27 @@
   "since": "1.37.0",
   "notes": [
     {
+      "kind": "fix",
+      "title": {
+        "en": "Sidebar rows no longer vanish",
+        "tr": "Kenar çubuğunda kaybolan satırlar düzeltildi",
+        "de": "Verschwindende Zeilen in der Seitenleiste behoben",
+        "es": "Ya no desaparecen filas de la barra lateral",
+        "ru": "Строки боковой панели больше не пропадают",
+        "ja": "サイドバーの行が消える問題を修正",
+        "zh-Hans": "修复了侧边栏条目消失的问题"
+      },
+      "body": {
+        "en": "With a window open over the page, rows in the sidebar and the project column sometimes went blank until you hovered them. They stay put now.",
+        "tr": "Sayfanın üstünde bir pencere açıkken kenar çubuğundaki ve proje sütunundaki satırlar bazen siliniyor, üzerine gelince geri geliyordu. Artık yerlerinde kalırlar.",
+        "de": "Mit einem offenen Fenster über der Seite verschwanden Zeilen in der Seitenleiste und der Projektspalte manchmal, bis du mit der Maus darüberfuhrst. Jetzt bleiben sie stehen.",
+        "es": "Con una ventana abierta sobre la página, las filas de la barra lateral y de la columna de proyectos a veces se borraban hasta que pasabas el ratón por encima. Ahora se quedan en su sitio.",
+        "ru": "Когда поверх страницы было открыто окно, строки в боковой панели и колонке проектов иногда исчезали, пока на них не наведёшь курсор. Теперь они остаются на месте.",
+        "ja": "ページの上にウィンドウを開いていると、サイドバーやプロジェクト列の行が消え、マウスを乗せるまで戻らないことがありました。今はそのまま表示されます。",
+        "zh-Hans": "页面上打开窗口时，侧边栏和项目栏里的条目有时会消失，鼠标移过去才回来。现在它们会一直待在原处。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "More ways through your mail",

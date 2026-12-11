@@ -1530,12 +1530,34 @@ void main(){
     while (v.length < 4) v.push(v[v.length - 1] ?? 0);
     return v.slice(0, 4);
   };
-  const holeShape = (p) => {
+  /** A hole's mask layers (each an image, its place in the root and its size): the pane's box, its cut
+   * corners taken off. Gradients alone, no picture: WebKit draws nothing of an element while a picture
+   * of its mask is still to load, and a picture (an SVG of the hole's polygon, each size a new one, let
+   * go when memory is short) left the sidebar's words and the projects' rows gone until something drew
+   * them again. A cut box is two columns of three pieces that never overlap, so a fading hole's alpha
+   * adds up to its own: in each, its top corner, the middle and its bottom corner, a corner being a
+   * gradient whose line cuts it off. */
+  const holeLayers = (p, b) => {
+    const ink = p.a >= 1 ? "#000" : `rgba(0,0,0,${p.a})`;
+    const x = Math.round(p.b.left - b.left), y = Math.round(p.b.top - b.top), w = Math.round(p.b.width), h = Math.round(p.b.height);
+    const plain = `linear-gradient(${ink} 0 0)`;
     const [tl, tr, br, bl] = p.cut;
-    if (!tl && !tr && !br && !bl) return p.a >= 1 ? "linear-gradient(#000 0 0)" : `linear-gradient(rgba(0,0,0,${p.a}) 0 0)`;
-    const w = Math.round(p.b.width), h = Math.round(p.b.height);
-    const points = `${tl},0 ${w - tr},0 ${w},${tr} ${w},${h - br} ${w - br},${h} ${bl},${h} 0,${h - bl} 0,${tl}`;
-    return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'><polygon points='${points}' fill-opacity='${p.a}'/></svg>`)}")`;
+    const left = Math.max(tl, bl), right = Math.max(tr, br);
+    // A cut box that can't be one (cuts past its sides): its box whole, as no polygon draws it either.
+    if ((!left && !right) || left + right > w || tl + bl > h || tr + br > h) return [{ img: plain, x, y, w, h }];
+    // The corner's line where its gradient reaches the cut (c px along both edges): halfway through a
+    // pixel's soft edge, as a drawn polygon's.
+    const corner = (deg, c) => `linear-gradient(${deg}deg, transparent ${(c / Math.SQRT2 - 0.5).toFixed(2)}px, ${ink} ${(c / Math.SQRT2 + 0.5).toFixed(2)}px)`;
+    const wl = Math.min(Math.max(Math.ceil(w / 2), left), w - right), out = [];
+    const column = (cx, cw, top, bottom, topDeg, bottomDeg) => {
+      if (cw <= 0) return;
+      if (top) out.push({ img: corner(topDeg, top), x: cx, y, w: cw, h: top });
+      if (h - top - bottom > 0) out.push({ img: plain, x: cx, y: y + top, w: cw, h: h - top - bottom });
+      if (bottom) out.push({ img: corner(bottomDeg, bottom), x: cx, y: y + h - bottom, w: cw, h: bottom });
+    };
+    column(x, wl, tl, bl, 135, 45);
+    column(x + wl, w - wl, tr, br, 225, 315);
+    return out;
   };
   // The page's roots, and the roots and lifted elements in each, as holes() last found them: found
   // again only when elements came or went or a root was made (heard, scan). Their boxes are read each time.
@@ -1563,20 +1585,20 @@ void main(){
       if (r._holes === key) continue;
       r._holes = key;
       if (!over.length) { for (const k of ["mask-image", "-webkit-mask-image", "mask-position", "-webkit-mask-position", "mask-size", "-webkit-mask-size", "mask-repeat", "-webkit-mask-repeat", "mask-composite", "-webkit-mask-composite"]) r.style.removeProperty(k); note(r, "style"); continue; }
-      const full = "linear-gradient(#000 0 0)";
-      const img = [full, ...over.map((p) => holeShape(p))].join(",");
-      const pos = ["0 0", ...over.map((p) => `${Math.round(p.b.left - b.left)}px ${Math.round(p.b.top - b.top)}px`)].join(",");
-      const size = ["100% 100%", ...over.map((p) => `${Math.round(p.b.width)}px ${Math.round(p.b.height)}px`)].join(",");
+      const layers = over.flatMap((p) => holeLayers(p, b));
+      const img = ["linear-gradient(#000 0 0)", ...layers.map((l) => l.img)].join(",");
+      const pos = ["0 0", ...layers.map((l) => `${l.x}px ${l.y}px`)].join(",");
+      const size = ["100% 100%", ...layers.map((l) => `${l.w}px ${l.h}px`)].join(",");
       r.style.setProperty("-webkit-mask-image", img);
       r.style.setProperty("-webkit-mask-position", pos);
       r.style.setProperty("-webkit-mask-size", size);
       r.style.setProperty("-webkit-mask-repeat", "no-repeat");
-      r.style.setProperty("-webkit-mask-composite", ["source-out", ...over.map(() => "source-over")].join(","));
+      r.style.setProperty("-webkit-mask-composite", ["source-out", ...layers.map(() => "source-over")].join(","));
       r.style.setProperty("mask-image", img);
       r.style.setProperty("mask-position", pos);
       r.style.setProperty("mask-size", size);
       r.style.setProperty("mask-repeat", "no-repeat");
-      r.style.setProperty("mask-composite", ["subtract", ...over.map(() => "add")].join(","));
+      r.style.setProperty("mask-composite", ["subtract", ...layers.map(() => "add")].join(","));
       note(r, "style");
     }
   }
