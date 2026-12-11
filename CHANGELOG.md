@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.37.0](https://github.com/aenzenith/pitwall/compare/v1.36.4...v1.37.0) (2026-12-11)
+
+
+### Features
+
+* **mail:** Posta, the user's mail in Pitwall ([f7e56ab](https://github.com/aenzenith/pitwall/commit/f7e56ab74c8d1c10d69d15d049efe9814e4c4ea5))
+
 ## [1.36.4](https://github.com/aenzenith/pitwall/compare/v1.36.3...v1.36.4) (2026-12-09)
 
 
