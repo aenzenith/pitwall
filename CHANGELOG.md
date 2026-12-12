@@ -1,5 +1,37 @@
 # Changelog
 
+## [1.38.0](https://github.com/aenzenith/pitwall/compare/v1.37.0...v1.38.0) (2026-12-12)
+
+
+### Features
+
+* **codex:** a tab's Codex session was known without the hook ([981fb68](https://github.com/aenzenith/pitwall/commit/981fb68355550c119f67d2265b37fc65a500d3d1))
+* **mail:** bulk picks, undo, unsubscribe, a digest and lists past 200 ([ac41b88](https://github.com/aenzenith/pitwall/commit/ac41b883a9b4f80a86bdc4fa8986bc1b0624e306))
+
+
+### Bug Fixes
+
+* **chat:** a chat opened on a long session showed only its last turns ([0def9e1](https://github.com/aenzenith/pitwall/commit/0def9e11f0c3b90c74338078e20c0dd6b6cf12fb))
+* **chat:** a Codex chat could run in another mode than the one picked ([103f0a8](https://github.com/aenzenith/pitwall/commit/103f0a83f31a567f604b80fe2bb10d213ba1fe3a))
+* **chat:** a Codex chat opened again lost its reviews' results ([30efd35](https://github.com/aenzenith/pitwall/commit/30efd356eecb38352ac716900367f7952853b1aa))
+* **chat:** a queued message's × hid one the agent had already taken ([5e94f93](https://github.com/aenzenith/pitwall/commit/5e94f93b5d1ff348ef8a8adc093dcfab99bd1f64))
+* **chat:** long chats stuttered while an agent wrote ([3470496](https://github.com/aenzenith/pitwall/commit/347049665dabdf5805bd4761432750c23c77668c))
+* **kit:** rows behind a window's pane went blank until hovered ([cd08be5](https://github.com/aenzenith/pitwall/commit/cd08be5e22d2d8628f2fc1de5e5cdf8a40ac44a2))
+* **mail:** a mail's pictures came in late ([02dc24b](https://github.com/aenzenith/pitwall/commit/02dc24b7d969814ba6ce49b6e36968c7c94c35d8))
+* **sessions:** selecting a session moved the terminal panel ([5e03671](https://github.com/aenzenith/pitwall/commit/5e036719f3e4ab2bd265899f140759cf9d92914d))
+* **windows:** the Files window and the terminal card stuttered as they moved ([5ae05be](https://github.com/aenzenith/pitwall/commit/5ae05be14026ec0c617e2573bad5fbd797b281b1))
+* **window:** the open terminal panel squeezed the pages and moved the road ([29f5014](https://github.com/aenzenith/pitwall/commit/29f5014a09ceaf26ea0d45bc0661caac1b7e2380))
+
+
+### Improvements
+
+* **mail:** nothing between a mail's actions and its body ([068fb5a](https://github.com/aenzenith/pitwall/commit/068fb5ad15edf71a85888ec7c2f4010cafbc97f5))
+
+
+### Performance
+
+* **overview:** the road's labels kept every fade they cut short ([f77f04d](https://github.com/aenzenith/pitwall/commit/f77f04dc242bf568033acce974cd697d4c35eb9b))
+
 ## [1.37.0](https://github.com/aenzenith/pitwall/compare/v1.36.4...v1.37.0) (2026-12-11)
 
 
