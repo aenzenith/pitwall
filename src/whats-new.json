@@ -25,6 +25,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "Codex chats keep the mode you pick",
+        "tr": "Codex sohbetinde seçilen modun atlanması düzeltildi",
+        "de": "Codex-Chats halten sich an deinen Modus",
+        "es": "Los chats de Codex respetan el modo que eliges",
+        "ru": "Чаты Codex держатся выбранного режима",
+        "ja": "Codex チャットで選んだモードが効かない問題を修正",
+        "zh-Hans": "修复了 Codex 对话不按所选模式运行的问题"
+      },
+      "body": {
+        "en": "A /review now runs in the mode you just picked, and its result is still there when you open the chat again.",
+        "tr": "/review artık az önce seçtiğin modda çalışıyor ve sohbeti yeniden açtığında sonucu yerinde duruyor.",
+        "de": "Ein /review läuft jetzt in dem Modus, den du gerade gewählt hast, und sein Ergebnis ist noch da, wenn du den Chat wieder öffnest.",
+        "es": "Un /review ahora se ejecuta en el modo que acabas de elegir, y su resultado sigue ahí cuando vuelves a abrir el chat.",
+        "ru": "/review теперь работает в режиме, который вы только что выбрали, а его итог остаётся на месте, когда вы снова открываете чат.",
+        "ja": "/review はいま選んだモードで動くようになり、チャットを開き直してもその結果が残ります。",
+        "zh-Hans": "/review 现在会按你刚选的模式运行，重新打开对话时它的结果也还在。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Old chat messages no longer go missing",
         "tr": "Sohbette kesilen eski mesajlar düzeltildi",
         "de": "Fehlende ältere Chatnachrichten behoben",

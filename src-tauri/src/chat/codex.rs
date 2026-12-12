@@ -144,8 +144,16 @@ enum Call {
     Models,
     Thread,
     Turns,
-    /// A turn started with these messages.
-    Start { messages: Vec<Message> },
+    /// A turn started with these messages, and what it runs with once Codex took it (none from a
+    /// Pitwall before it was kept here, which counted it as taken as it went).
+    Start {
+        messages: Vec<Message>,
+        #[serde(default)]
+        applied: Option<Applied>,
+    },
+    /// The mode, model or effort picked since the last turn, given to the thread before a review
+    /// (`review/start` takes none of its own and runs with the thread's), and that review.
+    Review { applied: Applied, review: Value },
     /// Messages added to the turn under way.
     Steer { messages: Vec<Message> },
     Interrupt { request: String, cancelled: Vec<String> },
@@ -503,14 +511,14 @@ impl Shim {
     /// name on its way, the queued messages it took or cancelled.
     fn sent(&mut self, call: &Call) {
         let taken: Vec<&str> = match call {
-            Call::Start { messages } | Call::Steer { messages } => messages.iter().map(|message| message.uuid.as_str()).collect(),
+            Call::Start { messages, .. } | Call::Steer { messages } => messages.iter().map(|message| message.uuid.as_str()).collect(),
             Call::Interrupt { cancelled, .. } => cancelled.iter().map(String::as_str).collect(),
             _ => Vec::new(),
         };
         self.waiting.retain(|message| !taken.contains(&message.uuid.as_str()));
         self.later.retain(|message| !taken.contains(&message.uuid.as_str()));
         match call {
-            Call::Start { .. } | Call::Ignore if self.turn.is_none() => {
+            Call::Start { .. } | Call::Review { .. } | Call::Ignore if self.turn.is_none() => {
                 self.starting = true;
                 self.plan = None;
             }
@@ -742,52 +750,91 @@ impl Shim {
             "compact" if rest.is_empty() => self.rpc("thread/compact/start", json!({ "threadId": thread }), Call::Ignore),
             "review" => {
                 let target = if rest.is_empty() { json!({ "type": "uncommittedChanges" }) } else { json!({ "type": "custom", "instructions": rest }) };
-                self.rpc("review/start", json!({ "threadId": thread, "target": target, "delivery": "inline" }), Call::Ignore)
+                let review = json!({ "threadId": thread, "target": target, "delivery": "inline" });
+                let (mut overrides, applied) = self.overrides();
+                // A null (the effort left to Codex) changes nothing of the thread's.
+                overrides.retain(|_, value| !value.is_null());
+                if overrides.is_empty() {
+                    self.rpc("review/start", review, Call::Ignore)
+                } else {
+                    let mut params = Map::new();
+                    params.insert("threadId".into(), json!(thread));
+                    params.extend(overrides);
+                    self.rpc("thread/settings/update", Value::Object(params), Call::Review { applied, review })
+                }
             }
             _ => return None,
         };
+        let mut out = Vec::new();
+        self.plan_set_aside(&mut out);
         self.starting = true;
-        Some(vec![request, replay(message)])
+        out.extend([request, replay(message)]);
+        Some(out)
     }
 
-    /// A turn with `messages`, and what it runs with as it changed since the last.
-    fn start(&mut self, messages: Vec<Message>, out: &mut Vec<Out>) {
-        let Some(thread) = self.thread.clone() else {
-            return;
-        };
-        let input: Vec<Value> = messages.iter().flat_map(|message| message.input.clone()).collect();
-        let mut params = json!({ "threadId": thread, "input": input });
+    /// What the next turn runs with that Codex wasn't given yet, as `turn/start` and
+    /// `thread/settings/update` take it, and what Codex runs with once it took that.
+    fn overrides(&self) -> (Map<String, Value>, Applied) {
+        let mut params = Map::new();
         let mut now = self.applied.clone();
         let model = self.model.clone().or_else(|| self.applied.model.clone());
         if self.model.is_some() && self.model != self.applied.model {
-            params["model"] = json!(self.model);
+            params.insert("model".into(), json!(self.model));
             now.model = self.model.clone();
         }
         if self.effort != self.applied.effort && (self.effort.is_some() || self.applied.effort.is_some()) {
-            params["effort"] = json!(self.effort);
+            params.insert("effort".into(), json!(self.effort));
             now.effort = self.effort.clone();
         }
         let approval = self.mode.approval().to_string();
         if self.applied.approval.as_deref() != Some(approval.as_str()) {
-            params["approvalPolicy"] = json!(approval);
+            params.insert("approvalPolicy".into(), json!(approval));
             now.approval = Some(approval);
         }
         let writes = self.mode.writes();
         if self.applied.writes != Some(writes) {
-            params["sandboxPolicy"] = if writes { self.workspace.clone().unwrap_or_else(workspace_write) } else { json!({ "type": "readOnly", "networkAccess": false }) };
+            params.insert("sandboxPolicy".into(), if writes { self.workspace.clone().unwrap_or_else(workspace_write) } else { json!({ "type": "readOnly", "networkAccess": false }) });
             now.writes = Some(writes);
         }
         let plan = self.mode == CodexChatMode::Plan;
         if plan != self.applied.plan || (plan && (now.model != self.applied.model || now.effort != self.applied.effort)) {
             if let Some(model) = model {
-                params["collaborationMode"] = json!({ "mode": if plan { "plan" } else { "default" }, "settings": { "model": model, "reasoning_effort": self.effort, "developer_instructions": null } });
+                params.insert("collaborationMode".into(), json!({ "mode": if plan { "plan" } else { "default" }, "settings": { "model": model, "reasoning_effort": self.effort, "developer_instructions": null } }));
                 now.plan = plan;
             }
         }
-        self.applied = now;
+        (params, now)
+    }
+
+    /// A turn with `messages`, and what it runs with as it changed since the last: counted as
+    /// Codex's own only once it took the turn, so one it refused sends it again.
+    fn start(&mut self, messages: Vec<Message>, out: &mut Vec<Out>) {
+        let Some(thread) = self.thread.clone() else {
+            return;
+        };
+        let input: Vec<Value> = messages.iter().flat_map(|message| message.input.clone()).collect();
+        let (overrides, applied) = self.overrides();
+        let mut params = Map::new();
+        params.insert("threadId".into(), json!(thread));
+        params.insert("input".into(), Value::Array(input));
+        params.extend(overrides);
+        self.plan_set_aside(out);
         self.starting = true;
         self.plan = None;
-        out.push(self.rpc("turn/start", params, Call::Start { messages }));
+        out.push(self.rpc("turn/start", Value::Object(params), Call::Start { messages, applied: Some(applied) }));
+    }
+
+    /// A plan still waiting for its yes when another turn starts (a message sent with it folded, a
+    /// command) is set aside as a turn's end sets it aside: its card closes, and its row no longer
+    /// waits, nor says it was approved. A yes to it that comes late finds no card.
+    fn plan_set_aside(&mut self, out: &mut Vec<Out>) {
+        let plans: Vec<String> = self.cards.iter().filter(|(_, card)| matches!(card, Card::Plan { .. })).map(|(id, _)| id.clone()).collect();
+        for id in plans {
+            if let Some(Card::Plan { turn }) = self.cards.remove(&id) {
+                out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": id })));
+                out.push(Out::Core(tool_result(&turn, &id, "", true, Value::Null)));
+            }
+        }
     }
 
     /// The user's answer to a card (`control::answer_body`), as Codex takes it.
@@ -1010,8 +1057,11 @@ impl Shim {
                     out.extend(back.begun.into_iter().chain(back.held).map(Out::Core));
                 }
             }
-            Call::Start { messages } => {
+            Call::Start { messages, applied } => {
                 self.starting = false;
+                if let Some(applied) = applied {
+                    self.applied = applied;
+                }
                 if let Some(turn) = result.pointer("/turn/id").and_then(Value::as_str) {
                     self.turn = Some(turn.to_string());
                     self.shown_in(turn).users += 1;
@@ -1085,6 +1135,11 @@ impl Shim {
                         }
                     }
                 }
+            }
+            // The thread took the review's settings: the review runs in them.
+            Call::Review { applied, review } => {
+                self.applied = applied;
+                out.push(self.rpc("review/start", review, Call::Ignore));
             }
             Call::Ignore | Call::Quiet => {}
         }
@@ -1243,7 +1298,7 @@ impl Shim {
             }
             Call::Back => self.let_back(&mut out),
             Call::Older { request } => out.push(Self::fail_core(&request, &text)),
-            Call::Start { messages } => {
+            Call::Start { messages, .. } => {
                 self.starting = false;
                 self.stop_answered(&mut out);
                 let uuids: Vec<&str> = messages.iter().filter(|message| !message.quiet).map(|message| message.uuid.as_str()).collect();
@@ -1282,7 +1337,8 @@ impl Shim {
                 }
             }
             Call::Quiet => {}
-            Call::Ignore => {
+            // A review whose settings the thread refused doesn't run in the old ones.
+            Call::Ignore | Call::Review { .. } => {
                 self.starting = false;
                 self.stop_answered(&mut out);
                 out.push(Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "codex", "text": text })));

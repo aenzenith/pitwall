@@ -654,3 +654,98 @@ fn a_codex_chat_brought_back_shows_its_past_up_to_where_the_window_was() {
     assert_eq!(rest, ["call c1", "user c1", "call m2", "checkpoint"]);
     assert_eq!(frames[4]["seq"], 102);
 }
+
+/// What the core is sent as the user's choice of mode.
+fn mode_set(shim: &mut Shim, mode: &str) {
+    shim.heard_core(json!({ "type": "control_request", "request_id": "req_mode", "request": { "subtype": "set_permission_mode", "mode": mode } }));
+}
+
+/// `/review` runs in the mode picked since the last turn: Codex's review takes no settings of its
+/// own and runs with the thread's, so the thread is given them first (`thread/settings/update`),
+/// and the review is asked for only once Codex took them. One it refused runs no review at all;
+/// with nothing changed the review is asked for at once.
+#[test]
+fn a_codex_review_runs_in_the_mode_picked_since_the_last_turn() {
+    let mut shim = ready(CodexChatMode::Auto);
+    mode_set(&mut shim, "readOnly");
+    shim.heard_core(json!({ "type": "control_request", "request_id": "req_model", "request": { "subtype": "set_model", "model": "gpt-6-luna" } }));
+    let out = shim.heard_core(user_message("0f8fad5b-d9cb-469f-a165-70867728950e", json!([{ "type": "text", "text": "/review" }])));
+    let lines = to_codex(&out);
+    assert!(!lines.iter().any(|line| line["method"] == "review/start"), "the review went before its settings: {lines:?}");
+    let update = lines.iter().find(|line| line["method"] == "thread/settings/update").expect("the thread is given the mode first");
+    assert_eq!(update["params"]["sandboxPolicy"]["type"], "readOnly");
+    assert_eq!(update["params"]["model"], "gpt-6-luna");
+    let out = shim.heard_codex(json!({ "id": update["id"], "result": {} }));
+    let review = to_codex(&out).into_iter().find(|line| line["method"] == "review/start").expect("the review follows");
+    assert_eq!(review["params"]["target"]["type"], "uncommittedChanges");
+    // Taken: the next turn sends them no more.
+    shim.heard_codex(json!({ "id": review["id"], "result": {} }));
+    shim.heard_codex(json!({ "method": "turn/started", "params": { "turn": { "id": "review-turn" } } }));
+    shim.heard_codex(json!({ "method": "turn/completed", "params": { "turn": { "id": "review-turn", "status": "completed" } } }));
+    let out = shim.heard_core(user_message("7c9e6679-7425-40de-944b-e07fc1f90ae7", json!([{ "type": "text", "text": "go on" }])));
+    let turn = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
+    assert!(turn["params"].get("sandboxPolicy").is_none() && turn["params"].get("model").is_none(), "{turn}");
+
+    // Refused: no review runs in the old mode.
+    let mut shim = ready(CodexChatMode::Auto);
+    mode_set(&mut shim, "readOnly");
+    let out = shim.heard_core(user_message("0f8fad5b-d9cb-469f-a165-70867728950e", json!([{ "type": "text", "text": "/review the parser" }])));
+    let update = to_codex(&out).into_iter().find(|line| line["method"] == "thread/settings/update").unwrap();
+    let out = shim.heard_codex(json!({ "id": update["id"], "error": { "code": -32600, "message": "not allowed" } }));
+    assert!(!to_codex(&out).iter().any(|line| line["method"] == "review/start"), "a review ran in the old mode");
+    assert!(to_core(&out).iter().any(|frame| frame["kind"] == "error"));
+    // The next turn still sends the mode Codex didn't take.
+    let out = shim.heard_core(user_message("7c9e6679-7425-40de-944b-e07fc1f90ae7", json!([{ "type": "text", "text": "go" }])));
+    let turn = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
+    assert_eq!(turn["params"]["sandboxPolicy"]["type"], "readOnly");
+
+    // Nothing changed: the review is asked for at once.
+    let mut shim = ready(CodexChatMode::Auto);
+    let out = shim.heard_core(user_message("0f8fad5b-d9cb-469f-a165-70867728950e", json!([{ "type": "text", "text": "/review" }])));
+    let lines = to_codex(&out);
+    assert!(lines.iter().any(|line| line["method"] == "review/start"));
+    assert!(!lines.iter().any(|line| line["method"] == "thread/settings/update"));
+}
+
+/// A turn Codex refused took none of what it was sent with: the next one sends the mode again,
+/// so a chat switched to read-only never goes on writing after a refusal.
+#[test]
+fn a_codex_turn_refused_leaves_its_mode_to_send_again() {
+    let mut shim = ready(CodexChatMode::Auto);
+    mode_set(&mut shim, "readOnly");
+    let out = shim.heard_core(user_message("0f8fad5b-d9cb-469f-a165-70867728950e", json!([{ "type": "text", "text": "go" }])));
+    let refused = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
+    assert_eq!(refused["params"]["sandboxPolicy"]["type"], "readOnly");
+    shim.heard_codex(json!({ "id": refused["id"], "error": { "code": -32600, "message": "Input exceeds the maximum length of 1048576 characters" } }));
+    let out = shim.heard_core(user_message("7c9e6679-7425-40de-944b-e07fc1f90ae7", json!([{ "type": "text", "text": "go" }])));
+    let again = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
+    assert_eq!(again["params"]["sandboxPolicy"]["type"], "readOnly", "{again}");
+    // Taken this time: sent once.
+    shim.heard_codex(json!({ "id": again["id"], "result": { "turn": { "id": "turn-2", "status": "inProgress" } } }));
+    shim.heard_codex(json!({ "method": "turn/completed", "params": { "turn": { "id": "turn-2", "status": "completed" } } }));
+    let out = shim.heard_core(user_message("16fd2706-8baf-433b-82eb-8c7fada847da", json!([{ "type": "text", "text": "go" }])));
+    let after = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
+    assert!(after["params"].get("sandboxPolicy").is_none(), "{after}");
+}
+
+/// A plan waiting for its yes is set aside once another turn starts (a message sent with the plan
+/// folded): its card closes, and a yes to it that comes late starts nothing over the turn under way.
+#[test]
+fn a_codex_plan_set_aside_by_a_new_turn_starts_nothing() {
+    let mut shim = ready(CodexChatMode::Plan);
+    turning(&mut shim, "turn-1");
+    shim.heard_codex(json!({ "method": "item/completed", "params": { "threadId": "t", "turnId": "turn-1", "item": { "type": "plan", "id": "plan-1", "text": "1. Read\n2. Fix" } } }));
+    let out = shim.heard_codex(json!({ "method": "turn/completed", "params": { "turn": { "id": "turn-1", "status": "completed" } } }));
+    let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request" && frame["request"]["tool_name"] == "ExitPlanMode").expect("the plan asks")["request_id"].as_str().unwrap().to_string();
+
+    let out = shim.heard_core(user_message("7c9e6679-7425-40de-944b-e07fc1f90ae7", json!([{ "type": "text", "text": "change step 2" }])));
+    let start = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").expect("the message starts a turn");
+    assert!(to_core(&out).iter().any(|frame| frame["type"] == "control_cancel_request" && frame["request_id"] == card), "the plan still asks");
+    shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "turn-2", "status": "inProgress" } } }));
+    shim.heard_codex(json!({ "method": "turn/started", "params": { "turn": { "id": "turn-2" } } }));
+
+    let out = shim.heard_core(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": card, "response": { "behavior": "allow", "updatedInput": {}, "updatedPermissions": [{ "type": "setMode", "mode": "acceptEdits", "destination": "session" }] } } }));
+    assert!(to_codex(&out).is_empty(), "a late yes reached Codex: {:?}", to_codex(&out));
+    assert_eq!(shim.mode, CodexChatMode::Plan);
+}
+
