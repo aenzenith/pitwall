@@ -46,6 +46,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "A queued message no longer looks taken back",
+        "tr": "Geri alınmış gibi görünen sıradaki mesaj düzeltildi",
+        "de": "Wartende Nachrichten wirken nicht mehr zurückgenommen",
+        "es": "Un mensaje en cola ya no parece retirado",
+        "ru": "Сообщение в очереди больше не выглядит отменённым",
+        "ja": "取り消したように見えて送られていた待機メッセージを修正",
+        "zh-Hans": "修复了排队消息看似已撤回却仍被发送的问题"
+      },
+      "body": {
+        "en": "When the agent has already picked it up, the × leaves it where it is, and it moves into the chat as it starts.",
+        "tr": "Ajan mesajı çoktan aldıysa × onu yerinde bırakıyor, mesaj da başlayınca sohbete geçiyor.",
+        "de": "Hat der Agent sie schon übernommen, lässt das × sie stehen, und sie rückt in den Chat, sobald sie startet.",
+        "es": "Si el agente ya lo tomó, la × lo deja donde está y pasa al chat en cuanto empieza.",
+        "ru": "Если агент его уже взял, × оставляет его на месте, и оно переходит в чат, как только начнётся.",
+        "ja": "エージェントがすでに受け取っていれば × では消えず、始まるとそのままチャットに移ります。",
+        "zh-Hans": "如果代理已经接手，× 不会把它移走，它开始时就会进入对话。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Old chat messages no longer go missing",
         "tr": "Sohbette kesilen eski mesajlar düzeltildi",
         "de": "Fehlende ältere Chatnachrichten behoben",

@@ -1337,10 +1337,14 @@ async function control(asked: ChatControl, then?: ChatOutgoing): Promise<void> {
   if (then) await send(then);
 }
 
+/** A queued message's ×: its row goes only once the CLI took it back (`cancelled`). One it
+ * couldn't (begun already, or not there yet) stays and moves into the conversation as it begins,
+ * so a message that runs never looks withdrawn. */
 async function cancelQueued(uuid: string): Promise<void> {
+  const chat = id.value;
   try {
-    await api.chatControl(id.value, { kind: "cancelQueued", message: uuid });
-    dropQueued(id.value, [uuid]);
+    const reply = await api.chatControl<{ cancelled?: unknown } | null>(chat, { kind: "cancelQueued", message: uuid });
+    if (reply?.cancelled === true) dropQueued(chat, [uuid]);
   } catch (error) {
     fail(error);
   }

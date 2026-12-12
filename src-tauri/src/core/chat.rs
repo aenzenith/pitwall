@@ -2529,9 +2529,12 @@ impl Core {
             Agent::Codex => codex_body(control, &known)?,
         };
         let mut reply = self.chat_request(tab, generation, body)?;
-        // Taken back from the CLI's queue (or begun already, its echo coming): no longer queued.
+        // Taken back from the CLI's queue: no longer queued. One it couldn't take back (begun
+        // already, or not there yet) stays until its echo takes it out, as it takes out any other.
         if let ChatControl::CancelQueued { message } = control {
-            tab.lock().queued.retain(|(uuid, _)| uuid != message);
+            if reply.get("cancelled").and_then(Value::as_bool) == Some(true) {
+                tab.lock().queued.retain(|(uuid, _)| uuid != message);
+            }
         }
         if let ChatControl::RemoteControl { on } = control {
             return self.chat_remote(tab, generation, *on, &reply);
