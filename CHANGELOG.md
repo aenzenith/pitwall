@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.38.1](https://github.com/aenzenith/pitwall/compare/v1.38.0...v1.38.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **chat:** the to-end button stood over a collapsed panel's tabs ([ef70d72](https://github.com/aenzenith/pitwall/commit/ef70d72dcfe2b13240c197629b92e1a311f40d1b))
+
 ## [1.38.0](https://github.com/aenzenith/pitwall/compare/v1.37.0...v1.38.0) (2026-12-12)
 
 
