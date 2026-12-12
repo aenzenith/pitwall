@@ -1753,8 +1753,8 @@ impl Shim {
             }
             "contextCompaction" => out.push(self.system("compact_boundary", json!({ "compact_metadata": { "trigger": "manual" } }))),
             "exitedReviewMode" => {
-                if let Some(review) = item.get("review").and_then(Value::as_str).filter(|review| !review.trim().is_empty()) {
-                    out.push(Out::Core(json!({ "type": "assistant", "uuid": turn, "message": { "id": id, "role": "assistant", "content": [{ "type": "text", "text": review }] }, "parent_tool_use_id": null })));
+                if let Some(frame) = said(item, &turn) {
+                    out.push(Out::Core(frame));
                 }
             }
             _ => {
@@ -1982,6 +1982,8 @@ fn said(item: &Value, turn: &Value) -> Option<Value> {
     let id = item.get("id").and_then(Value::as_str)?;
     let block = match item.get("type").and_then(Value::as_str)? {
         "agentMessage" => json!({ "type": "text", "text": item.get("text").and_then(Value::as_str).unwrap_or_default() }),
+        // A review's result, which Codex gives as no message of its own.
+        "exitedReviewMode" => json!({ "type": "text", "text": item.get("review").and_then(Value::as_str).filter(|review| !review.trim().is_empty())? }),
         "reasoning" => {
             let parts = |key: &str| -> Vec<String> { item.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect() };
             let summary = parts("summary");
@@ -2027,7 +2029,7 @@ fn past_turn(turn: &Value) -> Vec<Value> {
                     frames.push(json!({ "type": "user", "uuid": new_uuid(), "message": { "role": "user", "content": content }, "parent_tool_use_id": null }));
                 }
             }
-            "agentMessage" => frames.extend(said(item, &id)),
+            "agentMessage" | "exitedReviewMode" => frames.extend(said(item, &id)),
             // The plan's row, as the turn showed it (`turn_over`).
             "plan" => {
                 if let Some(plan) = item.get("text").and_then(Value::as_str).filter(|plan| !plan.trim().is_empty()) {
@@ -2136,13 +2138,14 @@ fn card_of(id: &Value) -> String {
 /* ---------- a reattach ---------- */
 
 /// Whether the window is given an item once it is done, as it runs and in the thread's past alike
-/// (`past_turn`): what the agent said, a compaction, a tool's call. Never the user's words (their
-/// echo comes as Codex takes them), the agent's thinking (left out of the past) or a plan (its row
-/// comes at the turn's end).
+/// (`past_turn`): what the agent said (a review's result too), a compaction, a tool's call. Never
+/// the user's words (their echo comes as Codex takes them), the agent's thinking (left out of the
+/// past) or a plan (its row comes at the turn's end).
 fn drawn(item: &Value) -> bool {
     match item.get("type").and_then(Value::as_str).unwrap_or_default() {
         "agentMessage" | "contextCompaction" | "commandExecution" | "fileChange" | "mcpToolCall" | "dynamicToolCall" | "webSearch" | "imageView" => true,
         "collabAgentToolCall" => item.get("tool").and_then(Value::as_str) == Some("spawnAgent"),
+        "exitedReviewMode" => said(item, &Value::Null).is_some(),
         _ => false,
     }
 }
