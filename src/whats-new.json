@@ -2,6 +2,27 @@
   "since": "1.37.0",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Codex tabs found without the hook",
+        "tr": "Codex sekmeleri hook'suz da tanınıyor",
+        "de": "Codex-Tabs auch ohne Hook erkannt",
+        "es": "Pestañas de Codex reconocidas sin el hook",
+        "ru": "Вкладки Codex видны и без хука",
+        "ja": "フックなしでも Codex のタブがわかるように",
+        "zh-Hans": "没有钩子也能认出 Codex 标签页"
+      },
+      "body": {
+        "en": "On a Mac or Linux, Codex 0.176 tells Pitwall itself which session a tab shows, even before you trust the hook. To see when Codex asks you something, Pitwall still needs the hook.",
+        "tr": "Mac ve Linux'ta Codex 0.176, sekmede hangi oturumun açık olduğunu Pitwall'a kendisi söylüyor; hook'u onaylamadan da oturum tanınıyor. Codex sana bir şey sorduğunda bunu görmek için hook yine gerekiyor.",
+        "de": "Auf dem Mac und unter Linux sagt Codex 0.176 Pitwall selbst, welche Sitzung ein Tab zeigt, auch bevor du dem Hook vertraust. Damit Pitwall sieht, wann Codex dich etwas fragt, braucht es weiterhin den Hook.",
+        "es": "En Mac y Linux, Codex 0.176 le dice a Pitwall qué sesión muestra cada pestaña, incluso antes de que confíes en el hook. Para ver cuándo Codex te pregunta algo, Pitwall sigue necesitando el hook.",
+        "ru": "На Mac и в Linux Codex 0.176 сам сообщает Pitwall, какая сессия открыта во вкладке, даже если вы ещё не подтвердили хук. А чтобы видеть, когда Codex вас о чём-то спрашивает, хук по-прежнему нужен.",
+        "ja": "Mac と Linux では、タブでどのセッションを開いているかを Codex 0.176 自身が Pitwall に伝えるので、フックを信頼する前でもセッションがわかります。Codex からの質問に気づくには、引き続きフックが必要です。",
+        "zh-Hans": "在 Mac 和 Linux 上，Codex 0.176 会主动告诉 Pitwall 标签页里是哪个会话，即使你还没信任钩子。想看到 Codex 何时向你提问，仍然需要钩子。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Old chat messages no longer go missing",

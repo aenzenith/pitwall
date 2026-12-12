@@ -272,12 +272,25 @@ pub(super) struct Session {
     /// whenever a session wakes in it (`wake_terminal`) or the tab comes back from a record;
     /// `Normal` for every other tab.
     codex: CodexMode,
+    /// The token its shell was given for Codex's reports (`codex_report.rs`, `OSC7577_TOKEN`);
+    /// none on Windows, where Codex sends none.
+    report_token: Option<String>,
 }
 
 impl Session {
     /// The mode its Codex was started with (`Session::codex`).
     pub(super) fn codex_mode(&self) -> CodexMode {
         self.codex
+    }
+
+    /// The token its shell was given for Codex's reports (`Session::report_token`).
+    pub(super) fn report_token(&self) -> Option<&str> {
+        self.report_token.as_deref()
+    }
+
+    /// Its shell's pid.
+    pub(super) fn shell(&self) -> Option<u32> {
+        self.pid
     }
 
     /// Its shell for the pids file (`record_pids`), whose groups the next start ends: none for a
@@ -324,7 +337,8 @@ pub(super) struct TabState {
 
 /// What a holder of its own keeps of its tab (`SetMeta`, CONTRACT.md §5), for the Pitwall that
 /// takes it back (`Core::terminal_back`): what the tab's view and its records hold, never a
-/// command line, an environment, a prompt or anything the terminal showed. Readable by the user
+/// command line, an environment (but the token Pitwall made for Codex's reports), a prompt or
+/// anything the terminal showed. Readable by the user
 /// alone, in the holder's meta, gone with the holder.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -358,6 +372,10 @@ pub(super) struct TabMeta {
     /// wrote this, and no event of it comes again for the one that takes the tab back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wait: Option<HeldWait>,
+    /// The token its shell was given for Codex's reports (`Session::report_token`), so that the
+    /// Pitwall that takes the tab back still reads them: Pitwall's own, made for the tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report_token: Option<String>,
 }
 
 /// A Codex tab's open permission request as its holder's meta keeps it (`TabMeta::wait`,
@@ -560,6 +578,13 @@ impl Core {
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         command.env("TERM_PROGRAM", "Pitwall");
+        // Codex's reports of the chat it shows (`codex_report.rs`), the tab's token alone: never
+        // one the app was started with, whose reports would go to no terminal.
+        let report_token = cfg!(unix).then(super::codex_report::token);
+        match &report_token {
+            Some(token) => command.env(super::codex_report::TOKEN_ENV, token),
+            None => command.env_remove(super::codex_report::TOKEN_ENV),
+        }
         // Opened from Finder the app has no locale; without one the shell mangles UTF-8.
         if std::env::var_os("LANG").is_none() {
             command.env("LANG", "en_US.UTF-8");
@@ -606,7 +631,7 @@ impl Core {
             Launch::ResumeCodex { mode, .. } => *mode,
             _ => CodexMode::Normal,
         };
-        let session = Session { pane, input, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output, opened, elevated, start, codex };
+        let session = Session { pane, input, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output, opened, elevated, start, codex, report_token };
         self.terminal_sessions().insert(view.id, session);
         self.held_meta(view.id);
         self.record_pids();
@@ -686,7 +711,8 @@ impl Core {
             view
         };
         let codex = if tab.read_only { CodexMode::ReadOnly } else { CodexMode::Normal };
-        let session = Session { pane: Pane { held, size: (cols, rows) }, input, pid, path: tab.path.clone(), scrollback, seq: 0, held: 0, wake: output, opened: Instant::now(), elevated: false, start: tab.start, codex };
+        let report_token = tab.report_token.clone().filter(|token| super::codex_report::is_token(token));
+        let session = Session { pane: Pane { held, size: (cols, rows) }, input, pid, path: tab.path.clone(), scrollback, seq: 0, held: 0, wake: output, opened: Instant::now(), elevated: false, start: tab.start, codex, report_token };
         self.terminal_sessions().insert(view.id, session);
         self.held_meta(view.id);
         let session = tab.session.filter(|session| is_session_id(session));
@@ -715,12 +741,12 @@ impl Core {
             self.chat_meta_sent(&tab);
             return;
         }
-        let (held, start, codex) = {
+        let (held, start, codex, report_token) = {
             let sessions = self.terminal_sessions();
             let Some(session) = sessions.get(&id).filter(|session| session.pane.held_id().is_some()) else {
                 return;
             };
-            (Arc::clone(&session.pane.held), session.start, session.codex)
+            (Arc::clone(&session.pane.held), session.start, session.codex, session.report_token.clone())
         };
         let _sending = held.meta_lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let tab = {
@@ -741,6 +767,7 @@ impl Core {
                 session: inner.tab_seen.get(&id).map(|(_, session)| session.clone()),
                 rest: None,
                 wait: inner.tab_waits.get(&id).cloned(),
+                report_token,
             }
         };
         let tab = TabMeta { rest: self.held_rest(id), ..tab };
@@ -757,6 +784,10 @@ impl Core {
     /// output read before that, unless Windows refused it its permission (`refused`).
     fn stream_terminal(&self, id: u64, apart: bool, read: mpsc::Receiver<Pty>) {
         let mut pending: Vec<u8> = Vec::new();
+        // Codex's reports, cut out before the scrollback or the window take anything; only in a
+        // tab whose shell was given a token (`codex_report.rs`).
+        let mut reports = self.terminal_sessions().get(&id).is_some_and(|session| session.report_token.is_some()).then(super::codex_report::Cutter::default);
+        let mut reported = 0;
         let mut sent: Option<Instant> = None;
         let mut exited: Option<(bool, Option<u32>)> = None;
         // What the scrollback took and the window wasn't sent yet, and since when.
@@ -798,7 +829,17 @@ impl Core {
                 }
             }
 
-            let data = take_text(&mut pending);
+            let mut data = take_text(&mut pending);
+            if let Some(cutter) = reports.as_mut() {
+                let (shown, found) = cutter.cut(data);
+                data = shown;
+                if exited.is_some() {
+                    data.push_str(&cutter.rest());
+                }
+                for report in found {
+                    self.codex_reported(id, &report, &mut reported);
+                }
+            }
             if !data.is_empty() {
                 self.keep_terminal(id, &data);
                 held.push_str(&data);
@@ -818,6 +859,10 @@ impl Core {
             }
         }
 
+        if let Some(tail) = reports.as_mut().map(super::codex_report::Cutter::rest).filter(|tail| !tail.is_empty()) {
+            self.keep_terminal(id, &tail);
+            held.push_str(&tail);
+        }
         self.emit_terminal(id, &held);
         if let Some((failed, code)) = exited {
             if !self.refused(id, failed, code) {

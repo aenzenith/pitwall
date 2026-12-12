@@ -103,10 +103,13 @@ pub(super) struct Weighed<'a> {
     phase: Option<SessionPhase>,
     /// Its subagents at work.
     helping: u32,
+    /// The scan's word of it comes from the hook (for Codex, a session only its rollout tells of
+    /// may sit at a dialog unseen).
+    hooked: bool,
 }
 
 /// Whether a session may rest: idle by every account (Claude Code's own word too, for Claude;
-/// the scan's alone, for Codex), no subagent at work, in a tab that is no one's to keep and holds
+/// the scan's alone and from the hook, for Codex), no subagent at work, in a tab that is no one's to keep and holds
 /// no card at work.
 pub(super) fn may_rest(weighed: &Weighed) -> bool {
     if weighed.kept || weighed.carded || !weighed.under_shell || weighed.helping > 0 {
@@ -114,7 +117,7 @@ pub(super) fn may_rest(weighed: &Weighed) -> bool {
     }
     match weighed.agent {
         Agent::Claude => weighed.status == Some("idle") && weighed.phase.is_none_or(|phase| phase == SessionPhase::Idle),
-        Agent::Codex => weighed.phase == Some(SessionPhase::Idle),
+        Agent::Codex => weighed.hooked && weighed.phase == Some(SessionPhase::Idle),
     }
 }
 
@@ -318,7 +321,7 @@ impl Core {
             let at_work = || board.cards.iter().filter(|card| matches!(card.column, board::Column::Claude | board::Column::Review));
             (at_work().filter_map(|card| card.session.clone()).collect(), at_work().filter_map(|card| card.terminal).collect())
         };
-        let scanned: HashMap<String, (SessionPhase, u32, Option<u64>)> = self.lock().scanned.iter().map(|state| (state.id.clone(), (state.phase, state.helping, state.since))).collect();
+        let scanned: HashMap<String, (SessionPhase, u32, Option<u64>, bool)> = self.lock().scanned.iter().map(|state| (state.id.clone(), (state.phase, state.helping, state.since, state.hooked))).collect();
         let Some(table) = process::process_table() else {
             return Vec::new();
         };
@@ -359,6 +362,7 @@ impl Core {
                     status: run.status.as_deref(),
                     phase: seen.map(|seen| seen.0),
                     helping: seen.map_or(0, |seen| seen.1),
+                    hooked: seen.is_some_and(|seen| seen.3),
                 };
                 let Some(head) = head.filter(|_| may_rest(&weighed)) else {
                     continue;
@@ -605,7 +609,7 @@ mod tests {
     #[test]
     fn only_the_longest_idle_sessions_rest_and_only_as_many_as_the_bound_needs() {
         let claude = Weighed { agent: Agent::Claude, under_shell: true, status: Some("idle"), phase: Some(SessionPhase::Idle), ..Weighed::default() };
-        let codex = Weighed { agent: Agent::Codex, under_shell: true, phase: Some(SessionPhase::Idle), ..Weighed::default() };
+        let codex = Weighed { agent: Agent::Codex, under_shell: true, phase: Some(SessionPhase::Idle), hooked: true, ..Weighed::default() };
         assert!(may_rest(&claude) && may_rest(&codex));
         assert!(may_rest(&Weighed { phase: None, ..claude }), "an idle Claude the scan no longer lists");
 
@@ -621,6 +625,7 @@ mod tests {
             Weighed { carded: true, ..claude },
             Weighed { under_shell: false, ..claude },
             Weighed { phase: None, ..codex },
+            Weighed { hooked: false, ..codex },
             Weighed { phase: Some(SessionPhase::Waiting), ..codex },
             Weighed { phase: Some(SessionPhase::Working), ..codex },
             Weighed { kept: true, ..codex },

@@ -862,6 +862,9 @@ struct HookSession {
     asker: Option<String>,
     /// The open permission request's tool.
     tool: Option<String>,
+    /// Tied without the hook's word in this run: by its tab's holder (`tie_back`) or by Codex's
+    /// report (`tie_reported`). The hook's first event of it makes it the hook's.
+    untold: bool,
 }
 
 impl HookSession {
@@ -878,10 +881,12 @@ impl HookSession {
             helpers: HashSet::new(),
             asker: None,
             tool: None,
+            untold: false,
         }
     }
 
     fn apply(&mut self, event: &HookEvent) {
+        self.untold = false;
         if self.cwd.is_none() {
             self.cwd = event.cwd.clone();
         }
@@ -1500,6 +1505,7 @@ impl CodexWatch {
         let mut session = HookSession::new(now_ms());
         session.ppid = Some(ppid);
         session.cwd = Some(cwd.to_string());
+        session.untold = true;
         if let Some((thread, tool, since)) = wait {
             session.phase = HookPhase::Waiting(TurnKind::Permission);
             session.since = since;
@@ -1508,6 +1514,57 @@ impl CodexWatch {
         }
         self.hooked.insert(id.to_string(), session);
         self.moved = true;
+    }
+
+    /// Ties thread `id` to Codex process `pid` on Codex's own word: its TUI in a tab of Pitwall's
+    /// reported it as the chat it shows (OSC 7577, `core/codex_report.rs`), the pid checked to run
+    /// under that tab's shell. A session the hook told of keeps what the hook said, its parent
+    /// given only where none was told. Any other session tied to that process without the hook's
+    /// word is let go: the process shows another chat now (`/new`, `/resume`). Where the session
+    /// stands is left to its rollout (`HookPhase::Log`), its folder to the rollout's, until the
+    /// hook says more. True when anything changed.
+    pub fn tie_reported(&mut self, id: &str, pid: u32) -> bool {
+        let before = self.hooked.len();
+        self.hooked.retain(|other, session| other == id || !(session.untold && session.ppid == Some(pid)));
+        let mut changed = self.hooked.len() != before;
+        match self.hooked.get_mut(id) {
+            // The hook's word: kept, a parent given only where none was told.
+            Some(session) if session.phase != HookPhase::Ended && !session.untold => {
+                if session.ppid.is_none() {
+                    session.ppid = Some(pid);
+                    changed = true;
+                }
+            }
+            // Tied before on no word of the hook's, by this process: as it was.
+            Some(session) if session.phase != HookPhase::Ended && session.ppid == Some(pid) => {}
+            // Ended, never tied, or tied to another process that ran it before (`codex resume` in
+            // a new one): tied to this one afresh, nothing of the old process's kept but the folder.
+            other => {
+                let cwd = other.and_then(|session| session.cwd.take());
+                let mut session = HookSession::new(now_ms());
+                session.ppid = Some(pid);
+                session.cwd = cwd;
+                session.untold = true;
+                self.hooked.insert(id.to_string(), session);
+                changed = true;
+            }
+        }
+        if changed {
+            self.moved = true;
+        }
+        changed
+    }
+
+    /// Codex process `pid` said it shows no chat it can tell of now (`clear=1`: `/new`, `/quit`):
+    /// the sessions tied to it without the hook's word are let go. True when any was.
+    pub fn untie_reported(&mut self, pid: u32) -> bool {
+        let before = self.hooked.len();
+        self.hooked.retain(|_, session| !(session.untold && session.ppid == Some(pid)));
+        let changed = self.hooked.len() != before;
+        if changed {
+            self.moved = true;
+        }
+        changed
     }
 
     /// The permission request session `id` has open, as the hook told it: the thread that asked
@@ -1596,6 +1653,12 @@ impl CodexWatch {
         }
     }
 
+    /// Whether the hook told of session `id` in this run (one tied on Codex's own report alone
+    /// doesn't count).
+    fn told(&self, id: &str) -> bool {
+        self.hooked.get(id).is_some_and(|session| !session.untold)
+    }
+
     /// A session of `home` begun since `hooks.json` changed (at `changed`) and since Codex was
     /// followed shows in the rollouts, past the grace, with no event from it.
     fn unheard_in(&self, home: &Path, changed: Option<u64>) -> bool {
@@ -1606,7 +1669,7 @@ impl CodexWatch {
             .filter(|(file, _)| file.starts_with(home))
             .filter_map(|(_, rollout)| rollout.meta.as_ref())
             .filter(|meta| meta.interactive() && meta.started.is_some_and(|at| at > from && now.saturating_sub(at) > HOOK_GRACE_MS))
-            .any(|meta| !self.hooked.contains_key(&meta.id) && !meta.session_id.as_ref().is_some_and(|session| self.hooked.contains_key(session)))
+            .any(|meta| !self.told(&meta.id) && !meta.session_id.as_ref().is_some_and(|session| self.told(session)))
     }
 
     /// A full pass: the rollouts, the hook's events, then the verdict.

@@ -93,6 +93,7 @@ pub use chat::{ChatBuffer, ChatInterruptReceipt, ChatOlder, ChatOpen};
 pub(crate) use restore::write_private;
 mod agents;
 mod codex_state;
+mod codex_report;
 mod codex_past;
 mod codex_accounts;
 pub(crate) mod uninstall;

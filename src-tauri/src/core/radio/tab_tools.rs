@@ -253,6 +253,13 @@ impl Core {
                 }
                 if let Some((agent, id)) = runs.get(&view.id).cloned() {
                     let (state, working, dialog) = match state_now(agent, &id) {
+                        // A Codex session only its rollout tells of (tied by Codex's own report,
+                        // not the hook): a turn that ended is read there, but a dialog is not, and a
+                        // turn whose rollout went quiet reads as idle. Never taken for done or idle.
+                        Some(read) if agent == Agent::Codex && !read.hooked && !(read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Finished)) => {
+                            let state = if read.phase == SessionPhase::Working { state_of(read.phase, read.turn, read.since, read.tool.as_deref()) } else { "running; whether it waits on a dialog can't be read without Pitwall's hook".to_string() };
+                            (state, true, false)
+                        }
                         Some(read) => {
                             let asks = read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| matches!(turn.kind, TurnKind::Asking | TurnKind::Permission));
                             (state_of(read.phase, read.turn, read.since, read.tool.as_deref()), read.phase == SessionPhase::Working, asks)
@@ -495,12 +502,13 @@ impl Core {
             tab_agent.name(),
             account_word(&accounts, view.account.as_deref()),
         );
-        // A Codex session is told of by Pitwall's hook in its account's Codex alone.
+        // A Codex session is told of by Pitwall's hook in its account's Codex, and by a Codex of
+        // 0.176.0 on itself on the main account (`codex_report.rs`), which the hook covers too.
         if tab_agent == Agent::Codex {
             let home = view.account.as_deref().and_then(|id| accounts.others.iter().find(|account| account.id == id)).map_or_else(|| self.codex_main_home(), |account| PathBuf::from(&account.dir));
             match self.codex_hook_in(&home) {
                 HookState::Missing => said.push_str(
-                    " Pitwall's hook isn't in that account's Codex, so Pitwall can't follow this tab: tab_wait, tab_list and tab_result won't see its session. The user adds it in Pitwall: Settings › Agents › Codex.",
+                    " Pitwall's hook isn't in that account's Codex, so Pitwall may not follow this tab: unless its Codex tells Pitwall its session itself (Codex 0.176.0 or later on macOS or Linux, with its home at ~/.codex, not read-only), tab_wait, tab_list and tab_result won't see it, and even then Pitwall can't see its dialogs. The user adds the hook in Pitwall: Settings › Agents › Codex.",
                 ),
                 HookState::Waiting => said.push_str(
                     " Pitwall hasn't heard from its hook in that account's Codex yet: until the user trusts it there (Codex's /hooks), tab_wait, tab_list and tab_result may not follow this tab.",
