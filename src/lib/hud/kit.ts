@@ -1128,6 +1128,9 @@ void main(){
 
   const KINDS = new Set(["sheet", "pane", "list", "row", "btn", "seg", "field", "bar", "dial", "spark", "dot", "rule", "switch", "check", "screen", "card"]);
   const SCREEN_N = hex("#06080c"), SCREEN_D = hex("#f7f6f3");
+  /** The conversation's tone as the panel's glass shows it (measured off the night and the light
+   * panel): a button root's ground (the "btn" kind). */
+  const GROUND_N = hex("#0c0e11"), GROUND_D = hex("#e9ebee");
   /** A switch's or a box's state: its own aria-checked / aria-pressed, a checkbox's `checked`,
    * data-on, .on, else the nearest [aria-checked] around it (a row that toggles whole). */
   function checkedOf(el) {
@@ -2193,6 +2196,10 @@ void main(){
           const quiet = el.dataset.quiet !== undefined; // an icon button: light only when pointed at
           const sel = el.dataset.sel !== undefined && (el.dataset.sel === "1" || onOf(it)); // opt-in selected state
           const a = A * ent * (dis ? 0.35 : 1) * (quiet && !sel ? clamp(it.hover + it.press + it.foc * 0.6) : 1) * (el.dataset.gone ? 0 : 1);
+          // A button that is a root of its own (the chat's way to its end) stands over another
+          // root's marks, which its plate's light fill let through: a message's plate and its edge
+          // ran across it. It stands on an opaque ground in its plate's shape, as a screen's marks do.
+          if (el === it.root) L.screens.push([cx, cy, R.w / 2, R.h / 2 - 0.5, day ? GROUND_D : GROUND_N, A * ent * (el.dataset.gone ? 0 : 1), 0, 0, +(el.dataset.cut || 5), sIdx, clip]);
           h.put(4, cx, cy, R.w / 2, R.h / 2 - 0.5, sel ? T.lock : col, sel ? 0.9 * a : a, it.hover, it.press, it.charge, sIdx, 0, 0, 8, sel ? 0.1 : quiet ? 0.02 : rest, it.hover > 0.01 ? it.sweep : 1, it.flash * (dis ? 0 : 1), +(el.dataset.cut || 5), clip);
           break;
         }
