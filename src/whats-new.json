@@ -1,25 +1,25 @@
 {
-  "since": "1.38.0",
+  "since": "1.38.1",
   "notes": [
     {
-      "kind": "fix",
+      "kind": "new",
       "title": {
-        "en": "No more stray button on folded terminals",
-        "tr": "Daraltılan terminalde kalan “Sona git” düğmesi düzeltildi",
-        "de": "Hängender Knopf über eingeklappten Terminals behoben",
-        "es": "Ya no queda un botón suelto sobre las terminales contraídas",
-        "ru": "Над свёрнутыми терминалами больше не висит кнопка",
-        "ja": "折りたたんだターミナルに残るボタンを修正",
-        "zh-Hans": "修复了收起终端后残留的按钮"
+        "en": "GPT-6.3 Astra has a cost",
+        "tr": "GPT-6.3 Astra'nın maliyeti görünüyor",
+        "de": "GPT-6.3 Astra hat Kosten",
+        "es": "GPT-6.3 Astra ya tiene coste",
+        "ru": "У GPT-6.3 Astra есть стоимость",
+        "ja": "GPT-6.3 Astra のコストを表示",
+        "zh-Hans": "GPT-6.3 Astra 有费用了"
       },
       "body": {
-        "en": "After you collapsed the terminals, a chat’s “Go to the end” button stayed over the tab row. Now it goes away with the chat.",
-        "tr": "Terminalleri daraltınca sohbetin “Sona git” düğmesi sekmelerin üstünde kalıyordu. Artık sohbetle birlikte kayboluyor.",
-        "de": "Nach dem Zuklappen der Terminals blieb „Zum Ende“ eines Chats über den Tabs stehen. Jetzt verschwindet er mit dem Chat.",
-        "es": "Al contraer las terminales, el botón “Ir al final” de un chat se quedaba sobre las pestañas. Ahora se va con el chat.",
-        "ru": "Если свернуть терминалы, кнопка чата «В конец» оставалась над вкладками. Теперь она прячется вместе с чатом.",
-        "ja": "ターミナルを折りたたむと、チャットの「末尾へ移動」ボタンがタブの上に残っていました。いまはチャットと一緒に隠れます。",
-        "zh-Hans": "收起终端后，对话的“跳到末尾”按钮会留在标签栏上。现在它会随对话一起隐藏。"
+        "en": "GPT-6.3 Astra is Codex's new default model, and its tokens now count in the API-equivalent cost.",
+        "tr": "GPT-6.3 Astra, Codex'in yeni varsayılan modelidir ve tokenları artık API karşılığı maliyete katılıyor.",
+        "de": "GPT-6.3 Astra ist das neue Standardmodell von Codex, und seine Tokens zählen jetzt bei den API-äquivalenten Kosten mit.",
+        "es": "GPT-6.3 Astra es el nuevo modelo predeterminado de Codex, y sus tokens ya cuentan en el coste equivalente en API.",
+        "ru": "GPT-6.3 Astra теперь модель Codex по умолчанию, и её токены учитываются в стоимости по ценам API.",
+        "ja": "GPT-6.3 Astra は Codex の新しい既定モデルです。そのトークンが API 換算のコストに含まれるようになりました。",
+        "zh-Hans": "GPT-6.3 Astra 是 Codex 新的默认模型，它的 token 现在会计入 API 等价费用。"
       }
     }
   ]
