@@ -1,4 +1,4 @@
-import { ref, watch, type Ref } from "vue";
+import { ref, watch, type InjectionKey, type Ref } from "vue";
 
 import { holding } from "./holding";
 import { api } from "./store";
@@ -24,6 +24,14 @@ export const terminalCollapsed = ref(true);
 
 /** A collapsed panel keeps only its handle and tab row; its height waits for its return. */
 export const COLLAPSED_HEIGHT = 42;
+
+/**
+ * Whether the panel's terminals are out of sight or on their way (collapsed, or its height easing),
+ * as TerminalPanel provides it to the chats under it: the top layer escapes the panel's fade, so a
+ * control a chat lifts there (its way to its end) stays down meanwhile, else it stood over the tab
+ * row of a collapsed panel (the user's word, 12 Dec).
+ */
+export const PANEL_HELD: InjectionKey<Readonly<Ref<boolean>>> = Symbol("panel-held");
 
 /**
  * Where the panel stands (Settings › General, the row's buttons, a drag): along the window's

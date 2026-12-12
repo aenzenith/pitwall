@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { chatAgent } from "../lib/chat/agent";
 import { emitTo } from "@tauri-apps/api/event";
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 
 import AgentMark from "../components/AgentMark.vue";
 import ClaudeDot from "../components/ClaudeDot.vue";
@@ -68,6 +68,7 @@ import {
   terminalOrder,
   terminalRequest,
   useResizer,
+  PANEL_HELD,
   PANEL_MIN,
   PANEL_OPEN,
   type PanelStand,
@@ -443,6 +444,10 @@ const panelStyle = computed(() => {
 /** While the panel animates, the shell keeps its size: no resize per frame, no squeeze. */
 const animating = ref(false);
 let settle: ReturnType<typeof setTimeout> | undefined;
+provide(
+  PANEL_HELD,
+  computed(() => collapsed.value || animating.value),
+);
 
 function toggleCollapsed(): void {
   if (windowed.value) return;

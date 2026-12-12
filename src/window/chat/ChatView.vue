@@ -6,7 +6,7 @@ const places = new WeakMap<object, { key: string; offset: number }>();
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import ClaudeDot from "../../components/ClaudeDot.vue";
@@ -51,7 +51,7 @@ import { CHAT_PLAN, CHAT_ROW, type ChatDialogOpen, type ChatMessageRef, type Com
 import type { ChatAnswer, ChatControl, ChatOutgoing, ChatPending } from "../../lib/chat/wire";
 import { language, t } from "../../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../../lib/nativeMenu";
-import { revealTab } from "../../lib/panel";
+import { PANEL_HELD, revealTab } from "../../lib/panel";
 import { api, snapshot, visible } from "../../lib/store";
 import { KIT } from "../../lib/hud/kit";
 import { canLift } from "../../lib/hud/lift";
@@ -87,6 +87,8 @@ const path = computed(() => props.view.path);
 const model = computed(() => chatModel(props.view.id));
 const settings = chatSettings;
 const ui = computed(() => model.value.ui);
+/** The panel collapsed or easing (lib/panel): the way to the end, in the top layer, stays down. */
+const panelHeld = inject(PANEL_HELD, null);
 
 const root = ref<HTMLElement | null>(null);
 const scroller = ref<HTMLElement | null>(null);
@@ -1869,8 +1871,9 @@ const retryText = computed(() => {
            cards waiting on the user. Each row comes and goes easing its height and the room under
            it, so the foot never jumps (the user's word, 9 Dec); at once as the view comes up. -->
       <div ref="footBox" class="foot" :style="{ '--bar': `${bar}px` }">
-        <!-- In the top layer, over the dim too: it steps aside while the dim shows. -->
-        <ToEndButton v-if="!ui.stuck && !empty && !(ui.card && lineShown)" @go="toEnd(true)" />
+        <!-- In the top layer, over the dim too: it steps aside while the dim shows, and while the
+             panel is collapsed or easing, whose fade doesn't reach it. -->
+        <ToEndButton v-if="!ui.stuck && !empty && !(ui.card && lineShown) && !panelHeld" @go="toEnd(true)" />
         <!-- Always the foot's top row, over the notices, the to-do list and the cards (the user's
              word, 16 Nov). -->
         <Collapse :show="lineShown" :instant="still">
