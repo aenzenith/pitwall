@@ -1259,14 +1259,14 @@ function unstarted(word: string): void {
 
 /* The moment in the box (SM3). */
 
-/** Counting down to the send (`ms` long, the ring's turn), with the text as it was before the take
- * (Esc puts it back). */
-const countdown = ref<{ before: string; ms: number } | null>(null);
+/** Counting down to the send (`ms` long from `from`, the epoch milliseconds it began: the light's
+ * turn round Send), with the text as it was before the take (Esc puts it back). */
+const countdown = ref<{ before: string; ms: number; from: number } | null>(null);
 let countdownTimer: ReturnType<typeof setTimeout> | undefined;
 
 function startCountdown(before: string, ms: number): void {
   clearTimeout(countdownTimer);
-  countdown.value = { before, ms };
+  countdown.value = { before, ms, from: Date.now() };
   countdownTimer = setTimeout(() => {
     countdown.value = null;
     submit("next");
@@ -1864,6 +1864,7 @@ onBeforeUnmount(() => {
           :disabled="disabled || (!running && !hasContent)"
           :title="running && !hasContent ? t('chatInput.stop') : t('chatInput.send')"
           :aria-label="running && !hasContent ? t('chatInput.stop') : t('chatInput.send')"
+          :data-trace="countdown ? `${countdown.from} ${countdown.ms}` : undefined"
           @click="onSendButton"
         >
           <Icon v-if="running && !hasContent" name="stop" :size="11" />
@@ -2608,7 +2609,8 @@ button.chip-btn:hover:not(:disabled) {
   color: var(--crash-text);
 }
 
-/* The wait before the text goes: a ring filling round Send in Claude's colour. */
+/* The wait before the text goes. While the kit draws, its light runs round Send's cut edge
+   (`data-trace`); without it, a ring fills round the round button in Claude's colour. */
 .send {
   position: relative;
 }
@@ -3015,6 +3017,10 @@ button.chip-btn:hover:not(:disabled) {
 
 :root.h-gl .send[data-h]:disabled {
   color: var(--text-faint);
+}
+
+:root.h-gl .send .ring {
+  display: none;
 }
 
 /* ---- M1: the queued messages are the kit's small numbered plates (the user's pick, 29 Nov) ----

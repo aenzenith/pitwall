@@ -474,6 +474,38 @@ void main(){
       a += in_ * (1. - smoothstep(f - .02, f, x01)) * (.16 + .26 * v1.w * x01 / max(f, .01));
       a += in_ * exp(-abs(x01 - f + .01) * 2. * b.x / 1.4) * .9 * step(v1.w, .995);
     }
+  } else if (type == 13) {   // a plate's edge traced (a button's data-trace); y: how far round (0-1), z: the plate's cut
+    float d = cut(p, b, v1.z);
+    // Each corner's cut as cut() makes it (top-left, top-right, bottom-right, bottom-left).
+    vec4 e = vec4(0.);
+    if (v1.z >= ${CUTS}.) { float k = v1.z - ${CUTS}.; e = vec4(mod(k, 32.), mod(floor(k / 32.), 32.), mod(floor(k / 1024.), 32.), floor(k / 32768.)); }
+    else if (v1.z > 0.) e = vec4(v1.z, 0., v1.z, 0.);
+    else if (v1.z < 0.) e = vec4(-v1.z, 0., 0., 0.);
+    // The outline from the top's middle, clockwise: where along it the nearest point of it lies.
+    vec2 P[10];
+    P[0] = vec2(0., -b.y); P[1] = vec2(b.x - e.y, -b.y); P[2] = vec2(b.x, -b.y + e.y); P[3] = vec2(b.x, b.y - e.z);
+    P[4] = vec2(b.x - e.z, b.y); P[5] = vec2(-b.x + e.w, b.y); P[6] = vec2(-b.x, b.y - e.w); P[7] = vec2(-b.x, -b.y + e.x);
+    P[8] = vec2(-b.x + e.x, -b.y); P[9] = P[0];
+    float run = 0., near = 1e9, s = 0.;
+    for (int i = 0; i < 9; i++) {
+      vec2 q0 = P[i], ab = P[i + 1] - q0;
+      float len = length(ab);
+      float h = clamp(dot(p - q0, ab) / max(len * len, 1e-4), 0., 1.);
+      float dd = length(p - q0 - ab * h);
+      if (dd < near) { near = dd; s = run + h * len; }
+      run += len;
+    }
+    float at = v1.y * run;
+    float on = 1. - smoothstep(at - px, at + px, s);
+    float off = abs(d + .6);
+    float line = 1. - smoothstep(.45, .45 + px * 1.3, off);
+    // Its glow hugs the line: neither the plate's inside nor the room round it lights as a block.
+    float glow = exp(-max(off - .45, 0.) / .9);
+    float head = exp(-abs(s - at) / 1.8) * step(.001, v1.y) * step(v1.y, .999);
+    a = (line * .95 + glow * .22) * on + head * (line * .7 + glow * .4);
+#ifndef DAY
+    c = mix(c, vec3(1.), .22 * line * max(on, head));
+#endif
   } else if (type == 12) {   // a screen: opaque ground; y: its frame's strength, z: the inner shade, w: cut
     float d = cut(p, b, v1.w);
     a = 1. - smoothstep(-px * .5, px * .5, d);
@@ -1812,7 +1844,7 @@ void main(){
     Element.prototype.animate = told;
   }
   // Attributes that change only what is drawn, never where: a frame, no measure.
-  const DRAWN = new Set(["data-v", "data-on", "data-state", "data-spans", "data-values", "data-tone", "data-now", "data-domain", "data-max", "data-ghost", "data-burn", "data-sel", "data-fill", "aria-checked", "data-pulse", "data-agent"]);
+  const DRAWN = new Set(["data-v", "data-on", "data-state", "data-spans", "data-values", "data-tone", "data-now", "data-domain", "data-max", "data-ghost", "data-burn", "data-sel", "data-fill", "aria-checked", "data-pulse", "data-agent", "data-trace"]);
   const ownCss = (n) => n.nodeType === 1 && n.classList.contains("hsk");
   // What the kit writes itself (a root's opacity and mask, a meter's --hv, a sheet's h-flat) never
   // makes it measure: right after the write its records are taken and dropped. The page's code never
@@ -2231,6 +2263,18 @@ void main(){
           // ran across it. It stands on an opaque ground in its plate's shape, as a screen's marks do.
           if (el === it.root) L.screens.push([cx, cy, R.w / 2, R.h / 2 - 0.5, day ? GROUND_D : GROUND_N, A * ent * (el.dataset.gone ? 0 : 1), 0, 0, +(el.dataset.cut || 5), sIdx, clip]);
           h.put(4, cx, cy, R.w / 2, R.h / 2 - 0.5, sel ? T.lock : col, sel ? 0.9 * a : a, it.hover, it.press, it.charge, sIdx, 0, 0, 8, sel ? 0.1 : quiet ? 0.02 : rest, it.hover > 0.01 ? it.sweep : 1, it.flash * (dis ? 0 : 1), +(el.dataset.cut || 5), clip);
+          // A wait that ends by itself (data-trace="<from> <ms>": when it began, in the page's epoch
+          // milliseconds, and how long it lasts): its light runs once round the plate's cut edge, from
+          // the top's middle, clockwise, in the button's tone. The chat's voice message before it goes.
+          const tr = el.dataset.trace;
+          if (tr) {
+            const [from, ms] = tr.trim().split(/\s+/).map(Number);
+            if (ms > 0 && Number.isFinite(from)) {
+              const f = clamp((Date.now() - from) / ms);
+              if (f < 1) animating = true;
+              h.put(13, cx, cy, R.w / 2, R.h / 2 - 0.5, col, A * ent * (el.dataset.gone ? 0 : 1), f, +(el.dataset.cut || 5), 0, sIdx, 0, 0, 8, 0, 0, 0, 0, clip);
+            }
+          }
           break;
         }
         case "seg": {
