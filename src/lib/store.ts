@@ -8,6 +8,7 @@ import type {
   BackupParts,
   BoardColumn,
   Card,
+  CustomSound,
   DaySummary,
   ExportPreview,
   Discovery,
@@ -353,6 +354,9 @@ export const api = {
   dayExport: (from: string, to: string) => invoke<string | null>("day_export", { from, to }),
   dayExportReveal: () => invoke<boolean>("day_export_reveal"),
   playSound: (id: string) => invoke("play_sound", { id }),
+  /** The system's dialog for a sound file, which the core adds to the user's own; null: cancelled. */
+  pickCustomSound: () => invoke<CustomSound | null>("custom_sound_pick"),
+  removeCustomSound: (id: string) => invoke("custom_sound_remove", { id }),
   openUrl: (url: string) => invoke("open_url", { url }),
   copyText: (text: string) => invoke("copy_text", { text }),
   linkSuggestions: (path: string) => invoke<LinkSuggestion[]>("link_suggestions", { path }),

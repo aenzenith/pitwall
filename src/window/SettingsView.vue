@@ -91,6 +91,10 @@ const soundOptions: Array<{ id: string; label: Key }> = [
   { id: "radio", label: "sound.radio" },
   { id: "lights", label: "sound.lights" },
   { id: "chime", label: "sound.chime" },
+  { id: "envelope", label: "sound.envelope" },
+  { id: "droplet", label: "sound.droplet" },
+  { id: "kalimba", label: "sound.kalimba" },
+  { id: "knock", label: "sound.knock" },
 ];
 
 /** What can make a sound; Claude's come with its notifications. */
@@ -105,8 +109,47 @@ const soundEvents: Array<{ id: keyof Settings["sounds"]; label: Key; claude: boo
 /** The sounds offered: Posta's while it is on. */
 const shownSounds = computed(() => soundEvents.filter((event) => event.id !== "mailNew" || mailOn.value));
 
+/** The sounds the user added, as the core lists them now. */
+const customSounds = computed(() => snapshot.value?.settings.customSounds ?? []);
+/** The select's last choice, "Add a sound file…": no sound of its own. */
+const ADD_SOUND = "add-sound-file";
+const soundAdding = ref(false);
+const soundError = ref("");
+
 function soundName(id: string): string {
+  const custom = customSounds.value.find((sound) => sound.id === id);
+  if (custom) return custom.name;
   return t(soundOptions.find((sound) => sound.id === id)?.label ?? "sound.none");
+}
+
+/** An event's sound picked: it plays. "Add a sound file…" puts back what was picked, opens the
+ *  system's dialog and, once a file is added, gives it to the event. */
+function pickSound(event: keyof Settings["sounds"]): void {
+  if (form.sounds[event] !== ADD_SOUND) {
+    void api.playSound(form.sounds[event] ?? "");
+    return;
+  }
+  form.sounds[event] = snapshot.value?.settings.sounds[event] ?? "";
+  void addCustomSound(event);
+}
+
+async function addCustomSound(event?: keyof Settings["sounds"]): Promise<void> {
+  if (soundAdding.value) return;
+  soundAdding.value = true;
+  soundError.value = "";
+  try {
+    const sound = await api.pickCustomSound();
+    if (!sound) return;
+    if (event) {
+      form.sounds[event] = sound.id;
+      await save();
+    }
+    void api.playSound(sound.id);
+  } catch (reason) {
+    soundError.value = String(reason);
+  } finally {
+    soundAdding.value = false;
+  }
 }
 
 const dialog = ref<HTMLDialogElement | null>(null);
@@ -433,7 +476,7 @@ const form = reactive<Settings>({
   fuelEvery: 15,
   serversInBar: true,
   claudesInBar: true,
-  sounds: { claudeFinished: "boxbox", claudeAsking: "limiter", serverCrashed: "yellowflag", serverReady: "lightsout", commandDone: "", mailNew: "chime" },
+  sounds: { claudeFinished: "boxbox", claudeAsking: "limiter", serverCrashed: "yellowflag", serverReady: "lightsout", commandDone: "", mailNew: "envelope" },
   launchAtLogin: false,
   shortcut: true,
   shortcutKeys: isMac ? "Alt+Shift+KeyP" : "Ctrl+Alt+KeyP",
@@ -1452,10 +1495,14 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
                     :id="`sound-${event.id}`"
                     v-model="form.sounds[event.id]"
                     :disabled="event.claude && !form.notify"
-                    @change="api.playSound(form.sounds[event.id] ?? '')"
+                    @change="pickSound(event.id)"
                   >
                     <option value="">{{ t("sound.none") }}</option>
                     <option v-for="sound in soundOptions" :key="sound.id" :value="sound.id">{{ t(sound.label) }}</option>
+                    <optgroup v-if="customSounds.length" :label="t('settings.customSounds')">
+                      <option v-for="sound in customSounds" :key="sound.id" :value="sound.id">{{ sound.name }}</option>
+                    </optgroup>
+                    <option :value="ADD_SOUND" :disabled="soundAdding">{{ t("settings.customSoundAdd") }}</option>
                   </select>
                   <button
                     type="button"
@@ -1469,6 +1516,40 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
                   </button>
                 </div>
               </div>
+              <!-- The user's own: added from a file, played and taken out here. -->
+              <div class="hook custom-sounds">
+                <div class="hook-text">
+                  <span id="custom-sounds">{{ t("settings.customSounds") }}</span>
+                  <small>{{ t("settings.customSoundsHint") }}</small>
+                </div>
+                <button type="button" data-h="btn" class="control" :disabled="soundAdding" @click="addCustomSound()">
+                  {{ t("settings.customSoundAdd") }}
+                </button>
+              </div>
+              <div v-if="customSounds.length" class="rows" role="list" aria-labelledby="custom-sounds">
+                <div v-for="sound in customSounds" :key="sound.id" class="row sound-row" role="listitem">
+                  <span class="name" :title="sound.name">{{ sound.name }}</span>
+                  <button
+                    type="button"
+                    data-h="btn" data-quiet class="play"
+                    :aria-label="t('settings.playSound', { name: sound.name })"
+                    :title="t('settings.playSound', { name: sound.name })"
+                    @click="api.playSound(sound.id)"
+                  >
+                    <Icon name="play" :size="12" />
+                  </button>
+                  <button
+                    type="button"
+                    data-h="btn" data-quiet class="play"
+                    :aria-label="t('settings.customSoundRemove', { name: sound.name })"
+                    :title="t('settings.customSoundRemove', { name: sound.name })"
+                    @click="api.removeCustomSound(sound.id)"
+                  >
+                    <Icon name="close" :size="11" />
+                  </button>
+                </div>
+              </div>
+              <p v-if="soundError" class="error">{{ soundError }}</p>
             </template>
           </NotificationsPage>
         </fieldset>

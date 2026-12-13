@@ -1,8 +1,31 @@
-//! Pitwall's own sounds, made for it (`sounds/`): Settings picks one per event. The app plays
-//! them itself; the system notification stays silent.
+//! Pitwall's own sounds, made for it (`sounds/`), and those the user added (`custom:<id>`, kept
+//! by `sound_file.rs` in `sounds/` beside the settings): Settings picks one per event. The app
+//! plays them itself; the system notification stays silent.
 
-fn bytes(id: &str) -> Option<&'static [u8]> {
-    Some(match id {
+use std::borrow::Cow;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+/// Where the sounds the user added are kept: `sounds/` beside the settings.
+static CUSTOM_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Set once, as the core starts.
+pub fn set_custom_dir(dir: PathBuf) {
+    let _ = CUSTOM_DIR.set(dir);
+}
+
+/// A sound the user added, by its id (`custom:` and 16 hex digits); anything else is none of them.
+pub fn custom_file(dir: &std::path::Path, id: &str) -> Option<PathBuf> {
+    let hex = id.strip_prefix("custom:")?;
+    (hex.len() == 16 && hex.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))).then(|| dir.join(format!("{hex}.wav")))
+}
+
+fn bytes(id: &str) -> Option<Cow<'static, [u8]>> {
+    if id.starts_with("custom:") {
+        let file = custom_file(CUSTOM_DIR.get()?, id)?;
+        return std::fs::read(file).ok().map(Cow::Owned);
+    }
+    Some(Cow::Borrowed(match id {
         "radio" => include_bytes!("../sounds/radio.wav"),
         "lights" => include_bytes!("../sounds/lights.wav"),
         "chime" => include_bytes!("../sounds/chime.wav"),
@@ -13,8 +36,12 @@ fn bytes(id: &str) -> Option<&'static [u8]> {
         "yellowflag" => include_bytes!("../sounds/yellowflag.wav"),
         "wheelgun" => include_bytes!("../sounds/wheelgun.wav"),
         "pitboard" => include_bytes!("../sounds/pitboard.wav"),
+        "envelope" => include_bytes!("../sounds/envelope.wav"),
+        "droplet" => include_bytes!("../sounds/droplet.wav"),
+        "kalimba" => include_bytes!("../sounds/kalimba.wav"),
+        "knock" => include_bytes!("../sounds/knock.wav"),
         _ => return None,
-    })
+    }))
 }
 
 /// Plays `id` (nothing for an empty or unknown one), stopping the one still playing. Call on
@@ -33,6 +60,7 @@ pub fn play(id: &str) {
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use std::borrow::Cow;
     use std::cell::RefCell;
 
     use objc2::rc::Retained;
@@ -45,8 +73,8 @@ mod mac {
         static PLAYING: RefCell<Option<Retained<NSSound>>> = const { RefCell::new(None) };
     }
 
-    pub fn play(bytes: &'static [u8]) {
-        let Some(sound) = NSSound::initWithData(NSSound::alloc(), &NSData::with_bytes(bytes)) else {
+    pub fn play(bytes: Cow<'static, [u8]>) {
+        let Some(sound) = NSSound::initWithData(NSSound::alloc(), &NSData::with_bytes(&bytes)) else {
             return;
         };
 
@@ -65,6 +93,7 @@ mod mac {
 /// holds no audio stream.
 #[cfg(not(target_os = "macos"))]
 mod device {
+    use std::borrow::Cow;
     use std::io::Cursor;
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
     use std::sync::OnceLock;
@@ -78,9 +107,9 @@ mod device {
     /// Quiet polls before the device is let go, so the sound's last samples still play.
     const LINGER: u32 = 10;
 
-    static QUEUE: OnceLock<Sender<&'static [u8]>> = OnceLock::new();
+    static QUEUE: OnceLock<Sender<Cow<'static, [u8]>>> = OnceLock::new();
 
-    pub fn play(bytes: &'static [u8]) {
+    pub fn play(bytes: Cow<'static, [u8]>) {
         let queue = QUEUE.get_or_init(|| {
             let (queue, sounds) = mpsc::channel();
             let _ = thread::Builder::new().name("pitwall-sound".into()).spawn(move || run(&sounds));
@@ -89,7 +118,7 @@ mod device {
         let _ = queue.send(bytes);
     }
 
-    fn run(sounds: &Receiver<&'static [u8]>) {
+    fn run(sounds: &Receiver<Cow<'static, [u8]>>) {
         while let Ok(first) = sounds.recv() {
             // No output device (or none that opens): this sound is skipped, the next one tries again.
             let Ok(mut device) = DeviceSinkBuilder::open_default_sink() else {

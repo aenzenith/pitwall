@@ -179,6 +179,28 @@ pub fn play_sound(app: AppHandle, id: String) {
     crate::play_sound(&app, id);
 }
 
+/// A sound file picked in the system's dialog, added to the user's own sounds; None when the
+/// dialog was cancelled. The page never names a path.
+#[tauri::command]
+pub async fn custom_sound_pick(app: AppHandle) -> Result<Option<crate::settings::CustomSound>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let picked = app.dialog().file().set_title(t!("core.dialog.soundOpen")).add_filter(t!("core.dialog.soundFilter"), crate::sound_file::EXTENSIONS).blocking_pick_file();
+        let Some(file) = picked.and_then(|file| file.into_path().ok()) else {
+            return Ok(None);
+        };
+        state.core.custom_sound_add(&file).map(Some)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Takes one of the user's own sounds out, its file with it.
+#[tauri::command]
+pub fn custom_sound_remove(state: State<'_, AppState>, id: String) {
+    state.core.custom_sound_remove(&id);
+}
+
 /// The day's timeline (`YYYY-MM-DD`; today without one). It asks every project's git, so it
 /// runs off the main thread.
 #[tauri::command]

@@ -571,8 +571,33 @@ pub struct Sounds {
     pub server_crashed: String,
     pub server_ready: String,
     pub command_done: String,
-    /// New mail Posta tells of (`SignalKind::MailNew`).
+    /// New mail Posta tells of (`SignalKind::MailNew`): Zarf, the soft one, unless the user picks
+    /// another.
     pub mail_new: String,
+}
+
+impl Sounds {
+    /// Each event's sound beside the one it plays by default.
+    pub fn each_mut(&mut self) -> [(&mut String, String); 6] {
+        let defaults = Self::default();
+        [
+            (&mut self.claude_finished, defaults.claude_finished),
+            (&mut self.claude_asking, defaults.claude_asking),
+            (&mut self.server_crashed, defaults.server_crashed),
+            (&mut self.server_ready, defaults.server_ready),
+            (&mut self.command_done, defaults.command_done),
+            (&mut self.mail_new, defaults.mail_new),
+        ]
+    }
+}
+
+/// A sound the user added (Settings › Notifications › Sounds, `core/custom_sounds.rs`): its id
+/// (`custom:` and 16 hex digits; its file is `sounds/<hex>.wav` beside the settings) and the name
+/// it is listed under, the picked file's own without its extension.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomSound {
+    pub id: String,
+    pub name: String,
 }
 
 impl Default for Sounds {
@@ -583,7 +608,7 @@ impl Default for Sounds {
             server_crashed: "yellowflag".into(),
             server_ready: "lightsout".into(),
             command_done: String::new(),
-            mail_new: "chime".into(),
+            mail_new: "envelope".into(),
         }
     }
 }
@@ -949,6 +974,14 @@ pub struct Settings {
     pub notify: bool,
     /// The sound each event plays.
     pub sounds: Sounds,
+    /// New mail's sound was taken off Çan (`chime`), its first default, onto Zarf (`envelope`)
+    /// once (`upgraded`), so a Çan picked after that stays. Missing only in a file written before
+    /// Zarf came.
+    #[serde(default)]
+    pub mail_sound_moved: bool,
+    /// The sounds the user added, in the order they were added; this Mac's own, as their files are.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub custom_sounds: Vec<CustomSound>,
     pub launch_at_login: bool,
     /// A global shortcut opens the quick switcher from anywhere.
     pub shortcut: bool,
@@ -1313,6 +1346,8 @@ impl Default for Settings {
             open_url_on_start: false,
             notify: true,
             sounds: Sounds::default(),
+            mail_sound_moved: true,
+            custom_sounds: Vec::new(),
             launch_at_login: false,
             shortcut: true,
             shortcut_keys: if cfg!(target_os = "macos") { "Alt+Shift+KeyP" } else { "Ctrl+Alt+KeyP" }.into(),
@@ -1438,6 +1473,12 @@ impl Settings {
     /// (`ProjectSettings::upgraded`).
     pub fn upgraded(mut self) -> Self {
         self.projects = self.projects.into_iter().map(|(path, project)| (path, project.upgraded())).collect();
+        if !self.mail_sound_moved {
+            if self.sounds.mail_new == "chime" {
+                self.sounds.mail_new = "envelope".into();
+            }
+            self.mail_sound_moved = true;
+        }
         self
     }
 
@@ -1852,6 +1893,26 @@ mod tests {
 
     /// The ground a file names is the one drawn; a file of a version before it, or a word this
     /// version doesn't know, stands on the scene and keeps the rest.
+    /// New mail's Çan, its first default, becomes Zarf once; a Çan picked after that, or any
+    /// other sound, stays.
+    #[test]
+    fn new_mail_moves_off_the_old_chime_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mail = |file: &Path| Settings::load(file).sounds.mail_new;
+
+        fs::write(&file, r#"{ "sounds": { "mailNew": "chime", "commandDone": "chime" } }"#).unwrap();
+        let moved = Settings::load(&file);
+        assert_eq!((moved.sounds.mail_new.as_str(), moved.sounds.command_done.as_str()), ("envelope", "chime"));
+
+        let picked = Settings { sounds: Sounds { mail_new: "chime".into(), ..moved.sounds }, ..moved };
+        picked.save(&file);
+        assert_eq!(mail(&file), "chime", "picked after the move");
+
+        fs::write(&file, r#"{ "sounds": { "mailNew": "lights" } }"#).unwrap();
+        assert_eq!(mail(&file), "lights");
+    }
+
     #[test]
     fn the_ground_is_the_scene_unless_the_file_names_another() {
         let dir = tempfile::tempdir().unwrap();

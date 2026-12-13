@@ -170,6 +170,10 @@ impl General {
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
             // This Mac's own: its registration with the system, and what it has shown so far.
             launch_at_login: _, seen_version: _, update_told: _, onboarded: _, seen_folders: _, board_scope: _,
+            // What the core noted for itself once: new mail's sound moved off Çan.
+            mail_sound_moved: _,
+            // This Mac's own: the sounds the user added are files here.
+            custom_sounds: _,
             // The projects part.
             projects: _, order: _, added: _, teams: _,
             // Kept out: what is told and when is this Mac's own, every event's switch with the
@@ -228,6 +232,14 @@ impl General {
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
         } = serde_json::from_value(Value::Object(fields))?;
         let chat = ChatSettings { remote_asked: settings.chat.remote_asked, codex_mode: settings.chat.codex_mode.clone(), ..chat };
+        // A sound the user added on another Mac isn't here: such an event keeps this Mac's own.
+        let mut sounds = sounds;
+        let mut here = settings.sounds.clone();
+        for ((theirs, _), (ours, _)) in sounds.each_mut().into_iter().zip(here.each_mut()) {
+            if theirs.starts_with("custom:") && !settings.custom_sounds.iter().any(|sound| sound.id == *theirs) {
+                theirs.clone_from(ours);
+            }
+        }
 
         Ok(Settings {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,

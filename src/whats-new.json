@@ -2,6 +2,27 @@
   "since": "1.39.0",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Mail sounds softer, and you can add your own",
+        "tr": "Sesler yenilendi, kendi sesini de ekleyebilirsin",
+        "de": "Mails klingen sanfter, eigene Töne kommen dazu",
+        "es": "El correo suena más suave y puedes añadir tus sonidos",
+        "ru": "Почта звучит мягче, а звуки можно добавить свои",
+        "ja": "メールの音がやさしくなり、自分のサウンドも使えるようになりました",
+        "zh-Hans": "邮件提示音更柔和了，还能用你自己的声音"
+      },
+      "body": {
+        "en": "New mail now plays Envelope, two soft notes, in place of the chime. Droplet, Kalimba and Knock knock are new picks, and any event can play a sound file of your own.",
+        "tr": "Yeni posta gelince artık Çan yerine iki yumuşak notalık Zarf çalıyor. Damla, Kalimba ve Tık tık da listeye girdi, istersen her olaya kendi ses dosyanı da verebilirsin.",
+        "de": "Neue Mails spielen jetzt statt der Glocke den Umschlag, zwei sanfte Töne. Tropfen, Kalimba und Klopf klopf sind neu, und jedes Ereignis kann auch eine eigene Tondatei spielen.",
+        "es": "El correo nuevo suena ahora con Sobre, dos notas suaves, en lugar de la campana. Gota, Kalimba y Toc toc son nuevos, y cualquier aviso puede sonar con un archivo tuyo.",
+        "ru": "Вместо колокольчика новое письмо теперь встречает «Конверт» — две мягкие ноты. Появились «Капля», «Калимба» и «Тук-тук», а для любого события можно выбрать свой звуковой файл.",
+        "ja": "新着メールは、チャイムの代わりにやわらかな2音の「封筒」で知らせます。「しずく」「カリンバ」「コンコン」が加わり、どのイベントにも自分のサウンドファイルを使えます。",
+        "zh-Hans": "新邮件现在用柔和的两个音符“信封”代替铃声来提醒你。新增了“水滴”“卡林巴”和“咚咚”，任何事件也都能用你自己的声音文件。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Starting a chat no longer stutters",

@@ -129,6 +129,10 @@ impl Core {
                 update_told: kept.update_told,
                 onboarded: kept.onboarded,
                 seen_folders,
+                // Noted by the core once (`Settings::upgraded`), never by the form.
+                mail_sound_moved: kept.mail_sound_moved,
+                // The sounds the user added: by their own commands (`custom_sounds.rs`).
+                custom_sounds: kept.custom_sounds,
                 // Settings › Notifications' own, each by its command (`signals.rs`).
                 notify: kept.notify,
                 notifications: kept.notifications,

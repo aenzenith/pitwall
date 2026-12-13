@@ -199,6 +199,9 @@ export type Project = {
   muted: boolean;
 };
 
+/** A sound the user added for events: its id and the picked file's name (`core/custom_sounds.rs`). */
+export type CustomSound = { id: string; name: string };
+
 export type Settings = {
   /** `system` or a language code. */
   language: "system" | Language;
@@ -227,6 +230,8 @@ export type Settings = {
   claudesInBar: boolean;
   /** Which of Pitwall's sounds each event plays (src-tauri/sounds); "" for none. */
   sounds: { claudeFinished: string; claudeAsking: string; serverCrashed: string; serverReady: string; commandDone: string; mailNew?: string };
+  /** The sounds the user added (`custom:<hex>` ids), this Mac's own. */
+  customSounds?: CustomSound[];
   launchAtLogin: boolean;
   shortcut: boolean;
   /** Global-hotkey form: `Ctrl+Alt+KeyP`, `Alt+Space`. */

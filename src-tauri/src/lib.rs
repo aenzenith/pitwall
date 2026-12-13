@@ -23,6 +23,7 @@ mod resolve;
 mod sessions;
 mod settings;
 mod sound;
+mod sound_file;
 mod spend;
 mod tray;
 mod update;
@@ -586,6 +587,8 @@ pub fn run() {
             commands::resume_claude,
             commands::claude_last_message,
             commands::play_sound,
+            commands::custom_sound_pick,
+            commands::custom_sound_remove,
             commands::open_terminal,
             commands::terminal_shells,
             commands::open_sudo_settings,

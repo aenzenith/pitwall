@@ -54,6 +54,9 @@ ignore = "0.4.34"
 # aren't in the app: each is downloaded once, when the user asks for it.
 cpal = "0.17"
 whisper-rs = "0.16"
+# A sound file the user adds for an event (`sound_file.rs`), read once and kept as a WAV of
+# Pitwall's own: WAV, AIFF, CAF, MP3, M4A (AAC, ALAC), FLAC and Ogg Vorbis.
+symphonia = { version = "0.5.5", default-features = false, features = ["wav", "aiff", "caf", "pcm", "adpcm", "mp3", "isomp4", "aac", "alac", "flac", "ogg", "vorbis"] }
 # Posta (`mail/`): IMAP on a small tokio runtime each connection owns (async-imap over the
 # system's TLS), messages read (mail-parser) and built and sent (lettre), Markdown made HTML, the
 # keyring for an account's secret, and a CSPRNG for PKCE and Message-IDs.
