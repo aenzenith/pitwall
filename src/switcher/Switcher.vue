@@ -624,11 +624,11 @@ onBeforeUnmount(() => {
         <!-- Nothing typed: what a first character narrows the list to, here where it is typed. A
              click types it; the keyboard stays in the field. -->
         <div v-if="!query && !capturing" class="modes">
-          <button v-if="anyCommands" type="button" tabindex="-1" data-h="btn" @mousedown.prevent @click="query = '>'"><kbd>&gt;</kbd> {{ t("common.commands") }}</button>
-          <button v-if="anyLinks" type="button" tabindex="-1" data-h="btn" @mousedown.prevent @click="query = '@'"><kbd>@</kbd> {{ t("common.links") }}</button>
-          <button type="button" tabindex="-1" data-h="btn" @mousedown.prevent @click="query = '/'"><kbd>/</kbd> {{ t("switcher.pages") }}</button>
+          <button v-if="anyCommands" type="button" tabindex="-1" data-h="btn" data-quiet @mousedown.prevent @click="query = '>'"><kbd>&gt;</kbd> {{ t("common.commands") }}</button>
+          <button v-if="anyLinks" type="button" tabindex="-1" data-h="btn" data-quiet @mousedown.prevent @click="query = '@'"><kbd>@</kbd> {{ t("common.links") }}</button>
+          <button type="button" tabindex="-1" data-h="btn" data-quiet @mousedown.prevent @click="query = '/'"><kbd>/</kbd> {{ t("switcher.pages") }}</button>
           <!-- `+` writes a board card; lit while one was begun and left. -->
-          <button v-if="anyProjects" type="button" tabindex="-1" :class="{ kept: cardWaiting }" data-h="btn" :data-sel="cardWaiting ? '1' : undefined" @mousedown.prevent @click="query = '+'"><kbd>+</kbd> {{ t("capture.chip") }}</button>
+          <button v-if="anyProjects" type="button" tabindex="-1" :class="{ kept: cardWaiting }" data-h="btn" data-quiet @mousedown.prevent @click="query = '+'"><kbd>+</kbd> {{ t("capture.chip") }}</button>
         </div>
         <span v-if="capturing" class="card-tag" data-h="btn" data-tone="run">
           <span class="card-mark"><Spinner v-if="captureBusy" :size="10" /><template v-else>+</template></span>
@@ -1015,16 +1015,17 @@ kbd {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
-/* The kit's plates (its buttons'), lit under the pointer. */
+/* The kit's quiet buttons: no frame at rest, its plate lit under the pointer alone. */
 .modes button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  width: auto;
   height: 24px;
-  padding: 0 8px;
+  padding: 0 6px;
   border: 0;
   background: transparent;
   font: inherit;
@@ -1039,11 +1040,11 @@ kbd {
 /* Russian's names for the four are the longest: a little closer, so the field keeps its
    placeholder whole beside them. */
 :lang(ru) .modes {
-  gap: 2px;
+  gap: 0;
 }
 
 :lang(ru) .modes button {
-  padding: 0 6px;
+  padding: 0 5px;
 }
 
 /* A card was begun and left: its prefix says so. */
