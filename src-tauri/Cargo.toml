@@ -119,3 +119,5 @@ notify-rust = { version = "4.18.1", default-features = false, features = ["z"] }
 trash = { version = "5.4.0", default-features = false, features = ["freedesktop"] }
 # Posta's secrets in the Secret Service, over zbus as the notifications are (pure Rust crypto).
 zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+# The desktop's colour scheme from its portal, for the tray icon's shade (`tray.rs`).
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }

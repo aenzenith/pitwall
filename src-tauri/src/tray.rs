@@ -59,7 +59,7 @@ static LAST_HIDE: Mutex<Option<Instant>> = Mutex::new(None);
 /// is all there is; Windows opens it with the right button.
 pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let builder = TrayIconBuilder::with_id(TRAY_ID)
-        .icon(plain_icon(bar_is_dark(app))?)
+        .icon(plain_icon(for_dark_bar())?)
         .icon_as_template(true)
         .tooltip("Pitwall")
         .on_tray_icon_event(|tray, event| {
@@ -75,6 +75,9 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .on_menu_event(|app, event| menu::clicked(app, event.id().as_ref()));
 
     builder.build(app)?;
+    // Elsewhere the bar's shade is followed from now on; macOS's icon follows it by itself.
+    #[cfg(not(target_os = "macos"))]
+    follow_bar(app);
 
     // The count and the icon now, not at the first change.
     if let Some(state) = app.try_state::<AppState>() {
@@ -542,8 +545,8 @@ pub fn set_dock_visible<R: Runtime>(app: &AppHandle<R>, visible: bool) {
     });
 }
 
-/// The icon in the bar now (waiting, crashed, dark bar), so a refresh that changes none of them
-/// leaves it alone.
+/// The icon in the bar now (waiting, crashed, drawn for a dark bar: `for_dark_bar`), so a refresh
+/// that changes none of them leaves it alone.
 static ICON: Mutex<Option<(bool, bool, bool)>> = Mutex::new(None);
 
 /// The text beside the icon, each part there only while Settings shows it and there is something
@@ -604,7 +607,7 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
         set_title(&tray, title.clone());
     }
 
-    let icon = (snapshot.waiting > 0, snapshot.crash_unseen, bar_is_dark(app));
+    let icon = (snapshot.waiting > 0, snapshot.crash_unseen, for_dark_bar());
     let changed = ICON.lock().map_or(true, |mut shown| shown.replace(icon) != Some(icon));
     if changed {
         set_icon(&tray, icon);
@@ -670,26 +673,47 @@ fn set_title<R: Runtime>(tray: &TrayIcon<R>, title: Title) {
     }
 }
 
-fn set_icon<R: Runtime>(tray: &TrayIcon<R>, (waiting, crashed, dark): (bool, bool, bool)) {
-    let variant: Option<&[u8]> = match (waiting, crashed, dark) {
-        (true, _, true) => Some(include_bytes!("../icons/tray-claude-dark.png")),
-        (true, _, false) => Some(include_bytes!("../icons/tray-claude-light.png")),
-        (false, true, true) => Some(include_bytes!("../icons/tray-crash-dark.png")),
-        (false, true, false) => Some(include_bytes!("../icons/tray-crash-light.png")),
-        _ => None,
-    };
+/// Each coloured icon in its two shades, for a dark bar and for a light one: a session waiting on
+/// you, else a crash not seen yet. None while the plain glyph shows.
+fn coloured(waiting: bool, crashed: bool) -> Option<[&'static [u8]; 2]> {
+    match (waiting, crashed) {
+        (true, _) => Some([include_bytes!("../icons/tray-claude-dark.png"), include_bytes!("../icons/tray-claude-light.png")]),
+        (false, true) => Some([include_bytes!("../icons/tray-crash-dark.png"), include_bytes!("../icons/tray-crash-light.png")]),
+        (false, false) => None,
+    }
+}
 
-    match variant.and_then(|bytes| Image::from_bytes(bytes).ok()) {
-        Some(image) => {
-            let _ = tray.set_icon(Some(image));
-            let _ = tray.set_icon_as_template(false);
+/// A coloured icon is one picture holding both its shades, drawn in the bar's own each time it
+/// shows (`bar::icon`), as AppKit tints the template. Picked beforehand from the item's
+/// appearance, the shade was AppKit's guess for a new item (light whatever the bar, the bar's own
+/// coming some 50 ms later): on a dark bar the icon came black at a start and stayed so until
+/// something else changed it.
+#[cfg(target_os = "macos")]
+fn set_icon<R: Runtime>(tray: &TrayIcon<R>, (waiting, crashed, _): (bool, bool, bool)) {
+    let Some(shades) = coloured(waiting, crashed) else {
+        if let Ok(image) = plain_icon(false) {
+            let _ = tray.set_icon_with_as_template(Some(image), true);
         }
-        None => {
-            if let Ok(image) = plain_icon(dark) {
-                let _ = tray.set_icon(Some(image));
-                let _ = tray.set_icon_as_template(true);
-            }
+        return;
+    };
+    let _ = tray.with_inner_tray_icon(move |inner| {
+        let (Some(item), Some(mtm)) = (inner.ns_status_item(), objc2::MainThreadMarker::new()) else {
+            return;
+        };
+        if let (Some(button), Some(image)) = (item.button(mtm), bar::icon(shades)) {
+            button.setImage(Some(&image));
         }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn set_icon<R: Runtime>(tray: &TrayIcon<R>, (waiting, crashed, dark): (bool, bool, bool)) {
+    let image = match coloured(waiting, crashed) {
+        Some([on_dark, on_light]) => Image::from_bytes(if dark { on_dark } else { on_light }),
+        None => plain_icon(dark),
+    };
+    if let Ok(image) = image {
+        let _ = tray.set_icon(Some(image));
     }
 }
 
@@ -707,39 +731,129 @@ fn plain_icon(dark: bool) -> tauri::Result<Image<'static>> {
     Ok(Image::new_owned(rgba, image.width(), image.height()))
 }
 
-/// Whether the menu bar is dark, for the coloured icons: as the menu bar item itself is drawn
-/// there. Never as Pitwall's windows are: Settings can give those a theme of their own, which
-/// the bar doesn't take. Dark while there is no item to ask.
-#[cfg(target_os = "macos")]
-fn bar_is_dark<R: Runtime>(app: &AppHandle<R>) -> bool {
-    use objc2_app_kit::NSAppearanceCustomization as _;
+/// Whether the icon is drawn for a dark bar: as the bar is, never as Pitwall's windows are
+/// (Settings can give those a theme of their own, which the bar doesn't take). Never on macOS,
+/// whose icon follows the bar by itself (`set_icon`).
+fn for_dark_bar() -> bool {
+    #[cfg(target_os = "macos")]
+    return false;
+    #[cfg(not(target_os = "macos"))]
+    bar_is_dark()
+}
 
-    let item = app.tray_by_id(TRAY_ID).and_then(|tray| {
-        let dark = tray.with_inner_tray_icon(|inner| {
-            let button = inner.ns_status_item()?.button(objc2::MainThreadMarker::new()?)?;
-            Some(bar::is_dark(&button.effectiveAppearance()))
-        });
-        dark.ok().flatten()
-    });
-    item.unwrap_or(true)
+/// Draws the icon again from the state now, once the bar's shade changed.
+#[cfg(not(target_os = "macos"))]
+fn redraw<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(state) = app.try_state::<AppState>() {
+        refresh(app, &state.core.snapshot());
+    }
 }
 
 /// Whether the taskbar is dark. It has a mode of its own (Settings › Personalisation › Colours,
 /// "Windows mode"), apart from the apps'.
 #[cfg(windows)]
-fn bar_is_dark<R: Runtime>(_app: &AppHandle<R>) -> bool {
+fn bar_is_dark() -> bool {
     windows_registry::CURRENT_USER
         .open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
         .and_then(|key| key.get_u32("SystemUsesLightTheme"))
         .map_or(true, |light| light == 0)
 }
 
-/// Whether the panel is dark. GNOME's top bar is dark in either mode; elsewhere the panel follows
-/// the desktop's theme, as Pitwall's windows do.
+/// Asks for the taskbar's mode every few seconds: nothing tells Pitwall when it changes, and the
+/// icon kept the old shade until something else drew it again.
+#[cfg(windows)]
+fn follow_bar<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(3));
+        let stale = ICON.lock().ok().and_then(|icon| *icon).is_some_and(|(_, _, dark)| dark != bar_is_dark());
+        if stale {
+            redraw(&app);
+        }
+    });
+}
+
+/// Whether the panel is dark. GNOME's top bar is dark in either mode; elsewhere the panel takes
+/// the desktop's colour scheme, as the desktop's portal tells it (`portal`): never Pitwall's
+/// windows, of which there is none yet at a start. Dark until the portal said light, as most
+/// panels are.
 #[cfg(target_os = "linux")]
-fn bar_is_dark<R: Runtime>(app: &AppHandle<R>) -> bool {
-    let gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop.split(':').any(|name| matches!(name, "GNOME" | "Unity" | "ubuntu")));
-    gnome || app.webview_windows().values().next().and_then(|w| w.theme().ok()).is_none_or(|theme| theme == tauri::Theme::Dark)
+fn bar_is_dark() -> bool {
+    gnome() || !portal::light()
+}
+
+#[cfg(target_os = "linux")]
+fn gnome() -> bool {
+    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop.split(':').any(|name| matches!(name, "GNOME" | "Unity" | "ubuntu")))
+}
+
+/// Follows the desktop's colour scheme, but on GNOME, whose top bar doesn't take it.
+#[cfg(target_os = "linux")]
+fn follow_bar<R: Runtime>(app: &AppHandle<R>) {
+    if !gnome() {
+        portal::follow(app.clone());
+    }
+}
+
+/// The desktop's colour scheme from its portal over D-Bus (`org.freedesktop.appearance`'s
+/// `color-scheme`: 1 dark, 2 light, 0 no word), read once and then listened to on a thread of its
+/// own, so that no drawing waits on D-Bus. Nothing else is asked of it.
+#[cfg(target_os = "linux")]
+mod portal {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use tauri::{AppHandle, Runtime};
+    use zbus::blocking::{Connection, Proxy};
+    use zbus::zvariant::{OwnedValue, Value};
+
+    const NAMESPACE: &str = "org.freedesktop.appearance";
+    const KEY: &str = "color-scheme";
+    const LIGHT: u32 = 2;
+
+    /// The scheme last told; 0 until the portal said one.
+    static SCHEME: AtomicU32 = AtomicU32::new(0);
+
+    pub fn light() -> bool {
+        SCHEME.load(Ordering::Relaxed) == LIGHT
+    }
+
+    pub fn follow<R: Runtime>(app: AppHandle<R>) {
+        std::thread::spawn(move || {
+            let _ = listen(&app);
+        });
+    }
+
+    fn listen<R: Runtime>(app: &AppHandle<R>) -> zbus::Result<()> {
+        let connection = Connection::session()?;
+        let portal = Proxy::new(&connection, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings")?;
+        // Read first: that starts the portal when it isn't running, and only a name that is there
+        // is listened to.
+        let scheme: OwnedValue = portal.call("Read", &(NAMESPACE, KEY))?;
+        told(app, &scheme);
+        for change in portal.receive_signal_with_args("SettingChanged", &[(0, NAMESPACE), (1, KEY)])? {
+            if let Ok((_, _, scheme)) = change.body().deserialize::<(String, String, OwnedValue)>() {
+                told(app, &scheme);
+            }
+        }
+        Ok(())
+    }
+
+    /// Keeps the scheme told, and draws the icon again when it changed.
+    fn told<R: Runtime>(app: &AppHandle<R>, value: &Value) {
+        let scheme = number(value).unwrap_or(0);
+        if SCHEME.swap(scheme, Ordering::Relaxed) != scheme {
+            super::redraw(app);
+        }
+    }
+
+    /// The number under however many variants it came in (`Read` gives it in two).
+    fn number(value: &Value) -> Option<u32> {
+        match value {
+            Value::Value(inner) => number(inner),
+            Value::U32(scheme) => Some(*scheme),
+            _ => None,
+        }
+    }
 }
 
 /// The menu bar item's text as one attributed title (a plain title holds neither colour nor
@@ -762,6 +876,8 @@ mod bar {
     use crate::agent::Agent;
     use crate::fuel::BarFuel;
 
+    /// The icon's side in points, as tray-icon gives its pictures in the bar.
+    const ICON_SIDE: f64 = 18.0;
     /// The dial's box in points, and how far it sits under the text's baseline to stand level
     /// with the digits.
     const SIDE: f64 = 16.0;
@@ -854,6 +970,20 @@ mod bar {
             let names = NSArray::from_slice(&[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]);
             appearance.bestMatchFromAppearancesWithNames(&names).is_some_and(|name| *name == *NSAppearanceNameDarkAqua)
         }
+    }
+
+    /// A coloured icon (`[on a dark bar, on a light one]`) as one picture, which draws the shade
+    /// of the bar it is drawn on each time it shows, as the dial does: AppKit draws it again when
+    /// the bar's shade changes.
+    pub fn icon([on_dark, on_light]: [&'static [u8]; 2]) -> Option<Retained<NSImage>> {
+        let load = |bytes: &[u8]| NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(bytes));
+        let (on_dark, on_light) = (load(on_dark)?, load(on_light)?);
+        let draw = block2::RcBlock::new(move |rect: NSRect| {
+            let shade = if is_dark(&NSAppearance::currentDrawingAppearance()) { &on_dark } else { &on_light };
+            shade.drawInRect(rect);
+            Bool::YES
+        });
+        Some(NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(ICON_SIDE, ICON_SIDE), false, &draw))
     }
 
     /// One of Pitwall's colours for the bar: the first of the pair on a dark bar, the second on a
