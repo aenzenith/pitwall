@@ -172,6 +172,56 @@ function cleaner(): ReturnType<typeof DOMPurify> {
   return purify;
 }
 
+/** A run of letters longer than this (a link written out whole, a token) is given places to break. */
+const LONG_WORD = 30;
+/** The most letters such a run keeps between two of its places to break. */
+const WORD_PIECE = 20;
+
+/** A long run cut into pieces: after each of a link's own marks, else every `WORD_PIECE` letters. */
+function pieces(word: string): string[] {
+  const out: string[] = [];
+  let piece = "";
+  for (const char of word) {
+    piece += char;
+    if (piece.length >= WORD_PIECE || /[/?&=#.@_~-]/.test(char)) {
+      out.push(piece);
+      piece = "";
+    }
+  }
+  if (piece) out.push(piece);
+  return out;
+}
+
+/** Every run of more than `LONG_WORD` letters in the mail's words gets a `<wbr>` between its pieces,
+ * the paper's `break-word` breaking a word only where it runs off a line: a table's cell sizes
+ * itself by its longest piece, so a link written out whole still fits the paper, and the cell's
+ * short words keep their width. */
+function breakLongWords(root: HTMLElement): void {
+  const doc = root.ownerDocument;
+  const long = `\\S{${LONG_WORD + 1},}`;
+  const walker = doc.createTreeWalker(root.querySelector("body") ?? root, NodeFilter.SHOW_TEXT);
+  const found: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    if (!text.parentElement?.closest("style") && new RegExp(long).test(text.data)) found.push(text);
+  }
+  for (const text of found) {
+    const parts = doc.createDocumentFragment();
+    let at = 0;
+    for (const match of text.data.matchAll(new RegExp(long, "g"))) {
+      const start = match.index ?? 0;
+      if (start > at) parts.append(text.data.slice(at, start));
+      pieces(match[0]).forEach((piece, n) => {
+        if (n) parts.append(doc.createElement("wbr"));
+        parts.append(piece);
+      });
+      at = start + match[0].length;
+    }
+    if (at < text.data.length) parts.append(text.data.slice(at));
+    text.replaceWith(parts);
+  }
+}
+
 /** A mail's HTML, cleaned: a whole document, and the remote pictures kept out of it (their
  * addresses, each once, in the order they came). `swap`: those the core fetched, by address. */
 export function cleanMail(html: string, swap: Record<string, string> = {}): { html: HTMLElement; blocked: string[] } {
@@ -187,6 +237,7 @@ export function cleanMail(html: string, swap: Record<string, string> = {}): { ht
       ADD_TAGS: ["style"],
       ADD_ATTR: ["target"],
     }) as HTMLElement;
+    breakLongWords(root);
     return { html: root, blocked: [...mine.blocked] };
   } finally {
     run = null;
@@ -194,12 +245,22 @@ export function cleanMail(html: string, swap: Record<string, string> = {}): { ht
 }
 
 /** The ground the frame's page stands on before the mail's own styles: a sheet of paper, as mail
- * is written for one, its pictures kept within its width. */
+ * is written for one, its pictures kept within its width.
+ *
+ * A long word breaks only where it would run off the paper (`break-word`), and a very long one
+ * in a table's cell at its `<wbr>`s (`breakLongWords`), never `anywhere`: that one lowers what a
+ * table's cell needs to the width of a letter, so a column a mail leaves to fit its words
+ * (GitHub's "Status") stood a letter wide, its word down the page. Nor does a
+ * picture in a table's cell take `max-width: 100%`: against a cell that is as wide as it needs, a
+ * share of it asks for no room at all, so the cell's picture (Facebook's portrait, GitHub's
+ * marks) was pressed to a sliver. There it is held to the paper's width instead (its 22 px of
+ * padding either side), which never shrinks the cell. */
 const PAPER = [
   ":root{color-scheme:light}",
   "html,body{margin:0}",
-  'body{padding:18px 22px;background:#fff;color:#1f2328;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}',
+  'body{padding:18px 22px;background:#fff;color:#1f2328;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow-wrap:break-word}',
   "img{max-width:100%}",
+  "td img,th img{max-width:calc(100vw - 44px)}",
   "a{color:#0b57d0}",
   "blockquote{margin:0 0 0 .8ex;padding-left:1ex;border-left:1px solid #c8ccd0}",
   "pre{white-space:pre-wrap}",

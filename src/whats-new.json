@@ -1,67 +1,25 @@
 {
-  "since": "1.39.0",
+  "since": "1.40.0",
   "notes": [
-    {
-      "kind": "new",
-      "title": {
-        "en": "Work left running shows on the road",
-        "tr": "Arkada süren işler yolda görünüyor",
-        "de": "Hintergrundarbeit zeigt sich auf der Straße",
-        "es": "El trabajo en segundo plano se ve en la carretera",
-        "ru": "Фоновая работа теперь видна на дороге",
-        "ja": "裏で続く作業が道路に表示されるようになりました",
-        "zh-Hans": "后台还在跑的工作会显示在路上"
-      },
-      "body": {
-        "en": "When Claude ends its turn but a shell or subagent it started keeps going, its light on the Overview dims its beam and shows what is still running.",
-        "tr": "Claude turunu bitirdiğinde başlattığı bir kabuk ya da alt ajan hâlâ çalışıyorsa, Genel bakışta ışığının farı kısılır ve neyin sürdüğünü gösterir.",
-        "de": "Ist Claude fertig, aber eine Shell oder ein Subagent läuft im Hintergrund weiter, dimmt sein Licht in der Übersicht den Scheinwerfer und zeigt, was noch läuft.",
-        "es": "Cuando Claude termina su turno pero deja una shell o un subagente trabajando, su luz en el Resumen atenúa el faro y muestra lo que sigue en marcha.",
-        "ru": "Если Claude закончил ход, а запущенная им оболочка или субагент ещё работают, его огонёк в Обзоре приглушает фару и показывает, что продолжается.",
-        "ja": "Claude がターンを終えても、始めたシェルやサブエージェントがまだ動いていれば、概要の光はライトを落として、何が続いているかを表示します。",
-        "zh-Hans": "Claude 结束这一轮后，如果它启动的 Shell 或子代理还在运行，概览上它的灯会把车灯调暗，并显示还在运行的内容。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Mail sounds softer, and you can add your own",
-        "tr": "Sesler yenilendi, kendi sesini de ekleyebilirsin",
-        "de": "Mails klingen sanfter, eigene Töne kommen dazu",
-        "es": "El correo suena más suave y puedes añadir tus sonidos",
-        "ru": "Почта звучит мягче, а звуки можно добавить свои",
-        "ja": "メールの音がやさしくなり、自分のサウンドも使えるようになりました",
-        "zh-Hans": "邮件提示音更柔和了，还能用你自己的声音"
-      },
-      "body": {
-        "en": "New mail now plays Envelope, two soft notes, in place of the chime. Droplet, Kalimba and Knock knock are new picks, and any event can play a sound file of your own.",
-        "tr": "Yeni posta gelince artık Çan yerine iki yumuşak notalık Zarf çalıyor. Damla, Kalimba ve Tık tık da listeye girdi, istersen her olaya kendi ses dosyanı da verebilirsin.",
-        "de": "Neue Mails spielen jetzt statt der Glocke den Umschlag, zwei sanfte Töne. Tropfen, Kalimba und Klopf klopf sind neu, und jedes Ereignis kann auch eine eigene Tondatei spielen.",
-        "es": "El correo nuevo suena ahora con Sobre, dos notas suaves, en lugar de la campana. Gota, Kalimba y Toc toc son nuevos, y cualquier aviso puede sonar con un archivo tuyo.",
-        "ru": "Вместо колокольчика новое письмо теперь встречает «Конверт» — две мягкие ноты. Появились «Капля», «Калимба» и «Тук-тук», а для любого события можно выбрать свой звуковой файл.",
-        "ja": "新着メールは、チャイムの代わりにやわらかな2音の「封筒」で知らせます。「しずく」「カリンバ」「コンコン」が加わり、どのイベントにも自分のサウンドファイルを使えます。",
-        "zh-Hans": "新邮件现在用柔和的两个音符“信封”代替铃声来提醒你。新增了“水滴”“卡林巴”和“咚咚”，任何事件也都能用你自己的声音文件。"
-      }
-    },
     {
       "kind": "fix",
       "title": {
-        "en": "Starting a chat no longer stutters",
-        "tr": "Sohbet başlarken kutunun takılarak kaybolması düzeltildi",
-        "de": "Ein Chat startet jetzt ohne Ruckeln",
-        "es": "Empezar un chat ya no da tirones",
-        "ru": "Чат теперь открывается без рывков",
-        "ja": "チャットの始まりがなめらかになりました",
-        "zh-Hans": "开始对话不再卡顿了"
+        "en": "Mail keeps its layout",
+        "tr": "Postada sıkışan sütunlar ve resimler düzeltildi",
+        "de": "Mails behalten ihr Layout",
+        "es": "El correo conserva su diseño",
+        "ru": "Письма больше не теряют вёрстку",
+        "ja": "メールのレイアウトが崩れなくなりました",
+        "zh-Hans": "邮件排版不再错乱"
       },
       "body": {
-        "en": "What you send from the empty terminal panel stays in place until its chat or tab opens, then fades smoothly into it.",
-        "tr": "Boş terminal panelinden gönderdiğin yazı, sohbeti ya da sekmesi açılana kadar yerinde duruyor, sonra yumuşakça ona dönüşüyor.",
-        "de": "Was du im leeren Terminalbereich abschickst, bleibt stehen, bis sein Chat oder Tab offen ist, und geht dann sanft darin über.",
-        "es": "Lo que envías desde el panel de terminal vacío se queda en su sitio hasta que se abre su chat o pestaña, y luego pasa a él con suavidad.",
-        "ru": "То, что вы отправляете из пустой панели терминала, остаётся на месте, пока не откроется чат или вкладка, а затем плавно в неё переходит.",
-        "ja": "空のターミナルパネルから送った内容は、チャットやタブが開くまでその場に残り、そのままなめらかに切り替わります。",
-        "zh-Hans": "从空的终端面板发送的内容会留在原处，等对话或标签页打开后，再平滑地过渡过去。"
+        "en": "In some mails a narrow column stacked its words letter by letter and small pictures were squeezed into slivers. They now look as they were sent.",
+        "tr": "Bazı maillerde dar bir sütunun yazısı harf harf alta kayıyor, küçük resimler ince bir çizgiye dönüyordu. Artık mail gönderildiği gibi görünüyor.",
+        "de": "In manchen Mails stapelte eine schmale Spalte ihre Wörter Buchstabe für Buchstabe, und kleine Bilder wurden zu schmalen Strichen. Jetzt sehen sie aus wie verschickt.",
+        "es": "En algunos correos, una columna estrecha apilaba sus palabras letra a letra y las imágenes pequeñas quedaban aplastadas. Ahora se ven tal como se enviaron.",
+        "ru": "В некоторых письмах узкая колонка складывала слова по букве в столбик, а маленькие картинки сжимались в полоску. Теперь письма выглядят так, как их отправили.",
+        "ja": "一部のメールで、狭い列の文字が一文字ずつ縦に並んだり、小さな画像が細い線のように潰れたりしていました。今は送られたとおりに表示されます。",
+        "zh-Hans": "有些邮件里，窄栏的文字会一个字母一行地往下排，小图片也被挤成一条细线。现在邮件会按发出时的样子显示。"
       }
     }
   ]
