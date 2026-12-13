@@ -1,6 +1,6 @@
 /* Design tokens — direction A · Graphite list. Every colour the app draws with is named here, by
    what it is for, in two sets: the dark one (the default) and the light one
-   (`:root[data-theme="light"]`, set by lib/theme from Settings › General or the system).
+   (`:root[data-theme="light"]`, set by lib/theme from Settings › Appearance or the system).
 
    `.night` puts the dark set back on whatever is drawn for a dark ground and stays so in the
    light theme: a picture shown large, a badge laid on a picture. Everything in it keeps reading

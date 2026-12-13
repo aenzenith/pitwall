@@ -203,8 +203,11 @@ export type Look = {
   /** The page's clock (ms): what a light turning from one look into another eases by, whether the
    * road moves or stands still. */
   clock: number;
-  /** Nothing pulses (Reduce Motion, a still ground). */
+  /** Nothing pulses (Reduce Motion, a still ground, a road at rest). */
   still: boolean;
+  /** How far the road has come to a stand (0 in motion, 1 still): what pulses settles by it into how
+   * it stands still, and comes out of it again. */
+  calm: number;
   /** Reduce Motion: a light takes its new look at once. */
   snap: boolean;
   focus: number;
@@ -523,10 +526,11 @@ function light(scene: Scene, s: Shown, i: number, hot: number, look: Look, pal: 
   const c = colourOf(pal, s.agent);
   const core = pal.core[s.agent];
   const loud = m.loud;
+  const going = 1 - look.calm;
   // A wait breathes, a finished turn stands steady.
-  const br = look.still ? 0.85 : 0.85 + (0.62 + 0.38 * Math.sin(rt * 4.6) - 0.85) * loud;
+  const br = 0.85 + (0.62 + 0.38 * Math.sin(rt * 4.6) - 0.85) * loud * going;
   if (W > 0.002) {
-    const bob = look.still ? 0 : Math.sin(rt * 6 + s.phase) * 0.015;
+    const bob = Math.sin(rt * 6 + s.phase) * 0.015 * going;
     // The headlight's beam on the road ahead.
     for (let q = 1; q <= 16; q++) {
       const zz = HEAD - q * 0.24 * bm;
@@ -544,7 +548,7 @@ function light(scene: Scene, s: Shown, i: number, hot: number, look: Look, pal: 
       for (let q = 0; q < 3; q++) {
         const v = (rt * 0.38 + q / 3) % 1;
         // Out of its head, fading in, and gone by its trail's end.
-        scene.put(ax, 0.07, len * v, 0.22 * Math.min(1, hs * 1.2), pal.pulse[s.agent], 0.42 * (1 - v) * inOut(v, 0.12) * W);
+        scene.put(ax, 0.07, len * v, 0.22 * Math.min(1, hs * 1.2), pal.pulse[s.agent], 0.42 * (1 - v) * inOut(v, 0.12) * W * going);
       }
     }
     scene.put(ax, 0.13 + bob, HEAD, 0.34 * g, core, W);
@@ -553,7 +557,7 @@ function light(scene: Scene, s: Shown, i: number, hot: number, look: Look, pal: 
     // Its subagents at work: dots orbiting it, drawn in as the look goes.
     const orbit = 0.36 * s.across * (0.4 + 0.6 * W);
     for (let q = 0; q < s.helpers; q++) {
-      const an = (look.still ? 0 : rt * 2.4) + (q * 6.283) / s.helpers;
+      const an = rt * 2.4 + (q * 6.283) / s.helpers;
       scene.put(ax + Math.cos(an) * orbit, 0.16 + Math.sin(an * 2) * 0.04, HEAD + Math.sin(an) * 0.3 * (0.45 + 0.55 * f) * (0.4 + 0.6 * W), 0.1, core, 0.9 * W);
     }
   }
@@ -582,7 +586,7 @@ function light(scene: Scene, s: Shown, i: number, hot: number, look: Look, pal: 
           const ph = (rt * 0.55 + q * 0.5) % 1;
           const r = (0.25 + ph * 1.5) * s.across;
           // A ring grows out of the light, fading in as it leaves it and out as it widens.
-          const ra = 0.38 * (1 - ph) ** 2 * Math.min(1, ph / 0.12) ** 2 * w;
+          const ra = 0.38 * (1 - ph) ** 2 * Math.min(1, ph / 0.12) ** 2 * w * going;
           for (let p = 0; p < 40; p++) {
             const an = (p / 40) * 6.283;
             scene.put(ax + Math.cos(an) * r, 0.03, HEAD + Math.sin(an) * r * 0.9, 0.09, c, ra);
@@ -730,6 +734,8 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
   const turning = settle(road, look);
   scene.begin();
   const rt = look.time;
+  /** A pulse's `value` now, settled towards how it `stands` still as the road comes to a stand. */
+  const settling = (value: number, stands: number): number => value + (stands - value) * look.calm;
   // Half the road's width, as the lanes stand this frame (one lane wide with none).
   const H = ground.right;
   const tMin = look.now - 75;
@@ -787,18 +793,18 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
       if (state === "running" || state === "starting") {
         const speed = state === "starting" ? 11 : 2.6;
         const d = (((idx + rt * speed) % 14) + 14) % 14;
-        const b = look.still ? 0.3 : Math.exp(-d * d * 0.4);
+        const b = settling(Math.exp(-d * d * 0.4), 0.3);
         const c = state === "starting" ? pal.warn : pal.run;
         scene.put(x0, 0.05, zz, 0.09, c, (0.26 + 0.6 * b) * hot * show);
         scene.put(x0, 0.05, zz, 0.55, c, (0.03 + 0.07 * b) * show);
       } else if (state === "crashed") {
-        const on = look.still || Math.sin(rt * 5.4) > -0.2 ? 1 : 0.18;
+        const on = settling(Math.sin(rt * 5.4) > -0.2 ? 1 : 0.18, 1);
         scene.put(x0, 0.05, zz, 0.09, pal.crash, 0.5 * on * hot * show);
         scene.put(x0, 0.05, zz, 0.6, pal.crash, 0.06 * on * show);
       } else if (idx % 2 === 0) scene.put(x0, 0.04, zz, 0.07, pal.grey, 0.08 * show);
     }
     if (state === "crashed" && si < 8) {
-      const on = look.still || Math.sin(rt * 5.4) > -0.2 ? 1 : 0.25;
+      const on = settling(Math.sin(rt * 5.4) > -0.2 ? 1 : 0.25, 1);
       pool.set([...pal.crash, 0.55 * on * show], si * 4);
     }
 
@@ -912,7 +918,7 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
     const c = wait ? colourOf(pal, g.agent) : fail ? pal.crash : pal.lap;
     const hotRed = whiter(pal.crash, 0.45);
     const core = wait ? pal.core[g.agent] : fail ? hotRed : pal.core.lap;
-    const br = wait && !look.still ? 0.72 + 0.28 * Math.sin(rt * 4.6) : 1;
+    const br = wait ? settling(0.72 + 0.28 * Math.sin(rt * 4.6), 1) : 1;
     const a0 = (g.kind === "next" ? 0.3 : g.kind === "run" ? 0.42 : wait ? 0.62 : 0.34) * hg * br * w;
     // Its sprites as close as a solid line needs at this distance (a sprite is 3 pixels at least).
     const d = Math.hypot(eye[0], eye[1] - top * 0.6, eye[2] - zz);
@@ -937,9 +943,9 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
       if (g.kind === "run") {
         // The light that runs along the bar, left to right, while the run goes: it comes out of the
         // left post, fading in, and fades out with its tail as it reaches the right one, never cut
-        // there nor lit again at once.
-        const v = look.still ? 0.5 : (rt * 0.3) % 1;
-        const k = (look.still ? 1 : inOut(v, 0.16)) * w;
+        // there nor lit again at once. On a road at rest it stands in the bar's middle.
+        const v = settling((rt * 0.3) % 1, 0.5);
+        const k = settling(inOut((rt * 0.3) % 1, 0.16), 1) * w;
         const hx = -X + 2 * X * v;
         for (let x = hx, q = 0; x > -X && q < 60; x -= step, q++) {
           const f = Math.max(0, 1 - (hx - x) / 1.6);
@@ -1014,7 +1020,7 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
     return Math.min(1, (x1 - x0) / LANE_WIDTH);
   };
   const chevron = (x: number, zc: number, agent: Agent, n: number, u: number): void => {
-    const y = 0.14 + (look.still ? 0 : Math.sin(rt * 3 + n) * 0.03);
+    const y = 0.14 + Math.sin(rt * 3 + n) * 0.03 * (1 - look.calm);
     for (const [dx, dz] of CHEVRON) scene.put(x + dx * u, y, zc + dz, 0.09, pal.core[agent], 0.85);
     scene.put(x, y, zc, 0.9, colourOf(pal, agent), 0.07);
   };
@@ -1032,7 +1038,7 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
   for (const dry of road.dries) {
     if (dry.at > tMax || dry.at < look.now) continue;
     const zz = z(dry.at);
-    const br = look.still ? 0.85 : 0.65 + 0.35 * Math.sin(rt * 3);
+    const br = settling(0.65 + 0.35 * Math.sin(rt * 3), 0.85);
     for (let x = -H; x <= H; x += 0.09) scene.put(x, 0.03, zz, 0.09, pal.crash, 0.38 * br);
     for (let x = -H; x <= H; x += 1.2) scene.put(x, 0.03, zz, 1.1, pal.crash, 0.04 * br);
   }
@@ -1043,7 +1049,7 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
     const c = colourOf(pal, held.agent);
     const x = laneX(road, held.lane);
     const zz = held.target === "now" || held.refill === null ? -0.7 : z(held.refill) + 0.45;
-    const br = look.still ? 0.85 : 0.6 + 0.4 * Math.sin(rt * 8);
+    const br = settling(0.6 + 0.4 * Math.sin(rt * 8), 0.85);
     scene.put(x, 0.14, zz, 0.36, pal.core[held.agent], 0.9 * br);
     scene.put(x, 0.14, zz, 2.4, c, 0.2 * br);
     for (let q = 0; q < 18; q++) scene.put(x, 0.2 + q * 0.1, zz, 0.3, c, 0.12 * (1 - q / 18) * br);

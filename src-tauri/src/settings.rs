@@ -1023,20 +1023,23 @@ pub struct Settings {
     /// reads as the default. This Mac's own (its memory), in no backup.
     #[serde(deserialize_with = "rest_above_or_default")]
     pub rest_above: u32,
-    /// How the app is drawn: `system` (as the system is), `dark` or `light`.
+    /// How the app is drawn: `system` (as the system is), `dark` (a new install's) or `light`.
     pub theme: String,
-    /// What the main window's pages stand on in the dark theme (Settings › General, `GROUNDS`):
+    /// What the main window's pages stand on in the dark theme (Settings › Appearance, `GROUNDS`):
     /// `scene`, the night road in motion; `frozen`, one still frame of it; `plain`, a gradient
     /// with no scene. A file before it, or a word that isn't one of them, reads as `scene`.
     #[serde(deserialize_with = "ground_or_scene")]
     pub ground: String,
-    /// How the windows are drawn (Settings › General, the first run's last step, `LOOKS`):
+    /// How the windows are drawn (Settings › Appearance, the first run's last step, `LOOKS`):
     /// `quality`, the road, its glass and its openings as they are; `performance`, the same
     /// picture drawn lighter (the road still, flat panes, menus and dialogs only fading in). A file
     /// before it, or a word that isn't one of them, reads as `quality`. This Mac's own (its
     /// graphics), in no backup.
     #[serde(deserialize_with = "look_or_quality")]
     pub look: String,
+    /// When the main window's road moves (Settings › Appearance › Road motion), while it moves at
+    /// all: the quality look on the scene ground. This Mac's own (its graphics), in no backup.
+    pub motion: RoadMotion,
     /// What a quit does to the terminal tabs (Settings › General › Quitting, macOS and Linux;
     /// `SESSIONS_AT_QUIT`): `end`, they end with Pitwall; `keep`, they run on in their holders
     /// (`core/hold.rs`) and the next start takes them back. The chequered flag's buttons answer a
@@ -1124,6 +1127,30 @@ pub const LOOKS: [&str; 2] = ["quality", "performance"];
 fn look_or_quality<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     let value = Value::deserialize(deserializer)?;
     Ok(value.as_str().filter(|look| LOOKS.contains(look)).unwrap_or(LOOKS[0]).to_string())
+}
+
+/// When the road moves (`Settings::motion`). The main window alone reads it (`src/lib/night/rest.ts`),
+/// leniently: a word it doesn't know is the default, as in a file before it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RoadMotion {
+    /// While the main window isn't the one in front: `stop`, it stands still and is drawn again
+    /// only when what it shows changes; `slow`, fifteen frames a second; `flow`, as in front.
+    pub behind: String,
+    /// On the Overview: `adaptive`, sixty frames a second while it is calm and the screen's own
+    /// rate while the camera moves; `full`, always the screen's own.
+    pub overview: String,
+    /// Under the glass of every other page: `stop` or `flow`.
+    pub pages: String,
+    /// After so many seconds without a key or the pointer in the window in front, the road stops:
+    /// 30 or 60; 0, never.
+    pub idle: u32,
+}
+
+impl Default for RoadMotion {
+    fn default() -> Self {
+        Self { behind: "stop".into(), overview: "adaptive".into(), pages: "stop".into(), idle: 0 }
+    }
 }
 
 /// What a quit can do to the terminal tabs (`Settings::sessions_at_quit`), the end
@@ -1313,9 +1340,10 @@ impl Default for Settings {
             terminal_place: TerminalPlace::default(),
             terminal_start: None,
             rest_above: REST_ABOVE_DEFAULT,
-            theme: "system".into(),
+            theme: "dark".into(),
             ground: GROUNDS[0].into(),
             look: LOOKS[0].into(),
+            motion: RoadMotion::default(),
             sessions_at_quit: SESSIONS_AT_QUIT[0].into(),
             teams: Vec::new(),
             resume: "ask".into(),

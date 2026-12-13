@@ -4,6 +4,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "The road rests when you look away",
+        "tr": "Yol artık ona bakmadığında dinleniyor",
+        "de": "Die Straße ruht, wenn du wegschaust",
+        "es": "La carretera descansa cuando no la miras",
+        "ru": "Дорога отдыхает, пока вы на неё не смотрите",
+        "ja": "見ていない間は道路が休みます",
+        "zh-Hans": "不看的时候，道路会歇一歇"
+      },
+      "body": {
+        "en": "While you work in another window or on another page, the road stops and Pitwall uses far less of your processor. The new Appearance tab in Settings lets you keep it livelier.",
+        "tr": "Sen başka bir pencerede ya da sayfadayken yol duruyor, Pitwall işlemciyi çok daha az yoruyor. Daha hareketli olsun istersen Ayarlar'a gelen yeni Görünüm sekmesinden seçebilirsin.",
+        "de": "Arbeitest du in einem anderen Fenster oder auf einer anderen Seite, hält die Straße an und Pitwall schont den Prozessor deutlich. Im neuen Tab „Erscheinungsbild“ in den Einstellungen kannst du sie lebendiger lassen.",
+        "es": "Mientras trabajas en otra ventana o en otra página, la carretera se detiene y Pitwall usa mucho menos el procesador. En la nueva pestaña Apariencia de los Ajustes puedes dejarla más viva.",
+        "ru": "Пока вы работаете в другом окне или на другой странице, дорога стоит, и Pitwall нагружает процессор гораздо меньше. Сделать её живее можно на новой вкладке «Оформление» в настройках.",
+        "ja": "ほかのウィンドウやほかのページで作業している間は道路が止まり、Pitwall のプロセッサ使用量が大きく減ります。もっと動かしたいときは、設定に加わった「外観」タブで選べます。",
+        "zh-Hans": "你在别的窗口或别的页面工作时，道路会停下来，Pitwall 占用的处理器也少得多。想让它更生动，可以在设置里新增的“外观”标签页中调整。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Small windows open faster",
         "tr": "Küçük pencereler daha hızlı açılıyor",
         "de": "Kleine Fenster öffnen schneller",

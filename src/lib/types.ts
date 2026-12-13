@@ -142,6 +142,18 @@ export type Ground = "scene" | "frozen" | "plain";
  * (the road still, flat panes, menus and dialogs only fading in). This Mac's own. */
 export type Look = "quality" | "performance";
 
+/** When the main window's road moves (lib/night/rest), each read leniently. This Mac's own. */
+export type RoadMotion = {
+  /** While the window isn't the one in front: still, 15 frames a second, or as in front. */
+  behind?: "stop" | "slow" | "flow";
+  /** On the Overview: 60 frames a second while it is calm, or always the screen's own rate. */
+  overview?: "adaptive" | "full";
+  /** Under every other page's glass. */
+  pages?: "stop" | "flow";
+  /** Stops after so many seconds without the pointer or a key: 30, 60, or 0 for never. */
+  idle?: number;
+};
+
 /** What a quit does to the terminal tabs and chats (`Settings.sessionsAtQuit`). */
 export type SessionsAtQuit = "end" | "keep";
 
@@ -261,6 +273,8 @@ export type Settings = {
   ground?: Ground;
   /** How the windows are drawn (lib/theme); none from an older core. */
   look?: Look;
+  /** When the main window's road moves (lib/night/rest); none from an older core. */
+  motion?: RoadMotion;
   /** What a quit does to the terminal tabs and chats (Settings › General › Quitting): `end`, they
    * end with Pitwall; `keep`, they run on and the next start takes them back. The chequered flag's
    * buttons answer a quit it holds whatever this says. None from an older core: `end`. This Mac's

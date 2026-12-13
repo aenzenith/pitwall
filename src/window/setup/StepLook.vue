@@ -6,7 +6,7 @@ import performanceShot from "./look-performance.jpg";
 import qualityShot from "./look-quality.jpg";
 
 /**
- * The last step: how Pitwall is drawn (Settings › General's Görsel kip), Kalite or Performans, a tile
+ * The last step: how Pitwall is drawn (Settings › Appearance's Görsel kip), Kalite or Performans, a tile
  * each with the Overview as it is drawn so (its words left out: the same picture in every language).
  * A pick is saved at once, and the window behind is drawn so from then on.
  */

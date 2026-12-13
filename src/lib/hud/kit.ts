@@ -421,7 +421,7 @@ void main(){
     float brk = v1.w;
     if (brk > .01 && uStill < .5) {
       float cyc = fract(uTime / 8.5 + v4.x);
-      float on = step(cyc, .022) * brk;
+      float on = step(cyc, .022) * brk * step(uStill, .001);
       p.x += (h11(floor(p.y / 3.) + floor(uTime * 22.)) - .5) * 6. * on;
     }
     float below = step(-1.5 + p.x * .6, p.y);
@@ -437,10 +437,10 @@ void main(){
     // much). Drawn still, the bar is lit evenly.
     float up = clamp((b.y - p.y) / (2. * b.y), 0., 1.);
     float q = fract(up - t * mix(.30, .16, v4.y));
-    float packet = uStill > .5 ? .5 : exp(-pow((q - .5) * 4.2, 2.));
+    float packet = mix(exp(-pow((q - .5) * 4.2, 2.)), .5, uStill);
     // Waiting on you (v1.z): the bar fades out and back in, two seconds a round (the row's wave
     // leaves it as it lights, the kit's "row").
-    float br = uStill > .5 ? .9 : .65 + .35 * cos(t * 3.14159265);
+    float br = mix(.65 + .35 * cos(t * 3.14159265), .9, uStill);
     float lit = mix(1., .42 + .78 * packet, v1.y) * mix(1., br, v1.z);
     a = (1. - smoothstep(-px * .6, px * .6, d)) * (1. - gap) * lit;
     a += exp(-max(d, 0.) / 3.4) * .20 * lit * (.35 + .65 * max(v1.y * .6, max(v1.z, brk * .8)));
@@ -598,7 +598,7 @@ void main(){
   float wave = 0.;
   if (uBurn > .01 && uStill < .5 && uHasRefill > .5) {
     float at = mix(uLeft, max(uGhost, 0.), fract(uTime * .13));
-    wave = exp(-pow((c2 - at) / 2.2, 2.)) * .30 * uBurn;
+    wave = exp(-pow((c2 - at) / 2.2, 2.)) * .30 * uBurn * (1. - uStill);
   }
   add(col, seg * band * lit * (mix(.40, .95, mix(1., stays, uHasRefill)) + wave));
   add(col, exp(-abs(r - 41.) / 5.) * smoothstep(-20., -18., v) * clamp((uLeft - v) * .25 + .5, 0., 1.) * step(0., v) * .085 * inArc);
@@ -864,7 +864,7 @@ void main(){
       B[4] = s.eye[0]; B[5] = s.eye[1];
       B[6] = s.eye[0] / 60; B[7] = s.eye[1] / 60;
       B[8] = T.ink[0]; B[9] = T.ink[1]; B[10] = T.ink[2]; B[11] = s.time;
-      B[12] = T.red[0]; B[13] = T.red[1]; B[14] = T.red[2]; B[15] = s.still ? 1 : 0;
+      B[12] = T.red[0]; B[13] = T.red[1]; B[14] = T.red[2]; B[15] = s.still;
       B[16] = this.W; B[17] = this.H; B[18] = 1 / this.w8; B[19] = 1 / this.h8;
       B[20] = this.dpr; B[21] = (PF && PF.slowSheet) || SLOW_SHEET ? 0 : 1; B[22] = lite ? 1 : 0;
       // Each sheet's numbers, SHEET_FS's order.
@@ -1905,7 +1905,7 @@ void main(){
 
   const toward = (a, b, rate, dt) => (still ? b : a + (b - a) * (1 - Math.exp(-dt * rate)));
   const spring = (o, k, v, to, stiff, damp, dt) => {
-    if (still || o[k] === null) { o[k] = to; o[v] = 0; return; }
+    if (still || (host && host.unwatched && host.unwatched()) || o[k] === null) { o[k] = to; o[v] = 0; return; }
     const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
     for (let i = 0; i < n; i++) { o[v] += (stiff * (to - o[k]) - damp * o[v]) * h; o[k] += o[v] * h; }
     if (Math.abs(to - o[k]) < 0.002 && Math.abs(o[v]) < 0.02) { o[k] = to; o[v] = 0; }
@@ -1936,6 +1936,11 @@ void main(){
   // What only breathes (a pulse, a painter's slow sine): it wants a frame, but never past the road's
   // cap nor 30 a second; under ?reduce it wants none (it is drawn still).
   let breathing = false;
+  // How far the pulses have settled while the road rests (the host's `rests`, lib/night/rest): 0 as
+  // they go, 1 each as it stands still, and then nothing that only breathes asks for a frame. Menus,
+  // hovers and openings move as ever.
+  let calm = 0;
+  const SETTLE = 0.9;
   function step(dt, force) {
     time += FREEZE && !force ? 0 : dt;
     const e = 1 - Math.exp(-dt * 5);
@@ -1943,6 +1948,8 @@ void main(){
     pointer.ey += ((still ? 0 : pointer.y) - pointer.ey) * e;
     animating = Math.abs(pointer.ex - (still ? 0 : pointer.x)) > 0.002 || Math.abs(pointer.ey - (still ? 0 : pointer.y)) > 0.002;
     breathing = false;
+    const settles = host && host.rests && host.rests() ? 1 : 0;
+    if (calm !== settles) { calm = clamp(calm + (settles ? dt : -dt) / SETTLE); animating = true; }
     for (const it of items) {
       const el = it.el;
       const ov = hover.has(el) && !el.disabled;
@@ -2185,7 +2192,7 @@ void main(){
               // The wave alone: a "looked at" of -1.5 leaves the row's light no ground of its own;
               // it comes in softly at the bar rather than at once.
               const f = ((time + it.phase * 7) / 2) % 1;
-              if (!still) h.put(8, cx, cy, R.w / 2, R.h / 2, b.col, 0.2 * k * smooth(0, 0.15, f), -1.5, inOut(f), 0, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
+              if (!still && calm < 1) h.put(8, cx, cy, R.w / 2, R.h / 2, b.col, 0.2 * k * smooth(0, 0.15, f) * (1 - calm), -1.5, inOut(f), 0, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
             } else if (b.brk) h.put(8, cx + 10, cy, R.w / 2 - 10, R.h / 2 - 1, b.col, 0.056 * k, 0, 1, 0, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
           }
           break;
@@ -2290,7 +2297,7 @@ void main(){
         }
         case "dot": {
           const col = tone(el.dataset.tone || "idle"), r0 = Math.min(R.w, R.h) / 2;
-          const pulse = el.dataset.pulse !== undefined ? (still ? 0.9 : 0.62 + 0.38 * Math.sin((time + it.phase * 5) * 2.1)) : 1;
+          const pulse = el.dataset.pulse !== undefined ? (still ? 0.9 : mix(0.62 + 0.38 * Math.sin((time + it.phase * 5) * 2.1), 0.9, calm)) : 1;
           if (el.dataset.pulse !== undefined && !still) breathing = true;
           h.put(6, cx, cy, r0 * 3, r0 * 3, col, A * ent * pulse, r0 * 0.62, el.dataset.tone === "off" || el.dataset.tone === "idle" ? 0.4 : r0 * 0.9, 0, sIdx, 0, 0, r0 * 2, 0, 0, 0, 0, clip);
           if (el.dataset.ring !== undefined) h.put(2, cx, cy, r0, r0, col, A * ent * 0.5, 0.2, 0, 0, sIdx, 0, 0, 3, 0, 0, 0, 0, clip);
@@ -2336,7 +2343,7 @@ void main(){
     const lens = host ? host.lens() : { x: 0, y: 0, w: W, h: H };
     const cx = lens.x + lens.w / 2, cy = lens.y + lens.h / 2;
     return {
-      time: still ? 0 : time, still, centre: [cx, cy], eye: [pointer.ex * 60, pointer.ey * 44],
+      time: still ? 0 : time, still: still ? 1 : calm, centre: [cx, cy], eye: [pointer.ex * 60, pointer.ey * 44],
       spot: [mix(cx, pointer.cx ?? cx, 0.9), mix(H * 0.25, pointer.cy ?? H * 0.25, 0.9)],
       layers, dim: dimK, dimCol: day ? [0.93, 0.935, 0.945] : [0.006, 0.008, 0.012],
     };
@@ -2379,7 +2386,7 @@ void main(){
      while it draws one (attach) and asks before and after each pass on every page. Without one
      (Sade off the Overview, no WebGL 2, a lost context) the kit keeps the CSS glass and draws a frame
      of its own only when something changed. */
-  let host = null; // { lens(), wake(), page() }
+  let host = null; // { lens(), wake(), page(), rests(), unwatched() }
 
   /* ---------- the road's frame, after every other one ---------- */
 
@@ -2511,7 +2518,7 @@ void main(){
     if (OCCLUDE_ON) { occScene = sc; sc.depthTest = holo.occlude(); }
   }
   /** After it: the light. True while the kit wants more frames; what moves wakes the road at once
-   * (past its page cap), what only breathes waits for its rate. */
+   * (past its page cap), what only breathes waits for its rate, and asks for none at rest. */
   function after() {
     if (occScene) occScene.depthTest = false;
     occScene = null;
@@ -2520,7 +2527,7 @@ void main(){
     frames++;
     const fast = dirty > 0 || animating || movers || now() < measureUntil || paneFading() || frames < 3;
     if (fast && host) host.wake();
-    return fast || breathing;
+    return fast || (breathing && calm < 1);
   }
   /** The road dimmed behind a page (none on the Overview), as the canvas's road.dim. */
   const dimNow = () => smooth(0, 1, host ? host.page() : 1) * (day ? 0.42 : 0.52);

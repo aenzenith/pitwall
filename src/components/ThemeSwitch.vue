@@ -6,7 +6,7 @@ import type { Theme } from "../lib/types";
 import Icon from "./Icon.vue";
 
 /**
- * How the app is drawn, picked in Settings › General: as the system is, dark, or light. Three
+ * How the app is drawn, picked in Settings › Appearance: as the system is, dark, or light. Three
  * radios drawn as one segmented control, so the keyboard is the browser's own: the group is one
  * Tab stop and the arrow keys move and choose. A thumb slides under the one chosen. It only says
  * what was picked (`v-model`); whoever mounts it keeps the choice.

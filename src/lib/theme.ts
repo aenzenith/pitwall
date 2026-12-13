@@ -4,7 +4,7 @@ import { snapshot } from "./store";
 import type { Ground, Look, Theme } from "./types";
 
 /**
- * How the app is drawn. Settings › General picks it (`settings.theme`): as the system is, dark, or
+ * How the app is drawn. Settings › Appearance picks it (`settings.theme`): as the system is, dark, or
  * light. The page's root carries the answer as `data-theme`, which picks the token set
  * (styles/tokens.css); what draws by itself (a terminal, a canvas) reads `resolvedTheme`.
  */
@@ -49,7 +49,7 @@ export function resolveLook(look: Look | undefined): Look {
 }
 
 /**
- * How the windows are drawn, Settings › General's Görsel kip and the first run's last step: the
+ * How the windows are drawn, Settings › Appearance's Görsel kip and the first run's last step: the
  * full picture, or Performans, the same picture drawn lighter. The page's root carries it as
  * `data-look` (every surface), which the HUD kit (lib/hud/kit) and the road (NightGround) read.
  */
@@ -68,7 +68,7 @@ export function groundIn(ground: Ground | undefined, look: Look | undefined): Gr
 }
 
 /**
- * What the main window stands on (window/night/NightGround), Settings › General's Zemin: the road
+ * What the main window stands on (window/night/NightGround), Settings › Appearance's Zemin: the road
  * in motion, a still frame of it, or a plain night; never in motion while the look is Performans.
  * The dark theme's only: the light one always stands on its own plain ground, and the Overview
  * draws the day's road over it.

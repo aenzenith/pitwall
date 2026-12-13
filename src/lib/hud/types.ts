@@ -21,12 +21,15 @@ export const HUD_TICK = {
 export type HudRect = { x: number; y: number; w: number; h: number };
 
 /** What the road (NightGround) gives the kit while it draws: the page's room, a way to ask for a
- * frame, how far off the Overview the camera is (0 there, 1 on a page) and, on the Overview, where a
- * lane is on the screen. */
+ * frame, how far off the Overview the camera is (0 there, 1 on a page), whether the road rests (its
+ * pulses settle and ask for no frame: lib/night/rest), whether that is for nobody being at the window
+ * (a meter then takes its new value at once) and, on the Overview, where a lane is on the screen. */
 export type HudHost = {
   lens(): HudRect;
   wake(): void;
   page(): number;
+  rests?(): boolean;
+  unwatched?(): boolean;
   laneAt?(lane: number | string): [number, number] | null;
 };
 

@@ -20,10 +20,11 @@ import { isMac, keys, shortcutModifiers } from "../lib/platform";
 import { recordingEnded, recordingStarts } from "../lib/shortcutRecording";
 import { api, now, snapshot, update } from "../lib/store";
 import { tabKey } from "../lib/tabs";
+import { IDLES, motionIn } from "../lib/night/rest";
 import { groundIn, resolveLook, resolvedTheme } from "../lib/theme";
 import { DOUBLE_CLICKS, doubleClickAgent, readTerminal, type DoubleClick, type TerminalSettings } from "../lib/terminalSettings";
 import { agentOn, agents } from "../lib/agents";
-import type { Agent, AgentDetail, ExtensionStatus, Ground, Look, OpenTarget, SessionsAtQuit, Settings, Theme } from "../lib/types";
+import type { Agent, AgentDetail, ExtensionStatus, Ground, Look, OpenTarget, RoadMotion, SessionsAtQuit, Settings, Theme } from "../lib/types";
 import BackupSection from "./backup/BackupSection.vue";
 import NotificationsPage from "./settings/NotificationsPage.vue";
 import AccountsSection from "./settings/AccountsSection.vue";
@@ -50,7 +51,7 @@ import { calendarAsking, calendarSetOn, calendarSettings, calendarView, loadCale
 import type { IntegrationRow } from "../lib/integrations";
 import { loadMailView, mailOn, mailSettings, mailSettingsAsked, mailView, needsUser } from "../lib/mail";
 
-type Tab = "general" | "projects" | "servers" | "editor" | "terminal" | "files" | "claude" | "integrations" | "notifications" | "about";
+type Tab = "general" | "appearance" | "projects" | "servers" | "editor" | "terminal" | "files" | "claude" | "integrations" | "notifications" | "about";
 
 /** `startTab`: the tab it opens on (the Sessions page's "Add hook" opens Claude's); `startPart`: a
  * part of it scrolled to the top (the first run's phone row asks for the phone's, the Fuel page's
@@ -65,8 +66,9 @@ const emit = defineEmits<{ close: []; openUpdate: []; openSetup: []; openWhatsNe
 
 /** Each tab with its icon; Claude's is Claude's mark, in the same colour as the others, and the
  * Agents tab's a pinned chip. */
-const tabs = computed<Array<{ id: Tab; label: Key; icon: "settings" | "grid" | "server" | "editor" | "terminal" | "files" | "claude" | "agents" | "link" | "bell" }>>(() => [
+const tabs = computed<Array<{ id: Tab; label: Key; icon: "settings" | "monitor" | "grid" | "server" | "editor" | "terminal" | "files" | "claude" | "agents" | "link" | "bell" }>>(() => [
   { id: "general", label: "settings.general", icon: "settings" },
+  { id: "appearance", label: "settings.appearance", icon: "monitor" },
   { id: "projects", label: "common.projects", icon: "grid" },
   { id: "servers", label: "settings.servers", icon: "server" },
   { id: "editor", label: "settings.editor", icon: "editor" },
@@ -438,7 +440,7 @@ const form = reactive<Settings>({
   autoUpdate: true,
   projects: {},
   order: [],
-  theme: "system",
+  theme: "dark",
   resume: "ask",
   onboarded: false,
   suggestProjects: false,
@@ -1027,6 +1029,61 @@ function setGround(choice: Ground): void {
   form.ground = choice;
   void save();
 }
+
+/* ---------- when the road moves (lib/night/rest) ---------- */
+
+/** Each of the road's motion settings as a row: what it is about, and its choices in order. */
+const MOTION_ROWS: Array<{ id: "behind" | "overview" | "pages"; label: Key; hint: Key; choices: Array<{ id: string; label: Key }> }> = [
+  {
+    id: "behind",
+    label: "settings.motion.behind",
+    hint: "settings.motion.behindHint",
+    choices: [
+      { id: "stop", label: "settings.motion.stop" },
+      { id: "slow", label: "settings.motion.slow" },
+      { id: "flow", label: "settings.motion.flow" },
+    ],
+  },
+  {
+    id: "overview",
+    label: "settings.motion.overview",
+    hint: "settings.motion.overviewHint",
+    choices: [
+      { id: "adaptive", label: "settings.motion.adaptive" },
+      { id: "full", label: "settings.motion.full" },
+    ],
+  },
+  {
+    id: "pages",
+    label: "settings.motion.pages",
+    hint: "settings.motion.pagesHint",
+    choices: [
+      { id: "stop", label: "settings.motion.stop" },
+      { id: "flow", label: "settings.motion.flow" },
+    ],
+  },
+];
+
+const motionShown = computed(() => motionIn(form.motion));
+
+function setMotion(change: RoadMotion): void {
+  const next = motionIn({ ...motionShown.value, ...change });
+  if (JSON.stringify(next) === JSON.stringify(motionShown.value)) return;
+  form.motion = next;
+  void save();
+}
+
+/** The system asks for less motion: the road never moves then, whatever is picked here. */
+const reducedQuery = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+const reduced = ref(reducedQuery?.matches ?? false);
+const onReduced = (event: MediaQueryListEvent): void => {
+  reduced.value = event.matches;
+};
+reducedQuery?.addEventListener("change", onReduced);
+onBeforeUnmount(() => reducedQuery?.removeEventListener("change", onReduced));
+
+/** The road moves at all: the quality look on the scene. Otherwise its motion can't be picked. */
+const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value);
 </script>
 
 <template>
@@ -1553,12 +1610,12 @@ function setGround(choice: Ground): void {
           </label>
         </fieldset>
 
-        <!-- Longer than the dialog: it scrolls in the tab's room, its later parts under their labels. -->
-        <fieldset v-show="shown === 'general'" :aria-label="t('settings.general')">
-          <div id="settings-appearance" class="section-label">{{ t("settings.appearance") }}</div>
+        <!-- How Pitwall is drawn (a tab of its own since 2026-12-13, General's first part until then):
+             the theme, the look and the ground, then when the road moves. -->
+        <fieldset v-show="shown === 'appearance'" :aria-label="t('settings.appearance')">
           <!-- Its pick is saved by `setTheme`: a `change` of its own never reaches the form. -->
-          <div class="theme hook" role="group" aria-labelledby="settings-appearance" @change.stop>
-            <div class="hook-text"><span aria-hidden="true">{{ t("theme.label") }}</span></div>
+          <div class="theme hook" role="group" aria-labelledby="settings-theme" @change.stop>
+            <div class="hook-text"><span id="settings-theme">{{ t("theme.label") }}</span></div>
             <ThemeSwitch :model-value="form.theme" @update:model-value="setTheme" />
           </div>
           <!-- Kalite or Performans, in both themes: this Mac's own, in no backup. -->
@@ -1594,7 +1651,38 @@ function setGround(choice: Ground): void {
             </span>
           </div>
 
-          <label class="field section">
+          <!-- When the road moves: it can be picked only while it does (Kalite, on Sahne). -->
+          <div class="section section-label">{{ t("settings.motion") }}</div>
+          <div class="field motion-lead">
+            <small>{{ t(roadMoves ? "settings.motionHint" : reduced && groundShown === "scene" ? "settings.motionReduced" : "settings.motionOff") }}</small>
+          </div>
+          <div v-for="row in MOTION_ROWS" :key="row.id" :class="['hook', { off: !roadMoves }]">
+            <div class="hook-text">
+              <span :id="`motion-${row.id}`">{{ t(row.label) }}</span>
+              <small>{{ t(row.hint) }}</small>
+            </div>
+            <span data-h="seg" class="seg" role="group" :aria-labelledby="`motion-${row.id}`">
+              <button v-for="choice in row.choices" :key="choice.id" type="button" :aria-pressed="motionShown[row.id] === choice.id" :disabled="!roadMoves" @click="setMotion({ [row.id]: choice.id })">
+                {{ t(choice.label) }}
+              </button>
+            </span>
+          </div>
+          <div :class="['hook', { off: !roadMoves }]">
+            <div class="hook-text">
+              <span id="motion-idle">{{ t("settings.motion.idle") }}</span>
+              <small>{{ t("settings.motion.idleHint") }}</small>
+            </div>
+            <span data-h="seg" class="seg" role="group" aria-labelledby="motion-idle">
+              <button v-for="seconds in IDLES" :key="seconds" type="button" :aria-pressed="motionShown.idle === seconds" :disabled="!roadMoves" @click="setMotion({ idle: seconds })">
+                {{ seconds ? t("settings.motion.idleAfter", { count: seconds }) : t("settings.motion.idleNever") }}
+              </button>
+            </span>
+          </div>
+        </fieldset>
+
+        <!-- Longer than the dialog: it scrolls in the tab's room, its later parts under their labels. -->
+        <fieldset v-show="shown === 'general'" :aria-label="t('settings.general')">
+          <label class="field">
             <span>{{ t("settings.language") }}</span>
             <select data-h="field" v-model="form.language">
               <option value="system">{{ t("settings.languageSystem", { language: languageName(snapshot?.systemLanguage ?? "en") }) }}</option>
@@ -2086,6 +2174,10 @@ fieldset > .section-label:first-child {
   margin-top: 6px;
 }
 
+.motion-lead {
+  margin-top: -4px;
+}
+
 .theme {
   display: flex;
 }
@@ -2253,6 +2345,16 @@ select.double {
    as they are. */
 .seg > button:disabled {
   color: var(--off);
+}
+
+/* A whole row that can't be picked now is faint by its seg alone (.hook.off .seg, above), so what is
+   picked in it can still be read. */
+.hook.off .seg > button:disabled {
+  color: var(--muted);
+}
+
+.hook.off .seg > button[aria-pressed="true"]:disabled {
+  color: var(--strong);
 }
 
 .folder {

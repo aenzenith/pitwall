@@ -1,20 +1,22 @@
 <script setup lang="ts">
 // What the main window stands on: the night's road (lib/night), behind the sidebar and every page,
 // and the HUD kit's glass (lib/hud/kit) drawn in the same pass. The Overview looks at it: there it is
-// the page's own content, drawn sharp and in full, and always drawn, whatever Settings › General's
+// the page's own content, drawn sharp and in full, and always drawn, whatever Settings › Appearance's
 // Zemin says: moving on Sahne, and on Donmuş and Sade a still frame drawn again at each change of what
 // it shows (Reduce Motion stills it on Sahne too). On every other page the camera eases up towards
 // the horizon and the kit draws its sheets, rows and lights over the road, sharp, in both themes (the
 // light one is the dusk); Zemin says whether it keeps moving (at fewer frames), stands still once the
 // camera has settled, or isn't drawn at all (Sade: a plain ground, and the kit's CSS glass). With no
 // WebGL 2 there is no road, silently: the plain ground and the CSS glass show, and the Overview's
-// panels work without it.
+// panels work without it. A road in motion still rests where nobody looks at it (lib/night/rest,
+// Settings › Appearance › Road motion): it slows to a stand, and flows again once looked at.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import { fit as fittedLive, flyBack, look, horizon, landed, lean, liveScene, framed, overlayNow, setWaker } from "../../lib/night/live";
 import { ground as lanesAcross, laneSpan } from "../../lib/night/layout";
 import { DAY, dryStretch, KP, labelItems, laneX, minutes, NIGHT, paint, zOf, type Look, type Road, type Words } from "../../lib/night/paint";
 import { DEMO_HOURS, demoRoad } from "../../lib/night/demo";
+import { followRest, motion, paceOf, unwatched } from "../../lib/night/rest";
 import { momentOf, road } from "../../lib/night/road";
 import { FAR, Scene, type Frame } from "../../lib/night/scene";
 import { busy as pace, NORMAL, share as particleShare, tunnel, working } from "../../lib/night/tunnel";
@@ -62,6 +64,14 @@ const PAGE_FPS = 60;
 /** Frames a second while only the HUD kit's breathing (a pulse on a still or held road) asks for
  * them: what the kit asks of the road (lib/hud/kit). */
 const BREATH_FPS = 30;
+/** Frames a second on the Overview while it is calm and Settings has it adapt (lib/night/rest): no
+ * camera on its way, no pointer moving over it. It stays at the screen's own rate for QUICK ms after. */
+const CALM_FPS = 60;
+const QUICK = 600;
+/** Frames a second while the window is behind others and Settings has the road slow down there. */
+const SLOW_FPS = 15;
+/** How long the road takes to come to a stand, and to its full pace again (seconds). */
+const SETTLE = 0.9;
 
 const onOverview = computed(() => props.page === "overview");
 
@@ -95,7 +105,11 @@ const drawn = computed(() => onOverview.value || ground.value !== "plain");
  * Otherwise it is drawn as still frames, while the camera moves and when what it shows changes. */
 const moving = computed(() => ground.value === "scene" && !reduce.value);
 
-/** Performans (Settings › General's Görsel kip, lib/theme `look`): the same road drawn lighter. Its
+/** How the road moves where it stands now: the window in front or behind, touched lately or not, the
+ * road looked at (the Overview, the first run) or under a page's glass. */
+const pacing = computed(() => paceOf(onOverview.value || !!props.full));
+
+/** Performans (Settings › Appearance's Görsel kip, lib/theme `look`): the same road drawn lighter. Its
  * ground is never in motion (lib/theme `ground`: the scene stands as Donmuş's still frame), so no
  * fly-in plays; no particles come down the road and the wet road mirrors no light. */
 const lite = computed(() => lookAt.value === "performance");
@@ -127,6 +141,15 @@ let last = 0;
 let lastDrawn = 0;
 /** Seconds the road has moved: what pulses and twinkles (still while nothing moves). */
 let time = 0;
+/** How far the road has come to a stand: 0 in motion, 1 still. What moves by itself moves by what is
+ * left of it, so it never stops or starts at once, nor stands caught in the middle of a pulse. */
+let calm = 0;
+/** Until when the Overview is drawn at the screen's own rate (CALM_FPS). */
+let quickUntil = 0;
+/** Asleep until the next frame of a slow road is nearly due: the screen's frames between aren't
+ * asked for. */
+let nap = 0;
+let napped = false;
 /** Something changed that a still frame has to show. */
 let dirty = true;
 /** The last frame drawn was asked for by the kit's breathing alone: nothing moved or eased. */
@@ -233,6 +256,8 @@ const hudHost = {
   lens: () => ({ x: side(), y: TOP, w: Math.max(1, window.innerWidth - side()), h: Math.max(1, window.innerHeight - TOP - props.panel) }),
   wake: () => wakeUp(),
   page: () => cam.pg,
+  rests: () => moving.value && pacing.value === "stop" && !flying(),
+  unwatched: () => moving.value && unwatched.value,
 };
 
 function attach(target: HTMLCanvasElement): void {
@@ -317,6 +342,7 @@ const cadence = {
   drawn: [] as number[],
   since: 0,
   ov: true,
+  apart: 0,
   bad: 0,
 };
 
@@ -351,18 +377,20 @@ function framesNear(every: number): number {
 }
 
 /** How many of the screen's frames go by between two drawn ones: those that come nearest `every` ms
- * (0: each one), twice as many while the step is down. */
+ * (0: each one), twice as many while the step is down. The Overview's calm pace is slower already:
+ * its step down comes to no more than that. */
 function framesApart(ov: boolean, every: number): number {
-  return framesNear(every) * (ov ? cadence.overview : cadence.page).step;
+  return ov ? Math.max(framesNear(every), cadence.overview.step) : framesNear(every) * cadence.page.step;
 }
 
 /** A frame drawn `gap` ms after the one before, which was meant to be `frames` of the screen's (0:
  * at once, after a rest): the step comes down or tries again. A frame of a passage (`passing`: the
  * fly-in, the fade-in, the camera on its way between the Overview and a page) is not judged, nor are
- * the frames before it: a page being built is no measure of what the road asks of the screen. */
+ * the frames before it: a page being built is no measure of what the road asks of the screen. Nor are
+ * the Overview's frames judged across a change of pace (calm, or at the screen's own rate). */
 function drawnFrame(stamp: number, ov: boolean, frames: number, gap: number, passing: boolean): void {
-  if (!frames || passing || ov !== cadence.ov) {
-    Object.assign(cadence, { drawn: [], since: stamp, ov, bad: 0 });
+  if (!frames || passing || ov !== cadence.ov || (ov && frames !== cadence.apart)) {
+    Object.assign(cadence, { drawn: [], since: stamp, ov, apart: frames, bad: 0 });
     return;
   }
   cadence.drawn.push(gap);
@@ -390,12 +418,25 @@ function drawnFrame(stamp: number, ov: boolean, frames: number, gap: number, pas
 
 function cancel(): void {
   if (raf) cancelAnimationFrame(raf);
+  window.clearTimeout(nap);
   raf = 0;
+  nap = 0;
   last = 0;
 }
 
 function schedule(): void {
+  window.clearTimeout(nap);
+  nap = 0;
   if (!raf && scene && visible.value) raf = requestAnimationFrame(frame);
+}
+
+/** The next frame drawn is `ms` away: asleep until it is nearly due, or on the screen's own frames
+ * when that is as near. */
+function scheduleIn(ms: number): void {
+  if (ms <= cadence.frame * 3) return schedule();
+  napped = true;
+  window.clearTimeout(nap);
+  nap = window.setTimeout(schedule, ms - cadence.frame * 1.5);
 }
 
 /** Asked for frames: on a still ground, until the camera settles again. */
@@ -407,6 +448,8 @@ function wakeUp(): void {
 const ease = (from: number, to: number, a: number): number => from + (to - from) * a;
 const settled = (a: number, b: number, eps = 0.002): boolean => Math.abs(a - b) < eps;
 const clamp = (x: number, from: number, to: number): number => Math.max(from, Math.min(to, x));
+/** The fly-in is under way, or about to be. */
+const flying = (): boolean => !intro.done && (onOverview.value || intro.t > 0);
 
 /** The lane of a path on the road, or -1. */
 function laneOf(path: string | null): number {
@@ -430,17 +473,26 @@ function frame(stamp: number): void {
   const real = last ? Math.min(0.25, (stamp - last) / 1000) : 0;
   const gap = last ? stamp - last : 0;
   last = stamp;
-  heardFrame(stamp, gap);
+  // A gap slept through tells nothing of the screen's own frame.
+  heardFrame(stamp, napped ? 0 : gap);
+  napped = false;
   const dt = Math.min(0.05, real);
   const ov = onOverview.value;
-  const live = moving.value && !KIT.held();
-  if (live) time += real;
+  // Whether the road is to move now. It comes to a stand, and back to its pace, over SETTLE: while a
+  // dialog holds it, and where it rests (lib/night/rest) once its fly-in is over. On a still ground it
+  // never moves at all.
+  const moves = moving.value && !KIT.held() && (pacing.value !== "stop" || flying());
+  if (!moving.value || !primed) calm = moves ? 0 : 1;
+  else calm = clamp(calm + (moves ? -real : real) / SETTLE, 0, 1);
+  const going = 1 - calm * calm * (3 - 2 * calm);
+  const live = moves || calm < 1;
+  time += real * going;
   // The road's speed eases to where it is heading (about two seconds), so more sessions at work
   // never make it jump; under another page's glass it comes at half of it, and on a still ground
   // not at all. Summed before a frame skipped under the glass returns: the flow keeps its pace at
   // any frame rate.
   const n = workingNow.value;
-  const vTo = live ? NORMAL * pace(n) * (ov ? 1 : 0.5) : 0;
+  const vTo = NORMAL * pace(n) * (ov ? 1 : 0.5);
   const shareTo = particleShare(n, ov);
   const step = Math.min(0.1, real);
   if (!run.primed || !live) {
@@ -452,7 +504,7 @@ function frame(stamp: number): void {
     run.v += (vTo - run.v) * k;
     run.share += (shareTo - run.share) * k;
   }
-  run.flow += run.v * step;
+  run.flow += run.v * going * step;
 
   // Where the camera is asked to look, and how far it has got.
   const fitted = props.full ? FULL_FIT : fittedLive;
@@ -508,13 +560,13 @@ function frame(stamp: number): void {
   // The fly-in, once, the first time the Overview is shown moving. Begun, it plays out behind another
   // page too (or ends there at once on a still ground); a page shown before the Overview ever was
   // leaves it for the Overview's first showing, and stands on the road as it is meanwhile.
-  if (!intro.done && (ov || intro.t > 0)) {
-    if (live) {
+  if (flying()) {
+    if (moves) {
       intro.t += real;
       if (intro.t > 3.6) intro.done = true;
     } else intro.done = true;
   }
-  const playing = !intro.done && (ov || intro.t > 0);
+  const playing = flying();
   const it = playing ? 1 - Math.pow(1 - clamp((intro.t - 0.1) / 3.4, 0, 1), 3) : 1;
   // The road's words come once the camera is nearly down: far up they would only pile together.
   if (ov && !landed.value && it > 0.9) landed.value = true;
@@ -536,17 +588,23 @@ function frame(stamp: number): void {
     playing ||
     fade < 1;
 
-  // Under another page's glass the road moves at PAGE_FPS, on any page at every second frame while
-  // its step is down (the cadence); what only breathes, on any page, at BREATH_FPS. A frame after a
-  // rest is drawn at once.
+  // Under another page's glass the road moves at PAGE_FPS, on the Overview at CALM_FPS while it is
+  // calm and Settings has it adapt, behind other windows at SLOW_FPS when it slows there, on any page
+  // at every second frame while its step is down (the cadence); what only breathes, on any page, at
+  // BREATH_FPS. A frame after a rest is drawn at once.
   const breath = breathing && !live && !busy && !dirty;
-  const frames = !gap ? 0 : breath ? framesNear(1000 / BREATH_FPS) : framesApart(ov, !ov && live && !busy && !dirty ? 1000 / PAGE_FPS : 0);
+  if (busy) quickUntil = stamp + QUICK;
+  const slow = moves && pacing.value === "slow";
+  const calmly = ov && motion.value.overview === "adaptive" && stamp >= quickUntil;
+  const every = !live || busy || dirty ? 0 : slow ? 1000 / SLOW_FPS : !ov ? 1000 / PAGE_FPS : calmly ? 1000 / CALM_FPS : 0;
+  const frames = !gap ? 0 : breath ? framesNear(1000 / BREATH_FPS) : framesApart(ov, every);
   if (frames > 1 && ++cadence.passed < frames && stamp - lastDrawn < (frames - 0.5) * cadence.frame) {
-    schedule();
+    if (slow) scheduleIn(lastDrawn + frames * cadence.frame - stamp);
+    else schedule();
     return;
   }
   cadence.passed = 0;
-  drawnFrame(stamp, ov, frames, stamp - lastDrawn, breath || playing || fade < 1 || !settled(cam.pg, pgTo));
+  drawnFrame(stamp, ov, frames, stamp - lastDrawn, breath || slow || playing || fade < 1 || !settled(cam.pg, pgTo));
   lastDrawn = stamp;
   dirty = false;
 
@@ -584,6 +642,7 @@ function frame(stamp: number): void {
     time,
     clock: stamp,
     still: !live,
+    calm: 1 - going,
     snap: reduce.value,
     focus,
     hot: own ? laneOf(look.hot) : -1,
@@ -607,12 +666,12 @@ function frame(stamp: number): void {
   if (!lite.value)
     tunnel(sc, pal, {
       at: run.flow,
-      v: run.v,
+      v: run.v * going,
       share: run.share,
       hours: run.hours,
       shift: cam.fz * 0.92,
       foot: footAt ? footAt.z : 6,
-      still: !live,
+      still: !moving.value,
     });
   sc.wet = !lite.value;
   const span = (i: number): [number, number] => (i >= 0 && i < r.lanes.length ? laneSpan(r, i) : [1, 0]);
@@ -672,7 +731,7 @@ function frame(stamp: number): void {
 setWaker(wakeUp);
 
 // What the road shows changed, or where it is looked from: a still ground draws it once more.
-watch([shownRoad, () => props.panel, onOverview, moving, lite, now], wakeUp);
+watch([shownRoad, () => props.panel, onOverview, moving, lite, pacing, now], wakeUp);
 watch(() => [look.focus, look.hot, look.fly, look.hotGate, look.held?.target, look.held?.path], wakeUp);
 watch(visible, (on) => (on ? wakeUp() : cancel()));
 // The Overview draws at the screen's pixels, another page at half its own.
@@ -685,6 +744,7 @@ function askToday(): void {
 }
 
 let observer: ResizeObserver | null = null;
+let letRest: (() => void) | null = null;
 
 /** The screen's scale: a window moved to a screen of another keeps its size, so no resize tells it.
  * Its change wakes a still ground, and the next frame fits the canvas to the new one's pixels. */
@@ -701,6 +761,7 @@ function onScale(): void {
 
 onMounted(() => {
   KIT.start();
+  letRest = followRest();
   attributes.observe(root, { attributes: true, attributeFilter: ["data-theme", "data-ground", "data-look"] });
   motionQuery?.addEventListener("change", onMotion);
   followScale();
@@ -713,6 +774,7 @@ watch([drawn, visible], askToday);
 
 onBeforeUnmount(() => {
   attributes.disconnect();
+  letRest?.();
   motionQuery?.removeEventListener("change", onMotion);
   scaleQuery?.removeEventListener("change", onScale);
   observer?.disconnect();
