@@ -3429,11 +3429,11 @@ defineExpose({ openTerminal, closeShown });
         <div v-show="!panesOn" data-h="pane" data-plain data-cut="6 6 6 6" :class="['screen', { away: showsOutput, arriving, vacant: !active }]">
           <div ref="viewport" :class="['viewport', { covered: active?.kind === 'chat' }]" @pointerdown="pressScreen"></div>
           <!-- A chat has no xterm: drawn over the viewport, which keeps its size to be measured. -->
-          <ChatView v-if="active?.kind === 'chat' && !panesOn && active.id !== lent" :key="active.id" class="chat-host" :view="active" @pointerdown="pressScreen" @settings="emit('openSettings')" />
+          <ChatView v-if="active?.kind === 'chat' && !panesOn && active.id !== lent" :key="active.id" class="chat-host" :data-hfade="arriving ? '' : undefined" :view="active" @pointerdown="pressScreen" @settings="emit('openSettings')" />
           <TerminalFind v-if="active && !panesOn && active.kind !== 'chat'" :key="active.id" :id="active.id" />
           <RestStrip v-if="active?.rest && !panesOn" :view="active" />
           <Transition name="empty-go" :css="emptyGoing" @after-leave="emptyLeft">
-            <div v-if="!active" class="empty" @pointerdown="overlayOpen = false; columnOverlay = false">
+            <div v-if="!active" class="empty" data-hfade @pointerdown="overlayOpen = false; columnOverlay = false">
               <!-- What opens and its first job, at hand where there is nothing yet. -->
               <TerminalEmpty ref="emptyBox" :project="project" :draft-key="project.path" :opening="opening" :shells="shells" :launch="(request) => launchEmpty(request)" @settings="emit('openSettings')" />
             </div>
@@ -4774,14 +4774,16 @@ defineExpose({ openTerminal, closeShown });
   background: var(--bg-log);
 }
 
-/* Sent from the box: it lifts away and fades as the tab it opened rises in under it. */
+/* Sent from the box: it lifts away and fades, quickly, and the tab it opened rises in under it once
+   the box is mostly gone, so the two are never read over each other. Both are data-hfade: the kit's
+   frames, chips and plates fade with their words (lib/hud/kit), never standing on alone. */
 .empty-go-leave-active {
   pointer-events: none;
-  transition: opacity 300ms ease;
+  transition: opacity 170ms cubic-bezier(0.4, 0, 1, 1);
 }
 
 .empty-go-leave-active :deep(.te) {
-  transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 170ms cubic-bezier(0.4, 0, 1, 1);
 }
 
 .empty-go-leave-to {
@@ -4789,18 +4791,18 @@ defineExpose({ openTerminal, closeShown });
 }
 
 .empty-go-leave-to :deep(.te) {
-  transform: translateY(-32px);
+  transform: translateY(-14px);
 }
 
 .screen.arriving > .viewport,
 .screen.arriving > .chat-host {
-  animation: arrive 320ms 60ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation: arrive 260ms 110ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 @keyframes arrive {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(8px);
   }
 }
 

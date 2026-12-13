@@ -1216,6 +1216,12 @@ void main(){
       if (all || it.scanned !== true || !holds(el)) {
         it.root = el.closest("[data-hroot]");
         it.content = el.closest("[data-hcontent]");
+        // Under data-hfade (a box the page fades in or out with CSS: the terminal panel's empty box
+        // as it leaves, a tab's view as it comes) the kit's marks take that box's opacity, so they
+        // come and go with its words. Never across a root of their own: one lifted into the top
+        // layer stands out of the box's opacity.
+        const fe = el.closest("[data-hfade]");
+        it.fadeEl = fe && (!it.root || it.root.contains(fe)) ? fe : null;
         it.sheetEl = it.kind === "sheet" || it.kind === "pane" ? el : el.parentElement && el.parentElement.closest("[data-h=sheet],[data-h=pane]");
         it.inSheet = it.kind === "sheet" || it.kind === "pane" ? (el.parentElement && el.parentElement.closest("[data-h=sheet],[data-h=pane]")) || null : null;
         it.clipEl = clipOf(el, it.root);
@@ -1772,6 +1778,8 @@ void main(){
         if (a.transitionProperty) props.push(a.transitionProperty);
         else for (const k of ef.getKeyframes()) for (const p in k) if (p !== "offset" && p !== "computedOffset" && p !== "easing" && p !== "composite") props.push(p.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()));
         if (props.some((p) => GEO.test(p))) { m.geo = true; m.kit = props.every((p) => TURN.test(p) || !GEO.test(p)) ? (!!(el.dataset && el.dataset.h) || !!el.querySelector("[data-h]") ? 1 : 0) : 2; }
+        // A data-hfade box's opacity is drawn by the kit too (its marks take it): its frames go on.
+        if (!m.kit && el.dataset && el.dataset.hfade !== undefined && props.includes("opacity")) m.kit = 1;
       }
     } catch { m = { geo: true, kit: 2 }; }
     judged.set(a, m);
@@ -1862,7 +1870,7 @@ void main(){
       restyled.add(m.target);
       touched.add(m.target);
       if (at === "data-hroot") holeSet = null;
-      if (at === "data-h" || at === "data-hroot" || at === "data-hcontent") { needScan = true; place = true; any = true; continue; }
+      if (at === "data-h" || at === "data-hroot" || at === "data-hcontent" || at === "data-hfade") { needScan = true; place = true; any = true; continue; }
       any = true;
       attrGen++;
       if (!DRAWN.has(at)) place = true;
@@ -2012,7 +2020,15 @@ void main(){
     // scroll, a slide, a drag) moves the light with it in the same frame, and only a new row is
     // glided to. rx…rh: where it is drawn.
     for (const it of items) {
-      if (it.kind !== "list" || !it.shown) continue;
+      if (it.kind !== "list") continue;
+      if (!it.shown) {
+        // A list gone from sight whose row went too (a project's tab row with no tab left): its light
+        // goes out with it, so a row picked once it shows again is lit where it stands, never glided
+        // to from where the light was left (another project's tab, the panel at another height).
+        const L = it.lock;
+        if (L && L.el && !L.el.isConnected) { L.a = 0; L.el = null; }
+        continue;
+      }
       const rows = it.rows || [];
       let sel = null;
       for (const r of rows) if (r.shown && onOf(r)) { sel = r; break; }
@@ -2082,6 +2098,13 @@ void main(){
     h.rects.set([0, 0, W, H], 0);
     let L = null, lastRoot = undefined;
     const rootA = (r) => (r ? r._hA ?? 1 : 1);
+    // Each data-hfade box's opacity as the page has it now (its CSS fade), read once a frame.
+    const fades = new Map();
+    const fadeOf = (f) => {
+      let v = fades.get(f);
+      if (v === undefined) { const o = f.isConnected ? parseFloat(getComputedStyle(f).opacity) : 0; v = Number.isFinite(o) ? clamp(o) : 1; fades.set(f, v); }
+      return v;
+    };
     // More sheets than slots: the lowest go first (a dialog's never before the page's).
     let excess = -(NS - 1);
     for (const it of items) if ((it.kind === "sheet" || it.kind === "pane") && it.shown && rootA(it.root) > 0.003) excess++;
@@ -2103,7 +2126,7 @@ void main(){
         L = { root: r, sheets: [], dials: [], threads: [], screens: [], from: h.n, to: h.n, scrim: isModal(r) ? 0.5 * rootA(r) : 0, a: rootA(r), ga: glassWhole(r) ? 1 : rootA(r) };
       }
       if (!it.shown || L.a <= 0.003) continue;
-      const el = it.el, R = it.r, cx = R.x + R.w / 2, cy = R.y + R.h / 2, A = L.a * (el.dataset.alpha ? +el.dataset.alpha : 1);
+      const el = it.el, R = it.r, cx = R.x + R.w / 2, cy = R.y + R.h / 2, own = (el.dataset.alpha ? +el.dataset.alpha : 1) * (it.fadeEl ? fadeOf(it.fadeEl) : 1), A = L.a * own;
       const sIdx = it.sheetEl ? slots.get(it.sheetEl) ?? 0 : 0;
       // data-hfrom: drawn only from so many px under its top, that edge as soft as a scroller's top
       // (what scrolls under a chat message stuck over it, ChatView's `underStuck`): read each frame,
@@ -2149,7 +2172,7 @@ void main(){
           if (el.dataset.warm) { const [fx, fy, k, rr] = el.dataset.warm.split(/\s+/).map(Number); warm = [(fx - 0.5) * R.w, (fy - 0.5) * R.h, k, rr || 100]; warmC = tone(el.dataset.warmTone || "bad"); }
           // Inside a scroller (data-hclip) and reaching past its box: its glass is cut there.
           const sclip = clip && (R.x < clip[0] || R.y - Math.abs(rise) < clip[1] + 10 || R.x + R.w > clip[2] || R.y + R.h > clip[3] - 12) ? clip : null;
-          L.sheets.push({ slot: s, x: R.x, y: R.y, w: R.w, h: R.h, side, flat, ch: cut, ext, rise, clip: sclip, grid: [-R.w / 2 + g[0], -R.h / 2 + g[1], g[2], g[3]], rim, fill, alpha: L.ga * (el.dataset.alpha ? +el.dataset.alpha : 1), band, ...sc, warm, warmC, pop: it.pop, lift: el.dataset.lift ? +el.dataset.lift : 0, edgeOn: it.fold ? Math.abs(Math.sin(it.turn)) ** 2 : 0, fold: !!it.fold, frame: el.dataset.hframe !== undefined });
+          L.sheets.push({ slot: s, x: R.x, y: R.y, w: R.w, h: R.h, side, flat, ch: cut, ext, rise, clip: sclip, grid: [-R.w / 2 + g[0], -R.h / 2 + g[1], g[2], g[3]], rim, fill, alpha: L.ga * own, band, ...sc, warm, warmC, pop: it.pop, lift: el.dataset.lift ? +el.dataset.lift : 0, edgeOn: it.fold ? Math.abs(Math.sin(it.turn)) ** 2 : 0, fold: !!it.fold, frame: el.dataset.hframe !== undefined });
           if (it.fold) { const ee = Math.abs(Math.sin(it.turn)) ** 6; h.put(10, cx, cy, 0.5, R.h / 2 + 4, T.lock, 0.95 * ee * A, 0, 0, 0, s, 0, 0, 40); }
           break;
         }

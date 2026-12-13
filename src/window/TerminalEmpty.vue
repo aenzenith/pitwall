@@ -324,12 +324,20 @@ function chatChoice(): ChatStartChoice | null {
 }
 
 /** Opens the chat with its first message, or with a line it runs once ready. Called as the
- * composer sends, before it empties its draft: what it held comes back when nothing opened. */
+ * composer sends, before it empties its draft. What it held stays in the box while the chat opens
+ * (the composer empties as it sends: it is put back), so the box goes whole as the chat comes in
+ * (TerminalPanel's `empty-go`), never blinking empty first; it is emptied once the box has gone,
+ * and stays when nothing opened. */
 async function openChatWith(message: ChatOutgoing | null, later: string | null): Promise<void> {
   if (blocked.value) return;
   const id = chatId.value;
   const held = heldOf(id);
   busy.value = true;
+  // The composer empties right after this returns to it: the draft comes back on the next tick.
+  void nextTick(() => {
+    const now = composerDraft(id);
+    if (busy.value && !now.text && !now.attachments.length) putBack(id, held);
+  });
   try {
     const opened = await props.launch({
       kind: "chat",
@@ -340,17 +348,30 @@ async function openChatWith(message: ChatOutgoing | null, later: string | null):
     });
     if (opened) {
       chatPicks.delete(id);
+      // Only what this send put back: anything else in it (a stash the composer gave back) stays.
+      setTimeout(() => {
+        const now = composerDraft(id);
+        if (now.text === held.text && now.attachments.length === held.attachments.length) putBack(id, { text: "", mentions: [], attachments: [] });
+      }, GONE_MS);
       return;
     }
     const now = composerDraft(id);
-    if (!now.text && !now.attachments.length) {
-      now.text = held.text;
-      now.mentions = held.mentions;
-      now.attachments = held.attachments;
-    }
+    if (!now.text && !now.attachments.length) putBack(id, held);
   } finally {
     busy.value = false;
   }
+  // Nothing opened: the keyboard comes back to the box (inert while it opened).
+  void nextTick(focusBox);
+}
+
+/** Longer than the box's leave once its chat opened (TerminalPanel's `empty-go`). */
+const GONE_MS = 600;
+
+function putBack(id: number, held: Pick<Draft, "text" | "mentions" | "attachments">): void {
+  const now = composerDraft(id);
+  now.text = held.text;
+  now.mentions = held.mentions;
+  now.attachments = held.attachments;
 }
 
 /** What the composer's draft holds now, copied. */
@@ -395,18 +416,14 @@ async function open(kind: EmptyKind, text: string): Promise<void> {
   // A chat opened empty from the picker or its button: as the chat's box would open it.
   if (kind === "chat") return openChatWith(null, null);
   busy.value = true;
-  // The field empties as it is sent, in the page's memory too (the box is gone once a tab opens,
-  // and its watch with it); it gets the text back only when nothing opened. So do the pictures.
+  // What is sent stays in the field while its tab opens, so the box goes whole as the tab comes in
+  // (TerminalPanel's `empty-go`), never blinking empty first; the page's memory lets it go at once
+  // (the box is gone once a tab opens, and its watch with it) and gets it back only when nothing
+  // opened. So do the pictures.
   const key = props.draftKey;
   const pictures = kind === "claude" || kind === "codex" ? imagesOf(key) : [];
-  if (text) {
-    draft.value = "";
-    keepDraft(key, "");
-  }
-  if (pictures.length) {
-    images.value = [];
-    keepImages(key, []);
-  }
+  if (text) keepDraft(key, "");
+  if (pictures.length) keepImages(key, []);
   try {
     const opened = await props.launch({
       kind,
@@ -416,10 +433,11 @@ async function open(kind: EmptyKind, text: string): Promise<void> {
       images: pictures.map((each) => `data:${each.mediaType};base64,${each.data}`),
     });
     if (!opened) {
-      // Its text comes back, before what was typed meanwhile; its pictures before those pasted since.
+      // Its text comes back, before what was typed meanwhile; its pictures before those pasted
+      // since. The field still shows them unless the box went to another project meanwhile.
       if (text) {
         const typed = draftOf(key);
-        const back = typed ? `${text}\n${typed}` : text;
+        const back = typed && typed !== text ? `${text}\n${typed}` : text;
         keepDraft(key, back);
         if (props.draftKey === key) draft.value = back;
       }
@@ -428,9 +446,17 @@ async function open(kind: EmptyKind, text: string): Promise<void> {
         keepImages(key, back);
         if (props.draftKey === key) images.value = back;
       }
+      void nextTick(focusBox);
       return;
     }
     chosen.value = { ...NONE_CHOSEN };
+    // The field lets them go once the box has gone (a box still here shows nothing of them).
+    const shown = images.value;
+    setTimeout(() => {
+      if (props.draftKey !== key) return;
+      if (text && draft.value === text) draft.value = "";
+      if (pictures.length && images.value === shown) images.value = [];
+    }, GONE_MS);
   } finally {
     busy.value = false;
   }
@@ -538,10 +564,12 @@ defineExpose({ focus: focusBox });
 </script>
 
 <template>
-  <div ref="root" :class="['te', { pane, tight }]">
+  <!-- While what was sent opens, nothing in the box takes a key or a click and nothing of it
+       changes (no control dims): it goes whole as the tab comes in. -->
+  <div ref="root" :class="['te', { pane, tight }]" :inert="busy">
     <template v-if="tight">
       <div class="minis">
-        <button v-for="kind in kinds" :key="kind" type="button" data-h="btn" class="mini" :disabled="blocked" :title="label(kind)" :aria-label="label(kind)" @click="open(kind, '')">
+        <button v-for="kind in kinds" :key="kind" type="button" data-h="btn" class="mini" :disabled="blocked && !busy" :title="label(kind)" :aria-label="label(kind)" @click="open(kind, '')">
           <Icon v-if="kind === 'shell'" name="terminal" :size="14" />
           <Icon v-else-if="kind === 'chat'" name="chat" :size="14" />
           <AgentMark v-else :agent="kind" :size="13" />
@@ -589,7 +617,7 @@ defineExpose({ focus: focusBox });
           :mode="chatStart.mode"
           :effort="chatStart.effort"
           :context-share="null"
-          :disabled="blocked"
+          :disabled="blocked && !busy"
           :placeholder="t('terminal.empty.placeholder.chat')"
           @send="(message) => openChatWith(message, null)"
           @shell="(line) => openChatWith(null, `!${line}`)"
@@ -657,7 +685,7 @@ defineExpose({ focus: focusBox });
             data-h="btn"
             data-primary
             :data-tone="picked === 'codex' ? 'codex' : picked === 'shell' ? undefined : 'claude'"
-            :disabled="blocked"
+            :disabled="blocked && !busy"
             :title="draft.trim() || images.length ? t('terminal.empty.start') : t('terminal.empty.startEmpty')"
             :aria-label="draft.trim() || images.length ? t('terminal.empty.start') : t('terminal.empty.startEmpty')"
             @click="submit"
@@ -673,7 +701,7 @@ defineExpose({ focus: focusBox });
           <AgentMark :agent="last.agent" :size="12" />
           <span class="tag">{{ t("terminal.empty.last") }}</span>
           <span class="title">{{ last.title ?? t("terminal.historyUntitled") }}</span>
-          <button type="button" data-h="btn" data-ghostbtn class="resume" :disabled="blocked" @click="resume">
+          <button type="button" data-h="btn" data-ghostbtn class="resume" :disabled="blocked && !busy" @click="resume">
             <Spinner v-if="resuming" :size="10" />
             {{ t("terminal.empty.resume") }}
             <Icon v-if="!resuming" name="chevron" :size="11" />
