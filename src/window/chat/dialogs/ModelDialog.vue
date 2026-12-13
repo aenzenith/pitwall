@@ -20,7 +20,8 @@ const teleportTo = useTeleportTarget();
  * extension draws it, no OK button, a click outside or Esc closes it): the models the CLI lists
  * (its initialize reply, then `list_models`), the one the chat runs checked at the row's end; a
  * click or Return switches to it (`set_model` with its value). Under them what that model takes:
- * its effort on a slider of its levels (`apply_flag_settings {effortLevel}`), and thinking off or
+ * its effort on the kit's segmented meter, a segment a level (`apply_flag_settings {effortLevel}`;
+ * the user's pick, 13 Dec: the HUD's own gauge, not a hand-drawn slider), and thinking off or
  * on with its default budget where the model can do without (`set_max_thinking_tokens`), and
  * Claude Code's Ultracode at the foot (`apply_flag_settings {ultracode}`). No fast mode (the
  * user's word).
@@ -156,6 +157,13 @@ const levels = computed<ChatEffort[]>(() => {
 });
 const stop = computed(() => levels.value.indexOf(effort.value as ChatEffort));
 const effortName = computed(() => t(EFFORTS[(effort.value && effort.value in EFFORTS ? effort.value : "auto") as ChatEffort]));
+/** The segment the pointer is on (-1: none): the meter marks it and its name shows in the set
+ * level's place until the pointer leaves. */
+const hovered = ref(-1);
+const near = computed(() => (hovered.value >= 0 && hovered.value < levels.value.length && hovered.value !== stop.value ? hovered.value : -1));
+const shownName = computed(() => (near.value >= 0 ? t(EFFORTS[levels.value[near.value]]) : effortName.value));
+/** Every name the level can show, so its place keeps the widest one's width. */
+const effortSizers = computed(() => [...levels.value, "auto" as ChatEffort].map((level) => t(EFFORTS[level])));
 
 /** ←/→ on the slider: a level down or up. */
 function onSliderKey(event: KeyboardEvent): void {
@@ -267,14 +275,18 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
         </div>
       </div>
 
-      <div v-if="models.length && (!draft || (currentRow && levels.length))" class="options">
+      <template v-if="models.length && (!draft || (currentRow && levels.length))">
+      <i class="foot-rule" data-h="rule"></i>
+      <div class="options">
         <div v-if="currentRow && levels.length" class="option">
-          <span id="chat-effort-label" class="option-name">
-            {{ t("chatDialog.model.effort") }} <span class="option-value">({{ effortName }})</span>
-          </span>
+          <span id="chat-effort-label" class="option-name">{{ t("chatDialog.model.effort") }}</span>
           <Spinner v-if="busy?.startsWith('effort:')" :size="11" />
+          <span class="said">
+            <span v-for="name in effortSizers" :key="name" class="sizer" aria-hidden="true">{{ name }}</span>
+            <span :class="['now', { near: near >= 0 }]">{{ shownName }}</span>
+          </span>
           <div
-            class="slider"
+            class="meter"
             role="slider"
             tabindex="0"
             aria-labelledby="chat-effort-label"
@@ -284,33 +296,35 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
             :aria-valuetext="effortName"
             @keydown="onSliderKey"
           >
-            <span class="fill" :style="{ width: stop < 0 ? '0' : `calc(${((stop + 0.5) / levels.length) * 100}% + 7px)` }"></span>
-            <button
-              v-for="(level, i) in levels"
-              :key="level"
-              type="button"
-              tabindex="-1"
-              :class="['stop', { on: i === stop, past: i < stop }]"
-              :title="t(EFFORTS[level])"
-              :aria-label="t(EFFORTS[level])"
-              :disabled="!!busy"
-              @click="setEffort(level)"
-            ></button>
+            <i class="meter-bar" data-h="bar" data-tone="ink" :data-max="levels.length" :data-seg="levels.length" :data-v="stop + 1" :data-ghost="near >= 0 ? near + 1 : undefined"></i>
+            <span class="hits" @mouseleave="hovered = -1">
+              <button
+                v-for="(level, i) in levels"
+                :key="level"
+                type="button"
+                tabindex="-1"
+                :aria-label="t(EFFORTS[level])"
+                :disabled="!!busy"
+                @mouseenter="hovered = i"
+                @click="setEffort(level)"
+              ></button>
+            </span>
           </div>
         </div>
 
-        <label v-if="!draft && !codex && currentRow?.supportsThinkingOff" class="option">
+        <label v-if="!draft && !codex && currentRow?.supportsThinkingOff" class="option" data-h="row">
           <span class="option-name">{{ t("chatDialog.model.thinking") }}</span>
           <Spinner v-if="busy === 'thinking'" :size="11" />
           <input type="checkbox" role="switch" data-h="switch" :checked="thinking" :disabled="!!busy" @change="setThinking" />
         </label>
 
-        <label v-if="!draft && !codex" class="option" :title="t('chatDialog.model.ultracodeNote')">
+        <label v-if="!draft && !codex" class="option" data-h="row" :title="t('chatDialog.model.ultracodeNote')">
           <span class="option-name">{{ t("chatDialog.model.ultracode") }}</span>
           <Spinner v-if="busy === 'ultracode'" :size="11" />
           <input type="checkbox" role="switch" data-h="switch" :checked="ultracode" :disabled="!!busy" @change="setUltracode" />
         </label>
       </div>
+      </template>
 
       <NotAnswered v-if="actionError" :id="id" :state="state" :error="actionError" @done="actionError = null" />
     </div>
@@ -334,13 +348,16 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
   font-size: 11.5px;
 }
 
+.foot-rule {
+  flex-shrink: 0;
+  margin: 4px 10px 0;
+}
+
 .options {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  margin-top: 4px;
   padding-top: 4px;
-  border-top: 1px solid var(--line-soft);
 }
 
 .option {
@@ -357,82 +374,59 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
   font-weight: 500;
 }
 
-.option-value {
-  font-weight: 400;
-  color: var(--text-subtle);
-}
-
-/* The effort's stops on a track, filled up to the one set, its knob there. */
-.slider {
+/* The effort: the kit's meter (data-h="bar"), a segment a level, lit up to the one set; a button
+ * over each segment takes its click. */
+.meter {
   position: relative;
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  width: 128px;
+  margin-left: 4px;
   height: 18px;
-  padding: 0 2px;
-  border-radius: 9px;
-  background: var(--bg-control-hover);
   outline: none;
 }
 
-.slider:focus-visible {
+.meter:focus-visible {
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
-.fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  max-width: 100%;
-  border-radius: 9px;
-  background: var(--line-lit);
-  transition: width 0.15s ease;
+.meter-bar {
+  width: 100%;
 }
 
-.stop {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 18px;
+.hits {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.hits > button {
+  flex: 1;
   padding: 0;
   border: 0;
   background: none;
 }
 
-.stop::after {
-  content: "";
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--text-faint);
-  transition:
-    width 0.15s ease,
-    height 0.15s ease,
-    background-color 0.15s ease;
+/* The level's name, left of the meter, its place as wide as the widest it can show. */
+.said {
+  display: inline-grid;
+  flex-shrink: 0;
+  justify-items: end;
+  font-size: 12px;
+  color: var(--text-subtle);
 }
 
-.stop.past::after {
-  background: var(--text-muted);
+.said > * {
+  grid-area: 1 / 1;
+  white-space: nowrap;
 }
 
-.stop.on::after {
-  width: 14px;
-  height: 14px;
-  background: var(--text-lit);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+.said .sizer {
+  visibility: hidden;
 }
 
-.stop:hover:not(.on)::after {
-  background: var(--text);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fill,
-  .stop::after {
-    transition: none;
-  }
+.said .near {
+  color: var(--text-muted);
 }
 </style>

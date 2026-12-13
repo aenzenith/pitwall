@@ -2022,6 +2022,8 @@ void main(){
         if (it.v === null) it.v = still ? v : 0;
         spring(it, "v", "vv", v, it.kind === "dial" ? 46 : 60, it.kind === "dial" ? 11 : 14, dt);
         if (el.dataset.ghost !== undefined) { const g = +el.dataset.ghost; if (it.g === null) it.g = still ? g : 0; spring(it, "g", "gv", g, 30, 10, dt); }
+        // A ghost taken away leaves no mark behind (the chat's effort meter shows one while pointed at).
+        else if (it.g !== null) { it.g = null; it.gv = 0; animating = true; }
         if (it.vv !== 0 || it.gv !== 0) animating = true;
       }
       if (time - it.born < 1.3 && !still) animating = true;
