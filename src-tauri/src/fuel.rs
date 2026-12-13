@@ -7,6 +7,10 @@
 //! week's limit the day took: told from the week as read at the day's first reading and after a
 //! refill, which the core writes into the day's file (`WeekMark`).
 //!
+//! Claude's limits are asked for only after a Claude of the account worked, or when the reading is
+//! half an hour old (`UsageWatch::refresh_due`), and a chat's Claude tells them between requests with
+//! its own answers (`Fuel::heard`), so the sidebar's share follows the work without more requests.
+//!
 //! Each Claude account (`accounts/`) has its limits read: the page, the menu bar, the alert and a
 //! board card waiting for the refill follow the account in use; the week's share of the day is
 //! the main account's (only its readings are written into the day's file).
@@ -42,11 +46,12 @@ use crate::i18n::t;
 use crate::registry::now_ms;
 use crate::settings::Settings;
 use crate::spend::{SessionSpend, Spend, SpendToday};
-use crate::usage::{Source, Status, UsageState, UsageWatch, Window};
+use crate::usage::{Heard, Source, Status, UsageState, UsageWatch, Window};
 use crate::{AppState, MAIN, POPOVER};
 
-/// How often today's logs are read again and the limits looked at; the limits hold themselves
-/// back to one request every few minutes, as Settings says (`Settings::fuel_every_ms`).
+/// How often today's logs are read again and the limits looked at; the limits are asked for only
+/// when a Claude of the account worked since they were read (or the reading is half an hour old),
+/// and no more often than Settings says (`Settings::fuel_every_ms`, `UsageWatch::refresh_due`).
 const EVERY: Duration = Duration::from_secs(30);
 /// The share of a limit that brings the notification.
 const ALERT_AT: f64 = 90.0;
@@ -402,7 +407,7 @@ impl Fuel {
                 let settings = state.core.settings();
                 if state.fuel.claude_on() {
                     state.fuel.follow_accounts(&settings);
-                    state.fuel.refresh_all(false, settings.fuel_every_ms());
+                    state.fuel.refresh_due(settings.fuel_every_ms(), &state.core.claudes_worked(), None);
                     state.fuel.read_spend(&app);
                 }
                 state.fuel.read_codex(&app, false);
@@ -529,6 +534,42 @@ impl Fuel {
             // And the laps: their fuel guard and "Dolunca".
             self.codex_to_laps(core);
             self.codex_alert(core, &in_use);
+        }
+    }
+
+    /// Each account's limits (only `only`'s, when named) read again where there is something new
+    /// to read: a Claude of it at work since the last reading (`worked`, by the account's id), or
+    /// that reading is old (`UsageWatch::refresh_due`).
+    fn refresh_due(&self, floor_ms: i64, worked: &HashMap<String, i64>, only: Option<&str>) {
+        let watches: Vec<(String, UsageWatch)> = lock(&self.usage).iter().filter(|(id, _)| only.is_none_or(|only| only == id)).cloned().collect();
+        for (id, watch) in watches {
+            watch.refresh_due(floor_ms, worked.get(&id).copied());
+        }
+    }
+
+    /// Pitwall's window or the popover came forward: the account in use's limits are read again
+    /// when a Claude of it worked since they were read, a minute after the last request at the
+    /// soonest, as the Fuel page's opening reads them; off the caller's thread.
+    pub fn looked(&self, app: &AppHandle) {
+        if !self.claude_on() {
+            return;
+        }
+        let app = app.clone();
+        thread::spawn(move || {
+            if let Some(state) = app.try_state::<AppState>() {
+                let settings = state.core.settings();
+                let floor = settings.fuel_every_ms().min(crate::usage::FORCED_FLOOR_MS);
+                state.fuel.refresh_due(floor, &state.core.claudes_worked(), Some(&in_use_id(&settings)));
+            }
+        });
+    }
+
+    /// What a chat's Claude said of the account `id`'s limits with one of its own answers
+    /// (`core/chat.rs`): it goes into that account's reading, no request made.
+    pub fn heard(&self, id: &str, heard: &Heard) {
+        let watch = lock(&self.usage).iter().find(|(known, _)| known == id).map(|(_, watch)| watch.clone());
+        if let Some(watch) = watch.filter(|_| self.claude_on()) {
+            watch.hear(heard);
         }
     }
 

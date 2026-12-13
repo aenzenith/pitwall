@@ -4,6 +4,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Fuel keeps up with your work",
+        "tr": "Yakıt artık işle birlikte güncelleniyor",
+        "de": "Der Tank bleibt auf dem Laufenden",
+        "es": "El combustible sigue tu trabajo",
+        "ru": "Топливо обновляется по ходу работы",
+        "ja": "燃料が作業に合わせて更新されます",
+        "zh-Hans": "燃料随工作及时更新"
+      },
+      "body": {
+        "en": "A chat updates the fuel with every answer, and after Claude works in a terminal its limits are read again. While Claude rests, nothing is asked.",
+        "tr": "Sohbet yakıtı her yanıtta tazeler, terminalde Claude çalıştıktan sonra da limitler yeniden okunur. Claude boştayken hiçbir şey sorulmaz.",
+        "de": "Ein Chat aktualisiert den Tank mit jeder Antwort, und nachdem Claude im Terminal gearbeitet hat, werden die Limits neu gelesen. Ruht Claude, wird nichts abgefragt.",
+        "es": "Un chat actualiza el combustible con cada respuesta, y después de que Claude trabaja en una terminal, los límites se vuelven a leer. Mientras Claude descansa, no se consulta nada.",
+        "ru": "Чат обновляет топливо с каждым ответом, а после работы Claude в терминале лимиты читаются заново. Пока Claude простаивает, ничего не запрашивается.",
+        "ja": "チャットは応答のたびに燃料を更新し、ターミナルで Claude が作業した後も上限を読み直します。Claude が休んでいる間は何も問い合わせません。",
+        "zh-Hans": "对话会随每次回复更新燃料，Claude 在终端里工作后也会重新读取限额。Claude 空闲时不会发起任何查询。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "GPT-6.3 Astra has a cost",
         "tr": "GPT-6.3 Astra'nın maliyeti görünüyor",
         "de": "GPT-6.3 Astra hat Kosten",

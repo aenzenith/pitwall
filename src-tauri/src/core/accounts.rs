@@ -1,6 +1,6 @@
 //! Claude's accounts in the core (`crate::accounts`): their settings, changed through their own
 //! commands only; the account a tab put back runs with; and how many Claude sessions run with
-//! each.
+//! each, and when one of each last worked.
 
 use super::*;
 use crate::accounts::login_end::{self, LoginEnd};
@@ -64,14 +64,45 @@ impl Core {
     /// How many Claude sessions run with each account now, by its id: a session under a tab of
     /// Pitwall's that runs with another account is that one's, every other the main one's.
     pub fn claudes_by_account(&self) -> HashMap<String, usize> {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        self.each_claude(|account, _| *counts.entry(account).or_default() += 1);
+        counts
+    }
+
+    /// When a Claude of each account was last at work, by the account's id, in ms (as
+    /// `claudes_by_account` tells their accounts): now for one at work, or one whose Claude Code
+    /// doesn't say (no `status`), else when its status last changed, which a turn that began or
+    /// ended moves. A chat's, and any other run without a terminal (`entrypoint` `sdk-*`), is left
+    /// out: a chat hears its limits with its own answers. For the Fuel page's limits, which are
+    /// asked for only after some work (`UsageWatch::refresh_due`).
+    pub fn claudes_worked(&self) -> HashMap<String, i64> {
+        let now = crate::registry::now_ms();
+        let mut worked: HashMap<String, i64> = HashMap::new();
+        self.each_claude(|account, run| {
+            if run.entrypoint.as_deref().is_some_and(|entry| entry.starts_with("sdk")) {
+                return;
+            }
+            let at = match (run.status.as_deref(), run.status_at) {
+                (Some("busy") | None, _) | (_, None) => now,
+                (_, Some(at)) => at,
+            };
+            let at = i64::try_from(at).unwrap_or(i64::MAX);
+            let latest = worked.entry(account).or_insert(at);
+            *latest = (*latest).max(at);
+        });
+        worked
+    }
+
+    /// Each running Claude session with the id of the account it runs with: a session under a
+    /// tab of Pitwall's that runs with another account is that one's, every other the main one's.
+    fn each_claude(&self, mut each: impl FnMut(String, &super::sessions::Running)) {
         let Some(running) = self.running_cached() else {
-            return HashMap::new();
+            return;
         };
         let shells = self.terminal_shells();
         // A Codex tab's account is a Codex account: a Claude run in it is the main account's.
         let tabs: HashMap<u64, Option<String>> = self.lock().terminal_list.iter().filter(|view| view.kind != Agent::Codex.tab_kind()).map(|view| (view.id, view.account.clone())).collect();
 
-        let mut counts: HashMap<String, usize> = HashMap::new();
         for run in running.values() {
             let account = run
                 .lineage
@@ -79,9 +110,8 @@ impl Core {
                 .find_map(|pid| shells.iter().find(|(shell, _, _)| shell == pid))
                 .and_then(|(_, terminal, _)| tabs.get(terminal).cloned().flatten())
                 .unwrap_or_else(|| MAIN.to_string());
-            *counts.entry(account).or_default() += 1;
+            each(account, run);
         }
-        counts
     }
 }
 

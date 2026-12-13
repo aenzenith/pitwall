@@ -567,7 +567,7 @@
   "settings.fuelInBar": "Show the fuel left in the menu bar",
   "settings.fuelInPopover": "Show the gauges in the menu bar window",
   "settings.fuelEvery": "Ask for the limits every",
-  "settings.fuelEveryHint": "How often Anthropic is asked for Claude's limits. Asked too often, Anthropic stops answering for a while; Pitwall then waits until the time it is told.",
+  "settings.fuelEveryHint": "While Claude works, Anthropic is asked for its limits no more often than this; while it rests, they are asked once every half hour. A chat brings them with each answer, without asking. Asked too often, Anthropic stops answering for a while; Pitwall then waits until the time it is told.",
   "settings.agents.fuelTitle": "Where the limits come from",
   "settings.agents.fuelText.codex": "Codex's limits are read from its own logs: as fresh as its last request, never asked for.",
   "settings.fuelEveryMinutes": "{count} min",

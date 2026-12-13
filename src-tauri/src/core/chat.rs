@@ -1850,6 +1850,8 @@ impl Core {
     /// once a message's turn began (`chat_name`). Always reads on.
     fn chat_frame(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, mut frame: Value, seq: u64) -> bool {
         let (mut state, mut title, mut adopted, mut name, mut remote) = (false, false, None, None, false);
+        // What a Claude chat's CLI said of the account's limits, for the Fuel page (`usage::hear`).
+        let mut heard = None;
         {
             let mut shared = tab.lock();
             if shared.generation != generation || !shared.running {
@@ -2022,6 +2024,14 @@ impl Core {
                     // The turn is over: no card of it is still open, but a background subagent's.
                     state |= tab.close_pending(&mut shared, false);
                 }
+                // The CLI read the account's limits off its own answer: no request is made for them.
+                ("rate_limit_event", _) => {
+                    if tab.agent == Agent::Claude {
+                        heard = crate::usage::heard_of(&frame, now_ms() as i64);
+                    }
+                    wire::sanitize(&mut frame);
+                    tab.push(&mut shared, frame);
+                }
                 _ => {
                     wire::sanitize(&mut frame);
                     tab.push(&mut shared, frame);
@@ -2044,6 +2054,10 @@ impl Core {
         }
         if let Some((session, from)) = name {
             self.chat_name(tab, generation, session, from);
+        }
+        if let Some(heard) = heard {
+            let account = tab.account().map_or_else(|| crate::accounts::MAIN.to_string(), |(id, _)| id);
+            self.emit(CoreEvent::FuelHeard { account, heard });
         }
         true
     }

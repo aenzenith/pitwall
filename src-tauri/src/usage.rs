@@ -9,6 +9,12 @@
 //! Claude Code itself, asked through its own CLI (`claude auth status`, `Core::renew_claude_token`),
 //! and read again; one it doesn't renew is only reported. The token lives in memory for one request
 //! and goes nowhere else: not to disk, logs, errors or the UI.
+//!
+//! The endpoint is asked only when there is something new to read (`UsageWatch::refresh_due`): a
+//! Claude of the account worked since the last reading, or that reading is half an hour old; never
+//! sooner than Settings says after the last request. Between two requests a chat's Claude tells
+//! the 5-hour session and the week with each of its own answers (`rate_limit_event`, `heard_of`),
+//! which costs no request: what it says goes into the reading (`UsageWatch::hear`).
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -28,7 +34,18 @@ const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(30);
 const EXPIRY_MARGIN_MS: i64 = 60_000;
 /// After a request, a refresh asked for by hand waits this long; a background one as long as
 /// Settings says (`Settings::fuel_every_ms`).
-const FORCED_FLOOR_MS: i64 = 60_000;
+pub const FORCED_FLOOR_MS: i64 = 60_000;
+/// A reading this old is read again with no Claude of the account at work (`refresh_due`): what was
+/// used elsewhere (claude.ai, the phone, another Mac) shows within it.
+const IDLE_MS: i64 = 30 * 60_000;
+/// What a chat heard that changes nothing goes to the windows no more often than this, so the
+/// reading's age stays true without every request of a turn telling them (`hear`).
+const HEARD_TELL_MS: i64 = 60_000;
+/// Two refills closer than this are one window's: the moment moves by a fraction of a second from
+/// one reading to the next.
+const SAME_WINDOW_MS: i64 = 60 * 60_000;
+/// The windows a chat's Claude tells of (`heard_of`).
+const HEARD: [&str; 2] = ["five_hour", "seven_day"];
 /// How long a 429 without a usable `Retry-After` keeps us away.
 const DEFAULT_BACKOFF_MS: i64 = 5 * 60_000;
 const MAX_BACKOFF_MS: i64 = 24 * 60 * 60_000;
@@ -138,6 +155,20 @@ struct Inner {
     state: UsageState,
     busy: bool,
     last: Option<Attempt>,
+    /// The windows a chat last told of and when (`hear`): a request out meanwhile answers with
+    /// what was so as it was asked, so they stay over its answer where they say more.
+    heard: Option<(i64, Vec<Window>)>,
+    /// When the windows were last told of a chat's word (`HEARD_TELL_MS`).
+    told: i64,
+}
+
+/// What a chat's Claude said of the limits with one of its own answers (`heard_of`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Heard {
+    /// When the CLI wrote it, in ms; else when it came.
+    pub at: i64,
+    /// The 5-hour session and the week, as the endpoint words them (percent used, refill in ms).
+    pub windows: Vec<Window>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -159,7 +190,7 @@ impl UsageWatch {
     /// its token when it lapsed, and says whether it did ask (`fetch`). `on_change` runs, on
     /// whichever thread made the change, each time `state()` changes.
     pub fn new(source: Source, renew: impl Fn() -> bool + Send + Sync + 'static, on_change: impl Fn() + Send + Sync + 'static) -> Self {
-        let inner = Inner { state: UsageState::loading(), busy: false, last: None };
+        let inner = Inner { state: UsageState::loading(), busy: false, last: None, heard: None, told: 0 };
         UsageWatch { shared: Arc::new(Shared { source, inner: Mutex::new(inner), renew: Box::new(renew), on_change: Box::new(on_change) }) }
     }
 
@@ -197,6 +228,149 @@ impl UsageWatch {
             self.shared.finish(now, Report { plan: None, reached_api: false, result: Err(Problem::Failed("network")) });
         }
     }
+
+    /// Reads the limits again, as nobody asked for it, only when there is something new to read: a
+    /// Claude of the account was at work after the last reading (`worked`, the latest moment it
+    /// was, in ms), or that reading is `IDLE_MS` old. Never sooner than `floor_ms` after the last
+    /// request, nor inside a 429's wait (`may_start`).
+    pub fn refresh_due(&self, floor_ms: i64, worked: Option<i64>) {
+        let due = {
+            let inner = self.shared.lock();
+            !inner.busy && due(now_ms(), floor_ms, worked, inner.last, inner.state.fetched_at, inner.state.retry_at)
+        };
+        if due {
+            self.refresh(false, floor_ms);
+        }
+    }
+
+    /// What a chat's Claude said of the 5-hour session and the week goes into the reading, as
+    /// `hear` puts it; the windows are told when a share or a refill moved, else once a minute at
+    /// most for the reading's age. A word older than the reading changes nothing.
+    pub fn hear(&self, heard: &Heard) {
+        let now = now_ms();
+        {
+            let mut inner = self.shared.lock();
+            let Some(mut changed) = take_heard(&mut inner.state, heard, now) else {
+                return;
+            };
+            inner.heard = Some((now, heard.windows.clone()));
+            // Claude answers with this account: whatever kept the last request from reading
+            // (a sign-in, a 429, the network) doesn't keep the reading from being current.
+            if !matches!(inner.state.status, Status::Ready | Status::Loading) {
+                inner.state.status = Status::Ready;
+                inner.state.error = None;
+                changed = true;
+            }
+            if !changed && now - inner.told < HEARD_TELL_MS {
+                return;
+            }
+            inner.told = now;
+        }
+        (self.shared.on_change)();
+    }
+}
+
+/// Whether a request nobody asked for is due (`UsageWatch::refresh_due`). After a check that
+/// stopped at the sign-in, as before: every minute, there being no request to spare.
+fn due(now: i64, floor_ms: i64, worked: Option<i64>, last: Option<Attempt>, read_at: Option<i64>, retry_at: Option<i64>) -> bool {
+    if !may_start(now, false, floor_ms, last, retry_at) {
+        return false;
+    }
+    if !last.is_some_and(|last| last.reached_api) {
+        return true;
+    }
+    let read = read_at.unwrap_or(0);
+    worked.is_some_and(|at| at > read) || now - read >= IDLE_MS.max(floor_ms)
+}
+
+/// Puts what a chat heard into `state`'s reading, every window or none (`hear`); whether a share
+/// or a refill moved. None when one of its windows is older than the one held: a word heard late
+/// (a chat's frames replayed as it is taken back) never takes the gauge back, nor makes the
+/// reading look newer.
+fn take_heard(state: &mut UsageState, heard: &Heard, now: i64) -> Option<bool> {
+    if heard.windows.is_empty() {
+        return None;
+    }
+    let mut usage = state.usage.clone().unwrap_or(Usage { windows: Vec::new(), extra: None });
+    let mut changed = state.usage.is_none();
+    for window in &heard.windows {
+        changed |= hear(&mut usage.windows, window, now)?;
+    }
+    state.usage = Some(usage);
+    let at = heard.at.min(now);
+    if state.fetched_at.is_none_or(|read| at > read) {
+        state.fetched_at = Some(at);
+    }
+    Some(changed)
+}
+
+/// One window heard, put into `windows`: one not held is added in its place, a later window (its
+/// refill more than an hour on, or the held one's past) takes the held one's place, and within one
+/// window the share only grows, as it does until the refill. Whether it moved; none when the
+/// window heard is older than the one held.
+fn hear(windows: &mut Vec<Window>, heard: &Window, now: i64) -> Option<bool> {
+    let Some(held) = windows.iter_mut().find(|window| window.id == heard.id) else {
+        windows.push(heard.clone());
+        windows.sort_by_key(|window| rank(&window.id));
+        return Some(true);
+    };
+    let later = match (held.resets_at, heard.resets_at) {
+        // The held window refilled: the one heard is the next, unless it is that same old one.
+        (Some(was), next) if was <= now => next.is_none_or(|at| at > now),
+        (Some(was), Some(at)) if at > was + SAME_WINDOW_MS => true,
+        (Some(was), Some(at)) if at < was - SAME_WINDOW_MS => return None,
+        (Some(_), Some(_)) | (None, None) => false,
+        // The window began since it was read.
+        (None, Some(at)) => at > now,
+        // Heard as not begun while one under way is held: a word from before it began.
+        (Some(_), None) => return None,
+    };
+    if later {
+        let moved = held.used != heard.used || held.resets_at != heard.resets_at;
+        held.used = heard.used;
+        held.resets_at = heard.resets_at;
+        return Some(moved);
+    }
+    if heard.used > held.used {
+        held.used = heard.used;
+        return Some(true);
+    }
+    Some(false)
+}
+
+/// Where a window stands among the others: the session first, then the week.
+fn rank(id: &str) -> u8 {
+    match id {
+        "five_hour" => 0,
+        "seven_day" => 1,
+        _ => 2,
+    }
+}
+
+/// What a chat's frame says of the limits: a `rate_limit_event`'s 5-hour session and week, which
+/// Claude Code reads off its own answers' headers (`unifiedWindows`; an older one names only the
+/// window that binds, `rateLimitType`, with its `utilization`), a share of one turned into percent.
+/// Its `written_at`, when it has one, is when it was so. None for any other frame, or one that
+/// tells neither.
+pub fn heard_of(frame: &Value, now: i64) -> Option<Heard> {
+    if frame.get("type").and_then(Value::as_str) != Some("rate_limit_event") {
+        return None;
+    }
+    let info = frame.get("rate_limit_info")?;
+    let window = |id: &str, said: &Value| {
+        let used = said.get("utilization").and_then(Value::as_f64).filter(|share| share.is_finite() && *share >= 0.0)?;
+        let resets_at = said.get("resetsAt").and_then(Value::as_f64).filter(|at| at.is_finite() && *at > 0.0).map(|at| (at * 1000.0) as i64);
+        Some(Window { id: id.to_string(), name: None, used: (used * 10_000.0).round() / 100.0, resets_at })
+    };
+    let windows: Vec<Window> = match info.get("unifiedWindows").and_then(Value::as_object) {
+        Some(unified) => HEARD.iter().filter_map(|id| unified.get(*id).and_then(|said| window(id, said))).collect(),
+        None => info.get("rateLimitType").and_then(Value::as_str).filter(|id| HEARD.contains(id)).and_then(|id| window(id, info)).into_iter().collect(),
+    };
+    if windows.is_empty() {
+        return None;
+    }
+    let at = frame.get("written_at").and_then(Value::as_str).and_then(parse_rfc3339).unwrap_or(now);
+    Some(Heard { at, windows })
 }
 
 impl Shared {
@@ -209,25 +383,35 @@ impl Shared {
             let mut inner = self.lock();
             inner.busy = false;
             inner.last = Some(Attempt { at: started, reached_api: report.reached_api });
+            // What a chat heard while the request was out (`hear`) is newer than its answer.
+            let heard = inner.heard.as_ref().filter(|(at, _)| *at > started).map(|(_, windows)| windows.clone());
             let state = &mut inner.state;
             if report.plan.is_some() {
                 state.plan = report.plan;
             }
+            // A failure leaves a reading a chat made current meanwhile as it is: current.
+            let failed = |status: Status| if heard.is_some() { Status::Ready } else { status };
             match report.result {
-                Ok(usage) => {
+                Ok(mut usage) => {
+                    let now = now_ms();
+                    for window in heard.iter().flatten() {
+                        let _ = hear(&mut usage.windows, window, now);
+                    }
                     state.status = Status::Ready;
                     state.usage = Some(usage);
-                    state.fetched_at = Some(now_ms());
+                    state.fetched_at = Some(now);
                 }
-                Err(Problem::SignedOut) => state.status = Status::SignedOut,
-                Err(Problem::Expired) => state.status = Status::Expired,
+                Err(Problem::SignedOut) => state.status = failed(Status::SignedOut),
+                Err(Problem::Expired) => state.status = failed(Status::Expired),
                 Err(Problem::RateLimited(at)) => {
-                    state.status = Status::RateLimited;
+                    state.status = failed(Status::RateLimited);
                     state.retry_at = Some(at);
                 }
                 Err(Problem::Failed(code)) => {
-                    state.status = Status::Error;
-                    state.error = Some(code.to_string());
+                    state.status = failed(Status::Error);
+                    if heard.is_none() {
+                        state.error = Some(code.to_string());
+                    }
                 }
             }
         }
@@ -565,11 +749,6 @@ pub fn parse_usage(body: &str) -> Option<Usage> {
         windows.push(Window { id, name: Some(model.to_string()), used, resets_at });
     }
 
-    let rank = |id: &str| match id {
-        "five_hour" => 0,
-        "seven_day" => 1,
-        _ => 2,
-    };
     windows.sort_by_key(|w| rank(&w.id));
 
     let extra = root.get("spend").and_then(spend_extra).or_else(|| root.get("extra_usage").and_then(legacy_extra));
@@ -802,6 +981,66 @@ mod tests {
         }"#;
         assert_eq!(parse_usage(body).unwrap().extra.unwrap().monthly_limit, Some(20.0));
         assert_eq!(parse_usage("[]"), None);
+    }
+
+    /// A chat's frame as Claude Code 2.1.346 writes it (December 2026).
+    const HEARD_FRAME: &str = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1797120600,"rateLimitType":"five_hour","overageStatus":"rejected","isUsingOverage":false,"unifiedWindows":{"five_hour":{"utilization":0.78,"resetsAt":1797120600,"status":"allowed"},"seven_day":{"utilization":0.25,"resetsAt":1797512400,"status":"allowed"}}},"uuid":"afe4eac7-e57c-484b-8a8d-42024e876ba5","session_id":"1aa35477-c51e-4e3f-bfd7-a4c04cd5f1d2","written_at":"2026-12-12T21:36:00.604Z"}"#;
+
+    #[test]
+    fn a_chats_word_moves_the_reading_forward_and_never_back() {
+        let now = 1_797_112_000_000;
+        let frame: Value = serde_json::from_str(HEARD_FRAME).unwrap();
+        let heard = heard_of(&frame, now).unwrap();
+        assert_eq!(heard.at, 1_797_111_360_604);
+        let window = |id: &str, used: f64, resets_at: i64| Window { id: id.into(), name: None, used, resets_at: Some(resets_at) };
+        assert_eq!(heard.windows, vec![window("five_hour", 78.0, 1_797_120_600_000), window("seven_day", 25.0, 1_797_512_400_000)]);
+
+        // Over the endpoint's reading: the shares move up, a model's week and Extra Usage stay.
+        let mut state = UsageState::loading();
+        state.status = Status::Ready;
+        state.fetched_at = Some(now - 3_600_000);
+        let opus = window("seven_day_opus", 40.0, 1_797_512_400_000);
+        state.usage = Some(Usage { windows: vec![window("five_hour", 70.0, 1_797_120_599_966), window("seven_day", 25.0, 1_797_512_399_950), opus.clone()], extra: None });
+        assert_eq!(take_heard(&mut state, &heard, now), Some(true));
+        let windows = &state.usage.as_ref().unwrap().windows;
+        assert_eq!((windows[0].used, windows[1].used, &windows[2]), (78.0, 25.0, &opus));
+        assert_eq!(state.fetched_at, Some(heard.at));
+
+        // A word heard late (a chat's frames replayed): a lower share of the same window, or a
+        // window that has refilled, takes nothing back.
+        let mut late = heard.clone();
+        late.windows[0].used = 60.0;
+        assert_eq!(take_heard(&mut state, &late, now), Some(false));
+        assert_eq!(state.usage.as_ref().unwrap().windows[0].used, 78.0);
+        let mut old = heard.clone();
+        old.windows[1].resets_at = Some(1_796_907_600_000);
+        assert_eq!(take_heard(&mut state, &old, now), None);
+        assert_eq!(state.usage.as_ref().unwrap().windows[1].resets_at, Some(1_797_512_399_950));
+
+        // After the refill the next window's share starts over.
+        let after = 1_797_121_000_000;
+        let mut next = heard.clone();
+        next.windows[0] = window("five_hour", 3.0, 1_797_138_600_000);
+        assert_eq!(take_heard(&mut state, &next, after), Some(true));
+        assert_eq!(state.usage.as_ref().unwrap().windows[0].used, 3.0);
+    }
+
+    #[test]
+    fn the_endpoint_is_asked_only_after_work_and_never_sooner_than_settings_say() {
+        let now = 1_797_110_000_000;
+        let five = 5 * 60_000;
+        let asked = |ago: i64| Some(Attempt { at: now - ago, reached_api: true });
+        let read = Some(now - 6 * 60_000);
+        // Nothing worked since the reading: not asked until it is half an hour old.
+        assert!(!due(now, five, None, asked(6 * 60_000), read, None));
+        assert!(!due(now, five, Some(now - 7 * 60_000), asked(6 * 60_000), read, None));
+        assert!(due(now, five, None, asked(31 * 60_000), Some(now - 31 * 60_000), None));
+        // A Claude worked after it: asked, once Settings' rest is over and no 429 holds it back.
+        assert!(due(now, five, Some(now - 60_000), asked(6 * 60_000), read, None));
+        assert!(!due(now, five, Some(now), asked(4 * 60_000), Some(now - 4 * 60_000), None));
+        assert!(!due(now, five, Some(now), asked(6 * 60_000), read, Some(now + 60_000)));
+        // Never read: asked at once.
+        assert!(due(now, five, None, None, None, None));
     }
 
     #[test]

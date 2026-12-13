@@ -573,7 +573,7 @@
   "settings.fuelInBar": "Mostrar el combustible restante en la barra de menús",
   "settings.fuelInPopover": "Mostrar los indicadores en la ventana de la barra de menús",
   "settings.fuelEvery": "Consultar los límites cada",
-  "settings.fuelEveryHint": "Con qué frecuencia se consultan a Anthropic los límites de Claude. Si se pregunta demasiado a menudo, Anthropic deja de responder durante un rato; Pitwall espera entonces hasta la hora que se le indica.",
+  "settings.fuelEveryHint": "Mientras Claude trabaja, sus límites se consultan a Anthropic como mucho con esta frecuencia; cuando descansa, se consultan cada media hora. Un chat los trae con cada respuesta, sin hacer ninguna consulta. Si se pregunta demasiado a menudo, Anthropic deja de responder durante un rato; Pitwall espera entonces hasta la hora que se le indica.",
   "settings.agents.fuelTitle": "De dónde salen los límites",
   "settings.agents.fuelText.codex": "Los límites de Codex se leen de sus propios registros: tan recientes como su última petición, sin preguntar a nadie.",
   "settings.fuelEveryMinutes": "{count} min",

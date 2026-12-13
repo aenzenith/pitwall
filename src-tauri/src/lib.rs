@@ -163,6 +163,11 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
         CoreEvent::Chat { id, seq, frames } => {
             let _ = app.emit_to(MAIN, "chat", serde_json::json!({ "id": id, "seq": seq, "frames": frames }));
         }
+        CoreEvent::FuelHeard { account, heard } => {
+            if let Some(state) = app.try_state::<AppState>() {
+                state.fuel.heard(&account, &heard);
+            }
+        }
         CoreEvent::ChatExit { id, code, reason, stderr } => {
             let _ = app.emit_to(MAIN, "chat-exit", serde_json::json!({ "id": id, "code": code, "reason": reason, "stderr": stderr }));
         }
@@ -488,6 +493,12 @@ pub fn run() {
             // The popover behaves like a menu: it goes away when it loses focus (and, on macOS, at
             // any click outside Pitwall: `tray::hide_popover_on_outside_click`).
             WindowEvent::Focused(false) if window.label() == POPOVER => tray::hide_popover(window.app_handle()),
+            // Its fuel, as the window's sidebar's.
+            WindowEvent::Focused(true) if window.label() == POPOVER => {
+                if let Some(state) = window.app_handle().try_state::<AppState>() {
+                    state.fuel.looked(window.app_handle());
+                }
+            }
             // It sizes itself to its content; above a taskbar it grows upwards, away from the icon.
             #[cfg(windows)]
             WindowEvent::Resized(_) if window.label() == POPOVER => tray::keep_popover_by_icon(window.app_handle()),
@@ -504,6 +515,10 @@ pub fn run() {
             WindowEvent::Focused(true) if window.label() == MAIN => {
                 #[cfg(windows)]
                 windows::main_minimized(window);
+                // The sidebar's fuel: read again if Claude worked since it was read.
+                if let Some(state) = window.app_handle().try_state::<AppState>() {
+                    state.fuel.looked(window.app_handle());
+                }
                 if let Some(switcher) = window.app_handle().get_webview_window(SWITCHER) {
                     if switcher.is_visible().unwrap_or(false) {
                         let _ = windows::hide(&switcher);

@@ -567,7 +567,7 @@
   "settings.fuelInBar": "Tankstand in der Menüleiste anzeigen",
   "settings.fuelInPopover": "Tankanzeigen im Menüleistenfenster einblenden",
   "settings.fuelEvery": "Limits abfragen alle",
-  "settings.fuelEveryHint": "So oft wird Anthropic nach Claudes Limits gefragt. Wird zu oft gefragt, antwortet Anthropic eine Weile nicht mehr; Pitwall wartet dann bis zur genannten Uhrzeit.",
+  "settings.fuelEveryHint": "Solange Claude arbeitet, werden seine Limits höchstens so oft bei Anthropic abgefragt; ruht Claude, geschieht das jede halbe Stunde. Ein Chat bringt sie mit jeder Antwort mit, ohne zu fragen. Wird zu oft gefragt, antwortet Anthropic eine Weile nicht mehr; Pitwall wartet dann bis zur genannten Uhrzeit.",
   "settings.agents.fuelTitle": "Woher die Limits stammen",
   "settings.agents.fuelText.codex": "Die Limits von Codex stammen aus seinen eigenen Protokollen: so aktuell wie seine letzte Anfrage, nie eigens abgefragt.",
   "settings.fuelEveryMinutes": "{count} min",

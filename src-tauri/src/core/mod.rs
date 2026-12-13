@@ -200,6 +200,9 @@ pub enum CoreEvent {
     /// A chat tab's process ended, after its last frames: its exit code, why, and the end of what
     /// it wrote on stderr when that wasn't a close.
     ChatExit { id: u64, code: Option<i32>, reason: crate::chat::ChatExitReason, stderr: Option<String> },
+    /// A Claude chat's CLI said what is used of the account's limits with one of its answers
+    /// (`rate_limit_event`), for the Fuel page (`fuel.rs`): the account's id and what it said.
+    FuelHeard { account: String, heard: crate::usage::Heard },
 }
 
 pub type Sink = Arc<dyn Fn(CoreEvent) + Send + Sync>;
