@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.39.0](https://github.com/aenzenith/pitwall/compare/v1.38.1...v1.39.0) (2026-12-13)
+
+
+### Features
+
+* **appearance:** the road rests where it isn't looked at ([d8e63b8](https://github.com/aenzenith/pitwall/commit/d8e63b8a05bd8e503181a72bea61c38634e23eb1))
+
+
+### Improvements
+
+* **fuel:** Codex's GPT-6.3 Astra was priced ([5169a1f](https://github.com/aenzenith/pitwall/commit/5169a1f3c6d952b02c760ccf36a5623943300ee0))
+* **fuel:** the sidebar's fuel moved only on the Fuel page ([ae764fb](https://github.com/aenzenith/pitwall/commit/ae764fb6888ca6f781b24b970c4cec6f2e86b71c))
+
+
+### Performance
+
+* each small window loaded the whole app ([19a2c63](https://github.com/aenzenith/pitwall/commit/19a2c63078fecd4dc4379fef4f3273e03cd80ce9))
+
 ## [1.38.1](https://github.com/aenzenith/pitwall/compare/v1.38.0...v1.38.1) (2026-12-12)
 
 
