@@ -10,7 +10,6 @@ import { useNoteImages } from "../lib/cardImages";
 import { TAB_ROOM } from "../lib/panel";
 import { primary } from "../lib/platform";
 import { api, snapshot } from "../lib/store";
-import { measure } from "../lib/terminals";
 
 /** A title is this long at most, as in the board's card dialog. */
 const TITLE_MAX = 200;
@@ -38,9 +37,16 @@ export type CaptureHost = {
 /**
  * The size the terminal panel gives a new Claude tab, so its shell starts near that size: what the
  * Board page measures before it gives a card (BoardView: `terminalSize`), as the window and the
- * panel are at their defaults (this window can't measure that one).
+ * panel are at their defaults (this window can't measure that one). The terminal's code (xterm) is
+ * loaded only for it, at the first card given from here.
  */
-function tabSize(): { cols: number; rows: number } | null {
+async function tabSize(): Promise<{ cols: number; rows: number } | null> {
+  let measure: typeof import("../lib/terminals").measure;
+  try {
+    ({ measure } = await import("../lib/terminals"));
+  } catch {
+    return null;
+  }
   const host = document.createElement("div");
   host.style.cssText = `position: fixed; left: -10000px; top: 0; width: ${TAB_ROOM.width}px; height: ${TAB_ROOM.height}px; visibility: hidden`;
   document.body.appendChild(host);
@@ -209,7 +215,7 @@ export function useCapture(host: CaptureHost) {
 
     giving.value = true;
     try {
-      const tab = await api.boardGive(card.id, "new", tabSize());
+      const tab = await api.boardGive(card.id, "new", await tabSize());
       if (tab) void emitTo("main", "reveal-terminal", { path: card.path, id: tab.id });
       void api.openWindow();
     } catch (failure) {

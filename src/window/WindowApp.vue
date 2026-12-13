@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from "vue";
 
 import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
@@ -37,43 +37,47 @@ import { lapAsked, lapNewIn } from "../lib/laps";
 import { radio } from "../lib/overview";
 import { applyDrop, createTeam, deleteTeam, leaveTeam, looseProjects, membersOf, moveToTeam, nudgeTeam, renameTeam, startTeam, stopTeam, teamAsk, teamOf, teams, teamState } from "../lib/teams";
 import type { Agent, Card, Project, Team } from "../lib/types";
-import BoardView from "./BoardView.vue";
-import DayView from "./DayView.vue";
 import NightGround from "./night/NightGround.vue";
 import OverviewView from "./overview/OverviewView.vue";
-import DepsView from "./DepsView.vue";
-import CheckpointView from "./CheckpointView.vue";
-import RunCall from "./checkpoint/RunCall.vue";
-import MailView from "./mail/MailView.vue";
 import { listenMail, mailFresh, mailOn } from "../lib/mail";
 import { checkpointCount, checkpointPick, hostsOn, pageAsked, runCall } from "../lib/checkpoint";
-import FuelView from "./FuelView.vue";
-import LapsView from "./LapsView.vue";
+import { lazy, warm } from "../lib/lazy";
 import ProjectDetail from "./ProjectDetail.vue";
 import ProjectMenu from "./ProjectMenu.vue";
 import ProjectSuggestions from "./ProjectSuggestions.vue";
-import ResumeDialog from "./ResumeDialog.vue";
-import SessionsView from "./SessionsView.vue";
 import SetupView from "./SetupView.vue";
 import TeamDetail from "./TeamDetail.vue";
-import TeamsDialog from "./team/TeamsDialog.vue";
 import TerminalPanel from "./TerminalPanel.vue";
-import SettingsView from "./SettingsView.vue";
-import UpdateDialog from "./UpdateDialog.vue";
 import FlagDialog from "./FlagDialog.vue";
 import UnsavedDialog from "./files/UnsavedDialog.vue";
 import MailQuitAsk from "./mail/MailQuitAsk.vue";
 import FilesWindows from "./files/FilesWindows.vue";
 import { KIT } from "../lib/hud/kit";
 import { projectTick } from "../lib/hud/tick";
-import WhatsNewDialog from "./WhatsNewDialog.vue";
-import TeamDeleteDialog from "./team/TeamDeleteDialog.vue";
 import TeamHead from "./team/TeamHead.vue";
-import TeamNameDialog from "./team/TeamNameDialog.vue";
 import TitleBar from "./TitleBar.vue";
 import AgentFound from "./settings/AgentFound.vue";
-import StartChatDialog from "./chat/StartChatDialog.vue";
 import { chatAsks } from "../lib/chat/open";
+
+// The pages but the Overview (where the window opens) and the dialogs: each a chunk of its own, read
+// when it first shows, the sidebar's pages ahead once the window is up (`warm`, below).
+const DayView = lazy(() => import("./DayView.vue"));
+const FuelView = lazy(() => import("./FuelView.vue"));
+const SessionsView = lazy(() => import("./SessionsView.vue"));
+const BoardView = lazy(() => import("./BoardView.vue"));
+const CheckpointView = lazy(() => import("./CheckpointView.vue"));
+const MailView = lazy(() => import("./mail/MailView.vue"));
+const LapsView = lazy(() => import("./LapsView.vue"));
+const DepsView = lazy(() => import("./DepsView.vue"));
+const SettingsView = lazy(() => import("./SettingsView.vue"));
+const UpdateDialog = lazy(() => import("./UpdateDialog.vue"));
+const ResumeDialog = lazy(() => import("./ResumeDialog.vue"));
+const WhatsNewDialog = lazy(() => import("./WhatsNewDialog.vue"));
+const TeamsDialog = lazy(() => import("./team/TeamsDialog.vue"));
+const TeamNameDialog = lazy(() => import("./team/TeamNameDialog.vue"));
+const TeamDeleteDialog = lazy(() => import("./team/TeamDeleteDialog.vue"));
+const StartChatDialog = lazy(() => import("./chat/StartChatDialog.vue"));
+const RunCall = lazy(() => import("./checkpoint/RunCall.vue"));
 
 const filter = ref<Filter>("all");
 /** The Overview (where the window opens), the project list, the day's timeline, Claude's sessions,
@@ -124,6 +128,20 @@ onBeforeUnmount(() => {
 onMounted(() => {
   void listenMail();
 });
+
+/** The sidebar's pages and Settings, read ahead a few seconds after the window came up (its first
+ * frames, the road's fly-in and the first state are its own), so a page's first showing is as quick
+ * as any other. Posta and the checkpoint only while the sidebar offers them. */
+let warmAt = 0;
+onMounted(() => {
+  warmAt = window.setTimeout(() => {
+    const pages: Component[] = [BoardView, SessionsView, DayView, FuelView, LapsView, DepsView];
+    if (hostsOn.value) pages.push(CheckpointView);
+    if (mailOn.value) pages.push(MailView);
+    warm([...pages, SettingsView]);
+  }, 3000);
+});
+onBeforeUnmount(() => window.clearTimeout(warmAt));
 
 /** Beside Turlar: the jobs whose last run failed or that paused themselves. */
 const lapsBadge = computed(() => laps.value?.failing ?? 0);

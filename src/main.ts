@@ -9,17 +9,14 @@ import "./styles/hud.css";
 
 import { holdWhileWindowMoves } from "./lib/holding";
 import { mountBare } from "./lib/hud/bare";
-import { language } from "./lib/i18n";
+import { language, spoken } from "./lib/i18n";
 import { isWindows, platform } from "./lib/platform";
 import { connect, visible } from "./lib/store";
 import { followGround, followLook, followTheme } from "./lib/theme";
-import Popover from "./popover/Popover.vue";
-import Switcher from "./switcher/Switcher.vue";
-import TerminalsApp from "./terminals/TerminalsApp.vue";
-import Tower from "./tower/Tower.vue";
-import WindowApp from "./window/WindowApp.vue";
 
-// Every window loads the same page; the window label picks the surface.
+// Every window loads the same page; the window label picks the surface, and only that surface's
+// code is loaded (each one a chunk of its own: the popover never carries the main window's pages,
+// the terminals or the editor).
 const label = getCurrentWindow().label;
 
 document.documentElement.dataset.surface = label;
@@ -28,12 +25,12 @@ document.documentElement.dataset.surface = label;
 // borderless window's ground) branch on it.
 document.documentElement.dataset.platform = platform;
 
-// dark | light: the token set every surface is drawn with (tokens.css), from Settings › General
+// dark | light: the token set every surface is drawn with (tokens.css), from Settings › Appearance
 // or the system, and again whenever either changes.
 followTheme();
 
 // quality | performance: how every surface is drawn (lib/hud/kit, window/night/NightGround,
-// styles/hud.css), from Settings › General, and again whenever it changes.
+// styles/hud.css), from Settings › Appearance, and again whenever it changes.
 followLook();
 
 // scene | frozen | plain: what the main window stands on in the dark theme (styles/night.css,
@@ -76,11 +73,22 @@ document.addEventListener("contextmenu", (event) => {
   const selected = !!target?.closest(".selectable") && !target.closest("a") && !(getSelection()?.isCollapsed ?? true);
   if (!field && !selected) event.preventDefault();
 });
-const surfaces = { popover: Popover, switcher: Switcher, tower: Tower, terminals: TerminalsApp } as const;
+const surfaces = {
+  popover: () => import("./popover/Popover.vue"),
+  switcher: () => import("./switcher/Switcher.vue"),
+  tower: () => import("./tower/Tower.vue"),
+  terminals: () => import("./terminals/TerminalsApp.vue"),
+} as const;
+const surface = surfaces[label as keyof typeof surfaces] ?? (() => import("./window/WindowApp.vue"));
 
 // The popover, the quick switcher and the terminals' window draw the HUD kit on a canvas of their own
 // (no road): made before their page mounts, so its first show finds the light ready (lib/hud/bare).
 if (label === "popover" || label === "switcher" || label === "terminals") mountBare();
 
-createApp(surfaces[label as keyof typeof surfaces] ?? WindowApp).mount("#app");
-void connect();
+// The state is asked for while the surface's code comes in, and the page mounts once both are in
+// and the language the state names is read, so its first frame speaks it. A state that is slow
+// to come holds it a moment at most; the page then starts in English and turns when it comes.
+const told = Promise.race([connect().then(spoken), new Promise<void>((done) => window.setTimeout(done, 400))]).catch(
+  () => undefined,
+);
+void Promise.all([surface(), told]).then(([module]) => createApp(module.default).mount("#app"));

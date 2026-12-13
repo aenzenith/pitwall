@@ -4,6 +4,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Small windows open faster",
+        "tr": "Küçük pencereler daha hızlı açılıyor",
+        "de": "Kleine Fenster öffnen schneller",
+        "es": "Las ventanas pequeñas se abren más rápido",
+        "ru": "Маленькие окна открываются быстрее",
+        "ja": "小さなウィンドウがすばやく開きます",
+        "zh-Hans": "小窗口打开得更快"
+      },
+      "body": {
+        "en": "The menu bar window, the quick switcher and the mini tower now load only what they need. They come up sooner and take less memory.",
+        "tr": "Menü çubuğu penceresi, hızlı geçiş ve mini kule artık yalnız kendilerine gerekeni yüklüyor. Daha çabuk açılıyor, daha az bellek kullanıyorlar.",
+        "de": "Das Menüleistenfenster, der Projektumschalter und der Mini-Turm laden nur noch, was sie brauchen. Sie sind schneller da und belegen weniger Speicher.",
+        "es": "La ventana de la barra de menús, el selector rápido y la minitorre ahora cargan solo lo que necesitan. Aparecen antes y ocupan menos memoria.",
+        "ru": "Окно строки меню, быстрый переход и мини-башня теперь загружают только то, что им нужно. Они появляются быстрее и занимают меньше памяти.",
+        "ja": "メニューバーのウインドウ、クイックスイッチャー、ミニタワーは、必要なものだけを読み込むようになりました。より早く表示され、メモリの使用量も減ります。",
+        "zh-Hans": "菜单栏窗口、快速切换器和迷你塔现在只加载各自需要的内容，出现得更快，占用的内存也更少。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Fuel keeps up with your work",
         "tr": "Yakıt artık işle birlikte güncelleniyor",
         "de": "Der Tank bleibt auf dem Laufenden",

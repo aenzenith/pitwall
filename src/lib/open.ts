@@ -6,7 +6,6 @@
 import { emitTo } from "@tauri-apps/api/event";
 import { ref } from "vue";
 
-import { showFiles } from "./explorer";
 import { chosenTab, openPanelOn, revealTab } from "./panel";
 import { projectSettings } from "./projectSettings";
 import { api, panelPlace, snapshot } from "./store";
@@ -78,7 +77,9 @@ export function focusTerminal(path: string): void {
 export function openInWindow(path: string, from: "list" | "pages"): void {
   const target = openTarget(path, from);
   if (target === "editor") void api.openEditor(path);
-  else if (target === "files") showFiles(path);
+  // The Files window's code (its editor among it) is the main window's own, there already; the
+  // popover, the switcher and the tower read this module without carrying it.
+  else if (target === "files") void import("./explorer").then(({ showFiles }) => showFiles(path));
   else if (target === "terminal") focusTerminal(path);
   else listRequest.value = { path, at: Date.now() };
 }
