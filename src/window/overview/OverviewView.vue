@@ -3944,6 +3944,14 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   border-radius: 5px;
   background: rgba(10, 12, 16, 0.6);
   color: #c9d6ea;
+  line-height: 14px;
+}
+
+/* Every part one fixed height, whatever font draws it (a fallback one for Japanese or Chinese, a
+   system mono): the pill then stands as far from the plate's top as from its bottom, in whole
+   pixels. */
+.overview .lb.bgw > * {
+  height: 14px;
 }
 
 .overview .lb.bgw b {
