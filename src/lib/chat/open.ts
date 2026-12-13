@@ -15,7 +15,6 @@
 import { computed, shallowRef } from "vue";
 
 import { revealTab } from "../panel";
-import { isMac } from "../platform";
 import { projectSettings } from "../projectSettings";
 import { api, snapshot } from "../store";
 import type { AgentStartChoice, ChatStartChoice, CodexChatStartChoice, TerminalOpened } from "../types";
@@ -49,7 +48,7 @@ export const chatSettings = computed<ChatSettings>(() => {
   if (out.codexOpen !== "chat") out.codexOpen = "terminal";
   if (out.sendKey !== "mod-enter") out.sendKey = "enter";
   if (out.mode !== "auto") out.mode = "default";
-  if (out.voiceModel !== "large" && !(isMac && out.voiceModel === "dictation")) out.voiceModel = "small";
+  if (out.voiceModel !== "large") out.voiceModel = "small";
   out.voiceDelay = voiceDelayOf(out.voiceDelay);
   return out;
 });

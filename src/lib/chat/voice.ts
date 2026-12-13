@@ -16,17 +16,12 @@ import { api } from "../store";
 
 /** Pitwall's own models (whisper's), which are downloaded. */
 export type VoiceModel = "small" | "large";
-/** What writes a take down, as the chat's `voiceModel` names it: one of Pitwall's models, or on a
- * Mac macOS's own dictation (src-tauri/src/voice/apple.rs), which nothing is downloaded for. */
-export type VoiceWriter = VoiceModel | "dictation";
 
 export type VoiceStatus = {
   /** Whether this machine's processor runs Pitwall's models. */
   supported: boolean;
   models: Array<{ model: VoiceModel; ready: boolean; bytes: number }>;
   downloading: { model: VoiceModel; done: number; total: number } | null;
-  /** macOS's own dictation, on a Mac alone: whether the system lets Pitwall use speech recognition. */
-  dictation: { access: "allowed" | "denied" | "notAsked" } | null;
 };
 
 type VoiceEvent =
@@ -38,9 +33,7 @@ type VoiceEvent =
   | { kind: "download"; model: VoiceModel; done: number; total: number }
   | { kind: "downloaded"; model: VoiceModel; ok: boolean; problem: DownloadProblem | null };
 
-/** `speechDenied` and `dictationLanguage` are macOS's dictation's: no speech recognition allowed,
- * and a language this Mac can't write down by itself. */
-export type VoiceProblem = "denied" | "noDevice" | "failed" | "missing" | "speechDenied" | "dictationLanguage";
+export type VoiceProblem = "denied" | "noDevice" | "failed" | "missing";
 export type DownloadProblem = "network" | "http" | "size" | "hash" | "write";
 
 /** How a take came out, as its chat hears it. */
@@ -138,15 +131,14 @@ export async function refreshVoice(): Promise<void> {
   }
 }
 
-export function modelReady(model: VoiceWriter): boolean {
-  if (model === "dictation") return true;
+export function modelReady(model: VoiceModel): boolean {
   return !!voice.status?.models.find((each) => each.model === model)?.ready;
 }
 
 /** Whether voice messages can be written down here at all: Pitwall's models run on this
- * processor, or macOS's own dictation is there. Unknown until the core said so. */
+ * processor. Unknown until the core said so. */
 export function voiceUsable(): boolean {
-  return voice.status?.supported !== false || !!voice.status?.dictation;
+  return voice.status?.supported !== false;
 }
 
 export function modelBytes(model: VoiceModel): number {

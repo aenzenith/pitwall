@@ -5,8 +5,7 @@
  * kinds are skipped.
  */
 
-import { isMac } from "../platform";
-import type { VoiceWriter } from "./voice";
+import type { VoiceModel } from "./voice";
 
 /** Where a chat's process stands: the CLI's `session_state_changed`, plus the core's own ends. */
 export type ChatState = "starting" | "idle" | "running" | "requires_action" | "exited";
@@ -313,7 +312,7 @@ export type ChatSettings = {
   /** Voice messages (Settings › Terminal › Sohbet › Sesli mesaj): the model, whether the text
    * goes by itself after the short wait, how long that wait is (ms, one of `VOICE_DELAYS`; 0
    * sends at once), the language spoken (`app`: the window's). */
-  voiceModel: VoiceWriter;
+  voiceModel: VoiceModel;
   voiceSend: boolean;
   voiceDelay: number;
   voiceLanguage: string;
@@ -339,7 +338,7 @@ export const CHAT_DEFAULTS: ChatSettings = {
   focusView: false,
   attachFile: true,
   attachSelection: true,
-  voiceModel: isMac ? "dictation" : "small",
+  voiceModel: "small",
   voiceSend: true,
   voiceDelay: 1500,
   voiceLanguage: "app",

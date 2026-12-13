@@ -3095,7 +3095,7 @@ impl Core {
                 || !matches!(next.codex_open.as_str(), "terminal" | "chat")
                 || !matches!(next.send_key.as_str(), "enter" | "mod-enter")
                 || !matches!(next.mode.as_str(), "default" | "auto")
-                || !crate::voice::known_setting(&next.voice_model)
+                || crate::voice::models::Model::parse(&next.voice_model).is_none()
                 || !crate::settings::VOICE_DELAYS.contains(&next.voice_delay)
                 || (next.voice_language != "app" && !crate::voice::engine::LANGUAGES.contains(&next.voice_language.as_str()))
             {

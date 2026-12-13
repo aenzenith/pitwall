@@ -2,6 +2,27 @@
   "since": "1.40.0",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Voice messages use Pitwall's own model",
+        "tr": "Sesli mesajlar Pitwall'un kendi modeliyle yazılıyor",
+        "de": "Sprachnachrichten mit Pitwalls eigenem Modell",
+        "es": "Los mensajes de voz usan el modelo de Pitwall",
+        "ru": "Голосовые сообщения теперь пишет модель Pitwall",
+        "ja": "音声メッセージは Pitwall のモデルで文字に",
+        "zh-Hans": "语音消息改用 Pitwall 自己的模型"
+      },
+      "body": {
+        "en": "macOS Dictation is gone from voice messages. On a Mac too, they're now written down by the model Pitwall downloads, and you fetch it once with your first one.",
+        "tr": "Sesli mesajlardaki macOS Dikte seçeneği kalktı. Mac'te de mesajlarını artık Pitwall'un indirdiği model yazıyor, ilk sesli mesajında modeli bir kez indirmen yetiyor.",
+        "de": "Das macOS-Diktat ist aus den Sprachnachrichten verschwunden. Auch auf dem Mac schreibt sie jetzt das Modell, das Pitwall lädt. Du holst es einmal bei deiner ersten Nachricht.",
+        "es": "El dictado de macOS ya no está en los mensajes de voz. También en el Mac los pasa a texto el modelo que descarga Pitwall, y basta con bajarlo una vez en tu primer mensaje.",
+        "ru": "Диктовки macOS в голосовых сообщениях больше нет. Теперь и на Mac их записывает модель, которую загружает Pitwall: достаточно один раз скачать её при первом сообщении.",
+        "ja": "音声メッセージから macOS の音声入力がなくなりました。Mac でも Pitwall がダウンロードするモデルが文字にします。最初のメッセージのときに一度ダウンロードするだけです。",
+        "zh-Hans": "语音消息里的 macOS 听写已经去掉了。在 Mac 上也改由 Pitwall 下载的模型来转写，第一次发语音时下载一次就行。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Mail keeps its layout",

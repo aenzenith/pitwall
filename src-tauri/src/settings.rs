@@ -1153,6 +1153,14 @@ pub(crate) fn ground_or_scene<'de, D: serde::Deserializer<'de>>(deserializer: D)
     Ok(value.as_str().filter(|ground| GROUNDS.contains(ground)).unwrap_or(GROUNDS[0]).to_string())
 }
 
+/// The chat's speech model as a file, the form or a backup has it: one of Pitwall's own
+/// (`voice::models::Model`), the small one for anything else (`dictation`, macOS's own, which
+/// Pitwall no longer offers).
+fn voice_model_or_small<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(value.as_str().filter(|word| crate::voice::models::Model::parse(word).is_some()).unwrap_or("small").to_string())
+}
+
 /// How the windows can be drawn (`Settings::look`), the quality first: the default.
 pub const LOOKS: [&str; 2] = ["quality", "performance"];
 
@@ -1280,11 +1288,12 @@ pub struct ChatSettings {
     /// of the language Pitwall showed then, so they stay in it (`src/lib/chat/examples.ts`).
     pub examples: Option<Vec<String>>,
     /// Voice messages (Settings › Terminal › Sohbet › Sesli mesaj, `src-tauri/src/voice`): the
-    /// model a take is written down with (`small` or `large`, `voice::models::Model`; on a Mac
-    /// also `dictation`, macOS's own, which a new settings file starts with), whether its
-    /// text goes by itself after the composer's short wait, how long that wait is (ms, one of
-    /// `VOICE_DELAYS`; 0 sends at once), and the language spoken (`app`: the window's; else one
-    /// of `voice::engine::LANGUAGES`).
+    /// model a take is written down with (`small` or `large`, `voice::models::Model`; any other
+    /// word is the small one, as for a file of a Pitwall that offered macOS's dictation, which
+    /// says `dictation`), whether its text goes by itself after the composer's short wait, how
+    /// long that wait is (ms, one of `VOICE_DELAYS`; 0 sends at once), and the language spoken
+    /// (`app`: the window's; else one of `voice::engine::LANGUAGES`).
+    #[serde(deserialize_with = "voice_model_or_small")]
     pub voice_model: String,
     pub voice_send: bool,
     pub voice_delay: u32,
@@ -1315,7 +1324,7 @@ impl Default for ChatSettings {
             attach_file: true,
             attach_selection: true,
             examples: None,
-            voice_model: crate::voice::default_setting().into(),
+            voice_model: "small".into(),
             voice_send: true,
             voice_delay: 1500,
             voice_language: "app".into(),
@@ -1927,5 +1936,20 @@ mod tests {
         let frozen = Settings { ground: "frozen".into(), ..Settings::default() };
         frozen.save(&file);
         assert_eq!(Settings::load(&file), frozen);
+    }
+
+    /// macOS's dictation, which a Mac's settings started with, is gone: such a file reads as the
+    /// small model, so a later change of the chat's settings isn't refused for its word.
+    #[test]
+    fn a_file_that_picked_macos_dictation_writes_with_the_small_model() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+
+        fs::write(&file, r#"{ "chat": { "voiceModel": "dictation", "voiceSend": false } }"#).unwrap();
+        let read = Settings::load(&file);
+        assert_eq!((read.chat.voice_model.as_str(), read.chat.voice_send), ("small", false));
+        fs::write(&file, r#"{ "chat": { "voiceModel": "large" } }"#).unwrap();
+        assert_eq!(Settings::load(&file).chat.voice_model, "large");
+        assert_eq!(Settings::default().chat.voice_model, "small");
     }
 }
