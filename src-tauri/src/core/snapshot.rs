@@ -32,6 +32,9 @@ pub struct LiveSession {
     pub tool: Option<String>,
     /// While it works: its subagents at work, as the hook told it (the Overview's dots).
     pub helpers: u32,
+    /// Its turn is over and work it left runs on (`Background`): the Overview's dimmed beam.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<crate::claude::Background>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]

@@ -18,7 +18,7 @@ import { WAIT_RANK } from "./sessions";
 import { projectAgentChoice, refillAt } from "./start";
 import { api, board, fuel, laps, now, rootPlace, sessions, snapshot } from "./store";
 import { meetings } from "./meetings";
-import type { Agent, AgentStartChoice, Card, CommandView, DaySummary, Meeting, Project, SessionRow, Turn, UsageState, UsageWindow } from "./types";
+import type { Agent, AgentStartChoice, Background, Card, CommandView, DaySummary, Meeting, Project, SessionRow, Turn, UsageState, UsageWindow } from "./types";
 
 /* ---------- the lanes ---------- */
 
@@ -31,7 +31,8 @@ export type WaitKind = Turn["kind"];
 /** An agent's session in a lane: at work, waiting on you, or idle (its session still open).
  * `session`: its id, null for a state the project tells with no session listed for it (no hook);
  * `since`: when its work began, when its wait began, when it went idle (null when not known);
- * `tool`: a permission's tool, by its name only; `helpers`: its subagents at work. */
+ * `tool`: a permission's tool, by its name only; `helpers`: its subagents at work; `bg`: its turn
+ * is over and work it left runs on (the road draws it apart; its state stays what it is). */
 export type LaneAgent = {
   key: string;
   session: string | null;
@@ -40,6 +41,7 @@ export type LaneAgent = {
   since: number | null;
   tool: string | null;
   helpers: number;
+  bg?: Background | null;
 };
 
 /** A lane of the road: a project, its server, its agents (those that wait first) and the board's
@@ -115,6 +117,7 @@ export function laneAgents(project: Project, rows: readonly SessionRow[], on: (a
       since: session.phase === "working" ? (session.since ?? null) : (session.turn?.at ?? null),
       tool: session.phase === "waiting" ? (session.tool ?? null) : null,
       helpers: session.phase === "working" ? (session.helpers ?? 0) : 0,
+      bg: session.background ?? null,
     }));
   const first = agentsOn.value[0] ?? "claude";
   if (project.claude && !live.some((agent) => isWait(agent.state)) && on(first)) {
@@ -126,7 +129,7 @@ export function laneAgents(project: Project, rows: readonly SessionRow[], on: (a
   const known = new Set(live.map((agent) => agent.session));
   const idle: LaneAgent[] = rows
     .filter((row) => row.path === project.path && row.phase === "idle" && row.running !== false && on(row.agent) && !known.has(row.id))
-    .map((row) => ({ key: row.id, session: row.id, agent: row.agent, state: "idle", since: row.since, tool: null, helpers: 0 }));
+    .map((row) => ({ key: row.id, session: row.id, agent: row.agent, state: "idle", since: row.since, tool: null, helpers: 0, bg: row.background ?? null }));
   return [...live, ...idle].sort((a, b) => agentRank(a) - agentRank(b));
 }
 

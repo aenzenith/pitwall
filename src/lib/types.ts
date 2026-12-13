@@ -180,8 +180,9 @@ export type Project = {
   claudeWorking: boolean;
   /** Its Claude sessions that are working, or wait on you (notifications not read yet). `since`:
    * when a working one began, as the hook told it; `tool`: the tool a permission wait is for;
-   * `helpers`: a working one's subagents at work, as the hook told it. */
-  claudeSessions: Array<{ id: string; agent: Agent; phase: "working" | "waiting"; turn: Turn | null; since?: number; tool?: string; helpers?: number }>;
+   * `helpers`: a working one's subagents at work, as the hook told it; `background`: its turn is
+   * over and work it left runs on. */
+  claudeSessions: Array<{ id: string; agent: Agent; phase: "working" | "waiting"; turn: Turn | null; since?: number; tool?: string; helpers?: number; background?: Background }>;
   git: GitInfo | null;
   script: string;
   /** The package manager its script runs with: `npm`, `pnpm`, `yarn`, `bun`. */
@@ -865,7 +866,14 @@ export type SessionRow = {
   /** Its process was ended to free memory while it idled in a Pitwall tab, which starts it again
    * (core/rest.rs); it counts as running and idle. Absent otherwise. */
   resting?: boolean;
+  /** Its turn is over and work it left runs on (core `claude::Background`). Absent otherwise. */
+  background?: Background;
 };
+
+/** Work a session left running once its turn was over (core `claude::Background`), since when:
+ * a background command of its (`shell`: Claude Code doesn't say how many), subagents it left at
+ * work (as many as the hook heard), or the tasks a chat's CLI lists. */
+export type Background = { kind: "shell"; since: number } | { kind: "agents" | "tasks"; since: number; count: number };
 
 /**
  * The Sessions page, its rows in the core's order (waiting, working oldest first, idle, ended

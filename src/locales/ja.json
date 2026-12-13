@@ -4056,6 +4056,14 @@
   "overview.road.permission": "許可",
   "overview.road.asking": "質問",
   "overview.road.finished": "完了",
+  "overview.road.background": "バックグラウンド",
+  "overview.road.background.shell": "シェル",
+  "overview.road.background.agents": {
+    "other": "サブエージェント {count}"
+  },
+  "overview.road.background.tasks": {
+    "other": "タスク {count}"
+  },
   "overview.road.crashed": "クラッシュ",
   "overview.road.starting": "起動中",
   "overview.road.review": "レビュー",

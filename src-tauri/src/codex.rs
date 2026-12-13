@@ -1446,6 +1446,7 @@ impl CodexWatch {
                 subagents: hook.map_or(0, |hook| hook.helpers.len() as u32),
                 helping: hook.map_or(0, |hook| hook.helping.len() as u32),
                 interrupted,
+                background: None,
             };
             match path {
                 Some(path) => by_project.entry(path).or_default().push(state),

@@ -72,6 +72,21 @@ pub enum SessionPhase {
     Idle,
 }
 
+/// Work a session left running once its turn was over, which the Overview draws apart (its light's
+/// dimmed beam). Claude Code tells of it in its running sessions (`shell`: a background command of
+/// its runs; `busy` after the turn's `Stop`: subagents it left at work), a chat's CLI by the tasks
+/// it lists. Held in memory only, as the rest of a session's state is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Background {
+    /// A background command of its runs; Claude Code doesn't say how many.
+    Shell { since: u64 },
+    /// Subagents it left at work, as many as the hook heard start and not stop.
+    Agents { since: u64, count: u32 },
+    /// Tasks a chat's CLI lists in its background, of either kind.
+    Tasks { since: u64, count: u32 },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionState {
     /// The session log's file name, without `.jsonl` (Codex: its thread's id).
@@ -102,6 +117,8 @@ pub struct SessionState {
     /// Idle from a turn the user interrupted: Claude Code called it idle with no `Stop`
     /// (`set_idle`).
     pub interrupted: bool,
+    /// Its turn is over and work it left runs on (`Background`).
+    pub background: Option<Background>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1586,6 +1603,10 @@ fn session_state(id: &str, path: &str, log: Option<&Log>, hook: Option<&HookSess
                 Some(hook) => hook.phase == HookPhase::Interrupted,
                 None => verdict.is_some_and(|verdict| cut_short(verdict, idle)),
             },
+        // At work to Claude Code with its turn over (`HookSession::state`): the subagents it left.
+        background: decided
+            .filter(|hook| phase == SessionPhase::Working && hook.phase == HookPhase::Waiting(TurnKind::Finished))
+            .map(|hook| Background::Agents { since: hook.since, count: hook.helping.len() as u32 }),
     }
 }
 

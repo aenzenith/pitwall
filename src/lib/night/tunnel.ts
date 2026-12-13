@@ -20,11 +20,12 @@ export function busy(n: number): number {
   return n <= 0 ? 0.2 : 0.55 + (0.45 * Math.log(1 + n)) / Math.log(6);
 }
 
-/** The sessions at work on the road: its lanes' agents that are working. A lap's sessions are a
- * layer of their own and stand on no lane, so they never count. */
+/** The sessions at work on the road: its lanes' agents that are working, but those whose turn is
+ * over with only work they left running (drawn idle). A lap's sessions are a layer of their own and
+ * stand on no lane, so they never count. */
 export function working(road: Road): number {
   let n = 0;
-  for (const lane of road.lanes) for (const agent of lane.agents) if (agent.state === "working") n++;
+  for (const lane of road.lanes) for (const agent of lane.agents) if (agent.state === "working" && !agent.bg) n++;
   return n;
 }
 

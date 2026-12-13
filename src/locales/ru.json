@@ -4548,6 +4548,20 @@
   "overview.road.permission": "Разрешение",
   "overview.road.asking": "Вопрос",
   "overview.road.finished": "Готово",
+  "overview.road.background": "В фоне",
+  "overview.road.background.shell": "оболочка",
+  "overview.road.background.agents": {
+    "one": "{count} субагент",
+    "few": "{count} субагента",
+    "many": "{count} субагентов",
+    "other": "{count} субагента"
+  },
+  "overview.road.background.tasks": {
+    "one": "{count} задача",
+    "few": "{count} задачи",
+    "many": "{count} задач",
+    "other": "{count} задачи"
+  },
   "overview.road.crashed": "Сбой",
   "overview.road.starting": "Запуск",
   "overview.road.review": "Проверить",

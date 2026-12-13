@@ -4181,6 +4181,16 @@
   "overview.road.permission": "İzin",
   "overview.road.asking": "Soru",
   "overview.road.finished": "Bitti",
+  "overview.road.background": "Arka planda",
+  "overview.road.background.shell": "kabuk",
+  "overview.road.background.agents": {
+    "one": "{count} alt ajan",
+    "other": "{count} alt ajan"
+  },
+  "overview.road.background.tasks": {
+    "one": "{count} iş",
+    "other": "{count} iş"
+  },
   "overview.road.crashed": "Çöktü",
   "overview.road.starting": "Başlıyor",
   "overview.road.review": "İncele",

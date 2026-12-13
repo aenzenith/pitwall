@@ -117,7 +117,14 @@ export type RoadAgent = {
   since: number | null;
   tool: string | null;
   helpers: number;
+  /** Its turn is over and work it left runs on (lib/types `Background`, since in the road's
+   * minutes): drawn as an idle light with its beam dimmed, whatever its state. */
+  bg?: RoadBg | null;
 };
+
+/** Work a session's turn left running: a background command (Claude Code doesn't say how many),
+ * subagents, a chat's tasks; since when, in the road's minutes. */
+export type RoadBg = { kind: "shell"; since: number } | { kind: "agents" | "tasks"; since: number; count: number };
 
 export type RoadLane = {
   path: string;
@@ -332,8 +339,9 @@ const TURN = bezier(0.2, 0.8, 0.2, 1);
 const GO = bezier(0.4, 0, 1, 1);
 
 /** A light's looks, weighed: at work, standing (waiting on you, or finished), idle; how loud its
- * standing look is (a wait 1, a finished turn 0); how much of it is there (it comes and goes). */
-type Mix = { work: number; stand: number; idle: number; loud: number; show: number };
+ * standing look is (a wait 1, a finished turn 0); how much of the dimmed beam of work its turn left
+ * running it shows (over the idle look); how much of it is there (it comes and goes). */
+type Mix = { work: number; stand: number; idle: number; loud: number; bg: number; show: number };
 
 /** An agent's light as the road shows it: the mix it turns from, the one it turns into and since
  * when (the page's clock), this frame's, where it stands (`x`, its sub-lane's middle), how much room
@@ -357,6 +365,8 @@ type Shown = {
   stood: WaitState;
   tool: string | null;
   helpers: number;
+  /** The work its turn left running, as last told: what a dimmed beam fading out still draws with. */
+  bg: RoadBg | null;
   seen: number;
   drawn: number;
 };
@@ -384,32 +394,37 @@ function stand(s: Shown, path: string, key: string): void {
   s.across = Math.min(1, (slot ? slot.x1 - slot.x0 : w) / LANE_WIDTH) * (0.45 + 0.55 * s.room);
 }
 
-const mix = (): Mix => ({ work: 0, stand: 0, idle: 0, loud: 0, show: 0 });
+const mix = (): Mix => ({ work: 0, stand: 0, idle: 0, loud: 0, bg: 0, show: 0 });
 
 function copy(into: Mix, from: Mix): void {
   into.work = from.work;
   into.stand = from.stand;
   into.idle = from.idle;
   into.loud = from.loud;
+  into.bg = from.bg;
   into.show = from.show;
 }
 
 /** Points a light at the look of `state` (null: its agent left, it fades out as it stands), from
- * wherever it stands this moment, so a change in the middle of another turns on without a jump. */
-function aim(s: Shown, state: RoadAgent["state"] | null, clock: number, snap: boolean): void {
+ * wherever it stands this moment, so a change in the middle of another turns on without a jump.
+ * `back`: its turn is over and work it left runs on: the idle look, its beam dimmed. */
+function aim(s: Shown, state: RoadAgent["state"] | null, clock: number, snap: boolean, back = false): void {
   const to = s.to;
-  const work = state === null ? to.work : state === "working" ? 1 : 0;
-  const idle = state === null ? to.idle : state === "idle" ? 1 : 0;
-  const stand = state === null ? to.stand : 1 - work - idle;
+  const look = back && state !== null ? "idle" : state;
+  const work = look === null ? to.work : look === "working" ? 1 : 0;
+  const idle = look === null ? to.idle : look === "idle" ? 1 : 0;
+  const stand = look === null ? to.stand : 1 - work - idle;
   // Only a standing look is loud or not: the others keep where it was heading.
-  const loud = state === "permission" || state === "asking" ? 1 : state === "finished" ? 0 : to.loud;
-  const show = state === null ? 0 : 1;
-  if (to.work === work && to.stand === stand && to.idle === idle && to.loud === loud && to.show === show) return;
+  const loud = look === "permission" || look === "asking" ? 1 : look === "finished" ? 0 : to.loud;
+  const bg = look === null ? to.bg : back ? 1 : 0;
+  const show = look === null ? 0 : 1;
+  if (to.work === work && to.stand === stand && to.idle === idle && to.loud === loud && to.bg === bg && to.show === show) return;
   copy(s.from, s.now);
   to.work = work;
   to.stand = stand;
   to.idle = idle;
   to.loud = loud;
+  to.bg = bg;
   to.show = show;
   s.t0 = clock;
   if (snap) {
@@ -428,6 +443,7 @@ function blend(s: Shown, clock: number): boolean {
   now.stand = from.stand + (to.stand - from.stand) * e;
   now.idle = from.idle + (to.idle - from.idle) * e;
   now.loud = from.loud + (to.loud - from.loud) * e;
+  now.bg = from.bg + (to.bg - from.bg) * e;
   now.show = from.show + (to.show - from.show) * e;
   return k < 1;
 }
@@ -461,11 +477,12 @@ function settle(road: Road, look: Look): boolean {
           stood: "finished",
           tool: null,
           helpers: 0,
+          bg: null,
           seen: 0,
           drawn: 0,
         };
         // In its own look from the start, only not there yet: it grows into being there.
-        aim(s, a.state, clock, true);
+        aim(s, a.state, clock, true, !!a.bg);
         s.from.show = s.to.show = s.now.show = 0;
         shown.set(a.key, s);
       }
@@ -473,7 +490,11 @@ function settle(road: Road, look: Look): boolean {
       s.agent = a.agent;
       s.path = lane.path;
       stand(s, lane.path, a.key);
-      if (a.state === "working") {
+      // Work its turn left running stands over its state: the light shows it, the rest of the
+      // Overview the state (lib/overview).
+      if (a.bg) {
+        s.bg = a.bg;
+      } else if (a.state === "working") {
         s.workSince = a.since;
         s.helpers = a.helpers;
       } else if (a.state !== "idle") {
@@ -481,7 +502,7 @@ function settle(road: Road, look: Look): boolean {
         s.stood = a.state;
         s.tool = a.tool;
       }
-      aim(s, a.state, clock, snap);
+      aim(s, a.state, clock, snap, !!a.bg);
     }
   }
   leaving.length = 0;
@@ -599,6 +620,25 @@ function light(scene: Scene, s: Shown, i: number, hot: number, look: Look, pal: 
     // Idle: a low light where it stands, its session open, taken up again in the same place.
     scene.put(ax, 0.12, HEAD, 0.2 * g, c, 0.32 * I);
     scene.put(ax, 0.12, HEAD, 0.9 * g * hs, c, 0.05 * I);
+  }
+  const B = m.bg * m.show;
+  if (B > 0.002 && s.bg) {
+    // Its turn is over and work it left runs on: over the idle light, the headlight dimmed,
+    // narrower and in that work's colour (a background command's the laps' blue, subagents' and a
+    // chat's tasks its agent's), a slow wave running out along it. It grows out of the head as the
+    // look comes.
+    const col = s.bg.kind === "shell" ? pal.lap : pal.beam[s.agent];
+    const reach = B * B * (3 - 2 * B);
+    for (let q = 1; q <= 16; q++) {
+      const zz = HEAD - q * 0.24 * bm * reach;
+      const sp = q * 0.013 * bm;
+      const fall = 1 - q / 17;
+      const wave = look.still ? 0.6 : 0.5 + 0.5 * Math.sin(q * 0.55 - rt * 2.4);
+      const size = (0.22 + q * 0.035) * Math.min(1, hs);
+      const a = 0.13 * fall * (0.25 + 0.9 * wave) * B;
+      scene.put(ax - sp, 0.05, zz, size, col, a);
+      scene.put(ax + sp, 0.05, zz, size, col, a);
+    }
   }
   if (i < 0 || i >= 8) return;
   // Its pool on the lane: a standing light's over whatever lies there, a working one's only where
@@ -1253,6 +1293,28 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
           leadFrom: [ax, top, HEAD],
           rest,
           html: `<b>${esc(t(WAIT_WORDS[state]))}</b><span class="bl">${tool}${time}</span>`,
+        });
+      }
+      // Work its turn left running: where a working light's word stands, what runs and since when;
+      // in a thin sub-lane without its bold word.
+      const back = (m ? m.bg * m.show : a.bg ? 1 : 0) * opened;
+      const bg = a.bg ?? lit?.bg ?? null;
+      if (back > 0.02 && bg) {
+        const what = bg.kind === "shell" ? t("overview.road.background.shell") : bg.count > 0 ? t(`overview.road.background.${bg.kind}`, { count: bg.count }) : "";
+        const word = lit && lit.room < 0.8 ? "" : `<b>${esc(t("overview.road.background"))}</b>`;
+        out.push({
+          id: `bg${a.key}`,
+          x: ax,
+          y: WORD_Y,
+          z: HEAD,
+          cls: `bgw ${a.agent}`,
+          act: `agent:${i}:${j}`,
+          fixed: true,
+          fade: back,
+          alts: WORK_ALTS,
+          leadFrom: [ax, 0.2, HEAD],
+          rest,
+          html: `${word}${what ? `<span class="tag">${esc(what)}</span>` : ""}<span class="tm">${length(bg.since)}</span>`,
         });
       }
     });

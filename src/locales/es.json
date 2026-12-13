@@ -4309,6 +4309,18 @@
   "overview.road.permission": "Permiso",
   "overview.road.asking": "Pregunta",
   "overview.road.finished": "Terminado",
+  "overview.road.background": "En segundo plano",
+  "overview.road.background.shell": "shell",
+  "overview.road.background.agents": {
+    "one": "{count} subagente",
+    "many": "{count} subagentes",
+    "other": "{count} subagentes"
+  },
+  "overview.road.background.tasks": {
+    "one": "{count} tarea",
+    "many": "{count} tareas",
+    "other": "{count} tareas"
+  },
   "overview.road.crashed": "Caído",
   "overview.road.starting": "Iniciando",
   "overview.road.review": "Revisar",

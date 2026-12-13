@@ -566,6 +566,7 @@ fn what_a_runs_session_waits_on_is_told_by_the_laps() {
         subagents: 0,
         helping: 0,
         interrupted: false,
+        background: None,
     };
     let told = |state: SessionState| core.lap_waits(&[state]).into_iter().map(|signal| (signal.kind, signal.name, signal.detail)).collect::<Vec<_>>();
     assert_eq!(told(waits(now, TurnKind::Permission)), [(SignalKind::ClaudePermission, "work".to_string(), Some("Bash".to_string()))]);

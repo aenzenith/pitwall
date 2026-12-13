@@ -4220,6 +4220,16 @@
   "overview.road.permission": "Permission",
   "overview.road.asking": "Question",
   "overview.road.finished": "Finished",
+  "overview.road.background": "In the background",
+  "overview.road.background.shell": "shell",
+  "overview.road.background.agents": {
+    "one": "{count} subagent",
+    "other": "{count} subagents"
+  },
+  "overview.road.background.tasks": {
+    "one": "{count} task",
+    "other": "{count} tasks"
+  },
   "overview.road.crashed": "Crashed",
   "overview.road.starting": "Starting",
   "overview.road.review": "Review",

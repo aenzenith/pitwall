@@ -164,6 +164,7 @@ impl Core {
                 spend: None,
                 subagents: 0,
                 resting: false,
+                background: None,
             });
         }
         self.sessions_cache().briefs = briefs;

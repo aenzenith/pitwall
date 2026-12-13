@@ -4056,6 +4056,14 @@
   "overview.road.permission": "授权",
   "overview.road.asking": "提问",
   "overview.road.finished": "完成",
+  "overview.road.background": "后台运行",
+  "overview.road.background.shell": "Shell",
+  "overview.road.background.agents": {
+    "other": "{count} 个子代理"
+  },
+  "overview.road.background.tasks": {
+    "other": "{count} 个任务"
+  },
   "overview.road.crashed": "已崩溃",
   "overview.road.starting": "启动中",
   "overview.road.review": "审阅",

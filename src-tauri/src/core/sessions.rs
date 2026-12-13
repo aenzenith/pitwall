@@ -16,7 +16,7 @@ use super::activity::{DayCache, SessionDay, Sighting};
 use super::reveal::is_session_id;
 use super::snapshot::build_snapshot;
 use super::*;
-use crate::claude::{inside, Peek, SessionState, TurnKind, WORKING_WINDOW_MS};
+use crate::claude::{inside, Background, Peek, SessionState, TurnKind, WORKING_WINDOW_MS};
 use crate::process::ProcessInfo;
 use crate::spend::SessionSpend;
 
@@ -190,6 +190,9 @@ pub struct SessionRow {
     /// (`rest.rs`): it counts as running and idle all the same.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub resting: bool,
+    /// Its turn is over and work it left runs on (`Background`), while it runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<Background>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -366,6 +369,20 @@ pub(super) fn status_phase(status: Option<&str>, scanned: Option<(RowPhase, Opti
     }
 }
 
+/// The work a session's turn left running, for its row: what the scan found (subagents, a chat's
+/// tasks, `shell`), else Claude Code's `shell` while it idles or its finished turn waits. Never
+/// once ended, nor while a dialog waits on you.
+fn background_of(phase: RowPhase, turn: Option<Turn>, scanned: Option<&SessionState>, running: Option<&Running>) -> Option<Background> {
+    let dialog = phase == RowPhase::Waiting && turn.is_some_and(|turn| turn.kind != TurnKind::Finished);
+    if phase == RowPhase::Ended || dialog {
+        return None;
+    }
+    scanned.and_then(|s| s.background).or_else(|| {
+        let run = running?;
+        (phase != RowPhase::Working && run.status.as_deref() == Some("shell")).then_some(Background::Shell { since: run.status_at? })
+    })
+}
+
 pub(super) fn row_phase(phase: SessionPhase) -> RowPhase {
     match phase {
         SessionPhase::Working => RowPhase::Working,
@@ -480,6 +497,14 @@ impl Core {
         let running = self.running_cached().unwrap_or_default();
         let idle = |run: &Running| matches!(run.status.as_deref(), Some("idle" | "shell"));
         running.into_iter().filter(|(_, run)| idle(run)).filter_map(|(id, run)| Some((id, run.status_at?))).collect()
+    }
+
+    /// The sessions Claude Code calls `shell` now (idle, a background command of theirs still
+    /// runs), by session id, with when it said so: a turn over with work left running
+    /// (`Background::Shell`). Without `statusUpdatedAt` (an older Claude Code) none is.
+    pub(super) fn shell_sessions(&self) -> HashMap<String, u64> {
+        let running = self.running_cached().unwrap_or_default();
+        running.into_iter().filter(|(_, run)| run.status.as_deref() == Some("shell")).filter_map(|(id, run)| Some((id, run.status_at?))).collect()
     }
 
     /// The sessions Claude Code calls `waiting` now (a dialog on screen), by session id, with when
@@ -750,6 +775,7 @@ impl Core {
                 spend,
                 subagents: draft.scanned.as_ref().map_or(0, |s| s.subagents),
                 resting: resting.contains_key(&id),
+                background: background_of(phase, turn, draft.scanned.as_ref(), draft.running.as_ref()),
             });
         }
 

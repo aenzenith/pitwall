@@ -1014,6 +1014,8 @@ pub(super) struct ChatTruth {
     pub(super) phase: TruthPhase,
     pub(super) title: Option<String>,
     pub(super) interrupted: bool,
+    /// Its turn is over and tasks it left run on in its background: how many, since when.
+    pub(super) background: Option<(u32, u64)>,
 }
 
 pub(super) enum TruthPhase {
@@ -3557,7 +3559,10 @@ impl Core {
                 if shared.reset && tab.agent == Agent::Codex {
                     return None;
                 }
-                Some(ChatTruth { session: shared.session.clone(), agent: tab.agent, path: tab.path.clone(), phase, title: shared.title.clone(), interrupted: shared.interrupted })
+                // Between turns, with no card open: what its CLI still runs in its background.
+                let background = (shared.pending.is_empty() && shared.state == ChatState::Idle && !shared.background.is_empty())
+                    .then(|| (shared.background.len() as u32, shared.finished.unwrap_or(shared.since)));
+                Some(ChatTruth { session: shared.session.clone(), agent: tab.agent, path: tab.path.clone(), phase, title: shared.title.clone(), interrupted: shared.interrupted, background })
             })
             .collect()
     }
@@ -4148,6 +4153,7 @@ pub(super) fn apply_chats(scan: &mut crate::claude::ScanResult, truths: Vec<Chat
             subagents: old.as_ref().map_or(0, |old| old.subagents),
             helping: old.as_ref().map_or(0, |old| old.helping),
             interrupted: phase == SessionPhase::Idle && truth.interrupted,
+            background: truth.background.filter(|_| phase != SessionPhase::Working).map(|(count, since)| crate::claude::Background::Tasks { since, count }),
         });
         touched.insert(path);
     }

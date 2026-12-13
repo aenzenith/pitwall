@@ -396,6 +396,7 @@ mod tests {
             subagents: 0,
             helping: 0,
             interrupted: false,
+            background: None,
         }
     }
 

@@ -352,6 +352,7 @@ fn team_status_lists_its_projects_sessions_and_no_laps_or_names() {
         subagents: 0,
         helping: 0,
         interrupted: false,
+        background: None,
     };
     let permission = Some(Turn { kind: TurnKind::Permission, at: now_ms() });
     let scanned = vec![
@@ -367,7 +368,7 @@ fn team_status_lists_its_projects_sessions_and_no_laps_or_names() {
     {
         let mut core = pad.core.lock();
         for session in scanned.iter().filter(|session| session.phase != SessionPhase::Idle) {
-            let live = LiveSession { id: session.id.clone(), agent: session.agent, phase: session.phase, turn: session.turn, since: session.since, tool: session.tool.clone(), helpers: 0 };
+            let live = LiveSession { id: session.id.clone(), agent: session.agent, phase: session.phase, turn: session.turn, since: session.since, tool: session.tool.clone(), helpers: 0, background: None };
             core.claude_sessions.entry(session.path.clone()).or_default().push(live);
         }
         core.scanned = scanned;

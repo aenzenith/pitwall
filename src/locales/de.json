@@ -4219,6 +4219,16 @@
   "overview.road.permission": "Erlaubnis",
   "overview.road.asking": "Frage",
   "overview.road.finished": "Fertig",
+  "overview.road.background": "Im Hintergrund",
+  "overview.road.background.shell": "Shell",
+  "overview.road.background.agents": {
+    "one": "{count} Subagent",
+    "other": "{count} Subagents"
+  },
+  "overview.road.background.tasks": {
+    "one": "{count} Aufgabe",
+    "other": "{count} Aufgaben"
+  },
   "overview.road.crashed": "Abgestürzt",
   "overview.road.starting": "Startet",
   "overview.road.review": "Prüfen",

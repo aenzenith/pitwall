@@ -160,6 +160,7 @@ impl Core {
         // Before the watch is locked: it may read the process table.
         let busy = self.busy_sessions();
         let idle = self.idle_sessions();
+        let shell = self.shell_sessions();
         let turns = self.turns_under_way();
         let waiting = self.waiting_sessions();
         // Taken before the watch is locked: the laps take their lock alone.
@@ -185,6 +186,7 @@ impl Core {
             // The hook's latest event and its silence, for Settings' hook row.
             let (heard, quiet) = (watch.heard(), watch.quiet(now_ms()));
             let mut scan = watch.evaluate();
+            mark_shell(&mut scan, &shell);
             let book = watch.seen_everywhere();
             let listed = watch.listed().to_vec();
             if !chats.is_empty() {
@@ -370,6 +372,18 @@ fn reckon(scan: &mut crate::claude::ScanResult, path: &str) {
     }
 }
 
+/// Claude's sessions Claude Code calls `shell` (`shell`, with when it said so): a turn over with a
+/// background command of theirs still running. Only one idle or with a finished turn: a dialog the
+/// hook told of stands as it is. A chat's own word stands over it (`apply_chats`).
+fn mark_shell(scan: &mut crate::claude::ScanResult, shell: &HashMap<String, u64>) {
+    for session in scan.sessions.iter_mut().chain(scan.others.iter_mut()) {
+        let over = session.phase == SessionPhase::Idle || (session.phase == SessionPhase::Waiting && session.turn.is_some_and(|turn| turn.kind == TurnKind::Finished));
+        if let (Agent::Claude, true, Some(at)) = (session.agent, over, shell.get(&session.id)) {
+            session.background = Some(crate::claude::Background::Shell { since: *at });
+        }
+    }
+}
+
 /// The sessions working or waiting on you, by project.
 fn live_sessions(sessions: &[crate::claude::SessionState]) -> HashMap<String, Vec<LiveSession>> {
     let mut found: HashMap<String, Vec<LiveSession>> = HashMap::new();
@@ -377,7 +391,7 @@ fn live_sessions(sessions: &[crate::claude::SessionState]) -> HashMap<String, Ve
         // Only the hook tells when the work began; a log's last line doesn't.
         let since = session.since.filter(|_| session.hooked && session.phase == SessionPhase::Working);
         let helpers = if session.phase == SessionPhase::Working { session.helping } else { 0 };
-        let live = LiveSession { id: session.id.clone(), agent: session.agent, phase: session.phase, turn: session.turn, since, tool: session.tool.clone(), helpers };
+        let live = LiveSession { id: session.id.clone(), agent: session.agent, phase: session.phase, turn: session.turn, since, tool: session.tool.clone(), helpers, background: session.background };
         found.entry(session.path.clone()).or_default().push(live);
     }
     found

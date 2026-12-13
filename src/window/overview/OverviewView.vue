@@ -3936,6 +3936,35 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   color: var(--ov-codex-text);
 }
 
+/* A light whose turn is over while work it left runs on (lib/night/paint): where a working one's
+   word stands, in the dimmed beam's cool tone: its word, what runs and since when. */
+.overview .lb.bgw {
+  gap: 6px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(10, 12, 16, 0.6);
+  color: #c9d6ea;
+}
+
+.overview .lb.bgw b {
+  font-size: 10px;
+}
+
+.overview .lb.bgw .tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #b8c8e2;
+  background: rgba(157, 180, 214, 0.14);
+  padding: 0 5px;
+  border-radius: 3px;
+}
+
+/* Without its word (a thin sub-lane) the chip opens on the pill: it sits as close to the edge as
+   to the top, so the plate's padding doesn't read as a gap before it. */
+.overview .lb.bgw > .tag:first-child {
+  margin-left: -5px;
+}
+
 /* A light's word stepped up over its neighbour's in a split lane (lib/night/labels): a hairline
    from it down to its light, showing as it rises. Whole under the word, it fades out over its
    lower half, so it melts into its light instead of starting at once. */
@@ -4424,6 +4453,7 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 
 .overview .lb.ln,
 .overview .lb.wrk,
+.overview .lb.bgw,
 .overview .lb.nw,
 .overview .lb.dry {
   z-index: 2;
@@ -4506,6 +4536,17 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 :root[data-theme="light"] .overview .lb.wrk {
   background: rgba(255, 255, 255, 0.82);
   box-shadow: 0 2px 10px rgba(20, 22, 28, 0.2);
+}
+
+:root[data-theme="light"] .overview .lb.bgw {
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 2px 10px rgba(20, 22, 28, 0.2);
+  color: var(--ov-lap);
+}
+
+:root[data-theme="light"] .overview .lb.bgw .tag {
+  color: var(--ov-lap);
+  background: rgba(79, 109, 150, 0.12);
 }
 
 :root[data-theme="light"] .overview .lb.bc {

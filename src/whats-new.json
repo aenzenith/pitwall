@@ -4,6 +4,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Work left running shows on the road",
+        "tr": "Arkada süren işler yolda görünüyor",
+        "de": "Hintergrundarbeit zeigt sich auf der Straße",
+        "es": "El trabajo en segundo plano se ve en la carretera",
+        "ru": "Фоновая работа теперь видна на дороге",
+        "ja": "裏で続く作業が道路に表示されるようになりました",
+        "zh-Hans": "后台还在跑的工作会显示在路上"
+      },
+      "body": {
+        "en": "When Claude ends its turn but a shell or subagent it started keeps going, its light on the Overview dims its beam and shows what is still running.",
+        "tr": "Claude turunu bitirdiğinde başlattığı bir kabuk ya da alt ajan hâlâ çalışıyorsa, Genel bakışta ışığının farı kısılır ve neyin sürdüğünü gösterir.",
+        "de": "Ist Claude fertig, aber eine Shell oder ein Subagent läuft im Hintergrund weiter, dimmt sein Licht in der Übersicht den Scheinwerfer und zeigt, was noch läuft.",
+        "es": "Cuando Claude termina su turno pero deja una shell o un subagente trabajando, su luz en el Resumen atenúa el faro y muestra lo que sigue en marcha.",
+        "ru": "Если Claude закончил ход, а запущенная им оболочка или субагент ещё работают, его огонёк в Обзоре приглушает фару и показывает, что продолжается.",
+        "ja": "Claude がターンを終えても、始めたシェルやサブエージェントがまだ動いていれば、概要の光はライトを落として、何が続いているかを表示します。",
+        "zh-Hans": "Claude 结束这一轮后，如果它启动的 Shell 或子代理还在运行，概览上它的灯会把车灯调暗，并显示还在运行的内容。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Mail sounds softer, and you can add your own",
         "tr": "Sesler yenilendi, kendi sesini de ekleyebilirsin",
         "de": "Mails klingen sanfter, eigene Töne kommen dazu",

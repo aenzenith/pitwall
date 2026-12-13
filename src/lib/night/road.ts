@@ -42,7 +42,7 @@ export const road = computed<Road>(() => {
       name: lane.name,
       serving: lane.serving,
       crashedAt: crashed === undefined ? null : minutes(crashed),
-      agents: lane.agents.map((agent) => ({ ...agent, since: agent.since === null ? null : minutes(agent.since) })),
+      agents: lane.agents.map((agent) => ({ ...agent, since: agent.since === null ? null : minutes(agent.since), bg: agent.bg ? { ...agent.bg, since: minutes(agent.bg.since) } : null })),
       tabs: order.get(lane.path) ?? [],
       past: (marks.spans.get(lane.path) ?? []).map((span) => ({ start: minutes(span.start), end: minutes(span.end), agent: span.agent })),
       review: lane.reviews[0]?.id ?? null,
