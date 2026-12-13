@@ -439,27 +439,30 @@ function setOpen(from: OpenFrom, value: string): void {
 }
 
 /* What the server runs: the script or a command line of its own, one of two lit (the kit's seg,
-   as the laps' dialog draws it). */
+   in the kit's own sizes, as Settings draws it). */
 .run-row {
   min-height: 32px;
   font-size: 12px;
   color: var(--text-muted);
 }
 
+/* The UA's ground and border of a seg's choice step back in a layer, so the kit's light (its CSS
+   glass without WebGL, unlayered) shows instead of the browser's button. */
+@layer hud-reset {
+  [data-h="seg"] > button {
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+}
+
 .seg {
-  display: inline-flex;
   flex-shrink: 0;
-  padding: 2px;
-  gap: 2px;
 }
 
 .seg > button {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 12px;
   color: var(--text-muted);
-  font-size: 12.5px;
 }
 
 .seg > button:hover:not(.on) {
