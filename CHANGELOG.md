@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.40.0](https://github.com/aenzenith/pitwall/compare/v1.39.0...v1.40.0) (2026-12-13)
+
+
+### Features
+
+* **overview:** work a turn left running shows on the road ([2579366](https://github.com/aenzenith/pitwall/commit/25793665a4e0c5424ed56174fb6436b54f662aa6))
+* **sounds:** a softer sound for new mail, and sound files of your own ([eb5e545](https://github.com/aenzenith/pitwall/commit/eb5e54573f451e31a3df489938466ad86d1a09d5))
+
+
+### Bug Fixes
+
+* **terminal:** the empty box stuttered as its chat opened ([816c64c](https://github.com/aenzenith/pitwall/commit/816c64c56eacc0c2d0bc9c948e0f463804628c07))
+
 ## [1.39.0](https://github.com/aenzenith/pitwall/compare/v1.38.1...v1.39.0) (2026-12-13)
 
 
