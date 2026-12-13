@@ -130,11 +130,14 @@ mod tests {
     fn a_sound_added_is_kept_whole_in_its_folder_and_goes_alone() {
         let tmp = tempfile::tempdir().unwrap();
         let core = core_in(tmp.path());
-        let picked = tmp.path().join("Ding\u{7}.wav");
+        let picked = tmp.path().join("Ding.wav");
         fs::write(&picked, sound_file::tests::loud_stereo(8.0)).unwrap();
 
         let sound = core.custom_sound_add(&picked).unwrap();
         assert_eq!(sound.name, "Ding");
+        // Windows takes no control character in a file's name, so the name's are dropped on a
+        // path alone.
+        assert_eq!(name_of(Path::new("Ding\u{7}.wav")), "Ding");
         let file = crate::sound::custom_file(&core.custom_sounds_dir(), &sound.id).unwrap();
         let wav = fs::read(&file).unwrap();
         assert_eq!(&wav[..4], b"RIFF");
