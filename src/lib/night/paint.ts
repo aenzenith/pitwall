@@ -944,7 +944,7 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
   // are mirrored by the wet road; the bars are drawn last, unmirrored (`bars`).
   const eye = scene.eye;
   /** Device pixels a world unit makes one unit away: how close a line's sprites must stand. */
-  const S = (scene.h * scene.scale * scene.zoom) / (2 * Math.tan(FOV / 2));
+  const S = (scene.h * scene.scale) / (2 * Math.tan(FOV / 2));
   const bars: Array<() => void> = [];
   const coming = settleGantries(gantries(road, look, H), look);
   for (const each of gantriesShown.values()) {
@@ -1114,7 +1114,7 @@ export function dryStretch(road: Road, look: Look): [number, number, number] {
 
 /** A label: where in the world, its anchor (`ax`, `ay`: percent of its own size), its class, its
  * HTML (escaped), what a click on it does (`act`), whether it keeps showing far away, whether it
- * stands still on the road (`fixed`: what the page fits the road to; times ahead move along it), the
+ * stands still on the road (`fixed`; times ahead move along it), the
  * world's width that is its own (`span`: a lane's name, its lane) and whether it belongs to the lane
  * pointed at or looked at and is grown for it (`lead`: its name shown whole over its neighbours). */
 export type LabelItem = {
@@ -1140,8 +1140,7 @@ export type LabelItem = {
   alts?: ReadonlyArray<readonly [number, number]>;
   leadFrom?: [number, number, number];
   /** The word (by id) it goes to stand under, their right edges together, when its own place meets
-   * a panel: a sign at now, off the road's left edge, where a tall tower stands. The road is fitted
-   * to whichever of its two places is clear. */
+   * a panel: a sign at now, off the road's left edge, where a tall tower stands. */
   under?: string;
   /** Where across its point stands once the lanes are in their places, while they move (lib/night/
    * layout): it is weighed against the other words there, so it neither steps aside nor hides for a
@@ -1416,9 +1415,8 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
       ay: -50,
       cls: `gy at ${g.kind}${g.kind === "wait" ? ` ${g.agent}` : ""}${hot}`,
       act: `lap:${g.lap}`,
-      // A sign at now stands still on the road: the road is fitted to it, and kept clear of the
-      // panels and the page's edge. Where the tower covers its place it stands under now's word,
-      // and the road keeps its size.
+      // A sign at now stands still on the road, kept clear of the panels and the page's edge.
+      // Where the tower covers its place it stands under now's word.
       keep: true,
       fixed: true,
       under: "now",

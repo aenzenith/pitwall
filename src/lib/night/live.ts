@@ -37,12 +37,6 @@ export const lean = { x: 0, y: 0 };
  * road's words (or there was none to wait for): the page lays them over the road from then on. */
 export const landed = ref(false);
 
-/** How near the lens draws the road (1, or less) and how far its centre is moved across and down
- * (CSS pixels) from the middle of the page's room: where the room the Overview's panels leave between
- * them is smaller than the road with its words, the Overview fits the road into it (the ground eases
- * to what it asks). */
-export const fit = { zoom: 1, x: 0, y: 0 };
-
 /** The horizon the wheel is heading for, in hours (the camera eases to it; `look.hours` is the
  * same to a tenth, what the page says of it). */
 export const horizon = { target: 4 };
@@ -82,8 +76,7 @@ function tenth(hours: number): number {
   return Math.round(hours * 10) / 10;
 }
 
-/** `settled`: the camera has stopped where it was asked to look (no fly-in, ease or lean under way). */
-type Listener = (scene: Scene, look: Look, settled: boolean) => void;
+type Listener = (scene: Scene, look: Look) => void;
 
 const listeners = new Set<Listener>();
 
@@ -93,8 +86,8 @@ export function onFrame(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
-export function framed(scene: Scene, frame: Look, settled: boolean): void {
-  for (const listener of listeners) listener(scene, frame, settled);
+export function framed(scene: Scene, frame: Look): void {
+  for (const listener of listeners) listener(scene, frame);
 }
 
 let waker: () => void = () => undefined;

@@ -13,8 +13,8 @@ import { agentKey } from "../../lib/format";
 import { language, t } from "../../lib/i18n";
 import { KIT } from "../../lib/hud/kit";
 import { altPainter, cockpit, cockpitBegin, cockpitEnter, cockpitLeave, mountCockpit } from "../../lib/night/cockpit";
-import { clashes, fitScale, Labels, moved, type Box, type Rect } from "../../lib/night/labels";
-import { fit, flyBack, horizon, landed, lean, liveScene, look, onFrame, setHorizon, wake } from "../../lib/night/live";
+import { Labels, type Rect } from "../../lib/night/labels";
+import { flyBack, horizon, landed, lean, liveScene, look, onFrame, setHorizon, wake } from "../../lib/night/live";
 import { dropTarget, headAt, hit, labelItems, laneAt, minutes, WORD_Y, workWord, type LabelItem, type Look, type Words } from "../../lib/night/paint";
 import type { Scene } from "../../lib/night/scene";
 import { hasGlyph, ripple, rowsFor, setGlyph, stack, type GlyphPoint } from "../../lib/night/stack";
@@ -203,8 +203,8 @@ const words: Words = { clock: (at) => clock(at), length: (ms) => length(ms) };
 
 /** The page's panels over the road (and the hint of a lane looked at, which stays in its corner)
  * and the edges of the room it is seen in (the bar along the top, the terminal panel's folded row
- * along the bottom, the sides), on the page: no word of the road shows under them, and the road is
- * fitted between them. The open panel is none of them: what it covers only hides. */
+ * along the bottom, the sides), on the page: no word of the road shows under them. The open panel
+ * is none of them: what it covers only hides. */
 function obstacles(): Rect[] {
   const el = root.value;
   if (!el) return [];
@@ -223,134 +223,6 @@ function obstacles(): Rect[] {
     { left: page.width, top: -Infinity, right: Infinity, bottom: Infinity },
   );
   return out;
-}
-
-/** How far the road's words keep from the panels, how small the road may be drawn to keep them
- * clear (where even that leaves one under a panel, the road is drawn whole and those hide under
- * them) and how far its centre may move
- * from the middle of the room, across and down (CSS pixels). */
-const FIT_GAP = 10;
-const FIT_LEAST = 0.45;
-const FIT_REACH = [96, 96] as const;
-
-/** What the last fit was worked out from: it isn't worked out again while that stands. */
-let fitFrom = "";
-/** A road drawn smaller is weighed again a moment after it has eased there (ms): what made it
- * smaller may have been passing (a panel sliding back, a page coming up), and nothing else would
- * ask while the words stand still. */
-const FIT_AGAIN = 2300;
-let fitAgain = 0;
-/** The road grows (or moves) only once its room and the words on it have stood as they are for this
- * long (ms): what comes and goes as the window opens (panels filling, answers coming in, a state
- * passing) never pumps it, and nothing it passed through is remembered against it. A word that
- * would meet a panel makes it give way at once. */
-const FIT_STEADY = 1000;
-let steady = { at: "", since: 0 };
-let steadyAgain = 0;
-/** A road grown that met a panel at once (within `FIT_BACK` ms), its room and its words as they were:
- * a lane's name stood where it couldn't be foreseen. While nothing of them changes, and for
- * `FIT_HOLD` ms at most, the road isn't grown that far again, so it doesn't breathe; any change of
- * the room or of the words lets it go. */
-const FIT_BACK = 2500;
-const FIT_HOLD = 30_000;
-let grown: { at: string; z: number; t: number } | null = null;
-let held: { at: string; z: number; until: number } | null = null;
-let heldAgain = 0;
-
-/**
- * The road drawn as near as its words allow (lib/night/live: `fit`): the zoom (up to 1) and the
- * move of its centre at which none of the words that stand still on it meets a panel or leaves the
- * room (lib/night/labels: `fitScale`; a lane's name as it would stand on the larger road), the
- * nearest best with the least move. A zoom and a move only scale and shift the picture, so each try
- * is worked out from the boxes as drawn, with no frame. It changes at once when a word would meet a
- * panel, else only for a clearly better fit in a room that stood still, so a lean or a word that
- * comes and goes doesn't make the road breathe.
- */
-function refit(scene: Scene, boxes: Box[], avoid: Rect[], dx: number, dy: number): void {
-  const zoom = scene.zoom;
-  const r = Math.round;
-  const from = [
-    zoom.toFixed(3),
-    fit.x,
-    fit.y,
-    ...boxes.map((b) => `${r(b.x)},${r(b.y)},${r(b.right - b.left)},${r(b.bottom - b.top)}`),
-    ...avoid.map((a) => `${r(a.left)},${r(a.top)},${r(a.right)},${r(a.bottom)}`),
-  ].join(" ");
-  if (from === fitFrom) return;
-  fitFrom = from;
-  const [cx, cy] = scene.centre();
-  const wide = avoid.map((a) => ({ left: a.left - FIT_GAP, top: a.top - FIT_GAP, right: a.right + FIT_GAP, bottom: a.bottom + FIT_GAP }));
-  /** The zoom the road could be drawn at with its centre moved by `x`, `y` from the room's middle;
-   * where even the least leaves words under a panel, a little less for each (the fewer the better). */
-  const zoomAt = (x: number, y: number): number => {
-    const mx = x - fit.x;
-    const my = y - fit.y;
-    const at = moved(boxes, mx, my);
-    const centre: [number, number] = [cx - dx + mx, cy - dy + my];
-    const z = Math.min(1, Math.max(FIT_LEAST, zoom * fitScale(at, centre, wide, FIT_LEAST / zoom, 1 / zoom)));
-    return z > FIT_LEAST ? z : FIT_LEAST - 0.01 * clashes(at, centre, wide, FIT_LEAST / zoom);
-  };
-  const score = (x: number, y: number, z: number): number => z - Math.abs(x) * 0.0006 - Math.abs(y) * 0.001;
-  let best = { x: 0, y: 0, z: zoomAt(0, 0) };
-  // From coarse to fine, around the best so far.
-  for (const step of [FIT_REACH[0] / 2, FIT_REACH[0] / 4, FIT_REACH[0] / 8]) {
-    const around = best;
-    for (let i = -2; i <= 2; i++) {
-      for (let j = -2; j <= 2; j++) {
-        const x = Math.max(-FIT_REACH[0], Math.min(FIT_REACH[0], around.x + i * step));
-        const y = Math.max(-FIT_REACH[1], Math.min(FIT_REACH[1], around.y + (j * step) / 2));
-        if (x === around.x && y === around.y) continue;
-        const z = zoomAt(x, y);
-        if (score(x, y, z) > score(best.x, best.y, best.z)) best = { x, y, z };
-      }
-    }
-  }
-  // Where even the smallest road leaves a word under a panel, wherever it is moved, a smaller road
-  // gains nothing: it is drawn whole, and what meets a panel hides under it (a word that calls for
-  // you is moved off it).
-  if (best.z <= FIT_LEAST) best = { x: 0, y: 0, z: 1 };
-  const here = zoomAt(fit.x, fit.y);
-  const better = score(best.x, best.y, best.z) > score(fit.x, fit.y, Math.min(here, fit.zoom)) + 0.03;
-  const whole = best.z === 1 && !best.x && !best.y && (fit.zoom < 1 || fit.x !== 0 || fit.y !== 0);
-  const clash = here < fit.zoom - 0.004;
-  const now = performance.now();
-  // The room and which words stand on the road, not where: those move with the fit itself.
-  const place = [...avoid.map((a) => `${r(a.left)},${r(a.top)},${r(a.right)},${r(a.bottom)}`), ...new Set(boxes.map((b) => b.id))].join(" ");
-  if (place !== steady.at) steady = { at: place, since: now };
-  if (held && (held.at !== place || now >= held.until)) held = null;
-  if (clash && grown && grown.at === place && now - grown.t < FIT_BACK) {
-    held = { at: place, z: grown.z, until: now + FIT_HOLD };
-    // Weighed again once the hold is over, should nothing else ask meanwhile.
-    window.clearTimeout(heldAgain);
-    heldAgain = window.setTimeout(() => {
-      fitFrom = "";
-      wake();
-    }, FIT_HOLD + 20);
-  }
-  const waited = now - steady.since;
-  if (!clash && (better || whole) && waited < FIT_STEADY) {
-    // Asked again once the room has stood still that long: nothing else may ask meanwhile.
-    window.clearTimeout(steadyAgain);
-    steadyAgain = window.setTimeout(() => {
-      fitFrom = "";
-      wake();
-    }, FIT_STEADY - waited + 20);
-    return;
-  }
-  if (!clash && held && best.z >= held.z - 0.005) return;
-  if (clash || better || whole) {
-    grown = !clash && best.z > fit.zoom + 0.004 ? { at: place, z: best.z, t: now } : null;
-    const zoomTo = Math.max(FIT_LEAST, best.z);
-    if (zoomTo < 1) {
-      window.clearTimeout(fitAgain);
-      fitAgain = window.setTimeout(() => {
-        fitFrom = "";
-        wake();
-      }, FIT_AGAIN);
-    }
-    Object.assign(fit, { zoom: zoomTo, x: best.x, y: best.y });
-    wake();
-  }
 }
 
 /* ---------- an agent's name, over its light ---------- */
@@ -465,7 +337,7 @@ watch(call, (open) => {
  * isn't drawn again for each frame of the panel's slide. */
 const panelUp = computed(() => panelOver.value > 0);
 
-const stopFrames = onFrame((scene, frame, settled) => {
+const stopFrames = onFrame((scene, frame) => {
   lastLook = frame;
   placeTip(scene);
   stackFrame(scene, obstacles());
@@ -479,10 +351,10 @@ const stopFrames = onFrame((scene, frame, settled) => {
   const avoid = obstacles();
   const items = labelItems(road.value, frame, words);
   liftMinutes(scene, items);
-  const boxes = labels.frame(
+  labels.frame(
     items,
-    (x, y, z, still) => {
-      const at = scene.project(x, y, z, still);
+    (x, y, z) => {
+      const at = scene.project(x, y, z);
       return at ? [at[0] - dx, at[1] - dy, at[2]] : null;
     },
     avoid,
@@ -490,11 +362,6 @@ const stopFrames = onFrame((scene, frame, settled) => {
   );
   // A word stepping up beside its neighbour glides there: frames until it is in its place.
   if (labels.moving) wake();
-  // Fitted while the whole road is looked at and the camera stands still: not while a lane is
-  // looked at closely, a moment flown to or a card held, nor while the terminal panel is open over
-  // the page (the road keeps the fit it had without it; what the panel covers only hides), nor
-  // while a light is pointed at (its minutes stand lifted over its name).
-  if (settled && !panelOver.value && !look.focus && !look.fly && !look.held && !pointed.value) refit(scene, boxes, avoid, dx, dy);
 });
 
 // No scene (another page took it, the context was lost, no WebGL 2): no words on the road.
@@ -1417,9 +1284,6 @@ onBeforeUnmount(() => {
   stopCockpit?.();
   stopCockpit = null;
   stopFrames();
-  window.clearTimeout(fitAgain);
-  window.clearTimeout(steadyAgain);
-  window.clearTimeout(heldAgain);
   release();
   resized?.disconnect();
   window.removeEventListener("resize", measure);

@@ -500,9 +500,6 @@ export class Scene {
   scale = 1;
   /** The lens's shift, as shares of the canvas: the sidebar's width across, the panel's height up. */
   shift: [number, number] = [0, 0];
-  /** How near the lens draws: below 1 the whole picture is smaller about the lens's centre, the
-   * road and its lights alike (the Overview fits the road into the room its panels leave). */
-  zoom = 1;
   /** The HUD kit (lib/hud/kit) may have put its opaque sheets into the depth buffer: the road is then
    * drawn at the far end of it and never where they stand. On the canvas only, never `into`. */
   depthTest = false;
@@ -512,8 +509,6 @@ export class Scene {
   eye: number[] = [0, 5, 13];
   private vp: Float32Array = new Float32Array(16);
   private inv: Float32Array = new Float32Array(16);
-  /** The camera as it stands when the pointer doesn't lean it (`project`'s `still`). */
-  private still: Float32Array = new Float32Array(16);
   private sky: Program;
   private road: Program;
   private sprites: Program;
@@ -619,29 +614,19 @@ export class Scene {
     if (this.canvas.height !== height) this.canvas.height = height;
   }
 
-  /** Where the camera stands and looks; `still`, where it would without the pointer's lean. */
-  camera(eye: number[], at: number[], still: [number[], number[]] = [eye, at]): void {
+  /** Where the camera stands and looks. */
+  camera(eye: number[], at: number[]): void {
     this.eye = eye;
     const projection = perspective(FOV, this.w / this.h, 0.1, 200);
-    projection[0] *= this.zoom;
-    projection[5] *= this.zoom;
     projection[8] = -this.shift[0];
     projection[9] = -this.shift[1];
     this.vp = multiply(projection, lookAt(eye, at, [0, 1, 0]));
     this.inv = invert(this.vp);
-    this.still = still[0] === eye && still[1] === at ? this.vp : multiply(projection, lookAt(still[0], still[1], [0, 1, 0]));
   }
 
-  /** Where the lens's centre falls on the canvas, in CSS pixels: what a zoom draws nearer to or
-   * further from. */
-  centre(): [number, number] {
-    return [((this.shift[0] + 1) / 2) * this.w, (1 - (this.shift[1] + 1) / 2) * this.h];
-  }
-
-  /** A world point on the canvas, in CSS pixels, with its depth; null behind the camera. `still`:
-   * where it would be without the pointer's lean. */
-  project(x: number, y: number, z: number, still = false): [number, number, number] | null {
-    const m = still ? this.still : this.vp;
+  /** A world point on the canvas, in CSS pixels, with its depth; null behind the camera. */
+  project(x: number, y: number, z: number): [number, number, number] | null {
+    const m = this.vp;
     const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
     if (cw <= 0.05) return null;
     const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
@@ -769,7 +754,7 @@ export class Scene {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data, 0, this.count * 8);
       this.sent = this.count;
     }
-    const scale = (this.h * (into?.scale ?? this.scale) * this.zoom) / (2 * Math.tan(FOV / 2));
+    const scale = (this.h * (into?.scale ?? this.scale)) / (2 * Math.tan(FOV / 2));
     // The wet road's mirror first, under what it mirrors (fainter at dusk: MIR_VS).
     if (this.wet) {
       const mirror = this.mirror;

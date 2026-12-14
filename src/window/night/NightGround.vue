@@ -12,7 +12,7 @@
 // Settings › Appearance › Road motion): it slows to a stand, and flows again once looked at.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
-import { fit as fittedLive, flyBack, look, horizon, landed, lean, liveScene, framed, overlayNow, setWaker } from "../../lib/night/live";
+import { flyBack, look, horizon, landed, lean, liveScene, framed, overlayNow, setWaker } from "../../lib/night/live";
 import { ground as lanesAcross, laneSpan } from "../../lib/night/layout";
 import { DAY, dryStretch, KP, labelItems, laneX, minutes, NIGHT, paint, zOf, type Look, type Road, type Words } from "../../lib/night/paint";
 import { DEMO_HOURS, demoRoad } from "../../lib/night/demo";
@@ -36,11 +36,9 @@ const props = defineProps<{
    * page's room follow its height (the user's word, 2026-12-11). */
   panel: number;
   /** The first run is up, over the whole window, sidebar and all: the road is centred on the
-   * window and its lens unfitted (the Overview's fit is for the room its panels leave, and none are
-   * up), and the road drawn is the first run's own (lib/night/demo), not the Overview's. */
+   * window, and the road drawn is the first run's own (lib/night/demo), not the Overview's. */
   full?: boolean;
 }>();
-const FULL_FIT = { zoom: 1, x: 0, y: 0 };
 
 /** The sidebar's width, and Windows' own title bar over everything: the page's room is what is
  * left, and the road is centred on it (the lens is shifted, the canvas still covers the window). */
@@ -126,15 +124,11 @@ const pool = new Float32Array(32);
 /** The Overview's fly-in plays once in the window's life, the first time it is shown moving. */
 const intro = { t: 0, done: false };
 
-/** The camera, eased towards where it is asked to look; on the Overview, the lens as the page fits
- * the road between its panels (`zoom`, and its centre moved by `fx`, `fy`). */
-const cam = { pg: 0, su: 0, tH: 0, hz: 4, cx: 0, fz: 0, foc: 0, mx: 0, my: 0, zoom: 1, fx: 0, fy: 0 };
+/** The camera, eased towards where it is asked to look. The road is always drawn whole: the
+ * Overview never draws it smaller to keep its words off the panels (the user's word, 2026-12-14),
+ * and a word that would lie under one hides there. */
+const cam = { pg: 0, su: 0, tH: 0, hz: 4, cx: 0, fz: 0, foc: 0, mx: 0, my: 0 };
 let primed = false;
-
-/** How long the lens takes to a new fit (ms), on a curve that starts and ends gently: a fit after
- * the lanes moved never zooms at once. */
-const REFIT = 800;
-const refit = { from: { zoom: 1, x: 0, y: 0 }, to: { zoom: 1, x: 0, y: 0 }, t0: -Infinity };
 
 let raf = 0;
 let last = 0;
@@ -507,13 +501,12 @@ function frame(stamp: number): void {
   run.flow += run.v * going * step;
 
   // Where the camera is asked to look, and how far it has got.
-  const fitted = props.full ? FULL_FIT : fittedLive;
   const a = 1 - Math.exp(-dt * 4);
   const pgTo = ov ? 0 : 1;
   const suTo = props.full ? 1 : 0;
   // The road stands still under the terminal panel, which only covers it (the user's word,
-  // 2026-11-28 for the Overview, 2026-12-11 for every other page): the camera and the fit never
-  // follow the panel's height, only its folded bar.
+  // 2026-11-28 for the Overview, 2026-12-11 for every other page): the camera never follows the
+  // panel's height, only its folded bar.
   const tHTo = props.panel;
   // The Overview's own look, on its own road: none on the first run's (lib/night/demo), which keeps
   // a horizon of its own.
@@ -529,9 +522,7 @@ function frame(stamp: number): void {
   if (own && look.fly && fly === null) flyBack();
   if (!primed) {
     // The first frame starts where it is asked to look: nothing swings into place at a start.
-    Object.assign(cam, { pg: pgTo, su: suTo, tH: tHTo, hz: hzTo, cx: cxTo, foc: focTo, mx: mxTo, my: myTo, zoom: fitted.zoom, fx: fitted.x, fy: fitted.y });
-    refit.from = refit.to = { zoom: fitted.zoom, x: fitted.x, y: fitted.y };
-    refit.t0 = -Infinity;
+    Object.assign(cam, { pg: pgTo, su: suTo, tH: tHTo, hz: hzTo, cx: cxTo, foc: focTo, mx: mxTo, my: myTo });
     primed = true;
   }
   cam.pg = ease(cam.pg, pgTo, 1 - Math.exp(-real * 3));
@@ -542,17 +533,6 @@ function frame(stamp: number): void {
   cam.my = ease(cam.my, myTo, a * 0.5);
   cam.cx = ease(cam.cx, cxTo, a);
   cam.foc = ease(cam.foc, focTo, a);
-  // A new fit sets out from where the lens stands; with Reduce Motion it comes at once.
-  if (fitted.zoom !== refit.to.zoom || fitted.x !== refit.to.x || fitted.y !== refit.to.y) {
-    refit.from = { zoom: cam.zoom, x: cam.fx, y: cam.fy };
-    refit.to = { zoom: fitted.zoom, x: fitted.x, y: fitted.y };
-    refit.t0 = reduce.value ? -Infinity : stamp;
-  }
-  const rk = clamp((stamp - refit.t0) / REFIT, 0, 1);
-  const re = rk * rk * (3 - 2 * rk);
-  cam.zoom = ease(refit.from.zoom, refit.to.zoom, re);
-  cam.fx = ease(refit.from.x, refit.to.x, re);
-  cam.fy = ease(refit.from.y, refit.to.y, re);
   const k = 1 / cam.hz;
   const fzTo = fly === null ? 0 : Math.max(-FAR + 12, -(fly - nowMin) * k);
   cam.fz = ease(cam.fz, fzTo, a * 0.8);
@@ -581,9 +561,6 @@ function frame(stamp: number): void {
     !settled(cam.my, myTo) ||
     !settled(cam.cx, cxTo) ||
     !settled(cam.foc, focTo) ||
-    !settled(cam.zoom, fitted.zoom, 0.001) ||
-    !settled(cam.fx, fitted.x, 0.3) ||
-    !settled(cam.fy, fitted.y, 0.3) ||
     !settled(cam.fz, fzTo, 0.01) ||
     playing ||
     fade < 1;
@@ -608,10 +585,8 @@ function frame(stamp: number): void {
   lastDrawn = stamp;
   dirty = false;
 
-  // Centred on the page's room (the sidebar's width across, the panel's height up), as the
-  // Overview fits the road between its panels.
-  sc.shift = [(side() + 2 * cam.fx) / sc.w, (cam.tH - TOP - 2 * cam.fy) / sc.h];
-  sc.zoom = cam.zoom;
+  // Centred on the page's room (the sidebar's width across, the panel's height up).
+  sc.shift = [side() / sc.w, (cam.tH - TOP) / sc.h];
   const pg = cam.pg * cam.pg * (3 - 2 * cam.pg);
   const C = PAGE_CAMERA;
   // The first run's own camera, on its welcome only: gone as the camera rises to a step's horizon.
@@ -623,8 +598,7 @@ function frame(stamp: number): void {
     [cam.cx * 0.9 + mx * 0.55, pg * C.ay + su * S.ay, -3.6 + cam.fz - cam.foc * 1.5 + pg * C.az + su * S.az],
   ];
   const [eye, at] = eyeAt(cam.mx, cam.my);
-  // Without the pointer's lean too: what the Overview fits the road to.
-  sc.camera(eye, at, cam.mx || cam.my ? eyeAt(0, 0) : [eye, at]);
+  sc.camera(eye, at);
   // Where the lines between sub-lanes are gone nearer the camera: a third of the way from now's line
   // down to the room's bottom.
   const nowAt = sc.project(0, 0, 0);
@@ -707,13 +681,13 @@ function frame(stamp: number): void {
   sc.draw(args);
   const cockpit = over ? over.after(sc, live, reduce.value) : false;
   const more = KIT.after() || cockpit;
-  // The Overview fits the road to its words only once the lanes stand in their places; the first
-  // run's road has its own words, on its welcome once the camera is nearly down.
-  if (!props.full) framed(sc, frameLook, !busy && !across.shifting);
+  // The Overview lays its words over the road; the first run's road has its own, on its welcome
+  // once the camera is nearly down.
+  if (!props.full) framed(sc, frameLook);
   let wording = false;
   if (roadWords) {
     const on = props.full && ov && it > 0.9;
-    roadWords.frame(on ? labelItems(r, frameLook, WORDS, true) : [], (x, y, z, still) => sc.project(x, y, z, still), on ? cleared() : []);
+    roadWords.frame(on ? labelItems(r, frameLook, WORDS, true) : [], (x, y, z) => sc.project(x, y, z), on ? cleared() : []);
     wording = roadWords.moving;
   }
 

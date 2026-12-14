@@ -3,9 +3,8 @@
 // kept while the label is there; only what changed is written to it. A label that would lie under
 // one of the page's panels (or off its room) isn't shown, nor a time ahead that would lie under a
 // word standing on the road: a word half covered reads as a stray letter; one that calls for you, or
-// the one pointed at, is moved off the panel instead. The page fits the road into its room from the
-// boxes the words that stand still would be drawn in at rest, the camera not leaned (`fitScale`), so
-// that none of them has to hide. A label comes in rising out of nothing and goes sinking into it,
+// the one pointed at, is moved off the panel instead; the road never shrinks for them (the
+// user's word, 2026-12-14). A label comes in rising out of nothing and goes sinking into it,
 // where it stood: an agent's word turns into its next one as its light turns. A word that may stand
 // elsewhere (`alts`: a light's minutes or beacon beside others in a split lane) steps up there rather
 // than hide when the one beside it is in the way, gliding to it, tied to its light by a hairline.
@@ -15,22 +14,14 @@
 // words passing each other on their way (lights trading sub-lanes, lanes trading places) fade as they
 // near each other on screen and come back as they part, so none is read over another (`pass`). A
 // word with a place under another (`under`: a lap's sign at now, off the road's left edge, which a
-// tall tower would cover) goes there when its own place meets a panel, and the road is fitted to
-// whichever of the two is clear: no sign makes the road smaller while the other place is free.
+// tall tower would cover) goes there when its own place meets a panel.
 
 import type { LabelItem } from "./paint";
 
 /** A rectangle on the layer, in CSS pixels; an edge may be infinite. */
 export type Rect = { left: number; top: number; right: number; bottom: number };
 
-/** A label as it was drawn: where its point fell (`x`, `y`) and its edges around that point; `or`,
- * its other place (under another word, around that word's point), when it may stand there instead;
- * `id`, its label's; `from`, the scale (to the road as drawn, 1) above which alone it counts: a
- * lane's name as it would stand on a road drawn larger (`Labels.frame`). */
-export type Box = { x: number; y: number; left: number; top: number; right: number; bottom: number; or?: Box; id?: string; from?: number };
-
 /** `nat`: the label's own width, all of its text shown; `cap`: the width it is held to (0: none);
- * `rest`: its size the last time it wasn't the one pointed at or looked at (null: not shown then);
  * `item`: what it last showed and `dx` how far it was moved off a panel; `out`: its fade once it is
  * no longer on the road. `alt`: which of its places it stands at, `dy` how far up it is this frame
  * (gliding to that place) and `lead` its hairline as last written. */
@@ -43,7 +34,6 @@ type Placed = {
   nat: number;
   h: number;
   sized: boolean;
-  rest: { w: number; h: number } | null;
   item: LabelItem | null;
   dx: number;
   out: Animation | null;
@@ -74,9 +64,9 @@ function gentle(el: HTMLElement): boolean {
   return !motionQuery?.matches && typeof el.animate === "function";
 }
 
-/** A world point on the layer, in CSS pixels, with its depth; null behind the camera. `still`: where
- * it would be without the pointer's lean (lib/night/scene: `project`). */
-export type Project = (x: number, y: number, z: number, still?: boolean) => [number, number, number] | null;
+/** A world point on the layer, in CSS pixels, with its depth; null behind the camera (lib/night/
+ * scene: `project`). */
+export type Project = (x: number, y: number, z: number) => [number, number, number] | null;
 
 /** A label this frame shows: its lane's width on screen (`pitch`, for a lane's name; `cramped` when
  * too narrow to name it at all), its box, how far it was moved off a panel (`dx`), how strongly it
@@ -97,8 +87,6 @@ type Shown = {
   ay: number;
   /** How far across it will stand once the lanes are in their places (CSS pixels from where it is). */
   rd: number;
-  /** A lane's name too cramped to show: how much larger the road would be drawn before it shows. */
-  show: number;
 };
 
 /** Which of two labels that would lie on each other shows: what calls for you first (a wait, a
@@ -169,10 +157,8 @@ export class Labels {
   constructor(private layer: HTMLElement) {}
 
   /** Places this frame's labels, none where it would meet one of `avoid` (nor one of `reserved`,
-   * room something else stands in: the name over the light pointed at), and gives back the boxes,
-   * as they would stand at rest with the camera not leaned, of those that stand still on the road
-   * (`fixed`) and are near enough to show. */
-  frame(items: LabelItem[], project: Project, avoid: readonly Rect[] = [], reserved: readonly Rect[] = []): Box[] {
+   * room something else stands in: the name over the light pointed at). */
+  frame(items: LabelItem[], project: Project, avoid: readonly Rect[] = [], reserved: readonly Rect[] = []): void {
     const stamp = typeof performance !== "undefined" ? performance.now() : Date.now();
     const dt = this.last ? Math.min(100, stamp - this.last) : 0;
     this.last = stamp;
@@ -186,7 +172,7 @@ export class Labels {
         // Out of nothing: its size is read before it is shown, and its first opacity eases from 0.
         if (gentle(el)) el.style.opacity = "0";
         this.layer.appendChild(el);
-        entry = { el, html: "", cls: "", act: null, cap: 0, nat: 0, h: 0, sized: false, rest: null, item: null, dx: 0, out: null, alt: 0, dy: 0, lead: "", fresh: true, op: 0 };
+        entry = { el, html: "", cls: "", act: null, cap: 0, nat: 0, h: 0, sized: false, item: null, dx: 0, out: null, alt: 0, dy: 0, lead: "", fresh: true, op: 0 };
         this.placed.set(item.id, entry);
         // A word that fades with its light's look (`fade`) needs no fade of its own.
         if (gentle(el) && item.fade === undefined) el.animate(COMING, COME);
@@ -236,7 +222,7 @@ export class Labels {
         const rest = project(item.rest, item.y, item.z);
         if (rest) rd = rest[0] - at[0];
       }
-      shown.push({ item, entry, at, pitch, cramped: false, left: 0, top: 0, w: 0, dx: 0, alpha: 0, ax: 0, ay: 0, rd, show: 1 });
+      shown.push({ item, entry, at, pitch, cramped: false, left: 0, top: 0, w: 0, dx: 0, alpha: 0, ax: 0, ay: 0, rd });
     }
     for (const { entry } of shown) {
       if (entry.sized) continue;
@@ -247,9 +233,6 @@ export class Labels {
       entry.sized = true;
     }
     this.fitNames(shown);
-    const boxes: Box[] = [];
-    /** The boxes by their labels: a word under another is fitted under that one's. */
-    const boxOf = new Map<string, Box>();
     const standing: Rect[] = [];
     for (const each of shown) {
       const { item, entry, at } = each;
@@ -259,27 +242,6 @@ export class Labels {
       // Far away a label fades, but for those that call for you; an agent's word fades with its
       // light's look.
       const fade = (item.keep ? 1 : 1 - clamp((at[2] - 18) / 22, 0, 1)) * (item.fade ?? 1);
-      // The road is fitted to its words at rest: the one pointed at or looked at, grown for the
-      // moment (a lane's whole name), counts as it stood before.
-      if (!item.lead) entry.rest = each.cramped ? null : { w: each.w, h: entry.h };
-      const rest = entry.rest;
-      // A lane's name grows with the road (its lane wider, its name cut less, or shown at all where
-      // it is too cramped now): on a road drawn larger it is fitted whole, from where it would show,
-      // so a road grown never finds a name under a panel that the smaller one couldn't see.
-      const name = !!item.span && item.fixed && fade >= 0.03;
-      const still = item.fixed && (rest || name) && fade >= 0.03 ? project(item.x, item.y, item.z, true) : null;
-      if (still && rest) {
-        const left = ((item.ax ?? -50) / 100) * rest.w;
-        const top = ((item.ay ?? -100) / 100) * rest.h;
-        const box = { x: still[0], y: still[1], left, top, right: left + rest.w, bottom: top + rest.h, id: item.id };
-        boxes.push(box);
-        boxOf.set(item.id, box);
-      }
-      if (still && name && (!rest || entry.nat > rest.w + 0.5)) {
-        const left = ((item.ax ?? -50) / 100) * entry.nat;
-        const top = ((item.ay ?? -100) / 100) * entry.h;
-        boxes.push({ x: still[0], y: still[1], left, top, right: left + entry.nat, bottom: top + entry.h, id: item.id, from: rest ? 1 : each.show });
-      }
       const rect = { left: each.left, top: each.top, right: each.left + each.w, bottom: each.top + entry.h };
       // One that calls for you, or the one pointed at, is moved off a panel it would meet (the lean
       // can take it there), never so far that its point leaves it; one with a place under another
@@ -292,15 +254,6 @@ export class Labels {
       }
       // One with other places to stand is kept off the panels where it stands (below).
       each.alpha = each.cramped || (!item.alts?.length && !item.under && avoid.some((r) => meets(rect, r))) ? 0 : fade;
-    }
-    // Fitted to the place under the other word as well: around that word's point, right edges
-    // together.
-    for (const { item } of shown) {
-      const box = item.under ? boxOf.get(item.id) : undefined;
-      const over = item.under ? boxOf.get(item.under) : undefined;
-      if (!box || !over) continue;
-      const top = over.bottom + UNDER_GAP;
-      box.or = { x: over.x, y: over.y, left: over.right - (box.right - box.left), top, right: over.right, bottom: top + (box.bottom - box.top) };
     }
     const byId = new Map(shown.map((each) => [each.item.id, each]));
     standing.push(...reserved);
@@ -350,7 +303,6 @@ export class Labels {
     for (const [id, entry] of this.placed) {
       if (!seen.has(id)) this.leave(id, entry, project);
     }
-    return boxes;
   }
 
   /** A label no longer on the road: it fades where its point still falls, then goes. Nothing acts
@@ -497,11 +449,6 @@ export class Labels {
     row.forEach((each, i) => {
       const room = 2 * (each.pitch - NAME_GAP) - Math.max(base[i - 1] ?? 0, base[i + 1] ?? 0);
       each.cramped = room < NAME_LEAST && !each.item.lead;
-      // Where a name too cramped now would show: its lane wide enough for the least name beside a
-      // neighbour's whole one (or, beside short ones, for half of both), a little early to be safe.
-      const near = Math.max(row[i - 1]?.entry.nat ?? 0, row[i + 1]?.entry.nat ?? 0);
-      const show = (near >= NAME_LEAST ? NAME_LEAST + NAME_GAP : (NAME_LEAST + near) / 2 + NAME_GAP) / each.pitch;
-      each.show = Math.max(1, 0.9 * show);
       const cap = each.entry.nat > room && !each.item.lead ? Math.max(NAME_LEAST, Math.floor(room)) : 0;
       if (each.entry.cap === cap) return;
       each.entry.el.style.maxWidth = cap ? `${cap}px` : "";
@@ -513,63 +460,4 @@ export class Labels {
     for (const entry of this.placed.values()) entry.el.remove();
     this.placed.clear();
   }
-}
-
-/**
- * The largest scale, up to `most`, the boxes can be drawn at about `centre` (their points move with
- * the scale, their sizes don't) with none of them meeting one of `avoid`; `least` when no scale in
- * between does. Each box meets each rectangle over one stretch of scales (above its `from` alone),
- * worked out exactly: the answer is `most` or where one of those stretches begins.
- */
-export function fitScale(
-  boxes: readonly Box[],
-  centre: readonly [number, number],
-  avoid: readonly Rect[],
-  least: number,
-  most: number,
-): number {
-  /** The scales at which an edge pair overlaps along one axis: the box's `lo`..`hi` around a point
-   * `k` from the centre, the rectangle's `from`..`to`, both relative to the centre. */
-  const along = (k: number, lo: number, hi: number, from: number, to: number): [number, number] | null => {
-    if (k === 0) return from - hi < 0 && 0 < to - lo ? [-Infinity, Infinity] : null;
-    const a = (from - hi) / k;
-    const b = (to - lo) / k;
-    return k > 0 ? [a, b] : [b, a];
-  };
-  /** The stretches of scales at which a box meets one of the rectangles. */
-  const stretches = (box: Box): [number, number][] => {
-    const out: [number, number][] = [];
-    for (const r of avoid) {
-      const x = along(box.x - centre[0], box.left, box.right, r.left - centre[0], r.right - centre[0]);
-      const y = x && along(box.y - centre[1], box.top, box.bottom, r.top - centre[1], r.bottom - centre[1]);
-      if (!x || !y) continue;
-      const from = Math.max(x[0], y[0], box.from ?? -Infinity);
-      const to = Math.min(x[1], y[1]);
-      if (from < to) out.push([from, to]);
-    }
-    return out;
-  };
-  const inside = (hits: readonly [number, number][], s: number): boolean => hits.some(([from, to]) => s > from && s < to);
-  // A box with another place meets a panel only at the scales where both of its places do.
-  const all = boxes.map((box) => ({ own: stretches(box), other: box.or ? stretches(box.or) : null }));
-  const free = (s: number): boolean => !all.some(({ own, other }) => inside(own, s) && (!other || inside(other, s)));
-  const starts = all.flatMap(({ own, other }) => [...own, ...(other ?? [])].map(([from]) => from));
-  const candidates = [most, ...starts.filter((s) => s >= least && s < most)].sort((a, b) => b - a);
-  return candidates.find(free) ?? least;
-}
-
-/** How many of the boxes meet one of `avoid` when drawn at `scale` about `centre`. */
-export function clashes(boxes: readonly Box[], centre: readonly [number, number], avoid: readonly Rect[], scale: number): number {
-  const meetsAt = (box: Box): boolean => {
-    const x = centre[0] + (box.x - centre[0]) * scale;
-    const y = centre[1] + (box.y - centre[1]) * scale;
-    const rect = { left: x + box.left, top: y + box.top, right: x + box.right, bottom: y + box.bottom };
-    return avoid.some((r) => meets(rect, r));
-  };
-  return boxes.filter((box) => (box.from === undefined || scale > box.from) && meetsAt(box) && (!box.or || meetsAt(box.or))).length;
-}
-
-/** The boxes moved by `dx`, `dy`. */
-export function moved(boxes: readonly Box[], dx: number, dy: number): Box[] {
-  return boxes.map((box) => ({ ...box, x: box.x + dx, y: box.y + dy, or: box.or && { ...box.or, x: box.or.x + dx, y: box.or.y + dy } }));
 }
