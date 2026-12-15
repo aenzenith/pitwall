@@ -167,6 +167,10 @@ export function cancelDownload(): void {
   void api.voiceDownloadCancel();
 }
 
+/** The chat a take of Delta's bar is for: no chat's id, nor an empty box's (lib/chat/draft counts
+ * down from -1), and written down as Settings › Asistan says. */
+export const DELTA_TAKE = Number.MIN_SAFE_INTEGER;
+
 /**
  * Starts a take for `chat`, pressed (`press`) or tapped by the keyboard at once. `then` hears how
  * it ended. Resolves with what kept it from starting, if anything: `missing` (no model), or the
@@ -179,7 +183,7 @@ export async function startTake(chat: number, how: Take["how"], language: string
   voice.take = { id, chat, phase: "recording", how, cancelArmed: false, started: Date.now(), levels: [] };
   ends.set(id, then);
   try {
-    await api.voiceStart(id, language, prompt);
+    await api.voiceStart(id, language, prompt, chat === DELTA_TAKE);
     if (how === "tap") void api.voiceByItself(id);
     return null;
   } catch (reason) {

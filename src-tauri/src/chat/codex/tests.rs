@@ -1,7 +1,7 @@
 use super::*;
 
 fn setup(mode: CodexChatMode) -> Setup {
-    Setup { opening: Opening::New, cwd: "/tmp/project".into(), model: None, mode, effort: None, history: false, version: "1.0.0".into() }
+    Setup { opening: Opening::New, cwd: "/tmp/project".into(), model: None, mode, effort: None, history: false, version: "1.0.0".into(), pilot: None }
 }
 
 /// The lines to Codex among `out`.
@@ -749,3 +749,33 @@ fn a_codex_plan_set_aside_by_a_new_turn_starts_nothing() {
     assert_eq!(shim.mode, CodexChatMode::Plan);
 }
 
+
+/// Delta's thread stays read-only and asks nothing whatever mode it is given or asked to take: no
+/// turn of it goes to Codex with a sandbox that writes.
+#[test]
+fn deltas_thread_never_writes() {
+    let mut shim = Shim::new(Setup { pilot: Some(Pilot { instructions: "Delta".into(), server: json!({}) }), ..setup(CodexChatMode::Auto) });
+    let mut sent = Vec::new();
+    let mut lines = to_codex(&shim.heard_core(json!({ "type": "control_request", "request_id": "r1", "request": { "subtype": "initialize" } })));
+    while let Some(line) = lines.pop() {
+        let result = match line["method"].as_str().unwrap_or_default() {
+            "config/read" => json!({ "config": {} }),
+            "thread/start" => json!({ "thread": { "id": "t" }, "sandbox": { "type": "readOnly", "networkAccess": false } }),
+            "model/list" => json!({ "data": [] }),
+            _ => json!({}),
+        };
+        if !line["id"].is_null() {
+            lines.extend(to_codex(&shim.heard_codex(json!({ "id": line["id"], "result": result }))));
+        }
+        sent.push(line);
+    }
+    let out = shim.heard_core(json!({ "type": "control_request", "request_id": "r2", "request": { "subtype": "set_permission_mode", "mode": "auto" } }));
+    assert!(to_core(&out).iter().any(|frame| frame["response"]["subtype"] == "error"), "{:?}", to_core(&out));
+    sent.extend(to_codex(&shim.heard_core(json!({ "type": "user", "uuid": new_uuid(), "message": { "role": "user", "content": [{ "type": "text", "text": "yaz" }] } }))));
+
+    let turn = sent.iter().find(|line| line["method"] == "turn/start").expect("the message goes");
+    let thread = sent.iter().find(|line| line["method"] == "thread/start").expect("its thread opened");
+    assert_eq!((&thread["params"]["sandbox"], &thread["params"]["approvalPolicy"]), (&json!("read-only"), &json!("never")));
+    let text = turn.to_string();
+    assert!(!text.contains("workspaceWrite") && !text.contains("workspace-write"), "{text}");
+}

@@ -475,6 +475,16 @@ impl Core {
         id
     }
 
+    /// A tab Delta's card closed, opened again in `path` as the user's undo asks
+    /// (`assistant/undo.rs`): its session going on in a new tab as a record puts one back
+    /// (`put_back_tab`), a chat as a chat, with the name the user gave it and the account it ran
+    /// with. None when its agent is off, its session runs elsewhere or it doesn't open.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn reopen_closed(self: &Arc<Self>, path: &str, agent: Agent, session: &str, chat: bool, name: Option<String>, account: Option<String>, read_only: bool) -> Option<u64> {
+        let tab = OpenTab { name, session: Some(session.to_string()), agent, account, kind: chat.then(|| super::chat::CHAT.to_string()), read_only, ..OpenTab::default() };
+        self.put_back_tab(path, &tab)
+    }
+
     fn put_back(self: &Arc<Self>, kept: Kept) {
         let mut laid = false;
         for project in &kept.projects {

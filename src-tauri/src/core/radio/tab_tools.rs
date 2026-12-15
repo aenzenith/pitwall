@@ -68,6 +68,26 @@ struct Seen {
     working: bool,
     /// Its agent shows a dialog the user answers (a permission, a question).
     dialog: bool,
+    /// Its agent is starting (or a rested session wakes): not at work yet.
+    starting: bool,
+    /// The dialog it shows is a question, not a permission; the permission's tool by its name.
+    asking: bool,
+    tool: Option<String>,
+    /// Its agent ended: a terminal's agent gone from its shell, a chat's process gone.
+    ended: bool,
+}
+
+/// A tab as Delta's watch and its undo read it (`core/assistant/watch.rs`, `undo.rs`): its view,
+/// the agent's session in it, and where that stands.
+pub(in crate::core) struct TabNow {
+    pub(in crate::core) view: TerminalView,
+    pub(in crate::core) session: Option<(Agent, String)>,
+    pub(in crate::core) starting: bool,
+    pub(in crate::core) working: bool,
+    pub(in crate::core) dialog: bool,
+    pub(in crate::core) asking: bool,
+    pub(in crate::core) tool: Option<String>,
+    pub(in crate::core) ended: bool,
 }
 
 /// The account a tab the radio opens runs with when the call names none: of the caller's own
@@ -92,7 +112,7 @@ fn account_word(accounts: &AccountSettings, id: Option<&str>) -> String {
 }
 
 /// The agent a chat tab talks to.
-fn chat_agent(view: &TerminalView) -> Agent {
+pub(in crate::core) fn chat_agent(view: &TerminalView) -> Agent {
     view.chat.as_ref().map(|chat| chat.agent).unwrap_or_default()
 }
 
@@ -182,6 +202,26 @@ impl Core {
         self.radio_tabs(project).into_iter().find(|view| view.id == id)
     }
 
+    /// The tabs `ids` of the project at `path`, the laps' left out, as the radio sees them: for
+    /// what Delta follows (`assistant/watch.rs`) and what its card's undo opens again
+    /// (`assistant/undo.rs`). A tab not there isn't among them.
+    pub(in crate::core) fn tabs_now(&self, path: &str, ids: &[u64]) -> Vec<TabNow> {
+        let tabs: Vec<TerminalView> = self.lock().terminal_list.iter().filter(|view| view.path == path && !view.apart && ids.contains(&view.id)).cloned().collect();
+        self.radio_seen(tabs)
+            .into_iter()
+            .map(|seen| TabNow {
+                view: seen.view,
+                session: seen.session,
+                starting: seen.starting,
+                working: seen.working,
+                dialog: seen.dialog,
+                asking: seen.asking,
+                tool: seen.tool,
+                ended: seen.ended,
+            })
+            .collect()
+    }
+
     /// The tab the calling session runs in, one of Pitwall's.
     fn radio_own_tab(&self, agent: Agent, session: Option<&str>) -> Option<u64> {
         let session = session?;
@@ -238,10 +278,14 @@ impl Core {
                     let busy = matches!(state, ChatState::Starting | ChatState::Running | ChatState::RequiresAction) && !asleep;
                     let working = matches!(state, ChatState::Starting | ChatState::Running) && !asleep;
                     let dialog = state == ChatState::RequiresAction && !asleep;
-                    return Seen { view, session, state: words, busy, working, dialog };
+                    let starting = state == ChatState::Starting && !asleep;
+                    let asking = dialog && read.as_ref().is_some_and(|read| read.turn.is_some_and(|turn| turn.kind == TurnKind::Asking));
+                    let tool = read.as_ref().filter(|_| dialog && !asking).and_then(|read| read.tool.clone());
+                    let ended = state == ChatState::Exited && !asleep;
+                    return Seen { view, session, state: words, busy, working, dialog, starting, asking, tool, ended };
                 }
                 if view.elevated {
-                    return Seen { view, session: None, state: "an administrator's shell".into(), busy: false, working: false, dialog: false };
+                    return Seen { view, session: None, state: "an administrator's shell".into(), busy: false, working: false, dialog: false, starting: false, asking: false, tool: None, ended: false };
                 }
                 if let Some(rest) = view.rest {
                     let state = match rest {
@@ -249,10 +293,24 @@ impl Core {
                         RestState::Waking => "its session is starting again after a rest",
                     };
                     let waking = rest == RestState::Waking;
-                    return Seen { session: runs.get(&view.id).cloned().or_else(|| self.tab_seen(view.id)), view, state: state.into(), busy: waking, working: waking, dialog: false };
+                    return Seen {
+                        session: runs.get(&view.id).cloned().or_else(|| self.tab_seen(view.id)),
+                        view,
+                        state: state.into(),
+                        busy: waking,
+                        working: waking,
+                        dialog: false,
+                        starting: waking,
+                        asking: false,
+                        tool: None,
+                        ended: false,
+                    };
                 }
                 if let Some((agent, id)) = runs.get(&view.id).cloned() {
-                    let (state, working, dialog) = match state_now(agent, &id) {
+                    let read_now = state_now(agent, &id);
+                    let asking = read_now.as_ref().is_some_and(|read| read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Asking));
+                    let tool = read_now.as_ref().filter(|read| read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Permission)).and_then(|read| read.tool.clone());
+                    let (state, working, dialog) = match read_now {
                         // A Codex session only its rollout tells of (tied by Codex's own report,
                         // not the hook): a turn that ended is read there, but a dialog is not, and a
                         // turn whose rollout went quiet reads as idle. Never taken for done or idle.
@@ -267,12 +325,13 @@ impl Core {
                         None => ("running".to_string(), true, false),
                     };
                     let state = if Agent::of_tab(&view.kind) == Some(agent) { state } else { format!("{} runs in it: {state}", agent.name()) };
-                    return Seen { view, session: Some((agent, id)), state, busy: working || dialog, working, dialog };
+                    let (asking, tool) = if dialog { (asking, tool) } else { (false, None) };
+                    return Seen { view, session: Some((agent, id)), state, busy: working || dialog, working, dialog, starting: false, asking, tool, ended: false };
                 }
                 let program = self.terminal_busy(view.id, &mut pass);
                 if Agent::of_tab(&view.kind).is_some() {
                     if self.agent_may_run_with(view.id, &mut pass) {
-                        return Seen { view, session: None, state: "its agent is starting".into(), busy: true, working: true, dialog: false };
+                        return Seen { view, session: None, state: "its agent is starting".into(), busy: true, working: true, dialog: false, starting: true, asking: false, tool: None, ended: false };
                     }
                     let seen = self.tab_seen(view.id);
                     let state = match (program, &seen) {
@@ -280,10 +339,10 @@ impl Core {
                         (false, Some(_)) => "its agent ended; the shell is at its prompt (tab_wake starts its session again)",
                         (false, None) => "its agent ended; the shell is at its prompt",
                     };
-                    return Seen { view, session: seen, state: state.into(), busy: program, working: program, dialog: false };
+                    return Seen { view, session: seen, state: state.into(), busy: program, working: program, dialog: false, starting: false, asking: false, tool: None, ended: true };
                 }
                 let state = if program { "runs a program" } else { "at its prompt" };
-                Seen { view, session: None, state: state.into(), busy: program, working: program, dialog: false }
+                Seen { view, session: None, state: state.into(), busy: program, working: program, dialog: false, starting: false, asking: false, tool: None, ended: false }
             })
             .collect()
     }
@@ -520,7 +579,7 @@ impl Core {
         if cfg!(windows) && !chat && text(args, "prompt").is_some() {
             said.push_str(" On Windows its prompt isn't given to it as it starts: send it with tab_send once the agent is up.");
         }
-        (Reply::ok(said), CallResult::TabOpened { name: view.name })
+        (Reply::ok(said), CallResult::TabOpened { name: view.name, id: view.id })
     }
 
     /// Tabs of the project closed, what runs in them ended, as their × closes them: never a pinned

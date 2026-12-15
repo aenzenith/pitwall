@@ -32,10 +32,12 @@ use crate::mcp::{self, receive, same_secret, send, Call, Endpoint, Hello, Reply,
 
 mod board_tools;
 mod lap_tools;
+mod pilot_tools;
 mod tab_tools;
 pub(super) mod register;
 mod team_tools;
 pub use team_tools::AccountFuel;
+pub(in crate::core) use tab_tools::{chat_agent, TabNow};
 mod tools;
 
 // The command line (`cli`) tells a saved command and an output's current run the same way.
@@ -120,8 +122,12 @@ pub enum CallResult {
     Status { status: &'static str, port: Option<u16>, issue: Option<String> },
     /// Lines of output read.
     Lines { count: usize },
-    /// A card added to the board.
-    Card { title: String },
+    /// A card added to the board; its id for Delta's undo (`assistant/undo.rs`), not listed.
+    Card {
+        title: String,
+        #[serde(skip)]
+        id: String,
+    },
     /// A note on the session's card, which went to review.
     Noted,
     /// A saved command run, by the name the user gave it.
@@ -161,11 +167,26 @@ pub enum CallResult {
     /// The shares used `fuel_status` answered, in whole percents: the 5-hour session's and the
     /// week's, none where there was no reading of it.
     Fuel { session: Option<u32>, week: Option<u32> },
+    /// Delta's look over every project (`projects`, `attention`, `checkpoint_status`): how many
+    /// lines it answered; for a project's Git (`git_log`), how many commits.
+    Pilot { count: usize },
+    /// Delta's card put in front of the user: how many acts it holds.
+    Proposed { count: usize },
+    /// A page or a project brought up for Delta.
+    Shown,
+    /// Quiet turned on or off for Delta.
+    Quiet { on: bool },
+    /// A line added to Delta's own instructions (`remember`).
+    Remembered,
     // [seam D tab results]
     /// The tabs `tab_list` listed: how many.
     Tabs { count: usize },
-    /// A tab opened, by its name.
-    TabOpened { name: String },
+    /// A tab opened, by its name; its id for what Delta follows (`assistant/watch.rs`), not listed.
+    TabOpened {
+        name: String,
+        #[serde(skip)]
+        id: u64,
+    },
     /// Tabs closed, or sent a message: how many of those asked.
     TabsClosed { count: usize },
     TabsSent { count: usize },
@@ -219,9 +240,12 @@ impl RadioState {
     }
 }
 
-/// The endpoint is wanted while Claude's radio or Codex's is on, each only while its agent is.
+/// The endpoint is wanted while Claude's radio or Codex's is on, each only while its agent is, and
+/// while Delta is on: its line goes through it (`mcp::PILOT_FLAG`).
 fn wanted(inner: &Inner) -> bool {
-    (inner.settings.radio.on && super::agents::agent_on(inner, Agent::Claude)) || (inner.settings.agents.codex.radio && super::agents::agent_on(inner, Agent::Codex))
+    (inner.settings.radio.on && super::agents::agent_on(inner, Agent::Claude))
+        || (inner.settings.agents.codex.radio && super::agents::agent_on(inner, Agent::Codex))
+        || inner.settings.assistant.on
 }
 
 /// The tools there are (`mcp::TOOLS`), for their rows in Settings. Nothing is asked for it: the
@@ -444,7 +468,9 @@ impl Core {
         let call: Call = receive(&mut reader)?;
         // The other end is as old as its session: one of another version of the app is told so,
         // and nothing is done for it.
-        let reply = if hello.v == mcp::ENDPOINT_VERSION {
+        let reply = if hello.v == mcp::ENDPOINT_VERSION && call.pilot {
+            self.radio_pilot_call(&Caller { cwd: call.cwd, ppid: call.ppid }, &call.tool, &call.args)
+        } else if hello.v == mcp::ENDPOINT_VERSION {
             self.radio_call(&Caller { cwd: call.cwd, ppid: call.ppid }, &call.tool, &call.args)
         } else if self.radio_codex_parent(call.ppid).is_some() {
             Reply::refused(mcp::CODEX_OTHER_VERSION)

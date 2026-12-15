@@ -178,7 +178,7 @@ impl Core {
 
     /// The tool `name` for `agent`'s session, its gates passed. `reader`: who reads an output, for
     /// `server_output`'s `since_read` (`team_tools::reader`).
-    fn radio_dispatch(self: &Arc<Self>, agent: Agent, project: &ProjectView, name: &str, session: Option<&str>, args: &Value, reader: Option<&str>) -> Outcome {
+    pub(super) fn radio_dispatch(self: &Arc<Self>, agent: Agent, project: &ProjectView, name: &str, session: Option<&str>, args: &Value, reader: Option<&str>) -> Outcome {
         match name {
             "server_status" => status(project),
             "server_output" => self.radio_output(agent, project, args, reader),
@@ -273,6 +273,10 @@ impl Core {
         let Some(session) = session else {
             return true;
         };
+        // Delta's own, set apart as theirs, acts as Settings › Asistan says (`pilot_tools.rs`).
+        if self.assistant_session().as_deref() == Some(session) {
+            return false;
+        }
         if self.lap_sessions().contains(session) {
             return true;
         }
@@ -459,7 +463,7 @@ impl Core {
         }
 
         match self.board_add_by(&project.path, &title, note, &[], Some(agent)) {
-            Ok(card) => (Reply::ok(format!("Added to the board's first column: {}", card.title)), CallResult::Card { title: card.title }),
+            Ok(card) => (Reply::ok(format!("Added to the board's first column: {}", card.title)), CallResult::Card { title: card.title, id: card.id }),
             Err(error) => refused(error),
         }
     }

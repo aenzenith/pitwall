@@ -208,6 +208,8 @@ pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
         Ok(accounts.others.remove(at))
     })?;
     core.forget_login_end(id);
+    // Delta and the laps' jobs set to it go to the main account (`Core::account_gone`).
+    core.account_gone(crate::agent::Agent::Claude, id);
     state(app).fuel.accounts_changed(app);
 
     if Path::new(&account.dir).is_dir() {

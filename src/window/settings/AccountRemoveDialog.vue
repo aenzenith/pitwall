@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 
 import Spinner from "../../components/Spinner.vue";
 import { accountName } from "../../lib/accounts";
@@ -7,7 +7,7 @@ import { useBackdropClose } from "../../lib/dialog";
 import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
 import { t } from "../../lib/i18n";
 import { api } from "../../lib/store";
-import type { Agent, ClaudeAccount } from "../../lib/types";
+import type { AccountUses, Agent, ClaudeAccount } from "../../lib/types";
 
 /** Asks before an added account goes: Remove takes back what Pitwall added to its folder (the
  * folder and its sign-in stay); Esc, Cancel or a click outside keeps it. `agent`: whose account
@@ -22,13 +22,27 @@ const cancelButton = ref<HTMLButtonElement | null>(null);
 const busy = ref(false);
 const error = ref("");
 
+/** What runs with the account (Delta, the laps' jobs): told before it goes, since each goes on with
+ * the main account once it is removed (core/assistant.rs: `account_gone`). Nothing is removed until
+ * it is known. */
+const uses = ref<AccountUses | null>(null);
+const usedBy = computed(() => {
+  const now = uses.value;
+  if (!now) return [];
+  return [...(now.assistant ? [t("accounts.remove.usesDelta")] : []), ...now.laps.map((name) => t("accounts.remove.usesLap", { name }))];
+});
+
 onMounted(() => {
   // Keeping it is the safe answer, and the one Return gives.
   openUnfocused(dialog.value, () => cancelButton.value);
+  void api
+    .accountUses(props.account.id, props.agent ?? "claude")
+    .then((found) => (uses.value = found))
+    .catch((reason) => (error.value = String(reason)));
 });
 
 async function remove(): Promise<void> {
-  if (busy.value) return;
+  if (busy.value || !uses.value) return;
   busy.value = true;
   error.value = "";
   try {
@@ -68,10 +82,17 @@ function onBackdrop(event: MouseEvent): void {
     <div class="body">
       <div class="title">{{ t("accounts.remove.title", { name: accountName(account) }) }}</div>
       <p class="text">{{ t("accounts.remove.body") }}</p>
+      <!-- What runs with it, which goes on with the main account. -->
+      <div v-if="usedBy.length" class="uses" data-h="pane" data-plain data-cut="6 6 6 6">
+        <p class="uses-head">{{ t("accounts.remove.usesHead", { count: usedBy.length }) }}</p>
+        <ul class="uses-list">
+          <li v-for="line in usedBy" :key="line">{{ line }}</li>
+        </ul>
+      </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="actions">
         <button ref="cancelButton" type="button" data-h="btn" class="control" :disabled="busy" @click="dialog?.close()">{{ t("common.cancel") }}</button>
-        <button type="button" data-h="btn" data-tone="bad" class="control danger" :disabled="busy" :aria-busy="busy" @click="remove">
+        <button type="button" data-h="btn" data-tone="bad" class="control danger" :disabled="busy || !uses" :aria-busy="busy" @click="remove">
           <span :class="{ hidden: busy }">{{ t("accounts.remove.confirm") }}</span>
           <Spinner v-if="busy" class="over" :size="12" />
         </button>
@@ -112,6 +133,28 @@ function onBackdrop(event: MouseEvent): void {
   margin: 0;
   line-height: 1.5;
   color: var(--soft);
+}
+
+.uses {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.uses-head {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.uses-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 
 .error {

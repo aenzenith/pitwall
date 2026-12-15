@@ -171,6 +171,7 @@ html.h-gl input[role="switch"][data-h="switch"]::before {
 :where(html:not(.h-gl)) :where([data-h=field]) { box-shadow: inset 0 0 0 1px var(--glass-edge); border-radius: 6px; background: rgba(0,0,0,.18); }
 :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=field]) { background: rgba(255,255,255,.6); }
 :where(html:not(.h-gl)) :where([data-h=field]:focus-within) { box-shadow: inset 0 0 0 1px var(--focus); }
+:where(html:not(.h-gl)) :where([data-h=field][data-state=wait]) { box-shadow: inset 0 0 0 1px var(--tone, var(--claude)); }
 :where(html:not(.h-gl)) :where([data-h=bar]) { border-radius: 3px; background: linear-gradient(90deg, var(--tone, var(--soft)) calc(var(--hv, 0) * 100%), rgba(255,255,255,.08) 0); }
 :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=bar]) { background: linear-gradient(90deg, var(--tone, var(--soft)) calc(var(--hv, 0) * 100%), rgba(20,24,32,.1) 0); }
 :where(html:not(.h-gl)) :where([data-h=dial]) { border-radius: 50%; background: conic-gradient(from 225deg, var(--tone, var(--soft)) calc(var(--hv, 0) * 270deg), rgba(255,255,255,.1) 0 270deg, transparent 0); -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 86% 99%, transparent 100%); mask: radial-gradient(closest-side, transparent 84%, #000 86% 99%, transparent 100%); }

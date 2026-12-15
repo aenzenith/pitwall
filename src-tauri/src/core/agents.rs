@@ -90,6 +90,10 @@ impl Core {
             part.told = true;
         }
         self.save_settings();
+        // Delta, run by it, goes to the other agent while that one is on (`assistant.rs`).
+        if !on {
+            self.assistant_agent_off(agent);
+        }
         self.agents_changed();
         Ok(())
     }

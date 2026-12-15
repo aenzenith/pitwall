@@ -10,9 +10,12 @@ import { agents } from "../lib/agents";
 import { KIT } from "../lib/hud/kit";
 import { dragRegion, isMac } from "../lib/platform";
 import { api, snapshot } from "../lib/store";
+import type { IntegrationId } from "../lib/integrations";
 import type { ExtensionStatus } from "../lib/types";
 import StepAgents from "./setup/StepAgents.vue";
 import StepAlerts from "./setup/StepAlerts.vue";
+import StepAssistant from "./setup/StepAssistant.vue";
+import IntegrationDialog from "./setup/IntegrationDialog.vue";
 import StepExtension from "./setup/StepExtension.vue";
 import StepLook from "./setup/StepLook.vue";
 import StepProjects from "./setup/StepProjects.vue";
@@ -25,13 +28,17 @@ import StepStartup from "./setup/StepStartup.vue";
  * from step to step the pane turns as Settings turns its tabs. Next never waits for a step: each
  * can be left as it is. `fade`: it fades in (asked for again from Settings; the first run's is
  * there at once). `covered`: Settings stands over it. `done`: the steps are over, finished or put
- * off; `openPhone`: Settings at the phone's part is asked for; `stage`: the welcome or the steps
- * is up, for the road's camera (on the road at the welcome, up at the horizon on a step).
+ * off; `openPhone`: Settings at the phone's part is asked for (an integration's row opens its part
+ * here, IntegrationDialog); `stage`: the welcome or the steps is up, for the road's camera (on the road at
+ * the welcome, up at the horizon on a step).
  */
 const props = defineProps<{ fade: boolean; covered: boolean }>();
 const emit = defineEmits<{ done: []; openPhone: []; stage: [stage: "welcome" | "steps"] }>();
 
-type Step = "projects" | "agents" | "extension" | "startup" | "alerts" | "look";
+/** The integration whose part is up over the sixth step (its row was clicked), none while none is. */
+const integrationShown = ref<IntegrationId | null>(null);
+
+type Step = "projects" | "agents" | "extension" | "startup" | "alerts" | "assistant" | "look";
 
 const steps = computed<Array<{ id: Step; title: Key; hint: Key }>>(() => [
   { id: "projects", title: "setup.step.projects", hint: "setup.step.projectsHint" },
@@ -41,6 +48,9 @@ const steps = computed<Array<{ id: Step; title: Key; hint: Key }>>(() => [
   { id: "startup", title: "setup.step.startup", hint: "setup.step.startupHint" },
   // The pitwall command is macOS's alone so far: elsewhere its line says nothing of it.
   { id: "alerts", title: "setup.step.alerts", hint: isMac ? "setup.step.alertsHint" : "setup.step.alertsHintNoCli" },
+  // Delta, which can be turned on here, and the integrations, set up later in Settings (the user's
+  // pick, 15 Dec: a step of its own before the last).
+  { id: "assistant", title: "setup.step.assistant", hint: "setup.step.assistantHint" },
   // How Pitwall is drawn, Kalite or Performans (the user's pick, 6 Dec: a step of its own, the last).
   { id: "look", title: "setup.step.look", hint: "setup.step.lookHint" },
 ]);
@@ -81,7 +91,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", checkExtension));
 
 /* ---------- the pages ---------- */
 
-/** A step is done when its condition holds. The last three have none: they are always done, so
+/** A step is done when its condition holds. The last four have none: they are always done, so
  * they show green whether anything in them was touched or not. */
 const done = computed<Record<Step, boolean>>(() => ({
   projects: !!snapshot.value?.projects.length,
@@ -91,6 +101,7 @@ const done = computed<Record<Step, boolean>>(() => ({
   extension: !!extension.value?.version,
   startup: true,
   alerts: true,
+  assistant: true,
   look: true,
 }));
 
@@ -280,6 +291,7 @@ async function leave(by: "later" | "finish"): Promise<void> {
         <StepExtension v-show="shown === 'extension'" id="setup-pane-extension" role="group" aria-labelledby="setup-title-extension" :editor="editor" :status="extension" :checking="checking" :failed="checkFailed" @recheck="checkExtension" />
         <StepStartup v-show="shown === 'startup'" id="setup-pane-startup" role="group" aria-labelledby="setup-title-startup" />
         <StepAlerts v-show="shown === 'alerts'" id="setup-pane-alerts" role="group" aria-labelledby="setup-title-alerts" :shown="shown === 'alerts'" :covered="covered" @open-phone="emit('openPhone')" />
+        <StepAssistant v-show="shown === 'assistant'" id="setup-pane-assistant" role="group" aria-labelledby="setup-title-assistant" @open-integration="integrationShown = $event" @to-agents="go('agents')" />
         <StepLook v-show="shown === 'look'" id="setup-pane-look" role="group" aria-labelledby="setup-title-look" />
       </div>
       <div class="foot">
@@ -302,6 +314,8 @@ async function leave(by: "later" | "finish"): Promise<void> {
         </span>
       </div>
     </div>
+    <!-- A row of the sixth step: that integration's part alone, over the step. -->
+    <IntegrationDialog v-if="integrationShown" :id="integrationShown" @close="integrationShown = null" />
   </section>
 </template>
 

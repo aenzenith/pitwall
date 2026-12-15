@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
+import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t, type Key } from "../../lib/i18n";
 import { isMac } from "../../lib/platform";
@@ -133,8 +134,10 @@ const EDITORS: Array<{ id: Editor; name: string }> = [
 
 const installed = ref<Editor[]>([]);
 const { editor, error: editorError, set: setEditor } = useEditor();
-/** The installed ones, and the one chosen should it not be among them: the select says what is set. */
-const editorChoices = computed(() => EDITORS.filter((choice) => installed.value.includes(choice.id) || choice.id === editor.value));
+/** The installed ones, and the one chosen should it not be among them: the pick says what is set. */
+const editorChoices = computed<KitOption[]>(() =>
+  EDITORS.filter((choice) => installed.value.includes(choice.id) || choice.id === editor.value).map((choice) => ({ value: choice.id, label: choice.name })),
+);
 
 async function readEditors(): Promise<void> {
   try {
@@ -250,12 +253,10 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
       <!-- The editor: only where there is a choice to make. -->
       <template v-if="installed.length > 1">
         <div class="option">
-          <label for="setup-editor" class="opt-text">
+          <span class="opt-text">
             <span>{{ t("settings.openProjectsIn") }}</span>
-          </label>
-          <select id="setup-editor" data-h="field" :value="editor" @change="setEditor(($event.target as HTMLSelectElement).value)">
-            <option v-for="choice in editorChoices" :key="choice.id" :value="choice.id">{{ choice.name }}</option>
-          </select>
+          </span>
+          <KitSelect class="pick" :options="editorChoices" :value="editor" :label="t('settings.openProjectsIn')" align="end" @pick="setEditor" />
         </div>
         <p v-if="editorError" class="error" role="alert">{{ editorError }}</p>
       </template>
@@ -308,7 +309,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
 
 .option > .actions,
 .option > .control,
-.option > select {
+.option > .pick {
   margin-left: auto;
 }
 
@@ -353,14 +354,9 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
   flex: none;
 }
 
-/* As Settings' selects, at the row buttons' height. */
-select {
+/* As Settings' picks (Settings › Asistan's), at the row buttons' height. */
+.pick {
+  width: 220px;
   flex-shrink: 0;
-  height: 28px;
-  max-width: 220px;
-  padding: 0 10px;
-  color: var(--ink);
-  font: inherit;
-  font-size: 12.5px;
 }
 </style>

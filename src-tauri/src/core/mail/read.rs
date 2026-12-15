@@ -538,26 +538,43 @@ impl Core {
     /* ---------- a message opened ---------- */
 
     /// A message's body, held (20 at most) or read; the newest opened goes last.
-    fn mail_body(&self, id: &str) -> Result<Arc<engine::Body>, Problem> {
-        {
-            let mut bodies = locked(&self.mail.bodies);
-            if let Some(at) = bodies.iter().position(|(held, ..)| held == id) {
-                let entry = bodies.remove(at).ok_or(Problem::NotFound)?;
-                let body = Arc::clone(&entry.1);
-                bodies.push_back(entry);
-                return Ok(body);
-            }
+    pub(super) fn mail_body(&self, id: &str) -> Result<Arc<engine::Body>, Problem> {
+        if let Some(body) = self.mail_body_held(id) {
+            return Ok(body);
         }
-        let item = ItemId::parse(id).ok_or(Problem::NotFound)?;
-        let body = Arc::new(self.mail_work(&item.account, |imap| imap.body(&item.folder, item.validity, item.uid))?);
-        // An account switched off meanwhile keeps nothing of it.
-        self.mail_account_on(&item.account)?;
+        let body = self.mail_body_read(id)?;
         let mut bodies = locked(&self.mail.bodies);
         bodies.retain(|(held, ..)| held != id);
         bodies.push_back((id.to_string(), Arc::clone(&body), Pictures::new()));
         while bodies.len() > BODIES {
             bodies.pop_front();
         }
+        Ok(body)
+    }
+
+    /// A message's body for Delta: the one held, else read and handed over, never put among those
+    /// the user opened.
+    pub(super) fn mail_body_passing(&self, id: &str) -> Result<Arc<engine::Body>, Problem> {
+        let held = locked(&self.mail.bodies).iter().find(|(held, ..)| held == id).map(|(_, body, _)| Arc::clone(body));
+        held.map_or_else(|| self.mail_body_read(id), Ok)
+    }
+
+    /// The body held of a message opened before, which is the newest again.
+    fn mail_body_held(&self, id: &str) -> Option<Arc<engine::Body>> {
+        let mut bodies = locked(&self.mail.bodies);
+        let at = bodies.iter().position(|(held, ..)| held == id)?;
+        let entry = bodies.remove(at)?;
+        let body = Arc::clone(&entry.1);
+        bodies.push_back(entry);
+        Some(body)
+    }
+
+    /// A message's body asked of its server (`BODY.PEEK[]`).
+    fn mail_body_read(&self, id: &str) -> Result<Arc<engine::Body>, Problem> {
+        let item = ItemId::parse(id).ok_or(Problem::NotFound)?;
+        let body = Arc::new(self.mail_work(&item.account, |imap| imap.body(&item.folder, item.validity, item.uid))?);
+        // An account switched off meanwhile keeps nothing of it.
+        self.mail_account_on(&item.account)?;
         Ok(body)
     }
 
@@ -972,23 +989,24 @@ impl Core {
     /// "Karta çevir": a card at the end of the project's "Up next", titled with the subject, the
     /// mail's text in its note only when asked, bound to the mail by its Message-ID.
     pub fn mail_card(&self, id: &str, path: &str, with_text: bool) -> Result<super::super::Card, Problem> {
+        let text = if with_text { Some(self.mail_text(id)?) } else { None };
+        self.mail_card_of(id, path, text)
+    }
+
+    /// `mail_card` with the mail's text as it was read, if any.
+    pub(super) fn mail_card_of(&self, id: &str, path: &str, text: Option<String>) -> Result<super::super::Card, Problem> {
         let item = ItemId::parse(id).ok_or(Problem::NotFound)?;
         let (path, _) = self.mail_project(path).ok_or(Problem::NotFound)?;
         let header = self.mail_header(id)?;
         let title = if header.subject.trim().is_empty() { t!("core.mail.noSubject") } else { header.subject.trim().to_string() };
-        let note = if with_text { cut(&self.mail_text(id)?, NOTE_MOST) } else { String::new() };
+        let note = text.map(|text| cut(&text, NOTE_MOST)).unwrap_or_default();
         let bond = header.message_id.as_deref().map(|message| CardMail { account: item.account.clone(), message_id: message.trim().to_string() }).and_then(CardMail::of_file);
         self.board_add_mail(&path, &title, &note, bond).map_err(|_| Problem::Refused)
     }
 
     /// A mail's text: its plain part, else its HTML as text.
     pub(super) fn mail_text(&self, id: &str) -> Result<String, Problem> {
-        let body = self.mail_body(id)?;
-        Ok(match (&body.text, &body.html) {
-            (Some(text), _) if !text.trim().is_empty() => text.clone(),
-            (_, Some(html)) => html_text(html),
-            _ => String::new(),
-        })
+        Ok(body_text(&*self.mail_body(id)?))
     }
 
     /// The mail a card was made of, looked for by its Message-ID in its account's INBOX, then its
@@ -1013,6 +1031,15 @@ impl Core {
             }
         }
         Ok(None)
+    }
+}
+
+/// A body's text: its plain part, else its HTML as text.
+pub(super) fn body_text(body: &engine::Body) -> String {
+    match (&body.text, &body.html) {
+        (Some(text), _) if !text.trim().is_empty() => text.clone(),
+        (_, Some(html)) => html_text(html),
+        _ => String::new(),
     }
 }
 

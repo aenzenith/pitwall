@@ -138,6 +138,8 @@ pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
         }
         Ok(accounts.others.remove(at))
     })?;
+    // Delta and the laps' jobs set to it go to the main account (`Core::account_gone`).
+    core.account_gone(Agent::Codex, id);
     state(app).fuel.codex_changed(app);
 
     if Path::new(&account.dir).is_dir() {

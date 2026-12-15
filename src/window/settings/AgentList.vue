@@ -3,10 +3,12 @@ import { ref } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import { agents } from "../../lib/agents";
+import { runsDelta } from "../../lib/assistant";
 import { t } from "../../lib/i18n";
 import { api } from "../../lib/store";
 import { tabKey } from "../../lib/tabs";
 import type { Agent, AgentDetail, AgentInfo } from "../../lib/types";
+import DeltaAgentOff from "./DeltaAgentOff.vue";
 
 /**
  * Settings › Agents' left column: every agent with its mark, a line of how it stands, and its
@@ -40,16 +42,34 @@ function onKey(event: KeyboardEvent, info: AgentInfo): void {
   if (next !== null) emit("pick", list[next].id);
 }
 
+/** The agent Delta runs as, about to be turned off: asked first (DeltaAgentOff). */
+const asking = ref<Agent | null>(null);
+
 async function turn(info: AgentInfo, event: Event): Promise<void> {
   const box = event.target as HTMLInputElement;
   error.value = "";
+  if (!box.checked && runsDelta(info.id)) {
+    box.checked = true;
+    asking.value = info.id;
+    return;
+  }
+  await set(info, box.checked, box);
+}
+
+async function set(info: AgentInfo, on: boolean, box: HTMLInputElement | null): Promise<void> {
+  asking.value = null;
   try {
-    await api.agentSetOn(info.id, box.checked);
+    await api.agentSetOn(info.id, on);
   } catch (reason) {
     // Not taken: the switch shows what is stored again.
-    box.checked = info.on;
+    if (box) box.checked = info.on;
     error.value = String(reason);
   }
+}
+
+function confirmOff(): void {
+  const info = agents.value.find((each) => each.id === asking.value);
+  if (info) void set(info, false, null);
 }
 </script>
 
@@ -76,6 +96,8 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
         @change="turn(info, $event)"
       />
     </div>
+    <!-- Delta runs as the agent about to go off: asked here first. -->
+    <DeltaAgentOff v-if="asking" class="delta-ask" :agent="asking" @cancel="asking = null" @confirm="confirmOff" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
   </div>
 </template>
@@ -97,6 +119,10 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
   align-items: center;
   gap: 11px;
   padding: 0 10px 0 0;
+}
+
+.delta-ask {
+  margin-top: 8px;
 }
 
 .agent-row.faded {

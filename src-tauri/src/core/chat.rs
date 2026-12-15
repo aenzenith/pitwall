@@ -127,6 +127,9 @@ pub(super) struct ChatTab {
     /// Where the earlier turns of a Claude chat's session are in its log, before those it was
     /// given first: the window asks for them a page at a time (`chat_older`).
     older: OnceLock<history::Older>,
+    /// Delta's own chat (`core/assistant.rs`): started with its instructions, its own line to the
+    /// radio (`--mcp --pilot`) and its skills, and held apart from the terminal panel.
+    pilot: bool,
 }
 
 /// How long a chat is left alone before it sleeps, and how often it is looked at.
@@ -626,6 +629,26 @@ fn codex_body(control: &ChatControl, known: &Known) -> Result<Value, String> {
     }
 }
 
+/// Whether Delta's chat takes `control`: nothing that would let it do more than it was started
+/// with (its mode, its MCP servers, its plugins, its style or agent) or be reached from elsewhere.
+fn pilot_takes(control: &ChatControl) -> bool {
+    !matches!(
+        control,
+        ChatControl::SetMode { .. }
+            | ChatControl::SetAgent { .. }
+            | ChatControl::SetStyle { .. }
+            | ChatControl::SetUltracode { .. }
+            | ChatControl::McpReconnect { .. }
+            | ChatControl::McpToggle { .. }
+            | ChatControl::McpAuthenticate { .. }
+            | ChatControl::RewindFiles { .. }
+            | ChatControl::ReloadPlugins { .. }
+            | ChatControl::ReloadSkills
+            | ChatControl::ReloadStyles
+            | ChatControl::RemoteControl { .. }
+    )
+}
+
 /// A control whose word lasts for the process it was said to: one that wakes is asked it again.
 fn lasting(control: &ChatControl) -> bool {
     matches!(
@@ -841,7 +864,7 @@ pub(super) fn chat_program() -> Option<PathBuf> {
 
 /// The program a chat of `agent` runs: `claude` (`chat_program`), or `codex` on the terminal's
 /// `PATH` for its app server (`codex_program`).
-fn chat_program_of(agent: Agent) -> Result<PathBuf, String> {
+pub(super) fn chat_program_of(agent: Agent) -> Result<PathBuf, String> {
     match agent {
         Agent::Claude => chat_program().ok_or_else(|| t!("chatCore.error.noClaude")),
         Agent::Codex => codex_program().ok_or_else(|| t!("chatCore.error.noClaude.codex")),
@@ -926,6 +949,8 @@ pub struct ChatOpen {
     /// `mode`): Normal stays Normal, the settings' mode for a new chat (`with_mode`,
     /// `codex_with_mode`) taking no part.
     pub exact: bool,
+    /// Delta's chat, which only the core opens (`Core::assistant_open`): never the window's.
+    pub pilot: bool,
 }
 
 /// A tab about to be made: everything checked.
@@ -941,6 +966,7 @@ struct Made<'a> {
     name: Option<String>,
     renamed: bool,
     unasked: bool,
+    pilot: bool,
 }
 
 /// What `chat_buffer` gives a window that comes back (`wire.ts` `ChatBuffer`).
@@ -1196,6 +1222,13 @@ impl Core {
         self.chat_view(id)
     }
 
+    /// Open chat `id`, which holds the session asked for, when it is Delta's as the one asking is
+    /// (`pilot`) or neither is: Delta never takes over a chat of the user's, which may write, and
+    /// no chat of the user's is Delta's. Else the session runs elsewhere.
+    fn chat_there(&self, id: u64, pilot: bool) -> Result<TerminalView, String> {
+        self.chat(id).filter(|tab| tab.pilot == pilot).and_then(|_| self.chat_view(id)).ok_or_else(|| ELSEWHERE.to_string())
+    }
+
     /// The window's `open_chat`: a chat in the project at `path`, a new session or one going on
     /// (`session`) or forked (`fork`), as `open` says.
     pub fn open_chat(self: &Arc<Self>, path: &str, open: ChatOpen) -> Result<TerminalView, String> {
@@ -1208,16 +1241,16 @@ impl Core {
     /// chat that holds it comes up instead, anything else fails with `ELSEWHERE`; one Claude
     /// Code can't tell of fails too. Opened again once only, whoever asks (`open_once`).
     pub(super) fn open_chat_as(self: &Arc<Self>, path: &str, open: ChatOpen, program: PathBuf, name: Option<String>, renamed: bool, unasked: bool) -> Result<TerminalView, String> {
-        let ChatOpen { agent, start, codex, account, session, fork, prompt, worktree, exact } = open;
+        let ChatOpen { agent, start, codex, account, session, fork, prompt, worktree, exact, pilot } = open;
         if agent == Agent::Codex {
             // A Codex session goes on with the account whose home holds its rollout, unless one is
             // named.
             let of = fork.as_ref().map(|(from, _)| from).or(session.as_ref()).filter(|id| is_uuid(id));
             let account = account.or_else(|| of.and_then(|id| self.codex_rollout(id)).map(|(account, _, _)| account));
-            let made = self.chat_made(path, Agent::Codex, None, codex.map(|start| (start, exact)), account.as_deref(), program, prompt, false, name, renamed, unasked)?;
+            let made = self.chat_made(path, Agent::Codex, None, codex.map(|start| (start, exact)), account.as_deref(), program, prompt, false, name, renamed, unasked, pilot)?;
             return self.open_codex_chat(made, session, fork);
         }
-        let made = self.chat_made(path, Agent::Claude, start.map(|start| (start, exact)), None, account.as_deref(), program, prompt, worktree, name, renamed, unasked)?;
+        let made = self.chat_made(path, Agent::Claude, start.map(|start| (start, exact)), None, account.as_deref(), program, prompt, worktree, name, renamed, unasked, pilot)?;
 
         match (session, fork) {
             (_, Some((from, at))) => {
@@ -1233,19 +1266,22 @@ impl Core {
                     return Err(refused());
                 }
                 if let Some(view) = self.chat_holding(&session) {
-                    return Ok(view);
+                    return self.chat_there(view.id, made.pilot);
                 }
-                match self.liveness(&session) {
-                    Liveness::Running { lineage, .. } => self.pitwall_terminal(&lineage).and_then(|(tab, _)| self.chat_view(tab)).ok_or_else(|| ELSEWHERE.to_string()),
-                    Liveness::Unknown if self.session_log(&session).is_some() => Err(t!("chatCore.error.unsure")),
+                // Delta's under the account it runs with, which may keep its logs apart from the
+                // other accounts'; any other where the sessions are.
+                let log = if made.pilot { self.assistant_claude_log(account.as_deref(), path, &session) } else { self.session_log(&session) };
+                match self.liveness_with(&session, || log.as_ref().map(|(_, modified)| *modified)) {
+                    Liveness::Running { lineage, .. } => self.pitwall_terminal(&lineage).ok_or_else(|| ELSEWHERE.to_string()).and_then(|(tab, _)| self.chat_there(tab, made.pilot)),
+                    Liveness::Unknown if log.is_some() => Err(t!("chatCore.error.unsure")),
                     Liveness::Unknown => Err(t!("chatCore.error.noLog")),
                     Liveness::Ended | Liveness::Stopped => {
-                        let (log, _) = self.session_log(&session).ok_or_else(|| t!("chatCore.error.noLog"))?;
+                        let (log, _) = log.ok_or_else(|| t!("chatCore.error.noLog"))?;
                         let past = history::read(&log);
-                        let resumed = session.clone();
+                        let (resumed, pilot) = (session.clone(), made.pilot);
                         match self.open_once(&session, || self.make_chat(made, ChatSession::Resume(resumed), past)) {
                             Opened::New(view) => Ok(view),
-                            Opened::Held(tab) => self.chat_view(tab).ok_or_else(|| ELSEWHERE.to_string()),
+                            Opened::Held(tab) => self.chat_there(tab, pilot),
                             Opened::Opening => Err(ELSEWHERE.to_string()),
                             Opened::Failed(error) => Err(error),
                         }
@@ -1275,17 +1311,17 @@ impl Core {
                     return Err(refused());
                 }
                 if let Some(view) = self.chat_holding(&session) {
-                    return Ok(view);
+                    return self.chat_there(view.id, made.pilot);
                 }
                 match self.codex_liveness(&session) {
-                    Liveness::Running { lineage, .. } => self.pitwall_terminal(&lineage).and_then(|(tab, _)| self.chat_view(tab)).ok_or_else(|| ELSEWHERE.to_string()),
+                    Liveness::Running { lineage, .. } => self.pitwall_terminal(&lineage).ok_or_else(|| ELSEWHERE.to_string()).and_then(|(tab, _)| self.chat_there(tab, made.pilot)),
                     Liveness::Unknown if self.codex_rollout(&session).is_some() => Err(t!("chatCore.error.unsure")),
                     Liveness::Unknown => Err(t!("chatCore.error.noLog")),
                     Liveness::Ended | Liveness::Stopped => {
-                        let resumed = session.clone();
+                        let (resumed, pilot) = (session.clone(), made.pilot);
                         match self.open_once(&session, || self.make_chat(made, ChatSession::Resume(resumed), history::Past::default())) {
                             Opened::New(view) => Ok(view),
-                            Opened::Held(tab) => self.chat_view(tab).ok_or_else(|| ELSEWHERE.to_string()),
+                            Opened::Held(tab) => self.chat_there(tab, pilot),
                             Opened::Opening => Err(ELSEWHERE.to_string()),
                             Opened::Failed(error) => Err(error),
                         }
@@ -1319,6 +1355,7 @@ impl Core {
         name: Option<String>,
         renamed: bool,
         unasked: bool,
+        pilot: bool,
     ) -> Result<Made<'a>, String> {
         if !Path::new(path).is_dir() {
             return Err(t!("core.error.notFolder", path = path));
@@ -1344,7 +1381,9 @@ impl Core {
             let chat = &inner.settings.chat;
             (project.chat_trusted, account, project.start_with(Agent::Claude), project.start_with(Agent::Codex), chat_start_mode(&chat.mode), codex_start_mode(&chat.codex_mode))
         };
-        if !trusted {
+        // Delta's chat reads none of the folder's own settings, hooks or MCP servers
+        // (`assistant_args`): nothing of the folder runs in it to be allowed.
+        if !trusted && !pilot {
             return Err(UNTRUSTED.into());
         }
         if let Some(prompt) = &prompt {
@@ -1370,6 +1409,7 @@ impl Core {
             name,
             renamed,
             unasked,
+            pilot,
         })
     }
 
@@ -1396,7 +1436,8 @@ impl Core {
                 renamed: made.renamed,
                 unasked: made.unasked,
                 account: made.account.as_ref().map(|(id, _)| id.clone()),
-                apart: false,
+                // Delta's chat is no tab of the panel's (`core/assistant.rs`).
+                apart: made.pilot,
                 pinned: false,
                 by: None,
                 rest: None,
@@ -1422,6 +1463,7 @@ impl Core {
             changed: Condvar::new(),
             out,
             older: OnceLock::new(),
+            pilot: made.pilot,
         });
         self.send_chat_events(view.id, events);
         {
@@ -1471,22 +1513,30 @@ impl Core {
         };
         let (command, setup) = match tab.agent {
             Agent::Claude => {
-                let args = chat_args(tab.start, &session, suggestions, hook_events, tab.worktree.as_deref()).ok_or_else(refused)?;
+                let mut args = chat_args(tab.start, &session, suggestions, hook_events, tab.worktree.as_deref()).ok_or_else(refused)?;
+                if tab.pilot {
+                    args.extend(self.assistant_args()?);
+                }
                 let spawn = cli::Spawn { program: tab.program.clone(), args, cwd: PathBuf::from(&tab.path), account: tab.account().map(|(_, dir)| dir), continue_interrupted: continued && !wake };
                 (cli::command(&spawn), None)
             }
             // Codex's app server, behind the shim that speaks the CLI's frames to the core.
             Agent::Codex => {
-                let setup = codex_setup(tab, &session);
+                let mut setup = codex_setup(tab, &session);
+                if tab.pilot {
+                    let (instructions, server) = self.assistant_codex()?;
+                    setup.pilot = Some(crate::chat::codex::Pilot { instructions, server });
+                }
                 let home = tab.account().map(|(_, dir)| dir);
                 (crate::chat::codex::command(&tab.program, &setup.cwd, home.as_deref()), Some(setup))
             }
         };
         // A holder of its own where this system has one (CONTRACT.md §11): the process runs on
         // through a quit that keeps the sessions, and the next Pitwall takes it back
-        // (`chat_back_held`). The laps never run a chat.
+        // (`chat_back_held`); but Delta's, which is never taken back (`ChatMeta::apart`) and ends
+        // with Pitwall. The laps never run a chat.
         let meta = self.chat_meta(tab, session.id());
-        let (held, events) = self.holds.open(hold::Kind::Pipe, hold::spawn_of_command(&command), meta, true).map_err(|error| t!("chatCore.error.start", error = error))?;
+        let (held, events) = self.holds.open(hold::Kind::Pipe, hold::spawn_of_command(&command), meta, !tab.pilot).map_err(|error| t!("chatCore.error.start", error = error))?;
         let held = Arc::new(held);
         let Some(Pipes { writer, stdout, frames, codex, flushed }) = pipes(&held, setup.map(CodexPipe::New)) else {
             held.end(Duration::ZERO);
@@ -1684,7 +1734,11 @@ impl Core {
             let mut info = ChatInfo::of_initialize(&reply);
             // The radio's skills, before any message goes: refused or unanswered, the chat goes
             // on without them.
-            if let Some(root) = (tab.agent == Agent::Claude).then(|| self.chat_skills()).flatten() {
+            let skills = match tab.pilot {
+                true => self.assistant_skills(),
+                false => self.chat_skills(),
+            };
+            if let Some(root) = skills.filter(|_| tab.agent == Agent::Claude) {
                 if let Ok(reply) = self.chat_ask(tab, generation, control::add_plugin(&root), PLUGIN_WAIT) {
                     info.take_commands(&reply);
                 }
@@ -1852,6 +1906,8 @@ impl Core {
     /// once a message's turn began (`chat_name`). Always reads on.
     fn chat_frame(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, mut frame: Value, seq: u64) -> bool {
         let (mut state, mut title, mut adopted, mut name, mut remote) = (false, false, None, None, false);
+        // Delta's conversation reset in place (`/clear`): what belonged to the one before goes.
+        let mut cleared = false;
         // What a Claude chat's CLI said of the account's limits, for the Fuel page (`usage::hear`).
         let mut heard = None;
         {
@@ -2015,6 +2071,7 @@ impl Core {
                 }
                 ("conversation_reset", _) => {
                     shared.reset = true;
+                    cleared = tab.pilot;
                     tab.push(&mut shared, frame);
                     if let Some(info) = shared.info.clone() {
                         tab.push(&mut shared, own("info", json!({ "info": info })));
@@ -2040,6 +2097,9 @@ impl Core {
                 }
             }
         }
+        if cleared {
+            self.assistant_reset(tab.id);
+        }
         if let Some((was, now)) = adopted {
             // Nothing opens the new session again while its Claude runs here; the last is free.
             {
@@ -2050,6 +2110,10 @@ impl Core {
                 cache.reopened.insert(now, tab.id);
             }
             self.chat_meta_sent(tab);
+            // Delta's Codex thread takes its id from Codex: its record follows (`assistant.json`).
+            if tab.pilot {
+                self.assistant_adopted(tab.id, &was);
+            }
         }
         if state || title || remote {
             self.chat_changed(tab, state);
@@ -2512,6 +2576,9 @@ impl Core {
     /// A chat asleep is woken for it first (`chat_awake`).
     pub fn chat_control(self: &Arc<Self>, id: u64, control: &ChatControl) -> Result<Value, String> {
         let tab = self.chat(id).ok_or_else(gone)?;
+        if tab.pilot && !pilot_takes(control) {
+            return Err(refused());
+        }
         self.chat_needing(&tab, || self.chat_control_now(&tab, control))
     }
 
@@ -2738,6 +2805,8 @@ impl Core {
     /// its first message), else a new one under its id.
     fn session_now(&self, tab: &ChatTab, session: &str) -> ChatSession {
         let kept = match tab.agent {
+            // Delta's under its own account, which may keep its logs apart (`open_chat_as`).
+            Agent::Claude if tab.pilot => self.assistant_claude_log(tab.account().map(|(id, _)| id).as_deref(), &tab.path, session).is_some(),
             Agent::Claude => self.session_log(session).is_some(),
             // A Codex thread is written down from its first turn on.
             Agent::Codex => self.codex_rollout(session).is_some(),
@@ -2993,6 +3062,10 @@ impl Core {
     /// go to Claude with the next message. The run's id.
     pub fn chat_shell(self: &Arc<Self>, id: u64, line: &str) -> Result<String, String> {
         let tab = self.chat(id).ok_or_else(gone)?;
+        // Delta's chat runs nothing of its own, in a folder the user never allowed chats in.
+        if tab.pilot {
+            return Err(refused());
+        }
         let line = line.trim().to_string();
         if line.is_empty() || line.chars().count() > SHELL_LINE_MAX || line.contains('\0') {
             return Err(refused());
@@ -3230,6 +3303,7 @@ impl Core {
             codex_mode: Some(tab.codex.mode.word().to_string()),
             codex_effort: tab.codex.effort.map(|effort| effort.word().to_string()),
             worktree: tab.worktree.clone(),
+            apart: tab.pilot,
         };
         serde_json::to_value(meta).unwrap_or(Value::Null)
     }
@@ -3395,6 +3469,7 @@ impl Core {
             changed: Condvar::new(),
             out,
             older: OnceLock::new(),
+            pilot: false,
         });
         self.send_chat_events(view.id, frames_out);
         let held = Arc::new(held);
@@ -3487,7 +3562,7 @@ impl Core {
         let (Some(program), Some((log, _)), true) = (chat_program(), self.session_log(session), trusted) else {
             return in_terminal();
         };
-        let made = self.chat_made(path, Agent::Claude, None, None, Some(account), program, None, false, name.clone(), renamed, false)?;
+        let made = self.chat_made(path, Agent::Claude, None, None, Some(account), program, None, false, name.clone(), renamed, false, false)?;
         self.make_chat(made, ChatSession::Resume(session.to_string()), history::read(&log))
     }
 
@@ -3501,7 +3576,7 @@ impl Core {
         let (Some(program), Some(_), true) = (codex_program(), self.codex_rollout(session), trusted) else {
             return in_terminal();
         };
-        let mut made = self.chat_made(path, Agent::Codex, None, None, Some(account), program, None, false, name.clone(), renamed, false)?;
+        let mut made = self.chat_made(path, Agent::Codex, None, None, Some(account), program, None, false, name.clone(), renamed, false, false)?;
         if mode == CodexMode::ReadOnly {
             made.codex.mode = CodexChatMode::ReadOnly;
         }
@@ -3531,6 +3606,14 @@ impl Core {
             Agent::Codex => self.codex_rollout(session).is_some(),
         };
         chats.into_iter().filter(|(_, sent, chat)| *sent || kept(chat.agent, &chat.session)).map(|(id, _, chat)| (id, chat)).collect()
+    }
+
+    /// Whether chat `id` is Codex's and writes nothing as it stands now (Read-only, Plan), for what
+    /// opens its session again; none when `id` is no chat.
+    pub(super) fn chat_read_only(&self, id: u64) -> Option<bool> {
+        let tab = self.chat(id)?;
+        let shared = tab.lock();
+        Some(tab.agent == Agent::Codex && !codex_mode_now(&tab, &shared).writes())
     }
 
     /// Where each running chat's session stands by the chat itself (its cards, its state), for the
@@ -3629,10 +3712,35 @@ impl Core {
         meta::change_sessions_meta(&self.sessions_meta_file(), patch)
     }
 
+    /// Delta's chat `id` as it stands (`core/assistant.rs`); none when it is no chat.
+    pub(super) fn chat_pilot_state(&self, id: u64) -> Option<PilotState> {
+        let tab = self.chat(id)?;
+        let shared = tab.lock();
+        Some(PilotState {
+            session: shared.session.clone(),
+            pid: shared.pid,
+            ended: shared.gone || (shared.state == ChatState::Exited && !shared.resting()),
+            busy: matches!(shared.state, ChatState::Running | ChatState::RequiresAction) || !shared.pending.is_empty(),
+            path: tab.path.clone(),
+        })
+    }
+
     /// Whether chat tab `id` exists, open: the window's export names one.
     pub fn chat_exists(&self, id: u64) -> bool {
         self.chat(id).is_some()
     }
+}
+
+/// Delta's chat as it stands (`Core::chat_pilot_state`): its session; its process's pid while one
+/// runs (none while it sleeps or after its end: no call is believed of a process that isn't
+/// its own now); whether it ended for good (its process gone and not asleep); whether a turn of
+/// it goes or a card of it waits; and the folder it runs in.
+pub(super) struct PilotState {
+    pub(super) session: String,
+    pub(super) pid: Option<u32>,
+    pub(super) ended: bool,
+    pub(super) busy: bool,
+    pub(super) path: String,
 }
 
 /// Looks at the chat every `Nap::check` for as long as its tab is open, and lets its process go
@@ -3685,6 +3793,7 @@ fn codex_setup(tab: &ChatTab, session: &ChatSession) -> crate::chat::codex::Setu
         effort: effort.or_else(|| tab.codex.effort.map(|effort| effort.word().to_string())),
         history: shared.generation == 0,
         version: env!("CARGO_PKG_VERSION").to_string(),
+        pilot: None,
     }
 }
 
@@ -3812,6 +3921,9 @@ pub(super) struct ChatMeta {
     pub codex_effort: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree: Option<String>,
+    /// Delta's chat (`ChatTab::pilot`), as `TabMeta::apart` reads it: never taken back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
 }
 
 /// The version of a checkpoint's blob (`Kept`) this Pitwall writes and reads.

@@ -196,6 +196,8 @@ impl General {
             // This Mac's own: an integration's token is kept here, and its switch with it; the
             // calendar reads this Mac's own calendars, by their ids here.
             integrations: _,
+            // This Mac's own: Delta runs with an agent and an account of this Mac's.
+            assistant: _,
         } = settings.clone();
         // This Mac's own: whether Remote Control was explained here, and the mode a Codex chat
         // last took here (a file never starts one that writes unasked).

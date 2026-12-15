@@ -115,6 +115,7 @@ import {
   type SplitDir,
 } from "../lib/panes";
 import { isWindows, keys, primary } from "../lib/platform";
+import type { ProjectAct } from "../lib/projectMenu";
 import { sessionWaits } from "../lib/sessions";
 import { lapNewIn } from "../lib/laps";
 import { shellIcon } from "../lib/shells";
@@ -1030,8 +1031,15 @@ function settingsFromMenu(path: string): void {
   listRequest.value = { path, at: Date.now() };
 }
 
+/** "Ask Delta…": its bar is Pitwall's window's, which knows the page it is on (WindowApp:
+ * `projectAct`); from the panel's own window, that one comes up with it. */
+function deltaFromMenu(path: string): void {
+  void emitTo("main", "project-act", { path, act: "delta" } satisfies ProjectAct);
+  if (windowed.value) void api.openWindow();
+}
+
 /** What the menu's rows do beyond the core, in the panel ("New command…" is the menu's own). */
-const menuActs = { output: outputFromMenu, open: openFromMenu, files: filesFromMenu, settings: settingsFromMenu, lap: lapFromMenu, pick: pickAdded };
+const menuActs = { output: outputFromMenu, open: openFromMenu, files: filesFromMenu, settings: settingsFromMenu, lap: lapFromMenu, pick: pickAdded, delta: deltaFromMenu };
 
 /* ---------- the history ---------- */
 

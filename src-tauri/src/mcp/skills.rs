@@ -118,6 +118,40 @@ pub(super) fn write_plugin(root: &Path, on: &[String]) -> std::io::Result<bool> 
 
 /// `path` holding `text`: written only when it holds something else, through a file beside it
 /// that takes its place, so a Claude that starts meanwhile never reads half of it.
+/// Delta's own skills (`core/assistant.rs`): its plugin's, by name, and the words of each.
+pub(super) const PILOT_SKILLS: &[(&str, &str)] = &[
+    ("sweep", include_str!("pilot_skills/sweep/SKILL.md")),
+    ("brief", include_str!("pilot_skills/brief/SKILL.md")),
+    ("triage", include_str!("pilot_skills/triage/SKILL.md")),
+    ("handoff", include_str!("pilot_skills/handoff/SKILL.md")),
+];
+
+/// Writes Delta's plugin into `root`: its four skills, every one, and nothing else of the folder
+/// touched but a skill of its own that is no longer there.
+pub(super) fn write_pilot_plugin(root: &Path) -> std::io::Result<()> {
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _writing = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let manifest = format!("{}\n", json!({ "name": "delta", "description": "Delta's errands: how Pitwall's tools go together for them." }));
+    keep(&root.join(".claude-plugin").join("plugin.json"), &manifest)?;
+    for (name, text) in PILOT_SKILLS {
+        keep(&root.join("skills").join(name).join("SKILL.md"), text)?;
+    }
+    Ok(())
+}
+
+/// Delta's skills as words of its instructions, for Codex, which takes no plugin: each one's
+/// text under its name, its front matter left out.
+pub(super) fn pilot_text() -> String {
+    PILOT_SKILLS
+        .iter()
+        .map(|(name, text)| {
+            let body = text.strip_prefix("---").and_then(|rest| rest.split_once("\n---\n")).map_or(*text, |(_, body)| body);
+            format!("## Errand: {name}\n{}", body.trim())
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 fn keep(path: &Path, text: &str) -> std::io::Result<()> {
     if fs::read(path).is_ok_and(|held| held == text.as_bytes()) {
         return Ok(());

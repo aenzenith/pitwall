@@ -2,6 +2,7 @@ import { emitTo } from "@tauri-apps/api/event";
 
 import type Icon from "../components/Icon.vue";
 import { agentOn } from "./agents";
+import { deltaIsOn } from "./deltaAsk";
 import { phase } from "./format";
 import { t } from "./i18n";
 import type { MenuEntry, MenuPoint } from "./nativeMenu";
@@ -68,6 +69,8 @@ export type ProjectMenuActs = {
   lap: (path: string) => void;
   /** A folder of the projects folder just added: shown. */
   pick: (path: string) => void;
+  /** Delta's bar, the project's name in its field for the question to follow. */
+  delta: (path: string) => void;
 };
 
 export function menuSep(key: string): { kind: "sep"; key: string } {
@@ -164,6 +167,8 @@ function projectEntries(p: Project, acts: ProjectMenuActs, extra: ProjectMenuEnt
   }
 
   const made: ProjectMenuEntry[] = [head, ...server, menuSep("s1")];
+  // While Delta is on: its bar, the question begun with the project's name (the user's pick, 14 Dec).
+  if (deltaIsOn()) made.push({ kind: "item", key: "delta", label: t("assistant.ask.menu"), icon: "sparkles", enabled: true, run: () => acts.delta(p.path) });
   made.push({ kind: "item", key: "commands", label: t("common.commands"), icon: "terminal", sub: commandsSub(p, acts), enabled: true });
   const links = linksSub(p);
   if (links.length) made.push({ kind: "item", key: "links", label: t("common.links"), icon: "link", sub: links, enabled: true });
@@ -239,7 +244,7 @@ export function projectMenuEntries(target: ProjectMenuTarget, project: Project |
 
 /** What a window other than Pitwall's own asks of it from a project's menu (`project-act`): done
  * there (WindowApp), its window brought up. */
-export type ProjectAct = { path: string; act: "output" | "files" | "settings" | "newCommand" | "lap" | "shell" | "chat" | Agent };
+export type ProjectAct = { path: string; act: "output" | "files" | "settings" | "newCommand" | "lap" | "delta" | "shell" | "chat" | Agent };
 
 function inMain(ask: ProjectAct): void {
   void emitTo("main", "project-act", ask);
@@ -256,6 +261,7 @@ export const actsInMain: ProjectMenuActs = {
   newCommand: (path) => inMain({ path, act: "newCommand" }),
   lap: (path) => inMain({ path, act: "lap" }),
   pick: () => undefined,
+  delta: (path) => inMain({ path, act: "delta" }),
 };
 
 /** A command's row in the system's menu: a running one checked (its click stops it); one marked

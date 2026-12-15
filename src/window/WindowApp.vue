@@ -39,6 +39,9 @@ import { applyDrop, createTeam, deleteTeam, leaveTeam, looseProjects, membersOf,
 import type { Agent, Card, Project, Team } from "../lib/types";
 import NightGround from "./night/NightGround.vue";
 import OverviewView from "./overview/OverviewView.vue";
+import AssistantBar from "./assistant/AssistantBar.vue";
+import { askDeltaAbout, callDelta, closeDelta, deltaAsked, deltaOn } from "../lib/assistant";
+import { DELTA_ASKED, type DeltaAsked } from "../lib/deltaAsk";
 import { listenMail, mailFresh, mailOn } from "../lib/mail";
 import { checkpointCount, checkpointPick, hostsOn, pageAsked, runCall } from "../lib/checkpoint";
 import { lazy, warm } from "../lib/lazy";
@@ -232,12 +235,18 @@ const settingsOpen = ref(false);
  * the phone's part (`settingsPart`); the Fuel page's account panel on Claude's, at its accounts
  * (with the add dialog open for "Add account"); a chat's `/config` on Terminal's, where its own
  * settings are. */
-type SettingsTab = "claude" | "notifications" | "terminal" | "integrations" | "projects";
+type SettingsTab = "claude" | "assistant" | "notifications" | "terminal" | "integrations" | "projects";
 const settingsTab = ref<SettingsTab | undefined>(undefined);
 type SettingsPart = "phone" | "accounts" | "addAccount";
 const settingsPart = ref<SettingsPart | undefined>(undefined);
 /** With the tab Agents, whose part it opens on: the Fuel page asks for Codex's with Codex picked. */
 const settingsAgent = ref<Agent | undefined>(undefined);
+
+/** Delta's bar asks for Settings: its own tab, the projects folder's, or the agents'. */
+function deltaSettings(part: "assistant" | "projects" | "agents"): void {
+  closeDelta();
+  openSettings(part === "agents" ? "claude" : part);
+}
 
 function openSettings(tab?: SettingsTab, part?: SettingsPart, agent?: Agent): void {
   settingsTab.value = tab;
@@ -666,11 +675,17 @@ const pageActs: Omit<ProjectMenuActs, "newCommand"> = {
   },
   // A folder's rows are the terminal column's alone.
   pick: () => undefined,
+  delta: (path) => {
+    const project = snapshot.value?.projects.find((p) => p.path === path);
+    if (!project) return;
+    settingsOpen.value = false;
+    askDeltaAbout(project.name, view.value === "overview");
+  },
 };
 
 /** A row of the popover's or the mini tower's menu, done here (lib/projectMenu: `actsInMain`). */
 function projectAct({ path, act }: ProjectAct): void {
-  if (act === "output" || act === "files" || act === "settings" || act === "lap") pageActs[act](path);
+  if (act === "output" || act === "files" || act === "settings" || act === "lap" || act === "delta") pageActs[act](path);
   else if (act === "newCommand") projectMenuView.value?.newCommand(path);
   else pageActs.open(path, act);
 }
@@ -771,6 +786,11 @@ function onKey(event: KeyboardEvent): void {
     event.preventDefault();
     // Held down, once; under a dialog (the panel's own too), not at all.
     if (!event.repeat && !document.querySelector("dialog[open]")) focusPanel();
+  } else if (terminalChord(event) && event.code === "KeyJ" && !event.altKey && deltaOn.value) {
+    // ⌘J (Ctrl+Shift+J off the Mac): Delta's bar takes the keyboard, on whatever page; never
+    // under a dialog.
+    event.preventDefault();
+    if (!event.repeat && !document.querySelector("dialog[open]")) callDelta(view.value === "overview");
   } else if (closeChord(event)) {
     closeFront(event);
   } else if ((isMac ? event.metaKey : event.ctrlKey) && event.shiftKey && !event.altKey && event.code === "KeyE" && shown.value) {
@@ -808,6 +828,7 @@ let unlistenTerminal: UnlistenFn | null = null;
 let unlistenFocus: UnlistenFn | null = null;
 let unlistenPage: UnlistenFn | null = null;
 let unlistenProjectAct: UnlistenFn | null = null;
+let unlistenDeltaAsked: UnlistenFn | null = null;
 
 /** From the switcher (`/`): that page of the window. Settings opens over the page shown and "Add
  * project" asks for the folder; any other page closes Settings, which would cover it. */
@@ -1010,6 +1031,13 @@ onMounted(async () => {
     if (event.payload.lap) lapNewIn.value = event.payload.lap;
     revealPage(event.payload.page, event.payload.tab);
   });
+  // A question to Delta from the quick switcher's `?` (lib/deltaAsk): the bar's talk opens on its
+  // answer on the Overview, the window brought up when asked to; a window the user has in sight
+  // keeps its page, the talk opening over it.
+  unlistenDeltaAsked = await listen<DeltaAsked>(DELTA_ASKED, (event) => {
+    if (event.payload.show || !visible.value) revealPage("overview");
+    deltaAsked(view.value === "overview");
+  });
   // The panel back from its own window: as that window left it, open.
   unlistenPanelState = await listenPanelState(() => (terminalCollapsed.value = false));
   // Listening now: on its first opening the window comes up, with what the switcher sent meanwhile.
@@ -1033,6 +1061,7 @@ onBeforeUnmount(() => {
   unlistenFocus?.();
   unlistenPage?.();
   unlistenProjectAct?.();
+  unlistenDeltaAsked?.();
   registerProjectMenu(null);
   unlistenResize?.();
   unlistenPanelState?.();
@@ -1435,6 +1464,9 @@ function server(project: Project): string {
            The middle panel already shows the glyph and what to do. -->
       <section v-else class="detail-empty" :aria-label="t('window.projectDetails')"></section>
     </template>
+    <!-- Delta's bar (window/assistant): at the Overview's foot while Delta is on, over another page
+         once ⌘J called it; above the panel's tab row, under the open panel. -->
+    <AssistantBar :overview="view === 'overview'" :style="{ '--delta-floor': panelDocked ? `${COLLAPSED_HEIGHT}px` : '0px' }" @settings="deltaSettings" />
     </div>
 
     <!-- The panel's project's outputs and terminals; not before there is a project, nor under the

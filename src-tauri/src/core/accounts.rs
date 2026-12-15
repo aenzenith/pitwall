@@ -102,8 +102,13 @@ impl Core {
         let shells = self.terminal_shells();
         // A Codex tab's account is a Codex account: a Claude run in it is the main account's.
         let tabs: HashMap<u64, Option<String>> = self.lock().terminal_list.iter().filter(|view| view.kind != Agent::Codex.tab_kind()).map(|view| (view.id, view.account.clone())).collect();
+        // Delta's own counts nowhere (`assistant.rs`): its account is let go without waiting for it.
+        let delta = self.assistant_session();
 
-        for run in running.values() {
+        for (session, run) in &running {
+            if delta.as_deref() == Some(session.as_str()) {
+                continue;
+            }
             let account = run
                 .lineage
                 .iter()

@@ -76,16 +76,21 @@ impl Core {
     }
 
     /// How many Codex sessions run with each account now, by its id: a session under a tab of
-    /// Pitwall's that runs with another account is that one's, every other the main one's.
+    /// Pitwall's that runs with another account is that one's, every other the main one's. Delta's
+    /// own counts nowhere, as Claude's side has it (`each_claude`).
     pub fn codex_by_account(&self) -> HashMap<String, usize> {
         let Some(running) = self.codex_running() else {
             return HashMap::new();
         };
         let shells = self.terminal_shells();
         let tabs: HashMap<u64, Option<String>> = self.lock().terminal_list.iter().filter(|view| view.kind == Agent::Codex.tab_kind()).map(|view| (view.id, view.account.clone())).collect();
+        let delta = self.assistant_session();
 
         let mut counts: HashMap<String, usize> = HashMap::new();
-        for run in running.values() {
+        for (session, run) in &running {
+            if delta.as_deref() == Some(session.as_str()) {
+                continue;
+            }
             let account = run
                 .lineage
                 .iter()

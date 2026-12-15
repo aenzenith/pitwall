@@ -1191,6 +1191,14 @@ const WAIT_ALTS: ReadonlyArray<readonly [number, number]> = [
   [0, -80],
 ];
 
+/** Delta's card waiting on the user (lib/assistant): how many of its acts touch each lane's project,
+ * by the project's path. A lane named there carries the count beside its name. */
+let deltaMarks: ReadonlyMap<string, number> = new Map();
+
+export function setDeltaMarks(marks: ReadonlyMap<string, number>): void {
+  deltaMarks = marks;
+}
+
 /** `aside`: each refill's word stands beside its arch, off the road, Claude's at its left post and
  * Codex's at its right, not over the road's middle (the first run's welcome, whose own words stand
  * there: window/night/NightGround). */
@@ -1218,11 +1226,11 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
       z: 1.15,
       ay: -50,
       act: on ? `lane:${i}` : undefined,
-      cls: `ln${on && look.hot === i ? " hot" : ""}${on && look.focus === i ? " on" : ""}`,
+      cls: `ln${on && look.hot === i ? " hot" : ""}${on && look.focus === i ? " on" : ""}${deltaMarks.has(slot.path) ? " dk" : ""}`,
       fixed: true,
       span: slot.x1 - slot.x0,
       lead: on && (look.hot === i || look.focus === i),
-      html: `<span${slot.lane.root ? ' class="root"' : ""}>${esc(slot.lane.name)}</span>`,
+      html: `<span${slot.lane.root ? ' class="root"' : ""}>${esc(slot.lane.name)}</span>${deltaMarks.has(slot.path) ? `<i class="dk">${deltaMarks.get(slot.path)}</i>` : ""}`,
       rest: (slot.rx0 + slot.rx1) / 2,
       ...(slot.show < 1 ? { fade: slot.show } : {}),
     });

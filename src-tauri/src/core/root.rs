@@ -68,8 +68,8 @@ impl Core {
 
     /// The projects folder was `was` before the settings changed (`set_projects_dir`, a backup's
     /// settings): unless it still is one of the terminals' places, its tabs are closed (Settings
-    /// asked the user first), the laps' own left to their runs; and the agents follow the folder
-    /// there is now.
+    /// asked the user first), the laps' own left to their runs; Delta's chat, which runs there,
+    /// closes; and the agents follow the folder there is now.
     pub fn root_left(&self, was: Option<String>) {
         if let Some(was) = was {
             let still = self.terminal_places().iter().any(|place| same_path(place, &was));
@@ -80,6 +80,7 @@ impl Core {
                 }
             }
         }
+        self.assistant_folder_left();
         self.follow_agents();
     }
 

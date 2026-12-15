@@ -12,6 +12,7 @@ import { askLoginEnds } from "../lib/accounts";
 import { useBackdropClose } from "../lib/dialog";
 import { KIT } from "../lib/hud/kit";
 import { clock } from "../lib/day";
+import { DELTA_OUTLINE } from "../lib/deltaFace";
 import { chatSettings } from "../lib/chat/open";
 import { agentKey, agentsKey, agentsTab, ago, agoDays, editorName, guideUrl, megabytes, shortcutLabel, updateError } from "../lib/format";
 import { LANGUAGES, languageName, t, type Key } from "../lib/i18n";
@@ -28,6 +29,7 @@ import type { Agent, AgentDetail, ExtensionStatus, Ground, Look, OpenTarget, Roa
 import BackupSection from "./backup/BackupSection.vue";
 import NotificationsPage from "./settings/NotificationsPage.vue";
 import AccountsSection from "./settings/AccountsSection.vue";
+import AssistantPart from "./settings/AssistantPart.vue";
 import AgentHead from "./settings/AgentHead.vue";
 import AgentList from "./settings/AgentList.vue";
 import CodexDetail from "./settings/CodexDetail.vue";
@@ -45,13 +47,14 @@ import CalendarPart from "./settings/CalendarPart.vue";
 import MailPart from "./settings/MailPart.vue";
 import CodeHostPart from "./settings/CodeHostPart.vue";
 import HostMark from "./settings/HostMark.vue";
-import { clickup, clickupConnecting, clickupOn, clickupView, forgetClickUpLists } from "../lib/clickup";
+import { clickupConnecting, clickupOn, clickupView, forgetClickUpLists } from "../lib/clickup";
 import { HOST_NAMES, bitbucketConnecting, hostsView, loadHostsView } from "../lib/checkpoint";
-import { calendarAsking, calendarSetOn, calendarSettings, calendarView, loadCalendarView } from "../lib/calendar";
+import { calendarAsking, calendarSettings, calendarView, loadCalendarView } from "../lib/calendar";
 import type { IntegrationRow } from "../lib/integrations";
+import { turnIntegration } from "../lib/integrationSwitch";
 import { loadMailView, mailOn, mailSettings, mailSettingsAsked, mailView, needsUser } from "../lib/mail";
 
-type Tab = "general" | "appearance" | "projects" | "servers" | "editor" | "terminal" | "files" | "claude" | "integrations" | "notifications" | "about";
+type Tab = "general" | "appearance" | "projects" | "servers" | "editor" | "terminal" | "files" | "claude" | "assistant" | "integrations" | "notifications" | "about";
 
 /** `startTab`: the tab it opens on (the Sessions page's "Add hook" opens Claude's); `startPart`: a
  * part of it scrolled to the top (the first run's phone row asks for the phone's, the Fuel page's
@@ -66,13 +69,15 @@ const emit = defineEmits<{ close: []; openUpdate: []; openSetup: []; openWhatsNe
 
 /** Each tab with its icon; Claude's is Claude's mark, in the same colour as the others, and the
  * Agents tab's a pinned chip. */
-const tabs = computed<Array<{ id: Tab; label: Key; icon: "settings" | "monitor" | "grid" | "server" | "editor" | "terminal" | "files" | "claude" | "agents" | "link" | "bell" }>>(() => [
+const tabs = computed<Array<{ id: Tab; label: Key; icon: "settings" | "monitor" | "grid" | "server" | "editor" | "terminal" | "files" | "claude" | "agents" | "delta" | "link" | "bell" }>>(() => [
   { id: "general", label: "settings.general", icon: "settings" },
   { id: "appearance", label: "settings.appearance", icon: "monitor" },
   { id: "projects", label: "common.projects", icon: "grid" },
   { id: "servers", label: "settings.servers", icon: "server" },
   { id: "editor", label: "settings.editor", icon: "editor" },
   agentsTab.value ? { id: "claude", label: "settings.agents", icon: "agents" } : { id: "claude", label: "settings.claude", icon: "claude" },
+  // Delta, Pitwall's assistant (settings/AssistantPart), right after the agents it runs as.
+  { id: "assistant", label: "settings.assistant", icon: "delta" },
   { id: "integrations", label: "settings.integrations", icon: "link" },
   { id: "terminal", label: "settings.terminal", icon: "terminal" },
   { id: "files", label: "settings.files", icon: "files" },
@@ -408,14 +413,7 @@ watch(
 );
 /** Every integration's row, in the list's order. */
 const integrationRows = computed<IntegrationRow[]>(() => [bitbucketRow.value, githubRow.value, clickupRow.value, ...(isMac ? [calendarRow.value] : []), mailRow.value]);
-/** An integration's switch: each goes to the core by its own command. */
-const turnIntegration: Record<string, (on: boolean) => Promise<unknown>> = {
-  bitbucket: (on) => api.hostsOption("bitbucket", "on", on),
-  github: (on) => api.hostsOption("github", "on", on),
-  clickup: (on) => clickup.setOn(on),
-  calendar: (on) => calendarSetOn(on),
-  mail: async (on) => (mailView.value = await api.mailSetOn(on)),
-};
+/** An integration's switch: each goes to the core by its own command (`turnIntegration`). */
 function turnOn(id: string, on: boolean): void {
   void turnIntegration[id]?.(on);
 }
@@ -1161,6 +1159,12 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
               <path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3" />
               <path d="M10 12h4" />
             </svg>
+            <!-- Delta's face standing still (DeltaMark's outline and eyes), in the rail's one colour. -->
+            <svg v-else-if="section.icon === 'delta'" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+              <path :d="DELTA_OUTLINE" />
+              <ellipse cx="9.5" cy="14.9" rx="1.3" ry="1.65" fill="currentColor" stroke="none" />
+              <ellipse cx="14.5" cy="14.9" rx="1.3" ry="1.65" fill="currentColor" stroke="none" />
+            </svg>
             <Icon v-else :name="section.icon" :size="15" />
           </span>
           {{ t(section.label) }}
@@ -1468,6 +1472,9 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
 
         <!-- Integrations, as Agents: the list, and the picked one's part in its pane. Each part goes
              to the core by its own commands (`@change.stop`). -->
+        <fieldset v-show="shown === 'assistant'" :aria-label="t('settings.assistant')" @change.stop>
+          <AssistantPart @projects="tab = 'projects'" @integration="integration = $event; tab = 'integrations'" />
+        </fieldset>
         <fieldset v-show="shown === 'integrations'" class="agents" :aria-label="t('settings.integrations')" @change.stop>
           <IntegrationList :items="integrationRows" :picked="integration" @pick="integration = $event" @turn="turnOn" />
           <div class="ag-part own" data-h="pane" data-cut="8 8 8 8" data-alpha=".72">

@@ -127,6 +127,19 @@ pub struct Setup {
     pub history: bool,
     /// Pitwall's version, for `clientInfo`.
     pub version: String,
+    /// Delta's chat (`core/assistant.rs`): its instructions and its line to the radio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pilot: Option<Pilot>,
+}
+
+/// What Delta's Codex thread opens with beside a chat's: its instructions, given as the thread's
+/// developer instructions, and the radio's server for it alone (`mcp_servers.pitwall`, which puts
+/// the user's own entry of that name out of this thread), every turn asking nothing (`never`)
+/// in its read-only sandbox: Pitwall itself asks the user before an act (`propose`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pilot {
+    pub instructions: String,
+    pub server: Value,
 }
 
 /// One line out of the shim: to Codex, or to the core as a chat's frame.
@@ -164,6 +177,8 @@ enum Call {
     /// The title's own requests (`Asking`): the configuration, for its MCP servers' names; its
     /// thread; its turn.
     TitleConfig { version: u64 },
+    /// Delta's thread waits for Codex's configuration, for its MCP servers' names.
+    PilotConfig,
     TitleThread { version: u64 },
     TitleTurn { version: u64, thread: String },
     Ignore,
@@ -617,6 +632,8 @@ impl Shim {
                     }
                 }
             }
+            // Delta's thread stays read-only, whatever is asked of it (`Pilot`).
+            "set_permission_mode" if self.setup.pilot.is_some() => unserved(),
             "set_permission_mode" => match body.get("mode").and_then(Value::as_str).and_then(CodexChatMode::parse) {
                 Some(mode) => {
                     self.mode = mode;
@@ -786,12 +803,12 @@ impl Shim {
             params.insert("effort".into(), json!(self.effort));
             now.effort = self.effort.clone();
         }
-        let approval = self.mode.approval().to_string();
+        let approval = self.approval().to_string();
         if self.applied.approval.as_deref() != Some(approval.as_str()) {
             params.insert("approvalPolicy".into(), json!(approval));
             now.approval = Some(approval);
         }
-        let writes = self.mode.writes();
+        let writes = self.writes();
         if self.applied.writes != Some(writes) {
             params.insert("sandboxPolicy".into(), if writes { self.workspace.clone().unwrap_or_else(workspace_write) } else { json!({ "type": "readOnly", "networkAccess": false }) });
             now.writes = Some(writes);
@@ -963,6 +980,40 @@ impl Shim {
         }
     }
 
+    /// The thread the chat opens: new, resumed or forked. Delta's (`Pilot`) gets its instructions
+    /// and the radio's server alone: `others`, every MCP server of the user's own turned off, and
+    /// no app or plugin.
+    fn open_thread(&mut self, others: Option<Map<String, Value>>) -> Out {
+        let opening = self.setup.opening.clone();
+        let mut params = json!({ "cwd": self.setup.cwd, "approvalPolicy": self.approval(), "sandbox": if self.writes() { "workspace-write" } else { "read-only" } });
+        if let Some(pilot) = &self.setup.pilot {
+            let mut servers = others.unwrap_or_default();
+            servers.insert(crate::mcp::SERVER_NAME.to_string(), pilot.server.clone());
+            params["developerInstructions"] = json!(pilot.instructions);
+            params["config"] = json!({ "mcp_servers": servers, "features.apps": false, "features.plugins": false });
+        }
+        if let Some(model) = &self.model {
+            params["model"] = json!(model);
+        }
+        let method = match opening {
+            Opening::New => "thread/start",
+            Opening::Resume(thread) => {
+                params["threadId"] = json!(thread);
+                params["excludeTurns"] = json!(true);
+                "thread/resume"
+            }
+            Opening::Fork { from, at } => {
+                params["threadId"] = json!(from);
+                params["excludeTurns"] = json!(true);
+                if let Some(at) = at {
+                    params["lastTurnId"] = json!(at);
+                }
+                "thread/fork"
+            }
+        };
+        self.rpc(method, params, Call::Thread)
+    }
+
     fn replied(&mut self, call: Call, result: Value) -> Vec<Out> {
         let mut out = Vec::new();
         match call {
@@ -971,28 +1022,18 @@ impl Shim {
                 self.version = result.get("userAgent").and_then(Value::as_str).and_then(|agent| agent.split_whitespace().next()).and_then(|first| first.split_once('/')).map(|(_, version)| version.to_string());
                 out.push(Out::Codex(json!({ "method": "initialized" })));
                 out.push(self.rpc("model/list", json!({ "includeHidden": false }), Call::Models));
-                let opening = self.setup.opening.clone();
-                let mut params = json!({ "cwd": self.setup.cwd, "approvalPolicy": self.mode.approval(), "sandbox": if self.mode.writes() { "workspace-write" } else { "read-only" } });
-                if let Some(model) = &self.model {
-                    params["model"] = json!(model);
+                if self.setup.pilot.is_some() {
+                    // Delta's thread opens once the user's own MCP servers are known, each turned
+                    // off for it (`PilotConfig`).
+                    out.push(self.rpc("config/read", json!({ "includeLayers": false, "cwd": self.setup.cwd }), Call::PilotConfig));
+                } else {
+                    out.push(self.open_thread(None));
                 }
-                let method = match opening {
-                    Opening::New => "thread/start",
-                    Opening::Resume(thread) => {
-                        params["threadId"] = json!(thread);
-                        params["excludeTurns"] = json!(true);
-                        "thread/resume"
-                    }
-                    Opening::Fork { from, at } => {
-                        params["threadId"] = json!(from);
-                        params["excludeTurns"] = json!(true);
-                        if let Some(at) = at {
-                            params["lastTurnId"] = json!(at);
-                        }
-                        "thread/fork"
-                    }
-                };
-                out.push(self.rpc(method, params, Call::Thread));
+            }
+            Call::PilotConfig => {
+                // Of Codex's configuration only its MCP servers' names are read, to turn each off.
+                let servers: Map<String, Value> = result.pointer("/config/mcp_servers").and_then(Value::as_object).map(|servers| servers.keys().map(|name| (name.clone(), json!({ "enabled": false }))).collect()).unwrap_or_default();
+                out.push(self.open_thread(Some(servers)));
             }
             Call::Models => {
                 self.models = Some(result.get("data").and_then(Value::as_array).cloned().unwrap_or_default());
@@ -1283,7 +1324,8 @@ impl Shim {
         let text = error.get("message").and_then(Value::as_str).map(super::wire::short_error).unwrap_or_else(|| t!("chatCore.error.refusedByCli"));
         let mut out = Vec::new();
         match call {
-            Call::Initialize | Call::Thread => {
+            // Delta's thread never opens with the user's own MCP servers unknown.
+            Call::Initialize | Call::Thread | Call::PilotConfig => {
                 if let Some(request) = self.init.take() {
                     out.push(Self::fail_core(&request, &text));
                 }
@@ -1347,6 +1389,21 @@ impl Shim {
             }
         }
         out
+    }
+
+    /// The approval policy the thread's turns ask for: Delta's never asks (`Pilot`), a chat's as
+    /// its mode says.
+    fn approval(&self) -> &'static str {
+        if self.setup.pilot.is_some() {
+            "never"
+        } else {
+            self.mode.approval()
+        }
+    }
+
+    /// Whether the thread's turns may write: Delta's never, a chat's as its mode says.
+    fn writes(&self) -> bool {
+        self.setup.pilot.is_none() && self.mode.writes()
     }
 
     /// The core's `initialize` is answered once the thread and the models are known: with what

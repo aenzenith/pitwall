@@ -5,10 +5,12 @@ import AgentMark from "../../components/AgentMark.vue";
 import Rich from "../../components/Rich.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agents } from "../../lib/agents";
+import { runsDelta } from "../../lib/assistant";
 import { agentsTab } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { api, snapshot } from "../../lib/store";
 import type { Agent, AgentDetail, AgentInfo } from "../../lib/types";
+import DeltaAgentOff from "../settings/DeltaAgentOff.vue";
 
 /**
  * The second step: every agent Pitwall knows of, a row each, as the core lists them, with its
@@ -133,14 +135,28 @@ const working = (agent: Agent, part: "hook" | "radio" | "check") => busy.value?.
 
 const switchError = ref<Partial<Record<Agent, string>>>({});
 
+/** The agent Delta runs as, about to be turned off: asked first, as Settings › Agents asks
+ * (DeltaAgentOff), the step being open again from Settings too. */
+const asking = ref<Agent | null>(null);
+
 async function turn(info: AgentInfo, event: Event): Promise<void> {
   const box = event.target as HTMLInputElement;
+  if (!box.checked && runsDelta(info.id)) {
+    box.checked = true;
+    asking.value = info.id;
+    return;
+  }
+  await setOn(info, box.checked, box);
+}
+
+async function setOn(info: AgentInfo, on: boolean, box: HTMLInputElement | null): Promise<void> {
+  asking.value = null;
   switchError.value = { ...switchError.value, [info.id]: undefined };
   try {
-    await api.agentSetOn(info.id, box.checked);
+    await api.agentSetOn(info.id, on);
   } catch (reason) {
     // Not taken: the switch shows what is stored again.
-    box.checked = info.on;
+    if (box) box.checked = info.on;
     switchError.value = { ...switchError.value, [info.id]: String(reason) };
   }
 }
@@ -233,6 +249,7 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
             </span>
           </template>
         </div>
+        <DeltaAgentOff v-if="asking === info.id" class="off-ask" :agent="info.id" @cancel="asking = null" @confirm="setOn(info, false, null)" />
         <p v-if="errors[info.id] || switchError[info.id]" class="error" role="alert">{{ errors[info.id] || switchError[info.id] }}</p>
       </div>
 
@@ -421,6 +438,10 @@ async function turn(info: AgentInfo, event: Event): Promise<void> {
 
 .error {
   padding: 0 0 10px 28px;
+}
+
+.off-ask {
+  margin: 0 0 10px 28px;
 }
 
 .facts {

@@ -163,6 +163,8 @@ struct FileState {
 }
 
 struct Counted {
+    /// When it was made, in ms.
+    at: u64,
     /// Index into `CodexSpend::models`.
     model: usize,
     /// Index into `CodexSpend::sessions`.
@@ -199,6 +201,25 @@ fn key(total: &Counts, last: &Counts) -> u64 {
 }
 
 impl CodexSpend {
+    /// The rollouts `files` alone, counted as `refresh` counts a day's but over `from` until before
+    /// `until` (ms): Delta's own threads' (Settings › Asistan), of a week. The same counts only.
+    pub fn over(from: u64, until: u64, files: &[PathBuf]) -> Self {
+        let mut spend = Self { start: from, end: until, ..Self::default() };
+        for path in files {
+            spend.read(path, files);
+        }
+        spend
+    }
+
+    /// The tokens and cost (priced models only) of the requests made from `at` on, as of the last
+    /// look.
+    pub fn since(&self, at: u64) -> (u64, f64) {
+        self.counted.values().filter(|counted| counted.at >= at).fold((0, 0.0), |(tokens, cost), counted| {
+            let price = self.models[counted.model].2.as_ref().map_or(0.0, |price| counted.counts.cost(price));
+            (tokens + counted.counts.totals().total, cost + price)
+        })
+    }
+
     /// Reads what `files` (today's rollouts of every account) gained since the last look; the
     /// first look after launch, or after midnight, reads them from the start. `now` in ms.
     pub fn refresh(&mut self, now: u64, files: &[PathBuf]) {
@@ -303,7 +324,7 @@ impl CodexSpend {
                 };
                 let model = self.model(&model);
                 let session = self.session(&session, state.cwd.as_deref().unwrap_or_default());
-                self.counted.insert(key, Counted { model, session, counts: last });
+                self.counted.insert(key, Counted { at, model, session, counts: last });
             }
             _ => {}
         }

@@ -2190,8 +2190,120 @@ pub async fn open_chat(
         prompt,
         worktree: worktree.unwrap_or(false),
         exact: exact.unwrap_or(false),
+        pilot: false,
     };
     tauri::async_runtime::spawn_blocking(move || core.open_chat(&path, open).map(|view| crate::core::TerminalOpened::Tab { view })).await.map_err(|error| error.to_string())?
+}
+
+/* ---------- Delta, the assistant (`core/assistant.rs`) ---------- */
+
+/// Delta's chat, opened when there is none; its tab's id. Off the main thread: a new chat starts
+/// its process.
+#[tauri::command]
+pub async fn assistant_open(app: AppHandle) -> Result<u64, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.assistant_open()).await.map_err(|error| error.to_string())?
+}
+
+/// A message to Delta from the bar, its chat opened first when need be; the chat's id.
+#[tauri::command]
+pub async fn assistant_send(app: AppHandle, message: crate::chat::wire::ChatOutgoing) -> Result<u64, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.assistant_send(message)).await.map_err(|error| error.to_string())?
+}
+
+/// A new conversation with Delta.
+#[tauri::command]
+pub fn assistant_clear(state: State<'_, AppState>) {
+    state.core.assistant_clear();
+}
+
+/// Settings › Asistan's form. Off the main thread: a radio's endpoint may open or close.
+#[tauri::command]
+pub async fn assistant_set(app: AppHandle, settings: crate::settings::AssistantSettings) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.assistant_set(settings)).await.map_err(|error| error.to_string())?
+}
+
+/// The user's answer to Delta's card `id`: the places of the acts they ticked (none turns it down),
+/// and the words they corrected on it (checked by the core, applied to a ticked act alone).
+#[tauri::command]
+pub async fn assistant_answer(app: AppHandle, id: u64, picked: Vec<usize>, edits: Option<Vec<crate::core::CardEdit>>) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    let edits = edits.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || core.assistant_answer_with(id, picked, &edits)).await.map_err(|error| error.to_string())?
+}
+
+/// The bar taken (focused, ⌘J): Delta's chat opened in the background when there is none, nothing
+/// sent; its id, none while Delta can't run. Off the main thread: a new chat starts its process.
+#[tauri::command]
+pub async fn assistant_warm(app: AppHandle) -> Result<Option<u64>, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.assistant_warm()).await.map_err(|error| error.to_string())?
+}
+
+/// A tab Delta follows, followed no more (the bar's × in its "Takipte" box).
+#[tauri::command]
+pub fn assistant_unwatch(state: State<'_, AppState>, tab: u64) {
+    state.core.assistant_unwatch(tab);
+}
+
+/// What Delta's card `id` shows of the mails its acts name (`assistant_card_details`).
+#[tauri::command]
+pub fn assistant_card_details(state: State<'_, AppState>, id: u64) -> Vec<Option<String>> {
+    state.core.assistant_card_details(id)
+}
+
+/// The bar's Undo under the answer of Delta's card `card`. Off the main thread: a tab may open.
+#[tauri::command]
+pub async fn assistant_undo(app: AppHandle, card: u64) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.assistant_undo(card)).await.map_err(|error| error.to_string())?
+}
+
+/// "… hep kendin yap" on Delta's card: the kind of act `group` goes from "ask" to "self".
+#[tauri::command]
+pub fn assistant_always(state: State<'_, AppState>, group: String) -> Result<(), String> {
+    state.core.assistant_always(&group)
+}
+
+/// Delta's conversations for the bar's list: the one open and the earlier ones its agent and
+/// account can go on with, each with its name and the time of its last message. It reads files, so
+/// off the main thread.
+#[tauri::command]
+pub async fn assistant_past(app: AppHandle) -> Result<Vec<crate::core::AssistantPast>, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.assistant_past()).await.map_err(|error| error.to_string())
+}
+
+/// Delta goes on with its earlier conversation `session`, picked in the bar's list: its chat
+/// closes, and the bar opens it again on that session. Off the main thread: a chat's process ends.
+#[tauri::command]
+pub async fn assistant_resume(app: AppHandle, session: String) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.assistant_resume(&session)).await.map_err(|error| error.to_string())?
+}
+
+/// The bar told Delta's notice.
+#[tauri::command]
+pub fn assistant_notice_seen(state: State<'_, AppState>) {
+    state.core.assistant_notice_seen();
+}
+
+/// Delta's own tokens and cost, today's and the last seven days', for Settings › Asistan: read
+/// from its sessions' logs, counts only, and held in memory a minute. It reads files, so off the
+/// main thread.
+#[tauri::command]
+pub async fn assistant_cost(app: AppHandle) -> Result<crate::core::AssistantCost, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.assistant_cost()).await.map_err(|error| error.to_string())
+}
+
+/// What runs with an account (Delta, the laps' jobs), for the dialog that removes it.
+#[tauri::command]
+pub fn account_uses(state: State<'_, AppState>, id: String, agent: Option<String>) -> crate::core::AccountUses {
+    let agent = agent.as_deref().and_then(crate::agent::Agent::parse).unwrap_or_default();
+    state.core.account_uses(agent, &id)
 }
 
 #[tauri::command]
@@ -2405,7 +2517,7 @@ pub fn set_chat_examples(state: State<'_, AppState>, examples: Vec<String>) {
 }
 
 // Voice messages (`src-tauri/src/voice`): a take is named by the window's id, the model and the
-// language spoken come from the chat's settings.
+// language spoken come from the chat's settings, or Delta's for a take of its bar.
 
 /// A take's id as the window makes it: a short word of letters, digits, `-` and `_`.
 fn voice_id(id: &str) -> Result<(), String> {
@@ -2437,13 +2549,18 @@ pub fn voice_delete(state: State<'_, AppState>, model: String) -> Result<(), Str
     state.voice.delete(voice_model(&model)?)
 }
 
-/// `language` is the window's (used when the setting says `app`), `prompt` the chat's project's name.
+/// `language` is the window's (used when the setting says `app`), `prompt` the chat's project's name;
+/// `assistant` names a take of Delta's bar, written down as Settings › Asistan says.
 #[tauri::command]
-pub fn voice_start(app: AppHandle, state: State<'_, AppState>, id: String, language: String, prompt: String) -> Result<(), String> {
+pub fn voice_start(app: AppHandle, state: State<'_, AppState>, id: String, language: String, prompt: String, assistant: Option<bool>) -> Result<(), String> {
     voice_id(&id)?;
-    let chat = state.core.settings().chat;
-    let model = crate::voice::models::Model::parse(&chat.voice_model).unwrap_or(crate::voice::models::Model::Small);
-    let language = crate::voice::language_of(&chat.voice_language, &language);
+    let settings = state.core.settings();
+    let (model, spoken) = match assistant {
+        Some(true) => (settings.assistant.voice_model, settings.assistant.voice_language),
+        _ => (settings.chat.voice_model, settings.chat.voice_language),
+    };
+    let model = crate::voice::models::Model::parse(&model).unwrap_or(crate::voice::models::Model::Small);
+    let language = crate::voice::language_of(&spoken, &language);
     state.voice.start(&app, id, model, language, prompt)
 }
 

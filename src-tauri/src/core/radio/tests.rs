@@ -12,6 +12,8 @@ use crate::settings::CustomCommand;
 mod ask_first;
 mod board;
 mod laps;
+mod pilot;
+mod pilot_reads;
 #[cfg(unix)]
 mod tabs;
 mod team;
@@ -285,7 +287,7 @@ fn the_endpoint_answers_only_who_shows_its_key() {
     }
     let endpoint: Endpoint = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
     let hello = |key: &str| serde_json::to_string(&Hello { v: mcp::ENDPOINT_VERSION, key: key.into() }).unwrap();
-    let card = serde_json::to_string(&Call { cwd: alpha.clone(), ppid: 0, tool: "board_add".into(), args: json!({ "title": "a card" }) }).unwrap();
+    let card = serde_json::to_string(&Call { cwd: alpha.clone(), ppid: 0, tool: "board_add".into(), pilot: false, args: json!({ "title": "a card" }) }).unwrap();
 
     // No key, a wrong key, the key's start, the other end's secret, no JSON: not a word back.
     let strangers =
@@ -321,7 +323,7 @@ fn silent_strangers_keep_no_caller_out() {
     pad.core.radio_turn(true).unwrap();
     let endpoint: Endpoint = serde_json::from_str(&fs::read_to_string(pad.core.radio_file()).unwrap()).unwrap();
     let hello = serde_json::to_string(&Hello { v: mcp::ENDPOINT_VERSION, key: endpoint.key.clone() }).unwrap();
-    let card = |title: &str| serde_json::to_string(&Call { cwd: alpha.clone(), ppid: 0, tool: "board_add".into(), args: json!({ "title": title }) }).unwrap();
+    let card = |title: &str| serde_json::to_string(&Call { cwd: alpha.clone(), ppid: 0, tool: "board_add".into(), pilot: false, args: json!({ "title": title }) }).unwrap();
     let silent = |count: usize| -> Vec<TcpStream> { (0..count).map(|_| TcpStream::connect((Ipv4Addr::LOCALHOST, endpoint.port)).unwrap()).collect() };
 
     let mut held = Vec::new();

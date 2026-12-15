@@ -634,6 +634,22 @@ impl Board {
         self.cards.get_mut(target)
     }
 
+    /// Puts `cards` back at once, each (its id, the column and the place it had) where it stood
+    /// before they were moved together: taken out first, so that each place counts the cards that
+    /// stood there then.
+    pub(super) fn place_back(&mut self, cards: &[(String, Column, usize)], now: u64) {
+        let (mut out, kept): (Vec<Card>, Vec<Card>) = std::mem::take(&mut self.cards).into_iter().partition(|card| cards.iter().any(|(id, ..)| *id == card.id));
+        self.cards = kept;
+        let mut back: Vec<&(String, Column, usize)> = cards.iter().collect();
+        back.sort_by_key(|(_, _, index)| *index);
+        for (id, column, index) in back {
+            if let Some(at) = out.iter().position(|card| card.id == *id) {
+                self.cards.push(out.remove(at));
+                self.place(id, *column, *index, now);
+            }
+        }
+    }
+
     /// Claude may still be at work on a card given from the line: the next in line waits. A card
     /// on its way (a tab opening for it) holds the line, and so does one in `claude`: it leaves
     /// that column once its session's turn is over (not while Claude Code still calls it busy) or
@@ -1165,6 +1181,19 @@ impl Core {
     /// A card the board's file says waits is not given while that file can't be written, by
     /// hand as at its moment (`board_noted`): refused, in the words the board has for that.
     pub fn board_give_with(self: &Arc<Self>, id: &str, give: Give, chosen: Option<Start>, size: Option<(u16, u16)>) -> Result<Option<TerminalView>, String> {
+        self.board_give_as(id, give, chosen, size, false)
+    }
+
+    /// A new session for card `id` given as `board_give_with` gives it, its tab `unasked` (it
+    /// takes neither the view nor the keyboard: Delta's `checkpoint_give`), with `agent` in place
+    /// of its project's, the project's model and mode for it.
+    pub(super) fn board_give_unasked(self: &Arc<Self>, id: &str, agent: Option<Agent>) -> Result<Option<TerminalView>, String> {
+        let path = self.board().find(id).map(|card| card.path.clone()).ok_or_else(|| no_card(id))?;
+        let chosen = agent.map(|agent| Start { agent, ..self.give_start(&path) });
+        self.board_give_as(id, Give::New, chosen, None, true)
+    }
+
+    fn board_give_as(self: &Arc<Self>, id: &str, give: Give, chosen: Option<Start>, size: Option<(u16, u16)>, unasked: bool) -> Result<Option<TerminalView>, String> {
         let (card, waited) = {
             let mut board = self.board();
             if board.giving.contains(id) {
@@ -1192,7 +1221,7 @@ impl Core {
             start.mode = Mode::Plan;
         }
 
-        let given = self.launch_card(&card, give, start, size, false);
+        let given = self.launch_card(&card, give, start, size, unasked);
         self.board().giving.remove(id);
         given
     }

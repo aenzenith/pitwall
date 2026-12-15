@@ -17,6 +17,7 @@ import ContextMenu, { type ContextEntry, type ContextSubEntry } from "../../comp
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agentsOn } from "../../lib/agents";
+import { inDelta } from "../../lib/assistant";
 import { lift, liftAttr } from "../../lib/hud/lift";
 import { agentKey } from "../../lib/format";
 import { projectAgent } from "../../lib/start";
@@ -1063,7 +1064,7 @@ function inField(el: Element | null): boolean {
 
 function onKey(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
-  if (document.querySelector("dialog[open]") || inField(document.activeElement)) return;
+  if (document.querySelector("dialog[open]") || inField(document.activeElement) || inDelta(event)) return;
   const item = pickedItem.value;
   const picked = targets();
   const key = event.key.toLowerCase();

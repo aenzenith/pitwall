@@ -4,6 +4,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Meet Delta, Pitwall's own assistant",
+        "tr": "Pitwall'un kendi asistanı Delta geldi",
+        "de": "Delta ist da, Pitwalls eigener Assistent",
+        "es": "Llega Delta, el asistente de Pitwall",
+        "ru": "Знакомьтесь: Delta, ассистент Pitwall",
+        "ja": "Pitwall のアシスタント Delta が登場しました",
+        "zh-Hans": "Pitwall 有了自己的助手 Delta"
+      },
+      "body": {
+        "en": "Turn it on in Settings › Assistant and ask it what's going on, your ClickUp tasks, meetings and mail too. It opens tabs or tidies the Board once you OK its card, and can brief you every morning.",
+        "tr": "Ayarlar › Asistan'dan açınca neler olup bittiğini, ClickUp görevlerini, toplantılarını ve maillerini ona sorabilirsin. Sekme açar ya da Panoyu toparlar ama önce bir kartla sana sorar. İstersen her sabah sana brifing de verir.",
+        "de": "Schalte ihn unter Einstellungen › Assistent ein und frag ihn, was los ist, auch nach ClickUp-Aufgaben, Terminen und Mails. Er öffnet Tabs oder räumt das Board auf, sobald du seine Karte bestätigst, und gibt dir morgens ein Briefing.",
+        "es": "Actívalo en Ajustes › Asistente y pregúntale qué está pasando, también por tus tareas de ClickUp, tus reuniones y tu correo. Abre pestañas u ordena el Tablero cuando apruebas su tarjeta, y cada mañana puede darte un informe.",
+        "ru": "Включи его в Настройках › Ассистент и спрашивай, что происходит, в том числе о задачах ClickUp, встречах и почте. Он открывает вкладки и наводит порядок на Доске, когда ты одобришь его карточку, а по утрам может присылать сводку.",
+        "ja": "設定 › アシスタントでオンにすると、今の状況はもちろん、ClickUp のタスクや会議、メールのことも聞けます。タブを開いたりボードを整理したりする前にはカードで確認し、毎朝ブリーフィングも届けてくれます。",
+        "zh-Hans": "在“设置 › 助手”里打开它，就能问它现在的情况，ClickUp 任务、会议和邮件也能问。它会先用卡片问你，再去开标签页或整理看板，每天早上还能给你一份简报。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Voice messages use Pitwall's own model",
         "tr": "Sesli mesajlar Pitwall'un kendi modeliyle yazılıyor",
         "de": "Sprachnachrichten mit Pitwalls eigenem Modell",

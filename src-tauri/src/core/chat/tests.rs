@@ -126,6 +126,24 @@ fn project(tmp: &Path, core: &Core) -> (String, PathBuf) {
     (path, log)
 }
 
+/// Delta's chat, open in a folder whose chats the user never allowed, runs no line of the shell
+/// and takes no other mode.
+#[test]
+fn deltas_chat_runs_no_shell_and_takes_no_mode() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_in(tmp.path(), Arc::new(|_| {}));
+    let (path, _log) = project(tmp.path(), &core);
+    let program = PROGRAM.with(|own| own.borrow().clone()).unwrap();
+    let id = core.open_chat_as(&path, ChatOpen { pilot: true, exact: true, ..ChatOpen::default() }, program, Some("Delta".into()), true, true).unwrap().id;
+
+    let left = tmp.path().join("ran");
+    assert!(core.chat_shell(id, &format!("touch {}", left.display())).is_err());
+    assert!(core.chat_control(id, &ChatControl::SetMode { mode: "acceptEdits".into() }).is_err());
+    thread::sleep(Duration::from_millis(300));
+    assert!(!left.exists(), "a line ran in Delta's chat");
+    core.close_terminal(id);
+}
+
 /// Tests 3 and 5: no card of the CLI's is answered but by `chat_answer` naming it, a withdrawn
 /// one and one answered already never are, "always" sends only a copy of the request's own
 /// suggestion placed where the user picked, and a closed tab answers nothing: the CLI's card ends
@@ -870,7 +888,7 @@ fn a_codex_chat_starts_in_the_mode_last_picked() {
     fs::create_dir_all(tmp.path().join("codex")).unwrap();
     core.look_for_agents();
     assert!(core.agent_on(Agent::Codex));
-    let start = |codex: Option<(CodexChatStart, bool)>| core.chat_made(&path, Agent::Codex, None, codex, None, PathBuf::from("codex"), None, false, None, false, false).unwrap().codex.mode;
+    let start = |codex: Option<(CodexChatStart, bool)>| core.chat_made(&path, Agent::Codex, None, codex, None, PathBuf::from("codex"), None, false, None, false, false, false).unwrap().codex.mode;
     let named = |mode| CodexChatStart { mode, ..CodexChatStart::default() };
 
     // Before any pick: Codex's default, which asks first.

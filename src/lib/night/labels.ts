@@ -298,7 +298,7 @@ export class Labels {
       else this.moving = true;
       entry.el.style.opacity = entry.op.toFixed(3);
       entry.el.style.transform = `translate(${(at[0] + entry.dx).toFixed(1)}px,${(at[1] + entry.dy).toFixed(1)}px) translate(${item.ax ?? -50}%,${item.ay ?? -100}%)`;
-      this.lead(each, project);
+      this.lead(each, project, avoid);
     }
     for (const [id, entry] of this.placed) {
       if (!seen.has(id)) this.leave(id, entry, project);
@@ -414,15 +414,21 @@ export class Labels {
   }
 
   /** The hairline from a word that stepped up down to its light (`leadFrom`), drawn under the word
-   * (its `led` class, `--lead` long), showing as it rises. */
-  private lead(each: Shown, project: Project): void {
+   * (its `led` class, `--lead` long), showing as it rises. It goes behind a panel it meets (one of
+   * `avoid`, Delta's sheet over the road too): cut at the panel's top edge, never drawn across it. */
+  private lead(each: Shown, project: Project, avoid: readonly Rect[]): void {
     const { item, entry, at } = each;
     let lead = "";
     const rise = -entry.dy;
     if (item.leadFrom && rise > 2 && each.alpha >= 0.03) {
       const from = project(...item.leadFrom);
       const bottom = at[1] + entry.dy + (1 + (item.ay ?? -100) / 100) * entry.h;
-      const long = from ? from[1] - bottom : 0;
+      // The hairline stands at the word's middle (`left: 50%`), wherever `ax` puts the word.
+      const x = at[0] + entry.dx + ((item.ax ?? -50) / 100 + 0.5) * each.w;
+      let long = from ? from[1] - bottom : 0;
+      for (const r of avoid) {
+        if (x >= r.left && x <= r.right && r.top >= bottom - 1 && r.top - bottom < long) long = r.top - bottom;
+      }
       if (long > 2) lead = `${long.toFixed(1)}px|${clamp((rise - 2) / 12, 0, 1).toFixed(2)}`;
     }
     if (lead === entry.lead) return;

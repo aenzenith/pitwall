@@ -1,3 +1,4 @@
+import type { VoiceModel } from "./chat/voice";
 import type { ChatSettings, ChatView } from "./chat/wire";
 // Mirrors the Rust `Snapshot` (src-tauri/src/core.rs).
 
@@ -290,6 +291,9 @@ export type Settings = {
   teams?: Team[];
   /** Settings › Integrations' switches (lib/clickup); changed through their own commands only. */
   integrations?: { clickup?: { on?: boolean }; calendar?: CalendarSettings; bitbucket?: HostSettings; github?: HostSettings; mail?: MailSettings };
+  /** Delta, the assistant (Settings › Asistan, core/assistant.rs); changed through `assistant_set`
+   * alone. This Mac's own. None from an older core. */
+  assistant?: AssistantSettings;
   /** What was open at the last quit, at the next start: asked for, put back, or left. */
   resume: "ask" | "always" | "never";
   /** The newest version whose notes were shown. */
@@ -471,7 +475,86 @@ export type Snapshot = {
   code?: CodeView[];
   /** Posta's counts (core/mail): null while it is off; none from an older core. */
   mail?: MailSummary | null;
+  /** Delta: its chat, the card waiting on the user, why it can't run and what changed for it (told
+   * once); the default while it is off. None from an older core. */
+  assistant?: AssistantView;
 };
+
+/* ---------- Delta, the assistant (core/assistant.rs, core/radio/pilot_tools.rs) ---------- */
+
+/** What each kind of Delta's acts may do: ask first (its card), do it by itself, or nothing. */
+export type AssistantAllowWord = "ask" | "self" | "off";
+export type AssistantGroup = "tabs" | "servers" | "board" | "laps" | "app";
+
+export type AssistantSettings = {
+  on: boolean;
+  agent: Agent;
+  /** The account it runs with, by id; none, the main one. */
+  account?: string | null;
+  /** Claude's model alias / Codex's model id; none, the agent's own default. */
+  model?: string | null;
+  codexModel?: string | null;
+  allow: Record<AssistantGroup, AssistantAllowWord>;
+  /** What of the integrations it may read (Settings › Asistan › Entegrasyonlar), each off until
+   * the user turns it on and read only while the integration itself is on too. */
+  reads: AssistantReads;
+  /** The user's own words under Pitwall's instructions (4,000 characters at most). */
+  prompt: string;
+  voice: boolean;
+  /** A conversation lasts the day, or until the user starts a new one. */
+  keep: "day" | "always";
+  /** The bar's voice messages, kept apart from the chat's (Settings › Asistan › Sesli mesaj; as
+   * `ChatSettings`' four): Pitwall's model, whether the text goes by itself, the wait and the language. */
+  voiceModel: VoiceModel;
+  voiceSend: boolean;
+  voiceDelay: number;
+  voiceLanguage: string;
+  /** The morning brief: whether it goes, and its time of day ("HH:MM", this Mac's clock). */
+  brief: { on: boolean; at: string };
+};
+
+export type AssistantReads = { clickup: boolean; calendar: boolean; mail: boolean };
+/** Delta's own spend (Settings › Asistan › Harcama, `core::AssistantCost`): today's and the last
+ * seven days' tokens and API-equivalent cost, in USD. */
+export type AssistantCost = { today: { tokens: number; cost: number }; week: { tokens: number; cost: number } };
+
+/** One act of Delta's card: the radio tool, its kind, the project (name and path) and its line. */
+/** One act of Delta's card; `detail`, what it runs as Pitwall reads it from the act. */
+/** An argument of an act the user may correct on Delta's card (core/assistant/edit.rs): its words
+ * now, whether it takes lines, and its room. */
+export type EditField = { key: string; value: string; long: boolean; max: number };
+export type ProposalItem = { tool: string; group: AssistantGroup; project: string; path: string; label: string; detail: string; edits: EditField[] };
+export type Proposal = { id: number; title: string; items: ProposalItem[]; at: number };
+/** The user's words for one argument of the act at `at` on Delta's card. */
+export type CardEdit = { at: number; key: string; value: string };
+
+/** Where a tab Delta follows stands (core/assistant/watch.rs). */
+export type WatchStand = "starting" | "working" | "permission" | "asking" | "idle" | "ended";
+/** A tab Delta opened and follows until its agent is done or asks: the bar's "Takipte" box. */
+export type WatchView = { tab: number; name: string; project: string; agent: Agent; stand: WatchStand; tool: string | null; since: number };
+/** The last card's undo, while it lasts (core/assistant/undo.rs). */
+export type UndoView = { card: number; until: number };
+
+export type AssistantView = {
+  tab: number | null;
+  proposal: Proposal | null;
+  /** `folder`: no projects folder; `agent`: its agent is off. */
+  problem: "folder" | "agent" | null;
+  /** Told once: its account was removed (`account`), its agent turned off (`agent`). */
+  notice: "account" | "agent" | null;
+  /** The tabs Delta follows, each as it stands. */
+  watch: WatchView[];
+  /** The last card's undo, while it lasts. */
+  undo: UndoView | null;
+};
+
+/** One of Delta's conversations in the bar's list (`core::AssistantPast`): its session, its name as
+ * its agent keeps it, when its last message was (ms), the day it began on (the local midnight, ms)
+ * and whether it is the one open. */
+export type AssistantPast = { session: string; title: string | null; at: number | null; day: number; open: boolean };
+
+/** What runs with an account, for the dialog that removes it: Delta, and the laps' jobs by name. */
+export type AccountUses = { assistant: boolean; laps: string[] };
 
 /* ---------- First run and the projects folder (discover_projects, add_projects) ---------- */
 

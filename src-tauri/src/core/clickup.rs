@@ -107,13 +107,18 @@ struct State {
     /// After a 429: no request before this (ms).
     until: u64,
     known: HashMap<String, Known>,
+    /// The tasks each list bound in Pitwall was last read to hold (the picker's, Delta's
+    /// `clickup_tasks`), by the list's id: a task may be in several. Delta reads or takes no task
+    /// that isn't one of them, so it never looks past the bound lists (`clickup_pilot_task`).
+    /// Memory only.
+    bound: HashMap<String, HashSet<String>>,
 }
 
 impl State {
     /// A file that isn't there or doesn't parse is no token.
     fn load(file: &Path) -> Self {
         let stored: Stored = fs::read_to_string(file).ok().and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default();
-        Self { stored, api: API.into(), until: 0, known: HashMap::new() }
+        Self { stored, api: API.into(), until: 0, known: HashMap::new(), bound: HashMap::new() }
     }
 }
 
@@ -455,8 +460,7 @@ fn named(value: &Value, field: &str) -> Vec<(String, String, Value)> {
 
 /// When a list begins (`start_date`, ms as a string or a number), none when it has no start date.
 fn start_of(list: &Value) -> Option<u64> {
-    let start = list.get("start_date")?;
-    start.as_u64().or_else(|| start.as_str()?.parse().ok())
+    ms_of(list, "start_date")
 }
 
 /// A folder's current sprint among its lists (id, name, start; in the folder's order): the latest
@@ -506,14 +510,18 @@ fn suggest(statuses: &[StatusInfo]) -> ColumnStatuses {
     ColumnStatuses { queued: find(&|status| status.kind == "open"), claude: None, review: None, done: find(&|status| status.kind == "closed") }
 }
 
-/// A task of an answer: its id, name, status and list.
+/// A task of an answer: its id, name, status, list and due moment (ms).
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Task {
-    id: String,
-    name: String,
-    status: String,
+pub(super) struct Task {
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) status: String,
     list: String,
-    list_name: String,
+    pub(super) list_name: String,
+    /// The other lists it was added to, as the answer names them (`locations`); none when it
+    /// doesn't say.
+    others: Vec<String>,
+    pub(super) due: Option<u64>,
 }
 
 fn parse_task(value: &Value) -> Option<Task> {
@@ -525,7 +533,27 @@ fn parse_task(value: &Value) -> Option<Task> {
         status: text_of(value.get("status").and_then(|status| status.get("status"))),
         list: id_of(list.and_then(|list| list.get("id"))).unwrap_or_default(),
         list_name: text_of(list.and_then(|list| list.get("name"))),
+        others: value.get("locations").and_then(Value::as_array).into_iter().flatten().filter_map(|list| id_of(list.get("id"))).collect(),
+        // ms as a string or a number; none when it has no due date.
+        due: ms_of(value, "due_date"),
     })
+}
+
+/// A moment ClickUp gives in ms, as a string or a number: none when it is missing or null.
+fn ms_of(value: &Value, field: &str) -> Option<u64> {
+    let at = value.get(field)?;
+    at.as_u64().or_else(|| at.as_str()?.trim().parse().ok())
+}
+
+/// A task of a bound list as Delta reads it (`clickup_tasks` in `radio/pilot_tools.rs`): never its
+/// description.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct PilotTask {
+    pub(super) task: Task,
+    /// Assigned to the account whose token is kept.
+    pub(super) mine: bool,
+    /// A card of the board holds it.
+    pub(super) board: bool,
 }
 
 /// A task's description as Markdown when ClickUp gave it so, else as plain text.
@@ -586,6 +614,7 @@ impl Core {
         self.clickup_save(&next)?;
         if next.token != state.stored.token {
             state.known.clear();
+            state.bound.clear();
         }
         state.stored = next;
         Ok(true)
@@ -646,10 +675,14 @@ impl Core {
         }
     }
 
-    /// The pages of a list's tasks under `query`, open ones only, each task read as `Task`.
-    fn clickup_list_tasks(&self, list: &str, query: &str) -> Result<Vec<Task>, Problem> {
+    /// The pages of a list's tasks under `query`, open ones only, each task read as `Task`; no
+    /// page is asked for once `go` says no (Delta's switch turned off meanwhile).
+    fn clickup_list_tasks(&self, list: &str, query: &str, go: &dyn Fn() -> bool) -> Result<Vec<Task>, Problem> {
         let mut tasks: Vec<Task> = Vec::new();
         for page in 0..PAGES_MAX {
+            if !go() {
+                return Err(Problem::Off);
+            }
             // A task added to the list from another one (a sprint's, from the backlog) is the list's too.
             let answer = self.clickup_call(&format!("/list/{list}/task?archived=false&include_closed=false&include_timl=true&page={page}{query}"), Method::Get)?;
             let found: Vec<Task> = answer.get("tasks").and_then(Value::as_array).into_iter().flatten().filter_map(parse_task).collect();
@@ -867,16 +900,114 @@ impl Core {
     /// The open tasks of the list the project at `path` is bound to, those assigned to the
     /// account marked, those a card holds marked too.
     pub fn clickup_tasks(&self, path: &str) -> Result<Vec<TaskRow>, ClickUpFailure> {
+        let (_, tasks) = self.clickup_bound_tasks(path, false, &|| true)?;
+        Ok(tasks.into_iter().map(|held| TaskRow { mine: held.mine, board: held.board, id: held.task.id, name: held.task.name, status: held.task.status }).collect())
+    }
+
+    /// The open tasks of the list the project at `path` is bound to (`mine_only`: those assigned to
+    /// the account alone, one request), each marked as assigned and as held by a card, and noted
+    /// as that list's (`State::bound`), nothing more asked once `go` says no. The list as it was
+    /// read.
+    pub(super) fn clickup_bound_tasks(&self, path: &str, mine_only: bool, go: &dyn Fn() -> bool) -> Result<(ProjectClickUp, Vec<PilotTask>), Problem> {
         let bound = self.clickup_list_of(path)?;
-        let tasks = self.clickup_list_tasks(&bound.list, "")?;
         let user = self.clickup.state().stored.user.as_ref().map(|user| user.id);
-        let mine: HashSet<String> = match user {
-            Some(user) => self.clickup_list_tasks(&bound.list, &format!("&assignees%5B%5D={user}"))?.into_iter().map(|task| task.id).collect(),
-            None => HashSet::new(),
+        let assigned = |user: u64| self.clickup_list_tasks(&bound.list, &format!("&assignees%5B%5D={user}"), go);
+        let (tasks, mine): (Vec<Task>, HashSet<String>) = match (mine_only, user) {
+            (true, Some(user)) => {
+                let tasks = assigned(user)?;
+                let mine = tasks.iter().map(|task| task.id.clone()).collect();
+                (tasks, mine)
+            }
+            (true, None) => (Vec::new(), HashSet::new()),
+            (false, user) => {
+                let tasks = self.clickup_list_tasks(&bound.list, "", go)?;
+                let mine = match user {
+                    Some(user) => assigned(user)?.into_iter().map(|task| task.id).collect(),
+                    None => HashSet::new(),
+                };
+                (tasks, mine)
+            }
         };
+        // Bound to another list, or to none, while it was read: that list isn't the project's.
+        if self.lock().settings.clickup_of(path).is_none_or(|now| now.list != bound.list) {
+            return Err(Problem::NoList);
+        }
         self.clickup_know(&tasks);
+        self.clickup_bound_know(&bound.list, &tasks, !mine_only);
         let board = self.board();
-        Ok(tasks.into_iter().map(|task| TaskRow { mine: mine.contains(&task.id), board: board.holds_task(&task.id), id: task.id, name: task.name, status: task.status }).collect())
+        let held = tasks.into_iter().map(|task| PilotTask { mine: mine.contains(&task.id), board: board.holds_task(&task.id), task }).collect();
+        Ok((bound, held))
+    }
+
+    /// Notes `tasks` as bound list `list`'s (`State::bound`): all of its open ones (`whole`), so
+    /// that one that left it is its no more, or some of them.
+    fn clickup_bound_know(&self, list: &str, tasks: &[Task], whole: bool) {
+        let mut state = self.clickup.state();
+        if whole {
+            state.bound.remove(list);
+        }
+        if state.bound.values().map(HashSet::len).sum::<usize>() + tasks.len() > KNOWN_MAX {
+            state.bound.clear();
+        }
+        state.bound.entry(list.to_string()).or_default().extend(tasks.iter().map(|task| task.id.clone()));
+    }
+
+    /// A bound list task `id` was read in (`clickup_bound_tasks`), while a listed project is bound
+    /// to that list still: Delta reads or takes no other task.
+    pub(super) fn clickup_bound_list(&self, id: &str, listed: &[String]) -> Option<String> {
+        let lists = self.clickup_lists_of(listed);
+        let state = self.clickup.state();
+        lists.into_iter().find(|list| state.bound.get(list).is_some_and(|tasks| tasks.contains(id)))
+    }
+
+    /// The lists the projects `listed` are bound to.
+    fn clickup_lists_of(&self, listed: &[String]) -> Vec<String> {
+        let inner = self.lock();
+        listed.iter().filter_map(|path| inner.settings.clickup_of(path)).map(|bound| bound.list).collect()
+    }
+
+    /// Whether `task`, just read, is still in a list the projects `listed` are bound to: one moved
+    /// out of it since its list was read isn't Delta's to read or take. Its answer says so, its own
+    /// list or the others it was added to; else its bound list is read again for it.
+    fn clickup_still_bound(&self, task: &Task, listed: &[String], go: &dyn Fn() -> bool) -> Result<(), Problem> {
+        let lists = self.clickup_lists_of(listed);
+        if lists.iter().any(|list| *list == task.list || task.others.contains(list)) {
+            return Ok(());
+        }
+        let list = self.clickup_bound_list(&task.id, listed).ok_or(Problem::NoList)?;
+        // The list is the projects' still before each request, and once it was read.
+        let theirs = || self.clickup_lists_of(listed).contains(&list);
+        let tasks = self.clickup_list_tasks(&list, "", &|| theirs() && go())?;
+        if !theirs() {
+            return Err(Problem::NoList);
+        }
+        self.clickup_bound_know(&list, &tasks, true);
+        if tasks.iter().any(|held| held.id == task.id) {
+            Ok(())
+        } else {
+            Err(Problem::NoList)
+        }
+    }
+
+    /// The name of the list task `task` was last read in: for Delta's card.
+    pub(super) fn clickup_list_name(&self, task: &str) -> Option<String> {
+        self.clickup.state().known.get(task).map(|known| known.list_name.clone()).filter(|name| !name.is_empty())
+    }
+
+    /// Task `id` read whole for Delta: its name, status, list, due moment and description, and
+    /// whether a card holds it. Only one a bound list was read to hold (`clickup_bound_list`) and
+    /// holds still (`clickup_still_bound`).
+    pub(super) fn clickup_pilot_task(&self, id: &str, listed: &[String], go: &dyn Fn() -> bool) -> Result<(PilotTask, String), Problem> {
+        if !is_clickup_id(id) {
+            return Err(Problem::Link);
+        }
+        if self.clickup_bound_list(id, listed).is_none() {
+            return Err(Problem::NoList);
+        }
+        let (task, description) = self.clickup_read_task(id)?;
+        self.clickup_still_bound(&task, listed, go)?;
+        let board = self.board().holds_task(&task.id);
+        Ok((PilotTask { task, mine: false, board }, description))
     }
 
     /// The task a card's ClickUp row names: a task's id from the search, or a link pasted there
@@ -905,6 +1036,20 @@ impl Core {
     /// board, its name the title and its description the note, bound to it. A task a card holds is
     /// left out. Never given to an agent by itself. The cards made, or why the next couldn't be.
     pub fn clickup_take(&self, path: &str, ids: &[String]) -> Result<Vec<Card>, ClickUpFailure> {
+        self.clickup_take_if(path, ids, &|_| Ok(()))
+    }
+
+    /// `clickup_take` of task `id` for Delta: only while a bound list of the project's holds it
+    /// still and `go` says yes.
+    pub(super) fn clickup_pilot_take(&self, path: &str, id: &str, go: &dyn Fn() -> bool) -> Result<Vec<Card>, ClickUpFailure> {
+        let listed = [path.to_string()];
+        self.clickup_take_if(path, &[id.to_string()], &|task| {
+            self.clickup_still_bound(task, &listed, go)?;
+            if go() { Ok(()) } else { Err(Problem::Off) }
+        })
+    }
+
+    fn clickup_take_if(&self, path: &str, ids: &[String], allowed: &dyn Fn(&Task) -> Result<(), Problem>) -> Result<Vec<Card>, ClickUpFailure> {
         if self.lock().settings.clickup_of(path).is_none() {
             return Err(Problem::NoList.into());
         }
@@ -914,6 +1059,7 @@ impl Core {
                 continue;
             }
             let (task, note) = self.clickup_read_task(id)?;
+            allowed(&task)?;
             let title = if task.name.is_empty() { format!("CU-{}", task.id) } else { task.name.clone() };
             let bond = CardClickUp { id: task.id.clone(), list: task.list, list_name: task.list_name, status: task.status, written_at: None, failed: None };
             match self.board_add_with(path, &title, &note, &[], None, Some(bond)) {

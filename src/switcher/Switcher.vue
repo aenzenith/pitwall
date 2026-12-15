@@ -11,6 +11,7 @@ import Marquee from "../components/Marquee.vue";
 import Spinner from "../components/Spinner.vue";
 import ServerDot from "../components/ServerDot.vue";
 import { composing, draft } from "../lib/capture";
+import { deltaIsOn, sendToDelta, tellDeltaAsked } from "../lib/deltaAsk";
 import { bareUrl, claudeState, commandStatus, gitLine, meta, uptime } from "../lib/format";
 import { byRank, fuzzy, searchProjects, type ProjectMatch } from "../lib/fuzzy";
 import { useHudWindow } from "../lib/hud/bare";
@@ -23,6 +24,7 @@ import { GROW, stillMotion } from "../lib/slide";
 import { projectAgent } from "../lib/start";
 import { api, now, snapshot } from "../lib/store";
 import type { CommandView, Folder, Project, ProjectLink } from "../lib/types";
+import DeltaMark from "../window/assistant/DeltaMark.vue";
 import { useCapture } from "./capture";
 import CaptureNote from "./CaptureNote.vue";
 
@@ -38,8 +40,10 @@ type LinkMatch = { project: Project; link: ProjectLink; score: number; hits: Set
 type PageMatch = { page: PageEntry; score: number; hits: Set<number> };
 
 /** One row of the list: a project, a project's command or link, a page of the window, a folder
- * from the projects folder, or (while a card is written, `+`) a project the card can go to. */
+ * from the projects folder, (while a card is written, `+`) a project the card can go to, or (`?`)
+ * the question to Delta, answered quietly or on the Overview (`show`). */
 type Item =
+  | { kind: "ask"; key: string; show: boolean; hits: Set<number> }
   | { kind: "project"; key: string; project: Project; hits: Set<number> }
   | { kind: "card"; key: string; project: Project; hits: Set<number> }
   | { kind: "command"; key: string; project: Project; command: CommandView; hits: Set<number> }
@@ -162,6 +166,11 @@ const folderMatches = computed<FolderMatch[]>(() => {
 const commandMode = computed(() => query.value.trimStart().startsWith(">"));
 const linkMode = computed(() => query.value.trimStart().startsWith("@"));
 const pageMode = computed(() => query.value.trimStart().startsWith("/"));
+/** `?` while Delta is on: what follows is a question to it (lib/deltaAsk); while it is off, `?` is
+ * searched as any other character. */
+const deltaOn = computed(() => deltaIsOn());
+const askMode = computed(() => deltaOn.value && query.value.trimStart().startsWith("?"));
+const question = computed(() => (askMode.value ? query.value.trimStart().slice(1).trim() : ""));
 const needle = computed(() => (commandMode.value || linkMode.value || pageMode.value ? query.value.trimStart().slice(1) : query.value).trim().toLowerCase());
 const anyCommands = computed(() => (snapshot.value?.projects ?? []).some((p) => p.commands.length));
 const anyLinks = computed(() => (snapshot.value?.projects ?? []).some((p) => p.settings.links?.length));
@@ -256,6 +265,11 @@ const pageMatches = computed<PageMatch[]>(() => {
  * projects, then matching commands and links; else folders. */
 const items = computed<Item[]>(() => {
   if (capturing.value) return capture.projects.value.map((project) => ({ kind: "card", key: `k:${project.path}`, project, hits: NO_HITS }));
+  if (askMode.value)
+    return [
+      { kind: "ask", key: "a:here", show: false, hits: NO_HITS },
+      { kind: "ask", key: "a:show", show: true, hits: NO_HITS },
+    ];
   if (pageMode.value) return pageMatches.value.map(({ page, hits }) => ({ kind: "page", key: `g:${page.id}`, page, hits }));
 
   const commands: Item[] = commandMatches.value.map(({ project, command, hits }) => ({ kind: "command", key: `c:${project.path}:${command.id}`, project, command, hits }));
@@ -396,6 +410,28 @@ function openLink(item: Extract<Item, { kind: "link" }>, show: boolean): void {
   }
 }
 
+/** `?`: the question goes to Delta's chat as its bar sends one, and Pitwall's window is told, so its
+ * bar opens on the answer; with `show`, the window comes up on the Overview, else it stays where it
+ * is and only the switcher goes. A refusal (Delta's agent off, no projects folder) stays here. */
+const asking = ref(false);
+const askError = ref<string | null>(null);
+
+async function askDelta(show: boolean): Promise<void> {
+  const words = question.value;
+  if (!words || asking.value) return;
+  asking.value = true;
+  askError.value = null;
+  try {
+    await sendToDelta(words);
+    tellDeltaAsked(show);
+    if (!show) void api.hideSwitcher();
+  } catch (error) {
+    askError.value = typeof error === "string" ? error : t("assistant.bar.failed");
+  } finally {
+    asking.value = false;
+  }
+}
+
 /** A page: Pitwall's window, on it. */
 function openPage(page: Page): void {
   void emitTo("main", "reveal-page", { page });
@@ -410,6 +446,7 @@ function pageCount(page: PageEntry): number {
 /** A click does what ↵ does; on a project a card can go to, with ⌘ (Ctrl) what ⌘↵ does. */
 function pick(item: Item, event: MouseEvent): void {
   if (item.kind === "card") capture.addTo(item.project.path, primary(event));
+  else if (item.kind === "ask") void askDelta(item.show || primary(event));
   else if (item.kind === "project") open(item.project);
   else if (item.kind === "command") runCommand(item, false);
   else if (item.kind === "link") openLink(item, false);
@@ -442,6 +479,7 @@ function onKey(event: KeyboardEvent): void {
     if (!item) return;
     const mod = primary(event);
     if (item.kind === "folder") openFolder(item.folder, mod);
+    else if (item.kind === "ask") void askDelta(item.show || mod);
     else if (item.kind === "command") runCommand(item, mod);
     else if (item.kind === "link") openLink(item, mod);
     else if (item.kind === "page") openPage(item.page.id);
@@ -524,6 +562,7 @@ async function fitWindow(glide = true): Promise<void> {
 }
 
 watch(query, (text) => {
+  askError.value = null;
   // `+` first: what follows is a card's title, not a search.
   if (capture.take(text)) return;
   select(0);
@@ -539,7 +578,7 @@ watch(index, async () => {
 });
 watch(count, () => void fitWindow());
 // A card's parts come and go under the field: its projects, its note, an image, a refusal.
-watch([capturing, noting, () => shots.value.length, captureError], () => void fitWindow());
+watch([capturing, noting, () => shots.value.length, captureError, askError], () => void fitWindow());
 // The `+` was deleted: the search starts at its first row again.
 watch(capturing, (on) => {
   if (!on) select(0);
@@ -627,6 +666,8 @@ onBeforeUnmount(() => {
           <button v-if="anyCommands" type="button" tabindex="-1" data-h="btn" data-quiet @mousedown.prevent @click="query = '>'"><kbd>&gt;</kbd> {{ t("common.commands") }}</button>
           <button v-if="anyLinks" type="button" tabindex="-1" data-h="btn" data-quiet @mousedown.prevent @click="query = '@'"><kbd>@</kbd> {{ t("common.links") }}</button>
           <button type="button" tabindex="-1" data-h="btn" data-quiet @mousedown.prevent @click="query = '/'"><kbd>/</kbd> {{ t("switcher.pages") }}</button>
+          <!-- `?` asks Delta, while it is on. -->
+          <button v-if="deltaOn" type="button" tabindex="-1" data-h="btn" data-quiet @mousedown.prevent @click="query = '?'"><kbd>?</kbd> {{ t("assistant.ask.chip") }}</button>
           <!-- `+` writes a board card; lit while one was begun and left. -->
           <button v-if="anyProjects" type="button" tabindex="-1" :class="{ kept: cardWaiting }" data-h="btn" data-quiet @mousedown.prevent @click="query = '+'"><kbd>+</kbd> {{ t("capture.chip") }}</button>
         </div>
@@ -660,7 +701,7 @@ onBeforeUnmount(() => {
       data-h="list"
       data-hclip
       role="listbox"
-      :aria-label="t(capturing ? 'capture.where' : commandMode ? 'common.commands' : linkMode ? 'common.links' : pageMode ? 'switcher.pages' : 'common.projects')"
+      :aria-label="t(capturing ? 'capture.where' : askMode ? 'assistant.ask.chip' : commandMode ? 'common.commands' : linkMode ? 'common.links' : pageMode ? 'switcher.pages' : 'common.projects')"
     >
       <template v-for="(item, i) in items" :key="item.key">
         <!-- Under the projects, the commands that match get their own heading. -->
@@ -743,6 +784,18 @@ onBeforeUnmount(() => {
             <span v-if="item.page.test" :class="['count', { hot: item.page.id === 'waiting' && pageCount(item.page) > 0 }]">{{ pageCount(item.page) }}</span>
           </template>
 
+          <!-- `?`: where Delta's answer opens; the question itself is the field's. -->
+          <template v-else-if="item.kind === 'ask'">
+            <span class="folder-icon">
+              <Spinner v-if="asking && i === index" :size="12" />
+              <DeltaMark v-else :agent="snapshot?.settings.assistant?.agent ?? 'claude'" :size="16" />
+            </span>
+            <div class="text">
+              <div class="name">{{ t(item.show ? "assistant.ask.show" : "assistant.ask.here") }}</div>
+              <div class="meta">{{ t(item.show ? "assistant.ask.showMeta" : "assistant.ask.hereMeta") }}</div>
+            </div>
+          </template>
+
           <template v-else>
             <span class="folder-icon"><Icon name="folder" :size="16" /></span>
             <div class="text">
@@ -773,6 +826,7 @@ onBeforeUnmount(() => {
     </div>
 
     <p v-if="capturing && captureError" class="refusal" role="alert">{{ captureError }}</p>
+    <p v-else-if="askMode && askError" class="refusal" role="alert">{{ askError }}</p>
 
     <!-- A card's keys: in its note, and in its title over the projects. -->
     <!-- The foot's rule, the kit's (its line drawn in GL, or the CSS glass's). -->
@@ -809,6 +863,12 @@ onBeforeUnmount(() => {
       <span><kbd>{{ keys("Enter") }}</kbd> {{ t("common.openInBrowser") }}</span>
       <span><kbd>{{ keys("mod+C") }}</kbd> {{ t("link.copyAddress") }}</span>
       <span><kbd>{{ keys("mod+Enter") }}</kbd> {{ t("switcher.goToProject") }}</span>
+      <span class="grow"></span>
+      <span><kbd>{{ keys("mod+P") }}</kbd> {{ t("switcher.openPitwall") }}</span>
+    </footer>
+    <footer v-else-if="current?.kind === 'ask'" class="foot">
+      <span><kbd>{{ keys("Enter") }}</kbd> {{ t(current.show ? "assistant.ask.show" : "assistant.ask.here") }}</span>
+      <span v-if="!current.show"><kbd>{{ keys("mod+Enter") }}</kbd> {{ t("assistant.ask.show") }}</span>
       <span class="grow"></span>
       <span><kbd>{{ keys("mod+P") }}</kbd> {{ t("switcher.openPitwall") }}</span>
     </footer>

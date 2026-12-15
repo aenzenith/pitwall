@@ -69,6 +69,7 @@ import AttachMenu from "./AttachMenu.vue";
 import ChatIcon from "./ChatIcon.vue";
 import MentionMenu, { type MentionItem } from "./MentionMenu.vue";
 import SlashMenu from "./SlashMenu.vue";
+import VoiceWave from "./VoiceWave.vue";
 
 /**
  * A chat's prompt box (docs/SOHBET.md, The composer; TS3): the text, the chips under it (model,
@@ -954,10 +955,6 @@ useVoice();
 
 /** A hold let go this far (px) out of the mic's box goes for nothing. */
 const CANCEL_REACH = 40;
-/** A bar of the meter and the gap after it (px), as `.wave i` draws them. */
-const BAR_STEP = 5;
-/** The row's first bars fade in from its left. */
-const FADE_BARS = 8;
 const MODIFIERS = new Set(["Shift", "Meta", "Control", "Alt", "CapsLock", "Fn"]);
 const DOWNLOAD_PROBLEMS: Record<DownloadProblem, Key> = {
   network: "chatInput.voice.download.network",
@@ -1004,32 +1001,12 @@ watch(recording, (on) => {
   ticking = setInterval(() => (tick.value = Date.now()), 250);
 });
 const takeClock = computed(() => (myTake.value ? takeTime(tick.value - myTake.value.started) : ""));
-/** The newest `count` levels, the row filled from its right as the take begins. */
-function bars(count: number): number[] {
-  const shown = (myTake.value?.levels ?? []).slice(-count);
-  return [...Array<number>(count - shown.length).fill(0), ...shown];
-}
-const barHeight = (level: number, most: number): string => `${3 + Math.round(level * most)}px`;
-/** A bar of the row: its height, and at the left edge its fade. */
-const rowBar = (level: number, i: number): Record<string, string> =>
-  i < FADE_BARS ? { height: barHeight(level, 17), opacity: String(0.35 + (0.65 * i) / FADE_BARS) } : { height: barHeight(level, 17) };
-
-/* The row's wave fills the room between the clock and the hint, its oldest level at the left. */
-const rowWave = ref<HTMLElement | null>(null);
-const rowBars = ref(36);
-let waveWatch: ResizeObserver | null = null;
-watch(rowWave, (el) => {
-  waveWatch?.disconnect();
-  waveWatch = null;
-  if (!el) return;
-  waveWatch = new ResizeObserver(() => (rowBars.value = Math.max(1, Math.floor((el.clientWidth + 2) / BAR_STEP))));
-  waveWatch.observe(el);
-});
 
 /* The model's card (SMK): offered at the first press without the model, fetched from it. */
 
 const card = ref(false);
-/** The press that opened the card starts a take once the model is in. */
+/** The model fetched from this card: a take starts once it is in. One fetched elsewhere (the
+ * settings, another chat's card) starts none here. */
 let takeAfter = false;
 const cardDownload = computed(() => (voice.download?.model === voiceModel.value ? voice.download : null));
 const cardFailed = computed(() => (voice.downloadFailed?.model === voiceModel.value ? voice.downloadFailed.problem : null));
@@ -1041,7 +1018,16 @@ const cardProgress = computed(() =>
 
 function offerModel(): void {
   card.value = true;
+  takeAfter = false;
+}
+
+function fetchModel(): void {
+  const model = voiceModel.value;
   takeAfter = true;
+  // Refused (another model's fetch goes): nothing starts from here.
+  void downloadModel(model).then(() => {
+    if (voice.download?.model !== model) takeAfter = false;
+  });
 }
 
 function closeCard(): void {
@@ -1051,7 +1037,12 @@ function closeCard(): void {
 }
 
 const offDownloaded = onDownloaded((model, ok) => {
-  if (!card.value || model !== voiceModel.value || !ok) return;
+  if (!card.value || model !== voiceModel.value) return;
+  // A fetch that failed starts no take, nor does a later one made elsewhere.
+  if (!ok) {
+    takeAfter = false;
+    return;
+  }
   card.value = false;
   if (takeAfter && alive) {
     takeAfter = false;
@@ -1501,7 +1492,6 @@ onBeforeUnmount(() => {
   chipsWatch?.disconnect();
   refsWatch?.disconnect();
   fieldWatch?.disconnect();
-  waveWatch?.disconnect();
   // An empty draft with nothing kept needn't outlive its view.
   if (isBlank(draft.value)) forgetDraft(props.id);
 });
@@ -1583,7 +1573,7 @@ onBeforeUnmount(() => {
       <template v-else>
         <p>{{ cardFailed ? t(DOWNLOAD_PROBLEMS[cardFailed]) : t("chatInput.voice.card.body", { size: cardSize }) }}</p>
         <div class="vacts">
-          <button class="vbtn pri" type="button" data-h="btn" data-primary @click="downloadModel(voiceModel)">
+          <button class="vbtn pri" type="button" data-h="btn" data-primary @click="fetchModel">
             <Icon name="download" :size="13" />{{ t(cardFailed ? "chatInput.voice.card.retry" : "chatInput.voice.card.download") }}
           </button>
           <button class="vbtn ghost" type="button" data-h="btn" data-ghostbtn @click="closeCard">{{ t("chatInput.voice.card.notNow") }}</button>
@@ -1696,7 +1686,7 @@ onBeforeUnmount(() => {
             <span class="rmark"><Icon v-if="cancelArmed" name="close" :size="12" class="rx" /><span v-else class="rdot"></span></span>
             <span class="rlab">{{ t("chatInput.voice.listening") }}</span>
             <span class="rtm">{{ takeClock }}</span>
-            <span ref="rowWave" class="wave" aria-hidden="true"><i v-for="(level, i) in bars(rowBars)" :key="i" :style="rowBar(level, i)"></i></span>
+            <VoiceWave :levels="myTake?.levels ?? []" :muted="cancelArmed" />
             <span class="rhint"><span v-for="each in rowHints" :key="each" :class="{ on: each === rowHint }">{{ t(each) }}</span></span>
           </template>
           <span v-else class="shim">{{ t("chatInput.voice.writing") }}</span>
@@ -2669,25 +2659,6 @@ button.chip-btn:hover:not(:disabled) {
   color: var(--text);
 }
 
-.wave {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 22px;
-  overflow: hidden;
-}
-
-.wave i {
-  display: block;
-  flex-shrink: 0;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--text-soft);
-  transition: height 0.08s linear;
-}
-
 .rhint {
   flex-shrink: 0;
   display: grid;
@@ -2731,17 +2702,13 @@ button.chip-btn:hover:not(:disabled) {
   }
 }
 
-/* A hold that letting go would cancel: the row says so in red, its wave greyed. */
+/* A hold that letting go would cancel: the row says so in red, its wave greyed (VoiceWave's `muted`). */
 .takerow .rx {
   color: var(--crash-text);
 }
 
 .takerow.cancel .rhint {
   color: var(--crash-text);
-}
-
-.takerow.cancel .wave i {
-  background: var(--text-faint);
 }
 
 /* The model's card over the box. */
@@ -2903,7 +2870,6 @@ button.chip-btn:hover:not(:disabled) {
     color: var(--text-faint);
   }
 
-  .wave i,
   .vprog i {
     transition: none;
   }

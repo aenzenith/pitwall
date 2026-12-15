@@ -82,6 +82,39 @@ impl Meeting {
     }
 }
 
+/// An event of today or tomorrow as Delta reads it (`calendar_events`, while Settings › Asistan
+/// has the calendar on): its title, times, calendar and whether it is all day, and the service of
+/// a meeting the Overview's own read found in it (`meetings`). Nothing of its link, location or
+/// notes is read for it. In the core's memory only (`Inner::day_events`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DayEvent {
+    pub title: String,
+    pub start: u64,
+    pub end: u64,
+    pub calendar: String,
+    pub all_day: bool,
+    /// The service of the meeting among `meetings` that is this event, by its id: never its link.
+    pub service: Option<Service>,
+}
+
+/// The events of `events` between `from` and `to` (ms), as Delta reads them: none declined or
+/// cancelled, each once (the same event in two calendars), all-day ones first, then by start; a
+/// meeting's service taken from `meetings`, the Overview's, never from the event's own fields.
+pub fn day_events(events: &[RawEvent], from: u64, to: u64, meetings: &[Meeting]) -> Vec<DayEvent> {
+    let mut out: Vec<DayEvent> = events
+        .iter()
+        .filter(|event| !event.cancelled && !event.declined && event.start < to && event.end.max(event.start + 1) > from)
+        .map(|event| {
+            let id = meeting_id(&event.id, event.start);
+            let service = meetings.iter().find(|meeting| meeting.id == id).map(|meeting| meeting.service);
+            DayEvent { title: title_of(&event.title), start: event.start, end: event.end, calendar: title_of(&event.calendar), all_day: event.all_day, service }
+        })
+        .collect();
+    out.sort_by(|a, b| b.all_day.cmp(&a.all_day).then(a.start.cmp(&b.start)).then_with(|| a.title.cmp(&b.title)));
+    out.dedup_by(|b, a| a.title == b.title && a.start == b.start && a.end == b.end && a.all_day == b.all_day);
+    out
+}
+
 /// A calendar the user may pick, for Settings: its id, name and the account it is in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

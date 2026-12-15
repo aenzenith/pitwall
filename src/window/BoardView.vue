@@ -30,6 +30,7 @@ import { dragRegion, keys, primary } from "../lib/platform";
 import { messageState, useLastMessage } from "../lib/lastMessage";
 import { finishedWaits, originView, othersWaiting, sessionTerminal } from "../lib/sessions";
 import { agentName, agentOf, agentOn, agentsOn, multiAgent } from "../lib/agents";
+import { inDelta } from "../lib/assistant";
 import { projectSettings, updateProjectSettings } from "../lib/projectSettings";
 import { agentChoiceOf, projectAgent, projectChoice, projectCodexChoice } from "../lib/start";
 import { startChat } from "../lib/chat/open";
@@ -814,6 +815,8 @@ function givable(card: Card): boolean {
 function onWindowKey(event: KeyboardEvent): void {
   if (event.defaultPrevented || dragging.value || document.querySelector("dialog[open]")) return;
   if (!primary(event) || event.altKey) return;
+  // ⌘↵ in Delta's field is Delta's: the card selected under it is never given.
+  if (event.key === "Enter" && inDelta(event)) return;
   if (event.shiftKey) {
     const card = selected.value;
     if (event.key === "Enter" && !(event.target instanceof HTMLTextAreaElement) && card && giveArrow(card.id)) {

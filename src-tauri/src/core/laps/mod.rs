@@ -16,7 +16,7 @@ mod due;
 mod run;
 mod store;
 mod types;
-mod when;
+pub(in crate::core) mod when;
 
 pub use types::*;
 
@@ -525,6 +525,37 @@ impl Core {
         let inner = self.lock();
         let commands = listed.iter().map(|path| (path.clone(), inner.settings.project(path).commands)).collect();
         Known { listed, commands }
+    }
+
+    /// The jobs set to the account `id` of `agent`, by name (the account-removal dialog's list).
+    pub(in crate::core) fn laps_using(&self, agent: Agent, id: &str) -> Vec<String> {
+        self.laps().laps.iter().filter(|lap| lap.kind.has_agent() && lap.start.agent == agent && lap.account.as_deref() == Some(id)).map(|lap| lap.name.clone()).collect()
+    }
+
+    /// The account `id` of `agent` was removed: the jobs set to it run with the main account from
+    /// then on, written down at once (nothing, where another Pitwall runs the laps). Their names.
+    pub(in crate::core) fn laps_account_gone(&self, agent: Agent, id: &str) -> Vec<String> {
+        let names = {
+            let mut laps = self.laps();
+            if laps.writable(now_ms()).is_err() {
+                return Vec::new();
+            }
+            let before = laps.laps.clone();
+            let mut names = Vec::new();
+            for lap in laps.laps.iter_mut().filter(|lap| lap.start.agent == agent && lap.account.as_deref() == Some(id)) {
+                lap.account = Some(crate::accounts::MAIN.to_string());
+                names.push(lap.name.clone());
+            }
+            if !names.is_empty() && !laps.save() {
+                laps.laps = before;
+                return Vec::new();
+            }
+            names
+        };
+        if !names.is_empty() {
+            self.laps_changed();
+        }
+        names
     }
 
     /// The page's state changed: sent with no guard of the laps held.
@@ -1518,6 +1549,10 @@ impl Core {
         let mut apart = self.laps().sessions();
         // Posta's agent drafting a reply is no project's session either (`mail/agent.rs`).
         apart.extend(self.mail_agent_sessions());
+        // Nor are Delta's, which run in the projects folder (`assistant.rs`), its earlier ones too:
+        // they light no row and count nowhere. Its calls over the radio are its own
+        // (`radio_lap_layer`).
+        apart.extend(self.assistant_sessions());
         apart
     }
 

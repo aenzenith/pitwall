@@ -814,7 +814,11 @@ impl Core {
 
     /// The red step's log tail and failed tests, read now for the details; kept nowhere.
     pub fn hosts_log(&self, path: &str) -> Result<RunLog, String> {
-        let read = self.code_of(path)?;
+        self.hosts_log_of(&self.code_of(path)?)
+    }
+
+    /// `hosts_log` of the run as `read` has it.
+    fn hosts_log_of(&self, read: &CodeRead) -> Result<RunLog, String> {
         let run = read.view.run.as_ref().ok_or_else(|| "no run".to_string())?;
         let step = run.failed_step().ok_or_else(|| "no red step".to_string())?;
         let (stored, bb_api, gh_api) = {
@@ -871,10 +875,19 @@ impl Core {
     /// failed tests or its log's last lines, the pull request and the run's page. Given by the
     /// window as a card is.
     pub fn hosts_card(self: &Arc<Self>, path: &str) -> Result<Card, String> {
+        self.hosts_card_of(path, None)
+    }
+
+    /// `hosts_card`, only while the project's red run and step are those of `seen` (the host's own
+    /// ids of both): a run made again since is another one.
+    pub(super) fn hosts_card_of(self: &Arc<Self>, path: &str, seen: Option<(&str, &str)>) -> Result<Card, String> {
         let read = self.code_of(path)?;
         let run = read.view.run.clone().ok_or_else(|| "no run".to_string())?;
         let step = run.failed_step().cloned().ok_or_else(|| "no red step".to_string())?;
-        let log = self.hosts_log(path).unwrap_or(RunLog { lines: Vec::new(), tests: Vec::new() });
+        if seen.is_some_and(|seen| seen != (run.id.as_str(), step.id.as_str())) {
+            return Err("another run".into());
+        }
+        let log = self.hosts_log_of(&read).unwrap_or(RunLog { lines: Vec::new(), tests: Vec::new() });
         let repo = &read.repo;
         let page = match repo.host {
             Host::Bitbucket => bitbucket::Client::run_page(repo, run.number, Some(&step.id)),

@@ -539,11 +539,11 @@ void main(){
     float x01 = (p.x + b.x) / (2. * b.x);
     float lines = .35 + .65 * step(.72, fract(p.x / 9.));
     a = pow(1. - y01, 2.2) * lines * (1. - smoothstep(.35, 1., x01)) * step(abs(p.x), b.x) * step(abs(p.y), b.y);
-  } else if (type == 8) {     // a row's light; y: looked at, z: where its sweep is (0-1), w: how far it fades across
+  } else if (type == 8) {     // a row's light; y: looked at, z: where its sweep is (0-1), w: how far it fades across; v4.x: the sweep keeps its light all the way across
     float x01 = (p.x + b.x) / (2. * b.x);
     float in_ = 1. - smoothstep(-px, 0., box(p, b));
     float grad = mix(1., mix(.22, .85, v1.w), smoothstep(0., 1., x01));
-    a = in_ * (grad * (.6 + .4 * v1.y) + exp(-pow((x01 - v1.z * 1.3 + .1) * 7., 2.)) * .8 * (1. - v1.z));
+    a = in_ * (grad * (.6 + .4 * v1.y) + exp(-pow((x01 - v1.z * 1.3 + .1) * 7., 2.)) * .8 * mix(1. - v1.z, 1., v4.x));
   } else if (type == 9) {
     float x = p.x * v1.y;
     float d = max(abs(p.y) * .86 + x * .5 - b.x * .5, -x - b.x * .5);
@@ -1999,6 +1999,12 @@ void main(){
       it.flash = Math.max(0, it.flash - dt / 0.32);
       it.sweep = still ? 1 : Math.min(1, it.sweep + dt / 0.5);
       it.foc = toward(it.foc, focus.has(el) ? 1 : 0, 14, dt);
+      // A field waiting on you (data-state="wait") lights and goes out over half a second.
+      if (it.kind === "field") {
+        const w = el.dataset.state === "wait" ? 1 : 0;
+        it.waitK = toward(it.waitK ?? 0, w, 6, dt);
+        if (Math.abs(it.waitK - w) > 0.003) animating = true; else it.waitK = w;
+      }
       if (it.charging) {
         it.charge = Math.min(1, it.charge + dt / (it.release ? 0.14 : 0.45));
         if (it.release && it.charge >= 1) {
@@ -2305,6 +2311,26 @@ void main(){
         case "field": {
           const f = Math.max(it.foc, 0);
           h.put(4, cx, cy, R.w / 2, R.h / 2 - 0.5, f > 0.02 ? T.lock : I, A * ent * (0.55 + 0.45 * f), it.hover * 0.5 + f * 0.9, 0, 0, sIdx, 0, 0, 8, 0.018 + 0.02 * f, 1, 0, plateCut(el, 5), clip);
+          // Waiting on you (data-state="wait", in data-agent's colour; Delta's answer not seen yet, the
+          // user's pick, 14 Dec): its edge in that colour and a waiting row's light inside the plate,
+          // its ground fading to the right and its wave crossing every two seconds, kept clear of the
+          // cut corners. The wave leaves the field's start and goes past its end before it fades (the
+          // user's word: never dying out on its way, as a row's does), then a breath; it rests as a
+          // row's does.
+          const wk = it.waitK || 0;
+          if (wk > 0.003) {
+            const col = tone(el.dataset.agent || "claude"), k = A * ent * wk;
+            const c = Math.max(0, ...(el.dataset.cut || "5").trim().split(/\s+/).map((n) => +n || 0));
+            const ix = R.w / 2 - c / 2 - 0.5, iy = R.h / 2 - c / 2 - 0.5;
+            h.put(13, cx, cy, R.w / 2, R.h / 2 - 0.5, col, 0.5 * k, 1, plateCut(el, 5), 0, sIdx, 0, 0, 8, 0, 0, 0, 0, clip);
+            h.put(8, cx, cy, ix, iy, col, 0.07 * k, 1, 1, 0, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
+            const u = clamp((((time + it.phase * 7) / 2) % 1) / 0.85);
+            if (!still && calm < 1) {
+              breathing = true;
+              const way = 0.5 * u + 0.25 - 0.25 * Math.cos(Math.PI * u);
+              h.put(8, cx, cy, ix, iy, col, 0.22 * k * smooth(0, 0.1, u) * (1 - smooth(0.92, 1, u)) * (1 - calm), -1.5, way, 0, sIdx, 0, 0, 2, 1, 0, 0, 0, clip);
+            }
+          }
           break;
         }
         case "bar": {

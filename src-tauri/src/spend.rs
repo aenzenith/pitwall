@@ -399,6 +399,19 @@ impl Spend {
         spend
     }
 
+    /// The logs `logs` alone, counted as `refresh` counts a day's but over `from` until before
+    /// `until` (ms): Delta's own sessions' (Settings › Asistan), of a week. The same counts only.
+    pub fn over(projects_dir: PathBuf, logs: &[PathBuf], from: u64, until: u64) -> Self {
+        let mut spend = Self::new(projects_dir);
+        (spend.start, spend.end) = (from, until);
+        for log in logs {
+            if let Ok(meta) = fs::metadata(log) {
+                spend.read_log(log, meta.len());
+            }
+        }
+        spend
+    }
+
     /// Reads what the logs changed today gained since the last refresh. The first one after
     /// launch, or after midnight, reads those logs from the start.
     pub fn refresh(&mut self) {

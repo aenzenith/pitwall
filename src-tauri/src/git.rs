@@ -100,6 +100,86 @@ pub fn fetch(path: &str) -> bool {
     crate::process::output_within(&mut command, FETCH_LIMIT).is_ok_and(|output| output.status.success())
 }
 
+/// One commit of a day, as Delta's `git_log` tells of it: when it was committed (seconds), who
+/// wrote it and the first line of its message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DayCommit {
+    pub time: i64,
+    pub author: String,
+    pub subject: String,
+}
+
+/// The commits of the branch checked out and of its upstream committed from `since` until before
+/// `until` (seconds), newest first, `most` at most. `None` when the folder isn't a Git work tree
+/// or git didn't answer in time; none before the first commit.
+pub fn day_log(path: &str, since: i64, until: i64, most: usize) -> Option<Vec<DayCommit>> {
+    if !Path::new(path).join(".git").exists() {
+        return None;
+    }
+    let ask = |args: &[&str]| -> Option<String> {
+        let mut command = read_command(path);
+        command.args(args);
+        let output = crate::process::output_within(&mut command, LOOKUP_LIMIT).ok()?;
+        output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
+    };
+    if ask(&["rev-parse", "--verify", "--quiet", "HEAD"]).is_none() {
+        return Some(Vec::new());
+    }
+    let upstream = ask(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]).filter(|name| !name.is_empty());
+
+    let mut command = read_command(path);
+    // `--since-as-filter` and `--min-age` bound the committer's time, in seconds, as the filter
+    // below does. `--max-age` would stop the walk at the first older commit, and a history whose
+    // times aren't in order (a rebase, a merge, a clock set wrong) would lose the day's commits
+    // behind it; a git before 2.37 has only that.
+    let newer = if filters_since() { format!("--since-as-filter=@{since}") } else { format!("--max-age={since}") };
+    let (older, count) = (format!("--min-age={}", until - 1), most.to_string());
+    command.args(["log", "--no-color", "--format=%ct%x1f%an%x1f%s%x1e", &newer, &older, "-n", &count, "HEAD"]);
+    if upstream.is_some() {
+        command.arg("@{upstream}");
+    }
+    command.arg("--");
+    let output = crate::process::output_within(&mut command, LOG_LIMIT).ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let mut commits = parse_day_log(&String::from_utf8_lossy(&output.stdout));
+    commits.retain(|commit| (since..until).contains(&commit.time));
+    commits.truncate(most);
+    Some(commits)
+}
+
+/// Whether this Mac's git takes `--since-as-filter` (2.37 on), asked of `git --version` once.
+fn filters_since() -> bool {
+    static FILTERS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FILTERS.get_or_init(|| {
+        let mut command = crate::process::command("git");
+        command.arg("--version").stdin(Stdio::null());
+        let output = crate::process::output_within(&mut command, LOOKUP_LIMIT).ok().filter(|output| output.status.success());
+        output.and_then(|output| version_of(&String::from_utf8_lossy(&output.stdout))).is_some_and(|version| version >= (2, 37))
+    })
+}
+
+/// `git version 2.47.1 (Apple Git-154)` as its major and minor numbers.
+fn version_of(text: &str) -> Option<(u32, u32)> {
+    let mut numbers = text.split_whitespace().nth(2)?.split('.');
+    Some((numbers.next()?.parse().ok()?, numbers.next()?.parse().ok()?))
+}
+
+/// `git log --format=%ct%x1f%an%x1f%s%x1e`.
+fn parse_day_log(output: &str) -> Vec<DayCommit> {
+    output
+        .split('\x1e')
+        .filter_map(|record| {
+            let mut fields = record.trim_start_matches('\n').split('\x1f');
+            let time = fields.next()?.trim().parse().ok()?;
+            let author = fields.next()?.to_string();
+            let subject = fields.next()?.chars().take(300).collect();
+            Some(DayCommit { time, author, subject })
+        })
+        .collect()
+}
+
 /// A status read that didn't end within `STATUS_LIMIT`; git was stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimedOut;
@@ -189,5 +269,42 @@ mod tests {
         // A branch with no upstream is no one's to fetch.
         git(&mine, &["switch", "-q", "-c", "alone"]);
         assert!(!status(path).unwrap().upstream);
+    }
+
+    /// Delta's `git_log` tells of every commit of the day, those behind an older one too: in a
+    /// history whose times aren't in order (a rebase, a clock set wrong), `--max-age` stopped the
+    /// walk at the first older commit and the day's commits before it were lost.
+    #[test]
+    fn a_days_commits_behind_an_older_one_are_found() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        let day: i64 = 1_765_000_000;
+        let git = |args: &[&str], at: i64| {
+            let stamp = format!("{at} +0000");
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(args)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("HOME", tmp.path())
+                .env("GIT_AUTHOR_NAME", "Dev")
+                .env("GIT_AUTHOR_EMAIL", "dev@example.com")
+                .env("GIT_COMMITTER_NAME", "Dev")
+                .env("GIT_COMMITTER_EMAIL", "dev@example.com")
+                .env("GIT_AUTHOR_DATE", &stamp)
+                .env("GIT_COMMITTER_DATE", &stamp)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "git {args:?}");
+        };
+        git(&["init", "-q", "-b", "main"], day);
+        git(&["commit", "-q", "--allow-empty", "-m", "Morning"], day + 3_600);
+        git(&["commit", "-q", "--allow-empty", "-m", "Rebased from last week"], day - 5 * 86_400);
+        git(&["commit", "-q", "--allow-empty", "-m", "Evening"], day + 7_200);
+
+        let commits = day_log(repo.to_str().unwrap(), day, day + 86_400, 10).unwrap();
+        let subjects: Vec<&str> = commits.iter().map(|commit| commit.subject.as_str()).collect();
+        assert_eq!(subjects, ["Evening", "Morning"], "the day's commit behind the older one is found");
     }
 }

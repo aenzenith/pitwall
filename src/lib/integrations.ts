@@ -16,3 +16,14 @@ export type IntegrationRow = {
   faded?: boolean;
   on?: boolean | null;
 };
+
+/** An integration of the list, by its id: what Settings › Integrations shows the part of (a row of
+ * the first run's step "Asistan ve entegrasyonlar" opens one's part alone, IntegrationDialog). The
+ * calendar is macOS's alone. */
+export type IntegrationId = "bitbucket" | "github" | "clickup" | "calendar" | "mail";
+
+const INTEGRATIONS: readonly string[] = ["bitbucket", "github", "clickup", "calendar", "mail"] satisfies IntegrationId[];
+
+export function isIntegration(value: unknown): value is IntegrationId {
+  return typeof value === "string" && INTEGRATIONS.includes(value);
+}

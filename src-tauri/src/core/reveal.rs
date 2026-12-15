@@ -517,6 +517,11 @@ impl Core {
     }
 
     pub(super) fn liveness(&self, session: &str) -> Liveness {
+        self.liveness_with(session, || self.log_modified(session))
+    }
+
+    /// `liveness`, when the session's log last changed told by `modified` (none: it has no log).
+    pub(super) fn liveness_with(&self, session: &str, modified: impl FnOnce() -> Option<u64>) -> Liveness {
         let Some(running) = self.read_running() else {
             return Liveness::Unknown;
         };
@@ -525,7 +530,7 @@ impl Core {
             return Liveness::Running { entrypoint: run.entrypoint.clone(), lineage: run.lineage.clone() };
         }
 
-        match self.log_modified(session) {
+        match modified() {
             Some(modified) if now_ms().saturating_sub(modified) > crate::claude::WORKING_WINDOW_MS => Liveness::Ended,
             Some(_) => Liveness::Stopped,
             None => Liveness::Unknown,

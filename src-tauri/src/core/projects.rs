@@ -154,6 +154,8 @@ impl Core {
                 chat: kept.chat,
                 // The integrations' switches: by their own commands (`clickup.rs`).
                 integrations: kept.integrations,
+                // Delta's: by its own command (`assistant_set`).
+                assistant: kept.assistant,
                 ..form
             };
             unnamed

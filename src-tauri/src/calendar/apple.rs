@@ -1,8 +1,9 @@
 //! The calendars of macOS's Calendar app, read through EventKit: where the system stands on
 //! Pitwall's access, the calendars there are, and the events of the ones picked between two
 //! moments. Every read makes a store of its own, so access granted meanwhile counts at once.
-//! Of an event only what `RawEvent` names is read; its notes go on only to be looked through for
-//! a meeting's link (`calendar::meeting_link`), and nothing of it is written anywhere.
+//! Of an event only what `RawEvent` names is read, its address, location and notes only of one in
+//! the meetings' span (`links`), and only to be looked through for a meeting's link
+//! (`calendar::meeting_link`); nothing of it is written anywhere.
 
 use block2::RcBlock;
 use objc2::rc::{autoreleasepool, Allocated, Retained};
@@ -113,9 +114,10 @@ pub fn calendars() -> Vec<CalendarInfo> {
 }
 
 /// The events between `from` and `to` (ms) of the calendars named by `picked` (every calendar
-/// when it names none, and no event when it names only calendars that are gone). None without
-/// access.
-pub fn events(from: u64, to: u64, picked: &[String]) -> Vec<RawEvent> {
+/// when it names none, and no event when it names only calendars that are gone), the address,
+/// location and notes read only of those that touch `links` (the meetings' span; Delta's wider
+/// days are read without them). None without access.
+pub fn events(from: u64, to: u64, links: (u64, u64), picked: &[String]) -> Vec<RawEvent> {
     if status() != FULL {
         return Vec::new();
     }
@@ -149,23 +151,24 @@ pub fn events(from: u64, to: u64, picked: &[String]) -> Vec<RawEvent> {
                 return Vec::new();
             };
             let found: Option<Retained<NSArray<AnyObject>>> = msg_send![&*store, eventsMatchingPredicate: &*predicate];
-            found.map(|found| found.iter().filter_map(|event| raw(&event)).collect()).unwrap_or_default()
+            found.map(|found| found.iter().filter_map(|event| raw(&event, links)).collect()).unwrap_or_default()
         }
     })
 }
 
-/// What is read of an event.
+/// What is read of an event: its address, location and notes only when it touches `links`.
 ///
 /// # Safety
 /// `event` is an `EKEvent`.
-unsafe fn raw(event: &AnyObject) -> Option<RawEvent> {
+unsafe fn raw(event: &AnyObject, links: (u64, u64)) -> Option<RawEvent> {
     let id = text(msg_send![event, eventIdentifier])?;
     let start = millis(msg_send![event, startDate])?;
     let end = millis(msg_send![event, endDate])?;
     let all_day: Bool = msg_send![event, isAllDay];
     let state: isize = msg_send![event, status];
     let calendar: Option<Retained<AnyObject>> = msg_send![event, calendar];
-    let url: Option<Retained<AnyObject>> = msg_send![event, URL];
+    let near = start < links.1 && end > links.0;
+    let url: Option<Retained<AnyObject>> = if near { msg_send![event, URL] } else { None };
     Some(RawEvent {
         id,
         title: text(msg_send![event, title]).unwrap_or_default(),
@@ -176,8 +179,8 @@ unsafe fn raw(event: &AnyObject) -> Option<RawEvent> {
         declined: declined(event),
         calendar: calendar.and_then(|calendar| text(msg_send![&*calendar, title])).unwrap_or_default(),
         url: url.and_then(|url| text(msg_send![&*url, absoluteString])),
-        location: text(msg_send![event, location]),
-        notes: text(msg_send![event, notes]),
+        location: if near { text(msg_send![event, location]) } else { None },
+        notes: if near { text(msg_send![event, notes]) } else { None },
     })
 }
 

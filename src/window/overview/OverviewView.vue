@@ -4,6 +4,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
 import { agentOn } from "../../lib/agents";
+import { inDelta } from "../../lib/assistant";
 import { clock } from "../../lib/day";
 import { showFiles, toggleFiles } from "../../lib/explorer";
 import { codeOf, runCall, seeGreen } from "../../lib/checkpoint";
@@ -209,7 +210,9 @@ function obstacles(): Rect[] {
   const el = root.value;
   if (!el) return [];
   const out: Rect[] = [];
-  for (const panel of el.querySelectorAll<HTMLElement>(".lcol > .glass, .rcol > .glass, .fhint")) {
+  // Delta's bar (window/assistant) and what rises over it, the page's sibling.
+  const delta = el.parentElement?.querySelectorAll<HTMLElement>(".delta > [data-h]") ?? [];
+  for (const panel of [...el.querySelectorAll<HTMLElement>(".lcol > .glass, .rcol > .glass, .fhint"), ...delta]) {
     const r = panel.getBoundingClientRect();
     if (r.width && r.height) out.push({ left: r.left - page.left, top: r.top - page.top, right: r.right - page.left, bottom: r.bottom - page.top });
   }
@@ -1062,7 +1065,7 @@ function sampleGlyphs(): void {
 
 function onKey(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (panelTyping.value || document.querySelector("dialog[open]")) return;
+  if (panelTyping.value || document.querySelector("dialog[open]") || inDelta(event)) return;
   const target = event.target instanceof HTMLElement ? event.target : null;
   if (target?.closest("input, textarea, select, [contenteditable], .term-panel")) return;
   if (stackKey(event)) return;
@@ -3498,6 +3501,24 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A lane Delta's card names (lib/assistant): its name in the waiting colour, and how many of the
+   card's acts are about it beside it, as long as the card waits. */
+.overview .lb.ln.dk,
+:root[data-theme="light"] .overview .lb.ln.dk:not(.hot):not(.on):not(:hover) {
+  color: var(--warn);
+}
+
+.overview .lb.ln i.dk {
+  flex-shrink: 0;
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--warn);
+}
+
+.overview .lb.ln i.dk::before {
+  content: "Δ ";
 }
 
 /* The projects folder's lane: the app's folder mark before its name, as no project's has. */

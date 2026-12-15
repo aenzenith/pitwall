@@ -679,7 +679,7 @@ fn slashed(path: &Path) -> String {
 
 /// `git status --porcelain=v1 -z`: `XY path`, a rename's old path after it in a field of its
 /// own.
-fn parse_marks(output: &str) -> Vec<GitMark> {
+pub(in crate::core) fn parse_marks(output: &str) -> Vec<GitMark> {
     let mut marks = Vec::new();
     let mut fields = output.split('\0');
     while let Some(field) = fields.next() {

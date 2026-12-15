@@ -30,6 +30,7 @@ mod agent;
 mod bonds;
 mod older;
 mod outbox;
+mod pilot;
 mod read;
 mod tools;
 mod watch;
@@ -38,6 +39,7 @@ mod tests;
 
 pub use accounts::ImapForm;
 pub use outbox::{MailDraft, OutboxView, ParkFailure};
+pub(super) use pilot::LIST_MOST as PILOT_MAILS;
 pub use read::{MailBody, MailItem, MailList, MailScope};
 pub use tools::{Contact, Digest, MailPlace, MoveDone, MoveTarget, SavedAll, Unsubscribed};
 

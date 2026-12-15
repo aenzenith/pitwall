@@ -1141,6 +1141,204 @@ pub struct Settings {
     /// own: a token given here is no other Mac's.
     #[serde(default)]
     pub integrations: Integrations,
+    /// Delta, Pitwall's assistant (Settings › Asistan, `core/assistant.rs`); changed through its
+    /// own command only. This Mac's own: its agent and account are this Mac's.
+    #[serde(default)]
+    pub assistant: AssistantSettings,
+}
+
+/// What each kind of Delta's acts may do (`AssistantSettings::allow`): `ask`, through Pitwall's own
+/// card the user answers (`propose`); `self`, at once; `off`, never.
+pub const ASSISTANT_ALLOW: [&str; 3] = ["ask", "self", "off"];
+/// The agents Delta can run as.
+pub const ASSISTANT_AGENTS: [&str; 2] = ["claude", "codex"];
+/// How long a conversation with Delta lasts: a new one each day, or until the user clears it.
+pub const ASSISTANT_KEEP: [&str; 2] = ["day", "always"];
+/// The longest words the user adds to Delta's instructions.
+pub const ASSISTANT_PROMPT_MAX: usize = 4_000;
+
+/// Delta's own settings (Settings › Asistan). A word a file holds that isn't one of the lists is
+/// taken as the default, and a model as none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AssistantSettings {
+    /// Off until the user turns it on.
+    pub on: bool,
+    /// `claude` or `codex` (`ASSISTANT_AGENTS`).
+    pub agent: String,
+    /// The account it runs with, by id: one of Claude's accounts or Codex's, as `agent` says; none,
+    /// the main one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// Claude's model, one of `start::Model`'s aliases; none, Claude Code's own default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Codex's model, one of `start::CodexModel`'s ids; none, Codex's own default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codex_model: Option<String>,
+    /// What each kind of act may do.
+    pub allow: AssistantAllow,
+    /// Which integrations it reads (Settings › Asistan › Entegrasyonlar), each off until the user
+    /// turns it on, and read only while the integration itself is on too.
+    pub reads: AssistantReads,
+    /// The user's own words added to Delta's instructions (`ASSISTANT_PROMPT_MAX`).
+    pub prompt: String,
+    /// The bar's microphone.
+    pub voice: bool,
+    /// `day` or `always` (`ASSISTANT_KEEP`).
+    pub keep: String,
+    /// The bar's voice messages, kept apart from the chat's (Settings › Asistan › Sesli mesaj, as
+    /// `ChatSettings::voice_model` and the three after it are): Pitwall's model a take is written
+    /// down with (`small` or `large`), whether its text goes by itself after the bar's wait, that
+    /// wait (`VOICE_DELAYS`) and the language spoken.
+    #[serde(deserialize_with = "voice_model_or_small")]
+    pub voice_model: String,
+    pub voice_send: bool,
+    pub voice_delay: u32,
+    pub voice_language: String,
+    /// The morning brief (`core/assistant.rs`, `Core::assistant_brief_due`).
+    pub brief: AssistantBrief,
+}
+
+/// Delta's morning brief: once a day at `at` (`HH:MM`, this Mac's clock), while Pitwall runs,
+/// Pitwall asks Delta for the day's brief. Off until the user turns it on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AssistantBrief {
+    pub on: bool,
+    pub at: String,
+}
+
+impl Default for AssistantBrief {
+    fn default() -> Self {
+        Self { on: false, at: "09:00".into() }
+    }
+}
+
+/// Whether `text` is a time of day as `HH:MM` (`09:00`, not `9:00` or `24:00`).
+fn clock_time(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let digits = bytes.len() == 5 && bytes[2] == b':' && [0, 1, 3, 4].iter().all(|&at| bytes[at].is_ascii_digit());
+    digits && text[..2].parse::<u32>().is_ok_and(|hour| hour < 24) && text[3..].parse::<u32>().is_ok_and(|minute| minute < 60)
+}
+
+impl Default for AssistantSettings {
+    fn default() -> Self {
+        Self {
+            on: false,
+            agent: "claude".into(),
+            account: None,
+            model: None,
+            codex_model: None,
+            allow: AssistantAllow::default(),
+            reads: AssistantReads::default(),
+            prompt: String::new(),
+            voice: true,
+            keep: "day".into(),
+            voice_model: "small".into(),
+            voice_send: true,
+            voice_delay: 1500,
+            voice_language: "app".into(),
+            brief: AssistantBrief::default(),
+        }
+    }
+}
+
+/// The integrations Delta reads (`core/radio/pilot_tools.rs`), each its own switch, all off until
+/// the user turns them on: ClickUp's tasks of the lists bound in Pitwall, the calendar's events of
+/// today and tomorrow, the mail of the INBOXes held. What it reads goes to the agent that runs it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AssistantReads {
+    pub clickup: bool,
+    pub calendar: bool,
+    pub mail: bool,
+}
+
+/// Each kind of Delta's acts and what it may do (`ASSISTANT_ALLOW`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AssistantAllow {
+    /// The terminal panel's tabs: open, close, send, wake, rename, pin.
+    pub tabs: String,
+    /// The dev servers and the saved commands.
+    pub servers: String,
+    /// The board's cards.
+    pub board: String,
+    /// The laps' jobs.
+    pub laps: String,
+    /// Pitwall itself: a page brought up, quiet turned on or off.
+    pub app: String,
+}
+
+impl Default for AssistantAllow {
+    fn default() -> Self {
+        Self { tabs: "ask".into(), servers: "ask".into(), board: "ask".into(), laps: "off".into(), app: "self".into() }
+    }
+}
+
+impl AssistantAllow {
+    /// What `group` may do, a word it doesn't know taken as `ask` (or `off` for the laps, which
+    /// start off).
+    pub fn of(&self, group: &str) -> &str {
+        let (word, fallback) = match group {
+            "tabs" => (&self.tabs, "ask"),
+            "servers" => (&self.servers, "ask"),
+            "board" => (&self.board, "ask"),
+            "laps" => (&self.laps, "off"),
+            "app" => (&self.app, "self"),
+            _ => return "off",
+        };
+        if ASSISTANT_ALLOW.contains(&word.as_str()) {
+            word
+        } else {
+            fallback
+        }
+    }
+}
+
+impl AssistantSettings {
+    /// The settings as they may be kept: every word one of its list, the prompt cut to its
+    /// length, the models from `start.rs`'s lists alone, the voice's as the chat's are
+    /// (`set_chat_settings`).
+    pub fn checked(mut self) -> Self {
+        if !ASSISTANT_AGENTS.contains(&self.agent.as_str()) {
+            self.agent = "claude".into();
+        }
+        if !ASSISTANT_KEEP.contains(&self.keep.as_str()) {
+            self.keep = "day".into();
+        }
+        for group in ["tabs", "servers", "board", "laps", "app"] {
+            let word = self.allow.of(group).to_string();
+            match group {
+                "tabs" => self.allow.tabs = word,
+                "servers" => self.allow.servers = word,
+                "board" => self.allow.board = word,
+                "laps" => self.allow.laps = word,
+                _ => self.allow.app = word,
+            }
+        }
+        if self.prompt.chars().count() > ASSISTANT_PROMPT_MAX {
+            self.prompt = self.prompt.chars().take(ASSISTANT_PROMPT_MAX).collect();
+        }
+        self.model = self.model.filter(|model| crate::start::Model::parse(model).is_some());
+        self.codex_model = self.codex_model.filter(|model| crate::start::CodexModel::parse(model).is_some());
+        self.account = self.account.filter(|id| !id.trim().is_empty());
+        let voice = Self::default();
+        if crate::voice::models::Model::parse(&self.voice_model).is_none() {
+            self.voice_model = voice.voice_model;
+        }
+        if !VOICE_DELAYS.contains(&self.voice_delay) {
+            self.voice_delay = voice.voice_delay;
+        }
+        if self.voice_language != "app" && !crate::voice::engine::LANGUAGES.contains(&self.voice_language.as_str()) {
+            self.voice_language = voice.voice_language;
+        }
+        if !clock_time(&self.brief.at) {
+            self.brief.at = voice.brief.at;
+        }
+        self
+    }
 }
 
 /// What the main window can stand on (`Settings::ground`), the scene first: the default.
@@ -1408,6 +1606,7 @@ impl Default for Settings {
             chat: ChatSettings::default(),
             terminal: TerminalSettings::default(),
             integrations: Integrations::default(),
+            assistant: AssistantSettings::default(),
         }
     }
 }

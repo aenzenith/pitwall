@@ -2127,9 +2127,18 @@ function pageLabel(): string {
 // comes up for it (a start's question may wait there); the main window's chats read on from where
 // they stopped once the panel is back.
 const page = typeof window !== "undefined" ? pageLabel() : "";
+
+/** Delta's chat (lib/assistant), whose bar is the main window's alone: its frames are heard there
+ * wherever the panel stands. */
+let ownChat: number | null = null;
+
+export function keepHearing(id: number | null): void {
+  ownChat = id;
+}
+
 if (page === "main" || page === "terminals") {
   void listen<ChatEvent>("chat", (event) => {
-    if (!panelAway()) hear(event.payload);
+    if (!panelAway() || (page === "main" && event.payload.id === ownChat)) hear(event.payload);
   });
   void listen<ChatExit>("chat-exit", (event) => ended(event.payload));
   void listen<ChatAttach>(CHAT_ATTACH, (event) => {

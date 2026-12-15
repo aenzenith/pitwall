@@ -36,7 +36,13 @@ import type {
   SignalKind,
   Snapshot,
   Agent,
+  AccountUses,
+  AssistantCost,
+  AssistantPast,
+  AssistantGroup,
+  AssistantSettings,
   AgentStartChoice,
+  CardEdit,
   ChatStartChoice,
   CodexChatStartChoice,
   SyncReport,
@@ -465,6 +471,34 @@ export const api = {
     }),
   chatSend: (id: number, message: ChatOutgoing) => invoke<string>("chat_send", { id, message }),
   chatAnswer: (id: number, requestId: string, answer: ChatAnswer) => invoke("chat_answer", { id, requestId, answer }),
+  /** Delta (core/assistant.rs): its chat opened when it has none, its id. Rejects with why it can't. */
+  assistantOpen: () => invoke<number>("assistant_open"),
+  /** A message to Delta, its chat opened first; the chat's id. */
+  assistantSend: (message: ChatOutgoing) => invoke<number>("assistant_send", { message }),
+  /** A new conversation: its chat closes; the next message opens another. */
+  assistantClear: () => invoke("assistant_clear"),
+  assistantSet: (settings: AssistantSettings) => invoke("assistant_set", { settings }),
+  /** Delta's card answered: the places of the acts ticked (none turns it down). */
+  assistantAnswer: (id: number, picked: number[], edits: CardEdit[] = []) => invoke("assistant_answer", { id, picked, edits }),
+  /** What each act of Delta's card `id` shows beside its detail: a mail's sender, time and subject,
+   * which are in no snapshot. */
+  assistantCardDetails: (id: number) => invoke<(string | null)[]>("assistant_card_details", { id }),
+  /** The bar taken (focused, ⌘J): Delta's chat opened in the background when there is none. */
+  assistantWarm: () => invoke<number | null>("assistant_warm"),
+  /** A tab Delta follows, followed no more. */
+  assistantUnwatch: (tab: number) => invoke("assistant_unwatch", { tab }),
+  /** The bar's Undo under the answer of Delta's card `card`. */
+  assistantUndo: (card: number) => invoke("assistant_undo", { card }),
+  /** "… hep kendin yap" on Delta's card: the kind of act goes from "ask" to "self". */
+  assistantAlways: (group: AssistantGroup) => invoke("assistant_always", { group }),
+  assistantNoticeSeen: () => invoke("assistant_notice_seen"),
+  /** Delta's conversations for the bar's list: the one open and the earlier ones it can go on with. */
+  assistantPast: () => invoke<AssistantPast[]>("assistant_past"),
+  /** Delta goes on with its earlier conversation `session`: its chat closes, the bar opens it again. */
+  assistantResume: (session: string) => invoke("assistant_resume", { session }),
+  assistantCost: () => invoke<AssistantCost>("assistant_cost"),
+  /** What runs with an account (Delta, the laps' jobs), told before it is removed. */
+  accountUses: (id: string, agent: Agent) => invoke<AccountUses>("account_uses", { id, agent }),
   chatInterrupt: (id: number, cancelQueued = false) => invoke<ChatInterruptReceipt>("chat_interrupt", { id, cancelQueued }),
   chatControl: <T = unknown>(id: number, control: ChatControl) => invoke<T>("chat_control", { id, control }),
   chatBuffer: (id: number, since = 0) => invoke<ChatBuffer>("chat_buffer", { id, since }),
@@ -490,7 +524,7 @@ export const api = {
   voiceDownload: (model: VoiceModel) => invoke("voice_download", { model }),
   voiceDownloadCancel: () => invoke("voice_download_cancel"),
   voiceDelete: (model: VoiceModel) => invoke("voice_delete", { model }),
-  voiceStart: (id: string, language: string, prompt: string) => invoke("voice_start", { id, language, prompt }),
+  voiceStart: (id: string, language: string, prompt: string, assistant: boolean) => invoke("voice_start", { id, language, prompt, assistant }),
   voiceByItself: (id: string) => invoke("voice_by_itself", { id }),
   voiceStop: (id: string) => invoke("voice_stop", { id }),
   voiceCancel: (id: string) => invoke("voice_cancel", { id }),

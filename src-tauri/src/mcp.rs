@@ -32,8 +32,22 @@ pub fn chat_plugin(root: &Path, on: &[String]) -> std::io::Result<bool> {
     skills::write_plugin(root, on)
 }
 
+/// Writes Delta's plugin (its skills) into `root`.
+pub fn pilot_plugin(root: &Path) -> std::io::Result<()> {
+    skills::write_pilot_plugin(root)
+}
+
+/// Delta's skills as words of its instructions (for Codex).
+pub fn pilot_skills_text() -> String {
+    skills::pilot_text()
+}
+
 /// The flag that runs the app as the MCP server: `<app> --mcp`.
 pub const MCP_FLAG: &str = "--mcp";
+/// After `MCP_FLAG`: the server is Delta's (`core/assistant.rs`), which lists the pilot's tools
+/// (`pilot_listing`) and says so with each call. The app believes it of a caller that is Delta's
+/// own process alone (`Core::assistant_caller`).
+pub const PILOT_FLAG: &str = "--pilot";
 /// The name Claude Code lists the server under.
 pub const SERVER_NAME: &str = "pitwall";
 /// The endpoint's file, in `~/.pitwall/`.
@@ -69,6 +83,8 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 const INSTRUCTIONS: &str = "Pitwall runs the dev servers of the projects the user lists in it, and keeps their boards. In such a project, ask it \
      for the server's state and output, and start or restart the server through it instead of running the dev script yourself.";
 pub(crate) const RADIO_OFF: &str = "Pitwall's team radio is off. The user can turn it on in Pitwall: Settings › Claude.";
+/// `RADIO_OFF` to Delta: its line is open while it is on.
+pub(crate) const PILOT_OFF: &str = "Delta is off in Pitwall (Settings › Asistan), so Pitwall answers none of its tools.";
 /// `RADIO_OFF` to a Codex session: its radio is its own, in its own part of Settings.
 pub(crate) const CODEX_RADIO_OFF: &str = "Pitwall's team radio is off for Codex. The user can turn it on in Pitwall: Settings › Agents › Codex.";
 const NOT_RUNNING: &str = "Pitwall isn't running. Ask the user to open Pitwall, then try again.";
@@ -90,7 +106,7 @@ pub struct Tool {
     /// On until the user switches it off; a tool that is off starts off.
     pub default_on: bool,
     /// Its arguments, as JSON Schema properties, and those it can't do without.
-    arguments: fn() -> Value,
+    pub(crate) arguments: fn() -> Value,
     required: &'static [&'static str],
 }
 
@@ -533,6 +549,313 @@ pub const TOOLS: &[Tool] = &[
     },
 ];
 
+/// The radio's tools Delta isn't given: they write on the card of the calling session, and Delta
+/// is given no card.
+const PILOT_LEFT_OUT: [&str; 2] = ["board_note", "board_take"];
+
+/// The tools Delta has beside the radio's.
+pub const PILOT_TOOLS: &[Tool] = &[
+    Tool {
+        name: "projects",
+        description: "Every project Pitwall lists, with its dev server's state, its Claude and Codex sessions (at work, waiting on the user, \
+                      done and not looked at yet), how many terminal tabs it has and its cards in review. Start here: the other tools \
+                      take a project by the name this one gives.",
+        acts: false,
+        default_on: true,
+        arguments: || json!({}),
+        required: &[],
+    },
+    Tool {
+        name: "attention",
+        description: "What waits on the user now, across every project: sessions asking a question or waiting on a permission (the tool \
+                      by its name), turns that ended and weren't looked at, cards in review, servers that crashed, commands held for the \
+                      user's go-ahead. Use this when the user asks what needs them.",
+        acts: false,
+        default_on: true,
+        arguments: || json!({}),
+        required: &[],
+    },
+    Tool {
+        name: "show_waiting",
+        description: "Shows the user what waits on them now as a list of Pitwall's own under your answer, each row taking them to its \
+                      place (a session's question or permission, a turn not looked at, a card in review, a crashed server, a red run, \
+                      a review asked of them, a command held, a lap; a meeting soon and new mail while their switches are on), and \
+                      gives you what attention gives. Call it when the user asks how things stand or what waits on them; then say in \
+                      one short line how many things wait and which is the most pressing. Don't list them: the user sees the list.",
+        acts: false,
+        default_on: true,
+        arguments: || json!({}),
+        required: &[],
+    },
+    Tool {
+        name: "checkpoint_status",
+        description: "The newest CI run and the open pull request of each project's branch, as Pitwall's checkpoint last read them: \
+                      states only (passed, failed, running; open, draft, approved, changes asked), no titles or logs. Nothing while \
+                      Bitbucket and GitHub are off in Pitwall.",
+        acts: false,
+        default_on: true,
+        arguments: || json!({ "project": { "type": "string", "description": "One project's name; every project's when left out." } }),
+        required: &[],
+    },
+    Tool {
+        name: "git_log",
+        description: "A project's Git state, read only, as its repository says it now: its branch, how far it is ahead of and behind \
+                      its upstream, its uncommitted changes (each path with its mark: M changed, A added, D deleted, R renamed, U \
+                      untracked, ! in conflict) and the commits of its branch and its upstream on one day, each one's time, author \
+                      and first line. Use this when the user asks what was done or committed, or what is still uncommitted. Nothing \
+                      is fetched or changed.",
+        acts: false,
+        default_on: true,
+        arguments: || {
+            json!({
+                "project": { "type": "string", "description": "The project, by its name as projects gives it." },
+                "day": { "type": "string", "description": "The day, as YYYY-MM-DD on this Mac's clock; today when left out." },
+            })
+        },
+        required: &["project"],
+    },
+    Tool {
+        name: "clickup_tasks",
+        description: "The open ClickUp tasks of the lists the user bound to projects in Pitwall, list by list with the projects bound \
+                      to each: every task's id, name, status, due date, whether it is assigned to the user and whether a board card \
+                      holds it already. No description: read one task with clickup_task. Use this when the user asks about their \
+                      tasks or their sprint. Nothing while the user hasn't let you read ClickUp (Settings › Asistan).",
+        acts: false,
+        default_on: true,
+        arguments: || {
+            json!({
+                "project": { "type": "string", "description": "One project's name, for its list alone; every bound list when left out." },
+                "mine": { "type": "boolean", "description": "Only the tasks assigned to the user." },
+            })
+        },
+        required: &[],
+    },
+    Tool {
+        name: "clickup_task",
+        description: "One ClickUp task read whole, with its description: only a task clickup_tasks listed. Use this when the user \
+                      asks about that one task; never read descriptions to answer about many.",
+        acts: false,
+        default_on: true,
+        arguments: || json!({ "task": { "type": "string", "description": "The task's id, as clickup_tasks gives it." } }),
+        required: &["task"],
+    },
+    Tool {
+        name: "clickup_card",
+        description: "Makes a ClickUp task a card at the end of a project's \"Up next\", bound to the task, as the board's \"From \
+                      ClickUp\" does: its name the title, its description the note. Only a task of the list that project is bound \
+                      to, and one no card holds yet. It never gives the card to an agent.",
+        acts: true,
+        default_on: true,
+        arguments: || {
+            json!({
+                "project": { "type": "string", "description": "The project whose board takes the card, by its name as projects gives it." },
+                "task": { "type": "string", "description": "The task's id, as clickup_tasks gives it." },
+            })
+        },
+        required: &["project", "task"],
+    },
+    Tool {
+        name: "calendar_events",
+        description: "The user's calendar events of today and tomorrow, as this Mac's calendars hold them: each one's title, \
+                      start and end, calendar, whether it is all day and the service of a meeting (Meet, Zoom, Teams). Never a \
+                      link, a place or notes; declined and cancelled events are left out. Use this when the user asks about their \
+                      day or when they are free. Nothing while the user hasn't let you read the calendar (Settings › Asistan).",
+        acts: false,
+        default_on: true,
+        arguments: || json!({ "day": { "type": "string", "enum": ["today", "tomorrow", "both"], "description": "Which day; both when left out." } }),
+        required: &[],
+    },
+    Tool {
+        name: "mail_list",
+        description: "The newest mail of the user's inboxes as Pitwall holds them, the newest first: each one's id, account, \
+                      sender, subject, date, whether it was read, the project it is bound to, its kind (a person's, a newsletter, \
+                      a notice) and its first 200 characters. 50 at most. Use this when the user asks about their mail; read one \
+                      mail whole with mail_read. You never send, move or mark mail. Nothing while the user hasn't let you read \
+                      the mail (Settings › Asistan).",
+        acts: false,
+        default_on: true,
+        arguments: || {
+            json!({
+                "account": { "type": "string", "description": "One account, by its name in Pitwall; every account when left out." },
+                "unread": { "type": "boolean", "description": "Only the mail not read yet." },
+                "most": { "type": "integer", "minimum": 1, "maximum": 50, "description": "How many at most: 20 when left out." },
+            })
+        },
+        required: &[],
+    },
+    Tool {
+        name: "mail_read",
+        description: "One mail read whole: its text (cut when very long) and its attachments by name. Only when the user asks \
+                      about that one mail. Reading it here doesn't mark it read.",
+        acts: false,
+        default_on: true,
+        arguments: || json!({ "mail": { "type": "string", "description": "The mail's id, as mail_list gives it." } }),
+        required: &["mail"],
+    },
+    Tool {
+        name: "mail_card",
+        description: "Makes a mail a card at the end of a project's \"Up next\", bound to the mail, as Posta's \"Make a card\" does: \
+                      its subject the title. Its text goes into the note only with `with_text`, when the user asked for it.",
+        acts: true,
+        default_on: true,
+        arguments: || {
+            json!({
+                "project": { "type": "string", "description": "The project whose board takes the card, by its name as projects gives it." },
+                "mail": { "type": "string", "description": "The mail's id, as mail_list gives it." },
+                "with_text": { "type": "boolean", "description": "The mail's text goes into the card's note too." },
+            })
+        },
+        required: &["project", "mail"],
+    },
+    Tool {
+        name: "day_summary",
+        description: "What the agents did on a day, or on a few days, as Pitwall's Today page counts it: per project and agent, the \
+                      minutes worked and waited on the user, the turns, the tokens, Claude's share of the week's limit and the \
+                      API-equivalent cost, with the day's totals. Counts only: no session's name and no text. Use this when the user \
+                      asks how the day went, where the time or the tokens went, or what a day cost.",
+        acts: false,
+        default_on: true,
+        arguments: || {
+            json!({
+                "from": { "type": "string", "description": "The first day, as YYYY-MM-DD on this Mac's clock; today when left out." },
+                "to": { "type": "string", "description": "The last day, as YYYY-MM-DD; the same as from when left out. Seven days at most in all." },
+                "project": { "type": "string", "description": "One project's name, as projects gives it; every project when left out." },
+                "agent": { "type": "string", "enum": ["claude", "codex"], "description": "One agent's figures; both when left out." },
+            })
+        },
+        required: &[],
+    },
+    Tool {
+        name: "checkpoint_give",
+        description: "Gives a project's red CI run to an agent, as the checkpoint's \"Give to Claude\" button does: Pitwall writes a \
+                      card at the top of the project's Up next (the run, the red step, the branch, and the failed tests or the \
+                      log's last lines, which Pitwall reads only now) and gives it at once in a new tab that doesn't take the \
+                      user's view. Only for a project whose newest run is red (checkpoint_status says so). It acts on the board.",
+        acts: true,
+        default_on: true,
+        arguments: || {
+            json!({
+                "project": { "type": "string", "description": "The project, by its name as projects gives it." },
+                "agent": { "type": "string", "enum": ["claude", "codex"], "description": "The agent to give it to; the project's own when left out." },
+            })
+        },
+        required: &["project"],
+    },
+    Tool {
+        name: "remember",
+        description: "Adds one line to the user's own words in your instructions (Settings › Asistan), so that you keep it from \
+                      the next conversation on: when the user asks you to remember something for good. One short line in the \
+                      user's words, no line break. It always comes to the user as Pitwall's card first, and they can delete the \
+                      line in Settings › Asistan.",
+        acts: true,
+        default_on: true,
+        arguments: || json!({ "line": { "type": "string", "description": "The line to add, such as: Open telemetry-api's tabs with the Alt account." } }),
+        required: &["line"],
+    },
+    Tool {
+        name: "propose",
+        description: "Puts a list of acts in front of the user as Pitwall's own card, where they tick what may go and confirm. Use this \
+                      for every act whose kind the user wants to be asked about (a tool answers so when called directly). Only the \
+                      ticked acts run, done by Pitwall itself; what came of them reaches you as the user's next message, starting \
+                      with [Pitwall]. One card at a time: a new one takes the place of the one before.",
+        acts: false,
+        default_on: true,
+        arguments: || {
+            json!({
+                "title": { "type": "string", "description": "One short line the card asks, such as: Close 4 tabs?" },
+                "actions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "description": "The acts, each a call of one of your acting tools.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "tool": { "type": "string", "description": "The tool's name, such as tab_close." },
+                            "project": { "type": "string", "description": "The project's name, as projects gives it." },
+                            "args": { "type": "object", "description": "The tool's own arguments, without project." },
+                            "label": { "type": "string", "description": "One short line the user reads for this act, such as: telemetry-api · pest (idle shell, 38 min)." },
+                        },
+                        "required": ["tool", "project", "label"],
+                        "additionalProperties": false,
+                    },
+                },
+            })
+        },
+        required: &["title", "actions"],
+    },
+    Tool {
+        name: "app_show",
+        description: "Brings a page of Pitwall's window up, or a project in it. Use this when the user asks to see something.",
+        acts: true,
+        default_on: true,
+        arguments: || {
+            json!({
+                "page": { "type": "string", "enum": ["overview", "board", "sessions", "laps", "fuel", "today", "checkpoint"], "description": "The page." },
+                "project": { "type": "string", "description": "A project to show instead, by its name." },
+            })
+        },
+        required: &[],
+    },
+    Tool {
+        name: "quiet",
+        description: "Turns Pitwall's quiet on (notifications and sounds held) or off.",
+        acts: true,
+        default_on: true,
+        arguments: || {
+            json!({
+                "on": { "type": "boolean", "description": "true turns it on, false off." },
+                "for": { "type": "string", "enum": ["hour", "morning", "open"], "description": "How long, when turned on: an hour, until tomorrow morning, or until turned off. An hour when left out." },
+            })
+        },
+        required: &["on"],
+    },
+];
+
+/// The kind of act a tool of Delta's is (Settings › Asistan's rows, `AssistantAllow`); none for
+/// one that only reads.
+pub fn pilot_group(name: &str) -> Option<&'static str> {
+    match name {
+        "tab_open" | "tab_close" | "tab_send" | "tab_wake" | "tab_rename" | "tab_pin" | "tab_keep_awake" => Some("tabs"),
+        "server_restart" | "run_command" | "stop_command" => Some("servers"),
+        "board_add" | "board_edit" | "board_move" | "board_delete" | "checkpoint_give" | "clickup_card" | "mail_card" => Some("board"),
+        "lap_add" | "lap_edit" | "lap_pause" | "lap_delete" => Some("laps"),
+        "app_show" | "quiet" | "remember" => Some("app"),
+        _ => None,
+    }
+}
+
+/// The radio's tool `name` as Delta has it: one of the radio's that takes a project.
+pub fn pilot_radio_tool(name: &str) -> Option<&'static Tool> {
+    TOOLS.iter().find(|tool| tool.name == name && !PILOT_LEFT_OUT.contains(&tool.name))
+}
+
+/// Delta's tool `name`, the radio's or its own.
+pub fn pilot_tool(name: &str) -> Option<&'static Tool> {
+    pilot_radio_tool(name).or_else(|| PILOT_TOOLS.iter().find(|tool| tool.name == name))
+}
+
+/// Whether the radio's tool `name` acts on one project (all but `fuel_status`).
+pub fn pilot_takes_project(name: &str) -> bool {
+    pilot_radio_tool(name).is_some_and(|tool| tool.name != "fuel_status")
+}
+
+/// The tools Delta's server lists: the radio's, each taking the project it acts on, and Delta's
+/// own. Every one is listed: Settings › Asistan's rows are the app's to apply (`Core::radio_pilot_call`).
+fn pilot_listing() -> Vec<Value> {
+    let radio = TOOLS.iter().filter(|tool| !PILOT_LEFT_OUT.contains(&tool.name)).map(|tool| {
+        let mut listed = tool.listing();
+        if pilot_takes_project(tool.name) {
+            listed["inputSchema"]["properties"]["project"] = json!({ "type": "string", "description": "The project to act on, by its name as the projects tool gives it." });
+            let mut required: Vec<Value> = listed["inputSchema"]["required"].as_array().cloned().unwrap_or_default();
+            required.push(json!("project"));
+            listed["inputSchema"]["required"] = Value::Array(required);
+        }
+        listed
+    });
+    radio.chain(PILOT_TOOLS.iter().map(Tool::listing)).collect()
+}
+
 impl Tool {
     fn listing(&self) -> Value {
         json!({
@@ -592,6 +915,9 @@ pub(crate) struct Call {
     pub tool: String,
     #[serde(default)]
     pub args: Value,
+    /// Delta's server sent it (`PILOT_FLAG`): the app checks that the caller is Delta's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pilot: bool,
 }
 
 /// What a call came to, in words for Claude.
@@ -732,11 +1058,11 @@ pub(crate) fn greet(port: u16, v: u32, key: &str, answer: &str) -> std::io::Resu
 }
 
 /// Passes one call to the app.
-fn ask(endpoint: &Endpoint, tool: &str, args: Value) -> Result<Reply, Lost> {
+fn ask(endpoint: &Endpoint, tool: &str, args: Value, pilot: bool) -> Result<Reply, Lost> {
     let (mut reader, mut writer) = greet(endpoint.port, ENDPOINT_VERSION, &endpoint.key, &endpoint.answer).map_err(|_| Lost::Unreached)?;
 
     let cwd = std::env::current_dir().map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_default();
-    send(&mut writer, &Call { cwd, ppid: parent_pid(), tool: tool.to_string(), args }).map_err(|_| Lost::Unreached)?;
+    send(&mut writer, &Call { cwd, ppid: parent_pid(), tool: tool.to_string(), args, pilot }).map_err(|_| Lost::Unreached)?;
     reader.get_mut().extend(ANSWER_LIMIT);
     match read_line(&mut reader) {
         Ok(Some(line)) => serde_json::from_str(&line).map_err(|_| Lost::Quiet),
@@ -754,15 +1080,21 @@ fn for_codex() -> bool {
 }
 
 /// A call's answer for Claude (or Codex): the app's, or why there is none.
-fn call(file: Option<&Path>, tool: &str, args: Value) -> Reply {
+fn call(file: Option<&Path>, tool: &str, args: Value, pilot: bool) -> Reply {
     let Some(endpoint) = file.and_then(Endpoint::read) else {
-        return Reply::refused(if for_codex() { CODEX_RADIO_OFF } else { RADIO_OFF });
+        return Reply::refused(if pilot {
+            PILOT_OFF
+        } else if for_codex() {
+            CODEX_RADIO_OFF
+        } else {
+            RADIO_OFF
+        });
     };
     if endpoint.v != ENDPOINT_VERSION {
         return Reply::refused(if for_codex() { CODEX_OTHER_VERSION } else { OTHER_VERSION });
     }
 
-    match ask(&endpoint, tool, args) {
+    match ask(&endpoint, tool, args, pilot) {
         Ok(reply) => reply,
         Err(Lost::Unreached) => Reply::refused(NOT_RUNNING),
         Err(Lost::Quiet) => Reply::refused(WENT_QUIET),
@@ -788,6 +1120,8 @@ struct Line {
     codex: Option<bool>,
     /// The open `subscriptions/listen` that asked for the tool list's changes, by its id.
     listen: Option<Value>,
+    /// Delta's server (`PILOT_FLAG`): its list never changes with the radio's switches.
+    pilot: bool,
 }
 
 impl Line {
@@ -804,7 +1138,7 @@ impl Line {
     /// again on this note. Over `MODERN` a note goes only to the subscription that asked for it,
     /// and waits until there is one.
     fn changed(&mut self, file: Option<&Path>, message: &Value) -> Option<Value> {
-        if !other_request(message) {
+        if self.pilot || !other_request(message) {
             return None;
         }
         let on = switched_on(file);
@@ -878,7 +1212,8 @@ fn answer(file: Option<&Path>, message: &Value, line: &mut Line) -> Option<Value
             )
         }
         // Not found to anyone but Claude Code: Codex and the others fall back to `initialize`.
-        "server/discover" if line.claude_asks(params) => {
+        // Delta's server speaks `initialize` alone: its skills come as a plugin of its own.
+        "server/discover" if !line.pilot && line.claude_asks(params) => {
             line.modern = true;
             done(
                 id,
@@ -893,6 +1228,16 @@ fn answer(file: Option<&Path>, message: &Value, line: &mut Line) -> Option<Value
             )
         }
         "ping" => done(id, json!({}), modern, None),
+        "tools/list" if line.pilot => done(id, json!({ "tools": pilot_listing() }), modern, Some((TOOLS_TTL_MS, "private"))),
+        "tools/call" if line.pilot => {
+            let name = params.and_then(|params| params.get("name")).and_then(Value::as_str).unwrap_or_default();
+            if pilot_tool(name).is_none() {
+                return failed(id, -32602, &format!("Unknown tool: {name}"));
+            }
+            let args = params.and_then(|params| params.get("arguments")).cloned().unwrap_or(Value::Null);
+            let reply = call(file, name, args, true);
+            done(id, json!({ "content": [{ "type": "text", "text": reply.text }], "isError": reply.error }), modern, None)
+        }
         "tools/list" => {
             let on = switched_on(file);
             let tools: Vec<Value> = TOOLS.iter().filter(|tool| on.iter().any(|name| name == tool.name)).map(Tool::listing).collect();
@@ -905,7 +1250,7 @@ fn answer(file: Option<&Path>, message: &Value, line: &mut Line) -> Option<Value
                 return failed(id, -32602, &format!("Unknown tool: {name}"));
             }
             let args = params.and_then(|params| params.get("arguments")).cloned().unwrap_or(Value::Null);
-            let reply = call(file, name, args);
+            let reply = call(file, name, args, false);
             done(id, json!({ "content": [{ "type": "text", "text": reply.text }], "isError": reply.error }), modern, None)
         }
         // The request stays open: it is acknowledged now, and the tool list's changes come under
@@ -950,8 +1295,8 @@ fn other_request(message: &Value) -> bool {
 
 /// Answers Claude Code until it closes the stream. A line that is no JSON gets a parse error and
 /// the next one is read: nothing Claude Code sends ends the server.
-fn serve(mut input: impl BufRead, mut output: impl Write, file: Option<&Path>) {
-    let mut state = Line::default();
+fn serve(mut input: impl BufRead, mut output: impl Write, file: Option<&Path>, pilot: bool) {
+    let mut state = Line { pilot, ..Line::default() };
 
     loop {
         let reply = match read_line(&mut input) {
@@ -989,8 +1334,9 @@ pub fn mcp_mode(mut args: impl Iterator<Item = OsString>) -> bool {
         return false;
     }
 
+    let pilot = args.next().as_deref() == Some(OsStr::new(PILOT_FLAG));
     let file = dirs::home_dir().map(|home| endpoint_file(&home.join(".pitwall")));
-    serve(std::io::stdin().lock(), std::io::stdout().lock(), file.as_deref());
+    serve(std::io::stdin().lock(), std::io::stdout().lock(), file.as_deref(), pilot);
     true
 }
 

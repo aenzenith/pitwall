@@ -30,6 +30,7 @@ use crate::resolve::PackageManager;
 use crate::settings::{ProjectSettings, Settings};
 
 mod account_move;
+mod assistant;
 mod accounts;
 mod activity;
 mod backup;
@@ -91,6 +92,7 @@ pub use hosts::{CodeView, HostsSummary, HostsView, RunLog};
 pub use calendar::CalendarView;
 pub use clickup::{ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskPicked, TaskRow};
 pub use chat::{ChatBuffer, ChatInterruptReceipt, ChatOlder, ChatOpen};
+pub use assistant::{AccountUses, AssistantCost, AssistantPast, AssistantView, CardEdit};
 pub(crate) use restore::write_private;
 mod agents;
 mod codex_state;
@@ -256,6 +258,8 @@ struct Inner {
     /// The sessions of the last scan the laps' runs hold (`Core::lap_sessions`): a layer of
     /// their own, which only the laps follow (`set_apart` in `claude_state.rs`).
     lap_scanned: Vec<SessionState>,
+    /// Delta's chat and the card it put in front of the user (`assistant.rs`). In memory only.
+    assistant: assistant::AssistantState,
     /// When each session's own tab was last looked at, by session id (`mark_session_seen`): its
     /// finished turn seen though a prompt elsewhere holds its project's look back. In memory only.
     looked: HashMap<String, u64>,
@@ -361,6 +365,10 @@ struct Inner {
     /// Quiet was ended by hand while these meetings were under way (their ids): each stays loud
     /// until it ends, and a meeting that begins meanwhile is quiet (`calendar.rs`). In memory only.
     meeting_off: Vec<String>,
+    /// Today's and tomorrow's events as Delta reads them (`calendar::DayEvent`: no link, location
+    /// or notes), and when they were read: held only while Delta, its calendar switch and the
+    /// calendar are on, none otherwise (`calendar.rs`). In memory only.
+    day_events: Option<(u64, Vec<crate::calendar::DayEvent>)>,
     /// What Bitbucket and GitHub said of each listed project, by its path (`hosts.rs`). In memory
     /// only.
     code: HashMap<String, hosts::CodeRead>,
@@ -418,6 +426,10 @@ pub struct Core {
     board: Mutex<board::Board>,
     /// Held while the board follows its sessions, one pass at a time.
     board_follow: Mutex<()>,
+    /// Held while Delta's chat is opened (`assistant_open`), so two messages never open two.
+    assistant_opening: Mutex<()>,
+    /// Held while Delta's record is read, checked and written (`assistant_note`, `assistant_clear`).
+    assistant_writing: Mutex<()>,
     /// The laps (`laps/`); never held together with `inner` or `board`.
     laps: Mutex<laps::Laps>,
     /// The Dependencies page's checks.
@@ -544,6 +556,8 @@ impl Core {
             board: Mutex::new(board),
             laps: Mutex::new(laps),
             board_follow: Mutex::new(()),
+            assistant_opening: Mutex::new(()),
+            assistant_writing: Mutex::new(()),
             deps: dependencies::Dependencies::default(),
             settings_lock: Mutex::new(()),
             discover_busy: AtomicBool::new(false),
@@ -671,6 +685,8 @@ impl Core {
 
         // A lap whose moment came runs (`laps/`), and the laps' tabs no one needs close.
         self.laps_due();
+        // Delta's morning brief, once a day at its time (`assistant.rs`).
+        self.assistant_brief_due();
         if tick.is_multiple_of(5) {
             self.lap_sweep_tabs();
         }
