@@ -1,5 +1,13 @@
+<script lang="ts">
+/** Each message's height as last measured, by its entry (the chat's own, kept as long as the chat
+ * is): a view shown again lays a long one out as it stood (cut, its plate apart) in its first
+ * frame, not whole until its size is read a frame later (the user's word, 15 Dec: "proje
+ * sekmeleri arası geçişte titreme"). Read again as it is drawn, for another width. */
+const heights = new WeakMap<object, number>();
+</script>
+
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, toRaw, watch } from "vue";
 
 import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
@@ -63,8 +71,11 @@ const emit = defineEmits<{
   picture: [key: string];
 }>();
 
-/** The chat's id and clock, for a shell row's command opened under it (ChatView gives them). */
+/** The chat's id and clock, for a shell row's command opened under it (ChatView gives them), and
+ * the view's side of a long message's cut (`cuts`, `restick`). */
 const row = inject(CHAT_ROW, null);
+/** The same, by a name the cut's code doesn't give its message's own row. */
+const chatRow = row;
 
 /** The message's images; a click shows one large in the chat's lightbox (ChatView), which steps
  * through every picture of the chat, those Claude read too. Its key there: `<message key>:<index>`. */
@@ -235,7 +246,7 @@ const STICK_MOST = 132;
 /** The turn's gap, which the spacer after a long message brings with it. */
 const TURN_GAP = 8;
 const userRow = ref<HTMLElement | null>(null);
-const userHeight = ref(0);
+const userHeight = ref((props.turn.user && heights.get(toRaw(props.turn.user))) || 0);
 const tail = computed(() => {
   const over = userHeight.value - STICK_MOST;
   return over > TURN_GAP ? over : 0;
@@ -246,7 +257,10 @@ watch(userRow, (row) => {
   if (!row) return;
   userWatch ??= new ResizeObserver(() => {
     if (!userRow.value) return;
-    userHeight.value = userRow.value.offsetHeight;
+    const height = userRow.value.offsetHeight;
+    userHeight.value = height;
+    // Hidden (0) or in its editor, it isn't the message's own height.
+    if (props.turn.user && height && editing.value === null) heights.set(toRaw(props.turn.user), height);
     cut();
   });
   userWatch.observe(row);
@@ -260,10 +274,14 @@ const plateKit = { "data-h": "card", "data-primary": "", "data-cut": "8" };
 const bubbleKit = computed(() => (onKit && !plateApart.value ? plateKit : {}));
 
 /** Where a long message is cut: written on the row itself, as the conversation scrolls, with no
- * render of the turn. The row is its turn's first, so its own place is the turn's top. */
+ * render of the turn. The row is its turn's first, so its own place is the turn's top. `told`: the
+ * conversation reads the band under the stuck message itself after this (its scroll, its own move,
+ * ChatView's `moved`); else it is asked to (`restick`), as a cut that changed by itself (its first
+ * size, another width) was read only at the next scroll, and the band under it stood as deep as the
+ * whole message until then. */
 let scroller: HTMLElement | null = null;
 let cutAt = -1;
-function cut() {
+function cut(told = false) {
   const row = userRow.value;
   if (!row) return;
   const height = userHeight.value;
@@ -276,12 +294,16 @@ function cut() {
      time, as a chat's turns were drawn (measured 29 Nov). */
   const whole = show >= height;
   const fade = onKit && (!whole || row.dataset.cut !== undefined) ? fadeCut(row, show, height) : null;
+  const wasCut = row.dataset.cut !== undefined;
   if (!whole) {
     row.style.setProperty("--show", `${show}px`);
     row.dataset.cut = "";
-  } else if (row.dataset.cut !== undefined) delete row.dataset.cut;
+  } else if (wasCut) delete row.dataset.cut;
   if (fade?.()) KIT.dirty();
+  if (!told && (wasCut || !whole)) chatRow?.restick();
 }
+/** The cut as the conversation moves: on its scroll, and as the view moves it itself (`cuts`). */
+const onMove = () => cut(true);
 
 /** Where the cut's words have faded out, above the cut (the words' mask, `.user[data-cut] .bubble`). */
 const CUT_FADE = 12;
@@ -313,15 +335,18 @@ function fadeCut(row: HTMLElement, show: number, height: number): () => boolean 
 // Captured, so that the cut is written on a scroll before the conversation reads it there (ChatView's
 // `underStuck`, listening on the same box).
 watch([userRow, tail], ([row, long]) => {
-  scroller?.removeEventListener("scroll", cut, { capture: true });
+  scroller?.removeEventListener("scroll", onMove, { capture: true });
   scroller = long && row ? row.closest<HTMLElement>(".scroll") : null;
-  scroller?.addEventListener("scroll", cut, { passive: true, capture: true });
+  scroller?.addEventListener("scroll", onMove, { passive: true, capture: true });
+  if (scroller) chatRow?.cuts.add(onMove);
+  else chatRow?.cuts.delete(onMove);
   cutAt = -1;
   cut();
 });
 onBeforeUnmount(() => {
   userWatch?.disconnect();
-  scroller?.removeEventListener("scroll", cut, { capture: true });
+  scroller?.removeEventListener("scroll", onMove, { capture: true });
+  chatRow?.cuts.delete(onMove);
 });
 
 const editing = ref<string | null>(null);

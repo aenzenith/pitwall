@@ -5,6 +5,12 @@
  * moment later (measured 29 Nov). Only for the same words, theme and language; one with a diagram
  * is drawn again each time. */
 const finished = new WeakMap<object, { text: string; dark: boolean; language: string; nodes: DocumentFragment }>();
+
+/** The renderer, loaded once for all the answers. Each answer kept its own, so each answer of a view
+ * shown again waited for the load anew and was drawn after the view had been put back where it was
+ * left: put back on a page without its answers' height, the view stood a frame in the wrong place
+ * (the user's word, 15 Dec: "proje sekmeleri arası geçişte titreme"). */
+let lib: typeof import("../../lib/markdownPreview") | null = null;
 </script>
 
 <script setup lang="ts">
@@ -33,7 +39,6 @@ const text = (): string => (props.entry ? props.entry.text : (props.text ?? ""))
 const streaming = computed(() => (props.entry ? props.entry.streaming : !!props.streaming));
 
 const root = ref<HTMLElement | null>(null);
-let lib: typeof import("../../lib/markdownPreview") | null = null;
 let run = 0;
 
 /** While the words stream in, only the block being written is drawn again: the text before it is

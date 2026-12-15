@@ -173,8 +173,11 @@ export const MODE_ICONS = { default: "shield", acceptEdits: "pencil", plan: "pla
 
 /** What a tool's row in the conversation needs to draw what it did when it opens (a command's
  * output and buttons, a subagent's state): the chat's id and the clock that ticks while something
- * runs. Given by `ChatView`, so the turns needn't pass it down and re-draw each second. */
-export type ChatRowContext = { id: Ref<number>; now: Ref<number> };
+ * runs. Given by `ChatView`, so the turns needn't pass it down and re-draw each second. A long
+ * message of the user's gives the view its cut (ChatTurn's `cut`), which the view runs itself as it
+ * moves the conversation (`cuts`), and asks it to read where the message ends again when the cut
+ * changed otherwise (`restick`: its first size, another width). */
+export type ChatRowContext = { id: Ref<number>; now: Ref<number>; cuts: Set<() => void>; restick: () => void };
 export const CHAT_ROW: InjectionKey<ChatRowContext> = Symbol("chat-row");
 
 /** The modes Claude's plan can start in once approved (PlanStart), in the menu's order. */

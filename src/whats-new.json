@@ -42,6 +42,27 @@
         "ja": "一部のメールで、狭い列の文字が一文字ずつ縦に並んだり、小さな画像が細い線のように潰れたりしていました。今は送られたとおりに表示されます。",
         "zh-Hans": "有些邮件里，窄栏的文字会一个字母一行地往下排，小图片也被挤成一条细线。现在邮件会按发出时的样子显示。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Chats no longer flicker as you switch projects",
+        "tr": "Proje değişince sohbette görülen titreme düzeltildi",
+        "de": "Chats flackern beim Projektwechsel nicht mehr",
+        "es": "El chat ya no parpadea al cambiar de proyecto",
+        "ru": "Чат больше не мигает при смене проекта",
+        "ja": "プロジェクトを切り替えてもチャットがちらつかなくなりました",
+        "zh-Hans": "切换项目时对话不再闪烁"
+      },
+      "body": {
+        "en": "Coming back to a project's chat, its long messages flashed open over the conversation for a moment. Now it comes back just as you left it.",
+        "tr": "Bir projenin sohbetine dönünce uzun mesajlar bir an açılıp konuşmanın üstüne biniyordu. Artık sohbet bıraktığın gibi geri geliyor.",
+        "de": "Kamst du zum Chat eines Projekts zurück, klappten lange Nachrichten kurz über dem Gespräch auf. Jetzt ist er genau so wieder da, wie du ihn verlassen hast.",
+        "es": "Al volver al chat de un proyecto, los mensajes largos se abrían un instante encima de la conversación. Ahora vuelve tal como lo dejaste.",
+        "ru": "Когда ты возвращался в чат проекта, длинные сообщения на миг раскрывались поверх разговора. Теперь он открывается ровно таким, каким ты его оставил.",
+        "ja": "プロジェクトのチャットに戻ると、長いメッセージが一瞬会話の上に広がっていました。今は離れたときのままの姿で戻ります。",
+        "zh-Hans": "回到某个项目的对话时，长消息会在对话上方闪开一下。现在它会和你离开时一模一样。"
+      }
     }
   ]
 }

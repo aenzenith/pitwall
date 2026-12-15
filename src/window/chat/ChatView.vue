@@ -168,6 +168,31 @@ const shownTurns = computed(() => turns.value.slice(Math.max(0, turns.value.leng
 let held: { turn: HTMLElement; at: number; want: number | null; owed: number } | null = null;
 let letGo: ReturnType<typeof setTimeout> | undefined;
 
+/* A long message stuck at the top is cut where its turn's end would be (ChatTurn's `cut`), on the
+   conversation's scroll. A move the page makes itself (a view put back where it was left, a turn
+   held where it is, the end) is told as a scroll only at the next frame: for that frame the message
+   stood whole over the words under it, and the band under it was masked as deep (the user's word,
+   15 Dec: "proje sekmeleri arası geçişte titreme"). So such a move is followed at once by the cuts
+   and the band under the stuck message (`moved`). */
+const cuts = new Set<() => void>();
+function moved(): void {
+  for (const cut of cuts) cut();
+  measureUnder();
+  stickTop();
+}
+
+/** A long message's cut that changed by itself (its first size, another width): the band under the
+ * stuck message is read again before the frame is drawn, once for all that changed with it. */
+let resticking = false;
+function restick(): void {
+  if (resticking) return;
+  resticking = true;
+  queueMicrotask(() => {
+    resticking = false;
+    if (!gone) stickTop();
+  });
+}
+
 function startOf(turn: HTMLElement, box: HTMLElement): number {
   return turn.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
 }
@@ -193,11 +218,15 @@ function keepHeld(): void {
   const at = startOf(held.turn, box);
   if (!following && (held.want !== null || at !== held.at)) {
     // A scroll position is a whole number of pixels here: the part lost is owed to the next
-    // move, so the steps never add up to a drift.
+    // move, so the steps never add up to a drift. The nearest one: WebKit drops the fraction, and
+    // a view put back stood up to a pixel off its place until the older turns came over it, its
+    // words then moving by that pixel.
     const to = held.want !== null ? at - held.want : box.scrollTop + at - held.at + held.owed;
-    box.scrollTop = to;
+    const was = box.scrollTop;
+    box.scrollTop = Math.round(to);
     const lost = to - box.scrollTop;
     held.owed = held.want === null && Math.abs(lost) < 1 ? lost : 0;
+    if (box.scrollTop !== was) moved();
   }
   held.at = at;
 }
@@ -541,7 +570,7 @@ watch(
 onBeforeUnmount(() => clearInterval(ticker));
 
 // A row opened in the conversation draws a command's or a subagent's part with these.
-provide(CHAT_ROW, { id, now: tick });
+provide(CHAT_ROW, { id, now: tick, cuts, restick });
 
 /** The ring before the words at work: the tab's, without words of its own (the line says it). */
 const WORKING = { phase: "working", text: "" } as const;
@@ -812,8 +841,10 @@ function toEnd(smooth = false): void {
 function pin(box: HTMLElement): void {
   const end = box.scrollHeight - box.clientHeight;
   if (end <= 0) return;
+  const was = box.scrollTop;
   if (Math.abs(box.scrollTop - end) < 1) box.scrollTop = end - 1;
   box.scrollTop = end;
+  if (box.scrollTop !== was) moved();
 }
 
 /** A message sent brings the view to its end: at once, not in a glide that starts before the
@@ -923,7 +954,10 @@ onMounted(() => {
       if (turn && place) {
         hold(turn, -place.offset);
         keepHeld();
-      } else box.scrollTop = ui.value.scroll;
+      } else {
+        box.scrollTop = ui.value.scroll;
+        moved();
+      }
     } else toEnd();
     void cover();
   });
