@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.42.0](https://github.com/aenzenith/pitwall/compare/v1.41.0...v1.42.0) (2026-12-15)
+
+
+### Features
+
+* **overview:** a command auto mode blocked is allowed from the Overview's call ([42db6f8](https://github.com/aenzenith/pitwall/commit/42db6f83bcf34ddc3b7eb508b074cde85adaf044))
+
+
+### Bug Fixes
+
+* **accounts:** the main account's rules reach the accounts that share its settings ([ed3872b](https://github.com/aenzenith/pitwall/commit/ed3872b76a4df99825ec79f7d92ce2f62df51c74))
+
+
+### Improvements
+
+* **fuel:** Codex's fuel says that ChatGPT spends the same limits ([1b17d23](https://github.com/aenzenith/pitwall/commit/1b17d23075fbf126ab95cdaa4ae1e5f1ddedc167))
+
 ## [1.41.0](https://github.com/aenzenith/pitwall/compare/v1.40.0...v1.41.0) (2026-12-15)
 
 
