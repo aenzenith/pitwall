@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.41.0](https://github.com/aenzenith/pitwall/compare/v1.40.0...v1.41.0) (2026-12-15)
+
+
+### Features
+
+* **assistant:** Delta, Pitwall's own assistant, reads and acts through Pitwall ([0c6ddb1](https://github.com/aenzenith/pitwall/commit/0c6ddb103c0821bb8bd28942434888b640a4609a))
+
+
+### Bug Fixes
+
+* **chat:** proje değişince sohbette görülen titreme düzeltildi ([d2428c4](https://github.com/aenzenith/pitwall/commit/d2428c4459f1b47b56475b21196ad57485ede558))
+* **chat:** sekme değişince uzun sohbette görülen titreme düzeltildi ([ef7389b](https://github.com/aenzenith/pitwall/commit/ef7389bdcf2b241fc2390785b6c653f7992153e9))
+* **mail:** a mail's tables no longer squeeze their columns and pictures ([e049f4e](https://github.com/aenzenith/pitwall/commit/e049f4e87084660235dc718dd2b4a38eddc8ce84))
+
+
+### Improvements
+
+* **voice:** voice messages were written down by Pitwall's own models alone ([cd4a7c9](https://github.com/aenzenith/pitwall/commit/cd4a7c9a029fbad8fed3960f4d6641564aeee378))
+
 ## [1.40.0](https://github.com/aenzenith/pitwall/compare/v1.39.0...v1.40.0) (2026-12-13)
 
 
