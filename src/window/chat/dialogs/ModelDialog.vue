@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
@@ -158,10 +158,38 @@ const levels = computed<ChatEffort[]>(() => {
 const stop = computed(() => levels.value.indexOf(effort.value as ChatEffort));
 const effortName = computed(() => t(EFFORTS[(effort.value && effort.value in EFFORTS ? effort.value : "auto") as ChatEffort]));
 /** The segment the pointer is on (-1: none): the meter marks it and its name shows in the set
- * level's place until the pointer leaves. */
+ * level's place until a moment after the pointer leaves the row. */
 const hovered = ref(-1);
-const near = computed(() => (hovered.value >= 0 && hovered.value < levels.value.length && hovered.value !== stop.value ? hovered.value : -1));
-const shownName = computed(() => (near.value >= 0 ? t(EFFORTS[levels.value[near.value]]) : effortName.value));
+const meterEl = ref<HTMLElement | null>(null);
+/** The level under the pointer, by where it is along the meter (the row above and below it too). */
+function levelAt(event: MouseEvent): number {
+  const box = meterEl.value?.getBoundingClientRect();
+  const count = levels.value.length;
+  if (!box || !box.width || !count) return -1;
+  return Math.max(0, Math.min(count - 1, Math.floor(((event.clientX - box.left) / box.width) * count)));
+}
+/** Leaving the meter lets the mark go only after a moment, so a pointer that slips off and back
+ * doesn't make it flicker back to the level set. */
+const LET_GO_MS = 350;
+let letting = 0;
+function pointAt(event: PointerEvent): void {
+  window.clearTimeout(letting);
+  hovered.value = levelAt(event);
+}
+function letGo(): void {
+  window.clearTimeout(letting);
+  letting = window.setTimeout(() => (hovered.value = -1), LET_GO_MS);
+}
+function pickAt(event: MouseEvent): void {
+  const at = levelAt(event);
+  if (at >= 0) void setEffort(levels.value[at]);
+}
+onBeforeUnmount(() => window.clearTimeout(letting));
+/** The level pointed at (the one set too: the mark shows only while the pointer is on the meter). */
+const pointed = computed(() => (hovered.value >= 0 && hovered.value < levels.value.length ? hovered.value : -1));
+/** Pointed at, and not the level set: its name stands in for the set one's, a shade fainter. */
+const near = computed(() => (pointed.value !== stop.value ? pointed.value : -1));
+const shownName = computed(() => (pointed.value >= 0 ? t(EFFORTS[levels.value[pointed.value]]) : effortName.value));
 /** Every name the level can show, so its place keeps the widest one's width. */
 const effortSizers = computed(() => [...levels.value, "auto" as ChatEffort].map((level) => t(EFFORTS[level])));
 
@@ -286,6 +314,7 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
             <span :class="['now', { near: near >= 0 }]">{{ shownName }}</span>
           </span>
           <div
+            ref="meterEl"
             class="meter"
             role="slider"
             tabindex="0"
@@ -296,19 +325,8 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
             :aria-valuetext="effortName"
             @keydown="onSliderKey"
           >
-            <i class="meter-bar" data-h="bar" data-tone="ink" :data-max="levels.length" :data-seg="levels.length" :data-v="stop + 1" :data-ghost="near >= 0 ? near + 1 : undefined"></i>
-            <span class="hits" @mouseleave="hovered = -1">
-              <button
-                v-for="(level, i) in levels"
-                :key="level"
-                type="button"
-                tabindex="-1"
-                :aria-label="t(EFFORTS[level])"
-                :disabled="!!busy"
-                @mouseenter="hovered = i"
-                @click="setEffort(level)"
-              ></button>
-            </span>
+            <i class="meter-bar" data-h="bar" data-tone="ink" :data-max="levels.length" :data-seg="levels.length" :data-v="stop + 1" :data-ghost="pointed >= 0 ? pointed + 1 : undefined"></i>
+            <span class="hits" @pointermove="pointAt" @pointerleave="letGo" @click="pickAt"></span>
           </div>
         </div>
 
@@ -374,8 +392,8 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
   font-weight: 500;
 }
 
-/* The effort: the kit's meter (data-h="bar"), a segment a level, lit up to the one set; a button
- * over each segment takes its click. */
+/* The effort: the kit's meter (data-h="bar"), a segment a level, lit up to the one set; the room
+ * over it takes the pointer, as tall as the row, and tells the level from where it is along it. */
 .meter {
   position: relative;
   display: flex;
@@ -397,15 +415,8 @@ const rowId = (index: number) => `chat-model-${props.id}-${index}`;
 
 .hits {
   position: absolute;
-  inset: 0;
-  display: flex;
-}
-
-.hits > button {
-  flex: 1;
-  padding: 0;
-  border: 0;
-  background: none;
+  inset: -7px -4px;
+  cursor: pointer;
 }
 
 /* The level's name, left of the meter, its place as wide as the widest it can show. */

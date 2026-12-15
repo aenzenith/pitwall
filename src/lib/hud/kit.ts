@@ -552,7 +552,7 @@ void main(){
     float d = abs(p.x);
     float y01 = abs(p.y) / b.y;
     a = ((1. - smoothstep(.3, .3 + px * 1.5, d)) + exp(-d / 5.) * .35 + exp(-d / 26.) * .08) * (1. - smoothstep(.75, 1., y01));
-  } else if (type == 11) {    // a meter; y: its value (0-1), z: a ghost's place (<0 none), w: segments; v4.x pointed at
+  } else if (type == 11) {    // a meter; y: its value (0-1), z: a ghost's place (<0 none), w: segments; v4.x pointed at, v4.y the ghost's strength
     float x01 = (p.x + b.x) / (2. * b.x);
     float d = box(p, b);
     float in_ = 1. - smoothstep(-px * .5, px * .5, d);
@@ -568,7 +568,7 @@ void main(){
     if (v1.z >= 0.) {
       float gx = abs(x01 - v1.z) * 2. * b.x;
       float gd = (1. - smoothstep(.45, .45 + px * 1.4, gx)) * step(.4, fract(p.y / 2.6 + .25));
-      a += gd * .9 * (1. - smoothstep(b.y + 3., b.y + 4., abs(p.y)));
+      a += gd * .9 * v4.y * (1. - smoothstep(b.y + 3., b.y + 4., abs(p.y)));
     }
     c = mix(tr, c, clamp(on + head + step(0., v1.z) * .0, 0., 1.));
   }
@@ -2021,9 +2021,26 @@ void main(){
         const v = +(el.dataset.v || 0);
         if (it.v === null) it.v = still ? v : 0;
         spring(it, "v", "vv", v, it.kind === "dial" ? 46 : 60, it.kind === "dial" ? 11 : 14, dt);
-        if (el.dataset.ghost !== undefined) { const g = +el.dataset.ghost; if (it.g === null) it.g = still ? g : 0; spring(it, "g", "gv", g, 30, 10, dt); }
-        // A ghost taken away leaves no mark behind (the chat's effort meter shows one while pointed at).
-        else if (it.g !== null) { it.g = null; it.gv = 0; animating = true; }
+        // A dial's ghost sweeps in with it; a bar's (a mark pointed at) and one that comes back after it
+        // was taken away start where they are asked.
+        if (el.dataset.ghost !== undefined) {
+          const g = +el.dataset.ghost;
+          if (it.g === null) it.g = still || it.gBack || it.kind === "bar" ? g : 0;
+          it.gOut = 0; it.gA = 1;
+          // A bar's follows the pointer closely; a dial's moves slowly, as the gauge does.
+          if (it.kind === "bar") spring(it, "g", "gv", g, 160, 25, dt);
+          else spring(it, "g", "gv", g, 30, 10, dt);
+        } else if (it.g !== null) {
+          // A ghost taken away leaves no mark behind. A bar's (the chat's effort meter shows one while
+          // pointed at) goes back to the bar's value and fades out on its way; a dial's goes at once.
+          if (it.kind === "bar" && !still) {
+            it.gOut = (it.gOut || 0) + dt / 0.42;
+            it.gA = 1 - smooth(0.25, 1, it.gOut);
+            spring(it, "g", "gv", it.v ?? 0, 120, 22, dt);
+            if (it.gOut >= 1) { it.g = null; it.gv = 0; it.gA = 1; it.gOut = 0; it.gBack = true; }
+          } else { it.g = null; it.gv = 0; it.gBack = true; }
+          animating = true;
+        }
         if (it.vv !== 0 || it.gv !== 0) animating = true;
       }
       if (time - it.born < 1.3 && !still) animating = true;
@@ -2295,7 +2312,7 @@ void main(){
           const v = clamp(it.v / max);
           const g = it.g === null ? -1 : clamp(it.g / max);
           const hh = Math.max(1, R.h / 2);
-          h.put(11, cx, cy, R.w / 2, hh, tone(el.dataset.tone || "ink"), A * ent, still ? v : v * ent, g, +(el.dataset.seg || 0), sIdx, 0, 0, 6, it.hover, 0, 0, 0, clip);
+          h.put(11, cx, cy, R.w / 2, hh, tone(el.dataset.tone || "ink"), A * ent, still ? v : v * ent, g, +(el.dataset.seg || 0), sIdx, 0, 0, 6, it.hover, it.gA ?? 1, 0, 0, clip);
           break;
         }
         case "dial": {
