@@ -4217,6 +4217,7 @@
   "overview.road.permission": "Permission",
   "overview.road.asking": "Question",
   "overview.road.finished": "Finished",
+  "overview.road.blocked": "Blocked",
   "overview.road.background": "In the background",
   "overview.road.background.shell": "shell",
   "overview.road.background.agents": {
@@ -4311,6 +4312,10 @@
   "overview.call.keyReply": "reply",
   "overview.call.keyTerminal": "terminal",
   "overview.call.keyBack": "back",
+  "overview.call.blockedHead": "Blocked by auto mode",
+  "overview.call.allowOnce": "Allow once",
+  "overview.call.allowOnceNote": "Allowed once, the command is checked again.",
+  "overview.call.allowAlwaysTitle": "Adds a rule for this command to the project's .claude/settings.local.json.",
   "overview.call.askPermission": "Needs permission · {tool}",
   "overview.call.askQuestion": "Question · {header}",
   "overview.call.moreFiles": {

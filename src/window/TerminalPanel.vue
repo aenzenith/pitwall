@@ -1656,7 +1656,7 @@ watch(panesOn, async (on) => {
   if (on) return;
   await nextTick();
   const id = active.value?.id;
-  if (id !== undefined && viewport.value) attach(id, viewport.value, !collapsed.value && !animating.value, panelTyping.value && !collapsed.value);
+  if (id !== undefined && viewport.value) attach(id, viewport.value, !collapsed.value && !animating.value, panelTyping.value && !collapsed.value, newTabSize);
 });
 
 // A tab the Overview's call held comes back: the one shown goes into the viewport again (a chat's
@@ -2844,7 +2844,7 @@ watch(
     // With panes, every terminal stands in its own pane (TerminalPanes): only the keyboard moves.
     if (id !== undefined && panesOn.value) {
       if (!onTabs && !collapsed.value && !quiet) focusView(id);
-    } else if (id !== undefined && viewport.value) attach(id, viewport.value, !collapsed.value && !animating.value, !onTabs && !collapsed.value && !quiet);
+    } else if (id !== undefined && viewport.value) attach(id, viewport.value, !collapsed.value && !animating.value, !onTabs && !collapsed.value && !quiet, newTabSize);
     if (onTabs) focusTab(id);
   },
   { immediate: true },

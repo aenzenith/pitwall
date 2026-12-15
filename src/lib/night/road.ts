@@ -5,6 +5,7 @@
 import { computed } from "vue";
 
 import { agentOf, agentOn } from "../agents";
+import { blockedSessions } from "../blockedOffer";
 import { clock, codeOf, failedStep, hostSettings, greenGone, isHidden, runEnd } from "../checkpoint";
 import { t } from "../i18n";
 import { lapAgent } from "../laps";
@@ -34,6 +35,7 @@ export const road = computed<Road>(() => {
   const list = lanes.value;
   const index = new Map(list.map((lane, i) => [lane.path, i]));
   const marks = today.value;
+  const blocked = blockedSessions.value;
 
   const roadLanes: RoadLane[] = list.map((lane) => {
     const crashed = marks.crashes.get(lane.path);
@@ -42,7 +44,7 @@ export const road = computed<Road>(() => {
       name: lane.name,
       serving: lane.serving,
       crashedAt: crashed === undefined ? null : minutes(crashed),
-      agents: lane.agents.map((agent) => ({ ...agent, since: agent.since === null ? null : minutes(agent.since), bg: agent.bg ? { ...agent.bg, since: minutes(agent.bg.since) } : null })),
+      agents: lane.agents.map((agent) => ({ ...agent, since: agent.since === null ? null : minutes(agent.since), bg: agent.bg ? { ...agent.bg, since: minutes(agent.bg.since) } : null, blocked: !!agent.session && blocked.has(agent.session) })),
       tabs: order.get(lane.path) ?? [],
       past: (marks.spans.get(lane.path) ?? []).map((span) => ({ start: minutes(span.start), end: minutes(span.end), agent: span.agent })),
       review: lane.reviews[0]?.id ?? null,

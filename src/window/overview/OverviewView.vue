@@ -29,6 +29,7 @@ import { projectAgent } from "../../lib/start";
 import { api, board, laps as lapState, now, sessions, snapshot } from "../../lib/store";
 import type { Agent, Card } from "../../lib/types";
 import { answer, answersHere, call, cardEdit, fly, focusLane, giveAtRefill, giveNow, lapOpen, openAgent, readRun, restart, review, selectLane, setGo, showCrash } from "./acts";
+import { useBlockedMarks } from "./blocked";
 import HorizonRuler from "./HorizonRuler.vue";
 import LanePanel from "./LanePanel.vue";
 import OverviewCall from "./OverviewCall.vue";
@@ -1253,6 +1254,8 @@ watch(
 );
 
 /* ---------- life ---------- */
+
+useBlockedMarks();
 
 let resized: ResizeObserver | null = null;
 let labelsTimer = 0;
@@ -3907,6 +3910,11 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 
 .overview .lb.bc.fin.codex {
   border-color: rgba(199, 204, 211, 0.3);
+}
+
+/* Finished with a command auto mode blocked: its word alone, in the warning's colour. */
+.overview .lb.bc.blk b {
+  color: var(--warn-text);
 }
 
 .overview .lb.bc .tool {

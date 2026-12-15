@@ -29,6 +29,8 @@ import { attach, fitView, giveBack, lend, lent, measure } from "../../lib/termin
 import type { Agent, Card, SessionRow } from "../../lib/types";
 import { asks, reveal, reviewOnBoard, sessionTab, type Call } from "./acts";
 import { useChatAsk, useScreenAsk } from "./askCall";
+import { offerTab, useBlockedOffer } from "./blocked";
+import BlockedOffer from "./BlockedOffer.vue";
 import CallAsk from "./CallAsk.vue";
 import { useLapCall } from "./lapCall";
 
@@ -50,7 +52,9 @@ import { useLapCall } from "./lapCall";
  *   and Reply (R), a box whose text goes to its tab as the terminal panel's send window sends it
  *   (`send_to_tabs`), the call closing once it went; Open in the terminal (T) and Show changes. A
  *   session in no tab of Pitwall's takes no reply here: it is brought up where it runs. Opened, its
- *   turn is seen (its light on the road goes out);
+ *   turn is seen (its light on the road goes out). A command auto mode blocked, while its terminal
+ *   offers to allow it, stands under what was said with the offer's two answers (1, 2), the call
+ *   closing once one was taken (BlockedOffer; a card in review's call too);
  * - a card in review: what its agent last said, the files Git sees changed in its project (the
  *   Files window's own `explorer_status`), and Move to Done, Give again (the Board's move into the
  *   agent's column), Show changes (the Files window on Source control) and the card on the Board.
@@ -491,7 +495,8 @@ onBeforeUnmount(() => {
 /* ---------- the keys ---------- */
 
 /** ⌘W closes the call and nothing behind it; ⌘T takes no keyboard to the panel while it is up. A
- * finished session's: R opens its reply box, T its terminal, while no field has the keyboard. */
+ * finished session's: R opens its reply box, T its terminal, while no field has the keyboard; 1 and
+ * 2 allow what auto mode blocked, while that shows (a card in review's call too). */
 function onKey(event: KeyboardEvent): void {
   if (closeChord(event)) {
     event.preventDefault();
@@ -499,9 +504,13 @@ function onKey(event: KeyboardEvent): void {
   } else if (terminalChord(event) && event.code === "KeyT") {
     event.preventDefault();
     event.stopPropagation();
-  } else if (props.call.kind === "finished" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && !(event.target instanceof Element && event.target.closest("input, textarea"))) {
+  } else if ((props.call.kind === "finished" || blocked.value) && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && !(event.target instanceof Element && event.target.closest("input, textarea"))) {
     const key = event.key.toLowerCase();
-    if (key === "r" && canReply.value) {
+    if (blocked.value && (key === "1" || key === "2")) {
+      event.preventDefault();
+      allow(key === "1" ? "once" : "always");
+    } else if (props.call.kind !== "finished") return;
+    else if (key === "r" && canReply.value) {
       event.preventDefault();
       openReply();
     } else if (key === "t") {
@@ -641,6 +650,20 @@ async function sendReply(): Promise<void> {
   }
 }
 
+/* ---------- what auto mode blocked: allowed from here ---------- */
+
+const {
+  offer: blocked,
+  sent: allowing,
+  taken: allowed,
+  allow,
+} = useBlockedOffer(() => ((props.call.kind === "finished" || props.call.kind === "review") && agent.value === "claude" ? offerTab(sessionId.value) : null));
+
+// Allowed: the offer is off its screen and a new turn under way.
+watch(allowed, (now) => {
+  if (now) dismiss();
+});
+
 /* ---------- a card's buttons ---------- */
 
 const busy = ref<"done" | "again" | null>(null);
@@ -767,6 +790,8 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
       <div v-else-if="said" class="said selectable"><Markdown :text="said" /></div>
       <p v-else class="hint">{{ t(agentKey("overview.call.saidNone", agent)) }}</p>
 
+      <Collapse :show="!!blocked"><BlockedOffer v-if="blocked" :offer="blocked" :sent="allowing" @allow="allow" /></Collapse>
+
       <!-- The box eases open and shut, never jumping in (the user's word, 6 Dec). -->
       <Collapse :show="replying">
         <div class="reply" data-h="field" @click="replyField?.focus()">
@@ -865,6 +890,8 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
         <div v-else-if="said" class="said selectable"><Markdown :text="said" /></div>
         <p v-else class="hint">{{ t(agentKey("overview.call.saidNone", agent)) }}</p>
       </template>
+
+      <Collapse :show="!!blocked"><BlockedOffer v-if="blocked" :offer="blocked" :sent="allowing" @allow="allow" /></Collapse>
 
       <div v-if="filesShown.length" class="files">
         <div v-for="file in filesShown" :key="file.path" class="fr" :title="file.path">
@@ -1440,7 +1467,7 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   color: var(--fl-label);
   white-space: nowrap;
 }
-/* The reply box's room (Collapse) keeps its height while what it said is squeezed in a full call:
+/* The reply box's and a blocked command's room (Collapse) keeps its height while what it said is squeezed in a full call:
    while it eases it clips, and a flex item that clips would be shrunk with it. */
 .fbody > :deep(.collapse) {
   flex-shrink: 0;

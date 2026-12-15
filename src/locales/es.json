@@ -4306,6 +4306,7 @@
   "overview.road.permission": "Permiso",
   "overview.road.asking": "Pregunta",
   "overview.road.finished": "Terminado",
+  "overview.road.blocked": "Bloqueado",
   "overview.road.background": "En segundo plano",
   "overview.road.background.shell": "shell",
   "overview.road.background.agents": {
@@ -4403,6 +4404,10 @@
   "overview.call.keyReply": "responder",
   "overview.call.keyTerminal": "terminal",
   "overview.call.keyBack": "volver",
+  "overview.call.blockedHead": "Bloqueado por el modo automático",
+  "overview.call.allowOnce": "Permitir una vez",
+  "overview.call.allowOnceNote": "Si lo permites una vez, se revisa de nuevo.",
+  "overview.call.allowAlwaysTitle": "Añade una regla para este comando en el .claude/settings.local.json del proyecto.",
   "overview.call.askPermission": "Pide permiso · {tool}",
   "overview.call.askQuestion": "Pregunta · {header}",
   "overview.call.moreFiles": {

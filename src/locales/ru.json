@@ -4545,6 +4545,7 @@
   "overview.road.permission": "Разрешение",
   "overview.road.asking": "Вопрос",
   "overview.road.finished": "Готово",
+  "overview.road.blocked": "Заблокировано",
   "overview.road.background": "В фоне",
   "overview.road.background.shell": "оболочка",
   "overview.road.background.agents": {
@@ -4645,6 +4646,10 @@
   "overview.call.keyReply": "ответить",
   "overview.call.keyTerminal": "терминал",
   "overview.call.keyBack": "назад",
+  "overview.call.blockedHead": "Заблокировано автоматическим режимом",
+  "overview.call.allowOnce": "Разрешить один раз",
+  "overview.call.allowOnceNote": "Разовое разрешение проверяется снова.",
+  "overview.call.allowAlwaysTitle": "Добавит правило для этой команды в .claude/settings.local.json проекта.",
   "overview.call.askPermission": "Нужно разрешение · {tool}",
   "overview.call.askQuestion": "Вопрос · {header}",
   "overview.call.moreFiles": {

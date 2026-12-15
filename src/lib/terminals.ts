@@ -604,9 +604,11 @@ setInterval(() => {
 /**
  * Puts the terminal into `host` and, unless `focus` is false (the keyboard is picking tabs),
  * focuses it. With `fit` it is also sized to the host; a collapsed panel passes false, so the
- * shell isn't squeezed to its tab row.
+ * shell isn't squeezed to its tab row: a view first made there is drawn at `size` (the open panel's,
+ * which its program draws at), or its screen would be read wrapped at xterm's own 80 columns
+ * (`screenOf`).
  */
-export function attach(id: number, host: HTMLElement, fit = true, focus = true): void {
+export function attach(id: number, host: HTMLElement, fit = true, focus = true, size?: () => { cols: number; rows: number } | null): void {
   // A tab the Overview's call holds stays where the call put it: the panel can't take it back.
   if (lent.value === id && host !== lentHost) return;
   // A chat has no xterm and no PTY: it draws itself (ChatView), and only takes the keyboard.
@@ -614,7 +616,13 @@ export function attach(id: number, host: HTMLElement, fit = true, focus = true):
     if (focus) chatHosts.get(id)?.focus();
     return;
   }
-  const view = views.get(id) ?? create(id);
+  let view = views.get(id);
+  if (!view) {
+    const woken = asleep.has(id);
+    view = create(id);
+    const room = fit || woken ? null : size?.();
+    if (room) view.term.resize(room.cols, room.rows);
+  }
   if (view.element.parentElement !== host) {
     host.replaceChildren(view.element);
   }

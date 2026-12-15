@@ -4178,6 +4178,7 @@
   "overview.road.permission": "İzin",
   "overview.road.asking": "Soru",
   "overview.road.finished": "Bitti",
+  "overview.road.blocked": "Engellendi",
   "overview.road.background": "Arka planda",
   "overview.road.background.shell": "kabuk",
   "overview.road.background.agents": {
@@ -4272,6 +4273,10 @@
   "overview.call.keyReply": "yanıtla",
   "overview.call.keyTerminal": "terminal",
   "overview.call.keyBack": "geri",
+  "overview.call.blockedHead": "Otomatik kip engelledi",
+  "overview.call.allowOnce": "Bir kez izin ver",
+  "overview.call.allowOnceNote": "Bir kezlik izinde komut yeniden denetlenir.",
+  "overview.call.allowAlwaysTitle": "Bu komutun izni projenin .claude/settings.local.json dosyasına yazılır.",
   "overview.call.askPermission": "İzin istiyor · {tool}",
   "overview.call.askQuestion": "Soru · {header}",
   "overview.call.moreFiles": {

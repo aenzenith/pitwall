@@ -4,6 +4,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Allow a blocked command from the Overview",
+        "tr": "Engellenen komuta Genel bakıştan izin ver",
+        "de": "Blockierte Befehle in der Übersicht erlauben",
+        "es": "Permite un comando bloqueado desde el Resumen",
+        "ru": "Разрешай заблокированные команды прямо в «Обзоре»",
+        "ja": "ブロックされたコマンドを概要から許可",
+        "zh-Hans": "在概览里直接允许被拦截的命令"
+      },
+      "body": {
+        "en": "When auto mode blocks a command and Claude stops there, its light on the road now says Blocked. Click it to see the command and allow it once or always, without opening the terminal.",
+        "tr": "Otomatik kip bir komutu engelleyip Claude orada durunca yoldaki ışığında artık Engellendi yazıyor. Işığa tıklayıp komutu görebilir, terminali açmadan bir kez ya da hep izin verebilirsin.",
+        "de": "Blockiert der Auto-Modus einen Befehl und Claude hört dort auf, steht an seinem Licht jetzt Blockiert. Klick darauf, sieh dir den Befehl an und erlaube ihn einmal oder immer, ganz ohne Terminal.",
+        "es": "Cuando el modo automático bloquea un comando y Claude se detiene ahí, su luz en la carretera ahora dice Bloqueado. Haz clic para ver el comando y permitirlo una vez o siempre, sin abrir la terminal.",
+        "ru": "Если автоматический режим заблокировал команду и Claude на этом остановился, у его огонька теперь написано «Заблокировано». Нажми на него, посмотри команду и разреши её один раз или навсегда, не открывая терминал.",
+        "ja": "自動モードがコマンドをブロックして Claude が止まると、道路のライトに「ブロック」と出るようになりました。クリックすればコマンドを確認して、ターミナルを開かずに一度だけ、または常に許可できます。",
+        "zh-Hans": "自动模式拦截了命令、Claude 停在那里时，路面上的灯现在会写着“已拦截”。点一下就能看到那个命令，允许一次或始终允许，不用打开终端。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Codex's fuel now mentions ChatGPT",
         "tr": "Codex yakıtında artık ChatGPT de hatırlatılıyor",
         "de": "Codex' Tank weist jetzt auf ChatGPT hin",

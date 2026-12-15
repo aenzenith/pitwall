@@ -4053,6 +4053,7 @@
   "overview.road.permission": "授权",
   "overview.road.asking": "提问",
   "overview.road.finished": "完成",
+  "overview.road.blocked": "已拦截",
   "overview.road.background": "后台运行",
   "overview.road.background.shell": "Shell",
   "overview.road.background.agents": {
@@ -4144,6 +4145,10 @@
   "overview.call.keyReply": "回复",
   "overview.call.keyTerminal": "终端",
   "overview.call.keyBack": "返回",
+  "overview.call.blockedHead": "自动模式已拦截",
+  "overview.call.allowOnce": "允许一次",
+  "overview.call.allowOnceNote": "只允许一次时，命令会再检查一遍。",
+  "overview.call.allowAlwaysTitle": "在项目的 .claude/settings.local.json 中为此命令添加一条规则。",
   "overview.call.askPermission": "等待授权 · {tool}",
   "overview.call.askQuestion": "提问 · {header}",
   "overview.call.moreFiles": {

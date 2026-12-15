@@ -4053,6 +4053,7 @@
   "overview.road.permission": "許可",
   "overview.road.asking": "質問",
   "overview.road.finished": "完了",
+  "overview.road.blocked": "ブロック",
   "overview.road.background": "バックグラウンド",
   "overview.road.background.shell": "シェル",
   "overview.road.background.agents": {
@@ -4144,6 +4145,10 @@
   "overview.call.keyReply": "返信",
   "overview.call.keyTerminal": "ターミナル",
   "overview.call.keyBack": "戻る",
+  "overview.call.blockedHead": "自動モードがブロックしました",
+  "overview.call.allowOnce": "一度だけ許可",
+  "overview.call.allowOnceNote": "一度だけ許可した場合、コマンドはもう一度確認されます。",
+  "overview.call.allowAlwaysTitle": "このコマンドのルールをプロジェクトの .claude/settings.local.json に追加します。",
   "overview.call.askPermission": "許可待ち · {tool}",
   "overview.call.askQuestion": "質問 · {header}",
   "overview.call.moreFiles": {
