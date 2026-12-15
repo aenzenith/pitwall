@@ -93,6 +93,9 @@ const panelHeld = inject(PANEL_HELD, null);
 const root = ref<HTMLElement | null>(null);
 const scroller = ref<HTMLElement | null>(null);
 const thread = ref<HTMLElement | null>(null);
+/** Over the thread, the fraction of a pixel that makes the conversation a whole number of pixels
+ * high (`evenOut`). */
+const leadBox = ref<HTMLElement | null>(null);
 const composer = ref<(InstanceType<typeof Composer> & ComposerApi) | null>(null);
 
 /* ---------- reading the chat ---------- */
@@ -231,12 +234,44 @@ function keepHeld(): void {
   held.at = at;
 }
 
+/* WebKit scrolls by whole pixels, and a turn is a fraction of a pixel high or more: each step of
+   turns drawn over the top, each turn's Markdown coming in, moved what was in view by the fraction
+   the whole took on, up to a pixel, held where it was or at the end alike, up and down a dozen
+   times as a long chat came up after its tab was picked (the user's word, 15 Dec: "hala daha
+   titreme oluyor sekme geçişinde"). The fraction is taken up over the thread (`leadBox`, under a
+   pixel, never watched by the conversation's size observer, which it would wake again), before
+   anything is put in its place by the scroll position: a view at its end has the conversation a
+   whole number of pixels high, and a view holding a turn keeps that turn's fraction, so what is
+   added over the view moves it by whole pixels. A view the user left elsewhere is left alone, as
+   the words coming at the end would otherwise move what is read up there. */
+const EVEN = 1 / 128;
+let lead = 0;
+const fraction = (value: number): number => value - Math.floor(value);
+function evenOut(): void {
+  const el = thread.value;
+  const box = leadBox.value;
+  const view = scroller.value;
+  if (!el || !box || !view) return;
+  let next: number;
+  if (empty.value) next = 0;
+  else if (following) {
+    const height = el.getBoundingClientRect().height;
+    next = Math.ceil(height - EVEN) - height;
+  } else if (held?.turn.isConnected) next = fraction(lead + fraction(held.at) - fraction(startOf(held.turn, view)));
+  else return;
+  if (next < EVEN || next > 1 - EVEN) next = 0;
+  if (Math.abs(next - lead) < EVEN) return;
+  lead = next;
+  box.style.height = `${next}px`;
+}
+
 /** `count` more of the page's turns drawn over the top; what is in view stays where it is. */
 async function drawMore(count: number): Promise<void> {
   hold(thread.value?.querySelector<HTMLElement>(":scope > [data-turn]") ?? null);
   const next = drawn.value + count;
   drawn.value = next >= wanted.value ? shownCount.value : next;
   await nextTick();
+  evenOut();
   keepHeld();
 }
 
@@ -949,6 +984,7 @@ onMounted(() => {
   following = ui.value.stuck;
   void nextTick(() => {
     const box = scroller.value;
+    evenOut();
     if (!following && ui.value.scroll !== null && box) {
       const turn = placed && place ? thread.value?.querySelector<HTMLElement>(`:scope > [data-turn="${CSS.escape(place.key)}"]`) : null;
       if (turn && place) {
@@ -962,6 +998,7 @@ onMounted(() => {
     void cover();
   });
   grower = new ResizeObserver(() => {
+    evenOut();
     containSoon();
     skipScrollersSoon();
     if (following) toEnd();
@@ -1806,6 +1843,7 @@ const retryText = computed(() => {
         @keydown="userScrolls"
         @pointerdown="pressScroller"
       >
+        <div ref="leadBox" aria-hidden="true"></div>
         <div ref="thread" :class="['thread', { blank: empty && !exited }]">
           <!-- Nothing yet: what a chat is for, and a few ways to begin (V16). -->
           <!-- Only once the buffer was read: a chat opened with its first message never flashes it. -->
