@@ -39,10 +39,15 @@ pub const ENV: &str = "CLAUDE_CONFIG_DIR";
 /// sessions and their logs (with the projects' memory), which Pitwall follows, and the editors'
 /// lock files, by which Claude finds the editor it runs beside.
 pub const ALWAYS: [&str; 3] = ["projects", "sessions", "ide"];
-/// What it links to as well with the main account's settings shared: its instructions, settings
-/// (and so the hooks in them), skills, agents, commands, output styles, plugins and keys. Never
-/// its sign-in, its `.claude.json` (sign-in and MCP servers) or any running Claude's own state.
-pub const SHARED: [&str; 8] = ["CLAUDE.md", "settings.json", "skills", "agents", "commands", "output-styles", "plugins", "keybindings.json"];
+/// What it links to as well with the main account's settings shared: its instructions
+/// (`INSTRUCTIONS`), settings (and so the hooks in them), skills, agents, commands, output styles,
+/// plugins and keys. Never its sign-in, its `.claude.json` (sign-in and MCP servers) or any running
+/// Claude's own state.
+pub const SHARED: [&str; 9] = ["CLAUDE.md", "rules", "settings.json", "skills", "agents", "commands", "output-styles", "plugins", "keybindings.json"];
+/// The user's own instructions, of `SHARED`. Claude Code 2.1.347 reads them in the configuration
+/// folder it is given alone; until then it found the main account's in `~/.claude` too, from any
+/// project under the home folder, whatever the account's folder held.
+const INSTRUCTIONS: [&str; 2] = ["CLAUDE.md", "rules"];
 
 /// The Keychain item Claude Code keeps the sign-in of the account in `dir` in (none: the main
 /// one). Claude Code names it from the variable's value, as given: `-` and the first 8 hex
@@ -254,17 +259,42 @@ pub fn prepare(home: &Path, dir: &Path, shared: bool) -> Result<Prepared, String
     let main = main_dir(home);
     let wanted = ALWAYS.iter().chain(if shared { SHARED.iter() } else { [].iter() });
     for name in wanted {
-        let (target, link) = (main.join(name), dir.join(name));
-        if link.symlink_metadata().is_ok() || target.symlink_metadata().is_err() {
-            continue;
+        match link_to(&main, dir, name) {
+            Ok(link) => prepared.links.extend(link),
+            Err(error) => {
+                prepared.undo(dir);
+                return Err(t!("core.accounts.folderMake", error = error));
+            }
         }
-        if let Err(error) = symlink(&target, &link) {
-            prepared.undo(dir);
-            return Err(t!("core.accounts.folderMake", error = error));
-        }
-        prepared.links.push(link);
     }
     Ok(prepared)
+}
+
+/// Links `name` in `dir` to the main account's, when that is there and `dir` has nothing of that
+/// name: the link made, or none.
+fn link_to(main: &Path, dir: &Path, name: &str) -> std::io::Result<Option<PathBuf>> {
+    let (target, link) = (main.join(name), dir.join(name));
+    if link.symlink_metadata().is_ok() || target.symlink_metadata().is_err() {
+        return Ok(None);
+    }
+    symlink(&target, &link)?;
+    Ok(Some(link))
+}
+
+/// Links the main account's `INSTRUCTIONS` into the folder of an account already added that goes
+/// by them and lacks one: added before Pitwall linked `rules`, or before the main account had any.
+/// Such an account shares the main one's settings, or has its `CLAUDE.md` from it (settings of its
+/// own were in the folder when it was added). An account with settings of its own gets nothing, and
+/// nothing that is there is replaced.
+pub fn link_instructions(main: &Path, account: &ClaudeAccount) {
+    let dir = Path::new(&account.dir);
+    let goes_by_them = account.shared || fs::read_link(dir.join("CLAUDE.md")).is_ok_and(|to| to == main.join("CLAUDE.md"));
+    if !goes_by_them || !dir.is_dir() {
+        return;
+    }
+    for name in INSTRUCTIONS {
+        let _ = link_to(main, dir, name);
+    }
 }
 
 /// Takes Pitwall's links out of `dir`: only a link named as one of `ALWAYS` or `SHARED` that
@@ -501,6 +531,56 @@ mod tests {
         symlink(&elsewhere, &dir.join("agents")).unwrap();
         assert_eq!(unlink(home, &dir), 4);
         assert_eq!(names(&dir), ["CLAUDE.md", "agents"]);
+        assert_eq!(listing(&main), before, "the main account's folder is as it was");
+    }
+
+    /// An account added before Pitwall linked the main one's rules gets them, else Claude Code
+    /// works without them and says nothing. What the folder holds of its own stays, and an account
+    /// with settings of its own is left alone.
+    #[test]
+    fn an_account_already_added_gets_the_instructions_it_shares() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let main = main_dir(home);
+        fs::create_dir_all(main.join("rules")).unwrap();
+        fs::write(main.join("rules/style.md"), "main").unwrap();
+        fs::write(main.join("CLAUDE.md"), "main").unwrap();
+        fs::write(main.join("settings.json"), "{}").unwrap();
+        let before = listing(&main);
+        let added = |name: &str, shared: bool| {
+            let dir = home.join(name);
+            fs::create_dir(&dir).unwrap();
+            let account = ClaudeAccount { id: name.into(), name: name.into(), dir: dir.to_string_lossy().into_owned(), shared, sync: true };
+            (dir, account)
+        };
+
+        let (shared, account) = added("shared", true);
+        link_instructions(&main, &account);
+        link_instructions(&main, &account);
+        assert_eq!(names(&shared), ["CLAUDE.md", "rules"], "the instructions alone");
+        assert_eq!(fs::read_to_string(shared.join("rules/style.md")).unwrap(), "main");
+
+        let (own, account) = added("own", true);
+        fs::create_dir(own.join("rules")).unwrap();
+        fs::write(own.join("CLAUDE.md"), "mine").unwrap();
+        link_instructions(&main, &account);
+        assert_eq!((names(&own.join("rules")).len(), fs::read_to_string(own.join("CLAUDE.md")).unwrap()), (0, "mine".into()), "its own stay");
+
+        // Its folder had a settings file of its own when it was added, the rest linked.
+        let (mixed, account) = added("mixed", false);
+        fs::write(mixed.join("settings.json"), "mine").unwrap();
+        symlink(&main.join("CLAUDE.md"), &mixed.join("CLAUDE.md")).unwrap();
+        link_instructions(&main, &account);
+        assert_eq!(names(&mixed), ["CLAUDE.md", "rules", "settings.json"]);
+
+        let (apart, account) = added("apart", false);
+        link_instructions(&main, &account);
+        assert!(names(&apart).is_empty(), "settings of its own: none of the main one's");
+
+        let (gone, account) = added("gone", true);
+        fs::remove_dir(&gone).unwrap();
+        link_instructions(&main, &account);
+        assert!(!gone.exists(), "a folder that is gone isn't made again");
         assert_eq!(listing(&main), before, "the main account's folder is as it was");
     }
 

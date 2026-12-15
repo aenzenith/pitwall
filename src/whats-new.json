@@ -1,88 +1,25 @@
 {
-  "since": "1.40.0",
+  "since": "1.41.0",
   "notes": [
     {
-      "kind": "new",
-      "title": {
-        "en": "Meet Delta, Pitwall's own assistant",
-        "tr": "Pitwall'un kendi asistanı Delta geldi",
-        "de": "Delta ist da, Pitwalls eigener Assistent",
-        "es": "Llega Delta, el asistente de Pitwall",
-        "ru": "Знакомьтесь: Delta, ассистент Pitwall",
-        "ja": "Pitwall のアシスタント Delta が登場しました",
-        "zh-Hans": "Pitwall 有了自己的助手 Delta"
-      },
-      "body": {
-        "en": "Turn it on in Settings › Assistant and ask it what's going on, your ClickUp tasks, meetings and mail too. It opens tabs or tidies the Board once you OK its card, and can brief you every morning.",
-        "tr": "Ayarlar › Asistan'dan açınca neler olup bittiğini, ClickUp görevlerini, toplantılarını ve maillerini ona sorabilirsin. Sekme açar ya da Panoyu toparlar ama önce bir kartla sana sorar. İstersen her sabah sana brifing de verir.",
-        "de": "Schalte ihn unter Einstellungen › Assistent ein und frag ihn, was los ist, auch nach ClickUp-Aufgaben, Terminen und Mails. Er öffnet Tabs oder räumt das Board auf, sobald du seine Karte bestätigst, und gibt dir morgens ein Briefing.",
-        "es": "Actívalo en Ajustes › Asistente y pregúntale qué está pasando, también por tus tareas de ClickUp, tus reuniones y tu correo. Abre pestañas u ordena el Tablero cuando apruebas su tarjeta, y cada mañana puede darte un informe.",
-        "ru": "Включи его в Настройках › Ассистент и спрашивай, что происходит, в том числе о задачах ClickUp, встречах и почте. Он открывает вкладки и наводит порядок на Доске, когда ты одобришь его карточку, а по утрам может присылать сводку.",
-        "ja": "設定 › アシスタントでオンにすると、今の状況はもちろん、ClickUp のタスクや会議、メールのことも聞けます。タブを開いたりボードを整理したりする前にはカードで確認し、毎朝ブリーフィングも届けてくれます。",
-        "zh-Hans": "在“设置 › 助手”里打开它，就能问它现在的情况，ClickUp 任务、会议和邮件也能问。它会先用卡片问你，再去开标签页或整理看板，每天早上还能给你一份简报。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Voice messages use Pitwall's own model",
-        "tr": "Sesli mesajlar Pitwall'un kendi modeliyle yazılıyor",
-        "de": "Sprachnachrichten mit Pitwalls eigenem Modell",
-        "es": "Los mensajes de voz usan el modelo de Pitwall",
-        "ru": "Голосовые сообщения теперь пишет модель Pitwall",
-        "ja": "音声メッセージは Pitwall のモデルで文字に",
-        "zh-Hans": "语音消息改用 Pitwall 自己的模型"
-      },
-      "body": {
-        "en": "macOS Dictation is gone from voice messages. On a Mac too, they're now written down by the model Pitwall downloads, and you fetch it once with your first one.",
-        "tr": "Sesli mesajlardaki macOS Dikte seçeneği kalktı. Mac'te de mesajlarını artık Pitwall'un indirdiği model yazıyor, ilk sesli mesajında modeli bir kez indirmen yetiyor.",
-        "de": "Das macOS-Diktat ist aus den Sprachnachrichten verschwunden. Auch auf dem Mac schreibt sie jetzt das Modell, das Pitwall lädt. Du holst es einmal bei deiner ersten Nachricht.",
-        "es": "El dictado de macOS ya no está en los mensajes de voz. También en el Mac los pasa a texto el modelo que descarga Pitwall, y basta con bajarlo una vez en tu primer mensaje.",
-        "ru": "Диктовки macOS в голосовых сообщениях больше нет. Теперь и на Mac их записывает модель, которую загружает Pitwall: достаточно один раз скачать её при первом сообщении.",
-        "ja": "音声メッセージから macOS の音声入力がなくなりました。Mac でも Pitwall がダウンロードするモデルが文字にします。最初のメッセージのときに一度ダウンロードするだけです。",
-        "zh-Hans": "语音消息里的 macOS 听写已经去掉了。在 Mac 上也改由 Pitwall 下载的模型来转写，第一次发语音时下载一次就行。"
-      }
-    },
-    {
       "kind": "fix",
       "title": {
-        "en": "Mail keeps its layout",
-        "tr": "Postada sıkışan sütunlar ve resimler düzeltildi",
-        "de": "Mails behalten ihr Layout",
-        "es": "El correo conserva su diseño",
-        "ru": "Письма больше не теряют вёрстку",
-        "ja": "メールのレイアウトが崩れなくなりました",
-        "zh-Hans": "邮件排版不再错乱"
+        "en": "Your rules work on other accounts again",
+        "tr": "Diğer hesaplarda okunmayan kurallar düzeltildi",
+        "de": "Deine Regeln gelten wieder in anderen Konten",
+        "es": "Tus reglas vuelven a valer en las otras cuentas",
+        "ru": "Твои правила снова работают в других аккаунтах",
+        "ja": "ほかのアカウントでもルールがまた効くようになりました",
+        "zh-Hans": "其他账户又能用上你的规则了"
       },
       "body": {
-        "en": "In some mails a narrow column stacked its words letter by letter and small pictures were squeezed into slivers. They now look as they were sent.",
-        "tr": "Bazı maillerde dar bir sütunun yazısı harf harf alta kayıyor, küçük resimler ince bir çizgiye dönüyordu. Artık mail gönderildiği gibi görünüyor.",
-        "de": "In manchen Mails stapelte eine schmale Spalte ihre Wörter Buchstabe für Buchstabe, und kleine Bilder wurden zu schmalen Strichen. Jetzt sehen sie aus wie verschickt.",
-        "es": "En algunos correos, una columna estrecha apilaba sus palabras letra a letra y las imágenes pequeñas quedaban aplastadas. Ahora se ven tal como se enviaron.",
-        "ru": "В некоторых письмах узкая колонка складывала слова по букве в столбик, а маленькие картинки сжимались в полоску. Теперь письма выглядят так, как их отправили.",
-        "ja": "一部のメールで、狭い列の文字が一文字ずつ縦に並んだり、小さな画像が細い線のように潰れたりしていました。今は送られたとおりに表示されます。",
-        "zh-Hans": "有些邮件里，窄栏的文字会一个字母一行地往下排，小图片也被挤成一条细线。现在邮件会按发出时的样子显示。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Chats no longer flicker as you switch to them",
-        "tr": "Sohbete geçerken görülen titreme düzeltildi",
-        "de": "Chats flackern beim Wechseln nicht mehr",
-        "es": "El chat ya no parpadea al cambiar a él",
-        "ru": "Чат больше не мигает при переключении",
-        "ja": "チャットに切り替えてもちらつかなくなりました",
-        "zh-Hans": "切换到对话时不再闪烁"
-      },
-      "body": {
-        "en": "Coming back to a chat from another project or tab, its long messages flashed open and the words shook for a moment. Now it comes back still, just as you left it.",
-        "tr": "Başka bir projeden ya da sekmeden bir sohbete dönünce uzun mesajlar bir an açılıyor, yazılar titriyordu. Artık sohbet kıpırdamadan, bıraktığın gibi geri geliyor.",
-        "de": "Kamst du von einem anderen Projekt oder Tab zu einem Chat zurück, klappten lange Nachrichten kurz auf und der Text zitterte. Jetzt ist er ruhig wieder da, genau so, wie du ihn verlassen hast.",
-        "es": "Al volver a un chat desde otro proyecto o pestaña, los mensajes largos se abrían un instante y el texto temblaba. Ahora vuelve quieto, tal como lo dejaste.",
-        "ru": "Когда ты возвращался в чат из другого проекта или вкладки, длинные сообщения на миг раскрывались, а текст дрожал. Теперь он открывается спокойно, ровно таким, каким ты его оставил.",
-        "ja": "別のプロジェクトやタブからチャットに戻ると、長いメッセージが一瞬広がり、文字が揺れていました。今は揺れずに、離れたときのままの姿で戻ります。",
-        "zh-Hans": "从别的项目或标签页回到对话时，长消息会闪开一下，文字也会抖动。现在它会稳稳地回来，和你离开时一模一样。"
+        "en": "Since Claude Code 2.1.347, Claude working with another account no longer read the rules in ~/.claude/rules. Accounts that use the main account's settings have them back.",
+        "tr": "Claude Code 2.1.347 ile birlikte, başka bir hesapla çalışan Claude ~/.claude/rules içindeki kurallarını okumaz olmuştu. Ana hesabın ayarlarını kullanan hesaplarda kuralların yeniden geçerli.",
+        "de": "Seit Claude Code 2.1.347 las Claude mit einem anderen Konto deine Regeln in ~/.claude/rules nicht mehr. Konten, die die Einstellungen des Hauptkontos verwenden, haben sie jetzt wieder.",
+        "es": "Desde Claude Code 2.1.347, Claude ya no leía tus reglas de ~/.claude/rules al trabajar con otra cuenta. Las cuentas que usan los ajustes de la principal vuelven a tenerlas.",
+        "ru": "Начиная с Claude Code 2.1.347, Claude в другом аккаунте перестал читать правила из ~/.claude/rules. Аккаунты с настройками основного снова их получают.",
+        "ja": "Claude Code 2.1.347 から、別のアカウントで動く Claude は ~/.claude/rules のルールを読まなくなっていました。メインアカウントの設定を使うアカウントでは、また読み込まれます。",
+        "zh-Hans": "从 Claude Code 2.1.347 起，用其他账户运行的 Claude 不再读取 ~/.claude/rules 里的规则。使用主账户设置的账户现在又能读到了。"
       }
     }
   ]

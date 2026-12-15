@@ -69,8 +69,10 @@ impl Core {
     }
 
     /// An agent was turned on or off, or found: its watch starts or stops (`follow_agents`), the
-    /// radio's endpoint follows (`radio_follow`) and the window hears of it.
+    /// radio's endpoint follows (`radio_follow`), Claude's accounts get the instructions they share
+    /// (`account_instructions`) and the window hears of it.
     pub fn agents_changed(self: &Arc<Self>) {
+        self.account_instructions();
         self.follow_agents();
         self.radio_follow();
         // Nothing on the board waits for an agent that is off.
@@ -227,8 +229,9 @@ mod tests {
     }
 
     /// Claude turned off is read for nothing, as any agent: its logs aren't scanned, its last
-    /// words aren't read, its running sessions aren't looked for and its radio isn't turned on,
-    /// from the start that finds it off too. On again, it is followed as before.
+    /// words aren't read, its running sessions aren't looked for, its radio isn't turned on and no
+    /// account's folder is touched, from the start that finds it off too. On again, it is followed
+    /// as before, its accounts with the instructions they share.
     #[test]
     fn claude_turned_off_is_read_for_nothing() {
         let tmp = tempfile::tempdir().unwrap();
@@ -255,12 +258,25 @@ mod tests {
         assert_eq!(core.running_cached(), None);
         assert!(core.radio_set(true).is_err(), "its radio isn't turned on");
 
+        fs::create_dir_all(tmp.path().join("claude").join("rules")).unwrap();
+        let account = tmp.path().join("account");
+        fs::create_dir_all(&account).unwrap();
+        let other = crate::settings::ClaudeAccount { id: "a".into(), name: "Work".into(), dir: account.to_string_lossy().into_owned(), shared: true, sync: true };
+        core.change_accounts(|accounts| {
+            accounts.others.push(other);
+            Ok(())
+        })
+        .unwrap();
+
         let again = core_in(tmp.path());
         assert!(!again.agent_on(Agent::Claude) && again.sessions_cache().claude_off, "and so after a start");
         assert!(!claude_scanned(&again));
+        again.agents_changed();
+        assert!(!account.join("rules").exists(), "off: nothing goes into its account");
 
         again.agent_set_on(Agent::Claude, true).unwrap();
         assert!(claude_scanned(&again), "on: followed again");
+        assert!(account.join("rules").is_dir(), "its account has the main one's rules");
         assert_eq!(again.last_message(id).as_deref(), Some("Done here."));
     }
 }

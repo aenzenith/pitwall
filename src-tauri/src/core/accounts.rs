@@ -269,6 +269,21 @@ impl Core {
         file.symlink_metadata().is_ok() && real(&file).is_some_and(|file| Some(file) == real(&self.cfg.claude_settings))
     }
 
+    /// Every account that goes by the main one's instructions has them in its folder
+    /// (`accounts::link_instructions`), before a Claude starts with it: at a start, and as Claude is
+    /// turned on (`agents_changed`). Nothing is looked at while Claude is off.
+    pub(super) fn account_instructions(&self) {
+        let Some(main) = self.cfg.claude_settings.parent() else {
+            return;
+        };
+        if !self.agent_on(Agent::Claude) {
+            return;
+        }
+        for account in self.accounts().others {
+            accounts::link_instructions(main, &account);
+        }
+    }
+
     /// The hook in the own settings of every account whose settings aren't the main one's (one
     /// set to share them whose folder had a settings file of its own keeps that one).
     pub(super) fn account_hooks(&self, install: bool) {
