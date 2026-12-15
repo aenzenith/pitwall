@@ -11,7 +11,7 @@ import { agentName, multiAgent } from "../lib/agents";
 import { codexFuel, fuelAgents, fuelPicked as picked, fuelShown as agent } from "../lib/codexFuel";
 import { duration } from "../lib/day";
 import { ago } from "../lib/format";
-import { clockText, cluster, errorKeys, isStale, leftAtRefill, pace as paceOf } from "../lib/fuel";
+import { chatGptShares, clockText, cluster, errorKeys, isStale, leftAtRefill, pace as paceOf } from "../lib/fuel";
 import { language, t } from "../lib/i18n";
 import { openInPanel } from "../lib/panel";
 import { dragRegion } from "../lib/platform";
@@ -527,7 +527,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
         :today="today"
         :limits="windows.length > 0"
         :stale="stale"
-        :last-read="isCodex && limits?.fetchedAt ? { at: limits.fetchedAt, now } : null"
+        :last-read="isCodex && limits?.fetchedAt ? { at: limits.fetchedAt, now, chatGpt: chatGptShares(limits.plan) } : null"
       />
       </div>
       <FuelToday v-if="!firstLoad && !unreadOnly" class="today" :agent="agent" :today="today" :stale="stale" />

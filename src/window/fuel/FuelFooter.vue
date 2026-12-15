@@ -19,9 +19,10 @@ import LimitList from "./LimitList.vue";
  * limits without a dial (with a button that lists them), today's top model; and the 90 %
  * notification chip across from them. `rest`: the used limits
  * without a dial; `extraOnGauge`: Extra Usage has one. `lastRead`: Codex's (whose limits are as
- * fresh as its last request), first on the line in place of Extra Usage: when they were read.
+ * fresh as its last request), first on the line in place of Extra Usage: when they were read, and
+ * on a plan ChatGPT shares (`chatGpt`), that its use shows only with Codex's next request.
  */
-const props = defineProps<{ rest: UsageWindow[]; extra: UsageExtra | null; extraOnGauge: boolean; today: SpendToday | null; limits: boolean; stale: boolean; lastRead?: { at: number; now: number } | null }>();
+const props = defineProps<{ rest: UsageWindow[]; extra: UsageExtra | null; extraOnGauge: boolean; today: SpendToday | null; limits: boolean; stale: boolean; lastRead?: { at: number; now: number; chatGpt: boolean } | null }>();
 
 const LIST_ID = "fuel-limits";
 
@@ -67,6 +68,7 @@ const lastReadText = computed(() => (props.lastRead ? t("fuel.foot.lastRead.code
     <div class="line">
       <p class="facts" data-swap>
         <span v-if="lastReadText" class="fact">{{ lastReadText }}</span>
+        <span v-if="lastRead?.chatGpt" class="fact sentence">{{ t("fuel.foot.chatgpt.codex") }}</span>
         <span v-if="extraText" class="fact">{{ extraText }}</span>
         <span v-if="rest.length" class="fact">{{ t("fuel.foot.more", { count: rest.length }) }}</span>
         <button v-if="canList" type="button" class="toggle" :aria-expanded="shown" :aria-controls="LIST_ID" @click="shown = !shown">
@@ -114,6 +116,11 @@ const lastReadText = computed(() => (props.lastRead ? t("fuel.foot.lastRead.code
 
 .fact {
   white-space: nowrap;
+}
+
+/* A sentence, not a label: it may wrap in a narrow window. */
+.sentence {
+  white-space: normal;
 }
 
 /* " · " between the parts, none before the first. */

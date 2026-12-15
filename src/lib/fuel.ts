@@ -223,6 +223,13 @@ export function leadOf(limits: UsageState | null | undefined, now: number): Usag
   return found ? current(found, now) : null;
 }
 
+/** Whether ChatGPT spends the same limits as Codex on `plan` (a reading's, `plan_name` in the
+ * core's `codex_usage.rs`): Plus, Pro and ChatGPT Business, which Codex calls `team` (its own
+ * `business` is an Enterprise one). */
+export function chatGptShares(plan: string | null | undefined): boolean {
+  return /^(Plus|Pro|Prolite|Promax|Team|Self Serve Business .+)$/.test(plan ?? "");
+}
+
 /**
  * A model id as people say it: `claude-opus-5-5` → `Opus 5.5`, `claude-3-5-sonnet-20241022` →
  * `3.5 Sonnet`, `us.anthropic.claude-sonnet-4-5-20250929-v1:0[1m]` → `Sonnet 4.5`.

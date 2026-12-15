@@ -2,6 +2,27 @@
   "since": "1.41.0",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Codex's fuel now mentions ChatGPT",
+        "tr": "Codex yakıtında artık ChatGPT de hatırlatılıyor",
+        "de": "Codex' Tank weist jetzt auf ChatGPT hin",
+        "es": "El combustible de Codex ya te recuerda ChatGPT",
+        "ru": "Топливо Codex теперь напоминает о ChatGPT",
+        "ja": "Codex の燃料に ChatGPT の分の案内が付きました",
+        "zh-Hans": "Codex 燃料现在会提醒你 ChatGPT 的用量"
+      },
+      "body": {
+        "en": "On Plus, Pro and Business, ChatGPT and Codex now share one allowance. The Fuel page reminds you that what you use in ChatGPT only shows up with Codex's next request.",
+        "tr": "Plus, Pro ve Business'ta ChatGPT ile Codex artık aynı kullanım hakkını paylaşıyor. Yakıt sayfası da ChatGPT'de harcadığının Codex'in bir sonraki isteğinde görüneceğini hatırlatıyor.",
+        "de": "Bei Plus, Pro und Business teilen sich ChatGPT und Codex jetzt ein Kontingent. Die Seite Tank erinnert dich daran, dass deine ChatGPT-Nutzung erst mit Codex' nächster Anfrage auftaucht.",
+        "es": "En Plus, Pro y Business, ChatGPT y Codex comparten ahora el mismo límite. La página Combustible te recuerda que lo que gastas en ChatGPT solo aparece con la próxima petición de Codex.",
+        "ru": "В планах Plus, Pro и Business у ChatGPT и Codex теперь общий лимит. Страница «Топливо» напомнит, что потраченное в ChatGPT появится только после следующего запроса Codex.",
+        "ja": "Plus、Pro、Business では、ChatGPT と Codex が同じ利用枠を使うようになりました。ChatGPT で使った分は Codex の次のリクエストで反映されることを、燃料ページでお知らせします。",
+        "zh-Hans": "在 Plus、Pro 和 Business 套餐里，ChatGPT 和 Codex 现在共用同一份额度。燃料页面会提醒你：在 ChatGPT 里用掉的部分，要等 Codex 下次请求后才会显示。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Your rules work on other accounts again",

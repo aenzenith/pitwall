@@ -1272,6 +1272,7 @@
   "fuel.foot.show": "показать",
   "fuel.foot.hide": "скрыть",
   "fuel.foot.lastRead.codex": "Прочитано {time}, из последнего запроса Codex",
+  "fuel.foot.chatgpt.codex": "ChatGPT тратит те же лимиты, это видно после следующего запроса Codex",
   "fuel.options.codex": "Настройки Codex",
   "fuel.loading.codex": "Читаем лимиты Codex…",
   "fuel.lastRead": "прочитано {time}",

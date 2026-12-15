@@ -1204,6 +1204,7 @@
   "fuel.foot.show": "anzeigen",
   "fuel.foot.hide": "ausblenden",
   "fuel.foot.lastRead.codex": "Zuletzt gelesen {time}, aus Codex' letzter Anfrage",
+  "fuel.foot.chatgpt.codex": "ChatGPT zählt mit und erscheint mit Codex' nächster Anfrage",
   "fuel.options.codex": "Codex-Einstellungen",
   "fuel.loading.codex": "Codex' Limits werden gelesen …",
   "fuel.lastRead": "zuletzt gelesen {time}",

@@ -1170,6 +1170,7 @@
   "fuel.foot.show": "显示",
   "fuel.foot.hide": "隐藏",
   "fuel.foot.lastRead.codex": "上次读取 {time}，来自 Codex 的最后一次请求",
+  "fuel.foot.chatgpt.codex": "ChatGPT 的用量也算在内，Codex 下次请求后才会显示",
   "fuel.options.codex": "Codex 设置",
   "fuel.loading.codex": "正在读取 Codex 的限额…",
   "fuel.lastRead": "上次读取 {time}",

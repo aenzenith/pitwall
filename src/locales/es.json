@@ -1217,6 +1217,7 @@
   "fuel.foot.show": "mostrar",
   "fuel.foot.hide": "ocultar",
   "fuel.foot.lastRead.codex": "Última lectura {time}, de la última petición de Codex",
+  "fuel.foot.chatgpt.codex": "ChatGPT también cuenta y se ve con la próxima petición de Codex",
   "fuel.options.codex": "Ajustes de Codex",
   "fuel.loading.codex": "Leyendo los límites de Codex…",
   "fuel.lastRead": "última lectura {time}",

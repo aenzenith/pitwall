@@ -1170,6 +1170,7 @@
   "fuel.foot.show": "表示",
   "fuel.foot.hide": "隠す",
   "fuel.foot.lastRead.codex": "最終読み取り {time}（Codex の最後のリクエストから）",
+  "fuel.foot.chatgpt.codex": "ChatGPT の利用分も含まれ、Codex の次のリクエストで反映されます",
   "fuel.options.codex": "Codex の設定",
   "fuel.loading.codex": "Codex の上限を読み込み中…",
   "fuel.lastRead": "最終読み取り {time}",

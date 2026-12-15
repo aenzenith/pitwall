@@ -1189,6 +1189,7 @@
   "fuel.foot.show": "göster",
   "fuel.foot.hide": "gizle",
   "fuel.foot.lastRead.codex": "Son okuma {time}, Codex'in son isteğinden",
+  "fuel.foot.chatgpt.codex": "ChatGPT kullanımın da bu limitlerden düşer, Codex'in bir sonraki isteğinde görünür",
   "fuel.options.codex": "Codex ayarları",
   "fuel.loading.codex": "Codex'in limitleri okunuyor…",
   "fuel.lastRead": "son okuma {time}",
