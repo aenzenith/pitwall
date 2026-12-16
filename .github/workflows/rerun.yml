@@ -1,0 +1,88 @@
+name: Rerun
+
+# GitHub's hosted macOS arm64 runners are short of machines (since November 2026): a job no runner
+# takes is cancelled after 15 minutes, with no step run and the annotation "The job was not
+# acquired by Runner of type hosted even after multiple attempts". When every failed job of a CI or
+# Release run on main ended so, its failed jobs run again here, until one attempt gets its runners
+# or the eighth is spent; a run with any other failure is left alone. The release waits for CI's
+# attempts the same way (release.yml, "Wait for CI").
+#
+# A workflow_run workflow runs as the default branch has it, never the triggering run's code.
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+# The first trigger of a run follows it to the end; a later one finds nothing left to do.
+concurrency:
+  group: rerun-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    name: Rerun the jobs no runner took
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      WORKFLOW: ${{ github.event.workflow_run.name }}
+    steps:
+      - name: Run them again
+        run: |
+          set -euo pipefail
+          max=8
+
+          # Every failed job of the attempt is one no runner took.
+          unacquired() {
+            local jobs job
+            jobs="$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$1/jobs" --paginate \
+              --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .id')"
+            [ -n "$jobs" ] || return 1
+            for job in $jobs; do
+              gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message' | grep -q 'not acquired by Runner' || return 1
+            done
+          }
+
+          while :; do
+            run="$(gh api "repos/$GH_REPO/actions/runs/$RUN")"
+            if [ "$(jq -r .status <<<"$run")" != completed ]; then
+              sleep 30
+              continue
+            fi
+            attempt="$(jq -r .run_attempt <<<"$run")"
+            conclusion="$(jq -r .conclusion <<<"$run")"
+            if [ "$conclusion" != failure ]; then
+              echo "Attempt $attempt ended as $conclusion."
+              exit 0
+            fi
+            if ! unacquired "$attempt"; then
+              echo "Attempt $attempt failed for a reason of its own: it is not run again."
+              exit 0
+            fi
+            if [ "$attempt" -ge "$max" ]; then
+              echo "::warning::No runner took $WORKFLOW's jobs in $attempt attempts: run them again by hand."
+              exit 0
+            fi
+            # A newer push's CI is the one that counts. A cut release's builds are made whatever
+            # came after it.
+            if [ "$WORKFLOW" = CI ] && [ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$SHA" ]; then
+              echo "main moved on: its own CI run counts."
+              exit 0
+            fi
+
+            echo "::notice::No runner took a job of attempt $attempt: its failed jobs run again."
+            gh run rerun "$RUN" --failed
+            for _ in $(seq 30); do
+              [ "$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .run_attempt)" -gt "$attempt" ] && break
+              sleep 10
+            done
+          done

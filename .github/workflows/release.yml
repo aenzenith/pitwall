@@ -16,8 +16,9 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  # The release waits for CI's run on the pushed commit.
+  # The release waits for CI's run on the pushed commit, and reads why a job of it failed.
   actions: read
+  checks: read
 
 jobs:
   # Conventional Commits decide the next version: feat → minor, fix/perf/improvement → patch,
@@ -60,11 +61,13 @@ jobs:
           echo "number=$number" >> "$GITHUB_OUTPUT"
 
       # CI starts alongside this run, so its run may not be listed yet. Anything but a pass (a
-      # failure, or a run cancelled by the next push) leaves the PR open.
+      # failure, or a run cancelled by the next push) leaves the PR open. An attempt whose failed
+      # jobs no runner took (GitHub's macOS arm64 machines are short) is run again by rerun.yml,
+      # up to its eighth, and the release waits for the next one.
       - name: Wait for CI
         id: ci
         if: ${{ steps.pr.outputs.number != '' }}
-        timeout-minutes: 60
+        timeout-minutes: 180
         run: |
           set -euo pipefail
           run=""
@@ -78,10 +81,37 @@ jobs:
             exit 0
           fi
 
-          while [ "$(gh run view "$run" --json status --jq .status)" != completed ]; do
-            sleep 20
+          # Every failed job of the attempt is one no runner took (as rerun.yml tells it).
+          unacquired() {
+            local jobs job
+            jobs="$(gh api "repos/$GH_REPO/actions/runs/$run/attempts/$1/jobs" --paginate \
+              --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .id')"
+            [ -n "$jobs" ] || return 1
+            for job in $jobs; do
+              gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message' | grep -q 'not acquired by Runner' || return 1
+            done
+          }
+
+          while :; do
+            while [ "$(gh run view "$run" --json status --jq .status)" != completed ]; do
+              sleep 20
+            done
+            conclusion="$(gh run view "$run" --json conclusion --jq .conclusion)"
+            attempt="$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .run_attempt)"
+            if [ "$conclusion" = success ] || [ "$attempt" -ge 8 ] || ! unacquired "$attempt"; then
+              break
+            fi
+            echo "No runner took a CI job of attempt $attempt: waiting for the next attempt."
+            next=""
+            for _ in $(seq 60); do
+              if [ "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .run_attempt)" -gt "$attempt" ]; then
+                next=1
+                break
+              fi
+              sleep 10
+            done
+            [ -n "$next" ] || break
           done
-          conclusion="$(gh run view "$run" --json conclusion --jq .conclusion)"
           echo "conclusion=$conclusion" >> "$GITHUB_OUTPUT"
           if [ "$conclusion" != success ]; then
             echo "::notice::CI ended as $conclusion: the release PR stays open."
