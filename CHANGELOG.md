@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.42.2](https://github.com/aenzenith/pitwall/compare/v1.42.1...v1.42.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **codex:** a Codex turn asleep in Persistent mode is never rested or closed as idle ([ba33a8b](https://github.com/aenzenith/pitwall/commit/ba33a8b0e9e32884db11df606221856bf7e1fa2a))
+
 ## [1.42.1](https://github.com/aenzenith/pitwall/compare/v1.42.0...v1.42.1) (2026-12-16)
 
 
