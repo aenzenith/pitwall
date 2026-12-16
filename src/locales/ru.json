@@ -1445,6 +1445,7 @@
   "board.picker.waiting": "Claude ждёт вас: {projects}",
   "board.picker.waiting.codex": "Codex ждёт вас: {projects}",
   "board.picker.waiting.agents": "Агенты ждут вас: {projects}",
+  "board.picker.showAll": "Показать все",
   "board.search": "Поиск по карточкам",
   "board.view.label": "Вид доски",
   "board.view.columns": "Столбцы",

@@ -1356,6 +1356,7 @@
   "board.picker.waiting": "Claude şurada seni bekliyor: {projects}",
   "board.picker.waiting.codex": "Codex şurada seni bekliyor: {projects}",
   "board.picker.waiting.agents": "Ajanlar şurada seni bekliyor: {projects}",
+  "board.picker.showAll": "Tümünü göster",
   "board.search": "Kartlarda ara",
   "board.view.label": "Pano görünümü",
   "board.view.columns": "Sütunlar",

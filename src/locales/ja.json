@@ -1337,6 +1337,7 @@
   "board.picker.waiting": "Claudeが入力待ち：{projects}",
   "board.picker.waiting.codex": "Codexが入力待ち：{projects}",
   "board.picker.waiting.agents": "エージェントが入力待ち：{projects}",
+  "board.picker.showAll": "すべて表示",
   "board.search": "カードを検索",
   "board.view.label": "ボードの表示",
   "board.view.columns": "列",

@@ -964,7 +964,7 @@ const ghostStyle = computed(() =>
 
     <!-- The project and the search at the left, the days and the views at the right. -->
     <div class="board-filters" :data-tauri-drag-region="dragRegion">
-      <ProjectPicker :projects="projects" :scope="scope" :waits="waits" label="board.pickerLabel" @pick="show" />
+      <ProjectPicker :projects="projects" :scope="scope" :waits="waits" label="board.pickerLabel" short @pick="show" />
       <label class="board-search" data-h="field">
         <Icon name="search" :size="13" />
         <input v-model="query" type="search" :placeholder="t('board.search')" :aria-label="t('board.search')" spellcheck="false" @keydown.down.prevent="focusSelected()" />

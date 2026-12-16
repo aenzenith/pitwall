@@ -9,6 +9,7 @@ import { agentKey, namesAgent, rowAgent } from "../lib/format";
 import { fuzzy } from "../lib/fuzzy";
 import { lift, liftAttr } from "../lib/hud/lift";
 import { t, type Key } from "../lib/i18n";
+import { openOrAtWork } from "../lib/pages";
 import type { Agent, Project, Turn } from "../lib/types";
 
 /**
@@ -24,6 +25,11 @@ import type { Agent, Project, Turn } from "../lib/types";
  * it is open: what is typed narrows the list to the projects whose name it matches, as the quick
  * switcher matches a name (lib/fuzzy), best first, the matched letters stressed. Their paths and
  * branches count for nothing here: every path holds most letters.
+ *
+ * With `short` (the two pages') it opens on the favourites and the projects open or at work, as the
+ * list's "Favourites and open" draws them, with the project shown and those Claude waits in; its
+ * last line, "Show all", puts the others under them. A search looks through every project whatever
+ * shows. While nothing is a favourite or open, every project shows at once.
  *
  * Where the page has no room for its name, the page's container query hides `ppick-text` and
  * `ppick-more` and shows `ppick-every` (every project's icon, out of sight otherwise): its icon
@@ -48,12 +54,16 @@ const props = withDefaults(
     plain?: boolean;
     /** Claude's breathing ring on a project it works in. */
     working?: boolean;
+    /** Opens on the favourites and the open ones, the others behind its last line. */
+    short?: boolean;
   }>(),
-  { every: true, plain: false, working: false },
+  { every: true, plain: false, working: false, short: false },
 );
 const emit = defineEmits<{ pick: [path: string | null] }>();
 
 type Option = { path: string | null; name: string; label: string; phase: "waiting" | "working" | null; hits?: Set<number> };
+/** A line of the list: an option, or the one that shows the projects left out (`rest`, how many). */
+type Line = Option | { rest: number };
 
 /** Whose state a project's line reads out: Claude's alone as it always was; once the places name
  * agents, the agent's whose state its row shows. */
@@ -71,12 +81,29 @@ const options = computed<Option[]>(() => [
   }),
 ]);
 
-/** What the search holds, and the options it leaves: every option while it is empty; else the
- * projects whose name matches, best first, equals in the list's order (every project is none). */
+/** The projects a `short` list opens on; null while it has none to leave out. */
+const kept = computed<Set<string> | null>(() => {
+  if (!props.short) return null;
+  const near = props.projects.filter((p) => p.favourite || openOrAtWork(p) || props.waits.has(p.path));
+  if (!near.length) return null;
+  const paths = new Set(near.map((p) => p.path));
+  if (props.scope) paths.add(props.scope);
+  return props.projects.some((p) => !paths.has(p.path)) ? paths : null;
+});
+/** "Show all" was picked, until the list closes. */
+const whole = ref(false);
+/** The options a `short` list opens on, and the others: those go under them, so that nothing moves
+ * as they come. */
+const first = computed(() => options.value.filter((option) => option.path === null || !kept.value || kept.value.has(option.path)));
+const others = computed(() => options.value.filter((option) => option.path !== null && kept.value !== null && !kept.value.has(option.path)));
+
+/** What the search holds, and the lines it leaves: while it is empty, the options the list opens on
+ * and then the others or the line that shows them; else the projects whose name matches, best first,
+ * equals in the list's order (every project is none). */
 const query = ref("");
 const typed = computed(() => query.value.trim());
-const listed = computed<Option[]>(() => {
-  if (!typed.value) return options.value;
+const listed = computed<Line[]>(() => {
+  if (!typed.value) return [...first.value, ...(whole.value ? others.value : others.value.length ? [{ rest: others.value.length }] : [])];
   return options.value
     .flatMap((option, at) => {
       const match = option.path === null ? null : fuzzy(option.name, typed.value);
@@ -113,10 +140,21 @@ const field = ref<HTMLInputElement | null>(null);
 const open = ref(false);
 /** Opened from the terminal panel: the kit's plain menu (no slant), as the canvas's are there. */
 const inPanel = ref(false);
-/** The option under the pointer or the keyboard. */
+/** The line under the pointer or the keyboard. */
 const active = ref(0);
 /** Above or under the picker; no taller than the window leaves. */
 const place = ref<Record<string, string>>({});
+
+/** The project shown's line, where the keyboard starts. */
+function home(): number {
+  return Math.max(0, listed.value.findIndex((line) => "path" in line && line.path === props.scope));
+}
+
+/** A hairline goes before it: the first project after every project, the first line after those
+ * a `short` list opens on. */
+function parted(index: number): boolean {
+  return !typed.value && ((props.every && index === 1) || (index === first.value.length && index > 0));
+}
 
 function optionId(index: number): string {
   return `project-picker-${index}`;
@@ -148,8 +186,9 @@ function show(): void {
     maxHeight: `${Math.max(160, above ? box.top - 16 : window.innerHeight - box.bottom - 16)}px`,
   };
   query.value = "";
+  whole.value = false;
   open.value = true;
-  move(Math.max(0, options.value.findIndex((option) => option.path === props.scope)));
+  move(home());
   window.addEventListener("pointerdown", onOutside, true);
   window.addEventListener("blur", hide);
   window.addEventListener("resize", hide);
@@ -157,16 +196,36 @@ function show(): void {
   void nextTick(() => {
     lift(pop.value);
     fit();
-    // Opened above, it keeps the height it opened with: a list cut short by what is typed never
-    // pulls the search field down under the pointer.
-    const height = above ? pop.value?.getBoundingClientRect().height : undefined;
-    if (height) place.value = { ...place.value, height: `${height}px` };
+    if (above) hold();
     field.value?.focus();
   });
 }
 
+/** Opened above, it keeps the height it opened with: a list cut short by what is typed never pulls
+ * the search field down under the pointer. */
+function hold(): void {
+  const height = pop.value?.getBoundingClientRect().height;
+  if (height) place.value = { ...place.value, height: `${height}px` };
+}
+
+/** "Show all": the others come where its line was, the first of them under the pointer or the
+ * keyboard; the list stays open. */
+function showRest(): void {
+  whole.value = true;
+  move(first.value.length);
+  const held = "height" in place.value;
+  if (held) {
+    const { height: _, ...free } = place.value;
+    place.value = free;
+  }
+  void nextTick(() => {
+    fit();
+    if (held) hold();
+  });
+}
+
 // What is typed puts the best match under the keyboard; emptied, the project shown again.
-watch(typed, (text) => move(text ? 0 : Math.max(0, options.value.findIndex((option) => option.path === props.scope))));
+watch(typed, (text) => move(text ? 0 : home()));
 
 /** A list that would run past the window's left or right edge comes in, whole, never cut. */
 function fit(): void {
@@ -204,10 +263,11 @@ function keepField(event: MouseEvent): void {
 
 /** `keyed`: picked with the keyboard, which then goes back to the picker; a click leaves it
  * nowhere, as a click on the picker does. */
-function pick(option: Option, keyed = false): void {
+function pick(line: Line, keyed = false): void {
+  if ("rest" in line) return showRest();
   if (keyed) close();
   else hide();
-  if (option.path !== props.scope) emit("pick", option.path);
+  if (line.path !== props.scope) emit("pick", line.path);
 }
 
 /** In the search: ↑/↓ move along the list, ↵ picks, Esc empties the search and then closes, Tab
@@ -224,8 +284,8 @@ function onKey(event: KeyboardEvent): void {
       move(Math.max(0, active.value - 1));
       break;
     case "Enter": {
-      const option = listed.value[active.value];
-      if (option) pick(option, true);
+      const line = listed.value[active.value];
+      if (line) pick(line, true);
       break;
     }
     case "Escape":
@@ -303,23 +363,38 @@ onBeforeUnmount(hide);
       </label>
       <ul :id="LIST_ID" ref="list" class="ppick-list" role="listbox" :aria-label="t('common.projects')">
         <li v-if="typed && !listed.length" class="ppick-none" role="presentation">{{ t("switcher.noMatch", { query: typed }) }}</li>
-        <template v-for="(option, i) in listed" :key="option.path ?? ''">
-          <!-- Every project, then a line, then the projects. -->
-          <li v-if="every && !typed && i === 1" class="ppick-line" data-h="rule" role="presentation"></li>
+        <template v-for="(line, i) in listed" :key="'rest' in line ? 'rest' : `at:${line.path ?? ''}`">
+          <!-- Every project, then a line, then the projects; another before those left out. -->
+          <li v-if="parted(i)" class="ppick-line" data-h="rule" role="presentation"></li>
           <li
+            v-if="'rest' in line"
+            :id="optionId(i)"
+            :class="['ppick-option', 'rest', { on: i === active }]"
+            data-h="row"
+            role="option"
+            :aria-selected="false"
+            @mousemove="active = i"
+            @click="pick(line)"
+          >
+            <span class="ppick-check"><Icon name="chevron-down" :size="11" /></span>
+            <span class="ppick-name">{{ t("board.picker.showAll") }}</span>
+            <span class="ppick-count">{{ line.rest }}</span>
+          </li>
+          <li
+            v-else
             :id="optionId(i)"
             :class="['ppick-option', { on: i === active }]"
             data-h="row"
             role="option"
-            :aria-selected="option.path === scope"
-            :aria-label="option.label"
-            :title="option.phase ? option.label : undefined"
+            :aria-selected="line.path === scope"
+            :aria-label="line.label"
+            :title="line.phase ? line.label : undefined"
             @mousemove="active = i"
-            @click="pick(option)"
+            @click="pick(line)"
           >
-            <span class="ppick-check"><Icon v-if="option.path === scope" name="check" :size="12" /></span>
-            <span class="ppick-name"><Highlight v-if="option.hits" :text="option.name" :hits="option.hits" /><template v-else>{{ option.name }}</template></span>
-            <ClaudeDot v-if="option.phase" :live="{ phase: option.phase, text: '' }" />
+            <span class="ppick-check"><Icon v-if="line.path === scope" name="check" :size="12" /></span>
+            <span class="ppick-name"><Highlight v-if="line.hits" :text="line.name" :hits="line.hits" /><template v-else>{{ line.name }}</template></span>
+            <ClaudeDot v-if="line.phase" :live="{ phase: line.phase, text: '' }" />
           </li>
         </template>
       </ul>
@@ -533,6 +608,22 @@ onBeforeUnmount(hide);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* "Show all": how many are left out, at the right. */
+.ppick-option.rest {
+  color: var(--text-muted);
+}
+
+.ppick-option.rest.on {
+  color: var(--text-strong);
+}
+
+.ppick-count {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
 }
 
 .ppick-option .claude-dot {

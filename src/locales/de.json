@@ -1373,6 +1373,7 @@
   "board.picker.waiting": "Claude wartet auf dich in {projects}",
   "board.picker.waiting.codex": "Codex wartet auf dich in {projects}",
   "board.picker.waiting.agents": "Agenten warten auf dich in {projects}",
+  "board.picker.showAll": "Alle zeigen",
   "board.search": "Karten durchsuchen",
   "board.view.label": "Board-Ansicht",
   "board.view.columns": "Spalten",

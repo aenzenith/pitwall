@@ -731,7 +731,7 @@ onMounted(() => {
           <span class="agent-pick-text">{{ agentShown ? agentName(agentShown) : t("sessions.filter.allAgents") }}</span>
           <Icon name="chevron-down" :size="11" class="agent-pick-more" />
         </button>
-        <ProjectPicker :class="['picker', { paired: multiAgent }]" :projects="projects" :scope="scope" :waits="waits" label="sessions.pickerLabel" @pick="scope = $event" />
+        <ProjectPicker :class="['picker', { paired: multiAgent }]" :projects="projects" :scope="scope" :waits="waits" label="sessions.pickerLabel" short @pick="scope = $event" />
       </div>
 
       <!-- When each agent's hook last spoke, in Settings' words: an agent that is on, its hook in and

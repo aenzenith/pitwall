@@ -1337,6 +1337,7 @@
   "board.picker.waiting": "Claude 在等你：{projects}",
   "board.picker.waiting.codex": "Codex 在等你：{projects}",
   "board.picker.waiting.agents": "智能体在等你：{projects}",
+  "board.picker.showAll": "显示全部",
   "board.search": "搜索卡片",
   "board.view.label": "看板视图",
   "board.view.columns": "列",

@@ -1,67 +1,25 @@
 {
-  "since": "1.41.0",
+  "since": "1.42.0",
   "notes": [
     {
       "kind": "new",
       "title": {
-        "en": "Allow a blocked command from the Overview",
-        "tr": "Engellenen komuta Genel bakıştan izin ver",
-        "de": "Blockierte Befehle in der Übersicht erlauben",
-        "es": "Permite un comando bloqueado desde el Resumen",
-        "ru": "Разрешай заблокированные команды прямо в «Обзоре»",
-        "ja": "ブロックされたコマンドを概要から許可",
-        "zh-Hans": "在概览里直接允许被拦截的命令"
+        "en": "A shorter project picker on the Board and in Sessions",
+        "tr": "Pano ve Oturumlar'daki proje seçici kısaldı",
+        "de": "Kürzere Projektauswahl in Board und Sitzungen",
+        "es": "El selector de proyectos es más corto en Tablero y Sesiones",
+        "ru": "Выбор проекта на доске и в сессиях стал короче",
+        "ja": "ボードとセッションのプロジェクト選択がすっきりしました",
+        "zh-Hans": "看板和会话里的项目选择器更短了"
       },
       "body": {
-        "en": "When auto mode blocks a command and Claude stops there, its light on the road now says Blocked. Click it to see the command and allow it once or always, without opening the terminal.",
-        "tr": "Otomatik kip bir komutu engelleyip Claude orada durunca yoldaki ışığında artık Engellendi yazıyor. Işığa tıklayıp komutu görebilir, terminali açmadan bir kez ya da hep izin verebilirsin.",
-        "de": "Blockiert der Auto-Modus einen Befehl und Claude hört dort auf, steht an seinem Licht jetzt Blockiert. Klick darauf, sieh dir den Befehl an und erlaube ihn einmal oder immer, ganz ohne Terminal.",
-        "es": "Cuando el modo automático bloquea un comando y Claude se detiene ahí, su luz en la carretera ahora dice Bloqueado. Haz clic para ver el comando y permitirlo una vez o siempre, sin abrir la terminal.",
-        "ru": "Если автоматический режим заблокировал команду и Claude на этом остановился, у его огонька теперь написано «Заблокировано». Нажми на него, посмотри команду и разреши её один раз или навсегда, не открывая терминал.",
-        "ja": "自動モードがコマンドをブロックして Claude が止まると、道路のライトに「ブロック」と出るようになりました。クリックすればコマンドを確認して、ターミナルを開かずに一度だけ、または常に許可できます。",
-        "zh-Hans": "自动模式拦截了命令、Claude 停在那里时，路面上的灯现在会写着“已拦截”。点一下就能看到那个命令，允许一次或始终允许，不用打开终端。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Codex's fuel now mentions ChatGPT",
-        "tr": "Codex yakıtında artık ChatGPT de hatırlatılıyor",
-        "de": "Codex' Tank weist jetzt auf ChatGPT hin",
-        "es": "El combustible de Codex ya te recuerda ChatGPT",
-        "ru": "Топливо Codex теперь напоминает о ChatGPT",
-        "ja": "Codex の燃料に ChatGPT の分の案内が付きました",
-        "zh-Hans": "Codex 燃料现在会提醒你 ChatGPT 的用量"
-      },
-      "body": {
-        "en": "On Plus, Pro and Business, ChatGPT and Codex now share one allowance. The Fuel page reminds you that what you use in ChatGPT only shows up with Codex's next request.",
-        "tr": "Plus, Pro ve Business'ta ChatGPT ile Codex artık aynı kullanım hakkını paylaşıyor. Yakıt sayfası da ChatGPT'de harcadığının Codex'in bir sonraki isteğinde görüneceğini hatırlatıyor.",
-        "de": "Bei Plus, Pro und Business teilen sich ChatGPT und Codex jetzt ein Kontingent. Die Seite Tank erinnert dich daran, dass deine ChatGPT-Nutzung erst mit Codex' nächster Anfrage auftaucht.",
-        "es": "En Plus, Pro y Business, ChatGPT y Codex comparten ahora el mismo límite. La página Combustible te recuerda que lo que gastas en ChatGPT solo aparece con la próxima petición de Codex.",
-        "ru": "В планах Plus, Pro и Business у ChatGPT и Codex теперь общий лимит. Страница «Топливо» напомнит, что потраченное в ChatGPT появится только после следующего запроса Codex.",
-        "ja": "Plus、Pro、Business では、ChatGPT と Codex が同じ利用枠を使うようになりました。ChatGPT で使った分は Codex の次のリクエストで反映されることを、燃料ページでお知らせします。",
-        "zh-Hans": "在 Plus、Pro 和 Business 套餐里，ChatGPT 和 Codex 现在共用同一份额度。燃料页面会提醒你：在 ChatGPT 里用掉的部分，要等 Codex 下次请求后才会显示。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Your rules work on other accounts again",
-        "tr": "Diğer hesaplarda okunmayan kurallar düzeltildi",
-        "de": "Deine Regeln gelten wieder in anderen Konten",
-        "es": "Tus reglas vuelven a valer en las otras cuentas",
-        "ru": "Твои правила снова работают в других аккаунтах",
-        "ja": "ほかのアカウントでもルールがまた効くようになりました",
-        "zh-Hans": "其他账户又能用上你的规则了"
-      },
-      "body": {
-        "en": "Since Claude Code 2.1.347, Claude working with another account no longer read the rules in ~/.claude/rules. Accounts that use the main account's settings have them back.",
-        "tr": "Claude Code 2.1.347 ile birlikte, başka bir hesapla çalışan Claude ~/.claude/rules içindeki kurallarını okumaz olmuştu. Ana hesabın ayarlarını kullanan hesaplarda kuralların yeniden geçerli.",
-        "de": "Seit Claude Code 2.1.347 las Claude mit einem anderen Konto deine Regeln in ~/.claude/rules nicht mehr. Konten, die die Einstellungen des Hauptkontos verwenden, haben sie jetzt wieder.",
-        "es": "Desde Claude Code 2.1.347, Claude ya no leía tus reglas de ~/.claude/rules al trabajar con otra cuenta. Las cuentas que usan los ajustes de la principal vuelven a tenerlas.",
-        "ru": "Начиная с Claude Code 2.1.347, Claude в другом аккаунте перестал читать правила из ~/.claude/rules. Аккаунты с настройками основного снова их получают.",
-        "ja": "Claude Code 2.1.347 から、別のアカウントで動く Claude は ~/.claude/rules のルールを読まなくなっていました。メインアカウントの設定を使うアカウントでは、また読み込まれます。",
-        "zh-Hans": "从 Claude Code 2.1.347 起，用其他账户运行的 Claude 不再读取 ~/.claude/rules 里的规则。使用主账户设置的账户现在又能读到了。"
+        "en": "It now opens on your favourites and the projects you have open. Show all, at the bottom, brings the others, and the search still looks through every project.",
+        "tr": "Artık favorilerin ve açık projelerinle açılıyor. Gerisi en alttaki Tümünü göster ile geliyor, arama da her zaman bütün projelere bakıyor.",
+        "de": "Sie zeigt jetzt zuerst deine Favoriten und die offenen Projekte. Den Rest holst du unten mit Alle zeigen, und die Suche findet weiterhin jedes Projekt.",
+        "es": "Ahora se abre con tus favoritos y los proyectos que tienes abiertos. El resto aparece con Mostrar todos, abajo, y la búsqueda sigue mirando en todos los proyectos.",
+        "ru": "Теперь в нём сначала избранное и открытые проекты. Остальные появятся, если нажать «Показать все» внизу, а поиск по-прежнему ищет по всем проектам.",
+        "ja": "最初に並ぶのは、お気に入りと開いているプロジェクトだけになりました。残りは一番下の「すべて表示」で出せます。検索はこれまでどおり全プロジェクトが対象です。",
+        "zh-Hans": "现在打开时先列出你的收藏和已打开的项目。其余的点底部的“显示全部”就会出现，搜索仍然会查找所有项目。"
       }
     }
   ]

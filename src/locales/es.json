@@ -1386,6 +1386,7 @@
   "board.picker.waiting": "Claude te espera en {projects}",
   "board.picker.waiting.codex": "Codex te espera en {projects}",
   "board.picker.waiting.agents": "Los agentes te esperan en {projects}",
+  "board.picker.showAll": "Mostrar todos",
   "board.search": "Buscar tarjetas",
   "board.view.label": "Vista del tablero",
   "board.view.columns": "Columnas",
