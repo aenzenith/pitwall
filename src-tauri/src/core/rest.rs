@@ -106,18 +106,21 @@ pub(super) struct Weighed<'a> {
     /// The scan's word of it comes from the hook (for Codex, a session only its rollout tells of
     /// may sit at a dialog unseen).
     hooked: bool,
+    /// Codex: a turn under way however quiet (`SessionState::turn_open`); a Persistent turn
+    /// sleeps idle-looking for hours, and ending its process ends its work.
+    turn_open: bool,
 }
 
 /// Whether a session may rest: idle by every account (Claude Code's own word too, for Claude;
-/// the scan's alone and from the hook, for Codex), no subagent at work, in a tab that is no one's to keep and holds
-/// no card at work.
+/// the scan's alone and from the hook, for Codex, with no turn open however quiet), no subagent
+/// at work, in a tab that is no one's to keep and holds no card at work.
 pub(super) fn may_rest(weighed: &Weighed) -> bool {
     if weighed.kept || weighed.carded || !weighed.under_shell || weighed.helping > 0 {
         return false;
     }
     match weighed.agent {
         Agent::Claude => weighed.status == Some("idle") && weighed.phase.is_none_or(|phase| phase == SessionPhase::Idle),
-        Agent::Codex => weighed.hooked && weighed.phase == Some(SessionPhase::Idle),
+        Agent::Codex => weighed.hooked && weighed.phase == Some(SessionPhase::Idle) && !weighed.turn_open,
     }
 }
 
@@ -321,7 +324,8 @@ impl Core {
             let at_work = || board.cards.iter().filter(|card| matches!(card.column, board::Column::Claude | board::Column::Review));
             (at_work().filter_map(|card| card.session.clone()).collect(), at_work().filter_map(|card| card.terminal).collect())
         };
-        let scanned: HashMap<String, (SessionPhase, u32, Option<u64>, bool)> = self.lock().scanned.iter().map(|state| (state.id.clone(), (state.phase, state.helping, state.since, state.hooked))).collect();
+        let scanned: HashMap<String, (SessionPhase, u32, Option<u64>, bool, bool)> =
+            self.lock().scanned.iter().map(|state| (state.id.clone(), (state.phase, state.helping, state.since, state.hooked, state.turn_open))).collect();
         let Some(table) = process::process_table() else {
             return Vec::new();
         };
@@ -363,6 +367,7 @@ impl Core {
                     phase: seen.map(|seen| seen.0),
                     helping: seen.map_or(0, |seen| seen.1),
                     hooked: seen.is_some_and(|seen| seen.3),
+                    turn_open: seen.is_some_and(|seen| seen.4),
                 };
                 let Some(head) = head.filter(|_| may_rest(&weighed)) else {
                     continue;
@@ -628,6 +633,7 @@ mod tests {
             Weighed { hooked: false, ..codex },
             Weighed { phase: Some(SessionPhase::Waiting), ..codex },
             Weighed { phase: Some(SessionPhase::Working), ..codex },
+            Weighed { turn_open: true, ..codex },
             Weighed { kept: true, ..codex },
             Weighed { carded: true, ..codex },
             Weighed { under_shell: false, ..codex },

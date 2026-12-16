@@ -125,6 +125,39 @@ fn a_tab_tool_reaches_only_the_tabs_it_may() {
     }
 }
 
+/// A Codex turn asleep in Persistent mode (`clock.sleep`, up to 12 hours) writes nothing, and past
+/// the working window the scan reads it idle, its turn still open: its tab stays at work, so
+/// `tab_close` closes it only with `force`, `tab_wait` waits on and Delta isn't told it is done.
+/// Once its turn is over (or its process gone) it is idle again.
+#[test]
+fn a_codex_turn_asleep_is_at_work_to_the_tab_tools() {
+    use super::super::tab_tools::agent_stand;
+    let read = |phase: SessionPhase, turn_open: bool| SessionState {
+        id: "01a28002-6590-7e41-8c3e-f005e80bfe00".into(),
+        agent: Agent::Codex,
+        path: "/tmp/alpha".into(),
+        folder: None,
+        title: None,
+        phase,
+        turn: None,
+        since: Some(now_ms() - 6 * 60_000),
+        hooked: true,
+        ended: false,
+        tool: None,
+        subagents: 0,
+        helping: 0,
+        interrupted: false,
+        background: None,
+        turn_open,
+    };
+
+    let (state, working, dialog) = agent_stand(Agent::Codex, Some(&read(SessionPhase::Idle, true)));
+    assert!(working && !dialog, "{state}");
+    assert!(state.starts_with("working since"), "{state}");
+    let (state, working, _) = agent_stand(Agent::Codex, Some(&read(SessionPhase::Idle, false)));
+    assert!(!working && state == "idle", "{state}");
+}
+
 /// A session on the main account opens its own agent's tabs on the main account, not on the one
 /// in use: a tab given no account takes the one in use, so the caller's main is named as such.
 /// A tab of the other agent's, and a caller in no tab of Pitwall's, take the one in use.

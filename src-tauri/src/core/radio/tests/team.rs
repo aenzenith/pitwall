@@ -353,6 +353,7 @@ fn team_status_lists_its_projects_sessions_and_no_laps_or_names() {
         helping: 0,
         interrupted: false,
         background: None,
+        turn_open: false,
     };
     let permission = Some(Turn { kind: TurnKind::Permission, at: now_ms() });
     let scanned = vec![

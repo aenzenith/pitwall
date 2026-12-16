@@ -77,6 +77,29 @@ struct Seen {
     ended: bool,
 }
 
+/// Where the agent's session under a terminal tab's shell stands, by the last scan (`read`): its
+/// words, whether it is at work and whether it shows a dialog. A Codex session only its rollout
+/// tells of (tied by Codex's own report, not the hook) reads a turn that ended there but no dialog,
+/// and a quiet turn as idle: it is never taken for done or idle. Nor is a Codex turn still open
+/// that went quiet (`SessionState::turn_open`): Persistent mode sleeps inside a turn for hours,
+/// and closing its tab, or taking it for done, would cut the work it sleeps on.
+pub(super) fn agent_stand(agent: Agent, read: Option<&SessionState>) -> (String, bool, bool) {
+    match read {
+        Some(read) if agent == Agent::Codex && !read.hooked && !(read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Finished)) => {
+            let state = if read.phase == SessionPhase::Working { state_of(read.phase, read.turn, read.since, read.tool.as_deref()) } else { "running; whether it waits on a dialog can't be read without Pitwall's hook".to_string() };
+            (state, true, false)
+        }
+        Some(read) if read.turn_open && read.phase == SessionPhase::Idle => {
+            (format!("{}, quiet: its turn is still open (Codex may sleep inside a turn in Persistent mode)", state_of(SessionPhase::Working, None, read.since, None)), true, false)
+        }
+        Some(read) => {
+            let asks = read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| matches!(turn.kind, TurnKind::Asking | TurnKind::Permission));
+            (state_of(read.phase, read.turn, read.since, read.tool.as_deref()), read.phase == SessionPhase::Working, asks)
+        }
+        None => ("running".to_string(), true, false),
+    }
+}
+
 /// A tab as Delta's watch and its undo read it (`core/assistant/watch.rs`, `undo.rs`): its view,
 /// the agent's session in it, and where that stands.
 pub(in crate::core) struct TabNow {
@@ -310,20 +333,7 @@ impl Core {
                     let read_now = state_now(agent, &id);
                     let asking = read_now.as_ref().is_some_and(|read| read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Asking));
                     let tool = read_now.as_ref().filter(|read| read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Permission)).and_then(|read| read.tool.clone());
-                    let (state, working, dialog) = match read_now {
-                        // A Codex session only its rollout tells of (tied by Codex's own report,
-                        // not the hook): a turn that ended is read there, but a dialog is not, and a
-                        // turn whose rollout went quiet reads as idle. Never taken for done or idle.
-                        Some(read) if agent == Agent::Codex && !read.hooked && !(read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Finished)) => {
-                            let state = if read.phase == SessionPhase::Working { state_of(read.phase, read.turn, read.since, read.tool.as_deref()) } else { "running; whether it waits on a dialog can't be read without Pitwall's hook".to_string() };
-                            (state, true, false)
-                        }
-                        Some(read) => {
-                            let asks = read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| matches!(turn.kind, TurnKind::Asking | TurnKind::Permission));
-                            (state_of(read.phase, read.turn, read.since, read.tool.as_deref()), read.phase == SessionPhase::Working, asks)
-                        }
-                        None => ("running".to_string(), true, false),
-                    };
+                    let (state, working, dialog) = agent_stand(agent, read_now.as_ref());
                     let state = if Agent::of_tab(&view.kind) == Some(agent) { state } else { format!("{} runs in it: {state}", agent.name()) };
                     let (asking, tool) = if dialog { (asking, tool) } else { (false, None) };
                     return Seen { view, session: Some((agent, id)), state, busy: working || dialog, working, dialog, starting: false, asking, tool, ended: false };

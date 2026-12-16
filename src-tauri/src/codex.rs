@@ -1427,6 +1427,15 @@ impl CodexWatch {
 
             let hook = hook.map(|hook| &*hook);
             let rollout_turn = rollout.and_then(|rollout| rollout.turn);
+            // A turn under way, quiet or not: Persistent mode sleeps inside one (`clock.sleep`),
+            // writing nothing to the rollout or the hook until it wakes.
+            let turn_open = !gone
+                && match hook.map(|hook| hook.phase) {
+                    Some(HookPhase::Working) => true,
+                    Some(HookPhase::Waiting(kind)) => kind != TurnKind::Finished,
+                    Some(HookPhase::Log) | None => rollout_turn.is_some_and(|turn| turn.mark == Mark::Started),
+                    Some(HookPhase::Idle | HookPhase::Interrupted | HookPhase::Ended) => false,
+                };
             let interrupted = phase == SessionPhase::Idle
                 && if from_hook { hook.is_some_and(|hook| hook.phase == HookPhase::Interrupted) } else { rollout_turn.is_some_and(|turn| turn.mark == Mark::Aborted) };
             let permission = turn.is_some_and(|turn| turn.kind == TurnKind::Permission);
@@ -1447,6 +1456,7 @@ impl CodexWatch {
                 helping: hook.map_or(0, |hook| hook.helping.len() as u32),
                 interrupted,
                 background: None,
+                turn_open,
             };
             match path {
                 Some(path) => by_project.entry(path).or_default().push(state),
@@ -1886,5 +1896,50 @@ pub(crate) mod tests {
         assert!(of(&scan, TASK_ID).is_none(), "the plugin's task is no session");
         assert!(of(&scan, CHAT_ID).is_some(), "Pitwall's own chat is");
         assert_eq!(watch.tied().iter().map(|tie| tie.id.as_str()).collect::<Vec<_>>(), [CHAT_ID]);
+    }
+
+    /// Persistent mode (Codex 0.178.0's `/persistent` and `/goal`) sleeps inside a turn
+    /// (`clock.sleep`, up to 12 hours), writing nothing to the rollout and firing no hook until it
+    /// wakes: past the working window it reads idle, and resting its tab (`rest::may_rest`) would
+    /// end the work it sleeps on, unseen. Its turn stays open, by the hook's word or else the
+    /// rollout's, until the turn ends or its process is gone.
+    #[test]
+    fn a_turn_asleep_stays_open_while_it_reads_idle() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("codex");
+        let registry = tmp.path().join("registry");
+        fs::create_dir_all(&registry).unwrap();
+        fs::write(registry.join("claude-seen.json"), r#"{"since":0,"paths":{}}"#).unwrap();
+        // A turn started and never ended, its last line a while past the working window.
+        let day = write_rollouts(&home, &[(CLI_ID, CLI)]);
+        let asleep = SystemTime::now() - std::time::Duration::from_millis(WORKING_WINDOW_MS + 60_000);
+        let quiet = |file: &Path| fs::File::options().write(true).open(file).unwrap().set_modified(asleep).unwrap();
+        quiet(&day.join(format!("rollout-2026-11-02T10-00-00-{CLI_ID}.jsonl")));
+        let listed = vec![PROJECT.to_string()];
+        let stands = |watch: &mut CodexWatch| {
+            let scan = watch.scan(&listed);
+            of(&scan, CLI_ID).map(|session| (session.phase, session.hooked, session.turn_open)).unwrap()
+        };
+
+        let mut watch = CodexWatch::new(home.clone(), &registry);
+        watch.set_homes(vec![home.clone()]);
+        assert_eq!(stands(&mut watch), (SessionPhase::Idle, false, true), "by its rollout alone");
+
+        // The hook heard its prompt as long ago, and nothing since.
+        let events = registry.join("codex-events");
+        let base = format!("session_id={CLI_ID}");
+        for lines in [vec!["event=SessionStart", &base, "source=startup", "ppid=4242"], vec!["event=UserPromptSubmit", &base]] {
+            quiet(&crate::hooks::write_event(&events, &format!("{}\ncwd={PROJECT}\n", lines.join("\n"))).unwrap());
+        }
+        assert_eq!(stands(&mut watch), (SessionPhase::Idle, true, true), "by the hook's word");
+
+        watch.set_running(Some(HashSet::new()));
+        assert!(!of(&watch.evaluate(), CLI_ID).unwrap().turn_open, "its process gone");
+        watch.set_running(None);
+
+        // It woke and its turn ended.
+        event(&events, &["event=PostToolUse", &base, "tool_name=clocksleep"]);
+        event(&events, &["event=Stop", &base]);
+        assert_eq!(stands(&mut watch), (SessionPhase::Waiting, true, false));
     }
 }

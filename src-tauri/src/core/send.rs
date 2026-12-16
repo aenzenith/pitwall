@@ -303,6 +303,7 @@ mod tests {
             helping: 0,
             interrupted: false,
             background: None,
+            turn_open: false,
         }
     }
 

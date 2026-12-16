@@ -1,25 +1,25 @@
 {
-  "since": "1.42.0",
+  "since": "1.42.1",
   "notes": [
     {
-      "kind": "new",
+      "kind": "fix",
       "title": {
-        "en": "A shorter project picker on the Board and in Sessions",
-        "tr": "Pano ve Oturumlar'daki proje seçici kısaldı",
-        "de": "Kürzere Projektauswahl in Board und Sitzungen",
-        "es": "El selector de proyectos es más corto en Tablero y Sesiones",
-        "ru": "Выбор проекта на доске и в сессиях стал короче",
-        "ja": "ボードとセッションのプロジェクト選択がすっきりしました",
-        "zh-Hans": "看板和会话里的项目选择器更短了"
+        "en": "Sleeping Codex sessions are no longer cut short",
+        "tr": "Uyuyan Codex oturumunun yarıda kesilmesi düzeltildi",
+        "de": "Schlafende Codex-Sitzungen werden nicht mehr abgebrochen",
+        "es": "Las sesiones de Codex dormidas ya no se cortan",
+        "ru": "Спящие сессии Codex больше не обрываются",
+        "ja": "眠っている Codex セッションが途中で止められなくなりました",
+        "zh-Hans": "睡眠中的 Codex 会话不再被中途打断"
       },
       "body": {
-        "en": "It now opens on your favourites and the projects you have open. Show all, at the bottom, brings the others, and the search still looks through every project.",
-        "tr": "Artık favorilerin ve açık projelerinle açılıyor. Gerisi en alttaki Tümünü göster ile geliyor, arama da her zaman bütün projelere bakıyor.",
-        "de": "Sie zeigt jetzt zuerst deine Favoriten und die offenen Projekte. Den Rest holst du unten mit Alle zeigen, und die Suche findet weiterhin jedes Projekt.",
-        "es": "Ahora se abre con tus favoritos y los proyectos que tienes abiertos. El resto aparece con Mostrar todos, abajo, y la búsqueda sigue mirando en todos los proyectos.",
-        "ru": "Теперь в нём сначала избранное и открытые проекты. Остальные появятся, если нажать «Показать все» внизу, а поиск по-прежнему ищет по всем проектам.",
-        "ja": "最初に並ぶのは、お気に入りと開いているプロジェクトだけになりました。残りは一番下の「すべて表示」で出せます。検索はこれまでどおり全プロジェクトが対象です。",
-        "zh-Hans": "现在打开时先列出你的收藏和已打开的项目。其余的点底部的“显示全部”就会出现，搜索仍然会查找所有项目。"
+        "en": "In Persistent mode, Codex can sleep for hours in the middle of its work. Pitwall took that for idle, so its tab could be put to rest or closed over the team radio; now it counts as working.",
+        "tr": "Persistent modda Codex işinin ortasında saatlerce uyuyabiliyor. Pitwall bunu boşta sandığı için sekmesi dinlenmeye alınabiliyor ya da takım radyosundan kapatılabiliyordu. Artık çalışıyor sayılıyor.",
+        "de": "Im Persistent-Modus kann Codex mitten in der Arbeit stundenlang schlafen. Pitwall hielt das für untätig, also konnte der Tab ruhen oder über den Teamfunk geschlossen werden. Jetzt gilt die Sitzung als arbeitend.",
+        "es": "En el modo Persistent, Codex puede dormir horas en mitad de su trabajo. Pitwall lo tomaba por inactivo, así que su pestaña podía ponerse a descansar o cerrarse desde la radio del equipo. Ahora cuenta como trabajando.",
+        "ru": "В режиме Persistent Codex может часами спать посреди работы. Pitwall принимал это за простой, и вкладку могли отправить отдыхать или закрыть через командное радио. Теперь такая сессия считается работающей.",
+        "ja": "Persistent モードの Codex は、作業の途中で何時間も眠ることがあります。Pitwall はそれを待機中と見なしていたため、タブが休止されたり、チーム無線から閉じられたりすることがありました。今は作業中として扱います。",
+        "zh-Hans": "在 Persistent 模式下，Codex 可能在工作中途睡上几个小时。Pitwall 曾把它当成空闲，所以它的标签页可能被转入休息，或被车队无线电关闭。现在它会被当作正在工作。"
       }
     }
   ]

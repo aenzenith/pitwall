@@ -119,6 +119,11 @@ pub struct SessionState {
     pub interrupted: bool,
     /// Its turn is over and work it left runs on (`Background`).
     pub background: Option<Background>,
+    /// Codex: a turn is under way by the hook's word (else by its rollout's last turn line),
+    /// however long either has been quiet, while its process runs. A turn may sleep for hours
+    /// (Persistent mode's `clock.sleep`, up to 12) with nothing written, and `phase` calls it idle
+    /// after `WORKING_WINDOW_MS`. Never set for Claude, whose own `status` tells.
+    pub turn_open: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1607,6 +1612,7 @@ fn session_state(id: &str, path: &str, log: Option<&Log>, hook: Option<&HookSess
         background: decided
             .filter(|hook| phase == SessionPhase::Working && hook.phase == HookPhase::Waiting(TurnKind::Finished))
             .map(|hook| Background::Agents { since: hook.since, count: hook.helping.len() as u32 }),
+        turn_open: false,
     }
 }
 

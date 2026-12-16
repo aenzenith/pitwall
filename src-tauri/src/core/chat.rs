@@ -4266,6 +4266,7 @@ pub(super) fn apply_chats(scan: &mut crate::claude::ScanResult, truths: Vec<Chat
             helping: old.as_ref().map_or(0, |old| old.helping),
             interrupted: phase == SessionPhase::Idle && truth.interrupted,
             background: truth.background.filter(|_| phase != SessionPhase::Working).map(|(count, since)| crate::claude::Background::Tasks { since, count }),
+            turn_open: false,
         });
         touched.insert(path);
     }

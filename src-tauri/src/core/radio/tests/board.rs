@@ -211,7 +211,7 @@ fn a_taken_card_goes_with_the_turn_that_took_it() {
             let mut inner = pad.core.lock();
             inner.scanned.retain(|state| state.id != session);
             let turn = turn.map(|(kind, at)| Turn { kind, at });
-            inner.scanned.push(SessionState { id: session.into(), agent: Agent::Claude, path: alpha.clone(), folder: None, title: None, phase, turn, since: Some(now_ms()), hooked: true, ended: false, tool: None, subagents: 0, helping: 0, interrupted, background: None });
+            inner.scanned.push(SessionState { id: session.into(), agent: Agent::Claude, path: alpha.clone(), folder: None, title: None, phase, turn, since: Some(now_ms()), hooked: true, ended: false, tool: None, subagents: 0, helping: 0, interrupted, background: None, turn_open: false });
         }
         pad.core.follow_board();
     };
