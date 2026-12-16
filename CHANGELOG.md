@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.42.1](https://github.com/aenzenith/pitwall/compare/v1.42.0...v1.42.1) (2026-12-16)
+
+
+### Improvements
+
+* **board:** the project picker opens on the favourites and the open projects ([92d1e17](https://github.com/aenzenith/pitwall/commit/92d1e17d14ce156c3d812676ba5e3b9c498712bd))
+
 ## [1.42.0](https://github.com/aenzenith/pitwall/compare/v1.41.0...v1.42.0) (2026-12-15)
 
 
