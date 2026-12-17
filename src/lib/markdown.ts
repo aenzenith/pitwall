@@ -17,10 +17,29 @@ export type Block =
   | { kind: "table"; head: Span[][] | null; rows: Span[][][] }
   | { kind: "rule" };
 
-/** Inline code, bold, strike, a link or image, then italic with `*` and with `_` (each after the
- * character before it, which stays text: a `*` or `_` inside a word is no italic). */
-const SPAN =
-  /`([^`\n]+)`|\*\*(\S(?:[\s\S]*?\S)?)\*\*|~~(\S(?:[\s\S]*?\S)?)~~|!?\[([^\]\n]*)\]\([^)\s]*\)|(^|[^\w*])\*(\S(?:[^*\n]*?\S)?)\*(?![\w*])|(^|[^\w_])_(\S(?:[^_\n]*?\S)?)_(?![\w_])/g;
+/** Inline code, a bold's or a strike's opening marks (`closing` finds their end), a link or image,
+ * then italic with `*`, and with `_` or bold with `__` (each after the character before it, which
+ * stays text: a `*` or `_` inside a word is no italic). What an italic's `*` holds neither begins
+ * nor ends with one: that is a bold's. */
+const SPAN = /`([^`\n]+)`|(\*\*|~~)(?=\S)|!?\[([^[\]\n]*)\]\([^)\s]*\)|(^|[^\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|(^|[^\w_])(__?)([^\s_](?:[^_\n]*[^\s_])?)\7(?![\w_])/g;
+
+/** Where the bold or strike whose words begin at `from` ends: the next `marks` after a word. None
+ * when a newer one opens before it, which takes that end (so no mark is looked past twice), nor
+ * inside inline code (`**`**\/*.ts`**`). */
+function closing(text: string, marks: string, from: number): number {
+  for (let at = from; at < text.length; at++) {
+    if (text[at] === "`") {
+      const end = text.indexOf("`", at + 1);
+      if (end > at + 1 && !text.slice(at, end).includes("\n")) at = end;
+    } else if (at > from && text.startsWith(marks, at)) {
+      // `***` whose first closes an italic still open inside: the bold's are the last two.
+      if (/\S/.test(text[at - 1])) return text.startsWith("***", at) && /(?:^|[^\w*])\*[^\s*][^*]*$/.test(text.slice(from, at)) ? at + 1 : at;
+      if (/\S/.test(text[at + 2] ?? " ")) return -1;
+      at++;
+    }
+  }
+  return -1;
+}
 
 export function spans(text: string): Span[] {
   const out: Span[] = [];
@@ -32,16 +51,20 @@ export function spans(text: string): Span[] {
   };
 
   let at = 0;
-  for (const found of text.matchAll(SPAN)) {
+  const look = new RegExp(SPAN);
+  for (let found = look.exec(text); found; found = look.exec(text)) {
+    const from = look.lastIndex;
+    const end = found[2] ? closing(text, found[2], from) : from;
     plain(text.slice(at, found.index));
-    at = found.index + found[0].length;
+    at = end < 0 ? found.index : found[2] ? end + 2 : from;
+    if (end < 0) continue;
+    look.lastIndex = at;
     if (found[1] !== undefined) out.push({ kind: "code", text: found[1] });
-    else if (found[2] !== undefined) out.push({ kind: "strong", spans: spans(found[2]) });
-    else if (found[3] !== undefined) out.push({ kind: "strike", spans: spans(found[3]) });
-    else if (found[4] !== undefined) plain(found[4]);
+    else if (found[2]) out.push({ kind: found[2] === "**" ? "strong" : "strike", spans: spans(text.slice(from, end)) });
+    else if (found[3] !== undefined) plain(found[3]);
     else {
-      plain(found[5] ?? found[7] ?? "");
-      out.push({ kind: "em", spans: spans(found[6] ?? found[8] ?? "") });
+      plain(found[4] ?? found[6] ?? "");
+      out.push({ kind: found[7] === "__" ? "strong" : "em", spans: spans(found[5] ?? found[8] ?? "") });
     }
   }
   plain(text.slice(at));

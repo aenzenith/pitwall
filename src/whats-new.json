@@ -75,6 +75,27 @@
         "ja": "パネルを開いている間に Claude が許可を求めても、入力はパネルに残ります。上に出るボタンを押すと、その確認に移れます。",
         "zh-Hans": "面板打开时如果 Claude 需要你，你输入的内容会留在面板里，点顶部的按钮就能转到那个请求。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Bold text no longer shows up in italics",
+        "tr": "Kalın yazıların italik görünmesi düzeltildi",
+        "de": "Fetter Text erscheint nicht mehr kursiv",
+        "es": "El texto en negrita ya no sale en cursiva",
+        "ru": "Жирный текст больше не показывается курсивом",
+        "ja": "太字が斜体で表示されてしまう問題を修正しました",
+        "zh-Hans": "修复了粗体文字显示成斜体的问题"
+      },
+      "body": {
+        "en": "It happened in the middle of a sentence: in Delta's answers, in an agent's last message and in a card's note.",
+        "tr": "Delta'nın cevaplarında, ajanların son mesajında ve kart notlarında, cümle içindeki kalın yazılar italik çıkıyordu.",
+        "de": "Das passierte mitten im Satz: in Deltas Antworten, in der letzten Nachricht eines Agenten und in der Notiz einer Karte.",
+        "es": "Pasaba en mitad de una frase: en las respuestas de Delta, en el último mensaje de un agente y en la nota de una tarjeta.",
+        "ru": "Так было в середине предложения: в ответах Delta, в последнем сообщении агента и в заметке карточки.",
+        "ja": "Delta の回答、エージェントの最後のメッセージ、カードのメモで、文の途中にある太字が斜体になっていました。",
+        "zh-Hans": "在 Delta 的回答、智能体的最后一条消息和卡片备注里，句子中间的粗体以前会变成斜体。"
+      }
     }
   ]
 }
