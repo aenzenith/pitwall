@@ -74,8 +74,10 @@ const inner = ref<{ key: (event: KeyboardEvent) => boolean } | null>(null);
 
 /** The keyboard comes to a new card only from nowhere (the page itself) or from this chat's own
  * view, and not while a field of it holds words being written (the composer). A key meant for
- * another pane (a terminal's xterm, another chat's composer) never answers this card. */
+ * another pane (a terminal's xterm, another chat's composer) never answers this card, nor does one
+ * meant for the side question's panel over it (`behind`). */
 function takeFocus(): void {
+  if (props.behind) return;
   const active = document.activeElement;
   if (active && active !== document.body && active !== document.documentElement) {
     const view = root.value?.closest(".chat-view");
@@ -92,6 +94,14 @@ watch(
   () => {
     folded.value = false;
     takeFocus();
+  },
+);
+
+// The panel over it gone: the keyboard comes here, unless it went somewhere else (the composer, ⌘F).
+watch(
+  () => props.behind,
+  () => {
+    if (document.activeElement === document.body) takeFocus();
   },
 );
 

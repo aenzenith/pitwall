@@ -1027,6 +1027,8 @@ const fileCount = computed(() => new Set(model.value.changes.map((change) => cha
 const runningTasks = computed(() => model.value.tasks.filter((task) => task.state === "running").length);
 const runningCommands = computed(() => model.value.commands.filter((command) => command.state === "running").length);
 const waitingCommands = computed(() => model.value.commands.filter((command) => command.tool && pendingByTool.value.has(command.tool)).length);
+/** The side question's panel stands over the conversation: the keyboard is its. */
+const btwOpen = computed(() => dialog.value?.kind === "btw");
 /** The side questions in the line (the user's word, 16 Nov: "1 ara soru", opened again from
  * there), from the panel's opening until it is closed, open or folded away alike ("kapanana kadar
  * o kısımda kalacak"): how many, whether an answer is still coming, whether the panel shows; null
@@ -1039,7 +1041,7 @@ const btwLine = computed(() => {
     count,
     label: count ? t("chat.side.btwCount", { count }) : t("chatDialog.btw.title"),
     busy: btw.items.some((item) => item.busy),
-    open: dialog.value?.kind === "btw",
+    open: btwOpen.value,
   };
 });
 const lineShown = computed(() => !!phase.value || model.value.tasks.length > 0 || fileCount.value > 0 || model.value.commands.length > 0 || !!btwLine.value);
@@ -1688,7 +1690,8 @@ let registered: ChatHost | null = null;
 let registeredComposer: ComposerApi | null = null;
 onMounted(() => {
   registered = {
-    focus: () => composer.value?.focus(),
+    // With the side question's panel up, its box: what is typed there never goes to the conversation.
+    focus: () => (btwOpen.value ? root.value?.querySelector<HTMLElement>(".btw .input") : composer.value)?.focus(),
     selection: () => finder.selection(),
     search: (query, options, step) => {
       const drawing = !!query && (shownCount.value < searchReach() || !whole.value || lookAgain !== undefined);
@@ -2051,7 +2054,7 @@ const retryText = computed(() => {
           <Collapse :show="!!model.todos?.length" fit :instant="still">
             <div class="todo-room"><TodoList :todos="model.todos ?? []" :folded="ui.todosFolded" @fold="ui.todosFolded = !ui.todosFolded" /></div>
           </Collapse>
-          <ChatCard v-if="cards.length && !planCard" :id="id" :key="cards[0].requestId" class="pin" :path="path" :pending="cards[0]" :more="cards.length - 1" :compact="false" @answer="(given) => answer(cards[0], given)" @terminal="toTerminal" />
+          <ChatCard v-if="cards.length && !planCard" :id="id" :key="cards[0].requestId" class="pin" :path="path" :pending="cards[0]" :more="cards.length - 1" :compact="false" :behind="btwOpen" @answer="(given) => answer(cards[0], given)" @terminal="toTerminal" />
           <!-- Claude's plan folded away: it waits here, opened again or approved as it is. -->
           <div v-if="planBarShown" ref="planBar" data-h="pane" data-plain data-cut="7 7 7 7" data-warm=".04 .12 .45 150" data-warm-tone="claude" class="plan-bar pin">
             <ChatIcon name="plan" :size="14" class="plan-bar-icon" />
@@ -2113,6 +2116,7 @@ const retryText = computed(() => {
           :mode="ui.planMode"
           :approved="!planShown.asking && readingApproved"
           :request="planShown.asking ? planShown.key : undefined"
+          :behind="btwOpen"
           @answer="(given) => planCard && answer(planCard, given)"
           @fold="foldPlan"
           @close="reading = null"

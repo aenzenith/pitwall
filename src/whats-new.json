@@ -54,6 +54,27 @@
         "ja": "「選んだタブに送信」と概要の「返信」が、待機中のターミナルまで飛ばしていました。",
         "zh-Hans": "“发送到所选标签页”和概览里的“回复”会跳过它们，即使它们正空闲着。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Asking a side question no longer answers Claude's permission request",
+        "tr": "Ara soru yazarken izin isteğinin yanlışlıkla yanıtlanması düzeltildi",
+        "de": "Beim Tippen einer Nebenfrage beantwortest du keine Erlaubnisanfrage mehr aus Versehen",
+        "es": "Escribir una pregunta al margen ya no responde sin querer a un permiso",
+        "ru": "Набирая вопрос в сторону, вы больше не ответите случайно на запрос разрешения",
+        "ja": "「ちょっと質問」の入力中に、許可の確認へ誤って答えてしまう問題を修正しました",
+        "zh-Hans": "修复了输入“顺便一问”时误答授权请求的问题"
+      },
+      "body": {
+        "en": "If Claude needs you while the panel is open, your typing stays in the panel and a button at its top takes you to the request.",
+        "tr": "Panel açıkken Claude izin isterse yazdıkların artık panelde kalıyor. Panelin üstünde çıkan “Claude seni bekliyor” düğmesi seni isteğe götürüyor.",
+        "de": "Braucht Claude dich, während die Leiste offen ist, bleibt deine Eingabe in der Leiste. Oben bringt dich ein Knopf zur Anfrage.",
+        "es": "Si Claude te necesita con el panel abierto, lo que escribes se queda en el panel y un botón arriba te lleva a la petición.",
+        "ru": "Если Claude ждёт вас, пока панель открыта, всё, что вы печатаете, остаётся в ней, а кнопка сверху ведёт к запросу.",
+        "ja": "パネルを開いている間に Claude が許可を求めても、入力はパネルに残ります。上に出るボタンを押すと、その確認に移れます。",
+        "zh-Hans": "面板打开时如果 Claude 需要你，你输入的内容会留在面板里，点顶部的按钮就能转到那个请求。"
+      }
     }
   ]
 }

@@ -148,6 +148,8 @@ export type ChatCardProps = {
   more: number;
   /** A thin form for the Komutlar row of a Bash call (buttons only). */
   compact: boolean;
+  /** Behind the side question's panel: the keyboard stays there, and comes once the panel goes. */
+  behind?: boolean;
 };
 export type ChatCardEmits = {
   answer: [answer: import("./wire").ChatAnswer];

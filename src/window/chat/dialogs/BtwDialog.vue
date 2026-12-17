@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 
 import Icon from "../../../components/Icon.vue";
 import Markdown from "../../../components/Markdown.vue";
@@ -28,7 +28,8 @@ import { errorText, type DialogProps } from "./shared";
 const props = defineProps<DialogProps>();
 const emit = defineEmits<{ close: []; insert: [text: string] }>();
 
-useReturnFocus();
+// Not when the keyboard has gone on: the composer with the answer added, the search, a card.
+useReturnFocus(() => document.activeElement === document.body);
 
 const ui = computed(() => chatModel(props.id).ui);
 if (!ui.value.btw) ui.value.btw = { items: [], draft: "", count: 0 };
@@ -46,6 +47,8 @@ if (arg) question.value = arg;
 
 const shown = ref(true);
 const busy = computed(() => items.value.some((item) => item.busy));
+/** A card of the conversation behind waits on the user: the head says so and leads to it. */
+const waiting = computed(() => chatModel(props.id).pending.length > 0);
 const log = ref<HTMLElement | null>(null);
 const field = ref<HTMLTextAreaElement | null>(null);
 
@@ -115,20 +118,56 @@ function add(item: SideQuestion): void {
 /** Closed: its questions and answers go. */
 function close(): void {
   ui.value.btw = null;
-  shown.value = false;
+  leave();
 }
 
 /** Folded away into the status line, all of it kept, even with nothing asked yet (the user's word,
  * 16 Nov: a press outside folds it, never closes it). */
 function fold(): void {
+  leave();
+}
+
+/* A key still held as the panel goes (Esc, Return on "Add to the chat") repeats into what the
+ * keyboard comes to next: it would stop the turn, send the message, answer the card or fold the
+ * plan. Its repeats end here until it is let go; a new press always goes on. */
+let pressed: string | null = null;
+function onPress(event: KeyboardEvent): void {
+  if (/^(Shift|Control|Alt|Meta)/.test(event.code)) return;
+  if (event.type === "keyup" && event.code !== pressed) return;
+  if (shown.value) pressed = event.type === "keydown" ? event.code : null;
+  else if (event.repeat) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  } else release();
+}
+/** Let go, or the window lost the keyboard: once the panel is gone nothing is listened to. */
+function release(): void {
+  pressed = null;
+  if (shown.value) return;
+  window.removeEventListener("keydown", onPress, true);
+  window.removeEventListener("keyup", onPress, true);
+  window.removeEventListener("blur", release);
+}
+function leave(): void {
   shown.value = false;
+  if (!pressed) release();
 }
 
 onMounted(() => {
+  window.addEventListener("keydown", onPress, true);
+  window.addEventListener("keyup", onPress, true);
+  window.addEventListener("blur", release);
   field.value?.focus({ preventScroll: true });
   fit();
   toEnd();
   if (arg) void ask();
+});
+onBeforeUnmount(() => {
+  // Gone with its chat rather than folded: a key held (⌃⇥ through the tabs) goes on.
+  if (shown.value) {
+    shown.value = false;
+    release();
+  }
 });
 
 
@@ -144,6 +183,7 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
       <header class="head">
         <!-- Its name alone: the chat it stands in is the project's (the user's word, 16 Nov). -->
         <div class="title">{{ t("chatDialog.btw.title") }}</div>
+        <button v-if="waiting" type="button" class="waiting" data-h="btn" data-ghostbtn data-tone="claude" @click="fold">{{ t("popover.claudeWaiting") }}</button>
         <button type="button" class="close" :aria-label="t('chatDialog.btw.minimize')" :title="t('chatDialog.btw.minimize')" @click="fold">
           <Icon name="minus" :size="13" />
         </button>
@@ -264,11 +304,22 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
 .title {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-strong);
 }
 
+.waiting {
+  flex: none;
+  margin: 0 4px 0 8px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--claude-text);
+}
 
 .close {
   display: inline-flex;

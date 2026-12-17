@@ -34,6 +34,8 @@ const props = defineProps<{
   approved?: boolean;
   /** The request asking (its id), whose notes are kept while the screen isn't shown. */
   request?: string;
+  /** Behind the side question's panel: the keyboard stays there, and comes once the panel goes. */
+  behind?: boolean;
 }>();
 const emit = defineEmits<{ answer: [answer: ChatAnswer]; fold: []; close: []; pick: [mode: PlanMode] }>();
 
@@ -443,6 +445,7 @@ function keepPlanning(): void {
 /** The keyboard comes to the screen only from nowhere (the page itself) or from this chat's own
  * view (as a card's does): a key meant for another pane never lands here. */
 function takeFocus(): void {
+  if (props.behind) return;
   const active = document.activeElement;
   if (active && active !== document.body && active !== document.documentElement) {
     const view = root.value?.closest(".chat-view");
@@ -451,6 +454,12 @@ function takeFocus(): void {
   root.value?.focus({ preventScroll: true });
 }
 onMounted(takeFocus);
+watch(
+  () => props.behind,
+  () => {
+    if (document.activeElement === document.body) takeFocus();
+  },
+);
 
 function onKey(event: KeyboardEvent): void {
   if (event.key !== "Escape" || event.defaultPrevented) return;
