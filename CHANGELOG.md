@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.42.3](https://github.com/aenzenith/pitwall/compare/v1.42.2...v1.42.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* **codex:** an MCP tool's approval in a Codex chat can be kept for good ([d17413b](https://github.com/aenzenith/pitwall/commit/d17413b54a72a939c0ea1b3f58f00569939baaad))
+
 ## [1.42.2](https://github.com/aenzenith/pitwall/compare/v1.42.1...v1.42.2) (2026-12-16)
 
 
