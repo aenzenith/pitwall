@@ -1,28 +1,16 @@
 {
-  "since": "1.42.3",
+  "since": "1.42.4",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "Project rows in the terminal panel no longer stay highlighted after a right-click",
-        "tr": "Terminal panelinde sağ tıklanan projenin vurgulu kalması düzeltildi",
-        "de": "Projekte im Terminalbereich bleiben nach einem Rechtsklick nicht mehr markiert",
-        "es": "Los proyectos del panel de terminales ya no se quedan resaltados tras un clic derecho",
-        "ru": "Проекты в панели терминалов больше не остаются подсвеченными после щелчка правой кнопкой",
-        "ja": "ターミナルパネルのプロジェクトが右クリックのあとも強調されたままになる問題を修正しました",
-        "zh-Hans": "修复了终端面板中右键点击项目后高亮不消失的问题"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Some Markdown texts no longer freeze the page",
-        "tr": "Bazı Markdown metinlerinde sayfanın donması düzeltildi",
-        "de": "Manche Markdown-Texte lassen die Seite nicht mehr einfrieren",
-        "es": "Algunos textos en Markdown ya no bloquean la página",
-        "ru": "Страница больше не зависает на некоторых текстах в Markdown",
-        "ja": "一部の Markdown で画面が固まる問題を修正しました",
-        "zh-Hans": "修复了某些 Markdown 内容会让页面卡住的问题"
+        "en": "Opening a card no longer selects its whole title",
+        "tr": "Kart açılınca başlığın tamamının seçili gelmesi düzeltildi",
+        "de": "Beim Öffnen einer Karte ist nicht mehr der ganze Titel markiert",
+        "es": "Al abrir una tarjeta, su título ya no aparece seleccionado entero",
+        "ru": "При открытии карточки её заголовок больше не выделяется целиком",
+        "ja": "カードを開くとタイトル全体が選択されてしまう問題を修正しました",
+        "zh-Hans": "修复了打开卡片时整个标题被选中的问题"
       }
     }
   ]

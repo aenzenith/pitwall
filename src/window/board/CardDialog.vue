@@ -360,8 +360,9 @@ onMounted(() => {
     });
   }
   dialog.value?.showModal();
+  // The caret after the title's last letter, none of it selected: a key typed adds to it.
   titleInput.value?.focus();
-  if (props.card || props.prefill) titleInput.value?.select();
+  titleInput.value?.setSelectionRange(draft.value.title.length, draft.value.title.length);
   void nextTick(fitTitle);
   window.addEventListener("resize", fitTitle);
 });
