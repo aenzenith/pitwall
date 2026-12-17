@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import Icon from "../../../components/Icon.vue";
 import Markdown from "../../../components/Markdown.vue";
 import Spinner from "../../../components/Spinner.vue";
 import { chatModel, type SideQuestion, type SideQuestions } from "../../../lib/chat/store";
-import { t } from "../../../lib/i18n";
 import { useReturnFocus } from "../../../lib/dialogFocus";
+import { follow } from "../../../lib/hud/follow";
+import { KIT } from "../../../lib/hud/kit";
+import { canLift, lift, liftAttr } from "../../../lib/hud/lift";
+import { t } from "../../../lib/i18n";
+import { PANEL_HELD } from "../../../lib/panel";
 import { api } from "../../../lib/store";
+import { finds } from "../../../lib/terminals";
 import NotAnswered from "./NotAnswered.vue";
 import { errorText, type DialogProps } from "./shared";
 
@@ -17,10 +22,12 @@ import { errorText, type DialogProps } from "./shared";
  * here and never goes into the conversation. "Add to the chat" puts it into the composer, where
  * the user sends it or not. A question that came with the command (`/btw why…`) is asked at once.
  *
- * A panel from the chat's right edge, on the conversation's own ground, over it and never
- * narrowing it, the conversation dimmed under it (the user's word, 16 Nov: "dialog gibi değil,
- * sağdan açılan drawer", "oturum ekranını daraltmayacak", "zemin gene bu renk", "overlay basılınca
- * kapansın", then "dışarı tıklayınca kapatmaz, sadece küçültür"). Its questions and answers follow
+ * A panel from the chat's right edge, over the conversation and never narrowing it, the
+ * conversation dimmed under it (the user's word, 16 Nov: "dialog gibi değil, sağdan açılan
+ * drawer", "oturum ekranını daraltmayacak", "zemin gene bu renk", "overlay basılınca kapansın",
+ * then "dışarı tıklayınca kapatmaz, sadece küçültür"). It is the HUD kit's pane and a root of its
+ * own in the top layer (lib/hud/lift), so the conversation's words are masked under its glass
+ * rather than hidden by a ground of its own (17 Dec). Its questions and answers follow
  * one another and live in the chat's page memory (`ChatUi.btw`): × closes it and drops them; folded
  * away (–, Esc, a press on the dim) it keeps them, an answer still coming in too, and the status
  * line offers it again ("1 ara soru"). Its box is the composer's.
@@ -49,6 +56,7 @@ const shown = ref(true);
 const busy = computed(() => items.value.some((item) => item.busy));
 /** A card of the conversation behind waits on the user: the head says so and leads to it. */
 const waiting = computed(() => chatModel(props.id).pending.length > 0);
+const aside = ref<HTMLElement | null>(null);
 const log = ref<HTMLElement | null>(null);
 const field = ref<HTMLTextAreaElement | null>(null);
 
@@ -67,7 +75,7 @@ async function ask(): Promise<void> {
   // The list's own (reactive) row: written when the answer comes, whether the panel shows or not.
   const item: SideQuestion = btw.items[btw.items.length - 1];
   question.value = "";
-  void nextTick(fit);
+  void nextTick(() => fit());
   toEnd();
   try {
     const reply = await api.chatControl<{ response?: string | null } | null>(props.id, { kind: "sideQuestion", text });
@@ -82,13 +90,20 @@ async function ask(): Promise<void> {
   }
 }
 
-/** The field grows with what is typed, up to its most, as the composer's does. */
-const FIELD_MOST = 160;
-function fit(): void {
+/** The field grows with what is typed, easing as the composer's does (its `fit`), up to its
+ * max-height; `still`, at once. */
+function fit(still = false): void {
   const el = field.value;
   if (!el) return;
+  const style = getComputedStyle(el);
+  const from = el.offsetHeight;
+  el.style.transition = "none";
   el.style.height = "auto";
-  el.style.height = `${Math.min(el.scrollHeight, FIELD_MOST)}px`;
+  const to = Math.min(parseFloat(style.maxHeight) || Infinity, Math.max(parseFloat(style.minHeight) || 0, el.scrollHeight));
+  el.style.height = `${still ? to : from}px`;
+  void el.offsetHeight;
+  el.style.transition = "";
+  if (!still && to !== from) el.style.height = `${to}px`;
 }
 
 /** Return asks, Shift+Return breaks the line, as in the composer; nothing while a word is composed. */
@@ -99,7 +114,7 @@ function onFieldKey(event: KeyboardEvent): void {
 }
 
 /** Esc anywhere in the panel folds it away, as a press outside it does, before the chat or the
- * panel hear it. */
+ * panel hear it; after a press on its words too, which leaves the keyboard on the panel itself. */
 function onKey(event: KeyboardEvent): void {
   if (event.key !== "Escape" || event.isComposing) return;
   event.preventDefault();
@@ -153,23 +168,58 @@ function leave(): void {
   if (!pressed) release();
 }
 
+/* In the top layer, placed over the chat it stands in (lib/hud/follow). While the terminal panel is
+ * folded or on its way, whose fade doesn't reach the top layer, it stands in the chat again, on a
+ * ground of its own, and fades with it. */
+const held = inject(PANEL_HELD, null);
+let unfollow = (): void => {};
+watch(
+  () => !!held?.value,
+  (down) => {
+    const el = aside.value;
+    if (!el || !canLift) return;
+    if (!down) lift(el);
+    else if (el.matches(":popover-open")) el.hidePopover();
+  },
+);
+
+/** ⌘F looks through the conversation behind, its bar where the panel's head is: the panel folds. */
+watch(
+  () => finds.get(props.id)?.focus,
+  (asked) => {
+    if (asked) fold();
+  },
+  { flush: "sync" },
+);
+
+/** On its way out its glass, its words and its place over the conversation fade as one, through the
+ * kit; without the kit's drawing its CSS fades it. */
+function goOut(el: Element): void {
+  if (KIT.gl && el instanceof HTMLElement && !matchMedia("(prefers-reduced-motion: reduce)").matches) KIT.fade(el, 0, 0.22);
+}
+
 onMounted(() => {
   window.addEventListener("keydown", onPress, true);
   window.addEventListener("keyup", onPress, true);
   window.addEventListener("blur", release);
+  const el = aside.value;
+  if (el) {
+    if (!held?.value) lift(el);
+    unfollow = follow(el, () => el.parentElement);
+  }
   field.value?.focus({ preventScroll: true });
-  fit();
+  fit(true);
   toEnd();
   if (arg) void ask();
 });
 onBeforeUnmount(() => {
+  unfollow();
   // Gone with its chat rather than folded: a key held (⌃⇥ through the tabs) goes on.
   if (shown.value) {
     shown.value = false;
     release();
   }
 });
-
 
 const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again") : t("chatDialog.btw.placeholder")));
 </script>
@@ -178,38 +228,52 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
   <Transition name="btw-dim" appear>
     <div v-if="shown" class="dim" aria-hidden="true" @pointerdown="fold"></div>
   </Transition>
-  <Transition name="btw" appear @after-leave="emit('close')">
-    <aside v-if="shown" class="btw" :aria-label="t('chatDialog.btw.title')" @keydown="onKey">
+  <Transition name="btw" appear @leave="goOut" @after-leave="emit('close')">
+    <aside
+      v-if="shown"
+      ref="aside"
+      class="btw"
+      :popover="liftAttr"
+      data-hroot="window"
+      data-z="50"
+      data-h="pane"
+      data-plain
+      data-cut="9 9 9 9"
+      tabindex="-1"
+      :aria-label="t('chatDialog.btw.title')"
+      @keydown="onKey"
+    >
       <header class="head">
         <!-- Its name alone: the chat it stands in is the project's (the user's word, 16 Nov). -->
         <div class="title">{{ t("chatDialog.btw.title") }}</div>
         <button v-if="waiting" type="button" class="waiting" data-h="btn" data-ghostbtn data-tone="claude" @click="fold">{{ t("popover.claudeWaiting") }}</button>
-        <button type="button" class="close" :aria-label="t('chatDialog.btw.minimize')" :title="t('chatDialog.btw.minimize')" @click="fold">
+        <button type="button" data-h="btn" data-quiet :aria-label="t('chatDialog.btw.minimize')" :title="t('chatDialog.btw.minimize')" @click="fold">
           <Icon name="minus" :size="13" />
         </button>
-        <button type="button" class="close" :aria-label="t('common.close')" :title="t('common.close')" @click="close">
+        <button type="button" data-h="btn" data-quiet :aria-label="t('common.close')" :title="t('common.close')" @click="close">
           <Icon name="close" :size="12" />
         </button>
       </header>
+      <i class="rule" data-h="rule" aria-hidden="true"></i>
 
       <div ref="log" class="log">
         <p class="note">{{ t("chatDialog.btw.note") }}</p>
         <section v-for="item in items" :key="item.n" class="item">
-          <p class="asked selectable">{{ item.question }}</p>
+          <p class="asked selectable" data-h="card" data-primary data-cut="8">{{ item.question }}</p>
           <div v-if="item.busy" class="state" role="status"><Spinner :size="14" /></div>
           <NotAnswered v-else-if="item.failed" :id="id" :state="props.state" :error="item.failed" @done="close" />
           <p v-else-if="item.none" class="state">{{ t("chatDialog.btw.noAnswer") }}</p>
           <template v-else-if="item.answer">
             <div class="answer selectable"><Markdown :text="item.answer" /></div>
             <div class="tools">
-              <button type="button" class="add" @click="add(item)"><Icon name="enter" :size="12" />{{ t("chatDialog.btw.add") }}</button>
+              <button type="button" data-h="btn" data-ghostbtn @click="add(item)"><Icon name="enter" :size="12" />{{ t("chatDialog.btw.add") }}</button>
             </div>
           </template>
         </section>
       </div>
 
       <div class="foot">
-        <div class="box">
+        <div class="box" data-h="pane" data-plain data-cut="7 7 7 7">
           <textarea
             ref="field"
             v-model="question"
@@ -218,11 +282,11 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
             spellcheck="true"
             :placeholder="placeholder"
             :aria-label="t('chatDialog.btw.title')"
-            @input="fit"
+            @input="fit()"
             @keydown="onFieldKey"
           ></textarea>
           <div class="row">
-            <button type="button" class="send" :disabled="!question.trim() || busy" :aria-busy="busy" :title="t('chatDialog.btw.ask')" :aria-label="t('chatDialog.btw.ask')" @click="ask">
+            <button type="button" class="send" data-h="btn" data-primary data-tone="claude" :disabled="!question.trim() || busy" :aria-busy="busy" :title="t('chatDialog.btw.ask')" :aria-label="t('chatDialog.btw.ask')" @click="ask">
               <Spinner v-if="busy" :size="12" />
               <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" /></svg>
             </button>
@@ -234,6 +298,16 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
 </template>
 
 <style scoped>
+/* The browser's own ground and edge step off the kit's buttons, so they show the kit's plate (WebGL)
+   or, without it, hud.css's glass, whose :where() rules this layer never outweighs (as dialog.css
+   does). The send button keeps the composer's own look there, below. */
+@layer hud-reset {
+  button[data-h] {
+    border: 0;
+    background-color: transparent;
+  }
+}
+
 /* The conversation dimmed under the panel; a press on it folds the panel away. */
 .dim {
   position: absolute;
@@ -252,22 +326,43 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
   opacity: 0;
 }
 
-/* Over the conversation from its right edge, its whole height, on the conversation's own ground;
-   the conversation keeps its width under it. Over the status line (20) and its card. */
+/* Over the conversation at its right edge, as far in from it on every side; the conversation keeps
+   its width under it. Over the status line (20) and its card. Its own ground is the conversation's:
+   what is seen without the kit's drawing, and while it stands in the chat rather than in the top
+   layer. */
 .btw {
+  --btw-in: 8px;
+  --btw-w: min(400px, calc(100% - 40px));
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  inset: var(--btw-in) var(--btw-in) var(--btw-in) auto;
   z-index: 30;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  width: min(400px, calc(100% - 40px));
-  border-left: 1px solid var(--line-dialog);
+  width: var(--btw-w);
+  border: 1px solid var(--line-dialog);
+  border-radius: 10px;
   background: var(--bg-log);
   box-shadow: var(--shadow-dialog);
+  overflow: hidden;
+  outline: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* What the browser gives a popover steps back; in the top layer it is placed over the chat it stands
+   in, from that chat's place in the window (lib/hud/follow). */
+.btw[popover] {
+  height: auto;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+}
+
+.btw:popover-open {
+  --btw-w: min(400px, calc(var(--fw) - 40px));
+  position: fixed;
+  inset: calc(var(--fy) + var(--btw-in)) calc(var(--fr) + var(--btw-in)) calc(var(--fb) + var(--btw-in)) auto;
 }
 
 .btw-enter-active,
@@ -277,28 +372,24 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
     opacity 0.22s cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* The kit writes the opacity of a pane on its way out each frame (`goOut`), which a transition
+   would chase a beat behind. */
+:root.h-gl .btw-leave-active {
+  transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
+}
+
 .btw-enter-from,
 .btw-leave-to {
   transform: translateX(24px);
   opacity: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .btw-dim-enter-active,
-  .btw-dim-leave-active,
-  .btw-enter-active,
-  .btw-leave-active {
-    transition: none;
-  }
-}
-
 .head {
   display: flex;
   align-items: center;
   flex: none;
-  gap: 8px;
-  padding: 10px 10px 10px 16px;
-  border-bottom: 1px solid var(--line-soft);
+  gap: 2px;
+  padding: 8px 9px 8px 16px;
 }
 
 .title {
@@ -315,34 +406,13 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
 .waiting {
   flex: none;
   margin: 0 4px 0 8px;
-  border: 0;
-  background: none;
   font-size: 12px;
   color: var(--claude-text);
 }
 
-.close {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-muted);
-}
-
-.close:hover {
-  color: var(--text);
-}
-
-.close:focus-visible,
-.add:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-  border-radius: var(--radius-control);
+.rule {
+  flex: none;
+  margin: 0 12px;
 }
 
 .log {
@@ -366,16 +436,13 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
 .item {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
-/* The question as the conversation draws the user's message. */
+/* The question as the conversation draws the user's message: the kit's plate (ChatTurn's M1). */
 .asked {
   margin: 0;
-  padding: 7px 11px;
-  border: 1px solid var(--line-user);
-  border-radius: 8px;
-  background: var(--bg-user);
+  padding: 8px 12px 9px;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-strong);
@@ -400,31 +467,17 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
   color: var(--text);
 }
 
+/* Code on the ground the conversation gives it (ChatMarkdown), seen on the panel's own too. */
+.btw .answer :deep(code) {
+  background: var(--bg-tag);
+}
+
 .tools {
   display: flex;
-  margin-top: -2px;
 }
 
-/* Words with no ground, as the card's buttons are. */
-.add {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 6px;
-  margin-left: -6px;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  color: var(--text-subtle);
-}
-
-.add:hover {
-  color: var(--text-strong);
-}
-
-/* The composer's box: the field, and the round button at its foot. */
+/* The composer's box (Composer.vue's `.box`, `.input` and `.send`): the field, and the send button
+   at its foot. */
 .foot {
   flex: none;
   padding: 10px 12px 12px;
@@ -433,7 +486,7 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
 .box {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding: 10px 10px 8px;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
@@ -444,11 +497,12 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
   border-color: var(--line-lit);
 }
 
+/* Less tall at its most than the composer's, so that a low panel still holds its button. */
 .input {
   box-sizing: border-box;
   display: block;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   max-height: 160px;
   margin: 0;
   padding: 2px 2px 2px 3px;
@@ -460,8 +514,21 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
   line-height: 20px;
   color: var(--text-strong);
   resize: none;
+  transition: height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* After every rule that sets one of them, which weighs the same. */
+@media (prefers-reduced-motion: reduce) {
+  .btw-dim-enter-active,
+  .btw-dim-leave-active,
+  .btw-enter-active,
+  .btw-leave-active,
+  :root.h-gl .btw-leave-active,
+  .input {
+    transition: none;
+  }
 }
 
 .input::placeholder {
@@ -474,10 +541,7 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
 }
 
 .send {
-  display: inline-flex;
   flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
   width: 28px;
   height: 28px;
   padding: 0;
@@ -495,23 +559,65 @@ const placeholder = computed(() => (items.value.length ? t("chatDialog.btw.again
   background: var(--bg-control-hover);
   color: var(--text-faint);
 }
-/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
-   The side panel keeps the conversation's solid ground (it hides the conversation under it, where
-   the kit's drawing wouldn't show): its look follows the kit's in CSS, square, a question on a line
-   at its left as the user's message is in the conversation, the box a hairline. */
-:root.h-gl :is(.close, .add:focus-visible, .send) {
-  border-radius: 0;
-}
 
-:root.h-gl .asked {
+/* ---- the HUD kit (lib/hud: `h-gl` on the root) ----
+   While the kit draws it in the top layer, the panel is its pane, the question its plate, the box and
+   its button the composer's: their own grounds, frames and round corners step back. (A selector that
+   ends in `:is(…)` alone never matches here: Vue puts the scope on `:root.h-gl` then.) */
+:root.h-gl .btw:popover-open {
   border-color: transparent;
   border-radius: 0;
   background: transparent;
-  box-shadow: inset 2px 0 0 var(--off);
+  box-shadow: none;
 }
 
-:root.h-gl .box {
-  border-color: var(--line);
+/* Code in an answer as the conversation draws it (ChatMarkdown): square, on a hairline. */
+:root.h-gl .answer :deep(code) {
   border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:root.h-gl .answer :deep(.md-code) {
+  border-color: transparent;
+  border-radius: 0;
+  background: var(--chat-code);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+:root.h-gl .btw:popover-open .box,
+:root.h-gl .btw:popover-open .box:focus-within {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.h-gl .btw:popover-open .send,
+:root.h-gl .btw:popover-open .send:hover:not(:disabled),
+:root.h-gl .btw:popover-open .send:disabled {
+  border-radius: 0;
+  background: transparent;
+  color: var(--strong);
+}
+
+:root.h-gl .btw:popover-open .send:disabled {
+  color: var(--text-faint);
+}
+
+/* On its own ground (no top layer, or the terminal panel folded) the kit's drawing is behind it: the
+   box and its button keep their own look above, and these get one. */
+:root.h-gl .btw:not(:popover-open) .asked {
+  background: var(--bg-user);
+}
+
+:root.h-gl .btw:not(:popover-open) .rule {
+  height: 1px;
+  background: var(--line);
+}
+
+/* Without it the send button keeps its own look, as the composer's: no second frame from the kit's
+   CSS glass. */
+:root:not(.h-gl) .send[data-h] {
+  box-shadow: none;
 }
 </style>

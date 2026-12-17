@@ -1946,9 +1946,10 @@ const retryText = computed(() => {
            cards waiting on the user. Each row comes and goes easing its height and the room under
            it, so the foot never jumps (the user's word, 9 Dec); at once as the view comes up. -->
       <div ref="footBox" class="foot" :style="{ '--bar': `${bar}px` }">
-        <!-- In the top layer, over the dim too: it steps aside while the dim shows, and while the
-             panel is collapsed or easing, whose fade doesn't reach it. -->
-        <ToEndButton v-if="!ui.stuck && !empty && !(ui.card && lineShown) && !panelHeld" @go="toEnd(true)" />
+        <!-- In the top layer, over the dim too: it steps aside while the dim shows (the card's, the
+             side question's), and while the panel is collapsed or easing, whose fade doesn't reach
+             it. -->
+        <ToEndButton v-if="!ui.stuck && !empty && !(ui.card && lineShown) && !btwOpen && !panelHeld" @go="toEnd(true)" />
         <!-- Always the foot's top row, over the notices, the to-do list and the cards (the user's
              word, 16 Nov). -->
         <Collapse :show="lineShown" :instant="still">
