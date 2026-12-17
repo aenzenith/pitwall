@@ -13,12 +13,14 @@
 //!
 //! Each Claude account (`accounts/`) has its limits read: the page, the menu bar, the alert and a
 //! board card waiting for the refill follow the account in use; the week's share of the day is
-//! the main account's (only its readings are written into the day's file).
+//! the main account's (only its readings are written into the day's file), whole on a day another
+//! account was at work too, but split between no projects then.
 //!
 //! Codex's part (while Codex is on): each Codex account's limits are the newest ones its own
 //! rollouts carry (`codex_usage.rs`: no request, no token, no network), and today's tokens are
 //! counted from the rollouts of every account (`codex_spend.rs`), handed to the core for the day's
-//! file beside Claude's (counts only). Its alert is its own; the menu bar, the sidebar and the
+//! file beside Claude's (counts only), with the share of its main account's week the day took, as
+//! those same rollouts tell it. Its alert is its own; the menu bar, the sidebar and the
 //! popover's fuel stay Claude's.
 //!
 //! The laps (`core/laps/`) hear of each agent's readings, every account's by its id, and of the
@@ -39,9 +41,9 @@ use crate::accounts::{self, AccountView};
 use crate::agent::Agent;
 use crate::clock::{day_name, local_day};
 use crate::codex_spend::CodexSpend;
-use crate::codex_usage::{self, Reading, Readings};
+use crate::codex_usage::{self, Reading, Readings, WeekRead};
 use crate::core::laps::FuelReading;
-use crate::core::{AccountFuel, Core, DayFuel, WeekMark};
+use crate::core::{week_share, AccountFuel, Core, DayFuel, WeekMark};
 use crate::i18n::t;
 use crate::registry::now_ms;
 use crate::settings::Settings;
@@ -68,12 +70,6 @@ const LOW_LEFT: f64 = 10.0;
 /// Less is the same one: the API's refill moment moves by a fraction of a second from one
 /// reading to the next.
 const HOUR_MS: i64 = 60 * 60 * 1000;
-/// Past this much of the day's use for each of its share measured, the share was worked out
-/// (`DayFuel::estimated`).
-const ESTIMATED: f64 = 1.02;
-/// Past this much, too little of the day was measured to tell its share: the limit is read in
-/// whole percents, and a point or two measured late in the day would be scaled up many times.
-const UNTOLD: f64 = 1.25;
 
 /// What the page shows: the limits of the account in use, and every account's.
 #[derive(Clone, Serialize)]
@@ -142,6 +138,9 @@ struct CodexFuel {
     spend: CodexSpend,
     today: Option<SpendToday>,
     sessions: HashMap<String, SessionSpend>,
+    /// The main account's week as the rollouts not written today last had it, by the day it was
+    /// looked for on (`YYYY-MM-DD`): once a day.
+    week_before: Option<(String, Option<WeekRead>)>,
 }
 
 /// By the account's id and the window's: the window's refill as the alert met it, and whether
@@ -157,9 +156,9 @@ struct WeekDay {
     /// The week's limit used, as last read, and when it refills.
     last: Option<f64>,
     resets: Option<i64>,
-    /// Another account than the main one was in use or at work this day (as far as this run of
-    /// Pitwall saw): the day's tokens are no longer the main account's alone, so their share of
-    /// its week isn't told.
+    /// Another account than the main one was in use or at work this day, as Pitwall saw it: the
+    /// day's tokens are no longer the main account's alone, so the share of its week they took,
+    /// which its limit tells all the same, isn't split by project.
     mixed: bool,
 }
 
@@ -489,13 +488,16 @@ impl Fuel {
                 (id, home, files)
             })
             .collect();
+        // Another account at work today: the main one's share of its week isn't split by project,
+        // for the rest of the day (`Core::day_fuel_of` keeps it).
+        let undivided = listed.iter().any(|(id, _, files)| id != accounts::MAIN && files.iter().any(|file| modified_since(file, midnight)));
         let today_files: Vec<PathBuf> = listed.iter().flat_map(|(_, _, files)| files.iter().filter(|file| modified_since(file, midnight)).cloned()).collect();
         let in_use = codex_in_use(&core.codex_accounts());
 
         // Read with the readers taken out: the files and `security` never under the view's lock.
-        let (mut readings, mut spend) = {
+        let (mut readings, mut spend, week_before) = {
             let mut codex = lock(&self.codex);
-            (std::mem::take(&mut codex.readings), std::mem::take(&mut codex.spend))
+            (std::mem::take(&mut codex.readings), std::mem::take(&mut codex.spend), codex.week_before.take())
         };
         let mut limits = Vec::new();
         for (id, home, files) in &listed {
@@ -508,10 +510,15 @@ impl Fuel {
         spend.refresh(now, &today_files);
         let today = spend.today();
         let sessions = spend.by_session();
+        let main = listed.iter().find(|(id, _, _)| id == accounts::MAIN);
+        let week_before = week_before.filter(|(date, _)| *date == today.date).unwrap_or_else(|| {
+            (today.date.clone(), main.and_then(|(_, home, files)| codex_usage::week_before(home, files, midnight)))
+        });
+        let week = main.and_then(|(_, home, _)| spend.week(home, week_before.1));
 
         let (changed, refill, today, sessions) = {
             let mut codex = lock(&self.codex);
-            (codex.readings, codex.spend) = (readings, spend);
+            (codex.readings, codex.spend, codex.week_before) = (readings, spend, Some(week_before));
 
             let lead_of = |limits: &[(String, UsageState)]| limits.iter().find(|(id, _)| *id == in_use).and_then(|(_, state)| lead_refill(state));
             let before = lead_of(&codex.limits);
@@ -523,7 +530,7 @@ impl Fuel {
             (changed, refill, today, sessions)
         };
 
-        core.day_fuel_of(Agent::Codex, DayFuel { date: today.date.clone(), tokens: today.tokens.total, week: None, estimated: false, used: None, sessions });
+        core.day_fuel_of(Agent::Codex, DayFuel { date: today.date.clone(), tokens: today.tokens.total, week: week.map(|(share, _)| share), estimated: false, used: week.map(|(_, used)| used), undivided, sessions });
         if changed {
             self.send(app);
             crate::tray::refresh(app, &core.snapshot());
@@ -686,7 +693,7 @@ impl Fuel {
         if week.date != date {
             let (marks, last) = core.week_marks(date);
             let resets = marks.last().and_then(|mark| mark.resets);
-            *week = WeekDay { date: date.to_string(), marks, last, resets, mixed: false };
+            *week = WeekDay { date: date.to_string(), marks, last, resets, mixed: core.week_undivided(Agent::Claude, date) };
         }
         week
     }
@@ -727,33 +734,22 @@ impl Fuel {
         week.resets = window.resets_at;
     }
 
-    /// The day's tokens and the share of the week's limit they took. Measured from the day's
-    /// marks; when the day's use began before the first of them, the share is scaled up by the
-    /// use before it, at the rate after it, as long as that is a small part of the day (`UNTOLD`).
-    /// `since`: the tokens and cost from the first mark on.
+    /// The day's tokens and the share of the week's limit the day took, as the main account's
+    /// readings have it from the day's marks on (`week_share`). `since`: the tokens and cost from
+    /// the first mark on.
     fn day_fuel(&self, core: &Core, today: &SpendToday, sessions: &HashMap<String, SessionSpend>, since: Option<(u64, f64)>) -> DayFuel {
         let others = core.accounts().in_use.is_some() || core.claudes_by_account().iter().any(|(id, count)| id != accounts::MAIN && *count > 0);
         let mut week = self.week_of(core, &today.date);
         week.mixed |= others;
         let (share, estimated) = match (week.last, since) {
-            _ if week.mixed => (None, false),
             (Some(last), Some((tokens_after, cost_after))) => {
-                let measured = spent(&week.marks, last);
                 // By cost, or by tokens when no model used has a price.
                 let (all, after) = if today.cost_usd > 0.0 { (today.cost_usd, cost_after) } else { (today.tokens.total as f64, tokens_after as f64) };
-                if all <= 0.0 {
-                    (Some(measured), false)
-                } else if after <= 0.0 || all / after > UNTOLD {
-                    // All or most of it before the limit was read: no telling.
-                    (None, false)
-                } else {
-                    let factor = all / after;
-                    (Some(measured * factor), factor > ESTIMATED)
-                }
+                week_share(&week.marks, last, all, after, week.mixed)
             }
             _ => (None, false),
         };
-        DayFuel { date: today.date.clone(), tokens: today.tokens.total, week: share, estimated, used: week.last, sessions: sessions.clone() }
+        DayFuel { date: today.date.clone(), tokens: today.tokens.total, week: share, estimated, used: week.last, undivided: week.mixed, sessions: sessions.clone() }
     }
 
     /// To the Fuel page, the popover's dials and the mini tower's share.
@@ -944,17 +940,4 @@ fn in_use_id(settings: &Settings) -> String {
         Ok(Some(account)) => account.id.clone(),
         _ => accounts::MAIN.to_string(),
     }
-}
-
-/// What the week's limit took in a day, in percent: each stretch from its mark to what the next
-/// one says it had used before the refill, the last one to `last`.
-fn spent(marks: &[WeekMark], last: f64) -> f64 {
-    marks
-        .iter()
-        .enumerate()
-        .map(|(at, mark)| {
-            let end = marks.get(at + 1).and_then(|next| next.before).unwrap_or(last);
-            (end - mark.used).max(0.0)
-        })
-        .sum()
 }

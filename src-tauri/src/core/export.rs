@@ -1,6 +1,6 @@
 //! The Today page's export: the day files' figures over a stretch of days as a CSV file, written
 //! once into the file the user picked in the save dialog (`commands::day_export`). One row per
-//! day, project and agent: its working and waiting minutes, turns, tokens, share of Claude's week
+//! day, project and agent: its working and waiting minutes, turns, tokens, share of its agent's week
 //! and API-equivalent cost, as the Today page counts them (`Core::day_figures`). The projects'
 //! names are the only text in it: no session's name, no path, command or card, nothing an agent
 //! or the user wrote. Spreadsheets in languages that write a decimal comma expect a semicolon

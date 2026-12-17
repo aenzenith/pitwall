@@ -12,6 +12,7 @@ use std::io::{Seek as _, SeekFrom, Write as _};
 
 use serde::Deserialize;
 
+use super::day_tokens::{week_share, WRITE_EVERY};
 use super::*;
 use crate::agent::Agent;
 use crate::claude::{SessionPhase, SessionState};
@@ -69,6 +70,11 @@ pub(super) struct Event {
     /// those whose models have a price; a line written before it was kept has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     costs: Option<BTreeMap<String, f64>>,
+    /// spend: whether another account of the agent was at work in the day too, so that its share
+    /// of the week isn't split by project (`DayFuel::undivided`), known or not yet. None in a line
+    /// an older Pitwall wrote; one that doesn't know this skips it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    undivided: Option<bool>,
 }
 
 impl Event {
@@ -88,6 +94,7 @@ impl Event {
             resets: None,
             projects: None,
             costs: None,
+            undivided: None,
         }
     }
 }
@@ -110,6 +117,7 @@ pub(super) struct SpendRecord {
     pub week: Option<f64>,
     pub estimated: bool,
     pub used: Option<f64>,
+    pub undivided: bool,
     pub projects: BTreeMap<String, (u64, Option<f64>)>,
     pub costs: BTreeMap<String, f64>,
 }
@@ -436,6 +444,37 @@ impl Core {
         (marks, last)
     }
 
+    /// Whether the day's file has another account of `agent` at work in it (`DayFuel::undivided`),
+    /// for the day to stay unsplit after a restart. Of a line an older Pitwall wrote, as `week_read`
+    /// tells it.
+    pub fn week_undivided(&self, agent: Agent, day: &str) -> bool {
+        let Some((start, end)) = day_bounds(day) else {
+            return false;
+        };
+        let events = self.read_day(day);
+        let unsplit = |event: &Event| event.undivided.unwrap_or_else(|| event.week.is_none() && week_read(&events, event, agent, start, end).0.is_some());
+        events.iter().any(|event| event.kind == agent.spend_kind() && unsplit(event))
+    }
+
+    /// The share of its week's limit each agent took on the day `date` (`YYYY-MM-DD`, local), in
+    /// percent, and whether part of it was worked out, as the Today page's totals have it; an
+    /// agent whose share isn't known is left out.
+    pub(super) fn day_weeks(&self, date: &str) -> Vec<(Agent, f64, bool)> {
+        let Some((start, end)) = day_bounds(date) else {
+            return Vec::new();
+        };
+        let today = (start..end).contains(&now_ms());
+        let events = if today { Vec::new() } else { self.read_day(date) };
+        Agent::ALL
+            .into_iter()
+            .filter_map(|agent| {
+                let (spend, _) = if today { self.tokens_today_of(agent, date, &HashMap::new(), &[]) } else { spend_of(&events, agent, start, end) };
+                let spend = spend.filter(|spend| spend.tokens > 0)?;
+                Some((agent, spend.week?, spend.estimated))
+            })
+            .collect()
+    }
+
     /// The day's tokens as they stand at `t`, written into that moment's day.
     pub(super) fn record_spend(&self, t: u64, record: &SpendRecord) {
         self.record_spend_of(Agent::Claude, t, record);
@@ -454,6 +493,7 @@ impl Core {
             used: record.used,
             projects: Some(record.projects.clone()),
             costs: (!record.costs.is_empty()).then(|| record.costs.clone()),
+            undivided: Some(record.undivided),
             ..Event::new(t, "", agent.spend_kind(), state)
         });
     }
@@ -724,10 +764,36 @@ fn spend_of(events: &[Event], agent: Agent, start: u64, end: u64) -> (Option<Day
         return (None, BTreeMap::new());
     };
 
-    let spend = DaySpend { tokens, week: event.week, estimated: event.state == "estimated", samples: Vec::new() };
+    let (week, estimated) = match event.week {
+        Some(week) => (Some(week), event.state == "estimated"),
+        None => week_read(events, event, agent, start, end),
+    };
+    let spend = DaySpend { tokens, week, estimated, undivided: event.undivided.unwrap_or(false), samples: Vec::new() };
     let cost = |path: &String| event.costs.as_ref().and_then(|costs| costs.get(path)).copied();
     let parts = event.projects.iter().flatten().map(|(path, (tokens, week))| (path.clone(), ProjectSpend { tokens: *tokens, week: *week, cost: cost(path) })).collect();
     (Some(spend), parts)
+}
+
+/// The share of its week's limit `agent` took in a day whose last count (`event`) holds none,
+/// worked out from what the day's file has of the limit itself: its marks, and the limit as that
+/// count or a mark after it last read it (`week_share`). So a day an older Pitwall left untold, for
+/// another account at work in it, is told too: that Pitwall told every other day it could, so one
+/// whose use mostly came after the first mark was such a day. What was counted within a few minutes
+/// of that mark may have been used before it, and is taken as such. A count that says itself whether
+/// another account was at work is this version's: the share it doesn't hold wasn't known.
+fn week_read(events: &[Event], event: &Event, agent: Agent, start: u64, end: u64) -> (Option<f64>, bool) {
+    if event.undivided.is_some() {
+        return (None, false);
+    }
+    let of_day = |kind: &'static str| events.iter().filter(move |event| event.kind == kind && (start..end).contains(&event.t));
+    let marks: Vec<WeekMark> = of_day(agent.week_kind()).filter_map(|event| Some(WeekMark { t: event.t, used: event.used?, before: event.before, resets: event.resets })).collect();
+    let after = marks.last().filter(|mark| mark.t > event.t).map(|mark| mark.used);
+    let (Some(first), Some(last), Some(all)) = (marks.first(), after.or(event.used), event.tokens) else {
+        return (None, false);
+    };
+    let before = of_day(agent.spend_kind()).filter(|count| count.t <= first.t + WRITE_EVERY).filter_map(|count| count.tokens).max().unwrap_or(0);
+    let share = |undivided: bool| week_share(&marks, last, all as f64, all.saturating_sub(before) as f64, undivided);
+    share(false).0.map_or((None, false), |_| share(true))
 }
 
 /// `spend` with the day's count of `agent`'s tokens through the day: each of its `spend` events

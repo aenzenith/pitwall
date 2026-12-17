@@ -685,7 +685,7 @@ fn a_past_days_tokens_come_from_its_file_split_by_project() {
         // Neither: a project not listed.
         ("s3".to_string(), session(1_000_000, 3.0, "-somewhere-else")),
     ]);
-    fx.core.day_fuel(DayFuel { date: yesterday.clone(), tokens: 4_000_000, week: Some(6.0), estimated: false, used: Some(40.0), sessions });
+    fx.core.day_fuel(DayFuel { date: yesterday.clone(), tokens: 4_000_000, week: Some(6.0), estimated: false, used: Some(40.0), undivided: false, sessions });
 
     // The week as read through the day, for a restart to go on from.
     let first = WeekMark { t: start + 3_600_000, used: 30.0, before: None, resets: Some(1_000) };
@@ -696,10 +696,165 @@ fn a_past_days_tokens_come_from_its_file_split_by_project() {
 
     let past = fx.core.day_summary(Some(&yesterday));
     // Its count through the day: the one written down, at the day's last moment it could be.
-    assert_eq!(past.spend, Some(DaySpend { tokens: 4_000_000, week: Some(6.0), estimated: false, samples: vec![(end - 1, 4_000_000)] }));
+    assert_eq!(past.spend, Some(DaySpend { tokens: 4_000_000, week: Some(6.0), estimated: false, undivided: false, samples: vec![(end - 1, 4_000_000)] }));
     let project = past.projects.iter().find(|p| p.path == fx.project).expect("listed project");
     assert_eq!(project.spend, Some(ProjectSpend { tokens: 3_000_000, week: Some(3.0), cost: Some(3.0) }));
     assert!(past.projects.iter().all(|p| !p.path.is_empty()), "the projects not listed are in the total alone");
+}
+
+/// The share of the week's limit goes into the day's file for good, and a wrong one shows as any
+/// other. It is told from the limit's own readings, across a refill, and scaled up for a small part
+/// of the day used before the first reading; a day Pitwall met late has none rather than a guess.
+/// On a day another account was at work too, whose use came before that reading isn't known: what
+/// was measured is told as it is, neither scaled by the other account's use nor hidden for it.
+#[test]
+fn the_weeks_share_is_what_its_readings_say() {
+    let mark = |t: u64, used: f64, before: Option<f64>, resets: i64| WeekMark { t, used, before, resets: Some(resets) };
+    let day = [mark(1, 9.0, None, 50)];
+    let refilled = [mark(1, 77.0, None, 50), mark(60, 0.0, Some(96.0), 900)];
+    let met_later = [mark(1, 77.0, None, 50), mark(60, 3.0, Some(96.0), 900)];
+    let hardly_used = [mark(1, 1.0, None, 50), mark(60, 3.0, Some(2.0), 900)];
+    let moved = [mark(1, 10.0, None, 50), mark(20, 12.0, Some(12.0), 900)];
+    let wrong: Vec<String> = [
+        ("read from the day's start", &day[..], 22.0, (100.0, 100.0), false, (Some(13.0), false)),
+        ("the limit untouched", &day[..], 9.0, (100.0, 100.0), false, (Some(0.0), false)),
+        ("a tenth used before the first reading", &day[..], 18.0, (100.0, 90.0), false, (Some(10.0), true)),
+        ("met late: half of it before", &day[..], 18.0, (100.0, 50.0), false, (None, false)),
+        ("met after all of it", &day[..], 9.0, (100.0, 0.0), false, (None, false)),
+        ("never read", &[][..], 9.0, (100.0, 100.0), false, (None, false)),
+        ("refilled in the day", &refilled[..], 4.0, (100.0, 100.0), false, (Some(23.0), false)),
+        ("refilled, and used before it was read again", &met_later[..], 6.0, (100.0, 100.0), false, (Some(25.0), false)),
+        ("refilled after hardly any use", &hardly_used[..], 6.0, (100.0, 100.0), false, (Some(7.0), false)),
+        ("the refill's moment moved, the week going on", &moved[..], 14.0, (100.0, 100.0), false, (Some(4.0), false)),
+        ("two accounts", &day[..], 22.0, (100.0, 100.0), true, (Some(13.0), false)),
+        ("two accounts, a tenth before the first reading", &day[..], 18.0, (100.0, 90.0), true, (Some(9.0), true)),
+        ("two accounts, most of it before", &day[..], 18.0, (100.0, 40.0), true, (Some(9.0), true)),
+        ("two accounts, nothing since the first reading", &day[..], 9.0, (100.0, 0.0), true, (None, false)),
+    ]
+    .into_iter()
+    .filter_map(|(case, marks, last, (all, after), undivided, share)| {
+        let told = week_share(marks, last, all, after, undivided);
+        (told != share).then(|| format!("{case}: {told:?}, not {share:?}"))
+    })
+    .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A day with two accounts at work keeps its share in the day's file and stays unsplit after a
+/// restart, and a day an older Pitwall left untold for it is told from what its file has of the
+/// limit; one whose use mostly came before the first reading stays untold.
+#[test]
+fn a_day_of_two_accounts_keeps_its_share_unsplit() {
+    use crate::spend::{SessionSpend, TokenTotals};
+
+    let fx = fixture("node server.js", &[]);
+    fx.core.add_project(&fx.project).unwrap();
+    let dir = fx._tmp.path().join("activity");
+    fs::create_dir_all(&dir).unwrap();
+    let day = 24 * 60 * 60 * 1000;
+    let name = |back: u64| crate::clock::day_name(now_ms() - back * day);
+    let week_of = |date: &str| {
+        let past = fx.core.day_summary(Some(date));
+        let project = past.projects.iter().find(|p| p.path == fx.project).and_then(|p| p.spend.clone()).expect("its tokens");
+        (past.spend.expect("the day's tokens").week, project.week)
+    };
+
+    let tokens = TokenTotals { input: 0, output: 1_000, cache_write: 0, cache_read: 0, total: 1_000 };
+    let own = SessionSpend { tokens, cost_usd: 1.0, priced: true, models: vec![], folder: crate::claude::encode_project_path(&fx.project) };
+    for (agent, share) in [(Agent::Claude, 13.0), (Agent::Codex, 4.0)] {
+        let folder = if agent.is_claude() { own.folder.clone() } else { fx.project.clone() };
+        let sessions = HashMap::from([(format!("s-{}", agent.id()), SessionSpend { folder, ..own.clone() })]);
+        fx.core.day_fuel_of(agent, DayFuel { date: name(1), tokens: 1_000, week: Some(share), estimated: false, used: Some(22.0), undivided: true, sessions });
+    }
+    assert_eq!(week_of(&name(1)), (Some(13.0), None));
+    assert_eq!(fx.core.day_summary(Some(&name(1))).codex_spend.and_then(|spend| spend.week), Some(4.0));
+    assert!(fx.core.week_undivided(Agent::Claude, &name(1)));
+    // Why it isn't split is said of a day known to be such, never guessed of an older one.
+    let said = |back: u64| fx.core.day_summary(Some(&name(back))).spend.is_some_and(|spend| spend.undivided);
+    assert!(said(1));
+
+    // As Pitwall wrote such a day before: the limit's marks, and counts without a share.
+    let path = serde_json::to_string(&fx.project).unwrap();
+    let written = |date: &str, before: u64| {
+        let (start, _) = activity::day_bounds(date).unwrap();
+        let hour = 60 * 60 * 1000;
+        let count = |t: u64, tokens: u64| format!(r#"{{"t":{t},"kind":"spend","state":"unread","tokens":{tokens},"used":22.0,"projects":{{{path}:[{tokens},null]}}}}"#);
+        let mark = format!(r#"{{"t":{},"kind":"week","state":"start","used":9.0,"resets":1}}"#, start + hour);
+        fs::write(dir.join(format!("{date}.jsonl")), format!("{}\n{mark}\n{}\n", count(start + hour + 30_000, before), count(start + 9 * hour, 1_000))).unwrap();
+    };
+    written(&name(2), 10);
+    written(&name(3), 600);
+    assert_eq!(week_of(&name(2)), (Some(13.0), None));
+    assert!(!said(2));
+    assert_eq!(week_of(&name(3)), (None, None));
+    // Such a day goes on unsplit in the Pitwall that took its place that day.
+    assert_eq!([2, 3].map(|back| fx.core.week_undivided(Agent::Claude, &name(back))), [true, false]);
+}
+
+/// The week refilled after the day's last count, which an older Pitwall wrote without a share: the
+/// count's word of the limit is the old week's, never use of the new one, whose own is in its mark.
+#[test]
+fn a_refill_after_the_days_last_count_is_told_from_its_mark() {
+    let fx = fixture("node server.js", &[]);
+    let dir = fx._tmp.path().join("activity");
+    fs::create_dir_all(&dir).unwrap();
+    let yesterday = crate::clock::day_name(now_ms() - 24 * 60 * 60 * 1000);
+    let (start, _) = activity::day_bounds(&yesterday).unwrap();
+    let at = |hour: u64| start + hour * 60 * 60 * 1000;
+    let share = |refilled_to: f64| {
+        let lines = [
+            format!(r#"{{"t":{},"kind":"week","state":"start","used":9.0,"resets":{}}}"#, at(0), at(11)),
+            format!(r#"{{"t":{},"kind":"spend","state":"unread","tokens":1000,"used":20.0,"projects":{{"":[1000,null]}}}}"#, at(2)),
+            format!(r#"{{"t":{},"kind":"week","state":"reset","used":{refilled_to:?},"before":30.0,"resets":{}}}"#, at(12), at(11 + 7 * 24)),
+        ];
+        fs::write(dir.join(format!("{yesterday}.jsonl")), lines.join("\n") + "\n").unwrap();
+        fx.core.day_summary(Some(&yesterday)).spend.and_then(|spend| spend.week)
+    };
+    assert_eq!((share(0.0), share(4.0)), (Some(21.0), Some(25.0)));
+}
+
+/// Another account's work in the day, once seen, stays in the day's file: after a restart the
+/// day's tokens would else be split between the projects as if they were all the main account's,
+/// and written so for good. Met after the last count, it is written down at the quit though no
+/// token moved; met before the limit was read, it is kept without a share.
+#[test]
+fn a_second_account_is_kept_with_the_day() {
+    use crate::spend::{SessionSpend, TokenTotals};
+
+    let fx = fixture("node server.js", &[]);
+    fx.core.add_project(&fx.project).unwrap();
+    let tokens = TokenTotals { input: 0, output: 1_000, cache_write: 0, cache_read: 0, total: 1_000 };
+    let sessions = HashMap::from([("s1".to_string(), SessionSpend { tokens, cost_usd: 1.0, priced: true, models: vec![], folder: crate::claude::encode_project_path(&fx.project) })]);
+    let (today, yesterday) = (crate::clock::day_name(now_ms()), crate::clock::day_name(now_ms() - 24 * 60 * 60 * 1000));
+    let look = |date: &str, week: Option<f64>, undivided: bool| DayFuel { date: date.into(), tokens: 1_000, week, estimated: false, used: week.map(|week| 9.0 + week), undivided, sessions: sessions.clone() };
+
+    fx.core.day_fuel(look(&yesterday, None, true));
+    let unread = fx.core.week_undivided(Agent::Claude, &yesterday);
+
+    fx.core.day_fuel(look(&today, Some(13.0), false));
+    assert!(!fx.core.week_undivided(Agent::Claude, &today));
+    fx.core.day_fuel(look(&today, Some(13.0), true));
+    fx.core.flush_day_tokens();
+    assert_eq!((unread, fx.core.week_undivided(Agent::Claude, &today)), (true, true), "(before the limit was read, after the last count)");
+
+    // A second Codex account taken off the list later in the day: what it used was counted with
+    // the rest, so the day stays unsplit, at the next look and after a restart.
+    let codex = |undivided: bool, tokens: u64| {
+        let sessions = sessions.iter().map(|(id, session)| (id.clone(), SessionSpend { folder: fx.project.clone(), ..session.clone() })).collect();
+        fx.core.day_fuel_of(Agent::Codex, DayFuel { tokens, sessions, ..look(&yesterday, Some(4.0), undivided) });
+    };
+    let written = || {
+        fx.core.flush_day_tokens();
+        let day = fx.core.day_summary(Some(&yesterday));
+        let project = day.projects.iter().find(|p| p.path == fx.project).and_then(|p| p.codex_spend.clone());
+        (day.codex_spend.map(|spend| (spend.tokens, spend.undivided)), project.map(|spend| spend.week))
+    };
+    codex(true, 1_000);
+    codex(false, 1_100);
+    let next_look = written();
+    // What was held went with the flush, as it goes at a quit.
+    codex(false, 1_200);
+    assert_eq!((next_look, written()), ((Some((1_100, true)), Some(None)), (Some((1_200, true)), Some(None))));
 }
 
 /// Pitwall keeps its own list of the projects added to it, made at the first start that has it

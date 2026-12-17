@@ -68,7 +68,7 @@ function onKey(event: KeyboardEvent): void {
         <span class="name">{{ lane.project.name }}</span>
         <span v-if="lane.total" class="lane-total">{{ lane.total }}</span>
         <!-- Each agent's tokens apart, by its mark, once Codex used any there (D8). -->
-        <span v-if="lane.tokens || lane.codexTokens" class="lane-total"><template v-if="lane.tokens"><AgentMark v-if="lane.codexTokens" class="lane-agent" agent="claude" :size="9" />{{ lane.tokens }}<template v-if="lane.week"> · <span class="lane-week">{{ lane.week }}</span></template></template><template v-if="lane.codexTokens"><AgentMark :class="['lane-agent', { apart: lane.tokens }]" agent="codex" :size="9" />{{ lane.codexTokens }}</template></span>
+        <span v-if="lane.tokens || lane.codexTokens" class="lane-total"><template v-if="lane.tokens"><AgentMark v-if="lane.codexTokens" class="lane-agent" agent="claude" :size="9" />{{ lane.tokens }}<template v-if="lane.week"> · <span class="lane-week">{{ lane.week }}</span></template></template><template v-if="lane.codexTokens"><AgentMark :class="['lane-agent', { apart: lane.tokens }]" agent="codex" :size="9" />{{ lane.codexTokens }}<template v-if="lane.codexWeek"> · <span class="lane-week codex">{{ lane.codexWeek }}</span></template></template></span>
       </span>
     </span>
     <!-- Drawn for the eye; VoiceOver hears each block as the arrows reach it. -->
@@ -166,6 +166,10 @@ function onKey(event: KeyboardEvent): void {
 
 .lane-week {
   color: var(--claude-text);
+}
+
+.lane-week.codex {
+  color: var(--codex-text);
 }
 
 .lane-agent {

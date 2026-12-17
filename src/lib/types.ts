@@ -630,19 +630,24 @@ export type DayCommit = { at: number; subject: string };
 
 export type DayCommand = { name: string; runs: number; failed: number };
 
-/** Claude's tokens in a day, and the share of the week's limit they took, in percent: null before
- * the limit was read that day. `estimated`: part of the share was worked out from the tokens. */
+/** An agent's tokens in a day, and the share of its week's limit the day took, in percent: null when
+ * it isn't known (the limit wasn't read that day, or only after most of its use). `estimated`: the
+ * limit was first read after some of that use, which was worked out from the tokens or, on an
+ * `undivided` day, left out. `undivided`: another account of the agent is known to have worked that
+ * day too, so the share isn't split by project; a day an older Pitwall wrote doesn't say. */
 export type DaySpend = {
   tokens: number;
   week: number | null;
   estimated: boolean;
+  undivided?: boolean;
   /** The day's count as it stood through the day, `[t, tokens]` (ms, the day's tokens until then),
    * oldest first: each time it was written down and today's last look. What was used while Pitwall
    * was closed is in the first count after it. Absent from an older core. */
   samples?: Array<[number, number]>;
 };
 
-/** A project's part of them. `cost`: its API-equivalent cost in USD, absent when no model it used
+/** A project's part of them; `week` null on a day another account of the agent was at work too,
+ * whose tokens can't be told apart, though the day has its share. `cost`: its API-equivalent cost in USD, absent when no model it used
  * has a price, for a day written down before it was kept, and from an older core. */
 export type ProjectSpend = { tokens: number; week: number | null; cost?: number };
 

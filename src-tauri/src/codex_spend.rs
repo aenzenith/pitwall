@@ -3,9 +3,13 @@
 //!
 //! What is read of a rollout: `session_meta`'s ids and folder (the session a file's tokens go to:
 //! its root session, so a subagent's own rollout counts towards the session that started it),
-//! `turn_context`'s model, and `token_count` events' numbers. Every other value on those lines,
-//! and every other line, is skipped as it is read, never kept: no message, reasoning, tool input
-//! or output, no instructions.
+//! `turn_context`'s model, and `token_count` events' numbers, the week's limit among them. Every
+//! other value on those lines, and every other line, is skipped as it is read, never kept: no
+//! message, reasoning, tool input or output, no instructions.
+//!
+//! The share of the week's limit the day took (`week`) is told from those readings alone: what
+//! each request heard of it, less what it stood at before the day's first. They are all in the
+//! rollouts, so it is known however late in the day Pitwall started.
 //!
 //! A request counts once. Each `token_count` event's `last_token_usage` is one request, but the
 //! same event can come again: Codex repeats it when only the limits moved, and a fork or a
@@ -27,8 +31,10 @@ use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use serde_json::value::RawValue;
 
 use crate::clock::local_day;
+use crate::codex_usage::{RateLimits, WeekRead};
 use crate::spend::{ModelSpend, SessionSpend, SpendToday, TokenTotals};
 use crate::usage::parse_rfc3339;
 
@@ -39,6 +45,10 @@ const LONG_INPUT: f64 = 2.0;
 const LONG_OUTPUT: f64 = 1.5;
 /// A cache write costs this much of input (the shorter-lived one).
 const CACHE_WRITE: f64 = 1.25;
+
+/// A week whose refill moves by more than this is another one.
+const HOUR_MS: i64 = 60 * 60 * 1000;
+const WEEK_MS: i64 = 7 * 24 * HOUR_MS;
 
 /// USD per million tokens: input, cached input, output.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -112,16 +122,17 @@ impl Counts {
 /// A line, as far as it is read: its time, where it stands in its file, its kind, and of its
 /// payload the fields below; nothing else of it is kept.
 #[derive(Deserialize)]
-struct Line {
+struct Line<'a> {
     timestamp: Option<String>,
     ordinal: Option<u64>,
     #[serde(rename = "type")]
     kind: Option<String>,
-    payload: Option<Payload>,
+    #[serde(borrow)]
+    payload: Option<Payload<'a>>,
 }
 
 #[derive(Deserialize)]
-struct Payload {
+struct Payload<'a> {
     /// An event's kind.
     #[serde(rename = "type")]
     kind: Option<String>,
@@ -137,6 +148,17 @@ struct Payload {
     model: Option<String>,
     /// `token_count`: the thread's running total and the last request's counts.
     info: Option<Info>,
+    /// `token_count`: where the limits that request heard stand on the line, passed over until
+    /// they are read by the fields `RateLimits` declares (`limits`).
+    #[serde(borrow)]
+    rate_limits: Option<&'a RawValue>,
+}
+
+impl Payload<'_> {
+    /// Limits in a shape not known are none: the line's tokens count all the same.
+    fn limits(&self) -> Option<RateLimits> {
+        serde_json::from_str(self.rate_limits?.get()).ok()
+    }
 }
 
 #[derive(Deserialize)]
@@ -160,6 +182,10 @@ struct FileState {
     met_meta: bool,
     /// A fork's parent thread, until what it made before today is known (`earlier_of`).
     parent: Option<String>,
+    /// The week's limit as each of today's requests in it heard it, by the request's key, and as
+    /// the last one before today did.
+    week: Vec<(u64, WeekRead)>,
+    week_before: Option<WeekRead>,
 }
 
 struct Counted {
@@ -301,6 +327,7 @@ impl CodexSpend {
             }
             Some("event_msg") if payload.kind.as_deref() == Some("token_count") => {
                 let copied = state.own_from.zip(line.ordinal).is_some_and(|(own_from, ordinal)| ordinal < own_from);
+                let limits = payload.limits();
                 let Some(Info { total_token_usage: Some(total), last_token_usage: Some(last) }) = payload.info else {
                     return;
                 };
@@ -311,6 +338,13 @@ impl CodexSpend {
                     return;
                 }
                 let key = key(&total, &last);
+                if let Some(read) = limits.and_then(|limits| limits.week(at as i64)) {
+                    if at >= self.start {
+                        state.week.push((key, read));
+                    } else if state.week_before.is_none_or(|before| before.at <= read.at) {
+                        state.week_before = Some(read);
+                    }
+                }
                 if at < self.start {
                     self.earlier.insert(key);
                     self.counted.remove(&key);
@@ -375,6 +409,56 @@ impl CodexSpend {
             self.sessions.push((id.to_string(), cwd.to_string()));
             self.sessions.len() - 1
         })
+    }
+
+    /// The share of its week's limit the account whose home is `home` took today, in percent, and
+    /// the limit used as last heard; none while no request of today's told it. `before`: the limit
+    /// as the rollouts not written today last had it.
+    ///
+    /// Told per week, for a day a week refilled in (or Codex gave a new one early): from what it
+    /// stood at before today to the most any request of today's heard, whatever the order the
+    /// sessions wrote in. A week that began today stood at nothing; one that began before and that
+    /// no earlier request told of is measured from today's first.
+    pub fn week(&self, home: &Path, before: Option<WeekRead>) -> Option<(f64, f64)> {
+        let files = || self.files.iter().filter(|(path, _)| path.starts_with(home)).map(|(_, state)| state);
+        // A copy of an earlier request (a fork's) says what the limit was then, and so does a
+        // line about a week that was over when it was written.
+        let mut reads: Vec<WeekRead> = files()
+            .flat_map(|state| &state.week)
+            .filter(|(key, read)| !self.earlier.contains(key) && read.resets.is_none_or(|at| at > read.at))
+            .map(|(_, read)| *read)
+            .collect();
+        reads.sort_by_key(|read| read.at);
+        let used = reads.last()?.used;
+        // One that didn't hear when its week refills is of the week heard before it, else after it.
+        let mut resets = reads.iter().find_map(|read| read.resets);
+        for read in &mut reads {
+            resets = read.resets.or(resets);
+            read.resets = resets;
+        }
+        let mut earlier: Vec<WeekRead> = files().filter_map(|state| state.week_before).chain(before).collect();
+        earlier.sort_by_key(|read| read.at);
+
+        let same = |a: Option<i64>, b: Option<i64>| match (a, b) {
+            (Some(a), Some(b)) => (a - b).abs() <= HOUR_MS,
+            (a, b) => a == b,
+        };
+        let mut weeks: Vec<(WeekRead, f64)> = Vec::new();
+        for read in &reads {
+            match weeks.iter_mut().find(|(first, _)| same(first.resets, read.resets)) {
+                Some((_, most)) => *most = most.max(read.used),
+                None => weeks.push((*read, read.used)),
+            }
+        }
+        let share = weeks
+            .iter()
+            .map(|(first, most)| {
+                let stood = earlier.iter().rev().find(|read| same(read.resets, first.resets)).map(|read| read.used);
+                let began_today = first.resets.is_some_and(|at| at - WEEK_MS >= self.start as i64);
+                (most - stood.unwrap_or(if began_today { 0.0 } else { first.used })).max(0.0)
+            })
+            .sum();
+        Some((share, used))
     }
 
     /// Today as of the last look; the date of a look not made yet is today's all the same.
@@ -551,5 +635,113 @@ mod tests {
         assert_eq!(spend.today(), today);
         let shown = format!("{:?}{:?}", serde_json::to_string(&today).unwrap(), sessions.values().map(|session| serde_json::to_string(session).unwrap()).collect::<Vec<_>>());
         assert!(!shown.contains("SECRET"), "no text of a line is kept");
+    }
+
+    /// A request of `id`'s own count, with the week's limit as it heard it. Each count has a key of
+    /// its own; the same one copied doesn't.
+    fn heard(at: &str, id: u64, used: f64, resets: Option<i64>) -> Value {
+        let mut request = request(at, id, counts(1_000 * id, 0, 1), counts(1_000, 0, 1));
+        request["payload"]["rate_limits"] = json!({ "limit_id": "codex", "primary": { "used_percent": 1.0, "window_minutes": 300, "resets_at": resets }, "secondary": { "used_percent": used, "window_minutes": 10080, "resets_at": resets }, "credits": { "balance": "0" }, "plan_type": "plus" });
+        request
+    }
+
+    /// Codex adds to its limits now and then. What Pitwall doesn't know of them is skipped unread,
+    /// so nothing in it can cost a day its tokens or its share.
+    #[test]
+    fn limits_not_known_are_skipped_unread() {
+        let tmp = tempfile::tempdir().unwrap();
+        let now = local_day(crate::registry::now_ms()).0 + 20 * 3_600_000;
+        let resets = local_day(now).0 as i64 / 1000 + 3 * 86_400;
+        let path = tmp.path().join("sessions/d/rollout-a.jsonl");
+        let hour = |hour: u64| at(now, hour * 3_600_000);
+        write(&path, &[meta("a", "a", None), line(&hour(0), 1, "turn_context", json!({ "model": "gpt-6.1-sol" })), heard(&hour(9), 1, 35.0, Some(resets)), heard(&hour(10), 2, 40.0, Some(resets))]);
+        // A number no float holds, which reading the field would trip over.
+        let text = fs::read_to_string(&path).unwrap().replace(r#""balance":"0""#, r#""balance":1e999"#);
+        assert!(text.contains("1e999"));
+        fs::write(&path, text).unwrap();
+        let mut spend = CodexSpend::default();
+        spend.refresh(now, &[path]);
+        assert_eq!((spend.today().tokens.total, spend.week(tmp.path(), None)), (2_002, Some((5.0, 40.0))));
+    }
+
+    /// A request that didn't hear when the week refills is of the week the others tell of, never a
+    /// week of its own whose share would be added.
+    #[test]
+    fn a_week_heard_without_its_refill_is_no_other_week() {
+        let tmp = tempfile::tempdir().unwrap();
+        let now = local_day(crate::registry::now_ms()).0 + 20 * 3_600_000;
+        let resets = Some(local_day(now).0 as i64 / 1000 + 3 * 86_400);
+        let path = tmp.path().join("sessions/d/rollout-a.jsonl");
+        let hour = |hour: u64| at(now, hour * 3_600_000);
+        let turn = line(&hour(0), 1, "turn_context", json!({ "model": "gpt-6.1-sol" }));
+        let share = |reads: &[(f64, Option<i64>)]| {
+            let requests = reads.iter().zip(9..).map(|((used, resets), nth)| heard(&hour(nth), nth, *used, *resets));
+            write(&path, &[meta("a", "a", None), turn.clone()].into_iter().chain(requests).collect::<Vec<_>>());
+            let mut spend = CodexSpend::default();
+            spend.refresh(now, std::slice::from_ref(&path));
+            spend.week(tmp.path(), None)
+        };
+        assert_eq!(share(&[(30.0, resets), (31.0, None), (35.0, None), (36.0, resets)]), Some((6.0, 36.0)));
+        assert_eq!(share(&[(30.0, None), (36.0, resets)]), Some((6.0, 36.0)));
+    }
+
+    /// The share of its week's limit a day took goes into the day's file for good. It comes from
+    /// what each request heard of the limit, all of it in the rollouts, so a Pitwall started late in
+    /// the day knows it as well: from where the week stood before today, through a week Codex gave
+    /// early; a fork's copies of older requests and another account's rollouts say nothing of it,
+    /// and limits in a shape not known cost no tokens.
+    #[test]
+    fn the_weeks_share_is_what_the_requests_heard() {
+        let tmp = tempfile::tempdir().unwrap();
+        let now = local_day(crate::registry::now_ms()).0 + 20 * 3_600_000;
+        let start = local_day(now).0 as i64;
+        let (old, new) = (start / 1000 + 3 * 86_400, start / 1000 + 12 * 3_600 + 7 * 86_400);
+        let hour = |hour: u64| at(now, hour * 3_600_000);
+        let turn = || line(&hour(0), 1, "turn_context", json!({ "model": "gpt-6.1-sol" }));
+        let heard = |at: &str, id: u64, used: f64, resets: i64| heard(at, id, used, Some(resets));
+        let home = tmp.path().join("codex");
+        let in_home = |name: &str| home.join(format!("sessions/d/rollout-{name}.jsonl"));
+        let share = |files: &[PathBuf], before: Option<WeekRead>| {
+            let mut spend = CodexSpend::default();
+            spend.refresh(now, files);
+            (spend.week(&home, before), spend.today().tokens.total)
+        };
+        let yesterday = at(now - DAY_MS, 22 * 3_600_000);
+
+        // A session of yesterday's gone on with today, and one beside it that wrote a little late.
+        let resumed = in_home("resumed");
+        write(&resumed, &[meta("a", "a", None), turn(), heard(&yesterday, 1, 35.0, old), heard(&hour(9), 2, 36.0, old), heard(&hour(11), 3, 40.0, old)]);
+        let beside = in_home("beside");
+        write(&beside, &[meta("b", "b", None), turn(), heard(&hour(11), 14, 39.0, old)]);
+        assert_eq!(share(&[resumed.clone(), beside.clone()], None).0.map(|(share, _)| share), Some(5.0));
+
+        // A new week given early, begun today: all it used is the day's.
+        let refilled = in_home("refilled");
+        write(&refilled, &[meta("c", "c", None), turn(), heard(&hour(13), 25, 1.0, new), heard(&hour(14), 26, 6.0, new)]);
+        assert_eq!(share(&[resumed.clone(), beside.clone(), refilled.clone()], None).0, Some((11.0, 6.0)));
+
+        // Nothing of before today in today's rollouts: where the week stood as the older ones last
+        // had it, else the day's first request.
+        let fresh = in_home("fresh");
+        write(&fresh, &[meta("d", "d", None), turn(), heard(&hour(9), 37, 16.0, old), heard(&hour(10), 38, 20.0, old)]);
+        let stood = WeekRead { at: start - 3_600_000, used: 15.0, resets: Some(old * 1000) };
+        assert_eq!(share(std::slice::from_ref(&fresh), Some(stood)).0, Some((5.0, 20.0)));
+        assert_eq!(share(std::slice::from_ref(&fresh), None).0, Some((4.0, 20.0)));
+
+        // A fork, under today's times: yesterday's request of its parent isn't a reading of today's.
+        let fork = in_home("fork");
+        let mut forked = meta("e", "e", None);
+        forked["payload"]["forked_from_id"] = json!("a");
+        write(&fork, &[forked, turn(), heard(&hour(15), 1, 90.0, old)]);
+        assert_eq!(share(&[fork, resumed.clone()], None).0, Some((5.0, 40.0)));
+
+        // Another account's rollouts: its tokens count, its week isn't this one's.
+        let other = tmp.path().join("codex-work/sessions/d/rollout-other.jsonl");
+        write(&other, &[meta("f", "f", None), turn(), heard(&hour(9), 49, 70.0, old)]);
+        let mut odd = heard(&hour(9), 50, 0.0, old);
+        odd["payload"]["rate_limits"] = json!("soon");
+        let unknown = in_home("unknown");
+        write(&unknown, &[meta("g", "g", None), turn(), odd]);
+        assert_eq!(share(&[other, unknown], None), (None, 2_002));
     }
 }

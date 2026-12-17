@@ -62,6 +62,24 @@ impl Reading {
     }
 }
 
+/// The week's limit as Codex heard it with one request.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WeekRead {
+    /// When, in ms.
+    pub at: i64,
+    /// The share used, in percent.
+    pub used: f64,
+    /// When it refills, in ms.
+    pub resets: Option<i64>,
+}
+
+impl Reading {
+    /// The week's part of it.
+    pub fn week(&self) -> Option<WeekRead> {
+        self.usage.windows.iter().find(|window| window.id == "seven_day").map(|window| WeekRead { at: self.at, used: window.used, resets: window.resets_at })
+    }
+}
+
 /// A line, as far as it is read: its time, its kind, and of an event its kind and limits.
 #[derive(Deserialize)]
 struct Line {
@@ -79,7 +97,7 @@ struct Payload {
 }
 
 #[derive(Deserialize)]
-struct RateLimits {
+pub(crate) struct RateLimits {
     limit_id: Option<String>,
     primary: Option<RawWindow>,
     secondary: Option<RawWindow>,
@@ -87,11 +105,45 @@ struct RateLimits {
 }
 
 #[derive(Deserialize)]
-struct RawWindow {
+pub(crate) struct RawWindow {
     used_percent: Option<f64>,
     window_minutes: Option<u64>,
     /// Unix seconds.
     resets_at: Option<f64>,
+}
+
+impl RateLimits {
+    /// The windows of Codex's own limit, the 5-hour one first; none of another one (a model's of
+    /// its own, one day), which isn't the plan's.
+    fn windows(&self) -> Option<Vec<Window>> {
+        if self.limit_id.as_deref().is_some_and(|id| id != "codex") {
+            return None;
+        }
+        let mut windows: Vec<Window> = Vec::new();
+        for window in [&self.primary, &self.secondary].into_iter().flatten() {
+            let Some(used) = window.used_percent.filter(|used| used.is_finite()) else {
+                continue;
+            };
+            let id = match window.window_minutes {
+                Some(SESSION_MINUTES) => "five_hour",
+                Some(WEEK_MINUTES) => "seven_day",
+                _ => continue,
+            };
+            if windows.iter().any(|known| known.id == id) {
+                continue;
+            }
+            let resets_at = window.resets_at.filter(|at| at.is_finite() && *at > 0.0).map(|at| (at * 1000.0) as i64);
+            windows.push(Window { id: id.into(), name: None, used, resets_at });
+        }
+        windows.sort_by_key(|window| window.id != "five_hour");
+        Some(windows)
+    }
+
+    /// The week's limit of a line written at `at` (ms), for the day's share of it
+    /// (`codex_spend.rs`).
+    pub(crate) fn week(&self, at: i64) -> Option<WeekRead> {
+        self.windows()?.into_iter().find(|window| window.id == "seven_day").map(|window| WeekRead { at, used: window.used, resets: window.resets_at })
+    }
 }
 
 /// Whether `path` is a rollout of the Codex home `home`: a plain file (never a link) named
@@ -115,29 +167,8 @@ fn parse(text: &str) -> Option<Reading> {
         return None;
     }
     let limits = payload.rate_limits?;
-    // Codex's own limit; another one (a model's of its own, one day) isn't the plan's.
-    if limits.limit_id.as_deref().is_some_and(|id| id != "codex") {
-        return None;
-    }
+    let windows = limits.windows()?;
     let at = parse_rfc3339(line.timestamp.as_deref()?)?;
-
-    let mut windows: Vec<Window> = Vec::new();
-    for window in [limits.primary, limits.secondary].into_iter().flatten() {
-        let Some(used) = window.used_percent.filter(|used| used.is_finite()) else {
-            continue;
-        };
-        let id = match window.window_minutes {
-            Some(SESSION_MINUTES) => "five_hour",
-            Some(WEEK_MINUTES) => "seven_day",
-            _ => continue,
-        };
-        if windows.iter().any(|known| known.id == id) {
-            continue;
-        }
-        let resets_at = window.resets_at.filter(|at| at.is_finite() && *at > 0.0).map(|at| (at * 1000.0) as i64);
-        windows.push(Window { id: id.into(), name: None, used, resets_at });
-    }
-    windows.sort_by_key(|window| window.id != "five_hour");
     Some(Reading { usage: Usage { windows, extra: None }, plan: limits.plan_type.as_deref().and_then(plan_name), at })
 }
 
@@ -161,6 +192,12 @@ fn plan_name(plan: &str) -> Option<String> {
 
 /// The last limits in the file at `path`: its last lines only, from the end back.
 fn last_reading(path: &Path) -> Option<Reading> {
+    last_of(path, Some)
+}
+
+/// What `pick` takes of the last limits in the file at `path` that hold it, as `last_reading`
+/// looks for them.
+fn last_of<T>(path: &Path, pick: impl Fn(Reading) -> Option<T>) -> Option<T> {
     let mut file = File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
     let from = len.saturating_sub(TAIL);
@@ -173,8 +210,26 @@ fn last_reading(path: &Path) -> Option<Reading> {
     whole.split(|b| *b == b'\n').rev().find_map(|line| {
         let text = std::str::from_utf8(line).ok()?;
         // Only an event that can hold limits is parsed at all.
-        (text.contains("token_count") && text.contains("rate_limits")).then(|| parse(text)).flatten()
+        (text.contains("token_count") && text.contains("rate_limits")).then(|| parse(text)).flatten().and_then(&pick)
     })
+}
+
+/// The week's limit as it stood before `midnight` (ms): the newest request's reading in the
+/// rollouts of `home` not written since (`files`, the last written first). What a rollout written
+/// since says of it, `codex_spend.rs` reads.
+pub fn week_before(home: &Path, files: &[PathBuf], midnight: u64) -> Option<WeekRead> {
+    let mut newest: Option<WeekRead> = None;
+    let written = files.iter().filter(|path| is_rollout(home, path)).filter_map(|path| Some((path, modified_ms(path)?)));
+    for (path, modified) in written.filter(|(_, at)| *at < midnight as i64).take(MOST_FILES) {
+        // A file last written before the newest reading so far can't hold a newer one.
+        if newest.is_some_and(|read| modified < read.at) {
+            break;
+        }
+        // Some of Codex's lines name no week: the last one that does.
+        let read = last_of(path, |reading| reading.week());
+        newest = newest.into_iter().chain(read).max_by_key(|read| read.at);
+    }
+    newest
 }
 
 fn modified_ms(path: &Path) -> Option<i64> {
@@ -321,5 +376,35 @@ mod tests {
         assert_eq!(reading.usage.windows.iter().map(|window| (window.id.as_str(), window.used)).collect::<Vec<_>>(), [("five_hour", 12.0), ("seven_day", 40.0)]);
         assert_eq!(reading.usage.windows[0].resets_at, Some(1_792_990_000_000));
         assert!(!is_rollout(&home, &home.join("auth.json")));
+    }
+
+    /// Where the week stood before today is what the day's share is measured from, and that share
+    /// goes into the day's file for good. A session that wrote its last line later than another
+    /// may have made its last request earlier: the newest request tells, not the newest file.
+    #[test]
+    fn the_week_before_today_is_the_newest_requests() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("codex");
+        let day = home.join("sessions/2026/11/02");
+        fs::create_dir_all(&day).unwrap();
+        let ms = |at: &str| parse_rfc3339(at).unwrap() as u64;
+        let rollout = |name: &str, read: &str, used: f64, written: &str| {
+            let path = day.join(format!("rollout-2026-11-02T10-00-00-{name}.jsonl"));
+            fs::write(&path, format!("{}\n", token_count(read, (12.0, 300, 1_793_660_000), Some((used, 1_794_000_000)), "plus"))).unwrap();
+            File::options().write(true).open(&path).unwrap().set_modified(UNIX_EPOCH + Duration::from_millis(ms(written))).unwrap();
+            path
+        };
+        let files = [
+            rollout("a", "2026-11-02T21:00:00.000Z", 30.0, "2026-11-02T23:55:00.000Z"),
+            rollout("b", "2026-11-02T23:00:00.000Z", 40.0, "2026-11-02T23:00:00.000Z"),
+            rollout("c", "2026-11-02T20:00:00.000Z", 25.0, "2026-11-02T20:00:00.000Z"),
+        ];
+        // Its last line may name no week, as some of Codex's do: the one before it does.
+        let mut lines = fs::read_to_string(&files[1]).unwrap();
+        lines += &format!("{}\n", token_count("2026-11-02T23:30:00.000Z", (13.0, 300, 1_793_660_000), None, "plus"));
+        fs::write(&files[1], lines).unwrap();
+        File::options().write(true).open(&files[1]).unwrap().set_modified(UNIX_EPOCH + Duration::from_millis(ms("2026-11-02T23:30:00.000Z"))).unwrap();
+        let before = week_before(&home, &files, ms("2026-11-03T00:00:00.000Z"));
+        assert_eq!(before.map(|read| (read.at as u64, read.used)), Some((ms("2026-11-02T23:00:00.000Z"), 40.0)));
     }
 }

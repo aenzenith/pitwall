@@ -103,7 +103,7 @@ pub(crate) mod uninstall;
 pub use activity::{DaySummary, WeekMark};
 mod export;
 pub use export::{export_file_name, ExportPreview};
-pub use day_tokens::{DayFuel, DaySpend, ProjectSpend};
+pub use day_tokens::{week_share, DayFuel, DaySpend, ProjectSpend};
 pub use backup::{BackupInfo, BackupParts, ImportReport, MissingProject};
 pub use board::{Card, Give, NewImage};
 pub use discover::{Candidate, Discovery};

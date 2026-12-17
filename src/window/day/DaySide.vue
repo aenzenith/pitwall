@@ -74,7 +74,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
         <div class="tiles">
           <div v-for="tile in tiles" :key="tile.label" class="tile">
             <span class="tile-label">{{ tile.label }}</span>
-            <span :class="['tile-value', { none: !tile.value, claude: tile.claude && tile.value }]">{{ tile.value || "—" }}</span>
+            <span :class="['tile-value', tile.agent, { none: !tile.value }]">{{ tile.value || "—" }}</span>
             <span v-if="tile.note" class="tile-note">{{ tile.note }}</span>
           </div>
         </div>
@@ -217,6 +217,10 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
 
 .tile-value.claude {
   color: var(--claude-text);
+}
+
+.tile-value.codex {
+  color: var(--codex-text);
 }
 
 .tile-note {

@@ -710,8 +710,9 @@ pub const PILOT_TOOLS: &[Tool] = &[
     Tool {
         name: "day_summary",
         description: "What the agents did on a day, or on a few days, as Pitwall's Today page counts it: per project and agent, the \
-                      minutes worked and waited on the user, the turns, the tokens, Claude's share of the week's limit and the \
-                      API-equivalent cost, with the day's totals. Counts only: no session's name and no text. Use this when the user \
+                      minutes worked and waited on the user, the turns, the tokens, the agent's share of its week's limit and the \
+                      API-equivalent cost, with the day's totals (on a day more than one account of an agent was at work, the share \
+                      is the main account's and only the day's total has it). Counts only: no session's name and no text. Use this when the user \
                       asks how the day went, where the time or the tokens went, or what a day cost.",
         acts: false,
         default_on: true,

@@ -16,6 +16,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "The Today page shows your share of the weekly limit again",
+        "tr": "Bugün sayfasında görünmeyen haftalık limit payı düzeltildi",
+        "de": "Die Seite Heute zeigt den Anteil am Wochenlimit wieder",
+        "es": "La página Hoy vuelve a mostrar tu parte del límite semanal",
+        "ru": "Страница «Сегодня» снова показывает долю недельного лимита",
+        "ja": "「今日」ページに週間上限の割合が出ない問題を修正しました",
+        "zh-Hans": "修复了“今天”页面不显示每周限额占比的问题"
+      },
+      "body": {
+        "en": "It went missing on days you also used a second Claude account. With Codex on, you now see Codex's share next to Claude's.",
+        "tr": "İkinci bir Claude hesabı da kullandığın günlerde bu pay kayboluyordu. Codex açıksa artık onun payını da Claude'unkinin yanında görürsün.",
+        "de": "An Tagen, an denen du auch ein zweites Claude-Konto genutzt hast, fehlte er. Ist Codex eingeschaltet, siehst du jetzt auch dessen Anteil.",
+        "es": "Desaparecía los días en que también usabas una segunda cuenta de Claude. Con Codex activo, ahora ves también la suya junto a la de Claude.",
+        "ru": "Она пропадала в дни, когда вы пользовались и вторым аккаунтом Claude. Если включён Codex, рядом теперь видна и его доля.",
+        "ja": "2 つ目の Claude アカウントも使った日に表示されなくなっていました。Codex がオンなら、Codex の割合も Claude の隣に表示されます。",
+        "zh-Hans": "之前只要当天还用了第二个 Claude 账户，这个占比就会消失。打开 Codex 后，它的占比现在也会显示在 Claude 旁边。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Messages reach Claude and Codex terminals again",
         "tr": "Claude ve Codex terminallerine mesaj gitmemesi düzeltildi",
         "de": "Nachrichten kommen wieder in Claude- und Codex-Terminals an",

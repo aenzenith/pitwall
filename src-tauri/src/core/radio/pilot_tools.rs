@@ -334,8 +334,9 @@ impl Figures {
         self.cost += other.cost;
     }
 
-    /// In words, with Claude's share of its week when it is known (`week`, in percent).
-    fn line(&self, week: Option<f64>) -> String {
+    /// In words, with the share of its week each agent took where it is known (`weeks`: the agent,
+    /// in percent, and whether part of it was worked out).
+    fn line(&self, weeks: &[(Agent, f64, bool)]) -> String {
         let minutes = |ms: u64| (ms + 30_000) / 60_000;
         let mut parts = Vec::new();
         if self.work + self.wait > 0 || self.turns > 0 {
@@ -344,8 +345,8 @@ impl Figures {
         if self.tokens > 0 {
             parts.push(format!("{} tokens", self.tokens));
         }
-        if let Some(week) = week.filter(|week| *week > 0.0) {
-            parts.push(format!("{week:.1}% of Claude's week"));
+        for (agent, week, estimated) in weeks.iter().filter(|(_, week, _)| *week > 0.0) {
+            parts.push(format!("{}{week:.1}% of {}'s week", if *estimated { "about " } else { "" }, agent.name()));
         }
         if self.cost > 0.0 {
             parts.push(format!("${:.2} at API prices", self.cost));
@@ -1136,7 +1137,9 @@ impl Core {
 
     /// What the agents did on the days `from`..=`to` (`SUMMARY_DAYS` at most), from the day files
     /// as the Today page and its export count it (`day_figures`): per project and agent, the
-    /// minutes worked and waited, the turns, the tokens, the share of Claude's week and the cost.
+    /// minutes worked and waited, the turns, the tokens, the share of the agent's week and the
+    /// cost; and each agent's share of its week the whole day took, which a day with more than one
+    /// account at work has alone.
     /// A project by its name alone: no session's name, no path, nothing an agent or the user
     /// wrote. Nothing is kept.
     fn pilot_day(&self, args: &Value) -> Outcome {
@@ -1205,7 +1208,7 @@ impl Core {
                 .map(|figure| {
                     let mine = Figures::of(figure);
                     sum.add(&mine);
-                    format!("- {} · {}: {}", name_of(&figure.path), figure.agent.name(), mine.line(figure.week))
+                    format!("- {} · {}: {}", name_of(&figure.path), figure.agent.name(), mine.line(figure.week.map(|week| (figure.agent, week, false)).as_slice()))
                 })
                 .collect();
             count += rows.len();
@@ -1213,12 +1216,14 @@ impl Core {
             if rows.is_empty() {
                 lines.push(format!("{day}: nothing was recorded."));
             } else {
-                lines.push(format!("{day}: {}", sum.line(None)));
+                // One project's part of a day says nothing of the whole day's share.
+                let weeks: Vec<_> = if only.is_none() { self.day_weeks(day).into_iter().filter(|(of, _, _)| agent.is_none_or(|agent| agent == *of)).collect() } else { Vec::new() };
+                lines.push(format!("{day}: {}", sum.line(&weeks)));
                 lines.extend(rows);
             }
         }
         if days.len() > 1 {
-            lines.push(format!("In all: {}", total.line(None)));
+            lines.push(format!("In all: {}", total.line(&[])));
         }
         (Reply::ok(lines.join("\n")), CallResult::Pilot { count })
     }

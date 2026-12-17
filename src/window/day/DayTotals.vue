@@ -31,9 +31,9 @@ function focusPart(event: FocusEvent, part: SplitPart): void {
 <template>
   <div class="summary">
     <div :class="['totals', { agents }]">
-      <div v-for="total in totals" :key="total.label" class="total">
+      <div v-for="total in totals" :key="total.label" class="total" :title="total.hint">
         <span class="section-label">{{ total.label }}</span>
-        <span :class="['total-value', { claude: total.claude }]">{{ total.value }}</span>
+        <span :class="['total-value', total.agent]">{{ total.value }}</span>
       </div>
     </div>
 
@@ -172,8 +172,11 @@ function focusPart(event: FocusEvent, part: SplitPart): void {
   font-variant-numeric: tabular-nums;
 }
 
-/* The share of the week's limit, in Claude's colour as on the Fuel page. */
+/* The share of an agent's week, in that agent's colour as on the Fuel page. */
 .total-value.claude {
   color: var(--claude-text);
+}
+.total-value.codex {
+  color: var(--codex-text);
 }
 </style>

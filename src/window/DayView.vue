@@ -61,13 +61,13 @@ const projects = computed(() => day.value?.projects ?? []);
 /** Whole hours around what happened (and now, today), at least eight of them. */
 const range = computed(() => timeRange(day.value));
 
-/** The day's tokens, each agent's apart (D8): Claude's, with the week's share, and Codex's. */
+/** The day's tokens, each agent's apart (D8), with the share of its week they took. */
 const spend = computed(() => day.value?.spend ?? null);
 const codexSpend = computed(() => day.value?.codexSpend ?? null);
 /** The day names its agents: Claude isn't the only one on, or another was at work or used tokens that day. */
 const agents = computed(() => namesAgents(projects.value, namesAgent.value) || !!codexSpend.value?.tokens);
 
-const lanes = computed(() => projects.value.map((project) => lane(project, range.value, spend.value)));
+const lanes = computed(() => projects.value.map((project) => lane(project, range.value, spend.value, codexSpend.value)));
 
 /** Live, whatever day is shown: where Claude waits on you (a notification not read yet) or
     works, by project; waiting wins, as in the project list. */

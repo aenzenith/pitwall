@@ -19,8 +19,11 @@ export type TimeRange = { from: number; to: number; hours: number };
 /** An hour on the axis; only the major ones that aren't under the now marker have a label. */
 export type Tick = { at: number; left: string; label: string; major: boolean };
 /** A project's lane: how long it was busy (overlaps once), that as text, what happened on it.
- * `tokens` Claude's, beside its week share; `codexTokens` Codex's, apart (empty without any). */
-export type Lane = { project: DayProject; time: number; total: string; tokens: string; week: string; codexTokens: string; blocks: Block[] };
+ * `tokens` Claude's, beside its week share; `codexTokens` Codex's, apart (empty without any), its
+ * week's share (`codexWeek`) beside them where Claude's leave the room. */
+export type Lane = { project: DayProject; time: number; total: string; tokens: string; week: string; codexTokens: string; codexWeek: string; blocks: Block[] };
+/** One of the day's figures. `agent`: an agent's share of its week, in that agent's colour. */
+export type Figure = { label: string; value: string; agent?: Agent; hint?: string };
 /** Claude, live: waiting on you (a notification not read yet) or working; `text` says which. */
 /** An agent right now: working or waiting on you, `done` when the wait is a turn that ended. */
 export type Live = { phase: "waiting" | "working"; text: string; done?: boolean };
@@ -184,8 +187,8 @@ function workedBy(projects: DayProject[], which: "work" | "wait" = "work"): Arra
   });
 }
 
-/** An agent's tokens in a project that day, when it used any: each agent's apart (D8); the share
- * of the week's limit is Claude's, the one limit there is a reading of. */
+/** An agent's tokens in a project that day, when it used any, with their share of that agent's
+ * week: each agent's apart (D8). */
 export function tokensOf(p: DayProject, agent: Agent): ProjectSpend | null {
   const spend = agent === "claude" ? p.spend : (p.codexSpend ?? null);
   return spend?.tokens ? spend : null;
@@ -240,7 +243,7 @@ export function blocks(project: DayProject, r: TimeRange | null): Block[] {
   return list;
 }
 
-export function lane(project: DayProject, r: TimeRange | null, spend: DaySpend | null = null): Lane {
+export function lane(project: DayProject, r: TimeRange | null, spend: DaySpend | null = null, codexSpend: DaySpend | null = null): Lane {
   const time = covered(spansOf(project));
   const tokens = tokensOf(project, "claude");
   const codex = tokensOf(project, "codex");
@@ -252,6 +255,7 @@ export function lane(project: DayProject, r: TimeRange | null, spend: DaySpend |
     tokens: tokens ? tokenText(tokens.tokens) : "",
     week: tokens ? weekText(tokens.week, spend?.estimated ?? false) : "",
     codexTokens: codex ? tokenText(codex.tokens) : "",
+    codexWeek: codex && !tokens ? weekText(codex.week, codexSpend?.estimated ?? false) : "",
     blocks: blocks(project, r),
   };
 }
@@ -277,52 +281,55 @@ function spent(spend: DaySpend | null): spend is DaySpend {
   return !!spend && spend.tokens > 0;
 }
 
-/** The day's figures, over every project; Claude's tokens when it used any, its week's share
-    beside them, `codex`'s apart. `claude`: in Claude's colour. Each agent that worked that day has
-    its own line of how long; while the day names its agents (`agents`), each that waited on you its
-    own line of that and the tokens their agent's name (D8). */
-export function dayTotals(projects: DayProject[], spend: DaySpend | null = null, codex: DaySpend | null = null, agents = false): Array<{ label: string; value: string; claude?: boolean }> {
+/** The day's figures, over every project; Claude's tokens when it used any, `codex`'s apart, each
+    with its week's share beside them when that is known, and why no project has a part of it on a
+    day known to be of more than one account. Each agent that worked that day has its
+    own line of how long; while the day names its agents (`agents`), each that waited on you its own
+    line of that, and the tokens and the shares their agent's name (D8). */
+export function dayTotals(projects: DayProject[], spend: DaySpend | null = null, codex: DaySpend | null = null, agents = false): Figure[] {
   const waited = agents
     ? workedBy(projects, "wait").map(({ agent, ms }) => ({ label: t(agentKey("day.claudeWaited", agent)), value: duration(ms) }))
     : [{ label: t("day.waitedOnYou"), value: duration(sum(projects.flatMap((p) => p.wait))) }];
-  const totals: Array<{ label: string; value: string; claude?: boolean }> = [
+  const totals: Figure[] = [
     { label: t("day.active"), value: duration(covered(projects.flatMap(spansOf))) },
     ...workedBy(projects).map(({ agent, ms }) => ({ label: t(agentKey("day.claudeWorked", agent)), value: duration(ms) })),
     ...waited,
     { label: t("day.commits"), value: String(projects.reduce((n, p) => n + p.commits.length, 0)) },
   ];
-  if (spent(spend)) {
-    totals.push({ label: t(agents ? "day.claudeTokens" : "day.tokens"), value: tokenText(spend.tokens) });
-    totals.push({ label: t("day.weekShare"), value: weekText(spend.week, spend.estimated) || "—", claude: spend.week !== null });
-  }
-  if (agents && spent(codex)) totals.push({ label: t(agentKey("day.claudeTokens", "codex")), value: tokenText(codex.tokens) });
+  const used = (agent: Agent, of: DaySpend): void => {
+    totals.push({ label: t(agents ? agentKey("day.claudeTokens", agent) : "day.tokens"), value: tokenText(of.tokens) });
+    const share = weekText(of.week, of.estimated);
+    if (share) totals.push({ label: t(agents ? agentKey("day.claudeWeekShare", agent) : "day.weekShare"), value: share, agent, hint: of.undivided ? t("day.weekShareMain") : undefined });
+  };
+  if (spent(spend)) used("claude", spend);
+  if (agents && spent(codex)) used("codex", codex);
   return totals;
 }
 
 /** One project's figures; an empty `value` is shown as a dash. Claude's tokens when the day has
-    any, the project's or not, its week's share beside them; `codex`'s apart the same way. Each agent
-    that worked there that day has its own tile of how long; while the day names its agents
-    (`agents`), each that waited on you there its own tile of that and the tokens their agent's name. */
-export function projectTiles(p: DayProject, spend: DaySpend | null = null, codex: DaySpend | null = null, agents = false): Array<{ label: string; value: string; note: string; claude?: boolean }> {
+    any, the project's or not; `codex`'s apart the same way; each with the project's part of the
+    week's share beside them, when it is known. Each agent that worked there that day has its own
+    tile of how long; while the day names its agents (`agents`), each that waited on you there its own
+    tile of that, and the tokens and the shares their agent's name. */
+export function projectTiles(p: DayProject, spend: DaySpend | null = null, codex: DaySpend | null = null, agents = false): Array<Figure & { note: string }> {
   const server = covered(p.server);
   const waited = agents
     ? workedBy([p], "wait").map(({ agent, ms, any }) => ({ label: t(agentKey("day.claudeWaited", agent)), value: any ? duration(ms) : "", note: "" }))
     : [{ label: t("day.waitedOnYou"), value: p.wait.length ? duration(sum(p.wait)) : "", note: "" }];
-  const tiles: Array<{ label: string; value: string; note: string; claude?: boolean }> = [
+  const tiles: Array<Figure & { note: string }> = [
     ...workedBy([p]).map(({ agent, ms, any }) => ({ label: t(agentKey("day.claudeWorked", agent)), value: any ? duration(ms) : "", note: "" })),
     ...waited,
     { label: t("day.serverUp"), value: server ? duration(server) : "", note: p.crashes.length ? t("day.crashCount", { count: p.crashes.length }) : "" },
     { label: t("day.commits"), value: p.commits.length ? String(p.commits.length) : "", note: "" },
   ];
-  if (spent(spend)) {
-    const own = tokensOf(p, "claude");
-    tiles.push({ label: t(agents ? "day.claudeTokens" : "day.tokens"), value: own ? tokenText(own.tokens) : "", note: "" });
-    tiles.push({ label: t("day.weekShare"), value: own ? weekText(own.week, spend.estimated) : "", note: "", claude: true });
-  }
-  if (agents && spent(codex)) {
-    const own = tokensOf(p, "codex");
-    tiles.push({ label: t(agentKey("day.claudeTokens", "codex")), value: own ? tokenText(own.tokens) : "", note: "" });
-  }
+  const used = (agent: Agent, of: DaySpend): void => {
+    const own = tokensOf(p, agent);
+    tiles.push({ label: t(agents ? agentKey("day.claudeTokens", agent) : "day.tokens"), value: own ? tokenText(own.tokens) : "", note: "" });
+    const share = own ? weekText(own.week, of.estimated) : "";
+    if (share) tiles.push({ label: t(agents ? agentKey("day.claudeWeekShare", agent) : "day.weekShare"), value: share, note: "", agent });
+  };
+  if (spent(spend)) used("claude", spend);
+  if (agents && spent(codex)) used("codex", codex);
   return tiles;
 }
 
