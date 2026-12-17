@@ -132,6 +132,7 @@ fn a_tab_tool_reaches_only_the_tabs_it_may() {
 #[test]
 fn a_codex_turn_asleep_is_at_work_to_the_tab_tools() {
     use super::super::tab_tools::agent_stand;
+    use crate::codex::HookWord;
     let read = |phase: SessionPhase, turn_open: bool| SessionState {
         id: "01a28002-6590-7e41-8c3e-f005e80bfe00".into(),
         agent: Agent::Codex,
@@ -151,11 +152,175 @@ fn a_codex_turn_asleep_is_at_work_to_the_tab_tools() {
         turn_open,
     };
 
-    let (state, working, dialog) = agent_stand(Agent::Codex, Some(&read(SessionPhase::Idle, true)));
+    let asleep = read(SessionPhase::Idle, true);
+    let (state, working, dialog) = agent_stand(Agent::Codex, Some(&asleep), None, asleep.since.map(HookWord::Working));
     assert!(working && !dialog, "{state}");
     assert!(state.starts_with("working since"), "{state}");
-    let (state, working, _) = agent_stand(Agent::Codex, Some(&read(SessionPhase::Idle, false)));
+    let (state, working, _) = agent_stand(Agent::Codex, Some(&read(SessionPhase::Idle, false)), None, Some(HookWord::Idle));
     assert!(!working && state == "idle", "{state}");
+    // The scan's word is the hook's of before: with none now (a turn it never told of, a process
+    // it says nothing of) the tab is no more idle to these tools than it is to `tab_send`.
+    let (state, working, _) = agent_stand(Agent::Codex, Some(&read(SessionPhase::Idle, false)), None, None);
+    assert!(working, "{state}");
+    // A turn over whose subagent went quiet: the hook's word is of that same end, the scan let the
+    // subagent go, and the tab with it, or one whose `SubagentStop` never came would hold it for good.
+    let over = SessionState { turn: Some(crate::claude::Turn { kind: crate::claude::TurnKind::Finished, at: 5_000 }), since: Some(5_000), helping: 1, ..read(SessionPhase::Waiting, false) };
+    let (state, working, _) = agent_stand(Agent::Codex, Some(&over), None, Some(HookWord::Working(5_000)));
+    assert!(!working, "{state}");
+}
+
+/// The scan leaves out a session quiet for a while once its project was looked at. Claude Code's
+/// own status and the Codex hook's latest word tell of it then: an idle one is idle, one asleep in
+/// its turn or at work is never closed or taken for done, and an open dialog stays one even where
+/// the scan reads it otherwise. One neither tells of is never taken for idle.
+#[test]
+fn a_session_the_scan_left_out_stands_as_its_agent_says() {
+    use super::super::tab_tools::agent_stand;
+    use crate::codex::HookWord;
+
+    // (agent, Claude Code's status, the hook's word, at work, a dialog)
+    let cases = [
+        (Agent::Claude, Some("idle"), None, false, false),
+        (Agent::Claude, Some("shell"), None, false, false),
+        (Agent::Claude, Some("busy"), None, true, false),
+        (Agent::Claude, Some("waiting"), None, false, true),
+        (Agent::Claude, None, None, true, false),
+        (Agent::Codex, None, Some(HookWord::Idle), false, false),
+        (Agent::Codex, None, Some(HookWord::Working(1)), true, false),
+        (Agent::Codex, None, Some(HookWord::Dialog), false, true),
+        (Agent::Codex, None, None, true, false),
+    ];
+    for (agent, status, word, at_work, shows_dialog) in cases {
+        let (state, working, dialog) = agent_stand(agent, None, status, word);
+        assert_eq!((working, dialog), (at_work, shows_dialog), "{agent:?} {status:?} {word:?}: {state}");
+    }
+}
+
+/// A session that gave Claude something to do and waits for it reads where that Claude stands now,
+/// not as it stood when its sessions were last read or scanned: a wait that ends on the "idle" of
+/// before the message takes the answer of the turn before for this one's, and `tab_close` would
+/// cut the work just begun.
+#[cfg(unix)]
+#[test]
+fn a_wait_right_after_a_message_sees_claude_at_work() {
+    use crate::claude::{Turn, TurnKind};
+
+    let pad = paddock(true);
+    let alpha = pad.project("alpha");
+    let sessions = pad.tmp.path().join("claude").join("sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    let core = &pad.core;
+    let project = core.radio_project(&alpha).unwrap();
+    let session = "6a1f2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b";
+    let tab = core.open_terminal(&alpha, false, Some((120, 24))).unwrap().id;
+    core.lock().terminal_list.iter_mut().find(|view| view.id == tab).unwrap().kind = "claude".into();
+    assert!(wait_for(|| !core.terminal_buffer(tab).data.is_empty() && !core.terminal_busy(tab, &mut None)), "the shell never came up");
+    core.write_terminal(tab, "sh -c 'while :; do sleep 1; done' claude\r");
+    let shell = core.terminal_shells().into_iter().find(|(_, id, _)| *id == tab).map(|(shell, ..)| shell).unwrap();
+    let mut agent = None;
+    assert!(
+        wait_for(|| {
+            agent = process::process_table().and_then(|table| table.iter().find(|(_, info)| info.parent == shell && info.line.starts_with("sh -c ") && info.line.ends_with(" claude")).map(|(pid, _)| *pid));
+            agent.is_some()
+        }),
+        "the stand-in never ran"
+    );
+    let agent = agent.unwrap();
+    let says = |status: &str| fs::write(sessions.join(format!("{agent}.json")), json!({ "pid": agent, "sessionId": session, "cwd": alpha, "status": status, "entrypoint": "cli" }).to_string()).unwrap();
+    let call = |tool: &str, args: Value| core.radio_tab(Agent::Claude, &project, tool, Some(CALLER), &args).0.text;
+    let over = || call("tab_wait", json!({ "tabs": [tab], "seconds": 1 })).starts_with("Now:");
+
+    says("idle");
+    assert!(over(), "an idle one is waited for");
+    says("busy");
+    let mut taken = vec![over()];
+    // The scan still holds the turn before: over, or on a permission given since.
+    for kind in [TurnKind::Finished, TurnKind::Permission] {
+        core.lock().scanned = vec![SessionState {
+            id: session.into(),
+            agent: Agent::Claude,
+            path: alpha.clone(),
+            folder: None,
+            title: None,
+            phase: SessionPhase::Waiting,
+            turn: Some(Turn { kind, at: now_ms() }),
+            since: Some(now_ms()),
+            hooked: true,
+            ended: false,
+            tool: None,
+            subagents: 0,
+            helping: 0,
+            interrupted: false,
+            background: None,
+            turn_open: false,
+        }];
+        taken.push(over());
+    }
+    assert_eq!(taken, [false, false, false], "the wait ended while Claude worked (left out of the scan, over there, on a permission there)");
+    call("tab_close", json!({ "tabs": [tab] }));
+    assert!(core.lock().terminal_list.iter().any(|view| view.id == tab), "closed while at work");
+    says("idle");
+    assert!(over(), "done, it is waited for still");
+    core.close_terminal(tab);
+}
+
+/// The same of a Codex: its hook's event of the turn just begun is still in its folder, or was
+/// taken in by the watcher and the scan not made yet, and the scan holds the turn before, over.
+#[cfg(unix)]
+#[test]
+fn a_wait_right_after_a_message_sees_codex_at_work() {
+    let pad = paddock(true);
+    pad.folder("codex");
+    let core = &pad.core;
+    core.look_for_agents();
+    assert!(core.agent_on(Agent::Codex));
+    let alpha = pad.project("alpha");
+    core.claude.lock().unwrap().rescan();
+    core.follow_codex(std::slice::from_ref(&alpha));
+    let project = core.radio_project(&alpha).unwrap();
+    let codex = Path::new(&pad.folder("bin")).join("codex");
+    std::os::unix::fs::symlink("/bin/sh", &codex).unwrap();
+
+    let tab = core.open_terminal(&alpha, false, Some((120, 24))).unwrap().id;
+    core.lock().terminal_list.iter_mut().find(|view| view.id == tab).unwrap().kind = "codex".into();
+    assert!(wait_for(|| !core.terminal_buffer(tab).data.is_empty() && !core.terminal_busy(tab, &mut None)), "the shell never came up");
+    core.write_terminal(tab, &format!("'{}' -c 'while :; do sleep 1; done'\r", codex.display()));
+    let shell = core.terminal_shells().into_iter().find(|(_, id, _)| *id == tab).map(|(shell, ..)| shell).unwrap();
+    let mut agent = None;
+    assert!(
+        wait_for(|| {
+            agent = process::process_table().and_then(|table| table.iter().find(|(_, info)| info.parent == shell && process::is_codex(info)).map(|(pid, _)| *pid));
+            agent.is_some()
+        }),
+        "the stand-in never ran"
+    );
+    let agent = agent.unwrap();
+    let events = core.codex.lock().unwrap().events_dir().to_path_buf();
+    let heard = |event: &str| crate::hooks::write_event(&events, &format!("event={event}\nsession_id=6a1f2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5c\nppid={agent}\ncwd={alpha}\n")).unwrap();
+    let call = |tool: &str, args: Value| core.radio_tab(Agent::Claude, &project, tool, Some(CALLER), &args).0.text;
+    let over = || call("tab_wait", json!({ "tabs": [tab], "seconds": 1 })).starts_with("Now:");
+
+    for event in ["SessionStart", "UserPromptSubmit", "Stop"] {
+        heard(event);
+    }
+    core.codex_take_events();
+    core.refresh_claude();
+    assert!(over(), "one whose turn is over is waited for");
+
+    heard("UserPromptSubmit");
+    let in_its_folder = over();
+    heard("Stop");
+    core.codex_take_events();
+    core.refresh_claude();
+    heard("UserPromptSubmit");
+    core.codex_take_events();
+    let not_scanned = over();
+    assert_eq!((in_its_folder, not_scanned), (false, false), "taken for done while at work (its event in the folder, taken in but not scanned)");
+    call("tab_close", json!({ "tabs": [tab] }));
+    assert!(core.lock().terminal_list.iter().any(|view| view.id == tab), "closed while at work");
+    heard("Stop");
+    assert!(over(), "done, it is waited for still");
+    core.close_terminal(tab);
 }
 
 /// A session on the main account opens its own agent's tabs on the main account, not on the one

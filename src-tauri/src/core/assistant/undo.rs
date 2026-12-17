@@ -114,7 +114,7 @@ fn same_order(left: &[String], now: &[String]) -> bool {
 
 impl Core {
     /// What the act `tool` of the project at `path` needs read before it runs, for its way back.
-    pub(in crate::core) fn undo_before(&self, tool: &str, path: &str, args: &Value) -> Before {
+    pub(in crate::core) fn undo_before(self: &Arc<Self>, tool: &str, path: &str, args: &Value) -> Before {
         match tool {
             "tab_close" => {
                 let ids: Vec<u64> = named(args, "tab", "tabs").iter().filter_map(Value::as_u64).collect();

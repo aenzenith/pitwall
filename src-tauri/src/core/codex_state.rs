@@ -7,7 +7,7 @@
 
 use super::*;
 use super::sessions::{lineage, terminal_app, Running};
-use crate::codex::Tied;
+use crate::codex::{HookWord, Tied};
 use crate::codex_hooks::{CodexHook, CodexHookStatus};
 use crate::process::ProcessInfo;
 
@@ -245,6 +245,15 @@ impl Core {
             return None;
         }
         self.codex.lock().ok()?.open_prompt(path)
+    }
+
+    /// Where the hook's latest word leaves Codex's session `id`, whatever the scan left out
+    /// (`CodexWatch::hook_word`); none while Codex is off.
+    pub(super) fn codex_hook_word(&self, id: &str) -> Option<HookWord> {
+        if !self.agent_on(Agent::Codex) {
+            return None;
+        }
+        self.codex.lock().ok()?.hook_word(id)
     }
 
     /// What Codex last said in session `id`, read from the end of its rollout when asked; none

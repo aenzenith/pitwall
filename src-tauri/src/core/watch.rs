@@ -395,6 +395,19 @@ impl Core {
         }
     }
 
+    /// The Codex hook's events that wait in its folder, heard now as the watcher hears them a
+    /// moment later (`QUIET`): for a look that must miss none of them. All the watcher does of one
+    /// is done of them here, since it counts only a file still there (`Routes::route`) and those
+    /// taken in are deleted: their notifications, cards and Git state follow. True when there were
+    /// any; none is read while Codex is off. Not with the core or a watch locked.
+    pub(super) fn hear_codex(self: &Arc<Self>) -> bool {
+        let waits = self.agent_on(Agent::Codex) && crate::codex::events_wait(&self.codex);
+        if waits {
+            self.apply_changes(Changes { codex_events: true, ..Changes::default() });
+        }
+        waits
+    }
+
     fn apply_changes(self: &Arc<Self>, changes: Changes) {
         if changes.sessions || changes.rescan {
             self.sessions_changed();

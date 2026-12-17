@@ -30,6 +30,7 @@ use crate::agent::HookState;
 use crate::chat::wire::ChatOutgoing;
 use crate::chat::ChatState;
 use crate::claude::TurnKind;
+use crate::codex::HookWord;
 use crate::settings::AccountSettings;
 use crate::start::{ChatMode, ChatStart, CodexChatMode, CodexChatStart, CodexMode, CodexModel, Mode, Model};
 
@@ -80,11 +81,32 @@ struct Seen {
 /// Where the agent's session under a terminal tab's shell stands, by the last scan (`read`): its
 /// words, whether it is at work and whether it shows a dialog. A Codex session only its rollout
 /// tells of (tied by Codex's own report, not the hook) reads a turn that ended there but no dialog,
-/// and a quiet turn as idle: it is never taken for done or idle. Nor is a Codex turn still open
+/// and a quiet turn as idle: it is never taken for done or idle. Nor is one the scan has by the
+/// hook's word when the hook has none now (`CodexWatch::hook_word`), nor a Codex turn still open
 /// that went quiet (`SessionState::turn_open`): Persistent mode sleeps inside a turn for hours,
-/// and closing its tab, or taking it for done, would cut the work it sleeps on.
-pub(super) fn agent_stand(agent: Agent, read: Option<&SessionState>) -> (String, bool, bool) {
+/// and closing its tab, or taking it for done, would cut the work it sleeps on. `status` is Claude
+/// Code's own word, read now, and `word` the Codex hook's latest: a dialog they tell of is one
+/// whatever the scan says, as `tab_send` takes it (`Core::judge`), and they alone tell of a session
+/// the scan left out, as it does one quiet for a while once its project was looked at. The scan is
+/// of a moment ago: a Claude that calls itself busy is at work, whatever turn over or dialog the
+/// scan still holds (one on screen is `waiting`), and so is a Codex whose hook told of work begun
+/// since the turn the scan holds. One whose turn is over while a subagent goes on began nothing
+/// since: there the scan's word stands, which lets a subagent that went quiet go.
+pub(super) fn agent_stand(agent: Agent, read: Option<&SessionState>, status: Option<&str>, word: Option<HookWord>) -> (String, bool, bool) {
+    let asks = |read: &SessionState| read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| matches!(turn.kind, TurnKind::Asking | TurnKind::Permission));
+    if (status == Some("waiting") || word == Some(HookWord::Dialog)) && !read.is_some_and(asks) {
+        return ("waiting for the user to answer a dialog".to_string(), false, true);
+    }
+    let begun = match word {
+        Some(HookWord::Working(since)) => Some(since),
+        _ => None,
+    };
     match read {
+        Some(read) if status == Some("busy") && read.phase != SessionPhase::Working => ("working".to_string(), true, false),
+        Some(read) if read.phase != SessionPhase::Working && begun.is_some_and(|begun| begun > read.turn.map(|turn| turn.at).or(read.since).unwrap_or(0)) => {
+            (state_of(SessionPhase::Working, None, begun, None), true, false)
+        }
+        Some(read) if agent == Agent::Codex && read.hooked && word.is_none() => ("running; where it stands can't be read without Pitwall's hook".to_string(), true, false),
         Some(read) if agent == Agent::Codex && !read.hooked && !(read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Finished)) => {
             let state = if read.phase == SessionPhase::Working { state_of(read.phase, read.turn, read.since, read.tool.as_deref()) } else { "running; whether it waits on a dialog can't be read without Pitwall's hook".to_string() };
             (state, true, false)
@@ -92,11 +114,13 @@ pub(super) fn agent_stand(agent: Agent, read: Option<&SessionState>) -> (String,
         Some(read) if read.turn_open && read.phase == SessionPhase::Idle => {
             (format!("{}, quiet: its turn is still open (Codex may sleep inside a turn in Persistent mode)", state_of(SessionPhase::Working, None, read.since, None)), true, false)
         }
-        Some(read) => {
-            let asks = read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| matches!(turn.kind, TurnKind::Asking | TurnKind::Permission));
-            (state_of(read.phase, read.turn, read.since, read.tool.as_deref()), read.phase == SessionPhase::Working, asks)
-        }
-        None => ("running".to_string(), true, false),
+        Some(read) => (state_of(read.phase, read.turn, read.since, read.tool.as_deref()), read.phase == SessionPhase::Working, asks(read)),
+        None => match (status, word) {
+            (Some("idle" | "shell"), _) | (_, Some(HookWord::Idle)) => ("idle".to_string(), false, false),
+            (Some("busy"), _) | (_, Some(HookWord::Working(_))) => ("working".to_string(), true, false),
+            _ if agent == Agent::Codex => ("running; where it stands can't be read without Pitwall's hook".to_string(), true, false),
+            _ => ("running; where it stands can't be read".to_string(), true, false),
+        },
     }
 }
 
@@ -172,7 +196,9 @@ fn skipped(skip: SendSkip) -> &'static str {
         SendSkip::Laps => "it is one of the laps' own",
         SendSkip::Admin => "it is an administrator's",
         SendSkip::Dialog => "its agent shows a dialog the user answers",
-        SendSkip::Unknown => "where its agent stands can't be read, or it is only starting",
+        SendSkip::Unknown => "whether its Claude shows a dialog can't be read: Claude Code gives no status for its session, and Pitwall's hook told nothing of it",
+        SendSkip::Unhooked => "whether its Codex shows a dialog can't be read: Pitwall's hook says nothing of where its session stands now (it is only starting, the hook isn't trusted or is off in Codex's /hooks, or Pitwall started again since its last turn)",
+        SendSkip::Starting => "its Claude has no session yet: it is starting, or asks something first (whether to trust the folder, a sign-in)",
         SendSkip::Ended => "its agent ended (tab_wake starts its session again)",
         SendSkip::Busy => "its shell runs a program",
         SendSkip::Failed => "its chat couldn't take it",
@@ -228,7 +254,7 @@ impl Core {
     /// The tabs `ids` of the project at `path`, the laps' left out, as the radio sees them: for
     /// what Delta follows (`assistant/watch.rs`) and what its card's undo opens again
     /// (`assistant/undo.rs`). A tab not there isn't among them.
-    pub(in crate::core) fn tabs_now(&self, path: &str, ids: &[u64]) -> Vec<TabNow> {
+    pub(in crate::core) fn tabs_now(self: &Arc<Self>, path: &str, ids: &[u64]) -> Vec<TabNow> {
         let tabs: Vec<TerminalView> = self.lock().terminal_list.iter().filter(|view| view.path == path && !view.apart && ids.contains(&view.id)).cloned().collect();
         self.radio_seen(tabs)
             .into_iter()
@@ -257,12 +283,17 @@ impl Core {
     }
 
     /// Each tab of `tabs` as the radio tells of it: what runs in it now and where it stands. An
-    /// agent that is off is read for nothing.
-    fn radio_seen(&self, tabs: Vec<TerminalView>) -> Vec<Seen> {
+    /// agent that is off is read for nothing. What Codex's hook just wrote is heard first
+    /// (`hear_codex`), so never with the core or a watch locked.
+    fn radio_seen(self: &Arc<Self>, tabs: Vec<TerminalView>) -> Vec<Seen> {
+        self.hear_codex();
         let terminals: Vec<u64> = tabs.iter().filter(|view| view.kind != "chat").map(|view| view.id).collect();
         let shells = self.terminal_shells();
         // The session nearest each terminal's shell, of the tab's own agent first.
         let mut runs: HashMap<u64, (Agent, String)> = HashMap::new();
+        // Claude Code's own word for where each of them stands, as of now: a wait right after a
+        // message would end on the `idle` of before it.
+        let mut statuses: HashMap<u64, String> = HashMap::new();
         for agent in Agent::ALL {
             if terminals.is_empty() || !self.agent_on(agent) {
                 continue;
@@ -278,6 +309,11 @@ impl Core {
                 let own = tabs.iter().any(|view| view.id == tab && Agent::of_tab(&view.kind) == Some(agent));
                 if own || !runs.contains_key(&tab) {
                     runs.insert(tab, (agent, session.clone()));
+                    let status = running.get(session).filter(|_| agent == Agent::Claude).and_then(|run| self.status_now(session, run));
+                    match status {
+                        Some(status) => statuses.insert(tab, status),
+                        None => statuses.remove(&tab),
+                    };
                 }
             }
         }
@@ -333,7 +369,8 @@ impl Core {
                     let read_now = state_now(agent, &id);
                     let asking = read_now.as_ref().is_some_and(|read| read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Asking));
                     let tool = read_now.as_ref().filter(|read| read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Permission)).and_then(|read| read.tool.clone());
-                    let (state, working, dialog) = agent_stand(agent, read_now.as_ref());
+                    let word = if agent == Agent::Codex { self.codex_hook_word(&id) } else { None };
+                    let (state, working, dialog) = agent_stand(agent, read_now.as_ref(), statuses.get(&view.id).map(String::as_str), word);
                     let state = if Agent::of_tab(&view.kind) == Some(agent) { state } else { format!("{} runs in it: {state}", agent.name()) };
                     let (asking, tool) = if dialog { (asking, tool) } else { (false, None) };
                     return Seen { view, session: Some((agent, id)), state, busy: working || dialog, working, dialog, starting: false, asking, tool, ended: false };
@@ -360,7 +397,7 @@ impl Core {
     /// The project's tabs, each on a line: its id, kind, name and state, the account its agent
     /// runs with (by its name), its session's id, who opened it, whether it is pinned, the
     /// caller's own and the board card it holds.
-    fn radio_tab_list(&self, agent: Agent, project: &ProjectView, session: Option<&str>) -> Outcome {
+    fn radio_tab_list(self: &Arc<Self>, agent: Agent, project: &ProjectView, session: Option<&str>) -> Outcome {
         let own = self.radio_own_tab(agent, session);
         let seen = self.radio_seen(self.radio_tabs(project));
         let (claudes, codexes) = (self.accounts(), self.codex_accounts());
@@ -594,7 +631,7 @@ impl Core {
 
     /// Tabs of the project closed, what runs in them ended, as their × closes them: never a pinned
     /// one, an administrator's or the caller's own; one at work only with `force`.
-    fn radio_tab_close(&self, agent: Agent, project: &ProjectView, session: Option<&str>, args: &Value) -> Outcome {
+    fn radio_tab_close(self: &Arc<Self>, agent: Agent, project: &ProjectView, session: Option<&str>, args: &Value) -> Outcome {
         let asked = ids(args, "tabs");
         if asked.is_empty() {
             return refused("`tabs` lists the ids of the tabs to close, as tab_list gives them.");
@@ -864,7 +901,7 @@ impl Core {
     /// Waits until the agent of one of the tabs asked for is no longer at work (its turn over, a
     /// dialog shown, its agent ended, the tab closed) or `seconds` passed (`WAIT_MAX` at most), and
     /// tells where each stands. Looked at every `WAIT_EVERY`, never under the lock.
-    fn radio_tab_wait(&self, project: &ProjectView, args: &Value) -> Outcome {
+    fn radio_tab_wait(self: &Arc<Self>, project: &ProjectView, args: &Value) -> Outcome {
         let mut asked = ids(args, "tabs");
         if asked.is_empty() {
             asked = ids(args, "tab");
@@ -892,7 +929,7 @@ impl Core {
 
     /// What the agent of a tab last said: its last answer, read from its session's log now and
     /// kept nowhere (`Core::last_message`).
-    fn radio_tab_result(&self, project: &ProjectView, args: &Value) -> Outcome {
+    fn radio_tab_result(self: &Arc<Self>, project: &ProjectView, args: &Value) -> Outcome {
         let Some(id) = args.get("tab").and_then(Value::as_u64) else {
             return refused("`tab` is the tab's id, as tab_list gives it.");
         };

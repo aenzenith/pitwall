@@ -841,6 +841,16 @@ enum HookPhase {
     Ended,
 }
 
+/// Where the hook's latest word leaves a session (`CodexWatch::hook_word`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookWord {
+    Idle,
+    /// A turn under way, quiet or not, since it began; or the subagents one left, since it ended.
+    Working(u64),
+    /// A permission request or a question open.
+    Dialog,
+}
+
 struct HookSession {
     cwd: Option<String>,
     /// The hook's parent, as last told.
@@ -994,6 +1004,16 @@ impl HookSession {
 
 /// One take of the hook's events at a time (`take_events`).
 static TAKING: Mutex<()> = Mutex::new(());
+
+/// Whether events of the hook wait in its folder to be taken in; asked once whoever takes them now
+/// has applied them.
+pub fn events_wait(codex: &Mutex<CodexWatch>) -> bool {
+    let _taking = TAKING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Ok(dir) = codex.lock().map(|codex| codex.events_dir.clone()) else {
+        return false;
+    };
+    fs::read_dir(dir).is_ok_and(|entries| entries.flatten().any(|entry| entry.path().extension().is_some_and(|ext| ext == "event")))
+}
 
 /// Takes the hook's events in: their files read and deleted without the lock on `codex`, then
 /// applied under it. Returns the listed projects where a turn just ended.
@@ -1664,6 +1684,30 @@ impl CodexWatch {
         }
     }
 
+    /// Where the hook's latest word leaves session `id` (a thread's id, as the scan has it), read
+    /// off the hook's events alone: the scan leaves out a session quiet for a while once its
+    /// project was looked at (`evaluate`'s floor), and one that idles in its tab is just that.
+    /// None when the rollout decides (`HookPhase::Log`), as of one tied without the hook's word,
+    /// and while the rollout tells of a turn begun since the hook's latest event, which left the
+    /// session at its prompt: the hook went silent, and a dialog of that turn would go unseen.
+    pub fn hook_word(&self, id: &str) -> Option<HookWord> {
+        let rollout = self.rollouts.values().filter(|rollout| rollout.meta.as_ref().is_some_and(|meta| meta.id == id)).max_by_key(|rollout| rollout.modified_ms);
+        let named = || self.hooked.get(rollout?.meta.as_ref()?.session_id.as_deref()?);
+        let session = self.hooked.get(id).or_else(named)?;
+        let at_prompt = matches!(session.phase, HookPhase::Idle | HookPhase::Interrupted | HookPhase::Waiting(TurnKind::Finished));
+        let begun = rollout.and_then(|rollout| rollout.turn).is_some_and(|turn| turn.mark == Mark::Started && turn.at > session.last);
+        if at_prompt && begun {
+            return None;
+        }
+        match session.phase {
+            HookPhase::Log | HookPhase::Ended => None,
+            HookPhase::Waiting(TurnKind::Finished) if session.helping.is_empty() => Some(HookWord::Idle),
+            HookPhase::Working | HookPhase::Waiting(TurnKind::Finished) => Some(HookWord::Working(session.since)),
+            HookPhase::Waiting(_) => Some(HookWord::Dialog),
+            HookPhase::Idle | HookPhase::Interrupted => Some(HookWord::Idle),
+        }
+    }
+
     /// Whether the hook told of session `id` in this run (one tied on Codex's own report alone
     /// doesn't count).
     fn told(&self, id: &str) -> bool {
@@ -1941,5 +1985,81 @@ pub(crate) mod tests {
         event(&events, &["event=PostToolUse", &base, "tool_name=clocksleep"]);
         event(&events, &["event=Stop", &base]);
         assert_eq!(stands(&mut watch), (SessionPhase::Waiting, true, false));
+    }
+
+    /// A message may be typed into a Codex tab only when the hook says no dialog is open
+    /// (`Core::judge`). The scan can't say it of every session: one quiet for a while leaves it
+    /// once its project was looked at, and an open request looked at (the VS Code extension marks
+    /// a project seen without knowing of Codex) reads as work or leaves it too. The hook's word
+    /// still tells the two apart.
+    #[test]
+    fn the_hooks_word_outlasts_the_scan() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("codex");
+        let registry = tmp.path().join("registry");
+        fs::create_dir_all(&registry).unwrap();
+        // Looked at a moment ago, after all that follows.
+        fs::write(registry.join("claude-seen.json"), format!(r#"{{"since":0,"paths":{{"{PROJECT}":{}}}}}"#, now_ms())).unwrap();
+        let quiet = SystemTime::now() - std::time::Duration::from_millis(WORKING_WINDOW_MS + 60_000);
+        let events = registry.join("codex-events");
+        let base = format!("session_id={CLI_ID}");
+        let heard = |event: &str| {
+            let file = crate::hooks::write_event(&events, &format!("event={event}\n{base}\nppid=4242\ncwd={PROJECT}\ntool_name=shell\n")).unwrap();
+            fs::File::options().write(true).open(file).unwrap().set_modified(quiet).unwrap();
+        };
+        let listed = vec![PROJECT.to_string()];
+        let mut watch = CodexWatch::new(home.clone(), &registry);
+        watch.set_homes(vec![home]);
+
+        let working = HookWord::Working(system_ms(quiet));
+        for (event, word) in [("SessionStart", HookWord::Idle), ("UserPromptSubmit", working), ("PermissionRequest", HookWord::Dialog), ("PostToolUse", working), ("Stop", HookWord::Idle)] {
+            heard(event);
+            assert!(of(&watch.scan(&listed), CLI_ID).is_none(), "{event}: the scan still has it");
+            assert_eq!(watch.hook_word(CLI_ID), Some(word), "{event}");
+        }
+        heard("SessionEnd");
+        watch.scan(&listed);
+        assert_eq!(watch.hook_word(CLI_ID), None);
+    }
+
+    /// A turn the rollout tells of and the hook doesn't (its entries taken out or turned off while
+    /// the session runs): the hook's last word, "at its prompt", is not where it stands, and a
+    /// dialog of that turn would go unseen. It has no word then, so nothing is sent to its tab and
+    /// the tab is never closed or taken for done; once that turn is over it idles again.
+    #[test]
+    fn a_turn_the_hook_never_told_of_leaves_it_no_word() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("codex");
+        let registry = tmp.path().join("registry");
+        fs::create_dir_all(&registry).unwrap();
+        fs::write(registry.join("claude-seen.json"), format!(r#"{{"since":0,"paths":{{"{PROJECT}":{}}}}}"#, now_ms())).unwrap();
+        let stopped = now_ms() - WORKING_WINDOW_MS - 60_000;
+        let at = |ms: u64| SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(ms);
+        for event in ["SessionStart", "UserPromptSubmit", "Stop"] {
+            let file = crate::hooks::write_event(&registry.join("codex-events"), &format!("event={event}\nsession_id={CLI_ID}\nppid=4242\ncwd={PROJECT}\n")).unwrap();
+            fs::File::options().write(true).open(file).unwrap().set_modified(at(stopped)).unwrap();
+        }
+        let listed = vec![PROJECT.to_string()];
+        let mut watch = CodexWatch::new(home.clone(), &registry);
+        watch.set_homes(vec![home.clone()]);
+
+        let mut rollout = CLI.to_string();
+        let mut told = |kind: &str, field: &str, ms: u64| {
+            rollout.push_str(&format!("{{\"type\":\"event_msg\",\"payload\":{{\"type\":\"{kind}\",\"{field}\":{}}}}}\n", ms as f64 / 1000.0));
+            let day = write_rollouts(&home, &[(CLI_ID, &rollout)]);
+            let file = day.join(format!("rollout-2026-11-02T10-00-00-{CLI_ID}.jsonl"));
+            fs::File::options().write(true).open(file).unwrap().set_modified(at(ms)).unwrap();
+        };
+        let word = |watch: &mut CodexWatch| {
+            assert!(of(&watch.scan(&listed), CLI_ID).is_none(), "the scan still has it");
+            watch.hook_word(CLI_ID)
+        };
+        // The turn the hook's `Stop` ended.
+        told("task_complete", "completed_at", stopped + 20);
+        assert_eq!(word(&mut watch), Some(HookWord::Idle));
+        told("task_started", "started_at", stopped + 10_000);
+        assert_eq!(word(&mut watch), None);
+        told("task_complete", "completed_at", stopped + 20_000);
+        assert_eq!(word(&mut watch), Some(HookWord::Idle));
     }
 }

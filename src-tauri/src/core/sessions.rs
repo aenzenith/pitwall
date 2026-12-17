@@ -483,6 +483,15 @@ impl Core {
         Some(running)
     }
 
+    /// Claude Code's own `status` of session `id`, read from its file now: what `running_cached`
+    /// gave (`run`) may be of before the message it was just given. None when the file can't be
+    /// read or is another session's by now.
+    pub(super) fn status_now(&self, id: &str, run: &Running) -> Option<String> {
+        let file = self.sessions_dir()?.join(format!("{}.json", run.pid));
+        let record = serde_json::from_str::<SessionFile>(&fs::read_to_string(file).ok()?).ok()?;
+        record.status.filter(|status| record.session_id == id && is_word(status))
+    }
+
     /// The sessions Claude Code itself calls busy now, by session id: a turn of theirs that ended
     /// isn't over (`ClaudeWatch::set_busy`). Empty when the running sessions can't be told.
     pub(super) fn busy_sessions(&self) -> HashSet<String> {

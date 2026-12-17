@@ -20,10 +20,13 @@ use super::sessions::Running;
 use super::*;
 use crate::chat::wire::ChatOutgoing;
 use crate::claude::TurnKind;
+use crate::codex::HookWord;
 
 /// How long after its paste an agent is given its Return: in the same read as the paste it would
 /// be taken as part of the paste (and no message sent).
 const ENTER_AFTER: Duration = Duration::from_millis(200);
+/// How many times more Codex's processes are read when its hook told of something meanwhile.
+const HEARD_AGAIN: usize = 3;
 /// The most of a message that is sent, as of the empty box's first prompt.
 const SEND_BYTES: usize = 100_000;
 
@@ -39,9 +42,17 @@ pub enum SendSkip {
     Admin,
     /// Its agent shows a dialog: a permission prompt, a question, a plan to approve.
     Dialog,
-    /// Its agent's state can't be read: Codex's hook didn't tie it, Claude Code tells no status
-    /// and no hook does, or the agent is only starting.
+    /// Where its Claude stands can't be read: Claude Code tells no status and no hook does.
     Unknown,
+    /// Where its Codex stands can't be read: Pitwall's hook says nothing of it now
+    /// (`CodexWatch::hook_word`), so a dialog of its would go unseen. The window says it as
+    /// `Unknown`.
+    #[serde(rename = "unknown")]
+    Unhooked,
+    /// Its Claude runs with no session yet: it is starting, or asks something before one begins
+    /// (the folder's trust, a sign-in). The window says it as `Unknown`.
+    #[serde(rename = "unknown")]
+    Starting,
     /// The agent it was opened for ended: its shell is at its prompt, or runs something else.
     Ended,
     /// Its shell runs a program.
@@ -126,11 +137,26 @@ impl Core {
         Ok(self.send_with(ids, &text, || self.reads_now()))
     }
 
-    /// The running sessions now: Claude's read afresh, Codex's as its hook tied them, read again.
-    fn reads_now(&self) -> Reads {
+    /// The running sessions now: Claude's read afresh, Codex's as its hook tied them, read again
+    /// once what the hook just wrote was heard, which the watcher takes in only a moment later.
+    /// Codex runs its hook before it shows a permission's dialog, so one on screen is heard here,
+    /// a new session's of the same process too; heard again after the processes were read, for one
+    /// that opened meanwhile. Not with the core or a watch locked.
+    fn reads_now(self: &Arc<Self>) -> Reads {
         let claude = self.read_running();
-        self.sessions_cache().codex_stale = true;
-        Reads { claude, codex: self.codex_running(), pass: None }
+        let tied = || {
+            self.sessions_cache().codex_stale = true;
+            self.codex_running()
+        };
+        self.hear_codex();
+        let mut codex = tied();
+        for _ in 0..HEARD_AGAIN {
+            if !self.hear_codex() {
+                break;
+            }
+            codex = tied();
+        }
+        Reads { claude, codex, pass: None }
     }
 
     /// `send_to_tabs` with the readings `read` gives: once before the tabs are written to, and once
@@ -204,42 +230,53 @@ impl Core {
                 Some(false) => Ok(Way::Chat),
             };
         }
-        let shell = {
-            let sessions = self.terminal_sessions();
-            let session = sessions.get(&id).ok_or(SendSkip::Gone)?;
-            session.pid_entry().map(|entry| entry.pid)
-        };
+        if !self.terminal_sessions().contains_key(&id) {
+            return Err(SendSkip::Gone);
+        }
+        // Its shell, a holder's child too (`Session::pid_entry` leaves those out on purpose).
+        let shell = self.terminal_shells().into_iter().find(|(_, tab, _)| *tab == id).map(|(shell, ..)| shell);
 
         // The sessions that run under the tab's shell, whatever the tab was opened for.
         if let Some(shell) = shell {
             let scanned: Vec<SessionState> = self.lock().scanned.clone();
             let state = |session: &str, agent: Agent| scanned.iter().find(|state| state.id == session && state.agent == agent);
             let mut found = false;
-            let mut unknown = false;
+            let mut unknown = None;
             for (session, run) in reads.claude.iter().flatten().filter(|(_, run)| run.lineage.contains(&shell)) {
                 found = true;
                 let state = state(session, Agent::Claude);
                 if run.status.as_deref() == Some("waiting") || state.is_some_and(asks) {
                     return Err(SendSkip::Dialog);
                 }
-                unknown |= run.status.is_none() && !state.is_some_and(|state| state.hooked);
+                if run.status.is_none() && !state.is_some_and(|state| state.hooked) {
+                    unknown = Some(SendSkip::Unknown);
+                }
             }
             for (session, _) in reads.codex.iter().flatten().filter(|(_, run)| run.lineage.contains(&shell)) {
                 found = true;
-                match state(session, Agent::Codex) {
-                    Some(state) if state.hooked && asks(state) => return Err(SendSkip::Dialog),
-                    Some(state) if state.hooked => {}
-                    _ => unknown = true,
+                // The hook's word of now alone lets it through. The scan leaves out a quiet
+                // session already looked at, reads a dialog looked at as work, and may hold still
+                // what the hook said of a process that ended; of it only a dialog counts.
+                let word = self.codex_hook_word(session);
+                if word == Some(HookWord::Dialog) || state(session, Agent::Codex).is_some_and(|state| state.hooked && asks(state)) {
+                    return Err(SendSkip::Dialog);
+                }
+                if word.is_none() {
+                    unknown = Some(SendSkip::Unhooked);
                 }
             }
             if found {
-                return if unknown { Err(SendSkip::Unknown) } else { Ok(Way::Paste) };
+                return unknown.map_or(Ok(Way::Paste), Err);
             }
         }
 
         // No session of its: an agent's tab whose agent is only starting, can't be told, or ended.
-        if Agent::of_tab(&kind).is_some() {
-            return Err(if self.agent_may_run_with(id, &mut reads.pass) { SendSkip::Unknown } else { SendSkip::Ended });
+        if let Some(agent) = Agent::of_tab(&kind) {
+            return Err(match self.agent_may_run_with(id, &mut reads.pass) {
+                true if agent == Agent::Codex => SendSkip::Unhooked,
+                true => SendSkip::Starting,
+                false => SendSkip::Ended,
+            });
         }
         if self.terminal_busy(id, &mut reads.pass) {
             return Err(SendSkip::Busy);
@@ -268,6 +305,11 @@ mod tests {
             Arc::new(|_| {}),
         )
     }
+
+    /// What an agent's stand-in runs, which takes its input as Claude Code does: a paste in its
+    /// brackets, sent by the Return after it. The tab's shell itself can't stand in: bash 3.2 (the
+    /// login shell of GitHub's macOS runners) knows no bracketed paste.
+    const STAND_IN: &str = "'stty -echo; while IFS= read -r line; do case \"$line\" in *\"[200~\"*\"[201~\"*) echo \"cg-$((40+2))\";; esac; done'";
 
     fn wait_for(mut done: impl FnMut() -> bool) -> bool {
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -323,8 +365,8 @@ mod tests {
             ("status waiting", "claude", Some(Some("waiting")), false, None, "", Some(SendSkip::Dialog)),
             ("claude unread", "claude", Some(None), false, None, "", Some(SendSkip::Unknown)),
             ("codex asking", "codex", None, true, Some((Agent::Codex, Some(TurnKind::Permission), true)), "", Some(SendSkip::Dialog)),
-            ("codex unhooked", "codex", None, true, None, "", Some(SendSkip::Unknown)),
-            ("codex untied", "codex", None, false, None, "codex", Some(SendSkip::Unknown)),
+            ("codex unhooked", "codex", None, true, None, "", Some(SendSkip::Unhooked)),
+            ("codex untied", "codex", None, false, None, "codex", Some(SendSkip::Unhooked)),
             ("agent ended", "claude", None, false, None, "", Some(SendSkip::Ended)),
             ("shell busy", "shell", None, false, None, "sleep", Some(SendSkip::Busy)),
             ("admin", "shell", None, false, None, "admin", Some(SendSkip::Admin)),
@@ -338,11 +380,14 @@ mod tests {
         let project = project.to_string_lossy().into_owned();
 
         let core = core_in(tmp.path());
+        // Each in a holder of its own, as the app's tabs run on macOS and Linux.
+        core.holds.detach_in_tests();
         core.add_project(&project).unwrap();
         let mut tabs = Vec::new();
         for (case, kind, ..) in &cases {
             let tab = core.open_terminal(&project, false, Some((120, 24))).unwrap();
-            tabs.push((case, tab.id, core.terminal_sessions().get(&tab.id).and_then(|session| session.pid_entry()).unwrap().pid));
+            let shell = core.terminal_shells().into_iter().find(|(_, id, _)| *id == tab.id).map(|(shell, ..)| shell);
+            tabs.push((case, tab.id, shell.unwrap()));
             core.lock().terminal_list.iter_mut().find(|view| view.id == tab.id).unwrap().kind = kind.to_string();
         }
         let shell = core.open_terminal(&project, false, Some((120, 24))).unwrap().id;
@@ -353,10 +398,7 @@ mod tests {
         for ((_, _, _, _, _, first, _), (_, id, _)) in cases.iter().zip(&tabs) {
             match *first {
                 "sleep" => core.write_terminal(*id, "sleep 60\r"),
-                // An agent's stand-in, which takes its input as Claude Code does: a paste in its
-                // brackets, sent by the Return after it. The shell itself can't stand in: bash 3.2
-                // (the login shell of GitHub's macOS runners) knows no bracketed paste.
-                "agent" => core.write_terminal(*id, "sh -c 'stty -echo; while IFS= read -r line; do case \"$line\" in *\"[200~\"*\"[201~\"*) echo \"cg-$((40+2))\";; esac; done'\r"),
+                "agent" => core.write_terminal(*id, &format!("sh -c {STAND_IN}\r")),
                 // A stand-in whose command line names Codex, for a Codex tab its hook never tied.
                 "codex" => core.write_terminal(*id, "sh -c 'sleep 60; :' codex-stand-in\r"),
                 "admin" => core.mark_elevated(*id),
@@ -409,6 +451,99 @@ mod tests {
             }
         }
 
+        core.dispose();
+    }
+
+    /// A Codex tab is judged by what Pitwall's hook says now of the process that runs in it, at
+    /// each of the two looks. What the scan still holds of a session that ended says nothing of
+    /// the Codex that opened it again unheard (its hook not trusted), and a permission asked for
+    /// between the paste and its Return, by the session there or by a new one of the same process,
+    /// is heard before the Return, which would approve it: all silent, and none can be taken back.
+    /// What is heard then is told as the watcher tells it, whose event is gone with its file. The
+    /// tabs are real, a stand-in named `codex` in each, which says so once a paste was sent by its
+    /// Return.
+    #[test]
+    fn a_codex_tab_takes_a_message_on_its_hooks_word_now() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (project, bin) = (tmp.path().join("paddock"), tmp.path().join("bin"));
+        for dir in [&project, &bin, &tmp.path().join("codex")] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        let codex = bin.join("codex");
+        std::os::unix::fs::symlink("/bin/sh", &codex).unwrap();
+        let project = project.to_string_lossy().into_owned();
+
+        let core = core_in(tmp.path());
+        core.holds.detach_in_tests();
+        core.add_project(&project).unwrap();
+        core.claude.lock().unwrap().rescan();
+        core.follow_codex(std::slice::from_ref(&project));
+        let events = core.codex.lock().unwrap().events_dir().to_path_buf();
+        let heard = |session: &str, pid: u32, event: &str| {
+            crate::hooks::write_event(&events, &format!("event={event}\nsession_id={session}\nppid={pid}\ncwd={project}\ntool_name=shell\n")).unwrap();
+        };
+
+        let ids: Vec<u64> = (0..4).map(|_| core.open_terminal(&project, false, Some((120, 24))).unwrap().id).collect();
+        for view in core.lock().terminal_list.iter_mut() {
+            view.kind = "codex".into();
+        }
+        assert!(wait_for(|| ids.iter().all(|id| !core.terminal_buffer(*id).data.is_empty() && !core.terminal_busy(*id, &mut None))), "the shells never came to rest");
+        for id in &ids {
+            core.write_terminal(*id, &format!("'{}' -c {STAND_IN}\r", codex.display()));
+        }
+        let shells = core.terminal_shells();
+        // Each tab's session and the process of its stand-in.
+        let mut tabs: Vec<(String, u32)> = Vec::new();
+        assert!(
+            wait_for(|| {
+                let table = process::process_table().unwrap_or_default();
+                let under = |shell: u32| table.iter().find(|(_, info)| info.parent == shell && process::is_codex(info)).map(|(pid, _)| *pid);
+                tabs = ids.iter().filter_map(|id| under(shells.iter().find(|(_, tab, _)| tab == id)?.0)).map(|pid| (format!("00000000-0000-4000-8000-{pid:012}"), pid)).collect();
+                tabs.len() == ids.len()
+            }),
+            "the stand-ins never started"
+        );
+        let scanned = |session: &str| core.lock().scanned.iter().find(|state| state.id == session).cloned();
+
+        // All at their prompt, a turn over.
+        for (session, pid) in &tabs {
+            for event in ["SessionStart", "UserPromptSubmit", "Stop"] {
+                heard(session, *pid, event);
+            }
+        }
+        // The second ended, and is open again in a Codex whose hook says nothing: only Codex's own
+        // report ties it, after the last scan.
+        heard(&tabs[1].0, tabs[1].1, "SessionEnd");
+        core.codex_take_events();
+        core.refresh_claude();
+        assert!(scanned(&tabs[1].0).is_some_and(|state| state.hooked && state.ended), "the scan holds the session that ended");
+        assert!(core.codex.lock().unwrap().tie_reported(&tabs[1].0, tabs[1].1));
+
+        // Right after the pastes the third asks for a permission, and so does a new session of the
+        // fourth's process (`/new`).
+        let other = "00000000-0000-4000-9000-000000000000";
+        let looks = std::cell::Cell::new(0);
+        let read = || {
+            looks.set(looks.get() + 1);
+            if looks.get() == 2 {
+                heard(&tabs[2].0, tabs[2].1, "PermissionRequest");
+                for event in ["SessionStart", "UserPromptSubmit", "PermissionRequest"] {
+                    heard(other, tabs[3].1, event);
+                }
+            }
+            core.reads_now()
+        };
+        let results: Vec<Option<SendSkip>> = core.send_with(&ids, "echo cg-$((6*7))", read).into_iter().map(|result| result.skipped).collect();
+
+        let ran = |id: u64| core.terminal_buffer(id).data.contains("cg-42");
+        assert!(wait_for(|| ran(ids[0])), "the idle one never got its message");
+        thread::sleep(Duration::from_millis(500));
+        let sent: Vec<bool> = ids.iter().map(|id| ran(*id)).collect();
+        assert_eq!((results, sent), (vec![None, Some(SendSkip::Unhooked), Some(SendSkip::Dialog), Some(SendSkip::Dialog)], vec![true, false, false, false]));
+        // Its file is gone before the watcher looked: what follows a permission request (its
+        // notification, its card) follows this read.
+        let told: Vec<bool> = [tabs[2].0.as_str(), other].into_iter().map(|session| scanned(session).is_some_and(|state| asks(&state))).collect();
+        assert_eq!(told, [true, true], "the requests heard here were told to nobody");
         core.dispose();
     }
 }

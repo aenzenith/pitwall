@@ -295,7 +295,8 @@ impl Session {
 
     /// Its shell for the pids file (`record_pids`), whose groups the next start ends: none for a
     /// tab whose holder is a process of its own, which a quit may keep and a start takes back
-    /// (`Core::reattach_holders`); after a crash it ends its child itself, ten minutes on.
+    /// (`Core::reattach_holders`); after a crash it ends its child itself, ten minutes on. What
+    /// looks for the programs a tab runs takes its shell from `Core::terminal_shells` instead.
     pub(super) fn pid_entry(&self) -> Option<PidEntry> {
         if self.pane.held_id().is_some() {
             return None;
