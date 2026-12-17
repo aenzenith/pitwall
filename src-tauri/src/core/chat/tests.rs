@@ -100,6 +100,16 @@ fn pending(core: &Core, id: u64) -> Vec<String> {
     core.chat_buffer(id, 0).map(|buffer| buffer.pending.into_iter().map(|pending| pending.request_id).collect()).unwrap_or_default()
 }
 
+/// Whether the process of chat `id` takes what it is asked. Neither its state nor a card says so:
+/// the CLI's own `idle` or request may come a moment before its answer to `initialize` is taken in.
+/// One asleep was ready: a test looking late finds it so, its process already let go.
+fn is_ready(core: &Core, id: u64) -> bool {
+    core.chat(id).is_some_and(|tab| {
+        let shared = tab.lock();
+        shared.ready || shared.rest == Rest::Asleep
+    })
+}
+
 /// The frames a buffer holds, read as the window reads them.
 fn frames_in(buffer: &ChatBuffer) -> Vec<Value> {
     buffer.frames.iter().map(|frame| serde_json::from_str(frame.get()).unwrap()).collect()
@@ -162,7 +172,7 @@ fn a_card_is_answered_by_the_user_alone_and_nothing_names_the_account() {
 
     wait_for("the cards", || {
         let buffer = core.chat_buffer(id, 0).unwrap();
-        buffer.state == ChatState::RequiresAction && frames_in(&buffer).iter().any(|frame| frame["type"] == "control_cancel_request")
+        is_ready(&core, id) && buffer.state == ChatState::RequiresAction && frames_in(&buffer).iter().any(|frame| frame["type"] == "control_cancel_request")
     });
     assert_eq!(pending(&core, id), ["cli-1"], "the withdrawn card is no card");
     assert!(!log_of(&log).contains("answer "), "nothing answered unasked: {}", log_of(&log));
@@ -309,7 +319,7 @@ fn a_kept_chat_runs_on_through_the_quit_and_comes_back_as_it_stood() {
     core.chat_trust(&path).unwrap();
     fs::create_dir_all(tmp.path().join("claude").join("sessions")).unwrap();
     let id = core.open_chat(&path, ChatOpen::default()).unwrap().id;
-    wait_for("the card", || pending(&core, id) == ["cli-1"]);
+    wait_for("the card", || is_ready(&core, id) && pending(&core, id) == ["cli-1"]);
     let session = session_of(&core, id);
 
     core.keep_sessions_at_quit();
@@ -353,7 +363,7 @@ fn a_kept_chat_comes_back_with_the_message_queued_behind_its_turn() {
     fs::create_dir_all(tmp.path().join("claude").join("sessions")).unwrap();
     let id = core.open_chat(&path, ChatOpen::default()).unwrap().id;
     // The stand-in's turn asks a card at once and never echoes a message: the CLI's queue holds it.
-    wait_for("the card", || pending(&core, id) == ["cli-1"] && core.chat_buffer(id, 0).is_ok_and(|buffer| buffer.state == ChatState::RequiresAction));
+    wait_for("the card", || is_ready(&core, id) && pending(&core, id) == ["cli-1"] && core.chat_buffer(id, 0).is_ok_and(|buffer| buffer.state == ChatState::RequiresAction));
     let words = "and then this one";
     let uuid = core.chat_send(id, ChatOutgoing::text(words.into())).unwrap();
 
@@ -693,7 +703,7 @@ fn session_of(core: &Core, id: u64) -> String {
 /// Opens a chat as `open` says and waits for its process to be ready.
 fn ready_chat(core: &Arc<Core>, path: &str, open: ChatOpen) -> u64 {
     let id = core.open_chat(path, open).unwrap().id;
-    wait_for("the chat to be ready", || state_of(core, id) == Some(ChatState::Idle));
+    wait_for("the chat to be ready", || is_ready(core, id) && state_of(core, id) == Some(ChatState::Idle));
     id
 }
 
@@ -732,7 +742,7 @@ fn a_rewind_goes_only_on_a_dry_run_nothing_came_after() {
         ("a new process", &|| {
             end_chat(&core, id);
             core.chat_restart(id).unwrap();
-            wait_for("the new process", || state_of(&core, id) == Some(ChatState::Idle));
+            wait_for("the new process", || is_ready(&core, id) && state_of(&core, id) == Some(ChatState::Idle));
         }),
     ];
     for (way, happen) in ways {
@@ -1006,7 +1016,7 @@ fn a_wake_that_fails_hands_the_message_back() {
     // And it starts again as any exited chat does.
     fs::remove_file(dir.join("die")).unwrap();
     core.chat_restart(id).unwrap();
-    wait_for("the restart", || state_of(&core, id) == Some(ChatState::Idle));
+    wait_for("the restart", || is_ready(&core, id) && state_of(&core, id) == Some(ChatState::Idle));
     core.dispose();
 }
 
@@ -1378,7 +1388,7 @@ fn a_chat_moves_to_another_account_on_its_own_session() {
 
     // To the other account: the same session, its folder, the chat's mode.
     assert_eq!(core.chat_move(id, "b17e"), Ok(true));
-    wait_for("the moved process", || state_of(&core, id) == Some(ChatState::Idle) && starts(&log).len() == 2);
+    wait_for("the moved process", || is_ready(&core, id) && state_of(&core, id) == Some(ChatState::Idle) && starts(&log).len() == 2);
     assert_eq!(accounts_started(&log), ["main".to_string(), linked.to_string_lossy().into_owned()]);
     assert!(starts(&log)[1].contains(&format!("--resume {session}")), "{:?}", starts(&log));
     assert_eq!(session_of(&core, id), session);
@@ -1392,7 +1402,7 @@ fn a_chat_moves_to_another_account_on_its_own_session() {
     assert_eq!(core.chat_move(id, "b17e"), Ok(true));
     assert_eq!(starts(&log).len(), 2);
     assert_eq!(core.chat_move(id, crate::accounts::MAIN), Ok(true));
-    wait_for("the process back on the main account", || state_of(&core, id) == Some(ChatState::Idle) && starts(&log).len() == 3);
+    wait_for("the process back on the main account", || is_ready(&core, id) && state_of(&core, id) == Some(ChatState::Idle) && starts(&log).len() == 3);
     assert_eq!(accounts_started(&log).last().map(String::as_str), Some("main"));
     assert!(starts(&log)[2].contains(&format!("--resume {session}")));
     assert_eq!(core.chat_view(id).unwrap().account, None);
