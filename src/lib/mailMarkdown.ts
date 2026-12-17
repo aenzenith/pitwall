@@ -31,7 +31,8 @@ const TAGS = ["p", "div", "br", "strong", "b", "em", "i", "s", "del", "strike", 
 /** The editor's page for a Markdown text. */
 export function editorHtml(markdown: string): string {
   const page = document.createElement("div");
-  page.append(DOMPurify.sanitize(md.render(markdown), { ALLOWED_TAGS: TAGS, ALLOWED_ATTR: ["href", "start", "data-md", "contenteditable", "class"], RETURN_DOM_FRAGMENT: true }));
+  const drawn = DOMPurify.sanitize(md.render(markdown), { ALLOWED_TAGS: TAGS, ALLOWED_ATTR: ["href", "start", "data-md", "contenteditable", "class"], RETURN_DOM_FRAGMENT: true });
+  if (drawn) page.append(drawn);
   asLines(page);
   return page.innerHTML;
 }
@@ -41,7 +42,7 @@ export function editorHtml(markdown: string): string {
 export function pastedHtml(html: string): { html: string; inline: boolean } {
   const fragment = DOMPurify.sanitize(html, { ALLOWED_TAGS: [...TAGS, "img", "u", "font", "section", "article"], ALLOWED_ATTR: ["href", "start", "style", "src", "alt"], RETURN_DOM_FRAGMENT: true });
   const page = document.createElement("div");
-  page.append(fragment);
+  if (fragment) page.append(fragment);
   const markdown = toMarkdown(page);
   if (!markdown) return { html: "", inline: true };
   const blocks = md.parse(markdown, {});

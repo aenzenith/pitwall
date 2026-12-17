@@ -1,25 +1,16 @@
 {
-  "since": "1.42.2",
+  "since": "1.42.3",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "Codex chats no longer ask about the same MCP tool every time",
-        "tr": "Codex sohbetinde MCP aracı için her seferinde izin sorulması düzeltildi",
-        "de": "Codex-Chats fragen nicht mehr jedes Mal nach demselben MCP-Tool",
-        "es": "Los chats de Codex ya no preguntan cada vez por la misma herramienta MCP",
-        "ru": "Чаты Codex больше не спрашивают каждый раз про один и тот же инструмент MCP",
-        "ja": "Codex チャットが同じ MCP ツールのたびに確認しなくなりました",
-        "zh-Hans": "Codex 聊天不再每次都询问同一个 MCP 工具"
-      },
-      "body": {
-        "en": "An MCP tool's card in a Codex chat now has Always allow too. Keep it for this session, or in Codex's settings so it never asks again.",
-        "tr": "Codex sohbetinde MCP aracının kartında artık Hep izin ver de var. İzni bu oturuma ya da Codex ayarlarına bırakırsın, bir daha sormaz.",
-        "de": "Die Karte eines MCP-Tools im Codex-Chat hat jetzt auch Immer erlauben. Behalte die Freigabe für diese Sitzung oder in den Codex-Einstellungen, dann fragt Codex nie wieder.",
-        "es": "La tarjeta de una herramienta MCP en un chat de Codex ahora también tiene Permitir siempre. Guárdalo para esta sesión o en los ajustes de Codex y no volverá a preguntar.",
-        "ru": "На карточке инструмента MCP в чате Codex теперь есть и «Всегда разрешать». Оставьте разрешение для этой сессии или в настройках Codex, и он больше не спросит.",
-        "ja": "Codex チャットの MCP ツールのカードに「常に許可」が加わりました。このセッションだけ、または Codex の設定に残せば、もう聞かれません。",
-        "zh-Hans": "Codex 聊天里 MCP 工具的卡片现在也有“始终允许”。可以只用于本次会话，也可以存进 Codex 设置，之后不再询问。"
+        "en": "Some Markdown texts no longer freeze the page",
+        "tr": "Bazı Markdown metinlerinde sayfanın donması düzeltildi",
+        "de": "Manche Markdown-Texte lassen die Seite nicht mehr einfrieren",
+        "es": "Algunos textos en Markdown ya no bloquean la página",
+        "ru": "Страница больше не зависает на некоторых текстах в Markdown",
+        "ja": "一部の Markdown で画面が固まる問題を修正しました",
+        "zh-Hans": "修复了某些 Markdown 内容会让页面卡住的问题"
       }
     }
   ]
