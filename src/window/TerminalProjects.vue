@@ -38,6 +38,8 @@ const props = defineProps<{
   projects: Project[];
   /** What Claude (or Codex) waits on you with in each project, by its path. */
   waits: Map<string, Turn["kind"]>;
+  /** A row's menu is open (the panel's ProjectMenu): its row stays lit until it closes. */
+  menuOpen?: boolean;
   overlay?: boolean;
 }>();
 const emit = defineEmits<{
@@ -61,8 +63,21 @@ type Group = { key: string; label: string; lines: Line[] };
 const query = ref("");
 const field = ref<HTMLInputElement | null>(null);
 const listbox = ref<HTMLElement | null>(null);
-/** The line the keyboard is on, by its key. */
+/** The line the keyboard is on, by its key, while the search has the keyboard. */
 const picked = ref<string | null>(null);
+/** The line whose menu is open, by its key. */
+const menuOf = ref<string | null>(null);
+watch(
+  () => props.menuOpen,
+  (open) => {
+    if (!open) menuOf.value = null;
+  },
+);
+
+/** Lit as one looked at: the keyboard's line and the open menu's, by the kit (`data-sel`). */
+function lit(line: Line): boolean {
+  return line.key === picked.value || line.key === menuOf.value;
+}
 /** The folders of the projects folder, read as a search begins. */
 const folders = ref<Folder[]>([]);
 /** A folder being added, until it is a project; why one wasn't, by its path. */
@@ -203,6 +218,7 @@ function rowId(key: string): string {
 }
 
 function choose(line: Line): void {
+  picked.value = null;
   if (line.kind === "project" || line.kind === "root") {
     if (line.kind === "root" && line.root.missing) emit("missing");
     else emit("pick", line.kind === "root" ? line.root.path : line.project.path);
@@ -268,12 +284,10 @@ function onKey(event: KeyboardEvent): void {
 
 function rowMenu(event: MouseEvent, line: Line): void {
   event.preventDefault();
-  picked.value = line.key;
-  if (line.kind === "root") {
-    // A folder that is gone has nothing to open in it.
-    if (!line.root.missing) emit("menu", event, { kind: "root", path: line.root.path });
-    return;
-  }
+  // A folder that is gone has nothing to open in it.
+  if (line.kind === "root" && line.root.missing) return;
+  menuOf.value = line.key;
+  if (line.kind === "root") return emit("menu", event, { kind: "root", path: line.root.path });
   emit("menu", event, line.kind === "project" ? { kind: "project", path: line.project.path } : { kind: "folder", folder: line.folder });
 }
 
@@ -335,6 +349,7 @@ defineExpose({ focus, clear });
         :aria-label="t('common.searchProjects')"
         :placeholder="t('common.searchProjects')"
         @keydown="onKey"
+        @blur="picked = null"
       />
     </label>
     <div :id="rowId('list')" ref="listbox" data-h="list" data-hclip class="rows" role="listbox" :aria-label="t('common.projects')">
@@ -352,8 +367,8 @@ defineExpose({ focus, clear });
           <div
             v-else-if="line.kind === 'root'"
             :id="rowId(line.key)"
-            data-h="row" data-tick="4" :data-state="line.root.missing ? undefined : tick(line.root)" :data-agent="rowAgent(line.root) ?? 'claude'"
-            :class="['row', 'project', 'root', { on: line.root.path === project.path, picked: picked === line.key, gone: line.root.missing }]"
+            data-h="row" :data-sel="lit(line) ? '1' : undefined" data-tick="4" :data-state="line.root.missing ? undefined : tick(line.root)" :data-agent="rowAgent(line.root) ?? 'claude'"
+            :class="['row', 'project', 'root', { on: line.root.path === project.path, picked: lit(line), gone: line.root.missing }]"
             role="option"
             :aria-selected="line.root.path === project.path"
             :title="line.root.path"
@@ -376,7 +391,7 @@ defineExpose({ focus, clear });
           <div
             v-else-if="line.kind === 'project'"
             :id="rowId(line.key)"
-            data-h="row" data-tick="4" :data-state="tick(line.project)" :data-agent="rowAgent(line.project) ?? 'claude'" :class="['row', 'project', { on: line.project.path === project.path, picked: picked === line.key }]"
+            data-h="row" :data-sel="lit(line) ? '1' : undefined" data-tick="4" :data-state="tick(line.project)" :data-agent="rowAgent(line.project) ?? 'claude'" :class="['row', 'project', { on: line.project.path === project.path, picked: lit(line) }]"
             role="option"
             :aria-selected="line.project.path === project.path"
             :title="line.project.name"
@@ -407,7 +422,7 @@ defineExpose({ focus, clear });
           <div
             v-else
             :id="rowId(line.key)"
-            data-h="row" :class="['row', 'folder', { picked: picked === line.key, failed: failed[line.folder.path] }]"
+            data-h="row" :data-sel="lit(line) ? '1' : undefined" :class="['row', 'folder', { picked: lit(line), failed: failed[line.folder.path] }]"
             role="option"
             :aria-selected="false"
             :title="line.folder.path"
@@ -786,7 +801,8 @@ defineExpose({ focus, clear });
 
 /* While the HUD kit draws (lib/hud, `h-gl` on the root), the column beside the terminal is its
    sheet and a narrow panel's its window pane: the overlay's ground, the search's ground and frame,
-   a row's hover and the project shown are drawn by it. A row the keys picked keeps its fill. */
+   a row's hover, the row the keys are on or whose menu is open (data-sel) and the project shown are
+   drawn by it. */
 :root.h-gl .projects.overlay {
   border-color: transparent;
   background: transparent;
@@ -800,7 +816,8 @@ defineExpose({ focus, clear });
   border-color: transparent;
 }
 
-:root.h-gl .projects .row:hover:not(.picked) {
+:root.h-gl .projects .row:hover,
+:root.h-gl .projects .row.picked {
   background: transparent;
 }
 

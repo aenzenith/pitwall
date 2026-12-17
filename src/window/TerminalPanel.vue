@@ -3423,6 +3423,7 @@ defineExpose({ openTerminal, closeShown });
             :project="project"
             :projects="projects"
             :waits="waits"
+            :menu-open="projectMenuView?.open"
             @pick="pickFromColumn"
             @menu="showProjectMenu"
             @missing="emit('openSettings', 'projects')"
@@ -3556,6 +3557,7 @@ defineExpose({ openTerminal, closeShown });
           :project="project"
           :projects="projects"
           :waits="waits"
+          :menu-open="projectMenuView?.open"
           overlay
           @pick="pickFromColumn"
           @menu="showProjectMenu"

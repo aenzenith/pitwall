@@ -4,6 +4,18 @@
     {
       "kind": "fix",
       "title": {
+        "en": "Project rows in the terminal panel no longer stay highlighted after a right-click",
+        "tr": "Terminal panelinde sağ tıklanan projenin vurgulu kalması düzeltildi",
+        "de": "Projekte im Terminalbereich bleiben nach einem Rechtsklick nicht mehr markiert",
+        "es": "Los proyectos del panel de terminales ya no se quedan resaltados tras un clic derecho",
+        "ru": "Проекты в панели терминалов больше не остаются подсвеченными после щелчка правой кнопкой",
+        "ja": "ターミナルパネルのプロジェクトが右クリックのあとも強調されたままになる問題を修正しました",
+        "zh-Hans": "修复了终端面板中右键点击项目后高亮不消失的问题"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Some Markdown texts no longer freeze the page",
         "tr": "Bazı Markdown metinlerinde sayfanın donması düzeltildi",
         "de": "Manche Markdown-Texte lassen die Seite nicht mehr einfrieren",
