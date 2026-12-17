@@ -157,7 +157,11 @@ export type CanUseToolRequest = {
   agent?: ChatAgent;
   requires_user_interaction?: boolean;
   agent_id?: string;
-  mcp_server?: { name: string; source?: string };
+  /** The MCP server the call goes to. `tool`: its tool by its own name (a Codex chat's card). */
+  mcp_server?: { name: string; source?: string; tool?: string };
+  /** A connector's arguments as Codex words them for the user, in its order (a Codex chat's card);
+   * `input` holds them raw. */
+  shown?: { label: string; value: unknown }[];
 };
 export type ElicitationRequest = {
   subtype: "elicitation";

@@ -12,7 +12,7 @@
 
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
 
-import { alwaysOffer, field, mcpTool } from "../../lib/chat/cards";
+import { alwaysOffer, field, mcpArguments, mcpOf, placeKey } from "../../lib/chat/cards";
 import { relativePath } from "../../lib/chat/composer";
 import type { CanUseToolRequest, ChatAnswer, ChatPending } from "../../lib/chat/wire";
 import { agentKey } from "../../lib/format";
@@ -232,24 +232,32 @@ export function useChatAsk(asked: { pending: () => ChatPending | null; path: () 
       };
     }
     if (r.tool_name === "ExitPlanMode") return null;
-    const mcp = mcpTool(r.tool_name);
+    const mcp = mcpOf(r);
+    const codex = r.agent === "codex";
     const tool = r.display_name || (mcp ? `${mcp.server} · ${mcp.tool}` : r.tool_name);
     const offer = alwaysOffer(r);
     const input = r.input && typeof r.input === "object" ? r.input : {};
     const doing = r.tool_name === "Bash" ? field(input, "description") : (r.description ?? "").trim();
-    const notes = [doing, r.decision_reason ? t("chatInput.perm.reason", { reason: r.decision_reason }) : "", r.blocked_path ? t("chatInput.perm.blocked", { path: r.blocked_path }) : ""].filter(Boolean);
+    const notes = [codex ? (r.title ?? "") : "", doing, r.decision_reason ? t("chatInput.perm.reason", { reason: r.decision_reason }) : "", r.blocked_path ? t("chatInput.perm.blocked", { path: r.blocked_path }) : ""].filter(Boolean);
     const rows: AskRow[] = [{ key: "yes", n: 1, label: t("chatInput.perm.yes"), description: "", input: null, deny: false, checked: null, chosen: false }];
-    if (offer) {
+    // A Codex chat's "always" answers at once and goes where its row says: to this chat alone, or
+    // to what Codex keeps.
+    if (offer && codex) {
+      for (const place of offer.places) {
+        const kept = place === "session" ? [] : [`${t("chatInput.perm.place")}: ${t(placeKey(r, place))}`];
+        rows.push({ key: `always:${place}`, n: rows.length + 1, label: t(place === "session" ? "chatInput.perm.alwaysSession" : "chatInput.perm.always"), description: [...kept, ...offer.rules].join(" · "), input: null, deny: false, checked: null, chosen: false });
+      }
+    } else if (offer) {
       const label = offer.mode === "acceptEdits" ? t("chatInput.perm.alwaysEdits") : offer.mode ? t("chatInput.perm.alwaysMode", { mode: t(MODE_KEYS[offer.mode] ?? "chatInput.mode.default") }) : t("chatInput.perm.always");
       rows.push({ key: "always", n: 2, label, description: [...offer.rules, ...offer.directories.map((dir) => relativePath(dir, asked.path()))].join(", "), input: null, deny: false, checked: null, chosen: false });
     }
-    rows.push({ key: "no", n: rows.length + 1, label: t("chatInput.perm.deny"), description: "", input: "tell", deny: true, checked: null, chosen: false });
+    rows.push({ key: "no", n: rows.length + 1, label: t(codex ? "chatInput.perm.denyNow" : "chatInput.perm.deny"), description: "", input: codex ? null : "tell", deny: true, checked: null, chosen: false });
     return {
       id: pending.requestId,
       head: permissionHead(tool),
-      lead: t("sessions.card.permissionTool", { tool }),
+      lead: t(agentKey("sessions.card.permissionTool", r.agent ?? "claude"), { tool }),
       question: false,
-      command: permissionTarget(r, asked.path()),
+      command: mcp && codex ? mcpArguments(r) : permissionTarget(r, asked.path()),
       notes: notes.filter((note, at) => notes.indexOf(note) === at),
       rows,
       multi: false,
@@ -322,9 +330,10 @@ export function useChatAsk(asked: { pending: () => ChatPending | null; path: () 
       return answered(row.input === "free" ? null : row.label, words);
     }
     if (row.key === "yes") return send({ kind: "allow" });
-    if (row.key === "always") {
+    if (row.key.startsWith("always")) {
       const offer = alwaysOffer(r);
-      if (offer) send({ kind: "allow", always: { suggestions: offer.suggestions, destination: offer.initial } });
+      const place = offer?.places.find((each) => row.key === `always:${each}`) ?? offer?.initial;
+      if (offer && place) send({ kind: "allow", always: { suggestions: offer.suggestions, destination: place } });
       return;
     }
     send({ kind: "deny", message: words.trim(), interrupt: false });

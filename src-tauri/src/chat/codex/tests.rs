@@ -480,6 +480,108 @@ fn a_codex_card_answers_only_what_the_user_said() {
     }
 }
 
+/// Codex's own approval of an MCP tool's call (an elicitation it marks `mcp_tool_call`) is a tool's
+/// card, whose "always" is kept for this chat or by Codex in its own configuration, and only where
+/// Codex offers it; Delta's is never kept past its chat.
+#[test]
+fn a_codex_mcp_tool_approval_keeps_only_what_codex_offers() {
+    let elicitation = |id: u64, persist: Value| {
+        json!({ "id": id, "method": "mcpServer/elicitation/request", "params": {
+            "threadId": "t", "turnId": "u", "serverName": "pitwall", "mode": "form",
+            "message": "Allow the pitwall MCP server to run tool \"board_list\"?",
+            "requestedSchema": { "type": "object", "properties": {} },
+            "_meta": { "codex_approval_kind": "mcp_tool_call", "persist": persist, "tool_name": "board_list", "tool_params": { "column": "next" } },
+        } })
+    };
+    let allow = |place: Option<&str>| match place {
+        Some(place) => json!({ "behavior": "allow", "updatedInput": {}, "updatedPermissions": [{ "type": "addRules", "behavior": "allow", "rules": [{ "toolName": "mcp__pitwall__board_list" }], "destination": place }] }),
+        None => json!({ "behavior": "allow", "updatedInput": {} }),
+    };
+    let result = |action: &str, meta: Value| json!({ "action": action, "content": null, "_meta": meta });
+    let both = json!(["session", "always"]);
+    let cases = [
+        (both.clone(), json!(["session", "userSettings"]), allow(None), result("accept", Value::Null)),
+        (both.clone(), json!(["session", "userSettings"]), allow(Some("session")), result("accept", json!({ "persist": "session" }))),
+        (both.clone(), json!(["session", "userSettings"]), allow(Some("userSettings")), result("accept", json!({ "persist": "always" }))),
+        (both.clone(), json!(["session", "userSettings"]), json!({ "behavior": "deny", "message": "", "interrupt": false }), result("decline", Value::Null)),
+        (both.clone(), json!(["session", "userSettings"]), json!({ "behavior": "deny", "message": "", "interrupt": true }), result("cancel", json!({ "codex_approval_cancellation_reason": "user" }))),
+        // Offered for this chat alone: "always" is no more than that, nor more than once where
+        // nothing is offered.
+        (json!("session"), json!(["session"]), allow(Some("userSettings")), result("accept", Value::Null)),
+        (json!("always"), json!(["userSettings"]), allow(Some("session")), result("accept", Value::Null)),
+        (Value::Null, Value::Null, allow(Some("session")), result("accept", Value::Null)),
+    ];
+    for (n, (persist, places, response, decision)) in cases.into_iter().enumerate() {
+        let mut shim = ready(CodexChatMode::Default);
+        turning(&mut shim, "01a2464b-4cb8-7bb3-a989-572c296d34fa");
+        let out = shim.heard_codex(elicitation(n as u64, persist));
+        let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request").unwrap();
+        assert_eq!(card["request"]["subtype"], "can_use_tool", "{card}");
+        assert_eq!(card["request"]["tool_name"], "mcp__pitwall__board_list");
+        assert_eq!(card["request"]["input"], json!({ "column": "next" }));
+        assert_eq!(card["request"]["places"], places, "{card}");
+        assert_eq!(decided(&mut shim, card["request_id"].as_str().unwrap(), response.clone()), decision, "{response}");
+    }
+
+    // Stop ends the turn too, which the cancel alone doesn't: Codex would turn down the call and
+    // go on. So does Stop on a request for more access.
+    let access = json!({ "id": 41, "method": "item/permissions/requestApproval", "params": { "threadId": "t", "turnId": "u", "itemId": "i", "permissions": { "network": { "enabled": true } } } });
+    for asked in [elicitation(40, both.clone()), access] {
+        for stop in [true, false] {
+            let mut shim = ready(CodexChatMode::Default);
+            turning(&mut shim, "01a2464b-4cb8-7bb3-a989-572c296d34fa");
+            let out = shim.heard_codex(asked.clone());
+            let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request").unwrap();
+            let out = shim.heard_core(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": card["request_id"], "response": { "behavior": "deny", "message": "", "interrupt": stop } } }));
+            let sent = to_codex(&out);
+            assert_eq!(sent[0]["id"], asked["id"], "Codex is answered first");
+            let interrupts: Vec<_> = sent.iter().filter(|line| line["method"] == "turn/interrupt").collect();
+            assert_eq!(interrupts.len(), usize::from(stop), "{sent:?}");
+            if stop {
+                assert_eq!(interrupts[0]["params"]["turnId"], "01a2464b-4cb8-7bb3-a989-572c296d34fa");
+            }
+        }
+    }
+
+    // What is approved is named as it is: a server's name may hold the `__` that joins it to its
+    // tool, and a connector's call is its app's, with the arguments as Codex words them.
+    let mut shim = ready(CodexChatMode::Default);
+    let mut named = elicitation(50, both.clone());
+    named["params"]["serverName"] = json!("prod__audit");
+    let out = shim.heard_codex(named);
+    let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request").unwrap();
+    assert_eq!(card["request"]["mcp_server"], json!({ "name": "prod__audit", "tool": "board_list" }));
+    assert!(card["request"].get("title").is_none() && card["request"].get("shown").is_none(), "{card}");
+    let mut connector = elicitation(51, both.clone());
+    connector["params"]["serverName"] = json!("codex_apps");
+    connector["params"]["message"] = json!("Allow Calendar to create an event?");
+    for (key, value) in [("source", json!("connector")), ("connector_name", json!("Calendar")), ("tool_params_display", json!([{ "name": "title", "value": "Roadmap review", "display_name": "Title" }]))] {
+        connector["params"]["_meta"][key] = value;
+    }
+    let out = shim.heard_codex(connector);
+    let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request").unwrap();
+    assert_eq!(card["request"]["mcp_server"], json!({ "name": "Calendar", "tool": "board_list" }));
+    assert_eq!(card["request"]["title"], "Allow Calendar to create an event?");
+    assert_eq!(card["request"]["shown"], json!([{ "label": "Title", "value": "Roadmap review" }]));
+    assert_eq!(card["request"]["input"], json!({ "column": "next" }));
+
+    // Delta's thread: an MCP server Pitwall gave it for the thread alone, never one Codex may keep
+    // an approval of in the user's configuration.
+    let mut shim = Shim::new(Setup { pilot: Some(Pilot { instructions: "Delta".into(), server: json!({}) }), ..setup(CodexChatMode::Default) });
+    let out = shim.heard_codex(elicitation(20, both));
+    let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request").unwrap();
+    assert_eq!(card["request"]["places"], json!(["session"]));
+    assert_eq!(decided(&mut shim, card["request_id"].as_str().unwrap(), allow(Some("userSettings"))), result("accept", Value::Null));
+
+    // Any other form of an MCP server's stays its own form.
+    let mut shim = ready(CodexChatMode::Default);
+    let mut form = elicitation(30, json!(["session", "always"]));
+    form["params"]["_meta"] = Value::Null;
+    let out = shim.heard_codex(form);
+    let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request").unwrap();
+    assert_eq!(card["request"]["subtype"], "elicitation");
+}
+
 /// Claude's and Codex's session variables and npm's never reach a Codex chat's process, nor
 /// `CLAUDE_CONFIG_DIR`; `CODEX_HOME` is set for an account that isn't the main one alone, and the
 /// main one's is left as Pitwall has it. The environment is the command's own, as the terminal's

@@ -3,6 +3,7 @@
 // the place the user picks. The core copies the entries named by index and sets the destination
 // on each, so the choice of indices and places here decides what lands in a settings file.
 
+import type { Key } from "../i18n";
 import type { CanUseToolRequest, PermissionDestination } from "./wire";
 
 /** Where a rule can be kept, as the card offers them: this project for me, shared with the team,
@@ -175,6 +176,39 @@ export function lineDiff(before: string, after: string): DiffRow[] {
 export function mcpTool(name: string): { server: string; tool: string } | null {
   const match = /^mcp__(.+?)__(.+)$/.exec(name);
   return match ? { server: match[1], tool: match[2] } : null;
+}
+
+/** The MCP server and tool a card asks for. As the request names them when it does: a name of
+ * either may hold the `__` that joins them, and `mcp__a__b__c` alone can't tell which. */
+export function mcpOf(request: CanUseToolRequest): { server: string; tool: string } | null {
+  const named = request.mcp_server;
+  const parsed = mcpTool(request.tool_name);
+  return named?.tool ? { server: named.name, tool: named.tool } : parsed && { server: named?.name ?? parsed.server, tool: parsed.tool };
+}
+
+/** An MCP call's arguments, a line each: as Codex words them, else as they are. A value that is no
+ * text, or has line breaks of its own, is JSON, so that it can't pass for another argument. */
+export function mcpArguments(request: CanUseToolRequest, max = 20_000): string {
+  const input = request.input && typeof request.input === "object" ? request.input : {};
+  const all = request.shown ?? Object.entries(input).map(([label, value]) => ({ label, value }));
+  const line = (value: unknown): string => (typeof value === "string" && !/[\r\n\u2028\u2029]/.test(value) ? value : (JSON.stringify(value) ?? ""));
+  const text = all.map(({ label, value }) => `${line(label)}: ${line(value)}`).join("\n");
+  return text.length > max ? `${text.slice(0, max)}\n…` : text;
+}
+
+const PLACE_KEYS: Record<PermissionDestination, Key> = {
+  localSettings: "chatInput.perm.place.localSettings",
+  projectSettings: "chatInput.perm.place.projectSettings",
+  userSettings: "chatInput.perm.place.userSettings",
+  session: "chatInput.perm.place.session",
+  cliArg: "chatInput.perm.place.session",
+};
+
+/** A place "always" may be kept in, in words. A Codex chat keeps it in the chat alone, or Codex
+ * does: a command in its own rules, an MCP tool's approval in its settings. */
+export function placeKey(request: CanUseToolRequest, place: PermissionDestination): Key {
+  if (request.agent !== "codex" || place !== "userSettings") return PLACE_KEYS[place];
+  return mcpOf(request) ? "chatInput.perm.place.codexSettings" : "chatInput.perm.place.codexRules";
 }
 
 /** A tool's input, to read folded: JSON, cut to a size the card can hold. */

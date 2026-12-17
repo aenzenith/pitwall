@@ -223,11 +223,79 @@ enum Card {
     Command { rpc: Value, amendment: Option<Value>, session: bool },
     Patch { rpc: Value, session: bool },
     Question { rpc: Value, ids: Vec<(String, String)> },
-    Elicitation { rpc: Value },
+    /// An MCP server's form, or with `tool` Codex's own approval of an MCP tool's call, drawn as
+    /// a tool's card (`mcp_approval`). An older Pitwall given such a card back takes every answer
+    /// to it for a cancel: nothing is allowed, and Codex asks again.
+    Elicitation {
+        rpc: Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool: Option<Keeps>,
+    },
     Permissions { rpc: Value, permissions: Value },
     /// The plan a turn in plan mode proposed: nothing of Codex's waits, a turn starts on a yes.
     /// Its row (an `ExitPlanMode` call) is under that turn's id.
     Plan { turn: Value },
+}
+
+/// Where Codex offered to keep an MCP tool's approval: for this chat (`persist` `session`), or in
+/// its own configuration, written by Codex (`always`).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+struct Keeps {
+    session: bool,
+    always: bool,
+}
+
+/// Codex's approval of an MCP tool's call (`_meta.codex_approval_kind` `mcp_tool_call`, a form
+/// with nothing to fill) as the card a Claude chat shows for an MCP tool: the server, the tool,
+/// its arguments, and "always" only to the places Codex offered. Delta's (`lasting` false) is
+/// never kept past its chat: its server is the thread's alone, and an approval Codex kept would
+/// go to the user's own entry of that name. The server's and the tool's names go apart
+/// (`mcp_server`): either may hold the `__` that joins them. A connector's call (an app of
+/// ChatGPT's) is named by its app, with Codex's own sentence of it and the arguments as Codex
+/// words them (`shown`).
+fn mcp_approval(params: &Value, lasting: bool) -> Option<(Value, Keeps)> {
+    let meta = params.get("_meta")?;
+    if meta.get("codex_approval_kind").and_then(Value::as_str) != Some("mcp_tool_call") || params.get("mode").and_then(Value::as_str) != Some("form") {
+        return None;
+    }
+    if params.pointer("/requestedSchema/properties").and_then(Value::as_object).is_some_and(|fields| !fields.is_empty()) {
+        return None;
+    }
+    let server = params.get("serverName").and_then(Value::as_str).filter(|server| !server.is_empty())?;
+    let tool = meta.get("tool_name").and_then(Value::as_str).filter(|tool| !tool.is_empty())?;
+    let offered = |place: &str| match meta.get("persist") {
+        Some(Value::String(word)) => word == place,
+        Some(Value::Array(words)) => words.iter().any(|word| word.as_str() == Some(place)),
+        _ => false,
+    };
+    let keeps = Keeps { session: offered("session"), always: lasting && offered("always") };
+    let name = format!("mcp__{server}__{tool}");
+    let input = meta.get("tool_params").filter(|given| given.is_object()).cloned().unwrap_or_else(|| json!({}));
+    let word = |value: Option<&Value>| value.and_then(Value::as_str).map(str::trim).filter(|word| !word.is_empty()).map(str::to_string);
+    let connector = meta.get("source").and_then(Value::as_str) == Some("connector");
+    let app = word(meta.get("connector_name")).filter(|_| connector);
+    let mut request = json!({ "subtype": "can_use_tool", "tool_name": name, "input": input, "mcp_server": { "name": app.as_deref().unwrap_or(server), "tool": tool } });
+    if connector {
+        if let Some(message) = word(params.get("message")) {
+            request["title"] = json!(message);
+        }
+        let shown: Vec<Value> = meta
+            .get("tool_params_display")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|param| Some(json!({ "label": word(param.get("display_name")).or_else(|| word(param.get("name")))?, "value": param.get("value")? })))
+            .collect();
+        if !shown.is_empty() {
+            request["shown"] = json!(shown);
+        }
+    }
+    let places: Vec<&str> = [(keeps.session, "session"), (keeps.always, "userSettings")].into_iter().filter_map(|(on, place)| on.then_some(place)).collect();
+    if let Some(first) = places.first() {
+        request["permission_suggestions"] = json!([{ "type": "addRules", "behavior": "allow", "rules": [{ "toolName": name }], "destination": first }]);
+        request["places"] = json!(places);
+    }
+    Some((request, keeps))
 }
 
 /// A thread's title asked of Codex in a thread of its own that no one sees (ephemeral: no rollout,
@@ -904,7 +972,22 @@ impl Shim {
                 }
                 out.push(Out::Codex(json!({ "id": rpc, "result": { "answers": answers } })));
             }
-            Card::Elicitation { rpc } => {
+            Card::Elicitation { rpc, tool: Some(keeps) } => {
+                // "Always" goes only where Codex offered it; Codex keeps it, Pitwall writes nothing.
+                let (action, meta) = match (allow, place.as_deref()) {
+                    (false, _) if !ok => ("cancel", Value::Null),
+                    (false, _) if stop => ("cancel", json!({ "codex_approval_cancellation_reason": "user" })),
+                    (false, _) => ("decline", Value::Null),
+                    (true, Some("session")) if keeps.session => ("accept", json!({ "persist": "session" })),
+                    (true, Some("userSettings")) if keeps.always => ("accept", json!({ "persist": "always" })),
+                    (true, _) => ("accept", Value::Null),
+                };
+                out.push(Out::Codex(json!({ "id": rpc, "result": { "action": action, "content": null, "_meta": meta } })));
+                if stop {
+                    self.end_turn(&mut out);
+                }
+            }
+            Card::Elicitation { rpc, tool: None } => {
                 let action = body.get("action").and_then(Value::as_str).filter(|_| ok).unwrap_or("cancel");
                 let content = body.get("content").cloned().filter(|_| action == "accept").unwrap_or(Value::Null);
                 out.push(Out::Codex(json!({ "id": rpc, "result": { "action": action, "content": content, "_meta": null } })));
@@ -912,6 +995,9 @@ impl Shim {
             Card::Permissions { rpc, permissions } => {
                 let granted = if allow { permissions } else { json!({}) };
                 out.push(Out::Codex(json!({ "id": rpc, "result": { "permissions": granted, "scope": "turn" } })));
+                if stop {
+                    self.end_turn(&mut out);
+                }
             }
             Card::Plan { turn } => {
                 // Its row says what came of it: approved, or declined.
@@ -939,6 +1025,16 @@ impl Shim {
         }
         self.cards_settled(&mut out);
         out
+    }
+
+    /// A card's Stop where Codex's answer to the card turns down the call alone: the turn is
+    /// interrupted too. A command's and a file change's `cancel` ends it by itself.
+    fn end_turn(&mut self, out: &mut Vec<Out>) {
+        let (Some(thread), Some(turn)) = (self.thread.clone(), self.turn.clone()) else {
+            return;
+        };
+        self.stopping = true;
+        out.push(self.rpc("turn/interrupt", json!({ "threadId": thread, "turnId": turn }), Call::Quiet));
     }
 
     /// No card left open: the turn under way runs on, and with none (an MCP server's form that
@@ -1532,17 +1628,23 @@ impl Shim {
                 self.cards.insert(card.clone(), Card::Question { rpc: id, ids });
                 json!({ "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": { "questions": questions }, "tool_use_id": params.get("itemId") })
             }
-            "mcpServer/elicitation/request" => {
-                let server = params.get("serverName").cloned().unwrap_or(Value::Null);
-                let message = params.get("message").cloned().unwrap_or(Value::Null);
-                let request = match params.get("mode").and_then(Value::as_str) {
-                    Some("url") => json!({ "subtype": "elicitation", "mcp_server_name": server, "message": message, "mode": "url", "url": params.get("url") }),
-                    Some("form" | "openai/form" | "openaiForm") => json!({ "subtype": "elicitation", "mcp_server_name": server, "message": message, "mode": "form", "requested_schema": params.get("requestedSchema") }),
-                    _ => return vec![Out::Codex(json!({ "id": id, "result": { "action": "decline", "content": null, "_meta": null } }))],
-                };
-                self.cards.insert(card.clone(), Card::Elicitation { rpc: id });
-                request
-            }
+            "mcpServer/elicitation/request" => match mcp_approval(&params, self.setup.pilot.is_none()) {
+                Some((request, keeps)) => {
+                    self.cards.insert(card.clone(), Card::Elicitation { rpc: id, tool: Some(keeps) });
+                    request
+                }
+                None => {
+                    let server = params.get("serverName").cloned().unwrap_or(Value::Null);
+                    let message = params.get("message").cloned().unwrap_or(Value::Null);
+                    let request = match params.get("mode").and_then(Value::as_str) {
+                        Some("url") => json!({ "subtype": "elicitation", "mcp_server_name": server, "message": message, "mode": "url", "url": params.get("url") }),
+                        Some("form" | "openai/form" | "openaiForm") => json!({ "subtype": "elicitation", "mcp_server_name": server, "message": message, "mode": "form", "requested_schema": params.get("requestedSchema") }),
+                        _ => return vec![Out::Codex(json!({ "id": id, "result": { "action": "decline", "content": null, "_meta": null } }))],
+                    };
+                    self.cards.insert(card.clone(), Card::Elicitation { rpc: id, tool: None });
+                    request
+                }
+            },
             "item/permissions/requestApproval" => {
                 let permissions = params.get("permissions").cloned().unwrap_or_else(|| json!({}));
                 let request = json!({ "subtype": "can_use_tool", "tool_name": "Permissions", "input": { "permissions": permissions }, "description": params.get("reason"), "tool_use_id": params.get("itemId") });

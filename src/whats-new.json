@@ -1,25 +1,25 @@
 {
-  "since": "1.42.1",
+  "since": "1.42.2",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "Sleeping Codex sessions are no longer cut short",
-        "tr": "Uyuyan Codex oturumunun yarıda kesilmesi düzeltildi",
-        "de": "Schlafende Codex-Sitzungen werden nicht mehr abgebrochen",
-        "es": "Las sesiones de Codex dormidas ya no se cortan",
-        "ru": "Спящие сессии Codex больше не обрываются",
-        "ja": "眠っている Codex セッションが途中で止められなくなりました",
-        "zh-Hans": "睡眠中的 Codex 会话不再被中途打断"
+        "en": "Codex chats no longer ask about the same MCP tool every time",
+        "tr": "Codex sohbetinde MCP aracı için her seferinde izin sorulması düzeltildi",
+        "de": "Codex-Chats fragen nicht mehr jedes Mal nach demselben MCP-Tool",
+        "es": "Los chats de Codex ya no preguntan cada vez por la misma herramienta MCP",
+        "ru": "Чаты Codex больше не спрашивают каждый раз про один и тот же инструмент MCP",
+        "ja": "Codex チャットが同じ MCP ツールのたびに確認しなくなりました",
+        "zh-Hans": "Codex 聊天不再每次都询问同一个 MCP 工具"
       },
       "body": {
-        "en": "In Persistent mode, Codex can sleep for hours in the middle of its work. Pitwall took that for idle, so its tab could be put to rest or closed over the team radio; now it counts as working.",
-        "tr": "Persistent modda Codex işinin ortasında saatlerce uyuyabiliyor. Pitwall bunu boşta sandığı için sekmesi dinlenmeye alınabiliyor ya da takım radyosundan kapatılabiliyordu. Artık çalışıyor sayılıyor.",
-        "de": "Im Persistent-Modus kann Codex mitten in der Arbeit stundenlang schlafen. Pitwall hielt das für untätig, also konnte der Tab ruhen oder über den Teamfunk geschlossen werden. Jetzt gilt die Sitzung als arbeitend.",
-        "es": "En el modo Persistent, Codex puede dormir horas en mitad de su trabajo. Pitwall lo tomaba por inactivo, así que su pestaña podía ponerse a descansar o cerrarse desde la radio del equipo. Ahora cuenta como trabajando.",
-        "ru": "В режиме Persistent Codex может часами спать посреди работы. Pitwall принимал это за простой, и вкладку могли отправить отдыхать или закрыть через командное радио. Теперь такая сессия считается работающей.",
-        "ja": "Persistent モードの Codex は、作業の途中で何時間も眠ることがあります。Pitwall はそれを待機中と見なしていたため、タブが休止されたり、チーム無線から閉じられたりすることがありました。今は作業中として扱います。",
-        "zh-Hans": "在 Persistent 模式下，Codex 可能在工作中途睡上几个小时。Pitwall 曾把它当成空闲，所以它的标签页可能被转入休息，或被车队无线电关闭。现在它会被当作正在工作。"
+        "en": "An MCP tool's card in a Codex chat now has Always allow too. Keep it for this session, or in Codex's settings so it never asks again.",
+        "tr": "Codex sohbetinde MCP aracının kartında artık Hep izin ver de var. İzni bu oturuma ya da Codex ayarlarına bırakırsın, bir daha sormaz.",
+        "de": "Die Karte eines MCP-Tools im Codex-Chat hat jetzt auch Immer erlauben. Behalte die Freigabe für diese Sitzung oder in den Codex-Einstellungen, dann fragt Codex nie wieder.",
+        "es": "La tarjeta de una herramienta MCP en un chat de Codex ahora también tiene Permitir siempre. Guárdalo para esta sesión o en los ajustes de Codex y no volverá a preguntar.",
+        "ru": "На карточке инструмента MCP в чате Codex теперь есть и «Всегда разрешать». Оставьте разрешение для этой сессии или в настройках Codex, и он больше не спросит.",
+        "ja": "Codex チャットの MCP ツールのカードに「常に許可」が加わりました。このセッションだけ、または Codex の設定に残せば、もう聞かれません。",
+        "zh-Hans": "Codex 聊天里 MCP 工具的卡片现在也有“始终允许”。可以只用于本次会话，也可以存进 Codex 设置，之后不再询问。"
       }
     }
   ]

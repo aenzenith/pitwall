@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 
 import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
-import { mcpTool } from "../../lib/chat/cards";
+import { mcpOf } from "../../lib/chat/cards";
 import type { ChatCardEmits, ChatCardProps } from "../../lib/chat/ui";
 import type { CanUseToolRequest, ChatAnswer, ElicitationRequest } from "../../lib/chat/wire";
 import { t, type Key } from "../../lib/i18n";
@@ -48,7 +48,7 @@ const title = computed(() => {
   switch (kind.value) {
     case "permission": {
       const request = tool.value!;
-      const mcp = mcpTool(request.tool_name);
+      const mcp = mcpOf(request);
       const name = request.display_name || (mcp ? `${mcp.server} · ${mcp.tool}` : request.tool_name);
       if (request.agent === "codex") {
         // The shim's own three, named in words; an MCP tool's by its name, as Claude's are.

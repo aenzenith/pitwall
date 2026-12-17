@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { alwaysOffer, field, inputText, lineDiff, mcpTool, patchChanges } from "../../lib/chat/cards";
+import { alwaysOffer, field, inputText, lineDiff, mcpArguments, mcpOf, patchChanges, placeKey } from "../../lib/chat/cards";
 import { relativePath } from "../../lib/chat/composer";
 import type { CanUseToolRequest, ChatAnswer, PermissionDestination } from "../../lib/chat/wire";
 import { t, type Key } from "../../lib/i18n";
@@ -22,7 +22,7 @@ const emit = defineEmits<{ answer: [answer: ChatAnswer]; refocus: [] }>();
 
 const input = computed<Record<string, unknown>>(() => (props.request.input && typeof props.request.input === "object" ? props.request.input : {}));
 const tool = computed(() => props.request.tool_name);
-const mcp = computed(() => mcpTool(tool.value));
+const mcp = computed(() => mcpOf(props.request));
 /** The compact form's "always" is this session's alone: a card that offers no session (a Codex
  * command, kept only in Codex's own rules) has none there. */
 const offer = computed(() => {
@@ -91,21 +91,14 @@ const MODE_KEYS: Record<string, Key> = {
   dontAsk: "chatInput.mode.dontAsk",
 };
 
-const PLACES: Record<PermissionDestination, Key> = {
-  localSettings: "chatInput.perm.place.localSettings",
-  projectSettings: "chatInput.perm.place.projectSettings",
-  userSettings: "chatInput.perm.place.userSettings",
-  session: "chatInput.perm.place.session",
-  cliArg: "chatInput.perm.place.session",
-};
-/** A Codex chat keeps "always" in the chat alone, or in Codex's own rules for every project. */
-const placeKey = (place: PermissionDestination): Key => (codex.value && place === "userSettings" ? "chatInput.perm.place.codexRules" : PLACES[place]);
+/** A Codex chat's "always" that ends with the chat: its button says so, since it answers at once. */
+const sessionOnly = computed(() => codex.value && offer.value?.places.length === 1 && offer.value.places[0] === "session");
 
 const alwaysLabel = computed(() => {
   const mode = offer.value?.mode;
   if (mode === "acceptEdits") return t("chatInput.perm.alwaysEdits");
   if (mode) return t("chatInput.perm.alwaysMode", { mode: t(MODE_KEYS[mode] ?? "chatInput.mode.default") });
-  return props.compact ? t("chatInput.perm.alwaysSession") : t("chatInput.perm.always");
+  return props.compact || sessionOnly.value ? t("chatInput.perm.alwaysSession") : t("chatInput.perm.always");
 });
 
 /* ---------- answering ---------- */
@@ -315,7 +308,7 @@ defineExpose({ key });
     <template v-else>
       <div v-if="mcp" class="cc-tags">
         <span class="cc-label">{{ t("chatInput.perm.server") }}</span>
-        <span class="cc-tag">{{ request.mcp_server?.name ?? mcp.server }}</span>
+        <span class="cc-tag">{{ mcp.server }}</span>
         <span class="cc-label">{{ t("chatInput.perm.tool") }}</span>
         <span class="cc-tag">{{ mcp.tool }}</span>
       </div>
@@ -323,6 +316,8 @@ defineExpose({ key });
         <Icon name="tools" :size="13" />
         <span class="cc-path" :title="headline">{{ headline }}</span>
       </div>
+      <!-- A connector's arguments as Codex words them; the raw ones stay folded under them. -->
+      <pre v-if="mcp && request.shown" class="cc-code small selectable">{{ mcpArguments(request) }}</pre>
       <div>
         <button class="cc-link" type="button" data-h="btn" data-quiet :aria-expanded="showInput" @click="showInput = !showInput">
           <Icon name="chevron" :size="12" :class="['cc-tw', { open: showInput }]" />{{ t("chatInput.perm.input") }}
@@ -343,15 +338,15 @@ defineExpose({ key });
         <Spinner v-if="sent === 'always'" :size="11" /><span v-else class="cc-k">2</span>{{ alwaysLabel }}
       </button>
       <button :class="['cc-btn', { on: active === 'no' }]" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="choose('no')">
-        <Spinner v-if="sent === 'no'" :size="11" /><span v-else class="cc-k">{{ choices.length }}</span>{{ t("chatInput.perm.deny") }}
+        <Spinner v-if="sent === 'no'" :size="11" /><span v-else class="cc-k">{{ choices.length }}</span>{{ t(codex ? "chatInput.perm.denyNow" : "chatInput.perm.deny") }}
       </button>
       <span class="cc-gap"></span>
-      <button class="cc-btn quiet" type="button" data-h="btn" data-quiet :disabled="!!sent" :title="t('chatInput.perm.stopTitle')" @click="stop">
+      <button class="cc-btn quiet" type="button" data-h="btn" data-quiet :disabled="!!sent" :title="t(codex ? 'chatInput.perm.stopTitle.codex' : 'chatInput.perm.stopTitle')" @click="stop">
         <Spinner v-if="sent === 'stop'" :size="11" /><span v-else class="cc-k">esc</span>{{ t("chatInput.perm.stop") }}
       </button>
     </div>
 
-    <div v-if="offer && (active === 'always' || offer.places.length > 1)" class="cc-always">
+    <div v-if="offer && (active === 'always' || offer.places.length > 1 || (codex && !sessionOnly))" class="cc-always">
       <div v-if="offer.rules.length || offer.directories.length" class="cc-tags">
         <span class="cc-label">{{ t("chatInput.perm.allows") }}</span>
         <span v-for="rule in offer.rules" :key="rule" class="cc-tag" :title="rule">{{ rule }}</span>
@@ -360,10 +355,14 @@ defineExpose({ key });
       <div v-if="offer.places.length > 1" class="cc-tags">
         <span class="cc-label">{{ t("chatInput.perm.place") }}</span>
         <div class="cc-seg" data-h="seg" role="radiogroup" :aria-label="t('chatInput.perm.place')">
-          <button v-for="each in offer.places" :key="each" type="button" role="radio" :aria-checked="place === each" :class="{ on: place === each }" :disabled="!!sent" @click="place = each">{{ t(placeKey(each)) }}</button>
+          <button v-for="each in offer.places" :key="each" type="button" role="radio" :aria-checked="place === each" :class="{ on: place === each }" :disabled="!!sent" @click="place = each">{{ t(placeKey(request, each)) }}</button>
         </div>
       </div>
-      <p v-else class="cc-note">{{ t("chatInput.perm.sessionOnly") }}</p>
+      <p v-else-if="offer.places[0] === 'session'" class="cc-note">{{ t("chatInput.perm.sessionOnly") }}</p>
+      <div v-else class="cc-tags">
+        <span class="cc-label">{{ t("chatInput.perm.place") }}</span>
+        <span class="cc-tag">{{ t(placeKey(request, offer.places[0])) }}</span>
+      </div>
     </div>
 
     <div v-if="telling" class="cc-tell">
