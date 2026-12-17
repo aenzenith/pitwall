@@ -57,6 +57,8 @@ async function toTerminal(): Promise<void> {
   </div>
 </template>
 
+<style scoped src="./dialog.css"></style>
+
 <style scoped>
 .unanswered {
   flex-shrink: 0;
@@ -93,31 +95,16 @@ async function toTerminal(): Promise<void> {
 }
 
 .control {
-  position: relative;
   height: 26px;
   margin-top: 2px;
   padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--bg-control);
   font-size: 12px;
 }
 
-.control:hover:not(:disabled) {
-  background: var(--bg-control-hover);
-}
-
-.control:disabled {
-  opacity: 0.5;
-}
-
-.hidden {
-  visibility: hidden;
-}
-
-.over {
-  position: absolute;
-  inset: 0;
-  margin: auto;
+/* The kit's drawing lies under the page: an opaque ground here (the light theme's) hid its button. */
+:root.h-gl .unanswered {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 </style>
