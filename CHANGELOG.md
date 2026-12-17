@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.42.4](https://github.com/aenzenith/pitwall/compare/v1.42.3...v1.42.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** katex and mermaid are past katex's prototype pollution advisory ([d84de62](https://github.com/aenzenith/pitwall/commit/d84de62ba6288fdb3994cd2c9ff111a5e022993a))
+* **markdown:** a crafted Markdown text no longer freezes the page ([5d8ccfa](https://github.com/aenzenith/pitwall/commit/5d8ccfaa4cb9a01916620c008f1dd92d2bc6b166))
+* **terminal:** a project's row no longer stays lit after a right-click ([cb1c720](https://github.com/aenzenith/pitwall/commit/cb1c720fdc2a7cbda84021e337aaf5d5e4d9e7e5))
+
 ## [1.42.3](https://github.com/aenzenith/pitwall/compare/v1.42.2...v1.42.3) (2026-12-17)
 
 
