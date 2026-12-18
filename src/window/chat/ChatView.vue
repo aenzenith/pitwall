@@ -17,6 +17,8 @@ import type { Shot } from "../../lib/cardImages";
 import { ChatFind } from "../../lib/chat/find";
 import { startChat } from "../../lib/chat/open";
 import {
+  askBack,
+  askedBack,
   chainBefore,
   chainNow,
   chatModel,
@@ -1425,16 +1427,12 @@ async function cancelQueued(uuid: string): Promise<void> {
   }
 }
 
-/** The queued messages the CLI is being asked to give back, until it answers. */
-const taking = new Set<string>();
-
 /** A queued message double-clicked: the CLI is asked to give it back, and only once it did
  * (`cancelled`) does its row turn into its editor, out of the CLI's queue, so it can't go unedited
  * while the user writes. One the turn took meanwhile moves into the conversation by itself. */
 async function editQueued(uuid: string): Promise<void> {
   const chat = id.value;
-  if (taking.has(uuid)) return;
-  taking.add(uuid);
+  if (!askBack(chat, uuid)) return;
   const text = model.value.queued.find((each) => each.uuid === uuid)?.text ?? "";
   try {
     const reply = await api.chatControl<{ cancelled?: unknown } | null>(chat, { kind: "cancelQueued", message: uuid });
@@ -1443,7 +1441,7 @@ async function editQueued(uuid: string): Promise<void> {
   } catch (error) {
     fail(error);
   } finally {
-    taking.delete(uuid);
+    askedBack(chat, uuid);
   }
 }
 

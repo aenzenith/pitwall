@@ -347,6 +347,10 @@ type Inner = {
   taskList: Map<string, TodoItem>;
   /** Pictures of queued messages, until they come out of the queue (page memory only). */
   pendingUsers: Map<string, { images: { mediaType: string; data: string }[]; documents: number }>;
+  /** The queued messages this page asked the CLI to give back to be edited, until it answered
+   * (`askBack`): the core's word that it did (`withdrawn`), which may come first, leaves their rows
+   * to be held. */
+  askingBack: Set<string>;
   /** A `!` run ended since the last message: the core puts what it printed before the next one's
    * text, which the window never sees, so that message can't be sent again whole. */
   carried: boolean;
@@ -398,6 +402,7 @@ function freshInner(): Inner {
     fetching: null,
     taskList: new Map(),
     pendingUsers: new Map(),
+    askingBack: new Set(),
     carried: false,
     turnError: null,
   };
@@ -803,6 +808,8 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
     }
     case "unsent":
       return unsent(model, inner, frame);
+    case "withdrawn":
+      return withdrawn(model, inner, frame);
     case "error": {
       const text = str(frame.text) ?? "";
       push(target(model, inner), { kind: "error", key: nextKey(inner, "e"), code: str(frame.reason), text } as ErrorEntry);
@@ -851,6 +858,17 @@ function unsent(model: ChatModel, inner: Inner, frame: { [key: string]: unknown 
   draft.text = draft.text.trim() ? `${text}\n\n${draft.text}` : text;
 }
 
+/** Messages the CLI gave back out of its queue (a ×, an edit, an interrupt that cancelled them), as
+ * the core says to every window and to one that reads the chat again: out of the queue, but for
+ * one this page holds to be edited, or asked back to be. */
+function withdrawn(model: ChatModel, inner: Inner, frame: { [key: string]: unknown }): void {
+  const uuids = Array.isArray(frame.uuids) ? frame.uuids.filter((each): each is string => typeof each === "string") : [];
+  const gone = model.queued.filter((each) => uuids.includes(each.uuid) && each.held === undefined && !inner.askingBack.has(each.uuid)).map((each) => each.uuid);
+  if (!gone.length) return;
+  model.queued = model.queued.filter((each) => !gone.includes(each.uuid));
+  for (const uuid of gone) inner.pendingUsers.delete(uuid);
+}
+
 /** A queued message began (or was taken into the turn): out of the queue, into the conversation. */
 function unqueue(model: ChatModel, inner: Inner, uuid: string, time: number | null): void {
   const at = model.queued.findIndex((each) => each.uuid === uuid);
@@ -869,6 +887,19 @@ export function dropQueued(id: number, uuids: string[]): void {
   model.queued = model.queued.filter((each) => !uuids.includes(each.uuid));
   const inner = inners.get(id);
   for (const uuid of uuids) inner?.pendingUsers.delete(uuid);
+}
+
+/** A queued message is being asked back from the CLI to be edited (`askedBack` once it answered).
+ * Whether it wasn't asked already. */
+export function askBack(id: number, uuid: string): boolean {
+  const inner = inners.get(id);
+  if (!inner || inner.askingBack.has(uuid)) return false;
+  inner.askingBack.add(uuid);
+  return true;
+}
+
+export function askedBack(id: number, uuid: string): void {
+  inners.get(id)?.askingBack.delete(uuid);
 }
 
 /** A queued message the CLI gave back to be edited (`cancel_async_message` said `cancelled`): it

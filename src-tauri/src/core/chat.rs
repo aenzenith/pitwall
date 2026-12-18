@@ -552,6 +552,24 @@ impl ChatTab {
         shared.carry = carry;
     }
 
+    /// Messages the CLI gave back out of its queue (`cancel_async_message`, an interrupt's
+    /// `cancelled`): out of what a chat taken back shows queued, and said in the buffer
+    /// (`withdrawn`), where the `sent` that queued each stays. Every window, and one that reads the
+    /// chat again from the buffer, takes them out of its queue then, not only the window that asked:
+    /// an edited message stood queued twice there, as it was and as it went again.
+    fn withdraw(&self, shared: &mut Shared, uuids: &[String]) {
+        if uuids.is_empty() {
+            return;
+        }
+        shared.queued.retain(|(uuid, _)| !uuids.contains(uuid));
+        self.push(shared, own("withdrawn", json!({ "uuids": uuids })));
+        // A chat taken back after a crash shows what its last checkpoint held queued (a Codex
+        // chat's shim keeps its own).
+        if shared.codex.is_none() {
+            write_checkpoint(self, shared, None);
+        }
+    }
+
     /// The process is gone for good, as far as the tab goes: what was held is handed back, the
     /// tab is `exited` and the window told why (`chat-exit`).
     fn exited(&self, shared: &mut Shared, code: Option<i32>, reason: ChatExitReason, stderr: Option<String>) {
@@ -2567,7 +2585,7 @@ impl Core {
         let reply = self.chat_request(&tab, generation, body)?;
         let ids = |key: &str| -> Vec<String> { reply.get(key).and_then(Value::as_array).map(|ids| ids.iter().filter_map(Value::as_str).filter(|id| is_uuid(id)).map(str::to_string).collect()).unwrap_or_default() };
         let receipt = ChatInterruptReceipt { still_queued: ids("still_queued"), cancelled: ids("cancelled") };
-        tab.lock().queued.retain(|(uuid, _)| !receipt.cancelled.contains(uuid));
+        tab.withdraw(&mut tab.lock(), &receipt.cancelled);
         Ok(receipt)
     }
 
@@ -2616,7 +2634,7 @@ impl Core {
         // already, or not there yet) stays until its echo takes it out, as it takes out any other.
         if let ChatControl::CancelQueued { message } = control {
             if reply.get("cancelled").and_then(Value::as_bool) == Some(true) {
-                tab.lock().queued.retain(|(uuid, _)| uuid != message);
+                tab.withdraw(&mut tab.lock(), std::slice::from_ref(message));
             }
         }
         if let ChatControl::RemoteControl { on } = control {

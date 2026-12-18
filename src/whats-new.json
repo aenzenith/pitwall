@@ -1,121 +1,25 @@
 {
-  "since": "1.42.4",
+  "since": "1.42.5",
   "notes": [
     {
-      "kind": "new",
-      "title": {
-        "en": "Drag the project column wider",
-        "tr": "Proje sütunu artık genişletilebiliyor",
-        "de": "Die Projektspalte lässt sich breiter ziehen",
-        "es": "La columna de proyectos ya se puede ensanchar",
-        "ru": "Колонку проектов теперь можно расширить",
-        "ja": "プロジェクト列の幅を変えられるようになりました",
-        "zh-Hans": "项目栏现在可以拖宽了"
-      },
-      "body": {
-        "en": "Drag the gap between it and the terminal to make it wider or narrower, just like past sessions. A double-click puts it back.",
-        "tr": "Sütunla terminal arasındaki boşluğu sürükleyerek genişliği değiştirebilirsin, geçmiş oturumlarda olduğu gibi. Çift tıklayınca eski haline döner.",
-        "de": "Zieh am Spalt zwischen ihr und dem Terminal, um sie breiter oder schmaler zu machen, wie bei den früheren Sitzungen. Ein Doppelklick stellt sie zurück.",
-        "es": "Arrastra el hueco entre la columna y el terminal para hacerla más ancha o más estrecha, igual que las sesiones anteriores. Con doble clic vuelve a su ancho.",
-        "ru": "Потяните за промежуток между колонкой и терминалом, чтобы сделать её шире или уже, как список прошлых сессий. Двойной щелчок вернёт прежнюю ширину.",
-        "ja": "列とターミナルのあいだをドラッグすると、過去のセッションと同じように幅を広げたり狭めたりできます。ダブルクリックで元の幅に戻ります。",
-        "zh-Hans": "拖动项目栏和终端之间的空隙即可调宽或调窄，和过去会话一样。双击即可恢复原来的宽度。"
-      }
-    },
-    {
       "kind": "fix",
       "title": {
-        "en": "Opening a card no longer selects its whole title",
-        "tr": "Kart açılınca başlığın tamamının seçili gelmesi düzeltildi",
-        "de": "Beim Öffnen einer Karte ist nicht mehr der ganze Titel markiert",
-        "es": "Al abrir una tarjeta, su título ya no aparece seleccionado entero",
-        "ru": "При открытии карточки её заголовок больше не выделяется целиком",
-        "ja": "カードを開くとタイトル全体が選択されてしまう問題を修正しました",
-        "zh-Hans": "修复了打开卡片时整个标题被选中的问题"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "The Today page shows your share of the weekly limit again",
-        "tr": "Bugün sayfasında görünmeyen haftalık limit payı düzeltildi",
-        "de": "Die Seite Heute zeigt den Anteil am Wochenlimit wieder",
-        "es": "La página Hoy vuelve a mostrar tu parte del límite semanal",
-        "ru": "Страница «Сегодня» снова показывает долю недельного лимита",
-        "ja": "「今日」ページに週間上限の割合が出ない問題を修正しました",
-        "zh-Hans": "修复了“今天”页面不显示每周限额占比的问题"
+        "en": "An edited queued message no longer shows up twice",
+        "tr": "Sıradaki mesaj düzenlenince eski hâlinin de sırada kalması düzeltildi",
+        "de": "Eine bearbeitete wartende Nachricht steht nicht mehr doppelt da",
+        "es": "Un mensaje en cola editado ya no aparece dos veces",
+        "ru": "Изменённое сообщение в очереди больше не появляется дважды",
+        "ja": "編集した待機中のメッセージが二重に表示されなくなりました",
+        "zh-Hans": "编辑过的排队消息不再出现两次"
       },
       "body": {
-        "en": "It went missing on days you also used a second Claude account. With Codex on, you now see Codex's share next to Claude's.",
-        "tr": "İkinci bir Claude hesabı da kullandığın günlerde bu pay kayboluyordu. Codex açıksa artık onun payını da Claude'unkinin yanında görürsün.",
-        "de": "An Tagen, an denen du auch ein zweites Claude-Konto genutzt hast, fehlte er. Ist Codex eingeschaltet, siehst du jetzt auch dessen Anteil.",
-        "es": "Desaparecía los días en que también usabas una segunda cuenta de Claude. Con Codex activo, ahora ves también la suya junto a la de Claude.",
-        "ru": "Она пропадала в дни, когда вы пользовались и вторым аккаунтом Claude. Если включён Codex, рядом теперь видна и его доля.",
-        "ja": "2 つ目の Claude アカウントも使った日に表示されなくなっていました。Codex がオンなら、Codex の割合も Claude の隣に表示されます。",
-        "zh-Hans": "之前只要当天还用了第二个 Claude 账户，这个占比就会消失。打开 Codex 后，它的占比现在也会显示在 Claude 旁边。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Messages reach Claude and Codex terminals again",
-        "tr": "Claude ve Codex terminallerine mesaj gitmemesi düzeltildi",
-        "de": "Nachrichten kommen wieder in Claude- und Codex-Terminals an",
-        "es": "Los mensajes vuelven a llegar a las terminales de Claude y Codex",
-        "ru": "Сообщения снова доходят до терминалов Claude и Codex",
-        "ja": "Claude と Codex のターミナルにメッセージが届かない問題を修正しました",
-        "zh-Hans": "修复了消息无法送达 Claude 和 Codex 终端的问题"
-      },
-      "body": {
-        "en": "Send to picked tabs and Reply on the Overview skipped them, even when they sat idle.",
-        "tr": "Seçili sekmelere gönder ve Genel bakıştaki Yanıtla, boşta duran terminalleri bile atlıyordu.",
-        "de": "„An ausgewählte Tabs senden“ und „Antworten“ in der Übersicht haben sie übersprungen, selbst wenn dort nichts lief.",
-        "es": "«Enviar a las pestañas elegidas» y «Responder» en el Resumen se las saltaban, aunque estuvieran libres.",
-        "ru": "«Отправить в выбранные вкладки» и «Ответить» в обзоре пропускали их, даже когда они простаивали.",
-        "ja": "「選んだタブに送信」と概要の「返信」が、待機中のターミナルまで飛ばしていました。",
-        "zh-Hans": "“发送到所选标签页”和概览里的“回复”会跳过它们，即使它们正空闲着。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Asking a side question no longer answers Claude's permission request",
-        "tr": "Ara soru yazarken izin isteğinin yanlışlıkla yanıtlanması düzeltildi",
-        "de": "Beim Tippen einer Nebenfrage beantwortest du keine Erlaubnisanfrage mehr aus Versehen",
-        "es": "Escribir una pregunta al margen ya no responde sin querer a un permiso",
-        "ru": "Набирая вопрос в сторону, вы больше не ответите случайно на запрос разрешения",
-        "ja": "「ちょっと質問」の入力中に、許可の確認へ誤って答えてしまう問題を修正しました",
-        "zh-Hans": "修复了输入“顺便一问”时误答授权请求的问题"
-      },
-      "body": {
-        "en": "If Claude needs you while the panel is open, your typing stays in the panel and a button at its top takes you to the request.",
-        "tr": "Panel açıkken Claude izin isterse yazdıkların artık panelde kalıyor. Panelin üstünde çıkan “Claude seni bekliyor” düğmesi seni isteğe götürüyor.",
-        "de": "Braucht Claude dich, während die Leiste offen ist, bleibt deine Eingabe in der Leiste. Oben bringt dich ein Knopf zur Anfrage.",
-        "es": "Si Claude te necesita con el panel abierto, lo que escribes se queda en el panel y un botón arriba te lleva a la petición.",
-        "ru": "Если Claude ждёт вас, пока панель открыта, всё, что вы печатаете, остаётся в ней, а кнопка сверху ведёт к запросу.",
-        "ja": "パネルを開いている間に Claude が許可を求めても、入力はパネルに残ります。上に出るボタンを押すと、その確認に移れます。",
-        "zh-Hans": "面板打开时如果 Claude 需要你，你输入的内容会留在面板里，点顶部的按钮就能转到那个请求。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Bold text no longer shows up in italics",
-        "tr": "Kalın yazıların italik görünmesi düzeltildi",
-        "de": "Fetter Text erscheint nicht mehr kursiv",
-        "es": "El texto en negrita ya no sale en cursiva",
-        "ru": "Жирный текст больше не показывается курсивом",
-        "ja": "太字が斜体で表示されてしまう問題を修正しました",
-        "zh-Hans": "修复了粗体文字显示成斜体的问题"
-      },
-      "body": {
-        "en": "It happened in the middle of a sentence: in Delta's answers, in an agent's last message and in a card's note.",
-        "tr": "Delta'nın cevaplarında, ajanların son mesajında ve kart notlarında, cümle içindeki kalın yazılar italik çıkıyordu.",
-        "de": "Das passierte mitten im Satz: in Deltas Antworten, in der letzten Nachricht eines Agenten und in der Notiz einer Karte.",
-        "es": "Pasaba en mitad de una frase: en las respuestas de Delta, en el último mensaje de un agente y en la nota de una tarjeta.",
-        "ru": "Так было в середине предложения: в ответах Delta, в последнем сообщении агента и в заметке карточки.",
-        "ja": "Delta の回答、エージェントの最後のメッセージ、カードのメモで、文の途中にある太字が斜体になっていました。",
-        "zh-Hans": "在 Delta 的回答、智能体的最后一条消息和卡片备注里，句子中间的粗体以前会变成斜体。"
+        "en": "After you edit a message in a chat's queue, only the new version waits there, in every window.",
+        "tr": "Sohbette sırada bekleyen bir mesajı düzenlediğinde artık her pencerede yalnız yeni hâli sırada bekliyor.",
+        "de": "Bearbeitest du eine wartende Nachricht im Chat, wartet danach in jedem Fenster nur noch die neue Fassung.",
+        "es": "Cuando editas un mensaje en la cola de un chat, solo espera la versión nueva, en cualquier ventana.",
+        "ru": "Если изменить сообщение в очереди чата, в любом окне ждёт только новая версия.",
+        "ja": "チャットで待機中のメッセージを編集すると、どのウィンドウでも新しい内容だけが待つようになります。",
+        "zh-Hans": "在聊天中编辑排队的消息后，每个窗口里都只会留下新版本。"
       }
     }
   ]

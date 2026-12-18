@@ -192,6 +192,8 @@ export type PitwallFrame =
   | { type: "pitwall"; kind: "sent"; uuid: string; message: ChatOutgoing }
   | { type: "pitwall"; kind: "answered"; requestId: string }
   | { type: "pitwall"; kind: "unsent"; uuids: string[]; text: string }
+  /** Messages the CLI gave back out of its queue: out of every window's queue. */
+  | { type: "pitwall"; kind: "withdrawn"; uuids: string[] }
   | { type: "pitwall"; kind: "error"; reason: string; text?: string }
   /** Remote Control came on, went off or its bridge moved; `reason` when it went: `off` (the
    * user's switch), `ended` (its process), `failed`, `policy`. */
