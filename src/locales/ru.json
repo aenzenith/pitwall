@@ -436,6 +436,7 @@
   "terminal.historyMissing": "Журнал сессии не найден",
   "terminal.historyUnsure": "Неизвестно, работает ли она ещё",
   "terminal.historyResize": "Изменить ширину списка прошлых сессий",
+  "terminal.projectsResize": "Изменить ширину списка проектов",
   "terminal.projectsTitle": "Список проектов",
   "terminal.projectsOpen": "Открытые",
   "terminal.projectsOthers": "Другие проекты",

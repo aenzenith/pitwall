@@ -2,6 +2,27 @@
   "since": "1.42.4",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Drag the project column wider",
+        "tr": "Proje sütunu artık genişletilebiliyor",
+        "de": "Die Projektspalte lässt sich breiter ziehen",
+        "es": "La columna de proyectos ya se puede ensanchar",
+        "ru": "Колонку проектов теперь можно расширить",
+        "ja": "プロジェクト列の幅を変えられるようになりました",
+        "zh-Hans": "项目栏现在可以拖宽了"
+      },
+      "body": {
+        "en": "Drag the gap between it and the terminal to make it wider or narrower, just like past sessions. A double-click puts it back.",
+        "tr": "Sütunla terminal arasındaki boşluğu sürükleyerek genişliği değiştirebilirsin, geçmiş oturumlarda olduğu gibi. Çift tıklayınca eski haline döner.",
+        "de": "Zieh am Spalt zwischen ihr und dem Terminal, um sie breiter oder schmaler zu machen, wie bei den früheren Sitzungen. Ein Doppelklick stellt sie zurück.",
+        "es": "Arrastra el hueco entre la columna y el terminal para hacerla más ancha o más estrecha, igual que las sesiones anteriores. Con doble clic vuelve a su ancho.",
+        "ru": "Потяните за промежуток между колонкой и терминалом, чтобы сделать её шире или уже, как список прошлых сессий. Двойной щелчок вернёт прежнюю ширину.",
+        "ja": "列とターミナルのあいだをドラッグすると、過去のセッションと同じように幅を広げたり狭めたりできます。ダブルクリックで元の幅に戻ります。",
+        "zh-Hans": "拖动项目栏和终端之间的空隙即可调宽或调窄，和过去会话一样。双击即可恢复原来的宽度。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Opening a card no longer selects its whole title",

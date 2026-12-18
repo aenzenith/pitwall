@@ -300,6 +300,16 @@ export const HISTORY_MIN = 240;
 export const historyWidth = ref(HISTORY_WIDTH);
 
 /**
+ * The project column's width (window/TerminalProjects beside the terminal), the history's twin on
+ * the left: its handle drags it, a double click puts the default back, the same for every project.
+ * Kept while Pitwall runs, never written down: every launch starts at the default.
+ */
+export const PROJECTS_WIDTH = 220;
+export const PROJECTS_MIN = 180;
+export const PROJECTS_MAX = 420;
+export const projectsWidth = ref(PROJECTS_WIDTH);
+
+/**
  * The order the terminal tabs were dragged into, per project, by terminal id; tabs it doesn't name
  * (opened since) come after them. Kept while Pitwall runs.
  */

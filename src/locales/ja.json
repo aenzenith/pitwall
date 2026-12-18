@@ -403,6 +403,7 @@
   "terminal.historyMissing": "セッションの記録が見つかりません",
   "terminal.historyUnsure": "まだ実行中か判別できません",
   "terminal.historyResize": "過去のセッションの幅を変更",
+  "terminal.projectsResize": "プロジェクトの幅を変更",
   "terminal.projectsTitle": "プロジェクト一覧",
   "terminal.projectsOpen": "開いている",
   "terminal.projectsOthers": "その他のプロジェクト",

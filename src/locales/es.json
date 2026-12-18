@@ -419,6 +419,7 @@
   "terminal.historyMissing": "No se encuentra el registro de la sesión",
   "terminal.historyUnsure": "No se sabe si sigue en marcha",
   "terminal.historyResize": "Cambiar el ancho de las sesiones anteriores",
+  "terminal.projectsResize": "Cambiar el ancho de los proyectos",
   "terminal.projectsTitle": "Lista de proyectos",
   "terminal.projectsOpen": "Abiertos",
   "terminal.projectsOthers": "Otros proyectos",

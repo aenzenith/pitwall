@@ -403,6 +403,7 @@
   "terminal.historyMissing": "找不到会话记录",
   "terminal.historyUnsure": "无法判断它是否仍在运行",
   "terminal.historyResize": "调整过去会话的宽度",
+  "terminal.projectsResize": "调整项目的宽度",
   "terminal.projectsTitle": "项目列表",
   "terminal.projectsOpen": "已打开",
   "terminal.projectsOthers": "其他项目",

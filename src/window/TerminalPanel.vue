@@ -58,6 +58,10 @@ import {
   panelPicked,
   panelStand,
   panelTyping,
+  PROJECTS_MAX,
+  PROJECTS_MIN,
+  PROJECTS_WIDTH,
+  projectsWidth,
   revealTab,
   TAB_CHROME,
   TAB_ROOM,
@@ -865,9 +869,22 @@ function startDrag(event: PointerEvent): void {
 /* ---------- the projects column ---------- */
 
 const panelWidth = ref(0);
-/** The column's width, and what it takes beside the terminal: that and the gap after it. */
-const PROJECTS_WIDTH = 220;
-const LEAD = PROJECTS_WIDTH + 12;
+/** What the terminal keeps beside the columns, however wide they are dragged; and the margins
+ * around it with one column (the edge left, 12 between, the edge right). */
+const TERMINAL_ROOM = 320;
+const margins = computed(() => edge.value * 2 + 12);
+/** The column's width as the panel allows it: what it was dragged to (`projectsWidth`), giving way
+ * first to the history the user keeps beside the terminal, never so wide that it would have to lie
+ * over the terminal (though never below the default for it, nor below what was dragged), then to
+ * the terminal's room. */
+const projectsShown = computed(() => {
+  const least = Math.min(PROJECTS_WIDTH, projectsWidth.value);
+  const forHistory = terminalHistoryShown.value ? Math.max(least, panelWidth.value - HISTORY_ROOM - 12) : PROJECTS_MAX;
+  const most = Math.min(PROJECTS_MAX, forHistory, panelWidth.value - TERMINAL_ROOM - margins.value);
+  return Math.max(PROJECTS_MIN, Math.min(projectsWidth.value, most));
+});
+/** What the column takes beside the terminal: its width and the gap after it. */
+const leadRoom = computed(() => projectsShown.value + 12);
 /** Below this width the panel has no room for the column beside the terminal: asked for, it lies
  * over the terminal's left side instead, and goes once a project is picked. */
 const PROJECTS_ROOM = 600;
@@ -940,6 +957,45 @@ async function toggleColumn(): Promise<void> {
 function closeColumnOverlay(): void {
   columnOverlay.value = false;
   backToTerminal();
+}
+
+/* The column's width, as the history's: its handle, the gap between it and the terminal, drags it
+   (the pointer moving right widens it); ←/→ step it; a double click puts the default back. */
+let columnDrag: { x: number; width: number } | null = null;
+const columnResizing = ref(false);
+
+/** Kept as the panel allows it, so a drag back moves the column at once. */
+function setColumnWidth(width: number): void {
+  projectsWidth.value = Math.round(Math.max(PROJECTS_MIN, Math.min(PROJECTS_MAX, width)));
+  projectsWidth.value = projectsShown.value;
+}
+
+function startColumnWidth(event: PointerEvent): void {
+  columnDrag = { x: event.clientX, width: projectsShown.value };
+  columnResizing.value = true;
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  event.preventDefault();
+  holding(true);
+}
+
+function moveColumnWidth(event: PointerEvent): void {
+  if (columnDrag) setColumnWidth(columnDrag.width + event.clientX - columnDrag.x);
+}
+
+function endColumnWidth(): void {
+  columnDrag = null;
+  columnResizing.value = false;
+  holding(false);
+}
+
+function nudgeColumnWidth(event: KeyboardEvent): void {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  setColumnWidth(projectsShown.value + (event.key === "ArrowRight" ? 24 : -24));
+}
+
+function resetColumnWidth(): void {
+  projectsWidth.value = PROJECTS_WIDTH;
 }
 
 /** A project picked in the column: the panel's; the one over the terminal goes, the keyboard back
@@ -1046,7 +1102,7 @@ const menuActs = { output: outputFromMenu, open: openFromMenu, files: filesFromM
 /** Below this width the panel has no room for the history beside the terminal: it lies over the
  * terminal's right side instead, and goes once a session is picked. */
 const HISTORY_ROOM = 760;
-const narrow = computed(() => panelWidth.value < HISTORY_ROOM + (lead.value ? LEAD : 0));
+const narrow = computed(() => panelWidth.value < HISTORY_ROOM + (lead.value ? leadRoom.value : 0));
 /** The narrow panel's history, over the terminal. */
 const overlayOpen = ref(false);
 /** Shown, as "History" says it: never while the panel is collapsed. The column beside the terminal
@@ -1059,13 +1115,9 @@ const sliding = ref(false);
 /** A few frames have passed since the panel came: until then the history takes its place (the
  * panel's width, measured) without moving, so coming to the page shows it as it was. */
 const settled = ref(false);
-/** What the terminal keeps beside the history, however wide that is dragged; and the margins
- * around the two (the edge left, 12 between, the edge right). */
-const TERMINAL_ROOM = 320;
-const margins = computed(() => edge.value * 2 + 12);
 /** The history's width as the panel allows it: what it was dragged to, the terminal's room (and
  * the project column's, beside it) kept. */
-const widest = computed(() => Math.max(HISTORY_MIN, panelWidth.value - TERMINAL_ROOM - margins.value - (lead.value ? LEAD : 0)));
+const widest = computed(() => Math.max(HISTORY_MIN, panelWidth.value - TERMINAL_ROOM - margins.value - (lead.value ? leadRoom.value : 0)));
 const historyShown = computed(() => Math.min(historyWidth.value, widest.value));
 /** The room opens in this long; closing, it waits as long again for the list to fade (CSS). */
 const SLIDE_MS = COLLAPSE_MS + 120;
@@ -1073,9 +1125,9 @@ let slid: ReturnType<typeof setTimeout> | undefined;
 const side = ref<InstanceType<typeof TerminalHistory> | null>(null);
 const over = ref<InstanceType<typeof TerminalHistory> | null>(null);
 
-// While the history's room (or the project column's) opens or closes, the terminal follows its
-// width frame by frame; the shell is told the size it ends at.
-watch([beside, historyShown, lead], () => {
+// While the history's room (or the project column's) opens, closes or is dragged, the terminal
+// follows its width frame by frame; the shell is told the size it ends at.
+watch([beside, historyShown, lead, projectsShown], () => {
   if (!settled.value) return;
   sliding.value = true;
   clearTimeout(slid);
@@ -1474,7 +1526,7 @@ async function openChatTab(agent: ChatAgent, start: AgentStartChoice | null, whe
 const fresh = new Set<number>();
 
 /** The stage's width: the panel's, less its margins and the history beside it. */
-const stageWidth = computed(() => Math.max(0, panelWidth.value - (lead.value ? edge.value + LEAD : edge.value) - (beside.value ? historyShown.value + 12 + edge.value : edge.value)));
+const stageWidth = computed(() => Math.max(0, panelWidth.value - (lead.value ? edge.value + leadRoom.value : edge.value) - (beside.value ? historyShown.value + 12 + edge.value : edge.value)));
 
 /** The room panes would have with the panel `tall` px high. */
 function roomAt(tall: number): { w: number; h: number } {
@@ -3184,7 +3236,7 @@ defineExpose({ openTerminal, closeShown });
     ref="panel"
     data-hwhole
     :class="['term-panel', 'night-glass', stand, { animated: !dragging && !moving, collapsed, leaving: dropTo === 'window', tucked }]"
-    :style="{ ...panelStyle, ...morph, '--edge': `${edge}px`, '--projects-width': `${PROJECTS_WIDTH}px` }"
+    :style="{ ...panelStyle, ...morph, '--edge': `${edge}px`, '--projects-width': `${projectsShown}px` }"
     :aria-label="t('terminal.panel', { name: project.name })"
     @focusin="onFocusIn"
     @focusout="onFocusOut"
@@ -3415,7 +3467,7 @@ defineExpose({ openTerminal, closeShown });
     <div ref="body" class="body" :style="{ '--history-width': `${historyShown}px` }">
       <!-- The project column's room before the terminal: the panel's left margin alone while it is
            hidden; shown, it grows to the right and the terminal gives up that width as it goes. -->
-      <div :class="['lead', { open: lead, still: !settled }]">
+      <div :class="['lead', { open: lead, resizing: columnResizing, still: !settled }]">
         <Transition name="fade">
           <TerminalProjects
             v-if="lead"
@@ -3429,6 +3481,23 @@ defineExpose({ openTerminal, closeShown });
             @missing="emit('openSettings', 'projects')"
             @leave="backToTerminal"
           />
+        </Transition>
+        <Transition name="fade">
+          <div
+            v-if="lead"
+            class="width-grip column-grip"
+            role="separator"
+            aria-orientation="vertical"
+            tabindex="0"
+            :aria-label="t('terminal.projectsResize')"
+            :aria-valuenow="projectsShown"
+            @pointerdown="startColumnWidth"
+            @pointermove="moveColumnWidth"
+            @pointerup="endColumnWidth"
+            @pointercancel="endColumnWidth"
+            @keydown="nudgeColumnWidth"
+            @dblclick="resetColumnWidth"
+          ></div>
         </Transition>
       </div>
       <!-- The terminal, and over it the output shown in its place (one per output, each starting
@@ -4508,6 +4577,8 @@ defineExpose({ openTerminal, closeShown });
   transition-delay: 0ms;
 }
 
+/* A drag follows the pointer, as the history's does. */
+.lead.resizing,
 .lead.still,
 .lead.still .fade-enter-active,
 .lead.still .fade-leave-active {
@@ -4553,7 +4624,8 @@ defineExpose({ openTerminal, closeShown });
   transition: none;
 }
 
-/* The history's handle: the gap beside the terminal, with a bar like the panel's handle. */
+/* The history's handle, and the project column's: the gap beside the terminal, with a bar like the
+   panel's handle. */
 .width-grip {
   position: absolute;
   top: 6px;
@@ -4576,8 +4648,19 @@ defineExpose({ openTerminal, closeShown });
   background: var(--line-dialog);
 }
 
+/* The column's, the history's mirror: the gap after it, its bar as far from the terminal. */
+.column-grip {
+  left: auto;
+  right: 0;
+}
+
+.column-grip::after {
+  left: 5px;
+}
+
 .width-grip:hover::after,
-.side.resizing .width-grip::after {
+.side.resizing .width-grip::after,
+.lead.resizing .width-grip::after {
   background: var(--line-heavy);
 }
 

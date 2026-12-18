@@ -414,6 +414,7 @@
   "terminal.historyMissing": "Sitzungsprotokoll nicht gefunden",
   "terminal.historyUnsure": "Unklar, ob sie noch läuft",
   "terminal.historyResize": "Breite der früheren Sitzungen ändern",
+  "terminal.projectsResize": "Breite der Projekte ändern",
   "terminal.projectsTitle": "Projektliste",
   "terminal.projectsOpen": "Geöffnet",
   "terminal.projectsOthers": "Weitere Projekte",

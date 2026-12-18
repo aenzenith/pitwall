@@ -17,6 +17,7 @@ import {
   outputFrom,
   panelPath,
   panelStand,
+  projectsWidth,
   recentTabs,
   revealTab,
   showOutput,
@@ -35,7 +36,7 @@ import type { TerminalLayout } from "./types";
  * Where the panel stands, and what goes with it from one window to the other: the main window's
  * bottom or a card over its page, or the terminals' own window (TerminalsApp). The terminals stay
  * the core's; what the panel shows of them (the project, the tab picked, the tabs' order, the ones
- * last looked at, the panes, the history column) is the page's, so it is handed over as the panel moves, through the
+ * last looked at, the panes, the history column, the project column's width) is the page's, so it is handed over as the panel moves, through the
  * core's memory only (`set_terminal_place`, `keep_panel_state`, `panel-state`).
  */
 
@@ -48,6 +49,7 @@ type PanelState = {
   recent: Looked[];
   historyWidth: number;
   historyShown: boolean;
+  projectsWidth: number;
   errorsOnly: Record<string, boolean>;
   layouts: Record<string, TerminalLayout>;
   panesHeight: number;
@@ -66,6 +68,7 @@ export function panelState(): string {
     recent: recentTabs.value,
     historyWidth: historyWidth.value,
     historyShown: terminalHistoryShown.value,
+    projectsWidth: projectsWidth.value,
     errorsOnly: outputErrorsOnly.value,
     layouts,
     panesHeight: panesHeight.value,
@@ -93,6 +96,7 @@ export function takePanelState(text: string | null | undefined): void {
   if (Array.isArray(state.recent)) recentTabs.value = state.recent.filter((each) => typeof each?.id === "number" && typeof each.at === "number");
   if (typeof state.historyWidth === "number") historyWidth.value = state.historyWidth;
   if (typeof state.historyShown === "boolean") terminalHistoryShown.value = state.historyShown;
+  if (typeof state.projectsWidth === "number") projectsWidth.value = state.projectsWidth;
   if (state.errorsOnly) outputErrorsOnly.value = state.errorsOnly;
   if (typeof state.panesHeight === "number") panesHeight.value = state.panesHeight;
   if (state.jobs) depJobs.value = { ...depJobs.value, ...state.jobs };
@@ -222,7 +226,7 @@ function doAsk(ask: PanelAsk): void {
 export function keepPanelState(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stop = watch(
-    [panelPath, chosenTab, terminalOrder, recentTabs, historyWidth, terminalHistoryShown, outputErrorsOnly, paneLayouts, panesHeight, depJobs],
+    [panelPath, chosenTab, terminalOrder, recentTabs, historyWidth, terminalHistoryShown, projectsWidth, outputErrorsOnly, paneLayouts, panesHeight, depJobs],
     () => {
       clearTimeout(timer);
       timer = setTimeout(() => void api.keepPanelState(panelState()).catch(() => undefined), 250);

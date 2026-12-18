@@ -412,6 +412,7 @@
   "terminal.historyMissing": "Oturumun kaydı bulunamadı",
   "terminal.historyUnsure": "Hâlâ çalışıp çalışmadığı anlaşılamadı",
   "terminal.historyResize": "Geçmiş oturumları yeniden boyutlandır",
+  "terminal.projectsResize": "Proje sütununu yeniden boyutlandır",
   "terminal.projectsTitle": "Proje listesi",
   "terminal.projectsOpen": "Açık",
   "terminal.projectsOthers": "Diğer projeler",

@@ -414,6 +414,7 @@
   "terminal.historyMissing": "Session log not found",
   "terminal.historyUnsure": "Can't tell if it's still running",
   "terminal.historyResize": "Resize past sessions",
+  "terminal.projectsResize": "Resize projects",
   "terminal.projectsTitle": "Project list",
   "terminal.projectsOpen": "Open",
   "terminal.projectsOthers": "Other projects",
