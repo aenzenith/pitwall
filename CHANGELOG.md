@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.42.6](https://github.com/aenzenith/pitwall/compare/v1.42.5...v1.42.6) (2026-12-18)
+
+
+### Bug Fixes
+
+* **chat:** an edited queued message no longer stays queued as it was ([93c25d4](https://github.com/aenzenith/pitwall/commit/93c25d4745c66b723c05e800a5acd117b2d68081))
+
 ## [1.42.5](https://github.com/aenzenith/pitwall/compare/v1.42.4...v1.42.5) (2026-12-18)
 
 
