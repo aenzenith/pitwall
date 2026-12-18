@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.42.7](https://github.com/aenzenith/pitwall/compare/v1.42.6...v1.42.7) (2026-12-18)
+
+
+### Bug Fixes
+
+* **chat:** the chat's card no longer stays over the collapsed terminals ([23d34b6](https://github.com/aenzenith/pitwall/commit/23d34b66c8db31f09cd05d27002dbddd4f0e77e6))
+
 ## [1.42.6](https://github.com/aenzenith/pitwall/compare/v1.42.5...v1.42.6) (2026-12-18)
 
 
