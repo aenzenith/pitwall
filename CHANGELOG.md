@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.42.5](https://github.com/aenzenith/pitwall/compare/v1.42.4...v1.42.5) (2026-12-18)
+
+
+### Bug Fixes
+
+* **board:** a card no longer opens with its whole title selected ([d919536](https://github.com/aenzenith/pitwall/commit/d919536617b57c49c576b02d386cb9ab5a341594))
+* **chat:** a side question keeps the keyboard while Claude waits behind it ([8f4d9c3](https://github.com/aenzenith/pitwall/commit/8f4d9c39b5dfec9b0e9e71431764fe1df97a9ccd))
+* **day:** the week's share shows on days a second account worked, and Codex's beside it ([dd8acb9](https://github.com/aenzenith/pitwall/commit/dd8acb9ecfc273392a55500fdb044d2ecb2dc57e))
+* **markdown:** bold text no longer shows up in italics ([d588d8f](https://github.com/aenzenith/pitwall/commit/d588d8f3d6fd65ca6501dc5611ba10bab4ba75fb))
+* **terminal:** messages reach Claude and Codex terminals again ([9f3d067](https://github.com/aenzenith/pitwall/commit/9f3d067c55403491cab1bdca68c0e5b98e116846))
+
+
+### Improvements
+
+* **terminal:** the project column is dragged wider or narrower, as the history is ([6be4e84](https://github.com/aenzenith/pitwall/commit/6be4e8407eda88b2570da1c54a202e05b9115329))
+
 ## [1.42.4](https://github.com/aenzenith/pitwall/compare/v1.42.3...v1.42.4) (2026-12-17)
 
 
