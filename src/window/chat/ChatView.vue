@@ -53,7 +53,7 @@ import { CHAT_PLAN, CHAT_ROW, type ChatDialogOpen, type ChatMessageRef, type Com
 import type { ChatAnswer, ChatControl, ChatOutgoing, ChatPending } from "../../lib/chat/wire";
 import { language, t } from "../../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../../lib/nativeMenu";
-import { PANEL_HELD, revealTab } from "../../lib/panel";
+import { PANEL_FOLDED, PANEL_HELD, revealTab } from "../../lib/panel";
 import { api, snapshot, visible } from "../../lib/store";
 import { KIT } from "../../lib/hud/kit";
 import { canLift } from "../../lib/hud/lift";
@@ -91,6 +91,8 @@ const settings = chatSettings;
 const ui = computed(() => model.value.ui);
 /** The panel collapsed or easing (lib/panel): the way to the end, in the top layer, stays down. */
 const panelHeld = inject(PANEL_HELD, null);
+/** The panel folded to its tab row (lib/panel): the card over the line shuts. */
+const panelFolded = inject(PANEL_FOLDED, null);
 
 const root = ref<HTMLElement | null>(null);
 const scroller = ref<HTMLElement | null>(null);
@@ -1160,6 +1162,17 @@ watch(
 );
 onBeforeUnmount(() => cancelAnimationFrame(cardFollow));
 
+/** The panel folded, the card shuts: the top layer it stands in escapes the panel's fold, and it
+ * stood over the tab row (the user's word, 19 Dec). A chat that comes up under a folded panel finds
+ * it shut too, and it stays shut when the panel opens again. */
+watch(
+  () => !!panelFolded?.value && !!ui.value.card,
+  (both) => {
+    if (both) ui.value.card = null;
+  },
+  { immediate: true },
+);
+
 /** The card unfolds up from the line it stands on and folds back into it (the user's pick, 9 Dec):
  * its height eases from nothing, its foot in sight first and its edge rising over the line; it
  * stands over the conversation, so nothing under it moves. What it holds is read again each frame
@@ -1223,6 +1236,14 @@ function cardEnter(el: Element, done: () => void): void {
 }
 function cardLeave(el: Element, done: () => void): void {
   if (!(el instanceof HTMLElement)) {
+    done();
+    return;
+  }
+  // Shut by the panel's fold, it goes at once: folding into a line that slides away under it, it
+  // stood a beat over the page. The kit is told it faded already (its alpha, `_hA`), else the kit
+  // faded a copy of it where it stood, as of any popup that closed.
+  if (panelFolded?.value) {
+    (el as HTMLElement & { _hA?: number })._hA = 0;
     done();
     return;
   }

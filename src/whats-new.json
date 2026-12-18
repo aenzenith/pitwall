@@ -1,25 +1,25 @@
 {
-  "since": "1.42.5",
+  "since": "1.42.6",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "An edited queued message no longer shows up twice",
-        "tr": "Sıradaki mesaj düzenlenince eski hâlinin de sırada kalması düzeltildi",
-        "de": "Eine bearbeitete wartende Nachricht steht nicht mehr doppelt da",
-        "es": "Un mensaje en cola editado ya no aparece dos veces",
-        "ru": "Изменённое сообщение в очереди больше не появляется дважды",
-        "ja": "編集した待機中のメッセージが二重に表示されなくなりました",
-        "zh-Hans": "编辑过的排队消息不再出现两次"
+        "en": "The chat's card no longer stays on screen when the terminals collapse",
+        "tr": "Terminaller daraltılınca ekranda kalan sohbet kartı düzeltildi",
+        "de": "Die Karte des Chats bleibt beim Zuklappen der Terminals nicht mehr stehen",
+        "es": "La tarjeta del chat ya no se queda en pantalla al contraer las terminales",
+        "ru": "Карточка чата больше не остаётся на экране, когда терминалы свёрнуты",
+        "ja": "ターミナルを折りたたんでもチャットのカードが画面に残らなくなりました",
+        "zh-Hans": "收起终端后，聊天卡片不再留在屏幕上"
       },
       "body": {
-        "en": "After you edit a message in a chat's queue, only the new version waits there, in every window.",
-        "tr": "Sohbette sırada bekleyen bir mesajı düzenlediğinde artık her pencerede yalnız yeni hâli sırada bekliyor.",
-        "de": "Bearbeitest du eine wartende Nachricht im Chat, wartet danach in jedem Fenster nur noch die neue Fassung.",
-        "es": "Cuando editas un mensaje en la cola de un chat, solo espera la versión nueva, en cualquier ventana.",
-        "ru": "Если изменить сообщение в очереди чата, в любом окне ждёт только новая версия.",
-        "ja": "チャットで待機中のメッセージを編集すると、どのウィンドウでも新しい内容だけが待つようになります。",
-        "zh-Hans": "在聊天中编辑排队的消息后，每个窗口里都只会留下新版本。"
+        "en": "A chat's Tasks, Changes and Commands card now closes along with the terminals.",
+        "tr": "Sohbetin Görevler, Değişiklikler ve Komutlar kartı artık terminallerle birlikte kapanıyor.",
+        "de": "Die Karte mit Aufgaben, Änderungen und Befehlen eines Chats schließt sich jetzt zusammen mit den Terminals.",
+        "es": "La tarjeta de Tareas, Cambios y Comandos de un chat ahora se cierra junto con las terminales.",
+        "ru": "Карточка задач, изменений и команд в чате теперь закрывается вместе с терминалами.",
+        "ja": "チャットのタスク・変更・コマンドのカードは、ターミナルと一緒に閉じるようになりました。",
+        "zh-Hans": "聊天里的任务、更改和命令卡片现在会随终端一起关闭。"
       }
     }
   ]

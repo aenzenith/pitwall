@@ -72,6 +72,7 @@ import {
   terminalOrder,
   terminalRequest,
   useResizer,
+  PANEL_FOLDED,
   PANEL_HELD,
   PANEL_MIN,
   PANEL_OPEN,
@@ -453,6 +454,7 @@ provide(
   PANEL_HELD,
   computed(() => collapsed.value || animating.value),
 );
+provide(PANEL_FOLDED, collapsed);
 
 function toggleCollapsed(): void {
   if (windowed.value) return;

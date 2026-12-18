@@ -34,6 +34,14 @@ export const COLLAPSED_HEIGHT = 42;
 export const PANEL_HELD: InjectionKey<Readonly<Ref<boolean>>> = Symbol("panel-held");
 
 /**
+ * Whether the panel is folded to its tab row (never in a window of its own), as TerminalPanel
+ * provides it to the chats under it. Its easing alone doesn't count: a chat's card, lifted into the
+ * top layer, shuts as the panel folds (else it stood over the tab row, the user's word, 19 Dec), and
+ * a double click on the handle or a change of stand leaves it open.
+ */
+export const PANEL_FOLDED: InjectionKey<Readonly<Ref<boolean>>> = Symbol("panel-folded");
+
+/**
  * Where the panel stands (Settings › General, the row's buttons, a drag): along the window's
  * bottom (`dock`), as a card over the page (`float`), or in a window of its own (`window`). As the
  * core holds it (`settings.terminalPlace`), and a step ahead of it while a change is on its way
