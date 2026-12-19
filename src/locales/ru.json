@@ -5631,6 +5631,8 @@
   "phoneDoor.terminal.off": "Выкл.",
   "phoneDoor.terminal.watch": "Просмотр",
   "phoneDoor.terminal.write": "Ввод",
+  "phoneDoor.voice": "Голосовой ввод",
+  "phoneDoor.voiceHint": "Сказанное в телефон записывает текстом whisper на этом Mac. Звук нигде не сохраняется.",
   "phoneDoor.showCode": "Показать код",
   "phoneDoor.scan": "В Pitwall на телефоне нажмите «Сопряжение» и отсканируйте этот код.",
   "phoneDoor.qr": "QR-код сопряжения",

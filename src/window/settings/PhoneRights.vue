@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { t } from "../../lib/i18n";
 import type { PhoneLevel, PhoneTerminal } from "../../lib/types";
-const props = defineProps<{ level: PhoneLevel; terminal: PhoneTerminal; disabled?: boolean }>();
-const emit = defineEmits<{ change: [patch: { level?: PhoneLevel; terminal?: PhoneTerminal }] }>();
+// `voice`: a paired phone's own switch for typing by voice (Yanıtlar and up), shown on its card.
+const props = defineProps<{ level: PhoneLevel; terminal: PhoneTerminal; voice?: boolean; disabled?: boolean }>();
+const emit = defineEmits<{ change: [patch: { level?: PhoneLevel; terminal?: PhoneTerminal; voice?: boolean }] }>();
 const levels: PhoneLevel[] = ["watch", "answer", "manage"];
 const terminals: PhoneTerminal[] = ["off", "watch", "write"];
 function pickLevel(next: PhoneLevel): void {
@@ -22,6 +23,13 @@ function pickLevel(next: PhoneLevel): void {
       <button v-for="item in terminals" :key="item" type="button" :aria-pressed="terminal === item" :disabled="disabled || (item === 'write' && props.level !== 'manage')" @click="emit('change', { terminal: item })">{{ t(`phoneDoor.terminal.${item}`) }}</button>
     </span>
   </div>
+  <label v-if="props.voice !== undefined" class="row">
+    <span class="name">
+      <span>{{ t("phoneDoor.voice") }}</span>
+      <small>{{ t("phoneDoor.voiceHint") }}</small>
+    </span>
+    <input type="checkbox" role="switch" data-h="switch" :checked="props.voice && props.level !== 'watch'" :disabled="disabled || props.level === 'watch'" @change="emit('change', { voice: ($event.target as HTMLInputElement).checked })" />
+  </label>
 </template>
 <style scoped src="./settings.css"></style>
 <style scoped>

@@ -105,6 +105,8 @@ struct State {
     handles: HashMap<String, (crate::agent::Agent, String)>,
     /// Counts the sessions' changes (`forget_judged`): a judgment begun before one is not kept.
     judge_epoch: u64,
+    /// The voice take under way, in memory only (`voice.rs`).
+    voice: Option<super::voice::Slot>,
 }
 
 pub(super) struct Conn {
@@ -186,7 +188,7 @@ impl Conn {
         self.push(Item::Msg(event(name, data)));
     }
 
-    fn reply(&self, id: u64, result: Result<Value, (&'static str, String)>) {
+    pub(super) fn reply(&self, id: u64, result: Result<Value, (&'static str, String)>) {
         let message = match result {
             Ok(data) => json!({ "id": id, "ok": true, "data": data }),
             Err((code, text)) => json!({ "id": id, "ok": false, "err": code, "msg": text }),
@@ -407,6 +409,11 @@ impl Conn {
         }
         opens.push_back(Instant::now());
         true
+    }
+
+    /// The connection's voice take, under its state's lock.
+    pub(super) fn voice_slot<R>(&self, f: impl FnOnce(&mut Option<super::voice::Slot>) -> R) -> R {
+        f(&mut self.state().voice)
     }
 
     pub fn is_closed(&self) -> bool {
@@ -839,6 +846,8 @@ fn daily(core: Weak<Core>, mut input: BufReader<TcpStream>, mut output: TcpStrea
         conn.settle();
     }
     conn.close();
+    // Its voice take goes with it (one being written down finishes unheard).
+    conn.voice_slot(|slot| *slot = None);
     if let Some(core) = core.upgrade() {
         core.door.shared.dirty.store(true, Ordering::Relaxed);
     }
@@ -900,6 +909,11 @@ fn handle(core: &Arc<Core>, conn: &Arc<Conn>, bytes: &[u8]) {
             conn.reply(id, Err(("grant", String::new())));
             return;
         }
+    }
+    // A voice take is written down off this thread: its reply comes when whisper is done.
+    if verb.name == "voice.end" {
+        super::voice::end(core, conn, id, &args);
+        return;
     }
     let result = super::verbs::run(core, conn, verb.name, &args, level, terminal);
     if signed && result.is_ok() {

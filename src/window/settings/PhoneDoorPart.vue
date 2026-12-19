@@ -131,7 +131,7 @@ function seen(at: number | null): string {
         </span>
         <span v-if="device.connected" class="badge on">{{ t("phoneDoor.connected") }}</span>
       </div>
-      <PhoneRights :level="device.level" :terminal="device.terminal" :disabled="busy" @change="patch => run(() => api.phoneDeviceSet(device.id, patch))" />
+      <PhoneRights :level="device.level" :terminal="device.terminal" :voice="device.voice" :disabled="busy" @change="patch => run(() => patch.voice === undefined ? api.phoneDeviceSet(device.id, patch) : api.phoneDeviceVoice(device.id, patch.voice))" />
       <div class="actions">
         <button type="button" data-h="btn" class="control" :disabled="busy || !device.connected" @click="run(() => api.phoneCut(device.id))">{{ t("phoneDoor.cut") }}</button>
         <button type="button" data-h="btn" class="control" :disabled="busy" @click="confirmation = { id: device.id, name: device.name }">{{ t("phoneDoor.remove") }}</button>

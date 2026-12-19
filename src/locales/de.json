@@ -5208,6 +5208,8 @@
   "phoneDoor.terminal.off": "Aus",
   "phoneDoor.terminal.watch": "Beobachten",
   "phoneDoor.terminal.write": "Schreiben",
+  "phoneDoor.voice": "Spracheingabe",
+  "phoneDoor.voiceHint": "Was am Telefon gesagt wird, schreibt whisper auf diesem Mac auf. Der Ton wird nirgends gespeichert.",
   "phoneDoor.showCode": "Code anzeigen",
   "phoneDoor.scan": "Tippe in Pitwall auf deinem Telefon auf Koppeln und scanne diesen Code.",
   "phoneDoor.qr": "QR-Code zur Kopplung",

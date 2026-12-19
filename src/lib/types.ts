@@ -214,7 +214,7 @@ export type PhoneStatus = {
   on: boolean; listening: boolean; port: number; problem: "port" | "listen" | null;
   hosts: Array<{ address: string; path: "lan" | "tailscale" }>;
   pairing: null | { qr: string | null; until: number; stage: "waiting" | "confirm" | "paired" | "refused" | "expired" | "failed"; sas: string | null; name: string | null };
-  devices: Array<{ id: string; name: string; level: PhoneLevel; terminal: PhoneTerminal; pairedAt: number; seen: number | null; connected: boolean; watching: number[]; key: string }>;
+  devices: Array<{ id: string; name: string; level: PhoneLevel; terminal: PhoneTerminal; voice: boolean; pairedAt: number; seen: number | null; connected: boolean; watching: number[]; key: string }>;
   key: string;
 };
 

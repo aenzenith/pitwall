@@ -4998,6 +4998,8 @@
   "phoneDoor.terminal.off": "关闭",
   "phoneDoor.terminal.watch": "观察",
   "phoneDoor.terminal.write": "写入",
+  "phoneDoor.voice": "语音输入",
+  "phoneDoor.voiceHint": "在手机上说的话由这台 Mac 上的 whisper 转成文字。声音不会保存在任何地方。",
   "phoneDoor.showCode": "显示代码",
   "phoneDoor.scan": "在手机上的 Pitwall 中点击“配对”并扫描此代码。",
   "phoneDoor.qr": "配对二维码",

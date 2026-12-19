@@ -397,6 +397,7 @@ pub fn run() {
 
             let fuel = fuel::Fuel::new(app.handle(), home.join(".claude").join("projects"));
             let update = update::Update::new(app.handle());
+            let ear = voice::Voice::new(app.path().app_data_dir()?.join("voice"));
             app.manage(AppState {
                 core: Arc::clone(&core),
                 fuel,
@@ -404,7 +405,7 @@ pub fn run() {
                 update,
                 backup: std::sync::Mutex::new(None),
                 export: std::sync::Mutex::new(None),
-                voice: voice::Voice::new(app.path().app_data_dir()?.join("voice")),
+                voice: ear.clone(),
             });
             fuel::Fuel::start(app.handle());
             sessions::Sessions::start(app.handle());
@@ -420,11 +421,12 @@ pub fn run() {
             // The command line's line, when the `pitwall` command is installed.
             core.cli_start();
             // The phone app's door, when Settings › Telefon has it on; it reads the fuel as the
-            // Fuel page has it.
+            // Fuel page has it, and a phone's voice take is written down by the chat's whisper.
             {
                 let handle = app.handle().clone();
                 core.phone_set_fuel(Box::new(move || handle.try_state::<AppState>().map(|state| serde_json::to_value(state.fuel.view()).unwrap_or_default()).unwrap_or_default()));
             }
+            core.phone_set_ear(Arc::new(ear));
             core.phone_door_follow();
             // The agents that are on but Claude: their watches start (`core/agents.rs`).
             core.agents_changed();
@@ -893,6 +895,7 @@ pub fn run() {
             commands::phone_pair_answer,
             commands::phone_pair_cancel,
             commands::phone_device_set,
+            commands::phone_device_voice,
             commands::phone_device_remove,
             commands::phone_cut,
             commands::phone_rekey,

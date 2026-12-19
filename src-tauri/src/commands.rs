@@ -1887,6 +1887,12 @@ pub fn phone_device_set(app: AppHandle, id: String, level: Option<String>, termi
     app.state::<AppState>().core.phone_device_set(&id, level.as_deref(), terminal.as_deref(), name.as_deref())
 }
 
+/// A paired phone's voice switch: whether its takes are written down by this Mac's whisper.
+#[tauri::command]
+pub fn phone_device_voice(app: AppHandle, id: String, on: bool) -> Result<(), String> {
+    app.state::<AppState>().core.phone_device_voice(&id, on)
+}
+
 /// Forgets a paired phone; it can come in no more.
 #[tauri::command]
 pub async fn phone_device_remove(app: AppHandle, id: String) -> Result<(), String> {

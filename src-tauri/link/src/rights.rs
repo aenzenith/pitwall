@@ -102,6 +102,13 @@ pub const VERBS: &[Verb] = &[
     verb("question.answer", L(Level::Answer), true),
     verb("session.reply", L(Level::Answer), true),
     verb("card.done", L(Level::Answer), true),
+    // Speech the phone recorded, written down by the Mac's whisper and handed back as text: it
+    // changes nothing on the Mac (the text goes into the phone's own box, sent only as one of the
+    // signed acts above), so it carries no signature, as `output.tail` doesn't. A phone's own
+    // switch on the Mac (`voice`) turns it off beneath the level.
+    verb("voice.begin", L(Level::Answer), false),
+    verb("voice.chunk", L(Level::Answer), false),
+    verb("voice.end", L(Level::Answer), false),
     verb("server.start", L(Level::Manage), true),
     verb("server.stop", L(Level::Manage), true),
     verb("server.restart", L(Level::Manage), true),
@@ -168,8 +175,14 @@ mod tests {
         assert!(allowed(input, Level::Manage, Terminal::Write));
         assert!(!allowed(find("tab.watch").unwrap(), Level::Manage, Terminal::Off));
         assert!(allowed(find("tab.watch").unwrap(), Level::Watch, Terminal::Watch));
-        // Every act that changes something is signed but the grant's keys.
+        // Every act that changes something is signed but the grant's keys, and the voice's
+        // takes, which change nothing on the Mac (named one by one: no other verb slips by).
+        let voice = ["voice.begin", "voice.chunk", "voice.end"];
         for verb in VERBS {
+            if voice.contains(&verb.name) {
+                assert!(!allowed(verb, Level::Watch, Terminal::Off), "{} needs Yanıtlar", verb.name);
+                continue;
+            }
             if matches!(verb.need, Need::Level(Level::Answer | Level::Manage)) || matches!(verb.need, Need::Terminal(Terminal::Write)) {
                 assert!(verb.signed, "{} must be signed", verb.name);
             }

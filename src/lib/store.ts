@@ -741,6 +741,8 @@ export const api = {
   phonePairAnswer: (yes: boolean) => invoke("phone_pair_answer", { yes }),
   phonePairCancel: () => invoke("phone_pair_cancel"),
   phoneDeviceSet: (id: string, patch: { level?: import("./types").PhoneLevel; terminal?: import("./types").PhoneTerminal; name?: string }) => invoke("phone_device_set", { id, ...patch }),
+  /** A paired phone's voice switch: whether its takes are written down by this Mac's whisper. */
+  phoneDeviceVoice: (id: string, on: boolean) => invoke("phone_device_voice", { id, on }),
   phoneDeviceRemove: (id: string) => invoke("phone_device_remove", { id }),
   phoneCut: (device?: string) => invoke("phone_cut", device ? { device } : {}),
   phoneRekey: () => invoke("phone_rekey"),

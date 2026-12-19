@@ -1,7 +1,8 @@
 //! The door end to end over a real socket, as the phone app talks to it: a pairing only with the
 //! QR's secret, the user's yes and a locked phone; a key it doesn't know answered by nothing; an
 //! act refused without its signature, with another key's, or above the phone's level; a request
-//! id that doesn't rise and a phone removed cut off.
+//! id that doesn't rise and a phone removed cut off; a voice take held to its rights and limits,
+//! and gone with its connection.
 
 use std::io::Write;
 use std::net::TcpStream;
@@ -291,4 +292,204 @@ fn serves_a_real_phone() {
     let cards: Vec<Value> = core.board_state().iter().map(|card| json!({ "title": card.title, "column": format!("{:?}", card.column) })).collect();
     std::fs::write(dir.join("board.json"), serde_json::to_vec(&cards).unwrap()).unwrap();
     std::fs::write(dir.join("devices.json"), serde_json::to_vec(&core.phone_status().devices.iter().map(|device| json!({ "name": device.name, "level": device.level })).collect::<Vec<_>>()).unwrap()).unwrap();
+}
+
+/// A stand-in for the Mac's whisper: what it was given, and a gate a test holds it at.
+#[derive(Default)]
+struct FakeEar {
+    ready: std::sync::atomic::AtomicBool,
+    heard: std::sync::Mutex<Vec<Vec<f32>>>,
+    hold: std::sync::Mutex<bool>,
+    open: std::sync::Condvar,
+}
+
+impl FakeEar {
+    fn new() -> Arc<FakeEar> {
+        let ear = Arc::new(FakeEar::default());
+        ear.ready.store(true, std::sync::atomic::Ordering::SeqCst);
+        ear
+    }
+
+    fn held(&self, held: bool) {
+        *self.hold.lock().unwrap() = held;
+        self.open.notify_all();
+    }
+
+    fn takes(&self) -> usize {
+        self.heard.lock().unwrap().len()
+    }
+}
+
+impl super::voice::Ear for FakeEar {
+    fn supported(&self) -> bool {
+        true
+    }
+
+    fn ready(&self, _: crate::voice::models::Model) -> bool {
+        self.ready.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn write_down(&self, _: crate::voice::models::Model, samples: &[f32], _: &str, _: &str) -> Result<Option<String>, &'static str> {
+        self.heard.lock().unwrap().push(samples.to_vec());
+        let mut held = self.hold.lock().unwrap();
+        while *held {
+            held = self.open.wait(held).unwrap();
+        }
+        Ok(Some("merhaba".into()))
+    }
+}
+
+/// `count` samples of a pattern no file holds by chance, as a phone sends them.
+fn pcm(count: usize) -> String {
+    let bytes: Vec<u8> = (0..count).flat_map(|i| ((i % 97) as i16 * 331 - 16000).to_le_bytes()).collect();
+    pitwall_link::b64(&bytes)
+}
+
+fn voice_err(line: &mut Line, verb: &str, args: Value) -> Option<String> {
+    err(&line.call(verb, args))
+}
+
+#[test]
+fn a_phones_voice_needs_its_level_and_its_switch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let core = core_in(tmp.path(), port);
+    let ear = FakeEar::new();
+    core.phone_set_ear(ear.clone());
+    // Bakar: no voice, whatever the switch says.
+    let phone = pair(&core, port, "watch", true, true).unwrap();
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    assert_eq!(line.call("hello", json!({})).unwrap()["data"]["voice"], false);
+    assert_eq!(voice_err(&mut line, "voice.begin", json!({})).as_deref(), Some("level"));
+    assert_eq!(voice_err(&mut line, "voice.end", json!({ "take": "x" })).as_deref(), Some("level"));
+
+    // Yanıtlar: the phone may speak, and a take is written down.
+    core.phone_device_set(&phone.device, Some("answer"), None, None).unwrap();
+    while line.recv().is_some() {}
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    assert_eq!(line.call("hello", json!({})).unwrap()["data"]["voice"], true);
+    let take = line.call("voice.begin", json!({ "lang": "tr" })).unwrap()["data"]["take"].as_str().unwrap().to_string();
+    assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
+    assert_eq!(line.call("voice.end", json!({ "take": take })).unwrap()["data"]["text"], "merhaba");
+    assert_eq!(ear.takes(), 1);
+
+    // The model missing on the Mac: the phone is told so before it records.
+    ear.ready.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(voice_err(&mut line, "voice.begin", json!({})).as_deref(), Some("missing"));
+    ear.ready.store(true, std::sync::atomic::Ordering::SeqCst);
+
+    // Its switch off on the Mac: cut, and it comes back without voice; a take begun before goes.
+    let take = line.call("voice.begin", json!({})).unwrap()["data"]["take"].as_str().unwrap().to_string();
+    assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
+    core.phone_device_voice(&phone.device, false).unwrap();
+    while line.recv().is_some() {}
+    assert!(!core.phone_status().devices[0].voice);
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    assert_eq!(line.call("hello", json!({})).unwrap()["data"]["voice"], false);
+    assert_eq!(voice_err(&mut line, "voice.begin", json!({})).as_deref(), Some("level"));
+    assert_eq!(voice_err(&mut line, "voice.chunk", json!({ "take": take, "seq": 1, "pcm": pcm(16) })).as_deref(), Some("level"));
+    assert_eq!(ear.takes(), 1);
+}
+
+#[test]
+fn a_voice_take_is_held_to_its_limits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let core = core_in(tmp.path(), port);
+    let ear = FakeEar::new();
+    core.phone_set_ear(ear.clone());
+    let phone = pair(&core, port, "answer", true, true).unwrap();
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    let begin = |line: &mut Line| line.call("voice.begin", json!({})).unwrap()["data"]["take"].as_str().unwrap().to_string();
+
+    // A piece out of turn drops the take.
+    let take = begin(&mut line);
+    assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
+    assert_eq!(voice_err(&mut line, "voice.chunk", json!({ "take": take, "seq": 2, "pcm": pcm(1600) })).as_deref(), Some("bad"));
+    assert_eq!(voice_err(&mut line, "voice.chunk", json!({ "take": take, "seq": 1, "pcm": pcm(1600) })).as_deref(), Some("gone"));
+    // A piece too big drops it too, unread.
+    let take = begin(&mut line);
+    assert_eq!(voice_err(&mut line, "voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(super::voice::PIECE_BYTES / 2 + 1) })).as_deref(), Some("bad"));
+    assert_eq!(voice_err(&mut line, "voice.end", json!({ "take": take })).as_deref(), Some("gone"));
+    // A second take takes the first one's place.
+    let first = begin(&mut line);
+    let take = begin(&mut line);
+    assert_eq!(voice_err(&mut line, "voice.chunk", json!({ "take": first, "seq": 0, "pcm": pcm(1600) })).as_deref(), Some("gone"));
+
+    // Two minutes at most: what comes past them is let go and the phone told the take is full.
+    let piece = super::voice::PIECE_BYTES / 2;
+    let most = super::voice::RATE as usize * 120;
+    let mut seq = 0;
+    let mut full = false;
+    while !full {
+        let reply = line.call("voice.chunk", json!({ "take": take, "seq": seq, "pcm": pcm(piece) })).unwrap();
+        assert_eq!(reply["ok"], true, "{reply}");
+        full = reply["data"]["full"] == true;
+        seq += 1;
+    }
+    assert_eq!(voice_err(&mut line, "voice.chunk", json!({ "take": take, "seq": seq, "pcm": pcm(piece) })).as_deref(), Some("limit"));
+    // Held at the gate: while it is written down, no other take begins.
+    ear.held(true);
+    line.next += 1;
+    let end_id = line.next;
+    line.send(&json!({ "id": end_id, "verb": "voice.end", "args": { "take": take } }));
+    assert!(wait_for(|| ear.takes() == 1));
+    assert_eq!(voice_err(&mut line, "voice.begin", json!({})).as_deref(), Some("busy"));
+    ear.held(false);
+    assert_eq!(line.reply(end_id).unwrap()["data"]["text"], "merhaba");
+    assert_eq!(ear.heard.lock().unwrap()[0].len(), most);
+    // The sound went nowhere but the ear: no file holds a piece of it.
+    let marker = pitwall_link::unb64(&pcm(64)).unwrap();
+    let mut files = vec![tmp.path().to_path_buf()];
+    while let Some(at) = files.pop() {
+        if at.is_dir() {
+            files.extend(std::fs::read_dir(&at).unwrap().map(|entry| entry.unwrap().path()));
+        } else if let Ok(bytes) = std::fs::read(&at) {
+            assert!(!bytes.windows(marker.len()).any(|window| window == marker.as_slice()), "{at:?}");
+            assert!(!String::from_utf8_lossy(&bytes).contains(&pcm(48)), "{at:?}");
+        }
+    }
+}
+
+#[test]
+fn a_voice_take_goes_with_its_connection() {
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let core = core_in(tmp.path(), port);
+    let ear = FakeEar::new();
+    core.phone_set_ear(ear.clone());
+    let phone = pair(&core, port, "answer", true, true).unwrap();
+
+    // A take whose line dropped is gone: the next connection can't end it.
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    let take = line.call("voice.begin", json!({})).unwrap()["data"]["take"].as_str().unwrap().to_string();
+    assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
+    let conn = core.door.shared.conns().iter().find(|conn| conn.device == phone.device).cloned().unwrap();
+    assert!(conn.voice_slot(|slot| slot.is_some()));
+    drop(line);
+    // Its sound leaves the Mac's memory with the line.
+    assert!(wait_for(|| conn.voice_slot(|slot| slot.is_none())));
+    drop(conn);
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    assert_eq!(voice_err(&mut line, "voice.end", json!({ "take": take })).as_deref(), Some("gone"));
+    assert_eq!(ear.takes(), 0);
+
+    // Cut while it is written down: whisper finishes, and its text goes nowhere.
+    let take = line.call("voice.begin", json!({})).unwrap()["data"]["take"].as_str().unwrap().to_string();
+    assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
+    ear.held(true);
+    line.next += 1;
+    let end_id = line.next;
+    line.send(&json!({ "id": end_id, "verb": "voice.end", "args": { "take": take } }));
+    assert!(wait_for(|| ear.takes() == 1));
+    core.phone_cut(Some(&phone.device));
+    ear.held(false);
+    let mut answered = false;
+    while let Some(message) = line.recv() {
+        answered |= message.get("id").and_then(Value::as_u64) == Some(end_id);
+    }
+    assert!(!answered);
+    // The phone comes back and speaks again.
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    assert!(line.call("voice.begin", json!({})).unwrap()["data"]["take"].is_string());
 }

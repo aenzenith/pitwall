@@ -33,6 +33,10 @@ pub(super) struct Device {
     pub act: String,
     pub level: String,
     pub terminal: String,
+    /// Whether it may type by voice, its takes written down by this Mac's whisper (Yanıtlar and
+    /// up): on until the user turns it off.
+    #[serde(default = "voice_on")]
+    pub voice: bool,
     pub paired_at: u64,
     pub seen: Option<u64>,
     /// Its UnifiedPush address, when it gave one (`push.set`), and the events it wants woken for.
@@ -40,6 +44,10 @@ pub(super) struct Device {
     pub push: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub push_events: Vec<String>,
+}
+
+fn voice_on() -> bool {
+    true
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -55,6 +63,7 @@ pub struct DeviceView {
     pub name: String,
     pub level: String,
     pub terminal: String,
+    pub voice: bool,
     pub paired_at: u64,
     pub seen: Option<u64>,
     pub connected: bool,
@@ -208,6 +217,7 @@ impl Store {
             act: pitwall_link::b64(act),
             level: level_word,
             terminal: terminal_word,
+            voice: true,
             paired_at: super::now_ms(),
             seen: None,
             push: None,
@@ -233,6 +243,15 @@ impl Store {
         if let Some(name) = name {
             device.name = clean_name(name);
         }
+        self.write_devices(&devices)?;
+        self.devices = devices;
+        Ok(())
+    }
+
+    pub fn set_voice(&mut self, id: &str, on: bool) -> Result<(), String> {
+        // Written first, held once it is, as `set` is.
+        let mut devices = self.devices.clone();
+        devices.iter_mut().find(|device| device.id == id).ok_or("gone")?.voice = on;
         self.write_devices(&devices)?;
         self.devices = devices;
         Ok(())
@@ -284,6 +303,7 @@ impl Store {
                 name: device.name.clone(),
                 level: device.level.clone(),
                 terminal: device.terminal.clone(),
+                voice: device.voice,
                 paired_at: device.paired_at,
                 seen: device.seen,
                 connected: connected.contains_key(&device.id),

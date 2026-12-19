@@ -7,15 +7,16 @@
 //!
 //! The door holds, in memory only, the connections and what each watches; on disk, beside the
 //! settings and readable by the user alone, its own static key (`phone-door.json`) and the paired
-//! phones (`phone-devices.json`: a name, the two public keys, the level, the terminal right and
-//! when it was paired and last seen). Neither is in a backup. Nothing a phone sees or types is
-//! written down or logged.
+//! phones (`phone-devices.json`: a name, the two public keys, the level, the terminal right, the
+//! voice switch and when it was paired and last seen). Neither is in a backup. Nothing a phone
+//! sees, types or says is written down or logged.
 
 mod conn;
 mod screen;
 mod store;
 mod verbs;
 mod view;
+mod voice;
 
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, TcpListener};
@@ -95,6 +96,9 @@ pub(super) struct Shared {
     /// The lines a run's start writes into an output (its command line and folder), by the
     /// output's key: a phone is never shown them, live or in a tail (`verbs::phone_lines`).
     launch: Mutex<HashMap<String, Vec<String>>>,
+    /// What writes a phone's voice take down (`crate::voice` lives beside the core): handed in by
+    /// the app.
+    ear: Mutex<Option<Arc<dyn voice::Ear>>>,
 }
 
 impl Shared {
@@ -183,6 +187,7 @@ impl Door {
                 given: Mutex::new(HashMap::new()),
                 serving: std::sync::atomic::AtomicUsize::new(0),
                 launch: Mutex::new(HashMap::new()),
+                ear: Mutex::new(None),
             }),
         }
     }
@@ -457,6 +462,7 @@ impl Core {
             if conn.is_closed() {
                 marks_changed = true;
             }
+            voice::sweep(conn);
         }
         // Closed ones leave; their tabs stop counting as shown.
         let before = conns.len();

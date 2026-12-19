@@ -6,6 +6,9 @@
 //! The window drives a take by its id (`voice_start`, `voice_by_itself`, `voice_stop`,
 //! `voice_cancel`) and hears of it on the `voice` event: its level while it records, then
 //! `transcribing`, then `done` with the text (or none: no speech) or `failed`.
+//!
+//! A paired phone's take (`core::phone::voice`) comes over the door already recorded, and is
+//! written down by the same engine (`transcribe`); only its text goes back to the phone.
 
 pub mod capture;
 pub mod engine;
@@ -226,6 +229,24 @@ impl Voice {
 
     pub fn cancel(&self, id: &str) {
         self.ask(id, capture::CANCEL);
+    }
+
+    /// Whether `model`'s files (and the gate's) are here.
+    pub fn model_ready(&self, model: Model) -> bool {
+        models::ready(&self.inner.dir, model)
+    }
+
+    /// Writes down a take recorded elsewhere, 16 kHz mono (a phone's, `core::phone::voice`):
+    /// through the same engine, its one loaded model and its idle let-go, never as the window's
+    /// take and with no event. The problem is `unsupported`, `missing` or `failed`.
+    pub fn transcribe(&self, model: Model, samples: &[f32], language: &str, prompt: &str) -> Result<Option<String>, &'static str> {
+        if !engine::supported() {
+            return Err("unsupported");
+        }
+        self.inner.engine.transcribe(&self.inner.dir, model, samples, language, prompt).map_err(|problem| match problem {
+            engine::Problem::Missing => "missing",
+            engine::Problem::Failed => "failed",
+        })
     }
 
     fn ask(&self, id: &str, what: u8) {

@@ -85,7 +85,7 @@ describe("phone door visibility and settings", () => {
     expect(host.textContent).toContain("phoneDoor.error");
   });
   it("confirms removal and key renewal and disconnects the chosen phone", async () => {
-    const status = base(); status.devices = [{ id: "pixel", name: "Pixel 9", level: "manage", terminal: "write", pairedAt: 0, seen: null, connected: true, watching: [], key: "ccdd" }];
+    const status = base(); status.devices = [{ id: "pixel", name: "Pixel 9", level: "manage", terminal: "write", voice: true, pairedAt: 0, seen: null, connected: true, watching: [], key: "ccdd" }];
     api.phoneStatus.mockResolvedValue(status); mount(PhoneDoorPart, { seen: true }); await flush();
     button("phoneDoor.cut").click(); await flush(); expect(api.phoneCut).toHaveBeenCalledWith("pixel");
     button("phoneDoor.remove").click(); await flush(); expect(api.phoneDeviceRemove).not.toHaveBeenCalled();

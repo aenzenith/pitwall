@@ -5159,6 +5159,8 @@
   "phoneDoor.terminal.off": "Kapalı",
   "phoneDoor.terminal.watch": "İzler",
   "phoneDoor.terminal.write": "Yazar",
+  "phoneDoor.voice": "Sesle yazma",
+  "phoneDoor.voiceHint": "Telefonda söyleneni bu Mac'teki whisper yazıya döker. Ses hiçbir yerde saklanmaz.",
   "phoneDoor.showCode": "Kodu göster",
   "phoneDoor.scan": "Telefondaki Pitwall’da Eşleştir’e dokunup bu kodu okutun.",
   "phoneDoor.qr": "Eşleştirme QR kodu",

@@ -5303,6 +5303,8 @@
   "phoneDoor.terminal.off": "Desactivado",
   "phoneDoor.terminal.watch": "Observar",
   "phoneDoor.terminal.write": "Escribir",
+  "phoneDoor.voice": "Dictado por voz",
+  "phoneDoor.voiceHint": "Whisper transcribe en este Mac lo que se dice en el teléfono. El audio no se guarda en ningún sitio.",
   "phoneDoor.showCode": "Mostrar código",
   "phoneDoor.scan": "En Pitwall en tu teléfono, toca Vincular y escanea este código.",
   "phoneDoor.qr": "Código QR de vinculación",

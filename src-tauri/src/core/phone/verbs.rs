@@ -184,6 +184,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 "grant": { "idle": settings.grant_idle, "max": settings.grant_max },
                 "lang": lang,
                 "proto": pitwall_link::PROTO,
+                "voice": core.phone_voice_on(&conn.device),
             }))
         }
         "ping" => Ok(json!({})),
@@ -416,6 +417,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 Some(skip) => Err(failed("refused", format!("{skip:?}"))),
             }
         }
+        "voice.begin" | "voice.chunk" => super::voice::run(core, conn, verb, args),
         "card.done" => {
             let card = core.phone_card(str_arg(args, "id")?)?;
             if card.column != Column::Review {

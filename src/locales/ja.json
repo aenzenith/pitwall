@@ -4998,6 +4998,8 @@
   "phoneDoor.terminal.off": "オフ",
   "phoneDoor.terminal.watch": "監視",
   "phoneDoor.terminal.write": "入力",
+  "phoneDoor.voice": "音声入力",
+  "phoneDoor.voiceHint": "電話で話した内容は、この Mac の whisper が文字にします。音声はどこにも保存されません。",
   "phoneDoor.showCode": "コードを表示",
   "phoneDoor.scan": "電話の Pitwall でペアリングをタップし、このコードを読み取ってください。",
   "phoneDoor.qr": "ペアリング用 QR コード",
