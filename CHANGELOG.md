@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.43.0](https://github.com/aenzenith/pitwall/compare/v1.42.7...v1.43.0) (2026-12-19)
+
+
+### Features
+
+* **board:** a card opens a new ClickUp task in its project's list ([01c0dc7](https://github.com/aenzenith/pitwall/commit/01c0dc7da22871cdad33dddc1a578a9d3a5c5e45))
+* **phone:** a paired phone is woken when Pitwall has news for it ([0123541](https://github.com/aenzenith/pitwall/commit/012354121936dd967df9cb1094218c1c31b32291))
+* **phone:** a paired phone types by voice through this Mac's whisper ([41b129b](https://github.com/aenzenith/pitwall/commit/41b129b04eda9639a071191e5c70dec6e802b4ac))
+* **phone:** Pitwall answers a paired phone over the local network or Tailscale ([4e225bb](https://github.com/aenzenith/pitwall/commit/4e225bbe4cb211dabdb83394344ba76591d04670))
+* **phone:** Settings › Phone links to the phone app's download page ([3d8b7d7](https://github.com/aenzenith/pitwall/commit/3d8b7d72a242386bf246822783a2cd450346ddb0))
+
 ## [1.42.7](https://github.com/aenzenith/pitwall/compare/v1.42.6...v1.42.7) (2026-12-18)
 
 
