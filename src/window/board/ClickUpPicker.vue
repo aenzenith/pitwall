@@ -93,10 +93,26 @@ function toggle(task: TaskRow): void {
   picked.value = next;
 }
 
+/** The row the keys are on: the kit's light stands on it (`data-on`), the picked ones lit under it
+ * (`data-sel`); a click leaves no light behind. */
+const keyed = ref<string | null>(null);
+
+function onRowFocus(event: FocusEvent, task: TaskRow): void {
+  keyed.value = (event.target as HTMLElement).matches(":focus-visible") ? task.id : null;
+}
+
 function onRowKey(event: KeyboardEvent, task: TaskRow): void {
+  // ⌘↵ / Ctrl+↵ is the sheet's own (it sends), never a row's tick.
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.key === " " || event.key === "Enter") {
     event.preventDefault();
     toggle(task);
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    let next = event.currentTarget as HTMLElement | null;
+    do next = (event.key === "ArrowDown" ? next?.nextElementSibling : next?.previousElementSibling) as HTMLElement | null;
+    while (next && next.tabIndex < 0);
+    next?.focus();
   }
 }
 
@@ -168,17 +184,22 @@ function openSettings(): void {
         </label>
       </div>
 
-      <div v-if="state === 'pick' && shownTasks.length" class="rows" role="listbox" aria-multiselectable="true" :aria-label="t('clickup.pick.title')">
+      <div v-if="state === 'pick' && shownTasks.length" class="rows" data-h="list" role="listbox" aria-multiselectable="true" :aria-label="t('clickup.pick.title')">
         <div
           v-for="task in shownTasks"
           :key="task.id"
           :class="['row', { board: task.board }]"
+          data-h="row"
           role="option"
-          :aria-selected="picked.has(task.id)"
+          :aria-checked="picked.has(task.id)"
+          :data-sel="picked.has(task.id) ? '1' : undefined"
+          :data-on="keyed === task.id ? '1' : undefined"
           :aria-disabled="task.board"
           :tabindex="task.board ? -1 : 0"
           @click="toggle(task)"
           @keydown="onRowKey($event, task)"
+          @focus="onRowFocus($event, task)"
+          @blur="keyed = null"
         >
           <span v-if="task.board" class="onboard">{{ t("clickup.pick.onBoard") }}</span>
           <input v-else type="checkbox" data-h="check" :checked="picked.has(task.id)" tabindex="-1" aria-hidden="true" @click.stop="toggle(task)" />
@@ -328,12 +349,15 @@ function openSettings(): void {
   color: var(--faint);
 }
 
+/* The kit's list: its rows lit by the kit (picked ones' ground, the keys' light), no hand ground. */
 .rows {
   max-height: min(360px, 50vh);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--line-soft);
+  gap: 2px;
+  margin: 0 -6px;
+  padding: 2px 0;
 }
 
 .row {
@@ -343,9 +367,13 @@ function openSettings(): void {
   align-items: center;
   gap: 10px;
   height: 36px;
-  padding: 0 6px 0 2px;
-  border-bottom: 1px solid var(--line-soft);
+  padding: 0 10px 0 2px;
   outline: none;
+  cursor: pointer;
+}
+
+.row.board {
+  cursor: default;
 }
 
 .row input {
@@ -373,11 +401,6 @@ function openSettings(): void {
   color: var(--text-faint);
   text-align: right;
   white-space: nowrap;
-}
-
-.row[aria-selected="true"],
-.row:focus-visible {
-  background: rgba(255, 255, 255, 0.035);
 }
 
 .row.board .name,
