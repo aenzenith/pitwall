@@ -1,0 +1,984 @@
+//! One phone's connection: its handshake (a pairing, or a paired phone coming back), then the
+//! encrypted stream of requests, replies and events (`docs/PROTOCOL.md` of the phone app). The
+//! reader runs on the connection's own thread, the writer on another, fed by a queue; what a tab
+//! sends a phone that doesn't keep up is dropped past 1 MiB, and the phone is told to read the tab
+//! again. Nothing that passes is written down or logged.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::io::BufReader;
+use std::net::{IpAddr, Shutdown, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use pitwall_link::noise::{self, Hand, MODE_DAILY, MODE_PAIR};
+use pitwall_link::rights::{self, Need};
+use pitwall_link::view::PhoneView;
+use pitwall_link::wire::Sender;
+use serde_json::{json, Value};
+
+use super::{mac_name, now_ms, Pairing, Stage};
+use crate::core::Core;
+
+/// What may wait for a phone of one tab's output before it is dropped.
+const TAB_QUEUE_MAX: usize = 1 << 20;
+/// Chat frames held for a chat while its opening reply goes, at most.
+const CHAT_PENDING_MAX: usize = 4096;
+/// All that may wait for one phone.
+const QUEUE_MAX: usize = 8 << 20;
+const PING_EVERY: Duration = Duration::from_secs(20);
+/// A phone heard from for this long is gone.
+const SILENCE: Duration = Duration::from_secs(60);
+const HANDSHAKE: Duration = Duration::from_secs(10);
+/// How long the Mac waits for the user's answer to a pairing's six digits.
+const CONFIRM_WAIT: Duration = Duration::from_secs(120);
+
+enum Item {
+    Msg(Vec<u8>),
+    Tab { tab: u64, bytes: Vec<u8> },
+}
+
+#[derive(Default)]
+struct Queue {
+    items: VecDeque<Item>,
+    tab_bytes: HashMap<u64, usize>,
+    /// Everything waiting, in bytes: a phone that reads no more is let go past `QUEUE_MAX`.
+    bytes: usize,
+}
+
+/// A tab or a chat a phone watches: what comes before its first reply was read is held, then
+/// whatever came after the reply's `seq` goes.
+struct Watch<T> {
+    floor: Option<u64>,
+    ready: Option<u64>,
+    pending: Vec<(u64, T)>,
+    size: Option<(u16, u16)>,
+}
+
+impl<T> Watch<T> {
+    fn new() -> Self {
+        Watch { floor: None, ready: None, pending: Vec::new(), size: None }
+    }
+}
+
+/// The write grant (`tab.write`): one tab, this connection.
+pub(super) struct Grant {
+    pub tab: u64,
+    opened: Instant,
+    last: Instant,
+    /// When the tab was last judged able to take keys, and what came of it.
+    judged: Option<(Instant, bool)>,
+}
+
+fn grant_ran_out(grant: &Grant, idle: Option<u32>, max: Option<u32>) -> Option<&'static str> {
+    let minutes = |minutes: u32| Duration::from_secs(u64::from(minutes) * 60);
+    if max.is_some_and(|max| grant.opened.elapsed() >= minutes(max)) {
+        return Some("max");
+    }
+    if idle.is_some_and(|idle| grant.last.elapsed() >= minutes(idle)) {
+        return Some("idle");
+    }
+    None
+}
+
+#[derive(Default)]
+struct Rate {
+    second: Option<Instant>,
+    frames: u32,
+    bytes: usize,
+    opens: VecDeque<Instant>,
+}
+
+#[derive(Default)]
+struct State {
+    last_id: u64,
+    view: bool,
+    last_view: Option<String>,
+    view_seq: u64,
+    tabs: HashMap<u64, Watch<String>>,
+    chats: HashMap<u64, Watch<Vec<Value>>>,
+    outputs: HashSet<(String, Option<String>)>,
+    grant: Option<Grant>,
+    rate: Rate,
+    /// The sessions' handles this connection was given, to their agent and id.
+    handles: HashMap<String, (crate::agent::Agent, String)>,
+    /// Counts the sessions' changes (`forget_judged`): a judgment begun before one is not kept.
+    judge_epoch: u64,
+}
+
+pub(super) struct Conn {
+    pub peer: IpAddr,
+    pub device: String,
+    pub name: String,
+    /// The handshake's hash: what each act's signature is bound to.
+    pub hash: [u8; 32],
+    /// The phone's act key (SubjectPublicKeyInfo DER).
+    pub act: Vec<u8>,
+    /// A salt of its own for the sessions' handles.
+    salt: [u8; 32],
+    queue: Mutex<Queue>,
+    wake: Condvar,
+    closed: AtomicBool,
+    stream: TcpStream,
+    state: Mutex<State>,
+}
+
+fn event(name: &str, data: Value) -> Vec<u8> {
+    serde_json::to_vec(&json!({ "ev": name, "data": data })).unwrap_or_default()
+}
+
+impl Conn {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn queue(&self) -> MutexGuard<'_, Queue> {
+        self.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn push(&self, item: Item) {
+        if self.is_closed() {
+            return;
+        }
+        let mut queue = self.queue();
+        if let Item::Tab { tab, bytes } = &item {
+            let held = queue.tab_bytes.entry(*tab).or_default();
+            *held += bytes.len();
+            if *held > TAB_QUEUE_MAX {
+                // The phone fell behind on this tab or chat: what waited of it is dropped (and no
+                // longer counted), and it is told to take the whole of it again.
+                let tab = *tab;
+                let mut dropped = 0;
+                queue.items.retain(|item| match item {
+                    Item::Tab { tab: of, bytes } if *of == tab => {
+                        dropped += bytes.len();
+                        false
+                    }
+                    _ => true,
+                });
+                queue.bytes = queue.bytes.saturating_sub(dropped);
+                queue.tab_bytes.remove(&tab);
+                queue.items.push_back(Item::Msg(event("tab-reset", json!({ "tab": tab }))));
+                drop(queue);
+                let mut state = self.state();
+                state.tabs.remove(&tab);
+                state.chats.remove(&tab);
+                drop(state);
+                self.wake.notify_all();
+                return;
+            }
+        }
+        queue.bytes += match &item {
+            Item::Msg(bytes) | Item::Tab { bytes, .. } => bytes.len(),
+        };
+        if queue.bytes > QUEUE_MAX {
+            drop(queue);
+            self.close();
+            return;
+        }
+        queue.items.push_back(item);
+        drop(queue);
+        self.wake.notify_all();
+    }
+
+    pub fn send_event(&self, name: &str, data: Value) {
+        self.push(Item::Msg(event(name, data)));
+    }
+
+    fn reply(&self, id: u64, result: Result<Value, (&'static str, String)>) {
+        let message = match result {
+            Ok(data) => json!({ "id": id, "ok": true, "data": data }),
+            Err((code, text)) => json!({ "id": id, "ok": false, "err": code, "msg": text }),
+        };
+        self.push(Item::Msg(serde_json::to_vec(&message).unwrap_or_default()));
+    }
+
+    /// Output of tab `id`, for a phone that watches it.
+    pub fn tab_output(&self, id: u64, seq: u64, data: &str) {
+        let mut state = self.state();
+        let Some(watch) = state.tabs.get_mut(&id) else {
+            return;
+        };
+        match watch.floor {
+            None => {
+                watch.pending.push((seq, data.to_string()));
+                if watch.pending.iter().map(|(_, data)| data.len()).sum::<usize>() > TAB_QUEUE_MAX {
+                    state.tabs.remove(&id);
+                    drop(state);
+                    self.send_event("tab-reset", json!({ "tab": id }));
+                }
+            }
+            Some(floor) if seq > floor => {
+                let bytes = event("tab", json!({ "tab": id, "seq": seq, "data": data }));
+                drop(state);
+                self.push(Item::Tab { tab: id, bytes });
+            }
+            Some(_) => {}
+        }
+    }
+
+    pub fn tab_exit(&self, id: u64) {
+        let (watched, granted) = {
+            let mut state = self.state();
+            let watched = state.tabs.remove(&id).is_some();
+            let granted = state.grant.as_ref().is_some_and(|grant| grant.tab == id);
+            (watched, granted)
+        };
+        if granted {
+            self.end_grant("gone");
+        }
+        if watched {
+            self.send_event("tab-exit", json!({ "tab": id }));
+        }
+    }
+
+    pub fn chat_frames(&self, id: u64, seq: u64, frames: &[Value]) {
+        let mut state = self.state();
+        let Some(watch) = state.chats.get_mut(&id) else {
+            return;
+        };
+        match watch.floor {
+            None => {
+                watch.pending.push((seq, frames.to_vec()));
+                // Held while its opening reply goes: as a tab's, never without end.
+                if watch.pending.iter().map(|(_, frames)| frames.len()).sum::<usize>() > CHAT_PENDING_MAX {
+                    state.chats.remove(&id);
+                    drop(state);
+                    self.send_event("tab-reset", json!({ "tab": id }));
+                }
+            }
+            Some(floor) if seq > floor => {
+                // Only the frames past what the phone holds: a batch's `seq` is its last frame's.
+                let first = seq + 1 - frames.len() as u64;
+                let skip = floor.saturating_add(1).saturating_sub(first) as usize;
+                let fresh: Vec<Value> = frames.iter().skip(skip).cloned().collect();
+                let bytes = event("chat", json!({ "tab": id, "seq": seq, "frames": fresh }));
+                drop(state);
+                self.push(Item::Tab { tab: id, bytes });
+            }
+            Some(_) => {}
+        }
+    }
+
+    pub fn chat_exit(&self, id: u64) {
+        let watched = self.state().chats.remove(&id).is_some();
+        if watched {
+            self.send_event("chat-exit", json!({ "tab": id }));
+        }
+    }
+
+    pub fn output(&self, path: &str, job: Option<&str>, lines: &[String], launch: &[String]) {
+        let wanted = self.state().outputs.contains(&(path.to_string(), job.map(str::to_string)));
+        if wanted {
+            let shown = super::verbs::phone_lines(lines, launch);
+            if !shown.is_empty() {
+                self.send_event("output", json!({ "project": super::project_key(path), "job": job, "lines": shown }));
+            }
+        }
+    }
+
+    /// The grant ran out: its idle minutes with no key, or its minutes in all.
+    pub fn grant_over(&self, idle: Option<u32>, max: Option<u32>) -> Option<&'static str> {
+        let state = self.state();
+        grant_ran_out(state.grant.as_ref()?, idle, max)
+    }
+
+    pub fn end_grant(&self, why: &str) {
+        let ended = self.state().grant.take();
+        if let Some(grant) = ended {
+            self.send_event("grant-end", json!({ "tab": grant.tab, "why": why }));
+        }
+    }
+
+    pub fn grant_tab(&self) -> Option<u64> {
+        self.state().grant.as_ref().map(|grant| grant.tab)
+    }
+
+    pub(super) fn open_grant(&self, tab: u64) {
+        let now = Instant::now();
+        let old = self.state().grant.replace(Grant { tab, opened: now, last: now, judged: None });
+        if let Some(old) = old.filter(|old| old.tab != tab) {
+            self.send_event("grant-end", json!({ "tab": old.tab, "why": "off" }));
+        }
+    }
+
+    /// The grant on `tab`, while it lasts: one that ran out ends here, whatever the view's loop
+    /// has seen of it yet.
+    pub(super) fn live_grant(&self, tab: u64, idle: Option<u32>, max: Option<u32>) -> Result<Instant, &'static str> {
+        let over = {
+            let state = self.state();
+            let grant = state.grant.as_ref().filter(|grant| grant.tab == tab).ok_or("grant")?;
+            match grant_ran_out(grant, idle, max) {
+                None => return Ok(grant.opened),
+                Some(why) => why,
+            }
+        };
+        self.end_grant(over);
+        Err("grant")
+    }
+
+    /// A chat's message under the grant: the grant must hold, and the message counts as a key.
+    pub(super) fn grant_holds(&self, tab: u64, idle: Option<u32>, max: Option<u32>) -> Result<(), &'static str> {
+        let opened = self.live_grant(tab, idle, max)?;
+        let mut state = self.state();
+        let grant = state.grant.as_mut().filter(|grant| grant.tab == tab && grant.opened == opened).ok_or("grant")?;
+        grant.last = Instant::now();
+        Ok(())
+    }
+
+    /// Whether the grant's tab may take keys now (`judge`). A refusal is kept a quarter second; a
+    /// yes as long, but any change of the sessions' state forgets it (`forget_judged`), so a
+    /// dialog that opened is never typed into on an older yes. Only a key let through counts
+    /// against the grant's idle minutes.
+    pub(super) fn keys_ok(&self, tab: u64, idle: Option<u32>, max: Option<u32>, judge: impl Fn() -> bool) -> Result<(), &'static str> {
+        let opened = self.live_grant(tab, idle, max)?;
+        // A change of the sessions while it is judged (a dialog opening) makes that judgment
+        // stale: it is judged again, twice at most, and a yes from before the change never lets
+        // keys through nor stays for the next ones.
+        let mut tries = 0;
+        let ok = loop {
+            let (cached, epoch) = {
+                let state = self.state();
+                let grant = state.grant.as_ref().filter(|grant| grant.tab == tab && grant.opened == opened).ok_or("grant")?;
+                (grant.judged.filter(|(at, _)| at.elapsed() < Duration::from_millis(250)).map(|(_, ok)| ok), state.judge_epoch)
+            };
+            let ok = match cached {
+                Some(ok) => ok,
+                None => judge(),
+            };
+            // The grant may have ended while it was judged: the keys go nowhere then.
+            let mut state = self.state();
+            let fresh = state.judge_epoch == epoch;
+            let grant = state.grant.as_mut().filter(|grant| grant.tab == tab && grant.opened == opened).ok_or("grant")?;
+            if fresh {
+                if cached.is_none() {
+                    grant.judged = Some((Instant::now(), ok));
+                }
+                break ok;
+            }
+            grant.judged = None;
+            tries += 1;
+            if tries == 2 {
+                return Err("refused");
+            }
+        };
+        let mut state = self.state();
+        let grant = state.grant.as_mut().filter(|grant| grant.tab == tab && grant.opened == opened).ok_or("grant")?;
+        if !ok {
+            return Err("refused");
+        }
+        grant.last = Instant::now();
+        Ok(())
+    }
+
+    /// The sessions' state changed: no judgment of before stands.
+    pub fn forget_judged(&self) {
+        let mut state = self.state();
+        state.judge_epoch += 1;
+        if let Some(grant) = state.grant.as_mut() {
+            grant.judged = None;
+        }
+    }
+
+    /// Keys of `bytes` within the rates (64 frames and 16 KiB a second).
+    pub(super) fn rate_keys(&self, bytes: usize) -> bool {
+        let mut state = self.state();
+        let rate = &mut state.rate;
+        if rate.second.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
+            rate.second = Some(Instant::now());
+            rate.frames = 0;
+            rate.bytes = 0;
+        }
+        rate.frames += 1;
+        rate.bytes += bytes;
+        rate.frames <= 64 && rate.bytes <= 16 * 1024
+    }
+
+    /// A tab opened: four a minute at most.
+    pub(super) fn rate_open(&self) -> bool {
+        let mut state = self.state();
+        let opens = &mut state.rate.opens;
+        while opens.front().is_some_and(|at| at.elapsed() >= Duration::from_secs(60)) {
+            opens.pop_front();
+        }
+        if opens.len() >= 4 {
+            return false;
+        }
+        opens.push_back(Instant::now());
+        true
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::SeqCst)
+    }
+
+    pub fn close(&self) {
+        if !self.closed.swap(true, Ordering::SeqCst) {
+            let _ = self.stream.shutdown(Shutdown::Both);
+            self.wake.notify_all();
+        }
+    }
+
+    pub fn wants_view(&self) -> bool {
+        self.state().view
+    }
+
+    pub(super) fn subscribe_view(&self) {
+        self.state().view = true;
+    }
+
+    /// The view, when it changed since the last one sent.
+    pub fn send_view(&self, mut view: PhoneView) {
+        let mut state = self.state();
+        view.seq = 0;
+        let text = serde_json::to_string(&view).unwrap_or_default();
+        if state.last_view.as_deref() == Some(&text) {
+            return;
+        }
+        state.last_view = Some(text);
+        state.view_seq += 1;
+        view.seq = state.view_seq;
+        drop(state);
+        self.send_event("view", serde_json::to_value(&view).unwrap_or_default());
+    }
+
+    /// The view as a reply's data (`view.sub`), noted as sent.
+    pub(super) fn view_reply(&self, mut view: PhoneView) -> Value {
+        let mut state = self.state();
+        view.seq = 0;
+        state.last_view = serde_json::to_string(&view).ok();
+        state.view_seq += 1;
+        view.seq = state.view_seq;
+        serde_json::to_value(&view).unwrap_or_default()
+    }
+
+    pub fn watched_tabs(&self) -> Vec<u64> {
+        let state = self.state();
+        state.tabs.keys().chain(state.chats.keys()).copied().collect()
+    }
+
+    pub(super) fn watches(&self, tab: u64) -> bool {
+        let state = self.state();
+        state.tabs.contains_key(&tab) || state.chats.contains_key(&tab)
+    }
+
+    /// Starts watching a tab: what comes meanwhile is held until `settle` once its reply went.
+    pub(super) fn watch_tab(&self, tab: u64) {
+        self.state().tabs.insert(tab, Watch::new());
+    }
+
+    pub(super) fn tab_ready(&self, tab: u64, seq: u64, size: (u16, u16)) {
+        if let Some(watch) = self.state().tabs.get_mut(&tab) {
+            watch.ready = Some(seq);
+            watch.size = Some(size);
+        }
+    }
+
+    pub(super) fn unwatch_tab(&self, tab: u64) {
+        let mut state = self.state();
+        state.tabs.remove(&tab);
+        state.chats.remove(&tab);
+    }
+
+    pub(super) fn watch_chat(&self, tab: u64) {
+        self.state().chats.insert(tab, Watch::new());
+    }
+
+    pub(super) fn chat_ready(&self, tab: u64, seq: u64) {
+        if let Some(watch) = self.state().chats.get_mut(&tab) {
+            watch.ready = Some(seq);
+        }
+    }
+
+    /// After a reply went: the watches it began take what came meanwhile past their `seq`.
+    fn settle(&self) {
+        let mut state = self.state();
+        let mut out = Vec::new();
+        for (tab, watch) in state.tabs.iter_mut() {
+            if let (None, Some(ready)) = (watch.floor, watch.ready) {
+                watch.floor = Some(ready);
+                for (seq, data) in watch.pending.drain(..).filter(|(seq, _)| *seq > ready) {
+                    out.push(Item::Tab { tab: *tab, bytes: event("tab", json!({ "tab": tab, "seq": seq, "data": data })) });
+                }
+            }
+        }
+        for (tab, watch) in state.chats.iter_mut() {
+            if let (None, Some(ready)) = (watch.floor, watch.ready) {
+                watch.floor = Some(ready);
+                for (seq, frames) in watch.pending.drain(..).filter(|(seq, _)| *seq > ready) {
+                    let first = seq + 1 - frames.len() as u64;
+                    let skip = ready.saturating_add(1).saturating_sub(first) as usize;
+                    let fresh: Vec<Value> = frames.into_iter().skip(skip).collect();
+                    out.push(Item::Tab { tab: *tab, bytes: event("chat", json!({ "tab": tab, "seq": seq, "frames": fresh })) });
+                }
+            }
+        }
+        drop(state);
+        for item in out {
+            self.push(item);
+        }
+    }
+
+    /// The sizes of the watched tabs, told when the Mac changed one.
+    pub(super) fn check_sizes(&self, size_of: impl Fn(u64) -> Option<(u16, u16)>) {
+        let changed: Vec<(u64, (u16, u16))> = {
+            let mut state = self.state();
+            let mut changed = Vec::new();
+            for (tab, watch) in state.tabs.iter_mut().filter(|(_, watch)| watch.floor.is_some()) {
+                if let Some(size) = size_of(*tab).filter(|size| Some(*size) != watch.size) {
+                    watch.size = Some(size);
+                    changed.push((*tab, size));
+                }
+            }
+            changed
+        };
+        for (tab, (cols, rows)) in changed {
+            self.send_event("tab-size", json!({ "tab": tab, "cols": cols, "rows": rows }));
+        }
+    }
+
+    pub(super) fn subscribe_output(&self, path: String, job: Option<String>, on: bool) {
+        let mut state = self.state();
+        if on {
+            if state.outputs.len() < 16 {
+                state.outputs.insert((path, job));
+            }
+        } else {
+            state.outputs.remove(&(path, job));
+        }
+    }
+
+    /// The handle a session goes by on this connection.
+    pub(super) fn handle_of(&self, agent: crate::agent::Agent, session: &str) -> String {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(self.salt);
+        hasher.update(if agent == crate::agent::Agent::Codex { b"codex\0".as_slice() } else { b"claude\0".as_slice() });
+        hasher.update(session.as_bytes());
+        let handle = pitwall_link::hex(&hasher.finalize()[..6]);
+        let mut state = self.state();
+        if state.handles.len() > 4096 {
+            state.handles.clear();
+        }
+        state.handles.insert(handle.clone(), (agent, session.to_string()));
+        handle
+    }
+
+    pub(super) fn session_of(&self, handle: &str) -> Option<(crate::agent::Agent, String)> {
+        self.state().handles.get(handle).cloned()
+    }
+}
+
+/// The writer: the queue in order, a ping when nothing went for a while.
+fn write_loop(conn: Arc<Conn>, mut sender: Sender, mut out: TcpStream) {
+    let mut last = Instant::now();
+    loop {
+        let items: Vec<Item> = {
+            let mut queue = conn.queue();
+            while queue.items.is_empty() && !conn.is_closed() {
+                let wait = PING_EVERY.saturating_sub(last.elapsed());
+                if wait.is_zero() {
+                    break;
+                }
+                queue = conn.wake.wait_timeout(queue, wait).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
+            }
+            queue.tab_bytes.clear();
+            queue.bytes = 0;
+            queue.items.drain(..).collect()
+        };
+        if conn.is_closed() {
+            return;
+        }
+        let items = if items.is_empty() { vec![Item::Msg(event("ping", Value::Null))] } else { items };
+        for item in items {
+            let bytes = match item {
+                Item::Msg(bytes) | Item::Tab { bytes, .. } => bytes,
+            };
+            if sender.send(&mut out, &bytes).is_err() {
+                conn.close();
+                return;
+            }
+        }
+        last = Instant::now();
+    }
+}
+
+/// A connection, from its first byte to its end.
+pub(super) fn serve(core: Weak<Core>, stream: TcpStream, peer: IpAddr, generation: u64) {
+    // macOS hands an accepted socket the listener's non-blocking mode.
+    if stream.set_nonblocking(false).is_err() {
+        return;
+    }
+    let _ = stream.set_nodelay(true);
+    let _ = stream.set_read_timeout(Some(HANDSHAKE));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(20)));
+    let (Ok(reader), Ok(writer)) = (stream.try_clone(), stream.try_clone()) else {
+        return;
+    };
+    let mut input = BufReader::new(reader);
+    match noise::read_mode(&mut input) {
+        Ok(MODE_PAIR) => pair(core, input, writer, peer, generation),
+        Ok(MODE_DAILY) => daily(core, input, writer, stream, peer, generation),
+        _ => {}
+    }
+}
+
+/// A phone pairing: it shows the QR's secret, the user compares six digits and says yes.
+fn pair(core: Weak<Core>, mut input: BufReader<TcpStream>, mut output: TcpStream, peer: IpAddr, generation: u64) {
+    let Some(core) = core.upgrade() else {
+        return;
+    };
+    let shared = Arc::clone(&core.door.shared);
+    let (psk, pair_id, key, level, terminal) = {
+        let pairing = shared.pairing();
+        let Some(found) = pairing.as_ref().filter(|found| found.stage == Stage::Waiting && !found.claimed && now_ms() <= found.until) else {
+            return;
+        };
+        (found.psk, found.id.clone(), shared.store().key().clone(), found.level, found.terminal)
+    };
+    let Ok(mut hand) = Hand::responder(Some(&psk), &key) else {
+        return;
+    };
+    let Ok(payload) = hand.read(&mut input) else {
+        return;
+    };
+    let Ok(hello) = serde_json::from_slice::<Value>(&payload) else {
+        return;
+    };
+    let name = hello.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+    let act = hello.get("act").and_then(Value::as_str).and_then(pitwall_link::unb64);
+    let locked = hello.get("lock").and_then(Value::as_bool) == Some(true);
+    let ours = hello.get("kind").and_then(Value::as_str) == Some("pair") && hello.get("pair").and_then(Value::as_str) == Some(pair_id.as_str());
+    let Some(act) = act.filter(|act| ours && locked && pitwall_link::act::key_ok(act)) else {
+        return;
+    };
+    // One phone at a time for a QR.
+    {
+        let mut pairing = shared.pairing();
+        match pairing.as_mut() {
+            Some(found) if found.id == pair_id && found.stage == Stage::Waiting && !found.claimed => found.claimed = true,
+            _ => return,
+        }
+    }
+    let unclaim = || {
+        if let Some(found) = shared.pairing().as_mut().filter(|found| found.id == pair_id) {
+            found.claimed = false;
+        }
+    };
+    let remote = hand.remote();
+    let mac = json!({ "mac": mac_name() });
+    if hand.write(&mut output, &serde_json::to_vec(&mac).unwrap_or_default()).is_err() {
+        unclaim();
+        return;
+    }
+    let Ok((mut sender, mut receiver, hash)) = hand.finish() else {
+        unclaim();
+        return;
+    };
+    let _ = input.get_ref().set_read_timeout(Some(Duration::from_secs(30)));
+    // Only a phone that had the secret can write this.
+    let ready = receiver.recv(&mut input).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    let (Some(remote), true) = (remote, ready.as_ref().and_then(|ready| ready.get("t")).and_then(Value::as_str) == Some("pair-ready")) else {
+        unclaim();
+        return;
+    };
+    let sas = noise::sas(&hash);
+    {
+        let mut pairing = shared.pairing();
+        match pairing.as_mut() {
+            // The QR's two minutes hold to here: a phone that came late is not asked about.
+            Some(found) if found.id == pair_id && now_ms() <= found.until => found.stage = Stage::Confirm { sas: sas.clone(), name: name.clone(), answer: None },
+            Some(found) if found.id == pair_id => {
+                found.stage = Stage::Done { paired: false, why: Some("expired") };
+                drop(pairing);
+                core.notify();
+                return;
+            }
+            _ => return,
+        }
+    }
+    core.notify();
+    // The user's yes or no, two minutes at most.
+    let asked = Instant::now();
+    let yes = {
+        let mut pairing = shared.pairing();
+        loop {
+            match pairing.as_ref() {
+                Some(Pairing { id, stage: Stage::Confirm { answer: Some(answer), .. }, .. }) if *id == pair_id => break *answer,
+                Some(Pairing { id, stage: Stage::Confirm { .. }, .. }) if *id == pair_id => {}
+                _ => break false,
+            }
+            if asked.elapsed() >= CONFIRM_WAIT {
+                break false;
+            }
+            pairing = shared.answered.wait_timeout(pairing, Duration::from_secs(1)).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
+        }
+    };
+    // A door turned off while the user was asked pairs no phone.
+    // Paired only through the door as it stands: on, this path let in, the same listener. Checked
+    // again once written, so a door closed meanwhile takes the phone back out.
+    let door_open = || {
+        let (on, lan, tailscale) = {
+            let settings = &core.lock().settings.phone_door;
+            (settings.on, settings.lan, settings.tailscale)
+        };
+        on && super::let_in(peer, lan, tailscale) && shared.generation.load(Ordering::SeqCst) == generation
+    };
+    let mut added = if yes && door_open() { shared.store().add(&name, &remote, &act, level, terminal).ok() } else { None };
+    if let Some(device) = added.as_ref().filter(|_| !door_open()) {
+        let _ = shared.store().remove(&device.id);
+        added = None;
+    }
+    let message = match &added {
+        Some(device) => json!({ "ev": "paired", "device": device.id, "level": device.level, "terminal": device.terminal }),
+        None => json!({ "ev": "refused" }),
+    };
+    let _ = sender.send(&mut output, &serde_json::to_vec(&message).unwrap_or_default());
+    {
+        let mut pairing = shared.pairing();
+        if let Some(found) = pairing.as_mut().filter(|found| found.id == pair_id) {
+            let timed_out = !yes && asked.elapsed() >= CONFIRM_WAIT;
+            found.stage = Stage::Done { paired: added.is_some(), why: if added.is_some() { None } else if timed_out { Some("expired") } else if yes { Some("full") } else { Some("refused") } };
+        }
+    }
+    core.notify();
+    thread::sleep(Duration::from_millis(300));
+    let _ = output.shutdown(Shutdown::Both);
+}
+
+/// A paired phone coming back: a key the door knows, or nothing written back at all.
+fn daily(core: Weak<Core>, mut input: BufReader<TcpStream>, mut output: TcpStream, stream: TcpStream, peer: IpAddr, generation: u64) {
+    let Some(strong) = core.upgrade() else {
+        return;
+    };
+    let shared = Arc::clone(&strong.door.shared);
+    let key = shared.store().key().clone();
+    let Ok(mut hand) = Hand::responder(None, &key) else {
+        return;
+    };
+    let Ok(payload) = hand.read(&mut input) else {
+        return;
+    };
+    let Some(remote) = hand.remote() else {
+        return;
+    };
+    let Some(device) = shared.store().by_noise(&remote).cloned() else {
+        // Not a phone of ours: no answer.
+        return;
+    };
+    let said = serde_json::from_slice::<Value>(&payload).ok();
+    if said.as_ref().and_then(|said| said.get("device")).and_then(Value::as_str).is_some_and(|id| id != device.id) {
+        return;
+    }
+    let mac = json!({ "mac": mac_name() });
+    if hand.write(&mut output, &serde_json::to_vec(&mac).unwrap_or_default()).is_err() {
+        return;
+    }
+    let Ok((sender, mut receiver, hash)) = hand.finish() else {
+        return;
+    };
+    let conn = Arc::new(Conn {
+        peer,
+        device: device.id.clone(),
+        name: device.name.clone(),
+        hash,
+        act: pitwall_link::unb64(&device.act).unwrap_or_default(),
+        salt: pitwall_link::random32(),
+        queue: Mutex::new(Queue::default()),
+        wake: Condvar::new(),
+        closed: AtomicBool::new(false),
+        stream,
+        state: Mutex::new(State::default()),
+    });
+    // The door as it stands now, not as it stood when the phone knocked: one turned off, or the
+    // phone's path, meanwhile lets nothing in. Looked at again once the connection is listed, so
+    // a door closing meanwhile either finds it there or is seen here.
+    let door_open = || {
+        let (on, lan, tailscale) = {
+            let settings = &strong.lock().settings.phone_door;
+            (settings.on, settings.lan, settings.tailscale)
+        };
+        on && super::let_in(peer, lan, tailscale) && shared.generation.load(Ordering::SeqCst) == generation
+    };
+    if !door_open() {
+        return;
+    }
+    // One connection a phone: an older one of it goes, its grant with it.
+    let older: Vec<Arc<Conn>> = {
+        let mut conns = shared.conns();
+        let older = conns.iter().filter(|other| other.device == device.id).cloned().collect();
+        conns.retain(|other| other.device != device.id);
+        conns.push(Arc::clone(&conn));
+        older
+    };
+    for other in older {
+        other.end_grant("off");
+        other.close();
+    }
+    shared.live.store(true, Ordering::Relaxed);
+    if !door_open() {
+        conn.close();
+        return;
+    }
+    shared.store().seen(&device.id);
+    drop(strong);
+    {
+        let conn = Arc::clone(&conn);
+        let _ = thread::Builder::new().name("phone-write".into()).spawn(move || write_loop(conn, sender, output));
+    }
+    let _ = input.get_ref().set_read_timeout(Some(SILENCE));
+    while !conn.is_closed() {
+        let Ok(bytes) = receiver.recv(&mut input) else {
+            break;
+        };
+        let Some(core) = core.upgrade() else {
+            break;
+        };
+        handle(&core, &conn, &bytes);
+        conn.settle();
+    }
+    conn.close();
+    if let Some(core) = core.upgrade() {
+        core.door.shared.dirty.store(true, Ordering::Relaxed);
+    }
+}
+
+/// One request: its id, its right, its signature, then the verb.
+fn handle(core: &Arc<Core>, conn: &Arc<Conn>, bytes: &[u8]) {
+    // Only a connection the door still lists is heard: one cut or replaced meanwhile is closed.
+    if conn.is_closed() || !core.door.shared.conns().iter().any(|listed| Arc::ptr_eq(listed, conn)) {
+        conn.close();
+        return;
+    }
+    let Ok(request) = serde_json::from_slice::<Value>(bytes) else {
+        conn.close();
+        return;
+    };
+    let Some(id) = request.get("id").and_then(Value::as_u64) else {
+        conn.close();
+        return;
+    };
+    {
+        let mut state = conn.state();
+        if id <= state.last_id {
+            drop(state);
+            conn.close();
+            return;
+        }
+        state.last_id = id;
+    }
+    let verb_name = request.get("verb").and_then(Value::as_str).unwrap_or("");
+    let args = request.get("args").cloned().unwrap_or_else(|| json!({}));
+    let Some(verb) = rights::find(verb_name) else {
+        conn.reply(id, Err(("bad", "unknown verb".into())));
+        return;
+    };
+    let Some((level, terminal)) = core.phone_rights(&conn.device) else {
+        conn.send_event("revoked", Value::Null);
+        conn.close();
+        return;
+    };
+    if !rights::allowed(verb, level, terminal) {
+        conn.reply(id, Err(("level", String::new())));
+        return;
+    }
+    let signed = verb.signed && !(verb.name == "tab.write" && args.get("on").and_then(Value::as_bool) == Some(false));
+    if signed {
+        let good = request.get("sig").and_then(Value::as_str).and_then(pitwall_link::unb64).is_some_and(|signature| {
+            let bytes = pitwall_link::act::act_bytes(&conn.device, &conn.hash, id, verb.name, &args);
+            pitwall_link::act::verify(&conn.act, &bytes, &signature)
+        });
+        if !good {
+            conn.reply(id, Err(("sig", String::new())));
+            return;
+        }
+    }
+    if verb.need == Need::Grant {
+        let tab = args.get("tab").and_then(Value::as_u64);
+        if tab.is_none() || tab != conn.grant_tab() {
+            conn.reply(id, Err(("grant", String::new())));
+            return;
+        }
+    }
+    let result = super::verbs::run(core, conn, verb.name, &args, level, terminal);
+    if signed && result.is_ok() {
+        core.phone_acted(conn, verb.name, &args);
+    }
+    conn.reply(id, result);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::net::TcpListener;
+
+    fn conn() -> (Conn, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (other, _) = listener.accept().unwrap();
+        let conn = Conn {
+            peer: "127.0.0.1".parse().unwrap(),
+            device: "d1".into(),
+            name: "Phone".into(),
+            hash: [0; 32],
+            act: Vec::new(),
+            salt: [0; 32],
+            queue: Mutex::new(Queue::default()),
+            wake: Condvar::new(),
+            closed: AtomicBool::new(false),
+            stream,
+            state: Mutex::new(State::default()),
+        };
+        (conn, other)
+    }
+
+    #[test]
+    fn keys_ride_on_no_old_yes_and_no_lapsed_grant() {
+        let (conn, _other) = conn();
+        conn.open_grant(5);
+        let judged = Cell::new(0);
+        let yes = || {
+            judged.set(judged.get() + 1);
+            true
+        };
+        assert_eq!(conn.keys_ok(5, None, None, yes), Ok(()));
+        assert_eq!(conn.keys_ok(5, None, None, yes), Ok(()));
+        assert_eq!(judged.get(), 1, "a yes stands a quarter second");
+        // The sessions' state changed (a dialog may have opened): judged again.
+        conn.forget_judged();
+        assert_eq!(conn.keys_ok(5, None, None, || false), Err("refused"));
+        // A yes judged while the sessions changed (a dialog opening as it was read) lets nothing
+        // through and stays for no later keys.
+        conn.forget_judged();
+        let racing = Cell::new(0);
+        assert_eq!(
+            conn.keys_ok(5, None, None, || {
+                racing.set(racing.get() + 1);
+                conn.forget_judged();
+                true
+            }),
+            Err("refused")
+        );
+        assert_eq!(racing.get(), 2, "judged twice at most");
+        assert!(conn.state().grant.as_ref().unwrap().judged.is_none());
+        // A chat's message under the grant judges nothing and leaves no yes for keys behind it.
+        conn.forget_judged();
+        assert_eq!(conn.grant_holds(5, None, None), Ok(()));
+        assert_eq!(conn.keys_ok(5, None, None, || false), Err("refused"));
+        // Refused keys don't keep the grant awake: idle for 6 minutes of a 5-minute grant, it is
+        // over at the next key, whatever the view's loop has seen.
+        conn.state().grant.as_mut().unwrap().last = Instant::now() - Duration::from_secs(6 * 60);
+        assert_eq!(conn.keys_ok(5, Some(5), None, yes), Err("grant"));
+        assert_eq!(conn.grant_tab(), None);
+        // Its minutes in all, too.
+        conn.open_grant(5);
+        conn.state().grant.as_mut().unwrap().opened = Instant::now() - Duration::from_secs(31 * 60);
+        assert_eq!(conn.grant_holds(5, None, Some(30)), Err("grant"));
+        assert_eq!(conn.grant_tab(), None);
+        // Another tab's keys never ride on this grant.
+        conn.open_grant(5);
+        assert_eq!(conn.keys_ok(6, None, None, yes), Err("grant"));
+    }
+}

@@ -735,6 +735,15 @@ export const api = {
   /** Keeps the form; resolves with the channel as stored. */
   phoneSet: (config: PhoneConfig) => invoke<PhoneView>("phone_set", { config }),
   /** Sends a test message and waits for the channel's answer; rejects with why it didn't arrive. */
+  phoneStatus: () => invoke<import("./types").PhoneStatus>("phone_status"),
+  phoneDoorSet: (door: import("./types").PhoneDoor) => invoke("phone_door_set", { door }),
+  phonePairStart: (level: import("./types").PhoneLevel, terminal: import("./types").PhoneTerminal) => invoke<import("./types").PhoneStatus>("phone_pair_start", { level, terminal }),
+  phonePairAnswer: (yes: boolean) => invoke("phone_pair_answer", { yes }),
+  phonePairCancel: () => invoke("phone_pair_cancel"),
+  phoneDeviceSet: (id: string, patch: { level?: import("./types").PhoneLevel; terminal?: import("./types").PhoneTerminal; name?: string }) => invoke("phone_device_set", { id, ...patch }),
+  phoneDeviceRemove: (id: string) => invoke("phone_device_remove", { id }),
+  phoneCut: (device?: string) => invoke("phone_cut", device ? { device } : {}),
+  phoneRekey: () => invoke("phone_rekey"),
   phoneTest: () => invoke("phone_test"),
   /** A fresh ntfy topic. */
   phoneTopic: () => invoke<string>("phone_topic"),

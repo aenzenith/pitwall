@@ -3,6 +3,7 @@ import { chatAgent } from "../lib/chat/agent";
 import { emitTo } from "@tauri-apps/api/event";
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 
+import PhoneTabMark from "./PhoneTabMark.vue";
 import AgentMark from "../components/AgentMark.vue";
 import ClaudeDot from "../components/ClaudeDot.vue";
 import RestStrip from "./RestStrip.vue";
@@ -3343,11 +3344,13 @@ defineExpose({ openTerminal, closeShown });
             @focus="tabTipFocus($event, term.id)"
             @blur="tabTip.hide()"
           >
-            <Icon v-if="term.by" name="radio" :class="['radio-mark', term.by, { resting: term.rest }]" :size="12" />
-            <!-- A chat's tab: a speech bubble in its agent's colour, Claude's orange, Codex's white. -->
-            <Icon v-else-if="term.kind === 'chat'" name="chat" :class="['chat-mark', chatAgent(term), { resting: term.rest }]" :size="12" />
-            <AgentMark v-else-if="term.kind !== 'shell'" :class="{ resting: term.rest }" :agent="term.kind" :size="11" />
-            <Icon v-else :name="shellIcon(term.shell)" :size="11" />
+            <PhoneTabMark :tab="term.id">
+              <Icon v-if="term.by" name="radio" :class="['radio-mark', term.by, { resting: term.rest }]" :size="12" />
+              <!-- A chat's tab: a speech bubble in its agent's colour, Claude's orange, Codex's white. -->
+              <Icon v-else-if="term.kind === 'chat'" name="chat" :class="['chat-mark', chatAgent(term), { resting: term.rest }]" :size="12" />
+              <AgentMark v-else-if="term.kind !== 'shell'" :class="{ resting: term.rest }" :agent="term.kind" :size="11" />
+              <Icon v-else :name="shellIcon(term.shell)" :size="11" />
+            </PhoneTabMark>
             <span v-if="!term.pinned" class="tab-name">{{ names.get(term.id) ?? term.name }}</span>
             <span v-if="!term.pinned && tabAccountLabel(term)" class="tab-account">{{ tabAccountLabel(term) }}</span>
             <span v-if="term.elevated" class="admin" role="img" :aria-label="t('terminal.adminBadge')"><Icon name="shield" :size="10" /></span>

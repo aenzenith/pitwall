@@ -4,6 +4,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Pitwall on your Android phone",
+        "tr": "Pitwall artık Android telefonunda",
+        "de": "Pitwall auf deinem Android-Handy",
+        "es": "Pitwall en tu móvil Android",
+        "ru": "Pitwall на вашем Android-телефоне",
+        "ja": "AndroidスマホでもPitwall",
+        "zh-Hans": "在 Android 手机上使用 Pitwall"
+      },
+      "body": {
+        "en": "Pair your phone in Settings › Phone and keep an eye on your agents from the couch: answer what they ask, follow the terminals and even type into them. It talks to your Mac directly, over your network or Tailscale.",
+        "tr": "Telefonunu Ayarlar › Telefon'dan eşleştir, ajanlarını koltuktan takip et: sorduklarını yanıtla, terminalleri izle, istersen yaz. Telefon Mac'ine doğrudan, kendi ağın ya da Tailscale üzerinden bağlanır.",
+        "de": "Koppel dein Handy unter Einstellungen › Telefon und behalte deine Agenten vom Sofa aus im Blick: beantworte ihre Fragen, schau den Terminals zu und tipp sogar hinein. Es spricht direkt mit deinem Mac, über dein Netz oder Tailscale.",
+        "es": "Vincula tu móvil en Ajustes › Teléfono y sigue a tus agentes desde el sofá: responde lo que preguntan, mira las terminales e incluso escribe en ellas. Habla directamente con tu Mac, por tu red o por Tailscale.",
+        "ru": "Подключите телефон в Настройках › Телефон и следите за агентами с дивана: отвечайте на их вопросы, смотрите терминалы и даже пишите в них. Телефон связывается с Mac напрямую — через вашу сеть или Tailscale.",
+        "ja": "設定 › 電話 でスマホをペアリングすれば、ソファからエージェントを見守れます。質問に答えたり、ターミナルを見たり、入力したりもできます。Mac とは自宅のネットワークか Tailscale で直接つながります。",
+        "zh-Hans": "在 设置 › 手机 中配对手机，躺在沙发上也能照看你的代理：回答它们的提问、查看终端，甚至直接输入。手机通过你的网络或 Tailscale 直接连接 Mac。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Open a ClickUp task from a card",
         "tr": "Karttan ClickUp görevi aç",
         "de": "ClickUp-Aufgabe direkt aus einer Karte",

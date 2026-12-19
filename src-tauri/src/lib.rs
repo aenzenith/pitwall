@@ -419,6 +419,13 @@ pub fn run() {
             core.radio_start();
             // The command line's line, when the `pitwall` command is installed.
             core.cli_start();
+            // The phone app's door, when Settings › Telefon has it on; it reads the fuel as the
+            // Fuel page has it.
+            {
+                let handle = app.handle().clone();
+                core.phone_set_fuel(Box::new(move || handle.try_state::<AppState>().map(|state| serde_json::to_value(state.fuel.view()).unwrap_or_default()).unwrap_or_default()));
+            }
+            core.phone_door_follow();
             // The agents that are on but Claude: their watches start (`core/agents.rs`).
             core.agents_changed();
             // After a restart for an update: the servers, tabs and Claude sessions it closed.
@@ -880,6 +887,15 @@ pub fn run() {
             commands::tower_shortcut,
             commands::tower_fit,
             commands::cli_state,
+            commands::phone_status,
+            commands::phone_door_set,
+            commands::phone_pair_start,
+            commands::phone_pair_answer,
+            commands::phone_pair_cancel,
+            commands::phone_device_set,
+            commands::phone_device_remove,
+            commands::phone_cut,
+            commands::phone_rekey,
             commands::cli_install,
             commands::cli_remove,
             commands::cli_links,

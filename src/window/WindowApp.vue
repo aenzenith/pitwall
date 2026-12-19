@@ -235,7 +235,7 @@ const settingsOpen = ref(false);
  * the phone's part (`settingsPart`); the Fuel page's account panel on Claude's, at its accounts
  * (with the add dialog open for "Add account"); a chat's `/config` on Terminal's, where its own
  * settings are. */
-type SettingsTab = "claude" | "assistant" | "notifications" | "terminal" | "integrations" | "projects";
+type SettingsTab = "phone" | "claude" | "assistant" | "notifications" | "terminal" | "integrations" | "projects";
 const settingsTab = ref<SettingsTab | undefined>(undefined);
 type SettingsPart = "phone" | "accounts" | "addAccount";
 const settingsPart = ref<SettingsPart | undefined>(undefined);
@@ -1023,7 +1023,8 @@ onMounted(async () => {
   // lap's session waits on, the Turlar page with that run's dialog open (lib/laps: `lapAsked`).
   // A new version that waits (its notification, the popover's line, the tray's menu): its dialog.
   // A chat's settings button in the terminals' own window: Settings › Claude.
-  unlistenPage = await listen<{ page: Page | "update"; tab?: SettingsTab; agent?: Agent; run?: string; lap?: string; path?: string }>("reveal-page", (event) => {
+  unlistenPage = await listen<{ page: Page | "update" | "phone"; tab?: SettingsTab; agent?: Agent; run?: string; lap?: string; path?: string }>("reveal-page", (event) => {
+    if (event.payload.page === "phone") return openSettings("phone");
     if (event.payload.page === "update") return void (updateAsked.value = true);
     if (event.payload.page === "checkpoint" && event.payload.path) checkpointPick.value = event.payload.path;
     if (event.payload.agent) fuelPicked.value = agentOf(event.payload.agent);

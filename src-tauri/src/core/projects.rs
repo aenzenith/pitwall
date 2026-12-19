@@ -156,6 +156,8 @@ impl Core {
                 integrations: kept.integrations,
                 // Delta's: by its own command (`assistant_set`).
                 assistant: kept.assistant,
+                // The phone app's door: by its own command (`phone_door_set`).
+                phone_door: kept.phone_door,
                 ..form
             };
             unnamed

@@ -987,10 +987,24 @@ impl Core {
     /// Duraklat / Sürdür. Sürdür starts the failures in a row anew, for a job `lap_save` would
     /// take as it is; it is the user's word on a script an agent wrote too (`Lap::review`).
     pub fn lap_pause(&self, id: &str, paused: bool) -> Result<(), String> {
+        self.lap_pause_as(id, paused, true)
+    }
+
+    /// `lap_pause` for a phone (`core/phone/`): a job held for the user's look at its script
+    /// (`Lap::review`) is never resumed from it, checked under the same lock as the change, so a
+    /// script an agent writes meanwhile keeps its hold.
+    pub(crate) fn lap_pause_unheld(&self, id: &str, paused: bool) -> Result<(), String> {
+        self.lap_pause_as(id, paused, false)
+    }
+
+    fn lap_pause_as(&self, id: &str, paused: bool, held_ok: bool) -> Result<(), String> {
         if !paused {
             self.lap_fits(id)?;
         }
         self.lap_change(id, |lap| {
+            if !paused && lap.review && !held_ok {
+                return Err(t!("core.laps.error.held"));
+            }
             if paused {
                 lap.paused = Some(PausedBy::User);
             } else {
@@ -1065,12 +1079,28 @@ impl Core {
         Ok(())
     }
 
+    /// `lap_run_now` for a phone: never a job held for the user's look at its script
+    /// (`Lap::review`), told under the laps' lock.
+    pub(in crate::core) fn lap_run_now_unheld(self: &Arc<Self>, id: &str) -> Result<(), String> {
+        let planned = self.lap_begin(id, now_ms(), false)?;
+        let core = Arc::clone(self);
+        thread::spawn(move || core.run_lap(planned));
+        Ok(())
+    }
+
     /// `lap_run_now`'s record: written, or why not.
     fn lap_begin_now(&self, id: &str, now: u64) -> Result<Planned, String> {
+        self.lap_begin(id, now, true)
+    }
+
+    fn lap_begin(&self, id: &str, now: u64, held_ok: bool) -> Result<Planned, String> {
         let planned = {
             let mut laps = self.laps();
             laps.writable(now)?;
             let index = laps.laps.iter().position(|lap| lap.id == id).ok_or_else(not_found)?;
+            if !held_ok && laps.laps[index].review {
+                return Err(t!("core.laps.error.held"));
+            }
             if laps.going.contains_key(id) {
                 return Err(t!("core.laps.error.running"));
             }

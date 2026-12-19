@@ -1,0 +1,906 @@
+//! What each verb does (`docs/PROTOCOL.md` of the phone app): the door's connection checked its
+//! right, its signature and its grant before it comes here. Every act goes through the same
+//! functions as the window's own clicks, with their guards: a command marked "ask first" never
+//! runs, a pinned tab never closes, nothing is written into a tab whose agent shows a dialog.
+
+use std::sync::Arc;
+
+use pitwall_link::rights::{Level, Terminal};
+use pitwall_link::view::TabRow;
+use serde_json::{json, Value};
+
+use super::conn::Conn;
+use super::{project_key, screen};
+use crate::agent::Agent;
+use crate::chat::wire::ChatOutgoing;
+use crate::core::board::{Card, Column, Give};
+use crate::core::laps::Place;
+use crate::core::output::MARKER;
+use crate::core::routing::Origin;
+use crate::core::Core;
+
+type Answer = Result<Value, (&'static str, String)>;
+
+fn fail(code: &'static str) -> (&'static str, String) {
+    (code, String::new())
+}
+
+fn failed(code: &'static str, text: String) -> (&'static str, String) {
+    (code, text)
+}
+
+fn str_arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, (&'static str, String)> {
+    args.get(name).and_then(Value::as_str).ok_or_else(|| fail("bad"))
+}
+
+fn u64_arg(args: &Value, name: &str) -> Result<u64, (&'static str, String)> {
+    args.get(name).and_then(Value::as_u64).ok_or_else(|| fail("bad"))
+}
+
+fn bool_arg(args: &Value, name: &str) -> Result<bool, (&'static str, String)> {
+    args.get(name).and_then(Value::as_bool).ok_or_else(|| fail("bad"))
+}
+
+/// A line of text a phone gave: no control character, `max` characters at most.
+fn line(text: &str, max: usize) -> Result<String, (&'static str, String)> {
+    let text = text.trim();
+    if text.is_empty() || text.chars().count() > max || text.chars().any(char::is_control) {
+        return Err(fail("bad"));
+    }
+    Ok(text.to_string())
+}
+
+/// An output's lines as a phone sees them: no line the core wrote itself (its markers), and of a
+/// run's head neither its command line nor its folder (`$ …` and the folder under it), which the
+/// window's pane shows and the phone never.
+pub(super) fn phone_lines<'a>(lines: &'a [String], launch: &[String]) -> Vec<&'a str> {
+    let mut shown = Vec::with_capacity(lines.len());
+    let mut head = 0;
+    for line in lines {
+        // A run's own launch lines, as its start wrote them (`Core::phone_launch`): a first run
+        // has no marker over them, and the live output brings them one by one.
+        if launch.iter().any(|said| said == line) {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix(MARKER) {
+            head = if rest.starts_with("started\t") { 2 } else { 0 };
+            continue;
+        }
+        if head == 2 && line.starts_with("$ ") {
+            head = 1;
+            continue;
+        }
+        if head == 1 && line.starts_with("  ") && line.trim_start().starts_with(['/', '~']) {
+            head = 0;
+            continue;
+        }
+        head = 0;
+        shown.push(line.as_str());
+    }
+    shown
+}
+
+/// A card as the phone sees it: its title, a short note, where it stands; never its session.
+fn card_row(card: &Card, whole: bool) -> Value {
+    let column = match card.column {
+        Column::Queued => "next",
+        Column::Claude => "work",
+        Column::Review => "review",
+        Column::Done => "done",
+    };
+    let note: String = if whole { card.note.clone() } else { card.note.chars().take(400).collect() };
+    let agent = card.start.as_ref().map(|start| start.agent).unwrap_or(Agent::Claude);
+    json!({
+        "id": card.id,
+        "project": project_key(&card.path),
+        "title": card.title,
+        "column": column,
+        "agent": if agent == Agent::Codex { "codex" } else { "claude" },
+        "by": card.by.map(|by| if by == Agent::Codex { "codex" } else { "claude" }),
+        "note": note,
+        "images": card.images.len(),
+        "state": if card.starting { Some("starting") } else if card.schedule.is_some() { Some("scheduled") } else { None },
+    })
+}
+
+impl Core {
+    fn phone_path(&self, args: &Value) -> Result<String, (&'static str, String)> {
+        let key = str_arg(args, "project")?;
+        self.phone_project(key).ok_or_else(|| fail("gone"))
+    }
+
+    fn phone_tab(self: &Arc<Self>, args: &Value) -> Result<(u64, TabRow), (&'static str, String)> {
+        let tab = u64_arg(args, "tab")?;
+        let row = self.phone_tab_visible(tab).ok_or_else(|| fail("gone"))?;
+        Ok((tab, row))
+    }
+
+    fn phone_card(&self, id: &str) -> Result<Card, (&'static str, String)> {
+        let card = self.board_state().into_iter().find(|card| card.id == id).ok_or_else(|| fail("gone"))?;
+        // Only a listed project's card.
+        self.phone_project(&project_key(&card.path)).ok_or_else(|| fail("gone"))?;
+        Ok(card)
+    }
+
+    /// The tab a session waits in, when it is one of Pitwall's the phone may see.
+    fn phone_session_tab(self: &Arc<Self>, agent: Agent, session: &str) -> Option<(u64, crate::core::radio::TabNow)> {
+        let tabs = self.lock().terminal_list.iter().filter(|view| !view.apart && !view.elevated).map(|view| (view.path.clone(), view.id)).collect::<Vec<_>>();
+        let mut by_path: std::collections::HashMap<String, Vec<u64>> = std::collections::HashMap::new();
+        for (path, id) in tabs {
+            by_path.entry(path).or_default().push(id);
+        }
+        for (path, ids) in by_path {
+            for now in self.tabs_now(&path, &ids) {
+                if now.session.as_ref().is_some_and(|(a, s)| *a == agent && s == session) {
+                    return Some((now.view.id, now));
+                }
+            }
+        }
+        None
+    }
+
+    /// A tab's screen as plain rows and the dialog on it.
+    fn phone_dialog(&self, tab: u64) -> Option<screen::Dialog> {
+        let (cols, rows) = self.terminal_facts(tab)?.size?;
+        // All the tab drew, what is held for a window not showing it too.
+        let data = self.terminal_drawn(tab)?;
+        screen::dialog(&screen::rows_of(&data, cols, rows))
+    }
+
+    /// A write grant's minutes: with no key, and in all (Settings › Telefon).
+    pub(super) fn phone_grant_limits(&self) -> (Option<u32>, Option<u32>) {
+        let settings = &self.lock().settings.phone_door;
+        (settings.grant_idle, settings.grant_max)
+    }
+
+    /// Whether keys may go into tab `tab` now (`judge_keys`): a shell that runs a program too.
+    fn phone_keys_judge(self: &Arc<Self>, tab: u64) -> bool {
+        let shells = self.lock().settings.phone_door.shells;
+        self.judge_keys(tab, shells)
+    }
+}
+
+/// A tab whose session rests is woken by a phone's keys, which are dropped: the Mac would hold
+/// them for the agent until it is up (`rest_typed`), past a grant that may end meanwhile, so the
+/// phone types again once the agent is there, under its grant then.
+fn phone_unrest(core: &Arc<Core>, tab: u64) -> Result<(), (&'static str, String)> {
+    if core.resting(tab) {
+        core.wake_rest(tab);
+        return Err(fail("busy"));
+    }
+    Ok(())
+}
+
+pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, level: Level, terminal: Terminal) -> Answer {
+    match verb {
+        "hello" => {
+            let settings = core.lock().settings.phone_door.clone();
+            let lang = core.snapshot().language;
+            Ok(json!({
+                "mac": super::mac_name(),
+                "level": level,
+                "terminal": terminal,
+                "shells": settings.shells,
+                "grant": { "idle": settings.grant_idle, "max": settings.grant_max },
+                "lang": lang,
+                "proto": pitwall_link::PROTO,
+            }))
+        }
+        "ping" => Ok(json!({})),
+        "view.sub" => {
+            conn.subscribe_view();
+            let base = core.phone_view_base();
+            let view = core.phone_view_for(&base, conn, level, terminal);
+            Ok(conn.view_reply(view))
+        }
+        "project.get" => {
+            let path = core.phone_path(args)?;
+            let base = core.phone_view_base();
+            let view = core.phone_view_for(&base, conn, level, terminal);
+            let key = project_key(&path);
+            let project = view.projects.into_iter().find(|project| project.key == key).ok_or_else(|| fail("gone"))?;
+            let cards: Vec<Value> = core.board_state().iter().filter(|card| card.path == path).map(|card| card_row(card, false)).collect();
+            Ok(json!({ "project": project, "cards": cards }))
+        }
+        "output.tail" => {
+            let path = core.phone_path(args)?;
+            let job = args.get("job").and_then(Value::as_str);
+            let key = match job {
+                Some(job) => {
+                    core.snapshot().projects.iter().find(|project| project.path == path).and_then(|project| project.commands.iter().find(|command| command.id == job)).ok_or_else(|| fail("gone"))?;
+                    crate::core::jobs::job_key(&path, job)
+                }
+                None => path.clone(),
+            };
+            let lines = core.read_output(&key);
+            let run = lines.iter().rposition(|line| line.starts_with(&format!("{MARKER}started\t"))).unwrap_or(0);
+            let shown = phone_lines(&lines[run..], &core.door.shared.launch_lines(&key));
+            Ok(json!({ "lines": &shown[shown.len().saturating_sub(200)..] }))
+        }
+        "output.sub" | "output.unsub" => {
+            let path = core.phone_path(args)?;
+            let job = args.get("job").and_then(Value::as_str).map(str::to_string);
+            conn.subscribe_output(path, job, verb == "output.sub");
+            Ok(json!({}))
+        }
+        "wait.get" => {
+            let (agent, session) = conn.session_of(str_arg(args, "handle")?).ok_or_else(|| fail("gone"))?;
+            let base = core.phone_view_base();
+            let wait = base.waits.iter().find(|wait| wait.agent == agent && wait.id == session).ok_or_else(|| fail("gone"))?;
+            let tab = core.phone_session_tab(agent, &session);
+            let mut dialog = Value::Null;
+            let mut chat = Value::Null;
+            if let Some((tab, now)) = &tab {
+                if now.view.kind == "chat" {
+                    let buffer = core.chat_buffer(*tab, u64::MAX).map_err(|error| failed("gone", error))?;
+                    chat = json!({ "tab": tab, "pending": buffer.pending });
+                } else if wait.row.kind != "finished" {
+                    if let Some(found) = core.phone_dialog(*tab) {
+                        dialog = json!({ "tab": tab, "rows": found.rows, "print": found.print, "barred": found.barred, "free": found.free, "choices": found.choices, "multi": found.multi });
+                    }
+                }
+            }
+            let last = (wait.row.kind == "finished").then(|| core.last_message(&session)).flatten();
+            Ok(json!({
+                "handle": str_arg(args, "handle")?,
+                "kind": wait.row.kind,
+                "agent": wait.row.agent,
+                "project": wait.row.project,
+                "projectName": wait.row.project_name,
+                "tool": wait.row.tool,
+                "tab": tab.map(|(tab, _)| tab),
+                "dialog": dialog,
+                "chat": chat,
+                "last": last,
+            }))
+        }
+        "session.last" => {
+            let (_, session) = conn.session_of(str_arg(args, "handle")?).ok_or_else(|| fail("gone"))?;
+            Ok(json!({ "text": core.last_message(&session) }))
+        }
+        "board.list" => {
+            let path = core.phone_path(args)?;
+            let cards: Vec<Value> = core.board_state().iter().filter(|card| card.path == path).map(|card| card_row(card, false)).collect();
+            Ok(json!({ "cards": cards }))
+        }
+        "card.get" => Ok(card_row(&core.phone_card(str_arg(args, "id")?)?, true)),
+        "laps.list" => {
+            let state = core.laps_state();
+            let jobs: Vec<Value> = state
+                .laps
+                .iter()
+                .map(|lap| {
+                    let last = lap.last.iter().max_by_key(|mark| mark.due).map(|mark| json!({ "at": mark.due, "result": mark.result, "unread": mark.unread }));
+                    json!({
+                        "id": lap.lap.id,
+                        "name": lap.lap.name,
+                        // `LapView::project` is the listed project's name; its key is its folder's.
+                        "project": lap.project.as_ref().and_then(|_| match &lap.lap.place { Place::Project { path } => Some(project_key(path)), Place::Folder { .. } => None }),
+                        "projectName": lap.project,
+                        "kind": lap.lap.kind,
+                        "agent": lap.lap.start.agent,
+                        "when": lap.lap.when,
+                        "paused": lap.lap.paused.is_some(),
+                        "held": lap.lap.review,
+                        "off": !lap.lap.on,
+                        "running": lap.running.is_some(),
+                        "last": last,
+                        "next": lap.lap.next_at,
+                    })
+                })
+                .collect();
+            Ok(json!({ "jobs": jobs }))
+        }
+        "lap.result" => {
+            let id = str_arg(args, "id")?;
+            let state = core.laps_state();
+            let lap = state.laps.iter().find(|lap| lap.lap.id == id).ok_or_else(|| fail("gone"))?;
+            let mark = lap.last.iter().max_by_key(|mark| mark.due).ok_or_else(|| fail("gone"))?;
+            let result = core.lap_result(&mark.id).map_err(|error| failed("gone", error))?;
+            // A script's kept output, its last lines as the Mac's dialog shows them; never the
+            // command line it ran (`LapResult::command`).
+            let output: Option<Vec<String>> = result.script.map(|lines| {
+                let lines: Vec<String> = lines.into_iter().filter(|line| !line.starts_with(MARKER)).map(|line| line.chars().take(400).collect()).collect();
+                lines[lines.len().saturating_sub(80)..].to_vec()
+            });
+            Ok(json!({ "at": mark.due, "result": mark.result, "text": result.message, "output": output }))
+        }
+        "fuel.get" => {
+            let base = core.phone_view_base();
+            Ok(json!(base.view.fuel))
+        }
+        "day.get" => {
+            let date = args.get("date").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
+            if chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d").is_err() {
+                return Err(fail("bad"));
+            }
+            let names: std::collections::HashMap<String, String> = core.snapshot().projects.into_iter().map(|project| (project.path, project.name)).collect();
+            let listed: Vec<String> = names.keys().cloned().collect();
+            let minutes = |ms: u64| (ms + 30_000) / 60_000;
+            let rows: Vec<Value> = core
+                .day_figures(&date, &listed)
+                .into_iter()
+                .filter(|figure| figure.work + figure.wait > 0 || figure.turns > 0 || figure.tokens.is_some_and(|tokens| tokens > 0))
+                .map(|figure| {
+                    json!({
+                        "project": names.get(&figure.path).cloned().unwrap_or_default(),
+                        "agent": if figure.agent == Agent::Codex { "codex" } else { "claude" },
+                        "work": minutes(figure.work),
+                        "wait": minutes(figure.wait),
+                        "turns": figure.turns,
+                        "tokens": figure.tokens.unwrap_or(0),
+                        "cost": figure.cost.unwrap_or(0.0),
+                    })
+                })
+                .collect();
+            Ok(json!({ "rows": rows }))
+        }
+        "checkpoint.get" => {
+            let base = core.phone_view_base();
+            Ok(json!(base.view.runs))
+        }
+        "delta.get" => {
+            let snapshot = core.snapshot();
+            if !core.phone_view_base().view.delta {
+                return Ok(json!({ "messages": [], "cards": [] }));
+            }
+            let messages = match snapshot.assistant.tab.and_then(|tab| core.chat_buffer(tab, 0).ok()) {
+                Some(buffer) => delta_messages(&buffer.frames),
+                None => Vec::new(),
+            };
+            let cards: Vec<Value> = snapshot
+                .assistant
+                .proposal
+                .iter()
+                // Each act as Pitwall reads it (`detail_of`: its tool and arguments), under the words
+                // Delta gave it: the phone shows both, as the Mac's card does.
+                .map(|proposal| json!({ "id": proposal.id.to_string(), "title": proposal.title, "acts": proposal.items.iter().enumerate().map(|(n, item)| json!({ "n": n, "text": item.label, "tool": item.tool, "project": item.project, "detail": item.detail })).collect::<Vec<_>>() }))
+                .collect();
+            Ok(json!({ "messages": messages, "cards": cards }))
+        }
+        "delta.send" => {
+            if !core.phone_view_base().view.delta {
+                return Err(fail("refused"));
+            }
+            let text = line(str_arg(args, "text")?, 4000).or_else(|_| {
+                // A message may hold lines.
+                let text = str_arg(args, "text")?.trim().to_string();
+                if text.is_empty() || text.chars().count() > 4000 || text.chars().any(|c| c.is_control() && c != '\n') {
+                    Err(fail("bad"))
+                } else {
+                    Ok(text)
+                }
+            })?;
+            let message = ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false };
+            let tab = core.assistant_send(message).map_err(|error| failed("refused", error))?;
+            Ok(json!({ "tab": tab }))
+        }
+        "delta.answer" => {
+            if !core.phone_view_base().view.delta {
+                return Err(fail("refused"));
+            }
+            let card = args.get("card").and_then(|card| card.as_u64().or_else(|| card.as_str().and_then(|text| text.parse().ok()))).ok_or_else(|| fail("bad"))?;
+            let picked: Vec<usize> = args.get("picked").and_then(Value::as_array).ok_or_else(|| fail("bad"))?.iter().filter_map(Value::as_u64).map(|n| n as usize).collect();
+            core.assistant_answer(card, picked).map_err(|error| failed("refused", error))?;
+            Ok(json!({}))
+        }
+        "push.set" => {
+            let endpoint = args.get("endpoint").and_then(Value::as_str).map(str::to_string);
+            if endpoint.as_deref().is_some_and(|url| !url.starts_with("https://") || url.len() > 1024 || url.chars().any(char::is_control)) {
+                return Err(fail("bad"));
+            }
+            let events: Vec<String> = args.get("events").and_then(Value::as_array).map(|events| events.iter().filter_map(Value::as_str).filter(|event| event.len() <= 32).take(16).map(str::to_string).collect()).unwrap_or_default();
+            core.door.shared.store().set_push(&conn.device, endpoint, events).map_err(|error| failed("gone", error))?;
+            Ok(json!({}))
+        }
+        "unpair" => {
+            let device = conn.device.clone();
+            let core = Arc::clone(core);
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                let _ = core.phone_device_remove(&device);
+            });
+            Ok(json!({}))
+        }
+        "wait.answer" | "question.answer" => wait_answer(core, conn, args),
+        "session.reply" => {
+            let (agent, session) = conn.session_of(str_arg(args, "handle")?).ok_or_else(|| fail("gone"))?;
+            let text = str_arg(args, "text")?;
+            if text.trim().is_empty() || text.chars().count() > 8000 {
+                return Err(fail("bad"));
+            }
+            let (tab, _) = core.phone_session_tab(agent, &session).ok_or_else(|| fail("refused"))?;
+            let results = core.send_to_tabs(&[tab], text).map_err(|error| failed("bad", error))?;
+            match results.first().and_then(|result| result.skipped) {
+                None => Ok(json!({ "tab": tab })),
+                Some(skip) => Err(failed("refused", format!("{skip:?}"))),
+            }
+        }
+        "card.done" => {
+            let card = core.phone_card(str_arg(args, "id")?)?;
+            if card.column != Column::Review {
+                return Err(fail("refused"));
+            }
+            core.board_move(&card.id, "done", 0).map_err(|error| failed("refused", error))?;
+            Ok(json!({}))
+        }
+        "server.start" | "server.stop" | "server.restart" => {
+            let path = core.phone_path(args)?;
+            // As the window's buttons do: a server a VS Code window runs is asked of that window.
+            use crate::core::routing::Action;
+            let action = match verb {
+                "server.start" => Action::Start,
+                "server.stop" => Action::Stop,
+                _ => Action::Restart,
+            };
+            if !core.route(&path, action, false, Origin::Phone) {
+                return Err(fail("refused"));
+            }
+            Ok(json!({}))
+        }
+        "command.run" | "command.stop" => {
+            let path = core.phone_path(args)?;
+            let id = str_arg(args, "id")?;
+            let command = core.snapshot().projects.into_iter().find(|project| project.path == path).and_then(|project| project.commands.into_iter().find(|command| command.id == id)).ok_or_else(|| fail("gone"))?;
+            if verb == "command.run" {
+                if command.confirm {
+                    return Err(fail("refused"));
+                }
+                if !core.run_command(&path, id) {
+                    return Err(fail("busy"));
+                }
+            } else {
+                core.stop_command(&path, id);
+            }
+            Ok(json!({}))
+        }
+        "card.add" => {
+            let path = core.phone_path(args)?;
+            let title = line(str_arg(args, "title")?, 200)?;
+            let note = args.get("note").and_then(Value::as_str).unwrap_or("");
+            if note.chars().count() > 8000 {
+                return Err(fail("bad"));
+            }
+            let card = core.board_add(&path, &title, note, &[]).map_err(|error| failed("refused", error))?;
+            Ok(card_row(&card, false))
+        }
+        "card.give" => {
+            let card = core.phone_card(str_arg(args, "id")?)?;
+            if card.column != Column::Queued {
+                return Err(fail("refused"));
+            }
+            core.board_give(&card.id, Give::New, None).map_err(|error| failed("refused", error))?;
+            Ok(json!({}))
+        }
+        "run.give" => {
+            let path = core.phone_path(args)?;
+            let card = core.hosts_card(&path).map_err(|error| failed("refused", error))?;
+            core.board_give(&card.id, Give::New, None).map_err(|error| failed("refused", error))?;
+            Ok(card_row(&card, false))
+        }
+        "lap.pause" | "lap.resume" => {
+            let id = str_arg(args, "id")?;
+            let paused = if verb == "lap.resume" { false } else { args.get("paused").and_then(Value::as_bool).unwrap_or(true) };
+            // A job an agent's script holds is let go in the Laps page alone, beside its script:
+            // `lap_pause_unheld` refuses it under the laps' lock.
+            core.lap_pause_unheld(id, paused).map_err(|error| failed("refused", error))?;
+            Ok(json!({}))
+        }
+        "lap.run" => {
+            // Never a job an agent's script holds: the Laps page lets it go, beside its script.
+            core.lap_run_now_unheld(str_arg(args, "id")?).map_err(|error| failed("refused", error))?;
+            Ok(json!({}))
+        }
+        "quiet.set" => {
+            use crate::core::signals::QuietFor;
+            let span = args.get("span").and_then(Value::as_str);
+            let minutes = args.get("minutes").and_then(Value::as_u64);
+            match (span, minutes) {
+                (Some("hour"), _) => core.quiet_start(QuietFor::Hour),
+                (Some("morning"), _) => core.quiet_start(QuietFor::Morning),
+                (Some("open"), _) => core.quiet_start(QuietFor::Open),
+                (None, Some(minutes)) if minutes <= 60 => core.quiet_start(QuietFor::Hour),
+                (None, Some(_)) => core.quiet_start(QuietFor::Morning),
+                _ => core.quiet_end(),
+            }
+            Ok(json!({}))
+        }
+        "tabs.list" => {
+            let base = core.phone_view_base();
+            Ok(json!(core.phone_view_for(&base, conn, level, terminal).tabs))
+        }
+        "tab.watch" => {
+            let (tab, row) = core.phone_tab(args)?;
+            if row.kind == "chat" || row.kind == "codex-chat" {
+                return Err(fail("bad"));
+            }
+            let size = core.terminal_facts(tab).and_then(|facts| facts.size).ok_or_else(|| fail("gone"))?;
+            conn.watch_tab(tab);
+            let buffer = core.terminal_buffer(tab);
+            conn.tab_ready(tab, buffer.seq, size);
+            core.phone_shown();
+            core.phone_marks();
+            Ok(json!({ "data": buffer.data, "seq": buffer.seq, "cols": size.0, "rows": size.1, "kind": row.kind, "answers": buffer.answers }))
+        }
+        "tab.unwatch" | "chat.unwatch" => {
+            let tab = u64_arg(args, "tab")?;
+            if conn.grant_tab() == Some(tab) {
+                conn.end_grant("off");
+            }
+            conn.unwatch_tab(tab);
+            core.phone_shown();
+            core.phone_unfit_all();
+            core.phone_marks();
+            Ok(json!({}))
+        }
+        "tab.history" => {
+            let path = core.phone_path(args)?;
+            let mut past = core.claude_past(&path);
+            if core.agent_on(Agent::Codex) {
+                past.extend(core.codex_past(&path));
+            }
+            past.sort_by_key(|session| std::cmp::Reverse(session.at));
+            past.truncate(60);
+            let sessions: Vec<Value> = past
+                .iter()
+                .map(|session| json!({ "session": conn.handle_of(session.agent, &session.id), "agent": if session.agent == Agent::Codex { "codex" } else { "claude" }, "title": session.title, "at": session.at }))
+                .collect();
+            Ok(json!({ "sessions": sessions }))
+        }
+        "tab.resume" => {
+            let path = core.phone_path(args)?;
+            let (agent, session) = conn.session_of(str_arg(args, "session")?).ok_or_else(|| fail("gone"))?;
+            let cols = args.get("cols").and_then(Value::as_u64).filter(|cols| (20..=400).contains(cols)).unwrap_or(48) as u16;
+            let rows = args.get("rows").and_then(Value::as_u64).filter(|rows| (5..=200).contains(rows)).unwrap_or(30) as u16;
+            // Only a session of this project's history, as `tab.history` listed it.
+            let listed = match agent {
+                Agent::Claude => core.claude_past(&path),
+                Agent::Codex if core.agent_on(Agent::Codex) => core.codex_past(&path),
+                Agent::Codex => Vec::new(),
+            };
+            if !listed.iter().any(|past| past.agent == agent && past.id == session) {
+                return Err(fail("gone"));
+            }
+            if !conn.rate_open() {
+                return Err(fail("limit"));
+            }
+            let tab = core.resume_for_phone(&path, &session, agent, Some((cols, rows))).map_err(fail)?;
+            core.door.shared.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+            Ok(json!({ "tab": tab }))
+        }
+        "chat.open" => {
+            let (tab, row) = core.phone_tab(args)?;
+            if row.kind != "chat" && row.kind != "codex-chat" {
+                return Err(fail("bad"));
+            }
+            conn.watch_chat(tab);
+            let buffer = core.chat_buffer(tab, 0).map_err(|error| failed("gone", error))?;
+            conn.chat_ready(tab, buffer.seq);
+            core.phone_shown();
+            core.phone_marks();
+            // What is still before the turns it holds: its history frame's cursor, as a scalar.
+            #[derive(serde::Deserialize)]
+            struct Head {
+                #[serde(rename = "type")]
+                kind_of: Option<String>,
+                kind: Option<String>,
+                older: Option<Value>,
+            }
+            let cursor = buffer.frames.iter().filter(|frame| frame.get().contains("\"history\"")).find_map(|frame| {
+                let head: Head = serde_json::from_str(frame.get()).ok()?;
+                (head.kind_of.as_deref() == Some("pitwall") && head.kind.as_deref() == Some("history")).then(|| head.older.and_then(|older| older.get("cursor").cloned())).flatten()
+            });
+            Ok(json!({ "frames": buffer.frames, "seq": buffer.seq, "state": buffer.state, "info": buffer.info, "pending": buffer.pending, "title": row.name, "agent": if row.kind == "codex-chat" { "codex" } else { "claude" }, "cursor": cursor }))
+        }
+        "chat.older" => {
+            let (tab, row) = core.phone_tab(args)?;
+            // Codex is asked for its earlier turns, and a chat asleep would be woken for that.
+            if row.kind == "codex-chat" && core.chat_is_up(tab) != Some(true) {
+                return Err(fail("asleep"));
+            }
+            let cursor = args.get("cursor").cloned().unwrap_or(Value::Null);
+            let older = core.chat_older(tab, &cursor).map_err(|error| failed("refused", error))?;
+            Ok(json!({ "frames": older.frames, "cursor": older.older.and_then(|older| older.get("cursor").cloned()) }))
+        }
+        "tab.write" => {
+            let (tab, row) = core.phone_tab(args)?;
+            if bool_arg(args, "on")? {
+                if !conn.watches(tab) {
+                    return Err(fail("bad"));
+                }
+                let _ = row;
+                conn.open_grant(tab);
+                core.phone_marks();
+                let settings = core.lock().settings.phone_door.clone();
+                Ok(json!({ "idle": settings.grant_idle, "max": settings.grant_max }))
+            } else {
+                if conn.grant_tab() == Some(tab) {
+                    conn.end_grant("off");
+                    core.phone_marks();
+                }
+                Ok(json!({}))
+            }
+        }
+        "tab.input" => {
+            let tab = u64_arg(args, "tab")?;
+            let data = str_arg(args, "data")?;
+            if data.is_empty() || data.len() > 16 * 1024 {
+                return Err(fail("bad"));
+            }
+            if !conn.rate_keys(data.len()) {
+                return Err(fail("limit"));
+            }
+            let (idle, max) = core.phone_grant_limits();
+            // A resting tab is woken under a live grant, before any judgment: keys it drops never
+            // keep the grant awake.
+            conn.live_grant(tab, idle, max).map_err(fail)?;
+            phone_unrest(core, tab)?;
+            conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail)?;
+            core.write_terminal(tab, data);
+            Ok(json!({}))
+        }
+        "tab.paste" => {
+            let tab = u64_arg(args, "tab")?;
+            let text = str_arg(args, "text")?;
+            if text.is_empty() || text.len() > 64 * 1024 {
+                return Err(fail("bad"));
+            }
+            if !conn.rate_keys(text.len().min(16 * 1024)) {
+                return Err(fail("limit"));
+            }
+            let (idle, max) = core.phone_grant_limits();
+            // A resting tab is woken under a live grant, before any judgment: keys it drops never
+            // keep the grant awake.
+            conn.live_grant(tab, idle, max).map_err(fail)?;
+            phone_unrest(core, tab)?;
+            conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail)?;
+            // In brackets, with nothing in it that could end them early.
+            let clean: String = text.replace("\r\n", "\n").chars().filter(|c| *c == '\n' || *c == '\t' || !c.is_control()).collect();
+            core.write_terminal(tab, &format!("\x1b[200~{}\x1b[201~", clean.replace('\n', "\r")));
+            Ok(json!({}))
+        }
+        "tab.fit" => {
+            let tab = u64_arg(args, "tab")?;
+            let cols = u64_arg(args, "cols")?;
+            let rows = u64_arg(args, "rows")?;
+            if !(20..=400).contains(&cols) || !(5..=200).contains(&rows) {
+                return Err(fail("bad"));
+            }
+            let (idle, max) = core.phone_grant_limits();
+            conn.live_grant(tab, idle, max).map_err(fail)?;
+            let size = core.terminal_facts(tab).and_then(|facts| facts.size).ok_or_else(|| fail("gone"))?;
+            {
+                let mut fitted = core.door.shared.fitted.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let opened_here = core.door.shared.phone_tabs.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).contains(&tab);
+                if !opened_here {
+                    fitted.entry(tab).or_insert(size);
+                }
+            }
+            core.resize_terminal(tab, cols as u16, rows as u16);
+            Ok(json!({}))
+        }
+        "chat.send" => {
+            let tab = u64_arg(args, "tab")?;
+            let text = str_arg(args, "text")?;
+            if text.trim().is_empty() || text.chars().count() > 16_000 {
+                return Err(fail("bad"));
+            }
+            // A chat's own way: its tab must be a chat, and nothing of it is kept as a terminal's
+            // judgment (`keys_ok`), so no key rides on it into a dialog.
+            let (_, row) = core.phone_tab(args)?;
+            if row.kind != "chat" && row.kind != "codex-chat" {
+                return Err(fail("bad"));
+            }
+            if !conn.rate_keys(text.len().min(16 * 1024)) {
+                return Err(fail("limit"));
+            }
+            let (idle, max) = core.phone_grant_limits();
+            conn.live_grant(tab, idle, max).map_err(fail)?;
+            let message = ChatOutgoing { text: text.to_string(), images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false };
+            core.chat_send(tab, message).map_err(|error| failed("refused", error))?;
+            // Only a message the chat took counts against the grant's idle minutes.
+            let _ = conn.grant_holds(tab, idle, max);
+            Ok(json!({}))
+        }
+        "chat.stop" => {
+            let tab = u64_arg(args, "tab")?;
+            let (idle, max) = core.phone_grant_limits();
+            conn.live_grant(tab, idle, max).map_err(fail)?;
+            core.chat_interrupt(tab, false).map_err(|error| failed("refused", error))?;
+            Ok(json!({}))
+        }
+        "chat.answer" => {
+            let (tab, row) = core.phone_tab(args)?;
+            if row.kind != "chat" && row.kind != "codex-chat" {
+                return Err(fail("bad"));
+            }
+            let request = str_arg(args, "request")?;
+            let answer = phone_chat_answer(args)?;
+            core.chat_answer(tab, request, &answer).map_err(|error| failed("refused", error))?;
+            Ok(json!({}))
+        }
+        "tab.new" => tab_new(core, conn, args),
+        "tab.close" => {
+            let (tab, row) = core.phone_tab(args)?;
+            if row.pinned {
+                return Err(fail("refused"));
+            }
+            let force = args.get("force").and_then(Value::as_bool) == Some(true);
+            if !force && matches!(row.state.as_deref(), Some("working" | "asking" | "permission")) {
+                return Err(fail("busy"));
+            }
+            core.close_terminal(tab);
+            Ok(json!({}))
+        }
+        "tab.rename" => {
+            let (tab, _) = core.phone_tab(args)?;
+            let name = line(str_arg(args, "name")?, 60)?;
+            core.rename_terminal(tab, &name);
+            Ok(json!({}))
+        }
+        "tab.pin" => {
+            let (tab, _) = core.phone_tab(args)?;
+            core.pin_terminal(tab, bool_arg(args, "pinned")?);
+            Ok(json!({}))
+        }
+        _ => Err(fail("bad")),
+    }
+}
+
+/// A chat card's answer as a phone may give it (K3): allow once or deny, nothing more. Never
+/// "always" or a mode, which would let the agent go on unasked, never an edit of the tool's input
+/// (the phone can't show an edit whole), and no form, question or Claude Code dialog of its own:
+/// those are answered on the Mac.
+fn phone_chat_answer(args: &Value) -> Result<crate::chat::control::ChatAnswer, (&'static str, String)> {
+    use crate::chat::control::ChatAnswer;
+    let answer: ChatAnswer = serde_json::from_value(args.get("answer").cloned().unwrap_or(Value::Null)).map_err(|_| fail("bad"))?;
+    match &answer {
+        ChatAnswer::Allow { input: None, always: None, mode: None } | ChatAnswer::Deny { .. } => Ok(answer),
+        _ => Err(fail("barred")),
+    }
+}
+
+/// An answer to a dialog: a terminal tab's (its keys, checked against the dialog that is on the
+/// Mac's screen now) or a chat's card (its request, never "always").
+fn wait_answer(core: &Arc<Core>, conn: &Arc<Conn>, args: &Value) -> Answer {
+    let (agent, session) = conn.session_of(str_arg(args, "handle")?).ok_or_else(|| fail("gone"))?;
+    let (tab, now) = core.phone_session_tab(agent, &session).ok_or_else(|| fail("gone"))?;
+    if u64_arg(args, "tab")? != tab {
+        return Err(fail("stale"));
+    }
+    if now.view.kind == "chat" {
+        let request = str_arg(args, "request")?;
+        let answer = phone_chat_answer(args)?;
+        core.chat_answer(tab, request, &answer).map_err(|error| failed("refused", error))?;
+        return Ok(json!({}));
+    }
+    // The dialog must still be up, and still the one the phone read.
+    if !now.dialog {
+        return Err(fail("stale"));
+    }
+    let dialog = core.phone_dialog(tab).ok_or_else(|| fail("stale"))?;
+    if str_arg(args, "print")? != dialog.print {
+        return Err(fail("stale"));
+    }
+    let keys = match args.get("keys") {
+        Some(Value::Array(keys)) => keys.clone(),
+        Some(Value::String(typed)) => keys_of(typed).ok_or_else(|| fail("bad"))?,
+        _ => return Err(fail("bad")),
+    };
+    let bytes = screen::answer_bytes(&dialog, &keys).map_err(fail)?;
+    // One answer to a dialog: a second one to the same print, from any phone, is stale.
+    if !core.door.shared.answer_once(tab, &dialog.print) {
+        return Err(fail("stale"));
+    }
+    core.write_terminal(tab, &bytes);
+    Ok(json!({}))
+}
+
+/// Keys as the phone typed them (`keysFor` of `screenAsk.ts`) as the tokens `answer_bytes`
+/// checks: Esc, a digit, or the digit of "Type something" with its words and Return.
+fn keys_of(typed: &str) -> Option<Vec<Value>> {
+    if typed == "\x1b" {
+        return Some(vec![json!("esc")]);
+    }
+    let mut chars = typed.chars();
+    let digit = chars.next().filter(char::is_ascii_digit)?;
+    let rest: String = chars.collect();
+    if rest.is_empty() {
+        return Some(vec![json!(digit.to_string())]);
+    }
+    let words = rest.strip_suffix('\r')?;
+    Some(vec![json!(digit.to_string()), json!(format!("text:{words}"))])
+}
+
+/// Delta's conversation as the phone shows it: what the user said and Delta's text, nothing of
+/// its tools.
+fn delta_messages(frames: &[Box<serde_json::value::RawValue>]) -> Vec<Value> {
+    let text_of = |content: &Value| -> String {
+        match content {
+            Value::String(text) => text.clone(),
+            Value::Array(blocks) => blocks.iter().filter(|block| block.get("type").and_then(Value::as_str) == Some("text")).filter_map(|block| block.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"),
+            _ => String::new(),
+        }
+    };
+    let mut out: Vec<Value> = Vec::new();
+    for frame in frames.iter().filter_map(|raw| serde_json::from_str::<Value>(raw.get()).ok()) {
+        let role = match frame.get("type").and_then(Value::as_str) {
+            Some("user") => "user",
+            Some("assistant") => "delta",
+            _ => continue,
+        };
+        let text = frame.get("message").and_then(|message| message.get("content")).map(text_of).unwrap_or_default();
+        if text.trim().is_empty() {
+            continue;
+        }
+        let at = frame.get("timestamp").and_then(Value::as_str).and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok()).map(|at| at.timestamp_millis()).unwrap_or(0);
+        out.push(json!({ "role": role, "text": text, "at": at }));
+    }
+    let keep = out.len().saturating_sub(80);
+    out.split_off(keep)
+}
+
+/// A new tab of the phone's: four a minute, a shell only while shells go to the phone.
+fn tab_new(core: &Arc<Core>, conn: &Arc<Conn>, args: &Value) -> Answer {
+    let path = core.phone_path(args)?;
+    let kind = str_arg(args, "kind")?;
+    let cols = args.get("cols").and_then(Value::as_u64).filter(|cols| (20..=400).contains(cols)).unwrap_or(48) as u16;
+    let rows = args.get("rows").and_then(Value::as_u64).filter(|rows| (5..=200).contains(rows)).unwrap_or(30) as u16;
+    let size = Some((cols, rows));
+    let shells = core.lock().settings.phone_door.shells;
+    if kind == "shell" && !shells {
+        return Err(fail("level"));
+    }
+    if !conn.rate_open() {
+        return Err(fail("limit"));
+    }
+    let tab = match kind {
+        "shell" => match core.open_shell(&path, None, false, size).map_err(|error| failed("refused", error))? {
+            crate::core::shells::TerminalOpened::Tab { view } => view.id,
+            _ => return Err(fail("refused")),
+        },
+        "claude" => core.open_claude_terminal_with(&path, None, size, None, None, &[]).map_err(|error| failed("refused", error))?.id,
+        "codex" => core.open_codex_terminal_with(&path, None, size, None, None, &[]).map_err(|error| failed("refused", error))?.id,
+        "chat" | "codex-chat" => {
+            let agent = if kind == "codex-chat" { Agent::Codex } else { Agent::Claude };
+            core.open_chat(&path, crate::core::chat::ChatOpen { agent, ..Default::default() }).map_err(|error| failed("refused", error))?.id
+        }
+        _ => return Err(fail("bad")),
+    };
+    core.door.shared.phone_tabs.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(tab);
+    core.door.shared.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+    Ok(json!({ "tab": tab }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_phone_allows_once_or_denies_and_nothing_more() {
+        let answer = |answer: Value| phone_chat_answer(&json!({ "answer": answer })).map(|_| ()).map_err(|(code, _)| code);
+        assert_eq!(answer(json!({ "kind": "allow" })), Ok(()));
+        assert_eq!(answer(json!({ "kind": "deny", "message": "", "interrupt": false })), Ok(()));
+        // A mode would let the agent go on unasked; "always" keeps a rule; an edit the phone can't
+        // show whole; a form, a dialog of Claude Code's: all the Mac's.
+        assert_eq!(answer(json!({ "kind": "allow", "mode": "acceptEdits" })), Err("barred"));
+        assert_eq!(answer(json!({ "kind": "allow", "mode": "auto" })), Err("barred"));
+        assert_eq!(answer(json!({ "kind": "allow", "always": { "suggestions": [0], "destination": "session" } })), Err("barred"));
+        assert_eq!(answer(json!({ "kind": "allow", "input": { "command": "rm -rf /" } })), Err("barred"));
+        assert_eq!(answer(json!({ "kind": "elicitation", "action": "accept" })), Err("barred"));
+        assert_eq!(answer(json!({ "kind": "dialog", "response": {} })), Err("barred"));
+        assert_eq!(answer(json!({ "kind": "nope" })), Err("bad"));
+    }
+
+    #[test]
+    fn a_phone_never_reads_a_runs_command_or_folder() {
+        let lines: Vec<String> = ["\u{1e}started\t1\tx", "$ API_KEY=secret npm run dev", "  /Users/me/projects/app", "ready on 5173", "\u{1e}ended\t2\tstopped", "bye"].iter().map(|line| line.to_string()).collect();
+        assert_eq!(phone_lines(&lines, &[]), ["ready on 5173", "bye"]);
+        // A first run has no marker over its launch lines, and the live output brings them one
+        // batch at a time: the lines its start wrote are known by themselves.
+        let launch: Vec<String> = ["$ API_KEY=secret npm run dev", "  /Users/me/projects/app"].iter().map(|line| line.to_string()).collect();
+        for batch in [&lines[1..2], &lines[2..3], &lines[1..4]] {
+            assert!(phone_lines(batch, &launch).iter().all(|line| !line.contains("secret") && !line.contains("/Users/")));
+        }
+    }
+}

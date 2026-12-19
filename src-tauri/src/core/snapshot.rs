@@ -153,6 +153,8 @@ pub struct Snapshot {
     pub mail: Option<super::MailSummary>,
     /// Delta (`assistant.rs`): its chat, the card waiting on the user, why it can't run.
     pub assistant: super::AssistantView,
+    /// The tabs a phone watches or writes in, for their marks (`phone/`).
+    pub phone_tabs: Vec<super::PhoneMark>,
 }
 
 /// The last `Snapshot::seq` given.
@@ -320,6 +322,7 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         code: super::hosts::code_views(inner),
         mail: inner.settings.integrations.mail.on.then(|| inner.mail.clone()),
         assistant: super::assistant::assistant_view(inner),
+        phone_tabs: inner.phone_marks.clone(),
     }
 }
 

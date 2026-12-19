@@ -83,6 +83,10 @@ pub enum SignalKind {
     /// sender's name (else address), `path` the project it is bound to (empty when none) and
     /// `name` that project's name, else "Posta". Its banner names the sender and the subject.
     MailNew,
+    /// A paired phone acted through the phone app's door (`phone/`): a signed act, or a write
+    /// grant opened. Always a banner, whatever Settings, quiet or the project's mute say, and never
+    /// to the phone's channel; `detail` is the phone's name.
+    PhoneActed,
 }
 
 /// One thing worth telling the user, as its source saw it.
@@ -236,6 +240,10 @@ pub(super) fn muted(inner: &Inner, path: &str) -> bool {
 fn decide(settings: &Settings, signal: &Signal, quiet: bool, again: bool) -> Verdict {
     use SignalKind::*;
 
+    // What a phone did is told whatever else is set: it is the user's to know (`phone/`).
+    if signal.kind == PhoneActed {
+        return Verdict { banner: true, sound: None, missed: false, relay: false };
+    }
     let own = &settings.notifications;
     if is_muted(own, &signal.path) {
         return Verdict::default();
@@ -267,6 +275,7 @@ fn decide(settings: &Settings, signal: &Signal, quiet: bool, again: bool) -> Ver
         RunGreen | PrDone => (true, None),
         // Posta's notify setting decided it before it came (`mail/watch.rs`).
         MailNew => (true, Some(&sounds.mail_new)),
+        PhoneActed => (true, None),
     };
     let sound = sound.filter(|id| !id.is_empty());
 
@@ -329,6 +338,8 @@ fn banner(signal: &Signal, paused: bool) -> Option<Banner> {
         FuelHigh | CardReview | Update => return None,
         // Worded by the checkpoint itself (`signal_with`), and by Posta (`signal_mail`).
         RunFailed | RunGreen | ReviewAsked | PrDone | MailNew => return None,
+        // Worded by the phone's door (`signal_phone`).
+        PhoneActed => return None,
         // The job's name; the project's (or the folder's) is the title.
         LapDone => t!("core.signal.lapDone", name = detail),
         LapFailed if paused => t!("core.signal.lapPaused", name = detail),
@@ -541,6 +552,13 @@ impl Core {
     pub(super) fn signal_mail(&self, signal: Signal, item: &str, title: String, body: String) {
         let id = format!("{BANNER}{}:{}{DETAIL}{item}", signal.kind.id(), signal.path);
         self.tell(vec![(Some(Banner { id, title, body }), signal)], true);
+    }
+
+    /// What a paired phone did (`phone/`): its banner's words given by the door, never to the
+    /// phone's channel.
+    pub(super) fn signal_phone(&self, signal: Signal, title: String, body: String) {
+        let banner = Banner { id: banner_id(&signal), title, body };
+        self.tell(vec![(Some(banner), signal)], false);
     }
 
     /// Several at once (the turns one scan found waiting): each on its own, one sound for the lot.
@@ -910,6 +928,8 @@ impl Core {
             RunFailed | RunGreen | ReviewAsked | PrDone => self.emit(CoreEvent::RevealCheckpoint(path.to_string())),
             // Its banner's detail is the mail's id.
             MailNew => self.emit(CoreEvent::RevealMail(detail.map(str::to_string))),
+            // Settings › Telefon, where the phone is seen and cut off.
+            PhoneActed => self.emit(CoreEvent::RevealPage("phone")),
         }
     }
 }

@@ -207,6 +207,20 @@ impl Core {
         results
     }
 
+    /// Whether a phone's raw keys (its write grant, `phone/`) may go into tab `id` now: as a
+    /// message may (`judge`), and a shell that runs a program too, since the keys are for it; an
+    /// agent's tab whose agent ended, now a shell, only while `shells` lets shells go to the
+    /// phone. Never a dialog, an agent that can't be told or is starting, a chat (its messages go
+    /// as a chat's), an administrator's tab or one of the laps'.
+    pub(super) fn judge_keys(self: &Arc<Self>, id: u64, shells: bool) -> bool {
+        let mut reads = self.reads_now();
+        match self.judge(id, &mut reads) {
+            Ok(Way::Paste | Way::Lines) | Err(SendSkip::Busy | SendSkip::Resting) => true,
+            Err(SendSkip::Ended) => shells,
+            _ => false,
+        }
+    }
+
     /// How tab `id` takes a message now, or why it takes none.
     fn judge(&self, id: u64, reads: &mut Reads) -> Result<Way, SendSkip> {
         let (kind, apart, elevated, resting) = {

@@ -198,7 +198,9 @@ impl Core {
 
         // The run before stays in the output, above these.
         self.mark_run(path, Some(id));
-        self.push_job_line(path, id, format!("$ {command_line}"));
+        let said = format!("$ {command_line}");
+        self.phone_launch(&job_key(path, id), &[&said]);
+        self.push_job_line(path, id, said);
         if let Some(name) = name {
             self.record_command(path, name, "running");
         }

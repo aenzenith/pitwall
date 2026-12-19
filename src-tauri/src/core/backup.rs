@@ -182,6 +182,8 @@ impl General {
             notifications: _, notify: _, fuel_alert: _,
             // This Mac's own too: Claude Code's configuration here is what names this app.
             radio: _,
+            // This Mac's own: the phone app's door, its paths and its grants (`core/phone/`).
+            phone_door: _,
             // This Mac's own as well: where its small window stands, the command installed here,
             // how tall its terminal panel is for panes, where that panel stands and what its
             // empty box opened last, and how much memory its idle sessions may hold.

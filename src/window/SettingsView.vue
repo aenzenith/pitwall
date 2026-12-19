@@ -36,6 +36,7 @@ import CodexDetail from "./settings/CodexDetail.vue";
 import ChatSection from "./settings/ChatSection.vue";
 import CliSection from "./settings/CliSection.vue";
 import FlagSection from "./settings/FlagSection.vue";
+import PhoneDoorPart from "./settings/PhoneDoorPart.vue";
 import RadioSection from "./settings/RadioSection.vue";
 import TowerSection from "./settings/TowerSection.vue";
 import MissingProjects from "./backup/MissingProjects.vue";
@@ -54,7 +55,7 @@ import type { IntegrationRow } from "../lib/integrations";
 import { turnIntegration } from "../lib/integrationSwitch";
 import { loadMailView, mailOn, mailSettings, mailSettingsAsked, mailView, needsUser } from "../lib/mail";
 
-type Tab = "general" | "appearance" | "projects" | "servers" | "editor" | "terminal" | "files" | "claude" | "assistant" | "integrations" | "notifications" | "about";
+type Tab = "phone" | "general" | "appearance" | "projects" | "servers" | "editor" | "terminal" | "files" | "claude" | "assistant" | "integrations" | "notifications" | "about";
 
 /** `startTab`: the tab it opens on (the Sessions page's "Add hook" opens Claude's); `startPart`: a
  * part of it scrolled to the top (the first run's phone row asks for the phone's, the Fuel page's
@@ -69,7 +70,7 @@ const emit = defineEmits<{ close: []; openUpdate: []; openSetup: []; openWhatsNe
 
 /** Each tab with its icon; Claude's is Claude's mark, in the same colour as the others, and the
  * Agents tab's a pinned chip. */
-const tabs = computed<Array<{ id: Tab; label: Key; icon: "settings" | "monitor" | "grid" | "server" | "editor" | "terminal" | "files" | "claude" | "agents" | "delta" | "link" | "bell" }>>(() => [
+const tabs = computed<Array<{ id: Tab; label: Key; icon: "settings" | "monitor" | "grid" | "server" | "editor" | "terminal" | "files" | "claude" | "agents" | "delta" | "link" | "phone" | "bell" }>>(() => [
   { id: "general", label: "settings.general", icon: "settings" },
   { id: "appearance", label: "settings.appearance", icon: "monitor" },
   { id: "projects", label: "common.projects", icon: "grid" },
@@ -81,6 +82,7 @@ const tabs = computed<Array<{ id: Tab; label: Key; icon: "settings" | "monitor" 
   { id: "integrations", label: "settings.integrations", icon: "link" },
   { id: "terminal", label: "settings.terminal", icon: "terminal" },
   { id: "files", label: "settings.files", icon: "files" },
+  { id: "phone", label: "phoneDoor.title", icon: "phone" },
   { id: "notifications", label: "settings.notifications", icon: "bell" },
 ]);
 
@@ -460,6 +462,7 @@ const codexPart = ref<InstanceType<typeof CodexDetail> | null>(null);
 
 const version = ref("");
 const form = reactive<Settings>({
+  phoneDoor: { on: false, lan: true, tailscale: true, port: 47631, shells: true, grantIdle: 5, grantMax: 30 },
   language: "system",
   script: "dev",
   packageManager: "auto",
@@ -1489,6 +1492,9 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
           </div>
         </fieldset>
 
+        <fieldset v-show="shown === 'phone'" :aria-label="t('phoneDoor.title')" @change.stop>
+          <PhoneDoorPart :seen="shown === 'phone'" />
+        </fieldset>
         <!-- Notifications' own: each change goes to the core by its own command (`@change.stop`).
              The sounds among them are the form's: picking one plays it and saves, the button
              plays it again. -->

@@ -1,0 +1,29 @@
+<script setup lang="ts">
+import { t } from "../../lib/i18n";
+import type { PhoneLevel, PhoneTerminal } from "../../lib/types";
+const props = defineProps<{ level: PhoneLevel; terminal: PhoneTerminal; disabled?: boolean }>();
+const emit = defineEmits<{ change: [patch: { level?: PhoneLevel; terminal?: PhoneTerminal }] }>();
+const levels: PhoneLevel[] = ["watch", "answer", "manage"];
+const terminals: PhoneTerminal[] = ["off", "watch", "write"];
+function pickLevel(next: PhoneLevel): void {
+  emit("change", { level: next, terminal: next !== "manage" && props.terminal === "write" ? "watch" : props.terminal });
+}
+</script>
+<template>
+  <div class="row">
+    <span id="ph-level" class="name"><span>{{ t("phoneDoor.level") }}</span></span>
+    <span data-h="seg" class="seg" role="group" aria-labelledby="ph-level">
+      <button v-for="item in levels" :key="item" type="button" :aria-pressed="props.level === item" :disabled="disabled" @click="pickLevel(item)">{{ t(`phoneDoor.level.${item}`) }}</button>
+    </span>
+  </div>
+  <div class="row">
+    <span id="ph-terminal" class="name"><span>{{ t("phoneDoor.terminal") }}</span></span>
+    <span data-h="seg" class="seg" role="group" aria-labelledby="ph-terminal">
+      <button v-for="item in terminals" :key="item" type="button" :aria-pressed="terminal === item" :disabled="disabled || (item === 'write' && props.level !== 'manage')" @click="emit('change', { terminal: item })">{{ t(`phoneDoor.terminal.${item}`) }}</button>
+    </span>
+  </div>
+</template>
+<style scoped src="./settings.css"></style>
+<style scoped>
+.row { min-height: 40px; padding: 4px 0; }
+</style>

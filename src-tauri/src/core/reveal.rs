@@ -436,6 +436,58 @@ impl Core {
         true
     }
 
+    /// A session of the terminal's history brought up from the phone (`tab.resume`): the tab it
+    /// runs in when that is one of Pitwall's; once it has ended, opened again in a new tab of the
+    /// project's (`claude --resume`, `codex resume`), unasked and at the phone's size. Nothing is
+    /// brought forward on the Mac, and one that runs elsewhere, or can't be told, is left alone.
+    pub(super) fn resume_for_phone(self: &Arc<Self>, path: &str, session: &str, agent: Agent, size: Option<(u16, u16)>) -> Result<u64, &'static str> {
+        if !is_session_id(session) {
+            return Err("gone");
+        }
+        let Some(path) = self.terminal_places().into_iter().find(|place| same_path(place, path)) else {
+            return Err("gone");
+        };
+        let (liveness, launch, account) = match agent {
+            Agent::Claude => {
+                let liveness = self.liveness(session);
+                let log = self.cfg.claude_dir.join(crate::claude::encode_project_path(&path)).join(format!("{session}.jsonl"));
+                if matches!(liveness, Liveness::Ended | Liveness::Stopped) && !log.is_file() {
+                    return Err("gone");
+                }
+                (liveness, Launch::Resume { session: session.to_string() }, None)
+            }
+            Agent::Codex => {
+                if !self.agent_on(Agent::Codex) {
+                    return Err("off");
+                }
+                let Some((account, _, _)) = self.codex_rollout(session) else {
+                    return Err("gone");
+                };
+                let liveness = match self.codex_liveness(session) {
+                    // Codex lets one process at a time write a thread: a second one writes nothing.
+                    Liveness::Unknown => Liveness::Ended,
+                    liveness => liveness,
+                };
+                (liveness, Launch::ResumeCodex { session: session.to_string(), mode: self.codex_mode_of(session) }, Some(account))
+            }
+        };
+        match &liveness {
+            Liveness::Running { lineage, .. } => return self.pitwall_terminal(lineage).map(|(id, _)| id).ok_or("elsewhere"),
+            Liveness::Unknown => return Err("unsure"),
+            Liveness::Ended | Liveness::Stopped => {}
+        }
+        let open = || self.open_terminal_with(&path, &launch, None, false, size, true, account.as_deref());
+        match self.open_once(session, open) {
+            Opened::Opening => Err("busy"),
+            Opened::Failed(_) => Err("refused"),
+            Opened::Held(tab) => Ok(tab),
+            Opened::New(view) => {
+                self.board_resumed(session, view.id);
+                Ok(view.id)
+            }
+        }
+    }
+
     /// `reopen` in a chat of the project's (`chat_back`, with the account in use), as the Sessions
     /// page opens an ended session while Settings › Terminal says so: once, as every opening goes
     /// (`open_once`), and shown. `false` when there is no such tab to open.

@@ -1274,6 +1274,11 @@ impl Core {
             .unwrap_or(TerminalBuffer { data: String::new(), seq: 0, answers: false })
     }
 
+    /// All a tab drew lately, what is held for a window not showing it too.
+    pub(super) fn terminal_drawn(&self, id: u64) -> Option<String> {
+        self.terminal_sessions().get(&id).map(|session| session.scrollback.clone())
+    }
+
     /// Closes a tab: its holder hangs up the shell and its jobs, then ends what is left of its
     /// session for good.
     pub fn close_terminal(&self, id: u64) {

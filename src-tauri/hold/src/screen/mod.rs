@@ -469,6 +469,30 @@ impl Model {
         self.x.resize(cols, rows);
     }
 
+    /// The screen shown now (the alternate one while it shows) as plain text, a row each from the
+    /// top, without trailing blanks: what the phone door reads a dialog from (`core/phone/screen.rs`).
+    /// Never written anywhere by the holder itself.
+    pub fn text_rows(&mut self) -> Vec<String> {
+        self.drain(1);
+        let grid = self.term.grid();
+        let cols = grid.columns();
+        (0..grid.screen_lines())
+            .map(|y| {
+                let cells = &grid[Line(y as i32)];
+                let mut row = String::with_capacity(cols);
+                for x in 0..cols {
+                    let cell = &cells[Column(x)];
+                    if cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+                        continue;
+                    }
+                    row.push(render::shown(cell));
+                }
+                row.truncate(row.trim_end().len());
+                row
+            })
+            .collect()
+    }
+
     /// The screen as escape sequences, at the current seq (CONTRACT.md §10).
     pub fn snapshot(&mut self) -> Screen {
         self.drain(1);

@@ -86,6 +86,8 @@ mod plugins;
 mod clickup;
 mod calendar;
 mod hosts;
+mod phone;
+pub use phone::{PhoneMark, PhoneStatus};
 mod mail;
 pub use mail::{AccountPatch, Contact, Digest, ImapForm, MailAccountView, MailBody, MailDraft, MailFolderView, MailItem, MailList, MailPlace, MailPresetView, MailScope, MailSummary, MailView, MoveDone, MoveTarget, OutboxView, ParkFailure, PickedView, SavedAll, Unsubscribed};
 pub use hosts::{CodeView, HostsSummary, HostsView, RunLog};
@@ -379,6 +381,8 @@ struct Inner {
     hosts_read: bool,
     /// What the snapshot says of Posta (`mail/`): counts and the accounts' states. Memory only.
     mail: mail::MailSummary,
+    /// The tabs a phone watches or writes in (`phone/`), for the window's marks. Memory only.
+    phone_marks: Vec<phone::PhoneMark>,
 }
 
 pub struct Core {
@@ -442,6 +446,9 @@ pub struct Core {
     sink: Sink,
     /// The phone's channel (`relay.rs`); never held together with `inner`.
     phone: relay::Phone,
+    /// The phone app's door (`phone/`): its key, the paired phones, the connections; never
+    /// held together with `inner`.
+    door: phone::Door,
     /// ClickUp (`clickup.rs`): its token and the writes waiting; never held together with `inner`
     /// or the board.
     clickup: clickup::ClickUp,
@@ -516,6 +523,11 @@ impl Core {
         let bitbucket_token = hosts.summary();
         let holds = hold::Holds::new(cfg.settings_file.parent().unwrap_or(Path::new(".")));
         let mail = mail::Mail::load(&cfg.settings_file);
+        let cfg_dir = cfg.settings_file.parent().unwrap_or(Path::new(".")).to_path_buf();
+        // Every event goes past the phone app's door first, whichever clone of the sink sends it
+        // (a chat's reader and the outputs' flush hold their own).
+        let door = phone::Door::new(cfg_dir);
+        let sink = door.tapping(sink);
 
         Arc::new(Self {
             registry,
@@ -563,6 +575,7 @@ impl Core {
             discover_busy: AtomicBool::new(false),
             sink,
             phone: relay::Phone::default(),
+            door,
             clickup,
             hosts,
             codex_hook: std::sync::OnceLock::new(),

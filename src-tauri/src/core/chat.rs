@@ -2743,6 +2743,14 @@ impl Core {
         }
     }
 
+    /// Whether chat `id`'s process runs now (none: no such chat): a phone's look at its past never
+    /// wakes one asleep.
+    pub(super) fn chat_is_up(&self, id: u64) -> Option<bool> {
+        let tab = self.chat(id)?;
+        let shared = tab.lock();
+        Some(shared.running && shared.ready)
+    }
+
     /// What the tab holds after frame `since`, its state, what it knows of the process and the
     /// cards still open: for a window that draws it again.
     pub fn chat_buffer(&self, id: u64, since: u64) -> Result<ChatBuffer, String> {

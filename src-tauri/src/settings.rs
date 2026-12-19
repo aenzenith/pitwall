@@ -1145,7 +1145,41 @@ pub struct Settings {
     /// own command only. This Mac's own: its agent and account are this Mac's.
     #[serde(default)]
     pub assistant: AssistantSettings,
+    /// The phone door (Settings › Telefon, `core/phone/`): whether it listens, on which paths and
+    /// port, whether shell tabs reach a phone, and how long a phone's write grant lasts. This
+    /// Mac's own and in no backup, as the paired phones are.
+    #[serde(default)]
+    pub phone_door: PhoneDoorSettings,
 }
+
+/// The phone door's settings (`Settings::phone_door`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PhoneDoorSettings {
+    /// The door listens. Off until the user turns it on.
+    pub on: bool,
+    /// Phones are let in from the local network.
+    pub lan: bool,
+    /// Phones are let in over Tailscale.
+    pub tailscale: bool,
+    pub port: u16,
+    /// A phone with the terminal right sees and, writing, types into shell tabs too, not only
+    /// agents' tabs and chats (the user's word, 19 Dec 2026: everything of the terminal).
+    pub shells: bool,
+    /// Minutes without a key before a write grant ends; none: it doesn't end so.
+    pub grant_idle: Option<u32>,
+    /// Minutes a write grant lasts at most; none: no bound.
+    pub grant_max: Option<u32>,
+}
+
+impl Default for PhoneDoorSettings {
+    fn default() -> Self {
+        Self { on: false, lan: true, tailscale: true, port: pitwall_link::PORT, shells: true, grant_idle: Some(5), grant_max: Some(30) }
+    }
+}
+
+/// The minutes Settings › Telefon offers for a write grant's limits (`None` is "unlimited").
+pub const PHONE_GRANT_MINUTES: [u32; 6] = [2, 5, 10, 15, 30, 60];
 
 /// What each kind of Delta's acts may do (`AssistantSettings::allow`): `ask`, through Pitwall's own
 /// card the user answers (`propose`); `self`, at once; `off`, never.
@@ -1607,6 +1641,7 @@ impl Default for Settings {
             terminal: TerminalSettings::default(),
             integrations: Integrations::default(),
             assistant: AssistantSettings::default(),
+            phone_door: PhoneDoorSettings::default(),
         }
     }
 }

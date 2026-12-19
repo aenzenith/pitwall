@@ -62,6 +62,8 @@ pub enum Origin {
     Terminal,
     /// `pitwall start | restart` with no terminal to ask in.
     NoTerminal,
+    /// The phone app, by a paired phone's signed act (`phone/`).
+    Phone,
 }
 
 /// A start/stop/restart the user asked for and hasn't seen finish yet; drives the spinner.

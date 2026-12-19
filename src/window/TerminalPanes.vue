@@ -2,6 +2,7 @@
 import { chatAgent } from "../lib/chat/agent";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
+import PhoneTabMark from "./PhoneTabMark.vue";
 import AgentMark from "../components/AgentMark.vue";
 import ClaudeDot from "../components/ClaudeDot.vue";
 import Icon from "../components/Icon.vue";
@@ -574,9 +575,11 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
           @mouseup.middle="!views.get(pane.leaf.terminal)?.pinned && emit('close', pane.leaf.terminal)"
           @contextmenu.prevent="paneMenu($event, pane.leaf.key, pane.leaf.terminal)"
         >
-          <Icon v-if="views.get(pane.leaf.terminal)?.by" name="radio" :class="['radio-mark', views.get(pane.leaf.terminal)?.by, { resting: views.get(pane.leaf.terminal)?.rest }]" :size="12" />
-          <AgentMark v-else-if="views.get(pane.leaf.terminal) && views.get(pane.leaf.terminal)?.kind !== 'shell'" :class="{ resting: views.get(pane.leaf.terminal)?.rest }" :agent="views.get(pane.leaf.terminal)!.kind === 'codex' ? 'codex' : 'claude'" :size="11" />
-          <Icon v-else :name="shellIcon(views.get(pane.leaf.terminal)?.shell)" :size="11" />
+          <PhoneTabMark :tab="pane.leaf.terminal">
+            <Icon v-if="views.get(pane.leaf.terminal)?.by" name="radio" :class="['radio-mark', views.get(pane.leaf.terminal)?.by, { resting: views.get(pane.leaf.terminal)?.rest }]" :size="12" />
+            <AgentMark v-else-if="views.get(pane.leaf.terminal) && views.get(pane.leaf.terminal)?.kind !== 'shell'" :class="{ resting: views.get(pane.leaf.terminal)?.rest }" :agent="views.get(pane.leaf.terminal)!.kind === 'codex' ? 'codex' : 'claude'" :size="11" />
+            <Icon v-else :name="shellIcon(views.get(pane.leaf.terminal)?.shell)" :size="11" />
+          </PhoneTabMark>
           <span class="name">{{ nameOf(pane.leaf.terminal) }}</span>
           <span v-if="tabAccountLabel(views.get(pane.leaf.terminal))" class="account">{{ tabAccountLabel(views.get(pane.leaf.terminal)) }}</span>
           <span v-if="views.get(pane.leaf.terminal)?.elevated" class="admin" role="img" :aria-label="t('terminal.adminBadge')"><Icon name="shield" :size="10" /></span>

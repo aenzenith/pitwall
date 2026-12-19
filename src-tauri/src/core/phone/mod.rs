@@ -1,0 +1,898 @@
+//! The phone door (Settings › Telefon; the user's word, 19 Dec 2026): Pitwall's Android app talks
+//! to this Mac over the local network or Tailscale, never through a server of anyone's. Every
+//! connection is a Noise handshake with a key the user paired by a QR and six digits compared on
+//! both screens (`pitwall_link::noise`); every act that changes something carries a signature of
+//! the phone's Keystore key, made behind its biometric prompt (`pitwall_link::act`); what a phone
+//! may do is its level and its terminal right, set here and nowhere else (`pitwall_link::rights`).
+//!
+//! The door holds, in memory only, the connections and what each watches; on disk, beside the
+//! settings and readable by the user alone, its own static key (`phone-door.json`) and the paired
+//! phones (`phone-devices.json`: a name, the two public keys, the level, the terminal right and
+//! when it was paired and last seen). Neither is in a backup. Nothing a phone sees or types is
+//! written down or logged.
+
+mod conn;
+mod screen;
+mod store;
+mod verbs;
+mod view;
+
+use std::collections::{HashMap, HashSet};
+use std::net::{IpAddr, TcpListener};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use pitwall_link::rights::{Level, Terminal};
+use serde::Serialize;
+
+use super::{Core, CoreEvent};
+pub use store::DeviceView;
+
+/// How long a pairing's QR is good for.
+const PAIR_SECS: u64 = pitwall_link::qr::VALID_SECS;
+/// How often the phones' views are looked at again, at most.
+const VIEW_EVERY: Duration = Duration::from_millis(250);
+/// Connections served at once, handshakes and phones together.
+const SERVING_MAX: usize = 16;
+
+/// A pairing under way: the QR shown in Settings, then the six digits once a phone came.
+pub(super) struct Pairing {
+    id: String,
+    psk: [u8; 32],
+    /// When the QR stops being good (ms).
+    until: u64,
+    level: Level,
+    terminal: Terminal,
+    stage: Stage,
+    /// A phone with the QR's id came and is shaking hands: no second one may.
+    claimed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Stage {
+    /// The QR waits for a phone.
+    Waiting,
+    /// A phone with the secret came: the user compares `sas` and says yes or no.
+    Confirm { sas: String, name: String, answer: Option<bool> },
+    /// Over: paired, or why not.
+    Done { paired: bool, why: Option<&'static str> },
+}
+
+/// The door's part of the core.
+pub struct Door {
+    pub(super) shared: Arc<Shared>,
+}
+
+pub(super) struct Shared {
+    store: Mutex<store::Store>,
+    conns: Mutex<Vec<Arc<conn::Conn>>>,
+    /// A phone is connected: the core's events are looked at for it.
+    live: AtomicBool,
+    pairing: Mutex<Option<Pairing>>,
+    /// Woken when the user answers a pairing.
+    answered: Condvar,
+    /// The listener's generation: a new one (another port, the door off) makes the old one stop.
+    generation: AtomicU64,
+    /// The port the door listens on now, so that a change of another setting keeps the listener.
+    listening: Mutex<Option<u16>>,
+    /// Why the door doesn't listen though it is on (a port taken), for Settings.
+    problem: Mutex<Option<String>>,
+    /// The view is to be built again.
+    dirty: AtomicBool,
+    /// Tabs a phone opened (`tab.new`): such a tab takes the phone's size (`tab.fit`).
+    phone_tabs: Mutex<HashSet<u64>>,
+    /// The Mac's own size of a tab a phone fitted to itself, to put back when it lets go.
+    fitted: Mutex<HashMap<u64, (u16, u16)>>,
+    /// The fuel as the Fuel page has it (`fuel.rs` lives beside the core): handed in by the app.
+    fuel: Mutex<Option<FuelFn>>,
+    /// The dialogs answered from a phone lately: the tab, the print and when.
+    given: Mutex<HashMap<u64, (String, Instant)>>,
+    /// The connections served now, handshakes too (`SERVING_MAX` at most).
+    serving: std::sync::atomic::AtomicUsize,
+    /// The lines a run's start writes into an output (its command line and folder), by the
+    /// output's key: a phone is never shown them, live or in a tail (`verbs::phone_lines`).
+    launch: Mutex<HashMap<String, Vec<String>>>,
+}
+
+impl Shared {
+    /// The launch lines of output `key` that a phone is never shown.
+    pub(super) fn launch_lines(&self, key: &str) -> Vec<String> {
+        self.launch.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(key).cloned().unwrap_or_default()
+    }
+
+    /// Whether the answer to the dialog of `print` in `tab` may go: once, by whichever phone.
+    /// A dialog that comes again just as it was, after a few seconds, may be answered again.
+    pub(super) fn answer_once(&self, tab: u64, print: &str) -> bool {
+        let mut given = self.given.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        given.retain(|_, (_, at)| at.elapsed() < Duration::from_secs(5));
+        if given.get(&tab).is_some_and(|(was, _)| was == print) {
+            return false;
+        }
+        given.insert(tab, (print.to_string(), Instant::now()));
+        true
+    }
+}
+
+pub type FuelFn = Box<dyn Fn() -> serde_json::Value + Send + Sync>;
+
+/// What Settings › Telefon shows.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneStatus {
+    pub on: bool,
+    pub listening: bool,
+    pub port: u16,
+    pub problem: Option<String>,
+    /// The Mac's addresses a phone may use: LAN ones and its Tailscale one.
+    pub hosts: Vec<HostView>,
+    pub pairing: Option<PairingView>,
+    pub devices: Vec<DeviceView>,
+    /// The Mac's key's fingerprint (its first bytes, as hex), for the user to tell keys apart.
+    pub key: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostView {
+    pub address: String,
+    /// `lan` | `tailscale`
+    pub path: &'static str,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingView {
+    /// The QR's text, drawn by the window (`uqr`); none once a phone came.
+    pub qr: Option<String>,
+    pub until: u64,
+    /// `waiting` | `confirm` | `paired` | `refused` | `expired` | `failed`
+    pub stage: &'static str,
+    pub sas: Option<String>,
+    pub name: Option<String>,
+}
+
+/// A tab a phone watches or writes in, for the window's marks (`Snapshot::phone_tabs`).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneMark {
+    pub tab: u64,
+    pub writing: bool,
+    pub device: String,
+}
+
+impl Door {
+    pub fn new(dir: PathBuf) -> Door {
+        let store = store::Store::load(&dir);
+        Door {
+            shared: Arc::new(Shared {
+                store: Mutex::new(store),
+                conns: Mutex::new(Vec::new()),
+                live: AtomicBool::new(false),
+                pairing: Mutex::new(None),
+                answered: Condvar::new(),
+                generation: AtomicU64::new(0),
+                listening: Mutex::new(None),
+                problem: Mutex::new(None),
+                dirty: AtomicBool::new(true),
+                phone_tabs: Mutex::new(HashSet::new()),
+                fitted: Mutex::new(HashMap::new()),
+                fuel: Mutex::new(None),
+                given: Mutex::new(HashMap::new()),
+                serving: std::sync::atomic::AtomicUsize::new(0),
+                launch: Mutex::new(HashMap::new()),
+            }),
+        }
+    }
+
+    /// The core's sink with the door's tap before it (`Core::new`).
+    pub(super) fn tapping(&self, sink: super::Sink) -> super::Sink {
+        let door = Door { shared: Arc::clone(&self.shared) };
+        Arc::new(move |event| {
+            door.tap(&event);
+            sink(event);
+        })
+    }
+
+    /// An event of the core, as it goes to the windows: the phones that watch what it is about get
+    /// it too. Called on whatever thread emits it, maybe with a lock of the core's held: it takes
+    /// only the door's own leaf locks.
+    pub(super) fn tap(&self, event: &CoreEvent) {
+        if !self.shared.live.load(Ordering::Relaxed) {
+            return;
+        }
+        match event {
+            CoreEvent::State => {
+                self.shared.dirty.store(true, Ordering::Relaxed);
+                // A dialog may have opened: what was judged of the tabs before stands no more.
+                for conn in self.shared.conns().iter() {
+                    conn.forget_judged();
+                }
+            }
+            CoreEvent::Board(_) | CoreEvent::Laps(_) => self.shared.dirty.store(true, Ordering::Relaxed),
+            CoreEvent::Terminal { id, seq, data, .. } => {
+                for conn in self.shared.conns().iter() {
+                    conn.tab_output(*id, *seq, data);
+                }
+            }
+            CoreEvent::TerminalExit { id } => {
+                for conn in self.shared.conns().iter() {
+                    conn.tab_exit(*id);
+                }
+            }
+            CoreEvent::Chat { id, seq, frames } => {
+                for conn in self.shared.conns().iter() {
+                    conn.chat_frames(*id, *seq, frames);
+                }
+            }
+            CoreEvent::ChatExit { id, .. } => {
+                for conn in self.shared.conns().iter() {
+                    conn.chat_exit(*id);
+                }
+            }
+            CoreEvent::Output { path, job, lines } => {
+                let key = job.as_deref().map_or_else(|| path.clone(), |id| super::jobs::job_key(path, id));
+                let launch = self.shared.launch_lines(&key);
+                for conn in self.shared.conns().iter() {
+                    conn.output(path, job.as_deref(), lines, &launch);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn set_fuel(&self, fuel: FuelFn) {
+        *self.shared.fuel.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(fuel);
+    }
+}
+
+impl Shared {
+    fn conns(&self) -> MutexGuard<'_, Vec<Arc<conn::Conn>>> {
+        self.conns.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn store(&self) -> MutexGuard<'_, store::Store> {
+        self.store.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn pairing(&self) -> MutexGuard<'_, Option<Pairing>> {
+        self.pairing.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn fuel(&self) -> serde_json::Value {
+        self.fuel.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().map(|fuel| fuel()).unwrap_or(serde_json::Value::Null)
+    }
+}
+
+/// Milliseconds since the epoch.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_millis() as u64).unwrap_or(0)
+}
+
+/// A project's key for the phone: its folder never leaves the Mac.
+pub(super) fn project_key(path: &str) -> String {
+    use sha2::{Digest, Sha256};
+    pitwall_link::hex(&Sha256::digest(path.as_bytes())[..8])
+}
+
+/// Which path an address of the Mac's, or a phone's, is on: the local network or Tailscale.
+fn path_of(ip: IpAddr) -> Option<&'static str> {
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            if a == 100 && (64..128).contains(&b) {
+                Some("tailscale")
+            } else if v4.is_private() || v4.is_link_local() {
+                Some("lan")
+            } else {
+                None
+            }
+        }
+        IpAddr::V6(v6) => {
+            let segments = v6.segments();
+            if segments[0] == 0xfd7a && segments[1] == 0x115c && segments[2] == 0xa1e0 {
+                Some("tailscale")
+            } else if (segments[0] & 0xfe00) == 0xfc00 || (segments[0] & 0xffc0) == 0xfe80 {
+                Some("lan")
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// Whether a phone at `ip` may come in, by the paths the user left on. The loopback only in a
+/// debug build told so (`PITWALL_PHONE_LOOPBACK=1`: the Android emulator's host).
+fn let_in(ip: IpAddr, lan: bool, tailscale: bool) -> bool {
+    if ip.is_loopback() {
+        return cfg!(test) || (cfg!(debug_assertions) && std::env::var("PITWALL_PHONE_LOOPBACK").as_deref() == Ok("1"));
+    }
+    match path_of(ip) {
+        Some("lan") => lan,
+        Some("tailscale") => tailscale,
+        _ => false,
+    }
+}
+
+/// The Mac's own addresses on the paths that are on, IPv4 only (what a phone's QR carries).
+fn hosts(lan: bool, tailscale: bool) -> Vec<HostView> {
+    let mut found: Vec<HostView> = Vec::new();
+    // The door is macOS's and Linux's: elsewhere the Mac has no address to show.
+    #[cfg(not(unix))]
+    let _ = (lan, tailscale);
+    #[cfg(unix)]
+    unsafe {
+        let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
+        if libc::getifaddrs(&mut list) == 0 {
+            let mut at = list;
+            while !at.is_null() {
+                let entry = &*at;
+                let up = entry.ifa_flags & (libc::IFF_UP as u32) != 0 && entry.ifa_flags & (libc::IFF_LOOPBACK as u32) == 0;
+                if up && !entry.ifa_addr.is_null() && (*entry.ifa_addr).sa_family as i32 == libc::AF_INET {
+                    let addr = &*(entry.ifa_addr as *const libc::sockaddr_in);
+                    let ip = std::net::Ipv4Addr::from(u32::from_be(addr.sin_addr.s_addr));
+                    if let Some(path) = path_of(IpAddr::V4(ip)).filter(|path| (*path == "lan" && lan && !ip.is_link_local()) || (*path == "tailscale" && tailscale)) {
+                        let address = ip.to_string();
+                        if !found.iter().any(|host: &HostView| host.address == address) {
+                            found.push(HostView { address, path });
+                        }
+                    }
+                }
+                at = entry.ifa_next;
+            }
+            libc::freeifaddrs(list);
+        }
+    }
+    // The local network first: it is the shorter way.
+    found.sort_by_key(|host| host.path != "lan");
+    found
+}
+
+/// This Mac's name, as a phone shows it.
+fn mac_name() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(out) = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output() {
+            let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !name.is_empty() {
+                return name;
+            }
+        }
+    }
+    sysinfo::System::host_name().unwrap_or_else(|| "Mac".into())
+}
+
+impl Core {
+    /// How the door reads the fuel as the Fuel page has it (`fuel.rs` lives beside the core).
+    pub fn phone_set_fuel(&self, fuel: FuelFn) {
+        self.door.set_fuel(fuel);
+    }
+
+    /// Opens or closes the door as the settings say, and starts the view's loop once. Called at a
+    /// start and whenever Settings › Telefon changes.
+    pub fn phone_door_follow(self: &Arc<Self>) {
+        let settings = self.lock().settings.phone_door.clone();
+        let shared = Arc::clone(&self.door.shared);
+        let mut listening = shared.listening.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !settings.on || cfg!(windows) {
+            if listening.take().is_some() {
+                shared.generation.fetch_add(1, Ordering::SeqCst);
+            }
+            *shared.problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+            drop(listening);
+            self.phone_cut_all("off");
+            return;
+        }
+        // The key is written once the door is first on, never while it stays off.
+        shared.store().keep();
+        // Connections from a path just turned off are cut.
+        for conn in shared.conns().iter() {
+            if !let_in(conn.peer, settings.lan, settings.tailscale) {
+                conn.close();
+            }
+        }
+        if *listening == Some(settings.port) {
+            return;
+        }
+        let had = listening.take().is_some();
+        let generation = shared.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        // The old loop lets its socket go within its next look (200 ms): a moment is waited for it.
+        let mut tries = if had { 10 } else { 1 };
+        let listener = loop {
+            tries -= 1;
+            match TcpListener::bind(("0.0.0.0", settings.port)) {
+                Ok(listener) => break listener,
+                Err(error) if tries > 0 && error.kind() == std::io::ErrorKind::AddrInUse => thread::sleep(Duration::from_millis(100)),
+                Err(error) => {
+                    *shared.problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(if error.kind() == std::io::ErrorKind::AddrInUse { "port".into() } else { "listen".into() });
+                    return;
+                }
+            }
+        };
+        *listening = Some(settings.port);
+        drop(listening);
+        *shared.problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        let _ = listener.set_nonblocking(true);
+        let core = Arc::downgrade(self);
+        let _ = thread::Builder::new().name("phone-door".into()).spawn(move || accept(core, listener, generation));
+        self.phone_loop_once();
+    }
+
+    /// The view's and the grants' loop, started once.
+    fn phone_loop_once(self: &Arc<Self>) {
+        static STARTED: AtomicBool = AtomicBool::new(false);
+        if STARTED.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let core = Arc::downgrade(self);
+        let _ = thread::Builder::new().name("phone-view".into()).spawn(move || loop {
+            thread::sleep(VIEW_EVERY);
+            let Some(core) = core.upgrade() else {
+                return;
+            };
+            core.phone_tick();
+        });
+    }
+
+    /// Every quarter second: the grants that ran out end, the views that changed go out.
+    fn phone_tick(self: &Arc<Self>) {
+        let shared = &self.door.shared;
+        let conns: Vec<Arc<conn::Conn>> = shared.conns().clone();
+        shared.live.store(!conns.is_empty(), Ordering::Relaxed);
+        if conns.is_empty() {
+            return;
+        }
+        let (idle, max) = {
+            let settings = &self.lock().settings.phone_door;
+            (settings.grant_idle, settings.grant_max)
+        };
+        let mut marks_changed = false;
+        for conn in &conns {
+            if let Some(why) = conn.grant_over(idle, max) {
+                marks_changed = true;
+                conn.end_grant(why);
+            }
+            if conn.is_closed() {
+                marks_changed = true;
+            }
+        }
+        // Closed ones leave; their tabs stop counting as shown.
+        let before = conns.len();
+        shared.conns().retain(|conn| !conn.is_closed());
+        if shared.conns().len() != before {
+            self.phone_shown();
+            marks_changed = true;
+        }
+        if marks_changed {
+            self.phone_marks();
+            self.phone_unfit_all();
+        }
+        // A tab the Mac resized: its phones are told its new size.
+        let live: Vec<Arc<conn::Conn>> = shared.conns().clone();
+        for conn in live {
+            conn.check_sizes(|tab| self.terminal_facts(tab).and_then(|facts| facts.size));
+        }
+        if shared.dirty.swap(false, Ordering::Relaxed) {
+            let all: Vec<Arc<conn::Conn>> = shared.conns().clone();
+            if all.iter().any(|conn| conn.wants_view() || !conn.watched_tabs().is_empty()) {
+                let base = self.phone_view_base();
+                for conn in all {
+                    let Some((level, terminal)) = self.phone_rights(&conn.device) else {
+                        conn.close();
+                        continue;
+                    };
+                    // A tab it watches that it may see no more (an agent's tab now a shell while
+                    // shells don't go to the phone, one gone apart): its watch and grant end.
+                    let seen: HashSet<u64> = if terminal >= Terminal::Watch {
+                        base.tabs.iter().filter(|(_, shell)| !*shell || base.shells).map(|(row, _)| row.id).collect()
+                    } else {
+                        HashSet::new()
+                    };
+                    for tab in conn.watched_tabs() {
+                        if !seen.contains(&tab) {
+                            conn.tab_exit(tab);
+                            conn.chat_exit(tab);
+                            marks_changed = true;
+                        }
+                    }
+                    if conn.wants_view() {
+                        let view = self.phone_view_for(&base, &conn, level, terminal);
+                        conn.send_view(view);
+                    }
+                }
+                if marks_changed {
+                    self.phone_shown();
+                    self.phone_marks();
+                }
+            }
+        }
+    }
+
+    /// The level and terminal right of paired phone `device` as they stand now; none once it was
+    /// removed.
+    fn phone_rights(&self, device: &str) -> Option<(Level, Terminal)> {
+        let store = self.door.shared.store();
+        let found = store.device(device)?;
+        let level = Level::parse(&found.level).unwrap_or_default();
+        Some((level, Terminal::parse(&found.terminal).unwrap_or_default().under(level)))
+    }
+
+    /// The tabs the phones watch count as shown, so that what is held for them goes out.
+    fn phone_shown(&self) {
+        let ids: Vec<u64> = {
+            let conns = self.door.shared.conns();
+            conns.iter().flat_map(|conn| conn.watched_tabs()).collect::<HashSet<u64>>().into_iter().collect()
+        };
+        self.set_tabs_shown("phone", ids);
+    }
+
+    /// The window's marks of the tabs phones watch or write in.
+    fn phone_marks(&self) {
+        let marks: Vec<PhoneMark> = {
+            let conns = self.door.shared.conns();
+            let mut marks: Vec<PhoneMark> = Vec::new();
+            for conn in conns.iter().filter(|conn| !conn.is_closed()) {
+                let writing = conn.grant_tab();
+                for tab in conn.watched_tabs().into_iter().chain(writing) {
+                    match marks.iter_mut().find(|mark| mark.tab == tab) {
+                        Some(mark) => mark.writing |= writing == Some(tab),
+                        None => marks.push(PhoneMark { tab, writing: writing == Some(tab), device: conn.name.clone() }),
+                    }
+                }
+            }
+            marks.sort_by_key(|mark| mark.tab);
+            marks
+        };
+        let changed = {
+            let mut inner = self.lock();
+            let changed = inner.phone_marks != marks;
+            inner.phone_marks = marks;
+            changed
+        };
+        if changed {
+            self.notify();
+        }
+    }
+
+    /// Cuts every connection (the door closed, or Telefonu çıkar for all).
+    pub(super) fn phone_cut_all(&self, why: &'static str) {
+        let conns: Vec<Arc<conn::Conn>> = self.door.shared.conns().drain(..).collect();
+        for conn in &conns {
+            conn.end_grant(why);
+            conn.close();
+        }
+        if !conns.is_empty() {
+            self.phone_unfit_all();
+            self.phone_shown();
+            self.phone_marks();
+        }
+        self.door.shared.live.store(false, Ordering::Relaxed);
+    }
+
+    /// A run's start is about to write `lines` (its command line, its folder) into output `key`
+    /// (a project's path, or a command's `job_key`): the phone never sees them. The last 16 of a
+    /// key are kept, in memory only.
+    pub(super) fn phone_launch(&self, key: &str, lines: &[&str]) {
+        let mut launch = self.door.shared.launch.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let kept = launch.entry(key.to_string()).or_default();
+        for line in lines {
+            if !kept.iter().any(|was| was == line) {
+                kept.push((*line).to_string());
+            }
+        }
+        let over = kept.len().saturating_sub(16);
+        kept.drain(..over);
+    }
+
+    /// Telefonu çıkar: the phone `device` (every phone when none) is cut off now; it may come back
+    /// by itself, and the user keeps it from that by removing it.
+    pub fn phone_cut(&self, device: Option<&str>) {
+        self.phone_cut_as(device, "cut");
+    }
+
+    /// As `phone_cut`, its grant ended for `why` (`rules`: the phone's rights or the door's switches
+    /// changed on the Mac).
+    fn phone_cut_as(&self, device: Option<&str>, why: &'static str) {
+        match device {
+            None => self.phone_cut_all(why),
+            Some(device) => {
+                // Taken out under one lock: a connection the phone makes meanwhile is either among
+                // these, and closed, or listed after them, never dropped from the list unclosed.
+                let conns: Vec<Arc<conn::Conn>> = {
+                    let mut listed = self.door.shared.conns();
+                    let (cut, kept): (Vec<_>, Vec<_>) = listed.drain(..).partition(|conn| conn.device == device);
+                    *listed = kept;
+                    cut
+                };
+                for conn in &conns {
+                    conn.end_grant(why);
+                    conn.close();
+                }
+                self.phone_unfit_all();
+                self.phone_shown();
+                self.phone_marks();
+            }
+        }
+    }
+
+    /// Puts back the Mac's own size of every tab a phone fitted to itself that no phone watches
+    /// any longer.
+    fn phone_unfit_all(&self) {
+        let watched: HashSet<u64> = self.door.shared.conns().iter().flat_map(|conn| conn.watched_tabs()).collect();
+        let back: Vec<(u64, (u16, u16))> = {
+            let mut fitted = self.door.shared.fitted.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let gone: Vec<u64> = fitted.keys().filter(|tab| !watched.contains(tab)).copied().collect();
+            gone.into_iter().filter_map(|tab| fitted.remove(&tab).map(|size| (tab, size))).collect()
+        };
+        for (tab, (cols, rows)) in back {
+            self.resize_terminal(tab, cols, rows);
+        }
+    }
+
+    /// What Settings › Telefon shows.
+    pub fn phone_status(&self) -> PhoneStatus {
+        let settings = self.lock().settings.phone_door.clone();
+        let shared = &self.door.shared;
+        let problem = shared.problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+        let connected: HashMap<String, Vec<u64>> = {
+            let mut connected: HashMap<String, Vec<u64>> = HashMap::new();
+            for conn in shared.conns().iter().filter(|conn| !conn.is_closed()) {
+                connected.entry(conn.device.clone()).or_default().extend(conn.watched_tabs());
+            }
+            connected
+        };
+        let pairing = {
+            let mut pairing = shared.pairing();
+            if let Some(found) = pairing.as_mut() {
+                if found.stage == Stage::Waiting && now_ms() > found.until {
+                    found.stage = Stage::Done { paired: false, why: Some("expired") };
+                }
+            }
+            pairing.as_ref().map(|pairing| self.pairing_view(pairing, &settings))
+        };
+        let store = shared.store();
+        PhoneStatus {
+            on: settings.on,
+            listening: settings.on && problem.is_none(),
+            port: settings.port,
+            problem,
+            hosts: hosts(settings.lan, settings.tailscale),
+            pairing,
+            devices: store.views(&connected),
+            key: pitwall_link::hex(&store.key().public[..6]),
+        }
+    }
+
+    fn pairing_view(&self, pairing: &Pairing, settings: &crate::settings::PhoneDoorSettings) -> PairingView {
+        let (stage, sas, name) = match &pairing.stage {
+            Stage::Waiting => ("waiting", None, None),
+            Stage::Confirm { sas, name, .. } => ("confirm", Some(sas.clone()), Some(name.clone())),
+            Stage::Done { paired: true, .. } => ("paired", None, None),
+            Stage::Done { why: Some("expired"), .. } => ("expired", None, None),
+            Stage::Done { why: Some("refused"), .. } => ("refused", None, None),
+            Stage::Done { .. } => ("failed", None, None),
+        };
+        let qr = (stage == "waiting").then(|| {
+            let store = self.door.shared.store();
+            pitwall_link::qr::Qr {
+                v: 1,
+                mac: mac_name(),
+                key: pitwall_link::b64(&store.key().public),
+                psk: pitwall_link::b64(&pairing.psk),
+                pair: pairing.id.clone(),
+                port: settings.port,
+                hosts: hosts(settings.lan, settings.tailscale).into_iter().map(|host| host.address).take(8).collect(),
+                exp: pairing.until / 1000,
+            }
+            .encode()
+        });
+        PairingView { qr, until: pairing.until, stage, sas, name }
+    }
+
+    /// Starts a pairing: a new one-time secret and a QR good for two minutes, the phone to get
+    /// `level` and `terminal` once the user says yes. Any pairing under way before ends.
+    pub fn phone_pair_start(&self, level: &str, terminal: &str) -> Result<PhoneStatus, String> {
+        let level = Level::parse(level).ok_or("level")?;
+        let terminal = Terminal::parse(terminal).ok_or("terminal")?.under(level);
+        if !self.lock().settings.phone_door.on {
+            return Err("off".into());
+        }
+        {
+            let mut pairing = self.door.shared.pairing();
+            if let Some(Pairing { stage: Stage::Confirm { answer, .. }, .. }) = pairing.as_mut() {
+                *answer = Some(false);
+            }
+            *pairing = Some(Pairing { id: pitwall_link::hex(&pitwall_link::random32()[..8]), psk: pitwall_link::random32(), until: now_ms() + PAIR_SECS * 1000, level, terminal, stage: Stage::Waiting, claimed: false });
+        }
+        self.door.shared.answered.notify_all();
+        Ok(self.phone_status())
+    }
+
+    /// The user's yes or no to the six digits.
+    pub fn phone_pair_answer(&self, yes: bool) {
+        if let Some(Pairing { stage: Stage::Confirm { answer, .. }, .. }) = self.door.shared.pairing().as_mut() {
+            *answer = Some(yes);
+        }
+        self.door.shared.answered.notify_all();
+    }
+
+    /// The pairing's dialog closed: whatever was under way ends.
+    pub fn phone_pair_cancel(&self) {
+        {
+            let mut pairing = self.door.shared.pairing();
+            if let Some(Pairing { stage: Stage::Confirm { answer, .. }, .. }) = pairing.as_mut() {
+                *answer = Some(false);
+            }
+            *pairing = None;
+        }
+        self.door.shared.answered.notify_all();
+    }
+
+    /// A paired phone's level, terminal right or name, changed in Settings; it takes them at its
+    /// next request. Lowering the level lowers the terminal right with it.
+    pub fn phone_device_set(&self, id: &str, level: Option<&str>, terminal: Option<&str>, name: Option<&str>) -> Result<(), String> {
+        let level = level.map(|level| Level::parse(level).ok_or("level")).transpose()?;
+        let terminal = terminal.map(|terminal| Terminal::parse(terminal).ok_or("terminal")).transpose()?;
+        let before = self.phone_rights(id);
+        self.door.shared.store().set(id, level, terminal, name)?;
+        // A new right cuts the phone's connections: what it watched, its grant and what it was told
+        // it may do go with them, and it comes back with its new right in its hello.
+        if self.phone_rights(id) != before {
+            self.phone_cut_as(Some(id), "rules");
+        }
+        self.door.shared.dirty.store(true, Ordering::Relaxed);
+        self.phone_marks();
+        Ok(())
+    }
+
+    /// Forgets a paired phone: its key is let in no more, and its connections are cut.
+    pub fn phone_device_remove(&self, id: &str) -> Result<(), String> {
+        for conn in self.door.shared.conns().iter().filter(|conn| conn.device == id) {
+            conn.send_event("revoked", serde_json::Value::Null);
+        }
+        thread::sleep(Duration::from_millis(150));
+        self.phone_cut(Some(id));
+        self.door.shared.store().remove(id)
+    }
+
+    /// A new key for the Mac: every paired phone is forgotten with the old one and pairs again.
+    pub fn phone_rekey(&self) -> Result<(), String> {
+        self.phone_cut_all("cut");
+        self.door.shared.store().rekey()
+    }
+
+    /// Settings › Telefon's switches.
+    pub fn phone_door_set(self: &Arc<Self>, door: crate::settings::PhoneDoorSettings) -> Result<(), String> {
+        let ok = |minutes: Option<u32>| minutes.is_none_or(|minutes| crate::settings::PHONE_GRANT_MINUTES.contains(&minutes));
+        if !ok(door.grant_idle) || !ok(door.grant_max) || door.port < 1024 {
+            return Err("bad".into());
+        }
+        let before = std::mem::replace(&mut self.lock().settings.phone_door, door.clone());
+        self.save_settings();
+        self.notify();
+        self.phone_door_follow();
+        // Shells or a grant's limits changed: every phone is let go and comes back to a hello that
+        // says so (none keeps watching a shell hidden now, none offers one or a grant it can't have).
+        if before.shells != door.shells || before.grant_idle != door.grant_idle || before.grant_max != door.grant_max {
+            self.phone_cut_as(None, "rules");
+        }
+        Ok(())
+    }
+}
+
+impl Core {
+    /// A paired phone's signed act went through: the Mac says so, always (the user's word, 19 Dec:
+    /// a phone's act is never silent on the Mac).
+    fn phone_acted(&self, conn: &conn::Conn, verb: &str, args: &serde_json::Value) {
+        let what = match verb {
+            "wait.answer" | "question.answer" | "chat.answer" => "answer",
+            "session.reply" => "reply",
+            "server.start" => "serverStart",
+            "server.stop" => "serverStop",
+            "server.restart" => "serverRestart",
+            "command.run" => "commandRun",
+            "command.stop" => "commandStop",
+            "card.add" => "cardAdd",
+            "card.give" | "run.give" => "cardGive",
+            "card.done" => "cardDone",
+            "lap.pause" if args.get("paused").and_then(serde_json::Value::as_bool) == Some(false) => "lapResume",
+            "lap.pause" => "lapPause",
+            "lap.resume" => "lapResume",
+            "lap.run" => "lapRun",
+            "quiet.set" => "quiet",
+            "delta.send" => "delta",
+            "delta.answer" => "deltaAnswer",
+            "tab.write" => "write",
+            "tab.new" | "tab.resume" => "tabNew",
+            "tab.close" => "tabClose",
+            "tab.rename" | "tab.pin" => "tab",
+            // Where its notices go is the phone's own setting, not an act on the Mac's work.
+            "push.set" => return,
+            "unpair" => "unpair",
+            _ => "other",
+        };
+        let path = args.get("project").and_then(serde_json::Value::as_str).and_then(|key| self.phone_project(key)).unwrap_or_default();
+        let name = if path.is_empty() { "Pitwall".to_string() } else { signals_name(self, &path) };
+        let body = crate::i18n::t!(&format!("core.phone.acted.{what}"), device = conn.name.as_str(), project = name.as_str());
+        let signal = super::signals::Signal { kind: super::signals::SignalKind::PhoneActed, path, name: name.clone(), detail: Some(conn.name.clone()), agent: crate::agent::Agent::Claude };
+        self.signal_phone(signal, name, body);
+    }
+}
+
+fn signals_name(core: &Core, path: &str) -> String {
+    super::signals::name_of(&core.lock(), path)
+}
+
+/// The door's accept loop, until the settings make a new one (`generation`) or the core goes.
+fn accept(core: Weak<Core>, listener: TcpListener, generation: u64) {
+    loop {
+        let Some(strong) = core.upgrade() else {
+            return;
+        };
+        if strong.door.shared.generation.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        match listener.accept() {
+            Ok((stream, peer)) => {
+                let (lan, tailscale) = {
+                    let settings = &strong.lock().settings.phone_door;
+                    (settings.lan, settings.tailscale)
+                };
+                if !let_in(peer.ip(), lan, tailscale) {
+                    drop(stream);
+                    continue;
+                }
+                // So many at once at most, handshakes and phones together.
+                let shared = Arc::clone(&strong.door.shared);
+                if shared.serving.fetch_add(1, Ordering::SeqCst) >= SERVING_MAX {
+                    shared.serving.fetch_sub(1, Ordering::SeqCst);
+                    drop(stream);
+                    continue;
+                }
+                let core = Arc::downgrade(&strong);
+                let spawned = thread::Builder::new().name("phone-conn".into()).spawn({
+                    let shared = Arc::clone(&shared);
+                    move || {
+                        conn::serve(core, stream, peer.ip(), generation);
+                        shared.serving.fetch_sub(1, Ordering::SeqCst);
+                    }
+                });
+                if spawned.is_err() {
+                    shared.serving.fetch_sub(1, Ordering::SeqCst);
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                drop(strong);
+                thread::sleep(Duration::from_millis(200));
+            }
+            Err(_) => {
+                drop(strong);
+                thread::sleep(Duration::from_millis(500));
+            }
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod door_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_and_who_comes_in() {
+        assert_eq!(path_of("192.168.1.4".parse().unwrap()), Some("lan"));
+        assert_eq!(path_of("10.0.0.2".parse().unwrap()), Some("lan"));
+        assert_eq!(path_of("100.101.1.2".parse().unwrap()), Some("tailscale"));
+        assert_eq!(path_of("100.200.1.2".parse().unwrap()), None);
+        assert_eq!(path_of("8.8.8.8".parse().unwrap()), None);
+        assert_eq!(path_of("fd7a:115c:a1e0::1".parse().unwrap()), Some("tailscale"));
+        assert!(!let_in("8.8.8.8".parse().unwrap(), true, true));
+        assert!(!let_in("192.168.1.4".parse().unwrap(), false, true));
+        assert!(let_in("100.101.1.2".parse().unwrap(), false, true));
+        assert!(!let_in("100.101.1.2".parse().unwrap(), true, false));
+    }
+}

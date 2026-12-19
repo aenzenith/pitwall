@@ -1848,6 +1848,64 @@ pub fn tower_fit(window: tauri::WebviewWindow, width: f64, height: f64) {
 
 /* ---------- the command line: the `pitwall` command and `pitwall://` links (core/cli) ---------- */
 
+/// Settings › Telefon: the door, its addresses, the pairing under way and the paired phones
+/// (`core/phone/`). It reads the network's addresses, so it runs off the main thread.
+#[tauri::command]
+pub async fn phone_status(app: AppHandle) -> Result<crate::core::PhoneStatus, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.phone_status()).await.map_err(|error| error.to_string())
+}
+
+/// Settings › Telefon's switches: on, its paths, its port, shells, the grant's minutes.
+#[tauri::command]
+pub async fn phone_door_set(app: AppHandle, door: crate::settings::PhoneDoorSettings) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.phone_door_set(door)).await.map_err(|error| error.to_string())?
+}
+
+/// A new pairing: its QR, good for two minutes; the phone gets `level` and `terminal`.
+#[tauri::command]
+pub async fn phone_pair_start(app: AppHandle, level: String, terminal: String) -> Result<crate::core::PhoneStatus, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.phone_pair_start(&level, &terminal)).await.map_err(|error| error.to_string())?
+}
+
+/// The user's yes or no to the six digits both screens show.
+#[tauri::command]
+pub fn phone_pair_answer(app: AppHandle, yes: bool) {
+    app.state::<AppState>().core.phone_pair_answer(yes);
+}
+
+#[tauri::command]
+pub fn phone_pair_cancel(app: AppHandle) {
+    app.state::<AppState>().core.phone_pair_cancel();
+}
+
+/// A paired phone's level, terminal right or name.
+#[tauri::command]
+pub fn phone_device_set(app: AppHandle, id: String, level: Option<String>, terminal: Option<String>, name: Option<String>) -> Result<(), String> {
+    app.state::<AppState>().core.phone_device_set(&id, level.as_deref(), terminal.as_deref(), name.as_deref())
+}
+
+/// Forgets a paired phone; it can come in no more.
+#[tauri::command]
+pub async fn phone_device_remove(app: AppHandle, id: String) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.phone_device_remove(&id)).await.map_err(|error| error.to_string())?
+}
+
+/// Telefonu çıkar: cuts the phone (every phone when none) off now.
+#[tauri::command]
+pub fn phone_cut(app: AppHandle, device: Option<String>) {
+    app.state::<AppState>().core.phone_cut(device.as_deref());
+}
+
+/// A new key for the Mac: every phone pairs again.
+#[tauri::command]
+pub fn phone_rekey(app: AppHandle) -> Result<(), String> {
+    app.state::<AppState>().core.phone_rekey()
+}
+
 /// Where the `pitwall` command is. It asks the shell for its PATH, so it runs off the main thread.
 #[tauri::command]
 pub async fn cli_state(app: AppHandle) -> Result<crate::core::CliState, String> {

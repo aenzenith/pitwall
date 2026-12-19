@@ -105,7 +105,7 @@ export type JobResult = { ok: boolean; code: number | null; stopped: boolean; fi
 
 /** Who started a server whose command marked "ask first" didn't run with it: `user` (a click)
  * waits for the go-ahead; the others skipped it, each saying when. */
-export type HeldBy = "user" | "launch" | "restore" | "link" | "claude" | "codex" | "crash" | "noTerminal";
+export type HeldBy = "user" | "launch" | "restore" | "link" | "claude" | "codex" | "crash" | "noTerminal" | "phone";
 
 export type CommandView = CustomCommand & {
   status: "running" | "busy" | "ok" | "failed" | "idle";
@@ -204,7 +204,22 @@ export type Project = {
 /** A sound the user added for events: its id and the picked file's name (`core/custom_sounds.rs`). */
 export type CustomSound = { id: string; name: string };
 
+export type PhoneLevel = "watch" | "answer" | "manage";
+export type PhoneTerminal = "off" | "watch" | "write";
+export type PhoneDoor = {
+  on: boolean; lan: boolean; tailscale: boolean; port: number; shells: boolean;
+  grantIdle: number | null; grantMax: number | null;
+};
+export type PhoneStatus = {
+  on: boolean; listening: boolean; port: number; problem: "port" | "listen" | null;
+  hosts: Array<{ address: string; path: "lan" | "tailscale" }>;
+  pairing: null | { qr: string | null; until: number; stage: "waiting" | "confirm" | "paired" | "refused" | "expired" | "failed"; sas: string | null; name: string | null };
+  devices: Array<{ id: string; name: string; level: PhoneLevel; terminal: PhoneTerminal; pairedAt: number; seen: number | null; connected: boolean; watching: number[]; key: string }>;
+  key: string;
+};
+
 export type Settings = {
+  phoneDoor: PhoneDoor;
   /** `system` or a language code. */
   language: "system" | Language;
   script: string;
@@ -416,6 +431,7 @@ export type RootPlace = Project & { missing: boolean };
 export type Folder = { name: string; path: string };
 
 export type Snapshot = {
+  phoneTabs: Array<{ tab: number; writing: boolean; device: string }>;
   /** Its place among the snapshots the core took: a window keeps the latest it has seen. */
   seq: number;
   projects: Project[];

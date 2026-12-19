@@ -235,8 +235,10 @@ impl Core {
 
         // The run before stays in the output, above these.
         self.mark_run(path, None);
-        self.push_line(path, format!("$ {command}"));
-        self.push_line(path, format!("  {}", dir.display()));
+        let (said, folder) = (format!("$ {command}"), format!("  {}", dir.display()));
+        self.phone_launch(path, &[&said, &folder]);
+        self.push_line(path, said);
+        self.push_line(path, folder);
         self.record_pids();
         self.publish_changed();
         self.notify();
