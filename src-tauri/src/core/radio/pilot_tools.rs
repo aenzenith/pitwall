@@ -70,7 +70,7 @@ enum Source {
 /// The integration tool `name` reads, its cards too; none for the others.
 fn read_source(name: &str) -> Option<Source> {
     match name {
-        "clickup_tasks" | "clickup_task" | "clickup_card" => Some(Source::ClickUp),
+        "clickup_tasks" | "clickup_task" | "clickup_card" | "clickup_create" => Some(Source::ClickUp),
         "calendar_events" => Some(Source::Calendar),
         "mail_list" | "mail_read" | "mail_card" => Some(Source::Mail),
         _ => None,
@@ -179,8 +179,9 @@ struct Red {
 }
 
 /// The acts that always come to the user on Delta's card, whatever their kind's row says short of
-/// off: a line added to Delta's own instructions stays with every conversation after it.
-const ALWAYS_ASKED: [&str; 1] = ["remember"];
+/// off: a line added to Delta's own instructions stays with every conversation after it, and a
+/// task opened in ClickUp is there for everyone who sees the list.
+const ALWAYS_ASKED: [&str; 2] = ["remember", "clickup_create"];
 /// The most days `day_summary` tells of at once.
 const SUMMARY_DAYS: usize = 7;
 /// The longest line `remember` adds.
@@ -429,6 +430,10 @@ impl Core {
             "clickup_tasks" => self.pilot_clickup_tasks(args),
             "clickup_task" => self.pilot_clickup_task(args),
             "clickup_card" => self.pilot_clickup_card(args, &still),
+            "clickup_create" => match self.pilot_project(args) {
+                Ok(project) => self.radio_clickup_create(agent, &project, Some(session), args, true, &still),
+                Err(outcome) => outcome,
+            },
             "calendar_events" => self.pilot_calendar(args),
             "mail_list" => self.pilot_mail_list(args),
             "mail_read" => self.pilot_mail_read(args),
@@ -810,6 +815,44 @@ impl Core {
                 }
                 let list = self.clickup_list_name(task).map(|list| format!(" · list: {}", one_line(&list, DETAIL_VALUE))).unwrap_or_default();
                 Ok(format!("clickup_card · task: {task}{list}"))
+            }
+            "clickup_create" => {
+                let path = project.map(|project| project.path.clone()).unwrap_or_default();
+                let list = self.lock().settings.clickup_of(&path).map(|bound| bound.name).ok_or_else(|| "that project is bound to no ClickUp list in Pitwall.".to_string())?;
+                let mut parts = vec!["clickup_create".to_string()];
+                // What goes, as it would go: the card by its title and id, and each of what it
+                // holds with whether it goes (the tool's own defaults), never left to be guessed.
+                let flag = |key: &str, left_out: bool| match args.get(key) {
+                    None | Some(Value::Null) => Ok(left_out),
+                    Some(Value::Bool(on)) => Ok(*on),
+                    Some(_) => Err(format!("`{key}` is true or false.")),
+                };
+                let (with_note, with_images, assign) = (flag("with_note", true)?, flag("with_images", true)?, flag("assign", false)?);
+                let (has_note, images) = match text(args, "card").map(str::trim) {
+                    Some(id) => {
+                        let board = self.board();
+                        let card = board.cards.iter().find(|card| card.id == id && card.path == path).ok_or_else(|| "there is no such card on that project's board.".to_string())?;
+                        parts.push(format!("card: \"{}\" ({})", one_line(&card.title, DETAIL_VALUE), card.id));
+                        (!card.note.trim().is_empty(), card.images.len())
+                    }
+                    None => {
+                        parts.push(format!("new card: \"{}\"", one_line(text(args, "title").unwrap_or_default(), DETAIL_VALUE)));
+                        let note = text(args, "note").filter(|note| !note.trim().is_empty());
+                        if let Some(note) = note {
+                            parts.push(format!("note: \"{}\"", one_line(note, DETAIL_VALUE)));
+                        }
+                        (note.is_some(), 0)
+                    }
+                };
+                parts.push(format!("list: {}", one_line(&list, DETAIL_VALUE)));
+                if has_note {
+                    parts.push(if with_note { "its note as the description" } else { "without its note" }.to_string());
+                }
+                if images > 0 {
+                    parts.push(if with_images { format!("its {images} images attached") } else { "without its images".to_string() });
+                }
+                parts.push(if assign { "assigned to you" } else { "assigned to no one" }.to_string());
+                Ok(parts.join(" · "))
             }
             _ => detail_of(tool, args),
         }

@@ -4,12 +4,19 @@
 //! project's list is its own, else its team's (`Settings::clickup_of`): a team bound to a list
 //! binds each of its projects that has none of its own, its statuses and its switch with it.
 //!
-//! What goes to ClickUp is the status a bound card's column writes to its task, and nothing else:
-//! never a card's title or note, an agent's words, a session's name, a path or a command. What is
-//! read of it: the account's name and its workspaces', where a list is and its statuses, and of a
-//! task its id, name, status, list and description. The description is read when a task is taken
-//! or picked for a card, and copied once into the card's note; nothing of a task is kept but the
-//! card's own `CardClickUp` (its id, its list and its status as last read or written).
+//! What goes to ClickUp is the status a bound card's column writes to its task, and a task opened
+//! from a card at the user's word ("ClickUp'ta görev aç", `clickup_create`): its title as the
+//! task's name, its note as the description and its images as attachments when those boxes are
+//! ticked, the status its column names (else the list's first open one) and the account as its
+//! assignee when "Bana ata" is. Never an agent's words, a session's name, a path or a command. A
+//! task is asked for once: the card notes it before the request goes, and one sent without a
+//! clear answer is never sent again by itself ("Listeye bak", `clickup_check`, looks for it in
+//! its list). What is read of ClickUp: the account's name and its workspaces', where a list is and
+//! its statuses, and of a task its id, name, status, list, due date, priority, creator and
+//! description, and its last comments as its card's row opens (`clickup_details`, never kept). The
+//! description is read when a task is taken or picked for a card, and copied once into the card's
+//! note; nothing of a task is kept but the card's own `CardClickUp` (its id, its list, its status,
+//! due date and priority as last read or written).
 //!
 //! The personal token is kept in `clickup.json` beside the settings, readable by the user alone and
 //! part of no backup and no snapshot: it never goes back to the UI, which sees its head masked
@@ -33,7 +40,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use ureq::http::HeaderValue;
 
-use super::board::{CardClickUp, CardWriteFailed, Column};
+use super::board::{CardClickUp, CardWriteFailed, ClickUpOpening, Column, OpeningState};
 use super::restore::write_private;
 use super::*;
 use crate::settings::{is_clickup_id, ColumnStatuses, ProjectClickUp};
@@ -44,8 +51,23 @@ const API: &str = "https://api.clickup.com/api/v2";
 const TASK_PAGE: &str = "https://app.clickup.com/t/";
 /// Who asks: the app's name, and no version with it.
 const USER_AGENT: &str = "Pitwall";
-/// A request has this long, all of it.
+/// A request has this long, all of it; an attachment's, longer.
 const TIMEOUT: Duration = Duration::from_secs(20);
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+/// A task opened from a card that ClickUp held back (429) is tried this many times at most, the
+/// wait waited out between them.
+const CREATE_TRIES: u32 = 3;
+/// "Listeye bak" looks at the tasks made this long before the request went, and after it.
+const CHECK_BEFORE_MS: u64 = 60_000;
+/// The comments a card's row shows, and how much of each.
+const COMMENTS_SHOWN: usize = 5;
+const COMMENT_CHARS: usize = 600;
+/// The longest status a task is opened with.
+const STATUS_MAX: usize = 100;
+/// "Listeye bak" reads at most this many pages of a list's tasks, of `CHECK_PAGE_TASKS` each (as
+/// ClickUp pages them).
+const CHECK_PAGES: u32 = 10;
+const CHECK_PAGE_TASKS: usize = 100;
 /// As much of an answer is read; a list's tasks come 100 to a page.
 const REPLY_BYTES: u64 = 16 * 1024 * 1024;
 /// A refusal's answer is read this far, for its `ECODE` alone.
@@ -93,11 +115,13 @@ struct Named {
 }
 
 /// A task as Pitwall last read it, for a card bound to it: no description.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Known {
     status: String,
     list: String,
     list_name: String,
+    due: Option<u64>,
+    priority: Option<u8>,
 }
 
 struct State {
@@ -145,10 +169,17 @@ struct Queue {
     writes: VecDeque<Write>,
     /// A thread makes the writes now.
     busy: bool,
+    /// The cards whose task waits to be opened (`clickup_create`), in turn, and whether a thread
+    /// opens them now.
+    creates: VecDeque<String>,
+    creating: bool,
+    /// The cards whose images are being sent to their task now (`clickup_attach_now`), one run each.
+    attaching: HashSet<String>,
 }
 
-/// ClickUp as the core holds it: apart from `inner` and the board, never held with either (a
-/// leaf), and shared with the thread a request runs on.
+/// ClickUp as the core holds it: never held with `inner`, and taken under the board's lock at most,
+/// never the other way (a leaf: nothing is locked while one of its locks is held), and shared with
+/// the thread a request runs on.
 pub(super) struct ClickUp {
     state: Mutex<State>,
     queue: Mutex<Queue>,
@@ -211,6 +242,8 @@ pub(super) enum Problem {
     OnBoard,
     /// Pasted text that isn't a task's link.
     Link,
+    /// An image the card holds whose file couldn't be read.
+    Image,
 }
 
 impl Problem {
@@ -231,6 +264,7 @@ impl Problem {
             Problem::NoList => "noList",
             Problem::OnBoard => "onBoard",
             Problem::Link => "link",
+            Problem::Image => "image",
         }
     }
 
@@ -332,6 +366,36 @@ pub struct TaskPicked {
     pub board: bool,
 }
 
+/// What "Listeye bak" found of a task sent without a clear answer (`clickup_check`): bound to the
+/// one task that fits, else those that may be it for the user to pick (none: it isn't there).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClickUpCheck {
+    pub bound: bool,
+    pub tasks: Vec<TaskRow>,
+    /// Every task made since was read: without it, none found says nothing.
+    pub whole: bool,
+}
+
+/// A bound card's task as its row shows it, read as the row opens (`clickup_details`): its status,
+/// due date, priority and last comments. Never kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskDetails {
+    pub status: String,
+    pub due: Option<u64>,
+    pub priority: Option<u8>,
+    pub comments: Vec<TaskComment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskComment {
+    pub who: String,
+    pub at: Option<u64>,
+    pub text: String,
+}
+
 /// A task's id from its link as ClickUp's app copies it, `https://app.clickup.com/t/<id>`: letters
 /// and digits, and nothing of the rest of the link (a query or a fragment is dropped). Anything
 /// else is none: another site, a path past the id (a custom id's `/t/<workspace>/<id>`, which
@@ -366,6 +430,21 @@ fn reset_at(header: Option<&str>, now: u64) -> u64 {
 enum Method {
     Get,
     Put(Value),
+    Post(Value),
+    /// A file sent as `multipart/form-data` in the field ClickUp takes an attachment in.
+    Upload { name: String, mime: &'static str, bytes: Vec<u8> },
+}
+
+/// A multipart body of one file in field `attachment`, and its content type. The boundary is
+/// made of the moment and the file's length, and the name is ASCII letters, digits, `-` and `.`.
+fn multipart(name: &str, mime: &str, bytes: &[u8]) -> (String, Vec<u8>) {
+    let boundary = format!("----PitwallBoundary{:x}{:x}", now_ms(), bytes.len());
+    let name: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.')).collect();
+    let mut body = Vec::with_capacity(bytes.len() + 256);
+    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"attachment\"; filename=\"{name}\"\r\nContent-Type: {mime}\r\n\r\n").as_bytes());
+    body.extend_from_slice(bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
 /// One request to ClickUp's API, waited for and never made again: `path` after the API's address,
@@ -380,7 +459,7 @@ fn call(api: &str, token: &str, path: &str, method: Method) -> Result<Value, Pro
     let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .tls_config(tls)
-        .timeout_global(Some(TIMEOUT))
+        .timeout_global(Some(if matches!(method, Method::Upload { .. }) { UPLOAD_TIMEOUT } else { TIMEOUT }))
         .http_status_as_error(false)
         .max_redirects(0)
         .max_redirects_will_error(false)
@@ -392,6 +471,11 @@ fn call(api: &str, token: &str, path: &str, method: Method) -> Result<Value, Pro
     let answer = match method {
         Method::Get => agent.get(&url).header("authorization", authorization).header("accept", "application/json").call(),
         Method::Put(body) => agent.put(&url).header("authorization", authorization).header("accept", "application/json").header("content-type", "application/json").send(body.to_string()),
+        Method::Post(body) => agent.post(&url).header("authorization", authorization).header("accept", "application/json").header("content-type", "application/json").send(body.to_string()),
+        Method::Upload { name, mime, bytes } => {
+            let (kind, body) = multipart(&name, mime, &bytes);
+            agent.post(&url).header("authorization", authorization).header("accept", "application/json").header("content-type", kind).send(&body[..])
+        }
     };
     let mut answer = match answer {
         Ok(answer) => answer,
@@ -522,6 +606,17 @@ pub(super) struct Task {
     /// doesn't say.
     others: Vec<String>,
     pub(super) due: Option<u64>,
+    /// 1 urgent, 2 high, 3 normal, 4 low; none when it has none.
+    pub(super) priority: Option<u8>,
+    /// Who made it, by the account's id.
+    creator: Option<u64>,
+}
+
+/// A task's priority as ClickUp numbers it (`priority.id`, 1 to 4); anything else is none.
+fn priority_of(value: &Value) -> Option<u8> {
+    let id = value.get("priority")?.get("id")?;
+    let n = id.as_u64().or_else(|| id.as_str()?.trim().parse().ok())?;
+    u8::try_from(n).ok().filter(|n| (1..=4).contains(n))
 }
 
 fn parse_task(value: &Value) -> Option<Task> {
@@ -536,6 +631,8 @@ fn parse_task(value: &Value) -> Option<Task> {
         others: value.get("locations").and_then(Value::as_array).into_iter().flatten().filter_map(|list| id_of(list.get("id"))).collect(),
         // ms as a string or a number; none when it has no due date.
         due: ms_of(value, "due_date"),
+        priority: priority_of(value),
+        creator: value.get("creator").and_then(|creator| creator.get("id")).and_then(Value::as_u64),
     })
 }
 
@@ -703,7 +800,7 @@ impl Core {
             state.known.clear();
         }
         for task in tasks {
-            state.known.insert(task.id.clone(), Known { status: task.status.clone(), list: task.list.clone(), list_name: task.list_name.clone() });
+            state.known.insert(task.id.clone(), Known { status: task.status.clone(), list: task.list.clone(), list_name: task.list_name.clone(), due: task.due, priority: task.priority });
         }
     }
 
@@ -1026,10 +1123,10 @@ impl Core {
             Some(known) => known,
             None => {
                 let (task, _) = self.clickup_read_task(id)?;
-                Known { status: task.status, list: task.list, list_name: task.list_name }
+                Known { status: task.status, list: task.list, list_name: task.list_name, due: task.due, priority: task.priority }
             }
         };
-        Ok(CardClickUp { id: id.to_string(), list: known.list, list_name: known.list_name, status: known.status, written_at: None, failed: None })
+        Ok(CardClickUp { id: id.to_string(), list: known.list, list_name: known.list_name, status: known.status, due: known.due, priority: known.priority, ..CardClickUp::default() })
     }
 
     /// "Y1", "ClickUp'tan al": each task of `ids` read whole and made a card up next on the project's
@@ -1061,7 +1158,7 @@ impl Core {
             let (task, note) = self.clickup_read_task(id)?;
             allowed(&task)?;
             let title = if task.name.is_empty() { format!("CU-{}", task.id) } else { task.name.clone() };
-            let bond = CardClickUp { id: task.id.clone(), list: task.list, list_name: task.list_name, status: task.status, written_at: None, failed: None };
+            let bond = CardClickUp { id: task.id.clone(), list: task.list, list_name: task.list_name, status: task.status, due: task.due, priority: task.priority, ..CardClickUp::default() };
             match self.board_add_with(path, &title, &note, &[], None, Some(bond)) {
                 Ok(card) => cards.push(card),
                 Err(text) => return Err(ClickUpFailure { kind: "card", until: None, text: Some(text) }),
@@ -1101,6 +1198,8 @@ impl Core {
             return Ok(());
         }
         found.clickup = Some(bond);
+        // Bound by hand: a task being opened for it is opened no more.
+        found.clickup_opening = None;
         board.clickup_restamp(card);
         self.board_changed(board);
         Ok(())
@@ -1167,17 +1266,25 @@ impl Core {
         }
     }
 
-    /// Each second: writes wait and no thread makes them, one is started for them.
+    /// Each second: writes, or tasks to open, wait and no thread makes them, one is started for
+    /// them (one for the writes, one for the tasks).
     pub(super) fn clickup_tick(self: &Arc<Self>) {
-        {
+        let (writes, creates) = {
             let mut queue = self.clickup.queue();
-            if queue.busy || queue.writes.is_empty() {
-                return;
-            }
-            queue.busy = true;
+            let writes = !queue.busy && !queue.writes.is_empty();
+            let creates = !queue.creating && !queue.creates.is_empty();
+            queue.busy |= writes;
+            queue.creating |= creates;
+            (writes, creates)
+        };
+        if writes {
+            let core = Arc::clone(self);
+            thread::spawn(move || core.clickup_flush());
         }
-        let core = Arc::clone(self);
-        thread::spawn(move || core.clickup_flush());
+        if creates {
+            let core = Arc::clone(self);
+            thread::spawn(move || core.clickup_create_flush());
+        }
     }
 
     /// Makes the writes waiting, one after another, until none is left.
@@ -1260,6 +1367,478 @@ impl Core {
             Err(problem) => held.failed = Some(CardWriteFailed { status, why: problem.code().to_string() }),
         }
         self.board_changed(board);
+    }
+
+    /// "ClickUp'ta görev aç": a new task in the ClickUp list of each card's project (its own, else
+    /// its team's; a folder's current sprint as `clickup_list_of` finds it), each card bound to its
+    /// own once it is there. A card bound to a task, or whose task is being opened or may be there
+    /// already, is left out. What goes: the card's title as the task's name, its note as the
+    /// description (`note`), its images as attachments (`images`), the account as the assignee
+    /// (`assign`), and `status`, else the status the card's column writes in its project's
+    /// settings while they write, else the list's first open one. The cards wait their turn,
+    /// noted on the board, and are sent one after another in the background
+    /// (`clickup_create_flush`). How many were put in line.
+    pub fn clickup_create(&self, cards: &[String], status: Option<&str>, note: bool, images: bool, assign: bool) -> Result<usize, ClickUpFailure> {
+        if !self.clickup_on() || !self.clickup.state().stored.connected() {
+            return Err(Problem::Off.into());
+        }
+        let status = status.map(str::trim).filter(|status| !status.is_empty());
+        if status.is_some_and(|status| status.chars().count() > STATUS_MAX || status.chars().any(char::is_control)) {
+            return Err(Problem::Status.into());
+        }
+        // A status picked goes only to a list that has it: a project following its folder's
+        // current sprint may have moved on to another list since the statuses were shown.
+        let picked: Vec<(String, String, Column)> = {
+            let board = self.board();
+            cards
+                .iter()
+                .filter_map(|id| board.cards.iter().find(|card| card.id == *id))
+                .filter(|card| card.clickup.is_none() && !card.clickup_opening.as_ref().is_some_and(ClickUpOpening::holds))
+                .map(|card| (card.id.clone(), card.path.clone(), card.column))
+                .collect()
+        };
+        if picked.is_empty() {
+            return Ok(0);
+        }
+        // Each project's list, and each list's statuses, asked for once.
+        let mut lists: HashMap<String, ProjectClickUp> = HashMap::new();
+        let mut known: HashMap<String, Vec<StatusInfo>> = HashMap::new();
+        let mut planned: Vec<(String, ProjectClickUp, String)> = Vec::new();
+        for (id, path, column) in picked {
+            let bound = match lists.get(&path) {
+                Some(bound) => bound.clone(),
+                None => {
+                    let bound = self.clickup_list_of(&path)?;
+                    lists.insert(path.clone(), bound.clone());
+                    bound
+                }
+            };
+            let mut statuses = |list: &str| -> Result<Vec<StatusInfo>, Problem> {
+                if let Some(read) = known.get(list) {
+                    return Ok(read.clone());
+                }
+                let read = parse_statuses(&self.clickup_call(&format!("/list/{list}"), Method::Get)?);
+                known.insert(list.to_string(), read.clone());
+                Ok(read)
+            };
+            let picked = match status {
+                Some(status) if statuses(&bound.list)?.iter().any(|known| known.name.eq_ignore_ascii_case(status)) => Some(status.to_string()),
+                _ => None,
+            };
+            let status = match picked.or_else(|| bound.write.then(|| status_for(&bound, column)).flatten()) {
+                Some(status) => status,
+                None => statuses(&bound.list)?.into_iter().find(|status| status.kind == "open").map(|status| status.name).ok_or(Problem::Status)?,
+            };
+            planned.push((id, bound, status));
+        }
+        let now = now_ms();
+        let mut queued: Vec<String> = Vec::new();
+        let count = {
+            let mut board = self.board();
+            for (id, bound, status) in planned {
+                let Some(card) = board.cards.iter_mut().find(|card| card.id == id) else {
+                    continue;
+                };
+                if card.clickup.is_some() || card.clickup_opening.as_ref().is_some_and(ClickUpOpening::holds) {
+                    continue;
+                }
+                // A box is shown only for what the card holds: a note or images it had none of as
+                // the user said yes never go, even when written onto it while it waits its turn.
+                let (note, images) = (note && !card.note.trim().is_empty(), images && !card.images.is_empty());
+                card.clickup_opening = Some(ClickUpOpening { list: bound.list, list_name: bound.name, name: String::new(), status, at: now, state: OpeningState::Waiting, why: None, note, images, assign, by: None });
+                queued.push(id);
+            }
+            // In line before the board is let go, so that a drop of one of them can't miss it.
+            let count = queued.len();
+            {
+                let mut queue = self.clickup.queue();
+                queue.creates.retain(|queued_card| !queued.contains(queued_card));
+                queue.creates.extend(queued);
+            }
+            self.board_changed(board);
+            count
+        };
+        Ok(count)
+    }
+
+    /// "Yeniden dene" of a task that isn't there (turned down, never sent, looked for and not
+    /// found): it waits its turn again, as it was asked for. A card in any other state is left as
+    /// it is.
+    pub fn clickup_create_again(&self, card: &str) {
+        let mut board = self.board();
+        let Some(found) = board.cards.iter_mut().find(|found| found.id == card) else {
+            return;
+        };
+        let Some(opening) = found.clickup_opening.as_mut().filter(|opening| opening.state == OpeningState::Failed) else {
+            return;
+        };
+        if found.clickup.is_some() {
+            return;
+        }
+        opening.state = OpeningState::Waiting;
+        opening.why = None;
+        opening.at = now_ms();
+        {
+            let mut queue = self.clickup.queue();
+            queue.creates.retain(|queued| queued != card);
+            queue.creates.push_back(card.to_string());
+        }
+        self.board_changed(board);
+    }
+
+    /// "Vazgeç" / "Bağı bırak": a task waiting its turn is asked for no more, and one that isn't
+    /// there, or may be, is let go: the card stays as it is, bound to nothing. One on its way is
+    /// left to come back.
+    pub fn clickup_create_drop(&self, card: &str) {
+        let mut board = self.board();
+        let Some(found) = board.cards.iter_mut().find(|found| found.id == card) else {
+            return;
+        };
+        if found.clickup_opening.as_ref().is_none_or(|opening| opening.state == OpeningState::Sending) {
+            return;
+        }
+        found.clickup_opening = None;
+        // Out of line before the board is let go: a task asked for again meanwhile keeps its turn.
+        self.clickup.queue().creates.retain(|queued| queued != card);
+        self.board_changed(board);
+    }
+
+    /// Opens the tasks waiting their turn, one after another, until none is left.
+    pub(super) fn clickup_create_flush(&self) {
+        loop {
+            let card = {
+                let mut queue = self.clickup.queue();
+                match queue.creates.pop_front() {
+                    Some(card) => card,
+                    None => {
+                        queue.creating = false;
+                        return;
+                    }
+                }
+            };
+            self.clickup_create_one(&card);
+        }
+    }
+
+    /// Card `card`'s task, waiting its turn: a 429 waited out, then sent (`clickup_send`), again
+    /// after a 429 at most `CREATE_TRIES` times in all.
+    fn clickup_create_one(&self, card: &str) {
+        for _ in 0..CREATE_TRIES {
+            if !self.clickup_wait_out(card) {
+                return;
+            }
+            if !self.clickup_send(card) {
+                return;
+            }
+        }
+        self.clickup_opening_is(card, None, OpeningState::Failed, Some(Problem::Limited(0).code()));
+    }
+
+    /// Waits until ClickUp lets requests go again, while the card's task still waits its turn and
+    /// ClickUp is on: whether it still waits.
+    fn clickup_wait_out(&self, card: &str) -> bool {
+        loop {
+            let waiting = self.board().cards.iter().any(|found| found.id == card && found.clickup.is_none() && found.clickup_opening.as_ref().is_some_and(|opening| opening.state == OpeningState::Waiting));
+            if !waiting {
+                return false;
+            }
+            let until = self.clickup.state().until;
+            let now = now_ms();
+            if until <= now || !self.clickup_on() {
+                return true;
+            }
+            thread::sleep(Duration::from_millis((until - now).min(1000)));
+        }
+    }
+
+    /// Sets card `card`'s task being opened (the one sent at `at`, when given) to `state`.
+    fn clickup_opening_is(&self, card: &str, at: Option<u64>, state: OpeningState, why: Option<&str>) {
+        let mut board = self.board();
+        let Some(opening) = board.cards.iter_mut().find(|found| found.id == card).and_then(|found| found.clickup_opening.as_mut()) else {
+            return;
+        };
+        if at.is_some_and(|at| opening.at != at) {
+            return;
+        }
+        opening.state = state;
+        opening.why = why.map(str::to_string);
+        self.board_changed(board);
+    }
+
+    /// Sends card `card`'s task: noted on the board's file as on its way before the request goes
+    /// (a board that can't be written sends nothing), then bound to the task ClickUp made, else
+    /// marked unsure (no clear answer: it may be there) or failed (turned down). Whether ClickUp
+    /// held it back (429), nothing having been made: it waits its turn again.
+    fn clickup_send(&self, card: &str) -> bool {
+        let user = self.clickup.state().stored.user.as_ref().map(|user| user.id);
+        let now = now_ms();
+        let mut board = self.board();
+        let Some(found) = board.cards.iter_mut().find(|found| found.id == card) else {
+            return false;
+        };
+        if found.clickup.is_some() {
+            return false;
+        }
+        let Some(opening) = found.clickup_opening.as_mut().filter(|opening| opening.state == OpeningState::Waiting) else {
+            return false;
+        };
+        let name: String = found.title.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut body = json!({ "name": name, "status": opening.status });
+        let note = found.note.trim();
+        if opening.note && !note.is_empty() {
+            body["markdown_content"] = json!(note);
+            body["description"] = json!(note);
+        }
+        if let Some(user) = user.filter(|_| opening.assign) {
+            body["assignees"] = json!([user]);
+        }
+        opening.state = OpeningState::Sending;
+        opening.name = name;
+        opening.at = now;
+        opening.by = user;
+        let list = opening.list.clone();
+        if !self.board_written(board) {
+            self.clickup_opening_is(card, Some(now), OpeningState::Failed, Some("save"));
+            return false;
+        }
+
+        let answer = self.clickup_call(&format!("/list/{list}/task"), Method::Post(body));
+        let task = match answer {
+            Ok(value) => parse_task(&value),
+            // Nothing was made: it waits its turn again, sent once the wait is over.
+            Err(Problem::Limited(_)) => {
+                self.clickup_opening_is(card, Some(now), OpeningState::Waiting, None);
+                return true;
+            }
+            // Turned down: a status the list doesn't have, as its statuses tell.
+            Err(Problem::Refused) => {
+                let status = self.board().cards.iter().find(|found| found.id == card).and_then(|found| Some(found.clickup_opening.as_ref()?.status.clone())).unwrap_or_default();
+                let problem = match self.clickup_call(&format!("/list/{list}"), Method::Get) {
+                    Ok(known) if !parse_statuses(&known).iter().any(|known| known.name.eq_ignore_ascii_case(&status)) => Problem::Status,
+                    _ => Problem::Refused,
+                };
+                self.clickup_opening_is(card, Some(now), OpeningState::Failed, Some(problem.code()));
+                return false;
+            }
+            // No clear answer: it may be there, and is never sent again by itself.
+            Err(Problem::Timeout | Problem::Network | Problem::Server | Problem::Answer) => None,
+            Err(problem) => {
+                self.clickup_opening_is(card, Some(now), OpeningState::Failed, Some(problem.code()));
+                return false;
+            }
+        };
+        match task {
+            Some(task) => self.clickup_made(card, now, &task),
+            None => self.clickup_opening_is(card, Some(now), OpeningState::Unsure, None),
+        }
+        false
+    }
+
+    /// The task sent at `at` for card `card` is there: the card is bound to it, its images waiting
+    /// to be attached when they were to go, and they are sent. A card let go meanwhile (deleted,
+    /// bound by hand, brought back by a backup) is bound to nothing.
+    fn clickup_made(&self, card: &str, at: u64, task: &Task) {
+        self.clickup_know(std::slice::from_ref(task));
+        let attach = {
+            let mut board = self.board();
+            // Taken onto another card meanwhile: this one's may be that task, so it stays unsure
+            // ("Listeye bak" shows it held), never left on its way.
+            if board.holds_task(&task.id) {
+                let sent = board.cards.iter_mut().find(|found| found.id == card).and_then(|found| found.clickup_opening.as_mut()).filter(|opening| opening.at == at && opening.state == OpeningState::Sending);
+                if let Some(opening) = sent {
+                    opening.state = OpeningState::Unsure;
+                    self.board_changed(board);
+                }
+                return;
+            }
+            let Some(found) = board.cards.iter_mut().find(|found| found.id == card) else {
+                return;
+            };
+            let Some(opening) = found.clickup_opening.clone().filter(|opening| opening.at == at && found.clickup.is_none()) else {
+                return;
+            };
+            let attach_left: Vec<u32> = if opening.images { found.images.iter().map(|image| image.n).collect() } else { Vec::new() };
+            found.clickup = Some(CardClickUp {
+                id: task.id.clone(),
+                list: if task.list.is_empty() { opening.list.clone() } else { task.list.clone() },
+                list_name: if task.list_name.is_empty() { opening.list_name.clone() } else { task.list_name.clone() },
+                status: if task.status.is_empty() { opening.status.clone() } else { task.status.clone() },
+                due: task.due,
+                priority: task.priority,
+                attach_left: attach_left.clone(),
+                ..CardClickUp::default()
+            });
+            found.clickup_opening = None;
+            board.clickup_restamp(card);
+            self.board_changed(board);
+            !attach_left.is_empty()
+        };
+        if attach {
+            let _ = self.clickup_attach_now(card);
+        }
+    }
+
+    /// "Yeniden dene" of the images a bound card's task didn't take: they are sent again.
+    pub fn clickup_attach(&self, card: &str) -> Result<(), ClickUpFailure> {
+        self.clickup_attach_now(card).map_err(ClickUpFailure::from)
+    }
+
+    /// Sends the images card `card`'s task waits for, one request each, its file named by its
+    /// number (`image-2.png`); each that goes leaves the list, an image the card no longer holds
+    /// leaves it unsent. The first that doesn't go stops the rest, which wait for "Yeniden dene".
+    fn clickup_attach_now(&self, card: &str) -> Result<(), Problem> {
+        // One run at a time for a card: a second one ("Yeniden dene" while the first sends) would
+        // send its first image again.
+        if !self.clickup.queue().attaching.insert(card.to_string()) {
+            return Ok(());
+        }
+        struct Attaching<'a>(&'a ClickUp, &'a str);
+        impl Drop for Attaching<'_> {
+            fn drop(&mut self) {
+                self.0.queue().attaching.remove(self.1);
+            }
+        }
+        let _attaching = Attaching(&self.clickup, card);
+        loop {
+            let Some((held, task, n)) = ({
+                let board = self.board();
+                board.cards.iter().find(|found| found.id == card).and_then(|found| {
+                    let bond = found.clickup.as_ref()?;
+                    Some((found.clone(), bond.id.clone(), *bond.attach_left.first()?))
+                })
+            }) else {
+                return Ok(());
+            };
+            // Gone from the card: nothing to send. One it holds but whose file can't be read stays
+            // in line, and stops the rest.
+            if let Some(image) = held.images.iter().find(|image| image.n == n).copied() {
+                let file = self.card_images(&held).and_then(|(_, files)| files.into_iter().find(|(at, _)| *at == n).map(|(_, file)| file));
+                let bytes = file.and_then(|file| fs::read(file).ok()).ok_or(Problem::Image)?;
+                let upload = Method::Upload { name: format!("image-{n}.{}", image.kind.ext()), mime: image.kind.mime(), bytes };
+                self.clickup_call(&format!("/task/{task}/attachment"), upload)?;
+            }
+            let mut board = self.board();
+            let Some(bond) = board.cards.iter_mut().find(|found| found.id == card).and_then(|found| found.clickup.as_mut()).filter(|bond| bond.id == task) else {
+                return Ok(());
+            };
+            bond.attach_left.retain(|left| *left != n);
+            self.board_changed(board);
+        }
+    }
+
+    /// "Listeye bak": a task sent without a clear answer is looked for in its list, among those
+    /// made from a minute before it was sent on, by its name and its maker (the account whose
+    /// token is kept). One that fits, that no card holds and that can be no other card's, binds the
+    /// card; any other is handed to the user to pick (`clickup_check_pick`); none, and the card's
+    /// task wasn't found (which never says it was never made).
+    pub fn clickup_check(&self, card: &str) -> Result<ClickUpCheck, ClickUpFailure> {
+        let opening = self.board().cards.iter().find(|found| found.id == card && found.clickup.is_none()).and_then(|found| found.clickup_opening.clone()).filter(|opening| opening.state == OpeningState::Unsure);
+        let Some(opening) = opening else {
+            return Ok(ClickUpCheck { bound: false, tasks: Vec::new(), whole: true });
+        };
+        let user = opening.by.or_else(|| self.clickup.state().stored.user.as_ref().map(|user| user.id));
+        let since = opening.at.saturating_sub(CHECK_BEFORE_MS);
+        // Every page of the tasks made since, up to `CHECK_PAGES`: a page left unread may hold it.
+        let mut found: Vec<Task> = Vec::new();
+        let mut whole = false;
+        for page in 0..CHECK_PAGES {
+            let answer = self.clickup_call(&format!("/list/{}/task?archived=false&include_closed=true&subtasks=true&order_by=created&date_created_gt={since}&page={page}", opening.list), Method::Get)?;
+            let tasks = answer.get("tasks").and_then(Value::as_array).ok_or(Problem::Answer)?;
+            found.extend(tasks.iter().filter_map(parse_task));
+            if tasks.is_empty() || answer.get("last_page").and_then(Value::as_bool).unwrap_or(tasks.len() < CHECK_PAGE_TASKS) {
+                whole = true;
+                break;
+            }
+        }
+        self.clickup_know(&found);
+        let fits: Vec<Task> = found.into_iter().filter(|task| task.name.trim() == opening.name.trim() && (user.is_none() || task.creator == user)).collect();
+        // One a card holds may still be this one's (taken onto another card since): it is shown,
+        // never taken for absent, and binds nothing.
+        let rows: Vec<TaskRow> = {
+            let board = self.board();
+            fits.iter().map(|task| TaskRow { id: task.id.clone(), name: task.name.clone(), status: task.status.clone(), mine: false, board: board.holds_task(&task.id) }).collect()
+        };
+        // Bound by itself only when the task can be no other card's: its maker known, and no other
+        // card's task of the same name on its way or unsure.
+        let alone = user.is_some() && {
+            let board = self.board();
+            !board.cards.iter().any(|other| other.id != card && other.clickup.is_none() && other.clickup_opening.as_ref().is_some_and(|theirs| theirs.holds() && theirs.name.trim() == opening.name.trim()))
+        };
+        match (fits.as_slice(), rows.as_slice()) {
+            ([one], [row]) if whole && alone && !row.board => {
+                self.clickup_made(card, opening.at, one);
+                let bound = self.board().cards.iter().any(|found| found.id == card && found.clickup.as_ref().is_some_and(|bond| bond.id == one.id));
+                Ok(ClickUpCheck { bound, tasks: Vec::new(), whole })
+            }
+            ([], _) if whole => {
+                self.clickup_opening_is(card, Some(opening.at), OpeningState::Failed, Some("absent"));
+                Ok(ClickUpCheck { bound: false, tasks: Vec::new(), whole })
+            }
+            _ => Ok(ClickUpCheck { bound: false, tasks: rows, whole }),
+        }
+    }
+
+    /// One of the tasks "Listeye bak" handed over, picked by the user as the card's: bound as the task
+    /// ClickUp made for it would be, its images that were to go sent to it. A task of another name, or
+    /// one a card holds, binds nothing.
+    pub fn clickup_check_pick(&self, card: &str, task: &str) -> Result<(), ClickUpFailure> {
+        if !is_clickup_id(task) {
+            return Err(Problem::Link.into());
+        }
+        let opening = self.board().cards.iter().find(|found| found.id == card && found.clickup.is_none()).and_then(|found| found.clickup_opening.clone()).filter(|opening| opening.state == OpeningState::Unsure);
+        let Some(opening) = opening else {
+            return Err(ClickUpFailure { kind: "card", until: None, text: Some(t!("core.clickup.error.noCard")) });
+        };
+        let found = parse_task(&self.clickup_call(&format!("/task/{task}"), Method::Get)?).ok_or(Problem::Answer)?;
+        if found.name.trim() != opening.name.trim() {
+            return Err(Problem::Link.into());
+        }
+        if self.board().holds_task(&found.id) {
+            return Err(Problem::OnBoard.into());
+        }
+        self.clickup_made(card, opening.at, &found);
+        Ok(())
+    }
+
+    /// A bound card's task as its row shows it (`GET /task/{id}`, `GET /task/{id}/comment`): its
+    /// status, due date and priority, noted on the card, and its last comments, handed to the
+    /// window and never kept.
+    pub fn clickup_details(&self, card: &str) -> Result<TaskDetails, ClickUpFailure> {
+        let Some(id) = self.board().cards.iter().find(|found| found.id == card).and_then(|found| Some(found.clickup.as_ref()?.id.clone())) else {
+            return Err(Problem::NotFound.into());
+        };
+        if !is_clickup_id(&id) {
+            return Err(Problem::Link.into());
+        }
+        // Its description isn't asked for: what the card took of it once stays as it was.
+        let task = parse_task(&self.clickup_call(&format!("/task/{id}"), Method::Get)?).ok_or(Problem::Answer)?;
+        self.clickup_know(std::slice::from_ref(&task));
+        let answer = self.clickup_call(&format!("/task/{id}/comment"), Method::Get)?;
+        let mut comments: Vec<TaskComment> = answer
+            .get("comments")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|comment| {
+                let text: String = text_of(comment.get("comment_text")).chars().take(COMMENT_CHARS).collect();
+                (!text.is_empty()).then(|| TaskComment { who: text_of(comment.get("user").and_then(|user| user.get("username"))), at: ms_of(comment, "date"), text })
+            })
+            .collect();
+        comments.sort_by_key(|comment| std::cmp::Reverse(comment.at));
+        comments.truncate(COMMENTS_SHOWN);
+        {
+            let mut board = self.board();
+            if let Some(bond) = board.cards.iter_mut().find(|found| found.id == card).and_then(|found| found.clickup.as_mut()).filter(|bond| bond.id == id) {
+                let status = if task.status.is_empty() { bond.status.clone() } else { task.status.clone() };
+                if (bond.status.as_str(), bond.due, bond.priority) != (status.as_str(), task.due, task.priority) {
+                    bond.status = status;
+                    bond.due = task.due;
+                    bond.priority = task.priority;
+                    self.board_changed(board);
+                }
+            }
+        }
+        Ok(TaskDetails { status: task.status, due: task.due, priority: task.priority, comments })
     }
 
     /// A test's ClickUp at `api`, with `token` kept as if connected, and `until` as a 429 left it.
@@ -1384,7 +1963,7 @@ mod tests {
     }
 
     fn bound_card(core: &Arc<Core>, path: &str, task: &str) -> Card {
-        let bond = CardClickUp { id: task.into(), list: "901".into(), list_name: "Telemetry API".into(), status: "to do".into(), written_at: None, failed: None };
+        let bond = CardClickUp { id: task.into(), list: "901".into(), list_name: "Telemetry API".into(), status: "to do".into(), ..CardClickUp::default() };
         core.board_add_with(path, "Rate-limit the lap feed", "Secret note of the card", &[], None, Some(bond)).unwrap()
     }
 
@@ -1573,7 +2152,7 @@ mod tests {
         assert_eq!(core.clickup_add(&path, "Again", "", &[], "86c2fq1d7").unwrap_err().kind, "onBoard");
         let other = core.board_add(&path, "Another card", "", &[]).unwrap();
         assert_eq!(core.clickup_link(&other.id, "86c2fq1d7").unwrap_err().kind, "onBoard");
-        let bond = CardClickUp { id: "86c2fq1d7".into(), list: String::new(), list_name: String::new(), status: String::new(), written_at: None, failed: None };
+        let bond = CardClickUp { id: "86c2fq1d7".into(), ..CardClickUp::default() };
         assert!(core.board_add_with(&path, "Third", "", &[], None, Some(bond)).is_err());
         assert_eq!(core.board_state().iter().filter(|card| card.clickup.is_some()).count(), 1);
         assert!(requests.recv_timeout(QUIET).is_err());
@@ -1691,7 +2270,7 @@ mod tests {
 
         core.board_move(&card.id, "done", 0).unwrap();
         core.clickup_unlink(&card.id);
-        core.clickup.state().known.insert("86c2fr7wd".into(), Known { status: "to do".into(), list: "901".into(), list_name: "Telemetry API".into() });
+        core.clickup.state().known.insert("86c2fr7wd".into(), Known { status: "to do".into(), list: "901".into(), list_name: "Telemetry API".into(), ..Known::default() });
         core.clickup_link(&card.id, "86c2fr7wd").unwrap();
         core.clickup_flush();
         assert!(requests.recv_timeout(QUIET).is_err(), "a move made under the first task was written to the second");
@@ -1764,6 +2343,204 @@ mod tests {
         assert!(requests.recv_timeout(WAIT).expect("the newer move was dropped").contains(r#"{"status":"complete"}"#));
         let held = core.board_state().into_iter().find(|held| held.id == card.id).unwrap().clickup.unwrap();
         assert_eq!((held.status.as_str(), held.failed), ("complete", None));
+    }
+
+    const MADE: &str = r#"{"id":"86c2new01","name":"Rate-limit the lap feed","status":{"status":"to do","type":"open"},"list":{"id":"901","name":"Telemetry API"},"creator":{"id":7},"priority":{"id":"2","priority":"high"}}"#;
+
+    /// The opening of card `card`, as the board holds it.
+    fn opening(core: &Arc<Core>, card: &str) -> Option<ClickUpOpening> {
+        core.board_state().into_iter().find(|held| held.id == card).and_then(|held| held.clickup_opening)
+    }
+
+    /// A task opened from a card goes once, with the card's title, its note when ticked, its
+    /// column's status and the account as assignee, and nothing of where the project is; the card
+    /// is bound to the task ClickUp made. Asked again, the card is left out and nothing goes.
+    #[test]
+    fn a_task_is_opened_once_with_what_was_ticked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path());
+        let path = tmp.path().join("paddock").to_string_lossy().to_string();
+        let (api, requests) = listener(vec![(200, "", MADE)]);
+        core.clickup_at(&api, TOKEN, 0);
+        bind(&core, &path, true);
+        let card = core.board_add(&path, "Rate-limit the lap feed", "Secret note of the card", &[]).unwrap();
+
+        assert_eq!(core.clickup_create(std::slice::from_ref(&card.id), None, true, false, true).unwrap(), 1);
+        assert_eq!(opening(&core, &card.id).map(|opening| opening.state), Some(OpeningState::Waiting));
+        core.clickup_create_flush();
+        let request = requests.recv_timeout(WAIT).expect("the task is asked for");
+        assert!(request.starts_with("POST /list/901/task "), "{request}");
+        let body: Value = serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(body, json!({ "name": "Rate-limit the lap feed", "status": "to do", "markdown_content": "Secret note of the card", "description": "Secret note of the card", "assignees": [7] }));
+        assert!(!request.contains("paddock"), "{request}");
+        let held = core.board_state().into_iter().find(|held| held.id == card.id).unwrap();
+        let bond = held.clickup.expect("the card is bound to the task made");
+        assert_eq!((bond.id.as_str(), bond.status.as_str(), bond.priority), ("86c2new01", "to do", Some(2)));
+        assert!(held.clickup_opening.is_none());
+
+        // Bound: asked again, nothing goes.
+        assert_eq!(core.clickup_create(std::slice::from_ref(&card.id), None, true, false, true).unwrap(), 0);
+        core.clickup_create_flush();
+        assert!(requests.recv_timeout(QUIET).is_err(), "a bound card opened a second task");
+    }
+
+    /// A task sent without a clear answer may be there: it is never sent again by itself, not by
+    /// "Yeniden dene", a new ask or a restart, and "Listeye bak" binds the card to the one task in
+    /// its list that has its name and was made by the account.
+    #[test]
+    fn an_unsure_task_is_looked_for_and_never_sent_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path());
+        let path = tmp.path().join("paddock").to_string_lossy().to_string();
+        let listed = r#"{"tasks":[{"id":"86c2other","name":"Rate-limit the lap feed","status":{"status":"to do"},"list":{"id":"901","name":"Telemetry API"},"creator":{"id":99}},{"id":"86c2new01","name":"Rate-limit the lap feed","status":{"status":"to do"},"list":{"id":"901","name":"Telemetry API"},"creator":{"id":7}}],"last_page":true}"#;
+        let (api, requests) = listener(vec![(502, "", "{}"), (200, "", listed)]);
+        core.clickup_at(&api, TOKEN, 0);
+        bind(&core, &path, true);
+        let card = core.board_add(&path, "Rate-limit the lap feed", "", &[]).unwrap();
+
+        core.clickup_create(std::slice::from_ref(&card.id), None, false, false, false).unwrap();
+        core.clickup_create_flush();
+        assert!(requests.recv_timeout(WAIT).unwrap().starts_with("POST /list/901/task "));
+        assert_eq!(opening(&core, &card.id).map(|opening| opening.state), Some(OpeningState::Unsure));
+
+        // Neither "Yeniden dene", a new ask, nor a start sends it again.
+        core.clickup_create_again(&card.id);
+        assert_eq!(core.clickup_create(std::slice::from_ref(&card.id), None, false, false, false).unwrap(), 0);
+        core.clickup_create_flush();
+        assert!(requests.recv_timeout(QUIET).is_err(), "an unsure task was sent again");
+        {
+            let mut board = core.board();
+            board.cards.iter_mut().find(|held| held.id == card.id).unwrap().clickup_opening.as_mut().unwrap().state = OpeningState::Sending;
+            core.board_changed(board);
+        }
+        let again = super::super::board::Board::load(tmp.path().join("config").join("board.json"), now_ms());
+        assert_eq!(again.cards.iter().find(|held| held.id == card.id).and_then(|held| held.clickup_opening.as_ref()).map(|opening| opening.state), Some(OpeningState::Unsure), "a start sent on a task that may be there");
+        {
+            let mut board = core.board();
+            board.cards.iter_mut().find(|held| held.id == card.id).unwrap().clickup_opening.as_mut().unwrap().state = OpeningState::Unsure;
+            core.board_changed(board);
+        }
+
+        let check = core.clickup_check(&card.id).unwrap();
+        let request = requests.recv_timeout(WAIT).unwrap();
+        assert!(request.starts_with("GET /list/901/task?") && request.contains("date_created_gt=") && request.contains("include_closed=true"), "{request}");
+        assert!(check.bound);
+        let held = core.board_state().into_iter().find(|held| held.id == card.id).unwrap();
+        assert_eq!(held.clickup.map(|bond| bond.id).as_deref(), Some("86c2new01"));
+        assert!(held.clickup_opening.is_none());
+    }
+
+    /// "Listeye bak" reads every page of the tasks made since, and the one task that fits but
+    /// another card holds (taken onto the board since) is shown, never taken for absent: an
+    /// absent task may be sent again, and this one would then be there twice.
+    #[test]
+    fn a_task_another_card_holds_is_never_taken_for_absent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path());
+        let path = tmp.path().join("paddock").to_string_lossy().to_string();
+        let first = r#"{"tasks":[{"id":"86c2held","name":"Rate-limit the lap feed","status":{"status":"to do"},"list":{"id":"901","name":"Telemetry API"},"creator":{"id":7}}],"last_page":false}"#;
+        let (api, requests) = listener(vec![(502, "", "{}"), (200, "", first), (200, "", r#"{"tasks":[],"last_page":true}"#)]);
+        core.clickup_at(&api, TOKEN, 0);
+        bind(&core, &path, true);
+        let card = core.board_add(&path, "Rate-limit the lap feed", "", &[]).unwrap();
+        let other = core.board_add(&path, "Lap feed limits", "", &[]).unwrap();
+        {
+            let mut board = core.board();
+            board.cards.iter_mut().find(|held| held.id == other.id).unwrap().clickup = Some(CardClickUp { id: "86c2held".into(), list: "901".into(), ..CardClickUp::default() });
+            core.board_changed(board);
+        }
+        core.clickup_create(std::slice::from_ref(&card.id), None, false, false, false).unwrap();
+        core.clickup_create_flush();
+        assert!(requests.recv_timeout(WAIT).unwrap().starts_with("POST /list/901/task "));
+
+        let check = core.clickup_check(&card.id).unwrap();
+        assert!(requests.recv_timeout(WAIT).unwrap().contains("page=0"));
+        assert!(requests.recv_timeout(WAIT).unwrap().contains("page=1"), "a page left unread");
+        assert!(!check.bound && check.whole);
+        assert_eq!(check.tasks.iter().map(|row| (row.id.as_str(), row.board)).collect::<Vec<_>>(), vec![("86c2held", true)]);
+        assert_eq!(opening(&core, &card.id).map(|opening| opening.state), Some(OpeningState::Unsure));
+    }
+
+    /// A box never shown is never ticked: a note or images the card had none of as the user said yes
+    /// don't go, even when written onto it while the task waits its turn.
+    #[test]
+    fn a_note_written_while_the_task_waits_never_goes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path());
+        let path = tmp.path().join("paddock").to_string_lossy().to_string();
+        let (api, requests) = listener(vec![(200, "", MADE)]);
+        core.clickup_at(&api, TOKEN, 0);
+        bind(&core, &path, true);
+        let card = core.board_add(&path, "Rate-limit the lap feed", "", &[]).unwrap();
+
+        core.clickup_create(std::slice::from_ref(&card.id), None, true, true, false).unwrap();
+        let waiting = opening(&core, &card.id).unwrap();
+        assert!(!waiting.note && !waiting.images, "boxes the user never saw were taken as ticked");
+        {
+            let mut board = core.board();
+            board.cards.iter_mut().find(|held| held.id == card.id).unwrap().note = "Private: the staging password".into();
+            core.board_changed(board);
+        }
+        core.clickup_create_flush();
+        let request = requests.recv_timeout(WAIT).unwrap();
+        assert!(!request.contains("staging password"), "{request}");
+    }
+
+    /// "Listeye bak" binds no task by itself that may be another card's: one whose task with the
+    /// same name is being opened too, or one sent by an account it can't tell, is handed to the
+    /// user to pick.
+    #[test]
+    fn a_task_two_cards_may_have_made_is_never_bound_by_itself() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path());
+        let path = tmp.path().join("paddock").to_string_lossy().to_string();
+        let listed = r#"{"tasks":[{"id":"86c2new01","name":"Rate-limit the lap feed","status":{"status":"to do"},"list":{"id":"901","name":"Telemetry API"},"creator":{"id":7}}],"last_page":true}"#;
+        let (api, requests) = listener(vec![(502, "", "{}"), (502, "", "{}"), (200, "", listed)]);
+        core.clickup_at(&api, TOKEN, 0);
+        bind(&core, &path, true);
+        let first = core.board_add(&path, "Rate-limit the lap feed", "", &[]).unwrap();
+        let second = core.board_add(&path, "Rate-limit the lap feed", "", &[]).unwrap();
+        core.clickup_create(&[first.id.clone(), second.id.clone()], None, false, false, false).unwrap();
+        core.clickup_create_flush();
+        requests.recv_timeout(WAIT).unwrap();
+        requests.recv_timeout(WAIT).unwrap();
+
+        let check = core.clickup_check(&first.id).unwrap();
+        requests.recv_timeout(WAIT).unwrap();
+        assert!(!check.bound, "the task may be the other card's");
+        assert_eq!(check.tasks.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(), vec!["86c2new01"]);
+        assert!(core.board_state().iter().all(|held| held.clickup.is_none()));
+    }
+
+    /// A task turned down isn't there: the card stays unbound, says why, and "Yeniden dene" sends
+    /// it once more. One waiting its turn at a quit never went, and a start says so.
+    #[test]
+    fn a_refused_task_binds_nothing_and_goes_again_on_the_word() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_in(tmp.path());
+        let path = tmp.path().join("paddock").to_string_lossy().to_string();
+        let statuses = r#"{"statuses":[{"status":"to do","type":"open","orderindex":0}]}"#;
+        let (api, requests) = listener(vec![(400, "", r#"{"err":"Bad","ECODE":"INPUT_005"}"#), (200, "", statuses), (200, "", MADE)]);
+        core.clickup_at(&api, TOKEN, 0);
+        bind(&core, &path, true);
+        let card = core.board_add(&path, "Rate-limit the lap feed", "", &[]).unwrap();
+
+        core.clickup_create(std::slice::from_ref(&card.id), None, false, false, false).unwrap();
+        core.clickup_create_flush();
+        requests.recv_timeout(WAIT).unwrap();
+        requests.recv_timeout(WAIT).unwrap();
+        let failed = opening(&core, &card.id).unwrap();
+        assert_eq!((failed.state, failed.why.as_deref()), (OpeningState::Failed, Some("refused")));
+        assert!(core.board_state().iter().all(|held| held.clickup.is_none()));
+
+        core.clickup_create_again(&card.id);
+        core.clickup_create_flush();
+        assert!(requests.recv_timeout(WAIT).unwrap().starts_with("POST /list/901/task "));
+        assert_eq!(core.board_state().into_iter().find(|held| held.id == card.id).unwrap().clickup.map(|bond| bond.id).as_deref(), Some("86c2new01"));
+
+        let waited = ClickUpOpening { list: "901".into(), list_name: String::new(), name: String::new(), status: "to do".into(), at: 1, state: OpeningState::Waiting, why: None, note: false, images: false, assign: false, by: None };
+        let read = waited.of_file().unwrap();
+        assert_eq!((read.state, read.why.as_deref()), (OpeningState::Failed, Some("stopped")));
     }
 
     #[test]

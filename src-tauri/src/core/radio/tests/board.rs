@@ -355,3 +355,29 @@ fn a_session_in_a_laps_tab_takes_no_card() {
     let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
     assert!(reply.error && taken.column == Column::Queued, "a session of the laps' layer took the card: {} ({:?}, {:?})", reply.text, taken.column, taken.session);
 }
+
+/// Opening a ClickUp task puts work where everyone who sees the list sees it: over the radio its
+/// switch starts off, and on, it opens one only from a card the radio added, never the user's.
+/// Delta's always comes to the user's card first, whatever its board row says.
+#[test]
+fn a_clickup_task_is_opened_only_where_it_is_let() {
+    let pad = paddock(true);
+    let alpha = pad.project("alpha");
+    let bound = crate::settings::ProjectClickUp { list: "901".into(), name: "Sprint 51".into(), team: "9001".into(), ..crate::settings::ProjectClickUp::default() };
+    pad.core.set_project_settings(&alpha, crate::settings::ProjectSettings { clickup: Some(bound), ..crate::settings::ProjectSettings::default() });
+    let users = pad.core.board_add(&alpha, "The user's card", "", &[]).unwrap();
+    let opening = |id: &str| pad.core.board_state().into_iter().find(|card| card.id == id).unwrap().clickup_opening;
+
+    let reply = pad.call(&alpha, "clickup_create", json!({ "card": users.id }));
+    assert!(reply.error && reply.text.contains("switched this tool off"), "{}", reply.text);
+    pad.core.radio_tool("clickup_create", true).unwrap();
+    let reply = pad.call(&alpha, "clickup_create", json!({ "card": users.id }));
+    assert!(reply.error && reply.text.contains("added over"), "{}", reply.text);
+    assert!(opening(&users.id).is_none());
+
+    let session = "0b5e7c1a-0000-4000-8000-0000000000c9";
+    pad.core.lock().settings.assistant = crate::settings::AssistantSettings { on: true, allow: crate::settings::AssistantAllow { board: "self".into(), ..Default::default() }, reads: crate::settings::AssistantReads { clickup: true, ..Default::default() }, ..Default::default() };
+    let reply = pad.core.pilot_run(Agent::Claude, "clickup_create", session, &json!({ "project": "alpha", "card": users.id }), false).0;
+    assert!(reply.error && reply.text.contains("propose card"), "{}", reply.text);
+    assert!(opening(&users.id).is_none());
+}

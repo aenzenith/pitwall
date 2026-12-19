@@ -1017,6 +1017,9 @@ export type Card = {
   taken?: boolean;
   /** The ClickUp task it is bound to (lib/clickup); unset: none. */
   clickup?: CardClickUp | null;
+  /** A new ClickUp task being opened from it ("ClickUp'ta görev aç"): waiting its turn, on its
+   * way, sent without a clear answer, or not there (lib/clickup); gone once it is bound. */
+  clickupOpening?: ClickUpOpening | null;
   /** The mail it was made from (Posta's "Karta çevir", lib/mail): its account and Message-ID. */
   mail?: { account: string; messageId: string } | null;
 };
@@ -1030,6 +1033,28 @@ export type CardClickUp = {
   status: string;
   writtenAt?: number | null;
   failed?: { status: string; why: string } | null;
+  /** Its due moment (ms) and priority (1 urgent, 2 high, 3 normal, 4 low), as last read. */
+  due?: number | null;
+  priority?: number | null;
+  /** The card's images (by number) the task opened from it didn't take yet. */
+  attachLeft?: number[];
+};
+
+/** A task being opened from a card: the list it goes to, the name and status it went with, when,
+ * and where it stands (`why`: a `ClickUpFailure` kind, `stopped` or `absent`, once failed). */
+export type ClickUpOpening = {
+  list: string;
+  listName: string;
+  name: string;
+  status: string;
+  at: number;
+  state: "waiting" | "sending" | "unsure" | "failed";
+  why?: string | null;
+  note: boolean;
+  images: boolean;
+  assign: boolean;
+  /** ClickUp's id of the account that sent it, once sent. */
+  by?: number;
 };
 
 /** An image a card holds: its number in the note, and what its file is. */

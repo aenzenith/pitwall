@@ -20,9 +20,10 @@ import CardImages from "./CardImages.vue";
  * in the terminal panel (TerminalPanel). A card with a session shows that session's details
  * instead (sessions/SessionDetail). `project`: its project's name; `images`: the images its note
  * names; `lastMessage`: what Claude last said in its session (Markdown), for a card whose session
- * isn't in the list (yet, or any more). A card given to Codex says so, under Codex's name.
+ * isn't in the list (yet, or any more); `offerTask`: bound to no ClickUp task while its project
+ * could open one, its ClickUp part offers to. A card given to Codex says so, under Codex's name.
  */
-const props = defineProps<{ card: Card; project: string; status: CardStatus | null; terminal: TerminalView | null; images: Shot[]; lastMessage: string }>();
+const props = defineProps<{ card: Card; project: string; status: CardStatus | null; terminal: TerminalView | null; images: Shot[]; lastMessage: string; offerTask?: boolean }>();
 
 const codex = computed(() => cardAgent(props.card) === "codex");
 /** Its agent's section: Claude's as it always was, Codex's by its name. */
@@ -54,7 +55,7 @@ function showTerminal(): void {
         <button v-if="terminal" type="button" class="text-button to-terminal" data-h="btn" @click="showTerminal"><Icon name="terminal" :size="12" />{{ t("sessions.showTerminal") }}</button>
       </section>
 
-      <CardClickUp v-if="card.clickup" :card="card.id" :bond="card.clickup" />
+      <CardClickUp v-if="card.clickup || card.clickupOpening || offerTask" :card="card.id" :bond="card.clickup" :opening="card.clickupOpening" :offer="offerTask" />
 
       <section v-if="card.note" class="block" :aria-label="t('board.dialog.note')">
         <div class="section-label">{{ t("board.dialog.note") }}</div>

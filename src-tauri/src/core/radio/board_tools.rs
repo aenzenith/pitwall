@@ -477,3 +477,101 @@ impl Core {
         (Reply::ok(reply), CallResult::Taken { title, agent })
     }
 }
+
+/// What opening a ClickUp task came to, in fixed words: never ClickUp's own.
+fn create_said(kind: &str, until: Option<u64>) -> String {
+    match kind {
+        "off" => "ClickUp is off or not connected in Pitwall (Settings › Integrations). Tell the user so; nothing was opened.".into(),
+        "token" => "ClickUp turned Pitwall's token down: the user can give a new one in Settings › Integrations › ClickUp. Nothing was opened.".into(),
+        "team" => "ClickUp didn't let Pitwall's token into that workspace. Nothing was opened.".into(),
+        "limit" => format!("ClickUp asked Pitwall to wait until {}; nothing was opened. Try again then.", until.map(|at| crate::clock::clock(i64::try_from(at).unwrap_or(i64::MAX))).unwrap_or_default()),
+        "noList" => "This project is bound to no ClickUp list in Pitwall: the user binds one in Settings › Integrations › ClickUp.".into(),
+        "status" => "The project's ClickUp list has no open status to open a task in.".into(),
+        _ => "ClickUp didn't answer as it should; nothing was opened. Try again later.".into(),
+    }
+}
+
+impl Core {
+    /// `clickup_create`: a new task in the ClickUp list the project is bound to, from a card of its
+    /// board (`card`) or from a new card it adds (`title`, `note`), the card bound to it once
+    /// ClickUp made it (`Core::clickup_create`, in the background). Over the radio only a card the
+    /// radio added (`Card::by`); Delta (`delta`), whose act the user ticked, any card of the
+    /// project. A card bound already, or whose task is being opened or may be there, opens none.
+    /// `still`: why it may not be done any more, asked again right before anything is written.
+    pub(in crate::core) fn radio_clickup_create(&self, agent: Agent, project: &ProjectView, session: Option<&str>, args: &Value, delta: bool, still: &dyn Fn() -> Option<&'static str>) -> Outcome {
+        if self.lock().settings.clickup_of(&project.path).is_none() {
+            return refused(create_said("noList", None));
+        }
+        // The card's note and images go unless told not to, as the window's boxes stand; the user is
+        // its assignee only when asked for. A word that isn't true or false is no answer.
+        let flag = |key: &str, left_out: bool| match args.get(key) {
+            None | Some(Value::Null) => Ok(left_out),
+            Some(Value::Bool(on)) => Ok(*on),
+            Some(_) => Err(format!("`{key}` is true or false.")),
+        };
+        let (with_note, with_images, assign) = match (flag("with_note", true), flag("with_images", true), flag("assign", false)) {
+            (Ok(note), Ok(images), Ok(assign)) => (note, images, assign),
+            (Err(why), _, _) | (_, Err(why), _) | (_, _, Err(why)) => return refused(why),
+        };
+        let added = text(args, "card").is_none();
+        let card: Card = match (text(args, "card").map(str::trim), text(args, "title")) {
+            (Some(_), Some(_)) => return refused("Give `card` or `title`, not both."),
+            (None, None) => return refused("Name the card with `card` (its id, as board_list gives it), or give a new card's `title`."),
+            (Some(id), None) => {
+                let board = self.board();
+                let Some(card) = own(&board.cards, &project.path, id) else {
+                    return refused(NO_SUCH_CARD);
+                };
+                // As every board tool: a card another session works on, one that waits for its
+                // moment or is on its way to an agent stays as it is.
+                if card.column == Column::Claude && card.session.as_deref().is_none_or(|held| Some(held) != session) {
+                    return refused(format!("\"{}\" is with {} in another session: leave it as it is.", card.title, card.agent().name()));
+                }
+                if let Some(why) = kept(card, board.is_giving(id)) {
+                    return refused(why);
+                }
+                if !delta && card.by.is_none() {
+                    return refused("Over the radio a task is opened only from a card added over it: the user opens one for their own cards on the board.");
+                }
+                if card.clickup.is_some() {
+                    return refused("That card is bound to a ClickUp task already.");
+                }
+                if card.clickup_opening.as_ref().is_some_and(super::super::board::ClickUpOpening::holds) {
+                    return refused("A task is being opened for that card already, or may be there: Pitwall never asks for a second one.");
+                }
+                card.clone()
+            }
+            (None, Some(title)) => {
+                let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+                let note = text(args, "note").unwrap_or_default();
+                if title.is_empty() || title.chars().count() > TITLE_MAX {
+                    return refused(format!("A card needs a `title` of one short line ({TITLE_MAX} characters at most)."));
+                }
+                if note.chars().count() > NOTE_MAX {
+                    return refused(format!("A card's `note` is {NOTE_MAX} characters at most."));
+                }
+                if let Some(why) = still() {
+                    return refused(why);
+                }
+                match self.board_add_by(&project.path, &title, note, &[], Some(agent)) {
+                    Ok(card) => card,
+                    Err(error) => return refused(error),
+                }
+            }
+        };
+        if let Some(why) = still() {
+            return refused(why);
+        }
+        let list = self.lock().settings.clickup_of(&project.path).map(|bound| bound.name).unwrap_or_default();
+        match self.clickup_create(std::slice::from_ref(&card.id), None, with_note, with_images, assign) {
+            Ok(0) => refused("That card can't open a task now: it is bound to one, or one is being opened for it."),
+            Ok(_) => (
+                Reply::ok(format!("A task is being opened in the ClickUp list \"{list}\" from the card \"{}\" of {}: the card is bound to it once ClickUp made it, and the board shows so.", card.title, project.name)),
+                CallResult::Card { title: card.title, id: card.id },
+            ),
+            // A new card stays on the board: asked again, it is named by its id, never added twice.
+            Err(failure) if added => refused(format!("The card \"{}\" was added to the board (id {}), but no task was opened: {} Ask again with `card` once it can be.", card.title, card.id, create_said(failure.kind, failure.until))),
+            Err(failure) => refused(create_said(failure.kind, failure.until)),
+        }
+    }
+}

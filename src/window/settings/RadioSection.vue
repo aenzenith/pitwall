@@ -53,6 +53,7 @@ const TEXT: Record<string, Key> = {
   board_move: "radio.tool.board_move",
   board_delete: "radio.tool.board_delete",
   board_take: "radio.tool.board_take",
+  clickup_create: "radio.tool.clickup_create",
   // [seam B lap tools]
   lap_list: "radio.tool.lap_list",
   lap_add: "radio.tool.lap_add",

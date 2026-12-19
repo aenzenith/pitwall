@@ -140,7 +140,7 @@ impl ImageKind {
         }
     }
 
-    fn mime(self) -> &'static str {
+    pub(super) fn mime(self) -> &'static str {
         match self {
             Self::Png => "image/png",
             Self::Jpeg => "image/jpeg",
@@ -307,6 +307,13 @@ pub struct Card {
     /// one whose id isn't letters and digits is no task (`CardClickUp::of_file`).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "part_or_none")]
     pub clickup: Option<CardClickUp>,
+    /// A new ClickUp task being opened from it ("ClickUp'ta görev aç", `clickup_create`): waiting
+    /// its turn, on its way, sent without a clear answer, or turned down. Written to the board's
+    /// file before the task is asked for, so that one sent never goes a second time by itself (a
+    /// start finds it unsure, `ClickUpOpening::of_file`). Gone once the card is bound to the task.
+    /// Out of a backup.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "part_or_none")]
+    pub clickup_opening: Option<ClickUpOpening>,
     /// The mail it was made of (Posta's "Karta çevir", `mail/`): its account's id and its
     /// Message-ID, by which the mail is looked for again. In the board's file and a backup; one
     /// that doesn't hold to `CardMail::of_file` is no bond.
@@ -334,7 +341,7 @@ impl CardMail {
 /// A card's ClickUp task (`Card::clickup`): its id, where it is and its status as Pitwall last
 /// read or wrote them, and why the last write didn't go through. Nothing of the task's text: the
 /// card's title and note were copied once, when it was taken.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardClickUp {
     pub id: String,
@@ -353,6 +360,94 @@ pub struct CardClickUp {
     /// (`clickup::Problem::code`). Gone once one does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed: Option<CardWriteFailed>,
+    /// Its due moment (ms) and its priority (1 urgent, 2 high, 3 normal, 4 low), as last read;
+    /// none when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "priority_or_none")]
+    pub priority: Option<u8>,
+    /// The card's images (by number) that were to go to the task it opened and didn't yet: "Yeniden
+    /// dene" sends them (`clickup_attach`). The task is never opened again for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attach_left: Vec<u32>,
+}
+
+/// A priority as ClickUp numbers them, 1 to 4; anything else is none.
+fn priority_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<u8>, D::Error> {
+    Ok(Value::deserialize(deserializer)?.as_u64().and_then(|n| u8::try_from(n).ok()).filter(|n| (1..=4).contains(n)))
+}
+
+/// Where a new task stands (`ClickUpOpening::state`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OpeningState {
+    /// Waits its turn: nothing has gone to ClickUp.
+    Waiting,
+    /// Asked for: the request is on its way.
+    Sending,
+    /// Sent, and no clear answer came (the connection broke, a timeout, ClickUp's own failure): it
+    /// may be there. Only "Listeye bak" (`clickup_check`) finds out; it is never sent again by itself.
+    Unsure,
+    /// Not there: turned down, or never sent (`why` says which).
+    Failed,
+}
+
+/// A task being opened from a card (`Card::clickup_opening`): the list it goes to, the name and the
+/// status it is sent with, when, where it stands and what goes with it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClickUpOpening {
+    pub list: String,
+    #[serde(default)]
+    pub list_name: String,
+    /// The name it was sent with (the card's title then): what "Listeye bak" looks for.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub status: String,
+    /// When it was asked for, then when it was sent (ms).
+    pub at: u64,
+    pub state: OpeningState,
+    /// Why it isn't there (`clickup::Problem::code`, or `stopped`: Pitwall quit before it went;
+    /// `absent`: it was looked for and isn't in the list).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// The card's note goes as its description, its images as attachments, and it is assigned to
+    /// the account whose token is kept.
+    #[serde(default)]
+    pub note: bool,
+    #[serde(default)]
+    pub images: bool,
+    #[serde(default)]
+    pub assign: bool,
+    /// The account it was sent by (ClickUp's id of it): "Listeye bak" looks for its tasks, even
+    /// once another token is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<u64>,
+}
+
+impl ClickUpOpening {
+    /// As the board's file has it at a start: none unless its list is letters and digits. One that
+    /// waited its turn never went (`stopped`); one on its way may have gone, and is unsure.
+    pub(super) fn of_file(mut self) -> Option<Self> {
+        if !crate::settings::is_clickup_id(&self.list) {
+            return None;
+        }
+        match self.state {
+            OpeningState::Waiting => {
+                self.state = OpeningState::Failed;
+                self.why = Some("stopped".into());
+            }
+            OpeningState::Sending => self.state = OpeningState::Unsure,
+            OpeningState::Unsure | OpeningState::Failed => {}
+        }
+        Some(self)
+    }
+
+    /// Its task is asked for, or may be there: no other is asked for meanwhile.
+    pub(super) fn holds(&self) -> bool {
+        matches!(self.state, OpeningState::Waiting | OpeningState::Sending | OpeningState::Unsure)
+    }
 }
 
 impl CardClickUp {
@@ -728,6 +823,13 @@ fn read_cards(file: &Path, now: u64) -> (Vec<Card>, bool, bool, Vec<Card>) {
             changed |= kept.as_ref() != Some(&task);
             card.clickup = kept;
         }
+        // A task being opened: one never sent failed, one on its way is unsure. A card bound to a
+        // task opens none.
+        if let Some(opening) = card.clickup_opening.take() {
+            let kept = if card.clickup.is_some() { None } else { opening.clone().of_file() };
+            changed |= kept.as_ref() != Some(&opening);
+            card.clickup_opening = kept;
+        }
         // A mail's bond that doesn't hold is none.
         if let Some(mail) = card.mail.take() {
             let kept = mail.clone().of_file();
@@ -912,7 +1014,7 @@ impl Core {
     }
 
     /// `board_changed`, saying whether the board is on disk as it is now.
-    fn board_written(&self, mut board: MutexGuard<'_, Board>) -> bool {
+    pub(super) fn board_written(&self, mut board: MutexGuard<'_, Board>) -> bool {
         let saved = board.save();
         self.board_told(board, saved);
         saved
@@ -1037,6 +1139,7 @@ impl Core {
             by,
             taken: false,
             clickup,
+            clickup_opening: None,
             mail,
         };
         board.cards.push(card.clone());
@@ -2096,6 +2199,7 @@ mod tests {
             by: None,
             taken: false,
             clickup: None,
+            clickup_opening: None,
             mail: None,
         }
     }

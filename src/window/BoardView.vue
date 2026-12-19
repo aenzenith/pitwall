@@ -36,16 +36,17 @@ import { agentChoiceOf, projectAgent, projectChoice, projectCodexChoice } from "
 import { startChat } from "../lib/chat/open";
 import { api, board, now, sessions, snapshot } from "../lib/store";
 import { sessionsOpenInChat } from "../lib/terminalSettings";
-import type { Agent, AgentStartChoice, BoardColumn, Card, CodexChoice, SessionRow, StartChoice, TerminalView } from "../lib/types";
+import type { Agent, AgentStartChoice, BoardColumn, Card, CodexChoice, Project, SessionRow, StartChoice, TerminalView } from "../lib/types";
 import BoardCard from "./board/BoardCard.vue";
 import BoardColumns from "./board/BoardColumns.vue";
 import BoardLanes from "./board/BoardLanes.vue";
 import CardDetail from "./board/CardDetail.vue";
 import { BOARD_ACTIONS, type BoardActions, type CardBusy } from "./board/context";
 import DeleteDialog from "./board/DeleteDialog.vue";
+import ClickUpCreate from "./board/ClickUpCreate.vue";
 import ClickUpPicker from "./board/ClickUpPicker.vue";
 import ClickUpMark from "./settings/ClickUpMark.vue";
-import { clickup, clickupOf, clickupReady } from "../lib/clickup";
+import { canOpenTask, clickup, clickupOf, clickupReady } from "../lib/clickup";
 import { boardGiveFor } from "../lib/checkpoint";
 import GivePanel from "./board/GivePanel.vue";
 import SessionDetail from "./sessions/SessionDetail.vue";
@@ -582,6 +583,37 @@ function openAdd(): void {
 const clickupProject = computed(() => (project.value && clickupOf(snapshot.value, project.value) && clickupReady(snapshot.value) ? project.value : null));
 const picking = ref(false);
 
+/** "ClickUp'ta görev aç" (board/ClickUpCreate): the project and the cards its sheet is open for. */
+const creating = ref<{ project: Project; cards: Card[] } | null>(null);
+
+/** The listed project of `card` while it can open a ClickUp task: ClickUp on with a token kept,
+ * and the project bound to a list, its own or its team's. */
+function taskProject(card: Card): Project | null {
+  const owner = projects.value.find((p) => p.path === card.path);
+  return owner && clickupReady(snapshot.value) && clickupOf(snapshot.value, owner) ? owner : null;
+}
+
+/** The cards of "Up next" of `card`'s project that can open a task, in the board's order. */
+function openable(card: Card): Card[] {
+  return (board.value ?? []).filter((other) => other.path === card.path && other.column === "queued" && canOpenTask(other));
+}
+
+function openTask(id: string): void {
+  const card = byId.value.get(id);
+  const owner = card && taskProject(card);
+  if (card && owner && canOpenTask(card)) creating.value = { project: owner, cards: [card] };
+}
+
+function openTasks(id: string): void {
+  const card = byId.value.get(id);
+  const owner = card && taskProject(card);
+  const cards = card ? openable(card) : [];
+  if (owner && cards.length) creating.value = { project: owner, cards };
+}
+
+/** The selected card's details offer to open a task for it. */
+const selectedOffer = computed(() => !!selected.value && canOpenTask(selected.value) && !selected.value.clickupOpening && !!taskProject(selected.value));
+
 /** The tasks taken are cards up next; the last one is selected, as an added card is. */
 function taken(cards: Card[]): void {
   if (!cards.length) return;
@@ -655,6 +687,9 @@ function cardMenu(at: MenuPoint, id: string): void {
     { text: t("board.copyText"), action: () => void api.copyText(cardText(card)) },
     // Its ClickUp task: the card stays as it is, bound to none.
     ...(card.clickup ? [{ text: t("clickup.unlink"), action: () => void clickup.unlink(id) }] : []),
+    // A new task in its project's ClickUp list, for it alone or for "Up next"'s cards bound to none.
+    ...(taskProject(card) && canOpenTask(card) ? [{ text: t("clickup.create.menu"), action: () => openTask(id) }] : []),
+    ...(taskProject(card) && card.column === "queued" && openable(card).length > 1 ? [{ text: t("clickup.create.menuMany", { count: openable(card).length }), action: () => openTasks(id) }] : []),
     "separator",
     { text: t("common.delete"), action: () => askDelete(id) },
   ]);
@@ -785,6 +820,7 @@ const actions: BoardActions = {
   select: (id) => (selectedId.value = id),
   isClick: () => drag.isClick(),
   edit,
+  openTask,
   menu: cardMenu,
   give,
   agentFor: (id) => projectAgent(projects.value.find((p) => p.path === byId.value.get(id)?.path)),
@@ -1089,6 +1125,8 @@ const ghostStyle = computed(() =>
         :last-message="lastMessage"
         :card="selected.id"
         :clickup="selected.clickup ?? null"
+        :clickup-opening="selected.clickupOpening ?? null"
+        :offer-task="selectedOffer"
         @mark-seen="markSeen"
       />
       <CardDetail
@@ -1099,6 +1137,7 @@ const ghostStyle = computed(() =>
         :terminal="selectedTerminal"
         :images="selectedImages"
         :last-message="lastMessage"
+        :offer-task="selectedOffer"
       />
       <!-- Nothing to show: the panel stays blank but keeps its place, so the layout never jumps. -->
       <section v-else class="board-detail-empty" :aria-label="t('sessions.details')" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-delay=".12"></section>
@@ -1133,6 +1172,7 @@ const ghostStyle = computed(() =>
 
     <CardDialog v-if="dialog" :card="dialog.card" :path="project?.path ?? null" :suggested="props.projectPath" :projects="projects" @added="added" @close="dialog = null" />
     <DeleteDialog v-if="deleting" :card="deleting" :running="stillRuns(deleting)" @deleted="handover = { gone: $event }" @close="deleting = null" />
+    <ClickUpCreate v-if="creating" :project="creating.project" :cards="creating.cards" @close="creating = null" />
     <ClickUpPicker
       v-if="picking && clickupProject"
       :project="clickupProject"

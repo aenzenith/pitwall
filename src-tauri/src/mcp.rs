@@ -255,6 +255,26 @@ pub const TOOLS: &[Tool] = &[
         },
         required: &[],
     },
+    Tool {
+        name: "clickup_create",
+        description: "Opens a new task in the ClickUp list this project is bound to in Pitwall, from a card you added to its board over \
+                      this radio (`card`) or from a new card it adds (`title`, `note`), and binds the card to the task: the card's \
+                      title is the task's name, its note the description and its images attachments. Pitwall opens it in the \
+                      background, once. Use it only when the user asks for a ClickUp task.",
+        acts: true,
+        default_on: false,
+        arguments: || {
+            json!({
+                "card": { "type": "string", "description": "The id of a card you added, as board_list gives it." },
+                "title": { "type": "string", "description": "A new card's title, one short line, when no `card` is given." },
+                "note": { "type": "string", "description": "A new card's note: what there is to do, in a few lines." },
+                "with_note": { "type": "boolean", "description": "The card's note goes as the task's description; true when left out." },
+                "with_images": { "type": "boolean", "description": "The card's images go as the task's attachments; true when left out." },
+                "assign": { "type": "boolean", "description": "The task is assigned to the user whose ClickUp account Pitwall is connected with; false when left out, so ask for it only when the user wants it." },
+            })
+        },
+        required: &[],
+    },
     // [seam B lap tools]
     Tool {
         name: "lap_list",
@@ -550,8 +570,8 @@ pub const TOOLS: &[Tool] = &[
 ];
 
 /// The radio's tools Delta isn't given: they write on the card of the calling session, and Delta
-/// is given no card.
-const PILOT_LEFT_OUT: [&str; 2] = ["board_note", "board_take"];
+/// is given no card; `clickup_create` is Delta's own (`PILOT_TOOLS`), on any card of a project.
+const PILOT_LEFT_OUT: [&str; 3] = ["board_note", "board_take", "clickup_create"];
 
 /// The tools Delta has beside the radio's.
 pub const PILOT_TOOLS: &[Tool] = &[
@@ -653,6 +673,27 @@ pub const PILOT_TOOLS: &[Tool] = &[
             })
         },
         required: &["project", "task"],
+    },
+    Tool {
+        name: "clickup_create",
+        description: "Opens a new task in the ClickUp list a project is bound to in Pitwall, from a card of its board (`card`) or \
+                      from a new card it adds there (`title`, `note`), and binds the card to the task: the card's title is the \
+                      task's name, its note the description and its images attachments. Pitwall opens it in the background, once; \
+                      the user is always asked first, on your card. Only a card bound to no task.",
+        acts: true,
+        default_on: true,
+        arguments: || {
+            json!({
+                "project": { "type": "string", "description": "The project whose board holds the card, by its name as projects gives it." },
+                "card": { "type": "string", "description": "A card's id, as board_list gives it." },
+                "title": { "type": "string", "description": "A new card's title, one short line, when no `card` is given." },
+                "note": { "type": "string", "description": "A new card's note: what there is to do, in a few lines." },
+                "with_note": { "type": "boolean", "description": "The card's note goes as the task's description; true when left out." },
+                "with_images": { "type": "boolean", "description": "The card's images go as the task's attachments; true when left out." },
+                "assign": { "type": "boolean", "description": "The task is assigned to the user whose ClickUp account Pitwall is connected with; false when left out, so ask for it only when the user wants it." },
+            })
+        },
+        required: &["project"],
     },
     Tool {
         name: "calendar_events",
@@ -819,7 +860,7 @@ pub fn pilot_group(name: &str) -> Option<&'static str> {
     match name {
         "tab_open" | "tab_close" | "tab_send" | "tab_wake" | "tab_rename" | "tab_pin" | "tab_keep_awake" => Some("tabs"),
         "server_restart" | "run_command" | "stop_command" => Some("servers"),
-        "board_add" | "board_edit" | "board_move" | "board_delete" | "checkpoint_give" | "clickup_card" | "mail_card" => Some("board"),
+        "board_add" | "board_edit" | "board_move" | "board_delete" | "checkpoint_give" | "clickup_card" | "clickup_create" | "mail_card" => Some("board"),
         "lap_add" | "lap_edit" | "lap_pause" | "lap_delete" => Some("laps"),
         "app_show" | "quiet" | "remember" => Some("app"),
         _ => None,

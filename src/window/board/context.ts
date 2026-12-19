@@ -9,6 +9,8 @@ export type BoardActions = {
   /** False right after a drag: the click that ends it selects nothing. */
   isClick: () => boolean;
   edit: (id: string) => void;
+  /** "ClickUp'ta görev aç" for it: the sheet that shows what goes (board/ClickUpCreate). */
+  openTask: (id: string) => void;
   menu: (at: MenuPoint, id: string) => void;
   give: (id: string, mode: "new" | "plan") => void;
   /** The agent a plain give sends it to: its project's (lib/start `projectAgent`). */

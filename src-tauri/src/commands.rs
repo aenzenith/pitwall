@@ -1403,6 +1403,49 @@ pub fn clickup_open(state: State<'_, AppState>, task: String) -> Result<(), Stri
     state.core.clickup_open(&task)
 }
 
+/// "ClickUp'ta görev aç": a new task for each of `cards`, in its project's list; how many wait
+/// their turn.
+#[tauri::command]
+pub async fn clickup_create(app: AppHandle, cards: Vec<String>, status: Option<String>, note: bool, images: bool, assign: bool) -> Result<usize, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_create(&cards, status.as_deref(), note, images, assign)).await
+}
+
+/// "Yeniden dene" of a task that isn't there.
+#[tauri::command]
+pub fn clickup_create_again(state: State<'_, AppState>, card: String) {
+    state.core.clickup_create_again(&card);
+}
+
+/// "Vazgeç" / "Bağı bırak" of a task being opened.
+#[tauri::command]
+pub fn clickup_create_drop(state: State<'_, AppState>, card: String) {
+    state.core.clickup_create_drop(&card);
+}
+
+/// "Listeye bak": a task sent without a clear answer, looked for in its list.
+#[tauri::command]
+pub async fn clickup_check(app: AppHandle, card: String) -> Result<crate::core::ClickUpCheck, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_check(&card)).await
+}
+
+/// One of the tasks "Listeye bak" found, picked by the user as the card's.
+#[tauri::command]
+pub async fn clickup_check_pick(app: AppHandle, card: String, task: String) -> Result<(), ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_check_pick(&card, &task)).await
+}
+
+/// "Yeniden dene" of the images a task didn't take.
+#[tauri::command]
+pub async fn clickup_attach(app: AppHandle, card: String) -> Result<(), ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_attach(&card)).await
+}
+
+/// A bound card's task as its row shows it: status, due date, priority, last comments.
+#[tauri::command]
+pub async fn clickup_details(app: AppHandle, card: String) -> Result<crate::core::TaskDetails, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_details(&card)).await
+}
+
 /* ---------- notifications: quiet, what was missed, muted projects ---------- */
 
 /// Quiet from now on: `hour` (for an hour), `morning` (until tomorrow morning) or `open` (until

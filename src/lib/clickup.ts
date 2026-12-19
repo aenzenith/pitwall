@@ -6,7 +6,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ref, shallowReactive } from "vue";
 
+import { dayName } from "./day";
 import { t, type Key } from "./i18n";
+import { dayShort, shiftDay } from "./period";
 import { projectSettings } from "./projectSettings";
 import { snapshot } from "./store";
 import type { BoardColumn, Card, ColumnStatuses, NewImage, Project, ProjectClickUp, Snapshot, Team } from "./types";
@@ -36,6 +38,18 @@ export type TaskRow = { id: string; name: string; status: string; mine: boolean;
 /** A task picked for a card: its name and description fill the card. */
 export type TaskPicked = { id: string; name: string; note: string; status: string; listName: string; board: boolean };
 
+/** What goes with a task opened from a card: the card's note, its images, the account as its
+ * assignee, and a status (none: the one its column writes, else the list's first open one). */
+export type CreateOptions = { note: boolean; images: boolean; assign: boolean; status?: string | null };
+
+/** What "Listeye bak" found: bound to the one task that fits, else those that may be it. */
+/** What "Listeye bak" found: the card bound to its task, else the tasks that may be it (`board`:
+ * one a card holds), `whole` when every task made since was read. */
+export type ClickUpCheck = { bound: boolean; tasks: TaskRow[]; whole: boolean };
+
+/** A bound card's task as its row shows it, read as it opens and never kept. */
+export type TaskDetails = { status: string; due: number | null; priority: number | null; comments: Array<{ who: string; at: number | null; text: string }> };
+
 /** Why a ClickUp command failed: `kind` is the core's fixed reason (`clickup.error.<kind>`), `until`
  * a rate limit's end (ms), `text` the board's own words when the card itself was refused. */
 export type ClickUpFailure = { kind: string; until?: number; text?: string };
@@ -55,6 +69,14 @@ export const clickup = {
   unlink: (card: string) => invoke("clickup_unlink", { card }),
   retry: (card: string) => invoke("clickup_retry", { card }),
   open: (task: string) => invoke("clickup_open", { task }),
+  /** "ClickUp'ta görev aç": a new task for each card, waiting its turn in the core; how many. */
+  create: (cards: string[], options: CreateOptions) => invoke<number>("clickup_create", { cards, status: options.status ?? null, note: options.note, images: options.images, assign: options.assign }),
+  createAgain: (card: string) => invoke("clickup_create_again", { card }),
+  createDrop: (card: string) => invoke("clickup_create_drop", { card }),
+  check: (card: string) => invoke<ClickUpCheck>("clickup_check", { card }),
+  checkPick: (card: string, task: string) => invoke("clickup_check_pick", { card, task }),
+  attach: (card: string) => invoke("clickup_attach", { card }),
+  details: (card: string) => invoke<TaskDetails>("clickup_details", { card }),
   /** The list a team's projects that have none of their own work with, or none (`updateTeamClickUp`). */
   team: (id: string, bound: ProjectClickUp | null) => invoke("team_clickup", { id, clickup: bound }),
 };
@@ -164,7 +186,7 @@ export function failureOf(reason: unknown): ClickUpFailure {
   return { kind: "network", text: typeof reason === "string" ? reason : undefined };
 }
 
-const KINDS = new Set(["off", "token", "team", "limit", "notFound", "status", "refused", "server", "timeout", "network", "answer", "noList", "onBoard", "link", "save"]);
+const KINDS = new Set(["off", "token", "team", "limit", "notFound", "status", "refused", "server", "timeout", "network", "answer", "noList", "onBoard", "link", "save", "image"]);
 
 /** A failure's words: the board's own when the card was refused, else the reason's fixed text. */
 export function failureText(reason: unknown): string {
@@ -214,6 +236,48 @@ export function matches(name: string, query: string): boolean {
   const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const text = name.toLocaleLowerCase();
   return words.every((word) => text.includes(word));
+}
+
+/** A card a task can be opened from: bound to none, and none being opened for it or maybe there
+ * already (a failed one may go again). */
+export function canOpenTask(card: Card): boolean {
+  return !card.clickup && (!card.clickupOpening || card.clickupOpening.state === "failed");
+}
+
+/** The status a card's task opens with when none is picked: the one its column writes while its
+ * project's list writes, else none (the core takes the list's first open one). */
+export function statusOfColumn(bound: ProjectClickUp | undefined, column: BoardColumn): string | undefined {
+  if (!bound || bound.write === false) return undefined;
+  const statuses = bound.statuses ?? {};
+  return statuses[column] || undefined;
+}
+
+/** Why a task opened from a card isn't there, in the board's words. */
+export function openingWhy(why: string | null | undefined): string {
+  if (why === "stopped") return t("clickup.create.why.stopped");
+  if (why === "save") return t("clickup.create.why.save");
+  return failureText({ kind: why ?? "network" });
+}
+
+/** A task that didn't open, said whole: one looked for and not found is never said to be absent
+ * for sure (it may have been renamed or moved since), and trying again may make a second one. */
+export function openingFailed(why: string | null | undefined): string {
+  return why === "absent" ? t("clickup.create.why.absent") : t("clickup.create.failed", { why: openingWhy(why) });
+}
+
+/** A task's due day as a card says it: today, tomorrow, yesterday, else its date. */
+export function dueText(at: number, now = Date.now()): string {
+  const day = dayName(at);
+  const today = dayName(now);
+  if (day === today) return t("day.today");
+  if (day === shiftDay(today, 1)) return t("clickup.due.tomorrow");
+  if (day === shiftDay(today, -1)) return t("day.yesterday");
+  return dayShort(day);
+}
+
+/** ClickUp's priorities by number, as their words. */
+export function priorityKey(priority: number | null | undefined): Key | undefined {
+  return priority === 1 ? "clickup.priority.urgent" : priority === 2 ? "clickup.priority.high" : priority === 3 ? "clickup.priority.normal" : priority === 4 ? "clickup.priority.low" : undefined;
 }
 
 /** The columns in the board's order, for the status each writes. */

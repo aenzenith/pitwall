@@ -51,6 +51,7 @@ const WORDS = {
   clickup_tasks: "assistant.tool.clickup_tasks",
   clickup_task: "assistant.tool.clickup_task",
   clickup_card: "assistant.tool.clickup_card",
+  clickup_create: "assistant.tool.clickup_create",
   calendar_events: "assistant.tool.calendar_events",
   mail_list: "assistant.tool.mail_list",
   mail_read: "assistant.tool.mail_read",

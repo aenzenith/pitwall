@@ -706,6 +706,8 @@ impl Core {
         let mut cards = self.board_state();
         for card in &mut cards {
             card.schedule = None;
+            // A task being opened is this Mac's request, and stays out.
+            card.clickup_opening = None;
         }
         let mut images: Vec<ImageEntry> = Vec::new();
 
@@ -849,6 +851,8 @@ impl Core {
             card.session = card.session.filter(|session| is_session_id(session));
             // Its ClickUp task, as the board's own file takes one (`CardClickUp::of_file`).
             card.clickup = card.clickup.and_then(super::board::CardClickUp::of_file);
+            // A task being opened where the backup was made is no request here.
+            card.clickup_opening = None;
             // Its mail, as the board's own file takes one (`CardMail::of_file`).
             card.mail = card.mail.and_then(super::board::CardMail::of_file);
             // A card told to wait was told so where the backup was made: here it arrives as any

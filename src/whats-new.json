@@ -1,25 +1,25 @@
 {
-  "since": "1.42.6",
+  "since": "1.42.7",
   "notes": [
     {
-      "kind": "fix",
+      "kind": "new",
       "title": {
-        "en": "The chat's card no longer stays on screen when the terminals collapse",
-        "tr": "Terminaller daraltılınca ekranda kalan sohbet kartı düzeltildi",
-        "de": "Die Karte des Chats bleibt beim Zuklappen der Terminals nicht mehr stehen",
-        "es": "La tarjeta del chat ya no se queda en pantalla al contraer las terminales",
-        "ru": "Карточка чата больше не остаётся на экране, когда терминалы свёрнуты",
-        "ja": "ターミナルを折りたたんでもチャットのカードが画面に残らなくなりました",
-        "zh-Hans": "收起终端后，聊天卡片不再留在屏幕上"
+        "en": "Open a ClickUp task from a card",
+        "tr": "Karttan ClickUp görevi aç",
+        "de": "ClickUp-Aufgabe direkt aus einer Karte",
+        "es": "Crea una tarea de ClickUp desde una tarjeta",
+        "ru": "Задача в ClickUp прямо из карточки",
+        "ja": "カードから ClickUp のタスクを作成",
+        "zh-Hans": "从卡片新建 ClickUp 任务"
       },
       "body": {
-        "en": "A chat's Tasks, Changes and Commands card now closes along with the terminals.",
-        "tr": "Sohbetin Görevler, Değişiklikler ve Komutlar kartı artık terminallerle birlikte kapanıyor.",
-        "de": "Die Karte mit Aufgaben, Änderungen und Befehlen eines Chats schließt sich jetzt zusammen mit den Terminals.",
-        "es": "La tarjeta de Tareas, Cambios y Comandos de un chat ahora se cierra junto con las terminales.",
-        "ru": "Карточка задач, изменений и команд в чате теперь закрывается вместе с терминалами.",
-        "ja": "チャットのタスク・変更・コマンドのカードは、ターミナルと一緒に閉じるようになりました。",
-        "zh-Hans": "聊天里的任务、更改和命令卡片现在会随终端一起关闭。"
+        "en": "Turn a board card into a task in your ClickUp list, note and images included. The card stays linked and shows the task's due date, priority and latest comments.",
+        "tr": "Panodaki bir kartı notu ve görselleriyle birlikte ClickUp listende göreve çevirebilirsin. Kart göreve bağlı kalır, bitiş tarihini, önceliğini ve son yorumlarını da gösterir.",
+        "de": "Mach aus einer Karte auf dem Board eine Aufgabe in deiner ClickUp-Liste, samt Notiz und Bildern. Die Karte bleibt verknüpft und zeigt Fälligkeit, Priorität und die neuesten Kommentare.",
+        "es": "Convierte una tarjeta del tablero en una tarea de tu lista de ClickUp, con su nota e imágenes. La tarjeta queda vinculada y muestra el vencimiento, la prioridad y los últimos comentarios.",
+        "ru": "Превратите карточку на доске в задачу в своём списке ClickUp вместе с заметкой и картинками. Карточка останется связанной и покажет срок, приоритет и свежие комментарии.",
+        "ja": "ボードのカードを、メモや画像ごと ClickUp のリストのタスクにできます。カードはタスクとつながったまま、期日や優先度、最新のコメントも表示します。",
+        "zh-Hans": "把看板上的卡片连同备注和图片变成 ClickUp 列表里的任务。卡片会保持关联，并显示截止日期、优先级和最新评论。"
       }
     }
   ]

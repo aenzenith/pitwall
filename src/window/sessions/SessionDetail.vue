@@ -18,7 +18,7 @@ import { stamp, type Period } from "../../lib/period";
 import { dragRegion, isMac, isWindows } from "../../lib/platform";
 import { bringKeys, endedAt, finishedWaits, lastActive, modelsText, runsElsewhere, sessionTerminal, sessionTitle, unlinkedEditor } from "../../lib/sessions";
 import { panelPlaces, snapshot } from "../../lib/store";
-import type { CardClickUp as CardTask, SessionRow, TerminalView } from "../../lib/types";
+import type { CardClickUp as CardTask, ClickUpOpening, SessionRow, TerminalView } from "../../lib/types";
 import CardClickUp from "../board/CardClickUp.vue";
 import CardImages from "../board/CardImages.vue";
 import OriginLabel from "./OriginLabel.vue";
@@ -54,6 +54,9 @@ const props = defineProps<{
   images?: Shot[];
   card?: string;
   clickup?: CardTask | null;
+  /** A task being opened from that card, and whether it may open one (`offerTask`). */
+  clickupOpening?: ClickUpOpening | null;
+  offerTask?: boolean;
   lastMessage?: string;
   period?: Period;
   chat?: boolean;
@@ -390,7 +393,7 @@ const fuel = computed(() => {
         </template>
       </section>
 
-      <CardClickUp v-if="face.card && face.clickup" :card="face.card" :bond="face.clickup" />
+      <CardClickUp v-if="face.card && (face.clickup || face.clickupOpening || face.offerTask)" :card="face.card" :bond="face.clickup" :opening="face.clickupOpening" :offer="face.offerTask" />
 
       <section v-if="face.note" class="block" :aria-label="t('board.dialog.note')">
         <div class="section-label">{{ t("board.dialog.note") }}</div>

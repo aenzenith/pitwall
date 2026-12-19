@@ -423,6 +423,7 @@ mod tests {
             by: None,
             taken: false,
             clickup: None,
+            clickup_opening: None,
             mail: None,
         }
     }

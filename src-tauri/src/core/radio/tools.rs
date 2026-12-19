@@ -192,6 +192,7 @@ impl Core {
             "board_move" => self.radio_board_move(project, args),
             "board_delete" => self.radio_board_delete(project, args),
             "board_take" => self.radio_board_take(agent, project, session, args),
+            "clickup_create" => self.radio_clickup_create(agent, project, session, args, false, &|| None),
             // [seam B lap dispatch]
             "lap_list" | "lap_add" | "lap_edit" | "lap_pause" | "lap_delete" => self.radio_lap(agent, project, name, session, args),
             // [seam C server and team dispatch]

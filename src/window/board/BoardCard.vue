@@ -8,7 +8,7 @@ import { agentName } from "../../lib/agents";
 import { clock } from "../../lib/day";
 import { namesAgent } from "../../lib/format";
 import { cardAgent, type CardStatus } from "../../lib/board";
-import { clickup, failureText } from "../../lib/clickup";
+import { clickup, dueText, failureText, openingFailed, priorityKey } from "../../lib/clickup";
 import { moneyText } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
 import { places, waitText } from "../../lib/line";
@@ -63,6 +63,12 @@ const actions = useBoardActions();
 const cu = computed(() => props.card.clickup ?? null);
 /** Why its last write didn't go through, for the tag's tip and a done row's mark. */
 const cuFailed = computed(() => (cu.value?.failed ? t("clickup.writeFailed", { status: cu.value.failed.status, why: failureText({ kind: cu.value.failed.why }) }) : ""));
+/** A task being opened from it, as its tag says: on its way, maybe there, or not there. */
+const opening = computed(() => (cu.value ? null : (props.card.clickupOpening ?? null)));
+const openingTip = computed(() => (opening.value?.state === "failed" ? openingFailed(opening.value.why) : opening.value?.state === "unsure" ? t("clickup.create.unsure") : ""));
+/** Its task's due day and a priority worth a look (urgent, high), as last read. */
+const due = computed(() => (cu.value?.due ? { text: dueText(cu.value.due), late: cu.value.due < Date.now() } : null));
+const urgent = computed(() => (cu.value?.priority && cu.value.priority <= 2 ? priorityKey(cu.value.priority) : undefined));
 
 /** Its session or terminal can be brought up. */
 const revealable = computed(() => !props.status?.closed && (props.card.session !== null || props.card.terminal !== null));
@@ -201,7 +207,7 @@ function giveMenu(event: Event): void {
     <template v-if="variant === 'done'">
       <Icon name="check" :size="13" class="bcard-check" />
       <span class="bcard-done-title">{{ card.title }}</span>
-      <span v-if="cuFailed" class="bcard-cu-failed" role="img" :title="cuFailed" :aria-label="cuFailed"><Icon name="info" :size="12" /></span>
+      <span v-if="cuFailed || openingTip" class="bcard-cu-failed" role="img" :title="cuFailed || openingTip" :aria-label="cuFailed || openingTip"><Icon name="info" :size="12" /></span>
       <span class="bcard-time">{{ dated ? stamp(card.movedAt, Date.now()) : clock(card.movedAt) }}</span>
     </template>
 
@@ -214,7 +220,14 @@ function giveMenu(event: Event): void {
 
       <!-- Told to wait: when it is given (or that it waits its turn), and the model and the mode
            chosen for it. -->
-      <div v-if="waiting || cu" class="bcard-tags">
+      <div v-if="waiting || cu || opening" class="bcard-tags">
+        <span v-if="opening" :class="['btag', 'cu', 'opening', { failed: opening.state !== 'waiting' && opening.state !== 'sending' }]" :title="openingTip || undefined">
+          <Spinner v-if="opening.state === 'waiting' || opening.state === 'sending'" :size="10" />
+          <Icon v-else name="info" :size="11" />
+          <span class="btag-text">{{
+            opening.state === "unsure" ? t("clickup.create.tag.unsure") : opening.state === "failed" ? t("clickup.create.tag.failed") : t("clickup.create.tag.opening")
+          }}</span>
+        </span>
         <button
           v-if="cu"
           type="button"
@@ -225,6 +238,8 @@ function giveMenu(event: Event): void {
         >
           <ClickUpMark v-if="!cu.failed" :size="11" :stroke="2.4" /><Icon v-else name="info" :size="11" /><span class="btag-text">CU-{{ cu.id }}</span>
         </button>
+        <span v-if="due" :class="['btag', { late: due.late }]" :title="t('clickup.due')"><Icon name="calendar" :size="11" /><span class="btag-text">{{ due.text }}</span></span>
+        <span v-if="urgent" class="btag late" :title="t('clickup.priority')"><Icon name="flag" :size="11" /><span class="btag-text">{{ t(urgent) }}</span></span>
         <template v-if="waiting">
           <span class="btag clock"><Icon name="clock" :size="11" /><span class="btag-text">{{ waiting.when }}</span></span>
           <span v-if="waiting.named" class="btag"><AgentMark :agent="waiting.agent" :size="10" /><span class="btag-text">{{ agentName(waiting.agent) }}</span></span>
@@ -463,6 +478,14 @@ function giveMenu(event: Event): void {
 
 .btag.clock {
   color: var(--claude-text);
+}
+
+.btag.cu.opening {
+  cursor: inherit;
+}
+
+.btag.late {
+  color: var(--warn-text);
 }
 
 .btag svg {

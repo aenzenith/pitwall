@@ -8,7 +8,7 @@ import { agentName, agentsOn } from "../../lib/agents";
 import { cardAgent, columnLabel } from "../../lib/board";
 import { useCardImages, useNoteImages } from "../../lib/cardImages";
 import { pageAsked } from "../../lib/checkpoint";
-import { clickup, clickupOf, clickupReady, failureText, isTaskLink, matches, type TaskRow } from "../../lib/clickup";
+import { canOpenTask, clickup, clickupOf, clickupReady, failureText, isTaskLink, matches, type TaskRow } from "../../lib/clickup";
 import { useBackdropClose } from "../../lib/dialog";
 import { useReturnFocus } from "../../lib/dialogFocus";
 import { language, t } from "../../lib/i18n";
@@ -184,6 +184,7 @@ watch(
     cuTasks.value = null;
     cuBusy.value = false;
     cuOn.value = 0;
+    newTask.value = false;
     if (!props.card) task.value = null;
   },
 );
@@ -196,7 +197,8 @@ function cuKey(event: KeyboardEvent): void {
     if (count) cuOn.value = (cuOn.value + (event.key === "ArrowDown" ? 1 : count - 1)) % count;
     return;
   }
-  if (event.key !== "Enter") return;
+  // ⌘↵ / Ctrl+↵ saves the card, as everywhere in the dialog: only a plain Return picks here.
+  if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey) return;
   event.preventDefault();
   const text = cuQuery.value.trim();
   if (isTaskLink(text)) {
@@ -205,6 +207,8 @@ function cuKey(event: KeyboardEvent): void {
   }
   const row = cuResults.value[cuOn.value];
   if (row && !row.board) void cuPick(row.id);
+  // Nothing found: the one row offered is the new task, lit as the keys' pick.
+  else if (!cuResults.value.length && text && cuTasks.value && newOffered.value) cuNew();
 }
 
 watch(cuQuery, (text) => {
@@ -215,7 +219,22 @@ watch(cuQuery, (text) => {
 
 const cuChanged = computed(() => task.value?.id !== initialTask?.id);
 
-const dirty = computed(() => draft.value.title.trim() !== initial.title.trim() || draft.value.note.trim() !== initial.note.trim() || cuChanged.value);
+/* A new task in the list, opened as the card is saved (lib/clickup `create`): offered while the
+ * card has no task and none is on its way to ClickUp. What goes is ticked here as in the sheet;
+ * its status is the column's, else the list's first open one. */
+const newTask = ref(false);
+const newNote = ref(true);
+const newImages = ref(true);
+const newAssign = ref(true);
+const newOffered = computed(() => !!cuBound.value && !task.value && (!props.card || canOpenTask(props.card)));
+const newOn = computed(() => newTask.value && newOffered.value);
+
+function cuNew(): void {
+  newTask.value = true;
+  cuQuery.value = "";
+}
+
+const dirty = computed(() => draft.value.title.trim() !== initial.title.trim() || draft.value.note.trim() !== initial.note.trim() || cuChanged.value || newOn.value);
 
 // Writing on puts the question away.
 watch(
@@ -386,7 +405,7 @@ async function submit(): Promise<void> {
     titleInput.value?.focus();
     return;
   }
-  if (props.card && title === props.card.title && text === props.card.note && !cuChanged.value) {
+  if (props.card && title === props.card.title && text === props.card.note && !cuChanged.value && !newOn.value) {
     dialog.value?.close();
     return;
   }
@@ -403,12 +422,20 @@ async function submit(): Promise<void> {
     // An image that couldn't be read took its token out of the note, and says so.
     if (error.value) return;
     const images = taken(text);
+    let saved = props.card?.id ?? null;
     if (props.card) {
       if (title !== props.card.title || text !== props.card.note || images.length) await api.boardEdit(props.card.id, title, text, images);
       // Its task, bound or let go: nothing of the card but that.
       if (cuChanged.value) await (task.value ? clickup.link(props.card.id, task.value.id) : clickup.unlink(props.card.id));
     } else if (task.value) emit("added", await clickup.add(path, title, text, images, task.value.id));
-    else emit("added", await api.boardAdd(path, title, text, images));
+    else {
+      const added = await api.boardAdd(path, title, text, images);
+      saved = added.id;
+      emit("added", added);
+    }
+    // The card is saved: its task is asked for once, in the background. One ClickUp turns down
+    // here leaves the card as it is, offering it again in its details.
+    if (newOn.value && saved) await clickup.create([saved], { note: newNote.value, images: newImages.value, assign: newAssign.value, status: null }).catch(() => 0);
     dialog.value?.close();
   } catch (failure) {
     error.value = typeof failure === "string" ? failure : failureText(failure);
@@ -555,7 +582,12 @@ function onNoteArea(event: MouseEvent): void {
                 <template v-if="task">
                   <span class="cu-id">CU-{{ task.id }}</span>
                   <span v-if="task.status || task.listName" class="cd-meta">· {{ [task.status, task.listName].filter(Boolean).join(" · ") }}</span>
-                  <button type="button" class="cu-unlink" :title="t('clickup.unlinkShort')" :aria-label="t('clickup.unlinkShort')" @click="task = null"><Icon name="close" :size="11" /></button>
+                  <button type="button" class="cu-unlink" data-h="btn" data-quiet :title="t('clickup.unlinkShort')" :aria-label="t('clickup.unlinkShort')" @click="task = null"><Icon name="close" :size="11" /></button>
+                </template>
+                <template v-else-if="newOn">
+                  <span class="cu-new"><Icon name="plus" :size="11" />{{ t("clickup.create.newTask") }}</span>
+                  <span class="cd-meta">· {{ cuBound?.name }}</span>
+                  <button type="button" class="cu-unlink" data-h="btn" data-quiet :title="t('clickup.create.drop')" :aria-label="t('clickup.create.drop')" @click="newTask = false"><Icon name="close" :size="11" /></button>
                 </template>
                 <template v-else-if="cuBound">
                   <input
@@ -570,16 +602,23 @@ function onNoteArea(event: MouseEvent): void {
                     @keydown="cuKey"
                   />
                   <Spinner v-if="cuBusy" :size="11" />
+                  <button v-if="newOffered" type="button" class="cu-chip" data-h="btn" data-quiet @click="cuNew"><Icon name="plus" :size="11" />{{ t("clickup.create.newTask") }}</button>
                 </template>
               </span>
             </div>
-            <div v-if="!task && cuResults.length" class="cu-results" role="listbox" :aria-label="t('clickup.find')">
+            <div v-if="newOn" class="cu-new-opts">
+              <label v-if="draft.note.trim()" class="cu-check"><input v-model="newNote" type="checkbox" data-h="check" />{{ t("clickup.create.sendNote") }}</label>
+              <label v-if="shots.length" class="cu-check"><input v-model="newImages" type="checkbox" data-h="check" />{{ t("clickup.create.sendImages", { count: shots.length }) }}</label>
+              <label class="cu-check"><input v-model="newAssign" type="checkbox" data-h="check" />{{ t("clickup.create.assign") }}</label>
+            </div>
+            <div v-if="!task && cuResults.length" class="cu-results" data-h="list" role="listbox" :aria-label="t('clickup.find')">
               <div
                 v-for="(row, at) in cuResults"
                 :key="row.id"
-                :class="['cu-res', { on: at === cuOn && !row.board, board: row.board }]"
+                :class="['cu-res', { board: row.board }]"
+                data-h="row"
                 role="option"
-                :aria-selected="at === cuOn"
+                :aria-selected="at === cuOn && !row.board"
                 :aria-disabled="row.board"
                 @mousedown.prevent="!row.board && cuPick(row.id)"
                 @mouseenter="cuOn = at"
@@ -589,8 +628,12 @@ function onNoteArea(event: MouseEvent): void {
                 <span class="cu-res-id">CU-{{ row.id }}</span>
               </div>
             </div>
-            <div v-else-if="!task && cuQuery.trim() && !isTaskLink(cuQuery) && cuTasks" class="cu-results">
-              <div class="cu-res board"><span class="cu-res-title">{{ t("clickup.pick.noMatch") }}</span></div>
+            <div v-else-if="!task && cuQuery.trim() && !isTaskLink(cuQuery) && cuTasks" class="cu-results" data-h="list" :role="newOffered ? 'listbox' : undefined" :aria-label="t('clickup.find')">
+              <p class="cu-nomatch">{{ t("clickup.pick.noMatch") }}</p>
+              <div v-if="newOffered" class="cu-res" data-h="row" role="option" aria-selected="true" @mousedown.prevent="cuNew">
+                <span class="cu-res-title"><Icon name="plus" :size="11" /> {{ t("clickup.create.newTaskRow") }}</span>
+                <span class="cu-res-meta">{{ cuBound?.name }}</span>
+              </div>
             </div>
           </template>
           <div v-if="shots.length" class="cd-prop">
@@ -611,7 +654,8 @@ function onNoteArea(event: MouseEvent): void {
           <button type="button" class="cd-control" data-h="btn" @click="cancel">{{ t("board.dialog.discard") }}</button>
         </template>
         <template v-else>
-          <span class="cd-hints">
+          <span v-if="newOn" class="cd-hints">{{ t("clickup.create.onSave") }}</span>
+          <span v-else class="cd-hints">
             <span class="cd-key">/</span>{{ t("board.dialog.hintBlocks") }}<span class="cd-dot" aria-hidden="true">·</span><span class="cd-key">{{ pasteKeys }}</span>{{ t("board.dialog.hintPaste") }}
           </span>
           <button type="button" class="cd-control" data-h="btn" @click="cancel">{{ t("common.cancel") }}</button>
@@ -909,8 +953,8 @@ function onNoteArea(event: MouseEvent): void {
 <style scoped>
 /* ClickUp's row: the search under the agent's, its results under it, the task's id once bound. */
 .cu-find {
-  width: 340px;
-  max-width: 100%;
+  flex: 0 1 340px;
+  min-width: 0;
   height: 26px !important;
   padding: 0 9px;
   font-size: 12.5px;
@@ -936,11 +980,54 @@ function onNoteArea(event: MouseEvent): void {
   color: var(--text);
 }
 
+/* A new task, opened as the card is saved: the chip beside the search, the row once picked and
+ * what goes with it under the row. */
+/* A quiet kit button is a 26 px square for an icon; this one carries words, beside the search. */
+.cu-chip {
+  flex-shrink: 0;
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cu-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-strong);
+}
+
+.cu-new-opts {
+  margin: 0 0 6px 118px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.cu-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-soft);
+}
+
+.cu-check input {
+  margin: 0;
+}
+
+/* The kit's list: the row the keys are on carries its light (aria-selected), no hand ground. */
 .cu-results {
   margin: 2px 0 6px 118px;
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--line-soft);
+  gap: 2px;
+  padding: 2px 0;
 }
 
 .cu-res {
@@ -950,18 +1037,25 @@ function onNoteArea(event: MouseEvent): void {
   align-items: center;
   height: 30px;
   padding: 0 8px;
-  border-bottom: 1px solid var(--line-soft);
   font-size: 12.5px;
   color: var(--text-muted);
   white-space: nowrap;
+  cursor: pointer;
 }
 
-.cu-res.on {
-  background: var(--bg-row-hover);
+.cu-res[aria-selected="true"] {
   color: var(--text);
 }
 
 .cu-res.board {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.cu-nomatch {
+  margin: 0;
+  padding: 6px 8px 4px;
+  font-size: 12.5px;
   color: var(--text-faint);
 }
 

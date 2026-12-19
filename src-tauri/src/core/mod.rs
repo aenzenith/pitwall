@@ -90,7 +90,7 @@ mod mail;
 pub use mail::{AccountPatch, Contact, Digest, ImapForm, MailAccountView, MailBody, MailDraft, MailFolderView, MailItem, MailList, MailPlace, MailPresetView, MailScope, MailSummary, MailView, MoveDone, MoveTarget, OutboxView, ParkFailure, PickedView, SavedAll, Unsubscribed};
 pub use hosts::{CodeView, HostsSummary, HostsView, RunLog};
 pub use calendar::CalendarView;
-pub use clickup::{ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskPicked, TaskRow};
+pub use clickup::{ClickUpCheck, ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskDetails, TaskPicked, TaskRow};
 pub use chat::{ChatBuffer, ChatInterruptReceipt, ChatOlder, ChatOpen};
 pub use assistant::{AccountUses, AssistantCost, AssistantPast, AssistantView, CardEdit};
 pub(crate) use restore::write_private;
