@@ -2,7 +2,9 @@
 import { t } from "../../lib/i18n";
 import type { PhoneLevel, PhoneTerminal } from "../../lib/types";
 // `voice`: a paired phone's own switch for typing by voice (Yanıtlar and up), shown on its card.
-const props = defineProps<{ level: PhoneLevel; terminal: PhoneTerminal; voice?: boolean; disabled?: boolean }>();
+// An absent `voice` stays undefined (Vue would read a boolean prop left out as `false`), so the
+// pairing dialog, which gives none, shows no voice row.
+const props = withDefaults(defineProps<{ level: PhoneLevel; terminal: PhoneTerminal; voice?: boolean; disabled?: boolean }>(), { voice: undefined, disabled: false });
 const emit = defineEmits<{ change: [patch: { level?: PhoneLevel; terminal?: PhoneTerminal; voice?: boolean }] }>();
 const levels: PhoneLevel[] = ["watch", "answer", "manage"];
 const terminals: PhoneTerminal[] = ["off", "watch", "write"];
@@ -34,4 +36,6 @@ function pickLevel(next: PhoneLevel): void {
 <style scoped src="./settings.css"></style>
 <style scoped>
 .row { min-height: 40px; padding: 4px 0; }
+.name { display: flex; flex-direction: column; gap: 3px; }
+.name small { font-size: 12px; line-height: 1.45; color: var(--muted); }
 </style>
