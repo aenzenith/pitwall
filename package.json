@@ -1,7 +1,7 @@
 {
   "name": "pitwall",
   "private": true,
-  "version": "1.42.7",
+  "version": "1.43.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
