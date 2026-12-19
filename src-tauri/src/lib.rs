@@ -896,6 +896,7 @@ pub fn run() {
             commands::phone_pair_cancel,
             commands::phone_device_set,
             commands::phone_device_voice,
+            commands::phone_device_names,
             commands::phone_device_remove,
             commands::phone_cut,
             commands::phone_rekey,

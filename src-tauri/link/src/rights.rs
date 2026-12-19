@@ -97,6 +97,7 @@ pub const VERBS: &[Verb] = &[
     verb("checkpoint.get", L(Level::Watch), false),
     verb("delta.get", L(Level::Watch), false),
     verb("push.set", L(Level::Watch), true),
+    verb("news.set", L(Level::Watch), true),
     verb("unpair", L(Level::Watch), true),
     verb("wait.answer", L(Level::Answer), true),
     verb("question.answer", L(Level::Answer), true),
@@ -144,6 +145,10 @@ pub const VERBS: &[Verb] = &[
     verb("tab.pin", T(Terminal::Write), true),
 ];
 
+/// What the news line (`noise::MODE_NEWS`) may ask, and nothing else: it is no daily connection,
+/// so none of `VERBS` but `ping` is open on it, and `notice.recent` is open on no other line.
+pub const NEWS_VERBS: &[&str] = &["ping", "notice.recent"];
+
 pub fn find(name: &str) -> Option<&'static Verb> {
     VERBS.iter().find(|verb| verb.name == name)
 }
@@ -189,5 +194,8 @@ mod tests {
         }
         let names: std::collections::HashSet<_> = VERBS.iter().map(|verb| verb.name).collect();
         assert_eq!(names.len(), VERBS.len());
+        // The news line's own verb is no daily connection's.
+        assert!(find("notice.recent").is_none());
+        assert!(find("news.set").unwrap().signed);
     }
 }

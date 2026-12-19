@@ -12,6 +12,8 @@
 //! sees, types or says is written down or logged.
 
 mod conn;
+mod notice;
+mod push;
 mod screen;
 mod store;
 mod verbs;
@@ -36,6 +38,10 @@ pub use store::DeviceView;
 const PAIR_SECS: u64 = pitwall_link::qr::VALID_SECS;
 /// How often the phones' views are looked at again, at most.
 const VIEW_EVERY: Duration = Duration::from_millis(250);
+/// How long an agent's tab just opened may take to start its agent, for a phone that may see no
+/// shell (`phone_agent_guard`).
+#[cfg(unix)]
+const AGENT_GRACE: Duration = Duration::from_secs(30);
 /// Connections served at once, handshakes and phones together.
 const SERVING_MAX: usize = 16;
 
@@ -93,12 +99,21 @@ pub(super) struct Shared {
     given: Mutex<HashMap<u64, (String, Instant)>>,
     /// The connections served now, handshakes too (`SERVING_MAX` at most).
     serving: std::sync::atomic::AtomicUsize,
+    /// A phone's take is being written down (`voice.rs`): one at a time, whichever line it came on.
+    voice_writing: AtomicBool,
+    /// A watch ended as its output came (its agent ended under a guard): the marks follow at the
+    /// next tick, since the tap takes no lock but the door's own.
+    marks_stale: AtomicBool,
     /// The lines a run's start writes into an output (its command line and folder), by the
     /// output's key: a phone is never shown them, live or in a tail (`verbs::phone_lines`).
     launch: Mutex<HashMap<String, Vec<String>>>,
     /// What writes a phone's voice take down (`crate::voice` lives beside the core): handed in by
     /// the app.
     ear: Mutex<Option<Arc<dyn voice::Ear>>>,
+    /// The phones' wakes under way (`push.rs`).
+    wakes: push::Wakes,
+    /// What the lock screen may name of the last wakes (`notice.rs`).
+    notices: notice::Notices,
 }
 
 impl Shared {
@@ -186,8 +201,12 @@ impl Door {
                 fuel: Mutex::new(None),
                 given: Mutex::new(HashMap::new()),
                 serving: std::sync::atomic::AtomicUsize::new(0),
+                voice_writing: AtomicBool::new(false),
+                marks_stale: AtomicBool::new(false),
                 launch: Mutex::new(HashMap::new()),
                 ear: Mutex::new(None),
+                wakes: push::Wakes::new(),
+                notices: notice::Notices::new(),
             }),
         }
     }
@@ -219,7 +238,9 @@ impl Door {
             CoreEvent::Board(_) | CoreEvent::Laps(_) => self.shared.dirty.store(true, Ordering::Relaxed),
             CoreEvent::Terminal { id, seq, data, .. } => {
                 for conn in self.shared.conns().iter() {
-                    conn.tab_output(*id, *seq, data);
+                    if conn.tab_output(*id, *seq, data) {
+                        self.shared.marks_stale.store(true, Ordering::Relaxed);
+                    }
                 }
             }
             CoreEvent::TerminalExit { id } => {
@@ -388,6 +409,8 @@ impl Core {
             *shared.problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
             drop(listening);
             self.phone_cut_all("off");
+            // A closed door keeps nothing a lock screen could read once it opens again.
+            shared.notices.forget();
             return;
         }
         // The key is written once the door is first on, never while it stays off.
@@ -459,15 +482,28 @@ impl Core {
                 marks_changed = true;
                 conn.end_grant(why);
             }
+            // An agent's tab watched before its agent was up: found now, its output goes on only
+            // while it holds the terminal; gone or never come, the watch ends.
+            for tab in conn.waiting_guards() {
+                let kind = self.lock().terminal_list.iter().find(|view| view.id == tab).map(|view| view.kind.clone());
+                match kind.map(|kind| self.phone_agent_guard(tab, &kind)) {
+                    Some(Ok(Some(guard))) if guard.group.is_some() => conn.pin_guard(tab, guard),
+                    Some(Ok(_)) => {}
+                    _ => {
+                        conn.tab_exit(tab);
+                        shared.marks_stale.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
             if conn.is_closed() {
                 marks_changed = true;
             }
             voice::sweep(conn);
         }
-        // Closed ones leave; their tabs stop counting as shown.
+        // Closed ones leave; their tabs stop counting as shown, as do those a guard let go.
         let before = conns.len();
         shared.conns().retain(|conn| !conn.is_closed());
-        if shared.conns().len() != before {
+        if shared.conns().len() != before || shared.marks_stale.swap(false, Ordering::Relaxed) {
             self.phone_shown();
             marks_changed = true;
         }
@@ -753,6 +789,111 @@ impl Core {
         Ok(())
     }
 
+    /// Settings › Telefon's "Kilit ekranında proje adı" for paired phone `id`: whether its news key
+    /// may ask what the last wakes were about. Off, its news line answers nothing from the next
+    /// request on.
+    pub fn phone_device_names(&self, id: &str, on: bool) -> Result<(), String> {
+        self.door.shared.store().set_names(id, on)?;
+        self.phone_notices_kept();
+        self.door.shared.dirty.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// The guard of an agent's tab for a phone that may see no shell (`conn::Guard`): its shell
+    /// and the process group of its agent, which must hold the terminal's foreground now, or, while
+    /// its agent isn't up (a session resting, a tab opened in the last `AGENT_GRACE`), none yet.
+    /// `Err` when neither holds (its agent ended, a command the shell runs holds the terminal):
+    /// the tab is a shell's, not this phone's to see. Where the terminal's foreground can't be
+    /// told (Windows) there is no guard.
+    fn phone_agent_guard(&self, tab: u64, kind: &str) -> Result<Option<conn::Guard>, ()> {
+        #[cfg(unix)]
+        {
+            let agent = match kind {
+                "claude" => crate::agent::Agent::Claude,
+                "codex" => crate::agent::Agent::Codex,
+                _ => return Err(()),
+            };
+            let shells = self.terminal_shells();
+            let shell = shells.iter().find(|(_, id, _)| *id == tab).map(|(shell, _, _)| *shell).ok_or(())?;
+            if let Some(group) = crate::process::terminal_group(shell).filter(|group| *group > 1 && *group != shell) {
+                if self.phone_agent_owns(agent, tab, shell, &shells, group) {
+                    return Ok(Some(conn::Guard { shell, group: Some(group), until: None }));
+                }
+            }
+            // Its agent isn't up: a session resting (whose keys wake it and never reach the shell)
+            // or one just opened, still starting, waits for it; one that ended doesn't.
+            if self.lock().terminal_list.iter().any(|view| view.id == tab && view.rest.is_some()) {
+                return Ok(Some(conn::Guard { shell, group: None, until: None }));
+            }
+            let until = self.terminal_opened(tab).ok_or(())? + AGENT_GRACE;
+            if Instant::now() < until {
+                return Ok(Some(conn::Guard { shell, group: None, until: Some(until) }));
+            }
+            Err(())
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (tab, kind);
+            Ok(None)
+        }
+    }
+
+    /// Whether process group `group`, which holds tab `tab`'s terminal, is its agent's: its
+    /// session's process is in it, or, a session not written down yet, a process under the tab's
+    /// shell that names the agent (as `agent_may_run_with` tells one). Command lines are only
+    /// tested.
+    #[cfg(unix)]
+    fn phone_agent_owns(&self, agent: crate::agent::Agent, tab: u64, shell: u32, shells: &[(u32, u64, String)], group: u32) -> bool {
+        // SAFETY: getpgid only reads the process table.
+        let in_group = |pid: u32| u32::try_from(unsafe { libc::getpgid(pid as libc::pid_t) }).ok() == Some(group);
+        let running = match agent {
+            crate::agent::Agent::Claude => self.read_running(),
+            crate::agent::Agent::Codex => {
+                self.sessions_cache().codex_stale = true;
+                self.codex_running()
+            }
+        };
+        if let Some(running) = running {
+            let sessions = super::terminal::tab_sessions(&running, shells, &[tab]);
+            if sessions.get(&tab).and_then(|(session, _)| running.get(*session)).is_some_and(|run| in_group(run.pid)) {
+                return true;
+            }
+        }
+        let Some(table) = crate::process::process_table() else {
+            return false;
+        };
+        let word = agent.tab_kind();
+        table.iter().any(|(&pid, process)| pid != shell && process.line.to_lowercase().contains(word) && super::sessions::lineage(&table, pid).contains(&shell) && in_group(pid))
+    }
+
+    /// What the news line holds goes once no phone may ask for it.
+    /// Whether a phone watches tab `id` or may write into it: such a tab is on a screen, as one in
+    /// a window is, and its session never rests (`rest.rs`).
+    pub(in crate::core) fn phone_keeps(&self, id: u64) -> bool {
+        self.door.shared.conns().iter().any(|conn| conn.watches(id) || conn.grant_tab() == Some(id))
+    }
+
+    /// A phone's keys into tab `id`, written only while its session doesn't rest, under the rests'
+    /// lock, so no rest begins between the look and the write and nothing is held for an agent
+    /// woken later, past a grant that may end meanwhile (Codex's final review, H3). False, and the
+    /// session woken, when it rests.
+    pub(super) fn phone_write(&self, id: u64, data: &str) -> bool {
+        if !self.write_unrested(id, data) {
+            self.wake_rest(id);
+            return false;
+        }
+        true
+    }
+
+    pub(super) fn phone_notices_kept(&self) {
+        let shared = &self.door.shared;
+        // Under the store's lock, as `phone_wake` notes: no note slips in once they are forgotten.
+        let store = shared.store();
+        if !store.devices().iter().any(|device| device.names && device.news.is_some()) {
+            shared.notices.forget();
+        }
+    }
+
     /// Forgets a paired phone: its key is let in no more, and its connections are cut.
     pub fn phone_device_remove(&self, id: &str) -> Result<(), String> {
         for conn in self.door.shared.conns().iter().filter(|conn| conn.device == id) {
@@ -760,12 +901,15 @@ impl Core {
         }
         thread::sleep(Duration::from_millis(150));
         self.phone_cut(Some(id));
-        self.door.shared.store().remove(id)
+        let removed = self.door.shared.store().remove(id);
+        self.phone_notices_kept();
+        removed
     }
 
     /// A new key for the Mac: every paired phone is forgotten with the old one and pairs again.
     pub fn phone_rekey(&self) -> Result<(), String> {
         self.phone_cut_all("cut");
+        self.door.shared.notices.forget();
         self.door.shared.store().rekey()
     }
 
@@ -814,8 +958,9 @@ impl Core {
             "tab.new" | "tab.resume" => "tabNew",
             "tab.close" => "tabClose",
             "tab.rename" | "tab.pin" => "tab",
-            // Where its notices go is the phone's own setting, not an act on the Mac's work.
-            "push.set" => return,
+            // Where its notices go, and its news key, are the phone's own settings, not an act on
+            // the Mac's work.
+            "push.set" | "news.set" => return,
             "unpair" => "unpair",
             _ => "other",
         };
@@ -900,5 +1045,74 @@ mod tests {
         assert!(!let_in("192.168.1.4".parse().unwrap(), false, true));
         assert!(let_in("100.101.1.2".parse().unwrap(), false, true));
         assert!(!let_in("100.101.1.2".parse().unwrap(), true, false));
+    }
+
+    /// A phone that may see no shell watches an agent's tab while its agent is up, or about to
+    /// be: a tab just opened and a session resting wait for it (Codex's fifth review found both
+    /// refused), its agent is found by its group before its session is written down, and a tab
+    /// whose agent ended is refused.
+    #[cfg(unix)]
+    #[test]
+    fn an_agents_tab_waits_for_its_agent_and_is_refused_once_it_ended() {
+        let wait_for = |mut done: Box<dyn FnMut() -> bool + '_>| {
+            let end = Instant::now() + Duration::from_secs(20);
+            while Instant::now() < end {
+                if done() {
+                    return true;
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            false
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let core = Core::new(
+            crate::core::CoreConfig {
+                registry_dir: tmp.path().join("registry"),
+                claude_dir: tmp.path().join("claude").join("projects"),
+                codex_home: tmp.path().join("codex"),
+                settings_file: tmp.path().join("config").join("settings.json"),
+                claude_settings: tmp.path().join("claude").join("settings.json"),
+                legacy_registries: Vec::new(),
+                title: "Pitwall".into(),
+            },
+            Arc::new(|_| {}),
+        );
+        let alpha = tmp.path().join("alpha");
+        std::fs::create_dir_all(&alpha).unwrap();
+        let alpha = std::fs::canonicalize(alpha).unwrap().to_string_lossy().into_owned();
+        core.add_project(&alpha).unwrap();
+        let tab = core.open_terminal(&alpha, false, Some((80, 24))).unwrap().id;
+        core.lock().terminal_list.iter_mut().find(|view| view.id == tab).unwrap().kind = "claude".into();
+        assert!(wait_for(Box::new(|| !core.terminal_buffer(tab).data.is_empty() && !core.terminal_busy(tab, &mut None))), "the shell never came up");
+        let shell = core.terminal_shells().into_iter().find(|(_, id, _)| *id == tab).map(|(shell, ..)| shell).unwrap();
+
+        let guard = core.phone_agent_guard(tab, "claude").expect("a tab just opened was refused").unwrap();
+        assert_eq!((guard.shell, guard.group), (shell, None));
+        assert!(guard.until.is_some());
+
+        core.write_terminal(tab, "sh -c 'while :; do sleep 1; done' claude\r");
+        let mut agent = None;
+        assert!(
+            wait_for(Box::new(|| {
+                agent = crate::process::process_table().and_then(|table| table.iter().find(|(_, info)| info.parent == shell && info.line.starts_with("sh -c ") && info.line.ends_with(" claude")).map(|(pid, _)| *pid));
+                agent.is_some()
+            })),
+            "the stand-in never ran"
+        );
+        let agent = agent.unwrap();
+        // SAFETY: getpgid only reads the process table.
+        let group = u32::try_from(unsafe { libc::getpgid(agent as libc::pid_t) }).unwrap();
+        assert!(wait_for(Box::new(|| core.phone_agent_guard(tab, "claude").ok().flatten().is_some_and(|guard| guard.group == Some(group)))), "its agent was never found");
+
+        // SAFETY: a signal to the stand-in this test started.
+        unsafe { libc::kill(agent as libc::pid_t, libc::SIGKILL) };
+        assert!(wait_for(Box::new(|| crate::process::terminal_group(shell) == Some(shell))), "the shell never took the terminal back");
+        core.age_terminal(tab, AGENT_GRACE);
+        assert!(core.phone_agent_guard(tab, "claude").is_err(), "a tab whose agent ended was watched");
+
+        core.lock().terminal_list.iter_mut().find(|view| view.id == tab).unwrap().rest = Some(crate::core::RestState::Resting);
+        let resting = core.phone_agent_guard(tab, "claude").expect("a resting session was refused").unwrap();
+        assert_eq!((resting.group, resting.until), (None, None));
+        core.close_terminal(tab);
     }
 }

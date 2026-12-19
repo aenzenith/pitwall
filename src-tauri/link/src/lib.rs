@@ -18,6 +18,9 @@ pub const PROTO: u32 = 1;
 pub const PORT: u16 = 47631;
 /// Mixed into every handshake, so that no other Noise protocol's messages pass for ours.
 pub const PROLOGUE: &[u8] = b"pitwall-phone/1";
+/// The news line's own prologue (`noise::MODE_NEWS`), so that its handshake never passes for a
+/// daily one, nor a daily one for it.
+pub const NEWS_PROLOGUE: &[u8] = b"pitwall-phone/1/news";
 
 /// What can go wrong on a link, in words neither end shows the user as they are.
 #[derive(Debug)]

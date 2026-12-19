@@ -140,11 +140,11 @@ impl Core {
     }
 
     /// A tab's screen as plain rows and the dialog on it.
-    fn phone_dialog(&self, tab: u64) -> Option<screen::Dialog> {
+    fn phone_dialog(&self, tab: u64, permission: bool) -> Option<screen::Dialog> {
         let (cols, rows) = self.terminal_facts(tab)?.size?;
         // All the tab drew, what is held for a window not showing it too.
         let data = self.terminal_drawn(tab)?;
-        screen::dialog(&screen::rows_of(&data, cols, rows))
+        screen::dialog(&screen::rows_of(&data, cols, rows), permission)
     }
 
     /// A write grant's minutes: with no key, and in all (Settings › Telefon).
@@ -236,8 +236,8 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                     let buffer = core.chat_buffer(*tab, u64::MAX).map_err(|error| failed("gone", error))?;
                     chat = json!({ "tab": tab, "pending": buffer.pending });
                 } else if wait.row.kind != "finished" {
-                    if let Some(found) = core.phone_dialog(*tab) {
-                        dialog = json!({ "tab": tab, "rows": found.rows, "print": found.print, "barred": found.barred, "free": found.free, "choices": found.choices, "multi": found.multi });
+                    if let Some(found) = core.phone_dialog(*tab, wait.row.kind != "question") {
+                        dialog = json!({ "tab": tab, "rows": found.rows, "print": found.print, "barred": found.barred, "free": found.free, "choices": found.choices, "multi": found.multi, "seen": found.seen });
                     }
                 }
             }
@@ -387,11 +387,30 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         }
         "push.set" => {
             let endpoint = args.get("endpoint").and_then(Value::as_str).map(str::to_string);
-            if endpoint.as_deref().is_some_and(|url| !url.starts_with("https://") || url.len() > 1024 || url.chars().any(char::is_control)) {
+            if endpoint.as_deref().is_some_and(|url| !super::push::address_ok(url)) {
                 return Err(fail("bad"));
             }
-            let events: Vec<String> = args.get("events").and_then(Value::as_array).map(|events| events.iter().filter_map(Value::as_str).filter(|event| event.len() <= 32).take(16).map(str::to_string).collect()).unwrap_or_default();
+            // The phone channel's boxes alone (`relay::BOXES`), each once: the wakes go by them.
+            let mut events: Vec<String> = Vec::new();
+            for event in args.get("events").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+                if crate::core::relay::BOXES.contains(&event) && !events.iter().any(|kept| kept == event) {
+                    events.push(event.to_string());
+                }
+            }
             core.door.shared.store().set_push(&conn.device, endpoint, events).map_err(|error| failed("gone", error))?;
+            core.door.shared.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+            Ok(json!({}))
+        }
+        "news.set" => {
+            // The phone's news key, its public half (`notice.rs`), or null to forget it.
+            let key = match args.get("key") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(text)) => Some(pitwall_link::unb64(text).and_then(|bytes| <[u8; 32]>::try_from(bytes).ok()).ok_or_else(|| fail("bad"))?),
+                Some(_) => return Err(fail("bad")),
+            };
+            core.door.shared.store().set_news(&conn.device, key.as_ref()).map_err(|error| if error == "bad" { fail("bad") } else { failed("gone", error) })?;
+            core.phone_notices_kept();
+            core.door.shared.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
             Ok(json!({}))
         }
         "unpair" => {
@@ -516,9 +535,22 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             if row.kind == "chat" || row.kind == "codex-chat" {
                 return Err(fail("bad"));
             }
-            let size = core.terminal_facts(tab).and_then(|facts| facts.size).ok_or_else(|| fail("gone"))?;
-            conn.watch_tab(tab);
+            let facts = core.terminal_facts(tab).ok_or_else(|| fail("gone"))?;
+            let size = facts.size.ok_or_else(|| fail("gone"))?;
+            // An agent's tab, to a phone that may see no shell: only while its agent holds the
+            // terminal, and its output stops the moment anything else does.
+            let shells = core.lock().settings.phone_door.shells;
+            let guard = if row.kind != "shell" && !shells { core.phone_agent_guard(tab, &row.kind).map_err(|()| fail("refused"))? } else { None };
+            conn.watch_tab(tab, guard);
             let buffer = core.terminal_buffer(tab);
+            // The agent found may have ended before its screen was read: what it holds then is its
+            // shell's (Codex's fifth review).
+            if let Some(super::conn::Guard { shell, group: Some(group), .. }) = guard {
+                if !super::conn::agent_holds(shell, group) {
+                    conn.unwatch_tab(tab);
+                    return Err(fail("refused"));
+                }
+            }
             conn.tab_ready(tab, buffer.seq, size);
             core.phone_shown();
             core.phone_marks();
@@ -607,11 +639,10 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         "tab.write" => {
             let (tab, row) = core.phone_tab(args)?;
             if bool_arg(args, "on")? {
-                if !conn.watches(tab) {
+                let _ = row;
+                if !conn.open_grant(tab) {
                     return Err(fail("bad"));
                 }
-                let _ = row;
-                conn.open_grant(tab);
                 core.phone_marks();
                 let settings = core.lock().settings.phone_door.clone();
                 Ok(json!({ "idle": settings.grant_idle, "max": settings.grant_max }))
@@ -638,7 +669,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             conn.live_grant(tab, idle, max).map_err(fail)?;
             phone_unrest(core, tab)?;
             conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail)?;
-            core.write_terminal(tab, data);
+            if !core.phone_write(tab, data) {
+                return Err(fail("busy"));
+            }
             Ok(json!({}))
         }
         "tab.paste" => {
@@ -658,7 +691,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail)?;
             // In brackets, with nothing in it that could end them early.
             let clean: String = text.replace("\r\n", "\n").chars().filter(|c| *c == '\n' || *c == '\t' || !c.is_control()).collect();
-            core.write_terminal(tab, &format!("\x1b[200~{}\x1b[201~", clean.replace('\n', "\r")));
+            if !core.phone_write(tab, &format!("\x1b[200~{}\x1b[201~", clean.replace('\n', "\r"))) {
+                return Err(fail("busy"));
+            }
             Ok(json!({}))
         }
         "tab.fit" => {
@@ -780,7 +815,9 @@ fn wait_answer(core: &Arc<Core>, conn: &Arc<Conn>, args: &Value) -> Answer {
     if !now.dialog {
         return Err(fail("stale"));
     }
-    let dialog = core.phone_dialog(tab).ok_or_else(|| fail("stale"))?;
+    // Anything but a question is guarded as a permission: a yes only when its operation is seen.
+    let question = core.phone_view_base().waits.iter().any(|wait| wait.agent == agent && wait.id == session && wait.row.kind == "question");
+    let dialog = core.phone_dialog(tab, !question).ok_or_else(|| fail("stale"))?;
     if str_arg(args, "print")? != dialog.print {
         return Err(fail("stale"));
     }

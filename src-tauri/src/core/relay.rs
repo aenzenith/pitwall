@@ -117,11 +117,34 @@ impl Default for Events {
     }
 }
 
-/// One of the events offered: what a webhook is told it is, the key of its text, and whether
-/// its box is ticked.
+impl Events {
+    /// Whether the box of `word` (its field's name as the file writes it, `lapDone`) is ticked.
+    fn ticked(&self, word: &str) -> bool {
+        match word {
+            "asked" => self.asked,
+            "permission" => self.permission,
+            "finished" => self.finished,
+            "crashed" => self.crashed,
+            "fuel" => self.fuel,
+            "card" => self.card,
+            "lapDone" => self.lap_done,
+            "lapFailed" => self.lap_failed,
+            "code" => self.code,
+            "mail" => self.mail,
+            _ => false,
+        }
+    }
+}
+
+/// The boxes' words, as `Events` writes them and a phone's `push.set` names them.
+pub(super) const BOXES: &[&str] = &["asked", "permission", "finished", "crashed", "fuel", "card", "lapDone", "lapFailed", "code", "mail"];
+
+/// One of the events offered: what a webhook is told it is, the key of its text, its box and
+/// whether that is ticked.
 struct Offer {
     event: String,
     text: String,
+    word: &'static str,
     ticked: bool,
 }
 
@@ -130,31 +153,44 @@ struct Offer {
 /// (`codex-permission`, `phone.event.permission.codex`), under the same box.
 fn offer(signal: &Signal, events: &Events) -> Option<Offer> {
     let kind = signal.kind;
-    let (event, text, ticked) = match kind {
-        SignalKind::ClaudeAsking => ("claude-asking", "phone.event.asked", events.asked),
-        SignalKind::ClaudePermission => ("claude-permission", "phone.event.permission", events.permission),
-        SignalKind::ClaudeFinished => ("claude-finished", "phone.event.finished", events.finished),
-        SignalKind::ServerCrashed => ("server-crashed", "phone.event.crashed", events.crashed),
-        SignalKind::FuelHigh => ("fuel-high", "phone.event.fuel", events.fuel),
-        SignalKind::CardReview => ("card-review", "phone.event.card", events.card),
+    let (event, text, word) = match kind {
+        SignalKind::ClaudeAsking => ("claude-asking", "phone.event.asked", "asked"),
+        SignalKind::ClaudePermission => ("claude-permission", "phone.event.permission", "permission"),
+        SignalKind::ClaudeFinished => ("claude-finished", "phone.event.finished", "finished"),
+        SignalKind::ServerCrashed => ("server-crashed", "phone.event.crashed", "crashed"),
+        SignalKind::FuelHigh => ("fuel-high", "phone.event.fuel", "fuel"),
+        SignalKind::CardReview => ("card-review", "phone.event.card", "card"),
         // A lap's is no agent's turn: the same event whoever ran it.
-        SignalKind::LapDone => ("lap-done", "phone.event.lapDone", events.lap_done),
-        SignalKind::LapFailed => ("lap-failed", "phone.event.lapFailed", events.lap_failed),
+        SignalKind::LapDone => ("lap-done", "phone.event.lapDone", "lapDone"),
+        SignalKind::LapFailed => ("lap-failed", "phone.event.lapFailed", "lapFailed"),
         // The project's name and the event alone: never the run, the step, the branch or a title.
-        SignalKind::RunFailed => ("ci-failed", "phone.event.ciFailed", events.code),
-        SignalKind::RunGreen => ("ci-green", "phone.event.ciGreen", events.code),
-        SignalKind::ReviewAsked => ("review-asked", "phone.event.reviewAsked", events.code),
-        SignalKind::PrDone => ("pr-done", "phone.event.prDone", events.code),
+        SignalKind::RunFailed => ("ci-failed", "phone.event.ciFailed", "code"),
+        SignalKind::RunGreen => ("ci-green", "phone.event.ciGreen", "code"),
+        SignalKind::ReviewAsked => ("review-asked", "phone.event.reviewAsked", "code"),
+        SignalKind::PrDone => ("pr-done", "phone.event.prDone", "code"),
         // The bound project's name, or "Posta": never a sender, a subject or an address.
-        SignalKind::MailNew => ("mail-new", "phone.event.mailNew", events.mail),
+        SignalKind::MailNew => ("mail-new", "phone.event.mailNew", "mail"),
         _ => return None,
     };
+    let ticked = events.ticked(word);
     let agents = matches!(kind, SignalKind::ClaudeAsking | SignalKind::ClaudePermission | SignalKind::ClaudeFinished | SignalKind::FuelHigh);
     let (event, text) = match signal.agent {
         agent if agents && !agent.is_claude() => (format!("{}-{}", agent.id(), event.strip_prefix("claude-").unwrap_or(event)), agent_key(agent, text)),
         _ => (event.to_string(), text.to_string()),
     };
-    Some(Offer { event, text, ticked })
+    Some(Offer { event, text, word, ticked })
+}
+
+/// What a paired phone's wake is about (`phone/push.rs`): the box it is under, in the words its
+/// `push.set` names them, and the event as the channel names it. None for a kind that has no box.
+pub(super) fn box_of(signal: &Signal) -> Option<(&'static str, String)> {
+    offer(signal, &Events::default()).map(|offer| (offer.word, offer.event))
+}
+
+/// The project's name of `signal` as the channel would send it (`Message::of`): one plain line,
+/// none for a lap's folder no listed project holds or a signal about no project.
+pub(super) fn sent_name(signal: &Signal, named: bool) -> Option<String> {
+    Some(plain(&signal.name)).filter(|name| named && !name.is_empty())
 }
 
 /// The channel as `phone.json` keeps it, and as Settings' form sends it (there an empty
@@ -309,7 +345,7 @@ impl Message {
             Some(tool) => format!("{} ({tool})", t!(&offer.text)),
             None => t!(&offer.text),
         };
-        let project = Some(plain(&signal.name)).filter(|name| named && !name.is_empty());
+        let project = sent_name(signal, named);
         Self { project, event: offer.event.clone(), tool, what, app: app.to_string() }
     }
 
@@ -501,8 +537,7 @@ impl Core {
         // A lap's folder may be no listed project's (its end, or what its run waits on there): its
         // name is then no project's name to send. Looked up before the channel's lock, never under
         // it.
-        let laps = signal.kind.is_laps() || (signal.kind.is_claudes() && self.lap_going_in(&signal.path).is_some());
-        let named = !laps || self.listed_paths().iter().any(|path| same_path(path, &signal.path));
+        let named = self.relay_named(signal);
         let handed = self.with_phone(|phone| {
             let config = &phone.config;
             let offer = offer(signal, &config.events).filter(|offer| config.on && offer.ticked)?;
@@ -536,6 +571,13 @@ impl Core {
             }
         });
         true
+    }
+
+    /// Whether `signal`'s name is a listed project's: a lap's folder that no listed project holds
+    /// is the user's own, and its name stays on the Mac.
+    pub(super) fn relay_named(&self, signal: &Signal) -> bool {
+        let laps = signal.kind.is_laps() || (signal.kind.is_claudes() && self.lap_going_in(&signal.path).is_some());
+        !laps || self.listed_paths().iter().any(|path| same_path(path, &signal.path))
     }
 
     /// The channel as Settings shows it.

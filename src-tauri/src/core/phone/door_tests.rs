@@ -493,3 +493,294 @@ fn a_voice_take_goes_with_its_connection() {
     let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
     assert!(line.call("voice.begin", json!({})).unwrap()["data"]["take"].is_string());
 }
+
+/// A listener on 127.0.0.1 that answers every request with `status` and hands over each request
+/// as it came, head and body.
+fn wake_listener(status: u16) -> (String, std::sync::mpsc::Receiver<String>) {
+    use std::io::{BufRead, BufReader, Read};
+    let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/up/AbC123", socket.local_addr().unwrap());
+    let (heard, requests) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in socket.incoming().flatten() {
+            let mut reader = BufReader::new(stream);
+            let mut request = String::new();
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                let read = reader.read_line(&mut line).unwrap_or(0);
+                request.push_str(&line);
+                if read == 0 || line == "\r\n" {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut body = vec![0; length];
+            let _ = reader.read_exact(&mut body);
+            request.push_str(&String::from_utf8_lossy(&body));
+            let _ = write!(reader.get_mut(), "HTTP/1.1 {status} Answer\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+            if heard.send(request).is_err() {
+                break;
+            }
+        }
+    });
+    (address, requests)
+}
+
+fn signal(kind: crate::core::signals::SignalKind, path: &str) -> crate::core::signals::Signal {
+    crate::core::signals::Signal { kind, path: path.into(), name: "paddock".into(), detail: Some("Bash".into()), agent: crate::agent::Agent::Claude }
+}
+
+const QUIET: Duration = Duration::from_millis(500);
+
+#[test]
+fn a_wake_carries_nothing_and_goes_only_for_ticked_events_unmuted_while_the_door_is_open() {
+    use crate::core::signals::SignalKind;
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let core = core_in(tmp.path(), port);
+    core.door.shared.wakes.set_window(Duration::from_millis(50));
+    let phone = pair(&core, port, "watch", true, true).unwrap();
+    let (address, requests) = wake_listener(201);
+    core.door.shared.store().set_push(&phone.device, Some(address), vec!["permission".into()]).unwrap();
+    let path = tmp.path().join("clients").join("paddock").to_string_lossy().into_owned();
+
+    core.signals(vec![signal(SignalKind::ClaudePermission, &path)]);
+    let request = requests.recv_timeout(Duration::from_secs(10)).unwrap();
+    let (head, body) = request.split_once("\r\n\r\n").unwrap();
+    assert!(head.starts_with("POST /up/AbC123 HTTP/1.1"), "{head}");
+    assert!(head.to_ascii_lowercase().contains("urgency: high"));
+    // Nothing of the event: no body, no name, no path, no kind, no tool.
+    assert!(body.is_empty());
+    for word in ["paddock", "clients", "Bash", "permission", "claude"] {
+        assert!(!request.contains(word), "{word} in {request}");
+    }
+
+    // A box the phone didn't tick wakes nothing.
+    core.signals(vec![signal(SignalKind::ServerCrashed, &path)]);
+    assert!(requests.recv_timeout(QUIET).is_err());
+
+    // A muted project's event wakes nothing.
+    let mut settings = core.settings();
+    settings.notifications.muted = vec![path.clone()];
+    core.set_settings(settings);
+    core.signals(vec![signal(SignalKind::ClaudePermission, &path)]);
+    assert!(requests.recv_timeout(QUIET).is_err());
+
+    // Nor anything while the door is closed.
+    let mut settings = core.settings();
+    settings.notifications.muted.clear();
+    settings.phone_door.on = false;
+    core.set_settings(settings);
+    core.phone_door_follow();
+    core.signals(vec![signal(SignalKind::ClaudePermission, &path)]);
+    assert!(requests.recv_timeout(QUIET).is_err());
+}
+
+#[test]
+fn wakes_close_together_are_two_and_a_gone_address_is_dropped() {
+    use crate::core::signals::SignalKind;
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let core = core_in(tmp.path(), port);
+    core.door.shared.wakes.set_window(Duration::from_millis(400));
+    let phone = pair(&core, port, "watch", true, true).unwrap();
+    let (address, requests) = wake_listener(200);
+    core.door.shared.store().set_push(&phone.device, Some(address), vec!["permission".into(), "crashed".into()]).unwrap();
+    let path = tmp.path().join("paddock").to_string_lossy().into_owned();
+
+    // Five events at once: one wake at once, one more as the window ends.
+    for _ in 0..5 {
+        core.signals(vec![signal(SignalKind::ClaudePermission, &path)]);
+    }
+    assert!(requests.recv_timeout(Duration::from_secs(10)).is_ok());
+    assert!(requests.recv_timeout(Duration::from_secs(10)).is_ok());
+    assert!(requests.recv_timeout(Duration::from_millis(900)).is_err());
+
+    // A distributor that knows the address no more: it is dropped, and the phone is shown so.
+    let (gone, requests) = wake_listener(410);
+    core.door.shared.store().set_push(&phone.device, Some(gone), vec!["crashed".into()]).unwrap();
+    core.signals(vec![signal(SignalKind::ServerCrashed, &path)]);
+    assert!(requests.recv_timeout(Duration::from_secs(10)).is_ok());
+    assert!(wait_for(|| core.door.shared.store().device(&phone.device).is_some_and(|device| device.push.is_none())));
+    let device = core.phone_status().devices.into_iter().find(|device| device.id == phone.device).unwrap();
+    assert!(!device.wake);
+}
+
+/// A news line's handshake: the answer's payload when the Mac answered at all.
+fn news(core: &Arc<Core>, port: u16, key: &Keypair) -> Option<Line> {
+    let mac_key = core.door.shared.store().key().public;
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    stream.write_all(&[pitwall_link::noise::MODE_NEWS]).unwrap();
+    let mut hand = Hand::news_initiator(key, &mac_key).unwrap();
+    hand.write(&mut stream, b"{}").unwrap();
+    hand.read(&mut stream).ok()?;
+    let (tx, rx, hash) = hand.finish().unwrap();
+    Some(Line { stream, tx, rx, hash, next: 0 })
+}
+
+#[test]
+fn the_news_line_names_projects_only_while_both_ends_said_so_and_hands_nothing_else() {
+    use crate::core::signals::SignalKind;
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let core = core_in(tmp.path(), port);
+    let phone = pair(&core, port, "watch", true, true).unwrap();
+    let news_key = keypair().unwrap();
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    line.call("hello", json!({ "app": "0.1.0", "proto": 1 })).unwrap();
+    // The phone's own Noise key is never a news key.
+    let refused = line.act(&phone, &phone.act, "news.set", json!({ "key": pitwall_link::b64(&phone.noise.public) }));
+    assert_eq!(err(&refused).as_deref(), Some("bad"));
+    let given = line.act(&phone, &phone.act, "news.set", json!({ "key": pitwall_link::b64(&news_key.public) }));
+    assert_eq!(given.as_ref().and_then(|reply| reply["ok"].as_bool()), Some(true), "{given:?}");
+    // The daily line never asks what the news line answers.
+    assert_eq!(err(&line.call("notice.recent", json!({}))).as_deref(), Some("bad"));
+    core.door.shared.store().set_push(&phone.device, None, vec!["permission".into()]).unwrap();
+
+    // Names off on the Mac: the news key hears nothing back.
+    assert!(news(&core, port, &news_key).is_none());
+    core.phone_device_names(&phone.device, true).unwrap();
+    // A key that is no phone's news key hears nothing either.
+    assert!(news(&core, port, &keypair().unwrap()).is_none());
+
+    let path = tmp.path().join("clients").join("paddock").to_string_lossy().into_owned();
+    core.signals(vec![signal(SignalKind::ClaudePermission, &path), signal(SignalKind::ServerCrashed, &path)]);
+    let mut lock_screen = news(&core, port, &news_key).unwrap();
+    let recent = lock_screen.call("notice.recent", json!({ "since": 0 })).unwrap();
+    let notices = recent["data"]["notices"].as_array().unwrap();
+    // Only the box it ticked, by the project's name and the event: no path, no tool.
+    assert_eq!(notices.len(), 1, "{recent}");
+    assert_eq!(notices[0]["project"], "paddock");
+    assert_eq!(notices[0]["event"], "claude-permission");
+    let text = recent.to_string();
+    for word in ["clients", "Bash", tmp.path().to_str().unwrap()] {
+        assert!(!text.contains(word), "{word} in {text}");
+    }
+    let since = recent["data"]["now"].as_u64().unwrap();
+    assert!(lock_screen.call("notice.recent", json!({ "since": since })).unwrap()["data"]["notices"].as_array().unwrap().is_empty());
+    // Any other verb ends the line.
+    assert_eq!(err(&lock_screen.call("hello", json!({}))).as_deref(), Some("level"));
+    assert!(lock_screen.recv().is_none());
+
+    // Names turned off on the Mac, or the key taken back, and it hears nothing again.
+    core.phone_device_names(&phone.device, false).unwrap();
+    assert!(news(&core, port, &news_key).is_none());
+    core.phone_device_names(&phone.device, true).unwrap();
+    assert!(news(&core, port, &news_key).is_some());
+    let taken = line.act(&phone, &phone.act, "news.set", json!({ "key": null }));
+    assert_eq!(taken.as_ref().and_then(|reply| reply["ok"].as_bool()), Some(true));
+    assert!(news(&core, port, &news_key).is_none());
+    assert!(core.phone_status().devices.iter().all(|device| !device.news));
+}
+
+/// What the lock screen may name is kept only while some phone may ask for it: a door closed and
+/// opened again, or a phone paired anew in its own place, leaves nothing of before to read
+/// (Codex's final review, M2).
+#[test]
+fn the_news_held_goes_with_the_last_phone_that_may_read_it() {
+    use crate::core::signals::SignalKind;
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let core = core_in(tmp.path(), port);
+    let phone = pair(&core, port, "watch", true, true).unwrap();
+    let news_key = keypair().unwrap();
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    line.call("hello", json!({ "app": "0.1.0", "proto": 1 })).unwrap();
+    let given = line.act(&phone, &phone.act, "news.set", json!({ "key": pitwall_link::b64(&news_key.public) }));
+    assert_eq!(given.as_ref().and_then(|reply| reply["ok"].as_bool()), Some(true), "{given:?}");
+    core.door.shared.store().set_push(&phone.device, None, vec!["permission".into()]).unwrap();
+    core.phone_device_names(&phone.device, true).unwrap();
+    let path = tmp.path().join("clients").join("paddock").to_string_lossy().into_owned();
+    core.signals(vec![signal(SignalKind::ClaudePermission, &path)]);
+    assert_eq!(core.door.shared.notices.recent(&["permission".into()], 0, super::now_ms()).len(), 1);
+    drop(line);
+
+    // The door closed: nothing of before is held for when it opens again.
+    let mut settings = core.settings();
+    settings.phone_door.on = false;
+    core.set_settings(settings);
+    core.phone_door_follow();
+    assert!(core.door.shared.notices.recent(&["permission".into()], 0, super::now_ms()).is_empty(), "the door closed and the news stayed");
+}
+
+/// A news line lasts its 15 seconds whole, however slowly its bytes come: one byte now and then
+/// keeps no connection's place (Codex's final review, M3).
+#[test]
+fn a_news_line_that_drips_ends_on_time() {
+    use std::io::Read;
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let _core = core_in(tmp.path(), port);
+    let started = Instant::now();
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.write_all(&[pitwall_link::noise::MODE_NEWS, 0xff, 0xff]).unwrap();
+    stream.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+    let mut closed = None;
+    while started.elapsed() < Duration::from_secs(22) {
+        let mut byte = [0u8; 1];
+        match stream.read(&mut byte) {
+            Ok(0) => {
+                closed = Some(started.elapsed());
+                break;
+            }
+            Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            _ => {
+                closed = Some(started.elapsed());
+                break;
+            }
+        }
+        if stream.write_all(&[0]).is_err() {
+            closed = Some(started.elapsed());
+            break;
+        }
+    }
+    assert!(closed.is_some_and(|after| after <= Duration::from_secs(16)), "still open after {:?}", closed.unwrap_or(started.elapsed()));
+}
+
+/// A malformed piece drops its take, and one take at a time waits for whisper, whichever line it
+/// came on: a phone that reconnects while its last take is written down is told the Mac is busy,
+/// rather than piling takes up in memory (Codex's final review, M4 and M5).
+#[test]
+fn a_bad_piece_drops_its_take_and_whisper_takes_one_at_a_time() {
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let core = core_in(tmp.path(), port);
+    let ear = FakeEar::new();
+    core.phone_set_ear(ear.clone());
+    let phone = pair(&core, port, "answer", true, true).unwrap();
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    let begin = |line: &mut Line| line.call("voice.begin", json!({})).unwrap()["data"]["take"].as_str().unwrap().to_string();
+
+    // A piece without its sound, or with none, drops the take whole.
+    let take = begin(&mut line);
+    assert_eq!(voice_err(&mut line, "voice.chunk", json!({ "take": take, "seq": 0 })).as_deref(), Some("bad"));
+    assert_eq!(voice_err(&mut line, "voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).as_deref(), Some("gone"));
+    let take = begin(&mut line);
+    assert_eq!(voice_err(&mut line, "voice.chunk", json!({ "take": take, "seq": 0, "pcm": "" })).as_deref(), Some("bad"));
+    assert_eq!(voice_err(&mut line, "voice.end", json!({ "take": take })).as_deref(), Some("gone"));
+
+    // One take held at whisper's gate; the line cut and the phone back with another.
+    let take = begin(&mut line);
+    assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
+    ear.held(true);
+    line.next += 1;
+    line.send(&json!({ "id": line.next, "verb": "voice.end", "args": { "take": take } }));
+    assert!(wait_for(|| ear.takes() == 1));
+    core.phone_cut(Some(&phone.device));
+    while line.recv().is_some() {}
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    let take = begin(&mut line);
+    assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
+    assert_eq!(voice_err(&mut line, "voice.end", json!({ "take": take })).as_deref(), Some("busy"));
+    assert_eq!(ear.takes(), 1);
+    ear.held(false);
+    // Once whisper is free, the next take is written down.
+    let take = begin(&mut line);
+    assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(line.call("voice.end", json!({ "take": take })).unwrap()["data"]["text"], "merhaba");
+}

@@ -12,7 +12,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use pitwall_link::noise::{self, Hand, MODE_DAILY, MODE_PAIR};
+use pitwall_link::noise::{self, Hand, MODE_DAILY, MODE_NEWS, MODE_PAIR};
 use pitwall_link::rights::{self, Need};
 use pitwall_link::view::PhoneView;
 use pitwall_link::wire::Sender;
@@ -31,6 +31,28 @@ const PING_EVERY: Duration = Duration::from_secs(20);
 /// A phone heard from for this long is gone.
 const SILENCE: Duration = Duration::from_secs(60);
 const HANDSHAKE: Duration = Duration::from_secs(10);
+
+/// Reads that end at `until`, however slowly the bytes come: each waits on the socket only for
+/// what is left of the time, so a byte now and then keeps no connection's place past it (Codex's
+/// final review, M3). What the buffer holds already is read at once.
+pub(super) struct Until<'a> {
+    pub input: &'a mut BufReader<TcpStream>,
+    pub until: Instant,
+}
+
+impl std::io::Read for Until<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if !self.input.buffer().is_empty() {
+            return self.input.read(buf);
+        }
+        let left = self.until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        self.input.get_ref().set_read_timeout(Some(left))?;
+        self.input.read(buf)
+    }
+}
 /// How long the Mac waits for the user's answer to a pairing's six digits.
 const CONFIRM_WAIT: Duration = Duration::from_secs(120);
 
@@ -54,11 +76,51 @@ struct Watch<T> {
     ready: Option<u64>,
     pending: Vec<(u64, T)>,
     size: Option<(u16, u16)>,
+    /// An agent's tab a phone that may see no shell watches (`Guard`).
+    guard: Option<Guard>,
+}
+
+/// How a phone that may see no shell follows an agent's tab (`Core::phone_agent_guard`): its shell
+/// and its agent's process group, found holding the terminal's foreground. Once anything else
+/// holds it (the shell again, a command the shell runs) the agent ended, and its output stops at
+/// once, not at the view's next look (Codex's final review, H4). A tab whose agent isn't up yet
+/// (a session resting, one just opened) has no group until the view's look finds it (`pin_guard`),
+/// and waits for it until `until` at most; none for a rest, whose keys wake its agent and never
+/// reach the shell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Guard {
+    pub(super) shell: u32,
+    pub(super) group: Option<u32>,
+    pub(super) until: Option<Instant>,
 }
 
 impl<T> Watch<T> {
     fn new() -> Self {
-        Watch { floor: None, ready: None, pending: Vec::new(), size: None }
+        Watch { floor: None, ready: None, pending: Vec::new(), size: None, guard: None }
+    }
+}
+
+/// Whether the agent of a guarded tab still holds its terminal (`Watch::guard`): the foreground
+/// is still its process group. Can't be told: not.
+pub(super) fn agent_holds(shell: u32, group: u32) -> bool {
+    #[cfg(unix)]
+    {
+        crate::process::terminal_group(shell) == Some(group)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (shell, group);
+        false
+    }
+}
+
+/// The grant, when it is tab `id`'s: taken under the lock its watch ends under, so a grant
+/// another tab got meanwhile never goes with it (Codex's fifth review).
+fn take_grant_of(state: &mut State, id: u64) -> Option<Grant> {
+    if state.grant.as_ref().is_some_and(|grant| grant.tab == id) {
+        state.grant.take()
+    } else {
+        None
     }
 }
 
@@ -166,7 +228,11 @@ impl Conn {
                 let mut state = self.state();
                 state.tabs.remove(&tab);
                 state.chats.remove(&tab);
+                let granted = state.grant.as_ref().is_some_and(|grant| grant.tab == tab);
                 drop(state);
+                if granted {
+                    self.end_grant("gone");
+                }
                 self.wake.notify_all();
                 return;
             }
@@ -196,18 +262,31 @@ impl Conn {
         self.push(Item::Msg(serde_json::to_vec(&message).unwrap_or_default()));
     }
 
-    /// Output of tab `id`, for a phone that watches it.
-    pub fn tab_output(&self, id: u64, seq: u64, data: &str) {
+    /// Output of tab `id`, for a phone that watches it. Whether its watch ended here (its agent
+    /// ended under a guard), so the Mac's marks follow.
+    pub fn tab_output(&self, id: u64, seq: u64, data: &str) -> bool {
         let mut state = self.state();
         let Some(watch) = state.tabs.get_mut(&id) else {
-            return;
+            return false;
         };
+        if let Some(Guard { shell, group: Some(group), .. }) = watch.guard {
+            if !agent_holds(shell, group) {
+                // Its agent ended: what its shell says now is not this phone's to see.
+                drop(state);
+                self.tab_exit(id);
+                return true;
+            }
+        }
         match watch.floor {
             None => {
                 watch.pending.push((seq, data.to_string()));
                 if watch.pending.iter().map(|(_, data)| data.len()).sum::<usize>() > TAB_QUEUE_MAX {
                     state.tabs.remove(&id);
+                    // Its watch ends, and its grant with it, under the same lock: writing waits for
+                    // the phone to come back to the tab.
+                    let grant = take_grant_of(&mut state, id);
                     drop(state);
+                    self.grant_gone(grant);
                     self.send_event("tab-reset", json!({ "tab": id }));
                 }
             }
@@ -218,18 +297,18 @@ impl Conn {
             }
             Some(_) => {}
         }
+        false
     }
 
     pub fn tab_exit(&self, id: u64) {
-        let (watched, granted) = {
+        let (watched, grant) = {
             let mut state = self.state();
             let watched = state.tabs.remove(&id).is_some();
-            let granted = state.grant.as_ref().is_some_and(|grant| grant.tab == id);
-            (watched, granted)
+            (watched, take_grant_of(&mut state, id))
         };
-        if granted {
-            self.end_grant("gone");
-        }
+        // What of it still waits to go is dropped: the watch is over.
+        self.drop_queued(id);
+        self.grant_gone(grant);
         if watched {
             self.send_event("tab-exit", json!({ "tab": id }));
         }
@@ -246,7 +325,10 @@ impl Conn {
                 // Held while its opening reply goes: as a tab's, never without end.
                 if watch.pending.iter().map(|(_, frames)| frames.len()).sum::<usize>() > CHAT_PENDING_MAX {
                     state.chats.remove(&id);
+                    // Its grant ends with its watch, under the same lock, as a tab's does.
+                    let grant = take_grant_of(&mut state, id);
                     drop(state);
+                    self.grant_gone(grant);
                     self.send_event("tab-reset", json!({ "tab": id }));
                 }
             }
@@ -293,16 +375,32 @@ impl Conn {
         }
     }
 
+    /// A grant `take_grant_of` took as its watch ended: the phone hears it is gone.
+    fn grant_gone(&self, grant: Option<Grant>) {
+        if let Some(grant) = grant {
+            self.send_event("grant-end", json!({ "tab": grant.tab, "why": "gone" }));
+        }
+    }
+
     pub fn grant_tab(&self) -> Option<u64> {
         self.state().grant.as_ref().map(|grant| grant.tab)
     }
 
-    pub(super) fn open_grant(&self, tab: u64) {
+    /// Opens the grant on `tab`, only while this phone watches it: the watch is looked at under
+    /// the same lock the grant goes in, so a watch that ended meanwhile (an overflow) leaves none.
+    pub(super) fn open_grant(&self, tab: u64) -> bool {
         let now = Instant::now();
-        let old = self.state().grant.replace(Grant { tab, opened: now, last: now, judged: None });
+        let old = {
+            let mut state = self.state();
+            if !state.tabs.contains_key(&tab) && !state.chats.contains_key(&tab) {
+                return false;
+            }
+            state.grant.replace(Grant { tab, opened: now, last: now, judged: None })
+        };
         if let Some(old) = old.filter(|old| old.tab != tab) {
             self.send_event("grant-end", json!({ "tab": old.tab, "why": "off" }));
         }
+        true
     }
 
     /// The grant on `tab`, while it lasts: one that ran out ends here, whatever the view's loop
@@ -471,8 +569,41 @@ impl Conn {
     }
 
     /// Starts watching a tab: what comes meanwhile is held until `settle` once its reply went.
-    pub(super) fn watch_tab(&self, tab: u64) {
-        self.state().tabs.insert(tab, Watch::new());
+    /// `guard`, an agent's tab for a phone that may see no shell (`Guard`).
+    pub(super) fn watch_tab(&self, tab: u64, guard: Option<Guard>) {
+        let mut watch = Watch::new();
+        watch.guard = guard;
+        self.state().tabs.insert(tab, watch);
+    }
+
+    /// The watched tabs whose agent wasn't found yet (`Guard::group`), for the view's look.
+    pub(super) fn waiting_guards(&self) -> Vec<u64> {
+        self.state().tabs.iter().filter(|(_, watch)| watch.guard.is_some_and(|guard| guard.group.is_none())).map(|(tab, _)| *tab).collect()
+    }
+
+    /// The agent found holding tab `tab`: its output goes on only while that group holds it. A
+    /// watch that ended or was found meanwhile is left as it is.
+    pub(super) fn pin_guard(&self, tab: u64, guard: Guard) {
+        if let Some(watch) = self.state().tabs.get_mut(&tab) {
+            if watch.guard.is_some_and(|old| old.group.is_none()) {
+                watch.guard = Some(guard);
+            }
+        }
+    }
+
+    /// Drops what of tab or chat `tab` waits in the queue.
+    fn drop_queued(&self, tab: u64) {
+        let mut queue = self.queue();
+        let mut dropped = 0;
+        queue.items.retain(|item| match item {
+            Item::Tab { tab: of, bytes } if *of == tab => {
+                dropped += bytes.len();
+                false
+            }
+            _ => true,
+        });
+        queue.bytes = queue.bytes.saturating_sub(dropped);
+        queue.tab_bytes.remove(&tab);
     }
 
     pub(super) fn tab_ready(&self, tab: u64, seq: u64, size: (u16, u16)) {
@@ -624,9 +755,11 @@ pub(super) fn serve(core: Weak<Core>, stream: TcpStream, peer: IpAddr, generatio
         return;
     };
     let mut input = BufReader::new(reader);
-    match noise::read_mode(&mut input) {
+    let mode = noise::read_mode(&mut Until { input: &mut input, until: Instant::now() + HANDSHAKE });
+    match mode {
         Ok(MODE_PAIR) => pair(core, input, writer, peer, generation),
         Ok(MODE_DAILY) => daily(core, input, writer, stream, peer, generation),
+        Ok(MODE_NEWS) => super::notice::serve(core, input, writer, peer, generation),
         _ => {}
     }
 }
@@ -647,7 +780,7 @@ fn pair(core: Weak<Core>, mut input: BufReader<TcpStream>, mut output: TcpStream
     let Ok(mut hand) = Hand::responder(Some(&psk), &key) else {
         return;
     };
-    let Ok(payload) = hand.read(&mut input) else {
+    let Ok(payload) = hand.read(&mut Until { input: &mut input, until: Instant::now() + HANDSHAKE }) else {
         return;
     };
     let Ok(hello) = serde_json::from_slice::<Value>(&payload) else {
@@ -683,9 +816,8 @@ fn pair(core: Weak<Core>, mut input: BufReader<TcpStream>, mut output: TcpStream
         unclaim();
         return;
     };
-    let _ = input.get_ref().set_read_timeout(Some(Duration::from_secs(30)));
     // Only a phone that had the secret can write this.
-    let ready = receiver.recv(&mut input).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    let ready = receiver.recv(&mut Until { input: &mut input, until: Instant::now() + Duration::from_secs(30) }).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
     let (Some(remote), true) = (remote, ready.as_ref().and_then(|ready| ready.get("t")).and_then(Value::as_str) == Some("pair-ready")) else {
         unclaim();
         return;
@@ -723,19 +855,28 @@ fn pair(core: Weak<Core>, mut input: BufReader<TcpStream>, mut output: TcpStream
         }
     };
     // A door turned off while the user was asked pairs no phone.
-    // Paired only through the door as it stands: on, this path let in, the same listener. Checked
-    // again once written, so a door closed meanwhile takes the phone back out.
-    let door_open = || {
+    // Paired only through the door as it stands: on, this path let in, the same listener. The look
+    // and the write are made under the listener's lock, which the door takes to close
+    // (`phone_door_follow`): it closes before the look or after the phone is written, never
+    // between, so nothing has to be taken back out (Codex's final review, M1).
+    let added = if yes {
+        let _door = shared.listening.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let (on, lan, tailscale) = {
             let settings = &core.lock().settings.phone_door;
             (settings.on, settings.lan, settings.tailscale)
         };
-        on && super::let_in(peer, lan, tailscale) && shared.generation.load(Ordering::SeqCst) == generation
+        let open = on && super::let_in(peer, lan, tailscale) && shared.generation.load(Ordering::SeqCst) == generation;
+        if open {
+            shared.store().add(&name, &remote, &act, level, terminal).ok()
+        } else {
+            None
+        }
+    } else {
+        None
     };
-    let mut added = if yes && door_open() { shared.store().add(&name, &remote, &act, level, terminal).ok() } else { None };
-    if let Some(device) = added.as_ref().filter(|_| !door_open()) {
-        let _ = shared.store().remove(&device.id);
-        added = None;
+    // The same phone paired again takes its old place, its news key and names with it.
+    if added.is_some() {
+        core.phone_notices_kept();
     }
     let message = match &added {
         Some(device) => json!({ "ev": "paired", "device": device.id, "level": device.level, "terminal": device.terminal }),
@@ -764,7 +905,7 @@ fn daily(core: Weak<Core>, mut input: BufReader<TcpStream>, mut output: TcpStrea
     let Ok(mut hand) = Hand::responder(None, &key) else {
         return;
     };
-    let Ok(payload) = hand.read(&mut input) else {
+    let Ok(payload) = hand.read(&mut Until { input: &mut input, until: Instant::now() + HANDSHAKE }) else {
         return;
     };
     let Some(remote) = hand.remote() else {
@@ -949,9 +1090,46 @@ mod tests {
     }
 
     #[test]
+    fn a_watch_ends_with_its_agent_and_an_overflow_takes_the_grant() {
+        let (conn, _other) = conn();
+        // A guarded tab whose agent's group no longer holds the terminal: its output goes nowhere,
+        // its watch and its grant end, and the caller hears so for the Mac's marks.
+        conn.watch_tab(5, Some(Guard { shell: std::process::id(), group: Some(999_999), until: None }));
+        assert!(conn.open_grant(5));
+        assert!(conn.tab_output(5, 1, "$ "));
+        assert!(!conn.watches(5));
+        assert_eq!(conn.grant_tab(), None);
+        // A chat whose pending frames overflow before its reply settled: its grant goes with it.
+        conn.watch_chat(7);
+        assert!(conn.open_grant(7));
+        conn.chat_frames(7, 5000, &vec![json!({}); CHAT_PENDING_MAX + 1]);
+        assert!(!conn.watches(7));
+        assert_eq!(conn.grant_tab(), None);
+    }
+
+    /// An overflow ends its own tab's grant, never the one another tab holds since (Codex's fifth
+    /// review): a chat's overflow, a tab's and a tab's exit alike.
+    #[test]
+    fn an_overflow_leaves_another_tabs_grant() {
+        let (conn, _other) = conn();
+        conn.watch_chat(7);
+        conn.watch_tab(8, None);
+        assert!(conn.open_grant(8));
+        conn.chat_frames(7, 5000, &vec![json!({}); CHAT_PENDING_MAX + 1]);
+        assert_eq!(conn.grant_tab(), Some(8));
+        conn.watch_tab(9, None);
+        conn.tab_output(9, 1, &"x".repeat(TAB_QUEUE_MAX + 1));
+        assert_eq!(conn.grant_tab(), Some(8));
+        conn.tab_exit(9);
+        assert_eq!(conn.grant_tab(), Some(8));
+    }
+
+    #[test]
     fn keys_ride_on_no_old_yes_and_no_lapsed_grant() {
         let (conn, _other) = conn();
-        conn.open_grant(5);
+        conn.watch_tab(5, None);
+        assert!(!conn.open_grant(6), "no grant on a tab it doesn't watch");
+        assert!(conn.open_grant(5));
         let judged = Cell::new(0);
         let yes = || {
             judged.set(judged.get() + 1);
@@ -987,12 +1165,12 @@ mod tests {
         assert_eq!(conn.keys_ok(5, Some(5), None, yes), Err("grant"));
         assert_eq!(conn.grant_tab(), None);
         // Its minutes in all, too.
-        conn.open_grant(5);
+        assert!(conn.open_grant(5));
         conn.state().grant.as_mut().unwrap().opened = Instant::now() - Duration::from_secs(31 * 60);
         assert_eq!(conn.grant_holds(5, None, Some(30)), Err("grant"));
         assert_eq!(conn.grant_tab(), None);
         // Another tab's keys never ride on this grant.
-        conn.open_grant(5);
+        assert!(conn.open_grant(5));
         assert_eq!(conn.keys_ok(6, None, None, yes), Err("grant"));
     }
 }

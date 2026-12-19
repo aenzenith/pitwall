@@ -672,6 +672,10 @@ impl Core {
             if phone && verdict.relay && self.relay(signal) {
                 handed.push(missed(signal, banner.as_ref(), now));
             }
+            // A paired phone's own list of events, as the channel's: its wake (`phone/push.rs`).
+            if phone && verdict.relay {
+                self.phone_wake(signal);
+            }
         }
         if let Some(id) = sound {
             self.emit(CoreEvent::Sound(id.clone()));

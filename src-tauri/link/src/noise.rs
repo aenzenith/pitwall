@@ -2,9 +2,11 @@
 //! QR and both know the QR's one-time secret, which is mixed in at the end of the Mac's answer, so
 //! a phone without it can't read that answer and the Mac learns the phone had it from the phone's
 //! first transport message. Every later connection is `Noise_IK`: the Mac reads the phone's static
-//! key out of the first message and answers only a key it paired.
+//! key out of the first message and answers only a key it paired. The news line is `Noise_IK` as
+//! well, under a prologue of its own and with the phone's news key, which the Mac answers only for
+//! `notice.recent` (`MODE_NEWS`).
 
-use crate::{wire, LinkError, Result, PROLOGUE};
+use crate::{wire, LinkError, Result, NEWS_PROLOGUE, PROLOGUE};
 use snow::{Builder, HandshakeState};
 use std::io::{Read, Write};
 
@@ -13,6 +15,8 @@ pub const DAILY: &str = "Noise_IK_25519_ChaChaPoly_BLAKE2s";
 /// The byte a connection starts with, before any Noise message: which handshake follows.
 pub const MODE_PAIR: u8 = b'P';
 pub const MODE_DAILY: u8 = b'D';
+/// The news line: what the lock screen may name of a wake, and nothing else.
+pub const MODE_NEWS: u8 = b'N';
 
 /// An X25519 key pair.
 #[derive(Clone)]
@@ -61,6 +65,18 @@ impl Hand {
         if let Some(psk) = psk {
             builder = builder.psk(2, psk)?;
         }
+        Ok(Hand { state: builder.build_responder()? })
+    }
+
+    /// The phone's side of the news line, with its news key.
+    pub fn news_initiator(local: &Keypair, mac: &[u8; 32]) -> Result<Hand> {
+        let builder = Builder::new(DAILY.parse()?).prologue(NEWS_PROLOGUE)?.local_private_key(&local.private)?.remote_public_key(mac)?;
+        Ok(Hand { state: builder.build_initiator()? })
+    }
+
+    /// The Mac's side of the news line.
+    pub fn news_responder(local: &Keypair) -> Result<Hand> {
+        let builder = Builder::new(DAILY.parse()?).prologue(NEWS_PROLOGUE)?.local_private_key(&local.private)?;
         Ok(Hand { state: builder.build_responder()? })
     }
 
@@ -118,7 +134,7 @@ pub fn read_mode(input: &mut impl Read) -> Result<u8> {
     let mut mode = [0u8; 1];
     input.read_exact(&mut mode)?;
     match mode[0] {
-        MODE_PAIR | MODE_DAILY => Ok(mode[0]),
+        MODE_PAIR | MODE_DAILY | MODE_NEWS => Ok(mode[0]),
         _ => Err(LinkError::Bad("mode")),
     }
 }
@@ -187,6 +203,35 @@ mod tests {
         let mut wire1 = Vec::new();
         a.write(&mut wire1, b"x").unwrap();
         assert!(b.read(&mut Cursor::new(&wire1)).is_err());
+    }
+
+    #[test]
+    fn news_and_daily_never_pass_for_each_other() {
+        let mac = keypair().unwrap();
+        let phone = keypair().unwrap();
+        // A news handshake read as a daily one fails, and the other way round.
+        let mut a = Hand::news_initiator(&phone, &mac.public).unwrap();
+        let mut b = Hand::responder(None, &mac).unwrap();
+        let mut wire1 = Vec::new();
+        a.write(&mut wire1, b"x").unwrap();
+        assert!(b.read(&mut Cursor::new(&wire1)).is_err());
+        let mut a = Hand::initiator(None, &phone, &mac.public).unwrap();
+        let mut b = Hand::news_responder(&mac).unwrap();
+        let mut wire1 = Vec::new();
+        a.write(&mut wire1, b"x").unwrap();
+        assert!(b.read(&mut Cursor::new(&wire1)).is_err());
+        // Two news ends agree.
+        let mut a = Hand::news_initiator(&phone, &mac.public).unwrap();
+        let mut b = Hand::news_responder(&mac).unwrap();
+        let mut wire1 = Vec::new();
+        a.write(&mut wire1, b"{}").unwrap();
+        assert_eq!(b.read(&mut Cursor::new(&wire1)).unwrap(), b"{}");
+        assert_eq!(b.remote().unwrap(), phone.public);
+        let mut wire2 = Vec::new();
+        b.write(&mut wire2, b"{}").unwrap();
+        a.read(&mut Cursor::new(&wire2)).unwrap();
+        assert_eq!(a.hash(), b.hash());
+        assert_eq!(read_mode(&mut Cursor::new(vec![MODE_NEWS])).unwrap(), MODE_NEWS);
     }
 
     #[test]

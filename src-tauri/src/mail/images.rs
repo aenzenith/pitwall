@@ -80,7 +80,7 @@ pub fn remote_urls(html: &str) -> Vec<String> {
 /// An address the machine itself, its network or no one at all answers on (private, loopback,
 /// link-local, shared, reserved, documentation, multicast), or one that carries such an IPv4
 /// address inside it (mapped, compatible, 6to4, NAT64).
-fn private(ip: IpAddr) -> bool {
+pub(crate) fn private(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
             let [a, b, c, _] = v4.octets();
@@ -118,21 +118,21 @@ fn private(ip: IpAddr) -> bool {
 }
 
 /// An http(s) address checked: where it is, and the addresses its host has, every one public.
-pub(super) struct Checked {
-    pub(super) scheme: String,
-    pub(super) host: String,
-    pub(super) port: u16,
-    pub(super) addresses: Vec<IpAddr>,
+pub(crate) struct Checked {
+    pub(crate) scheme: String,
+    pub(crate) host: String,
+    pub(crate) port: u16,
+    pub(crate) addresses: Vec<IpAddr>,
 }
 
 /// Hands ureq the addresses `checked` found for the one host it checked, and nothing else: the
 /// connection goes to what was checked, never to a second answer of the name's (DNS rebinding).
 /// The certificate is still checked against the host's name.
 #[derive(Debug)]
-pub(super) struct Pinned {
-    pub(super) host: String,
-    pub(super) port: u16,
-    pub(super) addresses: Vec<IpAddr>,
+pub(crate) struct Pinned {
+    pub(crate) host: String,
+    pub(crate) port: u16,
+    pub(crate) addresses: Vec<IpAddr>,
 }
 
 impl Resolver for Pinned {
@@ -160,7 +160,7 @@ impl Resolver for Pinned {
 /// The scheme, host and port of an http(s) address and its host's addresses, refused when it
 /// names a user or a host on this machine or its network: a name with any such address among its
 /// answers is refused whole. The request connects to these addresses alone (`Pinned`).
-pub(super) fn checked(url: &str, until: Instant) -> Result<Checked, Problem> {
+pub(crate) fn checked(url: &str, until: Instant) -> Result<Checked, Problem> {
     let (scheme, rest) = url.split_once("://").ok_or(Problem::Refused)?;
     let scheme = scheme.to_ascii_lowercase();
     if scheme != "http" && scheme != "https" {

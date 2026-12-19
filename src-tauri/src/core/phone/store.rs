@@ -44,6 +44,13 @@ pub(super) struct Device {
     pub push: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub push_events: Vec<String>,
+    /// Its news key's public half, base64 (`news.set`): the key the lock screen asks
+    /// `notice.recent` with, behind no biometric prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub news: Option<String>,
+    /// Settings › Telefon lets it name projects on its lock screen (off until the user turns it on).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub names: bool,
 }
 
 fn voice_on() -> bool {
@@ -71,6 +78,12 @@ pub struct DeviceView {
     pub watching: Vec<u64>,
     /// Its act key's fingerprint (hex of the first bytes of its SHA-256).
     pub key: String,
+    /// It gave an address to be woken at (never the address itself), and for which events.
+    pub wake: bool,
+    pub wake_events: Vec<String>,
+    /// It gave a news key, and Settings lets it name projects on its lock screen.
+    pub news: bool,
+    pub names: bool,
 }
 
 pub(super) struct Store {
@@ -195,8 +208,19 @@ impl Store {
         self.devices.iter().find(|device| device.noise == key)
     }
 
+    /// The paired phone whose news key is `key`.
+    pub fn by_news(&self, key: &[u8; 32]) -> Option<&Device> {
+        let key = pitwall_link::b64(key);
+        self.devices.iter().find(|device| device.news.as_deref() == Some(key.as_str()))
+    }
+
     pub fn add(&mut self, name: &str, noise: &[u8; 32], act: &[u8], level: Level, terminal: Terminal) -> Result<Device, String> {
         let noise = pitwall_link::b64(noise);
+        // A key some phone gave for its news line is never a daily key, as `set_news` holds the
+        // other way round: the news line must never open the daily one's door.
+        if self.devices.iter().any(|device| device.news.as_deref() == Some(noise.as_str())) {
+            return Err("bad".into());
+        }
         if self.devices.iter().filter(|device| device.noise != noise).count() >= DEVICES_MAX {
             return Err("full".into());
         }
@@ -222,6 +246,8 @@ impl Store {
             seen: None,
             push: None,
             push_events: Vec::new(),
+            news: None,
+            names: false,
         };
         devices.push(device.clone());
         self.write_devices(&devices)?;
@@ -275,6 +301,51 @@ impl Store {
         Ok(())
     }
 
+    /// A wake's address answered that it is gone (404, 410): dropped, unless the phone gave
+    /// another meanwhile.
+    pub fn drop_push(&mut self, id: &str, endpoint: &str) -> Result<(), String> {
+        let mut devices = self.devices.clone();
+        let Some(device) = devices.iter_mut().find(|device| device.id == id && device.push.as_deref() == Some(endpoint)) else {
+            return Ok(());
+        };
+        device.push = None;
+        self.write_devices(&devices)?;
+        self.devices = devices;
+        Ok(())
+    }
+
+    /// The phone's news key (`news.set`), or none to forget it. A key that is any phone's Noise
+    /// key, or another phone's news key, is refused: the news line must never be a daily one's.
+    pub fn set_news(&mut self, id: &str, key: Option<&[u8; 32]>) -> Result<(), String> {
+        let key = key.map(|key| pitwall_link::b64(key));
+        if let Some(key) = &key {
+            if self.devices.iter().any(|device| &device.noise == key || (device.id != id && device.news.as_ref() == Some(key))) {
+                return Err("bad".into());
+            }
+        }
+        let mut devices = self.devices.clone();
+        let device = devices.iter_mut().find(|device| device.id == id).ok_or("gone")?;
+        device.news = key;
+        self.write_devices(&devices)?;
+        self.devices = devices;
+        Ok(())
+    }
+
+    /// Settings › Telefon's "Kilit ekranında proje adı" for phone `id`.
+    pub fn set_names(&mut self, id: &str, on: bool) -> Result<(), String> {
+        let mut devices = self.devices.clone();
+        let device = devices.iter_mut().find(|device| device.id == id).ok_or("gone")?;
+        device.names = on;
+        self.write_devices(&devices)?;
+        self.devices = devices;
+        Ok(())
+    }
+
+    /// The paired phones, for a wake or a notice to look through.
+    pub fn devices(&self) -> &[Device] {
+        &self.devices
+    }
+
     pub fn remove(&mut self, id: &str) -> Result<(), String> {
         // Out of memory whatever the disk says: a phone the user removed is let in by nothing
         // while this Pitwall runs, and a failed write is told, so the user can remove it again.
@@ -309,6 +380,10 @@ impl Store {
                 connected: connected.contains_key(&device.id),
                 watching: connected.get(&device.id).cloned().unwrap_or_default(),
                 key: pitwall_link::hex(&Sha256::digest(pitwall_link::unb64(&device.act).unwrap_or_default())[..4]),
+                wake: device.push.is_some(),
+                wake_events: if device.push.is_some() { device.push_events.clone() } else { Vec::new() },
+                news: device.news.is_some(),
+                names: device.names,
             })
             .collect()
     }
@@ -350,6 +425,24 @@ mod tests {
                 assert_eq!(mode, 0o600, "{file}");
             }
         }
+        // A news key is no Noise key, nor another phone's news key; a late "gone" for an address
+        // the phone replaced meanwhile drops nothing.
+        let other = store.add("Other", &[4u8; 32], b"act2", Level::Watch, Terminal::Off).unwrap();
+        assert_eq!(store.set_news(&device.id, Some(&[3u8; 32])), Err("bad".into()));
+        assert_eq!(store.set_news(&device.id, Some(&[4u8; 32])), Err("bad".into()));
+        store.set_news(&other.id, Some(&[9u8; 32])).unwrap();
+        assert_eq!(store.set_news(&device.id, Some(&[9u8; 32])), Err("bad".into()));
+        store.set_news(&device.id, Some(&[8u8; 32])).unwrap();
+        assert_eq!(store.by_news(&[8u8; 32]).map(|found| found.id.clone()), Some(device.id.clone()));
+        // Nor the other way round: a phone's news key is never paired as a daily key (Codex's
+        // final review, H6).
+        assert_eq!(store.add("Third", &[8u8; 32], b"act3", Level::Manage, Terminal::Write).map(|found| found.id), Err("bad".into()));
+        assert!(store.by_noise(&[8u8; 32]).is_none());
+        store.set_push(&device.id, Some("https://push.example/new".into()), vec!["asked".into()]).unwrap();
+        store.drop_push(&device.id, "https://push.example/old").unwrap();
+        assert_eq!(store.device(&device.id).unwrap().push.as_deref(), Some("https://push.example/new"));
+        store.drop_push(&device.id, "https://push.example/new").unwrap();
+        assert!(store.device(&device.id).unwrap().push.is_none());
         // A broken devices file is set aside, not lost.
         fs::write(dir.path().join(DEVICES_FILE), b"{nope").unwrap();
         let broken = Store::load(dir.path());

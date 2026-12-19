@@ -743,6 +743,8 @@ export const api = {
   phoneDeviceSet: (id: string, patch: { level?: import("./types").PhoneLevel; terminal?: import("./types").PhoneTerminal; name?: string }) => invoke("phone_device_set", { id, ...patch }),
   /** A paired phone's voice switch: whether its takes are written down by this Mac's whisper. */
   phoneDeviceVoice: (id: string, on: boolean) => invoke("phone_device_voice", { id, on }),
+  /** Settings › Telefon's "Kilit ekranında proje adı" for a paired phone. */
+  phoneDeviceNames: (id: string, on: boolean) => invoke("phone_device_names", { id, on }),
   phoneDeviceRemove: (id: string) => invoke("phone_device_remove", { id }),
   phoneCut: (device?: string) => invoke("phone_cut", device ? { device } : {}),
   phoneRekey: () => invoke("phone_rekey"),

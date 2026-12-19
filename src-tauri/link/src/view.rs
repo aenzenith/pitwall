@@ -25,7 +25,24 @@ pub struct PhoneView {
     pub runs: Vec<RunRow>,
     /// Delta is on and runs on Claude: the phone has its own conversation.
     pub delta: bool,
+    /// What the Mac holds of this phone's wakes and news (`push.set`, `news.set`, Settings ›
+    /// Telefon's switch): never the address itself.
+    #[serde(default)]
+    pub notices: NoticesRow,
     pub seq: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NoticesRow {
+    /// The Mac holds an address to wake this phone at.
+    pub wake: bool,
+    /// The events it wakes it for, in the words of `push.set`.
+    pub events: Vec<String>,
+    /// The Mac holds this phone's news key.
+    pub news: bool,
+    /// Settings › Telefon lets this phone name projects on its lock screen.
+    pub names: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

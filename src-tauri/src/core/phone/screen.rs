@@ -24,6 +24,10 @@ pub(super) struct Dialog {
     pub multi: bool,
     /// Where the cursor stands among the choices (0-based; `choices` on Submit).
     pub cursor: u32,
+    /// The dialog shows what it asks to allow, whole: a command between its dashes or after `$ `,
+    /// or, under the dialog's own top, a path, an address or a call. A permission not seen so
+    /// offers the phone no yes (K3: nothing allowed blind).
+    pub seen: bool,
 }
 
 /// The tab's screen as rows of plain text, from what it showed lately at its size.
@@ -81,12 +85,90 @@ fn lets_go(label: &str) -> bool {
     label.starts_with("yes, and") || ["always", "don't ask", "dont ask", "do not ask", "allow all", "for this session", "bypass", "auto-accept", "auto accept", "without asking"].iter().any(|word| label.contains(word))
 }
 
+/// A plain one-time yes, by its whole label (a key hint in brackets aside): only the words the
+/// agents use for it ("Yes", "Yes, proceed (y)", "Allow once"), never a choice that keeps a rule
+/// or does something else.
+fn once_yes(label: &str) -> bool {
+    let mut label = label.trim().to_lowercase();
+    // A key's hint, "(y)", "(esc)", and nothing else in parentheses: "(for this project)" stays.
+    if let Some(open) = label.strip_suffix(')').and_then(|head| head.rfind('(')) {
+        let key = &label[open + 1..label.len() - 1];
+        if key.chars().count() == 1 || matches!(key, "esc" | "enter" | "tab") {
+            label.truncate(open);
+        }
+    }
+    let label = label.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
+    matches!(label, "yes" | "yes, proceed" | "allow" | "allow once" | "yes, allow once")
+}
+
+/// A refusal: "No", "No, and tell Codex what to do differently".
+fn refusal(label: &str) -> bool {
+    let label = label.to_lowercase();
+    label.starts_with("no") && label.chars().nth(2).is_none_or(|c| !c.is_alphanumeric())
+}
+
+fn dash(line: &str) -> bool {
+    let text = line.trim();
+    text.chars().count() >= 8 && text.chars().all(|c| matches!(c, '╌' | '┄' | '┈'))
+}
+
+fn asked(line: &str) -> bool {
+    let text = line.trim_start().to_lowercase();
+    text.starts_with("would you like") || text.starts_with("do you want") || text.starts_with("allow ")
+}
+
+/// The rows of the dialog's question: from its first words to its question mark, however it
+/// wrapped (to the end when none shows). What it names is never taken for the operation.
+fn question(body: &[String]) -> Option<std::ops::RangeInclusive<usize>> {
+    let from = body.iter().position(|line| asked(line))?;
+    let to = (from..body.len()).find(|at| body[*at].trim_end().ends_with('?')).unwrap_or(body.len().saturating_sub(1));
+    Some(from..=to)
+}
+
+/// A line that names what is to be done: a path, a web address, a tool's call, a file.
+fn names_operation(line: &str) -> bool {
+    static OPERATION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"(?i)https?://\S|(^|[\s'"(=])(~|\.{1,2})?/[\w.@~-]|[\w-]/[\w.-]|\b[\w-]+\.[a-z0-9]{1,8}\b|^[a-z_][\w.-]*( - [\w.-]+)?\("#).expect("operation pattern")
+    });
+    OPERATION.is_match(line.trim())
+}
+
+/// Whether the dialog over its choices (`body`, from its top rule when `ruled`) shows what it asks
+/// to allow, whole.
+fn shows_operation(body: &[String], ruled: bool) -> bool {
+    let dashes: Vec<usize> = body.iter().enumerate().filter(|(_, line)| dash(line)).map(|(at, _)| at).collect();
+    if let [first, second, ..] = dashes.as_slice() {
+        if body[first + 1..*second].iter().any(|line| !line.trim().is_empty()) {
+            return true;
+        }
+    }
+    let asking = question(body);
+    // Codex: its question, then the command after `$ `.
+    if let Some(asking) = &asking {
+        if body[asking.end() + 1..].iter().any(|line| line.trim_start().starts_with("$ ") && line.trim_start().len() > 2) {
+            return true;
+        }
+    }
+    if !ruled {
+        return false;
+    }
+    // Under its top rule: its title, then what it says of the operation, up to its first tip,
+    // reason or question: what comes from there on (a tip that wrapped, the question's own words)
+    // is never taken for it (Codex's fifth review).
+    let mut lines = body.iter().filter(|line| !line.trim().is_empty() && !rule(line) && !dash(line)).map(|line| line.trim_start().to_lowercase());
+    lines.next();
+    lines.take_while(|line| !line.starts_with("tip:") && !line.starts_with("reason:") && !asked(line)).any(|line| names_operation(&line))
+}
+
 /// A dialog's choices as read: its number, whether the cursor is on it, its label.
 type Choice = (u32, bool, String);
 
 /// The dialog at the foot of `rows`, or none when there is no run of choices 1, 2, … with the
 /// cursor on one (what `screenAsk.ts` reads, its bounds kept loose: the phone reads it closely).
-pub(super) fn dialog(rows: &[String]) -> Option<Dialog> {
+///
+/// A `permission` lets the phone pick a plain one-time yes only when the dialog shows what it
+/// allows (`seen`), and a refusal; every other choice of it is barred.
+pub(super) fn dialog(rows: &[String], permission: bool) -> Option<Dialog> {
     let lines: Vec<String> = rows.iter().map(|row| unframe(row)).collect();
     let mut best: Option<(usize, usize, Vec<Choice>)> = None;
     let mut i = 0;
@@ -134,17 +216,19 @@ pub(super) fn dialog(rows: &[String]) -> Option<Dialog> {
     // The dialog whole: from the rule over it (Claude Code draws one atop its box), else from the
     // screen's top, to its last line. That is what the phone is shown, and its print covers every
     // row of it, so a command that changed anywhere in it makes the answer stale.
-    let from = (0..start).rev().find(|at| rule(&lines[*at])).unwrap_or(0);
+    let ruled = (0..start).rev().find(|at| rule(&lines[*at]));
+    let from = ruled.unwrap_or(0);
+    let seen = shows_operation(&lines[from..start], ruled.is_some());
     let mut hasher = Sha256::new();
     for line in &lines[from..=end] {
         hasher.update(line.as_bytes());
         hasher.update(b"\n");
     }
     let print = pitwall_link::hex(&hasher.finalize());
-    let barred = found.iter().filter(|(_, _, label)| lets_go(label)).map(|(n, ..)| *n).collect();
+    let barred = found.iter().filter(|(_, _, label)| lets_go(label) || (permission && !refusal(label) && !(seen && once_yes(label)))).map(|(n, ..)| *n).collect();
     let free = found.iter().find(|(_, _, label)| label.split_whitespace().take(2).collect::<Vec<_>>().join(" ").trim_end_matches('.').eq_ignore_ascii_case("type something")).map(|(n, ..)| *n);
     let multi = found.iter().any(|(_, _, label)| label.starts_with('[') && label.get(2..3) == Some("]"));
-    Some(Dialog { rows: rows[from..=end].to_vec(), print, barred, free, choices: found.len() as u32, multi, cursor })
+    Some(Dialog { rows: rows[from..=end].to_vec(), print, barred, free, choices: found.len() as u32, multi, cursor, seen })
 }
 
 /// One of the keys an answer may hold, as written into the tab.
@@ -232,7 +316,7 @@ mod tests {
             "   3. No",
             " Esc to cancel · Tab to amend",
         ]);
-        let found = dialog(&rows).unwrap();
+        let found = dialog(&rows, true).unwrap();
         assert_eq!(found.choices, 3);
         assert_eq!(found.barred, vec![2]);
         assert_eq!(found.cursor, 0);
@@ -246,20 +330,20 @@ mod tests {
         let mut moved = rows.clone();
         moved[4] = "   1. Yes".into();
         moved[6] = " ❯ 3. No".into();
-        assert_ne!(dialog(&moved).unwrap().print, found.print);
+        assert_ne!(dialog(&moved, true).unwrap().print, found.print);
     }
 
     #[test]
     fn codex_dont_ask_again_is_barred_and_free_words_go_after_their_digit() {
         let codex = screen(&["Would you like to run the following command?", "$ touch /tmp/x", "› 1. Yes, proceed (y)", "  2. Yes, and don't ask again for this command (p)", "  3. No, and tell Codex what to do differently (esc)", "Press enter to confirm or esc to cancel"]);
-        assert_eq!(dialog(&codex).unwrap().barred, vec![2]);
+        assert_eq!(dialog(&codex, true).unwrap().barred, vec![2]);
         let question = screen(&["Which colour do you like?", "❯ 1. Red", "     Warm and bright.", "  2. Type something.", "Enter to select · ↑/↓ to navigate · Esc to cancel"]);
-        let found = dialog(&question).unwrap();
+        let found = dialog(&question, false).unwrap();
         assert_eq!(found.free, Some(2));
         assert_eq!(answer_bytes(&found, &[json!("2"), json!("text:Blue")]), Ok("2Blue\r".into()));
         assert_eq!(answer_bytes(&found, &[json!("2"), json!("esc")]), Err("bad"));
         assert_eq!(answer_bytes(&found, &[json!("2"), json!("text:a\u{1b}b")]), Err("bad"));
-        assert!(dialog(&screen(&["$ ls", "1. not a dialog"])).is_none());
+        assert!(dialog(&screen(&["$ ls", "1. not a dialog"]), false).is_none());
     }
 
     #[test]
@@ -275,7 +359,7 @@ mod tests {
             "      always allow curl from this project",
             "   3. No",
         ]);
-        let found = dialog(&rows).unwrap();
+        let found = dialog(&rows, true).unwrap();
         assert_eq!(found.barred, vec![2]);
         // The phone is shown the dialog's own rows, the command's whole.
         assert_eq!(found.rows.first().map(String::as_str), Some("────────────────────────────"));
@@ -287,13 +371,69 @@ mod tests {
         // A line of the command that changed, however far above the choices, makes it stale.
         let mut changed = rows.clone();
         changed[3] = "   | sudo sh".into();
-        assert_ne!(dialog(&changed).unwrap().print, found.print);
+        assert_ne!(dialog(&changed, true).unwrap().print, found.print);
         // A multiple choice: its boxes, each once, then Submit.
         let boxes = screen(&["Which ones?", "❯ 1. [ ] Red", "  2. [ ] Blue", "  3. [ ] Green", "  Submit"]);
-        let multi = dialog(&boxes).unwrap();
+        let multi = dialog(&boxes, false).unwrap();
         assert!(multi.multi);
         assert_eq!(answer_bytes(&multi, &[json!("1"), json!("3"), json!("submit")]), Ok("13\x1b[B\x1b[B\x1b[B\r".into()));
         assert_eq!(answer_bytes(&multi, &[json!("1"), json!("1"), json!("submit")]), Err("bad"));
         assert_eq!(answer_bytes(&multi, &[json!("submit"), json!("1")]), Err("bad"));
+    }
+
+    #[test]
+    fn a_question_is_no_operation_and_only_a_plain_yes_is_one() {
+        let rule = "────────────────────────────";
+        let dashes = "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌";
+        // The question names a folder as it wraps; nothing else says what is to be run.
+        let asked = dialog(&screen(&[rule, " Bash command", " Would you like to run the", " following command in /tmp?", " ❯ 1. Yes", "   2. No", " Esc to cancel"]), true).unwrap();
+        assert!(!asked.seen);
+        assert_eq!(answer_bytes(&asked, &[json!("1")]), Err("barred"));
+        // A first choice that keeps a rule, its words none of the barred ones.
+        let kept = dialog(&screen(&[rule, " Bash command", dashes, "   touch /tmp/x", dashes, " Do you want to proceed?", " ❯ 1. Allow for this project", "   2. No", " Esc to cancel"]), true).unwrap();
+        assert!(kept.seen);
+        assert_eq!(answer_bytes(&kept, &[json!("1")]), Err("barred"));
+        // A rule in parentheses is no key's hint (Codex's fifth review).
+        let kept = dialog(&screen(&[rule, " Bash command", dashes, "   touch /tmp/x", dashes, " Do you want to proceed?", " ❯ 1. Allow (for this project)", "   2. No", " Esc to cancel"]), true).unwrap();
+        assert_eq!(answer_bytes(&kept, &[json!("1")]), Err("barred"));
+        // A tip that wrapped: its second row is still the tip's, no operation.
+        let tip = dialog(&screen(&[rule, " Bash command", " Tip: see the guide at", " /tmp/help", " Do you want to proceed?", " ❯ 1. Yes", "   2. No", " Esc to cancel"]), true).unwrap();
+        assert!(!tip.seen);
+        assert_eq!(answer_bytes(&tip, &[json!("1")]), Err("barred"));
+        // The agents' own one-time yes stays.
+        for yes in ["Yes", "Yes, proceed (y)", "Allow once"] {
+            let plain = dialog(&screen(&[rule, " Bash command", dashes, "   touch /tmp/x", dashes, " Do you want to proceed?", &format!(" ❯ 1. {yes}"), "   2. No", " Esc to cancel"]), true).unwrap();
+            assert_eq!(answer_bytes(&plain, &[json!("1")]), Ok("1".into()), "{yes}");
+        }
+    }
+
+    #[test]
+    fn a_permission_not_seen_whole_offers_no_yes() {
+        let rule = "────────────────────────────";
+        let dashes = "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌";
+        // A narrow tab: the question wrapped and no command at all (Codex's final review, C1).
+        let wrapped = dialog(&screen(&[rule, " Bash command", " Would you like to run the", " following command?", " ❯ 1. Yes", "   2. No", " Esc to cancel"]), true).unwrap();
+        assert!(!wrapped.seen);
+        assert_eq!(answer_bytes(&wrapped, &[json!("1")]), Err("barred"));
+        assert_eq!(answer_bytes(&wrapped, &[json!("2")]), Ok("2".into()));
+        assert_eq!(answer_bytes(&wrapped, &[json!("esc")]), Ok("\x1b".into()));
+        // Its top went off the screen: only the end of the command is left over its dashes.
+        let cut = dialog(&screen(&["   --prod --force", dashes, " Do you want to proceed?", " ❯ 1. Yes", "   2. No", " Esc to cancel"]), true).unwrap();
+        assert!(!cut.seen);
+        assert_eq!(answer_bytes(&cut, &[json!("1")]), Err("barred"));
+        // Seen whole, but the first choice isn't a plain yes: only the refusal goes.
+        let odd = dialog(&screen(&[rule, " Bash command", dashes, "   npm test", dashes, " Do you want to proceed?", " ❯ 1. Run it in the background", "   2. No", " Esc to cancel"]), true).unwrap();
+        assert!(odd.seen);
+        assert_eq!(odd.barred, vec![1]);
+        // A command between its dashes, an MCP tool's call: seen.
+        let whole = dialog(&screen(&[rule, " Bash command", dashes, "   npm test", dashes, " Do you want to proceed?", " ❯ 1. Yes", "   2. No", " Esc to cancel"]), true).unwrap();
+        assert!(whole.seen);
+        assert_eq!(answer_bytes(&whole, &[json!("1")]), Ok("1".into()));
+        let tool = dialog(&screen(&[rule, " Tool use", "   github - create_issue(title: \"x\") (MCP)", " Do you want to proceed?", " ❯ 1. Yes", "   2. No", " Esc to cancel"]), true).unwrap();
+        assert!(tool.seen);
+        assert!(tool.barred.is_empty());
+        // A question's choices are answers: nothing of this bars them.
+        let question = dialog(&screen(&["Which colour?", "❯ 1. Run it in the background", "  2. Red", "Enter to select · Esc to cancel"]), false).unwrap();
+        assert!(question.barred.is_empty());
     }
 }

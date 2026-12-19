@@ -151,15 +151,24 @@ fn begin(core: &Arc<Core>, conn: &Arc<Conn>, args: &Value) -> Answer {
 /// and the phone told the take is full.
 fn piece(conn: &Arc<Conn>, args: &Value) -> Answer {
     let id = take_arg(args)?;
-    let seq = args.get("seq").and_then(Value::as_u64).ok_or_else(|| fail("bad"))?;
-    let pcm = args.get("pcm").and_then(Value::as_str).ok_or_else(|| fail("bad"))?;
+    let seq = args.get("seq").and_then(Value::as_u64);
+    let pcm = args.get("pcm").and_then(Value::as_str);
     conn.voice_slot(|slot| {
         let Some(Slot::Open(take)) = slot.as_mut().filter(|slot| matches!(slot, Slot::Open(take) if take.id == id)) else {
             return Err(fail("gone"));
         };
-        // Looked at before it is decoded: a piece too long is never read.
-        let bytes = (pcm.len() <= PIECE_BYTES.div_ceil(3) * 4).then(|| pitwall_link::unb64(pcm)).flatten();
-        let Some(bytes) = bytes.filter(|bytes| bytes.len() <= PIECE_BYTES && bytes.len() % 2 == 0 && seq == take.next) else {
+        // Ten quiet seconds drop it here too, not only at the loop's look.
+        if take.heard.elapsed() >= STALE {
+            *slot = None;
+            return Err(fail("gone"));
+        }
+        // Looked at before it is decoded: a piece too long is never read. One without its number,
+        // its sound or with no sound at all drops the take whole, as one out of turn does.
+        let bytes = match (seq, pcm) {
+            (Some(seq), Some(pcm)) if seq == take.next && pcm.len() <= PIECE_BYTES.div_ceil(3) * 4 => pitwall_link::unb64(pcm),
+            _ => None,
+        };
+        let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty() && bytes.len() <= PIECE_BYTES && bytes.len() % 2 == 0) else {
             *slot = None;
             return Err(fail("bad"));
         };
@@ -189,6 +198,8 @@ pub(super) fn end(core: &Arc<Core>, conn: &Arc<Conn>, id: u64, args: &Value) {
     };
     let dropped = args.get("drop").and_then(Value::as_bool) == Some(true);
     let taken = conn.voice_slot(|slot| match slot.take() {
+        // Quiet for ten seconds: dropped, whatever the loop's look hasn't seen yet.
+        Some(Slot::Open(take)) if take.id == take_id && take.heard.elapsed() >= STALE => None,
         Some(Slot::Open(take)) if take.id == take_id => {
             if !dropped && !take.samples.is_empty() {
                 *slot = Some(Slot::Writing(take.id.clone()));
@@ -210,10 +221,26 @@ pub(super) fn end(core: &Arc<Core>, conn: &Arc<Conn>, id: u64, args: &Value) {
         conn.voice_slot(|slot| *slot = None);
         return reply(Err(fail("unsupported")));
     };
+    // One phone's take at a time goes to whisper: another, from a line that came back while the
+    // last one is still written down, is let go at once rather than held in memory behind it.
+    let shared = Arc::clone(&core.door.shared);
+    if shared.voice_writing.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        conn.voice_slot(|slot| *slot = None);
+        return reply(Err(fail("busy")));
+    }
+    /// Lets whisper's place go however the worker ends.
+    struct Writing(Arc<super::Shared>);
+    impl Drop for Writing {
+        fn drop(&mut self) {
+            self.0.voice_writing.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    let writing = Writing(shared);
     let core: Weak<Core> = Arc::downgrade(core);
     let spawned = std::thread::Builder::new().name("phone-voice".into()).spawn({
         let conn = Arc::clone(conn);
         move || {
+            let _writing = writing;
             let Take { id: take_id, samples, model, language, prompt, .. } = take;
             let samples: Vec<f32> = samples.into_iter().map(|sample| f32::from(sample) / 32768.0).collect();
             let written = ear.write_down(model, &samples, &language, &prompt);

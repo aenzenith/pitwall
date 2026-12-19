@@ -1893,6 +1893,12 @@ pub fn phone_device_voice(app: AppHandle, id: String, on: bool) -> Result<(), St
     app.state::<AppState>().core.phone_device_voice(&id, on)
 }
 
+/// Settings › Telefon's "Kilit ekranında proje adı" for a paired phone.
+#[tauri::command]
+pub fn phone_device_names(app: AppHandle, id: String, on: bool) -> Result<(), String> {
+    app.state::<AppState>().core.phone_device_names(&id, on)
+}
+
 /// Forgets a paired phone; it can come in no more.
 #[tauri::command]
 pub async fn phone_device_remove(app: AppHandle, id: String) -> Result<(), String> {

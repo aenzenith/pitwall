@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use pitwall_link::rights::{Level, Terminal};
-use pitwall_link::view::{CommandRow, FuelRow, LapsRow, PhoneView, ProjectRow, RunRow, SessionRow, TabRow, WaitRow};
+use pitwall_link::view::{CommandRow, FuelRow, LapsRow, NoticesRow, PhoneView, ProjectRow, RunRow, SessionRow, TabRow, WaitRow};
 use serde_json::Value;
 
 use super::conn::Conn;
@@ -266,6 +266,7 @@ impl Core {
             tabs: Vec::new(),
             runs,
             delta,
+            notices: Default::default(),
             seq: 0,
         };
         Base { view, sessions, waits, tabs, shells: settings.phone_door.shells }
@@ -299,6 +300,10 @@ impl Core {
             .collect();
         if terminal >= Terminal::Watch {
             view.tabs = base.tabs.iter().filter(|(_, shell)| !*shell || base.shells).map(|(row, _)| row.clone()).collect();
+        }
+        // What the Mac holds of this phone's wakes and news, never the address.
+        if let Some(device) = self.door.shared.store().device(&conn.device) {
+            view.notices = NoticesRow { wake: device.push.is_some(), events: device.push_events.clone(), news: device.news.is_some(), names: device.names };
         }
         view
     }

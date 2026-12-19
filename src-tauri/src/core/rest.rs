@@ -315,7 +315,7 @@ impl Core {
                 .filter_map(|view| Some((view.id, Agent::of_tab(&view.kind)?, view.apart || view.pinned || view.elevated)))
                 .collect()
         };
-        let tabs: Vec<(u64, Agent, bool)> = tabs.into_iter().map(|(id, agent, kept)| (id, agent, kept || self.shown.has(id))).filter(|(_, _, kept)| !kept).collect();
+        let tabs: Vec<(u64, Agent, bool)> = tabs.into_iter().map(|(id, agent, kept)| (id, agent, kept || self.shown.has(id) || self.phone_keeps(id))).filter(|(_, _, kept)| !kept).collect();
         if tabs.is_empty() {
             return Vec::new();
         }
@@ -392,7 +392,13 @@ impl Core {
     /// `idle`'s session rests: written down first, so that it stands idle from the moment its
     /// process is gone, then its agent asked to end.
     fn rest(&self, idle: &Idle) {
-        self.rests().insert(
+        let mut rests = self.rests();
+        // A phone that began to watch it or write into it since it was weighed keeps it up: looked
+        // at under the rests' lock, which a phone's keys are written under (`write_unrested`).
+        if self.phone_keeps(idle.tab) {
+            return;
+        }
+        rests.insert(
             idle.tab,
             Rest {
                 agent: idle.agent,
@@ -408,6 +414,7 @@ impl Core {
                 held: Vec::new(),
             },
         );
+        drop(rests);
         self.show_rest(idle.tab, Some(RestState::Resting));
         process::end_process(idle.pid, false);
     }
@@ -538,6 +545,18 @@ impl Core {
                 thread::sleep(Duration::from_millis(30));
             }
         });
+    }
+
+    /// `data` written into tab `id` while its session doesn't rest, the look and the write under
+    /// the rests' lock (`rest` begins under it too); false, nothing written, while it rests.
+    pub(super) fn write_unrested(&self, id: u64, data: &str) -> bool {
+        let rests = self.rests();
+        if rests.contains_key(&id) {
+            return false;
+        }
+        self.tab_input(id, data);
+        drop(rests);
+        true
     }
 
     /// What is typed into tab `id` while its session rests: taken here, held for the session, and

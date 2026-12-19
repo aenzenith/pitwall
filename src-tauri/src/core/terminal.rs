@@ -1242,6 +1242,11 @@ impl Core {
         if self.rest_typed(id, data) {
             return;
         }
+        self.tab_input(id, data);
+    }
+
+    /// `data` into tab `id`'s input as it stands, resting or not (`write_terminal` looks first).
+    pub(super) fn tab_input(&self, id: u64, data: &str) {
         if let Some(session) = self.terminal_sessions().get(&id) {
             let _ = session.input.send(data.to_string());
         }
@@ -1404,6 +1409,20 @@ impl Core {
         let sessions = self.terminal_sessions();
         let session = sessions.get(&id)?;
         Some(TabFacts { shell: session.pid, size: session.pane.size(), start: session.start })
+    }
+
+    /// When tab `id` was opened (a phone's watch of an agent's tab waits so long for its agent).
+    #[cfg(unix)]
+    pub(super) fn terminal_opened(&self, id: u64) -> Option<Instant> {
+        self.terminal_sessions().get(&id).map(|session| session.opened)
+    }
+
+    /// For a test: tab `id` as if it was opened `by` earlier.
+    #[cfg(all(test, unix))]
+    pub(super) fn age_terminal(&self, id: u64, by: Duration) {
+        if let Some(session) = self.terminal_sessions().get_mut(&id) {
+            session.opened -= by;
+        }
     }
 
     /// Tab `id` is one of the laps' own (`TerminalView::apart`).

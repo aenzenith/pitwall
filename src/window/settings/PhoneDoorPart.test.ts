@@ -5,7 +5,7 @@ import type { PhoneStatus, Snapshot } from "../../lib/types";
 
 const api = vi.hoisted(() => ({
   phoneStatus: vi.fn(), phoneDoorSet: vi.fn(), phonePairStart: vi.fn(), phonePairAnswer: vi.fn(),
-  phonePairCancel: vi.fn(), phoneDeviceSet: vi.fn(), phoneDeviceRemove: vi.fn(), phoneCut: vi.fn(), phoneRekey: vi.fn(),
+  phonePairCancel: vi.fn(), phoneDeviceSet: vi.fn(), phoneDeviceNames: vi.fn(), phoneDeviceRemove: vi.fn(), phoneCut: vi.fn(), phoneRekey: vi.fn(),
 }));
 vi.mock("../../lib/store", async () => ({ api, snapshot: (await import("vue")).ref(null), visible: (await import("vue")).ref(true) }));
 vi.mock("../../lib/i18n", () => ({ t: (key: string, params?: Record<string, unknown>) => key + (params ? JSON.stringify(params) : "") }));
@@ -85,8 +85,12 @@ describe("phone door visibility and settings", () => {
     expect(host.textContent).toContain("phoneDoor.error");
   });
   it("confirms removal and key renewal and disconnects the chosen phone", async () => {
-    const status = base(); status.devices = [{ id: "pixel", name: "Pixel 9", level: "manage", terminal: "write", voice: true, pairedAt: 0, seen: null, connected: true, watching: [], key: "ccdd" }];
+    const status = base(); status.devices = [{ id: "pixel", name: "Pixel 9", level: "manage", terminal: "write", voice: true, pairedAt: 0, seen: null, connected: true, watching: [], key: "ccdd", wake: true, wakeEvents: ["asked"], news: false, names: false }];
     api.phoneStatus.mockResolvedValue(status); mount(PhoneDoorPart, { seen: true }); await flush();
+    // Names on the lock screen are this phone's alone, off until the user turns them on here.
+    const names = [...host.querySelectorAll("label")].find((row) => row.textContent?.includes("phoneDoor.names"))!.querySelector<HTMLInputElement>('[role="switch"]')!;
+    expect(names.checked).toBe(false); names.click(); await flush();
+    expect(api.phoneDeviceNames).toHaveBeenCalledWith("pixel", true);
     button("phoneDoor.cut").click(); await flush(); expect(api.phoneCut).toHaveBeenCalledWith("pixel");
     button("phoneDoor.remove").click(); await flush(); expect(api.phoneDeviceRemove).not.toHaveBeenCalled();
     document.querySelector<HTMLDialogElement>("dialog")!.querySelectorAll("button")[1].click(); await flush();

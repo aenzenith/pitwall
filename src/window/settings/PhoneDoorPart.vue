@@ -77,6 +77,20 @@ async function confirm(): Promise<void> {
   if (!ask) return;
   if (await run(() => ask.id ? api.phoneDeviceRemove(ask.id) : api.phoneRekey())) confirmation.value = null;
 }
+function names(id: string, event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const next = input.checked; input.checked = !next;
+  void run(() => api.phoneDeviceNames(id, next));
+}
+// The phone channel's boxes, in the words a phone's `push.set` names them (`relay::BOXES`).
+const BOXES = ["asked", "permission", "finished", "crashed", "fuel", "card", "lapDone", "lapFailed", "code", "mail"] as const;
+type Box = (typeof BOXES)[number];
+function wakeLine(device: PhoneStatus["devices"][number]): string {
+  if (!device.wake) return t("phoneDoor.wakeNone");
+  const boxes = device.wakeEvents.filter((word): word is Box => (BOXES as readonly string[]).includes(word));
+  if (!boxes.length) return t("phoneDoor.wakeNoEvents");
+  return boxes.map(word => t(`phoneDoor.box.${word}`)).join(" · ");
+}
 function seen(at: number | null): string {
   return at === null ? t("phoneDoor.never") : new Date(at).toLocaleString(snapshot.value?.language ?? "en");
 }
@@ -132,6 +146,17 @@ function seen(at: number | null): string {
         <span v-if="device.connected" class="badge on">{{ t("phoneDoor.connected") }}</span>
       </div>
       <PhoneRights :level="device.level" :terminal="device.terminal" :voice="device.voice" :disabled="busy" @change="patch => run(() => patch.voice === undefined ? api.phoneDeviceSet(device.id, patch) : api.phoneDeviceVoice(device.id, patch.voice))" />
+      <div class="row">
+        <span class="name"><span>{{ t("phoneDoor.wake") }}</span><small>{{ wakeLine(device) }}</small></span>
+      </div>
+      <label data-h="row" class="row">
+        <span class="name">
+          <span>{{ t("phoneDoor.names") }}</span>
+          <small>{{ t("phoneDoor.namesHint") }}</small>
+          <small v-if="device.names && !device.news">{{ t("phoneDoor.namesWaiting") }}</small>
+        </span>
+        <input type="checkbox" role="switch" data-h="switch" :checked="device.names" :disabled="busy" @change="names(device.id, $event)" />
+      </label>
       <div class="actions">
         <button type="button" data-h="btn" class="control" :disabled="busy || !device.connected" @click="run(() => api.phoneCut(device.id))">{{ t("phoneDoor.cut") }}</button>
         <button type="button" data-h="btn" class="control" :disabled="busy" @click="confirmation = { id: device.id, name: device.name }">{{ t("phoneDoor.remove") }}</button>

@@ -13,13 +13,13 @@
         "zh-Hans": "在 Android 手机上使用 Pitwall"
       },
       "body": {
-        "en": "Pair your phone in Settings › Phone and keep an eye on your agents from the couch: answer what they ask, follow the terminals and even type into them. It talks to your Mac directly, over your network or Tailscale.",
-        "tr": "Telefonunu Ayarlar › Telefon'dan eşleştir, ajanlarını koltuktan takip et: sorduklarını yanıtla, terminalleri izle, istersen yaz. Telefon Mac'ine doğrudan, kendi ağın ya da Tailscale üzerinden bağlanır.",
-        "de": "Koppel dein Handy unter Einstellungen › Telefon und behalte deine Agenten vom Sofa aus im Blick: beantworte ihre Fragen, schau den Terminals zu und tipp sogar hinein. Es spricht direkt mit deinem Mac, über dein Netz oder Tailscale.",
-        "es": "Vincula tu móvil en Ajustes › Teléfono y sigue a tus agentes desde el sofá: responde lo que preguntan, mira las terminales e incluso escribe en ellas. Habla directamente con tu Mac, por tu red o por Tailscale.",
-        "ru": "Подключите телефон в Настройках › Телефон и следите за агентами с дивана: отвечайте на их вопросы, смотрите терминалы и даже пишите в них. Телефон связывается с Mac напрямую — через вашу сеть или Tailscale.",
-        "ja": "設定 › 電話 でスマホをペアリングすれば、ソファからエージェントを見守れます。質問に答えたり、ターミナルを見たり、入力したりもできます。Mac とは自宅のネットワークか Tailscale で直接つながります。",
-        "zh-Hans": "在 设置 › 手机 中配对手机，躺在沙发上也能照看你的代理：回答它们的提问、查看终端，甚至直接输入。手机通过你的网络或 Tailscale 直接连接 Mac。"
+        "en": "Pair it in Settings › Phone: it tells you when an agent needs you, and you answer from the couch, watch the terminals or type into them. It talks straight to your Mac, over your network or Tailscale.",
+        "tr": "Telefonunu Ayarlar › Telefon'dan eşleştir: bir ajan seni beklediğinde haber verir, sen de koltuktan yanıtlarsın, terminalleri izler ya da yazarsın. Mac'ine doğrudan, kendi ağın ya da Tailscale üzerinden bağlanır.",
+        "de": "Koppel dein Handy unter Einstellungen › Telefon: Es meldet sich, wenn ein Agent dich braucht, und du antwortest vom Sofa, schaust den Terminals zu oder tippst hinein. Es spricht direkt mit deinem Mac, über dein Netz oder Tailscale.",
+        "es": "Vincula tu móvil en Ajustes › Teléfono: te avisa cuando un agente te necesita, y respondes desde el sofá, miras las terminales o escribes en ellas. Habla directamente con tu Mac, por tu red o por Tailscale.",
+        "ru": "Подключите телефон в Настройках › Телефон: он сообщит, когда агент вас ждёт, а вы ответите с дивана, посмотрите терминалы или напишете в них. Телефон связывается с Mac напрямую — через вашу сеть или Tailscale.",
+        "ja": "設定 › 電話 でスマホをペアリングすると、エージェントがあなたを待っているときに知らせてくれます。ソファから答えたり、ターミナルを見たり、入力したりもできます。Mac とは自宅のネットワークか Tailscale で直接つながります。",
+        "zh-Hans": "在 设置 › 手机 中配对手机：代理需要你时它会提醒你，你可以躺在沙发上回答、查看终端，甚至直接输入。手机通过你的网络或 Tailscale 直接连接 Mac。"
       }
     },
     {
