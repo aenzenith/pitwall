@@ -121,11 +121,16 @@ export function agoDays(at: number, now: number): string {
 /** The site of the user guide. */
 const GUIDE = "https://pitwall.aenzenith.com";
 
-/** A section of the user guide, in the app's language: English at `/docs`, the others under
+/** A page of the site, in the app's language: English at its own address, the others under
  * their own prefix (Chinese as `zh`). Opened in the browser, only when clicked (`open_url`). */
-export function guideUrl(page: string, section: string): string {
+export function siteUrl(path: string): string {
   const lang = language.value === "zh-Hans" ? "zh" : language.value;
-  return `${GUIDE}${lang === "en" ? "" : `/${lang}`}/docs/${page}#${section}`;
+  return `${GUIDE}${lang === "en" ? "" : `/${lang}`}/${path}`;
+}
+
+/** A section of the user guide, in the app's language (`siteUrl`). */
+export function guideUrl(page: string, section: string): string {
+  return `${siteUrl(`docs/${page}`)}#${section}`;
 }
 
 const PHASES: Record<NonNullable<Project["phase"]>, Key> = {

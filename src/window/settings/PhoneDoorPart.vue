@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import KitSelect from "../../components/KitSelect.vue";
+import { siteUrl } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { api, snapshot, visible } from "../../lib/store";
 import type { PhoneDoor, PhoneStatus } from "../../lib/types";
@@ -98,7 +99,7 @@ function seen(at: number | null): string {
 <template>
   <div class="phone-door" @change.stop>
     <label data-h="row" class="row">
-      <span class="name"><span>{{ t("phoneDoor.enable") }}</span><small>{{ t("phoneDoor.explain") }}</small></span>
+      <span class="name"><span>{{ t("phoneDoor.enable") }}</span><small>{{ t("phoneDoor.explain") }}</small><button type="button" class="link" @click.prevent="api.openUrl(siteUrl('mobile'))">{{ t("phoneDoor.getApp") }}</button></span>
       <input type="checkbox" role="switch" data-h="switch" :checked="door.on" :disabled="busy" @change="check('on', $event)" />
     </label>
 
@@ -188,6 +189,10 @@ function seen(at: number | null): string {
 .name { display: flex; flex-direction: column; gap: 3px; }
 .name small, .note { font-size: 12px; line-height: 1.45; color: var(--muted); }
 .note { margin: 2px 0 0; }
+/* The phone app's page on the site, under the switch's words: a link, never the switch. */
+.link { align-self: flex-start; margin-top: 3px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 12px; color: var(--soft); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.link::after { content: " ↗"; }
+.link:hover { color: var(--lit); text-decoration-color: currentColor; }
 .error { margin: 6px 0 0; }
 .num { width: 100px; font-variant-numeric: tabular-nums; }
 .host { align-items: flex-start; }
