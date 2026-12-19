@@ -275,10 +275,14 @@ fn serves_a_real_phone() {
         };
         core.lap_save(lap).unwrap();
     }
+    // A stand-in for whisper: a phone's take is written down as "merhaba", its length noted.
+    let ear = FakeEar::new();
+    core.phone_set_ear(ear.clone());
     let status = core.phone_pair_start("manage", "write").unwrap();
     std::fs::write(dir.join("qr.txt"), status.pairing.unwrap().qr.unwrap()).unwrap();
     let deadline = Instant::now() + Duration::from_secs(secs);
     let mut said = false;
+    let path = project.to_string_lossy().into_owned();
     while Instant::now() < deadline {
         if let Some(pairing) = core.phone_status().pairing {
             if pairing.stage == "confirm" && !said {
@@ -287,6 +291,17 @@ fn serves_a_real_phone() {
                 said = true;
             }
         }
+        // `touch fire` in the folder: a permission wait of the project's, as Claude's hook tells it.
+        if std::fs::remove_file(dir.join("fire")).is_ok() {
+            core.signals(vec![signal(crate::core::signals::SignalKind::ClaudePermission, &path)]);
+        }
+        // `touch names`: the Mac's "Kilit ekranında proje adı" turned on for the paired phone.
+        if std::fs::remove_file(dir.join("names")).is_ok() {
+            for device in core.phone_status().devices {
+                core.phone_device_names(&device.id, true).unwrap();
+            }
+        }
+        std::fs::write(dir.join("voice.json"), serde_json::to_vec(&ear.heard.lock().unwrap().iter().map(Vec::len).collect::<Vec<_>>()).unwrap()).unwrap();
         std::thread::sleep(Duration::from_millis(50));
     }
     let cards: Vec<Value> = core.board_state().iter().map(|card| json!({ "title": card.title, "column": format!("{:?}", card.column) })).collect();
