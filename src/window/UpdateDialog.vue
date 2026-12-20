@@ -8,10 +8,10 @@ import Spinner from "../components/Spinner.vue";
 import { useBackdropClose } from "../lib/dialog";
 import { openUnfocused, useReturnFocus } from "../lib/dialogFocus";
 import { settleForUpdate } from "../lib/fileEdit";
-import { updateError } from "../lib/format";
+import { agentKey, updateError } from "../lib/format";
 import { t } from "../lib/i18n";
 import { api } from "../lib/store";
-import type { RestartPlan, UpdateView } from "../lib/types";
+import { isAgent, type Agent, type RestartPlan, type UpdateView } from "../lib/types";
 
 /**
  * Names the new version and asks before the restart that installs it. What the restart would do to
@@ -51,15 +51,14 @@ onMounted(() => {
   if (!manual) void api.updatePlan().then((answer) => (plan.value = answer), () => undefined);
 });
 
-type Row = { mark: "claude" | "codex" | "terminal" | "server"; working?: boolean; name: string; sub: string; outcome: string };
+type Row = { mark: Agent | "terminal" | "server"; working?: boolean; name: string; sub: string; outcome: string };
 
 /** Cut off for good: a custom command running on its own, an administrator's tab (Windows), and in
  * a tab opened again an agent's turn at work or a command in its shell. */
 const cut = computed<Row[]>(() =>
   (plan.value?.cut ?? []).map((entry) => {
     const name = `${entry.project} · ${entry.name}`;
-    if (entry.kind === "claude") return { mark: "claude", working: true, name, sub: t("update.cut.claude"), outcome: t("update.cut.claudeOutcome") };
-    if (entry.kind === "codex") return { mark: "codex", working: true, name, sub: t("update.cut.claude.codex"), outcome: t("update.cut.claudeOutcome") };
+    if (isAgent(entry.kind)) return { mark: entry.kind, working: true, name, sub: t(agentKey("update.cut.claude", entry.kind)), outcome: t("update.cut.claudeOutcome") };
     if (entry.kind === "admin") return { mark: "terminal", name, sub: t("update.cut.admin"), outcome: t("update.cut.adminOutcome") };
     return { mark: "terminal", name, sub: t("update.cut.command"), outcome: t("update.cut.commandOutcome") };
   }),

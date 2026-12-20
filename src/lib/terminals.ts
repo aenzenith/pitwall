@@ -7,12 +7,14 @@ import { Terminal, type ITheme, type IWindowsPty } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { computed, reactive, ref, watch, type Ref } from "vue";
 
-import { accountLabel, accountName, codexAccounts } from "./accounts";
+import { accountByIdOf, accountName, codexAccounts } from "./accounts";
 import { t } from "./i18n";
 import { isLinux, isMac, isWindows, keys, primary, terminalChord, windowsBuild } from "./platform";
 import { api, panelPlaces } from "./store";
 import { resolvedTheme, themeAt, type ResolvedTheme } from "./theme";
+import { agentOf } from "./types";
 import type { ClaudeAccount, TerminalView } from "./types";
+import { agentKey } from "./format";
 
 /**
  * The window's terminal views. Each open project terminal gets one xterm, made the first time
@@ -1033,16 +1035,16 @@ export function codexAccountName(account: ClaudeAccount): string {
 /** The name a tab shows beside its own: the account its agent runs with (a Codex tab's a Codex
  * account, any other's a Claude account), when it is another than the main one and still listed. */
 export function tabAccountLabel(view: TerminalView | undefined): string | null {
-  if (view?.kind !== "codex") return accountLabel(view?.account);
-  const account = view.account ? codexAccounts.value.find((each) => each.id === view.account) : null;
-  return account && !account.main ? codexAccountName(account) : null;
+  // A shell tab's, a chat's: Claude's.
+  const account = accountByIdOf(agentOf(view?.kind), view?.account);
+  return account && !account.main ? accountName(account) : null;
 }
 
 /** A terminal's tooltip, on its tab and its pane's head: what they show short said whole (the
  * account it runs with, an administrator's shield), then how to rename it. */
 export function terminalTip(view: TerminalView | undefined): string {
   const account = tabAccountLabel(view);
-  const by = view?.by && t(view.by === "codex" ? "terminal.byRadio.codex" : "terminal.byRadio");
+  const by = view?.by && t(agentKey("terminal.byRadio", view.by));
   return [view?.rest && t("terminal.rest.tip"), by, account && t("terminal.accountTip", { name: account }), view?.elevated && t("terminal.adminTip"), t("terminal.renameHint")]
     .filter(Boolean)
     .join("\n");

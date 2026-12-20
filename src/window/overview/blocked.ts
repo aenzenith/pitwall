@@ -6,6 +6,7 @@
 
 import { onBeforeUnmount, ref, shallowRef, watch, type Ref } from "vue";
 
+import { partOf } from "../../lib/agentParts";
 import { blockedSessions, readBlockedOffer, type BlockedOffer } from "../../lib/blockedOffer";
 import { lanes } from "../../lib/overview";
 import { panelMeasure } from "../../lib/panel";
@@ -172,7 +173,7 @@ export function useBlockedMarks(): void {
       lanes.value
         .flatMap((lane) => lane.agents)
         .flatMap((agent) => {
-          const tab = agent.agent === "claude" && agent.state === "finished" ? offerTab(agent.session) : null;
+          const tab = partOf(agent.agent).blockedOffer && agent.state === "finished" ? offerTab(agent.session) : null;
           return tab === null ? [] : [`${agent.session} ${agent.since} ${tab}`];
         })
         .join("\n"),

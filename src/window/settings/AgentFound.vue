@@ -47,7 +47,7 @@ function close(): void {
 </script>
 
 <template>
-  <div v-if="found && found.id === 'codex' && !hidden" class="found" data-h="pane" data-cut="8 8 8 8" role="status">
+  <div v-if="found && !found.presumed && !hidden" class="found" data-h="pane" data-cut="8 8 8 8" role="status">
     <AgentMark :agent="found.id" :size="20" />
     <div class="text">
       <span class="title">{{ t("agents.found.title.codex") }}</span>

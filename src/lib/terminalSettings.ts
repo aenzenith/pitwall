@@ -10,6 +10,8 @@ import { computed } from "vue";
 import { agentOn } from "./agents";
 import { chatSettings } from "./chat/open";
 import { snapshot } from "./store";
+import { partOf } from "./agentParts";
+import { isAgent } from "./types";
 import type { Agent, Settings } from "./types";
 
 /** A double click on the tab row's empty part, in the open panel: nothing (the default), a Claude
@@ -43,12 +45,13 @@ export const terminalSettings = computed<TerminalSettings>(() => readTerminal(sn
 
 /** The agent a double click's choice needs on; none for the others. */
 export function doubleClickAgent(choice: DoubleClick): Agent | null {
-  if (choice === "claude" || choice === "newClaude" || choice === "chat") return "claude";
-  return choice === "codex" ? "codex" : null;
+  // A new Claude tab, and a chat, are Claude's; an agent's own word is that agent's.
+  if (choice === "newClaude" || choice === "chat") return "claude";
+  return isAgent(choice) ? choice : null;
 }
 
 /** An ended session of `agent` clicked (the terminals' history, the Sessions page, the Today page,
  * a card) opens in a chat: "Claude açılınca" (or "Codex açılınca") says Sohbet and the agent is on. */
 export function sessionsOpenInChat(agent: Agent = "claude"): boolean {
-  return (agent === "codex" ? chatSettings.value.codexOpen : chatSettings.value.open) === "chat" && agentOn(agent);
+  return partOf(agent).opensChat(chatSettings.value) && agentOn(agent);
 }

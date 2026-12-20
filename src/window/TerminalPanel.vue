@@ -12,15 +12,15 @@ import HoverTip from "../components/HoverTip.vue";
 import Icon from "../components/Icon.vue";
 import ProjectPicker from "../components/ProjectPicker.vue";
 import { moveChoice } from "../lib/accountMove";
-import { agentOn } from "../lib/agents";
+import { agentOn, agentsOn } from "../lib/agents";
 import { handOff } from "../lib/chat/draft";
-import { opensChat, opensCodexChat, startChat } from "../lib/chat/open";
+import { chatSettings, startChat } from "../lib/chat/open";
 import type { ChatAgent } from "../lib/chat/wire";
 import { peekChat } from "../lib/chat/store";
 import type { ChatOutgoing } from "../lib/chat/wire";
 import { depJobName, depJobs } from "../lib/deps";
 import { showFiles } from "../lib/explorer";
-import { commandFaded } from "../lib/format";
+import { agentKey, commandFaded } from "../lib/format";
 import { shellRequest } from "../lib/flag";
 import { holding, moving as movingCard } from "../lib/holding";
 import { t } from "../lib/i18n";
@@ -126,7 +126,8 @@ import { sessionWaits } from "../lib/sessions";
 import { lapNewIn } from "../lib/laps";
 import { shellIcon } from "../lib/shells";
 import { settingsAsked } from "../lib/projectSettings";
-import { projectCodexChoice } from "../lib/start";
+import { partOf } from "../lib/agentParts";
+import { choiceAgent, projectChoiceOf } from "../lib/start";
 import { api, now, panelPlaces, rootPlace, sessions, snapshot, visible } from "../lib/store";
 import { useHoverTip } from "../lib/hoverTip";
 import { distinctNames } from "../lib/tabs";
@@ -137,6 +138,7 @@ import { firstPick, SEND_KEY, sendBox, sendCounts, sendKey, sendLocks, type Skip
 import { doubleClickAgent, terminalSettings } from "../lib/terminalSettings";
 import { attach, findKey, finds, findStep, fitView, focusView, lent, measure, openFind, paneKeys, showTabs, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
+import { isAgent } from "../lib/types";
 import type { Agent, AgentStartChoice, ChatStartChoice, Project, SessionRow, Shell, ShellChoice, TerminalView } from "../lib/types";
 import { foldInto, growFrom, letKitGo, swapBox } from "../lib/winMotion";
 import AddMenu from "./AddMenu.vue";
@@ -1048,7 +1050,7 @@ async function openFromMenu(path: string, kind: "shell" | "chat" | Agent): Promi
   if (!(await turnTo(path))) return;
   if (kind === "shell") void openTerminal(false);
   else if (kind === "chat") void openChat();
-  else void openTerminal(true, kind === "codex" ? projectCodexChoice(props.project) : null);
+  else void openTerminal(true, ownStart(kind));
 }
 
 /** The dev server's output, in the panel; shown already, it stays. */
@@ -1332,7 +1334,7 @@ async function openChat(
       await new Promise((resolve) => setTimeout(resolve, COLLAPSE_MS + 60));
     }
     const sent = typeof prompt === "string" ? { text: prompt, images: [], documents: [], priority: "next" as const, pasted: false } : prompt;
-    const opened = await startChat(props.project.path, { agent, start: agent === "codex" ? null : start, prompt: sent, exact });
+    const opened = await startChat(props.project.path, { agent, start: partOf(agent).chatTakesStart ? start : null, prompt: sent, exact });
     if (!opened) return false;
     if (opened.kind !== "tab") {
       notice.value = opened.kind;
@@ -1357,7 +1359,6 @@ const emptyBox = ref<InstanceType<typeof TerminalEmpty> | null>(null);
  * with what was typed. Claude's tab here is always the terminal: the box names the chat apart. */
 function launchEmpty(request: EmptyStart, where: Place | null = null): Promise<boolean> {
   const prompt = request.text || null;
-  const codex = request.kind === "codex" ? projectCodexChoice(props.project) : null;
   // Sent from the panel's own box: its leave and the new view's arrival are drawn (`emptyGoing`).
   if (!where) {
     emptyGoing.value = true;
@@ -1370,7 +1371,7 @@ function launchEmpty(request: EmptyStart, where: Place | null = null): Promise<b
       ? openChat(where, chat ? chat.start : request.start, chat?.message ?? prompt, chat?.later ?? null, chat?.exact ?? false)
       : request.kind === "shell"
         ? openTerminal(false, null, where, request.shell, null, prompt)
-        : openTerminal(true, request.start ?? codex, where, null, null, prompt, request.images ?? []);
+        : openTerminal(true, request.start ?? ownStart(request.kind), where, null, null, prompt, request.images ?? []);
   return opened
     .catch(() => false)
     .then((ok) => {
@@ -1479,19 +1480,20 @@ function addMenu(event: Event): void {
 }
 
 /** What "+" says it opens: a tab or the agents that are on. */
-const addLabel = computed(() => {
-  const claude = agentOn("claude");
-  if (!agentOn("codex")) return t("terminal.add");
-  return claude ? t("terminal.add.all") : t("terminal.add.codex");
-});
+const addLabel = computed(() => (agentsOn.value.length > 1 ? t("terminal.add.all") : t(agentKey("terminal.add", agentsOn.value[0] ?? "claude"))));
 
-/** A new agent's tab as the project's settings say: Claude's, or Codex's while Claude is off. */
+/** How a tab of `agent` starts as the project's settings say: Claude's as no start (the core
+ * reads them), any other's with them said. */
+function ownStart(agent: Agent): AgentStartChoice | null {
+  return partOf(agent).bare ? null : projectChoiceOf(props.project, agent);
+}
+
+/** A new agent's tab as the project's settings say: Claude's, or the first one on while Claude is
+ * off. While Settings › Terminal says "Sohbet" for it ("… açılınca"), a chat of it. */
 function openAgent(agent: Agent | null = null, account: string | null = null): void {
-  const which = agent ?? (agentOn("claude") || !agentOn("codex") ? "claude" : "codex");
-  if (which === "claude") return void openClaude(null, null, account);
-  // While Settings › Terminal says "Sohbet" for Codex (Codex açılınca), a Codex chat.
-  if (opensCodexChat()) return void openChatTab("codex", null, null, account);
-  void openTerminal(true, which === "codex" ? projectCodexChoice(props.project) : null, null, null, account);
+  const which = agent ?? agentsOn.value[0] ?? "claude";
+  if (partOf(which).opensChat(chatSettings.value)) return void openChatTab(which, null, null, account);
+  void openTerminal(true, ownStart(which), null, null, account);
 }
 
 /**
@@ -1500,9 +1502,10 @@ function openAgent(agent: Agent | null = null, account: string | null = null): v
  * Claude says "Sohbet" (Claude açılınca), a chat (lib/chat/open) with the same start and account,
  * placed as the terminal would be. "+" keeps both, Yeni Claude and Yeni sohbet, as rows of their own.
  */
-async function openClaude(start: AgentStartChoice | null = null, where: Place | null = null, account: string | null = null): Promise<void> {
-  if (!opensChat()) return void (await openTerminal(true, start, where, null, account));
-  await openChatTab("claude", start, where, account);
+async function openAgentTab(agent: Agent, start: AgentStartChoice | null = null, where: Place | null = null, shell: ShellChoice | null = null): Promise<void> {
+  const part = partOf(agent);
+  if (!part.tabsAsChat || !part.opensChat(chatSettings.value)) return void (await openTerminal(true, start ?? ownStart(agent), where, shell));
+  await openChatTab(agent, start, where, null);
 }
 
 /** A chat of `agent` placed as a terminal would be, with its start (Claude's) and account. */
@@ -1511,7 +1514,7 @@ async function openChatTab(agent: ChatAgent, start: AgentStartChoice | null, whe
   opening.value = true;
   try {
     // The trust question (once per project) may come first; the tab is shown once it opens.
-    const opened = await startChat(props.project.path, { agent, start: agent === "codex" ? null : start, account });
+    const opened = await startChat(props.project.path, { agent, start: partOf(agent).chatTakesStart ? start : null, account });
     if (opened?.kind !== "tab") return;
     const id = opened.view.id;
     asked = id;
@@ -2401,10 +2404,9 @@ function onRowDouble(): void {
   const choice = terminalSettings.value.doubleClick;
   const agent = doubleClickAgent(choice);
   if (agent && !agentOn(agent)) return;
-  if (choice === "claude") void openClaude();
+  if (isAgent(choice)) void openAgentTab(choice);
   else if (choice === "tab") void openTerminal();
   else if (choice === "newClaude") void openTerminal(true);
-  else if (choice === "codex") void openTerminal(true, projectCodexChoice(props.project));
   else if (choice === "chat") void openChat();
   else if (choice === "fill") growPanel();
   else if (choice === "stand") standTo(props.stand === "dock" ? "float" : props.stand === "float" ? "dock" : (snapshot.value?.settings.terminalPlace?.back ?? "dock"));
@@ -2527,7 +2529,7 @@ function tabSession(term: TerminalView): { agent: Agent; id: string } | null {
     // A new Codex chat's id is Codex's to give (its thread's): until the thread answers, the view
     // holds the one Pitwall made for the tab, which no Codex session has. The chat's own frames
     // name the thread once there is one.
-    const id = agent === "codex" ? (model ? model.session : term.chat?.state === "starting" ? null : (term.chat?.session ?? null)) : (model?.session ?? term.chat?.session ?? null);
+    const id = partOf(agent).chatIdTold ? (model ? model.session : term.chat?.state === "starting" ? null : (term.chat?.session ?? null)) : (model?.session ?? term.chat?.session ?? null);
     return id ? { agent, id } : null;
   }
   const rank = (row: SessionRow): number[] => [row.phase === "ended" ? 0 : 1, row.agent === term.kind ? 1 : 0, row.since ?? 0];
@@ -3541,7 +3543,7 @@ defineExpose({ openTerminal, closeShown });
           :opening="opening"
           :shells="shells"
           :launch="launchEmpty"
-          @open="(where, claude, start, shell) => (claude && start?.agent !== 'codex' ? openClaude(start, where) : openTerminal(claude, start, where, shell))"
+          @open="(where, claude, start, shell) => (claude ? openAgentTab(choiceAgent(start), start, where, shell) : openTerminal(claude, start, where, shell))"
           @open-chat="(where) => openChat(where)"
           @settings="emit('openSettings')"
           @close="close"

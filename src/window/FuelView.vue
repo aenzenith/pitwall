@@ -8,9 +8,10 @@ import Rich from "../components/Rich.vue";
 import Spinner from "../components/Spinner.vue";
 import { accountInUse, accountName, askLoginEnds, loginEndedOn, severalAccounts } from "../lib/accounts";
 import { agentName, multiAgent } from "../lib/agents";
-import { codexFuel, fuelAgents, fuelPicked as picked, fuelShown as agent } from "../lib/codexFuel";
+import { partOf } from "../lib/agentParts";
+import { fuelAgents, fuelPicked as picked, fuelShown as agent } from "../lib/codexFuel";
 import { duration } from "../lib/day";
-import { ago } from "../lib/format";
+import { agentKey, ago } from "../lib/format";
 import { chatGptShares, clockText, cluster, errorKeys, isStale, leftAtRefill, pace as paceOf } from "../lib/fuel";
 import { language, t } from "../lib/i18n";
 import { openInPanel } from "../lib/panel";
@@ -45,10 +46,11 @@ const MIN_SPIN_MS = 500;
 /** More than one agent with a part on the page (`fuelAgents`): the picker at the page's top, each
  * with its accounts' chip. With Claude alone the page is as it was. `agent`: the one shown. */
 const multi = computed(() => multiAgent.value && fuelAgents.value.length > 1);
-const isCodex = computed(() => agent.value === "codex");
+/** The picked agent's limits are what it heard itself (Codex's), not what Pitwall asked. */
+const heard = computed(() => partOf(agent.value).heard);
 
 /** The picked agent's part of the payload: its limits, today's tokens. */
-const part = computed(() => (isCodex.value ? codexFuel(fuel.value) : fuel.value));
+const part = computed(() => partOf(agent.value).fuel(fuel.value));
 
 const limits = computed(() => part.value?.limits ?? null);
 const usage = computed(() => limits.value?.usage ?? null);
@@ -57,7 +59,7 @@ const today = computed(() => part.value?.today ?? null);
 
 /** Codex's limits come from its own logs: none yet until it makes a request (signed in, nothing
  * written down). */
-const unread = computed(() => isCodex.value && status.value === "ready" && !usage.value?.windows.length);
+const unread = computed(() => heard.value && status.value === "ready" && !usage.value?.windows.length);
 /** Unread with no tokens today either: the message alone, no empty boxes under it. */
 const unreadOnly = computed(() => unread.value && !today.value?.tokens.total);
 
@@ -66,8 +68,8 @@ function pick(each: Agent): void {
 }
 
 function openSettings(where?: "accounts" | "addAccount"): void {
-  if (isCodex.value) emit("open-settings", where, "codex");
-  else emit("open-settings", where);
+  if (partOf(agent.value).bare) emit("open-settings", where);
+  else emit("open-settings", where, agent.value);
 }
 
 /** A reading the core couldn't renew: shown dimmed, under a notice that says why. */
@@ -133,8 +135,10 @@ const notice = computed<Notice | null>(() => {
   const state = limits.value;
   if (!state) return null;
   // Codex's: signed out, or nothing to show yet (`unread`, drawn on its own); nothing else is asked.
-  if (isCodex.value) {
-    return state.status === "signedOut" ? { kind: "signedOut", tag: t("fuel.state.signedOut.tag"), title: t("fuel.state.signedOut.title.codex"), body: t("fuel.state.signedOut.body.codex") } : null;
+  if (heard.value) {
+    return state.status === "signedOut"
+      ? { kind: "signedOut", tag: t("fuel.state.signedOut.tag"), title: t(agentKey("fuel.state.signedOut.title", agent.value)), body: t(agentKey("fuel.state.signedOut.body", agent.value)) }
+      : null;
   }
   switch (state.status) {
     case "signedOut":
@@ -410,7 +414,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
         <Spinner v-if="spinning" />
         <Icon v-else name="restart" :size="16" />
       </button>
-      <button type="button" class="options" data-h="btn" data-quiet :aria-label="t(isCodex ? 'fuel.options.codex' : 'fuel.options')" :title="t(isCodex ? 'fuel.options.codex' : 'fuel.options')" @click="openSettings()">
+      <button type="button" class="options" data-h="btn" data-quiet :aria-label="t(agentKey('fuel.options', agent))" :title="t(agentKey('fuel.options', agent))" @click="openSettings()">
         <Icon name="settings" :size="16" />
       </button>
     </header>
@@ -469,7 +473,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
 
                 <div v-if="firstLoad" class="loading" role="status">
                   <Spinner />
-                  <span>{{ t(isCodex ? "fuel.loading.codex" : "fuel.loading") }}</span>
+                  <span>{{ t(agentKey("fuel.loading", agent)) }}</span>
                 </div>
 
                 <!-- Codex signed in, its limits not written down by it yet: they come with its next request. -->
@@ -509,7 +513,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
           <div v-if="(windows.length || today) && !unreadOnly" class="lower">
             <TripComputer ref="trip" :window="lead" :read-at="limits?.fetchedAt ?? now" :today="today" :stale="stale" :agent="agent" />
             <Transition :css="false" @enter="paceIn" @leave="paceOut">
-              <SessionPace v-if="lead" ref="pace" :window="lead" :read-at="limits?.fetchedAt ?? now" :now="now" :stale="stale" :agent="isCodex ? agent : undefined" />
+              <SessionPace v-if="lead" ref="pace" :window="lead" :read-at="limits?.fetchedAt ?? now" :now="now" :stale="stale" :agent="partOf(agent).bare ? undefined : agent" />
             </Transition>
           </div>
         </div>
@@ -527,7 +531,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
         :today="today"
         :limits="windows.length > 0"
         :stale="stale"
-        :last-read="isCodex && limits?.fetchedAt ? { at: limits.fetchedAt, now, chatGpt: chatGptShares(limits.plan) } : null"
+        :last-read="heard && limits?.fetchedAt ? { at: limits.fetchedAt, now, chatGpt: chatGptShares(limits.plan) } : null"
       />
       </div>
       <FuelToday v-if="!firstLoad && !unreadOnly" class="today" :agent="agent" :today="today" :stale="stale" />

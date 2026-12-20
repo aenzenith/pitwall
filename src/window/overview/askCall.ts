@@ -21,7 +21,8 @@ import { panelMeasure } from "../../lib/panel";
 import { keysFor, readScreenAsk, type ScreenAsk } from "../../lib/screenAsk";
 import { api } from "../../lib/store";
 import { followScreen, screenOf } from "../../lib/terminals";
-import type { Agent } from "../../lib/types";
+import { partOf } from "../../lib/agentParts";
+import { agentOf, type Agent } from "../../lib/types";
 
 export type AskRow = {
   key: string;
@@ -233,7 +234,8 @@ export function useChatAsk(asked: { pending: () => ChatPending | null; path: () 
     }
     if (r.tool_name === "ExitPlanMode") return null;
     const mcp = mcpOf(r);
-    const codex = r.agent === "codex";
+    // A card of Codex's chat, behind the shim: its "always" and its words are the shim's.
+    const codex = partOf(agentOf(r.agent)).shimChat;
     const tool = r.display_name || (mcp ? `${mcp.server} · ${mcp.tool}` : r.tool_name);
     const offer = alwaysOffer(r);
     const input = r.input && typeof r.input === "object" ? r.input : {};

@@ -13,7 +13,8 @@ import { agentKey } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { hasAgent, lapAgent, phaseText, reasonText, refusalText, resultLabel, runDay, runLength, type LapResult, type LapTerminal, type LapView } from "../../lib/laps";
 import { closeChord, terminalChord } from "../../lib/platform";
-import { codexModelLabel, modelLabel } from "../../lib/start";
+import { partOf } from "../../lib/agentParts";
+import { modelLabel } from "../../lib/start";
 import { api, now } from "../../lib/store";
 import { attach, fitView, measure } from "../../lib/terminals";
 import TerminalFind from "../TerminalFind.vue";
@@ -116,8 +117,8 @@ const shown = computed<Part>(() => (scriptOnly.value ? "script" : part.value));
 const model = computed(() => {
   const start = props.lap?.start;
   if (!start || !agent.value) return null;
-  if (agent.value === "codex") return start.codex?.model ? codexModelLabel(start.codex.model) : null;
-  return start.model ? modelLabel(start.model) : null;
+  const model = partOf(agent.value).kept(start).model;
+  return model ? modelLabel(agent.value, model) : null;
 });
 
 const state = computed(() => (running.value && props.lap ? phaseText(running.value, props.lap) : null));

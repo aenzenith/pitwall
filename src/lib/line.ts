@@ -7,6 +7,7 @@
 
 import { computed } from "vue";
 
+import { partOf } from "./agentParts";
 import { agentOf } from "./agents";
 import { t } from "./i18n";
 import { momentDay, timeParams } from "./start";
@@ -44,7 +45,7 @@ export function linePlaces(cards: Card[], paths: string[]): Map<string, number> 
  * that wait for it already. Null for a card no line takes (not up next, or not of a listed
  * project). */
 export function placeAtRefill(cards: Card[], paths: string[], id: string, at: number, agent: Agent = "claude"): number | null {
-  const start = agent === "claude" ? {} : { agent };
+  const start = partOf(agent).bare ? {} : { agent };
   const told = cards.map((card) => (card.id === id ? { ...card, schedule: { at, refill: true, start } } : card));
   return linePlaces(told, paths).get(id) ?? null;
 }

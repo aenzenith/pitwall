@@ -8,6 +8,8 @@ import { compactText, modelName, moneyText } from "./fuel";
 import { fuzzy } from "./fuzzy";
 import { t, type Key } from "./i18n";
 import { stamp } from "./period";
+import { partOf } from "./agentParts";
+import { agentOf } from "./types";
 import type { Agent, Project, SessionOrigin, SessionRow, SessionSpan, TerminalView, Turn } from "./types";
 
 /** The list's sections, top to bottom. `open`: running, nothing going on, nothing unseen. */
@@ -159,7 +161,7 @@ export function keepOrder(frozen: Layout, next: Layout, present: Set<string> = n
  * they run (one that has just stopped: in a Pitwall terminal, opened again). */
 export function bringKeys(row: SessionRow): { label: Key; title: Key } {
   const reopen = { label: "sessions.action.reopenTerminal", title: "sessions.action.reopenTitle" } as const;
-  if (row.phase === "ended" || (row.agent === "codex" && row.origin.kind !== "pitwall")) return reopen;
+  if (row.phase === "ended" || (!partOf(agentOf(row.agent)).seenElsewhere && row.origin.kind !== "pitwall")) return reopen;
   if (runsElsewhere(row)) return { label: "common.openInEditor", title: unlinkedEditor(row.origin) ? "sessions.unlinked.body" : "sessions.elsewhere.body" };
   return { label: "sessions.action.bringUp", title: "sessions.action.bringUpTitle" };
 }
@@ -224,7 +226,7 @@ export type OriginView = { icon: OriginIcon | null; short: string; long: string 
  * the tabs and chats Pitwall started it in: any other it was seen running in is "elsewhere" (one
  * never seen running, as for Claude, unknown). */
 export function originView(origin: SessionOrigin, project: string, editor: string | undefined, agent: Agent = "claude"): OriginView {
-  if (agent === "codex" && origin.kind !== "pitwall" && origin.kind !== "chat" && origin.kind !== "unknown") {
+  if (!partOf(agent).seenElsewhere && origin.kind !== "pitwall" && origin.kind !== "chat" && origin.kind !== "unknown") {
     const text = t("sessions.origin.elsewhere");
     return { icon: null, short: text, long: text };
   }
@@ -332,7 +334,7 @@ export function sessionWaits(rows: SessionRow[]): Map<string, Turn["kind"]> {
 
 /** The command that continues it in a terminal. */
 export function resumeCommand(row: SessionRow): string {
-  return row.agent === "codex" ? `codex resume ${row.id}` : `claude --resume ${row.id}`;
+  return partOf(agentOf(row.agent)).resumeLine(row.id);
 }
 
 /* ---------- spend ---------- */

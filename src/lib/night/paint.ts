@@ -18,7 +18,7 @@ import { paintStack } from "./stack";
 
 type RGB = readonly [number, number, number];
 /** The three kinds of light that drive: each agent's, and a lap's. */
-type Light = "claude" | "codex" | "lap";
+type Light = Agent | "lap";
 
 const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 /** Towards white: a light's hot core. */

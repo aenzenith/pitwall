@@ -13,12 +13,26 @@ import { agentOn } from "./agents";
 import { opensChat } from "./chat/open";
 import { api, snapshot } from "./store";
 import type { ChatOutgoing } from "./chat/wire";
-import type { AgentStartChoice, ChatStartChoice, PastSession, ShellChoice } from "./types";
+import { AGENT_IDS, type Agent, type AgentStartChoice, type ChatStartChoice, type PastSession, type ShellChoice } from "./types";
 
-export type EmptyKind = "shell" | "chat" | "claude" | "codex";
+export type EmptyKind = "shell" | "chat" | Agent;
 
-/** In the order the box offers them, the "+" menu's order (the user's word, 2026-11-14). */
-export const EMPTY_KINDS: EmptyKind[] = ["shell", "chat", "claude", "codex"];
+/** In the order the box offers them, the "+" menu's order (the user's word, 2026-11-14): a shell, a
+ * chat, then each agent's tab. */
+export const EMPTY_KINDS: EmptyKind[] = ["shell", "chat", ...AGENT_IDS];
+
+/** The agent the box's Sohbet starts a chat of. */
+export const BOX_CHAT: Agent = "claude";
+
+/** A kind that is an agent's tab. */
+export function isAgentKind(kind: EmptyKind): kind is Agent {
+  return (AGENT_IDS as readonly string[]).includes(kind);
+}
+
+/** The agent a kind starts: its tab's, the chat's; none for a shell. */
+export function kindAgent(kind: EmptyKind): Agent | null {
+  return kind === "shell" ? null : kind === "chat" ? BOX_CHAT : kind;
+}
 
 /** What the box asks the panel to open: the kind, the text typed (blank: it opens empty), the
  * start its chip picked for this one start (null: the project's own) and, on Windows, the shell
@@ -40,7 +54,8 @@ function isKind(value: unknown): value is EmptyKind {
 
 /** A chat and Claude's tab need Claude on, Codex's tab Codex; a shell is always there. */
 export function kindOn(kind: EmptyKind): boolean {
-  return kind === "shell" || agentOn(kind === "codex" ? "codex" : "claude");
+  const agent = kindAgent(kind);
+  return agent === null || agentOn(agent);
 }
 
 /** Picked here and not yet heard back from the core (or never, where it can't keep it). */

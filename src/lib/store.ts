@@ -447,7 +447,8 @@ export const api = {
   openChat: (
     path: string,
     opts: {
-      agent?: "claude" | "codex";
+      /** None for an agent whose start goes without its name (Claude's, lib/agentParts `bare`). */
+      agent?: Agent;
       start?: AgentStartChoice | ChatStartChoice | CodexChatStartChoice | null;
       account?: string | null;
       session?: string | null;
@@ -460,7 +461,7 @@ export const api = {
   ) =>
     invoke<TerminalOpened>("open_chat", {
       path,
-      agent: opts.agent === "codex" ? "codex" : undefined,
+      agent: opts.agent ?? undefined,
       start: opts.start ?? undefined,
       account: opts.account ?? undefined,
       session: opts.session ?? undefined,
@@ -581,7 +582,7 @@ export const api = {
   /** The terminal panel's project column shown or hidden, kept for the next start. */
   setProjectsColumn: (on: boolean) => invoke("set_projects_column", { on }),
   /** What the empty terminal panel's box has picked last, kept for the next start. */
-  setTerminalStart: (kind: "shell" | "chat" | "claude" | "codex") => invoke("set_terminal_start", { kind }),
+  setTerminalStart: (kind: "shell" | "chat" | Agent) => invoke("set_terminal_start", { kind }),
   /** The list's "Only favourites and open". */
   setFavouritesOnly: (on: boolean) => invoke("set_favourites_only", { on }),
   setShortcut: (keys: string) => invoke("set_shortcut", { keys }),

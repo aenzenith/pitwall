@@ -11,7 +11,8 @@ import { compactText, moneyText } from "../../lib/fuel";
 import { language, t, type Key } from "../../lib/i18n";
 import { mailOn } from "../../lib/mail";
 import { isMac, keys, TERMINAL_MOD } from "../../lib/platform";
-import { CODEX_MODELS, codexModelLabel, modelLabel, MODELS } from "../../lib/start";
+import { assistantModelOf, partOf } from "../../lib/agentParts";
+import { modelLabel, modelsOf } from "../../lib/start";
 import { api, snapshot } from "../../lib/store";
 import type { Agent, AssistantAllowWord, AssistantCost, AssistantGroup, AssistantReads, AssistantSettings } from "../../lib/types";
 import DeltaMark from "../assistant/DeltaMark.vue";
@@ -62,12 +63,12 @@ function pickAccount(value: string): void {
 
 const modelOptions = computed<KitOption[]>(() => [
   { value: "", label: t("assistant.settings.modelDefault") },
-  ...(agent.value === "codex" ? CODEX_MODELS.map((model) => ({ value: model, label: codexModelLabel(model) })) : MODELS.map((model) => ({ value: model, label: modelLabel(model) }))),
+  ...modelsOf(agent.value).map((model) => ({ value: model, label: modelLabel(agent.value, model) })),
 ]);
-const modelValue = computed(() => (agent.value === "codex" ? saved.value.codexModel : saved.value.model) ?? "");
+const modelValue = computed(() => assistantModelOf(saved.value, agent.value) ?? "");
 
 function pickModel(value: string): void {
-  void put(agent.value === "codex" ? { codexModel: value || null } : { model: value || null });
+  void put({ [partOf(agent.value).assistantModel]: value || null });
 }
 
 const GROUPS: Array<{ id: AssistantGroup; name: Key; hint: Key }> = [

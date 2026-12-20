@@ -12,7 +12,8 @@ import PitwallGlyph from "../components/PitwallGlyph.vue";
 import ServerDot from "../components/ServerDot.vue";
 import { connectAccounts } from "../lib/accounts";
 import { agentOf } from "../lib/agents";
-import { codexFuel, fuelPicked, fuelShown } from "../lib/codexFuel";
+import { partOf } from "../lib/agentParts";
+import { fuelPicked, fuelShown } from "../lib/codexFuel";
 import { claudeState, gitLine, homePath, meta, namesAgent, rowAgent } from "../lib/format";
 import { isLow, isStale, leadOf, left, percentText } from "../lib/fuel";
 import { searchProjects } from "../lib/fuzzy";
@@ -90,7 +91,7 @@ const view = ref<"projects" | View>("overview");
 /** The sidebar's "26% left" beside Fuel: the session's share left (the week's on a reading without
  * one), red when low, grey when stale; of the agent the Fuel page shows (`fuelShown`). */
 const fuelBadge = computed(() => {
-  const limits = (fuelShown.value === "codex" ? codexFuel(fuel.value) : fuel.value)?.limits;
+  const limits = partOf(fuelShown.value).fuel(fuel.value)?.limits;
   const lead = leadOf(limits, now.value);
   if (!limits || !lead) return null;
   return { text: t("fuel.left", { value: percentText(left(lead.used), language.value) }), low: isLow(lead.used), stale: isStale(limits) };

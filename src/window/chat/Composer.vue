@@ -70,6 +70,8 @@ import ChatIcon from "./ChatIcon.vue";
 import MentionMenu, { type MentionItem } from "./MentionMenu.vue";
 import SlashMenu from "./SlashMenu.vue";
 import VoiceWave from "./VoiceWave.vue";
+import { partOf } from "../../lib/agentParts";
+import { agentOf } from "../../lib/types";
 
 /**
  * A chat's prompt box (docs/SOHBET.md, The composer; TS3): the text, the chips under it (model,
@@ -840,7 +842,8 @@ const CODEX_MODE_KEYS: Record<string, Key> = {
   plan: "chatInput.mode.plan",
 };
 /** A Codex chat (its app server behind the core's shim): Claude Code's own chips stay away. */
-const codex = computed(() => props.agent === "codex");
+/** The chat is Codex's, behind the shim: its modes and words are the shim's. */
+const codex = computed(() => partOf(agentOf(props.agent)).shimChat);
 const modeLabel = computed(() => t((codex.value ? CODEX_MODE_KEYS : MODES)[props.mode ?? "default"] ?? "chatInput.mode.default"));
 const modeIcon = computed(() => MODE_ICONS[(props.mode ?? "default") as keyof typeof MODE_ICONS] ?? MODE_ICONS.default);
 

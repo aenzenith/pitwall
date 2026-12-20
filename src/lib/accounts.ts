@@ -7,6 +7,8 @@ import { clock, dayName } from "./day";
 import { language, t } from "./i18n";
 import { dayShort } from "./period";
 import { api, fuel } from "./store";
+import { partOf } from "./agentParts";
+import { AGENT_IDS } from "./types";
 import type { Agent, AccountRenew, AgentAccountLogin, AgentAccountSync, AgentSyncReport, ClaudeAccount, LoginEnd } from "./types";
 
 /**
@@ -41,7 +43,7 @@ export const codexAccounts = computed<ClaudeAccount[]>(() => codexFuel(fuel.valu
 
 /** `agent`'s accounts. */
 export function accountsOf(agent: Agent): ClaudeAccount[] {
-  return agent === "codex" ? codexAccounts.value : accounts.value;
+  return partOf(agent).accounts(fuel.value);
 }
 
 /** The one `agent`'s new sessions Pitwall starts use. */
@@ -128,12 +130,12 @@ function heard(event: AgentAccountSync, agent: Agent): void {
 
 /** The event an agent's accounts are told on: Claude's names as before, Codex's with `codex-`. */
 function eventOf(agent: Agent, name: "account-sync" | "account-login"): string {
-  return agent === "codex" ? `codex-${name}` : name;
+  return partOf(agent).accountEvent(name);
 }
 
 /** The main window's: hears `account-sync` and `codex-account-sync` (sent to it alone). */
 export async function connectAccounts(): Promise<UnlistenFn> {
-  const each = await Promise.all((["claude", "codex"] as const).map((agent) => getCurrentWindow().listen<AgentAccountSync>(eventOf(agent, "account-sync"), (event) => heard(event.payload, agent))));
+  const each = await Promise.all(AGENT_IDS.map((agent) => getCurrentWindow().listen<AgentAccountSync>(eventOf(agent, "account-sync"), (event) => heard(event.payload, agent))));
   return () => each.forEach((unlisten) => unlisten());
 }
 
@@ -150,7 +152,7 @@ export function listenLogin(handler: (event: AgentAccountLogin) => void, agent: 
 export async function switchAccount(id: string, agent: Agent = "claude"): Promise<void> {
   setNote({ id, agent, state: "switching", switched: true, report: null, error: null });
   try {
-    await (agent === "claude" ? api.accountUse(id) : api.agentAccountUse(agent, id));
+    await partOf(agent).calls.accountUse(id);
   } catch (reason) {
     if (isOf(accountNote.value, id, agent) && accountNote.value?.state === "switching") setNote(null);
     throw reason;
@@ -166,7 +168,7 @@ export async function syncAccount(id: string, agent: Agent = "claude"): Promise<
   setNote({ id, agent, state: "syncing", switched, report: null, error: null });
   const syncing = (): boolean => isOf(accountNote.value, id, agent) && accountNote.value?.state === "syncing";
   try {
-    const report: AgentSyncReport = await (agent === "claude" ? api.accountSync(id) : api.agentAccountSync(agent, id));
+    const report: AgentSyncReport = await partOf(agent).calls.accountSync(id);
     // Unless an event has told how it ended already.
     if (syncing()) {
       const failed = report.servers.some((server) => server.state === "failed");

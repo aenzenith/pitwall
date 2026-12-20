@@ -3,12 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 
 import AgentMark from "../../components/AgentMark.vue";
 import { agentName, agentsOn } from "../../lib/agents";
-import { codexRefillAt } from "../../lib/codexFuel";
 import { language, t } from "../../lib/i18n";
 import { boardPlaceAtRefill, placeParams } from "../../lib/line";
-import { CODEX_MODE_LABELS, CODEX_MODELS, CODEX_MODES, MODE_LABELS, MODEL_LABELS, MODELS, MODES, momentDay, refillAt, timeParams, weekLeft, type WeekLeft } from "../../lib/start";
+import { partOf } from "../../lib/agentParts";
+import { agentKey } from "../../lib/format";
+import { modeLabel, modelLabel, modelsOf, modesOf, momentDay, refillAt, startChoice, timeParams, weekLeft, type WeekLeft } from "../../lib/start";
 import { fuel, now } from "../../lib/store";
-import type { Agent, AgentStartChoice, ClaudeMode, ClaudeModel, CodexChoice, CodexMode, CodexModel, StartChoice } from "../../lib/types";
+import { AGENT_IDS, type Agent, type AgentStartChoice } from "../../lib/types";
 
 /**
  * "Give to Claude"'s choices for one card, under the card's button: the agent, while more than
@@ -28,7 +29,7 @@ const props = defineProps<{
   anchor: { left: number; top: number; bottom: number };
   /** What a plain click on the card's button would start the card with: its project's agent, and
    * each agent's model and mode as the project starts it. */
-  initial: { agent: Agent; claude: StartChoice; codex: CodexChoice };
+  initial: { agent: Agent; starts: Record<Agent, AgentStartChoice> };
   /** The card's project has a session open to link it to. */
   linkable: boolean;
   /** The card's id. */
@@ -49,48 +50,37 @@ const emit = defineEmits<{
 /** The agents to pick from: those on, while more than one is. */
 const choosable = computed<Agent[]>(() => (agentsOn.value.length > 1 ? agentsOn.value : []));
 const agent = ref<Agent>(props.initial.agent);
-const model = ref<ClaudeModel | null>(props.initial.claude.model);
-const mode = ref<ClaudeMode>(props.initial.claude.mode);
-const codexModel = ref<CodexModel | null>(props.initial.codex.model);
-const codexMode = ref<CodexMode>(props.initial.codex.mode);
+/** Each agent's model and mode as picked, so that going back to an agent finds its own. */
+const picks = ref(Object.fromEntries(AGENT_IDS.map((each) => [each, { model: props.initial.starts[each].model, mode: props.initial.starts[each].mode }])) as Record<Agent, { model: string | null; mode: string }>);
 const when = ref<"now" | "refill">("now");
 
 type ModelOption = { key: string; name: string; mono: boolean; week: WeekLeft | null; on: boolean; pick: () => void };
 
-/** The agent's own choice, then its models: Claude's each with what is left of its week, Codex's
- * by their ids. */
+/** The agent's own choice, then its models: each with what is left of its week where the agent's
+ * limits have one per model (Claude's), by their ids where those are its names (Codex's). */
 const models = computed<ModelOption[]>(() => {
-  if (agent.value === "codex") {
-    return [null, ...CODEX_MODELS].map((id) => ({
-      key: id ?? "",
-      name: id ?? t("start.codexModel.auto"),
-      mono: id !== null,
-      week: null,
-      on: codexModel.value === id,
-      pick: () => (codexModel.value = id),
-    }));
-  }
-  return [null, ...MODELS].map((id) => ({
+  const which = agent.value;
+  const part = partOf(which);
+  return [null, ...modelsOf(which)].map((id) => ({
     key: id ?? "",
-    name: id ? t(MODEL_LABELS[id]) : t("start.model.auto"),
-    mono: false,
-    week: id ? weekLeft(fuel.value, id, now.value, language.value) : null,
-    on: model.value === id,
-    pick: () => (model.value = id),
+    name: modelLabel(which, id),
+    mono: part.monoModels && id !== null,
+    week: id && part.modelWeeks ? weekLeft(fuel.value, id, now.value, language.value) : null,
+    on: picks.value[which].model === id,
+    pick: () => (picks.value[which].model = id),
   }));
 });
 const modelAt = computed(() => Math.max(0, models.value.findIndex((option) => option.on)));
 
 /** The agent's modes. */
-const modes = computed<Array<{ key: string; label: string; on: boolean; pick: () => void }>>(() =>
-  agent.value === "codex"
-    ? CODEX_MODES.map((id) => ({ key: id, label: t(CODEX_MODE_LABELS[id]), on: codexMode.value === id, pick: () => (codexMode.value = id) }))
-    : MODES.map((id) => ({ key: id, label: t(MODE_LABELS[id]), on: mode.value === id, pick: () => (mode.value = id) })),
-);
+const modes = computed<Array<{ key: string; label: string; on: boolean; pick: () => void }>>(() => {
+  const which = agent.value;
+  return modesOf(which).map((id) => ({ key: id, label: modeLabel(which, id), on: picks.value[which].mode === id, pick: () => (picks.value[which].mode = id) }));
+});
 const modeAt = computed(() => Math.max(0, modes.value.findIndex((option) => option.on)));
 
 /** When the agent's limit refills, while its reading knows. */
-const refill = computed(() => (agent.value === "codex" ? codexRefillAt(fuel.value, now.value) : refillAt(fuel.value, now.value)));
+const refill = computed(() => refillAt(fuel.value, now.value, agent.value));
 const refillTime = computed(() => (refill.value === null ? null : timeParams(refill.value, language.value)));
 
 // The moment passed, or the reading lost it, while the panel was open: there is only now.
@@ -113,7 +103,8 @@ const waits = computed(() => when.value === "refill" && refillTime.value !== nul
 const giveLabel = computed(() => (waits.value && refillLabel.value ? refillLabel.value : t("start.give")));
 
 function choice(): AgentStartChoice {
-  return agent.value === "codex" ? { agent: "codex", model: codexModel.value, mode: codexMode.value } : { model: model.value, mode: mode.value };
+  const pick = picks.value[agent.value];
+  return startChoice(agent.value, pick.model, pick.mode);
 }
 
 function submit(keyed: boolean): void {
@@ -288,7 +279,7 @@ onBeforeUnmount(() => {
     data-hroot="menu"
     data-h="pane"
     data-cut="8 8 8 8"
-    :aria-label="t(initial.agent === 'codex' ? 'board.giveOptions.codex' : 'board.giveOptions')"
+    :aria-label="t(agentKey('board.giveOptions', initial.agent))"
     :style="place"
     @keydown="onKey"
     @mousedown.prevent

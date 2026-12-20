@@ -11,15 +11,13 @@
  * dialog of the chat's, a `!` line, a command Claude Code answers) opens the chat and is done
  * there once it is ready (`handOff`, taken by ChatView). Everything here is the page's memory.
  */
-import { t } from "../i18n";
-import { MODEL_LABELS, MODELS } from "../start";
-import type { ClaudeModel } from "../types";
+import { modelLabel, modelsOf } from "../start";
 import type { Route } from "./commands";
 import type { ChatControl, ChatEffort, ChatInfo, ChatModelInfo, ChatPermissionMode } from "./wire";
 
 /** How a box's chat starts, as its chips show it: the model (none: Claude Code's own), the mode,
  * the effort (none: Claude Code's own). */
-export type DraftStart = { model: ClaudeModel | null; mode: ChatPermissionMode; effort: ChatEffort | null };
+export type DraftStart = { model: string | null; mode: ChatPermissionMode; effort: ChatEffort | null };
 
 /** The modes a chat starts in (`ChatMode::at_start`): never `dontAsk`, its menu's alone. */
 export const START_MODES: ChatPermissionMode[] = ["default", "acceptEdits", "plan", "auto"];
@@ -56,9 +54,9 @@ export function registerDraft(id: number, box: DraftBox | null): void {
 
 /** Of a model's value, the alias a start takes: null for Claude Code's own (`default`),
  * undefined for one no start takes. */
-export function startModel(value: string): ClaudeModel | null | undefined {
+export function startModel(value: string): string | null | undefined {
   if (value === "default") return null;
-  return (MODELS as string[]).includes(value) ? (value as ClaudeModel) : undefined;
+  return modelsOf("claude").includes(value) ? value : undefined;
 }
 
 /** A chip menu's question, answered from the box: the models it offers, its model and effort. */
@@ -135,7 +133,7 @@ export function draftModels(path: string): ChatModelInfo[] {
   const told = (infos.get(path) ?? anyInfo)?.models ?? [];
   const taken = told.filter((row) => startModel(row.value) !== undefined);
   if (taken.length) return taken;
-  return [{ value: "default", displayName: t("start.model.auto") }, ...MODELS.map((model) => ({ value: model, displayName: t(MODEL_LABELS[model]) }))];
+  return [{ value: "default", displayName: modelLabel("claude", null) }, ...modelsOf("claude").map((model) => ({ value: model, displayName: modelLabel("claude", model) }))];
 }
 
 /** What a box's composer is told of its chat to be: the project's last chat's commands, skills and

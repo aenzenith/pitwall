@@ -15,6 +15,7 @@ import type { AgentFuel } from "../overview";
 import { liveScene, look } from "./live";
 import { HEAD, laneX } from "./paint";
 import { road } from "./road";
+import { agentOf } from "../types";
 
 /** `on`: the page is mounted with its cockpit; `entered`: its entrance has begun (the page's words
  * show); `rolled`: the fuel's odometers have rolled in. */
@@ -158,7 +159,7 @@ export function towerPainter(sheet: HTMLElement): HudPaint {
       c.put(0, K.x + 5.5, y, 2.5, 0.25, c.ink, 0.3 * a, 0, 0, 0, -80, 1);
       const cls = row.classList;
       const state = row.dataset.state;
-      const tone = state === "lap" ? "lap" : state === "idle" ? "idle" : row.dataset.agent === "codex" ? "codex" : "claude";
+      const tone = state === "lap" ? "lap" : state === "idle" ? "idle" : agentOf(row.dataset.agent);
       const waits = state === "wait";
       const n = !state ? 0 : state === "wait" || state === "work" ? Math.max(1, Number(row.dataset.n) || 1) : 1;
       if (waits && n) c.breathe();

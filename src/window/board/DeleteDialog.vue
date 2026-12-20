@@ -7,6 +7,7 @@ import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
 import { cardAgent } from "../../lib/board";
 import { t } from "../../lib/i18n";
 import { api } from "../../lib/store";
+import { agentKey } from "../../lib/format";
 import type { Card } from "../../lib/types";
 
 /**
@@ -53,7 +54,7 @@ async function remove(): Promise<void> {
         <div class="dd-card">{{ card.title }}</div>
       </div>
       <p class="dd-text">{{ t("board.delete.body") }}</p>
-      <p v-if="running" class="dd-text">{{ t(cardAgent(card) === "codex" ? "board.delete.running.codex" : "board.delete.running") }}</p>
+      <p v-if="running" class="dd-text">{{ t(agentKey("board.delete.running", cardAgent(card))) }}</p>
       <p v-if="error" class="dd-error" role="alert">{{ error }}</p>
       <div class="dd-actions">
         <button ref="cancelButton" type="button" class="dd-control" data-h="btn" @click="dialog?.close()">{{ t("common.cancel") }}</button>

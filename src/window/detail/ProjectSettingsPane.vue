@@ -6,10 +6,11 @@ import { t, type Key } from "../../lib/i18n";
 import { OPEN_LABELS, OPEN_TARGETS, type OpenFrom } from "../../lib/open";
 import { projectSettings, updateProjectSettings } from "../../lib/projectSettings";
 import { agentName, agentOf, agentsOn, multiAgent } from "../../lib/agents";
-import { CODEX_MODE_LABELS, CODEX_MODELS, CODEX_MODES, codexModelLabel, MODE_LABELS, MODEL_LABELS, MODELS, MODES, projectChoice, projectCodexChoice } from "../../lib/start";
+import { partOf } from "../../lib/agentParts";
+import { modeLabel, modelLabel, modelsOf, modesOf, projectChoiceOf } from "../../lib/start";
 import { api, snapshot } from "../../lib/store";
 import { codes } from "../../lib/tower";
-import type { Agent, ClaudeMode, ClaudeModel, CodexMode, CodexModel, Project } from "../../lib/types";
+import type { Agent, Project } from "../../lib/types";
 
 const props = defineProps<{ project: Project }>();
 /** `edit`: the command dialog (`null` for a new command); `close`: saved, back to the details. */
@@ -89,42 +90,34 @@ async function saveSettings(): Promise<void> {
   emit("close");
 }
 
-/** How a Claude session started in this project begins unless something else is picked for it:
- * a board card given, "New Claude". Kept as it is picked, as the commands are. */
-const claude = computed(() => projectChoice(props.project));
-
-/** The choice that is Claude Code's own is left out of the settings: no model, the normal mode. */
-function setModel(value: string): void {
-  const model = MODELS.find((known) => known === value);
-  void updateProjectSettings(props.project.path, (s) => ({ ...s, claudeModel: model satisfies ClaudeModel | undefined }));
-}
-
-function setMode(value: string): void {
-  const mode = MODES.find((known) => known === value && known !== "normal");
-  void updateProjectSettings(props.project.path, (s) => ({ ...s, claudeMode: mode satisfies ClaudeMode | undefined }));
-}
-
 /** With more than one agent on, the project's own: which starts here unless another is picked (a
  * board card given, the terminal panel's `+` at a click), and that one's model and mode. Claude,
- * every project's before there were agents, is kept as no word at all. */
+ * every project's before there were agents, is kept as no word at all, and is the one shown while
+ * no other is on. */
 const agent = computed<Agent>(() => agentOf(projectSettings(props.project).agent));
-const codex = computed(() => projectCodexChoice(props.project));
+const shown = computed<Agent>(() => (multiAgent.value ? agent.value : "claude"));
+
+/** How a session of the agent shown starts in this project unless something else is picked for
+ * it: a board card given, "New Claude". Kept as it is picked, as the commands are. */
+const start = computed(() => projectChoiceOf(props.project, shown.value));
 
 function setAgent(value: string): void {
   const picked = agentsOn.value.find((known) => known === value);
   if (!picked) return;
-  void updateProjectSettings(props.project.path, (s) => ({ ...s, agent: picked === "claude" ? undefined : picked }));
+  void updateProjectSettings(props.project.path, (s) => ({ ...s, agent: partOf(picked).bare ? undefined : picked }));
 }
 
-/** Codex's own choice is no model, its normal mode none: as Claude's are. */
-function setCodexModel(value: string): void {
-  const model = CODEX_MODELS.find((known) => known === value);
-  void updateProjectSettings(props.project.path, (s) => ({ ...s, codexModel: model satisfies CodexModel | undefined }));
+/** The agent's own choice is left out of the settings: no model, the normal mode. */
+function setModel(value: string): void {
+  const which = shown.value;
+  const model = modelsOf(which).find((known) => known === value);
+  void updateProjectSettings(props.project.path, (s) => ({ ...s, [partOf(which).project.model]: model }));
 }
 
-function setCodexMode(value: string): void {
-  const mode = CODEX_MODES.find((known) => known === value && known !== "normal");
-  void updateProjectSettings(props.project.path, (s) => ({ ...s, codexMode: mode satisfies CodexMode | undefined }));
+function setMode(value: string): void {
+  const which = shown.value;
+  const mode = modesOf(which).find((known) => known === value && known !== "normal");
+  void updateProjectSettings(props.project.path, (s) => ({ ...s, [partOf(which).project.mode]: mode }));
 }
 
 /** The three letters the mini tower writes for the project when none is set: told from its name,
@@ -233,62 +226,26 @@ function setOpen(from: OpenFrom, value: string): void {
     </form>
 
     <!-- More than one agent on: the agent this project starts, then its model and mode. -->
-    <section v-if="multiAgent" class="group" :aria-label="t('settings.agents.agent')">
-      <div class="section-label">{{ t("settings.agents.agent") }}</div>
+    <section class="group" :aria-label="t(multiAgent ? 'settings.agents.agent' : 'settings.claude')">
+      <div class="section-label">{{ t(multiAgent ? "settings.agents.agent" : "settings.claude") }}</div>
       <div class="picks">
-        <label class="pick">
+        <label v-if="multiAgent" class="pick">
           <span class="pick-name">{{ t("settings.agents.agent") }}</span>
           <select data-h="field" :value="agent" @change="setAgent(($event.target as HTMLSelectElement).value)">
             <option v-for="known in agentsOn" :key="known" :value="known">{{ agentName(known) }}</option>
           </select>
         </label>
-        <template v-if="agent === 'codex'">
-          <label class="pick">
-            <span class="pick-name">{{ t("start.model") }}</span>
-            <select data-h="field" :value="codex.model ?? ''" @change="setCodexModel(($event.target as HTMLSelectElement).value)">
-              <option value="">{{ codexModelLabel(null) }}</option>
-              <option v-for="model in CODEX_MODELS" :key="model" :value="model">{{ codexModelLabel(model) }}</option>
-            </select>
-          </label>
-          <label class="pick">
-            <span class="pick-name">{{ t("start.mode") }}</span>
-            <select data-h="field" :value="codex.mode" @change="setCodexMode(($event.target as HTMLSelectElement).value)">
-              <option v-for="mode in CODEX_MODES" :key="mode" :value="mode">{{ t(CODEX_MODE_LABELS[mode]) }}</option>
-            </select>
-          </label>
-        </template>
-        <template v-else>
-          <label class="pick">
-            <span class="pick-name">{{ t("start.model") }}</span>
-            <select data-h="field" :value="claude.model ?? ''" @change="setModel(($event.target as HTMLSelectElement).value)">
-              <option value="">{{ t("start.model.auto") }}</option>
-              <option v-for="model in MODELS" :key="model" :value="model">{{ t(MODEL_LABELS[model]) }}</option>
-            </select>
-          </label>
-          <label class="pick">
-            <span class="pick-name">{{ t("start.mode") }}</span>
-            <select data-h="field" :value="claude.mode" @change="setMode(($event.target as HTMLSelectElement).value)">
-              <option v-for="mode in MODES" :key="mode" :value="mode">{{ t(MODE_LABELS[mode]) }}</option>
-            </select>
-          </label>
-        </template>
-      </div>
-    </section>
-
-    <section v-else class="group" :aria-label="t('settings.claude')">
-      <div class="section-label">{{ t("settings.claude") }}</div>
-      <div class="picks">
         <label class="pick">
           <span class="pick-name">{{ t("start.model") }}</span>
-          <select data-h="field" :value="claude.model ?? ''" @change="setModel(($event.target as HTMLSelectElement).value)">
-            <option value="">{{ t("start.model.auto") }}</option>
-            <option v-for="model in MODELS" :key="model" :value="model">{{ t(MODEL_LABELS[model]) }}</option>
+          <select data-h="field" :value="start.model ?? ''" @change="setModel(($event.target as HTMLSelectElement).value)">
+            <option value="">{{ modelLabel(shown, null) }}</option>
+            <option v-for="model in modelsOf(shown)" :key="model" :value="model">{{ modelLabel(shown, model) }}</option>
           </select>
         </label>
         <label class="pick">
           <span class="pick-name">{{ t("start.mode") }}</span>
-          <select data-h="field" :value="claude.mode" @change="setMode(($event.target as HTMLSelectElement).value)">
-            <option v-for="mode in MODES" :key="mode" :value="mode">{{ t(MODE_LABELS[mode]) }}</option>
+          <select data-h="field" :value="start.mode" @change="setMode(($event.target as HTMLSelectElement).value)">
+            <option v-for="mode in modesOf(shown)" :key="mode" :value="mode">{{ modeLabel(shown, mode) }}</option>
           </select>
         </label>
       </div>

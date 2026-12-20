@@ -6,7 +6,9 @@ import Spinner from "../../components/Spinner.vue";
 import { alwaysOffer, field, inputText, lineDiff, mcpArguments, mcpOf, patchChanges, placeKey } from "../../lib/chat/cards";
 import { relativePath } from "../../lib/chat/composer";
 import type { CanUseToolRequest, ChatAnswer, PermissionDestination } from "../../lib/chat/wire";
+import { partOf } from "../../lib/agentParts";
 import { t, type Key } from "../../lib/i18n";
+import { agentOf } from "../../lib/types";
 import { api } from "../../lib/store";
 
 /**
@@ -31,7 +33,8 @@ const offer = computed(() => {
 });
 const strict = computed(() => !!props.request.requires_user_interaction);
 /** A Codex chat's card: its "no" takes no words (Codex is told only that it was declined). */
-const codex = computed(() => props.request.agent === "codex");
+/** The card is the shim's (a Codex chat's): its answers are the shim's. */
+const codex = computed(() => partOf(agentOf(props.request.agent)).shimChat);
 /** A Codex chat's file changes (`ApplyPatch`), each file with its lines. */
 const patches = computed(() => (tool.value === "ApplyPatch" ? patchChanges(input.value) : []));
 const PATCH_KINDS: Record<"add" | "delete" | "update", Key> = { add: "chatInput.perm.patch.add", delete: "chatInput.perm.patch.delete", update: "chatInput.perm.patch.update" };

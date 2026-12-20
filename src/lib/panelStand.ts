@@ -30,6 +30,7 @@ import {
 } from "./panel";
 import { fromCore, paneLayouts, panesHeight, toCore } from "./panes";
 import { api, snapshot } from "./store";
+import { isAgent } from "./types";
 import type { TerminalLayout } from "./types";
 
 /**
@@ -214,7 +215,7 @@ function doAsk(ask: PanelAsk): void {
       shellRequest.value = { path: ask.path, at: Date.now() };
       return;
     case "plus":
-      if (ask.what === "chat" || ask.what === "claude" || ask.what === "codex") openAsPlus(ask.path, ask.what);
+      if (ask.what === "chat" || isAgent(ask.what)) openAsPlus(ask.path, ask.what);
       return;
     case "focus":
       return focusPanel();

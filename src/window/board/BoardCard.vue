@@ -6,7 +6,7 @@ import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agentName } from "../../lib/agents";
 import { clock } from "../../lib/day";
-import { namesAgent } from "../../lib/format";
+import { agentKey, namesAgent } from "../../lib/format";
 import { cardAgent, type CardStatus } from "../../lib/board";
 import { clickup, dueText, failureText, openingFailed, priorityKey } from "../../lib/clickup";
 import { moneyText } from "../../lib/fuel";
@@ -16,7 +16,8 @@ import { notePreview } from "../../lib/markdown";
 import { stamp } from "../../lib/period";
 import { keys } from "../../lib/platform";
 import { useGrow } from "../../lib/slide";
-import { agentChoiceOf, CODEX_MODE_LABELS, MODE_LABELS, MODEL_LABELS } from "../../lib/start";
+import { partOf } from "../../lib/agentParts";
+import { agentChoiceOf, choiceAgent, modeLabel, modelLabel } from "../../lib/start";
 import type { Agent, Card, SessionRow } from "../../lib/types";
 import OriginLabel from "../sessions/OriginLabel.vue";
 import ClickUpMark from "../settings/ClickUpMark.vue";
@@ -102,12 +103,15 @@ const waiting = computed(() => {
   if (!schedule) return null;
   const when = waitText(schedule, places.value.get(props.card.id) ?? null, language.value);
   const choice = agentChoiceOf(schedule.start);
-  const agent: Agent = choice.agent === "codex" ? "codex" : "claude";
-  const shared = { when, agent, named: namesAgent.value };
-  if (choice.agent === "codex") {
-    return { ...shared, model: choice.model, mono: true, mode: choice.mode === "normal" ? null : t(CODEX_MODE_LABELS[choice.mode]) };
-  }
-  return { ...shared, model: choice.model ? t(MODEL_LABELS[choice.model]) : null, mono: false, mode: choice.mode === "normal" ? null : t(MODE_LABELS[choice.mode]) };
+  const agent: Agent = choiceAgent(choice);
+  return {
+    when,
+    agent,
+    named: namesAgent.value,
+    model: choice.model ? modelLabel(agent, choice.model) : null,
+    mono: partOf(agent).monoModels,
+    mode: choice.mode === "normal" ? null : modeLabel(agent, choice.mode),
+  };
 });
 
 /** Its session's agent, at the head of its state while more than one agent is on. */
@@ -283,7 +287,7 @@ function giveMenu(event: Event): void {
               <button type="button" class="bbtn claude" :disabled="busy === 'give'" :title="giveKeys" data-h="btn" :data-tone="giveAgent" data-cut="4" @click.stop="actions.give(card.id, 'new')">
                 <Spinner v-if="busy === 'give'" :size="11" />
                 <AgentMark v-else :agent="giveAgent" :size="12" />
-                <span class="bbtn-text">{{ t(giveAgent === "codex" ? "board.give.codex" : "board.give") }}</span>
+                <span class="bbtn-text">{{ t(agentKey("board.give", giveAgent)) }}</span>
               </button>
               <button
                 type="button"
@@ -295,8 +299,8 @@ function giveMenu(event: Event): void {
                 :data-sel="actions.panelFor() === card.id ? '1' : '0'"
                 aria-haspopup="dialog"
                 :aria-expanded="actions.panelFor() === card.id"
-                :aria-label="t(giveAgent === 'codex' ? 'board.giveOptions.codex' : 'board.giveOptions')"
-                :title="actions.panelFor() === card.id ? undefined : `${t(giveAgent === 'codex' ? 'board.giveOptions.codex' : 'board.giveOptions')} (${moreKeys})`"
+                :aria-label="t(agentKey('board.giveOptions', giveAgent))"
+                :title="actions.panelFor() === card.id ? undefined : `${t(agentKey('board.giveOptions', giveAgent))} (${moreKeys})`"
                 :disabled="busy === 'give'"
                 @click.stop="giveMenu"
                 @keydown.down.prevent.stop="actions.panelFor() === card.id || giveMenu($event)"

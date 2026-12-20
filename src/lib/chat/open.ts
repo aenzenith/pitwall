@@ -17,6 +17,8 @@ import { computed, shallowRef } from "vue";
 import { revealTab } from "../panel";
 import { projectSettings } from "../projectSettings";
 import { api, snapshot } from "../store";
+import { partOf } from "../agentParts";
+import { agentOf } from "../types";
 import type { AgentStartChoice, ChatStartChoice, CodexChatStartChoice, TerminalOpened } from "../types";
 import { CHAT_DEFAULTS, voiceDelayOf, type ChatAgent, type ChatOutgoing, type ChatSettings } from "./wire";
 
@@ -67,7 +69,7 @@ export function opensCodexChat(): boolean {
 
 /** Whether `agent`'s button opens a chat. */
 export function opensChatOf(agent: ChatAgent): boolean {
-  return agent === "codex" ? opensCodexChat() : opensChat();
+  return partOf(agent).opensChat(chatSettings.value);
 }
 
 /* ---------- what is asked or told ---------- */
@@ -138,14 +140,14 @@ function shown(path: string, opened: TerminalOpened): TerminalOpened {
  * (what went wrong is told in the dialog). The tab opened is shown in the terminal panel. */
 export async function startChat(path: string, opts: StartChatOptions = {}): Promise<TerminalOpened | null> {
   let asked = false;
-  const agent: ChatAgent = opts.agent === "codex" ? "codex" : "claude";
+  const agent: ChatAgent = agentOf(opts.agent);
   if (!trusted(path)) {
     if (!(await askTrust(path, agent))) return null;
     asked = true;
   }
   for (;;) {
     try {
-      return shown(path, await api.openChat(path, opts));
+      return shown(path, await api.openChat(path, { ...opts, agent: partOf(agent).bare ? undefined : agent }));
     } catch (reason) {
       const text = errorText(reason);
       // The core holds no answer for it yet (a settings file without it): asked once, then told.

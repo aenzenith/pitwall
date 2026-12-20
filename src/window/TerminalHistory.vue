@@ -20,7 +20,9 @@ import { originView, statusLine } from "../lib/sessions";
 import { markOpened } from "../lib/sessionsMeta";
 import { sessionsOpenInChat } from "../lib/terminalSettings";
 import { api, now, sessions, snapshot, today } from "../lib/store";
-import type { Agent, PastSession, Project, Resumed, SessionRow } from "../lib/types";
+import { partOf } from "../lib/agentParts";
+import { agentOf as agentWord, type Agent, type PastSession, type Project, type Resumed, type SessionRow } from "../lib/types";
+import { agentKey } from "../lib/format";
 
 /**
  * The terminals' history (window/TerminalPanel): the project's sessions of each agent that is on
@@ -67,7 +69,8 @@ const live = computed(() => {
   const open = new Map<string, SessionRow>();
   for (const row of sessions.value?.sessions ?? []) {
     if (row.phase === "ended" || row.path !== props.project.path) continue;
-    if (row.agent === "claude" && row.running !== true) continue;
+    // An agent whose running sessions are seen outside Pitwall too (Claude's) says which run.
+    if (partOf(agentWord(row.agent)).seenElsewhere && row.running !== true) continue;
     open.set(row.id, row);
   }
   return open;
@@ -184,7 +187,7 @@ async function open(id: string): Promise<Resumed | null> {
   picked.value = id;
   opening.value = id;
   try {
-    const result = agentOf(id) === "codex" ? await api.resumeCodex(props.project.path, id) : await api.resumeClaude(props.project.path, id);
+    const result = await partOf(agentOf(id)).calls.resume(props.project.path, id);
     if (result === "missing" || result === "unsure") failed.value = { ...failed.value, [id]: result };
     else {
       void markOpened(id);
@@ -397,7 +400,7 @@ function focus(): void {
 /** What a session that can't be brought up says: Codex's in its own words. */
 function failure(session: PastSession): string {
   if (failed.value[session.id] !== "missing") return t("terminal.historyUnsure");
-  return t(session.agent === "codex" ? "terminal.historyMissing.codex" : "terminal.historyMissing");
+  return t(agentKey("terminal.historyMissing", session.agent));
 }
 
 /** The column's name: Claude's as today with Claude alone, else for every agent's (or Codex's

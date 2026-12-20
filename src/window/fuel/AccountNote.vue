@@ -6,6 +6,7 @@ import { accountByIdOf, accountName, accountNote, dismissNote, syncAccount } fro
 import { t } from "../../lib/i18n";
 import type { Agent, AgentSyncReport, AgentSyncServer } from "../../lib/types";
 import SyncDetails from "./SyncDetails.vue";
+import { agentKey } from "../../lib/format";
 
 /**
  * The note at the top right of the Fuel page, across from the plan, in one line on the page's own
@@ -26,7 +27,7 @@ const shown = computed(() => {
   const account = accountByIdOf(agent, note.id);
   if (!account) return null;
   const name = accountName(account);
-  const first = note.switched ? t(agent === "codex" ? "accounts.note.switched.codex" : "accounts.note.switched", { name }) : null;
+  const first = note.switched ? t(agentKey("accounts.note.switched", agent), { name }) : null;
   let rest: string | null = null;
   switch (note.state) {
     case "syncing":

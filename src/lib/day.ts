@@ -1,6 +1,7 @@
 // The day's timeline as numbers and text: spans, the hours shown, the blocks on each lane and
 // their tooltips. No component state; what reads the language (`clock`, `duration`, `t`) follows it.
 
+import { partOf } from "./agentParts";
 import { agentOf } from "./agents";
 import { AGENT_ORDER, agentKey } from "./format";
 import { compactText, percentText } from "./fuel";
@@ -175,7 +176,7 @@ function spanAgent(project: DayProject, id: string | undefined): Agent {
  * or another worked or waited that day. A day of Claude's alone, with Claude alone on, reads as it
  * always did. */
 export function namesAgents(projects: DayProject[], many: boolean): boolean {
-  return many || projects.some((p) => p.sessions.some((s) => agentOf(s.agent) !== "claude"));
+  return many || projects.some((p) => p.sessions.some((s) => !partOf(agentOf(s.agent)).bare));
 }
 
 /** How long each agent worked (`which` "wait": waited on you) in some projects, in the count's
@@ -183,14 +184,14 @@ export function namesAgents(projects: DayProject[], many: boolean): boolean {
 function workedBy(projects: DayProject[], which: "work" | "wait" = "work"): Array<{ agent: Agent; ms: number; any: boolean }> {
   return AGENT_ORDER.flatMap((agent) => {
     const spans = projects.flatMap((p) => p[which].filter((span) => spanAgent(p, span.session) === agent));
-    return agent === "claude" || spans.length ? [{ agent, ms: sum(spans), any: spans.length > 0 }] : [];
+    return partOf(agent).emptyDay || spans.length ? [{ agent, ms: sum(spans), any: spans.length > 0 }] : [];
   });
 }
 
 /** An agent's tokens in a project that day, when it used any, with their share of that agent's
  * week: each agent's apart (D8). */
 export function tokensOf(p: DayProject, agent: Agent): ProjectSpend | null {
-  const spend = agent === "claude" ? p.spend : (p.codexSpend ?? null);
+  const spend = partOf(agent).projectSpend(p);
   return spend?.tokens ? spend : null;
 }
 

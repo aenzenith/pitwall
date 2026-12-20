@@ -8,17 +8,18 @@ import Markdown from "../../components/Markdown.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agentName } from "../../lib/agents";
 import { clock, duration } from "../../lib/day";
-import { agentsKey, ago, editorName, homePath, namesAgent } from "../../lib/format";
+import { partOf } from "../../lib/agentParts";
+import { agentKey, agentsKey, ago, editorName, homePath, namesAgent } from "../../lib/format";
 import type { Shot } from "../../lib/cardImages";
 import { compactText, moneyText } from "../../lib/fuel";
 import { KIT } from "../../lib/hud/kit";
-import { language, t } from "../../lib/i18n";
+import { language, t, type Key } from "../../lib/i18n";
 import { revealTab } from "../../lib/panel";
 import { stamp, type Period } from "../../lib/period";
 import { dragRegion, isMac, isWindows } from "../../lib/platform";
 import { bringKeys, endedAt, finishedWaits, lastActive, modelsText, runsElsewhere, sessionTerminal, sessionTitle, unlinkedEditor } from "../../lib/sessions";
 import { panelPlaces, snapshot } from "../../lib/store";
-import type { CardClickUp as CardTask, ClickUpOpening, SessionRow, TerminalView } from "../../lib/types";
+import { agentOf, type Agent, type CardClickUp as CardTask, type ClickUpOpening, type SessionRow, type TerminalView } from "../../lib/types";
 import CardClickUp from "../board/CardClickUp.vue";
 import CardImages from "../board/CardImages.vue";
 import OriginLabel from "./OriginLabel.vue";
@@ -223,37 +224,35 @@ const placed = computed(() => face.value.row.phase !== "ended" || face.value.row
 
 const spark = computed(() => (waiting.value ? "waiting" : face.value.row.phase === "working" ? "working" : "quiet"));
 
-const codex = computed(() => face.value.row.agent === "codex");
-/** Its agent's section: Claude's as it always was, Codex's by its name. */
-const section = computed(() => (codex.value ? agentName("codex") : t("window.col.claude")));
+const agent = computed<Agent>(() => agentOf(face.value.row.agent));
+/** Its agent's section: Claude's as it always was, another's by its name. */
+const section = computed(() => (partOf(agent.value).bare ? t("window.col.claude") : agentName(agent.value)));
+
+/** The card's head while its agent works or waits, in each agent's words. */
+type CardWords = { permissionTool: Key; permission: Key; asking: Key; finished: Key; working: Key };
+const CARD_WORDS: Record<Agent, CardWords> = {
+  claude: { permissionTool: "sessions.card.permissionTool", permission: "detail.claudePermission", asking: "detail.claudeAsking", finished: "detail.claudeFinished", working: "detail.claudeWorking" },
+  codex: {
+    permissionTool: "sessions.card.permissionTool.codex",
+    permission: "sessions.card.permission.codex",
+    asking: "sessions.card.asking.codex",
+    finished: "sessions.card.finished.codex",
+    working: "sessions.card.working.codex",
+  },
+};
 
 const cardTitle = computed(() => {
   const row = face.value.row;
-  if (codex.value) {
-    switch (row.phase) {
-      case "waiting": {
-        const kind = row.turn?.kind;
-        if (kind === "permission") return row.tool ? t("sessions.card.permissionTool.codex", { tool: row.tool }) : t("sessions.card.permission.codex");
-        if (kind === "asking") return t("sessions.card.asking.codex");
-        return kind === "finished" ? t("sessions.card.finished.codex") : t("sessions.status.waiting");
-      }
-      case "working":
-        return t("sessions.card.working.codex");
-      case "idle":
-        return t("sessions.card.idle");
-      case "ended":
-        return t("sessions.card.ended");
-    }
-  }
+  const words = CARD_WORDS[agent.value];
   switch (row.phase) {
     case "waiting": {
       const kind = row.turn?.kind;
-      if (kind === "permission") return row.tool ? t("sessions.card.permissionTool", { tool: row.tool }) : t("detail.claudePermission");
-      if (kind === "asking") return t("detail.claudeAsking");
-      return kind === "finished" ? t("detail.claudeFinished") : t("sessions.status.waiting");
+      if (kind === "permission") return row.tool ? t(words.permissionTool, { tool: row.tool }) : t(words.permission);
+      if (kind === "asking") return t(words.asking);
+      return kind === "finished" ? t(words.finished) : t("sessions.status.waiting");
     }
     case "working":
-      return t("detail.claudeWorking");
+      return t(words.working);
     case "idle":
       return t("sessions.card.idle");
     case "ended":
@@ -297,7 +296,7 @@ const seenHint = computed(() => (seeable.value && face.value.others > 0 ? t("ses
  * all the same. */
 const elsewhereNotice = computed(() => {
   const origin = face.value.row.origin;
-  if (codex.value) return { tag: t("sessions.elsewhere.tag"), title: t("sessions.elsewhere.titleUnnamed"), body: t("sessions.elsewhere.body.codex") };
+  if (!partOf(agent.value).seenElsewhere) return { tag: t("sessions.elsewhere.tag"), title: t("sessions.elsewhere.titleUnnamed"), body: t(agentKey("sessions.elsewhere.body", agent.value)) };
   if (unlinkedEditor(origin)) {
     return { tag: t("sessions.unlinked.tag"), title: t("sessions.unlinked.title", { editor: editorName(snapshot.value?.settings.editor) }), body: t("sessions.unlinked.body") };
   }
@@ -319,9 +318,8 @@ const fuel = computed(() => {
   return {
     models: modelsText(s) || "—",
     total: s.costUsd > 0 || s.priced ? t("sessions.fuel.total", { tokens: count(s.tokens.total), cost: moneyText(s.costUsd, "USD", lang) }) : t("sessions.fuel.tokens", { value: count(s.tokens.total) }),
-    breakdown: codex.value
-      ? t("sessions.fuel.breakdown.codex", { input: count(s.tokens.input), output: count(s.tokens.output), read: count(s.tokens.cacheRead) })
-      : t("sessions.fuel.breakdown", { input: count(s.tokens.input), output: count(s.tokens.output), write: count(s.tokens.cacheWrite), read: count(s.tokens.cacheRead) }),
+    // Codex's words name no cache write: it has none.
+    breakdown: t(agentKey("sessions.fuel.breakdown", agent.value), { input: count(s.tokens.input), output: count(s.tokens.output), write: count(s.tokens.cacheWrite), read: count(s.tokens.cacheRead) }),
   };
 });
 </script>
@@ -408,7 +406,7 @@ const fuel = computed(() => {
         <div class="section-label">{{ t("fuel.title") }}</div>
         <template v-if="fuel">
           <div class="fuel-line">
-            <span :class="['models', { ids: codex }]" :title="fuel.models">{{ fuel.models }}</span>
+            <span :class="['models', { ids: partOf(agent).monoModels }]" :title="fuel.models">{{ fuel.models }}</span>
             <span class="mono">{{ fuel.total }}</span>
           </div>
           <!-- The canvas's split: the tokens' kinds side by side, drawn by the kit (paintSplit);
@@ -417,7 +415,7 @@ const fuel = computed(() => {
             <i v-for="p in parts" :key="p.k" :class="['part', face.row.agent, `k${p.k}`]" :style="{ flexGrow: p.v }"></i>
           </div>
           <span class="note">{{ fuel.breakdown }}</span>
-          <span class="note">{{ t(codex ? "sessions.fuel.api.codex" : "sessions.fuel.api") }}</span>
+          <span class="note">{{ t(agentKey("sessions.fuel.api", agent)) }}</span>
           <span v-if="spend && !spend.priced" class="note">{{ t("sessions.fuel.unpriced") }}</span>
         </template>
         <span v-else class="note">{{ t("sessions.fuel.none") }}</span>
@@ -431,7 +429,7 @@ const fuel = computed(() => {
         <div class="section-label">{{ t("sessions.lastMessage") }}</div>
         <Markdown :text="face.lastMessage" />
       </section>
-      <p v-if="!ownTerminal" class="privacy"><Icon name="lock" :size="12" />{{ t(codex ? "sessions.privacy.codex" : "sessions.privacy") }}</p>
+      <p v-if="!ownTerminal" class="privacy"><Icon name="lock" :size="12" />{{ t(agentKey("sessions.privacy", agent)) }}</p>
       </template>
     </div>
   </section>

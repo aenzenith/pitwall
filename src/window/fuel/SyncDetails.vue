@@ -6,7 +6,8 @@ import Spinner from "../../components/Spinner.vue";
 import { useBackdropClose } from "../../lib/dialog";
 import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
 import { t, type Key } from "../../lib/i18n";
-import { api } from "../../lib/store";
+import { partOf } from "../../lib/agentParts";
+import { agentKey } from "../../lib/format";
 import type { Agent, AgentSyncReport, AgentSyncServer } from "../../lib/types";
 
 /**
@@ -24,13 +25,13 @@ const closeButton = ref<HTMLButtonElement | null>(null);
 
 const plan = ref<AgentSyncReport | null>(props.report);
 const asking = ref(true);
-const codex = props.agent === "codex";
+const agent: Agent = props.agent ?? "claude";
 
 const LABELS: Record<AgentSyncServer["state"], Key> = {
   synced: "accounts.server.synced",
   same: "accounts.server.same",
   missing: "accounts.server.missing",
-  login: codex ? "accounts.server.login.codex" : "accounts.server.login",
+  login: agentKey("accounts.server.login", agent),
   onlyHere: "accounts.server.onlyHere",
   failed: "accounts.server.failed",
   cantCopy: "accounts.server.cantCopy",
@@ -40,7 +41,8 @@ const servers = computed(() => plan.value?.servers ?? []);
 
 onMounted(() => {
   openUnfocused(dialog.value, () => closeButton.value);
-  (codex ? api.agentAccountSyncPlan("codex", props.id) : api.accountSyncPlan(props.id))
+  partOf(agent)
+    .calls.accountSyncPlan(props.id)
     .then((report) => (plan.value = report))
     .catch(() => undefined)
     .finally(() => (asking.value = false));

@@ -16,7 +16,9 @@ import { mailOn, mailPick } from "../../lib/mail";
 import { createNoteEditor, type NoteBlock, type NoteEditor, type SlashAt } from "../../lib/noteEditor";
 import { stamp } from "../../lib/period";
 import { keys, primary } from "../../lib/platform";
-import { CODEX_MODE_LABELS, MODE_LABELS, choiceOf, codexChoiceOf, codexModelLabel, modelLabel, projectAgent } from "../../lib/start";
+import { partOf } from "../../lib/agentParts";
+import { agentKey } from "../../lib/format";
+import { choiceFor, modeLabel, modelLabel, projectAgent } from "../../lib/start";
 import { api, snapshot } from "../../lib/store";
 import type { Card } from "../../lib/types";
 import NoteBlockMenu, { type BlockItem } from "./NoteBlockMenu.vue";
@@ -65,17 +67,13 @@ const where = computed(() => ({ project: picksProject.value ? t("board.allProjec
 /** The agent the card goes to: the one it went to last, else its project's; and the model and
  * mode its last session started with, the parts that were chosen. */
 const agent = computed(() => (props.card?.start ? cardAgent(props.card) : projectAgent(project.value)));
-const codex = computed(() => agent.value === "codex");
-const notePlaceholder = computed(() => t(codex.value ? "board.dialog.notePlaceholder.codex" : "board.dialog.notePlaceholder"));
+const notePlaceholder = computed(() => t(agentKey("board.dialog.notePlaceholder", agent.value)));
 const agentStart = computed(() => {
   const start = props.card?.start;
   if (!start) return [];
-  if (codex.value) {
-    const choice = codexChoiceOf(start);
-    return [choice.model ? codexModelLabel(choice.model) : null, choice.mode !== "normal" ? t(CODEX_MODE_LABELS[choice.mode]) : null].filter((part): part is string => !!part);
-  }
-  const choice = choiceOf(start);
-  return [choice.model ? modelLabel(choice.model) : null, choice.mode !== "normal" ? t(MODE_LABELS[choice.mode]) : null].filter((part): part is string => !!part);
+  const which = agent.value;
+  const choice = choiceFor(which, partOf(which).kept(start));
+  return [choice.model ? modelLabel(which, choice.model) : null, choice.mode !== "normal" ? modeLabel(which, choice.mode) : null].filter((part): part is string => !!part);
 });
 
 /** A new card's project, one of `projects`: the chosen one, else the board's, the suggested one or

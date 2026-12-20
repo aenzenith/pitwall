@@ -27,7 +27,8 @@ import {
 } from "../../lib/laps";
 import { useNativeMenu } from "../../lib/nativeMenu";
 import { isMac } from "../../lib/platform";
-import { codexModelLabel, modelLabel, timeParams } from "../../lib/start";
+import { partOf } from "../../lib/agentParts";
+import { modelLabel, timeParams } from "../../lib/start";
 import { api, snapshot } from "../../lib/store";
 import LapMark from "./LapMark.vue";
 
@@ -47,8 +48,8 @@ const withAgent = computed(() => hasAgent(props.lap.kind));
 /** `Codex · gpt-6.1-terra`, `Claude · Opus`; the agent alone on its own choice of model. */
 const model = computed(() => {
   const start = props.lap.start;
-  if (agent.value === "codex") return start.codex?.model ? codexModelLabel(start.codex.model) : null;
-  return start.model ? modelLabel(start.model) : null;
+  const model = partOf(agent.value).kept(start).model;
+  return model ? modelLabel(agent.value, model) : null;
 });
 
 const place = computed(() => props.lap.project ?? homePath(props.lap.folder));

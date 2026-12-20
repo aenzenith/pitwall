@@ -58,6 +58,7 @@ import { api, snapshot, visible } from "../../lib/store";
 import { KIT } from "../../lib/hud/kit";
 import { canLift } from "../../lib/hud/lift";
 import { FIND_LIMIT, findOptions, finds, hostChat, type ChatHost } from "../../lib/terminals";
+import { partOf } from "../../lib/agentParts";
 import type { TerminalView } from "../../lib/types";
 import ImageLightbox from "../board/ImageLightbox.vue";
 import TerminalFind from "../TerminalFind.vue";
@@ -74,6 +75,7 @@ import { chatAgent } from "../../lib/chat/agent";
 import ChatDialogHost from "./dialogs/ChatDialogHost.vue";
 import TodoList from "./TodoList.vue";
 import ToEndButton from "./ToEndButton.vue";
+import { agentKey } from "../../lib/format";
 
 /**
  * A chat tab (docs/SOHBET.md, TS3), where a terminal tab draws its xterm: the conversation on the
@@ -1814,7 +1816,7 @@ const exitText = computed(() => {
     case "error":
       return t("chat.exit.error");
     case "notFound":
-      return t(agent.value === "codex" ? "chat.exit.notFound.codex" : "chat.exit.notFound");
+      return t(agentKey("chat.exit.notFound", agent.value));
     case "startFailed":
       return t("chat.exit.startFailed");
     case "elsewhere":
@@ -1929,7 +1931,7 @@ const retryText = computed(() => {
             :timestamps="settings.timestamps"
             :running="turn.last && busy"
             :can-fork="!!session"
-            :can-rewind="agent !== 'codex'"
+            :can-rewind="partOf(agent).rewinds"
             @toggle="toggle"
             @long="(title, text) => (long = { title, text })"
             @copy="copy"
@@ -2079,7 +2081,7 @@ const retryText = computed(() => {
           <div v-if="planBarShown" ref="planBar" data-h="pane" data-plain data-cut="7 7 7 7" data-warm=".04 .12 .45 150" data-warm-tone="claude" class="plan-bar pin">
             <ChatIcon name="plan" :size="14" class="plan-bar-icon" />
             <div class="plan-bar-q">
-              <b>{{ t(agent === "codex" ? "chatInput.plan.waiting.codex" : "chatInput.plan.waiting") }}</b>
+              <b>{{ t(agentKey("chatInput.plan.waiting", agent)) }}</b>
               <span>{{ planTitle(planText) || planStartsIn }}</span>
             </div>
             <span v-if="cards.length > 1" class="cc-more">{{ t("chatInput.card.more", { count: cards.length - 1 }) }}</span>

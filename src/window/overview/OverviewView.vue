@@ -27,7 +27,8 @@ import { openAsPlus, openPanelOn, panelOver, panelPicked, panelTyping, terminalR
 import { dragRegion, isMac, isWindows, keys } from "../../lib/platform";
 import { projectAgent } from "../../lib/start";
 import { api, board, laps as lapState, now, sessions, snapshot } from "../../lib/store";
-import type { Agent, Card } from "../../lib/types";
+import { partOf } from "../../lib/agentParts";
+import { AGENT_IDS, isAgent, type Agent, type Card } from "../../lib/types";
 import { answer, answersHere, call, cardEdit, fly, focusLane, giveAtRefill, giveNow, lapOpen, openAgent, readRun, restart, review, selectLane, setGo, showCrash } from "./acts";
 import { useBlockedMarks } from "./blocked";
 import HorizonRuler from "./HorizonRuler.vue";
@@ -660,8 +661,7 @@ const newItems = computed(() => {
   if (!lane) return [];
   const own = projectAgent(lane.project);
   const out: Array<{ act: Agent | "chat"; label: string; key: string }> = [];
-  if (agentOn("claude")) out.push({ act: "claude", label: t("terminal.newClaude"), key: own === "claude" ? "N" : "" });
-  if (agentOn("codex")) out.push({ act: "codex", label: t("terminal.newCodex"), key: own === "codex" ? "N" : "" });
+  for (const agent of AGENT_IDS) if (agentOn(agent)) out.push({ act: agent, label: t(partOf(agent).newTab), key: own === agent ? "N" : "" });
   if (agentOn("claude")) out.push({ act: "chat", label: t("chat.new"), key: "" });
   return out;
 });
@@ -677,7 +677,7 @@ function cardAdded(card: Card): void {
 function runAct(act: StackAct, path: string): void {
   const lane = lanes.value.find((each) => each.path === path);
   if (!lane) return;
-  if (act === "claude" || act === "codex" || act === "chat") return openAsPlus(path, act);
+  if (act === "chat" || isAgent(act)) return openAsPlus(path, act);
   if (act === "terminal") return openPanelOn(path);
   if (act === "files") return showFiles(path);
   if (act === "editor") return void api.openEditor(path).catch(() => undefined);

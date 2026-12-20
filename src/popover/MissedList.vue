@@ -7,6 +7,7 @@ import { t } from "../lib/i18n";
 import { missed, missedLine, missedName, missedTone } from "../lib/quiet";
 import { rowKeys } from "../lib/rows";
 import { api, now } from "../lib/store";
+import { partOf } from "../lib/agentParts";
 import type { Missed } from "../lib/types";
 
 /**
@@ -21,7 +22,10 @@ import type { Missed } from "../lib/types";
 const emit = defineEmits<{ leave: [] }>();
 
 /** A line by its kind and project: the list holds one of each (the fuel alert one per agent). */
-const id = (entry: Missed): string => `${entry.kind}:${entry.path}${entry.agent && entry.agent !== "claude" ? `:${entry.agent}` : ""}`;
+const id = (entry: Missed): string => {
+  const told = entry.agent ? partOf(entry.agent).toldBy : null;
+  return `${entry.kind}:${entry.path}${told ? `:${told}` : ""}`;
+};
 
 /** The line the keyboard is on: the list's one Tab stop (the first line until the arrows move it). */
 const focused = ref<string | null>(null);
@@ -31,7 +35,8 @@ const tabStop = computed(() => (missed.value.some((entry) => id(entry) === focus
 function dotTone(entry: Missed): string {
   const tone = missedTone(entry.kind);
   if (tone === "crash") return "bad";
-  return tone === "claude" && entry.agent === "codex" ? "codex" : tone;
+  // An agent's line is in its own agent's tone.
+  return tone === "claude" && entry.agent ? entry.agent : tone;
 }
 
 function open(entry: Missed): void {

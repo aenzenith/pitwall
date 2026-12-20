@@ -9,15 +9,16 @@
 import { computed, ref } from "vue";
 
 import { agentName, agentOf, agentOn, agentsOn } from "./agents";
-import { codexFuel, codexRefillAt } from "./codexFuel";
+import { partOf } from "./agentParts";
 import { keepDay } from "./dayCache";
 import { leadOf, left, pace } from "./fuel";
 import { hasAgent, lapAgent, type LapPlace, type LapView, type RunMark, type RunResult } from "./laps";
 import { atWork } from "./pages";
 import { WAIT_RANK } from "./sessions";
-import { projectAgentChoice, refillAt } from "./start";
+import { projectAgentChoice } from "./start";
 import { api, board, fuel, laps, now, rootPlace, sessions, snapshot } from "./store";
 import { meetings } from "./meetings";
+import { AGENT_IDS } from "./types";
 import type { Agent, AgentStartChoice, Background, Card, CommandView, DaySummary, Meeting, Project, SessionRow, Turn, UsageState, UsageWindow } from "./types";
 
 /* ---------- the lanes ---------- */
@@ -368,17 +369,15 @@ export const tower = computed(() => towerOrder(lanes.value, lapping.value));
 
 export const radio = computed(() => radioItems(lanes.value, today.value.crashes));
 
-/** Each agent that is on, with a reading: Claude first. */
+/** Each agent that is on, with a reading, in the core's order: Claude first. */
 export const fuels = computed<AgentFuel[]>(() => {
   const at = now.value;
   const out: AgentFuel[] = [];
-  if (agentOn("claude")) {
-    const claude = agentFuel("claude", fuel.value?.limits, refillAt(fuel.value, at) !== null, at);
-    if (claude) out.push(claude);
-  }
-  if (agentOn("codex")) {
-    const codex = agentFuel("codex", codexFuel(fuel.value)?.limits, codexRefillAt(fuel.value, at) !== null, at);
-    if (codex) out.push(codex);
+  for (const agent of AGENT_IDS) {
+    if (!agentOn(agent)) continue;
+    const part = partOf(agent);
+    const each = agentFuel(agent, part.fuel(fuel.value)?.limits, part.refill(fuel.value, at) !== null, at);
+    if (each) out.push(each);
   }
   return out;
 });
@@ -401,5 +400,5 @@ export const tray = computed<Card[]>(() => {
 /** A card's agent on the tray: the one its give would start. */
 export function trayAgent(card: Card): Agent {
   const project = listed.value.find((entry) => entry.path === card.path) ?? null;
-  return trayChoice(project).agent === "codex" ? "codex" : "claude";
+  return agentOf(trayChoice(project).agent);
 }

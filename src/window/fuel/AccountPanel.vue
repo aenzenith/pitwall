@@ -9,6 +9,8 @@ import { language, t } from "../../lib/i18n";
 import { now } from "../../lib/store";
 import type { Agent, ClaudeAccount, UsageState, UsageWindow } from "../../lib/types";
 import AccountRenewDialog from "../settings/AccountRenewDialog.vue";
+import { agentKey } from "../../lib/format";
+import { partOf } from "../../lib/agentParts";
 
 /**
  * The Fuel page's account chip, at the bar's end before "x min ago": the account in use by its
@@ -28,6 +30,7 @@ const props = defineProps<{ agent?: Agent; plan?: boolean }>();
 const emit = defineEmits<{ add: []; manage: [] }>();
 
 const agent = computed<Agent>(() => props.agent ?? "claude");
+const part = computed(() => partOf(agent.value));
 
 const root = ref<HTMLElement | null>(null);
 const button = ref<HTMLButtonElement | null>(null);
@@ -97,7 +100,7 @@ const rows = computed<Row[]>(() =>
     const limits = account.limits;
     const { session, week } = cluster(limits.usage, now.value, t, language.value);
     const stale = isStale(limits);
-    const login = agent.value === "claude" && !account.missing ? loginEndView(account.id, now.value) : null;
+    const login = part.value.signInEnds && !account.missing ? loginEndView(account.id, now.value) : null;
     const ended = login?.level === "ended";
     const expired = limits.status === "expired" || ended;
     const bars = account.missing || expired ? [] : [...(session ? [bar("session", session)] : []), ...(week ? [bar("week", week)] : [])];
@@ -111,7 +114,7 @@ const rows = computed<Row[]>(() =>
       // A sign-in past its end is renewed only by signing in again, not by opening Claude.
       line: !account.missing && expired && !ended ? t("accounts.expiredLine") : null,
       reading: !account.missing && limits.status === "loading" && !limits.usage,
-      read: agent.value === "codex" && limits.fetchedAt ? t("fuel.lastRead", { time: readClock(limits.fetchedAt, now.value, language.value) }) : null,
+      read: part.value.heard && limits.fetchedAt ? t("fuel.lastRead", { time: readClock(limits.fetchedAt, now.value, language.value) }) : null,
       login: login && { ...login, line: ended ? t("accounts.loginEnd.endedLine", { date: loginEndedOn(account.id, now.value) ?? "" }) : login.text },
       ended,
     };
@@ -144,7 +147,7 @@ function show(): void {
     place.value = { top: `${box.bottom + 6}px`, right: `${Math.max(16, right)}px`, maxHeight };
   }
   open.value = true;
-  if (agent.value === "claude") void askLoginEnds();
+  if (part.value.signInEnds) void askLoginEnds();
   window.addEventListener("pointerdown", onOutside, true);
   window.addEventListener("blur", hide);
   window.addEventListener("resize", hide);
@@ -260,8 +263,8 @@ function manage(): void {
     <!-- On the body: a root isn't masked by a pane in its own DOM, so the page's words would show
          through the panel if it were the page's. -->
     <Teleport to="body">
-    <div v-if="open" ref="panel" class="panel" data-hroot="menu" data-h="pane" data-cut="8 8 8 8" role="dialog" :aria-label="t(agent === 'codex' ? 'accounts.title.codex' : 'accounts.title')" :style="place" @keydown="onKey" @focusout="onFocusOut">
-      <span class="panel-label section-label" aria-hidden="true">{{ t(agent === "codex" ? "accounts.title.codex" : "accounts.title") }}</span>
+    <div v-if="open" ref="panel" class="panel" data-hroot="menu" data-h="pane" data-cut="8 8 8 8" role="dialog" :aria-label="t(agentKey('accounts.title', agent))" :style="place" @keydown="onKey" @focusout="onFocusOut">
+      <span class="panel-label section-label" aria-hidden="true">{{ t(agentKey("accounts.title", agent)) }}</span>
       <div v-for="row in rows" :key="row.account.id" class="slot">
         <button
           type="button"
@@ -293,13 +296,13 @@ function manage(): void {
               <i class="bar-track" data-h="bar" data-max="100" data-seg="12" :data-v="Math.round(each.fill)" :data-tone="row.stale ? 'idle' : each.low ? 'bad' : agent"></i>
             </span>
           </span>
-          <span v-if="agent === 'claude' && row.account.running > 0 && !row.account.missing" class="row-running">
+          <span v-if="!part.heard && row.account.running > 0 && !row.account.missing" class="row-running">
             <span class="dot" aria-hidden="true"></span>{{ t("accounts.running", { count: row.account.running }) }}
           </span>
           <!-- Codex's: its sessions running, and when the one in use was last read. -->
-          <span v-else-if="agent !== 'claude' && ((row.account.running > 0 && !row.account.missing) || (row.read && row.account.inUse))" class="row-foot">
+          <span v-else-if="part.heard && ((row.account.running > 0 && !row.account.missing) || (row.read && row.account.inUse))" class="row-foot">
             <span v-if="row.account.running > 0 && !row.account.missing" class="row-running">
-              <span class="dot" aria-hidden="true"></span>{{ t("accounts.running.codex", { count: row.account.running }) }}
+              <span class="dot" aria-hidden="true"></span>{{ t(agentKey("accounts.running", agent), { count: row.account.running }) }}
             </span>
             <span v-if="row.read && row.account.inUse" class="row-read">{{ row.read }}</span>
           </span>

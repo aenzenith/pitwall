@@ -420,6 +420,10 @@ pub(super) fn agent_infos(inner: &Inner) -> Vec<AgentInfo> {
                 caps: agent.caps(),
                 hook: hook.state,
                 hook_outdated: hook.outdated,
+                models: agent.profile().models,
+                modes: agent.profile().modes,
+                moves: agent.profile().moves,
+                presumed: agent.profile().presumed,
             }
         })
         .collect()

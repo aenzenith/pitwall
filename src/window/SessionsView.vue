@@ -2,7 +2,7 @@
 import { ref } from "vue";
 
 import type { Filter } from "../lib/sessions";
-import type { Agent } from "../lib/types";
+import { agentOf, type Agent } from "../lib/types";
 
 /** The filter tab, the project picked (null: every project, as the app opens on) and the agent
  * picked (null: every agent): kept while the app runs, never stored. */
@@ -27,7 +27,8 @@ import Spinner from "../components/Spinner.vue";
 import { agentInfo, agentName, agentOn, agentsOn, multiAgent } from "../lib/agents";
 import { opensChat, startChat } from "../lib/chat/open";
 import { clock } from "../lib/day";
-import { agentsTab, agoDays } from "../lib/format";
+import { agentKey, agentsTab, agoDays } from "../lib/format";
+import { partOf } from "../lib/agentParts";
 import { KIT } from "../lib/hud/kit";
 import { t, type Key } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
@@ -564,15 +565,15 @@ const project = computed(() => (scope.value ? (projects.value.find((p) => p.path
 
 /** Whose sessions the page holds: Claude's alone, as it always did; Codex's alone; or more than
  * one agent's. */
-const whose = computed<"claude" | "codex" | "agents">(() => {
+const whose = computed<Agent | "agents">(() => {
   const on = agentsOn.value;
-  return on.length > 1 ? "agents" : on[0] === "codex" ? "codex" : "claude";
+  return on.length > 1 ? "agents" : agentOf(on[0]);
 });
 
 /** A text of the page in the words for whose sessions it holds: `key` for Claude's, its `.codex`
  * and `.agents` variants for the others. */
 function whoseKey(key: "sessions.loading" | "sessions.empty.title" | "sessions.empty.titlePast" | "sessions.empty.titleAll" | "sessions.empty.body" | "sessions.empty.bodyPast"): Key {
-  return whose.value === "claude" ? key : `${key}.${whose.value}`;
+  return whose.value === "agents" ? `${key}.agents` : agentKey(key, whose.value);
 }
 
 const subtitle = computed(() => {
@@ -580,7 +581,8 @@ const subtitle = computed(() => {
   const on = period.value === null ? null : period.value === ALL ? t("period.all") : dayLong(period.value);
   // Read from the logs: Claude's state, without its hook.
   const logs = view.value && !view.value.hook && agentOn("claude");
-  if (whose.value === "claude") {
+  // One agent's alone, Claude's: as it always was, naming no agent.
+  if (whose.value !== "agents" && partOf(whose.value).bare) {
     if (on !== null) return t("sessions.subtitleOn", { scope: where, when: on });
     return t(logs ? "sessions.subtitleLogs" : "sessions.subtitle", { scope: where });
   }

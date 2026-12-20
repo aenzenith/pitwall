@@ -8,6 +8,7 @@ import { dayName } from "./day";
 import { clockText, dayClockText, percentText } from "./fuel";
 import { language, t, type Key } from "./i18n";
 import type { Agent, ClaudeStart } from "./types";
+import { agentKey } from "./format";
 
 /** What a job does: an agent's session, a script then an agent, or a script alone. */
 export type LapKind = "agent" | "scriptAgent" | "script";
@@ -381,7 +382,7 @@ export function whenText(when: LapWhen, agent: Agent): string {
     case "once":
       return t("laps.when.sum.once", { when: `${new Date(when.at).toLocaleDateString(language.value, { day: "numeric", month: "short" })} ${clockText(when.at, language.value)}` });
     case "refill":
-      return t(agent === "codex" ? "laps.when.sum.refill.codex" : "laps.when.sum.refill");
+      return t(agentKey("laps.when.sum.refill", agent));
     case "cron":
       return t("laps.when.sum.cron", { expr: when.expr });
   }

@@ -8,7 +8,7 @@ import StatusIcon from "../../components/StatusIcon.vue";
 import { agentsOn, multiAgent } from "../../lib/agents";
 import { COLUMN_ICONS, COLUMN_LABELS, columnLabel, LANE_LIMIT, laneDrawn, type CardStatus, type Lane } from "../../lib/board";
 import { projectAgent } from "../../lib/start";
-import { gitLine, phase } from "../../lib/format";
+import { agentKey, gitLine, phase } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import type { MenuPoint } from "../../lib/nativeMenu";
 import type { BoardColumn, Card, Project, SessionRow } from "../../lib/types";
@@ -161,7 +161,7 @@ function rehome(event: MouseEvent, path: string): void {
                 data-h="btn"
                 :data-tone="projectAgent(lane.project)"
                 data-cut="4"
-                :title="t(projectAgent(lane.project) === 'codex' ? 'board.giveNextTitle.codex' : 'board.giveNextTitle', { title: lane.next.title })"
+                :title="t(agentKey('board.giveNextTitle', projectAgent(lane.project)), { title: lane.next.title })"
                 :disabled="busy[lane.next.id] === 'give'"
                 @click="emit('giveNext', lane.next.id)"
               >

@@ -6,7 +6,8 @@ import Markdown from "../../components/Markdown.vue";
 import { agentName, agentsOn } from "../../lib/agents";
 import { cardAgent, columnLabel, type CardStatus } from "../../lib/board";
 import type { Shot } from "../../lib/cardImages";
-import { homePath } from "../../lib/format";
+import { partOf } from "../../lib/agentParts";
+import { agentKey, homePath } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { revealTab } from "../../lib/panel";
 import { dragRegion } from "../../lib/platform";
@@ -25,9 +26,9 @@ import CardImages from "./CardImages.vue";
  */
 const props = defineProps<{ card: Card; project: string; status: CardStatus | null; terminal: TerminalView | null; images: Shot[]; lastMessage: string; offerTask?: boolean }>();
 
-const codex = computed(() => cardAgent(props.card) === "codex");
+const agent = computed(() => cardAgent(props.card));
 /** Its agent's section: Claude's as it always was, Codex's by its name. */
-const section = computed(() => (codex.value ? agentName("codex") : t("window.col.claude")));
+const section = computed(() => (partOf(agent.value).bare ? t("window.col.claude") : agentName(agent.value)));
 
 /** Its tab in the terminal panel, open, the keyboard in it. */
 function showTerminal(): void {
@@ -68,7 +69,7 @@ function showTerminal(): void {
       <section v-if="lastMessage" class="block" :aria-label="t('sessions.lastMessage')">
         <div class="section-label">{{ t("sessions.lastMessage") }}</div>
         <Markdown :text="lastMessage" />
-        <span v-if="!terminal" class="said-note">{{ t(codex ? "sessions.privacy.codex" : "sessions.privacy") }}</span>
+        <span v-if="!terminal" class="said-note">{{ t(agentKey("sessions.privacy", agent)) }}</span>
       </section>
     </div>
   </section>

@@ -23,7 +23,11 @@ import { isLinux, keys, primary } from "../lib/platform";
 import { GROW, stillMotion } from "../lib/slide";
 import { projectAgent } from "../lib/start";
 import { api, now, snapshot } from "../lib/store";
-import type { CommandView, Folder, Project, ProjectLink } from "../lib/types";
+import type { Key } from "../lib/i18n";
+import type { Agent, CommandView, Folder, Project, ProjectLink } from "../lib/types";
+
+/** A card's add-and-give button, in its project's agent's words. */
+const ADD_GIVE: Record<Agent, Key> = { claude: "capture.addGive", codex: "board.addGive.codex" };
 import DeltaMark from "../window/assistant/DeltaMark.vue";
 import { useCapture } from "./capture";
 import CaptureNote from "./CaptureNote.vue";
@@ -293,7 +297,7 @@ const index = computed(() => {
 });
 const current = computed<Item | null>(() => items.value[index.value] ?? null);
 /** "Add and give" names the agent the card's project gives its cards to. */
-const addGive = computed(() => (current.value?.kind === "card" && projectAgent(current.value.project) === "codex" ? t("board.addGive.codex") : t("capture.addGive")));
+const addGive = computed(() => t(current.value?.kind === "card" ? ADD_GIVE[projectAgent(current.value.project)] : "capture.addGive"));
 
 /** Highlights the row at `at` (↑/↓, the pointer, a new query). */
 function select(at: number): void {

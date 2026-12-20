@@ -3,7 +3,7 @@ import { computed } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import { agentName } from "../../lib/agents";
-import { codexFuel } from "../../lib/codexFuel";
+import { partOf } from "../../lib/agentParts";
 import { clockText, dayClockText, isStale, leadOf, left, leftAtRefill, percentText } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
 import { fuel, now } from "../../lib/store";
@@ -32,7 +32,7 @@ const NEAR_MS = 20 * 60 * 60 * 1000;
 /** Its fuel as last read (the account in use), none before a reading or on a plan with no limit. */
 const gauge = computed(() => {
   if (!props.on || props.faded) return null;
-  const limits = props.agent === "codex" ? codexFuel(fuel.value)?.limits : fuel.value?.limits;
+  const limits = partOf(props.agent).fuel(fuel.value)?.limits;
   const lead = leadOf(limits, now.value);
   if (!limits || !lead) return null;
   const share = left(lead.used);

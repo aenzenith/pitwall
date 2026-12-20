@@ -7,6 +7,7 @@ import { ago, type AgentKey } from "./format";
 import { language, t, type Key } from "./i18n";
 import { inPeriod, type Period } from "./period";
 import { WAIT_RANK } from "./sessions";
+import { agentOf } from "./types";
 import type { Agent, BoardColumn, Card, Project, SessionRow, Turn } from "./types";
 
 export const COLUMNS: BoardColumn[] = ["queued", "claude", "review", "done"];
@@ -33,7 +34,7 @@ export function columnLabel(column: BoardColumn, on: Agent[]): Key {
 /** The agent a card was given to (its last new session's, or that of the session it was linked
  * to); Claude for one never given. */
 export function cardAgent(card: Card): Agent {
-  return card.start?.agent === "codex" ? "codex" : "claude";
+  return agentOf(card.start?.agent);
 }
 
 /** A project in the board picker's list while Claude waits on you on its board: its name, and on

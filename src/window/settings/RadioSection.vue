@@ -1,6 +1,8 @@
 <script lang="ts">
 import { ref } from "vue";
 
+import { partOf } from "../../lib/agentParts";
+import { agentKey } from "../../lib/format";
 import type { Agent, RadioState, RadioTool } from "../../lib/types";
 
 /** The tools there are, as the core lists them: they wait for nothing, so they are asked for
@@ -78,10 +80,10 @@ const TEXT: Record<string, Key> = {
 
 /** `stacked`: in Settings › Agents' part, under its own name there: no margin of its own. */
 const props = withDefaults(defineProps<{ agent?: Agent; stacked?: boolean }>(), { agent: "claude", stacked: false });
-const codex = computed(() => props.agent === "codex");
+
 
 const radio = computed(() => snapshot.value?.settings.radio);
-const on = computed(() => (codex.value ? !!snapshot.value?.settings.agents?.codex?.radio : !!radio.value?.on));
+const on = computed(() => partOf(props.agent).radioOn(snapshot.value?.settings));
 const mine = computed(() => asked.value[props.agent]);
 /** A tool's switch as it is stored. */
 const allowed = (name: string): boolean => !!radio.value?.tools[name];
@@ -107,7 +109,7 @@ function ask(): Promise<void> {
   flying[agent] ??= (async () => {
     const before = turns[agent];
     try {
-      const state = await (agent === "codex" ? api.codexRadioState() : api.radioState());
+      const state = await partOf(agent).calls.radioState();
       // A turn on or off meanwhile knows better.
       if (before === turns[agent]) asked.value[agent] = state;
     } catch {
@@ -124,7 +126,7 @@ async function turn(next: boolean): Promise<void> {
   error.value = "";
   turns[agent]++;
   try {
-    asked.value[agent] = await (agent === "codex" ? api.codexRadioSet(next) : api.radioSet(next));
+    asked.value[agent] = await partOf(agent).calls.radioSet(next);
   } catch (reason) {
     error.value = String(reason);
   } finally {
@@ -186,10 +188,10 @@ onBeforeUnmount(() => watcher?.disconnect());
       <div class="hook-text">
         <span class="hook-title wraps">
           {{ t("radio.title") }}
-          <span class="kind">{{ t(codex ? "radio.kind.codex" : "radio.kind") }}</span>
+          <span class="kind">{{ t(agentKey("radio.kind", agent)) }}</span>
           <span :class="['badge', { on }]">{{ badge }}</span>
         </span>
-        <small>{{ t(codex ? "radio.hint.codex" : "radio.hint") }}</small>
+        <small>{{ t(agentKey("radio.hint", agent)) }}</small>
       </div>
       <!-- Off, turning it on is the thing to do: lit. -->
       <button type="button" data-h="btn" :data-primary="on ? undefined : ''" class="control" :disabled="busy" :aria-busy="busy" @click="turn(!on)">
@@ -204,12 +206,12 @@ onBeforeUnmount(() => watcher?.disconnect());
     </div>
     <!-- One line at most: what just went wrong, else what stands in the way. -->
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-else-if="mine?.missing" class="note">{{ t(codex ? "radio.missing.codex" : "radio.missing") }}</p>
+    <p v-else-if="mine?.missing" class="note">{{ t(agentKey("radio.missing", agent)) }}</p>
 
     <div v-if="tools.length" class="tools" role="group" :aria-labelledby="`radio-tools-${agent}`">
       <div class="tools-head">
         <div class="tools-title">
-          <span :id="`radio-tools-${agent}`">{{ t(codex ? "radio.tools.codex" : "radio.tools") }}</span>
+          <span :id="`radio-tools-${agent}`">{{ t(agentKey("radio.tools", agent)) }}</span>
           <small>{{ t("radio.scope") }}</small>
         </div>
         <!-- Every tool's switch at once, standing over theirs. -->

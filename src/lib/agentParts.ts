@@ -1,0 +1,274 @@
+// What tells one coding agent from another in the window, each agent's in one row of a table:
+// the window's side of `agent/claude.rs` and `agent/codex.rs`. Where its part of a start is kept
+// (a card's, a project's), how its models and modes are named, where its fuel and its tokens are
+// in the payloads, which of the core's commands are its own, and what only some agents do. What
+// the core says of an agent (its lists, its capabilities, whether it is on) comes in the
+// snapshot's agents (lib/agents). The table is a `Record` of every agent: one with no row here
+// doesn't compile, and nothing else in the window tells two agents apart by their names.
+
+import { t, type Key } from "./i18n";
+import { api } from "./store";
+import type { AgentFuel, AgentsFuel, AssistantSettings, ClaudeStart, DayProject, DaySpend, DaySummary, Fuel, PastSession, ProjectSettings, ProjectSpend, RadioState, Resumed, Settings, UsageState, ClaudeAccount } from "./types";
+import type { Agent } from "./types";
+import type { ChatSettings } from "./chat/wire";
+
+/** An agent's part of a start, as a file keeps it: none of either is the agent's own. */
+export type StartPart = { model?: string; mode?: string };
+
+/** The icon a mode is drawn with, by the chat's chip's own (`MODE_ICONS` in lib/chat/ui): a mode
+ * that writes nothing takes the one of a mode that asks nothing (`dontAsk`, a ban). */
+export type ModeIcon = "default" | "plan" | "acceptEdits" | "dontAsk";
+
+/** Its fuel as the Fuel payload carries it: Claude's is the payload itself, another's its part. */
+export type FuelPart = AgentFuel;
+
+export type AgentPart = {
+  /** The word its sentences' keys take after a dot (`core.notify.finished.codex`, lib/format
+   * `agentKey`). None for Claude: its keys were there before there were agents. */
+  toldBy: string | null;
+  /** A start of it goes to the core without its agent: none is Claude. So do its commands (its
+   * accounts', its radio's): the core's older ones, which name no agent. */
+  bare: boolean;
+  /** Its part of a start as the core keeps it (a card's, a lap's), and that start with its model
+   * (none: the agent's own) or its mode (normal: none) set. */
+  kept(start: ClaudeStart | null | undefined): StartPart;
+  withModel(start: ClaudeStart, model: string | null): ClaudeStart;
+  withMode(start: ClaudeStart, mode: string): ClaudeStart;
+  /** The fields a project's settings keep its start in. */
+  project: { model: "claudeModel" | "codexModel"; mode: "claudeMode" | "codexMode" };
+  /** The model and the mode picked for it in a card's give panel stay its project's for the next
+   * give (the agent always does). */
+  pickKept: boolean;
+  /** The field Delta's settings keep its model in. */
+  assistantModel: "model" | "codexModel";
+  /** A model's name as offered; none is the agent's own choice. `mono`: the names are ids. */
+  modelName(model: string | null): string;
+  monoModels: boolean;
+  /** Its limits name a week of each model's own (`seven_day_opus`): a model is offered with what
+   * is left of it. */
+  modelWeeks: boolean;
+  /** A mode's name, and the icon it is drawn with. */
+  modeKey(mode: string): Key;
+  modeIcon(mode: string): ModeIcon;
+  /** Its fuel in the Fuel payload; none while the core sends none of it. */
+  fuel(fuel: Fuel | null): FuelPart | null;
+  /** It has a part on the Fuel page (while it is on): Claude's always, another's once the core
+   * sends its fuel. */
+  onFuelPage(fuel: Fuel | null): boolean;
+  /** The moment the limit a card can wait for refills, while the reading knows one still ahead. */
+  refill(fuel: Fuel | null, now: number): number | null;
+  /** Its refill can be days away (a week's): the moment is told with its day. */
+  refillsByDay: boolean;
+  /** Its tokens in a day's project, and in the whole day. */
+  projectSpend(project: DayProject): ProjectSpend | null;
+  daySpend(summary: DaySummary | null): DaySpend | null;
+  /** A day tells how long it worked even when it never did (`Profile::empty_day`). */
+  emptyDay: boolean;
+  /** The events its accounts are told on (`account-sync`, `codex-account-sync`). */
+  accountEvent(name: "account-sync" | "account-login"): string;
+  /** Its accounts as the Fuel payload lists them. */
+  accounts(fuel: Fuel | null): ClaudeAccount[];
+  /** Whether its team radio is on, as the settings say (Claude's `radio`, another's its part of
+   * `agents`). */
+  radioOn(settings: Settings | null | undefined): boolean;
+  /** Whether "Claude açılınca" (its own "… açılınca") says Sohbet. */
+  opensChat(chat: ChatSettings): boolean;
+  /** The line that goes on with a session of it in a terminal. */
+  resumeLine(id: string): string;
+  /** Where a session of it runs is known outside Pitwall's own tabs and chats too (Claude Code's
+   * running sessions file): another agent's seen elsewhere is "elsewhere". */
+  seenElsewhere: boolean;
+  /** What only some agents do, in the window. */
+  /** A chat of it rewinds a turn (Claude Code's `/rewind`). */
+  rewinds: boolean;
+  /** Its chat is the agent behind Pitwall's shim (Codex's app server, `chat/codex.rs`): its modes,
+   * its cards' words and the answers they take are the shim's, not Claude Code's. */
+  shimChat: boolean;
+  /** Its auto mode draws an offer over its input once it blocked a command (lib/blockedOffer). */
+  blockedOffer: boolean;
+  /** Its accounts' claude.ai sign-in ends, as its CLI says (accounts' `login_end`). */
+  signInEnds: boolean;
+  /** Its limits are what it last heard of them itself (its own requests, written in its logs),
+   * never asked of its maker: no request of Pitwall's fails or goes stale, a reading's age is told,
+   * and there is none before its first request. */
+  heard: boolean;
+  /** A tab of it asked for anywhere but its own buttons (a pane's split menu, a page's request, a
+   * double click on the tab row) opens as a chat while its "… açılınca" says Sohbet (Claude's;
+   * Codex's only from its buttons). */
+  tabsAsChat: boolean;
+  /** A chat of it starts with what its tab would start with: the model and the mode. */
+  chatTakesStart: boolean;
+  /** A new chat's id is the agent's to give (its thread's, once it answers), not Pitwall's. */
+  chatIdTold: boolean;
+  /** Its names in the start menus: a new tab of it, a chat of it. */
+  newTab: Key;
+  newChat: Key;
+  /** A pane split's menu: its tab, the submenu of its models, and the one mode offered beside
+   * them (Claude's plan, Codex's read-only). */
+  pane: { tab: Key; with: Key; mode: string; modeKey: Key };
+  /** The core's commands that are its own. */
+  calls: {
+    past(path: string): Promise<PastSession[]>;
+    resume(path: string, session: string): Promise<Resumed>;
+    radioState(): Promise<RadioState>;
+    radioSet(on: boolean): Promise<RadioState>;
+    accountUse(id: string): Promise<unknown>;
+    accountSync(id: string): Promise<import("./types").AgentSyncReport>;
+    accountRemove(id: string): Promise<unknown>;
+    accountSyncPlan(id: string): Promise<import("./types").AgentSyncReport>;
+  };
+};
+
+const CLAUDE_MODES: Record<string, Key> = { normal: "start.mode.normal", plan: "start.mode.plan", acceptEdits: "start.mode.acceptEdits" };
+const CLAUDE_MODELS: Record<string, Key> = { fable: "start.model.fable", opus: "start.model.opus", sonnet: "start.model.sonnet", haiku: "start.model.haiku" };
+const CODEX_MODES: Record<string, Key> = { normal: "start.mode.normal", readOnly: "start.codexMode.readOnly" };
+
+function five(limits: UsageState | undefined, ids: string[], now: number): number | null {
+  const windows = limits?.usage?.windows ?? [];
+  const lead = ids.map((id) => windows.find((window) => window.id === id)).find((window) => !!window);
+  const at = lead?.resetsAt ?? null;
+  return at !== null && at > now ? at : null;
+}
+
+function codexFuelOf(fuel: Fuel | null): AgentFuel | null {
+  return (fuel as AgentsFuel | null)?.codex ?? null;
+}
+
+export const AGENT_PARTS: Record<Agent, AgentPart> = {
+  claude: {
+    toldBy: null,
+    bare: true,
+    kept: (start) => ({ model: start?.model, mode: start?.mode }),
+    withModel: (start, model) => {
+      const next = { ...start };
+      if (model) next.model = model;
+      else delete next.model;
+      return next;
+    },
+    withMode: (start, mode) => {
+      const next = { ...start };
+      if (mode !== "normal") next.mode = mode;
+      else delete next.mode;
+      return next;
+    },
+    project: { model: "claudeModel", mode: "claudeMode" },
+    pickKept: false,
+    assistantModel: "model",
+    // A model the window has no name for (one the core added since) is shown by its alias.
+    modelName: (model) => (model ? (CLAUDE_MODELS[model] ? t(CLAUDE_MODELS[model]) : model) : t("start.model.auto")),
+    monoModels: false,
+    modelWeeks: true,
+    modeKey: (mode) => CLAUDE_MODES[mode] ?? "start.mode.normal",
+    modeIcon: (mode) => (mode === "plan" ? "plan" : mode === "acceptEdits" ? "acceptEdits" : "default"),
+    fuel: (fuel) => fuel,
+    onFuelPage: () => true,
+    refill: (fuel, now) => five(fuel?.limits, ["five_hour"], now),
+    refillsByDay: false,
+    projectSpend: (project) => project.spend,
+    daySpend: (summary) => summary?.spend ?? null,
+    emptyDay: true,
+    accountEvent: (name) => name,
+    accounts: (fuel) => fuel?.accounts ?? [],
+    radioOn: (settings) => !!settings?.radio?.on,
+    opensChat: (chat) => chat.open === "chat",
+    resumeLine: (id) => `claude --resume ${id}`,
+    seenElsewhere: true,
+    rewinds: true,
+    shimChat: false,
+    blockedOffer: true,
+    signInEnds: true,
+    heard: false,
+    tabsAsChat: true,
+    chatTakesStart: true,
+    chatIdTold: false,
+    newTab: "terminal.newClaude",
+    newChat: "chat.agent.claude",
+    pane: { tab: "panes.claude", with: "terminal.claudeWith", mode: "plan", modeKey: "start.newClaudePlan" },
+    calls: {
+      past: (path) => api.claudePast(path),
+      resume: (path, session) => api.resumeClaude(path, session),
+      radioState: () => api.radioState(),
+      radioSet: (on) => api.radioSet(on),
+      accountUse: (id) => api.accountUse(id),
+      accountSync: (id) => api.accountSync(id),
+      accountRemove: (id) => api.accountRemove(id),
+      accountSyncPlan: (id) => api.accountSyncPlan(id),
+    },
+  },
+  codex: {
+    toldBy: "codex",
+    bare: false,
+    kept: (start) => ({ model: start?.codex?.model, mode: start?.codex?.mode }),
+    withModel: (start, model) => {
+      const codex = { ...start.codex };
+      if (model) codex.model = model;
+      else delete codex.model;
+      return { ...start, codex };
+    },
+    withMode: (start, mode) => {
+      const codex = { ...start.codex };
+      if (mode !== "normal") codex.mode = mode;
+      else delete codex.mode;
+      return { ...start, codex };
+    },
+    project: { model: "codexModel", mode: "codexMode" },
+    pickKept: true,
+    assistantModel: "codexModel",
+    modelName: (model) => model ?? t("start.codexModel.auto"),
+    monoModels: true,
+    modelWeeks: false,
+    modeKey: (mode) => CODEX_MODES[mode] ?? "start.mode.normal",
+    modeIcon: (mode) => (mode === "readOnly" ? "dontAsk" : "default"),
+    fuel: (fuel) => codexFuelOf(fuel),
+    onFuelPage: (fuel) => !!codexFuelOf(fuel),
+    // Its 5-hour window, else its week.
+    refill: (fuel, now) => five(codexFuelOf(fuel)?.limits, ["five_hour", "seven_day"], now),
+    refillsByDay: true,
+    projectSpend: (project) => project.codexSpend ?? null,
+    daySpend: (summary) => summary?.codexSpend ?? null,
+    emptyDay: false,
+    accountEvent: (name) => `codex-${name}`,
+    accounts: (fuel) => codexFuelOf(fuel)?.accounts ?? [],
+    radioOn: (settings) => !!settings?.agents?.codex?.radio,
+    opensChat: (chat) => chat.codexOpen === "chat",
+    resumeLine: (id) => `codex resume ${id}`,
+    seenElsewhere: false,
+    rewinds: false,
+    shimChat: true,
+    blockedOffer: false,
+    signInEnds: false,
+    heard: true,
+    tabsAsChat: false,
+    chatTakesStart: false,
+    chatIdTold: true,
+    newTab: "terminal.newCodex",
+    newChat: "chat.agent.codex",
+    pane: { tab: "panes.codex", with: "terminal.codexWith", mode: "readOnly", modeKey: "start.codexMode.readOnly" },
+    calls: {
+      past: (path) => api.codexPast(path),
+      resume: (path, session) => api.resumeCodex(path, session),
+      radioState: () => api.codexRadioState(),
+      radioSet: (on) => api.codexRadioSet(on),
+      accountUse: (id) => api.agentAccountUse("codex", id),
+      accountSync: (id) => api.agentAccountSync("codex", id),
+      accountRemove: (id) => api.agentAccountRemove("codex", id),
+      accountSyncPlan: (id) => api.agentAccountSyncPlan("codex", id),
+    },
+  },
+};
+
+/** `agent`'s row. */
+export function partOf(agent: Agent): AgentPart {
+  return AGENT_PARTS[agent];
+}
+
+/** A project's settings' start for `agent`. */
+export function projectPart(settings: ProjectSettings | null | undefined, agent: Agent): StartPart {
+  const fields = AGENT_PARTS[agent].project;
+  return { model: settings?.[fields.model], mode: settings?.[fields.mode] };
+}
+
+/** Delta's model for `agent`, as its settings keep it. */
+export function assistantModelOf(settings: AssistantSettings | null | undefined, agent: Agent): string | null {
+  return settings?.[AGENT_PARTS[agent].assistantModel] ?? null;
+}

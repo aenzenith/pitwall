@@ -5,6 +5,8 @@ import { dayName } from "../../lib/day";
 import { compactText, modelName, moneyText, percentText } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
 import { api, visible } from "../../lib/store";
+import { partOf } from "../../lib/agentParts";
+import { agentKey } from "../../lib/format";
 import type { Agent, DaySummary, SpendToday } from "../../lib/types";
 import FuelHours from "./FuelHours.vue";
 
@@ -84,7 +86,7 @@ watch(by, (to) => {
 
 /* ---------- the rows ---------- */
 
-const codex = computed(() => props.agent === "codex");
+const part = computed(() => partOf(props.agent));
 const lang = computed(() => language.value);
 
 const total = computed(() => props.today?.tokens.total ?? 0);
@@ -96,12 +98,12 @@ const models = computed<Row[]>(() =>
 );
 
 /** The day's tokens of the agent as its file has them: the share of each project is of these. */
-const dayTotal = computed(() => (codex.value ? day.value?.codexSpend?.tokens : day.value?.spend?.tokens) ?? total.value);
+const dayTotal = computed(() => part.value.daySpend(day.value)?.tokens ?? total.value);
 
 const projects = computed<Row[]>(() =>
   (day.value?.projects ?? [])
     .map((p) => {
-      const spend = codex.value ? p.codexSpend : p.spend;
+      const spend = part.value.projectSpend(p);
       return { key: p.path, name: p.name, tokens: spend?.tokens ?? 0, cost: spend?.cost ?? null, mono: true };
     })
     .filter((r) => r.tokens > 0)
@@ -134,8 +136,8 @@ const detail = computed(() => {
 });
 
 const empty = computed(() => {
-  if (!total.value) return t(codex.value ? "fuel.side.none.codex" : "fuel.side.none");
-  return by.value === "project" ? t("fuel.side.noProjects") : t(codex.value ? "fuel.side.none.codex" : "fuel.side.none");
+  if (!total.value) return t(agentKey("fuel.side.none", props.agent));
+  return by.value === "project" ? t("fuel.side.noProjects") : t(agentKey("fuel.side.none", props.agent));
 });
 
 const tone = computed(() => (props.stale ? "idle" : props.agent));
@@ -145,9 +147,9 @@ const costText = computed(() => (props.today && props.today.costUsd > 0 ? `≈ $
 
 <template>
   <!-- A plate of the HUD's glass along the page's right side, bending toward it. -->
-  <aside :class="['side', { stale }]" data-h="sheet" data-bend="right" data-cut="16 4 16 4" data-delay="0.12" :aria-label="t(codex ? 'fuel.side.title.codex' : 'fuel.side.title')">
+  <aside :class="['side', { stale }]" data-h="sheet" data-bend="right" data-cut="16 4 16 4" data-delay="0.12" :aria-label="t(agentKey('fuel.side.title', agent))">
     <div class="head">
-      <span class="caps">{{ t(codex ? "fuel.side.title.codex" : "fuel.side.title") }}</span>
+      <span class="caps">{{ t(agentKey("fuel.side.title", agent)) }}</span>
       <span class="by" data-h="seg" role="group" :aria-label="t('fuel.side.by')">
         <button type="button" :class="{ on: by === 'model' }" :aria-pressed="by === 'model'" @click="by = 'model'">{{ t("fuel.side.model") }}</button>
         <button type="button" :class="{ on: by === 'project' }" :aria-pressed="by === 'project'" @click="by = 'project'">{{ t("fuel.side.project") }}</button>

@@ -54,15 +54,15 @@ export type ProjectSettings = {
   commands?: CustomCommand[];
   links?: ProjectLink[];
   /** The model a Claude session started here takes; unset: the one Claude Code picks itself. */
-  claudeModel?: ClaudeModel;
+  claudeModel?: string;
   /** The mode such a session starts in; unset: normal. */
-  claudeMode?: ClaudeMode;
+  claudeMode?: string;
   /** The agent a session started here goes to when none is picked; unset: Claude. */
   agent?: Agent;
   /** The model a Codex session started here takes; unset: the one Codex picks itself. */
-  codexModel?: CodexModel;
+  codexModel?: string;
   /** The mode such a session starts in; unset: normal. */
-  codexMode?: CodexMode;
+  codexMode?: string;
   /** The three letters the mini tower writes for it; unset: told from its name. */
   code?: string;
   /** Where it opens from each place, in place of Pitwall's choice (`Settings.open`); a place
@@ -105,7 +105,7 @@ export type JobResult = { ok: boolean; code: number | null; stopped: boolean; fi
 
 /** Who started a server whose command marked "ask first" didn't run with it: `user` (a click)
  * waits for the go-ahead; the others skipped it, each saying when. */
-export type HeldBy = "user" | "launch" | "restore" | "link" | "claude" | "codex" | "crash" | "noTerminal" | "phone";
+export type HeldBy = "user" | "launch" | "restore" | "link" | Agent | "crash" | "noTerminal" | "phone";
 
 export type CommandView = CustomCommand & {
   status: "running" | "busy" | "ok" | "failed" | "idle";
@@ -1129,7 +1129,7 @@ export type RestartPlan = {
    *  `command`: a running one-off custom command. `claude`, `codex`: an agent's turn at work in a
    *  tab that is opened again; `shell`: a command running in one. `name` is the tab's or the
    *  command's name. */
-  cut: Array<{ kind: "admin" | "command" | "claude" | "codex" | "shell"; project: string; name: string }>;
+  cut: Array<{ kind: "admin" | "command" | Agent | "shell"; project: string; name: string }>;
   /** Project names whose dev server is started again. */
   servers: string[];
   /** Project names of the Claude sessions in tabs and chats, which run on, one entry per session. */
@@ -1521,39 +1521,19 @@ export type CliState = { status: "ready" | "unsupported"; path: string | null };
 /** What a `pitwall://` link asks for. */
 export type LinkAction = "start" | "stop" | "restart" | "show";
 
-/** A model by the alias Claude Code's `--model` takes for the newest one of its name. */
-export type ClaudeModel = "fable" | "opus" | "sonnet" | "haiku";
-
-/** The mode a Claude session starts in: Claude Code's own, plan first, or edits made without asking. */
-export type ClaudeMode = "normal" | "plan" | "acceptEdits";
-
 /** How a session starts, as the core keeps it: no agent is Claude, no model is the agent's own
- * choice, no mode is normal. `model`/`mode` are Claude's, `codex` Codex's. */
-export type ClaudeStart = { agent?: Agent; model?: ClaudeModel; mode?: ClaudeMode; codex?: CodexStart };
+ * choice, no mode is normal. `model`/`mode` are Claude's, `codex` Codex's (lib/agentParts `kept`).
+ * A model and a mode are words of the agent's own lists (`AgentInfo.models`, `AgentInfo.modes`). */
+export type ClaudeStart = { agent?: Agent; model?: string; mode?: string; codex?: { model?: string; mode?: string } };
 
-/** How a Claude session is to start, as the window says it to the core (the core keeps only
- * values of its two lists): `model` null is Claude Code's own choice. */
-export type StartChoice = { agent?: "claude"; model: ClaudeModel | null; mode: ClaudeMode };
-
-/** A Codex model, by the id Codex's `-m` takes (src-tauri/src/start.rs). */
-export type CodexModel = "gpt-6.1-sol" | "gpt-6.1-terra" | "gpt-6-astra" | "gpt-6-luna";
-
-/** The mode a Codex session starts in: Codex's own, or read-only. */
-export type CodexMode = "normal" | "readOnly";
-
-/** Codex's part of a start, as the core keeps it. */
-export type CodexStart = { model?: CodexModel; mode?: CodexMode };
-
-/** How a Codex session is to start, as the window says it to the core: `model` null is Codex's own
- * choice. */
-export type CodexChoice = { agent: "codex"; model: CodexModel | null; mode: CodexMode };
-
-/** A start of either agent, as the window says it. */
-export type AgentStartChoice = StartChoice | CodexChoice;
+/** How a session is to start, as the window says it to the core (the core keeps only words of
+ * the agent's lists): `model` null is the agent's own choice. `agent` is left out for one whose
+ * starts are said without it (lib/agentParts `bare`: Claude). */
+export type AgentStartChoice = { agent?: Agent; model: string | null; mode: string };
 
 /** How a chat is to start (the empty panel's chat box; `ChatStart` in src-tauri/src/start.rs): the
  * model (null: Claude Code's own), a mode a chat starts in, the effort (null: Claude Code's own). */
-export type ChatStartChoice = { model: ClaudeModel | null; mode: "default" | "acceptEdits" | "plan" | "auto"; effort: "low" | "medium" | "high" | "xhigh" | "max" | null };
+export type ChatStartChoice = { model: string | null; mode: "default" | "acceptEdits" | "plan" | "auto"; effort: "low" | "medium" | "high" | "xhigh" | "max" | null };
 /** A Codex chat's start (`start::CodexChatStart`): a model of Codex's list, one of its four modes,
  * an effort. */
 export type CodexChatStartChoice = { agent: "codex"; model: string | null; mode: "readOnly" | "default" | "auto" | "plan"; effort: "low" | "medium" | "high" | "xhigh" | "max" | null };
@@ -1565,8 +1545,21 @@ export type CardSchedule = { at: number; refill: boolean; start: ClaudeStart; li
 
 /* ---------- The coding agents (src-tauri/src/agent.rs) ---------- */
 
+/** The coding agents, by the core's word for each, in its order (`Agent::ALL`). */
+export const AGENT_IDS = ["claude", "codex"] as const;
+
 /** A coding agent, by the core's word for it. Its name is a brand, never translated (lib/agents). */
-export type Agent = "claude" | "codex";
+export type Agent = (typeof AGENT_IDS)[number];
+
+/** Whether `value` is one of the agents' words (a tab's kind, a choice that names an agent). */
+export function isAgent(value: unknown): value is Agent {
+  return (AGENT_IDS as readonly unknown[]).includes(value);
+}
+
+/** What a file or the core says of an agent: one of the words, else Claude. */
+export function agentOf(value: unknown): Agent {
+  return isAgent(value) ? value : "claude";
+}
 
 /** What Pitwall can do with an agent: a capability it lacks shows nothing for it. */
 export type AgentCaps = {
@@ -1581,6 +1574,10 @@ export type AgentCaps = {
   accounts: boolean;
   radio: boolean;
   vscode: boolean;
+  /** It runs in a chat of Pitwall's, Delta's among them. */
+  chat: boolean;
+  /** It answers in the background, read-only and with no tab (a lap's run there, a mail's draft). */
+  background: boolean;
 };
 
 /** Pitwall's hook in an agent: not installed; installed but not run yet (Codex runs it once the
@@ -1598,6 +1595,13 @@ export type AgentInfo = {
   caps: AgentCaps;
   hook: HookState;
   hookOutdated: boolean;
+  /** The words of its models and its modes, in the order they are offered, its own mode first. */
+  models: string[];
+  modes: string[];
+  /** Its sessions go on with another of its accounts. */
+  moves: boolean;
+  /** On until the user turns it off, and never told of as found (Claude). */
+  presumed: boolean;
 };
 
 /** One agent's settings: `on` unset is never said (Claude on, another on once found). */

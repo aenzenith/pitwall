@@ -7,7 +7,7 @@ import AgentMark from "../components/AgentMark.vue";
 import ClaudeDot from "../components/ClaudeDot.vue";
 import Icon from "../components/Icon.vue";
 import { moveChoice } from "../lib/accountMove";
-import { agentOn } from "../lib/agents";
+import { agentsOn } from "../lib/agents";
 import { t } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
 import {
@@ -35,9 +35,11 @@ import {
   type SplitDir,
 } from "../lib/panes";
 import { SHELL_LABELS, shellIcon } from "../lib/shells";
-import { CODEX_MODELS, MODEL_LABELS, MODELS, projectChoice, projectCodexChoice } from "../lib/start";
+import { partOf } from "../lib/agentParts";
+import { modelLabel, modelsOf, projectChoiceOf, startChoice } from "../lib/start";
 import { attach, fitView, lent, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
+import { agentOf } from "../lib/types";
 import type { AgentStartChoice, Project, Shell, ShellChoice, TerminalView } from "../lib/types";
 
 import ChatView from "./chat/ChatView.vue";
@@ -149,7 +151,6 @@ function outOfSight(key: string): boolean {
 /** The tabs on screen in the panes: each pane's, or only the one's that fills the room. */
 const seen = computed(() => placed.value.panes.flatMap((pane) => (pane.leaf.terminal !== null && !outOfSight(pane.leaf.key) ? [pane.leaf.terminal] : [])));
 
-const defaults = computed(() => projectChoice(props.project));
 
 /* ---------- the terminals in their panes ---------- */
 
@@ -263,47 +264,27 @@ function split(key: string, dir: SplitDir, claude = false, start: AgentStartChoi
  * settings say, or with a model (Claude: or plan mode) of its own. */
 function splitMenu(event: MouseEvent, key: string, dir: SplitDir): void {
   if (!splits(key, dir)) return;
-  const { model, mode } = defaults.value;
   // A Claude session needs more room than a shell: with too little for it, its lines are off.
   const claude = splits(key, dir, true);
   const accelerator = dir === "row" ? PANE_ACCELERATORS.right : PANE_ACCELERATORS.down;
   const shellLines: MenuEntry[] = props.shells?.length
     ? [...props.shells.map((shell) => ({ text: t(SHELL_LABELS[shell]), accelerator: shell === "cmd" ? accelerator : undefined, action: () => split(key, dir, false, null, { shell, elevated: false }) })), "separator"]
     : [{ text: t("panes.shell"), accelerator, action: () => split(key, dir) }];
-  const codex = projectCodexChoice(props.project);
-  const claudeOn = agentOn("claude");
-  const codexOn = agentOn("codex");
+  // Each agent on, as the project starts it: Claude's goes as no start, as its settings say.
+  const on = agentsOn.value.map((agent) => ({ agent, part: partOf(agent), own: projectChoiceOf(props.project, agent) }));
   void menu.popup(event, [
     ...shellLines,
-    ...(claudeOn ? [{ text: t("panes.claude"), enabled: claude, action: () => split(key, dir, true) }] : []),
-    ...(codexOn ? [{ text: t("panes.codex"), enabled: claude, action: () => split(key, dir, true, codex) }] : []),
+    ...on.map(({ part, own }) => ({ text: t(part.pane.tab), enabled: claude, action: () => split(key, dir, true, part.bare ? null : own) })),
     "separator",
-    ...(claudeOn
-      ? [
-          {
-            text: t("terminal.claudeWith"),
-            enabled: claude,
-            items: [
-              ...MODELS.map((each) => ({ text: t(MODEL_LABELS[each]), checked: model === each, action: () => split(key, dir, true, { model: each, mode }) })),
-              "separator" as const,
-              { text: t("start.newClaudePlan"), checked: mode === "plan", action: () => split(key, dir, true, { model, mode: "plan" }) },
-            ],
-          },
-        ]
-      : []),
-    ...(codexOn
-      ? [
-          {
-            text: t("terminal.codexWith"),
-            enabled: claude,
-            items: [
-              ...CODEX_MODELS.map((each) => ({ text: each, checked: codex.model === each, action: () => split(key, dir, true, { ...codex, model: each }) })),
-              "separator" as const,
-              { text: t("start.codexMode.readOnly"), checked: codex.mode === "readOnly", action: () => split(key, dir, true, { ...codex, mode: "readOnly" }) },
-            ],
-          },
-        ]
-      : []),
+    ...on.map(({ agent, part, own }) => ({
+      text: t(part.pane.with),
+      enabled: claude,
+      items: [
+        ...modelsOf(agent).map((each) => ({ text: modelLabel(agent, each), checked: own.model === each, action: () => split(key, dir, true, startChoice(agent, each, own.mode)) })),
+        "separator" as const,
+        { text: t(part.pane.modeKey), checked: own.mode === part.pane.mode, action: () => split(key, dir, true, startChoice(agent, own.model, part.pane.mode)) },
+      ],
+    })),
   ]);
 }
 
@@ -577,7 +558,7 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
         >
           <PhoneTabMark :tab="pane.leaf.terminal">
             <Icon v-if="views.get(pane.leaf.terminal)?.by" name="radio" :class="['radio-mark', views.get(pane.leaf.terminal)?.by, { resting: views.get(pane.leaf.terminal)?.rest }]" :size="12" />
-            <AgentMark v-else-if="views.get(pane.leaf.terminal) && views.get(pane.leaf.terminal)?.kind !== 'shell'" :class="{ resting: views.get(pane.leaf.terminal)?.rest }" :agent="views.get(pane.leaf.terminal)!.kind === 'codex' ? 'codex' : 'claude'" :size="11" />
+            <AgentMark v-else-if="views.get(pane.leaf.terminal) && views.get(pane.leaf.terminal)?.kind !== 'shell'" :class="{ resting: views.get(pane.leaf.terminal)?.rest }" :agent="agentOf(views.get(pane.leaf.terminal)!.kind)" :size="11" />
             <Icon v-else :name="shellIcon(views.get(pane.leaf.terminal)?.shell)" :size="11" />
           </PhoneTabMark>
           <span class="name">{{ nameOf(pane.leaf.terminal) }}</span>

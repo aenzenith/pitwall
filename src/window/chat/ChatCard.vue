@@ -6,7 +6,9 @@ import Icon from "../../components/Icon.vue";
 import { mcpOf } from "../../lib/chat/cards";
 import type { ChatCardEmits, ChatCardProps } from "../../lib/chat/ui";
 import type { CanUseToolRequest, ChatAnswer, ElicitationRequest } from "../../lib/chat/wire";
+import { agentKey } from "../../lib/format";
 import { t, type Key } from "../../lib/i18n";
+import { agentOf, type Agent } from "../../lib/types";
 import ElicitForm from "./ElicitForm.vue";
 import PermissionCard from "./PermissionCard.vue";
 import QuestionCard from "./QuestionCard.vue";
@@ -44,18 +46,19 @@ const CODEX_CARDS: Partial<Record<string, Key>> = {
   Permissions: "chatInput.card.access.codex",
 };
 
+/** The cards an agent's chat asks of its own, by their tool's name: Claude's are its tools'. */
+const OWN_CARDS: Record<Agent, Partial<Record<string, Key>>> = { claude: {}, codex: CODEX_CARDS };
+
 const title = computed(() => {
   switch (kind.value) {
     case "permission": {
       const request = tool.value!;
       const mcp = mcpOf(request);
       const name = request.display_name || (mcp ? `${mcp.server} · ${mcp.tool}` : request.tool_name);
-      if (request.agent === "codex") {
-        // The shim's own three, named in words; an MCP tool's by its name, as Claude's are.
-        const own = CODEX_CARDS[request.tool_name];
-        return own ? t(own) : t("chatInput.card.permission.codex", { tool: name });
-      }
-      return t("chatInput.card.permission", { tool: name });
+      // A shim's own, named in words; an MCP tool's by its name, as Claude's are.
+      const agent = agentOf(request.agent);
+      const own = OWN_CARDS[agent][request.tool_name];
+      return own ? t(own) : t(agentKey("chatInput.card.permission", agent), { tool: name });
     }
     case "question":
       return t("chatInput.card.question", { count: Math.max(1, questions.value) });

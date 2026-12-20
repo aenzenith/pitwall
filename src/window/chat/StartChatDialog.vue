@@ -9,6 +9,7 @@ import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
 import { t } from "../../lib/i18n";
 import { originView } from "../../lib/sessions";
 import { api, loadSessions, sessions, snapshot } from "../../lib/store";
+import { agentKey } from "../../lib/format";
 
 /**
  * What a chat's start waits on (lib/chat/open: `chatAsks`), one at a time over the window:
@@ -106,17 +107,17 @@ const title = computed(() => {
       <div class="title">{{ title }}</div>
 
       <template v-if="ask.kind === 'trust'">
-        <p class="text">{{ t(ask.agent === "codex" ? "chatSurface.trust.body.codex" : "chatSurface.trust.body") }}</p>
+        <p class="text">{{ t(agentKey("chatSurface.trust.body", ask.agent)) }}</p>
         <p class="note">{{ t("chatSurface.trust.once") }}</p>
       </template>
 
       <template v-else-if="ask.kind === 'elsewhere'">
         <div v-if="where" class="where"><Icon name="arrow-up-right" :size="12" />{{ where }}</div>
-        <p class="text">{{ t(ask.agent === "codex" ? "chatSurface.elsewhere.body.codex" : "chatSurface.elsewhere.body") }}</p>
+        <p class="text">{{ t(agentKey("chatSurface.elsewhere.body", ask.agent)) }}</p>
       </template>
 
       <template v-else>
-        <p class="text">{{ t(ask.agent === "codex" ? "chatSurface.failed.body.codex" : "chatSurface.failed.body") }}</p>
+        <p class="text">{{ t(agentKey("chatSurface.failed.body", ask.agent)) }}</p>
         <p v-if="ask.text" class="reason">{{ ask.text }}</p>
       </template>
 

@@ -1,9 +1,11 @@
 import { computed } from "vue";
 
+import { partOf } from "./agentParts";
 import { agentInfo, agentOn, multiAgent } from "./agents";
 import { language, t, type Key } from "./i18n";
 import { keys } from "./platform";
 import { home, snapshot } from "./store";
+import { AGENT_IDS } from "./types";
 import type { Agent, CommandView, GitInfo, HeldBy, Project, Turn } from "./types";
 
 /** Every agent but Claude: each one's sentences are its own (`<key>.codex`). */
@@ -19,7 +21,8 @@ export type AgentKey = { [K in Key]: `${K}.${OtherAgent}` extends Key ? K : neve
  * parameter. */
 export function agentKey(key: AgentKey, agent: Agent): Key {
   // A payload without its agent (none is Claude) never asks for a key no catalog has.
-  return !agent || agent === "claude" ? key : (`${key}.${agent}` as Key);
+  const word = agent ? partOf(agent).toldBy : null;
+  return word ? (`${key}.${word}` as Key) : key;
 }
 
 /** The places that could name an agent do, unless Claude is the only one on (each then looks as it
@@ -46,7 +49,7 @@ export const agentsTab = computed(() => {
 });
 
 /** The agents in the order a count names them: Claude first, as the core lists them. */
-export const AGENT_ORDER: readonly Agent[] = ["claude", "codex"];
+export const AGENT_ORDER: readonly Agent[] = AGENT_IDS;
 
 type LiveSession = Project["claudeSessions"][number];
 

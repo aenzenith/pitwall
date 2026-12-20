@@ -3,7 +3,7 @@ import { computed } from "vue";
 
 import Rich from "../../components/Rich.vue";
 import { clockText, dayClockText, isWeek, pace, position } from "../../lib/fuel";
-import { language, t } from "../../lib/i18n";
+import { language, t, type Key } from "../../lib/i18n";
 import type { Agent, UsageWindow } from "../../lib/types";
 
 /**
@@ -73,12 +73,19 @@ const CODEX_SENTENCES = { ...SENTENCES, idle: "fuel.pace.idle.codex", empty: "fu
 const WEEK_SENTENCES = { idle: "fuel.pace.week.idle", empty: "fuel.pace.week.empty", early: "fuel.pace.week.early", out: "fuel.pace.week.out", lasts: "fuel.pace.week.lasts" } as const;
 const CODEX_WEEK_SENTENCES = { ...WEEK_SENTENCES, idle: "fuel.pace.week.idle.codex", empty: "fuel.pace.week.empty.codex", out: "fuel.pace.week.out.codex" } as const;
 
+type Sentences = Record<keyof typeof SENTENCES, Key>;
+/** Each agent's sentences, the session's and the week's: Claude's name no agent. */
+const AGENT_SENTENCES: Record<Agent, { session: Sentences; week: Sentences }> = {
+  claude: { session: SENTENCES, week: WEEK_SENTENCES },
+  codex: { session: CODEX_SENTENCES, week: CODEX_WEEK_SENTENCES },
+};
+
 const title = computed(() => t(week.value ? "fuel.pace.week.title" : "fuel.pace.title"));
 
 /** What the strip means in words; all of it red once the fuel is out. */
 const sentence = computed(() => {
-  const codex = props.agent === "codex";
-  const keys = week.value ? (codex ? CODEX_WEEK_SENTENCES : WEEK_SENTENCES) : codex ? CODEX_SENTENCES : SENTENCES;
+  const own = AGENT_SENTENCES[props.agent ?? "claude"];
+  const keys = week.value ? own.week : own.session;
   return { key: keys[state.value.kind], out: state.value.kind === "empty" };
 });
 </script>

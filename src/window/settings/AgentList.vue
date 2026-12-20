@@ -27,7 +27,8 @@ const error = ref("");
  * the way. */
 function state(info: AgentInfo, detail: AgentDetail | undefined): { text: string; waits: boolean } {
   const version = detail?.version ?? "";
-  if (info.id === "claude") return { text: info.on ? version : t("settings.agents.state.off"), waits: false };
+  // One on until the user turns it off (Claude) is never "not found" and has no hook to wait on.
+  if (info.presumed) return { text: info.on ? version : t("settings.agents.state.off"), waits: false };
   if (!info.found) return { text: t("settings.agents.state.notFound"), waits: false };
   if (!info.on) return { text: t("settings.agents.state.off"), waits: false };
   if (info.hook === "waiting") return { text: t("settings.agents.state.approval"), waits: true };

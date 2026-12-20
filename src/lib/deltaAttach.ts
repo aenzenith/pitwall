@@ -5,7 +5,11 @@
 import { lineCount, newKey, readImage, readPdf, TEXT_MAX, type Attachment } from "./chat/composer";
 import { deltaFile } from "./deltaAsk";
 import { language, t } from "./i18n";
+import type { Key } from "./i18n";
 import type { Agent } from "./types";
+
+/** Why Delta on an agent that reads no PDF refuses one; none for an agent that reads it. */
+const PDF_REFUSED: Record<Agent, Key | null> = { claude: null, codex: "assistant.attach.codexPdf" };
 
 /** Files one message carries at most, of every kind (the core's `ATTACHMENTS_MAX` for its pictures
  * and PDFs). */
@@ -59,7 +63,8 @@ export function textLength(attachments: Attachment[]): number {
 export async function takeFile(file: File, holds: () => Holds): Promise<Taken> {
   const name = file.name || "file";
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-  if (isPdf && holds().agent === "codex") return refused(t("assistant.attach.codexPdf", { name }));
+  const pdfRefused = PDF_REFUSED[holds().agent];
+  if (isPdf && pdfRefused) return refused(t(pdfRefused, { name }));
   if (holds().files >= DELTA_FILES_MAX) return tooMany(name);
   if (file.type.startsWith("image/") || isPdf) {
     let attachment: Attachment;

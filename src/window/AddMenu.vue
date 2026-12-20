@@ -3,12 +3,12 @@ import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 
 import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
-import { accountName, accounts, severalAccounts } from "../lib/accounts";
-import { agentOn } from "../lib/agents";
+import { accountName, accountsOf } from "../lib/accounts";
+import { agentInfo, agentsOn } from "../lib/agents";
+import { partOf } from "../lib/agentParts";
 import { t } from "../lib/i18n";
 import { SHELL_LABELS, shellIcon } from "../lib/shells";
-import { CODEX_MODE_LABELS, CODEX_MODELS, CODEX_MODES, MODE_LABELS, MODEL_LABELS, MODELS, MODES, projectChoice, projectCodexChoice } from "../lib/start";
-import { codexAccountName, codexAccounts, severalCodexAccounts } from "../lib/terminals";
+import { modeLabel, modelLabel, modelsOf, modesOf, projectChoiceOf } from "../lib/start";
 import type { Agent, AgentStartChoice, Project, Shell, ShellChoice } from "../lib/types";
 
 /**
@@ -34,7 +34,7 @@ const emit = defineEmits<{
    * when one was picked, its account. */
   agent: [start: AgentStartChoice | null, account: string | null];
   /** A chat (lib/chat/open: `startChat`): Claude's, or Codex's. */
-  chat: [agent: "claude" | "codex"];
+  chat: [agent: Agent];
 }>();
 
 type SubItem = {
@@ -80,71 +80,46 @@ function sep(key: string): SubEntry {
   return { kind: "sep", key };
 }
 
-/** Claude's details: the models (the project's own checked), the modes, the accounts. */
-function claudeSub(): SubEntry[] {
-  const { model, mode } = projectChoice(props.project);
-  const start = (next: Partial<{ model: typeof model; mode: typeof mode }>) => () => emit("agent", { agent: "claude", model, mode, ...next }, null);
+/** An agent's details: the models (the project's own checked; by their ids where those are its
+ * names), the modes, the accounts. */
+function agentSub(agent: Agent): SubEntry[] {
+  const part = partOf(agent);
+  const { model, mode } = projectChoiceOf(props.project, agent);
+  const start = (next: Partial<{ model: typeof model; mode: typeof mode }>) => () => emit("agent", { agent, model, mode, ...next }, null);
+  const mono = part.monoModels ? { mono: true } : {};
   const entries: SubEntry[] = [
     head("mh", t("start.model")),
-    { kind: "item", key: "auto", label: t("start.model.auto"), checked: model === null, enabled: true, run: start({ model: null }) },
-    ...MODELS.map((each): SubEntry => ({ kind: "item", key: each, label: t(MODEL_LABELS[each]), checked: model === each, enabled: true, run: start({ model: each }) })),
+    { kind: "item", key: "auto", label: modelLabel(agent, null), checked: model === null, enabled: true, run: start({ model: null }) },
+    ...modelsOf(agent).map((each): SubEntry => ({ kind: "item", key: each, label: modelLabel(agent, each), ...mono, checked: model === each, enabled: true, run: start({ model: each }) })),
     sep("s1"),
     head("kh", t("start.mode")),
-    ...MODES.map((each): SubEntry => ({ kind: "item", key: `mode-${each}`, label: t(MODE_LABELS[each]), checked: mode === each, enabled: true, run: start({ mode: each }) })),
+    ...modesOf(agent).map((each): SubEntry => ({ kind: "item", key: `mode-${each}`, label: modeLabel(agent, each), checked: mode === each, enabled: true, run: start({ mode: each }) })),
   ];
-  if (severalAccounts.value) {
+  const listed = accountsOf(agent);
+  if (listed.length > 1) {
     entries.push(
       sep("s2"),
       head("hh", t("terminal.account")),
-      ...accounts.value.map((account): SubEntry => ({
+      ...listed.map((account): SubEntry => ({
         kind: "item",
         key: `account-${account.id}`,
         label: accountName(account),
         checked: account.inUse,
         enabled: !account.missing,
-        run: () => emit("agent", null, account.id),
+        run: () => emit("agent", part.bare ? null : { agent, model, mode }, account.id),
       })),
     );
   }
   return entries;
 }
 
-/** Codex's details, the same way: its models by their ids, Normal or read-only, its accounts. */
-function codexSub(): SubEntry[] {
-  const { model, mode } = projectCodexChoice(props.project);
-  const start = (next: Partial<{ model: typeof model; mode: typeof mode }>) => () => emit("agent", { agent: "codex", model, mode, ...next }, null);
-  const entries: SubEntry[] = [
-    head("mh", t("start.model")),
-    { kind: "item", key: "auto", label: t("start.codexModel.auto"), checked: model === null, enabled: true, run: start({ model: null }) },
-    ...CODEX_MODELS.map((each): SubEntry => ({ kind: "item", key: each, label: each, mono: true, checked: model === each, enabled: true, run: start({ model: each }) })),
-    sep("s1"),
-    head("kh", t("start.mode")),
-    ...CODEX_MODES.map((each): SubEntry => ({ kind: "item", key: `mode-${each}`, label: t(CODEX_MODE_LABELS[each]), checked: mode === each, enabled: true, run: start({ mode: each }) })),
-  ];
-  if (severalCodexAccounts.value) {
-    entries.push(
-      sep("s2"),
-      head("hh", t("terminal.account")),
-      ...codexAccounts.value.map((account): SubEntry => ({
-        kind: "item",
-        key: `account-${account.id}`,
-        label: codexAccountName(account),
-        checked: account.inUse,
-        enabled: !account.missing,
-        run: () => emit("agent", { agent: "codex", model, mode }, account.id),
-      })),
-    );
-  }
-  return entries;
-}
+/** The agents a chat can be had with, while each is on. */
+const chatAgents = computed<Agent[]>(() => agentsOn.value.filter((agent) => agentInfo(agent)?.caps.chat));
 
-/** The chat's details: a chat with Claude Code or with Codex, each while its agent is on; the row
- * itself opens the first of them. */
+/** The chat's details: a chat with each agent that has one, while it is on; the row itself opens
+ * the first of them. */
 function chatSub(): SubEntry[] {
-  const entries: SubEntry[] = [];
-  if (agentOn("claude")) entries.push({ kind: "item", key: "chat-claude", label: t("chat.agent.claude"), checked: false, enabled: true, run: () => emit("chat", "claude") });
-  if (agentOn("codex")) entries.push({ kind: "item", key: "chat-codex", label: t("chat.agent.codex"), checked: false, enabled: true, run: () => emit("chat", "codex") });
-  return entries;
+  return chatAgents.value.map((agent) => ({ kind: "item", key: `chat-${agent}`, label: t(partOf(agent).newChat), checked: false, enabled: true, run: () => emit("chat", agent) }));
 }
 
 /** On Windows the shells installed (the one a new tab opens checked), then each as an
@@ -169,15 +144,12 @@ const rows = computed<Row[]>(() => {
   void open.value;
   const made: Row[] = [{ id: "shell", label: t("terminal.newTab"), keys: null, sub: props.shells.length ? shellSub() : null, run: () => emit("shell", null) }];
   // A chat, Claude's or Codex's, second, over the agents' tabs (the user's word, 2026-11-14).
-  if (agentOn("claude") || agentOn("codex")) {
-    const first = agentOn("claude") ? "claude" : "codex";
-    made.push({ id: "chat", label: t("chat.new"), keys: null, sub: chatSub(), run: () => emit("chat", first) });
-  }
-  if (agentOn("claude")) {
-    made.push({ id: "claude", label: t("terminal.newClaude"), keys: null, sub: claudeSub(), run: () => emit("agent", null, null) });
-  }
-  if (agentOn("codex")) {
-    made.push({ id: "codex", label: t("terminal.newCodex"), keys: null, sub: codexSub(), run: () => emit("agent", projectCodexChoice(props.project), null) });
+  const first = chatAgents.value[0];
+  if (first) made.push({ id: "chat", label: t("chat.new"), keys: null, sub: chatSub(), run: () => emit("chat", first) });
+  for (const agent of agentsOn.value) {
+    // Claude's goes as the project's settings say (no start), any other with the project's own.
+    const own = partOf(agent).bare ? null : projectChoiceOf(props.project, agent);
+    made.push({ id: agent, label: t(partOf(agent).newTab), keys: null, sub: agentSub(agent), run: () => emit("agent", own, null) });
   }
   return made;
 });

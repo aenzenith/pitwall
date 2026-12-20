@@ -10,6 +10,7 @@ import { useReturnFocus } from "../../lib/dialogFocus";
 import { t } from "../../lib/i18n";
 import { isMac } from "../../lib/platform";
 import { api } from "../../lib/store";
+import { partOf } from "../../lib/agentParts";
 import type { Agent, AgentAccountLogin } from "../../lib/types";
 
 /**
@@ -28,7 +29,9 @@ const props = defineProps<{ agent?: Agent }>();
 const emit = defineEmits<{ close: [] }>();
 
 const agent: Agent = props.agent ?? "claude";
-const codex = agent === "codex";
+/** An agent whose commands name it (Codex's); Claude's are the core's older ones. Its CLI's
+ * sign-in prints what it says, which the dialog can show. */
+const codex = !partOf(agent).bare;
 
 type Done = Extract<AgentAccountLogin, { state: "done" }>;
 type Failed = Extract<AgentAccountLogin, { state: "failed" }>;

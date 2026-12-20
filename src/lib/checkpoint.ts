@@ -7,7 +7,7 @@
 import { computed, ref } from "vue";
 
 import { clock } from "./day";
-import { t } from "./i18n";
+import { t, type Key } from "./i18n";
 import { ago } from "./format";
 import { panelMeasure } from "./panel";
 import { api, snapshot } from "./store";
@@ -189,9 +189,11 @@ export function openOnCheckpoint(path: string): void {
   pageAsked.value = "checkpoint";
 }
 
+const GIVE_LABELS: Record<Agent, Key> = { claude: "checkpoint.give.claude", codex: "checkpoint.give.codex" };
+
 /** The give button's words for the project's agent. */
 export function giveLabel(agent: Agent): string {
-  return t(agent === "codex" ? "checkpoint.give.codex" : "checkpoint.give.claude");
+  return t(GIVE_LABELS[agent]);
 }
 
 /** Settings › Integrations › Bitbucket and GitHub as last asked of the core (`hosts_view`): asked as

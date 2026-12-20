@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
 import Spinner from "../components/Spinner.vue";
-import { agentName, agentOn } from "../lib/agents";
+import { agentName, agentOf, agentOn } from "../lib/agents";
 import type { Shot } from "../lib/cardImages";
 import { draftOf as composerDraft, readImage, takenFiles, type Draft } from "../lib/chat/composer";
 import { draftId, draftInfo, draftModels, draftTake, registerDraft, type DraftStart } from "../lib/chat/draft";
@@ -17,10 +17,11 @@ import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
 import { isWindows } from "../lib/platform";
 import { markOpened } from "../lib/sessionsMeta";
 import { SHELL_LABELS } from "../lib/shells";
-import { CODEX_MODE_LABELS, CODEX_MODELS, CODEX_MODES, codexModelLabel, MODE_LABELS, MODELS, MODES, modelLabel, projectChoice, projectCodexChoice } from "../lib/start";
-import { api, snapshot } from "../lib/store";
-import { draftOf, EMPTY_KINDS, emptyPick, imagesOf, keepDraft, keepImages, kindOn, lastSeen, pickEmpty, type BoxImage, type EmptyKind, type EmptyStart } from "../lib/terminalEmpty";
-import type { AgentStartChoice, ChatStartChoice, CodexChoice, PastSession, Project, Shell, ShellChoice, StartChoice } from "../lib/types";
+import { partOf } from "../lib/agentParts";
+import { modeLabel, modelLabel, modelsOf, modesOf, projectChoiceOf } from "../lib/start";
+import { snapshot } from "../lib/store";
+import { BOX_CHAT, draftOf, EMPTY_KINDS, emptyPick, imagesOf, isAgentKind, keepDraft, keepImages, kindAgent, kindOn, lastSeen, pickEmpty, type BoxImage, type EmptyKind, type EmptyStart } from "../lib/terminalEmpty";
+import type { Agent, AgentStartChoice, ChatStartChoice, PastSession, Project, Shell, ShellChoice } from "../lib/types";
 import ImageLightbox from "./board/ImageLightbox.vue";
 import ChatIcon from "./chat/ChatIcon.vue";
 import Composer from "./chat/Composer.vue";
@@ -67,7 +68,7 @@ const field = ref<HTMLTextAreaElement | null>(null);
 const kinds = computed(() => EMPTY_KINDS.filter(kindOn));
 const picked = computed(() => emptyPick.value);
 /** Claude's or Codex's tab: the box takes pictures (not on Windows, where their tab takes no first job). */
-const agentBox = computed(() => picked.value === "claude" || picked.value === "codex");
+const agentBox = computed(() => isAgentKind(picked.value));
 const takesImages = computed(() => agentBox.value && !isWindows);
 
 /** A kind's name: a shell's and a chat's in the app's words, an agent's its brand. */
@@ -196,30 +197,34 @@ function shotThumb(n: number): HTMLElement | null {
 
 /** Picked on a chip, by project and agent (and on Windows the shell); gone once it started, or
  * the project's own came back. */
-type Chosen = { claude: StartChoice | null; codex: CodexChoice | null; shell: ShellChoice | null };
-const NONE_CHOSEN: Chosen = { claude: null, codex: null, shell: null };
+type Chosen = { starts: Partial<Record<Agent, AgentStartChoice>>; shell: ShellChoice | null };
+const NONE_CHOSEN: Chosen = { starts: {}, shell: null };
 const chosen = ref<Chosen>({ ...NONE_CHOSEN });
 watch(
   () => props.project.path,
   () => (chosen.value = { ...NONE_CHOSEN }),
 );
 
-const claudeStart = computed<StartChoice>(() => chosen.value.claude ?? projectChoice(props.project));
-const codexStart = computed<CodexChoice>(() => chosen.value.codex ?? projectCodexChoice(props.project));
+/** The agent whose chips show: the tab picked's (Claude's under the chat's and the shell's, which
+ * show none of them). */
+const chipAgent = computed<Agent>(() => (isAgentKind(picked.value) ? picked.value : "claude"));
+const agentStart = computed<AgentStartChoice>(() => chosen.value.starts[chipAgent.value] ?? projectChoiceOf(props.project, chipAgent.value));
 /** A new tab's shell when none was picked: the Command Prompt, as "+" has it checked. */
 const shellStart = computed<ShellChoice>(() => chosen.value.shell ?? { shell: "cmd", elevated: false });
 /** The shell's chip shows only where there are shells to pick (Windows). */
 const shellChip = computed(() => (props.shells?.length ?? 0) > 0);
 
 const shellText = computed(() => t(SHELL_LABELS[shellStart.value.shell]) + (shellStart.value.elevated ? ` · ${t("terminal.asAdmin")}` : ""));
-const modelText = computed(() => (picked.value === "codex" ? codexModelLabel(codexStart.value.model) : modelLabel(claudeStart.value.model)));
-const modeText = computed(() => (picked.value === "codex" ? t(CODEX_MODE_LABELS[codexStart.value.mode]) : t(MODE_LABELS[claudeStart.value.mode])));
+const modelText = computed(() => modelLabel(chipAgent.value, agentStart.value.model));
+const modeText = computed(() => modeLabel(chipAgent.value, agentStart.value.mode));
 /** The mode's icon, as the chat's chip draws its own. */
-const modeIcon = computed(() => {
-  if (picked.value === "codex") return codexStart.value.mode === "readOnly" ? "ban" : MODE_ICONS.default;
-  const mode = claudeStart.value.mode;
-  return mode === "plan" ? MODE_ICONS.plan : mode === "acceptEdits" ? MODE_ICONS.acceptEdits : MODE_ICONS.default;
-});
+const modeIcon = computed(() => MODE_ICONS[partOf(chipAgent.value).modeIcon(agentStart.value.mode)]);
+
+/** `agent`'s start with `part` picked on a chip, for this one start. */
+function choose(agent: Agent, part: Partial<AgentStartChoice>): void {
+  const now = chosen.value.starts[agent] ?? projectChoiceOf(props.project, agent);
+  chosen.value = { ...chosen.value, starts: { ...chosen.value.starts, [agent]: { ...now, ...part } } };
+}
 
 const menu = useNativeMenu();
 
@@ -241,30 +246,22 @@ function shellMenu(event: MouseEvent): void {
 }
 
 function modelMenu(event: MouseEvent): void {
-  let entries: MenuEntry[];
-  if (picked.value === "codex") {
-    const now = codexStart.value;
-    const set = (model: CodexChoice["model"]): void => void (chosen.value = { ...chosen.value, codex: { ...now, model } });
-    entries = [{ text: t("start.model"), enabled: false }, ...[null, ...CODEX_MODELS].map((model) => ({ text: codexModelLabel(model), checked: now.model === model, action: () => set(model) }))];
-  } else {
-    const now = claudeStart.value;
-    const set = (model: StartChoice["model"]): void => void (chosen.value = { ...chosen.value, claude: { ...now, model } });
-    entries = [{ text: t("start.model"), enabled: false }, ...[null, ...MODELS].map((model) => ({ text: modelLabel(model), checked: now.model === model, action: () => set(model) }))];
-  }
+  const agent = chipAgent.value;
+  const now = agentStart.value;
+  const entries: MenuEntry[] = [
+    { text: t("start.model"), enabled: false },
+    ...[null, ...modelsOf(agent)].map((model) => ({ text: modelLabel(agent, model), checked: now.model === model, action: () => choose(agent, { model }) })),
+  ];
   void menu.popup(under(event), entries).then(() => field.value?.focus());
 }
 
 function modeMenu(event: MouseEvent): void {
-  let entries: MenuEntry[];
-  if (picked.value === "codex") {
-    const now = codexStart.value;
-    const set = (mode: CodexChoice["mode"]): void => void (chosen.value = { ...chosen.value, codex: { ...now, mode } });
-    entries = [{ text: t("start.mode"), enabled: false }, ...CODEX_MODES.map((mode) => ({ text: t(CODEX_MODE_LABELS[mode]), checked: now.mode === mode, action: () => set(mode) }))];
-  } else {
-    const now = claudeStart.value;
-    const set = (mode: StartChoice["mode"]): void => void (chosen.value = { ...chosen.value, claude: { ...now, mode } });
-    entries = [{ text: t("start.mode"), enabled: false }, ...MODES.map((mode) => ({ text: t(MODE_LABELS[mode]), checked: now.mode === mode, action: () => set(mode) }))];
-  }
+  const agent = chipAgent.value;
+  const now = agentStart.value;
+  const entries: MenuEntry[] = [
+    { text: t("start.mode"), enabled: false },
+    ...modesOf(agent).map((mode) => ({ text: modeLabel(agent, mode), checked: now.mode === mode, action: () => choose(agent, { mode }) })),
+  ];
   void menu.popup(under(event), entries).then(() => field.value?.focus());
 }
 
@@ -277,7 +274,7 @@ const composer = ref<(InstanceType<typeof Composer> & ComposerApi) | null>(null)
  * its mode where it names one, else the chat settings' (as the core starts one, `with_mode`). */
 const chatPicks = reactive(new Map<number, Partial<DraftStart>>());
 const chatDefault = computed<DraftStart>(() => {
-  const own = projectChoice(props.project);
+  const own = projectChoiceOf(props.project, BOX_CHAT);
   const mode = own.mode === "plan" ? "plan" : own.mode === "acceptEdits" ? "acceptEdits" : chatSettings.value.mode;
   return { model: own.model, mode, effort: null };
 });
@@ -405,10 +402,11 @@ function pickerKeys(event: KeyboardEvent): void {
   void nextTick(() => root.value?.querySelector<HTMLElement>(".opt.on")?.focus());
 }
 
+/** The start a tab of `kind` opens with: the one picked on a chip, else the project's own, which
+ * an agent whose starts go without their agent (Claude's) is told as none. */
 function startOf(kind: EmptyKind): AgentStartChoice | null {
-  if (kind === "codex") return chosen.value.codex ?? projectCodexChoice(props.project);
-  if (kind === "claude") return chosen.value.claude;
-  return null;
+  if (!isAgentKind(kind)) return null;
+  return chosen.value.starts[kind] ?? (partOf(kind).bare ? null : projectChoiceOf(props.project, kind));
 }
 
 async function open(kind: EmptyKind, text: string): Promise<void> {
@@ -421,7 +419,7 @@ async function open(kind: EmptyKind, text: string): Promise<void> {
   // (the box is gone once a tab opens, and its watch with it) and gets it back only when nothing
   // opened. So do the pictures.
   const key = props.draftKey;
-  const pictures = kind === "claude" || kind === "codex" ? imagesOf(key) : [];
+  const pictures = isAgentKind(kind) ? imagesOf(key) : [];
   if (text) keepDraft(key, "");
   if (pictures.length) keepImages(key, []);
   try {
@@ -480,7 +478,7 @@ const last = ref<PastSession | null>(null);
 const lastLoading = ref(false);
 
 /** Its agent's: Claude's for a chat or Claude's tab, Codex's; none for a shell. */
-const lastAgent = computed(() => (picked.value === "codex" ? "codex" : picked.value === "shell" ? null : "claude"));
+const lastAgent = computed(() => kindAgent(picked.value));
 
 let asked = 0;
 async function loadLast(): Promise<void> {
@@ -497,7 +495,7 @@ async function loadLast(): Promise<void> {
   last.value = seen ?? null;
   lastLoading.value = seen === undefined;
   try {
-    const list = agent === "codex" ? await api.codexPast(props.project.path) : await api.claudePast(props.project.path);
+    const list = await partOf(agent).calls.past(props.project.path);
     if (ask !== asked) return;
     const found = list.reduce<PastSession | null>((best, each) => ((each.at ?? 0) > (best?.at ?? -1) ? each : best), null);
     lastSeen.set(key, found);
@@ -517,9 +515,10 @@ async function resume(): Promise<void> {
   if (!session || blocked.value) return;
   resuming.value = true;
   try {
-    if (session.agent === "codex") await api.resumeCodex(props.project.path, session.id);
-    else if (picked.value === "chat") await startChat(props.project.path, { session: session.id });
-    else await api.resumeClaude(props.project.path, session.id);
+    const agent = agentOf(session.agent);
+    // The chat's own session goes on in a chat; any other where its agent's tab would.
+    if (picked.value === "chat" && agent === lastAgent.value) await startChat(props.project.path, { session: session.id });
+    else await partOf(agent).calls.resume(props.project.path, session.id);
     void markOpened(session.id);
   } catch {
     // The terminals' history says what went wrong with a session; here it simply doesn't open.
@@ -684,7 +683,7 @@ defineExpose({ focus: focusBox });
             class="send"
             data-h="btn"
             data-primary
-            :data-tone="picked === 'codex' ? 'codex' : picked === 'shell' ? undefined : 'claude'"
+            :data-tone="kindAgent(picked) ?? undefined"
             :disabled="blocked && !busy"
             :title="draft.trim() || images.length ? t('terminal.empty.start') : t('terminal.empty.startEmpty')"
             :aria-label="draft.trim() || images.length ? t('terminal.empty.start') : t('terminal.empty.startEmpty')"

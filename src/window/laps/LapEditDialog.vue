@@ -11,10 +11,11 @@ import { useReturnFocus } from "../../lib/dialogFocus";
 import { language, t } from "../../lib/i18n";
 import { isWindows } from "../../lib/platform";
 import { blankLap, hasAgent, hasScript, KIND_HINTS, KIND_LABELS, KINDS, lapAgent, lapOf, refusalText, type Lap, type LapKind, type LapPlace, type LapView } from "../../lib/laps";
-import { CODEX_MODE_LABELS, CODEX_MODELS, CODEX_MODES, MODE_LABELS, MODEL_LABELS, MODELS, MODES } from "../../lib/start";
+import { partOf } from "../../lib/agentParts";
+import { modeLabel, modelLabel, modelsOf, modesOf } from "../../lib/start";
 import { homePath } from "../../lib/format";
 import { api, rootPlace, snapshot } from "../../lib/store";
-import type { Agent, ClaudeMode, ClaudeModel, CodexMode, CodexModel } from "../../lib/types";
+import type { Agent } from "../../lib/types";
 import LapAdvanced from "./LapAdvanced.vue";
 import LapDeleteDialog from "./LapDeleteDialog.vue";
 import WhenField from "./WhenField.vue";
@@ -123,53 +124,34 @@ const agentChoices = computed<Agent[]>(() => (agentsOn.value.includes(agent.valu
 function setAgent(to: Agent): void {
   if (to === agent.value) return;
   const start = { ...draft.start };
-  if (to === "claude") delete start.agent;
+  if (partOf(to).bare) delete start.agent;
   else start.agent = to;
   draft.start = start;
   draft.account = null;
 }
 
-const modelValue = computed(() => (agent.value === "codex" ? (draft.start.codex?.model ?? "") : (draft.start.model ?? "")));
+const modelValue = computed(() => partOf(agent.value).kept(draft.start).model ?? "");
 // A job that runs in the background reads only (Claude with its reading tools alone, Codex in its
 // read-only sandbox), as it always does on Windows: a mode would change nothing there.
 const background = computed(() => draft.where === "background" || isWindows);
-const modeValue = computed(() => (agent.value === "codex" ? (draft.start.codex?.mode ?? "normal") : (draft.start.mode ?? "normal")));
+const modeValue = computed(() => partOf(agent.value).kept(draft.start).mode ?? "normal");
 
 function setModel(event: Event): void {
   const value = (event.target as HTMLSelectElement).value;
-  const start = { ...draft.start };
-  if (agent.value === "codex") {
-    const codex = { ...start.codex };
-    if (value) codex.model = value as CodexModel;
-    else delete codex.model;
-    start.codex = codex;
-  } else if (value) start.model = value as ClaudeModel;
-  else delete start.model;
-  draft.start = start;
+  draft.start = partOf(agent.value).withModel({ ...draft.start }, value || null);
 }
 
 function setMode(event: Event): void {
   const value = (event.target as HTMLSelectElement).value;
-  const start = { ...draft.start };
-  if (agent.value === "codex") {
-    const codex = { ...start.codex };
-    if (value !== "normal") codex.mode = value as CodexMode;
-    else delete codex.mode;
-    start.codex = codex;
-  } else if (value !== "normal") start.mode = value as ClaudeMode;
-  else delete start.mode;
-  draft.start = start;
+  draft.start = partOf(agent.value).withMode({ ...draft.start }, value);
 }
 
-const models = computed<Array<{ id: string; label: string }>>(() =>
-  agent.value === "codex"
-    ? [{ id: "", label: t("start.codexModel.auto") }, ...CODEX_MODELS.map((id) => ({ id, label: id }))]
-    : [{ id: "", label: t("start.model.auto") }, ...MODELS.map((id) => ({ id, label: t(MODEL_LABELS[id]) }))],
-);
+const models = computed<Array<{ id: string; label: string }>>(() => [
+  { id: "", label: modelLabel(agent.value, null) },
+  ...modelsOf(agent.value).map((id) => ({ id, label: modelLabel(agent.value, id) })),
+]);
 
-const modes = computed<Array<{ id: string; label: string }>>(() =>
-  agent.value === "codex" ? CODEX_MODES.map((id) => ({ id, label: t(CODEX_MODE_LABELS[id]) })) : MODES.map((id) => ({ id, label: t(MODE_LABELS[id]) })),
-);
+const modes = computed<Array<{ id: string; label: string }>>(() => modesOf(agent.value).map((id) => ({ id, label: modeLabel(agent.value, id) })));
 
 /** The agent's accounts, while it has more than the main one: none picked is the one in use. */
 const accounts = computed(() => accountsOf(agent.value));

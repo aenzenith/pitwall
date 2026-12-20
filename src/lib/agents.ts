@@ -5,7 +5,10 @@
 import { computed } from "vue";
 
 import { snapshot } from "./store";
+import { agentOf } from "./types";
 import type { Agent, AgentInfo } from "./types";
+
+export { agentOf };
 
 /** An agent's name: a brand, the same in every language, as the core names it too. */
 const NAMES: Record<Agent, string> = { claude: "Claude", codex: "Codex" };
@@ -14,10 +17,7 @@ export function agentName(agent: Agent): string {
   return NAMES[agent] ?? NAMES.claude;
 }
 
-/** What a file or the core says of an agent: one of the words, else Claude. */
-export function agentOf(value: unknown): Agent {
-  return value === "codex" ? "codex" : "claude";
-}
+
 
 /** Every agent as the core lists them, on or not; empty until the first snapshot. */
 export const agents = computed<AgentInfo[]>(() => snapshot.value?.agents ?? []);

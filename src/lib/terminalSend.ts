@@ -14,6 +14,7 @@ import { isMac } from "./platform";
 import { panelPlaces, sessions } from "./store";
 import type { TabState } from "./tabStates";
 import { distinctNames } from "./tabs";
+import { agentOf } from "./types";
 import type { SessionRow, TerminalView } from "./types";
 
 /** Why the core gave a tab nothing (`SendSkip` in `core/send.rs`). */
@@ -148,7 +149,7 @@ export function sendLocks(terms: readonly TerminalView[]): Map<number, string> {
 export function skipWhy(skip: SendSkip, kind: TerminalView["kind"] | undefined): string {
   switch (skip) {
     case "ended":
-      return t(agentKey("terminal.send.why.ended", kind === "codex" ? "codex" : "claude"));
+      return t(agentKey("terminal.send.why.ended", agentOf(kind)));
     case "admin":
       return t("terminal.send.why.admin");
     case "dialog":

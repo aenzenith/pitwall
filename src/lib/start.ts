@@ -1,80 +1,61 @@
-// How a Claude session is started from Pitwall: with which model, in which mode and, for a board
-// card, when. The lists the window offers (the core keeps the same two and takes nothing else:
-// src-tauri/src/start.rs), a project's own start, and what the Fuel reading says of a model's
-// week and of the session's refill. Pure but for the language (`t`).
+// How a session is started from Pitwall: with which model, in which mode and, for a board card,
+// when. The lists offered are the core's (`AgentInfo.models`, `AgentInfo.modes`: each agent's own,
+// src-tauri/src/start.rs, which takes nothing else), named as each agent names them
+// (lib/agentParts); a project's own start, and what the Fuel reading says of a model's week and of
+// the refill. Pure but for the language (`t`).
 
-import { agentOf, agentOn, agentsOn } from "./agents";
+import { agentInfo, agentOf, agentOn, agentsOn } from "./agents";
+import { partOf, projectPart, type StartPart } from "./agentParts";
 import { clockText, current, left, LOW_LEFT, percentText } from "./fuel";
-import { t, type Key } from "./i18n";
+import { t } from "./i18n";
 import { projectSettings } from "./projectSettings";
-import type { Agent, AgentStartChoice, ClaudeMode, ClaudeModel, ClaudeStart, CodexChoice, CodexMode, CodexModel, Fuel, Project, StartChoice, UsageWindow } from "./types";
+import type { Agent, AgentStartChoice, ClaudeStart, Fuel, Project, UsageWindow } from "./types";
 
-/** The models offered, by the alias Claude Code's `--model` takes. */
-export const MODELS: ClaudeModel[] = ["fable", "opus", "sonnet", "haiku"];
-
-export const MODES: ClaudeMode[] = ["normal", "plan", "acceptEdits"];
-
-/** A model's name. The alias stands for the newest model of that name, whichever it is: no
- * version is shown. */
-export const MODEL_LABELS: Record<ClaudeModel, Key> = {
-  fable: "start.model.fable",
-  opus: "start.model.opus",
-  sonnet: "start.model.sonnet",
-  haiku: "start.model.haiku",
-};
-
-export const MODE_LABELS: Record<ClaudeMode, Key> = {
-  normal: "start.mode.normal",
-  plan: "start.mode.plan",
-  acceptEdits: "start.mode.acceptEdits",
-};
-
-/** A model's name; Claude Code's own choice for none. */
-export function modelLabel(model: ClaudeModel | null): string {
-  return t(model ? MODEL_LABELS[model] : "start.model.auto");
+/** `agent`'s models and modes as the core offers them (`AgentInfo.models`, `AgentInfo.modes`), its
+ * own mode first; empty until the core's first snapshot. */
+export function modelsOf(agent: Agent): string[] {
+  return agentInfo(agent)?.models ?? [];
 }
 
-/** Codex's models, by the id its `-m` takes, in the order offered; shown as the ids themselves. */
-export const CODEX_MODELS: CodexModel[] = ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-luna"];
-
-export const CODEX_MODES: CodexMode[] = ["normal", "readOnly"];
-
-export const CODEX_MODE_LABELS: Record<CodexMode, Key> = {
-  normal: "start.mode.normal",
-  readOnly: "start.codexMode.readOnly",
-};
-
-/** A Codex model as shown: its id; Codex's own choice for none. */
-export function codexModelLabel(model: CodexModel | null): string {
-  return model ?? t("start.codexModel.auto");
+export function modesOf(agent: Agent): string[] {
+  return agentInfo(agent)?.modes ?? [];
 }
 
-/** Codex's part of a start as the core keeps it, with every part said: a model that isn't one of
- * the list is Codex's own choice, a mode that isn't is normal. */
-export function codexChoiceOf(start: ClaudeStart | null | undefined): CodexChoice {
-  const model = start?.codex?.model && CODEX_MODELS.includes(start.codex.model) ? start.codex.model : null;
-  const mode = start?.codex?.mode && CODEX_MODES.includes(start.codex.mode) ? start.codex.mode : "normal";
-  return { agent: "codex", model, mode };
+/** A model's name, and a mode's, as `agent` names them; no model is the agent's own choice. */
+export function modelLabel(agent: Agent, model: string | null | undefined): string {
+  return partOf(agent).modelName(model ?? null);
 }
 
-/** A start as the core keeps it (a card's, a project's), with every part said: a model that
- * isn't one of the list is Claude Code's own choice, a mode that isn't is normal. */
-export function choiceOf(start: ClaudeStart | null | undefined): StartChoice {
-  const model = start?.model && MODELS.includes(start.model) ? start.model : null;
-  const mode = start?.mode && MODES.includes(start.mode) ? start.mode : "normal";
-  return { model, mode };
+export function modeLabel(agent: Agent, mode: string): string {
+  return t(partOf(agent).modeKey(mode));
 }
 
-/** How a Claude session of `project` starts when nothing else is chosen: its own settings'. */
-export function projectChoice(project: Project | null | undefined): StartChoice {
-  const settings = project ? projectSettings(project) : null;
-  return choiceOf({ model: settings?.claudeModel, mode: settings?.claudeMode });
+/** A word kept in a file as one of `list`; with the list not known yet (no snapshot), as it was
+ * kept, so that nothing written before the list came is taken for the agent's own. */
+function known(list: string[], word: string | null | undefined): string | null {
+  if (!word) return null;
+  return list.length === 0 || list.includes(word) ? word : null;
 }
 
-/** How a Codex session of `project` starts when nothing else is chosen: its own settings'. */
-export function projectCodexChoice(project: Project | null | undefined): CodexChoice {
-  const settings = project ? projectSettings(project) : null;
-  return codexChoiceOf({ codex: { model: settings?.codexModel, mode: settings?.codexMode } });
+/** A start of `agent` as the window says it to the core. */
+export function startChoice(agent: Agent, model: string | null, mode: string): AgentStartChoice {
+  return partOf(agent).bare ? { model, mode } : { agent, model, mode };
+}
+
+/** `agent`'s part of a start as a file keeps it, with every part said: a model that isn't one of
+ * its list is the agent's own choice, a mode that isn't is its own (normal). */
+export function choiceFor(agent: Agent, part: StartPart): AgentStartChoice {
+  return startChoice(agent, known(modelsOf(agent), part.model), known(modesOf(agent), part.mode) ?? "normal");
+}
+
+/** The agent a choice is for: none is Claude. */
+export function choiceAgent(choice: AgentStartChoice | null | undefined): Agent {
+  return agentOf(choice?.agent);
+}
+
+/** How a session of `agent` in `project` starts when nothing else is chosen: its own settings'. */
+export function projectChoiceOf(project: Project | null | undefined, agent: Agent): AgentStartChoice {
+  return choiceFor(agent, projectPart(project ? projectSettings(project) : null, agent));
 }
 
 /** The agent a session of `project` goes to when none is picked: its own settings' while that
@@ -88,18 +69,19 @@ export function projectAgent(project: Project | null | undefined): Agent {
 /** How a session of `project` starts when nothing else is chosen: its agent's, as its settings
  * say. */
 export function projectAgentChoice(project: Project | null | undefined): AgentStartChoice {
-  return projectAgent(project) === "codex" ? projectCodexChoice(project) : projectChoice(project);
+  return projectChoiceOf(project, projectAgent(project));
 }
 
 /** A start as the core keeps it (a card's), for the agent it names, with every part said. */
 export function agentChoiceOf(start: ClaudeStart | null | undefined): AgentStartChoice {
-  return agentOf(start?.agent) === "codex" ? codexChoiceOf(start) : choiceOf(start);
+  const agent = agentOf(start?.agent);
+  return choiceFor(agent, partOf(agent).kept(start));
 }
 
 /** The model's own week in the reading, as it stands at `now`: the limit named after it
  * (`seven_day_opus`), or a week's limit whose model the API names by that word. Null when the
  * reading has none. */
-export function modelWeek(fuel: Fuel | null, model: ClaudeModel, now: number): UsageWindow | null {
+export function modelWeek(fuel: Fuel | null, model: string, now: number): UsageWindow | null {
   const weeks = (fuel?.limits.usage?.windows ?? []).filter((window) => window.id.startsWith("seven_day_"));
   const named = (window: UsageWindow): boolean => (window.name ?? "").toLowerCase().split(/[^a-z0-9]+/).includes(model);
   const found = weeks.find((window) => window.id === `seven_day_${model}`) ?? weeks.find(named);
@@ -110,7 +92,7 @@ export function modelWeek(fuel: Fuel | null, model: ClaudeModel, now: number): U
  * little is left (as on the Fuel page), Claude's when under half, plain otherwise. */
 export type WeekLeft = { text: string; tone: "low" | "under" | "plain" };
 
-export function weekLeft(fuel: Fuel | null, model: ClaudeModel, now: number, lang: string): WeekLeft | null {
+export function weekLeft(fuel: Fuel | null, model: string, now: number, lang: string): WeekLeft | null {
   const week = modelWeek(fuel, model, now);
   if (!week) return null;
   const share = left(week.used);
@@ -119,9 +101,8 @@ export function weekLeft(fuel: Fuel | null, model: ClaudeModel, now: number, lan
 
 /** When the 5-hour session refills, while the reading knows a moment still ahead; null
  * otherwise (no reading, no session limit, a session that hasn't started or has refilled). */
-export function refillAt(fuel: Fuel | null, now: number): number | null {
-  const at = fuel?.limits.usage?.windows.find((window) => window.id === "five_hour")?.resetsAt ?? null;
-  return at !== null && at > now ? at : null;
+export function refillAt(fuel: Fuel | null, now: number, agent: Agent = "claude"): number | null {
+  return partOf(agent).refill(fuel, now);
 }
 
 /** Turkish joins "at" to the time as a suffix that follows the last number as it is read:
@@ -146,6 +127,6 @@ export function timeParams(at: number, lang: string): { time: string; at: string
 /** The day a Codex moment falls on (`Thu`, `Per`), when it isn't today: its week's refill can be
  * days away. None for Claude's, a few hours away, read by the time alone. */
 export function momentDay(at: number, agent: Agent | null | undefined, lang: string, now = Date.now()): string | null {
-  if (agentOf(agent) !== "codex" || new Date(at).toDateString() === new Date(now).toDateString()) return null;
+  if (!partOf(agentOf(agent)).refillsByDay || new Date(at).toDateString() === new Date(now).toDateString()) return null;
   return new Date(at).toLocaleDateString(lang, { weekday: "short" });
 }

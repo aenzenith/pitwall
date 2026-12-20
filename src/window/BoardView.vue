@@ -32,11 +32,13 @@ import { finishedWaits, originView, othersWaiting, sessionTerminal } from "../li
 import { agentName, agentOf, agentOn, agentsOn, multiAgent } from "../lib/agents";
 import { inDelta } from "../lib/assistant";
 import { projectSettings, updateProjectSettings } from "../lib/projectSettings";
-import { agentChoiceOf, projectAgent, projectChoice, projectCodexChoice } from "../lib/start";
+import { partOf, projectPart } from "../lib/agentParts";
+import { agentKey } from "../lib/format";
+import { agentChoiceOf, choiceAgent, projectAgent, projectChoiceOf } from "../lib/start";
 import { startChat } from "../lib/chat/open";
 import { api, board, now, sessions, snapshot } from "../lib/store";
 import { sessionsOpenInChat } from "../lib/terminalSettings";
-import type { Agent, AgentStartChoice, BoardColumn, Card, CodexChoice, Project, SessionRow, StartChoice, TerminalView } from "../lib/types";
+import { AGENT_IDS, type Agent, type AgentStartChoice, type BoardColumn, type Card, type Project, type SessionRow, type TerminalView } from "../lib/types";
 import BoardCard from "./board/BoardCard.vue";
 import BoardColumns from "./board/BoardColumns.vue";
 import BoardLanes from "./board/BoardLanes.vue";
@@ -711,7 +713,7 @@ function rehomeMenu(at: MenuPoint, from: string): void {
 const givePanel = ref<{
   id: string;
   anchor: { left: number; top: number; bottom: number };
-  initial: { agent: Agent; claude: StartChoice; codex: CodexChoice };
+  initial: { agent: Agent; starts: Record<Agent, AgentStartChoice> };
   linkable: boolean;
 } | null>(null);
 
@@ -737,7 +739,7 @@ function giveMenu(at: MenuPoint, id: string): void {
   const box = giveArrow(id)?.closest<HTMLElement>(".bsplit")?.getBoundingClientRect();
   const anchor = box ? { left: box.left, top: box.top, bottom: box.bottom } : { left: at.clientX, top: at.clientY, bottom: at.clientY };
   const p = projects.value.find((listed) => listed.path === card.path);
-  givePanel.value = { id, anchor, initial: { agent: projectAgent(p), claude: projectChoice(p), codex: projectCodexChoice(p) }, linkable: openSessions(card).length > 0 };
+  givePanel.value = { id, anchor, initial: { agent: projectAgent(p), starts: Object.fromEntries(AGENT_IDS.map((each) => [each, projectChoiceOf(p, each)])) as Record<Agent, AgentStartChoice> }, linkable: openSessions(card).length > 0 };
 }
 
 /** "Claude'a ver ▾" of a red CI run (Kontrol noktası, lib/checkpoint): its card, written at the top of
@@ -769,22 +771,26 @@ function fromPanel(act: (id: string) => void, keyed: boolean): void {
   if (id) act(id);
 }
 
-/** The agent picked in the panel (with Codex, its model and mode) stays its project's choice for
- * the next give, while there are agents to pick from. Claude is written as no agent. */
+/** The agent picked in the panel (with one whose picks are kept, its model and mode: Codex's)
+ * stays its project's choice for the next give, while there are agents to pick from. Claude is
+ * written as no agent. */
 function remember(id: string, start: AgentStartChoice): void {
   const path = byId.value.get(id)?.path;
   const p = projects.value.find((listed) => listed.path === path);
   if (!path || !p || !multiAgent.value) return;
   const kept = projectSettings(p);
-  const codex = start.agent === "codex";
-  if (agentOf(kept.agent) === (codex ? "codex" : "claude") && (!codex || ((kept.codexModel ?? null) === start.model && (kept.codexMode ?? "normal") === start.mode))) return;
+  const which = choiceAgent(start);
+  const part = partOf(which);
+  const was = projectPart(kept, which);
+  if (agentOf(kept.agent) === which && (!part.pickKept || ((was.model ?? null) === start.model && (was.mode ?? "normal") === start.mode))) return;
   void updateProjectSettings(path, (settings) => {
     const next = { ...settings };
     delete next.agent;
-    if (start.agent !== "codex") return next;
-    delete next.codexModel;
-    delete next.codexMode;
-    return { ...next, agent: "codex", ...(start.model ? { codexModel: start.model } : {}), ...(start.mode !== "normal" ? { codexMode: start.mode } : {}) };
+    const named = part.bare ? next : { ...next, agent: which };
+    if (!part.pickKept) return named;
+    delete named[part.project.model];
+    delete named[part.project.mode];
+    return { ...named, ...(start.model ? { [part.project.model]: start.model } : {}), ...(start.mode !== "normal" ? { [part.project.mode]: start.mode } : {}) };
   });
 }
 
@@ -1057,7 +1063,7 @@ const ghostStyle = computed(() =>
 
         <div v-else-if="empty" class="board-empty board-sheet" data-h="sheet" data-bend="left" data-cut="4 12 4 12">
           <SessionNotice icon="board" :tag="t('board.empty.tag')" :title="t(project ? 'board.empty.title' : 'board.empty.titleAll')">
-            {{ t(boardAgent === null ? "board.empty.body.agents" : boardAgent === "codex" ? "board.empty.body.codex" : "board.empty.body") }}
+            {{ t(boardAgent === null ? "board.empty.body.agents" : agentKey("board.empty.body", boardAgent)) }}
             <template #action>
               <button type="button" class="board-control" data-h="btn" @click="openAdd">
                 {{ t("board.addCard") }}<span class="board-keys" aria-hidden="true">{{ keys("mod+KeyN") }}</span>
@@ -1070,7 +1076,7 @@ const ghostStyle = computed(() =>
 
         <div v-else ref="boardBody" class="board-body" data-hclip role="region" :aria-label="t('board.title')" aria-describedby="board-keys" @keydown="onBoardKey">
           <span id="board-keys" class="sr-only">{{
-            t(boardAgent === null ? "board.cardKeys.agents" : boardAgent === "codex" ? "board.cardKeys.codex" : "board.cardKeys", { give: keys("mod+Enter") })
+            t(boardAgent === null ? "board.cardKeys.agents" : agentKey("board.cardKeys", boardAgent), { give: keys("mod+Enter") })
           }}</span>
           <BoardColumns
             v-if="project"

@@ -4,11 +4,12 @@
  * process's own words say it too, as a `codex` capability in its `initialize` reply, which is what
  * a dialog of the chat reads (it is given the chat's `info`, not its view).
  */
+import { agentOf } from "../types";
 import type { ChatAgent, ChatInfo, ChatView } from "./wire";
 
 /** The agent of a chat tab's view; Claude's for a view that names none. */
 export function chatAgent(view: { chat?: ChatView | null } | null | undefined): ChatAgent {
-  return view?.chat?.agent === "codex" ? "codex" : "claude";
+  return agentOf(view?.chat?.agent);
 }
 
 /** Whether the process that said `info` is a Codex chat's. */

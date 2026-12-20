@@ -17,7 +17,7 @@ export type ChatPermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "
  * (`default`), writes in the project and asks to go outside it (`auto`), plan. Never full access. */
 export type CodexChatMode = "readOnly" | "default" | "auto" | "plan";
 /** The agent a chat talks to. */
-export type ChatAgent = "claude" | "codex";
+export type ChatAgent = import("../types").Agent;
 export type ChatEffort = "low" | "medium" | "high" | "xhigh" | "max" | "auto";
 
 /** A slash command, skill, plugin command or MCP prompt the CLI can run (`initialize.commands`). */

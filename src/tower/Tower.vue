@@ -21,7 +21,7 @@ import PitwallGlyph from "../components/PitwallGlyph.vue";
 import Spinner from "../components/Spinner.vue";
 import StatusIcon from "../components/StatusIcon.vue";
 import { agentOn } from "../lib/agents";
-import { codexFuel } from "../lib/codexFuel";
+import { partOf } from "../lib/agentParts";
 import { AGENT_ORDER, agentKey } from "../lib/format";
 import { isStale, leadOf, left, LOW_LEFT, percentText } from "../lib/fuel";
 import { language, t } from "../lib/i18n";
@@ -74,12 +74,18 @@ function shareOf(agent: Agent, limits: UsageState | null | undefined, named: boo
 /** The fuel left, as the menu bar shows it: Claude's alone as before while Codex has no reading
  * to show (it is off, signed out or not read yet); beside it, each behind its agent's mark. */
 const shares = computed<Share[]>(() => {
-  const limits = agentOn("codex") ? codexFuel(fuel.value)?.limits : null;
-  const codex = limits && limits.status !== "signedOut" ? shareOf("codex", limits, true) : null;
-  const claude = agentOn("claude") ? shareOf("claude", fuel.value?.limits, codex !== null) : null;
-  return [claude, codex].filter((share): share is Share => share !== null);
+  // An agent whose limits are what it heard itself has none to show signed out.
+  const reading = (agent: Agent): UsageState | null | undefined => {
+    const limits = partOf(agent).fuel(fuel.value)?.limits;
+    return !partOf(agent).heard || (limits && limits.status !== "signedOut") ? limits : null;
+  };
+  const on = AGENT_ORDER.filter((agent) => agentOn(agent));
+  // Another agent's share is always named; Claude's only beside another's.
+  const others = new Map(on.filter((agent) => !partOf(agent).bare).map((agent) => [agent, shareOf(agent, reading(agent), true)] as const));
+  const named = [...others.values()].some((share) => share !== null);
+  return on.map((agent) => (others.has(agent) ? (others.get(agent) ?? null) : shareOf(agent, reading(agent), named))).filter((share): share is Share => share !== null);
 });
-const marked = computed(() => shares.value.some((share) => share.agent === "codex"));
+const marked = computed(() => shares.value.some((share) => !partOf(share.agent).bare));
 
 /* ---------- what is pointed at ---------- */
 

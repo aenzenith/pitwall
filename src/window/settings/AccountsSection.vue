@@ -7,6 +7,7 @@ import { t } from "../../lib/i18n";
 import { useNativeMenu, type MenuPoint } from "../../lib/nativeMenu";
 import { isMac, isWindows } from "../../lib/platform";
 import { api, now } from "../../lib/store";
+import { partOf } from "../../lib/agentParts";
 import type { Agent, ClaudeAccount } from "../../lib/types";
 import RenameDialog from "../RenameDialog.vue";
 import AccountAddDialog from "./AccountAddDialog.vue";
@@ -31,7 +32,8 @@ import AccountRenewDialog from "./AccountRenewDialog.vue";
 const props = defineProps<{ startAdd?: boolean; agent?: Agent }>();
 
 const agent: Agent = props.agent ?? "claude";
-const other = agent !== "claude";
+/** An agent whose commands name it (Codex's); Claude's are the core's older ones. */
+const other = !partOf(agent).bare;
 const accounts = computed(() => accountsOf(agent));
 
 const error = ref("");
@@ -42,7 +44,7 @@ const renewing = ref<ClaudeAccount | null>(null);
 
 /** When each one's sign-in ends, by its id: Claude's accounts' alone. */
 const ends = computed<Record<string, LoginEndView | null>>(() =>
-  Object.fromEntries(accounts.value.map((account) => [account.id, other || account.missing ? null : loginEndView(account.id, now.value)])),
+  Object.fromEntries(accounts.value.map((account) => [account.id, !partOf(agent).signInEnds || account.missing ? null : loginEndView(account.id, now.value)])),
 );
 
 /** Its settings, beside its name: shared with the main account's or its own (none for the main). */

@@ -163,13 +163,10 @@ pub struct Caps {
     pub radio: bool,
     /// A session of it in VS Code can be brought up there.
     pub vscode: bool,
-    /// It runs in a chat of Pitwall's (`core/chat.rs`), Delta's among them. Not in the snapshot: the
-    /// window draws nothing from it.
-    #[serde(skip)]
+    /// It runs in a chat of Pitwall's (`core/chat.rs`), Delta's among them.
     pub chat: bool,
     /// It answers in the background, read-only and with no tab (`AgentModule::background_args`,
-    /// `once_args`): a lap's run there, a mail's draft. Not in the snapshot, as `chat`.
-    #[serde(skip)]
+    /// `once_args`): a lap's run there, a mail's draft.
     pub background: bool,
 }
 
@@ -204,6 +201,14 @@ pub struct AgentInfo {
     /// The hook is installed but isn't this version's (or runs an app that moved): installing
     /// it again puts it right.
     pub hook_outdated: bool,
+    /// The words of its models and its modes, in the order they are offered (`Profile::models`,
+    /// `Profile::modes`): the window offers these and no others.
+    pub models: &'static [&'static str],
+    pub modes: &'static [&'static str],
+    /// Its sessions go on with another of its accounts (`Profile::moves`).
+    pub moves: bool,
+    /// It is on until the user turns it off and never told of as found (`Profile::presumed`).
+    pub presumed: bool,
 }
 
 /// What tells one agent from another, as data: each agent's own module holds its one table

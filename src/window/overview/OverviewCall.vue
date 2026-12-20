@@ -26,6 +26,7 @@ import { api, board, now, panelPlace, sessions, snapshot } from "../../lib/store
 import { teleportTarget } from "../../lib/teleport";
 import { skipWhy } from "../../lib/terminalSend";
 import { attach, fitView, giveBack, lend, lent, measure } from "../../lib/terminals";
+import { partOf } from "../../lib/agentParts";
 import type { Agent, Card, SessionRow } from "../../lib/types";
 import { asks, reveal, reviewOnBoard, sessionTab, type Call } from "./acts";
 import { useChatAsk, useScreenAsk } from "./askCall";
@@ -657,7 +658,7 @@ const {
   sent: allowing,
   taken: allowed,
   allow,
-} = useBlockedOffer(() => ((props.call.kind === "finished" || props.call.kind === "review") && agent.value === "claude" ? offerTab(sessionId.value) : null));
+} = useBlockedOffer(() => ((props.call.kind === "finished" || props.call.kind === "review") && partOf(agent.value).blockedOffer ? offerTab(sessionId.value) : null));
 
 // Allowed: the offer is off its screen and a new turn under way.
 watch(allowed, (now) => {

@@ -1,3 +1,4 @@
+import { partOf } from "./agentParts";
 import type { Agent, DaySummary } from "./types";
 
 /**
@@ -12,7 +13,7 @@ export type Climb = Array<[number, number]>;
 export type HourCount = { from: number; to: number; tokens: number };
 
 function samplesOf(summary: DaySummary | null, agent: Agent): Array<[number, number]> | undefined {
-  return (agent === "codex" ? summary?.codexSpend : summary?.spend)?.samples;
+  return partOf(agent).daySpend(summary)?.samples;
 }
 
 /**
