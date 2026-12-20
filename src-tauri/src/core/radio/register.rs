@@ -68,7 +68,7 @@ fn write_in(line: &str, account: Option<&str>) -> Option<Said> {
 
 /// `run` with `extra` in the command's environment: an account's folder for its agent's CLI.
 fn run_with(line: &str, extra: &[(&str, &str)]) -> Option<Said> {
-    if cfg!(test) {
+    if process::clis_left_alone() {
         return None;
     }
 

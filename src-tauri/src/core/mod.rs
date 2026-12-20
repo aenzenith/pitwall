@@ -30,6 +30,8 @@ use crate::resolve::PackageManager;
 use crate::settings::{ProjectSettings, Settings};
 
 mod account_move;
+#[cfg(all(test, unix))]
+mod agent_record;
 mod assistant;
 mod accounts;
 mod activity;

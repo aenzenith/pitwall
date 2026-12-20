@@ -103,7 +103,7 @@ impl Core {
 
     /// An agent given `given` on stdin, read-only and with no session kept: the project's in its
     /// folder, else the first agent on in Pitwall's own empty folder with no tool. Its answer.
-    pub(super) fn mail_agent_ask(&self, path: Option<&str>, given: &str) -> Result<String, Problem> {
+    pub(in crate::core) fn mail_agent_ask(&self, path: Option<&str>, given: &str) -> Result<String, Problem> {
         let project = match path {
             Some(path) => Some(self.mail_project(path).ok_or(Problem::NotFound)?.0),
             None => None,

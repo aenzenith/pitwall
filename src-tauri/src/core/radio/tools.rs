@@ -148,7 +148,7 @@ pub(super) fn signed(agent: Agent, before: &str, note: &str, now: u64) -> String
 impl Core {
     /// One call, through the gates (see the top of `radio`): the radio on, a tool there is, a
     /// folder of a listed project, the tool's switch.
-    pub(super) fn radio_call(self: &Arc<Self>, caller: &Caller, tool: &str, args: &Value) -> Reply {
+    pub(in crate::core) fn radio_call(self: &Arc<Self>, caller: &Caller, tool: &str, args: &Value) -> Reply {
         if let Some(daemon) = self.radio_codex_parent(caller.ppid) {
             return self.radio_codex_call(caller, daemon, tool, args);
         }

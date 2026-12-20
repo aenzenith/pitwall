@@ -125,6 +125,12 @@ fn login_shell() -> String {
     std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| fallback.into())
 }
 
+/// Whether the agents' own CLIs are left alone: in tests, where they would be the user's own, but
+/// for the process a record is taken in (`core/agent_record`), which finds stand-ins alone.
+pub fn clis_left_alone() -> bool {
+    cfg!(test) && std::env::var_os("PITWALL_RECORD_DIR").is_none()
+}
+
 /// What a shell exports: names and values as the system gives them.
 #[cfg(unix)]
 type Environment = Vec<(OsString, OsString)>;

@@ -231,7 +231,7 @@ pub fn sync(home: &Path, dir: &str, listed: &[String]) -> Option<SyncReport> {
 
 /// Claude Code's CLI. Tests never find it: it would be the user's own.
 pub fn claude_program() -> Option<PathBuf> {
-    if cfg!(test) {
+    if crate::process::clis_left_alone() {
         return None;
     }
     crate::process::terminal_program("claude")

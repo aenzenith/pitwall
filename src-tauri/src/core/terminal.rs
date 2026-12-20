@@ -1658,9 +1658,17 @@ pub(super) fn resume_command(_shell: &str, session: &str, start: Start) -> Resul
         return Err(format!("not a session id: {session}"));
     }
     let mut command = CommandBuilder::new("cmd.exe");
-    command.args(["/K", "claude", "--resume", session]);
-    command.args(start.args());
+    command.args(windows_resume_args(session, start));
     Ok(command)
+}
+
+/// What `cmd.exe` is given to open a Claude session again: `/K claude --resume <id>`, then the
+/// model and the mode (`windows_args`).
+#[cfg(any(windows, test))]
+fn windows_resume_args(session: &str, start: Start) -> Vec<&str> {
+    let mut args = vec!["/K", "claude", "--resume", session];
+    args.extend(start.args());
+    args
 }
 
 /// The user's shell running Codex and then becoming an ordinary shell, as `claude_command` does
@@ -1732,10 +1740,18 @@ pub(super) fn codex_resume_command(_shell: &str, session: &str, mode: CodexMode)
         return Err(format!("not a session id: {session}"));
     }
     let mut command = CommandBuilder::new("cmd.exe");
-    command.args(["/K", "codex", "resume", "--no-daemon"]);
-    command.args(CodexStart { model: None, mode }.args());
-    command.arg(session);
+    command.args(codex_windows_resume_args(session, mode));
     Ok(command)
+}
+
+/// What `cmd.exe` is given to open a Codex session again: `/K codex resume --no-daemon`, the mode,
+/// then the id.
+#[cfg(any(windows, test))]
+fn codex_windows_resume_args(session: &str, mode: CodexMode) -> Vec<&str> {
+    let mut args = vec!["/K", "codex", "resume", "--no-daemon"];
+    args.extend(CodexStart { model: None, mode }.args());
+    args.push(session);
+    args
 }
 
 /// The line `wake_terminal` types at a tab's prompt: `claude --resume <id>`, or
@@ -2083,6 +2099,18 @@ mod tests {
                 assert_eq!(windows(start), ["/K", "codex", "--no-daemon"], "{model} {mode}");
             }
         }
+    }
+
+    /// A session opened again on Windows, whose command no other system's tests run: by its id,
+    /// and a Codex one that writes nothing still writes nothing.
+    #[test]
+    fn a_session_is_opened_again_on_windows_as_it_was_started() {
+        let id = "0b7c2f4e-9a51-4c1d-8f3e-2d6a5b9c1e07";
+        assert_eq!(windows_resume_args(id, Start::default()), ["/K", "claude", "--resume", id]);
+        let start = Start::chosen(None, Some("sonnet"), Some("plan"));
+        assert_eq!(windows_resume_args(id, start), ["/K", "claude", "--resume", id, "--model", "sonnet", "--permission-mode", "plan"]);
+        assert_eq!(codex_windows_resume_args(id, CodexMode::Normal), ["/K", "codex", "resume", "--no-daemon", id]);
+        assert_eq!(codex_windows_resume_args(id, CodexMode::ReadOnly), ["/K", "codex", "resume", "--no-daemon", "-s", "read-only", id]);
     }
 
     /// A card's text reaches the agent only through `PITWALL_PROMPT`: shell syntax in it never

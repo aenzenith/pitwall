@@ -262,7 +262,7 @@ pub fn sync(home: &Path, dir: &str) -> Option<SyncReport> {
 
 /// Codex's CLI. Tests never find it: it would be the user's own.
 pub fn codex_program() -> Option<PathBuf> {
-    if cfg!(test) {
+    if crate::process::clis_left_alone() {
         return None;
     }
     crate::process::terminal_program("codex")

@@ -1,0 +1,238 @@
+
+## .claude/settings.json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/claude-hook.sh SessionStart",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/claude-hook.sh UserPromptSubmit",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion|ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/claude-hook.sh PreToolUse",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/claude-hook.sh PermissionRequest",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/claude-hook.sh PostToolUse",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/claude-hook.sh Notification",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/claude-hook.sh Stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/claude-hook.sh SubagentStart",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/claude-hook.sh SubagentStop",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/claude-hook.sh SessionEnd",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+
+## .codex/hooks.json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/codex-hook.sh SessionStart",
+            "timeout": 5,
+            "statusMessage": "Pitwall"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/codex-hook.sh UserPromptSubmit",
+            "timeout": 5,
+            "statusMessage": "Pitwall"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/codex-hook.sh PermissionRequest",
+            "timeout": 5,
+            "statusMessage": "Pitwall"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/codex-hook.sh PostToolUse",
+            "timeout": 5,
+            "statusMessage": "Pitwall"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/codex-hook.sh Stop",
+            "timeout": 5,
+            "statusMessage": "Pitwall"
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/codex-hook.sh Interrupt",
+            "timeout": 5,
+            "statusMessage": "Pitwall"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/codex-hook.sh SubagentStart",
+            "timeout": 5,
+            "statusMessage": "Pitwall"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/codex-hook.sh SubagentStop",
+            "timeout": 5,
+            "statusMessage": "Pitwall"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.pitwall/hooks/codex-hook.sh SessionEnd",
+            "timeout": 5,
+            "statusMessage": "Pitwall"
+          }
+        ]
+      }
+    ]
+  }
+}

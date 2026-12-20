@@ -1,0 +1,507 @@
+
+# Written
+
+## settings.json, where it isn't the default
+/accounts/inUse = "side"
+/accounts/others = [{"id":"side","name":"side","dir":"~/.claude-side","shared":false,"sync":false},{"id":"apart","name":"apart","dir":"~/.claude-apart","shared":false,"sync":false}]
+/added = ["<project>","<root>/pits/garage"]
+/agents/codex/accounts/inUse = "codex-side"
+/agents/codex/accounts/others = [{"id":"codex-side","name":"codex-side","dir":"~/.codex-side","shared":false,"sync":false}]
+/agents/codex/radio = true
+/assistant/account = "codex-side"
+/assistant/agent = "codex"
+/assistant/codexModel = "gpt-6-luna"
+/assistant/model = "sonnet"
+/assistant/on = true
+/chat/codexMode = "auto"
+/chat/codexOpen = "chat"
+/projects/<root>/pits/garage/agent = "codex"
+/projects/<root>/pits/garage/claudeMode = "plan"
+/projects/<root>/pits/garage/claudeModel = "opus"
+/projects/<root>/pits/garage/codexMode = "readOnly"
+/projects/<root>/pits/garage/codexModel = "gpt-6.1-terra"
+/projects/<project>/chatTrusted = true
+/projects/<project>/claudeMode = "plan"
+/projects/<project>/claudeModel = "opus"
+/projects/<project>/codexMode = "readOnly"
+/projects/<project>/codexModel = "gpt-6.1-terra"
+/projectsDir = "<root>/pits"
+/radio/on = true
+/terminalStart = "codex"
+
+## agents.json
+{
+  "claude": {},
+  "codex": {
+    "accounts": {
+      "others": [
+        {
+          "id": "codex-side",
+          "name": "codex-side",
+          "dir": "~/.codex-side",
+          "shared": false,
+          "sync": false
+        }
+      ],
+      "inUse": "codex-side"
+    },
+    "radio": true
+  }
+}
+
+## board.json
+{
+  "version": 1,
+  "cards": [
+    {
+      "id": "<card with Claude>",
+      "path": "<project>",
+      "title": "with Claude",
+      "note": "A note",
+      "column": "review",
+      "createdAt": <time>,
+      "movedAt": <time>,
+      "session": "<claude session>",
+      "terminal": null,
+      "givenAt": <time>,
+      "worked": true,
+      "ran": true,
+      "rested": true,
+      "images": [],
+      "start": {
+        "model": "haiku",
+        "mode": "acceptEdits"
+      }
+    },
+    {
+      "id": "<card with Codex>",
+      "path": "<project>",
+      "title": "with Codex",
+      "note": "A note",
+      "column": "review",
+      "createdAt": <time>,
+      "movedAt": <time>,
+      "session": "<codex session>",
+      "terminal": null,
+      "givenAt": <time>,
+      "worked": true,
+      "ran": true,
+      "rested": true,
+      "images": [],
+      "start": {
+        "agent": "codex",
+        "codex": {
+          "model": "gpt-6-astra",
+          "mode": "readOnly"
+        }
+      }
+    },
+    {
+      "id": "<card for Claude's refill>",
+      "path": "<project>",
+      "title": "for Claude's refill",
+      "note": "A note",
+      "column": "queued",
+      "createdAt": <time>,
+      "movedAt": <time>,
+      "session": null,
+      "terminal": null,
+      "givenAt": null,
+      "worked": false,
+      "ran": false,
+      "rested": false,
+      "images": [],
+      "schedule": {
+        "at": <time>,
+        "refill": true,
+        "start": {
+          "model": "haiku",
+          "mode": "acceptEdits"
+        }
+      }
+    },
+    {
+      "id": "<card for Codex's refill>",
+      "path": "<project>",
+      "title": "for Codex's refill",
+      "note": "A note",
+      "column": "queued",
+      "createdAt": <time>,
+      "movedAt": <time>,
+      "session": null,
+      "terminal": null,
+      "givenAt": null,
+      "worked": false,
+      "ran": false,
+      "rested": false,
+      "images": [],
+      "schedule": {
+        "at": <time>,
+        "refill": true,
+        "start": {
+          "agent": "codex",
+          "codex": {
+            "model": "gpt-6-astra",
+            "mode": "readOnly"
+          }
+        }
+      }
+    },
+    {
+      "id": "<card of Claude's radio>",
+      "path": "<project>",
+      "title": "of Claude's radio",
+      "note": "A note",
+      "column": "queued",
+      "createdAt": <time>,
+      "movedAt": <time>,
+      "session": null,
+      "terminal": null,
+      "givenAt": null,
+      "worked": false,
+      "ran": false,
+      "rested": false,
+      "images": [],
+      "by": "claude"
+    },
+    {
+      "id": "<card of Codex's radio>",
+      "path": "<project>",
+      "title": "of Codex's radio",
+      "note": "A note",
+      "column": "queued",
+      "createdAt": <time>,
+      "movedAt": <time>,
+      "session": null,
+      "terminal": null,
+      "givenAt": null,
+      "worked": false,
+      "ran": false,
+      "rested": false,
+      "images": [],
+      "by": "codex"
+    }
+  ]
+}
+
+## laps.json
+{
+  "v": 1,
+  "laps": [
+    {
+      "id": "<Claude's lap>",
+      "name": "Claude's",
+      "kind": "agent",
+      "place": {
+        "kind": "project",
+        "path": "<project>"
+      },
+      "start": {
+        "model": "opus",
+        "mode": "plan"
+      },
+      "account": "side",
+      "script": null,
+      "prompt": "Look at it",
+      "when": {
+        "kind": "once",
+        "at": <time>
+      },
+      "daysOff": [],
+      "weekdaysOff": [],
+      "on": true,
+      "paused": null,
+      "gate": {
+        "script": "none",
+        "git": false,
+        "sameSilent": false
+      },
+      "timeoutMin": null,
+      "awake": false,
+      "fuel": null,
+      "where": "background",
+      "missed": {
+        "catchUp": true,
+        "graceMin": 120
+      },
+      "overlap": "skip",
+      "carry": false,
+      "retry": null,
+      "pauseAfter": 3,
+      "notify": {
+        "done": false,
+        "failed": true,
+        "sound": false
+      },
+      "keep": 30,
+      "file": null,
+      "ends": {
+        "at": null,
+        "after": null
+      },
+      "nextAt": <time>,
+      "streak": 0,
+      "runsDone": 0,
+      "createdAt": <time>,
+      "by": "claude"
+    },
+    {
+      "id": "<Codex's lap>",
+      "name": "Codex's",
+      "kind": "agent",
+      "place": {
+        "kind": "project",
+        "path": "<project>"
+      },
+      "start": {
+        "agent": "codex",
+        "codex": {
+          "model": "gpt-6-astra",
+          "mode": "readOnly"
+        }
+      },
+      "account": "codex-side",
+      "script": null,
+      "prompt": "Look at it",
+      "when": {
+        "kind": "once",
+        "at": <time>
+      },
+      "daysOff": [],
+      "weekdaysOff": [],
+      "on": true,
+      "paused": null,
+      "gate": {
+        "script": "none",
+        "git": false,
+        "sameSilent": false
+      },
+      "timeoutMin": null,
+      "awake": false,
+      "fuel": null,
+      "where": "background",
+      "missed": {
+        "catchUp": true,
+        "graceMin": 120
+      },
+      "overlap": "skip",
+      "carry": false,
+      "retry": null,
+      "pauseAfter": 3,
+      "notify": {
+        "done": false,
+        "failed": true,
+        "sound": false
+      },
+      "keep": 30,
+      "file": null,
+      "ends": {
+        "at": null,
+        "after": null
+      },
+      "nextAt": <time>,
+      "streak": 0,
+      "runsDone": 0,
+      "createdAt": <time>,
+      "by": "codex"
+    }
+  ]
+}
+
+## assistant.json
+{"day":<time>,"session":"<new id 1>","agent":"codex","account":"codex-side","past":[{"session":"<new id 2>","day":<time>},
+{"session":"<new id 1>","day":<time>}]}
+
+## lap-runs/<Claude's lap>.json
+[
+  {
+    "id": "<run>",
+    "lap": "<Claude's lap>",
+    "due": <time>,
+    "byHand": true,
+    "startedAt": <time>,
+    "endedAt": <time>,
+    "result": "ok",
+    "reason": null,
+    "code": 0,
+    "session": "<new id 1>",
+    "agent": "claude",
+    "account": "side",
+    "tab": null,
+    "file": null,
+    "hash": null,
+    "head": null,
+    "tries": 1,
+    "script": false,
+    "unread": true
+  }
+]
+
+## lap-runs/<Codex's lap>.json
+[
+  {
+    "id": "<run>",
+    "lap": "<Codex's lap>",
+    "due": <time>,
+    "byHand": true,
+    "startedAt": <time>,
+    "endedAt": <time>,
+    "result": "ok",
+    "reason": null,
+    "code": 0,
+    "session": "<new id 1>",
+    "agent": "codex",
+    "account": "codex-side",
+    "tab": null,
+    "file": null,
+    "hash": null,
+    "head": null,
+    "tries": 1,
+    "script": false,
+    "unread": true
+  }
+]
+
+## .pitwall/apart-sessions.json
+{"sessions":["<new id 1>","<new id 2>","<new id 3>","<new id 4>","<new id 5>"]}
+
+## the day's file
+{"t":<time>,"path":"<project>","kind":"claude","state":"working","session":"<claude session>","title":"A session of claude"}
+{"t":<time>,"path":"<project>","kind":"codex","state":"working","session":"<codex session>","title":"A session of codex"}
+{"t":<time>,"path":"<project>","kind":"claude","state":"waiting","session":"<claude session>","title":"A session of claude"}
+{"t":<time>,"path":"<project>","kind":"codex","state":"waiting","session":"<codex session>","title":"A session of codex"}
+{"t":<time>,"path":"<project>","kind":"claude","state":"idle","session":"<claude session>","title":"A session of claude"}
+{"t":<time>,"path":"<project>","kind":"codex","state":"idle","session":"<codex session>","title":"A session of codex"}
+{"t":<time>,"path":"","kind":"week","state":"start","used":10.0,"resets":<time>}
+{"t":<time>,"path":"","kind":"spend","state":"measured","tokens":1000,"week":2.0,"used":12.0,"projects":{"<project>":[1000,2.0]},"costs":{"<project>":0.25},"undivided":false}
+{"t":<time>,"path":"","kind":"codexWeek","state":"start","used":10.0,"resets":<time>}
+{"t":<time>,"path":"","kind":"codexSpend","state":"measured","tokens":1000,"week":2.0,"used":12.0,"projects":{"<project>":[1000,2.0]},"costs":{"<project>":0.25},"undivided":false}
+
+## the holder of chat Chat
+{"account":"side","agent":"claude","codexMode":"readOnly","codexModel":"gpt-6.1-terra","effort":"high","kind":"chat","mode":"plan","model":"haiku","name":"Chat","path":"<project>","pinned":false,"renamed":false,"session":"<new id 1>"}
+
+## the holder of chat Codex's chat
+{"agent":"codex","codexEffort":"low","codexMode":"readOnly","codexModel":"gpt-6.1-sol","kind":"chat","mode":"plan","model":"opus","name":"Codex's chat","path":"<project>","pinned":false,"renamed":true,"session":"<codex chat's session>"}
+
+## the holder of chat Delta
+{"kind":"chat","path":"<root>/pits","agent":"codex","name":"Delta","renamed":true,"pinned":false,"account":"codex-side","session":"<new id 1>","mode":"auto","codexModel":"gpt-6-luna","codexMode":"readOnly","apart":true}
+
+## the holder of claude Claude's tab
+{"account":"side","kind":"claude","name":"Claude's tab","path":"<project>","pinned":true,"renamed":true,"reportToken":"<the tab's own>","rest":{"cwd":"<project>","since":<time>,"startedAt":<time>},"session":"<claude session>","start":{"mode":"plan","model":"opus"}}
+
+## the holder of codex Codex asks
+{"kind":"codex","name":"Codex asks","path":"<project>","renamed":true,"reportToken":"<the tab's own>","session":"<codex session>","wait":{"since":<time>,"tool":"exec_command"}}
+
+## the holder of codex Codex's tab
+{"account":"codex-side","kind":"codex","name":"Codex's tab","path":"<project>","readOnly":true,"renamed":true,"reportToken":"<the tab's own>","rest":{"cwd":"<project>","since":<time>,"startedAt":<time>},"session":"<side codex session>"}
+
+## the holder of shell shell
+{"account":"side","kind":"shell","name":"shell","path":"<project>","renamed":false,"reportToken":"<the tab's own>"}
+
+## last-session.json, the sessions ending
+{"v":1,"at":<time>,"projects":[{"path":"<project>","server":false,"commands":[],"tabs":[{"name":"Claude's tab","session":"<claude session>","account":"side","pinned":true},
+{"name":"Codex's tab","session":"<side codex session>","agent":"codex","account":"codex-side","readOnly":true},
+{"name":"Codex asks","session":null},
+{"name":null,"session":null,"account":"side"},
+{"name":null,"session":"<new id 1>","account":"side","kind":"chat"},
+{"name":"Codex's chat","session":"<codex chat's session>","agent":"codex","kind":"chat","readOnly":true}]}]}
+
+## restore.json, the sessions ending
+{"v":1,"at":<time>,"version":"9.9.9","window":true,"servers":[],"commands":[],"tabs":[{"path":"<project>","name":"Claude's tab","renamed":true,"session":"<claude session>","account":"side","pinned":true,"cut":false,"cols":80,"rows":24,"scrollback":""},
+{"path":"<project>","name":"Codex's tab","renamed":true,"session":"<side codex session>","agent":"codex","account":"codex-side","readOnly":true,"cut":false,"cols":80,"rows":24,"scrollback":""},
+{"path":"<project>","name":"Codex asks","renamed":true,"session":null,"cut":false,"cols":80,"rows":24,"scrollback":""},
+{"path":"<project>","name":"shell","renamed":false,"session":null,"account":"side","cut":false,"cols":80,"rows":24,"scrollback":""},
+{"path":"<project>","name":"Chat","renamed":false,"session":"<new id 1>","account":"side","kind":"chat","cut":false,"cols":0,"rows":0,"scrollback":""},
+{"path":"<project>","name":"Codex's chat","renamed":true,"session":"<codex chat's session>","agent":"codex","kind":"chat","readOnly":true,"cut":false,"cols":0,"rows":0,"scrollback":""}],"layouts":[]}
+
+## last-session.json, the sessions running on
+{"v":1,"at":<time>,"projects":[{"path":"<project>","server":false,"commands":[],"tabs":[{"name":"Claude's tab","session":null,"account":"side","pinned":true,"held":{"id":"<holder>","session":"<claude session>"}},
+{"name":"Codex's tab","session":null,"agent":"codex","account":"codex-side","readOnly":true,"held":{"id":"<holder>","session":"<side codex session>"}},
+{"name":"Codex asks","session":null,"held":{"id":"<holder>"}},
+{"name":null,"session":null,"account":"side","held":{"id":"<holder>"}},
+{"name":null,"session":null,"account":"side","kind":"chat","held":{"id":"<holder>","session":"<new id 1>"}},
+{"name":"Codex's chat","session":null,"agent":"codex","kind":"chat","readOnly":true,"held":{"id":"<holder>","session":"<codex chat's session>"}}]}]}
+
+## restore.json, the sessions running on
+{"v":1,"at":<time>,"version":"9.9.9","window":true,"servers":[],"commands":[],"tabs":[{"path":"<project>","name":"Claude's tab","renamed":true,"session":null,"account":"side","pinned":true,"cut":false,"cols":80,"rows":24,"scrollback":"","held":{"id":"<holder>","session":"<claude session>"}},
+{"path":"<project>","name":"Codex's tab","renamed":true,"session":null,"agent":"codex","account":"codex-side","readOnly":true,"cut":false,"cols":80,"rows":24,"scrollback":"","held":{"id":"<holder>","session":"<side codex session>"}},
+{"path":"<project>","name":"Codex asks","renamed":true,"session":null,"cut":false,"cols":80,"rows":24,"scrollback":"","held":{"id":"<holder>"}},
+{"path":"<project>","name":"shell","renamed":false,"session":null,"account":"side","cut":false,"cols":80,"rows":24,"scrollback":"","held":{"id":"<holder>"}},
+{"path":"<project>","name":"Chat","renamed":false,"session":null,"account":"side","kind":"chat","cut":false,"cols":0,"rows":0,"scrollback":"","held":{"id":"<holder>","session":"<new id 1>"}},
+{"path":"<project>","name":"Codex's chat","renamed":true,"session":null,"agent":"codex","kind":"chat","readOnly":true,"cut":false,"cols":0,"rows":0,"scrollback":"","held":{"id":"<holder>","session":"<codex chat's session>"}}],"layouts":[]}
+
+## a backup
+/<root>/pits/garage/agent = "codex"
+/<root>/pits/garage/claudeMode = "plan"
+/<root>/pits/garage/claudeModel = "opus"
+/<root>/pits/garage/codexMode = "readOnly"
+/<root>/pits/garage/codexModel = "gpt-6.1-terra"
+/<project>/claudeMode = "plan"
+/<project>/claudeModel = "opus"
+/<project>/codexMode = "readOnly"
+/<project>/codexModel = "gpt-6.1-terra"
+settings that name an agent: ["claudesInBar"]
+cards: [{"id":"<card with Claude>","path":"<project>","title":"with Claude","note":"A note","column":"review","createdAt":<time>,"movedAt":<time>,"session":"<claude session>","terminal":null,"givenAt":<time>,"worked":true,"ran":true,"rested":true,"images":[],"start":{"model":"haiku","mode":"acceptEdits"}},
+{"id":"<card with Codex>","path":"<project>","title":"with Codex","note":"A note","column":"review","createdAt":<time>,"movedAt":<time>,"session":"<codex session>","terminal":null,"givenAt":<time>,"worked":true,"ran":true,"rested":true,"images":[],"start":{"agent":"codex","codex":{"model":"gpt-6-astra","mode":"readOnly"}}},
+{"id":"<card for Claude's refill>","path":"<project>","title":"for Claude's refill","note":"A note","column":"queued","createdAt":<time>,"movedAt":<time>,"session":null,"terminal":null,"givenAt":null,"worked":false,"ran":false,"rested":false,"images":[]},
+{"id":"<card for Codex's refill>","path":"<project>","title":"for Codex's refill","note":"A note","column":"queued","createdAt":<time>,"movedAt":<time>,"session":null,"terminal":null,"givenAt":null,"worked":false,"ran":false,"rested":false,"images":[]},
+{"id":"<card of Claude's radio>","path":"<project>","title":"of Claude's radio","note":"A note","column":"queued","createdAt":<time>,"movedAt":<time>,"session":null,"terminal":null,"givenAt":null,"worked":false,"ran":false,"rested":false,"images":[],"by":"claude"},
+{"id":"<card of Codex's radio>","path":"<project>","title":"of Codex's radio","note":"A note","column":"queued","createdAt":<time>,"movedAt":<time>,"session":null,"terminal":null,"givenAt":null,"worked":false,"ran":false,"rested":false,"images":[],"by":"codex"}]
+laps: [{"id":"<Claude's lap>","name":"Claude's","kind":"agent","place":{"kind":"project","path":"<project>"},"start":{"model":"opus","mode":"plan"},"account":null,"script":null,"prompt":"Look at it","when":{"kind":"once","at":<time>},"daysOff":[],"weekdaysOff":[],"on":true,"paused":null,"gate":{"script":"none","git":false,"sameSilent":false},"timeoutMin":null,"awake":false,"fuel":null,"where":"background","missed":{"catchUp":true,"graceMin":120},"overlap":"skip","carry":false,"retry":null,"pauseAfter":3,"notify":{"done":false,"failed":true,"sound":false},"keep":30,"file":null,"ends":{"at":null,"after":null},"nextAt":null,"streak":0,"runsDone":0,"createdAt":<time>,"by":"claude"},
+{"id":"<Codex's lap>","name":"Codex's","kind":"agent","place":{"kind":"project","path":"<project>"},"start":{"agent":"codex","codex":{"model":"gpt-6-astra","mode":"readOnly"}},"account":null,"script":null,"prompt":"Look at it","when":{"kind":"once","at":<time>},"daysOff":[],"weekdaysOff":[],"on":true,"paused":null,"gate":{"script":"none","git":false,"sameSilent":false},"timeoutMin":null,"awake":false,"fuel":null,"where":"background","missed":{"catchUp":true,"graceMin":120},"overlap":"skip","carry":false,"retry":null,"pauseAfter":3,"notify":{"done":false,"failed":true,"sound":false},"keep":30,"file":null,"ends":{"at":null,"after":null},"nextAt":null,"streak":0,"runsDone":0,"createdAt":<time>,"by":"codex"}]
+days: {"t":<time>,"path":"<project>","kind":"claude","state":"working","session":"<claude session>","title":"A session of claude"}
+{"t":<time>,"path":"<project>","kind":"codex","state":"working","session":"<codex session>","title":"A session of codex"}
+{"t":<time>,"path":"<project>","kind":"claude","state":"waiting","session":"<claude session>","title":"A session of claude"}
+{"t":<time>,"path":"<project>","kind":"codex","state":"waiting","session":"<codex session>","title":"A session of codex"}
+{"t":<time>,"path":"<project>","kind":"claude","state":"idle","session":"<claude session>","title":"A session of claude"}
+{"t":<time>,"path":"<project>","kind":"codex","state":"idle","session":"<codex session>","title":"A session of codex"}
+{"t":<time>,"path":"","kind":"week","state":"start","used":10.0,"resets":<time>}
+{"t":<time>,"path":"","kind":"spend","state":"measured","tokens":1000,"week":2.0,"used":12.0,"projects":{"<project>":[1000,2.0]},"costs":{"<project>":0.25},"undivided":false}
+{"t":<time>,"path":"","kind":"codexWeek","state":"start","used":10.0,"resets":<time>}
+{"t":<time>,"path":"","kind":"codexSpend","state":"measured","tokens":1000,"week":2.0,"used":12.0,"projects":{"<project>":[1000,2.0]},"costs":{"<project>":0.25},"undivided":false}
+
+## config/settings.json read and written again, where it differs
+
+## config/agents.json read and written again, where it differs
+
+## config/laps.json read and written again, where it differs
+/laps/0/nextAt = null
+/laps/1/nextAt = null
+
+## the board read again, where it differs
+
+# Read from a Pitwall before agents
+
+## settings.json
+/added = ["<project>","<root>/pits/garage"]
+/chat/codexOpen = "chat"
+/projects/<root>/pits/garage/claudeMode = "plan"
+/projects/<root>/pits/garage/claudeModel = "opus"
+/projects/<project>/chatTrusted = true
+/projects/<project>/claudeMode = "plan"
+/projects/<project>/claudeModel = "opus"
+/projectsDir = "<root>/pits"
+/radio/on = true
+/terminalStart = "codex"
+
+## the agents that are on
+claude: true
+codex: true
+
+## board.json
+with Claude: claude, start {"model":"haiku","mode":"acceptEdits"}, schedule null, by None
+with Codex: claude, start {}, schedule null, by None
+for Claude's refill: claude, start null, schedule {"at":<time>,"refill":true,"start":{"model":"haiku","mode":"acceptEdits"}}, by None
+for Codex's refill: claude, start null, schedule {"at":<time>,"refill":true,"start":{}}, by None
+of Claude's radio: claude, start null, schedule null, by None
+of Codex's radio: claude, start null, schedule null, by None
+
+## laps.json
+<Claude's lap>: start {"model":"opus","mode":"plan"}, account None, by None
+<Codex's lap>: start {}, account None, by None
+
+## lap-runs
+<Claude's lap>: {"id":"<run>","lap":"<Claude's lap>","due":<time>,"byHand":false,"startedAt":<time>,"endedAt":<time>,"result":"skipped","reason":"userSkip","code":null,"session":null,"agent":null,"account":null,"tab":null,"file":null,"hash":null,"head":null,"tries":0,"script":false,"unread":false}
+<Claude's lap>: {"id":"<run>","lap":"<Claude's lap>","due":<time>,"byHand":true,"startedAt":<time>,"endedAt":<time>,"result":"ok","reason":null,"code":0,"session":"<new id 1>","agent":null,"account":null,"tab":null,"file":null,"hash":null,"head":null,"tries":1,"script":false,"unread":true}
+<Codex's lap>: {"id":"<run>","lap":"<Codex's lap>","due":<time>,"byHand":false,"startedAt":<time>,"endedAt":<time>,"result":"skipped","reason":"userSkip","code":null,"session":null,"agent":null,"account":null,"tab":null,"file":null,"hash":null,"head":null,"tries":0,"script":false,"unread":false}
+<Codex's lap>: {"id":"<run>","lap":"<Codex's lap>","due":<time>,"byHand":true,"startedAt":<time>,"endedAt":<time>,"result":"ok","reason":null,"code":0,"session":"<new id 1>","agent":null,"account":null,"tab":null,"file":null,"hash":null,"head":null,"tries":1,"script":false,"unread":true}
