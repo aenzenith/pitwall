@@ -83,7 +83,7 @@ const surface = surfaces[label as keyof typeof surfaces] ?? (() => import("./win
 
 // The popover, the quick switcher and the terminals' window draw the HUD kit on a canvas of their own
 // (no road): made before their page mounts, so its first show finds the light ready (lib/hud/bare).
-if (label === "popover" || label === "switcher" || label === "terminals") mountBare();
+if (label === "popover" || label === "switcher" || label === "terminals") mountBare(label === "terminals");
 
 // The state is asked for while the surface's code comes in, and the page mounts once both are in
 // and the language the state names is read, so its first frame speaks it. A state that is slow

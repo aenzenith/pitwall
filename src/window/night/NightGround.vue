@@ -16,7 +16,7 @@ import { flyBack, look, horizon, landed, lean, liveScene, framed, overlayNow, se
 import { ground as lanesAcross, laneSpan } from "../../lib/night/layout";
 import { DAY, dryStretch, KP, labelItems, laneX, minutes, NIGHT, paint, zOf, type Look, type Road, type Words } from "../../lib/night/paint";
 import { DEMO_HOURS, demoRoad } from "../../lib/night/demo";
-import { followRest, motion, paceOf, unwatched } from "../../lib/night/rest";
+import { followRest, lights, motion, paceOf, SLOW_FPS, unwatched } from "../../lib/night/rest";
 import { momentOf, road } from "../../lib/night/road";
 import { FAR, Scene, type Frame } from "../../lib/night/scene";
 import { busy as pace, NORMAL, share as particleShare, tunnel, working } from "../../lib/night/tunnel";
@@ -59,15 +59,13 @@ const SETUP_CAMERA = { ey: -0.8, ez: -3.4, ay: 0.6, az: -4 };
 /** Frames a second while another page keeps the road moving under its glass (as near as the
  * screen's own frames come to it). */
 const PAGE_FPS = 60;
-/** Frames a second while only the HUD kit's breathing (a pulse on a still or held road) asks for
- * them: what the kit asks of the road (lib/hud/kit). */
+/** Frames a second while only the cockpit's breathing asks for them, on a still or held road. What
+ * the HUD kit's does (a tick at work, a pulse) it says itself (lib/hud/kit `after`). */
 const BREATH_FPS = 30;
 /** Frames a second on the Overview while it is calm and Settings has it adapt (lib/night/rest): no
  * camera on its way, no pointer moving over it. It stays at the screen's own rate for QUICK ms after. */
 const CALM_FPS = 60;
 const QUICK = 600;
-/** Frames a second while the window is behind others and Settings has the road slow down there. */
-const SLOW_FPS = 15;
 /** How long the road takes to come to a stand, and to its full pace again (seconds). */
 const SETTLE = 0.9;
 
@@ -146,8 +144,12 @@ let nap = 0;
 let napped = false;
 /** Something changed that a still frame has to show. */
 let dirty = true;
-/** The last frame drawn was asked for by the kit's breathing alone: nothing moved or eased. */
-let breathing = false;
+/** The frames a second the next one is asked for by the kit's breathing alone, nothing moving or
+ * eased; else 0. */
+let breathing = 0;
+/** What the last whole frame was drawn with: while only the kit's lights move over a road that
+ * stands under a page, the road is drawn with it again, its sprites still in the scene. */
+let shown: Frame | null = null;
 
 /** The road under way (M3 · Hız tüneli, lib/night/tunnel): how far it has come (world units), its
  * speed now and how many of its particles come, both eased towards what the sessions at work ask
@@ -250,7 +252,7 @@ const hudHost = {
   lens: () => ({ x: side(), y: TOP, w: Math.max(1, window.innerWidth - side()), h: Math.max(1, window.innerHeight - TOP - props.panel) }),
   wake: () => wakeUp(),
   page: () => cam.pg,
-  rests: () => moving.value && pacing.value === "stop" && !flying(),
+  rests: () => lights.value === "stop" && !flying(),
   unwatched: () => moving.value && unwatched.value,
 };
 
@@ -568,15 +570,15 @@ function frame(stamp: number): void {
   // Under another page's glass the road moves at PAGE_FPS, on the Overview at CALM_FPS while it is
   // calm and Settings has it adapt, behind other windows at SLOW_FPS when it slows there, on any page
   // at every second frame while its step is down (the cadence); what only breathes, on any page, at
-  // BREATH_FPS. A frame after a rest is drawn at once.
-  const breath = breathing && !live && !busy && !dirty;
+  // the rate it asked for. A frame after a rest is drawn at once.
+  const breath = breathing > 0 && !live && !busy && !dirty;
   if (busy) quickUntil = stamp + QUICK;
   const slow = moves && pacing.value === "slow";
   const calmly = ov && motion.value.overview === "adaptive" && stamp >= quickUntil;
   const every = !live || busy || dirty ? 0 : slow ? 1000 / SLOW_FPS : !ov ? 1000 / PAGE_FPS : calmly ? 1000 / CALM_FPS : 0;
-  const frames = !gap ? 0 : breath ? framesNear(1000 / BREATH_FPS) : framesApart(ov, every);
+  const frames = !gap ? 0 : breath ? framesNear(1000 / breathing) : framesApart(ov, every);
   if (frames > 1 && ++cadence.passed < frames && stamp - lastDrawn < (frames - 0.5) * cadence.frame) {
-    if (slow) scheduleIn(lastDrawn + frames * cadence.frame - stamp);
+    if (slow || breath) scheduleIn(lastDrawn + frames * cadence.frame - stamp);
     else schedule();
     return;
   }
@@ -584,6 +586,12 @@ function frame(stamp: number): void {
   drawnFrame(stamp, ov, frames, stamp - lastDrawn, breath || slow || playing || fade < 1 || !settled(cam.pg, pgTo));
   lastDrawn = stamp;
   dirty = false;
+
+  if (breath && !ov && shown) {
+    KIT.before(sc, shown, true);
+    sc.draw(shown);
+    return breatheOn(KIT.after());
+  }
 
   // Centred on the page's room (the sidebar's width across, the panel's height up).
   sc.shift = [side() / sc.w, (cam.tH - TOP) / sc.h];
@@ -675,12 +683,13 @@ function frame(stamp: number): void {
   // What the Overview lays over the road on this context (its cockpit's sheets): it reads the road
   // first, small, and draws after it. Off the Overview, nothing.
   // The HUD kit's light (lib/hud/kit), on every page, after the cockpit's.
+  shown = args;
   const over = own ? overlayNow() : null;
   over?.before(sc, args);
   KIT.before(sc, args);
   sc.draw(args);
   const cockpit = over ? over.after(sc, live, reduce.value) : false;
-  const more = KIT.after() || cockpit;
+  const wants = Math.max(KIT.after(), cockpit ? BREATH_FPS : 0);
   // The Overview lays its words over the road; the first run's road has its own, on its welcome
   // once the camera is nearly down.
   if (!props.full) framed(sc, frameLook);
@@ -693,8 +702,19 @@ function frame(stamp: number): void {
 
   // A light turning into its new look wants frames until it is done, on a still ground too; so does
   // the cockpit while something on it moves.
-  breathing = more && !live && !busy && !turning;
-  if (live || busy || turning || more || wording) schedule();
+  if (live || busy || turning || wording) {
+    breathing = 0;
+    schedule();
+  } else breatheOn(wants);
+}
+
+/** Nothing moves but what breathes, at `wants` frames a second: asleep until the next of them,
+ * unless something already asked for one at once. With none wanted the road stops. */
+function breatheOn(wants: number): void {
+  breathing = lights.value === "slow" ? Math.min(wants, SLOW_FPS) : wants;
+  if (breathing) {
+    if (!raf) scheduleIn(framesNear(1000 / breathing) * cadence.frame);
+  }
   // Stopped: the next frame, woken however long after, starts the clock again instead of easing the
   // camera by the whole pause at once.
   else last = 0;
@@ -705,7 +725,7 @@ function frame(stamp: number): void {
 setWaker(wakeUp);
 
 // What the road shows changed, or where it is looked from: a still ground draws it once more.
-watch([shownRoad, () => props.panel, onOverview, moving, lite, pacing, now], wakeUp);
+watch([shownRoad, () => props.panel, onOverview, moving, lite, pacing, lights, now], wakeUp);
 watch(() => [look.focus, look.hot, look.fly, look.hotGate, look.held?.target, look.held?.path], wakeUp);
 watch(visible, (on) => (on ? wakeUp() : cancel()));
 // The Overview draws at the screen's pixels, another page at half its own.

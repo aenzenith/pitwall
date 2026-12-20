@@ -10,6 +10,7 @@
 
 import { onMounted, watch, type Ref } from "vue";
 
+import { followRest, lights, SLOW_FPS } from "../night/rest";
 import { visible } from "../store";
 import { KIT } from "./kit";
 import type { HudHost, HudScene } from "./types";
@@ -81,11 +82,13 @@ let breath = 0;
 
 const scale = (): number => Math.min(2, window.devicePixelRatio || 1);
 
-/** What the kit asks of its host: the whole window is the room, no road to dim (page 0). */
+/** What the kit asks of its host: the whole window is the room, no road to dim (page 0), and its lights
+ * rest as the main window's do (only a window that stays is followed: mountBare). */
 const host: HudHost = {
   lens: () => ({ x: 0, y: 0, w: Math.max(1, window.innerWidth), h: Math.max(1, window.innerHeight) }),
   wake: () => schedule(),
   page: () => 0,
+  rests: () => lights.value === "stop",
 };
 
 function fit(): void {
@@ -111,8 +114,9 @@ function cancel(): void {
 
 /** One pass, as NightGround's: the kit reads the page and draws its small copy, the scene clears the
  * canvas, the kit draws its light. What moves has asked for the next frame already (host.wake); what
- * only breathes (a pulse) is drawn at half the screen's rate. Always the same function: the kit runs
- * it after the page's own frame callbacks (its late frames). */
+ * only breathes (a pulse, a tick at work) comes at the rate the kit says, asked for half a frame early
+ * so that it falls on the screen's frame nearest it. Always the same function: the kit runs it after
+ * the page's own frame callbacks (its late frames). */
 function frame(): void {
   raf = 0;
   const sc = scene;
@@ -120,8 +124,8 @@ function frame(): void {
   if (sc.scale !== scale()) fit();
   KIT.before(sc, null);
   sc.draw(null);
-  const more = KIT.after();
-  if (more && !raf && !breath) breath = window.setTimeout(() => ((breath = 0), schedule()), 32);
+  const wants = Math.min(KIT.after(), lights.value === "slow" ? SLOW_FPS : Infinity);
+  if (wants && !raf && !breath) breath = window.setTimeout(() => ((breath = 0), schedule()), 1000 / wants - 8);
 }
 
 function make(target: HTMLCanvasElement): void {
@@ -158,8 +162,9 @@ function drawNow(): void {
  * words, the kit listening, the context made. The ground (`#hud-ground`, cut as the pane is) stands
  * at once and stays: the window is opaque from its first frame, the kit's light comes in over it, and
  * the CSS glass has it under it as well. `html[data-hud]` turns the kit's tokens and places on
- * (styles/hud.css). */
-export function mountBare(): void {
+ * (styles/hud.css). `stays`: the window stands beside others (the terminals'), so its lights rest
+ * behind them as Settings › Appearance says of the main window; the others show only while used. */
+export function mountBare(stays = false): void {
   if (canvas) return;
   document.documentElement.dataset.hud = "";
   canvas = document.createElement("canvas");
@@ -177,6 +182,8 @@ export function mountBare(): void {
   window.addEventListener("resize", fit);
   // A window moved to a screen of another scale keeps its size: the next frame fits the canvas.
   watch(visible, (on) => (on ? schedule() : cancel()));
+  if (stays) followRest();
+  watch(lights, schedule);
 }
 
 /** The window's popup root (`data-hroot="menu"`, its `data-h` pane): it comes in again at every show,

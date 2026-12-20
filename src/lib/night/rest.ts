@@ -1,10 +1,11 @@
 /**
- * When the main window's road moves (Settings › Appearance › Road motion, `settings.motion`): the
- * road asks the most of the machine while it flows, so by default it flows only where it is looked
- * at. Told here: whether the window is the one in front, whether anyone has touched it lately, and
- * what the user picked. NightGround eases the road to a stand and back by it, and the HUD kit's
- * pulses with it. It says nothing while the road never moves at all (Performans, a frozen or plain
- * ground, Reduce Motion).
+ * When the main window's road moves, and the HUD kit's lights with it (Settings › Appearance › Road
+ * motion, `settings.motion`): the road asks the most of the machine while it flows, so by default it
+ * flows only where it is looked at. Told here: whether the window is the one in front, whether anyone
+ * has touched it lately, and what the user picked. NightGround eases the road to a stand and back by
+ * it; the kit's pulses (an agent's tick at work, a wait on you) stand only with nobody at the window,
+ * never because the road does under a page. It says nothing while the road never moves at all
+ * (Performans, a frozen or plain ground, Reduce Motion).
  */
 import { computed, ref, watch } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -27,7 +28,7 @@ export function motionIn(motion: RoadMotion | undefined): Required<RoadMotion> {
 
 export const motion = computed(() => motionIn(snapshot.value?.settings.motion));
 
-/** The main window is the one in front. Until the window says otherwise, it is. */
+/** This window is the one in front. Until the window says otherwise, it is. */
 const front = ref(true);
 /** In front, but neither the pointer nor a key was used for as long as the user picked. */
 const idle = ref(false);
@@ -45,6 +46,13 @@ export function paceOf(looked: boolean): Pace {
   if (!looked && pages === "stop") return "stop";
   return !front.value && behind === "slow" ? "slow" : "flow";
 }
+
+/** Frames a second while the window is behind others and Settings has it slow down there. */
+export const SLOW_FPS = 15;
+
+/** How a window's own lights move (the HUD kit's: an agent's tick at work, a wait on you): they go on
+ * over a road that stands under a page, and rest or slow down only with nobody at the window. */
+export const lights = computed(() => paceOf(true));
 
 const TOUCHES = ["pointermove", "pointerdown", "wheel", "keydown"] as const;
 

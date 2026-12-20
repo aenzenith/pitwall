@@ -1973,12 +1973,23 @@ void main(){
     idle: () => ({ col: T.idle, flow: 0, breath: 0, brk: 0, I: 0.8, slow: 0 }), off: () => ({ col: T.off, flow: 0, breath: 0, brk: 0, I: 0.75, slow: 0 }),
   };
   let animating = false;
-  // What only breathes (a pulse, a painter's slow sine): it wants a frame, but never past the road's
-  // cap nor 30 a second; under ?reduce it wants none (it is drawn still).
-  let breathing = false;
-  // How far the pulses have settled while the road rests (the host's `rests`, lib/night/rest): 0 as
-  // they go, 1 each as it stands still, and then nothing that only breathes asks for a frame. Menus,
-  // hovers and openings move as ever.
+  // What only breathes (a pulse, a painter's slow sine, the light climbing a tick at work): the most
+  // frames a second any of it wants, 0 for none, so it goes on over a road that stands still. A
+  // tick's light climbs 5 px a second: CLIMB of them draw it as smoothly as more would. Under
+  // ?reduce it wants none (it is drawn still).
+  let breathing = 0;
+  const BREATH = 30, CLIMB = 20;
+  const breathe = (fps = BREATH) => { if (!still && fps > breathing) breathing = fps; };
+  /** A row's or a card's tick (STATE): its light moves at work and while it waits on you. A crash's
+   * bar only flickers now and then (MARK_FS, type 1) and asks for no frame, but one drawn in the
+   * middle of a flicker plays it out. */
+  const tickBreathes = (b, phase) => {
+    if (b.flow) breathe(CLIMB);
+    else if (b.breath || (b.brk && (time / 8.5 + phase) % 1 < 0.022)) breathe();
+  };
+  // How far the pulses have settled while nobody is at the window (the host's `rests`,
+  // lib/night/rest): 0 as they go, 1 each as it stands still, and then nothing that only breathes
+  // asks for a frame. Menus, hovers and openings move as ever.
   let calm = 0;
   const SETTLE = 0.9;
   function step(dt, force) {
@@ -1987,7 +1998,7 @@ void main(){
     pointer.ex += ((still ? 0 : pointer.x) - pointer.ex) * e;
     pointer.ey += ((still ? 0 : pointer.y) - pointer.ey) * e;
     animating = Math.abs(pointer.ex - (still ? 0 : pointer.x)) > 0.002 || Math.abs(pointer.ey - (still ? 0 : pointer.y)) > 0.002;
-    breathing = false;
+    breathing = 0;
     const settles = host && host.rests && host.rests() ? 1 : 0;
     if (calm !== settles) { calm = clamp(calm + (settles ? dt : -dt) / SETTLE); animating = true; }
     for (const it of items) {
@@ -2264,6 +2275,7 @@ void main(){
             const b = STATE[st](tone(el.dataset.agent || "claude"));
             const tx = R.x + (el.dataset.tick ? +el.dataset.tick : 6) + 1.5, th = Math.min(13, R.h * 0.34);
             h.put(1, tx, cy, 1.5, th, b.col, b.I * k, b.flow, b.breath, b.brk, sIdx, 0, 0, 18, it.phase, b.slow, b.done || 0, 0, clip);
+            tickBreathes(b, it.phase);
             if (b.breath) {
               // Waiting on you: the whole row's ground in the agent's colour, square as a hovered
               // row's and fading to the right, and a soft wave that leaves the bar each time it
@@ -2326,7 +2338,7 @@ void main(){
             h.put(8, cx, cy, ix, iy, col, 0.07 * k, 1, 1, 0, sIdx, 0, 0, 2, 0, 0, 0, 0, clip);
             const u = clamp((((time + it.phase * 7) / 2) % 1) / 0.85);
             if (!still && calm < 1) {
-              breathing = true;
+              breathe();
               const way = 0.5 * u + 0.25 - 0.25 * Math.cos(Math.PI * u);
               h.put(8, cx, cy, ix, iy, col, 0.22 * k * smooth(0, 0.1, u) * (1 - smooth(0.92, 1, u)) * (1 - calm), -1.5, way, 0, sIdx, 0, 0, 2, 1, 0, 0, 0, clip);
             }
@@ -2404,13 +2416,14 @@ void main(){
             const b = STATE[st](tone(el.dataset.agent || "claude"));
             const tx = R.x + (el.dataset.tick ? +el.dataset.tick : 6) + 1.5, th = Math.min(13, R.h * 0.34);
             h.put(1, tx, cy, 1.5, th, b.col, b.I * k, b.flow, b.breath, b.brk, sIdx, 0, 0, 18, it.phase, b.slow, b.done || 0, 0, clip);
+            tickBreathes(b, it.phase);
           }
           break;
         }
         case "dot": {
           const col = tone(el.dataset.tone || "idle"), r0 = Math.min(R.w, R.h) / 2;
           const pulse = el.dataset.pulse !== undefined ? (still ? 0.9 : mix(0.62 + 0.38 * Math.sin((time + it.phase * 5) * 2.1), 0.9, calm)) : 1;
-          if (el.dataset.pulse !== undefined && !still) breathing = true;
+          if (el.dataset.pulse !== undefined) breathe();
           h.put(6, cx, cy, r0 * 3, r0 * 3, col, A * ent * pulse, r0 * 0.62, el.dataset.tone === "off" || el.dataset.tone === "idle" ? 0.4 : r0 * 0.9, 0, sIdx, 0, 0, r0 * 2, 0, 0, 0, 0, clip);
           if (el.dataset.ring !== undefined) h.put(2, cx, cy, r0, r0, col, A * ent * 0.5, 0.2, 0, 0, sIdx, 0, 0, 3, 0, 0, 0, 0, clip);
           break;
@@ -2433,7 +2446,7 @@ void main(){
         const slotOf = slots.get(el) ?? sIdx;
         const put = (type, x, y, hw, hh, col, a, p1 = 0, p2 = 0, p3 = 0, z = 0, ck = 0, pad = 2, d = 0, e = 0, f = 0, g = 0, cl = clip) =>
           h.put(type, x, y, hw, hh, typeof col === "string" ? tone(col) : col || I, a * A, p1, p2, p3, slotOf, z, ck, pad, d, e, f, g, cl);
-        try { pf({ put, R, A, ent, slot: slotOf, clip, time, still, born: it.born, ink: I, lock: T.lock, tone, animate: () => { animating = true; }, breathe: () => { if (!still) breathing = true; }, tie: (pts, alpha, col, half = 3) => { if (alpha * A > 0.003) L.threads.push({ p: pts, from: 0, to: 1.02, col: typeof col === "string" ? tone(col) : col || I, alpha: alpha * A, half, tie: true }); } }); } catch (err) { console.error(err); painters.delete(el); }
+        try { pf({ put, R, A, ent, slot: slotOf, clip, time, still, born: it.born, ink: I, lock: T.lock, tone, animate: () => { animating = true; }, breathe: () => breathe(), tie: (pts, alpha, col, half = 3) => { if (alpha * A > 0.003) L.threads.push({ p: pts, from: 0, to: 1.02, col: typeof col === "string" ? tone(col) : col || I, alpha: alpha * A, half, tie: true }); } }); } catch (err) { console.error(err); painters.delete(el); }
       }
     }
     close();
@@ -2605,9 +2618,9 @@ void main(){
       if (!(scrolled.size && placeScrolled()) && paneFading()) holes();
     }
   }
-  /** Before the road's pass: the page read, the road's small copy put aside, opaque sheets into the
-   * depth buffer. */
-  function before(sc, args) {
+  /** Before the road's pass: the page read, the road's small copy put aside (kept from the frame
+   * before when the road is the `same` as in it), opaque sheets into the depth buffer. */
+  function before(sc, args, same = false) {
     const t = performance.now();
     if (running && !lateFns.has(running)) lateFns.add(running);
     // Without the kit's light (?nogl, a holo that wouldn't build) the CSS glass's own frame
@@ -2623,14 +2636,15 @@ void main(){
     occScene = null;
     if (lost || !holo) return;
     if (holo.W !== Math.max(1, Math.round(sc.w * sc.scale)) || holo.H !== Math.max(1, Math.round(sc.h * sc.scale))) holo.size(sc.w, sc.h, sc.scale);
-    if (!lite) holo.under(sc, args, underBox());
+    if (!lite && !same) holo.under(sc, args, underBox());
     shot = build(dimNow());
     holo.send(shot);
     holo.occluded = false;
     if (OCCLUDE_ON) { occScene = sc; sc.depthTest = holo.occlude(); }
   }
-  /** After it: the light. True while the kit wants more frames; what moves wakes the road at once
-   * (past its page cap), what only breathes waits for its rate, and asks for none at rest. */
+  /** After it: the light. How many more frames a second the kit wants, 0 for none; what moves wakes
+   * the road at once (past its page cap), what only breathes waits for its rate, and asks for none
+   * at rest. */
   function after() {
     if (occScene) occScene.depthTest = false;
     occScene = null;
@@ -2639,7 +2653,7 @@ void main(){
     frames++;
     const fast = dirty > 0 || animating || movers || now() < measureUntil || paneFading() || frames < 3;
     if (fast && host) host.wake();
-    return fast || (breathing && calm < 1);
+    return fast ? BREATH : calm < 1 ? breathing : 0;
   }
   /** The road dimmed behind a page (none on the Overview), as the canvas's road.dim. */
   const dimNow = () => smooth(0, 1, host ? host.page() : 1) * (day ? 0.42 : 0.52);

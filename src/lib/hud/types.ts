@@ -21,9 +21,10 @@ export const HUD_TICK = {
 export type HudRect = { x: number; y: number; w: number; h: number };
 
 /** What the road (NightGround) gives the kit while it draws: the page's room, a way to ask for a
- * frame, how far off the Overview the camera is (0 there, 1 on a page), whether the road rests (its
- * pulses settle and ask for no frame: lib/night/rest), whether that is for nobody being at the window
- * (a meter then takes its new value at once) and, on the Overview, where a lane is on the screen. */
+ * frame, how far off the Overview the camera is (0 there, 1 on a page), whether the kit's own lights
+ * rest (its pulses settle and ask for no frame: nobody is at the window, lib/night/rest; a road that
+ * stands under a page stops none of them), whether nobody is at the window at all (a meter then takes
+ * its new value at once) and, on the Overview, where a lane is on the screen. */
 export type HudHost = {
   lens(): HudRect;
   wake(): void;
@@ -55,10 +56,11 @@ export interface HudKit {
   start(): void;
   attach(scene: HudScene, host: HudHost): void;
   detach(): void;
-  /** Before and after each of the road's passes, on every page. `after` is true while the kit wants
-   * more frames. */
-  before(scene: HudScene, frame: Frame | null): void;
-  after(): boolean;
+  /** Before and after each of the road's passes, on every page. `after` says how many more frames a
+   * second the kit wants, 0 for none. `same`: the road is the one of the frame before, and so is the
+   * copy of it under the glass. */
+  before(scene: HudScene, frame: Frame | null, same?: boolean): void;
+  after(): number;
   /** A modal root is up: the road under it may hold still. */
   held(): boolean;
   /** A root's light and words fade together (sets its `_hA`, `_hLeave` and opacity). */
