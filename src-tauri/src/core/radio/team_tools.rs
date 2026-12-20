@@ -468,12 +468,8 @@ impl Core {
         // Which run, and where: what was read last, read again only once it is old (an agent
         // that is off is read for nothing).
         let has = |agent: Agent| mates.iter().any(|mate| mate.agent == agent) || idle.iter().any(|(_, of)| *of == agent);
-        let claude = if has(Agent::Claude) { self.running_cached() } else { None };
-        let codex = if has(Agent::Codex) { self.codex_running() } else { None };
-        let running = |id: &str, agent: Agent| match agent {
-            Agent::Claude => claude.as_ref().and_then(|running| running.get(id)),
-            Agent::Codex => codex.as_ref().and_then(|running| running.get(id)),
-        };
+        let runs = self.running_by(has, Self::running_of);
+        let running = |id: &str, agent: Agent| runs.get(&agent).and_then(|running| running.get(id));
         for (id, agent) in idle {
             if running(&id, agent).is_some() {
                 mates.push(Mate { id, agent, state: "idle".into() });

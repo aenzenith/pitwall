@@ -85,11 +85,9 @@ pub(super) struct Radio {
     calls: HashMap<String, VecDeque<RadioCall>>,
     /// How many calls were noted: when it moves, the window asks for a session's calls again.
     pub(super) noted: u64,
-    /// What Claude Code last said of the radio, and when. Held while its CLI is asked or told:
-    /// one of those at a time.
-    asked: Arc<Mutex<Option<(Instant, RadioState)>>>,
-    /// The same of Codex's radio, as its CLI said it.
-    codex_asked: Arc<Mutex<Option<(Instant, RadioState)>>>,
+    /// What each agent's CLI last said of its radio, and when. Held while that CLI is asked or
+    /// told: one of those at a time.
+    asked: HashMap<Agent, AskedRadio>,
     /// What the team's tools keep: where each caller last read an output, and how the fuel
     /// readings are asked for (`team_tools.rs`).
     pub(super) team: team_tools::Team,
@@ -97,6 +95,9 @@ pub(super) struct Radio {
     /// bound on tabs a minute. In memory only.
     pub(super) opens: HashMap<String, VecDeque<Instant>>,
 }
+
+/// What an agent's CLI last said of its radio, and when.
+type AskedRadio = Arc<Mutex<Option<(Instant, RadioState)>>>;
 
 /// Who calls: the folder Claude Code started its server in, and Claude Code's own pid.
 pub(super) struct Caller {
@@ -230,22 +231,21 @@ impl RadioState {
         Self { status: "off", missing, sessions: 0 }
     }
 
-    fn on(missing: bool) -> Self {
-        Self { status: "on", missing, sessions: register::lines() }
-    }
-
-    /// Codex's radio on: its sessions' lines only.
-    fn codex_on(missing: bool) -> Self {
-        Self { status: "on", missing, sessions: register::lines_of(Agent::Codex) }
+    /// `agent`'s radio on: its own sessions' lines only.
+    fn on(agent: Agent, missing: bool) -> Self {
+        Self { status: "on", missing, sessions: register::lines_of(agent) }
     }
 }
 
-/// The endpoint is wanted while Claude's radio or Codex's is on, each only while its agent is, and
-/// while Delta is on: its line goes through it (`mcp::PILOT_FLAG`).
+/// The endpoint is wanted while an agent's radio is on, each only while its agent is, and while
+/// Delta is on: its line goes through it (`mcp::PILOT_FLAG`).
 fn wanted(inner: &Inner) -> bool {
-    (inner.settings.radio.on && super::agents::agent_on(inner, Agent::Claude))
-        || (inner.settings.agents.codex.radio && super::agents::agent_on(inner, Agent::Codex))
-        || inner.settings.assistant.on
+    Agent::ALL.into_iter().any(|agent| answers(inner, agent)) || inner.settings.assistant.on
+}
+
+/// Whether `agent`'s radio answers: its switch on, and the agent on.
+fn answers(inner: &Inner, agent: Agent) -> bool {
+    agent.module().radio(&inner.settings) && super::agents::agent_on(inner, agent)
 }
 
 /// The tools there are (`mcp::TOOLS`), for their rows in Settings. Nothing is asked for it: the
@@ -480,18 +480,10 @@ impl Core {
         send(&mut writer, &reply)
     }
 
-    /// The radio's own switch: the endpoint follows it, now and at the next start.
-    fn radio_turn(self: &Arc<Self>, on: bool) -> Result<(), String> {
-        self.radio_switch(Agent::Claude, on)
-    }
-
-    /// `agent`'s radio switch (Claude's is `settings.radio.on`, as before): the endpoint is open
-    /// while one of them is on.
+    /// `agent`'s radio switch: the endpoint is open while one of them is on, now and at the next
+    /// start.
     fn radio_switch(self: &Arc<Self>, agent: Agent, on: bool) -> Result<(), String> {
-        let set = |inner: &mut Inner, on: bool| match agent {
-            Agent::Claude => inner.settings.radio.on = on,
-            Agent::Codex => inner.settings.agents.codex.radio = on,
-        };
+        let set = |inner: &mut Inner, on: bool| agent.module().set_radio(&mut inner.settings, on);
         let open = {
             let mut inner = self.lock();
             set(&mut inner, on);
@@ -513,34 +505,44 @@ impl Core {
         opened
     }
 
-    /// Turns the radio on or off. On: Pitwall is added to Claude Code's MCP servers as this
-    /// app's own binary (in the place of whatever is there under its name), then the endpoint
-    /// opens. Off: Pitwall is taken out again and the endpoint closes, whatever the CLI says;
-    /// when it couldn't be taken out that is said once, and it goes the next time the state is
-    /// asked (`radio_ask`). Until then it only answers that the radio is off. Claude Code's CLI
-    /// is told to write here; it takes a moment, so off the main thread. Only while Claude is on,
-    /// but for taking it out.
+    /// Turns Claude's radio on or off (`radio_turn`).
     pub fn radio_set(self: &Arc<Self>, on: bool) -> Result<RadioState, String> {
-        if on && !self.agent_on(Agent::Claude) {
-            return Err(t!("core.radio.agentOff"));
+        self.radio_turn(Agent::Claude, on)
+    }
+
+    /// Turns Codex's radio on or off (`radio_turn`).
+    pub fn codex_radio_set(self: &Arc<Self>, on: bool) -> Result<RadioState, String> {
+        self.radio_turn(Agent::Codex, on)
+    }
+
+    /// Turns `agent`'s radio on or off. On: Pitwall is added to its MCP servers as this app's own
+    /// binary (in the place of whatever is there under its name), then the endpoint opens, then its
+    /// other accounts get it too. Off: Pitwall is taken out again, from every account, and the
+    /// endpoint closes, whatever the CLI says; when it couldn't be taken out that is said once, and
+    /// it goes the next time the state is asked (`radio_ask`). Until then it only answers that the
+    /// radio is off. The agent's CLI is told to write here; it takes a moment, so off the main
+    /// thread. Only while the agent is on, but for taking it out.
+    fn radio_turn(self: &Arc<Self>, agent: Agent, on: bool) -> Result<RadioState, String> {
+        if on && !self.agent_on(agent) {
+            return Err(t!(&agent_key(agent, "core.radio.agentOff")));
         }
-        let asked = Arc::clone(&self.lock().radio.asked);
+        let asked = self.radio_asked(agent);
         let mut asked = asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        // Whatever comes of it, what Claude Code said before holds no more.
+        // Whatever comes of it, what the CLI said before holds no more.
         *asked = None;
 
         let state = if on {
-            register::add()?;
-            if let Err(error) = self.radio_turn(true) {
-                let _ = register::remove();
+            agent.module().radio_put(None)?;
+            if let Err(error) = self.radio_switch(agent, true) {
+                let _ = agent.module().radio_take(None);
                 return Err(error);
             }
-            self.radio_accounts(true);
-            RadioState::on(false)
+            self.radio_accounts(agent, true);
+            RadioState::on(agent, false)
         } else {
-            let removed = register::remove();
-            let _ = self.radio_turn(false);
-            self.radio_accounts(false);
+            let removed = agent.module().radio_take(None);
+            let _ = self.radio_switch(agent, false);
+            self.radio_accounts(agent, false);
             removed?;
             RadioState::off(false)
         };
@@ -548,19 +550,25 @@ impl Core {
         Ok(state)
     }
 
-    /// The radio as Claude Code has it. What its CLI says is asked by one caller at a time and
-    /// good for `ASKED_FOR`; it takes a moment, so off the main thread. Claude turned off is asked
+    /// What `agent`'s CLI last said of its radio, held by one caller at a time.
+    fn radio_asked(&self, agent: Agent) -> AskedRadio {
+        Arc::clone(self.lock().radio.asked.entry(agent).or_default())
+    }
+
+    /// `agent`'s radio as the agent has it. What its CLI says is asked by one caller at a time and
+    /// good for `ASKED_FOR`; it takes a moment, so off the main thread. An agent turned off is asked
     /// nothing: its switch as the settings have it.
-    pub fn radio_state(self: &Arc<Self>) -> RadioState {
-        if !self.agent_on(Agent::Claude) {
-            return if self.lock().settings.radio.on { RadioState { status: "on", missing: false, sessions: 0 } } else { RadioState::off(false) };
+    pub fn radio_state(self: &Arc<Self>, agent: Agent) -> RadioState {
+        if !self.agent_on(agent) {
+            let on = agent.module().radio(&self.lock().settings);
+            return if on { RadioState { status: "on", missing: false, sessions: 0 } } else { RadioState::off(false) };
         }
-        let asked = Arc::clone(&self.lock().radio.asked);
+        let asked = self.radio_asked(agent);
         let mut asked = asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let state = match asked.as_ref().filter(|(at, _)| at.elapsed() < ASKED_FOR) {
             Some((_, state)) => state.clone(),
             None => {
-                let state = self.radio_ask();
+                let state = self.radio_ask(agent);
                 *asked = Some((Instant::now(), state.clone()));
                 state
             }
@@ -569,172 +577,64 @@ impl Core {
         state
     }
 
-    /// Every other Claude account's MCP servers follow the main one's as the radio is turned on
-    /// or off: each as well as its CLI lets it, what one says doesn't hold the others back.
-    fn radio_accounts(&self, on: bool) {
-        for account in self.accounts().others {
-            let _ = self.radio_account(&account.dir, on);
+    /// The MCP servers of `agent`'s other accounts follow the main one's as its radio is turned on
+    /// or off, whether the agent is on or not (Pitwall taken out while it is off leaves no entry
+    /// behind): each as well as its CLI lets it, what one says doesn't hold the others back.
+    fn radio_accounts(&self, agent: Agent, on: bool) {
+        for account in self.accounts_of(agent).others {
+            let _ = self.radio_account(agent, &account.dir, on);
         }
     }
 
-    /// Pitwall among the MCP servers of the account whose folder is `dir` (another than the main
-    /// one), through Claude Code's CLI given that folder: added (`on`) or taken out.
-    pub fn radio_account(&self, dir: &str, on: bool) -> Result<(), String> {
-        // A folder that is gone isn't made again by Claude Code's CLI for this.
-        if !Path::new(dir).is_dir() {
+    /// Pitwall among the MCP servers of `agent`'s account whose folder is `dir` (another than the
+    /// main one), through the agent's CLI given that folder: added (`on`) or taken out. A folder that
+    /// is gone isn't made again for this.
+    pub fn radio_account(&self, agent: Agent, dir: &str, on: bool) -> Result<(), String> {
+        let dir = Path::new(dir);
+        if !agent.module().is_other(&self.agent_folder(agent), dir) {
             return Ok(());
         }
         if on {
-            register::add_in(dir)
+            agent.module().radio_put(Some(dir))
         } else {
-            register::remove_in(Some(dir))
+            agent.module().radio_take(Some(dir))
         }
     }
 
-    /// Asks Claude Code's CLI how the radio stands.
-    fn radio_ask(self: &Arc<Self>) -> RadioState {
-        if !self.lock().settings.radio.on {
-            return match register::listed() {
-                // Left there when the radio was turned off and it couldn't be taken out: it is
-                // now, and nothing is said of it. Another copy's is not this one's to take.
-                Listed::Own => {
-                    let _ = register::remove();
-                    RadioState::off(false)
-                }
-                listed => RadioState::off(listed == Listed::Missing),
-            };
+    /// Asks `agent`'s CLI how its radio stands, in the main account.
+    fn radio_ask(self: &Arc<Self>, agent: Agent) -> RadioState {
+        let on = agent.module().radio(&self.lock().settings);
+        let listed = agent.module().radio_listed();
+        if !on {
+            // Left there when the radio was turned off and it couldn't be taken out: it is now, and
+            // nothing is said of it. Another copy's is not this one's to take.
+            if listed == Listed::Own {
+                let _ = agent.module().radio_take(None);
+            }
+            return RadioState::off(listed == Listed::Missing);
         }
 
-        match register::listed() {
-            // Taken out of Claude Code by hand: nothing can call any more, so the radio is off
-            // here too.
+        match listed {
+            // Taken out of the agent by hand: nothing can call any more, so the radio is off here
+            // too.
             Listed::No => {
-                let _ = self.radio_turn(false);
+                let _ = self.radio_switch(agent, false);
                 RadioState::off(false)
             }
             // The app it named is gone (it moved, a build folder was cleaned): this one is put in
             // its place, the other accounts' too.
             Listed::Gone => {
-                let _ = register::add();
-                self.radio_accounts(true);
-                RadioState::on(false)
+                let _ = agent.module().radio_put(None);
+                self.radio_accounts(agent, true);
+                RadioState::on(agent, false)
             }
-            listed => RadioState::on(listed == Listed::Missing),
-        }
-    }
-
-    /// Codex's radio as Codex has it, for its part of Settings › Agents. Codex turned off is asked
-    /// nothing: its switch as the settings have it. Otherwise as `radio_state`.
-    pub fn codex_radio_state(self: &Arc<Self>) -> RadioState {
-        if !self.agent_on(Agent::Codex) {
-            return if self.lock().settings.agents.codex.radio { RadioState { status: "on", missing: false, sessions: 0 } } else { RadioState::off(false) };
-        }
-
-        let asked = Arc::clone(&self.lock().radio.codex_asked);
-        let mut asked = asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let state = match asked.as_ref().filter(|(at, _)| at.elapsed() < ASKED_FOR) {
-            Some((_, state)) => state.clone(),
-            None => {
-                let state = self.codex_radio_ask();
-                *asked = Some((Instant::now(), state.clone()));
-                state
-            }
-        };
-        drop(asked);
-        state
-    }
-
-    /// Turns Codex's radio on or off, as `radio_set` does Claude's: Pitwall added to Codex's MCP
-    /// servers through its CLI (`codex mcp add`) in every Codex home, the main one first, then the
-    /// endpoint opens; or taken out again (`codex mcp remove`), from every home too. Only while
-    /// Codex is on, but for taking it out.
-    pub fn codex_radio_set(self: &Arc<Self>, on: bool) -> Result<RadioState, String> {
-        if on && !self.agent_on(Agent::Codex) {
-            return Err(t!("core.radio.agentOff.codex"));
-        }
-        let asked = Arc::clone(&self.lock().radio.codex_asked);
-        let mut asked = asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        *asked = None;
-
-        let others = self.codex_others();
-        let state = if on {
-            register::codex_add(None)?;
-            if let Err(error) = self.radio_switch(Agent::Codex, true) {
-                let _ = register::codex_remove(None);
-                return Err(error);
-            }
-            for home in &others {
-                let _ = self.codex_radio_home(home, true);
-            }
-            RadioState::codex_on(false)
-        } else {
-            let removed = register::codex_remove(None);
-            let _ = self.radio_switch(Agent::Codex, false);
-            for home in &others {
-                let _ = self.codex_radio_home(home, false);
-            }
-            removed?;
-            RadioState::off(false)
-        };
-        *asked = Some((Instant::now(), state.clone()));
-        Ok(state)
-    }
-
-    /// The Codex homes besides the main one: its accounts' that are there, whether Codex is on or
-    /// not (Pitwall taken out while it is off leaves no entry behind in an account's home).
-    fn codex_others(&self) -> Vec<PathBuf> {
-        let main = &self.cfg.codex_home;
-        self.codex_accounts().others.into_iter().map(|account| PathBuf::from(account.dir)).filter(|home| home.is_dir() && home != main).collect()
-    }
-
-    /// Pitwall among the MCP servers of the Codex home `home` (an account's, not the main one),
-    /// through Codex's CLI given that home: added (`on`) or taken out. For an account added while
-    /// Codex's radio is on, and one removed.
-    pub fn codex_radio_home(&self, home: &Path, on: bool) -> Result<(), String> {
-        // A home that is gone isn't made again for this: Codex's CLI refuses one that isn't there.
-        if !home.is_dir() || *home == self.cfg.codex_home {
-            return Ok(());
-        }
-        if on {
-            register::codex_add(Some(home))
-        } else {
-            register::codex_remove(Some(home))
-        }
-    }
-
-    /// Asks Codex's CLI how its radio stands, in the main home; puts right what `radio_ask`
-    /// puts right for Claude.
-    fn codex_radio_ask(self: &Arc<Self>) -> RadioState {
-        if !self.lock().settings.agents.codex.radio {
-            return match register::codex_listed(None) {
-                Listed::Own => {
-                    let _ = register::codex_remove(None);
-                    RadioState::off(false)
-                }
-                listed => RadioState::off(listed == Listed::Missing),
-            };
-        }
-
-        match register::codex_listed(None) {
-            Listed::No => {
-                let _ = self.radio_switch(Agent::Codex, false);
-                RadioState::off(false)
-            }
-            Listed::Gone => {
-                let _ = register::codex_add(None);
-                for home in self.codex_others() {
-                    let _ = self.codex_radio_home(&home, true);
-                }
-                RadioState::codex_on(false)
-            }
-            listed => RadioState::codex_on(listed == Listed::Missing),
+            listed => RadioState::on(agent, listed == Listed::Missing),
         }
     }
 
     /// Whether Codex's radio answers now: its switch on, and Codex on.
     fn codex_radio_on(&self) -> bool {
-        let inner = self.lock();
-        inner.settings.agents.codex.radio && super::agents::agent_on(&inner, Agent::Codex)
+        answers(&self.lock(), Agent::Codex)
     }
 
     /// One tool's switch.

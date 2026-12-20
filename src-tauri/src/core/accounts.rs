@@ -27,50 +27,56 @@ pub struct AccountLoginEnd {
 }
 
 impl Core {
-    /// Claude's accounts as the settings hold them.
-    pub fn accounts(&self) -> AccountSettings {
-        self.lock().settings.accounts.clone()
+    /// `agent`'s accounts as the settings hold them.
+    pub fn accounts_of(&self, agent: Agent) -> AccountSettings {
+        accounts::of(&self.lock().settings, agent).clone()
     }
 
-    /// Changes the accounts through `change` and writes the settings; an error from `change`
+    /// Changes `agent`'s accounts through `change` and writes the settings; an error from `change`
     /// leaves them as they were.
-    pub fn change_accounts<T>(&self, change: impl FnOnce(&mut AccountSettings) -> Result<T, String>) -> Result<T, String> {
-        let value = {
+    pub fn change_accounts<T>(&self, agent: Agent, change: impl FnOnce(&mut AccountSettings) -> Result<T, String>) -> Result<T, String> {
+        let (value, moved) = {
             let mut inner = self.lock();
-            let mut accounts = inner.settings.accounts.clone();
+            let held = agent.module().accounts_mut(&mut inner.settings);
+            let mut accounts = held.clone();
             let value = change(&mut accounts)?;
-            if accounts == inner.settings.accounts {
+            if accounts == *held {
                 return Ok(value);
             }
-            inner.settings.accounts = accounts;
-            value
+            let dirs = |set: &AccountSettings| set.others.iter().map(|account| account.dir.clone()).collect::<Vec<_>>();
+            let moved = dirs(&accounts) != dirs(held);
+            *held = accounts;
+            (value, moved)
         };
         self.save_settings();
+        if moved {
+            agent.module().accounts_moved(self);
+        }
         self.notify();
         Ok(value)
     }
 
-    /// The account a tab of a record (a quit's, an update's) comes back with: the one it ran with
-    /// while that one is listed and its folder there, else the main one; never the one in use
-    /// for a tab that ran with the main one.
-    pub(super) fn account_back(&self, recorded: Option<&str>) -> String {
-        let inner = self.lock();
-        match recorded.map(|id| accounts::start_with(&inner.settings.accounts, Some(id))) {
-            Some(Ok(Some(account))) => account.id.clone(),
+    /// The account of `agent` a tab of a record (a quit's, an update's) comes back with: the one it
+    /// ran with while that one is listed and its folder there, else the main one; never the one in
+    /// use for a tab that ran with the main one.
+    pub(super) fn account_back(&self, agent: Agent, recorded: Option<&str>) -> String {
+        match recorded.map(|id| accounts::start_of(&self.lock().settings, agent, Some(id))) {
+            Some(Ok(Some((id, _)))) => id,
             _ => MAIN.to_string(),
         }
     }
 
-    /// How many Claude sessions run with each account now, by its id: a session under a tab of
-    /// Pitwall's that runs with another account is that one's, every other the main one's.
-    pub fn claudes_by_account(&self) -> HashMap<String, usize> {
+    /// How many sessions of `agent` run with each of its accounts now, by the account's id: a
+    /// session under a tab of Pitwall's that runs with another account is that one's, every other
+    /// the main one's.
+    pub fn sessions_by_account(&self, agent: Agent) -> HashMap<String, usize> {
         let mut counts: HashMap<String, usize> = HashMap::new();
-        self.each_claude(|account, _| *counts.entry(account).or_default() += 1);
+        self.each_by_account(agent, |account, _| *counts.entry(account).or_default() += 1);
         counts
     }
 
     /// When a Claude of each account was last at work, by the account's id, in ms (as
-    /// `claudes_by_account` tells their accounts): now for one at work, or one whose Claude Code
+    /// `sessions_by_account` tells their accounts): now for one at work, or one whose Claude Code
     /// doesn't say (no `status`), else when its status last changed, which a turn that began or
     /// ended moves. A chat's, and any other run without a terminal (`entrypoint` `sdk-*`), is left
     /// out: a chat hears its limits with its own answers. For the Fuel page's limits, which are
@@ -78,7 +84,7 @@ impl Core {
     pub fn claudes_worked(&self) -> HashMap<String, i64> {
         let now = crate::registry::now_ms();
         let mut worked: HashMap<String, i64> = HashMap::new();
-        self.each_claude(|account, run| {
+        self.each_by_account(Agent::Claude, |account, run| {
             if run.entrypoint.as_deref().is_some_and(|entry| entry.starts_with("sdk")) {
                 return;
             }
@@ -93,15 +99,17 @@ impl Core {
         worked
     }
 
-    /// Each running Claude session with the id of the account it runs with: a session under a
+    /// Each running session of `agent` with the id of the account it runs with: a session under a
     /// tab of Pitwall's that runs with another account is that one's, every other the main one's.
-    fn each_claude(&self, mut each: impl FnMut(String, &super::sessions::Running)) {
-        let Some(running) = self.running_cached() else {
+    fn each_by_account(&self, agent: Agent, mut each: impl FnMut(String, &super::sessions::Running)) {
+        let Some(running) = self.running_of(agent) else {
             return;
         };
         let shells = self.terminal_shells();
-        // A Codex tab's account is a Codex account: a Claude run in it is the main account's.
-        let tabs: HashMap<u64, Option<String>> = self.lock().terminal_list.iter().filter(|view| view.kind != Agent::Codex.tab_kind()).map(|view| (view.id, view.account.clone())).collect();
+        // An agent's tab has an account of that agent, any other one (a shell, a chat) Claude's: a
+        // session of another agent run in it is its main account's.
+        let tabs: HashMap<u64, Option<String>> =
+            self.lock().terminal_list.iter().filter(|view| Agent::of_tab(&view.kind).unwrap_or_default() == agent).map(|view| (view.id, view.account.clone())).collect();
         // Delta's own counts nowhere (`assistant.rs`): its account is let go without waiting for it.
         let delta = self.assistant_session();
 
@@ -135,7 +143,7 @@ impl Core {
             return Vec::new();
         }
         let _one = ASKING_LOGIN_ENDS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let settings = self.accounts();
+        let settings = self.accounts_of(Agent::Claude);
         let listed: Vec<(String, Option<String>)> = std::iter::once((MAIN.to_string(), None))
             .chain(settings.others.into_iter().filter(|account| Path::new(&account.dir).is_dir()).map(|account| (account.id, Some(account.dir))))
             .collect();
@@ -279,7 +287,7 @@ impl Core {
         if !self.agent_on(Agent::Claude) {
             return;
         }
-        for account in self.accounts().others {
+        for account in self.accounts_of(Agent::Claude).others {
             accounts::link_instructions(main, &account);
         }
     }
@@ -287,7 +295,7 @@ impl Core {
     /// The hook in the own settings of every account whose settings aren't the main one's (one
     /// set to share them whose folder had a settings file of its own keeps that one).
     pub(super) fn account_hooks(&self, install: bool) {
-        for account in self.accounts().others {
+        for account in self.accounts_of(Agent::Claude).others {
             let _ = self.account_hook(&account.dir, install);
         }
     }

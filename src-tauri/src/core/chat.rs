@@ -898,14 +898,6 @@ fn codex_program() -> Option<PathBuf> {
     crate::chat::codex::program()
 }
 
-/// What a sentence about `agent` being off says (`terminal.claudeOff`, its `.codex` twin).
-fn agent_off(agent: Agent) -> String {
-    match agent {
-        Agent::Claude => t!("terminal.claudeOff"),
-        Agent::Codex => t!("terminal.codexOff"),
-    }
-}
-
 /// The mode Settings › Claude › Sohbet starts a chat in: `auto`, else Claude Code's own default.
 /// Nothing but these two is ever read from the settings for it.
 fn chat_start_mode(word: &str) -> ChatMode {
@@ -1237,14 +1229,6 @@ impl Core {
         }
     }
 
-    /// Whether a session of `agent` runs (`liveness`, `codex_liveness`).
-    fn liveness_of(&self, agent: Agent, session: &str) -> Liveness {
-        match agent {
-            Agent::Claude => self.liveness(session),
-            Agent::Codex => self.codex_liveness(session),
-        }
-    }
-
     /// Every process group a chat started that may still run: its Claude (a closed tab's too,
     /// until it has ended) and its `!` runs; for the pids file and the quit.
     pub(super) fn chat_groups(&self) -> Vec<PidEntry> {
@@ -1417,20 +1401,12 @@ impl Core {
             return Err(t!("core.error.depsNotListed", path = path));
         }
         if !self.agent_on(agent) {
-            return Err(agent_off(agent));
+            return Err(Self::off_in_tab(agent));
         }
-        // A Codex account's home, as a Codex terminal takes it.
-        let codex_account = match agent {
-            Agent::Codex => self.codex_start_with(account)?,
-            Agent::Claude => None,
-        };
         let (trusted, account, own, codex_own, mode, codex_mode) = {
             let inner = self.lock();
             let project = inner.settings.project(path);
-            let account = match agent {
-                Agent::Claude => crate::accounts::start_with(&inner.settings.accounts, account)?.map(|account| (account.id.clone(), PathBuf::from(&account.dir))),
-                Agent::Codex => codex_account,
-            };
+            let account = crate::accounts::start_of(&inner.settings, agent, account)?;
             let chat = &inner.settings.chat;
             (project.chat_trusted, account, project.start_with(Agent::Claude), project.start_with(Agent::Codex), chat_start_mode(&chat.mode), codex_start_mode(&chat.codex_mode))
         };
@@ -2341,7 +2317,7 @@ impl Core {
             // As for every other start (`chat_made`): a chat runs in a listed project's folder only.
             Some((ChatExitReason::StartFailed, Some(t!("core.error.depsNotListed", path = tab.path.as_str()))))
         } else if !self.agent_on(tab.agent) {
-            Some((ChatExitReason::StartFailed, Some(agent_off(tab.agent))))
+            Some((ChatExitReason::StartFailed, Some(Self::off_in_tab(tab.agent))))
         } else if matches!(self.liveness_of(tab.agent, &session), Liveness::Running { lineage, .. } if !own(&lineage)) {
             Some((ChatExitReason::Elsewhere, None))
         } else {
@@ -2373,7 +2349,7 @@ impl Core {
         let rouse = {
             let mut shared = tab.lock();
             match shared.rest {
-                Rest::Asleep if !on => return Err(agent_off(tab.agent)),
+                Rest::Asleep if !on => return Err(Self::off_in_tab(tab.agent)),
                 Rest::Asleep => {
                     shared.rest = Rest::Waking;
                     true
@@ -2536,7 +2512,7 @@ impl Core {
         let tab = self.chat(id).ok_or_else(gone)?;
         let asleep = tab.lock().rest == Rest::Asleep;
         if asleep && !self.agent_on(tab.agent) {
-            return Err(agent_off(tab.agent));
+            return Err(Self::off_in_tab(tab.agent));
         }
         // Codex reads no document a message carries.
         if tab.agent == Agent::Codex && !message.documents.is_empty() {
@@ -2873,7 +2849,7 @@ impl Core {
             return Ok(());
         }
         if !self.agent_on(tab.agent) {
-            return Err(agent_off(tab.agent));
+            return Err(Self::off_in_tab(tab.agent));
         }
         let elsewhere = || {
             let _ = tab.out.send(Out::Exit { code: None, reason: ChatExitReason::Elsewhere, stderr: None });
@@ -2902,9 +2878,8 @@ impl Core {
         let kept = match tab.agent {
             // Delta's under its own account, which may keep its logs apart (`open_chat_as`).
             Agent::Claude if tab.pilot => self.assistant_claude_log(tab.account().map(|(id, _)| id).as_deref(), &tab.path, session).is_some(),
-            Agent::Claude => self.session_log(session).is_some(),
             // A Codex thread is written down from its first turn on.
-            Agent::Codex => self.codex_rollout(session).is_some(),
+            agent => self.log_of(agent, session).is_some(),
         };
         if kept {
             return ChatSession::Resume(session.to_string());
@@ -3508,17 +3483,7 @@ impl Core {
         if (meta.agent == Agent::Codex) != shim.is_some() {
             return ended(&held);
         }
-        let account = {
-            let inner = self.lock();
-            match meta.agent {
-                Agent::Claude => crate::accounts::start_with(&inner.settings.accounts, meta.account.as_deref()).ok().flatten().map(|account| (account.id.clone(), PathBuf::from(&account.dir))),
-                Agent::Codex => None,
-            }
-        };
-        let account = match meta.agent {
-            Agent::Codex => self.codex_start_with(meta.account.as_deref()).ok().flatten(),
-            Agent::Claude => account,
-        };
+        let account = crate::accounts::start_of(&self.lock().settings, meta.agent, meta.account.as_deref()).ok().flatten();
         let program = match meta.agent {
             Agent::Claude => chat_program().unwrap_or_else(|| PathBuf::from("claude")),
             Agent::Codex => codex_program().unwrap_or_else(|| PathBuf::from("codex")),
@@ -3695,11 +3660,7 @@ impl Core {
                 })
             })
             .collect();
-        let kept = |agent: Agent, session: &str| match agent {
-            Agent::Claude => self.session_log(session).is_some(),
-            Agent::Codex => self.codex_rollout(session).is_some(),
-        };
-        chats.into_iter().filter(|(_, sent, chat)| *sent || kept(chat.agent, &chat.session)).map(|(id, _, chat)| (id, chat)).collect()
+        chats.into_iter().filter(|(_, sent, chat)| *sent || self.log_of(chat.agent, &chat.session).is_some()).map(|(id, _, chat)| (id, chat)).collect()
     }
 
     /// Whether chat `id` is Codex's and writes nothing as it stands now (Read-only, Plan), for what

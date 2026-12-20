@@ -273,7 +273,7 @@ impl Core {
     /// every added account's that is there, whether Codex is on or not (taken out while it is off,
     /// it leaves none behind in an account's home).
     fn codex_hook_homes(&self) -> Vec<PathBuf> {
-        let others = self.codex_accounts().others.into_iter().map(|account| PathBuf::from(account.dir)).filter(|dir| dir.is_dir());
+        let others = self.accounts_of(Agent::Codex).others.into_iter().map(|account| PathBuf::from(account.dir)).filter(|dir| dir.is_dir());
         std::iter::once(self.cfg.codex_home.clone()).chain(others).collect()
     }
 
@@ -384,9 +384,9 @@ impl Core {
         };
         let heard = self.codex.lock().ok().and_then(|codex| codex.heard());
         let mut inner = self.lock();
-        let changed = inner.codex_hook != status.state || inner.codex_hook_outdated != status.outdated || inner.codex_heard != heard;
-        inner.codex_hook = status.state;
-        inner.codex_hook_outdated = status.outdated;
+        let seen = agents::HookSeen { state: status.state, outdated: status.outdated };
+        let changed = inner.hook(Agent::Codex) != seen || inner.codex_heard != heard;
+        inner.hooks.insert(Agent::Codex, seen);
         inner.codex_heard = heard;
         changed
     }

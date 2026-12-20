@@ -948,11 +948,7 @@ fn account_there(inner: &Inner, agent: Agent, id: Option<&str>) -> bool {
     let Some(id) = id else {
         return true;
     };
-    let accounts = match agent {
-        Agent::Claude => &inner.settings.accounts,
-        Agent::Codex => &inner.settings.agents.codex.accounts,
-    };
-    accounts.others.iter().any(|account| account.id == id)
+    crate::accounts::of(&inner.settings, agent).others.iter().any(|account| account.id == id)
 }
 
 impl Core {

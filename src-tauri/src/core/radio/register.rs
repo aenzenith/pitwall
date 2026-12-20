@@ -22,7 +22,7 @@ const TAKEN: &str = "already exists";
 
 /// What Claude Code has under Pitwall's name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Listed {
+pub enum Listed {
     /// The server, and it runs this app.
     Own,
     /// The server, and it runs another copy of the app, which is there.
@@ -43,25 +43,22 @@ struct Said {
     text: String,
 }
 
-/// Runs `line` in the user's shell, in the home folder. `None`: no shell, or no answer in time.
-/// Tests never run it: it would be the user's own Claude Code.
-fn run(line: &str) -> Option<Said> {
-    run_in(line, None)
-}
-
-/// `run` for the Claude account whose folder is `account` (none: the main one).
-fn run_in(line: &str, account: Option<&str>) -> Option<Said> {
-    let extra: Vec<(&str, &str)> = account.map(|dir| (crate::accounts::ENV, dir)).into_iter().collect();
+/// Runs `line`, one of `agent`'s CLI, in the user's shell, in the home folder, for the account
+/// whose folder is `account` (none: the main one, which never gets the variable from Pitwall).
+/// `None`: no shell, or no answer in time. Tests never run it: it would be the user's own agent.
+fn run(agent: Agent, line: &str, account: Option<&Path>) -> Option<Said> {
+    let account = account.map(|dir| dir.to_string_lossy().into_owned());
+    let extra: Vec<(&str, &str)> = account.as_deref().map(|dir| (agent.profile().account_var, dir)).into_iter().collect();
     run_with(line, &extra)
 }
 
-/// `run_in` for a line that writes Claude Code's configuration, run again after a moment while
+/// `run` for a line that writes Claude Code's configuration, run again after a moment while
 /// it ends badly for no reason it names (`process::retried`): Claude Code turns `mcp add` and
 /// `remove` away while another of its processes holds the configuration's lock (2.1.318). A name
 /// taken or not there, no CLI, or no answer in time is answer enough.
-fn write_in(line: &str, account: Option<&str>) -> Option<Said> {
+fn write_in(line: &str, account: Option<&Path>) -> Option<Said> {
     process::retried(
-        || run_in(line, account),
+        || run(Agent::Claude, line, account),
         |said| matches!(said, Some(Said { code: Some(code), text }) if *code != 0 && !NOT_FOUND.contains(code) && !text.contains(TAKEN) && !text.contains(NO_SERVER)),
     )
 }
@@ -114,29 +111,23 @@ fn add_line(app: &Path) -> String {
     format!("claude mcp add --scope user {SERVER_NAME} -- {} {MCP_FLAG}", quote(&app.to_string_lossy()))
 }
 
-/// What a command that was to change something came to, as an error for Settings.
-fn settled(said: Option<Said>) -> Result<(), String> {
-    settled_for(Agent::Claude, said)
-}
-
-/// `settled` for `agent`'s CLI, in words that name it.
-fn settled_for(agent: Agent, said: Option<Said>) -> Result<(), String> {
-    let codex = agent == Agent::Codex;
+/// What a command of `agent`'s CLI that was to change something came to, as an error for Settings.
+fn settled(agent: Agent, said: Option<Said>) -> Result<(), String> {
     match said {
         Some(Said { code: Some(0), .. }) => Ok(()),
-        Some(Said { code: Some(code), .. }) if NOT_FOUND.contains(&code) => Err(t!(if codex { "radio.missing.codex" } else { "radio.missing" })),
+        Some(Said { code: Some(code), .. }) if NOT_FOUND.contains(&code) => Err(t!(&agent_key(agent, "radio.missing"))),
         Some(said) => {
             let last = said.text.lines().rev().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default();
-            Err(t!(if codex { "core.radio.cliFailed.codex" } else { "core.radio.cliFailed" }, error = last))
+            Err(t!(&agent_key(agent, "core.radio.cliFailed"), error = last))
         }
-        None => Err(t!(if codex { "core.radio.cliSilent.codex" } else { "core.radio.cliSilent" })),
+        None => Err(t!(&agent_key(agent, "core.radio.cliSilent"))),
     }
 }
 
 /// Asks Claude Code what it has under Pitwall's name. `get` starts the server to try it out,
 /// which changes nothing: this app in `--mcp` mode answers and ends.
-pub(super) fn listed() -> Listed {
-    let Some(said) = run(&format!("claude mcp get {SERVER_NAME}")) else {
+pub(in crate::core) fn listed() -> Listed {
+    let Some(said) = run(Agent::Claude, &format!("claude mcp get {SERVER_NAME}"), None) else {
         return Listed::Unknown;
     };
     // The app its `Command:` line names, and this one, each as the file system names it.
@@ -156,57 +147,33 @@ pub(super) fn listed() -> Listed {
     }
 }
 
-/// Adds this app as the user's MCP server `pitwall`. A server already there under the name (an
-/// app that moved since) is taken out first: `add` refuses a name that is taken.
-pub(super) fn add() -> Result<(), String> {
+/// Adds this app as the MCP server `pitwall` of the Claude account whose folder is `account` (none:
+/// the main one). A server already there under the name (an app that moved since) is taken out
+/// first: `add` refuses a name that is taken.
+pub(in crate::core) fn add(account: Option<&Path>) -> Result<(), String> {
     let app = own_app().ok_or_else(|| t!("core.radio.cliSilent"))?;
     let line = add_line(&app);
 
-    match write_in(&line, None) {
+    match write_in(&line, account) {
         Some(said) if said.code != Some(0) && said.text.contains(TAKEN) => {
-            remove()?;
-            settled(write_in(&line, None))
+            remove(account)?;
+            settled(Agent::Claude, write_in(&line, account))
         }
-        said => settled(said),
+        said => settled(Agent::Claude, said),
     }
 }
 
-/// Takes Pitwall out of the user's MCP servers; not being there is as good.
-pub(super) fn remove() -> Result<(), String> {
-    remove_in(None)
-}
-
-/// Adds this app as the MCP server `pitwall` of the Claude account whose folder is `account`
-/// (another than the main one), through the same CLI given that folder.
-pub(super) fn add_in(account: &str) -> Result<(), String> {
-    let app = own_app().ok_or_else(|| t!("core.radio.cliSilent"))?;
-    let line = add_line(&app);
-
-    match write_in(&line, Some(account)) {
-        Some(said) if said.code != Some(0) && said.text.contains(TAKEN) => {
-            remove_in(Some(account))?;
-            settled(write_in(&line, Some(account)))
-        }
-        said => settled(said),
-    }
-}
-
-/// Takes Pitwall out of the MCP servers of the account whose folder is `account` (none: the main
-/// one); not being there is as good.
-pub(in crate::core) fn remove_in(account: Option<&str>) -> Result<(), String> {
+/// Takes Pitwall out of the MCP servers of the Claude account whose folder is `account` (none: the
+/// main one); not being there is as good.
+pub(in crate::core) fn remove(account: Option<&Path>) -> Result<(), String> {
     match write_in(&format!("claude mcp remove {SERVER_NAME} --scope user"), account) {
         Some(said) if said.text.contains(NO_SERVER) => Ok(()),
-        said => settled(said),
+        said => settled(Agent::Claude, said),
     }
 }
 
-/// Claude Code sessions with a line to Pitwall now: this app's `--mcp` processes, one per
-/// session. A command line is only tested.
-pub(super) fn lines() -> usize {
-    lines_of(Agent::Claude)
-}
-
-/// `lines` of `agent`'s sessions: a line whose server Codex started is Codex's (`process::is_codex`), any
+/// `agent`'s sessions with a line to Pitwall now: this app's `--mcp` processes, one per session. A
+/// command line is only tested. A line whose server Codex started is Codex's (`process::is_codex`), any
 /// other Claude's, as before there were agents.
 pub(super) fn lines_of(agent: Agent) -> usize {
     let names: Vec<std::ffi::OsString> =
@@ -234,19 +201,11 @@ pub(super) fn is_codex_daemon(process: &process::ProcessInfo) -> bool {
 /// `codex --version`), for its line in Settings › Agents: the first version in what it printed,
 /// nothing else of it.
 pub(in crate::core) fn cli_version(agent: Agent) -> Option<String> {
-    let said = run(agent.profile().version)?;
+    let said = run(agent, agent.profile().version, None)?;
     if said.code != Some(0) {
         return None;
     }
     crate::deps::version_in(&said.text)
-}
-
-/// Codex's CLI, for the home `home` (none: the main one, `~/.codex` or `$CODEX_HOME` as the app
-/// was given it, which never gets the variable from Pitwall).
-fn codex_run(line: &str, home: Option<&Path>) -> Option<Said> {
-    let home = home.map(|home| home.to_string_lossy().into_owned());
-    let extra: Vec<(&str, &str)> = home.as_deref().map(|home| (crate::accounts::codex::ENV, home)).into_iter().collect();
-    run_with(line, &extra)
 }
 
 /// The command line that adds `app` as Codex's MCP server; `add` puts it in the place of
@@ -257,8 +216,8 @@ fn codex_add_line(app: &Path) -> String {
 
 /// What Codex has under Pitwall's name in `home`: `get --json`, whose `transport.command` names
 /// the app. It changes nothing.
-pub(super) fn codex_listed(home: Option<&Path>) -> Listed {
-    let Some(said) = codex_run(&format!("codex mcp get {SERVER_NAME} --json"), home) else {
+pub(in crate::core) fn codex_listed(home: Option<&Path>) -> Listed {
+    let Some(said) = run(Agent::Codex, &format!("codex mcp get {SERVER_NAME} --json"), home) else {
         return Listed::Unknown;
     };
 
@@ -283,16 +242,16 @@ pub(super) fn codex_listed(home: Option<&Path>) -> Listed {
 }
 
 /// Adds this app as Codex's MCP server `pitwall` in `home`.
-pub(super) fn codex_add(home: Option<&Path>) -> Result<(), String> {
+pub(in crate::core) fn codex_add(home: Option<&Path>) -> Result<(), String> {
     let app = own_app().ok_or_else(|| t!("core.radio.cliSilent.codex"))?;
-    settled_for(Agent::Codex, codex_run(&codex_add_line(&app), home))
+    settled(Agent::Codex, run(Agent::Codex, &codex_add_line(&app), home))
 }
 
 /// Takes Pitwall out of Codex's MCP servers in `home`; not being there is as good.
 pub(in crate::core) fn codex_remove(home: Option<&Path>) -> Result<(), String> {
-    match codex_run(&format!("codex mcp remove {SERVER_NAME}"), home) {
+    match run(Agent::Codex, &format!("codex mcp remove {SERVER_NAME}"), home) {
         Some(said) if said.text.contains(NO_SERVER) => Ok(()),
-        said => settled_for(Agent::Codex, said),
+        said => settled(Agent::Codex, said),
     }
 }
 

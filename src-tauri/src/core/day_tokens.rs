@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 
 use super::activity::{day_bounds, SpendRecord, WeekMark};
 use super::*;
-use crate::claude::encode_project_path;
 use crate::spend::SessionSpend;
 
 /// How often the day's tokens are written down while they change.
@@ -106,11 +105,7 @@ impl DayTokens {
 
 impl Core {
     fn day_tokens(&self, agent: Agent) -> MutexGuard<'_, DayTokens> {
-        let held = match agent {
-            Agent::Claude => &self.day_tokens,
-            Agent::Codex => &self.codex_day_tokens,
-        };
-        held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.day_tokens[&agent].lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Each look at the logs. What changed is written down once the last write is a few minutes
@@ -159,10 +154,10 @@ impl Core {
         }
     }
 
-    /// Codex turned off: what was last looked at of its tokens is written down, then let go.
-    pub fn codex_day_off(&self) {
-        self.flush_day_tokens_of(Agent::Codex);
-        *self.day_tokens(Agent::Codex) = DayTokens::default();
+    /// `agent` turned off: what was last looked at of its tokens is written down, then let go.
+    pub fn day_off(&self, agent: Agent) {
+        self.flush_day_tokens_of(agent);
+        *self.day_tokens(agent) = DayTokens::default();
     }
 
     fn flush_day_tokens_of(&self, agent: Agent) {
@@ -198,20 +193,17 @@ impl Core {
             costs: parts.iter().filter_map(|(path, part)| Some((path.clone(), (part.cost? * 10_000.0).round() / 10_000.0))).collect(),
             projects: parts.into_iter().map(|(path, part)| (path, (part.tokens, part.week.map(round)))).collect(),
         };
-        match agent {
-            Agent::Claude => self.record_spend(at, &record),
-            _ => self.record_spend_of(agent, at, &record),
+        self.record_spend_of(agent, at, &record);
+    }
+
+    /// `agent`'s tokens of today as its logs were last looked at (`fuel.rs`), if that look is of
+    /// `date`: in all, and per project path, the look's time and count its one sample. `owners`: the
+    /// project each session of the day's file was written down under; `listed`: the listed projects'
+    /// paths. None while the agent is off, and none of Codex's while today's rollouts hold none.
+    pub(super) fn tokens_today_of(&self, agent: Agent, date: &str, owners: &HashMap<String, String>, listed: &[String]) -> (Option<DaySpend>, BTreeMap<String, ProjectSpend>) {
+        if !self.agent_on(agent) {
+            return (None, BTreeMap::new());
         }
-    }
-
-    /// Today's tokens as the logs were last looked at, if that look is of `date`: in all, and per
-    /// project path, the look's time and count its one sample. `owners`: the project each session
-    /// of the day's file was written down under; `listed`: the listed projects' paths.
-    pub(super) fn tokens_today(&self, date: &str, owners: &HashMap<String, String>, listed: &[String]) -> (Option<DaySpend>, BTreeMap<String, ProjectSpend>) {
-        self.held_today(Agent::Claude, date, owners, listed)
-    }
-
-    fn held_today(&self, agent: Agent, date: &str, owners: &HashMap<String, String>, listed: &[String]) -> (Option<DaySpend>, BTreeMap<String, ProjectSpend>) {
         let held = self.day_tokens(agent);
         let Some((at, fuel)) = held.latest.as_ref().filter(|(_, fuel)| fuel.date == date && (agent.is_claude() || fuel.tokens > 0)) else {
             return (None, BTreeMap::new());
@@ -219,33 +211,14 @@ impl Core {
         let spend = DaySpend { tokens: fuel.tokens, week: fuel.week, estimated: fuel.estimated, undivided: fuel.undivided, samples: vec![(*at, fuel.tokens)] };
         (Some(spend), split(agent, fuel, owners, listed))
     }
-
-    /// `tokens_today` of `agent`'s tokens: Claude's as above; Codex's as its rollouts were last
-    /// looked at (`codex_spend.rs`), none while it wasn't looked at today; either's none while it
-    /// is off.
-    pub(super) fn tokens_today_of(&self, agent: Agent, date: &str, owners: &HashMap<String, String>, listed: &[String]) -> (Option<DaySpend>, BTreeMap<String, ProjectSpend>) {
-        match agent {
-            _ if !self.agent_on(agent) => (None, BTreeMap::new()),
-            Agent::Claude => self.tokens_today(date, owners, listed),
-            Agent::Codex => self.held_today(agent, date, owners, listed),
-        }
-    }
 }
 
 /// Each session's tokens to its project: the one the day's file has it under, else the listed
-/// project whose folder its logs are in (Codex: the innermost listed project holding the folder it
-/// ran in), else the projects not listed (an empty path). A project's share of the week is the
+/// project its agent tells from where its logs are (`AgentCore::project_of`), else the projects not
+/// listed (an empty path). A project's share of the week is the
 /// day's, in the part of the day's cost it had (of its tokens when no model used has a price);
 /// none on a day whose share isn't split (`DayFuel::undivided`).
 fn split(agent: Agent, fuel: &DayFuel, owners: &HashMap<String, String>, listed: &[String]) -> BTreeMap<String, ProjectSpend> {
-    let folders: Vec<(String, &String)> = listed.iter().map(|path| (encode_project_path(path), path)).collect();
-    let project_of = |folder: &str| -> Option<String> {
-        if agent.is_claude() {
-            return folders.iter().find(|(encoded, _)| encoded == folder).map(|(_, path)| (*path).clone());
-        }
-        let folder = Path::new(folder);
-        listed.iter().filter(|path| !path.is_empty() && folder.starts_with(path)).max_by_key(|path| path.len()).cloned()
-    };
     let priced = fuel.sessions.values().any(|session| session.cost_usd > 0.0);
     let weight = |session: &SessionSpend| if priced { session.cost_usd } else { session.tokens.total as f64 };
     let whole: f64 = fuel.sessions.values().map(weight).sum();
@@ -256,7 +229,7 @@ fn split(agent: Agent, fuel: &DayFuel, owners: &HashMap<String, String>, listed:
             .get(id)
             .filter(|path| !path.is_empty())
             .cloned()
-            .or_else(|| project_of(&session.folder))
+            .or_else(|| agent.module().project_of(&session.folder, listed))
             .unwrap_or_default();
         let part = parts.entry(path).or_default();
         part.0 += session.tokens.total;

@@ -22,7 +22,7 @@ use crate::MAIN as MAIN_WINDOW;
 /// Claude's folders, its main one's and each account's: no Codex account may have one, be inside
 /// one or hold one (`check_dir`).
 fn claude_folders(app: &AppHandle, home: &Path) -> Vec<PathBuf> {
-    super::folders_of(super::main_dir(home), &state(app).core.accounts())
+    super::folders_of(super::main_dir(home), &state(app).core.accounts_of(Agent::Claude))
 }
 
 fn tell_login(app: &AppHandle, event: LoginEvent) {
@@ -39,14 +39,14 @@ fn main_home(app: &AppHandle) -> PathBuf {
 
 /// The account `id` as listed, when it is another than the main one.
 fn other(app: &AppHandle, id: &str) -> Result<ClaudeAccount, String> {
-    listed(&state(app).core.codex_accounts(), id).cloned().ok_or_else(|| t!("core.accounts.unknown"))
+    listed(&state(app).core.accounts_of(Agent::Codex), id).cloned().ok_or_else(|| t!("core.accounts.unknown"))
 }
 
 /// The account the Codex sessions Pitwall starts use from now on. Switched to another than the
 /// main one, its MCP servers are brought level (its switch on) or looked at (off: `differs` when
 /// the main one has more).
 pub fn use_account(app: &AppHandle, id: &str) -> Result<(), String> {
-    state(app).core.change_codex_accounts(|accounts| {
+    state(app).core.change_accounts(Agent::Codex, |accounts| {
         if id == MAIN {
             accounts.in_use = None;
             return Ok(());
@@ -102,7 +102,7 @@ pub fn sync_plan(app: &AppHandle, id: &str) -> Result<SyncReport, String> {
 
 /// A new name; the main account's goes back to the catalog's when it is emptied.
 pub fn rename(app: &AppHandle, id: &str, name: &str) -> Result<(), String> {
-    state(app).core.change_codex_accounts(|accounts| {
+    state(app).core.change_accounts(Agent::Codex, |accounts| {
         if id == MAIN {
             accounts.main_name = match name.trim() {
                 "" => None,
@@ -128,10 +128,10 @@ pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
     }
     let core = &state(app).core;
     if core.codex_account_runs(id) {
-        let name = core.codex_accounts().others.into_iter().find(|account| account.id == id).map(|account| account.name).unwrap_or_default();
+        let name = core.accounts_of(Agent::Codex).others.into_iter().find(|account| account.id == id).map(|account| account.name).unwrap_or_default();
         return Err(t!("core.accounts.running.codex", name = name));
     }
-    let account = core.change_codex_accounts(|accounts| {
+    let account = core.change_accounts(Agent::Codex, |accounts| {
         let at = accounts.others.iter().position(|account| account.id == id).ok_or_else(|| t!("core.accounts.unknown"))?;
         if accounts.in_use.as_deref() == Some(id) {
             accounts.in_use = None;
@@ -145,7 +145,7 @@ pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
     if Path::new(&account.dir).is_dir() {
         let _ = core.codex_account_hook(&account.dir, false);
         if core.settings().agents.codex.radio && core.agent_on(Agent::Codex) {
-            let _ = core.codex_radio_home(Path::new(&account.dir), false);
+            let _ = core.radio_account(Agent::Codex, &account.dir, false);
         }
         unlink(&main_home(app), Path::new(&account.dir));
     }
@@ -153,7 +153,7 @@ pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
 }
 
 pub fn set_sync(app: &AppHandle, id: &str, on: bool) -> Result<(), String> {
-    state(app).core.change_codex_accounts(|accounts| {
+    state(app).core.change_accounts(Agent::Codex, |accounts| {
         let account = accounts.others.iter_mut().find(|account| account.id == id).ok_or_else(|| t!("core.accounts.unknown"))?;
         account.sync = on;
         Ok(())
@@ -179,7 +179,7 @@ pub fn reveal(app: &AppHandle, id: &str) -> Result<(), String> {
 /// The home a new account named `name` gets.
 pub fn folder(app: &AppHandle, name: &str) -> Result<NewFolder, String> {
     let home = home()?;
-    let dir = new_dir(&home, name, &state(app).core.codex_accounts());
+    let dir = new_dir(&home, name, &state(app).core.accounts_of(Agent::Codex));
     Ok(NewFolder { shown: shown(&home, &dir.to_string_lossy()), exists: dir.is_dir() })
 }
 
@@ -193,7 +193,7 @@ pub fn pick_folder(app: &AppHandle) -> Result<Option<PickedFolder>, String> {
         return Ok(None);
     };
     let path = path.to_string_lossy().into_owned();
-    check_dir(&home, &main_home(app), &path, &state(app).core.codex_accounts(), None, true, &claude_folders(app, &home))?;
+    check_dir(&home, &main_home(app), &path, &state(app).core.accounts_of(Agent::Codex), None, true, &claude_folders(app, &home))?;
     Ok(Some(PickedFolder { shown: shown(&home, &path), path }))
 }
 
@@ -203,7 +203,7 @@ pub fn pick_folder(app: &AppHandle) -> Result<Option<PickedFolder>, String> {
 pub fn login(app: &AppHandle, name: &str, dir: Option<String>, shared: bool, sync: bool) -> Result<(), String> {
     let home = home()?;
     let main = main_home(app);
-    let (accounts, claude) = (state(app).core.codex_accounts(), claude_folders(app, &home));
+    let (accounts, claude) = (state(app).core.accounts_of(Agent::Codex), claude_folders(app, &home));
     let name = check_name(name, &accounts, None)?;
     let dir = match dir {
         Some(dir) => {
@@ -254,7 +254,7 @@ pub fn login(app: &AppHandle, name: &str, dir: Option<String>, shared: bool, syn
 /// The sign-in is done: the account is added, then Pitwall's hook put into its own `hooks.json`
 /// (when the main home has it; Codex asks for its trust in that account), and the window told,
 /// with the MCP servers a sync would bring over when it is switched to, and Pitwall among its MCP
-/// servers while Codex's radio is on (`codex_radio_home`, as the radio puts it in every home).
+/// servers while Codex's radio is on (`Core::radio_account`, as the radio puts it in every home).
 /// Stopped meanwhile by the user, nothing is added.
 fn finish(app: &AppHandle, mut account: ClaudeAccount, prepared: &Prepared) {
     if login::cancelled() {
@@ -265,7 +265,7 @@ fn finish(app: &AppHandle, mut account: ClaudeAccount, prepared: &Prepared) {
     let (home, main) = (home().unwrap_or_default(), main_home(app));
     account.shared = shares_main(&main, Path::new(&account.dir));
     let claude = claude_folders(app, &home);
-    let added = core.change_codex_accounts(|accounts| {
+    let added = core.change_accounts(Agent::Codex, |accounts| {
         // Checked again: the list may have changed during the sign-in.
         account.name = check_name(&account.name, accounts, None)?;
         check_dir(&home, &main, &account.dir, accounts, None, true, &claude)?;
@@ -289,7 +289,7 @@ fn finish(app: &AppHandle, mut account: ClaudeAccount, prepared: &Prepared) {
     };
     let radio = match core.settings().agents.codex.radio && core.agent_on(Agent::Codex) {
         false => "off",
-        true if core.codex_radio_home(Path::new(&account.dir), true).is_ok() => "added",
+        true if core.radio_account(Agent::Codex, &account.dir, true).is_ok() => "added",
         true => "failed",
     };
     let mcp = Some(codex_sync::plan(&home, &account.dir).report());

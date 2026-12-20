@@ -135,7 +135,7 @@ use snapshot::{LiveSession, ProjectView};
 use supervise::{Supervisor, Unit};
 pub use signals::agent_key;
 pub use accounts::AccountLoginEnd;
-pub use agents::AgentDetail;
+pub use agents::{AgentCore, AgentDetail};
 
 const RESTART_DELAY: Duration = Duration::from_secs(3);
 const MAX_RESTARTS: u32 = 3;
@@ -268,13 +268,10 @@ struct Inner {
     /// finished turn seen though a prompt elsewhere holds its project's look back. In memory only.
     looked: HashMap<String, u64>,
     git: HashMap<String, GitInfo>,
-    claude_hook: bool,
-    claude_hook_outdated: bool,
+    /// Pitwall's hook in each agent, as last looked at (`agents.rs`).
+    hooks: HashMap<Agent, agents::HookSeen>,
     /// The agents whose home folder was there at the last look (`agents.rs`); Claude always.
     found: HashSet<Agent>,
-    /// Pitwall's hook in Codex (`codex_hooks.rs`), as `claude_hook` is in Claude Code.
-    codex_hook: HookState,
-    codex_hook_outdated: bool,
     /// The board isn't on disk as it is now (`board.rs`).
     board_unsaved: bool,
     claude_scanned: bool,
@@ -404,7 +401,8 @@ pub struct Core {
     /// What the day's timeline has written down last.
     activity: Mutex<activity::Recorder>,
     /// The day's Claude tokens as last looked at, and what of them was written down.
-    day_tokens: Mutex<day_tokens::DayTokens>,
+    /// The day's tokens of each agent (`day_tokens.rs`).
+    day_tokens: HashMap<Agent, Mutex<day_tokens::DayTokens>>,
     /// What the Sessions page keeps between two requests.
     sessions: Mutex<sessions::SessionsCache>,
     reservations: Mutex<Reservations>,
@@ -461,8 +459,6 @@ pub struct Core {
     hosts: hosts::Hosts,
     /// Pitwall's hook in Codex's own home (`codex_hooks.rs`), made at its first use.
     codex_hook: std::sync::OnceLock<crate::codex_hooks::CodexHook>,
-    /// Codex's day tokens, as `day_tokens` holds Claude's.
-    codex_day_tokens: Mutex<day_tokens::DayTokens>,
     /// The terminals' holders (`hold.rs`).
     holds: hold::Holds,
     /// Posta (`mail/`): its watchers, what is read, the outbox and the bonds; never held together
@@ -541,8 +537,7 @@ impl Core {
                 settings,
                 favourites,
                 peers,
-                claude_hook: hook_status.installed,
-                claude_hook_outdated: hook_status.outdated,
+                hooks: HashMap::from([(Agent::Claude, agents::HookSeen::of_claude(hook_status.installed, hook_status.outdated))]),
                 board_unsaved: board.read_only(),
                 clickup: clickup_summary,
                 bitbucket_token,
@@ -556,7 +551,7 @@ impl Core {
             holds,
             rests: Mutex::new(HashMap::new()),
             activity: Mutex::new(activity::Recorder::default()),
-            day_tokens: Mutex::new(day_tokens::DayTokens::default()),
+            day_tokens: Agent::ALL.map(|agent| (agent, Mutex::default())).into(),
             sessions: Mutex::new(sessions::SessionsCache::new(claude_off)),
             reservations: Mutex::new(Reservations::default()),
             claude: Mutex::new(claude),
@@ -585,7 +580,6 @@ impl Core {
             clickup,
             hosts,
             codex_hook: std::sync::OnceLock::new(),
-            codex_day_tokens: Mutex::new(day_tokens::DayTokens::default()),
             mail,
         })
     }

@@ -89,7 +89,7 @@ pub(super) struct Idle {
 
 /// What decides whether a tab's session may rest.
 #[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Weighed<'a> {
+pub struct Weighed<'a> {
     agent: Agent,
     /// The tab is on screen, pinned, an administrator's or the laps'.
     kept: bool,
@@ -98,30 +98,28 @@ pub(super) struct Weighed<'a> {
     /// The agent runs right under the tab's shell (or under a wrapper of its own there).
     under_shell: bool,
     /// Claude Code's own `status`.
-    status: Option<&'a str>,
+    pub(super) status: Option<&'a str>,
     /// Where the scan has it; none when it doesn't.
-    phase: Option<SessionPhase>,
+    pub(super) phase: Option<SessionPhase>,
     /// Its subagents at work.
     helping: u32,
     /// The scan's word of it comes from the hook (for Codex, a session only its rollout tells of
     /// may sit at a dialog unseen).
-    hooked: bool,
+    pub(super) hooked: bool,
     /// Codex: a turn under way however quiet (`SessionState::turn_open`); a Persistent turn
     /// sleeps idle-looking for hours, and ending its process ends its work.
-    turn_open: bool,
+    pub(super) turn_open: bool,
 }
 
-/// Whether a session may rest: idle by every account (Claude Code's own word too, for Claude;
-/// the scan's alone and from the hook, for Codex, with no turn open however quiet), no subagent
-/// at work, in a tab that is no one's to keep and holds no card at work.
+/// Whether a session may rest: idle by every account, as its agent tells (`AgentCore::may_rest`:
+/// Claude Code's own word too, for Claude; the scan's alone and from the hook, for Codex, with no
+/// turn open however quiet), no subagent at work, in a tab that is no one's to keep and holds no
+/// card at work.
 pub(super) fn may_rest(weighed: &Weighed) -> bool {
     if weighed.kept || weighed.carded || !weighed.under_shell || weighed.helping > 0 {
         return false;
     }
-    match weighed.agent {
-        Agent::Claude => weighed.status == Some("idle") && weighed.phase.is_none_or(|phase| phase == SessionPhase::Idle),
-        Agent::Codex => weighed.hooked && weighed.phase == Some(SessionPhase::Idle) && !weighed.turn_open,
-    }
+    weighed.agent.module().may_rest(weighed)
 }
 
 /// Which of `idle` rest, by their places, so that the others hold no more than `bound` bytes
@@ -199,7 +197,7 @@ impl Core {
                 entrypoint: Some("cli".into()),
                 cwd: rest.cwd.clone(),
                 started_at: rest.started_at,
-                status: (agent == Agent::Claude).then(|| "idle".into()),
+                status: agent.module().idle_status().map(str::to_string),
                 status_at: None,
                 lineage: vec![pid, rest.shell],
                 app: None,
@@ -338,24 +336,14 @@ impl Core {
             if ids.is_empty() || !self.agent_on(agent) {
                 continue;
             }
-            let running = match agent {
-                Agent::Claude => self.read_running(),
-                Agent::Codex => {
-                    self.sessions_cache().codex_stale = true;
-                    self.codex_running()
-                }
-            };
-            let Some(running) = running else {
+            let Some(running) = self.running_afresh(agent) else {
                 continue;
             };
             for (tab, (session, _)) in super::terminal::tab_sessions(&running, &shells, &ids) {
                 let (Some(run), Some(shell)) = (running.get(session), shells.iter().find(|(_, id, _)| *id == tab).map(|(shell, _, _)| *shell)) else {
                     continue;
                 };
-                let own = table.get(&run.pid).is_some_and(|process| match agent {
-                    Agent::Claude => process.line.to_lowercase().contains("claude"),
-                    Agent::Codex => process::is_codex(process),
-                });
+                let own = table.get(&run.pid).is_some_and(|process| agent.module().is_own(process));
                 let head = head(&table, run, shell, agent).filter(|_| own);
                 let seen = scanned.get(session);
                 let weighed = Weighed {
@@ -427,14 +415,9 @@ impl Core {
         if resting.is_empty() {
             return;
         }
-        let claude = resting.iter().any(|(_, agent, _)| *agent == Agent::Claude).then(|| self.read_running()).flatten();
-        let codex = resting.iter().any(|(_, agent, _)| *agent == Agent::Codex).then(|| self.codex_running()).flatten();
+        let running = self.running_by(|agent| resting.iter().any(|(_, of, _)| *of == agent), Self::running_now);
         for (tab, agent, session) in resting {
-            let running = match agent {
-                Agent::Claude => claude.as_ref(),
-                Agent::Codex => codex.as_ref(),
-            };
-            if running.and_then(|running| running.get(&session)).is_some_and(|run| run.pid != super::chat::resting_pid(tab)) {
+            if running.get(&agent).and_then(|running| running.get(&session)).is_some_and(|run| run.pid != super::chat::resting_pid(tab)) {
                 self.rests().remove(&tab);
                 self.show_rest(tab, None);
             }
@@ -457,7 +440,7 @@ impl Core {
                     if !process::process_alive(pid) {
                         rest.ending = None;
                         rest.ended = Some(Instant::now());
-                        if forced || rest.agent == Agent::Codex || cfg!(windows) {
+                        if forced || rest.agent.module().leaves_modes_on() || cfg!(windows) {
                             modes.push(tab);
                         }
                     } else if !forced && asked.elapsed() >= END_WAIT {
@@ -488,24 +471,10 @@ impl Core {
             return;
         }
 
-        let claude = looking.iter().any(|(_, agent, _, _)| *agent == Agent::Claude).then(|| self.read_running()).flatten();
-        let codex = looking
-            .iter()
-            .any(|(_, agent, _, _)| *agent == Agent::Codex)
-            .then(|| {
-                self.sessions_cache().codex_stale = true;
-                self.codex_running()
-            })
-            .flatten();
+        let running = self.running_by(|agent| looking.iter().any(|(_, of, _, _)| *of == agent), Self::running_afresh);
         for (tab, agent, session, shell) in looking {
-            let running = match agent {
-                Agent::Claude => claude.as_ref(),
-                Agent::Codex => codex.as_ref(),
-            };
-            let run = running.and_then(|running| running.get(&session)).filter(|run| run.pid != super::chat::resting_pid(tab) && run.lineage.contains(&shell));
-            // Claude Code is ready once it says where it stands; Codex a moment after its hook
-            // tied it.
-            let present = run.is_some_and(|run| agent == Agent::Codex || run.status.is_some());
+            let run = running.get(&agent).and_then(|running| running.get(&session)).filter(|run| run.pid != super::chat::resting_pid(tab) && run.lineage.contains(&shell));
+            let present = run.is_some_and(|run| agent.module().is_up(run));
             let (ready, late) = {
                 let mut rests = self.rests();
                 let Some(rest) = rests.get_mut(&tab) else {
@@ -599,15 +568,7 @@ impl Core {
             rest.waking = Some((Instant::now(), false));
             (rest.agent, rest.session.clone())
         };
-        let elsewhere = match agent {
-            Agent::Claude => self.read_running(),
-            Agent::Codex => {
-                self.sessions_cache().codex_stale = true;
-                self.codex_running()
-            }
-        }
-        .and_then(|running| running.get(&session).map(|run| run.pid))
-        .is_some_and(|pid| pid != super::chat::resting_pid(id));
+        let elsewhere = self.running_afresh(agent).and_then(|running| running.get(&session).map(|run| run.pid)).is_some_and(|pid| pid != super::chat::resting_pid(id));
         if elsewhere {
             self.rests().remove(&id);
             self.show_rest(id, None);

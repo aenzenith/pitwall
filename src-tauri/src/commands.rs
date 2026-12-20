@@ -1522,7 +1522,7 @@ pub fn radio_tools() -> Vec<crate::core::RadioTool> {
 #[tauri::command]
 pub async fn radio_state(app: AppHandle) -> Result<crate::core::RadioState, String> {
     let core = std::sync::Arc::clone(&app.state::<AppState>().core);
-    tauri::async_runtime::spawn_blocking(move || core.radio_state()).await.map_err(|error| error.to_string())
+    tauri::async_runtime::spawn_blocking(move || core.radio_state(crate::agent::Agent::Claude)).await.map_err(|error| error.to_string())
 }
 
 /// Turns the radio on (Pitwall is added to Claude Code's MCP servers) or off (it is taken out).
@@ -2095,7 +2095,7 @@ pub async fn agent_details(app: AppHandle) -> Result<Vec<crate::core::AgentDetai
 #[tauri::command]
 pub async fn codex_radio_state(app: AppHandle) -> Result<crate::core::RadioState, String> {
     let core = std::sync::Arc::clone(&app.state::<AppState>().core);
-    tauri::async_runtime::spawn_blocking(move || core.codex_radio_state()).await.map_err(|error| error.to_string())
+    tauri::async_runtime::spawn_blocking(move || core.radio_state(crate::agent::Agent::Codex)).await.map_err(|error| error.to_string())
 }
 
 /// Turns Codex's radio on (Pitwall is added to Codex's MCP servers) or off (it is taken out).

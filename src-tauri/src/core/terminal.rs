@@ -500,8 +500,8 @@ impl Core {
     /// (`accounts::MAIN` for the main one), else the one in use. Another account than the main
     /// one is given to the tab's shell, and so to Claude in it, as `CLAUDE_CONFIG_DIR`: only the
     /// folder of an account listed, as the settings hold it; the main one gets nothing of it.
-    /// A Codex tab's account is a Codex account (`codex_start_with`), given as `CODEX_HOME` in
-    /// the same way, and its Claude is the main one. Codex starts in no tab while it is off.
+    /// A Codex tab's account is a Codex account, given as `CODEX_HOME` in the same way, and its
+    /// Claude is the main one (`accounts::env_of`). An agent starts in no tab while it is off.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn open_terminal_with(
         self: &Arc<Self>,
@@ -540,21 +540,12 @@ impl Core {
             return Err(t!("core.error.notFolder", path = path));
         }
         let agent = launch.agent();
-        let account = match agent {
-            Some(Agent::Codex) => {
-                if !self.agent_on(Agent::Codex) {
-                    return Err(t!("terminal.codexOff"));
-                }
-                self.codex_start_with(account)?
-            }
-            _ => {
-                if agent == Some(Agent::Claude) && !self.agent_on(Agent::Claude) {
-                    return Err(t!("terminal.claudeOff"));
-                }
-                let inner = self.lock();
-                crate::accounts::start_with(&inner.settings.accounts, account)?.map(|account| (account.id.clone(), PathBuf::from(&account.dir)))
-            }
-        };
+        if let Some(agent) = agent.filter(|agent| !self.agent_on(*agent)) {
+            return Err(Self::off_in_tab(agent));
+        }
+        // A shell's tab has an account of Claude's, for the Claude typed into it.
+        let account_of = agent.unwrap_or(Agent::Claude);
+        let account = crate::accounts::start_of(&self.lock().settings, account_of, account)?;
         let claude = agent.is_some();
         let (shell, elevated) = match launch {
             Launch::Shell { shell, elevated } => (shells::on_this_system(*shell), *elevated),
@@ -577,26 +568,14 @@ impl Core {
                 command.env_remove(key.as_ref());
             }
         }
-        // The main account is Claude Code without the variable, whatever the app was started with.
-        // A Codex tab's account is Codex's; its main one is the home Pitwall follows as the main
-        // (`Agent::home_in`: the app's own `CODEX_HOME`, else `~/.codex`), so it is left as is.
-        // Another Claude account sharing the main one's `projects` keeps its memory in the main
-        // folder (`accounts::memory_home`), told so by the tab's shell to every Claude it starts.
-        command.env_remove(crate::accounts::MEMORY_ENV);
-        match (agent, &account) {
-            (Some(Agent::Codex), account) => {
-                command.env_remove(crate::accounts::ENV);
-                if let Some((_, home)) = account {
-                    command.env(crate::accounts::codex::ENV, home);
-                }
+        // The account's, told by the tab's shell to every Claude or Codex it starts. A Codex tab's
+        // main one is the home Pitwall follows as the main (`Agent::home_in`: the app's own
+        // `CODEX_HOME`, else `~/.codex`), so that variable is left as it is.
+        for (name, value) in crate::accounts::env_of(account_of, account.as_ref().map(|(_, dir)| dir.as_path())) {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
             }
-            (_, Some((_, dir))) => {
-                command.env(crate::accounts::ENV, dir);
-                if let Some(memory) = dirs::home_dir().and_then(|home| crate::accounts::memory_home(&home, dir)) {
-                    command.env(crate::accounts::MEMORY_ENV, memory);
-                }
-            }
-            (_, None) => command.env_remove(crate::accounts::ENV),
         }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
@@ -1143,11 +1122,7 @@ impl Core {
             if ids.is_empty() || !self.agent_on(agent) {
                 continue;
             }
-            let running = match agent {
-                Agent::Claude => self.running_cached(),
-                Agent::Codex => self.codex_running(),
-            };
-            let Some(running) = running else {
+            let Some(running) = self.running_of(agent) else {
                 continue;
             };
             if agent == Agent::Codex {

@@ -14,13 +14,14 @@
 //! (`core/claude_state.rs`: `merge_agents`), so whatever comes after (the snapshot, the board,
 //! signals, the flag, the tower, the day's file) sees sessions, each with its `agent`.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::claude::ScanResult;
-use crate::settings::{AgentSettings, AgentsSettings};
+use crate::settings::{AccountSettings, AgentSettings, AgentsSettings, Settings};
 use crate::start::Start;
 
 pub mod claude;
@@ -215,12 +216,26 @@ pub struct Profile {
 /// `agent/codex.rs`): its table, its part of the settings and the words it is started with. How
 /// those are run (the user's shell, Windows' `cmd.exe`, the prompt in its variable) is the
 /// terminal's (`core/terminal.rs`), the same for all. The caller makes sure a session id is one
-/// (`is_session_id`) before it gets here.
-pub trait AgentModule: Sync {
+/// (`is_session_id`) before it gets here. What the core asks of it besides is `core::AgentCore`
+/// (`core/agents.rs`), which every module answers too.
+pub trait AgentModule: crate::core::AgentCore {
     fn profile(&self) -> &'static Profile;
     /// Its part of the agents' settings (`AgentsSettings::of`).
     fn settings<'a>(&self, all: &'a AgentsSettings) -> &'a AgentSettings;
     fn settings_mut<'a>(&self, all: &'a mut AgentsSettings) -> &'a mut AgentSettings;
+    /// Its accounts in the settings, its main one's name and the others.
+    fn accounts<'a>(&self, all: &'a Settings) -> &'a AccountSettings;
+    fn accounts_mut<'a>(&self, all: &'a mut Settings) -> &'a mut AccountSettings;
+    /// Its radio's switch: Pitwall among its MCP servers.
+    fn radio(&self, all: &Settings) -> bool;
+    fn set_radio(&self, all: &mut Settings, on: bool);
+    /// Its fuel shows in the menu bar.
+    fn fuel_in_bar(&self, all: &Settings) -> bool;
+    /// The variables it is given another account's folder `dir` by (`accounts::env_of`); the main
+    /// account's are none.
+    fn account_env(&self, dir: &Path) -> Vec<(&'static str, OsString)> {
+        vec![(self.profile().account_var, dir.into())]
+    }
     /// A start of it from what was said in text (the window's choice, the radio's): each one of
     /// its lists, or its default.
     fn chosen(&self, model: Option<&str>, mode: Option<&str>) -> Start;

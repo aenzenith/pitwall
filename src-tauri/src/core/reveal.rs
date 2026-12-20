@@ -32,7 +32,7 @@ const WINDOW_WAIT: Duration = Duration::from_secs(15);
 const OPENING: u64 = 0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Liveness {
+pub enum Liveness {
     /// Its process runs: how it was started (`claude-vscode`, `cli`…) and the process with its
     /// parents, nearest first.
     Running { entrypoint: Option<String>, lineage: Vec<u32> },
@@ -447,30 +447,8 @@ impl Core {
         let Some(path) = self.terminal_places().into_iter().find(|place| same_path(place, path)) else {
             return Err("gone");
         };
-        let (liveness, launch, account) = match agent {
-            Agent::Claude => {
-                let liveness = self.liveness(session);
-                let log = self.cfg.claude_dir.join(crate::claude::encode_project_path(&path)).join(format!("{session}.jsonl"));
-                if matches!(liveness, Liveness::Ended | Liveness::Stopped) && !log.is_file() {
-                    return Err("gone");
-                }
-                (liveness, Launch::resume(agent, session.to_string(), false), None)
-            }
-            Agent::Codex => {
-                if !self.agent_on(Agent::Codex) {
-                    return Err("off");
-                }
-                let Some((account, _, _)) = self.codex_rollout(session) else {
-                    return Err("gone");
-                };
-                let liveness = match self.codex_liveness(session) {
-                    // Codex lets one process at a time write a thread: a second one writes nothing.
-                    Liveness::Unknown => Liveness::Ended,
-                    liveness => liveness,
-                };
-                (liveness, Launch::resume(agent, session.to_string(), self.codex_mode_of(session).read_only()), Some(account))
-            }
-        };
+        let (liveness, account, read_only) = agent.module().opens_for_phone(self, &path, session)?;
+        let launch = Launch::resume(agent, session.to_string(), read_only);
         match &liveness {
             Liveness::Running { lineage, .. } => return self.pitwall_terminal(lineage).map(|(id, _)| id).ok_or("elsewhere"),
             Liveness::Unknown => return Err("unsure"),
@@ -858,7 +836,7 @@ mod tests {
             );
             core.look_for_agents();
             core.follow_agents();
-            let hook = core.lock().codex_hook;
+            let hook = core.lock().hook(Agent::Codex).state;
             let liveness = core.codex_liveness(CLI_ID);
             let _ = elsewhere.kill();
             let _ = elsewhere.wait();

@@ -351,7 +351,7 @@ fn banner(signal: &Signal, paused: bool) -> Option<Banner> {
 /// A banner Claude's mark doesn't belong on: a server's, a command's, the Garage's, and another
 /// agent's (its turns, its fuel alert).
 pub fn plain_banner(id: &str) -> bool {
-    id.starts_with(BANNER) || id.starts_with(AGENT_BANNER) || id == crate::fuel::CODEX_NOTIFICATION_ID
+    id.starts_with(BANNER) || id.starts_with(AGENT_BANNER) || crate::fuel::alert_of(id).is_some_and(|agent| !agent.is_claude())
 }
 
 /// Puts `entry` first on the list: one per project and kind (the fuel alert one per agent, a
@@ -574,16 +574,11 @@ impl Core {
         banner(signal, paused)
     }
 
-    /// Claude's usage passed the alert's mark (`fuel.rs`, which words the banner and names it
+    /// `agent`'s usage passed the alert's mark (`fuel.rs`, which words the banner and names it
     /// `id`: a click on it opens the Fuel page). `again`: the door had this one before, while the
     /// alert was off, so the phone isn't asked a second time. True when the user was told of it,
     /// by its banner or on the list.
-    pub fn fuel_high(&self, id: &str, title: String, body: String, again: bool) -> bool {
-        self.fuel_high_for(Agent::Claude, id, title, body, again)
-    }
-
-    /// `fuel_high` of `agent`'s usage (the Fuel page's alert for each agent, `fuel.rs`).
-    pub fn fuel_high_for(&self, agent: Agent, id: &str, title: String, body: String, again: bool) -> bool {
+    pub fn fuel_high(&self, agent: Agent, id: &str, title: String, body: String, again: bool) -> bool {
         let signal = Signal { kind: SignalKind::FuelHigh, path: String::new(), name: String::new(), detail: None, agent };
         let told = self.tell(vec![(Some(Banner { id: id.to_string(), title, body }), signal)], !again);
         told.iter().any(|verdict| verdict.banner || verdict.missed)
@@ -1082,7 +1077,7 @@ mod tests {
 
         core.quiet_start(QuietFor::Open);
         core.signals(vec![about(SignalKind::ClaudeFinished, "/paddock"), about(SignalKind::ServerCrashed, "/garage")]);
-        core.fuel_high("pitwall:fuel", "92% used".into(), String::new(), false);
+        core.fuel_high(Agent::Claude, "pitwall:fuel", "92% used".into(), String::new(), false);
         core.sound(&["/garage"], |sounds| &sounds.claude_finished);
         assert_eq!(take(), [] as [&str; 0], "quiet");
         let missed: Vec<(SignalKind, String)> = core.snapshot().missed.into_iter().map(|entry| (entry.kind, entry.path)).collect();

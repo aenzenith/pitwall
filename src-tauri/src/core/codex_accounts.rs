@@ -5,7 +5,6 @@
 use super::*;
 use crate::accounts::{self, MAIN};
 use crate::codex_hooks::CodexHook;
-use crate::settings::AccountSettings;
 
 impl Core {
     /// Every Codex home to follow, the main one first, then each added account's that is there:
@@ -20,7 +19,7 @@ impl Core {
         if !self.agent_on(Agent::Codex) {
             return Vec::new();
         }
-        let others = self.codex_accounts().others.into_iter().map(|account| (account.id, PathBuf::from(account.dir))).filter(|(_, dir)| dir.is_dir());
+        let others = self.accounts_of(Agent::Codex).others.into_iter().map(|account| (account.id, PathBuf::from(account.dir))).filter(|(_, dir)| dir.is_dir());
         std::iter::once((MAIN.to_string(), self.cfg.codex_home.clone())).chain(others).collect()
     }
 
@@ -35,79 +34,15 @@ impl Core {
         if !self.agent_on(Agent::Codex) {
             return Vec::new();
         }
-        accounts::folders_of(self.cfg.codex_home.clone(), &self.codex_accounts())
-    }
-
-    /// The Codex account a session starts with, as `accounts::start_with` is for Claude: the one
-    /// `account` names (`accounts::MAIN` for the main one), else the one in use; its id and the
-    /// folder its tab is given as `CODEX_HOME`, none for the main one (which never gets it).
-    pub(super) fn codex_start_with(&self, account: Option<&str>) -> Result<Option<(String, PathBuf)>, String> {
-        let accounts = self.codex_accounts();
-        Ok(accounts::start_with(&accounts, account)?.map(|account| (account.id.clone(), PathBuf::from(&account.dir))))
-    }
-
-    /// Codex's accounts as the settings hold them.
-    pub fn codex_accounts(&self) -> AccountSettings {
-        self.lock().settings.agents.codex.accounts.clone()
-    }
-
-    /// Changes Codex's accounts through `change` and writes the settings; an error from `change`
-    /// leaves them as they were.
-    pub fn change_codex_accounts<T>(&self, change: impl FnOnce(&mut AccountSettings) -> Result<T, String>) -> Result<T, String> {
-        let (value, moved) = {
-            let mut inner = self.lock();
-            let mut accounts = inner.settings.agents.codex.accounts.clone();
-            let value = change(&mut accounts)?;
-            if accounts == inner.settings.agents.codex.accounts {
-                return Ok(value);
-            }
-            let dirs = |set: &AccountSettings| set.others.iter().map(|account| account.dir.clone()).collect::<Vec<_>>();
-            let moved = dirs(&accounts) != dirs(&inner.settings.agents.codex.accounts);
-            inner.settings.agents.codex.accounts = accounts;
-            (value, moved)
-        };
-        self.save_settings();
-        // An account added or removed is followed, or let go, at once (`codex_homes`).
-        if moved {
-            self.follow_codex(&self.listed_paths());
-        }
-        self.notify();
-        Ok(value)
-    }
-
-    /// How many Codex sessions run with each account now, by its id: a session under a tab of
-    /// Pitwall's that runs with another account is that one's, every other the main one's. Delta's
-    /// own counts nowhere, as Claude's side has it (`each_claude`).
-    pub fn codex_by_account(&self) -> HashMap<String, usize> {
-        let Some(running) = self.codex_running() else {
-            return HashMap::new();
-        };
-        let shells = self.terminal_shells();
-        let tabs: HashMap<u64, Option<String>> = self.lock().terminal_list.iter().filter(|view| view.kind == Agent::Codex.tab_kind()).map(|view| (view.id, view.account.clone())).collect();
-        let delta = self.assistant_session();
-
-        let mut counts: HashMap<String, usize> = HashMap::new();
-        for (session, run) in &running {
-            if delta.as_deref() == Some(session.as_str()) {
-                continue;
-            }
-            let account = run
-                .lineage
-                .iter()
-                .find_map(|pid| shells.iter().find(|(shell, _, _)| shell == pid))
-                .and_then(|(_, terminal, _)| tabs.get(terminal).cloned().flatten())
-                .unwrap_or_else(|| MAIN.to_string());
-            *counts.entry(account).or_default() += 1;
-        }
-        counts
+        accounts::folders_of(self.cfg.codex_home.clone(), &self.accounts_of(Agent::Codex))
     }
 
     /// Whether Codex may run with the account `id` now: a session of it the hook told of
-    /// (`codex_by_account`), or a tab of Pitwall's started with it where Codex may run
+    /// (`sessions_by_account`), or a tab of Pitwall's started with it where Codex may run
     /// (`agent_may_run_in`), which alone tells of one while the account's hook isn't trusted yet
     /// or isn't there.
     pub fn codex_account_runs(&self, id: &str) -> bool {
-        if self.codex_by_account().get(id).is_some_and(|count| *count > 0) {
+        if self.sessions_by_account(Agent::Codex).get(id).is_some_and(|count| *count > 0) {
             return true;
         }
         let tabs: Vec<u64> = self.lock().terminal_list.iter().filter(|view| view.kind == Agent::Codex.tab_kind() && view.account.as_deref() == Some(id)).map(|view| view.id).collect();

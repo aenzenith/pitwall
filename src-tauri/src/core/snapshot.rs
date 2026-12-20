@@ -295,8 +295,8 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         waiting: projects.iter().chain(root.as_ref().map(|root| &root.view)).filter(|p| p.claude.is_some()).count(),
         crashed: projects.iter().filter(|p| p.status == "crashed").count(),
         crash_unseen: inner.crash_unseen,
-        claude_hook: inner.claude_hook,
-        claude_hook_outdated: inner.claude_hook_outdated,
+        claude_hook: inner.hook(Agent::Claude).installed(),
+        claude_hook_outdated: inner.hook(Agent::Claude).outdated,
         board_unsaved: inner.board_unsaved,
         // Without the folders known: up to thousands of names only the core reads.
         settings: Settings { seen_folders: Vec::new(), ..inner.settings.clone() },

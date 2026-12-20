@@ -43,7 +43,7 @@ use crate::clock::{day_name, local_day};
 use crate::codex_spend::CodexSpend;
 use crate::codex_usage::{self, Reading, Readings, WeekRead};
 use crate::core::laps::FuelReading;
-use crate::core::{week_share, AccountFuel, Core, DayFuel, WeekMark};
+use crate::core::{agent_key, week_share, AccountFuel, Core, DayFuel, WeekMark};
 use crate::i18n::t;
 use crate::registry::now_ms;
 use crate::settings::Settings;
@@ -59,17 +59,45 @@ const EVERY: Duration = Duration::from_secs(30);
 const ALERT_AT: f64 = 90.0;
 /// The limits that notify: the session, and the week across all models.
 const ALERTED: [&str; 2] = ["five_hour", "seven_day"];
-/// The notification's identifier: a click on it opens the Fuel page.
-pub const NOTIFICATION_ID: &str = "pitwall:fuel";
-/// Codex's alert's: its own, so that neither agent's banner replaces the other's; a click on it
-/// opens the Fuel page on Codex.
-pub const CODEX_NOTIFICATION_ID: &str = "pitwall:fuel:codex";
+/// Claude's alert's identifier; another agent's is its own, with the agent's id after it
+/// (`alert_id`).
+const NOTIFICATION_ID: &str = "pitwall:fuel";
 /// At or under this share left, a limit shows red: the page's `LOW_LEFT` (src/lib/fuel.ts).
 const LOW_LEFT: f64 = 10.0;
 /// A limit whose refill moves by more than this is a new window: a new week, a new session.
 /// Less is the same one: the API's refill moment moves by a fraction of a second from one
 /// reading to the next.
 const HOUR_MS: i64 = 60 * 60 * 1000;
+
+/// The identifier of `agent`'s alert, so that neither agent's banner replaces another's: a click on
+/// it opens the Fuel page on that agent.
+fn alert_id(agent: Agent) -> String {
+    if agent.is_claude() {
+        NOTIFICATION_ID.to_string()
+    } else {
+        format!("{NOTIFICATION_ID}:{}", agent.id())
+    }
+}
+
+/// The agent whose alert has the identifier `id`.
+pub fn alert_of(id: &str) -> Option<Agent> {
+    Agent::ALL.into_iter().find(|agent| alert_id(*agent) == id)
+}
+
+/// What is known of an agent's fuel as it was last read (`AgentCore::fuel`): each account's limits,
+/// by its id, as listed (none before the first look), and today's tokens.
+#[derive(Default)]
+pub struct Held {
+    pub limits: Vec<(String, UsageState)>,
+    pub today: Option<SpendToday>,
+}
+
+impl Held {
+    /// The limits of `agent`'s account `id` (never another account's).
+    fn of(&self, agent: Agent, id: &str) -> Option<UsageState> {
+        self.limits.iter().find(|(known, _)| known == id).map(|(_, state)| state.clone()).or_else(|| agent.module().unread())
+    }
+}
 
 /// What the page shows: the limits of the account in use, and every account's.
 #[derive(Clone, Serialize)]
@@ -84,7 +112,7 @@ pub struct FuelView {
     pub codex: Option<AgentFuelView>,
 }
 
-/// Another agent's part of the page: its account in use's limits, today's tokens, its accounts.
+/// An agent's part of the page: its account in use's limits, today's tokens, its accounts.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentFuelView {
@@ -115,9 +143,9 @@ pub struct Fuel {
     today: Mutex<Option<SpendToday>>,
     /// The same per session, for the Sessions page.
     sessions: Mutex<HashMap<String, SessionSpend>>,
-    /// The reset of each limit the door has had, and whether the user was told of it: one
-    /// notification per window, by the account's id and the window's.
-    alerted: Mutex<Alerted>,
+    /// The reset of each limit the door has had, and whether the user was told of it, of each agent:
+    /// one notification per window, by the account's id and the window's.
+    alerted: HashMap<Agent, Mutex<Alerted>>,
     /// The week's limit through the day.
     week: Mutex<WeekDay>,
     /// Codex's part, read while it is on.
@@ -125,8 +153,6 @@ pub struct Fuel {
     /// One look at Codex's logs at a time (`read_codex`): `codex` is held only to take its readers
     /// out and put them back, never over a file read or a subprocess, so the page never waits.
     codex_reading: Mutex<()>,
-    /// Codex's alerts, as `alerted` is Claude's.
-    codex_alerted: Mutex<Alerted>,
 }
 
 /// What is known of Codex's limits and tokens as of the last look.
@@ -175,11 +201,10 @@ impl Fuel {
             spend: Mutex::new(Spend::new(claude_projects)),
             today: Mutex::new(None),
             sessions: Mutex::new(HashMap::new()),
-            alerted: Mutex::new(HashMap::new()),
+            alerted: Agent::ALL.map(|agent| (agent, Mutex::default())).into(),
             week: Mutex::new(WeekDay::default()),
             codex: Mutex::new(CodexFuel::default()),
             codex_reading: Mutex::new(()),
-            codex_alerted: Mutex::new(HashMap::new()),
         }
     }
 
@@ -227,77 +252,49 @@ impl Fuel {
 
     /// The limits of the account in use, as last read.
     fn limits(&self) -> UsageState {
-        self.state_of(&in_use_id(&self.settings()))
+        self.state_of(&accounts::in_use_id(&self.settings().accounts))
     }
 
     fn settings(&self) -> Settings {
         self.app.try_state::<AppState>().map(|state| state.core.settings()).unwrap_or_default()
     }
 
-    pub fn view(&self) -> FuelView {
-        let (settings, running) = match self.app.try_state::<AppState>() {
-            Some(state) => (state.core.settings(), state.core.claudes_by_account()),
-            None => (Settings::default(), HashMap::new()),
-        };
-        let home = dirs::home_dir().unwrap_or_default();
-        let in_use = in_use_id(&settings);
-        let state_of = |id: &str| self.state_of(id);
-        let count = |id: &str| running.get(id).copied().unwrap_or(0);
-
-        let main = AccountView {
-            id: accounts::MAIN.into(),
-            name: settings.accounts.main_name.clone(),
-            main: true,
-            dir: accounts::shown(&home, &accounts::main_dir(&home).to_string_lossy()),
-            shared: false,
-            sync: false,
-            in_use: in_use == accounts::MAIN,
-            missing: false,
-            limits: state_of(accounts::MAIN),
-            running: count(accounts::MAIN),
-            apart: false,
-            hook: None,
-        };
-        let others = settings.accounts.others.iter().map(|account| AccountView {
-            id: account.id.clone(),
-            name: Some(account.name.clone()),
-            main: false,
-            dir: accounts::shown(&home, &account.dir),
-            shared: account.shared,
-            sync: account.sync,
-            in_use: in_use == account.id,
-            missing: !std::path::Path::new(&account.dir).is_dir(),
-            limits: state_of(&account.id),
-            running: count(&account.id),
-            apart: std::path::Path::new(&account.dir).is_dir() && !accounts::shares_sessions(&accounts::main_dir(&home).join("projects"), Some(std::path::Path::new(&account.dir))),
-            hook: None,
-        });
-        let accounts: Vec<AccountView> = std::iter::once(main).chain(others).collect();
-        FuelView { limits: self.state_of(&in_use), today: lock(&self.today).clone(), accounts, codex: self.codex_view() }
+    /// What was last read of Claude's fuel, and of Codex's (`AgentCore::fuel`).
+    pub fn claude(&self) -> Held {
+        let watches: Vec<(String, UsageWatch)> = lock(&self.usage).iter().cloned().collect();
+        Held { limits: watches.into_iter().map(|(id, watch)| (id, watch.state())).collect(), today: lock(&self.today).clone() }
     }
 
-    /// Codex's part of the page, none while it is off.
-    fn codex_view(&self) -> Option<AgentFuelView> {
-        let core = &self.app.try_state::<AppState>()?.core;
-        if !core.agent_on(Agent::Codex) {
-            return None;
-        }
-        let set = core.codex_accounts();
-        let running = core.codex_by_account();
-        let home = dirs::home_dir().unwrap_or_default();
-        let in_use = codex_in_use(&set);
-        let (limits, today) = {
-            let codex = lock(&self.codex);
-            (codex.limits.clone(), codex.today.clone())
+    pub fn codex(&self) -> Held {
+        let codex = lock(&self.codex);
+        Held { limits: codex.limits.clone(), today: codex.today.clone() }
+    }
+
+    pub fn view(&self) -> FuelView {
+        let Some(state) = self.app.try_state::<AppState>() else {
+            return FuelView { limits: UsageState::loading(), today: None, accounts: Vec::new(), codex: None };
         };
-        let state_of = |id: &str| limits.iter().find(|(known, _)| known == id).map(|(_, state)| state.clone()).unwrap_or_else(UsageState::loading);
+        let claude = self.part(&state.core, Agent::Claude);
+        let codex = state.core.agent_on(Agent::Codex).then(|| self.part(&state.core, Agent::Codex));
+        FuelView { limits: claude.limits, today: claude.today, accounts: claude.accounts, codex }
+    }
+
+    /// `agent`'s part of the page: the main account first, then the others as they were added.
+    fn part(&self, core: &Core, agent: Agent) -> AgentFuelView {
+        let module = agent.module();
+        let set = core.accounts_of(agent);
+        let running = core.sessions_by_account(agent);
+        let home = dirs::home_dir().unwrap_or_default();
+        let in_use = accounts::in_use_id(&set);
+        let held = module.fuel(self);
+        let state_of = |id: &str| held.of(agent, id).unwrap_or_else(UsageState::loading);
         let count = |id: &str| running.get(id).copied().unwrap_or(0);
 
         let main = AccountView {
             id: accounts::MAIN.into(),
             name: set.main_name.clone(),
             main: true,
-            dir: accounts::shown(&home, &core.codex_main_home().to_string_lossy()),
+            dir: accounts::shown(&home, &core.agent_folder(agent).to_string_lossy()),
             shared: false,
             sync: false,
             in_use: in_use == accounts::MAIN,
@@ -307,46 +304,42 @@ impl Fuel {
             apart: false,
             hook: None,
         };
-        let others = set.others.iter().map(|account| AccountView {
-            id: account.id.clone(),
-            name: Some(account.name.clone()),
-            main: false,
-            dir: accounts::shown(&home, &account.dir),
-            shared: account.shared,
-            sync: account.sync,
-            in_use: in_use == account.id,
-            missing: !std::path::Path::new(&account.dir).is_dir(),
-            limits: state_of(&account.id),
-            running: count(&account.id),
-            apart: false,
-            hook: Some(std::path::Path::new(&account.dir)).filter(|dir| dir.is_dir()).map(|dir| core.codex_hook_in(dir)),
+        let others = set.others.iter().map(|account| {
+            let dir = std::path::Path::new(&account.dir);
+            AccountView {
+                id: account.id.clone(),
+                name: Some(account.name.clone()),
+                main: false,
+                dir: accounts::shown(&home, &account.dir),
+                shared: account.shared,
+                sync: account.sync,
+                in_use: in_use == account.id,
+                missing: !dir.is_dir(),
+                limits: state_of(&account.id),
+                running: count(&account.id),
+                apart: module.keeps_apart(&home, dir),
+                hook: module.hook_in(core, dir),
+            }
         });
-        Some(AgentFuelView { limits: state_of(&in_use), today, accounts: std::iter::once(main).chain(others).collect() })
+        let accounts = std::iter::once(main).chain(others).collect();
+        AgentFuelView { limits: state_of(&in_use), today: held.today.clone(), accounts }
     }
 
-    /// The session's fuel for the menu bar, the week's when the reading has no session (as the
-    /// page's big dial, `lead` in src/lib/fuel.ts): none while Settings hides it, before the
-    /// first reading, and on a plan with neither. The account in use's.
-    pub fn bar(&self, settings: &Settings) -> Option<BarFuel> {
-        if !settings.fuel_in_bar || !self.claude_on() {
-            return None;
-        }
-        bar_of(&self.state_of(&in_use_id(settings)))
+    /// `agent`'s account in use and its limits as last read; none when nothing is known of them.
+    fn limits_in_use(&self, core: &Core, agent: Agent) -> Option<UsageState> {
+        let in_use = accounts::in_use_id(&core.accounts_of(agent));
+        agent.module().fuel(self).of(agent, &in_use)
     }
 
-    /// Codex's, as `bar` is Claude's: its account in use's 5-hour window, else its week, as its
-    /// last reading has them; none while Codex is off, Settings hides it or nothing was read yet.
-    pub fn codex_bar(&self, settings: &Settings) -> Option<BarFuel> {
-        if !settings.agents.codex.fuel_in_bar() {
-            return None;
-        }
+    /// `agent`'s fuel for the menu bar: the session's of its account in use, the week's when the
+    /// reading has no session (as the page's big dial, `lead` in src/lib/fuel.ts); none while the
+    /// agent is off or Settings hides it, before the first reading, and on a plan with neither.
+    pub fn bar(&self, agent: Agent, settings: &Settings) -> Option<BarFuel> {
         let core = &self.app.try_state::<AppState>()?.core;
-        if !core.agent_on(Agent::Codex) {
+        if !agent.module().fuel_in_bar(settings) || !core.agent_on(agent) {
             return None;
         }
-        let in_use = codex_in_use(&core.codex_accounts());
-        let codex = lock(&self.codex);
-        codex.limits.iter().find(|(id, _)| *id == in_use).and_then(|(_, limits)| bar_of(limits))
+        bar_of(&self.limits_in_use(core, agent)?)
     }
 
     /// Whether Claude is on: while it is off, nothing of it is asked for or read (its limits, its
@@ -364,26 +357,10 @@ impl Fuel {
         if !core.agent_on(agent) {
             return None;
         }
-        let (set, in_use) = match agent {
-            Agent::Claude => {
-                let set = core.settings().accounts;
-                let in_use = in_use_id(&core.settings());
-                (set, in_use)
-            }
-            Agent::Codex => {
-                let set = core.codex_accounts();
-                let in_use = codex_in_use(&set);
-                (set, in_use)
-            }
-        };
-        let codex = match agent {
-            Agent::Codex => lock(&self.codex).limits.clone(),
-            Agent::Claude => Vec::new(),
-        };
-        let state_of = |id: &str| match agent {
-            Agent::Claude => Some(self.state_of(id)),
-            Agent::Codex => codex.iter().find(|(known, _)| known == id).map(|(_, state)| state.clone()),
-        };
+        let set = core.accounts_of(agent);
+        let in_use = accounts::in_use_id(&set);
+        let held = agent.module().fuel(self);
+        let state_of = |id: &str| held.of(agent, id);
         let main = AccountFuel { name: accounts::MAIN.into(), in_use: in_use == accounts::MAIN, state: state_of(accounts::MAIN) };
         let others = set.others.iter().filter(|account| std::path::Path::new(&account.dir).is_dir()).map(|account| AccountFuel {
             name: account.name.clone(),
@@ -445,10 +422,10 @@ impl Fuel {
                 state.fuel.send(&app);
                 // A board card given to Codex that waits for the refill follows the account in use.
                 if let Some(at) = state.fuel.refill_of(Agent::Codex) {
-                    state.core.board_refill_of(Agent::Codex, at);
+                    state.core.board_refill(Agent::Codex, at);
                 }
                 // So do the laps.
-                state.fuel.codex_to_laps(&state.core);
+                state.fuel.to_laps(&state.core, Agent::Codex);
             }
         });
     }
@@ -472,7 +449,7 @@ impl Fuel {
                 had
             };
             if had {
-                core.codex_day_off();
+                core.day_off(Agent::Codex);
                 self.send(app);
                 crate::tray::refresh(app, &core.snapshot());
             }
@@ -492,7 +469,7 @@ impl Fuel {
         // for the rest of the day (`Core::day_fuel_of` keeps it).
         let undivided = listed.iter().any(|(id, _, files)| id != accounts::MAIN && files.iter().any(|file| modified_since(file, midnight)));
         let today_files: Vec<PathBuf> = listed.iter().flat_map(|(_, _, files)| files.iter().filter(|file| modified_since(file, midnight)).cloned()).collect();
-        let in_use = codex_in_use(&core.codex_accounts());
+        let in_use = accounts::in_use_id(&core.accounts_of(Agent::Codex));
 
         // Read with the readers taken out: the files and `security` never under the view's lock.
         let (mut readings, mut spend, week_before) = {
@@ -520,7 +497,7 @@ impl Fuel {
             let mut codex = lock(&self.codex);
             (codex.readings, codex.spend, codex.week_before) = (readings, spend, Some(week_before));
 
-            let lead_of = |limits: &[(String, UsageState)]| limits.iter().find(|(id, _)| *id == in_use).and_then(|(_, state)| lead_refill(state));
+            let lead_of = |limits: &[(String, UsageState)]| limits.iter().find(|(id, _)| *id == in_use).and_then(|(_, state)| Agent::Codex.module().refill(state));
             let before = lead_of(&codex.limits);
             let changed = codex.limits != limits || codex.today.as_ref() != Some(&today);
             let refill = lead_of(&limits).filter(|at| Some(*at) != before);
@@ -536,11 +513,11 @@ impl Fuel {
             crate::tray::refresh(app, &core.snapshot());
             // A board card given to Codex that waits for its refill follows what was just read.
             if let Some(at) = refill {
-                core.board_refill_of(Agent::Codex, at);
+                core.board_refill(Agent::Codex, at);
             }
             // And the laps: their fuel guard and "Dolunca".
-            self.codex_to_laps(core);
-            self.codex_alert(core, &in_use);
+            self.to_laps(core, Agent::Codex);
+            self.alert(core, Agent::Codex, &in_use);
         }
     }
 
@@ -566,7 +543,7 @@ impl Fuel {
             if let Some(state) = app.try_state::<AppState>() {
                 let settings = state.core.settings();
                 let floor = settings.fuel_every_ms().min(crate::usage::FORCED_FLOOR_MS);
-                state.fuel.refresh_due(floor, &state.core.claudes_worked(), Some(&in_use_id(&settings)));
+                state.fuel.refresh_due(floor, &state.core.claudes_worked(), Some(&accounts::in_use_id(&settings.accounts)));
             }
         });
     }
@@ -595,9 +572,9 @@ impl Fuel {
             self.follow_accounts(&state.core.settings());
             crate::tray::refresh(app, &state.core.snapshot());
             if let Some(at) = self.refill_read() {
-                state.core.board_refill(at);
+                state.core.board_refill(Agent::Claude, at);
             }
-            self.claude_to_laps(&state.core);
+            self.to_laps(&state.core, Agent::Claude);
         }
         self.send(app);
     }
@@ -643,48 +620,35 @@ impl Fuel {
             self.note_week(&state.core);
         }
         // The laps hear of every account's: their fuel guard and "Dolunca" follow a job's own.
-        self.claude_to_laps(&state.core);
-        if in_use_id(&state.core.settings()) != id {
+        self.to_laps(&state.core, Agent::Claude);
+        if accounts::in_use_id(&state.core.accounts_of(Agent::Claude)) != id {
             return;
         }
         crate::tray::refresh(app, &state.core.snapshot());
         // A board card that waits for the session's refill follows what was just read.
         if let Some(at) = self.refill_read() {
-            state.core.board_refill(at);
+            state.core.board_refill(Agent::Claude, at);
         }
-        self.alert(app, id);
+        self.alert(&state.core, Agent::Claude, id);
     }
 
     /// When the 5-hour session refills, as a reading that has just come says; none while the
     /// last request failed (what is kept then is an older reading), the session hasn't started,
-    /// or the moment it names is already past (as `refill`: that is no refill to wait for).
+    /// or the moment it names is already past (as `refill_of`: that is no refill to wait for).
     fn refill_read(&self) -> Option<u64> {
         let limits = self.limits();
         if limits.status != Status::Ready {
             return None;
         }
-        let session = limits.usage?.windows.into_iter().find(|window| window.id == "five_hour")?;
-        u64::try_from(session.resets_at?).ok().filter(|at| *at > now_ms())
+        Agent::Claude.module().refill(&limits)
     }
 
-    /// When the 5-hour session refills, as far as the last good reading knows a moment still
-    /// ahead: what a board card can be told to wait for (`commands::board_schedule`).
-    pub fn refill(&self) -> Option<u64> {
-        let session = self.limits().usage?.windows.into_iter().find(|window| window.id == "five_hour")?;
-        u64::try_from(session.resets_at?).ok().filter(|at| *at > now_ms())
-    }
-
-    /// `refill` of `agent`'s limits: Claude's as above; Codex's from its own reading
-    /// (`codex_usage.rs`), none while Codex is off or unread.
+    /// When `agent`'s account in use refills (`AgentCore::refill`), as far as the last good reading
+    /// knows a moment still ahead: what a board card can be told to wait for
+    /// (`commands::board_schedule`). None while nothing is read of it.
     pub fn refill_of(&self, agent: Agent) -> Option<u64> {
-        match agent {
-            Agent::Claude => self.refill(),
-            Agent::Codex => {
-                let in_use = codex_in_use(&self.app.try_state::<AppState>()?.core.codex_accounts());
-                let codex = lock(&self.codex);
-                codex.limits.iter().find(|(id, _)| *id == in_use).and_then(|(_, state)| lead_refill(state))
-            }
-        }
+        let core = &self.app.try_state::<AppState>()?.core;
+        agent.module().refill(&self.limits_in_use(core, agent)?)
     }
 
     /// The week's limit through `date`: from the day's file the first time the day is met.
@@ -738,7 +702,7 @@ impl Fuel {
     /// readings have it from the day's marks on (`week_share`). `since`: the tokens and cost from
     /// the first mark on.
     fn day_fuel(&self, core: &Core, today: &SpendToday, sessions: &HashMap<String, SessionSpend>, since: Option<(u64, f64)>) -> DayFuel {
-        let others = core.accounts().in_use.is_some() || core.claudes_by_account().iter().any(|(id, count)| id != accounts::MAIN && *count > 0);
+        let others = core.accounts_of(Agent::Claude).in_use.is_some() || core.sessions_by_account(Agent::Claude).iter().any(|(id, count)| id != accounts::MAIN && *count > 0);
         let mut week = self.week_of(core, &today.date);
         week.mixed |= others;
         let (share, estimated) = match (week.last, since) {
@@ -760,30 +724,27 @@ impl Fuel {
         let _ = app.emit_to(MAIN, "fuel", view);
     }
 
-    /// Once when the session or the week passes 90 %: handed to the core (`core/signals.rs`),
-    /// which shows the notification unless Settings turned it off, or it is quiet.
-    fn alert(&self, app: &AppHandle, id: &str) {
-        let Some(state) = app.try_state::<AppState>() else {
+    /// Once when the session or the week of `agent`'s account `id` passes 90 %, as far as its reading
+    /// can be trusted on it (`AgentCore::alerts`): handed to the core (`core/signals.rs`), which shows
+    /// the notification unless Settings turned it off, or it is quiet.
+    fn alert(&self, core: &Core, agent: Agent, id: &str) {
+        let Some(limits) = agent.module().fuel(self).of(agent, id) else {
             return;
         };
-
-        let limits = self.state_of(id);
         // With more than one account, the notification says whose limit it is.
-        let settings = state.core.settings();
-        let account = (!settings.accounts.others.is_empty()).then(|| accounts::name_of(&settings.accounts, Some(id)));
-        if limits.status != Status::Ready {
-            return;
-        }
-        let Some(usage) = limits.usage else {
+        let set = core.accounts_of(agent);
+        let account = (!set.others.is_empty()).then(|| accounts::name_of(&set, Some(id)));
+        let Some(usage) = &limits.usage else {
             return;
         };
 
+        let now = now_ms() as i64;
         for window in usage.windows.iter().filter(|window| ALERTED.contains(&window.id.as_str())) {
-            if window.used < ALERT_AT {
+            if window.used < ALERT_AT || !agent.module().alerts(&limits, window, now) {
                 continue;
             }
             // Held until the door has answered: one notification per window, whoever asks.
-            let mut alerted = lock(&self.alerted);
+            let mut alerted = lock(&self.alerted[&agent]);
             let key = (id.to_string(), window.id.clone());
             let before = told_before(&alerted, &key, window);
             if before == Some(true) {
@@ -791,7 +752,7 @@ impl Fuel {
             }
 
             let used = window.used.round().min(100.0) as u32;
-            let title = if window.id == "five_hour" { t!("fuel.alert.session", used = used) } else { t!("fuel.alert.week", used = used) };
+            let title = t!(&agent_key(agent, if window.id == "five_hour" { "fuel.alert.session" } else { "fuel.alert.week" }), used = used);
             let body = match (window.resets_at, &account) {
                 (Some(at), Some(account)) => t!("fuel.alert.refillsOf", account = account, time = crate::clock::clock(at)),
                 (Some(at), None) => t!("fuel.alert.refills", time = crate::clock::clock(at)),
@@ -800,71 +761,19 @@ impl Fuel {
             };
             // With the alert off the door has it all the same, once, for the phone: its
             // notification is owed until the alert is switched on.
-            let told = state.core.fuel_high(NOTIFICATION_ID, title, body, before.is_some());
+            let told = core.fuel_high(agent, &alert_id(agent), title, body, before.is_some());
             alerted.insert(key, (window.resets_at, told));
         }
     }
-}
 
-impl Fuel {
-    /// Every Claude account's reading as last read, by its id, and the account in use, for the
-    /// laps (`Core::laps_fuel`).
-    fn claude_to_laps(&self, core: &Core) {
-        let watches: Vec<(String, UsageWatch)> = lock(&self.usage).iter().map(|(id, watch)| (id.clone(), watch.clone())).collect();
-        let readings = watches.into_iter().map(|(id, watch)| (id, laps_reading(&watch.state()))).collect();
-        core.laps_fuel(Agent::Claude, &in_use_id(&core.settings()), readings);
-    }
-
-    /// Codex's, as `claude_to_laps` hands Claude's: none before the first look.
-    fn codex_to_laps(&self, core: &Core) {
-        let in_use = codex_in_use(&core.codex_accounts());
-        let readings: Vec<(String, Option<FuelReading>)> = lock(&self.codex).limits.iter().map(|(id, state)| (id.clone(), laps_reading(state))).collect();
+    /// Every account's reading of `agent` as last read, by its id, and the account in use, for the
+    /// laps (`Core::laps_fuel`): their fuel guard and "Dolunca" follow a job's own account. Nothing
+    /// before the first look.
+    fn to_laps(&self, core: &Core, agent: Agent) {
+        let readings: Vec<(String, Option<FuelReading>)> = agent.module().fuel(self).limits.iter().map(|(id, state)| (id.clone(), laps_reading(state))).collect();
         if !readings.is_empty() {
-            core.laps_fuel(Agent::Codex, &in_use, readings);
+            core.laps_fuel(agent, &accounts::in_use_id(&core.accounts_of(agent)), readings);
         }
-    }
-
-    /// Codex's alert, as `alert` is Claude's: once when the account in use's 5-hour window or week
-    /// passes 90 %, as its last reading says, while that window hasn't refilled yet.
-    fn codex_alert(&self, core: &Core, id: &str) {
-        let set = core.codex_accounts();
-        let account = (!set.others.is_empty()).then(|| accounts::name_of(&set, Some(id)));
-        let usage = lock(&self.codex).limits.iter().find(|(known, _)| known == id).and_then(|(_, state)| state.usage.clone());
-        let Some(usage) = usage else {
-            return;
-        };
-        let now = now_ms() as i64;
-        for window in usage.windows.iter().filter(|window| ALERTED.contains(&window.id.as_str())) {
-            if window.used < ALERT_AT || window.resets_at.is_some_and(|at| at <= now) {
-                continue;
-            }
-            // Held until the door has answered: one notification per window, whoever asks.
-            let mut alerted = lock(&self.codex_alerted);
-            let key = (id.to_string(), window.id.clone());
-            let before = told_before(&alerted, &key, window);
-            if before == Some(true) {
-                continue;
-            }
-            let used = window.used.round().min(100.0) as u32;
-            let title = if window.id == "five_hour" { t!("fuel.alert.session.codex", used = used) } else { t!("fuel.alert.week.codex", used = used) };
-            let body = match (window.resets_at, &account) {
-                (Some(at), Some(account)) => t!("fuel.alert.refillsOf", account = account, time = crate::clock::clock(at)),
-                (Some(at), None) => t!("fuel.alert.refills", time = crate::clock::clock(at)),
-                (None, Some(account)) => account.clone(),
-                (None, None) => String::new(),
-            };
-            let told = core.fuel_high_for(Agent::Codex, CODEX_NOTIFICATION_ID, title, body, before.is_some());
-            alerted.insert(key, (window.resets_at, told));
-        }
-    }
-}
-
-/// The Codex account the sessions Pitwall starts use: the main one's id unless another listed
-/// one, whose home is there, is.
-fn codex_in_use(set: &crate::settings::AccountSettings) -> String {
-    match accounts::start_with(set, None) {
-        Ok(Some(account)) => account.id.clone(),
-        _ => accounts::MAIN.to_string(),
     }
 }
 
@@ -880,10 +789,10 @@ fn bar_of(limits: &UsageState) -> Option<BarFuel> {
     Some(BarFuel { left: left.round() as u8, week: lead.id == "seven_day", low: left <= LOW_LEFT, stale })
 }
 
-/// When a reading's lead window refills (the 5-hour session, else the week), while that is ahead.
-fn lead_refill(state: &UsageState) -> Option<u64> {
-    let windows = &state.usage.as_ref()?.windows;
-    let lead = windows.iter().find(|window| window.id == "five_hour").or_else(|| windows.iter().find(|window| window.id == "seven_day"))?;
+/// When `state`'s lead window refills, while that is ahead: the first of `windows` (its ids) it has.
+pub fn refill_in(state: &UsageState, windows: &[&str]) -> Option<u64> {
+    let held = &state.usage.as_ref()?.windows;
+    let lead = windows.iter().find_map(|id| held.iter().find(|window| window.id == *id))?;
     u64::try_from(lead.resets_at?).ok().filter(|at| *at > now_ms())
 }
 
@@ -931,13 +840,4 @@ fn watch(app: &AppHandle, id: &str, dir: Option<String>, source: Source) -> Usag
             state.fuel.limits_changed(&handle, &id);
         }
     })
-}
-
-/// The id of the account in use, as a Claude would start with it (`accounts::start_with`): the
-/// main one's unless another listed one, whose folder is there, is.
-fn in_use_id(settings: &Settings) -> String {
-    match accounts::start_with(&settings.accounts, None) {
-        Ok(Some(account)) => account.id.clone(),
-        _ => accounts::MAIN.to_string(),
-    }
 }

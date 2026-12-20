@@ -291,21 +291,18 @@ impl Core {
     }
 
     pub(super) fn standing(&self) -> Standing {
-        // Each tab's Claude session, by the shell among the session's parents.
+        // Each tab's session, by the shell among the session's parents, and whether it is at work.
+        // Claude's first: another agent's only in a tab Claude runs no session in.
         let mut sessions: HashMap<u64, (String, bool, Agent)> = HashMap::new();
-        for (id, run) in self.read_running().unwrap_or_default() {
-            if let Some((terminal, _)) = self.pitwall_terminal(&run.lineage) {
-                sessions.insert(terminal, (id, run.status.as_deref() == Some("busy"), Agent::Claude));
-            }
-        }
-        // Codex's the same way, while Codex is on, in a tab Claude runs in no session of; at
-        // work as Codex's watch has it.
-        if let Some(running) = self.codex_running() {
-            let working: HashSet<String> = self.lock().scanned.iter().filter(|state| state.agent == Agent::Codex && state.phase == SessionPhase::Working).map(|state| state.id.clone()).collect();
+        for agent in Agent::ALL {
+            let Some(running) = self.running_now(agent) else {
+                continue;
+            };
+            let at_work = agent.module().at_work(self, &running);
             for (id, run) in running {
                 if let Some((terminal, _)) = self.pitwall_terminal(&run.lineage) {
-                    let busy = working.contains(&id);
-                    sessions.entry(terminal).or_insert((id, busy, Agent::Codex));
+                    let busy = at_work.contains(&id);
+                    sessions.entry(terminal).or_insert((id, busy, agent));
                 }
             }
         }
@@ -402,17 +399,10 @@ impl Core {
         Standing { servers, commands, tabs, elevated }
     }
 
-    /// The account a tab put back by a record runs with, as its launch's agent has it: a
-    /// Codex session's Codex account, else the Claude account (`account_back`); one no longer
-    /// listed (or whose folder is gone) is the main one.
+    /// The account a tab put back by a record runs with (`account_back`), one of its launch's
+    /// agent's; of a shell's tab one of Claude's, as it was opened with.
     pub(super) fn account_back_for(&self, launch: &Launch, recorded: Option<&str>) -> String {
-        match launch.agent() {
-            Some(Agent::Codex) => match recorded.map(|id| self.codex_start_with(Some(id))) {
-                Some(Ok(Some((id, _)))) => id,
-                _ => crate::accounts::MAIN.to_string(),
-            },
-            _ => self.account_back(recorded),
-        }
+        self.account_back(launch.agent().unwrap_or_default(), recorded)
     }
 
     /// What a restart would cut off, what runs on through it and what it would bring back. The

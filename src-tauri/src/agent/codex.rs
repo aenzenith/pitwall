@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use super::{Agent, AgentModule, Caps, Profile};
-use crate::settings::{AgentSettings, AgentsSettings};
+use crate::settings::{AccountSettings, AgentSettings, AgentsSettings, Settings};
 use crate::start::Start;
 
 pub const PROFILE: Profile = Profile {
@@ -40,6 +40,26 @@ impl AgentModule for Codex {
 
     fn settings_mut<'a>(&self, all: &'a mut AgentsSettings) -> &'a mut AgentSettings {
         &mut all.codex
+    }
+
+    fn accounts<'a>(&self, all: &'a Settings) -> &'a AccountSettings {
+        &all.agents.codex.accounts
+    }
+
+    fn accounts_mut<'a>(&self, all: &'a mut Settings) -> &'a mut AccountSettings {
+        &mut all.agents.codex.accounts
+    }
+
+    fn radio(&self, all: &Settings) -> bool {
+        all.agents.codex.radio
+    }
+
+    fn set_radio(&self, all: &mut Settings, on: bool) {
+        all.agents.codex.radio = on;
+    }
+
+    fn fuel_in_bar(&self, all: &Settings) -> bool {
+        all.agents.codex.fuel_in_bar()
     }
 
     fn chosen(&self, model: Option<&str>, mode: Option<&str>) -> Start {

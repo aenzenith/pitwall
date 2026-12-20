@@ -369,9 +369,8 @@ pub fn run() {
             let clicks = app.handle().clone();
             notify::start(is_bundled(), move |path| {
                 // The Fuel page's notification opens that page.
-                if path == fuel::NOTIFICATION_ID || path == fuel::CODEX_NOTIFICATION_ID {
+                if let Some(agent) = fuel::alert_of(&path) {
                     tray::show_main(&clicks);
-                    let agent = if path == fuel::CODEX_NOTIFICATION_ID { agent::Agent::Codex } else { agent::Agent::Claude };
                     let _ = clicks.emit("reveal-fuel", serde_json::json!({ "agent": agent }));
                 } else if path == update::NOTIFICATION_ID || path == core::TEST_BANNER {
                     tray::show_main(&clicks);

@@ -977,15 +977,6 @@ fn no_card(id: &str) -> String {
     format!("no such card: {id}")
 }
 
-/// Why a card isn't given to `agent`: it is turned off (Settings), and an agent that is off is
-/// started for nothing.
-fn agent_off(agent: Agent) -> String {
-    match agent {
-        Agent::Claude => t!("board.agentOff.claude"),
-        Agent::Codex => t!("board.agentOff.codex"),
-    }
-}
-
 fn new_id(cards: &[Card], now: u64) -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     loop {
@@ -1364,7 +1355,7 @@ impl Core {
             let card = board.find_mut(id).ok_or_else(|| no_card(id))?;
             // For an agent that is off: refused, and it waits on as it did.
             if let Some(agent) = card.schedule.map(|schedule| schedule.start.agent).filter(|agent| off.contains(agent)) {
-                return Err(agent_off(agent));
+                return Err(Self::off_for_work(agent));
             }
             let Some(schedule) = card.schedule.take() else {
                 return Ok(None);
@@ -1385,11 +1376,11 @@ impl Core {
 
     /// Tells a card in `queued` to wait until `at` (ms): the core gives it then (`board_due`),
     /// with `start`. `refill`: the moment is the refill of `start`'s agent's limit, and follows
-    /// that agent's reading (`board_refill_of`). Only a listed project's card waits: no other is
+    /// that agent's reading (`board_refill`). Only a listed project's card waits: no other is
     /// ever given; nor does one for an agent that is off.
     pub fn board_schedule(&self, id: &str, at: u64, refill: bool, start: Start) -> Result<(), String> {
         if !self.agent_on(start.agent) {
-            return Err(agent_off(start.agent));
+            return Err(Self::off_for_work(start.agent));
         }
         let listed = self.listed_paths();
         let mut board = self.board();
@@ -1438,20 +1429,14 @@ impl Core {
         }
     }
 
-    /// A reading of Claude's limits says the 5-hour session refills at `at`: the cards that wait
-    /// for the refill follow it. Only while their own moment is still ahead (one that has passed
-    /// is `board_due`'s, whatever is read later), and only to a moment of the session they wait
-    /// on: the next session's refill, hours on, is not theirs. Nor is a moment already past: a
-    /// card that followed it would be given at once, or dropped as long past (`LATE_MS`). A card
-    /// in the line has had its refill: it waits its turn, whatever is read.
-    pub fn board_refill(&self, at: u64) {
-        self.board_refill_of(Agent::Claude, at);
-    }
-
-    /// `board_refill` of `agent`'s limits: the cards that wait for that agent's refill follow
-    /// it, and only those. Codex's moment is its 5-hour window's refill, or its week's for a plan
-    /// without one (`Fuel::refill_of`).
-    pub fn board_refill_of(&self, agent: Agent, at: u64) {
+    /// A reading of `agent`'s limits says they refill at `at` (the 5-hour window, or the week of a
+    /// Codex plan without one: `Fuel::refill_of`): the cards that wait for that agent's refill
+    /// follow it, and only those. Only while their own moment is still ahead (one that has passed is
+    /// `board_due`'s, whatever is read later), and only to a moment of the session they wait on: the
+    /// next session's refill, hours on, is not theirs. Nor is a moment already past: a card that
+    /// followed it would be given at once, or dropped as long past (`LATE_MS`). A card in the line
+    /// has had its refill: it waits its turn, whatever is read.
+    pub fn board_refill(&self, agent: Agent, at: u64) {
         let now = now_ms();
         if at <= now {
             return;
@@ -1638,7 +1623,7 @@ impl Core {
             }
         };
         if let Some(agent) = launch.agent().filter(|&agent| !self.agent_on(agent)) {
-            return Err(agent_off(agent));
+            return Err(Self::off_for_work(agent));
         }
         let resumed = match &launch {
             Launch::Resume { session, .. } => Some(session.clone()),
@@ -1720,15 +1705,6 @@ impl Core {
             card.schedule = None;
         }
         self.board_changed(board);
-    }
-
-    /// The sessions of `agent` whose process runs now (`running_cached`, `codex_running`); none
-    /// when nothing could be read.
-    pub(super) fn running_of(&self, agent: Agent) -> Option<HashMap<String, Running>> {
-        match agent {
-            Agent::Claude => self.running_cached(),
-            Agent::Codex => self.codex_running(),
-        }
     }
 
     /// How `card`, moved back into `claude`, goes on (`carry`), from what is known of its session
@@ -2742,18 +2718,18 @@ mod tests {
         let codex = core.board_add(&project, "At Codex's refill", "", &[]).unwrap().id;
         core.board_schedule(&codex, at, true, CODEX).unwrap();
 
-        core.board_refill(at + minutes(7));
+        core.board_refill(Agent::Claude, at + minutes(7));
         assert_eq!(schedule_of(&core, &refill).map(|schedule| schedule.at), Some(at + minutes(7)));
         assert_eq!(schedule_of(&core, &fixed).map(|schedule| schedule.at), Some(at));
         assert_eq!(schedule_of(&core, &codex).map(|schedule| schedule.at), Some(at));
-        core.board_refill_of(Agent::Codex, at + minutes(3));
+        core.board_refill(Agent::Codex, at + minutes(3));
         assert_eq!(schedule_of(&core, &codex).map(|schedule| schedule.at), Some(at + minutes(3)));
         assert_eq!(schedule_of(&core, &refill).map(|schedule| schedule.at), Some(at + minutes(7)));
         assert_eq!(look(&core, at), [(fixed.clone(), CHOSEN)]);
 
         // Earlier again; the next session's refill is not followed.
-        core.board_refill(at - minutes(2));
-        core.board_refill(at - minutes(2) + 5 * minutes(60));
+        core.board_refill(Agent::Claude, at - minutes(2));
+        core.board_refill(Agent::Claude, at - minutes(2) + 5 * minutes(60));
         assert_eq!(schedule_of(&core, &refill).map(|schedule| schedule.at), Some(at - minutes(2)));
         assert_eq!(look(&core, at - minutes(2) - 1), []);
         assert_eq!(look(&core, at - minutes(2)), [(refill.clone(), CHOSEN)]);
@@ -2762,15 +2738,15 @@ mod tests {
         let passed = core.board_add(&project, "Passed", "", &[]).unwrap().id;
         let before = now_ms() - minutes(1);
         core.board().find_mut(&passed).unwrap().schedule = Some(Schedule { at: before, refill: true, start: CHOSEN, line: false });
-        core.board_refill(now_ms() + minutes(30));
+        core.board_refill(Agent::Claude, now_ms() + minutes(30));
         assert_eq!(schedule_of(&core, &passed).map(|schedule| schedule.at), Some(before));
 
         // A reading that names a moment already past is no refill to wait for: followed, the card
         // would be given at once, or dropped as long past. It keeps its own moment.
         let ahead = core.board_add(&project, "Ahead", "", &[]).unwrap().id;
         core.board_schedule(&ahead, at, true, CHOSEN).unwrap();
-        core.board_refill(now_ms() - minutes(10));
-        core.board_refill(now_ms() - minutes(120));
+        core.board_refill(Agent::Claude, now_ms() - minutes(10));
+        core.board_refill(Agent::Claude, now_ms() - minutes(120));
         assert_eq!(schedule_of(&core, &ahead).map(|schedule| schedule.at), Some(at));
         assert!(look(&core, now_ms()).iter().all(|(id, _)| *id != ahead));
         assert_eq!(schedule_of(&core, &ahead).map(|schedule| schedule.at), Some(at));

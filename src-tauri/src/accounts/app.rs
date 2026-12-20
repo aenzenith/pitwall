@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::sync::{self, SyncReport, SyncServer};
 use super::{check_dir, check_name, listed, login, new_dir, new_id, prepare, shown, unlink, Prepared, MAIN};
+use crate::agent::Agent;
 use crate::i18n::t;
 use crate::settings::ClaudeAccount;
 use crate::{AppState, MAIN as MAIN_WINDOW};
@@ -99,14 +100,14 @@ fn tell_sync(app: &AppHandle, id: &str, state: &'static str, report: Option<Sync
 
 /// The account `id` as listed, when it is another than the main one.
 fn other(app: &AppHandle, id: &str) -> Result<ClaudeAccount, String> {
-    listed(&state(app).core.accounts(), id).cloned().ok_or_else(|| t!("core.accounts.unknown"))
+    listed(&state(app).core.accounts_of(Agent::Claude), id).cloned().ok_or_else(|| t!("core.accounts.unknown"))
 }
 
 /// The account in use from now on. Switched to another than the main one, its MCP servers are
 /// brought level (its switch on) or looked at (off: `differs` when the main one has more).
 pub fn use_account(app: &AppHandle, id: &str) -> Result<(), String> {
     let core = &state(app).core;
-    core.change_accounts(|accounts| {
+    core.change_accounts(Agent::Claude, |accounts| {
         if id == MAIN {
             accounts.in_use = None;
             return Ok(());
@@ -169,7 +170,7 @@ pub fn sync_plan(app: &AppHandle, id: &str) -> Result<SyncReport, String> {
 
 /// A new name; the main account's goes back to the catalog's when it is emptied.
 pub fn rename(app: &AppHandle, id: &str, name: &str) -> Result<(), String> {
-    state(app).core.change_accounts(|accounts| {
+    state(app).core.change_accounts(Agent::Claude, |accounts| {
         if id == MAIN {
             accounts.main_name = match name.trim() {
                 "" => None,
@@ -196,11 +197,11 @@ pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
     let core = &state(app).core;
     // Its sessions keep writing into the folders its links lead to: taken away under them, their
     // logs would go on in folders of its own, apart from the rest.
-    if core.claudes_by_account().get(id).is_some_and(|count| *count > 0) {
-        let name = core.accounts().others.into_iter().find(|account| account.id == id).map(|account| account.name).unwrap_or_default();
+    if core.sessions_by_account(Agent::Claude).get(id).is_some_and(|count| *count > 0) {
+        let name = core.accounts_of(Agent::Claude).others.into_iter().find(|account| account.id == id).map(|account| account.name).unwrap_or_default();
         return Err(t!("core.accounts.running", name = name));
     }
-    let account = core.change_accounts(|accounts| {
+    let account = core.change_accounts(Agent::Claude, |accounts| {
         let at = accounts.others.iter().position(|account| account.id == id).ok_or_else(|| t!("core.accounts.unknown"))?;
         if accounts.in_use.as_deref() == Some(id) {
             accounts.in_use = None;
@@ -215,7 +216,7 @@ pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
     if Path::new(&account.dir).is_dir() {
         let _ = core.account_hook(&account.dir, false);
         if core.settings().radio.on {
-            let _ = core.radio_account(&account.dir, false);
+            let _ = core.radio_account(crate::agent::Agent::Claude, &account.dir, false);
         }
         unlink(&home()?, Path::new(&account.dir));
     }
@@ -223,7 +224,7 @@ pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
 }
 
 pub fn set_sync(app: &AppHandle, id: &str, on: bool) -> Result<(), String> {
-    state(app).core.change_accounts(|accounts| {
+    state(app).core.change_accounts(Agent::Claude, |accounts| {
         let account = accounts.others.iter_mut().find(|account| account.id == id).ok_or_else(|| t!("core.accounts.unknown"))?;
         account.sync = on;
         Ok(())
@@ -249,7 +250,7 @@ pub fn reveal(app: &AppHandle, id: &str) -> Result<(), String> {
 /// The folder a new account named `name` gets.
 pub fn folder(app: &AppHandle, name: &str) -> Result<NewFolder, String> {
     let home = home()?;
-    let dir = new_dir(&home, name, &state(app).core.accounts());
+    let dir = new_dir(&home, name, &state(app).core.accounts_of(Agent::Claude));
     Ok(NewFolder { shown: shown(&home, &dir.to_string_lossy()), exists: dir.is_dir() })
 }
 
@@ -263,7 +264,7 @@ pub fn pick_folder(app: &AppHandle) -> Result<Option<PickedFolder>, String> {
         return Ok(None);
     };
     let path = path.to_string_lossy().into_owned();
-    check_dir(&home, &path, &state(app).core.accounts(), None, true, &state(app).core.codex_folders())?;
+    check_dir(&home, &path, &state(app).core.accounts_of(Agent::Claude), None, true, &state(app).core.codex_folders())?;
     Ok(Some(PickedFolder { shown: shown(&home, &path), path }))
 }
 
@@ -272,7 +273,7 @@ pub fn pick_folder(app: &AppHandle) -> Result<Option<PickedFolder>, String> {
 /// that is done (`finish`), and the folder put back as it was if it isn't.
 pub fn login(app: &AppHandle, name: &str, dir: Option<String>, shared: bool, sync: bool) -> Result<(), String> {
     let home = home()?;
-    let (accounts, codex) = (state(app).core.accounts(), state(app).core.codex_folders());
+    let (accounts, codex) = (state(app).core.accounts_of(Agent::Claude), state(app).core.codex_folders());
     let name = check_name(name, &accounts, None)?;
     let dir = match dir {
         Some(dir) => {
@@ -333,7 +334,7 @@ fn finish(app: &AppHandle, mut account: ClaudeAccount, prepared: &Prepared) {
     // Shared as made: a folder that had a settings file of its own keeps it, hook and all.
     account.shared = core.shares_main_settings(&account.dir);
     let codex = core.codex_folders();
-    let added = core.change_accounts(|accounts| {
+    let added = core.change_accounts(Agent::Claude, |accounts| {
         // Checked again: the list may have changed during the sign-in.
         account.name = check_name(&account.name, accounts, None)?;
         check_dir(&home, &account.dir, accounts, None, true, &codex)?;
@@ -359,7 +360,7 @@ fn finish(app: &AppHandle, mut account: ClaudeAccount, prepared: &Prepared) {
     };
     let radio = match core.settings().radio.on {
         false => "off",
-        true if core.radio_account(&account.dir, true).is_ok() => "added",
+        true if core.radio_account(crate::agent::Agent::Claude, &account.dir, true).is_ok() => "added",
         true => "failed",
     };
     let mcp = Some(sync::plan(&home, &account.dir, &listed_projects(app)).report());

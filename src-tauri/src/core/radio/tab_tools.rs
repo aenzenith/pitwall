@@ -274,10 +274,7 @@ impl Core {
     /// The tab the calling session runs in, one of Pitwall's.
     fn radio_own_tab(&self, agent: Agent, session: Option<&str>) -> Option<u64> {
         let session = session?;
-        let running = match agent {
-            Agent::Claude => self.running_cached(),
-            Agent::Codex => self.codex_running(),
-        }?;
+        let running = self.running_of(agent)?;
         let lineage = running.get(session)?.lineage.clone();
         self.pitwall_terminal(&lineage).map(|(tab, _)| tab)
     }
@@ -298,11 +295,7 @@ impl Core {
             if terminals.is_empty() || !self.agent_on(agent) {
                 continue;
             }
-            let running = match agent {
-                Agent::Claude => self.running_cached(),
-                Agent::Codex => self.codex_running(),
-            };
-            let Some(running) = running else {
+            let Some(running) = self.running_of(agent) else {
                 continue;
             };
             for (tab, (session, _)) in tab_sessions(&running, &shells, &terminals) {
@@ -400,7 +393,7 @@ impl Core {
     fn radio_tab_list(self: &Arc<Self>, agent: Agent, project: &ProjectView, session: Option<&str>) -> Outcome {
         let own = self.radio_own_tab(agent, session);
         let seen = self.radio_seen(self.radio_tabs(project));
-        let (claudes, codexes) = (self.accounts(), self.codex_accounts());
+        let accounts: HashMap<Agent, AccountSettings> = Agent::ALL.into_iter().map(|agent| (agent, self.accounts_of(agent))).collect();
         let cards: HashMap<u64, String> = {
             let board = self.board();
             board
@@ -420,13 +413,8 @@ impl Core {
         for tab in seen.iter().take(TABS_LISTED_MAX) {
             let view = &tab.view;
             let mut line = format!("- tab {}: {} \"{}\", {}", view.id, kind_of(view), named(view), tab.state);
-            let accounts = match view.kind.as_str() {
-                "chat" if chat_agent(view) == Agent::Codex => Some((Agent::Codex, &codexes)),
-                "claude" | "chat" => Some((Agent::Claude, &claudes)),
-                "codex" => Some((Agent::Codex, &codexes)),
-                _ => None,
-            };
-            if let Some((tab_agent, accounts)) = accounts {
+            let tab_agent = if view.kind == "chat" { Some(chat_agent(view)) } else { Agent::of_tab(&view.kind) };
+            if let Some((tab_agent, accounts)) = tab_agent.and_then(|agent| Some((agent, accounts.get(&agent)?))) {
                 line.push_str(&format!(", {}'s account {}", tab_agent.name(), account_word(accounts, view.account.as_deref())));
             }
             if let Some((_, id)) = &tab.session {
@@ -596,7 +584,7 @@ impl Core {
         }
         self.notify();
 
-        let accounts = self.tab_accounts(tab_agent);
+        let accounts = self.accounts_of(tab_agent);
         let mut said = format!(
             "Opened tab {}: a {} \"{}\" with {}'s account {}, in this project's terminal panel, in the background. Wait for it with tab_wait, and read its answer with tab_result once its turn is over.",
             view.id,
@@ -763,11 +751,7 @@ impl Core {
                 let Some((_, session)) = self.tab_seen(id).filter(|(seen, _)| *seen == agent) else {
                     return refused(format!("Pitwall saw no session in tab {id} \"{name}\", so there is none to start again in it."));
                 };
-                let elsewhere = match agent {
-                    Agent::Claude => self.liveness(&session),
-                    Agent::Codex => self.codex_liveness(&session),
-                };
-                if let Liveness::Running { .. } = elsewhere {
+                if let Liveness::Running { .. } = self.liveness_of(agent, &session) {
                     return refused(format!("The session of tab {id} \"{name}\" runs elsewhere: it isn't started a second time."));
                 }
                 let held = {
@@ -813,14 +797,6 @@ impl Core {
         }
     }
 
-    /// `agent`'s accounts as the settings hold them.
-    fn tab_accounts(&self, agent: Agent) -> AccountSettings {
-        match agent {
-            Agent::Claude => self.accounts(),
-            Agent::Codex => self.codex_accounts(),
-        }
-    }
-
     /// The accounts of each agent that is on, by the names `account` takes: `main`, then each
     /// other whose folder is there.
     fn tab_account_names(&self) -> String {
@@ -829,7 +805,7 @@ impl Core {
             if !self.agent_on(agent) {
                 continue;
             }
-            let accounts = self.tab_accounts(agent);
+            let accounts = self.accounts_of(agent);
             let names: Vec<String> = std::iter::once(MAIN.to_string()).chain(accounts.others.iter().filter(|account| Path::new(&account.dir).is_dir()).map(|account| account.name.clone())).collect();
             parts.push(format!("{}'s {}", agent.name(), names.join(", ")));
         }
@@ -842,7 +818,7 @@ impl Core {
     /// (Claude's, as Claude Code says it) or it isn't signed in (Codex's). An answer names
     /// accounts by their names alone, never a folder.
     pub(super) fn tab_account(&self, agent: Agent, word: &str) -> Result<String, String> {
-        let accounts = self.tab_accounts(agent);
+        let accounts = self.accounts_of(agent);
         let name = agent.name();
         let main = word.eq_ignore_ascii_case(MAIN) || accounts.main_name.as_deref().is_some_and(|own| own.trim().eq_ignore_ascii_case(word));
         let other = match main {
@@ -865,32 +841,8 @@ impl Core {
         if dir.as_deref().is_some_and(|dir| !Path::new(dir).is_dir()) {
             return Err(format!("The folder of {name}'s account \"{shown}\" isn't there any more, so no tab is opened with it. {}", self.tab_account_names()));
         }
-        match agent {
-            Agent::Claude => {
-                let now = now_ms() as i64;
-                if let Some(end) = self.login_end_of(&id, dir.as_deref()).filter(|end| end.logged_in == Some(false) || end.ends_at.is_some_and(|at| at <= now)) {
-                    let said = match end.ends_at.filter(|at| *at <= now && end.logged_in != Some(false)) {
-                        Some(at) => {
-                            let (year, month, day) = crate::clock::local_date(at as u64);
-                            format!("The claude.ai sign-in of Claude's account \"{shown}\" ended on {year}-{month:02}-{day:02}")
-                        }
-                        None => format!("Claude's account \"{shown}\" isn't signed in"),
-                    };
-                    return Err(format!(
-                        "{said}, so a tab opened with it couldn't work. The user signs it in again in Pitwall: Settings › Claude › Accounts. {}",
-                        self.tab_account_names()
-                    ));
-                }
-            }
-            Agent::Codex => {
-                let home = dir.as_ref().map_or_else(|| self.codex_main_home(), PathBuf::from);
-                if !crate::codex_usage::signed_in(&home) {
-                    return Err(format!(
-                        "Codex's account \"{shown}\" isn't signed in, so a tab opened with it couldn't work. The user signs it in in Pitwall: Settings › Agents › Codex. {}",
-                        self.tab_account_names()
-                    ));
-                }
-            }
+        if let Some(said) = agent.module().signed_out(self, &id, dir.as_deref(), &shown) {
+            return Err(format!("{said} {}", self.tab_account_names()));
         }
         Ok(id)
     }

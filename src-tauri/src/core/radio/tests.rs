@@ -278,7 +278,7 @@ fn the_endpoint_answers_only_who_shows_its_key() {
     pad.core.radio_start();
     assert!(!file.exists());
 
-    pad.core.radio_turn(true).unwrap();
+    pad.core.radio_switch(Agent::Claude, true).unwrap();
     // On Windows the user's own folder keeps it from others (its access list).
     #[cfg(unix)]
     {
@@ -306,7 +306,7 @@ fn the_endpoint_answers_only_who_shows_its_key() {
     assert_eq!(pad.cards(), [(alpha.clone(), "a card".to_string())]);
 
     // Off again: the file goes, and the key that worked opens nothing.
-    pad.core.radio_turn(false).unwrap();
+    pad.core.radio_switch(Agent::Claude, false).unwrap();
     assert!(!file.exists());
     assert!(say(endpoint.port, &[hello(&endpoint.key), card]).is_empty());
     assert_eq!(pad.cards().len(), 1);
@@ -320,7 +320,7 @@ fn the_endpoint_answers_only_who_shows_its_key() {
 fn silent_strangers_keep_no_caller_out() {
     let pad = paddock(false);
     let alpha = pad.project("alpha");
-    pad.core.radio_turn(true).unwrap();
+    pad.core.radio_switch(Agent::Claude, true).unwrap();
     let endpoint: Endpoint = serde_json::from_str(&fs::read_to_string(pad.core.radio_file()).unwrap()).unwrap();
     let hello = serde_json::to_string(&Hello { v: mcp::ENDPOINT_VERSION, key: endpoint.key.clone() }).unwrap();
     let card = |title: &str| serde_json::to_string(&Call { cwd: alpha.clone(), ppid: 0, tool: "board_add".into(), pilot: false, args: json!({ "title": title }) }).unwrap();
@@ -346,5 +346,5 @@ fn silent_strangers_keep_no_caller_out() {
         let read = stranger.read(&mut [0u8; 1]);
         assert!(matches!(read, Ok(0)) || read.as_ref().is_err_and(|error| error.kind() == std::io::ErrorKind::ConnectionReset), "{read:?}");
     }
-    pad.core.radio_turn(false).unwrap();
+    pad.core.radio_switch(Agent::Claude, false).unwrap();
 }

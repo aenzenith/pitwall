@@ -1283,15 +1283,9 @@ impl Core {
         if !is_session_id(session) || !self.agent_on(agent) {
             return (None, true);
         }
-        match agent {
-            Agent::Claude => match self.session_log(session) {
-                Some((log, _)) => (crate::claude::last_message(&log), true),
-                None => (None, false),
-            },
-            Agent::Codex => match self.codex_rollout(session) {
-                Some((_, file, _)) => (crate::codex::message_in(&file), true),
-                None => (None, false),
-            },
+        match self.log_of(agent, session) {
+            Some(log) => (agent.module().said(&log), true),
+            None => (None, false),
         }
     }
 
@@ -1414,19 +1408,13 @@ impl Core {
         let session = record.session.clone().filter(|session| is_session_id(session)).ok_or_else(|| t!("core.laps.error.noSession"))?;
         let agent = record.agent.unwrap_or(Agent::Claude);
         if !self.agent_on(agent) {
-            return Err(t!(match agent {
-                Agent::Claude => "board.agentOff.claude",
-                Agent::Codex => "board.agentOff.codex",
-            }));
+            return Err(Self::off_for_work(agent));
         }
         // The run's own tab, its agent still there: the session goes on in it.
         if let Some(id) = last.filter(|&tab| self.terminal_sessions().contains_key(&tab) && self.lap_tab_holds(tab, &mut None)) {
             return Ok(LapTerminal::Tab { id });
         }
-        let liveness = match agent {
-            Agent::Claude => self.liveness(&session),
-            Agent::Codex => self.codex_liveness(&session),
-        };
+        let liveness = self.liveness_of(agent, &session);
         if let Liveness::Running { lineage, .. } = &liveness {
             if let Some((id, path)) = self.pitwall_terminal(lineage) {
                 if self.terminal_apart(id) {
@@ -1440,18 +1428,8 @@ impl Core {
                 return Ok(LapTerminal::Elsewhere);
             }
         }
-        let (launch, account) = match agent {
-            Agent::Claude => {
-                if !matches!(liveness, Liveness::Ended | Liveness::Stopped) {
-                    return Err(t!(if self.session_log(&session).is_some() { "core.laps.error.sessionUnsure" } else { "core.laps.error.noSession" }));
-                }
-                (Launch::resume(agent, session.clone(), read_only), record.account.clone().unwrap_or_else(|| crate::accounts::MAIN.to_string()))
-            }
-            Agent::Codex => {
-                let (account, _, _) = self.codex_rollout(&session).ok_or_else(|| t!("core.laps.error.noSession"))?;
-                (Launch::resume(agent, session.clone(), read_only), account)
-            }
-        };
+        let account = agent.module().opens_for_lap(self, &session, &liveness, record.account.as_deref())?;
+        let launch = Launch::resume(agent, session.clone(), read_only);
         // The run's own tab, its agent gone (its shell alone): the session goes on in a new one.
         if let Some(tab) = last {
             self.lap_terminal_left(tab);

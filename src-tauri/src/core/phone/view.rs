@@ -121,12 +121,8 @@ impl Core {
         // Where the sessions in no tab of Pitwall's run, of an agent that has one, as the radio's
         // `team_status` reads it.
         let outside = |agent: Agent| snapshot.projects.iter().flat_map(|project| &project.claude_sessions).any(|session| session.agent == agent && tab_of_session(agent, &session.id).is_none());
-        let claude_runs = if outside(Agent::Claude) { self.running_cached() } else { None };
-        let codex_runs = if outside(Agent::Codex) { self.codex_running() } else { None };
-        let in_vscode = |agent: Agent, id: &str| {
-            let runs = if agent == Agent::Codex { codex_runs.as_ref() } else { claude_runs.as_ref() };
-            runs.and_then(|runs| runs.get(id)).is_some_and(|run| run.in_vscode())
-        };
+        let runs = self.running_by(outside, Self::running_of);
+        let in_vscode = |agent: Agent, id: &str| runs.get(&agent).and_then(|runs| runs.get(id)).is_some_and(|run| run.in_vscode());
         let board = self.board_state();
         let mut projects = Vec::new();
         let mut sessions = Vec::new();

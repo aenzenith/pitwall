@@ -19,16 +19,19 @@ pub mod login_end;
 pub mod sync;
 
 use std::collections::hash_map::RandomState;
+use std::ffi::OsString;
 use std::fs;
 use std::hash::BuildHasher;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use crate::agent::Agent;
 use crate::i18n::t;
-use crate::settings::{AccountSettings, ClaudeAccount};
+use crate::settings::{AccountSettings, ClaudeAccount, Settings};
 use crate::usage::UsageState;
 
 /// The main account's id, wherever an account is named by one.
@@ -366,6 +369,46 @@ pub fn start_with<'a>(accounts: &'a AccountSettings, id: Option<&str>) -> Result
             Ok(Some(account))
         }
         None => Ok(accounts.in_use.as_deref().and_then(|id| listed(accounts, id)).filter(|account| Path::new(&account.dir).is_dir())),
+    }
+}
+
+/// `agent`'s accounts as `settings` hold them.
+pub fn of(settings: &Settings, agent: Agent) -> &AccountSettings {
+    agent.module().accounts(settings)
+}
+
+/// The account a session of `agent` starts with, among its own (`start_with`): its id and the folder
+/// it is given, none for the main one.
+pub fn start_of(settings: &Settings, agent: Agent, id: Option<&str>) -> Result<Option<(String, PathBuf)>, String> {
+    Ok(start_with(of(settings, agent), id)?.map(|account| (account.id.clone(), PathBuf::from(&account.dir))))
+}
+
+/// The id of the account in use among `accounts`, as a session would start with it (`start_with`):
+/// the main one's unless another listed one, whose folder is there, is.
+pub fn in_use_id(accounts: &AccountSettings) -> String {
+    match start_with(accounts, None) {
+        Ok(Some(account)) => account.id.clone(),
+        _ => MAIN.to_string(),
+    }
+}
+
+/// What a process of `agent` run with the account whose folder is `dir` (none: the main one) has of
+/// the accounts in its environment, each variable set or (none) taken out, whatever Pitwall was
+/// started with. The variables of Claude's accounts are taken out for every agent: a Claude started
+/// under one is the main account's, which is Claude Code without them. Then come the agent's own
+/// (`AgentModule::account_env`), for another account alone: the main one never gets any.
+pub fn env_of(agent: Agent, dir: Option<&Path>) -> Vec<(&'static str, Option<OsString>)> {
+    let given = dir.map(|dir| agent.module().account_env(dir)).unwrap_or_default();
+    [(ENV, None), (MEMORY_ENV, None)].into_iter().chain(given.into_iter().map(|(name, value)| (name, Some(value)))).collect()
+}
+
+/// `command` with `env_of`.
+pub fn give(command: &mut Command, agent: Agent, dir: Option<&Path>) {
+    for (name, value) in env_of(agent, dir) {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
     }
 }
 

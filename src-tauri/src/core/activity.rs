@@ -475,12 +475,8 @@ impl Core {
             .collect()
     }
 
-    /// The day's tokens as they stand at `t`, written into that moment's day.
-    pub(super) fn record_spend(&self, t: u64, record: &SpendRecord) {
-        self.record_spend_of(Agent::Claude, t, record);
-    }
-
-    /// `record_spend` of `agent`'s tokens (`Agent::spend_kind`).
+    /// The day's tokens of `agent` as they stand at `t`, written into that moment's day
+    /// (`Agent::spend_kind`).
     pub(super) fn record_spend_of(&self, agent: Agent, t: u64, record: &SpendRecord) {
         let state = match (record.week, record.estimated) {
             (None, _) => "unread",

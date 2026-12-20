@@ -281,11 +281,7 @@ impl Core {
         if self.lap_sessions().contains(session) {
             return true;
         }
-        let running = match agent {
-            Agent::Claude => self.running_cached(),
-            Agent::Codex => self.codex_running(),
-        };
-        let lineage = running.and_then(|running| running.get(session).map(|run| run.lineage.clone()));
+        let lineage = self.running_of(agent).and_then(|running| running.get(session).map(|run| run.lineage.clone()));
         lineage.is_some_and(|lineage| self.pitwall_terminal(&lineage).is_some_and(|(tab, _)| self.terminal_apart(tab)))
     }
 

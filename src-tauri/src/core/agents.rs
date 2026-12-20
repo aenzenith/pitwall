@@ -1,20 +1,230 @@
 //! Which coding agents are on (`agent.rs`): as Settings › Agents says, else Claude, and another
 //! agent once its home folder is found. Looking for that folder is the only thing done for an
 //! agent that is off; nothing of it is read, watched or counted (`agent_on`).
+//!
+//! And what the core asks of each of them (`AgentCore`): every agent answers in a file of its own
+//! beside this one (`agents/claude.rs`, `agents/codex.rs`), reached through `Agent::module`.
 
+use super::radio::register::Listed;
+use super::rest::Weighed;
+use super::reveal::Liveness;
+use super::sessions::Running;
 use super::*;
 use crate::agent::AgentInfo;
+use crate::fuel::{Fuel, Held};
+use crate::process::ProcessInfo;
+use crate::usage::{UsageState, Window};
 
-/// The agents whose home folder is there now: Claude always (its own checks say more), any other
-/// by one look at its home folder, nothing inside it.
+mod claude;
+mod codex;
+
+/// What the core asks of an agent: where its sessions stand, where they are written down, how one is
+/// opened again. What an agent leaves out can't be told of it, so one Pitwall only starts answers
+/// nothing here. Two agents may look alike in one of these and not be: each keeps its own rule, never
+/// another's with an exception. What one agent alone does (Codex's sessions found by their rollouts,
+/// tied back to their tabs, telling of themselves) is not asked here: it stays in that agent's own
+/// files.
+pub trait AgentCore: Sync {
+    /// Its main account's folder; none when Pitwall keeps no place for it.
+    fn folder(&self, _cfg: &CoreConfig) -> Option<PathBuf> {
+        None
+    }
+
+    /// Whether it is on this Mac, by one look at that folder, nothing inside it.
+    fn found(&self, cfg: &CoreConfig) -> bool {
+        self.folder(cfg).is_some_and(|folder| folder.is_dir())
+    }
+
+    /// Its sessions whose process runs, by session id, as last read (`Core::running_of`). None
+    /// while it is off, or when nothing could be read.
+    fn running(&self, _core: &Core) -> Option<HashMap<String, Running>> {
+        None
+    }
+
+    /// `running`, its own files read again where it has some (`Core::running_now`).
+    fn running_now(&self, core: &Core) -> Option<HashMap<String, Running>> {
+        self.running(core)
+    }
+
+    /// `running` as it is at this moment, whatever was last read (`Core::running_afresh`).
+    fn running_afresh(&self, core: &Core) -> Option<HashMap<String, Running>> {
+        self.running_now(core)
+    }
+
+    /// Whether `session` runs.
+    fn liveness(&self, _core: &Core, _session: &str) -> Liveness {
+        Liveness::Unknown
+    }
+
+    /// The file `session` is written down in; none when there is none.
+    fn log(&self, _core: &Core, _session: &str) -> Option<PathBuf> {
+        None
+    }
+
+    /// What the agent last said in the session written down in `log`.
+    fn said(&self, _log: &Path) -> Option<String> {
+        None
+    }
+
+    /// Those of its sessions (`running`) that are at work.
+    fn at_work(&self, _core: &Core, _running: &HashMap<String, Running>) -> HashSet<String> {
+        HashSet::new()
+    }
+
+    /// Whether `session`, which a record put by, is opened again after a start (`launch_of`).
+    fn comes_back(&self, _core: &Core, _session: &str) -> bool {
+        false
+    }
+
+    /// Whether a tab's session of it may rest, by its own word of where the session stands; what
+    /// holds for every agent was looked at before (`rest::may_rest`).
+    fn may_rest(&self, _weighed: &Weighed) -> bool {
+        false
+    }
+
+    /// Whether `process` is the agent's own, not another one in its tab.
+    fn is_own(&self, _process: &ProcessInfo) -> bool {
+        false
+    }
+
+    /// The `status` a session that rests stands with (`Core::stand_in`), where its own running ones
+    /// have one.
+    fn idle_status(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Asked to end, it leaves its terminal's modes on, which are then put off for it.
+    fn leaves_modes_on(&self) -> bool {
+        true
+    }
+
+    /// `run`, started again after its rest, can be given what was typed meanwhile.
+    fn is_up(&self, _run: &Running) -> bool {
+        true
+    }
+
+    /// Its accounts' limits and today's tokens, as last read (`fuel.rs`).
+    fn fuel(&self, _fuel: &Fuel) -> Held {
+        Held::default()
+    }
+
+    /// What is said of an account's limits before they were first read; none: nothing is.
+    fn unread(&self) -> Option<UsageState> {
+        None
+    }
+
+    /// The refill a card or a job can wait for, as `state` has it; none when it isn't ahead.
+    fn refill(&self, _state: &UsageState) -> Option<u64> {
+        None
+    }
+
+    /// Whether `state` can be trusted on `window` at `now` (ms) for the alert (`Fuel::alert`).
+    fn alerts(&self, _state: &UsageState, _window: &Window, _now: i64) -> bool {
+        false
+    }
+
+    /// The listed project a session's tokens go to when the day's file doesn't know the session:
+    /// told from `folder`, where the agent's logs say it was (`SessionSpend::folder`).
+    fn project_of(&self, _folder: &str, _listed: &[String]) -> Option<String> {
+        None
+    }
+
+    /// Its mark in the menu bar beside its fuel: a shape alone, filled with the bar's ink.
+    #[cfg(target_os = "macos")]
+    fn mark(&self) -> Option<&'static [u8]> {
+        None
+    }
+
+    /// Whether `dir` is another account's folder than the main one's (`main`), and there: what
+    /// Pitwall puts into every account goes there too.
+    fn is_other(&self, _main: &Path, dir: &Path) -> bool {
+        dir.is_dir()
+    }
+
+    /// Whether another account's folder `dir` keeps its sessions apart from the main account's, for
+    /// the Fuel page; `home` is the user's.
+    fn keeps_apart(&self, _home: &Path, _dir: &Path) -> bool {
+        false
+    }
+
+    /// Pitwall's hook in another account's folder `dir`, for the Fuel page, where each account has
+    /// one of its own to trust.
+    fn hook_in(&self, _core: &Core, _dir: &Path) -> Option<HookState> {
+        None
+    }
+
+    /// Takes Pitwall's hook out of the account whose folder is `dir`, the main one's (`main`) with
+    /// what only it has (its script): an uninstall (`uninstall.rs`).
+    fn take_hook(&self, _dir: &Path, _registry: &Path, _main: bool) {}
+
+    /// Pitwall put among its MCP servers through its own CLI, for the account whose folder is `dir`
+    /// (none: the main one).
+    fn radio_put(&self, _dir: Option<&Path>) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Pitwall taken out of them; not being there is as good.
+    fn radio_take(&self, _dir: Option<&Path>) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// What its main account has under Pitwall's name, as its CLI says.
+    fn radio_listed(&self) -> Listed {
+        Listed::Unknown
+    }
+
+    /// The folders of its accounts changed (one added, removed).
+    fn accounts_moved(&self, _core: &Core) {}
+
+    /// Why a session can't work with its account `id`, named `shown`, whose folder is `dir` (none:
+    /// the main one), when its sign-in is known to be missing or over: said to an agent over the
+    /// radio (`tab_account`), the account by its name alone.
+    fn signed_out(&self, _core: &Core, _id: &str, _dir: Option<&str>, _shown: &str) -> Option<String> {
+        None
+    }
+
+    /// How `session` of the project at `path` is opened again from a phone (`resume_for_phone`):
+    /// whether it runs, the account it goes on with (none: the one in use) and whether read-only;
+    /// else why not, in the protocol's word.
+    fn opens_for_phone(&self, _core: &Core, _path: &str, _session: &str) -> Result<(Liveness, Option<String>, bool), &'static str> {
+        Err("gone")
+    }
+
+    /// The account a lap's `session` is opened again with for its result's terminal
+    /// (`lap_terminal`), which runs in no tab of Pitwall's: `liveness` is what was told of it,
+    /// `account` the run's own.
+    fn opens_for_lap(&self, _core: &Core, _session: &str, _liveness: &Liveness, _account: Option<&str>) -> Result<String, String> {
+        Err(t!("core.laps.error.noSession"))
+    }
+}
+
+/// Pitwall's hook in an agent, as it was last looked at (`Inner::hooks`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct HookSeen {
+    pub state: HookState,
+    pub outdated: bool,
+}
+
+impl HookSeen {
+    /// Claude Code runs the hook as soon as it is in its settings.
+    pub fn of_claude(installed: bool, outdated: bool) -> Self {
+        Self { state: if installed { HookState::Working } else { HookState::Missing }, outdated }
+    }
+
+    pub fn installed(self) -> bool {
+        self.state != HookState::Missing
+    }
+}
+
+impl Inner {
+    pub(super) fn hook(&self, agent: Agent) -> HookSeen {
+        self.hooks.get(&agent).copied().unwrap_or_default()
+    }
+}
+
+/// The agents that are on this Mac now (`AgentCore::found`).
 pub(super) fn look(cfg: &CoreConfig) -> HashSet<Agent> {
-    Agent::ALL
-        .into_iter()
-        .filter(|agent| match agent {
-            Agent::Claude => true,
-            Agent::Codex => cfg.codex_home.is_dir(),
-        })
-        .collect()
+    Agent::ALL.into_iter().filter(|agent| agent.module().found(cfg)).collect()
 }
 
 /// Whether `agent` is followed, as the settings and the last look say.
@@ -27,10 +237,7 @@ pub(super) fn agent_infos(inner: &Inner) -> Vec<AgentInfo> {
     Agent::ALL
         .into_iter()
         .map(|agent| {
-            let (hook, hook_outdated) = match agent {
-                Agent::Claude => (if inner.claude_hook { HookState::Working } else { HookState::Missing }, inner.claude_hook_outdated),
-                Agent::Codex => (inner.codex_hook, inner.codex_hook_outdated),
-            };
+            let hook = inner.hook(agent);
             let found = inner.found.contains(&agent);
             AgentInfo {
                 id: agent,
@@ -39,8 +246,8 @@ pub(super) fn agent_infos(inner: &Inner) -> Vec<AgentInfo> {
                 found,
                 undecided: !agent.is_claude() && found && inner.settings.agents.of(agent).on.is_none() && !inner.settings.agents.of(agent).told,
                 caps: agent.caps(),
-                hook,
-                hook_outdated,
+                hook: hook.state,
+                hook_outdated: hook.outdated,
             }
         })
         .collect()
@@ -50,6 +257,52 @@ impl Core {
     /// Whether `agent` is followed now (`agent_on`).
     pub fn agent_on(&self, agent: Agent) -> bool {
         agent_on(&self.lock(), agent)
+    }
+
+    /// The folder of `agent`'s main account.
+    pub fn agent_folder(&self, agent: Agent) -> PathBuf {
+        agent.module().folder(&self.cfg).unwrap_or_default()
+    }
+
+    /// What is said of `agent` being off where a tab of it was to open.
+    pub(super) fn off_in_tab(agent: Agent) -> String {
+        t!(&format!("terminal.{}Off", agent.id()))
+    }
+
+    /// What is said of `agent` being off where a card or a job was to go to it.
+    pub(super) fn off_for_work(agent: Agent) -> String {
+        t!(&format!("board.agentOff.{}", agent.id()))
+    }
+
+    /// The sessions of `agent` whose process runs, as last read (`AgentCore::running`).
+    pub(super) fn running_of(&self, agent: Agent) -> Option<HashMap<String, Running>> {
+        agent.module().running(self)
+    }
+
+    /// `running_of`, the agent's own files read again (`AgentCore::running_now`).
+    pub(super) fn running_now(&self, agent: Agent) -> Option<HashMap<String, Running>> {
+        agent.module().running_now(self)
+    }
+
+    /// `running_of` at this moment (`AgentCore::running_afresh`).
+    pub(super) fn running_afresh(&self, agent: Agent) -> Option<HashMap<String, Running>> {
+        agent.module().running_afresh(self)
+    }
+
+    /// The running sessions of each agent `asked` holds, as `read` reads them; one nothing could be
+    /// read of isn't there.
+    pub(super) fn running_by(&self, asked: impl Fn(Agent) -> bool, read: impl Fn(&Self, Agent) -> Option<HashMap<String, Running>>) -> HashMap<Agent, HashMap<String, Running>> {
+        Agent::ALL.into_iter().filter(|agent| asked(*agent)).filter_map(|agent| Some((agent, read(self, agent)?))).collect()
+    }
+
+    /// Whether a session of `agent` runs (`AgentCore::liveness`).
+    pub(super) fn liveness_of(&self, agent: Agent, session: &str) -> Liveness {
+        agent.module().liveness(self, session)
+    }
+
+    /// The file a session of `agent` is written down in (`AgentCore::log`).
+    pub(super) fn log_of(&self, agent: Agent, session: &str) -> Option<PathBuf> {
+        agent.module().log(self, session)
     }
 
     /// Looks for the agents' home folders again (Settings › Agents opened, the user's asking);
@@ -143,10 +396,7 @@ impl Core {
         Agent::ALL
             .into_iter()
             .map(|agent| {
-                let folder = match agent {
-                    Agent::Claude => self.cfg.claude_dir.parent().map_or_else(|| self.cfg.claude_dir.clone(), Path::to_path_buf),
-                    Agent::Codex => self.cfg.codex_home.clone(),
-                };
+                let folder = self.agent_folder(agent);
                 let asked = {
                     let inner = self.lock();
                     agent_on(&inner, agent) && inner.found.contains(&agent)
@@ -262,7 +512,7 @@ mod tests {
         let account = tmp.path().join("account");
         fs::create_dir_all(&account).unwrap();
         let other = crate::settings::ClaudeAccount { id: "a".into(), name: "Work".into(), dir: account.to_string_lossy().into_owned(), shared: true, sync: true };
-        core.change_accounts(|accounts| {
+        core.change_accounts(Agent::Claude, |accounts| {
             accounts.others.push(other);
             Ok(())
         })
@@ -278,5 +528,30 @@ mod tests {
         assert!(claude_scanned(&again), "on: followed again");
         assert!(account.join("rules").is_dir(), "its account has the main one's rules");
         assert_eq!(again.last_message(id).as_deref(), Some("Done here."));
+    }
+
+    /// A card that waits is given, unattended, at the moment its agent's limits name: Claude's
+    /// 5-hour session alone, never its week; Codex's 5-hour window, its week only on a plan without
+    /// one. A refill already past is none. At a wrong moment a session starts with nobody looking and
+    /// spends what is left of the limit, or the card is never given.
+    #[test]
+    fn each_agent_waits_for_its_own_refill() {
+        use crate::usage::{Status, Usage};
+        let now = now_ms() as i64;
+        let state = |windows: &[(&str, i64)]| UsageState {
+            status: Status::Ready,
+            usage: Some(Usage { windows: windows.iter().map(|(id, at)| Window { id: (*id).into(), name: None, used: 40.0, resets_at: Some(now + at) }).collect(), extra: None }),
+            ..UsageState::loading()
+        };
+        let (soon, later) = (60_000, 600_000);
+        let cases = [
+            (state(&[("five_hour", soon), ("seven_day", later)]), Some(soon), Some(soon)),
+            (state(&[("seven_day", later)]), None, Some(later)),
+            (state(&[("five_hour", -soon), ("seven_day", later)]), None, None),
+        ];
+        for (state, claude, codex) in cases {
+            let at = |agent: Agent| agent.module().refill(&state).map(|at| at as i64 - now);
+            assert_eq!((at(Agent::Claude), at(Agent::Codex)), (claude, codex));
+        }
     }
 }

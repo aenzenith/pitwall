@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use super::layout::SavedLayout;
 use super::restore::{write_private, HeldTab};
-use super::reveal::{is_session_id, Liveness, Opened};
+use super::reveal::{is_session_id, Opened};
 use super::shells::{shell_or_none, Shell};
 use super::terminal::{Launch, TAB_NAME_MAX};
 use super::*;
@@ -422,10 +422,7 @@ impl Core {
     /// What a tab comes back as: its agent's session going on, or a shell. None for a session
     /// that isn't known to have ended: a running session is never opened a second time
     /// (`reveal.rs`), so its tab stays away; so does an agent's session while that agent is off.
-    /// A Codex session that a `codex` process no hook tied may hold (`codex_runs_unseen`: the
-    /// Codex plugin of Claude Code leaves its app server running) comes back all the same, as a
-    /// click opens it: Codex lets one process at a time write a thread, so a second one says so
-    /// in its tab and writes nothing (the user's word, 2026-11-03).
+    /// What can't be told is each agent's own rule (`AgentCore::comes_back`).
     fn launch_of(&self, tab: &OpenTab) -> Option<Launch> {
         let Some(session) = &tab.session else {
             return Some(Launch::Shell { shell: tab.shell, elevated: false });
@@ -434,15 +431,7 @@ impl Core {
         if !self.agent_on(tab.agent) {
             return None;
         }
-        let back = match tab.agent {
-            Agent::Claude => matches!(self.liveness(&session), Liveness::Stopped | Liveness::Ended),
-            Agent::Codex => match self.codex_liveness(&session) {
-                Liveness::Stopped | Liveness::Ended => true,
-                Liveness::Running { .. } => false,
-                Liveness::Unknown => self.codex_running().is_some() && self.codex_rollout(&session).is_some(),
-            },
-        };
-        back.then(|| Launch::resume(tab.agent, session, tab.read_only))
+        tab.agent.module().comes_back(self, &session).then(|| Launch::resume(tab.agent, session, tab.read_only))
     }
 
     /// One tab of the record opened again in `path`: a chat as a chat on its session, any other
@@ -526,6 +515,7 @@ impl Core {
 
 #[cfg(all(test, unix))]
 mod tests {
+    use super::super::reveal::Liveness;
     use super::*;
 
     fn core_in(tmp: &Path) -> Arc<Core> {
@@ -855,6 +845,58 @@ mod tests {
         // for it, and the tab stays away rather than start Claude or Codex on that id.
         let codex = OpenTab { session: Some(id.into()), agent: Agent::Codex, ..OpenTab::default() };
         assert_eq!(core.launch_of(&codex), None);
+    }
+
+    /// Codex lets one process at a time write a thread, Claude Code two. So a session that can't be
+    /// told to have ended (Claude Code lists no running sessions; a `codex` nobody tied may hold it)
+    /// comes back for Codex alone, in a new tab, with the account whose home has its rollout, and a
+    /// lap's and a phone's tab ask the same rule; Claude's stays away from each of them.
+    #[cfg(unix)]
+    #[test]
+    fn what_cant_be_told_to_have_ended_comes_back_for_codex_alone() {
+        use crate::codex::tests::{write_rollouts, CLI, CLI_ID};
+        use std::os::unix::process::CommandExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let id = "9bb85e86-f618-4861-9858-03ec8fc36c28";
+        let project = tmp.path().join("claude").join("projects").join(crate::claude::encode_project_path("/paddock"));
+        fs::create_dir_all(&project).unwrap();
+        fs::write(project.join(format!("{id}.jsonl")), "{}\n").unwrap();
+        write_rollouts(&tmp.path().join("codex"), &[(CLI_ID, CLI)]);
+
+        let core = core_in(tmp.path());
+        core.look_for_agents();
+        core.follow_agents();
+        let _elsewhere = Sleeper(std::process::Command::new("/bin/sleep").arg0("codex").arg("30").spawn().unwrap());
+
+        let main = Some(crate::accounts::MAIN.to_string());
+        let cases = [
+            (Agent::Claude, id, None, (Liveness::Unknown, None, false), None),
+            (Agent::Codex, CLI_ID, Some(Launch::resume(Agent::Codex, CLI_ID.into(), false)), (Liveness::Ended, main.clone(), false), main),
+        ];
+        for (agent, session, launch, phone, lap) in cases {
+            let liveness = core.liveness_of(agent, session);
+            assert_eq!(liveness, Liveness::Unknown, "{agent:?}");
+            assert_eq!(core.launch_of(&OpenTab { session: Some(session.into()), agent, ..OpenTab::default() }), launch, "{agent:?}");
+            assert_eq!(agent.module().opens_for_phone(&core, "/paddock", session), Ok(phone), "{agent:?}");
+            assert_eq!(agent.module().opens_for_lap(&core, session, &liveness, None).ok(), lap, "{agent:?}");
+        }
+
+        // One a card started read-only is opened from a phone read-only too.
+        let card = serde_json::json!({ "id": "1", "path": "/paddock", "title": "Card", "column": "done", "createdAt": 1, "movedAt": 1, "session": CLI_ID, "start": { "agent": "codex", "codex": { "mode": "readOnly" } } });
+        core.board().cards.push(serde_json::from_value(card).unwrap());
+        assert!(core.codex_mode_of(CLI_ID).read_only());
+        assert!(Agent::Codex.module().opens_for_phone(&core, "/paddock", CLI_ID).unwrap().2);
+
+        // Each is looked for in its own agent's files, and Claude's is told once its list is there.
+        for (agent, session) in [(Agent::Claude, id), (Agent::Codex, CLI_ID)] {
+            let log = core.log_of(agent, session).unwrap_or_default();
+            assert!(log.to_string_lossy().contains(session), "{agent:?}");
+        }
+        // What Claude's files say of an id tells nothing of a Codex session's.
+        fs::create_dir_all(tmp.path().join("claude").join("sessions")).unwrap();
+        fs::write(project.join(format!("{CLI_ID}.jsonl")), "{}\n").unwrap();
+        assert_eq!(core.liveness_of(Agent::Claude, id), Liveness::Stopped);
+        assert_eq!(core.liveness_of(Agent::Codex, CLI_ID), Liveness::Unknown);
     }
 
     /// Two processes on one session write one log. A session opened again in a tab, where

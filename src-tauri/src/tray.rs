@@ -551,15 +551,22 @@ static ICON: Mutex<Option<(bool, bool, bool)>> = Mutex::new(None);
 
 /// The text beside the icon, each part there only while Settings shows it and there is something
 /// to count: the running dev servers, the agents' sessions at work (every agent that is on, in one
-/// count), and Claude's fuel and Codex's, each with its share as written (`74%`).
+/// count), and each agent's fuel that shows, in the agents' order, with its share as written
+/// (`74%`).
 #[derive(Clone, PartialEq, Eq)]
 struct Title {
     servers: Option<String>,
     claudes: Option<String>,
-    fuel: Option<(BarFuel, String)>,
-    codex: Option<(BarFuel, String)>,
+    fuel: Vec<(Agent, BarFuel, String)>,
     /// Posta's "for you" unread, while Settings shows it (`settings.integrations.mail.bar`).
     mail: Option<String>,
+}
+
+impl Title {
+    /// Another agent's fuel shows than Claude's alone: each share is told by its agent.
+    fn named(&self) -> bool {
+        self.fuel.iter().any(|(agent, ..)| !agent.is_claude())
+    }
 }
 
 /// The one in the bar now, so a refresh that changes none of it leaves it alone.
@@ -597,12 +604,11 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
     let sessions = || snapshot.projects.iter().chain(snapshot.root.as_ref().map(|root| &root.view)).flat_map(|project| &project.claude_sessions);
     let working = sessions().filter(|session| matches!(session.phase, SessionPhase::Working)).count();
     let count = |shown: bool, count: usize| (shown && count > 0).then(|| count.to_string());
-    let percent = |fuel: BarFuel| (fuel, t!("core.tray.percent", value = fuel.left));
-    let fuel = app.try_state::<AppState>().and_then(|state| state.fuel.bar(settings)).map(percent);
-    let codex = app.try_state::<AppState>().and_then(|state| state.fuel.codex_bar(settings)).map(percent);
+    let shown = |agent: Agent| app.try_state::<AppState>().and_then(|state| state.fuel.bar(agent, settings));
+    let fuel = Agent::ALL.into_iter().filter_map(|agent| shown(agent).map(|fuel| (agent, fuel, t!("core.tray.percent", value = fuel.left)))).collect();
 
     let fresh = snapshot.mail.as_ref().map_or(0, |mail| mail.fresh);
-    let title = Title { servers: count(settings.servers_in_bar, snapshot.running), claudes: count(settings.claudes_in_bar, working), fuel, codex, mail: count(settings.integrations.mail.bar, fresh) };
+    let title = Title { servers: count(settings.servers_in_bar, snapshot.running), claudes: count(settings.claudes_in_bar, working), fuel, mail: count(settings.integrations.mail.bar, fresh) };
     if TITLE.lock().map_or(true, |mut shown| shown.replace(title.clone()).as_ref() != Some(&title)) {
         set_title(&tray, title.clone());
     }
@@ -613,18 +619,16 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
         set_icon(&tray, icon);
     }
 
-    let mut tooltip = match (&title.fuel, &title.codex) {
-        (Some((fuel, left)), None) if fuel.week => t!("core.tray.tooltipFuelWeek", running = snapshot.running, waiting = snapshot.waiting, left = left),
-        (Some((_, left)), None) => t!("core.tray.tooltipFuel", running = snapshot.running, waiting = snapshot.waiting, left = left),
-        _ => t!("core.tray.tooltip", running = snapshot.running, waiting = snapshot.waiting),
+    let mut tooltip = match title.fuel.first().filter(|_| !title.named()) {
+        Some((_, fuel, left)) if fuel.week => t!("core.tray.tooltipFuelWeek", running = snapshot.running, waiting = snapshot.waiting, left = left),
+        Some((_, _, left)) => t!("core.tray.tooltipFuel", running = snapshot.running, waiting = snapshot.waiting, left = left),
+        None => t!("core.tray.tooltip", running = snapshot.running, waiting = snapshot.waiting),
     };
     // With Codex's fuel shown, each agent's share named.
-    if title.codex.is_some() {
-        for (agent, shown) in [(Agent::Claude, &title.fuel), (Agent::Codex, &title.codex)] {
-            if let Some((fuel, left)) = shown {
-                let key = agent_key(agent, if fuel.week { "core.tray.fuelWeek" } else { "core.tray.fuel" });
-                tooltip = format!("{tooltip} · {}", t!(&key, left = left));
-            }
+    if title.named() {
+        for (agent, fuel, left) in &title.fuel {
+            let key = agent_key(*agent, if fuel.week { "core.tray.fuelWeek" } else { "core.tray.fuel" });
+            tooltip = format!("{tooltip} · {}", t!(&key, left = left));
         }
     }
     // Each agent's sessions at work, named: the count beside the icon is theirs together.
@@ -648,7 +652,7 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
 /// Puts the text beside the icon. macOS colours the counts and draws the fuel's dial into the
 /// title; elsewhere the parts follow one another as plain text.
 fn set_title<R: Runtime>(tray: &TrayIcon<R>, title: Title) {
-    if title.servers.is_none() && title.claudes.is_none() && title.fuel.is_none() && title.codex.is_none() && title.mail.is_none() {
+    if title.servers.is_none() && title.claudes.is_none() && title.fuel.is_empty() && title.mail.is_none() {
         let _ = tray.set_title(None::<String>);
         return;
     }
@@ -666,9 +670,9 @@ fn set_title<R: Runtime>(tray: &TrayIcon<R>, title: Title) {
     #[cfg(not(target_os = "macos"))]
     {
         // With Codex's fuel, each share after its agent's name.
-        let named = title.codex.is_some();
-        let share = |agent: Agent, fuel: Option<(BarFuel, String)>| fuel.map(|(_, percent)| if named { format!("{} {percent}", agent.name()) } else { percent });
-        let parts: Vec<String> = [title.servers, title.claudes, share(Agent::Claude, title.fuel), share(Agent::Codex, title.codex), title.mail.map(|count| format!("✉ {count}"))].into_iter().flatten().collect();
+        let named = title.named();
+        let shares = title.fuel.into_iter().map(|(agent, _, percent)| Some(if named { format!("{} {percent}", agent.name()) } else { percent }));
+        let parts: Vec<String> = [title.servers, title.claudes].into_iter().chain(shares).chain([title.mail.map(|count| format!("✉ {count}"))]).flatten().collect();
         let _ = tray.set_title(Some(parts.join(" · ")));
     }
 }
@@ -920,8 +924,8 @@ mod bar {
             }
             append(&text, claudes, Some(&tint(CLAUDE)));
         }
-        if title.codex.is_none() {
-            if let Some((fuel, percent)) = &title.fuel {
+        if !title.named() {
+            if let Some((_, fuel, percent)) = title.fuel.first() {
                 if text.length() > 0 {
                     append(&text, "  ", None);
                 }
@@ -932,14 +936,11 @@ mod bar {
             }
         }
         // With Codex's, each agent by its mark: no dial to go red, so the share does.
-        for (agent, shown) in [(Agent::Claude, &title.fuel), (Agent::Codex, &title.codex)] {
-            let (Some((fuel, percent)), Some(_)) = (shown, &title.codex) else {
-                continue;
-            };
+        for (agent, fuel, percent) in title.fuel.iter().filter(|_| title.named()) {
             if text.length() > 0 {
                 append(&text, "  ", None);
             }
-            if let Some(mark) = mark(agent) {
+            if let Some(mark) = mark(*agent) {
                 text.appendAttributedString(&mark);
             }
             let ink = if fuel.stale {
@@ -1033,10 +1034,7 @@ mod bar {
     /// `agent`'s mark as a piece of text, drawn in the bar's ink each time it shows (its picture
     /// is a shape only, filled over itself), as the dial is.
     fn mark(agent: Agent) -> Option<Retained<NSAttributedString>> {
-        let bytes: &'static [u8] = match agent {
-            Agent::Claude => include_bytes!("../icons/tray-mark-claude.png"),
-            Agent::Codex => include_bytes!("../icons/tray-mark-codex.png"),
-        };
+        let bytes = agent.module().mark()?;
         // SAFETY: AppKit's own classes, each message with the types it declares.
         let shape: Option<Retained<NSImage>> = unsafe { msg_send![NSImage::alloc(), initWithData: &*NSData::with_bytes(bytes)] };
         let shape = shape?;

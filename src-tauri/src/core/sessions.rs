@@ -93,7 +93,7 @@ struct SessionFile {
 
 /// A session whose process runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Running {
+pub struct Running {
     pub pid: u32,
     /// How it was started: `cli`, `claude-vscode`, `sdk-ts`…
     pub entrypoint: Option<String>,
@@ -573,7 +573,7 @@ impl Core {
         let (scanned, hook, projects, peers) = {
             let inner = self.lock();
             let projects: Vec<(String, String)> = build_snapshot(&inner).projects.into_iter().map(|p| (p.path, p.name)).collect();
-            (inner.scanned.clone(), inner.claude_hook, projects, inner.peers.clone())
+            (inner.scanned.clone(), inner.hook(Agent::Claude).installed(), projects, inner.peers.clone())
         };
         let pitwall: Vec<(u32, u64)> = self.terminal_shells().into_iter().map(|(shell, id, _)| (shell, id)).collect();
         let sightings: HashMap<String, Sighting> = self.sightings();

@@ -852,14 +852,7 @@ impl Core {
     fn phone_agent_owns(&self, agent: crate::agent::Agent, tab: u64, shell: u32, shells: &[(u32, u64, String)], group: u32) -> bool {
         // SAFETY: getpgid only reads the process table.
         let in_group = |pid: u32| u32::try_from(unsafe { libc::getpgid(pid as libc::pid_t) }).ok() == Some(group);
-        let running = match agent {
-            crate::agent::Agent::Claude => self.read_running(),
-            crate::agent::Agent::Codex => {
-                self.sessions_cache().codex_stale = true;
-                self.codex_running()
-            }
-        };
-        if let Some(running) = running {
+        if let Some(running) = self.running_afresh(agent) {
             let sessions = super::terminal::tab_sessions(&running, shells, &[tab]);
             if sessions.get(&tab).and_then(|(session, _)| running.get(*session)).is_some_and(|run| in_group(run.pid)) {
                 return true;

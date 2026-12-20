@@ -9,6 +9,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::agent::Agent;
 use crate::process;
 
 /// What a chat's process is started with.
@@ -54,7 +55,7 @@ pub fn command(spawn: &Spawn) -> Command {
 /// Claude's, a card's) and npm's taken out, whatever the app's or the terminal's environment
 /// holds; the main account never gets `CLAUDE_CONFIG_DIR`, another one (`account`) its folder,
 /// and the main folder for its memory while it shares the main one's `projects`
-/// (`accounts::memory_home`); the chat's own variables; its three pipes.
+/// (`accounts::env_of`); the chat's own variables; its three pipes.
 fn prepare(command: &mut Command, account: Option<&Path>, continue_interrupted: bool) {
     process::without_session_vars(command);
     let mut npm: Vec<OsString> = command.get_envs().map(|(name, _)| name.to_os_string()).filter(|name| npm_var(name)).collect();
@@ -62,14 +63,7 @@ fn prepare(command: &mut Command, account: Option<&Path>, continue_interrupted: 
     for name in npm {
         command.env_remove(name);
     }
-    command.env_remove(crate::accounts::ENV);
-    command.env_remove(crate::accounts::MEMORY_ENV);
-    if let Some(dir) = account {
-        command.env(crate::accounts::ENV, dir);
-        if let Some(memory) = dirs::home_dir().and_then(|home| crate::accounts::memory_home(&home, dir)) {
-            command.env(crate::accounts::MEMORY_ENV, memory);
-        }
-    }
+    crate::accounts::give(command, Agent::Claude, account);
     command.envs(CHAT_VARS);
     if continue_interrupted {
         command.env(RESUME_INTERRUPTED, "1");

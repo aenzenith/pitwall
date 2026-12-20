@@ -265,8 +265,7 @@ impl Core {
         // Taken out while Claude is off: its settings aren't read again for it.
         if result.is_ok() && self.sessions_cache().claude_off {
             let mut inner = self.lock();
-            inner.claude_hook = false;
-            inner.claude_hook_outdated = false;
+            inner.hooks.insert(Agent::Claude, agents::HookSeen::default());
         }
         self.update_hook_status();
         result
@@ -280,8 +279,7 @@ impl Core {
         let status = self.hook.status();
         {
             let mut inner = self.lock();
-            inner.claude_hook = status.installed;
-            inner.claude_hook_outdated = status.outdated;
+            inner.hooks.insert(Agent::Claude, agents::HookSeen::of_claude(status.installed, status.outdated));
         }
         self.notify();
     }

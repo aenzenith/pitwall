@@ -145,8 +145,7 @@ impl Core {
         command.args(&args).current_dir(&dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         crate::process::without_session_vars(&mut command);
         // The main account: none of another's folders.
-        command.env_remove(crate::accounts::ENV);
-        command.env_remove(crate::accounts::MEMORY_ENV);
+        crate::accounts::give(&mut command, agent, None);
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
 

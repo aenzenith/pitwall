@@ -15,10 +15,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use super::radio::register;
+use crate::accounts;
 use crate::agent::Agent;
-use crate::codex_hooks::CodexHook;
-use crate::hooks::ClaudeHook;
 use crate::settings::Settings;
 
 /// The flag that runs the app as the uninstaller's cleanup.
@@ -62,32 +60,91 @@ pub fn uninstall_mode(mut args: impl Iterator<Item = OsString>) -> bool {
 pub(crate) fn clean(home: &Path, settings_file: Option<&Path>) {
     let settings = settings_file.map(Settings::load).unwrap_or_default();
     let registry = home.join(".pitwall");
-    let codex_home = Agent::Codex.home_in(home);
-    let claude_accounts: Vec<&str> = settings.accounts.others.iter().map(|account| account.dir.as_str()).filter(|dir| Path::new(dir).is_dir()).collect();
-    let codex_accounts: Vec<PathBuf> =
-        settings.agents.codex.accounts.others.iter().map(|account| PathBuf::from(&account.dir)).filter(|dir| dir.is_dir() && *dir != codex_home).collect();
+    // Each agent's main account's folder and the others'.
+    let accounts: Vec<(Agent, PathBuf, Vec<PathBuf>)> = Agent::ALL
+        .into_iter()
+        .map(|agent| {
+            let main = agent.home_in(home);
+            let others = accounts::of(&settings, agent).others.iter().map(|account| PathBuf::from(&account.dir)).filter(|dir| agent.module().is_other(&main, dir)).collect();
+            (agent, main, others)
+        })
+        .collect();
 
     // The hooks first: Claude Code and Codex run them at every turn.
-    for dir in &claude_accounts {
-        let _ = ClaudeHook::new(Path::new(dir).join("settings.json"), &registry).take_out();
+    for (agent, main, others) in &accounts {
+        for dir in others {
+            agent.module().take_hook(dir, &registry, false);
+        }
+        agent.module().take_hook(main, &registry, true);
     }
-    let _ = ClaudeHook::new(home.join(".claude").join("settings.json"), &registry).uninstall();
-    for dir in &codex_accounts {
-        let _ = CodexHook::new(dir, &registry).take_out();
-    }
-    let _ = CodexHook::new(&codex_home, &registry).uninstall();
 
     // Then the radio's entry, where Pitwall put it: `claude mcp remove`, `codex mcp remove`.
-    if settings.radio.on {
-        let _ = register::remove_in(None);
-        for dir in &claude_accounts {
-            let _ = register::remove_in(Some(dir));
+    for (agent, _, others) in accounts.iter().filter(|(agent, ..)| agent.module().radio(&settings)) {
+        let _ = agent.module().radio_take(None);
+        for dir in others {
+            let _ = agent.module().radio_take(Some(dir));
         }
     }
-    if settings.agents.codex.radio {
-        let _ = register::codex_remove(None);
-        for dir in &codex_accounts {
-            let _ = register::codex_remove(Some(dir));
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+    use crate::codex_hooks::CodexHook;
+    use crate::hooks::ClaudeHook;
+    use crate::settings::ClaudeAccount;
+
+    /// On Windows the hooks run the app itself: one an uninstall leaves behind stops every session
+    /// of that account on a program that isn't there, and no Pitwall is left to take it out. So
+    /// every account's of each agent goes, and the user's own hooks stay as they were. Only in a
+    /// made-up home: an agent whose folder a variable of this process names is left alone.
+    #[test]
+    fn an_uninstall_takes_every_accounts_hook_and_leaves_the_users() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        if !Agent::ALL.into_iter().all(|agent| agent.home_in(home).starts_with(home)) {
+            return;
+        }
+        let registry = home.join(".pitwall");
+        let users = serde_json::json!({ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "say done" }] }] } });
+        let installed = |agent: Agent, dir: &Path| match agent {
+            Agent::Claude => ClaudeHook::new(dir.join("settings.json"), &registry).status().installed,
+            Agent::Codex => CodexHook::new(dir, &registry).status().state != crate::agent::HookState::Missing,
+        };
+        let file = |agent: Agent| match agent {
+            Agent::Claude => "settings.json",
+            Agent::Codex => "hooks.json",
+        };
+
+        let mut settings = Settings::default();
+        let mut dirs = Vec::new();
+        for agent in Agent::ALL {
+            let other = PathBuf::from(format!("{}-other", agent.home_in(home).display()));
+            *agent.module().accounts_mut(&mut settings) = crate::settings::AccountSettings {
+                others: vec![ClaudeAccount { id: "0a".into(), name: "Other".into(), dir: other.display().to_string(), ..ClaudeAccount::default() }],
+                ..Default::default()
+            };
+            assert!(!agent.module().radio(&settings), "no agent's own command line is run here");
+            for dir in [agent.home_in(home), other] {
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(dir.join(file(agent)), users.to_string()).unwrap();
+                match agent {
+                    Agent::Claude => ClaudeHook::new(dir.join("settings.json"), &registry).install().unwrap(),
+                    Agent::Codex => CodexHook::new(&dir, &registry).install().unwrap(),
+                }
+                assert!(installed(agent, &dir), "{}", dir.display());
+                dirs.push((agent, dir));
+            }
+        }
+        let settings_file = home.join("config").join("settings.json");
+        settings.save(&settings_file);
+
+        clean(home, Some(&settings_file));
+
+        for (agent, dir) in dirs {
+            let left = std::fs::read_to_string(dir.join(file(agent))).unwrap();
+            assert!(!installed(agent, &dir) && !left.contains(".pitwall"), "{}: {left}", dir.display());
+            assert_eq!(serde_json::from_str::<serde_json::Value>(&left).unwrap()["hooks"]["Stop"][0], users["hooks"]["Stop"][0], "{}", dir.display());
         }
     }
 }

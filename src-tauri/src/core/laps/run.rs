@@ -566,19 +566,7 @@ impl Core {
     /// removed (or whose folder is gone) is the main one. Its id (none: the main one) and the
     /// folder it is given as.
     fn lap_account(&self, lap: &Lap) -> (Option<String>, Option<PathBuf>) {
-        match lap.start.agent {
-            Agent::Claude => {
-                let inner = self.lock();
-                match crate::accounts::start_with(&inner.settings.accounts, lap.account.as_deref()) {
-                    Ok(Some(account)) => (Some(account.id.clone()), Some(PathBuf::from(&account.dir))),
-                    _ => (None, None),
-                }
-            }
-            Agent::Codex => match self.codex_start_with(lap.account.as_deref()) {
-                Ok(Some((id, home))) => (Some(id), Some(home)),
-                _ => (None, None),
-            },
-        }
+        crate::accounts::start_of(&self.lock().settings, lap.start.agent, lap.account.as_deref()).ok().flatten().unzip()
     }
 
     /// The agent, in a tab or the background (or the tests' stand-in): its end, and what it said
@@ -622,20 +610,7 @@ impl Core {
         // The prompt, on stdin (`Start::background_args`).
         command.stdin(Stdio::piped());
         process::without_session_vars(&mut command);
-        command.env_remove(crate::accounts::ENV);
-        command.env_remove(crate::accounts::MEMORY_ENV);
-        match (agent, dir) {
-            (Agent::Claude, Some(dir)) => {
-                command.env(crate::accounts::ENV, dir);
-                if let Some(memory) = dirs::home_dir().and_then(|home| crate::accounts::memory_home(&home, dir)) {
-                    command.env(crate::accounts::MEMORY_ENV, memory);
-                }
-            }
-            (Agent::Codex, Some(home)) => {
-                command.env(crate::accounts::codex::ENV, home);
-            }
-            _ => {}
-        }
+        crate::accounts::give(&mut command, agent, dir);
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
         let Ok(mut child) = command.spawn() else {

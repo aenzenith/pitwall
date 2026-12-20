@@ -91,7 +91,7 @@ impl Core {
         let (hook, projects) = {
             let inner = self.lock();
             let projects: Vec<(String, String)> = build_snapshot(&inner).projects.into_iter().map(|p| (p.path, p.name)).collect();
-            (inner.claude_hook, projects)
+            (inner.hook(Agent::Claude).installed(), projects)
         };
 
         let days = if every { self.sessions_ever(now) } else { self.sessions_on(start, now.clamp(start, end)) };

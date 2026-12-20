@@ -2,11 +2,14 @@
 //! it can start with, and the words of its command lines, each made here from those lists and a
 //! session id Pitwall checked, never from what was read.
 
+use std::ffi::OsString;
+use std::path::Path;
+
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use super::{AgentModule, Caps, Profile};
-use crate::settings::{AgentSettings, AgentsSettings};
+use crate::settings::{AccountSettings, AgentSettings, AgentsSettings, Settings};
 use crate::start::{is_uuid, Start};
 
 pub const PROFILE: Profile = Profile {
@@ -35,6 +38,33 @@ impl AgentModule for Claude {
 
     fn settings_mut<'a>(&self, all: &'a mut AgentsSettings) -> &'a mut AgentSettings {
         &mut all.claude
+    }
+
+    fn accounts<'a>(&self, all: &'a Settings) -> &'a AccountSettings {
+        &all.accounts
+    }
+
+    fn accounts_mut<'a>(&self, all: &'a mut Settings) -> &'a mut AccountSettings {
+        &mut all.accounts
+    }
+
+    fn radio(&self, all: &Settings) -> bool {
+        all.radio.on
+    }
+
+    fn set_radio(&self, all: &mut Settings, on: bool) {
+        all.radio.on = on;
+    }
+
+    fn fuel_in_bar(&self, all: &Settings) -> bool {
+        all.fuel_in_bar
+    }
+
+    /// Its folder, and the main account's for its memory while it shares the main one's `projects`
+    /// (`accounts::memory_home`).
+    fn account_env(&self, dir: &Path) -> Vec<(&'static str, OsString)> {
+        let memory = dirs::home_dir().and_then(|home| crate::accounts::memory_home(&home, dir));
+        std::iter::once((PROFILE.account_var, dir.into())).chain(memory.map(|memory| (crate::accounts::MEMORY_ENV, memory.into()))).collect()
     }
 
     fn chosen(&self, model: Option<&str>, mode: Option<&str>) -> Start {
@@ -71,7 +101,7 @@ impl AgentModule for Claude {
     /// question no one sees in a tab opened unasked. Only a folder whose path the rule takes as it
     /// is (`plain_rule_path`) gets the rule; any other is still added as before.
     #[cfg(unix)]
-    fn images_flag(&self, folder: &std::path::Path, var: &str) -> String {
+    fn images_flag(&self, folder: &Path, var: &str) -> String {
         if plain_rule_path(folder) {
             format!("--allowedTools \"Read(/${var}/**)\"")
         } else {
@@ -196,6 +226,6 @@ const BACKGROUND_TOOLS: &str = "Read,Grep,Glob";
 /// `!`, `\`) or ends the rule (`)`). Pitwall's own folders (`board-images/`, `prompt-images/`
 /// beside the settings) are such paths.
 #[cfg(unix)]
-fn plain_rule_path(folder: &std::path::Path) -> bool {
+fn plain_rule_path(folder: &Path) -> bool {
     folder.to_str().is_some_and(|path| path.starts_with('/') && path.chars().all(|c| c.is_alphanumeric() || " /._-+@,:~=%".contains(c)))
 }
