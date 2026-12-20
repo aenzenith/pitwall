@@ -3,8 +3,9 @@
 //! terminal model, fed the tab's recent output), plain text only, and go to the phone, which
 //! reads the dialog out of them as the Overview's call does (`src/lib/screenAsk.ts`). Its `print`
 //! is the dialog's own lines hashed: the answer carries it back, and the keys are written only
-//! while the dialog on the Mac is still that one. A choice that would let the agent go on unasked
-//! (always, don't ask again, allow all) is barred: the phone never picks it.
+//! while the dialog on the Mac is still that one. Of a permission the phone picks what the Mac's
+//! own keys would pick (always, don't ask again too; the user's word, 20 Dec 2026), but a yes of
+//! any kind only while the dialog shows what it allows whole (`seen`): never one given blind.
 
 use pitwall_hold::screen::Model;
 use sha2::{Digest, Sha256};
@@ -77,30 +78,6 @@ fn rule(line: &str) -> bool {
     text.chars().count() >= 8 && text.chars().all(|c| matches!(c, '─' | '━' | '═'))
 }
 
-/// A choice that lets the agent go on unasked from then on.
-fn lets_go(label: &str) -> bool {
-    let label = label.to_lowercase();
-    // "Yes, and …" is how both agents begin a choice that keeps a rule: barred even when the rest
-    // of it wrapped out of sight.
-    label.starts_with("yes, and") || ["always", "don't ask", "dont ask", "do not ask", "allow all", "for this session", "bypass", "auto-accept", "auto accept", "without asking"].iter().any(|word| label.contains(word))
-}
-
-/// A plain one-time yes, by its whole label (a key hint in brackets aside): only the words the
-/// agents use for it ("Yes", "Yes, proceed (y)", "Allow once"), never a choice that keeps a rule
-/// or does something else.
-fn once_yes(label: &str) -> bool {
-    let mut label = label.trim().to_lowercase();
-    // A key's hint, "(y)", "(esc)", and nothing else in parentheses: "(for this project)" stays.
-    if let Some(open) = label.strip_suffix(')').and_then(|head| head.rfind('(')) {
-        let key = &label[open + 1..label.len() - 1];
-        if key.chars().count() == 1 || matches!(key, "esc" | "enter" | "tab") {
-            label.truncate(open);
-        }
-    }
-    let label = label.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
-    matches!(label, "yes" | "yes, proceed" | "allow" | "allow once" | "yes, allow once")
-}
-
 /// A refusal: "No", "No, and tell Codex what to do differently".
 fn refusal(label: &str) -> bool {
     let label = label.to_lowercase();
@@ -166,8 +143,8 @@ type Choice = (u32, bool, String);
 /// The dialog at the foot of `rows`, or none when there is no run of choices 1, 2, … with the
 /// cursor on one (what `screenAsk.ts` reads, its bounds kept loose: the phone reads it closely).
 ///
-/// A `permission` lets the phone pick a plain one-time yes only when the dialog shows what it
-/// allows (`seen`), and a refusal; every other choice of it is barred.
+/// A `permission` lets the phone pick any choice when the dialog shows what it allows (`seen`), and
+/// only a refusal when it doesn't.
 pub(super) fn dialog(rows: &[String], permission: bool) -> Option<Dialog> {
     let lines: Vec<String> = rows.iter().map(|row| unframe(row)).collect();
     let mut best: Option<(usize, usize, Vec<Choice>)> = None;
@@ -225,8 +202,16 @@ pub(super) fn dialog(rows: &[String], permission: bool) -> Option<Dialog> {
         hasher.update(b"\n");
     }
     let print = pitwall_link::hex(&hasher.finalize());
-    let barred = found.iter().filter(|(_, _, label)| lets_go(label) || (permission && !refusal(label) && !(seen && once_yes(label)))).map(|(n, ..)| *n).collect();
-    let free = found.iter().find(|(_, _, label)| label.split_whitespace().take(2).collect::<Vec<_>>().join(" ").trim_end_matches('.').eq_ignore_ascii_case("type something")).map(|(n, ..)| *n);
+    let barred = found.iter().filter(|(_, _, label)| permission && !seen && !refusal(label)).map(|(n, ..)| *n).collect();
+    // A multiple choice draws its free row with a box too: "[ ] Type something.".
+    let unboxed = |label: &str| -> String {
+        let label = label.trim_start();
+        match label.strip_prefix('[').and_then(|rest| rest.find(']').map(|close| rest[close + 1..].to_string())) {
+            Some(rest) => rest,
+            None => label.to_string(),
+        }
+    };
+    let free = found.iter().find(|(_, _, label)| unboxed(label).split_whitespace().take(2).collect::<Vec<_>>().join(" ").trim_end_matches('.').eq_ignore_ascii_case("type something")).map(|(n, ..)| *n);
     let multi = found.iter().any(|(_, _, label)| label.starts_with('[') && label.get(2..3) == Some("]"));
     Some(Dialog { rows: rows[from..=end].to_vec(), print, barred, free, choices: found.len() as u32, multi, cursor, seen })
 }
@@ -244,8 +229,9 @@ fn key_bytes(token: &str) -> Option<&'static str> {
 /// What to write into the tab for the answer `keys` to `dialog`, or why not. One answer, whole:
 /// Esc alone; ← or → alone (a form's questions); one digit of a choice that isn't barred, with
 /// its words after it when it is "Type something" (then Return); or, of a multiple choice, its
-/// boxes' digits, each once, then `submit` (sent from its Submit line). No ↑, ↓ or Return of
-/// their own: they could take the cursor to a barred choice and pick it.
+/// boxes' digits, each once, then its free row's digit and words when it has them, then `submit`
+/// (sent from its Submit line). No ↑, ↓ or Return of their own: they could take the cursor to a
+/// barred choice and pick it.
 pub(super) fn answer_bytes(dialog: &Dialog, keys: &[serde_json::Value]) -> Result<String, &'static str> {
     let tokens: Vec<&str> = keys.iter().map(|key| key.as_str().ok_or("bad")).collect::<Result<_, _>>()?;
     let digit = |token: &str| -> Result<u32, &'static str> {
@@ -276,6 +262,30 @@ pub(super) fn answer_bytes(dialog: &Dialog, keys: &[serde_json::Value]) -> Resul
             }
             Ok(format!("{one}{words}\r"))
         }
+        [boxes @ .., free, words, last] if dialog.multi && *last == "submit" && words.starts_with("text:") && boxes.len() < dialog.choices as usize => {
+            // Its boxes, then the free row's digit (which takes the cursor into its field) and
+            // its words, then ↓ from that row down to Submit.
+            let n = digit(free)?;
+            let words = words.strip_prefix("text:").ok_or("bad")?;
+            if dialog.free != Some(n) || words.trim().is_empty() || words.chars().count() > 2000 || words.chars().any(char::is_control) {
+                return Err("bad");
+            }
+            let mut out = String::new();
+            let mut seen = Vec::new();
+            for token in boxes {
+                let at = digit(token)?;
+                if seen.contains(&at) || dialog.free == Some(at) {
+                    return Err("bad");
+                }
+                seen.push(at);
+                out.push_str(token);
+            }
+            out.push_str(free);
+            out.push_str(words);
+            out.push_str(&"\x1b[B".repeat((dialog.choices + 1).saturating_sub(n) as usize));
+            out.push('\r');
+            Ok(out)
+        }
         [boxes @ .., last] if dialog.multi && *last == "submit" && boxes.len() <= dialog.choices as usize => {
             let mut out = String::new();
             let mut seen = Vec::new();
@@ -305,7 +315,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_claudes_permission_and_bars_always() {
+    fn reads_claudes_permission_and_takes_always_seen() {
         let rows = screen(&[
             "────────────────────────────",
             " Bash command",
@@ -318,12 +328,13 @@ mod tests {
         ]);
         let found = dialog(&rows, true).unwrap();
         assert_eq!(found.choices, 3);
-        assert_eq!(found.barred, vec![2]);
+        assert!(found.seen);
+        assert!(found.barred.is_empty());
         assert_eq!(found.cursor, 0);
         assert_eq!(answer_bytes(&found, &[json!("1")]), Ok("1".into()));
-        assert_eq!(answer_bytes(&found, &[json!("2")]), Err("barred"));
+        assert_eq!(answer_bytes(&found, &[json!("2")]), Ok("2".into()));
         assert_eq!(answer_bytes(&found, &[json!("esc")]), Ok("\x1b".into()));
-        // No arrows or Return of its own: they could reach the barred row.
+        // No arrows or Return of its own: they could reach a barred row.
         assert_eq!(answer_bytes(&found, &[json!("down"), json!("enter")]), Err("bad"));
         assert_eq!(answer_bytes(&found, &[json!("text:hi")]), Err("bad"));
         // The print follows the dialog: the cursor moved, it changed.
@@ -334,9 +345,9 @@ mod tests {
     }
 
     #[test]
-    fn codex_dont_ask_again_is_barred_and_free_words_go_after_their_digit() {
+    fn codex_dont_ask_again_seen_and_free_words_go_after_their_digit() {
         let codex = screen(&["Would you like to run the following command?", "$ touch /tmp/x", "› 1. Yes, proceed (y)", "  2. Yes, and don't ask again for this command (p)", "  3. No, and tell Codex what to do differently (esc)", "Press enter to confirm or esc to cancel"]);
-        assert_eq!(dialog(&codex, true).unwrap().barred, vec![2]);
+        assert!(dialog(&codex, true).unwrap().barred.is_empty());
         let question = screen(&["Which colour do you like?", "❯ 1. Red", "     Warm and bright.", "  2. Type something.", "Enter to select · ↑/↓ to navigate · Esc to cancel"]);
         let found = dialog(&question, false).unwrap();
         assert_eq!(found.free, Some(2));
@@ -347,7 +358,7 @@ mod tests {
     }
 
     #[test]
-    fn one_whole_answer_and_a_barred_choice_bars_even_wrapped() {
+    fn one_whole_answer_and_a_multiple_choices_free_words() {
         let rows = screen(&[
             "────────────────────────────",
             " Bash command",
@@ -360,7 +371,7 @@ mod tests {
             "   3. No",
         ]);
         let found = dialog(&rows, true).unwrap();
-        assert_eq!(found.barred, vec![2]);
+        assert!(found.barred.is_empty());
         // The phone is shown the dialog's own rows, the command's whole.
         assert_eq!(found.rows.first().map(String::as_str), Some("────────────────────────────"));
         // One answer, never a digit and then another key.
@@ -379,28 +390,36 @@ mod tests {
         assert_eq!(answer_bytes(&multi, &[json!("1"), json!("3"), json!("submit")]), Ok("13\x1b[B\x1b[B\x1b[B\r".into()));
         assert_eq!(answer_bytes(&multi, &[json!("1"), json!("1"), json!("submit")]), Err("bad"));
         assert_eq!(answer_bytes(&multi, &[json!("submit"), json!("1")]), Err("bad"));
+        // Its free row: the boxes, its digit and words, then ↓ from it down to Submit (as Claude
+        // Code 2.1.353 took "1", "4", "orange", ↓, Return: "Red, orange").
+        let free = dialog(&screen(&["Pick colors", "❯ 1. [ ] Red", "  2. [ ] Blue", "  3. [ ] Green", "  4. [ ] Type something.", "  Submit"]), false).unwrap();
+        assert_eq!(free.free, Some(4));
+        assert_eq!(answer_bytes(&free, &[json!("1"), json!("4"), json!("text:orange"), json!("submit")]), Ok("14orange\x1b[B\r".into()));
+        assert_eq!(answer_bytes(&free, &[json!("4"), json!("text:orange"), json!("submit")]), Ok("4orange\x1b[B\r".into()));
+        assert_eq!(answer_bytes(&free, &[json!("4"), json!("submit")]), Err("bad"));
+        assert_eq!(answer_bytes(&free, &[json!("1"), json!("text:orange"), json!("submit")]), Err("bad"));
+        assert_eq!(answer_bytes(&free, &[json!("4"), json!("text: "), json!("submit")]), Err("bad"));
+        assert_eq!(answer_bytes(&free, &[json!("4"), json!("text:a\rb"), json!("submit")]), Err("bad"));
+        assert_eq!(answer_bytes(&free, &[json!("4"), json!("4"), json!("text:x"), json!("submit")]), Err("bad"));
     }
 
     #[test]
-    fn a_question_is_no_operation_and_only_a_plain_yes_is_one() {
+    fn a_question_is_no_operation_and_a_seen_one_takes_any_choice() {
         let rule = "────────────────────────────";
         let dashes = "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌";
         // The question names a folder as it wraps; nothing else says what is to be run.
         let asked = dialog(&screen(&[rule, " Bash command", " Would you like to run the", " following command in /tmp?", " ❯ 1. Yes", "   2. No", " Esc to cancel"]), true).unwrap();
         assert!(!asked.seen);
         assert_eq!(answer_bytes(&asked, &[json!("1")]), Err("barred"));
-        // A first choice that keeps a rule, its words none of the barred ones.
+        // A choice that keeps a rule, the command seen whole: the phone takes it as the Mac would.
         let kept = dialog(&screen(&[rule, " Bash command", dashes, "   touch /tmp/x", dashes, " Do you want to proceed?", " ❯ 1. Allow for this project", "   2. No", " Esc to cancel"]), true).unwrap();
         assert!(kept.seen);
-        assert_eq!(answer_bytes(&kept, &[json!("1")]), Err("barred"));
-        // A rule in parentheses is no key's hint (Codex's fifth review).
-        let kept = dialog(&screen(&[rule, " Bash command", dashes, "   touch /tmp/x", dashes, " Do you want to proceed?", " ❯ 1. Allow (for this project)", "   2. No", " Esc to cancel"]), true).unwrap();
-        assert_eq!(answer_bytes(&kept, &[json!("1")]), Err("barred"));
+        assert_eq!(answer_bytes(&kept, &[json!("1")]), Ok("1".into()));
         // A tip that wrapped: its second row is still the tip's, no operation.
         let tip = dialog(&screen(&[rule, " Bash command", " Tip: see the guide at", " /tmp/help", " Do you want to proceed?", " ❯ 1. Yes", "   2. No", " Esc to cancel"]), true).unwrap();
         assert!(!tip.seen);
         assert_eq!(answer_bytes(&tip, &[json!("1")]), Err("barred"));
-        // The agents' own one-time yes stays.
+        // The agents' own one-time yes.
         for yes in ["Yes", "Yes, proceed (y)", "Allow once"] {
             let plain = dialog(&screen(&[rule, " Bash command", dashes, "   touch /tmp/x", dashes, " Do you want to proceed?", &format!(" ❯ 1. {yes}"), "   2. No", " Esc to cancel"]), true).unwrap();
             assert_eq!(answer_bytes(&plain, &[json!("1")]), Ok("1".into()), "{yes}");
@@ -421,10 +440,9 @@ mod tests {
         let cut = dialog(&screen(&["   --prod --force", dashes, " Do you want to proceed?", " ❯ 1. Yes", "   2. No", " Esc to cancel"]), true).unwrap();
         assert!(!cut.seen);
         assert_eq!(answer_bytes(&cut, &[json!("1")]), Err("barred"));
-        // Seen whole, but the first choice isn't a plain yes: only the refusal goes.
-        let odd = dialog(&screen(&[rule, " Bash command", dashes, "   npm test", dashes, " Do you want to proceed?", " ❯ 1. Run it in the background", "   2. No", " Esc to cancel"]), true).unwrap();
-        assert!(odd.seen);
-        assert_eq!(odd.barred, vec![1]);
+        // Not seen, every yes is barred whatever its words: only the refusal goes.
+        let blind = dialog(&screen(&[rule, " Bash command", " Would you like to run the", " following command?", " ❯ 1. Yes, and don't ask again", "   2. No, and tell Claude what to do", " Esc to cancel"]), true).unwrap();
+        assert_eq!(blind.barred, vec![1]);
         // A command between its dashes, an MCP tool's call: seen.
         let whole = dialog(&screen(&[rule, " Bash command", dashes, "   npm test", dashes, " Do you want to proceed?", " ❯ 1. Yes", "   2. No", " Esc to cancel"]), true).unwrap();
         assert!(whole.seen);

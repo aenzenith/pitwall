@@ -998,6 +998,8 @@ pub struct ChatBuffer {
     pub pending: Vec<ChatPending>,
     /// Remote Control, while it is on: what the frames may no longer hold.
     pub remote: Option<ChatRemote>,
+    /// When the turn under way began (ms), 0 when none runs: the phone's status line.
+    pub turn_began: u64,
 }
 
 /// A page of a chat's earlier turns (`wire.ts` `ChatOlder`): its frames, oldest first, and what
@@ -2796,6 +2798,7 @@ impl Core {
             info: shared.info.clone(),
             pending: shared.pending.iter().map(|pending| ChatPending { request_id: pending.id.clone(), request: pending.request.clone() }).collect(),
             remote: shared.remote_view(),
+            turn_began: if matches!(shared.state, ChatState::Running | ChatState::RequiresAction) { shared.turn_began } else { 0 },
         })
     }
 
@@ -2825,6 +2828,7 @@ impl Core {
                 info: shared.info.clone(),
                 pending: shared.pending.iter().map(|pending| ChatPending { request_id: pending.id.clone(), request: pending.request.clone() }).collect(),
                 remote: shared.remote_view(),
+                turn_began: if matches!(shared.state, ChatState::Running | ChatState::RequiresAction) { shared.turn_began } else { 0 },
             },
             rest: next.map(|at| held[at].n),
             log,

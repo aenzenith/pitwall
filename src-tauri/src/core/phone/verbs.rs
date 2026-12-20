@@ -212,6 +212,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 "lang": lang,
                 "proto": pitwall_link::PROTO,
                 "voice": core.phone_voice_on(&conn.device),
+                // What it takes of the phone's answers: 1, every answer the window's own gives
+                // (a chat card's whole, a terminal dialog's every seen choice and free words).
+                "asks": 1,
             }))
         }
         "ping" => Ok(json!({})),
@@ -642,7 +645,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             core.phone_shown();
             core.phone_marks();
             let cursor = held_cursor(page.rest, page.log);
-            Ok(json!({ "frames": buffer.frames, "seq": buffer.seq, "state": buffer.state, "info": buffer.info, "pending": buffer.pending, "title": row.name, "agent": if row.kind == "codex-chat" { "codex" } else { "claude" }, "cursor": cursor }))
+            Ok(json!({ "frames": buffer.frames, "seq": buffer.seq, "state": buffer.state, "info": buffer.info, "pending": buffer.pending, "title": row.name, "agent": if row.kind == "codex-chat" { "codex" } else { "claude" }, "cursor": cursor, "turnBegan": buffer.turn_began }))
         }
         "chat.older" => {
             let (tab, row) = core.phone_tab(args)?;
@@ -787,7 +790,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 return Err(fail("bad"));
             }
             let request = str_arg(args, "request")?;
-            let answer = phone_chat_answer(args)?;
+            let answer = phone_chat_answer(args, open_request(core, tab, request).as_ref())?;
             core.chat_answer(tab, request, &answer).map_err(|error| failed("refused", error))?;
             Ok(json!({}))
         }
@@ -819,17 +822,59 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
     }
 }
 
-/// A chat card's answer as a phone may give it (K3): allow once or deny, nothing more. Never
-/// "always" or a mode, which would let the agent go on unasked, never an edit of the tool's input
-/// (the phone can't show an edit whole), and no form, question or Claude Code dialog of its own:
-/// those are answered on the Mac.
-fn phone_chat_answer(args: &Value) -> Result<crate::chat::control::ChatAnswer, (&'static str, String)> {
+/// A chat card's answer as a phone may give it: what the window's card gives (the user's word,
+/// 20 Dec 2026: "macte yapılabilen şeyleri burada da"), checked against the request still open
+/// (`request`, the chat's own; none is `stale`). An allow, "always" of the request's own
+/// suggestions and a mode go as the card's do (`answer_body` checks them against the request); a
+/// question's answers, its only input the phone writes, only to the questions it asked; a form's
+/// answer to a form. Never an edit of another tool's input (the phone shows the input, it doesn't
+/// edit it), a yes to a command tool with no command (K3: nothing allowed blind), or a dialog of
+/// Claude Code's own.
+fn phone_chat_answer(args: &Value, request: Option<&Value>) -> Result<crate::chat::control::ChatAnswer, (&'static str, String)> {
     use crate::chat::control::ChatAnswer;
     let answer: ChatAnswer = serde_json::from_value(args.get("answer").cloned().unwrap_or(Value::Null)).map_err(|_| fail("bad"))?;
-    match &answer {
-        ChatAnswer::Allow { input: None, always: None, mode: None } | ChatAnswer::Deny { .. } => Ok(answer),
+    let request = request.ok_or_else(|| fail("stale"))?;
+    let subtype = request.get("subtype").and_then(Value::as_str).unwrap_or_default();
+    let tool = request.get("tool_name").and_then(Value::as_str).unwrap_or_default();
+    match (&answer, subtype) {
+        (ChatAnswer::Deny { .. }, _) => Ok(answer),
+        (ChatAnswer::Allow { input, .. }, "can_use_tool") => {
+            if let Some(input) = input.as_ref().filter(|input| !input.is_empty()) {
+                if tool != "AskUserQuestion" || !phone_answers(request, input) {
+                    return Err(fail("barred"));
+                }
+            }
+            let asked = request.get("input").cloned().unwrap_or(Value::Null);
+            let command = asked.get("command").or_else(|| asked.get("cmd")).map(|command| match command {
+                Value::String(text) => text.trim().to_string(),
+                Value::Array(parts) => parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ").trim().to_string(),
+                _ => String::new(),
+            });
+            if matches!(tool, "Bash" | "Shell" | "shell" | "local_shell" | "exec_command") && command.unwrap_or_default().is_empty() {
+                return Err(fail("barred"));
+            }
+            Ok(answer)
+        }
+        (ChatAnswer::Elicitation { .. }, "elicitation") => Ok(answer),
         _ => Err(fail("barred")),
     }
+}
+
+/// A question's answers as the phone writes them: `answers` alone, each one a question the request
+/// asked, answered in one line of plain words.
+fn phone_answers(request: &Value, input: &serde_json::Map<String, Value>) -> bool {
+    let asked: Vec<&str> = request.pointer("/input/questions").and_then(Value::as_array).map(|list| list.iter().filter_map(|each| each.get("question").and_then(Value::as_str)).collect()).unwrap_or_default();
+    let Some(answers) = input.get("answers").and_then(Value::as_object) else {
+        return false;
+    };
+    input.len() == 1
+        && !answers.is_empty()
+        && answers.iter().all(|(question, words)| asked.contains(&question.as_str()) && words.as_str().is_some_and(|words| !words.trim().is_empty() && words.chars().count() <= 2000 && !words.chars().any(char::is_control)))
+}
+
+/// The chat's card still open under `request`, the request as the CLI sent it.
+fn open_request(core: &Arc<Core>, tab: u64, request: &str) -> Option<Value> {
+    core.chat_buffer(tab, u64::MAX).ok()?.pending.into_iter().find(|pending| pending.request_id == request).map(|pending| pending.request)
 }
 
 /// An answer to a dialog: a terminal tab's (its keys, checked against the dialog that is on the
@@ -842,7 +887,7 @@ fn wait_answer(core: &Arc<Core>, conn: &Arc<Conn>, args: &Value) -> Answer {
     }
     if now.view.kind == "chat" {
         let request = str_arg(args, "request")?;
-        let answer = phone_chat_answer(args)?;
+        let answer = phone_chat_answer(args, open_request(core, tab, request).as_ref())?;
         core.chat_answer(tab, request, &answer).map_err(|error| failed("refused", error))?;
         return Ok(json!({}));
     }
@@ -951,19 +996,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_phone_allows_once_or_denies_and_nothing_more() {
-        let answer = |answer: Value| phone_chat_answer(&json!({ "answer": answer })).map(|_| ()).map_err(|(code, _)| code);
-        assert_eq!(answer(json!({ "kind": "allow" })), Ok(()));
-        assert_eq!(answer(json!({ "kind": "deny", "message": "", "interrupt": false })), Ok(()));
-        // A mode would let the agent go on unasked; "always" keeps a rule; an edit the phone can't
-        // show whole; a form, a dialog of Claude Code's: all the Mac's.
-        assert_eq!(answer(json!({ "kind": "allow", "mode": "acceptEdits" })), Err("barred"));
-        assert_eq!(answer(json!({ "kind": "allow", "mode": "auto" })), Err("barred"));
-        assert_eq!(answer(json!({ "kind": "allow", "always": { "suggestions": [0], "destination": "session" } })), Err("barred"));
-        assert_eq!(answer(json!({ "kind": "allow", "input": { "command": "rm -rf /" } })), Err("barred"));
-        assert_eq!(answer(json!({ "kind": "elicitation", "action": "accept" })), Err("barred"));
-        assert_eq!(answer(json!({ "kind": "dialog", "response": {} })), Err("barred"));
-        assert_eq!(answer(json!({ "kind": "nope" })), Err("bad"));
+    fn a_phone_answers_a_chat_card_as_the_window_does_and_nothing_blind() {
+        let answer = |request: Option<Value>, answer: Value| phone_chat_answer(&json!({ "answer": answer }), request.as_ref()).map(|_| ()).map_err(|(code, _)| code);
+        let tool = |name: &str, input: Value| Some(json!({ "subtype": "can_use_tool", "tool_name": name, "input": input }));
+        let bash = || tool("Bash", json!({ "command": "npm test" }));
+        // Once, refused, stopped, "always" and a mode: as the card gives them (`answer_body`
+        // checks "always" and the mode against the request itself).
+        assert_eq!(answer(bash(), json!({ "kind": "allow" })), Ok(()));
+        assert_eq!(answer(bash(), json!({ "kind": "deny", "message": "not yet", "interrupt": false })), Ok(()));
+        assert_eq!(answer(bash(), json!({ "kind": "deny", "message": "", "interrupt": true })), Ok(()));
+        assert_eq!(answer(bash(), json!({ "kind": "allow", "always": { "suggestions": [0], "destination": "localSettings" } })), Ok(()));
+        let plan = tool("ExitPlanMode", json!({ "plan": "# Plan" }));
+        assert_eq!(answer(plan.clone(), json!({ "kind": "allow", "mode": "acceptEdits" })), Ok(()));
+        // A card no longer open: stale, whatever the answer.
+        assert_eq!(answer(None, json!({ "kind": "allow" })), Err("stale"));
+        // Nothing allowed blind: a command tool with no command.
+        for blank in [json!({ "command": "   " }), json!({}), json!({ "cmd": [] })] {
+            assert_eq!(answer(tool("Bash", blank.clone()), json!({ "kind": "allow" })), Err("barred"), "{blank}");
+            assert_eq!(answer(tool("exec_command", blank), json!({ "kind": "deny", "message": "", "interrupt": false })), Ok(()));
+        }
+        // The input is the request's own: never an edit of a tool's input, the plan's neither.
+        assert_eq!(answer(bash(), json!({ "kind": "allow", "input": { "command": "rm -rf /" } })), Err("barred"));
+        assert_eq!(answer(plan, json!({ "kind": "allow", "input": { "plan": "# Another" } })), Err("barred"));
+        // A question's answers, to the questions it asked alone, in plain words.
+        let question = tool("AskUserQuestion", json!({ "questions": [{ "question": "Which list?", "options": [] }, { "question": "Which colour?", "options": [] }] }));
+        assert_eq!(answer(question.clone(), json!({ "kind": "allow", "input": { "answers": { "Which list?": "Drafts", "Which colour?": "Red, my own words" } } })), Ok(()));
+        assert_eq!(answer(question.clone(), json!({ "kind": "allow", "input": { "answers": { "Another?": "x" } } })), Err("barred"));
+        assert_eq!(answer(question.clone(), json!({ "kind": "allow", "input": { "answers": { "Which list?": "a\u{1b}[2J" } } })), Err("barred"));
+        assert_eq!(answer(question.clone(), json!({ "kind": "allow", "input": { "answers": { "Which list?": "x".repeat(2001) } } })), Err("barred"));
+        assert_eq!(answer(question.clone(), json!({ "kind": "allow", "input": { "answers": { "Which list?": 3 } } })), Err("barred"));
+        assert_eq!(answer(question.clone(), json!({ "kind": "allow", "input": { "answers": { "Which list?": "Drafts" }, "questions": [] } })), Err("barred"));
+        assert_eq!(answer(question, json!({ "kind": "deny", "message": "", "interrupt": false })), Ok(()));
+        // A form's answer goes to a form alone; a dialog of Claude Code's own is the Mac's.
+        let form = Some(json!({ "subtype": "elicitation", "mcp_server_name": "clickup", "message": "Which list?" }));
+        assert_eq!(answer(form.clone(), json!({ "kind": "elicitation", "action": "accept", "content": { "list": "Sprint 42" } })), Ok(()));
+        assert_eq!(answer(form, json!({ "kind": "allow" })), Err("barred"));
+        assert_eq!(answer(bash(), json!({ "kind": "elicitation", "action": "accept" })), Err("barred"));
+        assert_eq!(answer(bash(), json!({ "kind": "dialog", "response": {} })), Err("barred"));
+        assert_eq!(answer(bash(), json!({ "kind": "nope" })), Err("bad"));
     }
 
     #[test]

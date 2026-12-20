@@ -221,7 +221,7 @@ export type ChatFrame =
 export type ChatEvent = { id: number; seq: number; frames: ChatFrame[] };
 export type ChatExit = { id: number; code: number | null; reason: ChatExitReason; stderr: string | null };
 export type ChatPending = { requestId: string; request: CliRequest };
-export type ChatBuffer = { seq: number; frames: ChatFrame[]; state: ChatState; info: ChatInfo | null; pending: ChatPending[]; remote?: ChatRemote | null };
+export type ChatBuffer = { seq: number; frames: ChatFrame[]; state: ChatState; info: ChatInfo | null; pending: ChatPending[]; remote?: ChatRemote | null; turnBegan?: number };
 
 /** What is still before the earliest turns a chat holds (`Core::chat_older`): Codex's cursor or
  * the place in the Claude session's log, and how many of the user's turns it holds when that is

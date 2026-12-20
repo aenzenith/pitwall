@@ -21,6 +21,27 @@
         "ja": "長いチャットを開いてもスマホの接続が切れなくなりました。新しいメッセージから届き、古いものは必要なときに読み込めます。",
         "zh-Hans": "在手机上打开很长的对话时不会再断开连接：先显示最新的消息，更早的消息可按需加载。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Answer everything from your phone",
+        "tr": "Her şeyi telefondan cevaplayabilirsin",
+        "de": "Alles vom Handy aus beantworten",
+        "es": "Responde a todo desde el móvil",
+        "ru": "Отвечайте на всё с телефона",
+        "ja": "スマホからすべてに答えられます",
+        "zh-Hans": "在手机上回答一切"
+      },
+      "body": {
+        "en": "Questions, plans, forms and \"always allow\" in a chat, and every choice of a terminal's dialog, now work from the phone too, whenever it can show you what you're allowing.",
+        "tr": "Sohbetteki sorular, planlar, formlar ve \"hep izin ver\", terminal penceresindeki her seçenek artık telefondan da seçilir. Tek şart, telefonun neye izin verdiğini sana tam göstermesidir.",
+        "de": "Fragen, Pläne, Formulare und „Immer erlauben“ im Chat und jede Wahl eines Terminal-Dialogs gehen jetzt auch vom Handy, solange es dir zeigt, was du erlaubst.",
+        "es": "Las preguntas, los planes, los formularios y «Permitir siempre» de un chat, y cada opción de un diálogo del terminal, ya funcionan desde el móvil, siempre que pueda mostrarte lo que permites.",
+        "ru": "Вопросы, планы, формы и «Всегда разрешать» в чате, а также любой вариант диалога в терминале теперь доступны и с телефона, если он может показать, что именно вы разрешаете.",
+        "ja": "チャットの質問、計画、フォーム、「常に許可」も、ターミナルのダイアログのどの選択肢も、スマホから選べるようになりました。何を許可するのかをスマホで確認できるときに使えます。",
+        "zh-Hans": "对话中的提问、计划、表单和“始终允许”，以及终端对话框里的每个选项，现在都能在手机上操作，只要手机能完整显示你要允许的内容。"
+      }
     }
   ]
 }
