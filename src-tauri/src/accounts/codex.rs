@@ -22,7 +22,7 @@ use crate::i18n::t;
 use crate::settings::AccountSettings;
 
 /// The variable that gives Codex its home.
-pub const ENV: &str = "CODEX_HOME";
+pub const ENV: &str = crate::agent::codex::PROFILE.account_var;
 /// What an account's home links to the main account's with its settings shared: its instructions
 /// and its agents. Skills are Codex's own to share (`~/.agents/skills`).
 pub const SHARED: [&str; 2] = ["AGENTS.md", "agents"];

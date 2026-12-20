@@ -575,10 +575,7 @@ impl Core {
                 }
             }
             let prompt = first_prompt(prompt);
-            let launch = match tab_agent {
-                Agent::Claude => Launch::Claude { prompt, start, images: None, session: None },
-                Agent::Codex => Launch::Codex { prompt, start, images: None },
-            };
+            let launch = Launch::Agent { prompt, start, images: None, session: None };
             self.open_terminal_with(path, &launch, name, renamed, None, true, account.as_deref())
         };
 
@@ -622,7 +619,7 @@ impl Core {
                 HookState::Working => {}
             }
         }
-        // On Windows a terminal's agent starts without its first prompt (`claude_command`).
+        // On Windows a terminal's agent starts without its first prompt (`start_command`).
         if cfg!(windows) && !chat && text(args, "prompt").is_some() {
             said.push_str(" On Windows its prompt isn't given to it as it starts: send it with tab_send once the agent is up.");
         }

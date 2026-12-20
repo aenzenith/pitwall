@@ -320,7 +320,7 @@ impl Core {
             return false;
         };
 
-        let launch = Launch::ResumeCodex { session: session.to_string(), mode: self.codex_mode_of(session) };
+        let launch = Launch::resume(Agent::Codex, session.to_string(), self.codex_mode_of(session).read_only());
         let open = || self.open_terminal_with(&path, &launch, None, false, None, false, Some(&account));
         let tab = match self.open_once(session, open) {
             Opened::Opening => return true,
@@ -421,7 +421,7 @@ impl Core {
             return false;
         }
 
-        let open = || self.open_terminal_as(&path, &Launch::Resume { session: session.to_string() }, None, false, None, false);
+        let open = || self.open_terminal_as(&path, &Launch::resume(Agent::Claude, session.to_string(), false), None, false, None, false);
         let tab = match self.open_once(session, open) {
             Opened::Opening => return true,
             Opened::Failed(_) => return false,
@@ -454,7 +454,7 @@ impl Core {
                 if matches!(liveness, Liveness::Ended | Liveness::Stopped) && !log.is_file() {
                     return Err("gone");
                 }
-                (liveness, Launch::Resume { session: session.to_string() }, None)
+                (liveness, Launch::resume(agent, session.to_string(), false), None)
             }
             Agent::Codex => {
                 if !self.agent_on(Agent::Codex) {
@@ -468,7 +468,7 @@ impl Core {
                     Liveness::Unknown => Liveness::Ended,
                     liveness => liveness,
                 };
-                (liveness, Launch::ResumeCodex { session: session.to_string(), mode: self.codex_mode_of(session) }, Some(account))
+                (liveness, Launch::resume(agent, session.to_string(), self.codex_mode_of(session).read_only()), Some(account))
             }
         };
         match &liveness {
@@ -499,7 +499,7 @@ impl Core {
         if !self.cfg.claude_dir.join(crate::claude::encode_project_path(&path)).join(format!("{session}.jsonl")).is_file() {
             return false;
         }
-        let launch = Launch::Resume { session: session.to_string() };
+        let launch = Launch::resume(Agent::Claude, session.to_string(), false);
         // The account in use, as the terminal would open it with.
         let account = {
             let inner = self.lock();

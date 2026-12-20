@@ -434,17 +434,15 @@ impl Core {
         if !self.agent_on(tab.agent) {
             return None;
         }
-        match tab.agent {
-            Agent::Claude => matches!(self.liveness(&session), Liveness::Stopped | Liveness::Ended).then_some(Launch::Resume { session }),
-            Agent::Codex => {
-                let back = match self.codex_liveness(&session) {
-                    Liveness::Stopped | Liveness::Ended => true,
-                    Liveness::Running { .. } => false,
-                    Liveness::Unknown => self.codex_running().is_some() && self.codex_rollout(&session).is_some(),
-                };
-                back.then_some(Launch::ResumeCodex { session, mode: super::restore::codex_mode(tab.read_only) })
-            }
-        }
+        let back = match tab.agent {
+            Agent::Claude => matches!(self.liveness(&session), Liveness::Stopped | Liveness::Ended),
+            Agent::Codex => match self.codex_liveness(&session) {
+                Liveness::Stopped | Liveness::Ended => true,
+                Liveness::Running { .. } => false,
+                Liveness::Unknown => self.codex_running().is_some() && self.codex_rollout(&session).is_some(),
+            },
+        };
+        back.then(|| Launch::resume(tab.agent, session, tab.read_only))
     }
 
     /// One tab of the record opened again in `path`: a chat as a chat on its session, any other
@@ -454,13 +452,13 @@ impl Core {
         let account = self.account_back_for(&launch, tab.account.as_deref());
         let chat = tab.kind.as_deref() == Some(super::chat::CHAT);
         let open = || match (&launch, chat) {
-            (Launch::Resume { .. } | Launch::ResumeCodex { .. }, true) => self.chat_back(path, &launch, tab.name.clone(), tab.name.is_some(), &account),
+            (Launch::Resume { .. }, true) => self.chat_back(path, &launch, tab.name.clone(), tab.name.is_some(), &account),
             _ => self.open_terminal_with(path, &launch, tab.name.clone(), tab.name.is_some(), None, false, Some(&account)),
         };
         let id = match &launch {
             // Once, whoever opens it first: a click in the terminals' history may have opened it
             // since the start, before its agent lists its process.
-            Launch::Resume { session } | Launch::ResumeCodex { session, .. } => match self.open_once(session, open) {
+            Launch::Resume { session, .. } => match self.open_once(session, open) {
                 Opened::New(view) => {
                     self.board_resumed(session, view.id);
                     Some(view.id)
@@ -850,7 +848,7 @@ mod tests {
 
         // That process gone, the same tab comes back with its session; a shell tab always does.
         drop(sleeper);
-        assert_eq!(core.launch_of(&tab), Some(Launch::Resume { session: id.into() }));
+        assert_eq!(core.launch_of(&tab), Some(Launch::resume(Agent::Claude, id.into(), false)));
         assert_eq!(core.launch_of(&OpenTab::default()), Some(Launch::Shell { shell: None, elevated: false }));
 
         // A Codex tab's session while Codex is off (no home of it here): nothing of Codex is read

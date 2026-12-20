@@ -531,17 +531,16 @@ impl Core {
             }
             // An agent's session while that agent is off comes back as a shell: nothing of it is read.
             let session = tab.session.filter(|id| is_session_id(id)).filter(|_| self.agent_on(tab.agent));
-            let launch = match (&session, tab.agent) {
-                (Some(session), Agent::Claude) => Launch::Resume { session: session.clone() },
-                (Some(session), Agent::Codex) => Launch::ResumeCodex { session: session.clone(), mode: codex_mode(tab.read_only) },
-                (None, _) => Launch::Shell { shell: tab.shell, elevated: false },
+            let launch = match &session {
+                Some(session) => Launch::resume(tab.agent, session.clone(), tab.read_only),
+                None => Launch::Shell { shell: tab.shell, elevated: false },
             };
             let name: String = tab.name.trim().chars().take(TAB_NAME_MAX).collect();
             let size = (tab.cols > 0 && tab.rows > 0).then_some((tab.cols, tab.rows));
             let account = self.account_back_for(&launch, tab.account.as_deref());
             let chat = tab.kind.as_deref() == Some(super::chat::CHAT);
             let open = || match (&launch, chat) {
-                (Launch::Resume { .. } | Launch::ResumeCodex { .. }, true) => self.chat_back(&tab.path, &launch, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account),
+                (Launch::Resume { .. }, true) => self.chat_back(&tab.path, &launch, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account),
                 _ => self.open_terminal_with(&tab.path, &launch, (!name.is_empty()).then_some(name.clone()), tab.renamed, size, false, Some(&account)),
             };
             let id = match &session {

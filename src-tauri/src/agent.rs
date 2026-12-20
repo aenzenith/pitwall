@@ -1,7 +1,9 @@
 //! The coding agents Pitwall follows, starts and counts: Claude Code and Codex today, more later.
-//! Each is a word of a fixed list (`Agent`), with its name (a brand, never translated), its home
-//! folder and what Pitwall can do with it (`Caps`). Anything read from a file that isn't one of
-//! the words is Claude: every file written before there was a second agent names none.
+//! Each is a word of a fixed list (`Agent`) with a module of its own (`agent/claude.rs`,
+//! `agent/codex.rs`) that holds what tells it from another (`Profile`: its name, a brand never
+//! translated, its home folder, what Pitwall can do with it) and the words it is started with
+//! (`AgentModule`). Anything read from a file that isn't one of the words is Claude: every file
+//! written before there was a second agent names none.
 //!
 //! Which agents are on is the user's (`settings::AgentsSettings`, this Mac's own): Claude unless
 //! turned off; another one found on this Mac is on until the user turns it off, and one the user
@@ -18,6 +20,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::claude::ScanResult;
+use crate::settings::{AgentSettings, AgentsSettings};
+use crate::start::Start;
+
+pub mod claude;
+pub mod codex;
 
 /// A coding agent, by the word files and the window name it with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize)]
@@ -32,20 +39,27 @@ impl Agent {
     /// Every agent, in the order the window lists them.
     pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
 
+    /// What tells it from another agent, as data.
+    pub fn profile(self) -> &'static Profile {
+        self.module().profile()
+    }
+
+    /// What only its own module knows how to do.
+    pub fn module(self) -> &'static dyn AgentModule {
+        match self {
+            Self::Claude => &claude::Claude,
+            Self::Codex => &codex::Codex,
+        }
+    }
+
     /// The word files, the window and the day's file name it with.
     pub fn id(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-        }
+        self.profile().id
     }
 
     /// Its name: a brand, the same in every language.
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Claude => "Claude",
-            Self::Codex => "Codex",
-        }
+        self.profile().name
     }
 
     /// One of the list, or nothing.
@@ -60,21 +74,15 @@ impl Agent {
     /// What Pitwall can do with it. A capability an agent lacks shows nothing for it in the
     /// window, never a control that does nothing.
     pub fn caps(self) -> Caps {
-        match self {
-            Self::Claude => Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: true },
-            // Its permission waits come from the hook alone; nothing brings a session up inside
-            // VS Code's Codex (CODEX.md, gap 8).
-            Self::Codex => Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: false },
-        }
+        self.profile().caps
     }
 
     /// Its home folder under the user's home `home`: Claude Code's `~/.claude`; Codex's
-    /// `$CODEX_HOME` when it is set (Codex itself requires it to exist then), else `~/.codex`.
+    /// `$CODEX_HOME` when it is set, else `~/.codex`.
     pub fn home_in(self, home: &Path) -> PathBuf {
-        match self {
-            Self::Claude => home.join(".claude"),
-            Self::Codex => std::env::var_os("CODEX_HOME").filter(|dir| !dir.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex")),
-        }
+        let profile = self.profile();
+        let named = profile.home_var.and_then(std::env::var_os).filter(|dir| !dir.is_empty());
+        named.map(PathBuf::from).unwrap_or_else(|| home.join(profile.home))
     }
 
     /// Its home folder for the user Pitwall runs as (`dirs::home_dir`, as everywhere else).
@@ -92,17 +100,11 @@ impl Agent {
     /// before), and of those that hold its tokens (`spend`). Codex's have kinds of their own, so
     /// an older Pitwall never reads them as Claude's.
     pub fn week_kind(self) -> &'static str {
-        match self {
-            Self::Claude => "week",
-            Self::Codex => "codexWeek",
-        }
+        self.profile().week_kind
     }
 
     pub fn spend_kind(self) -> &'static str {
-        match self {
-            Self::Claude => "spend",
-            Self::Codex => "codexSpend",
-        }
+        self.profile().spend_kind
     }
 
     /// The `kind` of a terminal tab that runs it (`TerminalView::kind`).
@@ -182,6 +184,61 @@ pub struct AgentInfo {
     /// The hook is installed but isn't this version's (or runs an app that moved): installing
     /// it again puts it right.
     pub hook_outdated: bool,
+}
+
+/// What tells one agent from another, as data: each agent's own module holds its one table
+/// (`agent/claude.rs`, `agent/codex.rs`: `PROFILE`).
+pub struct Profile {
+    /// `Agent::id`.
+    pub id: &'static str,
+    /// `Agent::name`.
+    pub name: &'static str,
+    /// Its CLI, as the user's shell finds it on its `PATH`, and as its process is called.
+    pub program: &'static str,
+    /// What asks the CLI which version it is, a line for the user's shell.
+    pub version: &'static str,
+    /// Its home folder's name, under the user's home.
+    pub home: &'static str,
+    /// The variable that names its main home instead, when Pitwall was started with it. None for
+    /// Claude: its main account is always `~/.claude`, whatever the app was given.
+    pub home_var: Option<&'static str>,
+    /// The variable another account's folder is given to it by; the main one never gets it from
+    /// Pitwall.
+    pub account_var: &'static str,
+    /// `Agent::week_kind`, `Agent::spend_kind`.
+    pub week_kind: &'static str,
+    pub spend_kind: &'static str,
+    pub caps: Caps,
+}
+
+/// What each agent's own module does for the rest of Pitwall (`agent/claude.rs`,
+/// `agent/codex.rs`): its table, its part of the settings and the words it is started with. How
+/// those are run (the user's shell, Windows' `cmd.exe`, the prompt in its variable) is the
+/// terminal's (`core/terminal.rs`), the same for all. The caller makes sure a session id is one
+/// (`is_session_id`) before it gets here.
+pub trait AgentModule: Sync {
+    fn profile(&self) -> &'static Profile;
+    /// Its part of the agents' settings (`AgentsSettings::of`).
+    fn settings<'a>(&self, all: &'a AgentsSettings) -> &'a AgentSettings;
+    fn settings_mut<'a>(&self, all: &'a mut AgentsSettings) -> &'a mut AgentSettings;
+    /// A start of it from what was said in text (the window's choice, the radio's): each one of
+    /// its lists, or its default.
+    fn chosen(&self, model: Option<&str>, mode: Option<&str>) -> Start;
+    /// A new session's command line, word by word: its program, then what `start` says, and
+    /// `session`, the id the session takes where the agent can be given one.
+    fn start_words(&self, start: Start, session: Option<&str>) -> Vec<String>;
+    /// The line that opens `session` again, with what it is given of a start (`again`, or the
+    /// whole of one for a session that moves).
+    fn resume_words(&self, session: &str, start: Option<Start>) -> Vec<String>;
+    /// What a session that is opened again by its id is told once more; `read_only`: it was
+    /// started so that it writes nothing. None: its id alone.
+    fn again(&self, read_only: bool) -> Option<Start>;
+    /// The option that lets it read `folder`, which the line names by the environment variable
+    /// `var`: the images its first prompt names are there.
+    #[cfg(unix)]
+    fn images_flag(&self, folder: &Path, var: &str) -> String;
+    /// What it runs with in the background, after its program's name (`Start::background_args`).
+    fn background_args(&self, start: Start, session: Option<&str>) -> Option<Vec<String>>;
 }
 
 /// What each agent's watch does for the core, driven as `ClaudeWatch` is today: the projects to

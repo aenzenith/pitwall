@@ -16,7 +16,7 @@ use super::reveal::is_session_id;
 use super::shells::{self, Shell};
 use super::*;
 use crate::agent::Agent;
-use crate::start::{CodexMode, CodexStart, Start};
+use crate::start::{CodexMode, Start};
 
 /// Output kept per terminal to redraw it when its view comes back.
 const SCROLLBACK_BYTES: usize = 512 * 1024;
@@ -38,9 +38,6 @@ const HOLD_BYTES: usize = 4 * EVENT_BYTES;
 /// How long a tab just opened counts as one its agent may be starting in, before its processes
 /// can tell (`agent_may_run_in`).
 pub(super) const STARTING: Duration = Duration::from_secs(1);
-/// The variable that gives Codex its home folder: another Codex account's tab gets it, the main
-/// account's never one of Pitwall's.
-const CODEX_HOME: &str = "CODEX_HOME";
 /// An administrator's tab whose sudo ends with a failure this soon after it was opened is one
 /// Windows wasn't given the permission for (`refused_exit`), whatever its code.
 const REFUSED_WITHIN: Duration = Duration::from_secs(10);
@@ -117,34 +114,49 @@ pub(super) enum Launch {
     /// The user's shell, or on Windows the shell of the list picked (none: Command Prompt);
     /// `elevated`, an administrator's, through sudo.
     Shell { shell: Option<Shell>, elevated: bool },
-    /// Claude Code, then the shell: with a first prompt (a board card's text), with the model and
-    /// in the mode of `start`, and with the folder of that card's images among Claude's
-    /// directories. `session`: the id the new session takes (`--session-id`), one Pitwall made
-    /// for a lap's run (`start::new_uuid`), so the run knows its session before it starts.
-    Claude { prompt: Option<String>, start: Start, images: Option<PathBuf>, session: Option<String> },
-    /// Claude Code with a session that has ended opened again (`claude --resume`), then the
-    /// shell: a board card's session, going on.
-    Resume { session: String },
-    /// `Resume` with the model and the mode of `start`: a session moved to another account in a
-    /// tab of its own (`terminal_move`), started as its old tab's Claude was.
-    Move { session: String, start: Start },
-    /// Codex, then the shell, as `Claude` is: with a first prompt, with the model and in the mode
-    /// of `start`'s Codex part, and with the card's images (`codex_command`).
-    Codex { prompt: Option<String>, start: Start, images: Option<PathBuf> },
-    /// Codex with a session that has ended opened again (`codex resume`), then the shell, in
-    /// `mode`: the mode it was started with, where Pitwall knows it (`Core::codex_mode_of`), given
-    /// again each time, since a Codex before 0.174.0 could let a read-only session write after its
-    /// second resume; `Normal` leaves it to Codex's own record, as before.
-    ResumeCodex { session: String, mode: CodexMode },
+    /// A new session of `start`'s agent, then the shell: with a first prompt (a board card's
+    /// text), with the model and in the mode of `start`, and with the folder of that card's images
+    /// for the agent to read. `session`: the id the new session takes where the agent can be given
+    /// one (Claude's `--session-id`), one Pitwall made for a lap's run (`start::new_uuid`), so the
+    /// run knows its session before it starts.
+    Agent { prompt: Option<String>, start: Start, images: Option<PathBuf>, session: Option<String> },
+    /// `agent`'s session that has ended opened again (`claude --resume`, `codex resume`), then the
+    /// shell. `start`: what it is given of a start, nothing for most (`Launch::resume`); the whole
+    /// of one for a session moved to another account in a tab of its own (`terminal_move`), started
+    /// as its old tab's Claude was.
+    Resume { agent: Agent, session: String, start: Option<Start> },
 }
 
 impl Launch {
+    /// `agent`'s session `session` opened again as it was. `read_only`: it was started so that it
+    /// writes nothing, where Pitwall knows it (`Core::codex_mode_of`, a record, a card's start),
+    /// which an agent that needs it is told again each time (`AgentModule::again`).
+    pub(super) fn resume(agent: Agent, session: String, read_only: bool) -> Self {
+        Self::Resume { agent, session, start: agent.module().again(read_only) }
+    }
+
     /// The agent the tab starts; none for a shell.
     pub(super) fn agent(&self) -> Option<Agent> {
         match self {
             Self::Shell { .. } => None,
-            Self::Claude { .. } | Self::Resume { .. } | Self::Move { .. } => Some(Agent::Claude),
-            Self::Codex { .. } | Self::ResumeCodex { .. } => Some(Agent::Codex),
+            Self::Agent { start, .. } => Some(start.agent),
+            Self::Resume { agent, .. } => Some(*agent),
+        }
+    }
+
+    /// What the tab keeps of the start it was given (`Session::start`, `Session::codex`): Claude's
+    /// model and mode, for a move to start it so again, and the mode of a Codex that is told it
+    /// whenever its session is opened again.
+    fn kept(&self) -> (Option<Start>, CodexMode) {
+        let given = match self {
+            Self::Shell { .. } => None,
+            Self::Agent { start, .. } => Some(*start),
+            Self::Resume { start, .. } => *start,
+        };
+        match given.map(|start| (start.agent, start)) {
+            Some((Agent::Claude, start)) => (Some(start), CodexMode::Normal),
+            Some((Agent::Codex, start)) => (None, start.codex.mode),
+            None => (None, CodexMode::Normal),
         }
     }
 }
@@ -265,10 +277,10 @@ pub(super) struct Session {
     opened: Instant,
     /// An administrator's shell, through sudo.
     elevated: bool,
-    /// The model and the mode its Claude was started with (`Launch::Claude`, `Launch::Move`); none
-    /// for a session opened again as it was, or no Claude's tab.
+    /// The model and the mode its Claude was started with (`Launch::kept`); none for a session
+    /// opened again as it was, or no Claude's tab.
     start: Option<Start>,
-    /// The mode its Codex was started with (`Launch::Codex`, `Launch::ResumeCodex`), given again
+    /// The mode its Codex was started with (`Launch::kept`), given again
     /// whenever a session wakes in it (`wake_terminal`) or the tab comes back from a record;
     /// `Normal` for every other tab.
     codex: CodexMode,
@@ -433,20 +445,33 @@ impl Core {
     /// `images`, those pasted into it (`data:` URLs), are named under it as a card's are
     /// (`Core::with_images`).
     pub fn open_claude_terminal_with(self: &Arc<Self>, path: &str, start: Option<Start>, size: Option<(u16, u16)>, account: Option<&str>, prompt: Option<String>, images: &[String]) -> Result<TerminalView, String> {
-        let start = start.unwrap_or_else(|| self.lock().settings.project(path).start_with(Agent::Claude));
-        let (prompt, images) = self.with_images(first_prompt(prompt), images)?;
-        self.open_terminal_with(path, &Launch::Claude { prompt, start, images, session: None }, None, false, size, false, account)
+        self.open_agent_terminal_with(path, Agent::Claude, start, size, account, prompt, images)
     }
 
     /// A Codex tab in the project's folder ("New Codex"), as `open_claude_terminal_with` is
-    /// Claude's: with the model and in the mode of `start`'s Codex part, or, without one, as the
-    /// project's own settings say for Codex; with the Codex account `account` names
-    /// (`accounts::MAIN` for the main one), else the one in use; with `prompt` as its first job and
-    /// `images` named under it.
+    /// Claude's: with the Codex account `account` names (`accounts::MAIN` for the main one), else
+    /// the one in use.
     pub fn open_codex_terminal_with(self: &Arc<Self>, path: &str, start: Option<Start>, size: Option<(u16, u16)>, account: Option<&str>, prompt: Option<String>, images: &[String]) -> Result<TerminalView, String> {
-        let start = start.unwrap_or_else(|| self.lock().settings.project(path).start_with(Agent::Codex));
+        self.open_agent_terminal_with(path, Agent::Codex, start, size, account, prompt, images)
+    }
+
+    /// A tab of `agent` in the project's folder: with the model and in the mode `start` has for it,
+    /// or, without one, as the project's own settings say; the rest as `open_claude_terminal_with`
+    /// takes it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_agent_terminal_with(
+        self: &Arc<Self>,
+        path: &str,
+        agent: Agent,
+        start: Option<Start>,
+        size: Option<(u16, u16)>,
+        account: Option<&str>,
+        prompt: Option<String>,
+        images: &[String],
+    ) -> Result<TerminalView, String> {
+        let start = start.map(|start| Start { agent, ..start }).unwrap_or_else(|| self.lock().settings.project(path).start_with(agent));
         let (prompt, images) = self.with_images(first_prompt(prompt), images)?;
-        self.open_terminal_with(path, &Launch::Codex { prompt, start, images }, None, false, size, false, account)
+        self.open_terminal_with(path, &Launch::Agent { prompt, start, images, session: None }, None, false, size, false, account)
     }
 
     /// How a Claude session of the project at `path` starts when nothing else was chosen: the
@@ -539,11 +564,8 @@ impl Core {
 
         let shell_path = CommandBuilder::new_default_prog().get_shell();
         let mut command = match launch {
-            Launch::Claude { prompt, start, images, session } => claude_command(&shell_path, prompt.as_deref(), *start, images.as_deref(), session.as_deref()),
-            Launch::Resume { session } => resume_command(&shell_path, session, Start::default())?,
-            Launch::Move { session, start } => resume_command(&shell_path, session, *start)?,
-            Launch::Codex { prompt, start, images } => codex_command(&shell_path, prompt.as_deref(), *start, images.as_deref())?,
-            Launch::ResumeCodex { session, mode } => codex_resume_command(&shell_path, session, *mode)?,
+            Launch::Agent { prompt, start, images, session } => start_command(&shell_path, prompt.as_deref(), *start, images.as_deref(), session.as_deref()),
+            Launch::Resume { agent, session, start } => resume_command(&shell_path, *agent, session, *start)?,
             Launch::Shell { .. } => shells::command(shell, elevated)?,
         };
         command.cwd(path);
@@ -565,7 +587,7 @@ impl Core {
             (Some(Agent::Codex), account) => {
                 command.env_remove(crate::accounts::ENV);
                 if let Some((_, home)) = account {
-                    command.env(CODEX_HOME, home);
+                    command.env(crate::accounts::codex::ENV, home);
                 }
             }
             (_, Some((_, dir))) => {
@@ -623,15 +645,7 @@ impl Core {
             view
         };
 
-        let start = match launch {
-            Launch::Claude { start, .. } | Launch::Move { start, .. } => Some(*start),
-            _ => None,
-        };
-        let codex = match launch {
-            Launch::Codex { start, .. } => start.codex.mode,
-            Launch::ResumeCodex { mode, .. } => *mode,
-            _ => CodexMode::Normal,
-        };
+        let (start, codex) = launch.kept();
         let session = Session { pane, input, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output, opened, elevated, start, codex, report_token };
         self.terminal_sessions().insert(view.id, session);
         self.held_meta(view.id);
@@ -675,9 +689,9 @@ impl Core {
         }
         let input = held_io(&held, events, output.clone(), from, None);
 
-        let kind = match tab.kind.as_str() {
-            "claude" | "codex" => tab.kind.clone(),
-            _ => "shell".to_string(),
+        let kind = match Agent::of_tab(&tab.kind) {
+            Some(agent) => agent.tab_kind().to_string(),
+            None => "shell".to_string(),
         };
         let view = {
             let mut inner = self.lock();
@@ -711,7 +725,7 @@ impl Core {
             inner.terminal_list.push(view.clone());
             view
         };
-        let codex = if tab.read_only { CodexMode::ReadOnly } else { CodexMode::Normal };
+        let codex = super::restore::codex_mode(tab.read_only);
         let report_token = tab.report_token.clone().filter(|token| super::codex_report::is_token(token));
         let session = Session { pane: Pane { held, size: (cols, rows) }, input, pid, path: tab.path.clone(), scrollback, seq: 0, held: 0, wake: output, opened: Instant::now(), elevated: false, start: tab.start, codex, report_token };
         self.terminal_sessions().insert(view.id, session);
@@ -1192,7 +1206,7 @@ impl Core {
     }
 
     /// Starts `agent`'s session `session` again in tab `id`, whose agent ended there and whose
-    /// shell is at its prompt: the line `resume_command` (`codex_resume_command`) runs, typed at
+    /// shell is at its prompt: the line `resume_command` runs, typed at
     /// that prompt after what was typed there is cleared, and the tab counts as just opened
     /// (`STARTING`) while the agent comes up. Only a session id gets into the line, and for
     /// Codex the mode the tab's Codex was started with (`Session::codex`).
@@ -1337,7 +1351,7 @@ impl Core {
     /// Whether its agent may still run in terminal `id`, one a session was opened again in: a
     /// process under its shell names the tab's agent (`claude`, or `codex` in a Codex tab), or on
     /// Unix the shell itself still does until the agent ends there and it becomes the plain login
-    /// shell (`resume_command`, `codex_resume_command`; `cmd.exe` keeps `/K claude` in its line for
+    /// shell (`resume_command`; `cmd.exe` keeps `/K claude` in its line for
     /// good). A tab just opened, or one whose processes can't be told, may be such a tab too.
     /// Command lines are only tested, as `read_running` tests them. The process table is read
     /// afresh; a pass that asks of several tabs gives them one (`agent_may_run_with`).
@@ -1553,39 +1567,33 @@ const PROMPT_VAR: &str = "PITWALL_PROMPT";
 #[cfg(unix)]
 const IMAGES_VAR: &str = "PITWALL_IMAGES";
 
-/// The user's shell, interactive and login (so PATH and version managers load), running
-/// `claude` and then becoming an ordinary shell when Claude ends. `start` names Claude's model
-/// and mode: its own words for them (`Start::line`: `--model sonnet --permission-mode plan`),
-/// which are the only thing but the fixed script that is written into the command line.
+/// The user's shell, interactive and login (so PATH and version managers load), running a new
+/// session of `start`'s agent and then becoming an ordinary shell when the agent ends. What the
+/// agent is started with is its own module's words (`AgentModule::start_words`: its program, the
+/// model and the mode of `start`), which are the only thing but the fixed script that is written
+/// into the command line.
 ///
 /// A first prompt (a board card's text) is never put into the command line: it goes in
-/// `PITWALL_PROMPT`, and the fixed script hands it to Claude as one quoted argument after `--`,
-/// so no shell syntax in it runs and nothing in it reads as one of Claude's options. The shell
-/// that stays after Claude is started without it.
+/// `PITWALL_PROMPT`, and the fixed script hands it to the agent as one quoted argument after `--`,
+/// so no shell syntax in it runs and nothing in it reads as one of the agent's options. The shell
+/// that stays after the agent is started without it.
 ///
-/// `images`, the folder of the images that prompt names, is one Claude may read for that start
-/// alone (`--allowedTools "Read(//<folder>/**)"`): Claude reads a file outside the project only
-/// after asking, and a card's images are outside it. It isn't made one of Claude's directories
-/// (`--add-dir`): from 2.1.326 on, an interactive Claude asks first whether to trust such a folder,
-/// on every start since the answer isn't kept, and with a first prompt its answer by default is
-/// "No, exit", a question no one sees in a tab opened unasked. Only a folder whose path the rule
-/// takes as it is (`plain_rule_path`) gets the rule; any other is still added as before. The
-/// folder goes in `PITWALL_IMAGES`, never into the command line either.
+/// `images`, the folder of the images that prompt names, is one the agent may read for that start
+/// alone (`AgentModule::images_flag`). The folder goes in `PITWALL_IMAGES`, never into the command
+/// line either.
 ///
-/// `session`, the id a lap's run gives its new session (`--session-id`), is written into the
-/// line: only a session id (a UUID, `is_session_id`) gets there, anything else is left out.
+/// `session`, the id a lap's run gives its new session, is written into the line of an agent that
+/// takes one: only a session id (a UUID, `is_session_id`) gets there, anything else is left out.
 #[cfg(unix)]
-pub(super) fn claude_command(shell: &str, prompt: Option<&str>, start: Start, images: Option<&Path>, session: Option<&str>) -> CommandBuilder {
+pub(super) fn start_command(shell: &str, prompt: Option<&str>, start: Start, images: Option<&Path>, session: Option<&str>) -> CommandBuilder {
+    let module = start.agent.module();
     let quoted = shell.replace('\'', "'\\''");
-    let mode = format!("{}{}", start.line(), session_flag(session));
+    let line = module.start_words(start, session.filter(|session| is_session_id(session))).join(" ");
     let images = images.filter(|_| prompt.is_some());
     let script = match (prompt, images) {
-        (Some(_), Some(folder)) if plain_rule_path(folder) => {
-            format!("claude{mode} --allowedTools \"Read(/${IMAGES_VAR}/**)\" -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} -u {IMAGES_VAR} '{quoted}' -l")
-        }
-        (Some(_), Some(_)) => format!("claude{mode} --add-dir \"${IMAGES_VAR}\" -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} -u {IMAGES_VAR} '{quoted}' -l"),
-        (Some(_), None) => format!("claude{mode} -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} '{quoted}' -l"),
-        (None, _) => format!("claude{mode}; exec '{quoted}' -l"),
+        (Some(_), Some(folder)) => format!("{line} {} -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} -u {IMAGES_VAR} '{quoted}' -l", module.images_flag(folder, IMAGES_VAR)),
+        (Some(_), None) => format!("{line} -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} '{quoted}' -l"),
+        (None, _) => format!("{line}; exec '{quoted}' -l"),
     };
 
     let mut command = CommandBuilder::new(shell);
@@ -1597,55 +1605,35 @@ pub(super) fn claude_command(shell: &str, prompt: Option<&str>, start: Start, im
         command.env(IMAGES_VAR, images);
     }
     command
-}
-
-/// Whether Claude's permission rule takes `folder` as it is written: an absolute path of letters,
-/// digits, spaces and `/._-+@,:~=%` alone, so nothing in it reads as a pattern (`*`, `?`, `[`,
-/// `!`, `\`) or ends the rule (`)`). Pitwall's own folders (`board-images/`, `prompt-images/`
-/// beside the settings) are such paths.
-#[cfg(unix)]
-fn plain_rule_path(folder: &Path) -> bool {
-    folder.to_str().is_some_and(|path| path.starts_with('/') && path.chars().all(|c| c.is_alphanumeric() || " /._-+@,:~=%".contains(c)))
 }
 
 /// `cmd.exe /K` can't take arbitrary text safely: `%VAR%` expands before quoting is parsed, so
-/// quotes, `&` or `|` in a card would end the argument and run as commands. Claude starts
+/// quotes, `&` or `|` in a card would end the argument and run as commands. The agent starts
 /// without the card's text here (it stays unused) rather than risk that.
 #[cfg(windows)]
-pub(super) fn claude_command(_shell: &str, _prompt: Option<&str>, start: Start, _images: Option<&Path>, session: Option<&str>) -> CommandBuilder {
+pub(super) fn start_command(_shell: &str, _prompt: Option<&str>, start: Start, _images: Option<&Path>, session: Option<&str>) -> CommandBuilder {
     let mut command = CommandBuilder::new("cmd.exe");
-    command.args(windows_args(start));
-    if let Some(session) = session.filter(|session| is_session_id(session)) {
-        command.args(["--session-id", session]);
-    }
+    command.args(windows_args(start.agent.module().start_words(start, session.filter(|session| is_session_id(session)))));
     command
 }
 
-/// ` --session-id <id>` for a session id, nothing for anything else.
-#[cfg(unix)]
-fn session_flag(session: Option<&str>) -> String {
-    session.filter(|session| is_session_id(session)).map(|session| format!(" --session-id {session}")).unwrap_or_default()
-}
-
-/// What `cmd.exe` is given on Windows: `/K claude`, then the model and the mode as arguments of
-/// their own (`Start::args`), each a constant.
+/// What `cmd.exe` is given on Windows to run an agent: `/K`, then the agent's words, each an
+/// argument of its own and a constant, but a session id.
 #[cfg(any(windows, test))]
-fn windows_args(start: Start) -> Vec<&'static str> {
-    let mut args = vec!["/K", "claude"];
-    args.extend(start.args());
-    args
+fn windows_args(words: Vec<String>) -> Vec<String> {
+    std::iter::once("/K".to_string()).chain(words).collect()
 }
 
-/// The same shell, opening a session again (`claude --resume <id>`) with the model and the mode of
-/// `start` (`Start::line`: none for the default) and then becoming an ordinary shell. The id is
-/// written into the command line, so only a session id gets there (a UUID: hex digits and dashes).
+/// The same shell, opening `agent`'s session again (`AgentModule::resume_words`) and then becoming
+/// an ordinary shell. The id is written into the command line, so only a session id gets there (a
+/// UUID: hex digits and dashes), never a session's name, which `codex resume` would take too.
 #[cfg(unix)]
-pub(super) fn resume_command(shell: &str, session: &str, start: Start) -> Result<CommandBuilder, String> {
+pub(super) fn resume_command(shell: &str, agent: Agent, session: &str, start: Option<Start>) -> Result<CommandBuilder, String> {
     if !is_session_id(session) {
         return Err(format!("not a session id: {session}"));
     }
     let quoted = shell.replace('\'', "'\\''");
-    let script = format!("claude --resume {session}{}; exec '{quoted}' -l", start.line());
+    let script = format!("{}; exec '{quoted}' -l", agent.module().resume_words(session, start).join(" "));
 
     let mut command = CommandBuilder::new(shell);
     command.args(["-l", "-i", "-c", &script]);
@@ -1653,115 +1641,21 @@ pub(super) fn resume_command(shell: &str, session: &str, start: Start) -> Result
 }
 
 #[cfg(windows)]
-pub(super) fn resume_command(_shell: &str, session: &str, start: Start) -> Result<CommandBuilder, String> {
+pub(super) fn resume_command(_shell: &str, agent: Agent, session: &str, start: Option<Start>) -> Result<CommandBuilder, String> {
     if !is_session_id(session) {
         return Err(format!("not a session id: {session}"));
     }
     let mut command = CommandBuilder::new("cmd.exe");
-    command.args(windows_resume_args(session, start));
+    command.args(windows_args(agent.module().resume_words(session, start)));
     Ok(command)
 }
 
-/// What `cmd.exe` is given to open a Claude session again: `/K claude --resume <id>`, then the
-/// model and the mode (`windows_args`).
-#[cfg(any(windows, test))]
-fn windows_resume_args(session: &str, start: Start) -> Vec<&str> {
-    let mut args = vec!["/K", "claude", "--resume", session];
-    args.extend(start.args());
-    args
-}
-
-/// The user's shell running Codex and then becoming an ordinary shell, as `claude_command` does
-/// for Claude: `codex --no-daemon` (its process stays the tab's own, under its shell), then the
-/// model and the mode of `start.codex` (`CodexStart::line`), and a first prompt only through
-/// `PITWALL_PROMPT` after `--`; the card's images' folder as `--add-dir "$PITWALL_IMAGES"`, as
-/// Claude's. Every word on the line is a constant: never an option that skips Codex's approvals
-/// or its sandbox.
-#[cfg(unix)]
-pub(super) fn codex_command(shell: &str, prompt: Option<&str>, start: Start, images: Option<&Path>) -> Result<CommandBuilder, String> {
-    let quoted = shell.replace('\'', "'\\''");
-    let mode = start.codex.line();
-    let images = images.filter(|_| prompt.is_some());
-    let script = match (prompt, images) {
-        (Some(_), Some(_)) => format!("codex --no-daemon{mode} --add-dir \"${IMAGES_VAR}\" -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} -u {IMAGES_VAR} '{quoted}' -l"),
-        (Some(_), None) => format!("codex --no-daemon{mode} -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} '{quoted}' -l"),
-        (None, _) => format!("codex --no-daemon{mode}; exec '{quoted}' -l"),
-    };
-
-    let mut command = CommandBuilder::new(shell);
-    command.args(["-l", "-i", "-c", &script]);
-    if let Some(prompt) = prompt {
-        command.env(PROMPT_VAR, prompt);
-    }
-    if let Some(images) = images {
-        command.env(IMAGES_VAR, images);
-    }
-    Ok(command)
-}
-
-/// On Windows Codex starts without the card's text, as Claude does (`claude_command`).
-#[cfg(windows)]
-pub(super) fn codex_command(_shell: &str, _prompt: Option<&str>, start: Start, _images: Option<&Path>) -> Result<CommandBuilder, String> {
-    let mut command = CommandBuilder::new("cmd.exe");
-    command.args(codex_windows_args(start));
-    Ok(command)
-}
-
-/// What `cmd.exe` is given for Codex on Windows: `/K codex --no-daemon`, then the model and the
-/// mode as arguments of their own (`CodexStart::args`), each a constant.
-#[cfg(any(windows, test))]
-fn codex_windows_args(start: Start) -> Vec<&'static str> {
-    let mut args = vec!["/K", "codex", "--no-daemon"];
-    args.extend(start.codex.args());
-    args
-}
-
-/// The same shell opening a Codex session again (`codex resume --no-daemon <id>`), then becoming
-/// an ordinary shell: only a session id gets into the line (`is_session_id`), never a session's
-/// name, which `codex resume` would take too; before it, `mode` as a start gives it
-/// (`CodexStart::line`: `-s read-only`, nothing for `Normal`).
-#[cfg(unix)]
-pub(super) fn codex_resume_command(shell: &str, session: &str, mode: CodexMode) -> Result<CommandBuilder, String> {
-    if !is_session_id(session) {
-        return Err(format!("not a session id: {session}"));
-    }
-    let quoted = shell.replace('\'', "'\\''");
-    let mode = CodexStart { model: None, mode }.line();
-    let script = format!("codex resume --no-daemon{mode} {session}; exec '{quoted}' -l");
-
-    let mut command = CommandBuilder::new(shell);
-    command.args(["-l", "-i", "-c", &script]);
-    Ok(command)
-}
-
-#[cfg(windows)]
-pub(super) fn codex_resume_command(_shell: &str, session: &str, mode: CodexMode) -> Result<CommandBuilder, String> {
-    if !is_session_id(session) {
-        return Err(format!("not a session id: {session}"));
-    }
-    let mut command = CommandBuilder::new("cmd.exe");
-    command.args(codex_windows_resume_args(session, mode));
-    Ok(command)
-}
-
-/// What `cmd.exe` is given to open a Codex session again: `/K codex resume --no-daemon`, the mode,
-/// then the id.
-#[cfg(any(windows, test))]
-fn codex_windows_resume_args(session: &str, mode: CodexMode) -> Vec<&str> {
-    let mut args = vec!["/K", "codex", "resume", "--no-daemon"];
-    args.extend(CodexStart { model: None, mode }.args());
-    args.push(session);
-    args
-}
-
-/// The line `wake_terminal` types at a tab's prompt: `claude --resume <id>`, or
-/// `codex resume --no-daemon <id>` with the tab's Codex mode before the id, as
-/// `codex_resume_command` has it. `session` is a session id already (`is_session_id`).
+/// The line `wake_terminal` types at a tab's prompt: the one `resume_command` runs for a session
+/// opened again as it was, with the tab's Codex mode (`AgentModule::again`). `session` is a session
+/// id already (`is_session_id`).
 fn wake_line(agent: Agent, session: &str, mode: CodexMode) -> String {
-    match agent {
-        Agent::Claude => format!("claude --resume {session}"),
-        Agent::Codex => format!("codex resume --no-daemon{} {session}", CodexStart { model: None, mode }.line()),
-    }
+    let module = agent.module();
+    module.resume_words(session, module.again(mode.read_only())).join(" ")
 }
 
 /// Each tab of `open`'s session among `running`: the one nearest its shell (one that the agent
@@ -2028,17 +1922,21 @@ mod tests {
 
     /// The tab's command for `start`, as `open_terminal_with` makes it for its agent.
     fn command(start: Start, prompt: Option<&str>, images: Option<&Path>) -> CommandBuilder {
-        match start.agent {
-            Agent::Claude => claude_command("/bin/zsh", prompt, start, images, None),
-            Agent::Codex => codex_command("/bin/zsh", prompt, start, images).unwrap(),
-        }
+        start_command("/bin/zsh", prompt, start, images, None)
     }
 
-    fn windows(start: Start) -> Vec<&'static str> {
-        match start.agent {
-            Agent::Claude => windows_args(start),
-            Agent::Codex => codex_windows_args(start),
-        }
+    fn windows(start: Start) -> Vec<String> {
+        windows_args(start.agent.module().start_words(start, None))
+    }
+
+    /// `agent`'s session opened again as it was, or with what it goes on with (`start`).
+    fn again(agent: Agent, session: &str, start: Option<Start>) -> Result<String, String> {
+        resume_command("/bin/zsh", agent, session, start).map(|command| script(&command))
+    }
+
+    /// What a Codex session opened again is told of `mode`.
+    fn told(mode: CodexMode) -> Option<Start> {
+        Agent::Codex.module().again(mode.read_only())
     }
 
     fn script(command: &CommandBuilder) -> String {
@@ -2083,7 +1981,7 @@ mod tests {
             ("gpt-5.5", "--yolo"),
             ("-c sandbox_mode=danger-full-access", "readOnly --full-auto"),
         ] {
-            let said = Start::of(Some(model), Some(mode));
+            let said = Start::chosen(None, Some(model), Some(mode));
             let read: Start = serde_json::from_value(serde_json::json!({ "model": model, "mode": mode })).unwrap();
             for start in [said, read] {
                 assert_eq!(script(&command(start, None, None)), "claude; exec '/bin/zsh' -l", "{model} {mode}");
@@ -2106,11 +2004,12 @@ mod tests {
     #[test]
     fn a_session_is_opened_again_on_windows_as_it_was_started() {
         let id = "0b7c2f4e-9a51-4c1d-8f3e-2d6a5b9c1e07";
-        assert_eq!(windows_resume_args(id, Start::default()), ["/K", "claude", "--resume", id]);
+        let windows = |agent: Agent, start: Option<Start>| windows_args(agent.module().resume_words(id, start));
+        assert_eq!(windows(Agent::Claude, None), ["/K", "claude", "--resume", id]);
         let start = Start::chosen(None, Some("sonnet"), Some("plan"));
-        assert_eq!(windows_resume_args(id, start), ["/K", "claude", "--resume", id, "--model", "sonnet", "--permission-mode", "plan"]);
-        assert_eq!(codex_windows_resume_args(id, CodexMode::Normal), ["/K", "codex", "resume", "--no-daemon", id]);
-        assert_eq!(codex_windows_resume_args(id, CodexMode::ReadOnly), ["/K", "codex", "resume", "--no-daemon", "-s", "read-only", id]);
+        assert_eq!(windows(Agent::Claude, Some(start)), ["/K", "claude", "--resume", id, "--model", "sonnet", "--permission-mode", "plan"]);
+        assert_eq!(windows(Agent::Codex, told(CodexMode::Normal)), ["/K", "codex", "resume", "--no-daemon", id]);
+        assert_eq!(windows(Agent::Codex, told(CodexMode::ReadOnly)), ["/K", "codex", "resume", "--no-daemon", "-s", "read-only", id]);
     }
 
     /// A card's text reaches the agent only through `PITWALL_PROMPT`: shell syntax in it never
@@ -2164,7 +2063,7 @@ mod tests {
     #[test]
     fn a_read_only_codex_session_opens_again_read_only() {
         let id = "9bb85e86-f618-4861-9858-03ec8fc36c28";
-        assert_eq!(script(&codex_resume_command("/bin/zsh", id, CodexMode::ReadOnly).unwrap()), format!("codex resume --no-daemon -s read-only {id}; exec '/bin/zsh' -l"));
+        assert_eq!(again(Agent::Codex, id, told(CodexMode::ReadOnly)).unwrap(), format!("codex resume --no-daemon -s read-only {id}; exec '/bin/zsh' -l"));
         assert_eq!(wake_line(Agent::Codex, id, CodexMode::ReadOnly), format!("codex resume --no-daemon -s read-only {id}"));
         assert_eq!(wake_line(Agent::Codex, id, CodexMode::Normal), format!("codex resume --no-daemon {id}"));
         assert_eq!(wake_line(Agent::Claude, id, CodexMode::ReadOnly), format!("claude --resume {id}"));
@@ -2188,15 +2087,15 @@ mod tests {
     #[test]
     fn only_a_session_id_reaches_the_resume_command() {
         let id = "9bb85e86-f618-4861-9858-03ec8fc36c28";
-        assert_eq!(script(&resume_command("/bin/zsh", id, Start::default()).unwrap()), format!("claude --resume {id}; exec '/bin/zsh' -l"));
-        assert_eq!(script(&codex_resume_command("/bin/zsh", id, CodexMode::Normal).unwrap()), format!("codex resume --no-daemon {id}; exec '/bin/zsh' -l"));
+        assert_eq!(again(Agent::Claude, id, None).unwrap(), format!("claude --resume {id}; exec '/bin/zsh' -l"));
+        assert_eq!(again(Agent::Codex, id, told(CodexMode::Normal)).unwrap(), format!("codex resume --no-daemon {id}; exec '/bin/zsh' -l"));
         // A session moved to another account goes on with its tab's model and mode, words of the lists.
         let moved = Start { model: Some(crate::start::Model::Opus), mode: crate::start::Mode::AcceptEdits, ..Start::default() };
-        assert_eq!(script(&resume_command("/bin/zsh", id, moved).unwrap()), format!("claude --resume {id} --model opus --permission-mode acceptEdits; exec '/bin/zsh' -l"));
+        assert_eq!(again(Agent::Claude, id, Some(moved)).unwrap(), format!("claude --resume {id} --model opus --permission-mode acceptEdits; exec '/bin/zsh' -l"));
 
         for bad in ["", "x; touch /tmp/pwned", "$(touch /tmp/pwned)", "9bb85e86-f618-4861-9858-03ec8fc36c2;", "--dangerously-skip-permissions", "--last", "my session", "--yolo"] {
-            assert!(resume_command("/bin/zsh", bad, moved).is_err(), "{bad}");
-            assert!(codex_resume_command("/bin/zsh", bad, CodexMode::ReadOnly).is_err(), "{bad}");
+            assert!(again(Agent::Claude, bad, Some(moved)).is_err(), "{bad}");
+            assert!(again(Agent::Codex, bad, told(CodexMode::ReadOnly)).is_err(), "{bad}");
         }
     }
 

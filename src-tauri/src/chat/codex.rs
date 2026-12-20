@@ -31,11 +31,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use super::reader::{self, End};
+use crate::accounts::codex::ENV as CODEX_HOME;
 use crate::i18n::t;
 use crate::start::{new_uuid, CodexChatMode};
 
-/// The variable a Codex account's home is given in.
-const CODEX_HOME: &str = "CODEX_HOME";
 /// The most turns of a thread's past the window is given, the latest.
 const HISTORY_TURNS: u32 = 40;
 /// The most of a command's output a tool row is given.

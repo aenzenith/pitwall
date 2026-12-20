@@ -96,8 +96,8 @@ impl Core {
     /// in its place: in the tabs' order, in its pane, on its cards, with its name, its pin and the
     /// radio's mark. Its Claude is ended (as a rest ends it: asked, then made to), and the new tab
     /// opens its session by its id alone (`claude --resume`) with the model and the mode the old
-    /// tab's Claude was started with (`Launch::Move`; one with no turn yet, and so no log, starts
-    /// afresh under the same id), the other account's folder given to its shell as every tab's
+    /// tab's Claude was started with (`Launch::Resume`'s `start`; one with no turn yet, and
+    /// so no log, starts afresh under the same id), the other account's folder given to its shell as every tab's
     /// is; then the old tab closes. A session that rests in it isn't woken: the new tab opens it.
     /// Refused while its Claude is at work, shows a dialog or has subagents at work, runs under
     /// anything but the tab's shell, or holds a card at work; while the tab's shell runs something
@@ -160,8 +160,8 @@ impl Core {
         // afresh, under the same id.
         let start = start.unwrap_or_default();
         let launch = match self.session_log(&session) {
-            Some(_) => Launch::Move { session: session.clone(), start },
-            None => Launch::Claude { prompt: None, start, images: None, session: Some(session.clone()) },
+            Some(_) => Launch::Resume { agent: Agent::Claude, session: session.clone(), start: Some(start) },
+            None => Launch::Agent { prompt: None, start, images: None, session: Some(session.clone()) },
         };
         let word = account_word(&to);
         let open = || self.open_terminal_with(&view.path, &launch, Some(view.name.clone()), view.renamed, size, false, Some(&word));

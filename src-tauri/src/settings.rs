@@ -889,17 +889,11 @@ pub struct AgentsSettings {
 
 impl AgentsSettings {
     pub fn of(&self, agent: Agent) -> &AgentSettings {
-        match agent {
-            Agent::Claude => &self.claude,
-            Agent::Codex => &self.codex,
-        }
+        agent.module().settings(self)
     }
 
     pub fn of_mut(&mut self, agent: Agent) -> &mut AgentSettings {
-        match agent {
-            Agent::Claude => &mut self.claude,
-            Agent::Codex => &mut self.codex,
-        }
+        agent.module().settings_mut(self)
     }
 
     /// Whether `agent` is followed, `found` telling whether its home folder is on this Mac: as the

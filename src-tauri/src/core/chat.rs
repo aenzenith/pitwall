@@ -2941,21 +2941,20 @@ impl Core {
         let (name, renamed) = self.chat_view(id).map(|view| (view.name, view.renamed)).unwrap_or_default();
         let account = tab.account().map_or_else(|| crate::accounts::MAIN.to_string(), |(id, _)| id);
         // A chat that writes nothing as it stands (Read-only, Plan) goes on read-only there.
-        let mode = if writes { CodexMode::Normal } else { CodexMode::ReadOnly };
         let launch = match (tab.agent, self.session_now(&tab, &session)) {
-            (Agent::Codex, ChatSession::Resume(session)) => Launch::ResumeCodex { session, mode },
+            (agent, ChatSession::Resume(session)) => Launch::resume(agent, session, !writes),
             // A Codex thread with no turn yet has nothing the terminal could go on with.
             (Agent::Codex, ChatSession::New(_)) => {
-                Launch::Codex { prompt: None, start: Start { agent: Agent::Codex, codex: CodexStart { model: tab.codex.model, mode }, ..Start::default() }, images: None }
+                let mode = if writes { CodexMode::Normal } else { CodexMode::ReadOnly };
+                Launch::Agent { prompt: None, start: Start { agent: Agent::Codex, codex: CodexStart { model: tab.codex.model, mode }, ..Start::default() }, images: None, session: None }
             }
-            (_, ChatSession::Resume(session)) => Launch::Resume { session },
             (_, ChatSession::New(session)) => {
                 let mode = match tab.start.mode {
                     ChatMode::Plan => Mode::Plan,
                     ChatMode::AcceptEdits => Mode::AcceptEdits,
                     _ => Mode::Normal,
                 };
-                Launch::Claude { prompt: None, start: Start { model: tab.start.model, mode, ..Start::default() }, images: None, session: Some(session) }
+                Launch::Agent { prompt: None, start: Start { model: tab.start.model, mode, ..Start::default() }, images: None, session: Some(session) }
             }
             // Its message went but left no log: a restart makes the fork again.
             (_, ChatSession::Fork { .. }) => return Err(t!("chatCore.error.noLog")),
@@ -3648,8 +3647,8 @@ impl Core {
     /// its mode); any other launch opens in the terminal.
     pub(super) fn chat_back(self: &Arc<Self>, path: &str, launch: &Launch, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
         let session = match launch {
-            Launch::Resume { session } => session.as_str(),
-            Launch::ResumeCodex { session, mode } => return self.codex_chat_back(path, session, *mode, name, renamed, account),
+            Launch::Resume { agent: Agent::Claude, session, .. } => session.as_str(),
+            Launch::Resume { agent: Agent::Codex, session, start } => return self.codex_chat_back(path, session, start.is_some_and(|start| start.codex.mode.read_only()), name, renamed, account),
             _ => return self.open_terminal_with(path, launch, name, renamed, None, false, Some(account)),
         };
         let in_terminal = || self.open_terminal_with(path, launch, name.clone(), renamed, None, false, Some(account));
@@ -3663,16 +3662,16 @@ impl Core {
 
     /// `chat_back` for a Codex chat: its thread going on in a chat, its earlier turns read from
     /// Codex as it starts; in Codex's terminal instead while the project's chats aren't allowed,
-    /// `codex` isn't found or the thread has no rollout. One that wrote nothing (`mode`
-    /// read-only) comes back read-only either way.
-    fn codex_chat_back(self: &Arc<Self>, path: &str, session: &str, mode: CodexMode, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
-        let in_terminal = || self.open_terminal_with(path, &Launch::ResumeCodex { session: session.to_string(), mode }, name.clone(), renamed, None, false, Some(account));
+    /// `codex` isn't found or the thread has no rollout. One that wrote nothing (`read_only`)
+    /// comes back read-only either way.
+    fn codex_chat_back(self: &Arc<Self>, path: &str, session: &str, read_only: bool, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
+        let in_terminal = || self.open_terminal_with(path, &Launch::resume(Agent::Codex, session.to_string(), read_only), name.clone(), renamed, None, false, Some(account));
         let trusted = self.lock().settings.project(path).chat_trusted;
         let (Some(program), Some(_), true) = (codex_program(), self.codex_rollout(session), trusted) else {
             return in_terminal();
         };
         let mut made = self.chat_made(path, Agent::Codex, None, None, Some(account), program, None, false, name.clone(), renamed, false, false)?;
-        if mode == CodexMode::ReadOnly {
+        if read_only {
             made.codex.mode = CodexChatMode::ReadOnly;
         }
         self.make_chat(made, ChatSession::Resume(session.to_string()), history::Past::default())

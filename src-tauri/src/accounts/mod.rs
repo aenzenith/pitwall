@@ -34,7 +34,7 @@ use crate::usage::UsageState;
 /// The main account's id, wherever an account is named by one.
 pub const MAIN: &str = "main";
 /// The variable that gives Claude Code its configuration folder.
-pub const ENV: &str = "CLAUDE_CONFIG_DIR";
+pub const ENV: &str = crate::agent::claude::PROFILE.account_var;
 /// What a folder Pitwall sets up always links to the main account's: Claude Code's running
 /// sessions and their logs (with the projects' memory), which Pitwall follows, and the editors'
 /// lock files, by which Claude finds the editor it runs beside.

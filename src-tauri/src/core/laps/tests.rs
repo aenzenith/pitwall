@@ -694,7 +694,7 @@ fn an_agent_is_started_with_the_fixed_flags_alone() {
     #[cfg(unix)]
     {
         let line = |session: &str| {
-            let command = super::super::terminal::claude_command("/bin/zsh", Some("hi"), Start::default(), None, Some(session));
+            let command = super::super::terminal::start_command("/bin/zsh", Some("hi"), Start::default(), None, Some(session));
             command.get_argv().iter().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
         };
         let session = new_uuid();

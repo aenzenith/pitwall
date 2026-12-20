@@ -230,11 +230,11 @@ pub(super) fn is_codex_daemon(process: &process::ProcessInfo) -> bool {
     process.line.split_whitespace().any(|word| word == "app-server")
 }
 
-/// What `agent`'s CLI says its version is (`claude --version`, `codex --version`: the words of
-/// the fixed list), for its line in Settings › Agents: the first version in what it printed,
+/// What `agent`'s CLI says its version is (`Profile::version`: `claude --version`,
+/// `codex --version`), for its line in Settings › Agents: the first version in what it printed,
 /// nothing else of it.
 pub(in crate::core) fn cli_version(agent: Agent) -> Option<String> {
-    let said = run(&format!("{} --version", agent.id()))?;
+    let said = run(agent.profile().version)?;
     if said.code != Some(0) {
         return None;
     }
@@ -245,7 +245,7 @@ pub(in crate::core) fn cli_version(agent: Agent) -> Option<String> {
 /// was given it, which never gets the variable from Pitwall).
 fn codex_run(line: &str, home: Option<&Path>) -> Option<Said> {
     let home = home.map(|home| home.to_string_lossy().into_owned());
-    let extra: Vec<(&str, &str)> = home.as_deref().map(|home| ("CODEX_HOME", home)).into_iter().collect();
+    let extra: Vec<(&str, &str)> = home.as_deref().map(|home| (crate::accounts::codex::ENV, home)).into_iter().collect();
     run_with(line, &extra)
 }
 

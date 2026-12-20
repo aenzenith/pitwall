@@ -588,7 +588,7 @@ impl Core {
         let (account, dir) = self.lap_account(lap);
         // Claude's session is Pitwall's own, made for this run before it starts.
         let session = (agent == Agent::Claude).then(new_uuid);
-        // On Windows a tab's agent starts without its prompt (`terminal::claude_command`: cmd.exe
+        // On Windows a tab's agent starts without its prompt (`terminal::start_command`: cmd.exe
         // can't take text safely), so a lap's runs in the background there.
         let background = lap.place_run == Where::Background || cfg!(windows);
         let args = if background { lap.start.background_args(session.as_deref()) } else { None };
@@ -613,7 +613,7 @@ impl Core {
     fn lap_background(&self, planned: &Planned, lap: &Lap, args: Option<Vec<String>>, prompt: &str, session: Option<String>, dir: Option<&Path>, deadline: Option<Instant>, stop: &StopFlag) -> End {
         let agent = lap.start.agent;
         let not_started = || End::new(RunResult::Failed, Some(Reason::NotStarted));
-        let (Some(args), Some(program)) = (args, process::terminal_program(agent.id())) else {
+        let (Some(args), Some(program)) = (args, process::terminal_program(agent.profile().program)) else {
             return not_started();
         };
         let mut command = process::terminal_command(&program, &[]);
@@ -632,7 +632,7 @@ impl Core {
                 }
             }
             (Agent::Codex, Some(home)) => {
-                command.env("CODEX_HOME", home);
+                command.env(crate::accounts::codex::ENV, home);
             }
             _ => {}
         }
@@ -697,10 +697,7 @@ impl Core {
         let agent = lap.start.agent;
         let folder = lap.place.path().to_string();
         self.lap_close_last_tab(&lap.id);
-        let launch = match agent {
-            Agent::Claude => Launch::Claude { prompt: Some(prompt.to_string()), start: lap.start, images: None, session: session.clone() },
-            Agent::Codex => Launch::Codex { prompt: Some(prompt.to_string()), start: lap.start, images: None },
-        };
+        let launch = Launch::Agent { prompt: Some(prompt.to_string()), start: lap.start, images: None, session: session.clone() };
         let account = account.unwrap_or(crate::accounts::MAIN);
         let given = now_ms();
         let Ok(view) = self.open_terminal_apart(&folder, &launch, tab_name(&lap.name), None, Some(account)) else {

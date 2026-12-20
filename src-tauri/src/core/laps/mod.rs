@@ -1445,12 +1445,11 @@ impl Core {
                 if !matches!(liveness, Liveness::Ended | Liveness::Stopped) {
                     return Err(t!(if self.session_log(&session).is_some() { "core.laps.error.sessionUnsure" } else { "core.laps.error.noSession" }));
                 }
-                (Launch::Resume { session: session.clone() }, record.account.clone().unwrap_or_else(|| crate::accounts::MAIN.to_string()))
+                (Launch::resume(agent, session.clone(), read_only), record.account.clone().unwrap_or_else(|| crate::accounts::MAIN.to_string()))
             }
             Agent::Codex => {
                 let (account, _, _) = self.codex_rollout(&session).ok_or_else(|| t!("core.laps.error.noSession"))?;
-                let mode = if read_only { crate::start::CodexMode::ReadOnly } else { crate::start::CodexMode::Normal };
-                (Launch::ResumeCodex { session: session.clone(), mode }, account)
+                (Launch::resume(agent, session.clone(), read_only), account)
             }
         };
         // The run's own tab, its agent gone (its shell alone): the session goes on in a new one.

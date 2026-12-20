@@ -111,9 +111,15 @@ pub fn in_codex_session(mut names: impl Iterator<Item = String>) -> bool {
 /// A Codex process, by its name or its program's (`codex`, `codex.exe`, in any case): only
 /// tested, its command line never kept.
 pub fn is_codex(process: &ProcessInfo) -> bool {
+    runs_program(process, crate::agent::codex::PROFILE.program)
+}
+
+/// `process` is `program`'s, by its name or its program's, `.exe` or not, in any case.
+fn runs_program(process: &ProcessInfo, program: &str) -> bool {
     let named = |name: &str| {
         let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
-        name.eq_ignore_ascii_case("codex") || name.eq_ignore_ascii_case("codex.exe")
+        let name = name.len().checked_sub(4).and_then(|at| name.split_at_checked(at)).filter(|(_, end)| end.eq_ignore_ascii_case(".exe")).map_or(name, |(name, _)| name);
+        name.eq_ignore_ascii_case(program)
     };
     named(&process.name) || named(&process.program)
 }

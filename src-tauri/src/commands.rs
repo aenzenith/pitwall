@@ -284,10 +284,10 @@ pub async fn open_terminal(
     let core = std::sync::Arc::clone(&app.state::<AppState>().core);
     let images = images.unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || match (claude.unwrap_or(false), start.as_ref().map(StartChoice::gated)) {
-        (true, Some(start)) if start.agent == crate::agent::Agent::Codex => {
-            core.open_codex_terminal_with(&path, Some(start), cols.zip(rows), account.as_deref(), prompt, &images).map(|view| TerminalOpened::Tab { view })
+        (true, start) => {
+            let agent = start.map(|start| start.agent).unwrap_or_default();
+            core.open_agent_terminal_with(&path, agent, start, cols.zip(rows), account.as_deref(), prompt, &images).map(|view| TerminalOpened::Tab { view })
         }
-        (true, start) => core.open_claude_terminal_with(&path, start, cols.zip(rows), account.as_deref(), prompt, &images).map(|view| TerminalOpened::Tab { view }),
         (false, _) => core.open_shell(&path, shell.as_deref().and_then(crate::core::Shell::parse), elevated.unwrap_or(false), cols.zip(rows)),
     })
     .await

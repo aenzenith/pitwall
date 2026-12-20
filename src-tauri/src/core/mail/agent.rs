@@ -140,7 +140,7 @@ impl Core {
                 }
             }
         }
-        let program = crate::process::terminal_program(agent.id()).ok_or(Problem::Agent)?;
+        let program = crate::process::terminal_program(agent.profile().program).ok_or(Problem::Agent)?;
         let mut command = crate::process::terminal_command(&program, &[]);
         command.args(&args).current_dir(&dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         crate::process::without_session_vars(&mut command);

@@ -21,7 +21,7 @@
 //! An image pasted into a card's note is `[Image #n]` in the note's text, as Claude Code writes
 //! one in its prompt, and a file in the card's own folder under `board-images/`, beside
 //! `board.json`. A given card names those files under its text, and Claude starts with a rule
-//! that lets it read that folder alone (`claude_command` in `terminal.rs`), so it reads them
+//! that lets it read that folder alone (`start_command` in `terminal.rs`), so it reads them
 //! without asking; Codex with the folder among its directories (`--add-dir`).
 //!
 //! A given card asks Claude to end with a short summary, and the card's details show what
@@ -1617,12 +1617,9 @@ impl Core {
                 self.follow_card(id);
                 return Ok(None);
             }
-            (Carry::Resume, Some(session)) => match card.agent() {
-                Agent::Claude => Launch::Resume { session: session.clone() },
-                // In the mode its session was started with (`Card::start`), as every Codex
-                // session Pitwall opens again (`Launch::ResumeCodex`).
-                Agent::Codex => Launch::ResumeCodex { session: session.clone(), mode: card.start.map(|start| start.codex.mode).unwrap_or_default() },
-            },
+            // In the mode its session was started with (`Card::start`), as every session Pitwall
+            // opens again (`Launch::resume`).
+            (Carry::Resume, Some(session)) => Launch::resume(card.agent(), session.clone(), card.start.is_some_and(|start| start.codex.mode.read_only())),
             _ => {
                 let mut text = if card.note.is_empty() { card.title.clone() } else { format!("{}\n\n{}", card.title, card.note) };
                 // What `[Image #n]` in the note stands for: Claude reads the file.
@@ -1637,23 +1634,20 @@ impl Core {
                 // `doctor`, `mcp`…) even after `--`; with the line under it, it never is one word.
                 let prompt = format!("{text}\n\n{}", t!("board.summaryPrompt"));
                 let images = images.map(|(dir, _)| dir);
-                match start.agent {
-                    Agent::Claude => Launch::Claude { prompt: Some(prompt), start, images, session: None },
-                    Agent::Codex => Launch::Codex { prompt: Some(prompt), start, images },
-                }
+                Launch::Agent { prompt: Some(prompt), start, images, session: None }
             }
         };
         if let Some(agent) = launch.agent().filter(|&agent| !self.agent_on(agent)) {
             return Err(agent_off(agent));
         }
         let resumed = match &launch {
-            Launch::Resume { session } | Launch::ResumeCodex { session, .. } => Some(session.clone()),
+            Launch::Resume { session, .. } => Some(session.clone()),
             _ => None,
         };
 
         // A Codex session goes on with the account whose home keeps it (`reopen_codex`).
         let account = match &launch {
-            Launch::ResumeCodex { session, .. } => self.codex_rollout(session).map(|(account, _, _)| account),
+            Launch::Resume { agent: Agent::Codex, session, .. } => self.codex_rollout(session).map(|(account, _, _)| account),
             _ => None,
         };
         let new_tab = || if chat { self.card_chat(card, start, unasked) } else { self.open_terminal_with(&card.path, &launch, Some(tab_name(&card.title)), false, size, unasked, account.as_deref()) };
