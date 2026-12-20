@@ -256,8 +256,10 @@ fn place_of(run: &Running, shells: &[u32]) -> Option<String> {
     if run.lineage.iter().any(|pid| shells.contains(pid)) {
         return Some("in a Pitwall tab".into());
     }
+    if run.in_vscode() {
+        return Some("in VS Code".into());
+    }
     match run.entrypoint.as_deref() {
-        Some("claude-vscode" | "codex-vscode") => Some("in VS Code".into()),
         None | Some("cli") => Some(run.app.map_or_else(|| "in a terminal".to_string(), |app| format!("in a terminal ({app})"))),
         Some(_) => None,
     }

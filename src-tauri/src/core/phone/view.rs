@@ -1,6 +1,7 @@
 //! What a phone is shown of the Mac (`pitwall_link::view::PhoneView`), made from what the windows
 //! are shown already and cut to what a phone may see: no folder, command line, session id or
-//! text of an agent's or the user's (a card's title alone, as the radio's `team_status` hands it).
+//! text of an agent's or the user's (a card's title alone, as the radio's `team_status` hands it,
+//! and a session's name, as its tab on the Mac shows it).
 //! The tabs only while the phone's terminal right is on; a shell's only while Settings › Telefon
 //! lets shells go to the phone; never a tab of the laps', an administrator's or Delta's own chat.
 
@@ -15,7 +16,7 @@ use super::conn::Conn;
 use super::{mac_name, project_key};
 use crate::agent::Agent;
 use crate::claude::{SessionPhase, TurnKind};
-use crate::core::board::Column;
+use crate::core::board::{tab_name, Column};
 use crate::core::snapshot::LiveSession;
 use crate::core::Core;
 
@@ -115,6 +116,17 @@ impl Core {
             }
         }
         let tab_of_session = |agent: Agent, id: &str| tab_states.values().find(|now| now.session.as_ref().is_some_and(|(a, s)| *a == agent && s == id)).map(|now| now.view.id);
+        // The sessions' names, as the last scan read them.
+        let titles: HashMap<(Agent, String), String> = self.lock().scanned.iter().filter_map(|state| Some(((state.agent, state.id.clone()), state.title.clone()?))).collect();
+        // Where the sessions in no tab of Pitwall's run, of an agent that has one, as the radio's
+        // `team_status` reads it.
+        let outside = |agent: Agent| snapshot.projects.iter().flat_map(|project| &project.claude_sessions).any(|session| session.agent == agent && tab_of_session(agent, &session.id).is_none());
+        let claude_runs = if outside(Agent::Claude) { self.running_cached() } else { None };
+        let codex_runs = if outside(Agent::Codex) { self.codex_running() } else { None };
+        let in_vscode = |agent: Agent, id: &str| {
+            let runs = if agent == Agent::Codex { codex_runs.as_ref() } else { claude_runs.as_ref() };
+            runs.and_then(|runs| runs.get(id)).is_some_and(|run| run.in_vscode())
+        };
         let board = self.board_state();
         let mut projects = Vec::new();
         let mut sessions = Vec::new();
@@ -129,8 +141,23 @@ impl Core {
                 let card = given.map(|card| card.title.clone());
                 let card_id = given.map(|card| card.id.clone());
                 let state = state_word(session);
-                let place = if tab.is_some() { "pitwall" } else { "terminal" };
-                let row = SessionRow { handle: String::new(), agent: agent_word(session.agent), state: state.into(), since: session.since.or(session.turn.map(|turn| turn.at)), tool: session.tool.clone(), place: place.into(), card, card_id, tab };
+                let in_tab = tab.and_then(|id| tab_states.get(&id));
+                let place = match in_tab {
+                    Some(now) if now.view.kind == "chat" => "chat",
+                    Some(_) => "pitwall",
+                    None if in_vscode(session.agent, &session.id) => "vscode",
+                    None => "terminal",
+                };
+                // The name the user gave its tab, else the session's own (a chat's, as it was told).
+                let title = || titles.get(&(session.agent, session.id.clone())).cloned();
+                let name = match in_tab {
+                    Some(now) if now.view.renamed => Some(now.view.name.clone()),
+                    Some(now) => now.view.chat.as_ref().and_then(|chat| chat.title.clone()).or_else(title),
+                    None => title(),
+                }
+                .map(|name| tab_name(&name))
+                .filter(|name| !name.is_empty());
+                let row = SessionRow { handle: String::new(), agent: agent_word(session.agent), state: state.into(), since: session.since.or(session.turn.map(|turn| turn.at)), tool: session.tool.clone(), place: place.into(), card, card_id, tab, name: name.clone() };
                 if session.phase == SessionPhase::Waiting {
                     let kind = match state {
                         "asking" => "question",
@@ -140,7 +167,7 @@ impl Core {
                     waits.push(RawWait {
                         agent: session.agent,
                         id: session.id.clone(),
-                        row: WaitRow { handle: String::new(), project: key.clone(), project_name: project.name.clone(), agent: agent_word(session.agent), kind: kind.into(), tool: session.tool.clone(), since: session.turn.map(|turn| turn.at).unwrap_or(0), tab },
+                        row: WaitRow { handle: String::new(), project: key.clone(), project_name: project.name.clone(), agent: agent_word(session.agent), kind: kind.into(), tool: session.tool.clone(), since: session.turn.map(|turn| turn.at).unwrap_or(0), tab, name },
                     });
                 }
                 raw.push(RawSession { agent: session.agent, id: session.id.clone(), row });

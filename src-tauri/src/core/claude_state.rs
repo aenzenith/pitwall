@@ -201,7 +201,7 @@ impl Core {
             stand_idle(&mut scan, &resting);
             // The laps' sessions are no project's: none of what follows hears of them.
             let laps_own = set_apart(&mut scan, &apart);
-            let (announce, projects) = {
+            let (announce, projects, renamed) = {
                 let mut inner = self.lock();
                 inner.claude_heard = heard;
                 inner.claude_quiet = quiet;
@@ -215,18 +215,19 @@ impl Core {
                 inner.waiting = scan.waiting;
                 inner.working = scan.working;
                 inner.claude_sessions = live_sessions(&scan.sessions);
+                let renamed = names_moved(&inner.scanned, &scan.sessions);
                 inner.scanned = scan.sessions.iter().chain(&scan.others).cloned().collect();
                 inner.lap_scanned = laps_own.clone();
-                (announce, build_snapshot(&inner).projects)
+                (announce, build_snapshot(&inner).projects, renamed)
             };
             // Still under the watch's lock: two refreshes never write the timeline out of order.
             self.record_activity(&scan.sessions, &projects);
-            (announce, laps_own)
+            (announce, laps_own, renamed)
         };
 
         // A lap's session ends as the lap tells it (`LapDone`, `LapFailed`); what it waits on is
         // told by the laps (`lap_waits`), asked with no lock held: they take theirs alone.
-        let (mut announce, laps_own) = announce;
+        let (mut announce, laps_own, renamed) = announce;
         announce.extend(self.lap_waits(&laps_own));
 
         // Banner, sound, quiet and the phone are the door's to decide (`signals.rs`).
@@ -235,6 +236,10 @@ impl Core {
         // Codex's hook is at work once its events come.
         self.update_codex_hook_status();
         self.notify();
+        // A session's new name is in no window's snapshot: only the phones' views hear of it.
+        if renamed {
+            self.phone_names_moved();
+        }
         // Cards given to Claude follow their sessions from the state just read.
         self.follow_board();
         // And a Claude tab takes its session's name.
@@ -461,4 +466,9 @@ fn due_notifications(inner: &mut Inner, waiting: &HashMap<String, Turn>, session
     }
 
     due
+}
+
+/// Whether a project's session got a name, or another, since the last scan (`SessionState::title`).
+fn names_moved(before: &[SessionState], now: &[SessionState]) -> bool {
+    now.iter().any(|state| state.title.is_some() && !before.iter().any(|old| old.agent == state.agent && old.id == state.id && old.title == state.title))
 }

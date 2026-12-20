@@ -789,6 +789,12 @@ impl Core {
         Ok(())
     }
 
+    /// A session got a name, or another: the phones' views go out again, though no window's
+    /// snapshot changed (the names are in none).
+    pub(in crate::core) fn phone_names_moved(&self) {
+        self.door.shared.dirty.store(true, Ordering::Relaxed);
+    }
+
     /// Settings › Telefon's "Kilit ekranında proje adı" for paired phone `id`: whether its news key
     /// may ask what the last wakes were about. Off, its news line answers nothing from the next
     /// request on.

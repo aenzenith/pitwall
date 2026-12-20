@@ -110,6 +110,13 @@ pub(super) struct Running {
     pub app: Option<&'static str>,
 }
 
+impl Running {
+    /// Started by VS Code's Claude Code or Codex extension.
+    pub fn in_vscode(&self) -> bool {
+        matches!(self.entrypoint.as_deref(), Some("claude-vscode" | "codex-vscode"))
+    }
+}
+
 /// Where a session runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]

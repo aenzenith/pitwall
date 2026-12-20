@@ -1,46 +1,25 @@
 {
-  "since": "1.43.0",
+  "since": "1.43.1",
   "notes": [
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Long chats open on your phone",
-        "tr": "Uzun sohbetlerin telefonda açılmaması düzeltildi",
-        "de": "Lange Chats öffnen sich auf dem Handy",
-        "es": "Los chats largos ya se abren en el móvil",
-        "ru": "Длинные чаты открываются на телефоне",
-        "ja": "長いチャットもスマホで開けるように",
-        "zh-Hans": "手机上也能打开长对话"
-      },
-      "body": {
-        "en": "Opening a long chat no longer drops the phone's connection: the latest messages come first, and earlier ones load when you ask for them.",
-        "tr": "Uzun bir sohbeti telefonda açınca bağlantı artık kopmuyor. Önce son mesajlar gelir, öncekiler sen istedikçe yüklenir.",
-        "de": "Ein langer Chat reißt die Verbindung zum Handy beim Öffnen nicht mehr ab: Zuerst kommen die neuesten Nachrichten, ältere lädst du bei Bedarf nach.",
-        "es": "Abrir un chat largo ya no corta la conexión del móvil: primero llegan los mensajes más recientes y los anteriores se cargan cuando los pides.",
-        "ru": "Длинный чат больше не обрывает связь с телефоном при открытии: сначала приходят последние сообщения, а более ранние подгружаются по запросу.",
-        "ja": "長いチャットを開いてもスマホの接続が切れなくなりました。新しいメッセージから届き、古いものは必要なときに読み込めます。",
-        "zh-Hans": "在手机上打开很长的对话时不会再断开连接：先显示最新的消息，更早的消息可按需加载。"
-      }
-    },
     {
       "kind": "new",
       "title": {
-        "en": "Answer everything from your phone",
-        "tr": "Her şeyi telefondan cevaplayabilirsin",
-        "de": "Alles vom Handy aus beantworten",
-        "es": "Responde a todo desde el móvil",
-        "ru": "Отвечайте на всё с телефона",
-        "ja": "スマホからすべてに答えられます",
-        "zh-Hans": "在手机上回答一切"
+        "en": "Session names on your phone",
+        "tr": "Telefonda oturum adları",
+        "de": "Sitzungsnamen auf dem Handy",
+        "es": "Nombres de sesión en el móvil",
+        "ru": "Имена сессий на телефоне",
+        "ja": "スマホにセッション名",
+        "zh-Hans": "手机上显示会话名称"
       },
       "body": {
-        "en": "Questions, plans, forms and \"always allow\" in a chat, and every choice of a terminal's dialog, now work from the phone too, whenever it can show you what you're allowing.",
-        "tr": "Sohbetteki sorular, planlar, formlar ve \"hep izin ver\", terminal penceresindeki her seçenek artık telefondan da seçilir. Tek şart, telefonun neye izin verdiğini sana tam göstermesidir.",
-        "de": "Fragen, Pläne, Formulare und „Immer erlauben“ im Chat und jede Wahl eines Terminal-Dialogs gehen jetzt auch vom Handy, solange es dir zeigt, was du erlaubst.",
-        "es": "Las preguntas, los planes, los formularios y «Permitir siempre» de un chat, y cada opción de un diálogo del terminal, ya funcionan desde el móvil, siempre que pueda mostrarte lo que permites.",
-        "ru": "Вопросы, планы, формы и «Всегда разрешать» в чате, а также любой вариант диалога в терминале теперь доступны и с телефона, если он может показать, что именно вы разрешаете.",
-        "ja": "チャットの質問、計画、フォーム、「常に許可」も、ターミナルのダイアログのどの選択肢も、スマホから選べるようになりました。何を許可するのかをスマホで確認できるときに使えます。",
-        "zh-Hans": "对话中的提问、计划、表单和“始终允许”，以及终端对话框里的每个选项，现在都能在手机上操作，只要手机能完整显示你要允许的内容。"
+        "en": "The phone's Overview now names each session the way its tab on your Mac does, with the project just below. Update the phone app too to see them.",
+        "tr": "Telefondaki Genel bakış, her oturumu Mac'teki sekmesinin adıyla gösteriyor, projesi de hemen altında yazıyor. Görmek için telefon uygulamasını da güncellemen gerekiyor.",
+        "de": "Die Übersicht auf dem Handy nennt jede Sitzung jetzt so wie ihr Tab auf dem Mac, das Projekt steht direkt darunter. Dafür brauchst du auch die neue Handy-App.",
+        "es": "El Resumen del móvil llama ahora a cada sesión como su pestaña en el Mac, con el proyecto justo debajo. Para verlo, actualiza también la app del móvil.",
+        "ru": "Обзор на телефоне теперь называет каждую сессию так же, как её вкладка на Mac, а проект показан прямо под ней. Чтобы это увидеть, обновите и приложение на телефоне.",
+        "ja": "スマホの概要で、各セッションがMacのタブと同じ名前で表示され、そのすぐ下にプロジェクト名が出るようになりました。表示するにはスマホのアプリも更新してください。",
+        "zh-Hans": "手机上的概览现在会用 Mac 上标签页的名称显示每个会话，项目名就在下面。要看到这些，手机应用也需要更新。"
       }
     }
   ]

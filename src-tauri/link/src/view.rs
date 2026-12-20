@@ -1,7 +1,7 @@
 //! What the phone is shown of the Mac (`view.sub`), made by the door from what the windows are
 //! shown already, and cut to what the phone may see: no path, no command line, no session's id,
-//! nothing an agent or the user wrote. A project is named by its `key` (a hash of its folder the
-//! door maps back), a session by a handle of the door's own.
+//! nothing an agent or the user wrote but a card's title and a session's name. A project is named
+//! by its `key` (a hash of its folder the door maps back), a session by a handle of the door's own.
 
 use serde::{Deserialize, Serialize};
 
@@ -93,6 +93,12 @@ pub struct SessionRow {
     pub card_id: Option<String>,
     /// The tab it runs in, when that is one of Pitwall's.
     pub tab: Option<u64>,
+    /// Its name, as the Mac's tab shows it: the one the user gave its tab of Pitwall's, else the
+    /// session's own (Claude's `custom-title` or `ai-title`, Codex's thread name, a chat's title);
+    /// `null` while it has none. Always written, so the phone tells a Mac before names (no key)
+    /// from a session not named yet.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -119,6 +125,9 @@ pub struct WaitRow {
     pub since: u64,
     /// Its tab, when it waits in one of Pitwall's (its dialog can be read and answered there).
     pub tab: Option<u64>,
+    /// Its session's name, as `SessionRow::name`.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
