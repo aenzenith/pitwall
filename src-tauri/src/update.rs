@@ -18,6 +18,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Error, UpdaterExt};
 
+use crate::agent::Agent;
 use crate::core::Restored;
 use crate::i18n::t;
 use crate::registry::now_ms;
@@ -389,10 +390,12 @@ pub fn restored(app: &AppHandle, restored: &Restored) {
     }
 
     let title = t!("update.restored.title", version = restored.version);
-    let body = if restored.codex == 0 {
-        t!("update.restored.body", servers = restored.servers, terminals = restored.terminals, sessions = restored.sessions)
+    let of = |agent: Agent| restored.sessions.get(&agent).copied().unwrap_or(0);
+    let (sessions, codex) = (of(Agent::Claude), of(Agent::Codex));
+    let body = if codex == 0 {
+        t!("update.restored.body", servers = restored.servers, terminals = restored.terminals, sessions = sessions)
     } else {
-        t!("update.restored.body.codex", servers = restored.servers, terminals = restored.terminals, sessions = restored.sessions, codex = restored.codex)
+        t!("update.restored.body.codex", servers = restored.servers, terminals = restored.terminals, sessions = sessions, codex = codex)
     };
     crate::notify::post(NOTIFICATION_ID.to_string(), title, body, None);
 }

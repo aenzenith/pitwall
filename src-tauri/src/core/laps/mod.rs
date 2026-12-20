@@ -1295,7 +1295,7 @@ impl Core {
             let laps = self.laps();
             runs.iter().filter_map(|run| {
                 let (_, record) = laps.find_run(run)?;
-                Some((run.clone(), record.agent.unwrap_or(Agent::Claude), record.session.clone()?))
+                Some((run.clone(), record.agent.unwrap_or_default(), record.session.clone()?))
             })
             .collect()
         };
@@ -1321,7 +1321,7 @@ impl Core {
             (record.clone(), command, script)
         };
         let (message, found) = match &record.session {
-            Some(session) => self.lap_message(record.agent.unwrap_or(Agent::Claude), session),
+            Some(session) => self.lap_message(record.agent.unwrap_or_default(), session),
             None => (None, true),
         };
         Ok(LapResult { run: record, command, script, message, gone: !found })
@@ -1406,7 +1406,7 @@ impl Core {
         }
 
         let session = record.session.clone().filter(|session| is_session_id(session)).ok_or_else(|| t!("core.laps.error.noSession"))?;
-        let agent = record.agent.unwrap_or(Agent::Claude);
+        let agent = record.agent.unwrap_or_default();
         if !self.agent_on(agent) {
             return Err(Self::off_for_work(agent));
         }
@@ -1423,7 +1423,7 @@ impl Core {
                 self.reveal_terminal(path, id);
                 return Ok(LapTerminal::Elsewhere);
             }
-            if agent == Agent::Claude {
+            if !agent.module().opens_twice() {
                 self.reveal_claude(&folder, &session);
                 return Ok(LapTerminal::Elsewhere);
             }

@@ -116,14 +116,14 @@ fn card_row(card: &Card, whole: bool) -> Value {
         Column::Done => "done",
     };
     let note: String = if whole { card.note.clone() } else { card.note.chars().take(400).collect() };
-    let agent = card.start.as_ref().map(|start| start.agent).unwrap_or(Agent::Claude);
+    let agent = card.start.as_ref().map(|start| start.agent).unwrap_or_default();
     json!({
         "id": card.id,
         "project": project_key(&card.path),
         "title": card.title,
         "column": column,
-        "agent": if agent == Agent::Codex { "codex" } else { "claude" },
-        "by": card.by.map(|by| if by == Agent::Codex { "codex" } else { "claude" }),
+        "agent": agent.id(),
+        "by": card.by.map(Agent::id),
         "note": note,
         "images": card.images.len(),
         "state": if card.starting { Some("starting") } else if card.schedule.is_some() { Some("scheduled") } else { None },
@@ -355,7 +355,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 .map(|figure| {
                     json!({
                         "project": names.get(&figure.path).cloned().unwrap_or_default(),
-                        "agent": if figure.agent == Agent::Codex { "codex" } else { "claude" },
+                        "agent": figure.agent.id(),
                         "work": minutes(figure.work),
                         "wait": minutes(figure.wait),
                         "turns": figure.turns,
@@ -562,7 +562,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         }
         "tab.watch" => {
             let (tab, row) = core.phone_tab(args)?;
-            if row.kind == "chat" || row.kind == "codex-chat" {
+            if Agent::of_chat(&row.kind).is_some() {
                 return Err(fail("bad"));
             }
             let facts = core.terminal_facts(tab).ok_or_else(|| fail("gone"))?;
@@ -599,15 +599,12 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         }
         "tab.history" => {
             let path = core.phone_path(args)?;
-            let mut past = core.claude_past(&path);
-            if core.agent_on(Agent::Codex) {
-                past.extend(core.codex_past(&path));
-            }
+            let mut past: Vec<_> = Agent::ALL.into_iter().flat_map(|agent| agent.module().past(core, &path)).collect();
             past.sort_by_key(|session| std::cmp::Reverse(session.at));
             past.truncate(60);
             let sessions: Vec<Value> = past
                 .iter()
-                .map(|session| json!({ "session": conn.handle_of(session.agent, &session.id), "agent": if session.agent == Agent::Codex { "codex" } else { "claude" }, "title": session.title, "at": session.at }))
+                .map(|session| json!({ "session": conn.handle_of(session.agent, &session.id), "agent": session.agent.id(), "title": session.title, "at": session.at }))
                 .collect();
             Ok(json!({ "sessions": sessions }))
         }
@@ -617,11 +614,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             let cols = args.get("cols").and_then(Value::as_u64).filter(|cols| (20..=400).contains(cols)).unwrap_or(48) as u16;
             let rows = args.get("rows").and_then(Value::as_u64).filter(|rows| (5..=200).contains(rows)).unwrap_or(30) as u16;
             // Only a session of this project's history, as `tab.history` listed it.
-            let listed = match agent {
-                Agent::Claude => core.claude_past(&path),
-                Agent::Codex if core.agent_on(Agent::Codex) => core.codex_past(&path),
-                Agent::Codex => Vec::new(),
-            };
+            let listed = agent.module().past(core, &path);
             if !listed.iter().any(|past| past.agent == agent && past.id == session) {
                 return Err(fail("gone"));
             }
@@ -634,7 +627,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         }
         "chat.open" => {
             let (tab, row) = core.phone_tab(args)?;
-            if row.kind != "chat" && row.kind != "codex-chat" {
+            if Agent::of_chat(&row.kind).is_none() {
                 return Err(fail("bad"));
             }
             conn.watch_chat(tab);
@@ -645,7 +638,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             core.phone_shown();
             core.phone_marks();
             let cursor = held_cursor(page.rest, page.log);
-            Ok(json!({ "frames": buffer.frames, "seq": buffer.seq, "state": buffer.state, "info": buffer.info, "pending": buffer.pending, "title": row.name, "agent": if row.kind == "codex-chat" { "codex" } else { "claude" }, "cursor": cursor, "turnBegan": buffer.turn_began }))
+            Ok(json!({ "frames": buffer.frames, "seq": buffer.seq, "state": buffer.state, "info": buffer.info, "pending": buffer.pending, "title": row.name, "agent": Agent::of_chat(&row.kind).unwrap_or_default().id(), "cursor": cursor, "turnBegan": buffer.turn_began }))
         }
         "chat.older" => {
             let (tab, row) = core.phone_tab(args)?;
@@ -656,8 +649,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 let page = core.chat_page(tab, Some(before), CHAT_PAGE, CHAT_FRAME_MAX).map_err(|error| failed("gone", error))?;
                 return Ok(json!({ "frames": page.buffer.frames, "cursor": held_cursor(page.rest, page.log) }));
             }
-            // Codex is asked for its earlier turns, and a chat asleep would be woken for that.
-            if row.kind == "codex-chat" && core.chat_is_up(tab) != Some(true) {
+            // A chat asleep would be woken for turns its agent is asked for.
+            let asked = Agent::of_chat(&row.kind).is_some_and(|agent| agent.module().chat().asks_for_older());
+            if asked && core.chat_is_up(tab) != Some(true) {
                 return Err(fail("asleep"));
             }
             // A page of the session's log, from its newest turns back: one too heavy for a phone's
@@ -763,7 +757,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             // A chat's own way: its tab must be a chat, and nothing of it is kept as a terminal's
             // judgment (`keys_ok`), so no key rides on it into a dialog.
             let (_, row) = core.phone_tab(args)?;
-            if row.kind != "chat" && row.kind != "codex-chat" {
+            if Agent::of_chat(&row.kind).is_none() {
                 return Err(fail("bad"));
             }
             if !conn.rate_keys(text.len().min(16 * 1024)) {
@@ -786,7 +780,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         }
         "chat.answer" => {
             let (tab, row) = core.phone_tab(args)?;
-            if row.kind != "chat" && row.kind != "codex-chat" {
+            if Agent::of_chat(&row.kind).is_none() {
                 return Err(fail("bad"));
             }
             let request = str_arg(args, "request")?;
@@ -978,13 +972,11 @@ fn tab_new(core: &Arc<Core>, conn: &Arc<Conn>, args: &Value) -> Answer {
             crate::core::shells::TerminalOpened::Tab { view } => view.id,
             _ => return Err(fail("refused")),
         },
-        "claude" => core.open_claude_terminal_with(&path, None, size, None, None, &[]).map_err(|error| failed("refused", error))?.id,
-        "codex" => core.open_codex_terminal_with(&path, None, size, None, None, &[]).map_err(|error| failed("refused", error))?.id,
-        "chat" | "codex-chat" => {
-            let agent = if kind == "codex-chat" { Agent::Codex } else { Agent::Claude };
-            core.open_chat(&path, crate::core::chat::ChatOpen { agent, ..Default::default() }).map_err(|error| failed("refused", error))?.id
-        }
-        _ => return Err(fail("bad")),
+        kind => match (Agent::of_tab(kind), Agent::of_chat(kind)) {
+            (Some(agent), _) => core.open_agent_terminal_with(&path, agent, None, size, None, None, &[]).map_err(|error| failed("refused", error))?.id,
+            (None, Some(agent)) => core.open_chat(&path, crate::core::chat::ChatOpen { agent, ..Default::default() }).map_err(|error| failed("refused", error))?.id,
+            (None, None) => return Err(fail("bad")),
+        },
     };
     core.door.shared.phone_tabs.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(tab);
     core.door.shared.dirty.store(true, std::sync::atomic::Ordering::Relaxed);

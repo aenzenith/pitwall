@@ -105,7 +105,7 @@ impl Core {
     /// it was, its Claude started again there with the account it had.
     pub fn terminal_move(self: &Arc<Self>, id: u64, account: &str) -> Result<TerminalView, String> {
         let view = self.lock().terminal_list.iter().find(|view| view.id == id).cloned().ok_or_else(|| t!("core.move.gone"))?;
-        if view.kind != Agent::Claude.tab_kind() || view.apart || view.elevated {
+        if !Agent::of_tab(&view.kind).is_some_and(|agent| agent.profile().moves) || view.apart || view.elevated {
             return Err(t!("core.move.notClaude"));
         }
         if !self.agent_on(Agent::Claude) {
@@ -217,7 +217,7 @@ impl Core {
         let here = tab_sessions(&running, &shells, &[id]).remove(&id).map(|(session, _)| session.clone());
         let Some(session) = here else {
             return match self.tab_seen(id) {
-                Some((Agent::Claude, session)) => Ok((session, None)),
+                Some((agent, session)) if agent.profile().moves => Ok((session, None)),
                 _ => Err(t!("core.move.noSession")),
             };
         };

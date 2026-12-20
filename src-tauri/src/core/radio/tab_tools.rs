@@ -15,10 +15,12 @@
 //! `unasked`). A pinned tab and the caller's own are never closed. A message or a prompt is passed
 //! on and dropped, never kept or logged; the list of calls keeps a tab's name and counts alone.
 
+use std::borrow::Cow;
+
 use serde_json::Value;
 
 use super::super::board::{tab_name, Column};
-use super::super::chat::{chat_program, ChatOpen, UNTRUSTED};
+use super::super::chat::{chat_program_of, ChatOpen, UNTRUSTED};
 use super::super::reveal::Liveness;
 use super::super::send::SendSkip;
 use super::super::terminal::{first_prompt, tab_sessions, Launch};
@@ -26,13 +28,11 @@ use super::team_tools::{cut, one_line, state_of};
 use super::tools::{fitted, refused, text, Outcome};
 use super::*;
 use crate::accounts::MAIN;
-use crate::agent::HookState;
 use crate::chat::wire::ChatOutgoing;
 use crate::chat::ChatState;
 use crate::claude::TurnKind;
 use crate::codex::HookWord;
 use crate::settings::AccountSettings;
-use crate::start::{ChatMode, ChatStart, CodexChatMode, CodexChatStart, CodexMode, CodexModel, Mode, Model};
 
 /// Tabs opened over the radio that stand in one project at once, and tabs one session opens
 /// within `OPENS_SPAN`: a session that opens sessions that open sessions stops there.
@@ -106,20 +106,17 @@ pub(super) fn agent_stand(agent: Agent, read: Option<&SessionState>, status: Opt
         Some(read) if read.phase != SessionPhase::Working && begun.is_some_and(|begun| begun > read.turn.map(|turn| turn.at).or(read.since).unwrap_or(0)) => {
             (state_of(SessionPhase::Working, None, begun, None), true, false)
         }
-        Some(read) if agent == Agent::Codex && read.hooked && word.is_none() => ("running; where it stands can't be read without Pitwall's hook".to_string(), true, false),
-        Some(read) if agent == Agent::Codex && !read.hooked && !(read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Finished)) => {
-            let state = if read.phase == SessionPhase::Working { state_of(read.phase, read.turn, read.since, read.tool.as_deref()) } else { "running; whether it waits on a dialog can't be read without Pitwall's hook".to_string() };
-            (state, true, false)
-        }
-        Some(read) if read.turn_open && read.phase == SessionPhase::Idle => {
-            (format!("{}, quiet: its turn is still open (Codex may sleep inside a turn in Persistent mode)", state_of(SessionPhase::Working, None, read.since, None)), true, false)
-        }
-        Some(read) => (state_of(read.phase, read.turn, read.since, read.tool.as_deref()), read.phase == SessionPhase::Working, asks(read)),
+        Some(read) => match agent.module().unsure(Some(read), word) {
+            Some(state) => (state, true, false),
+            None if read.turn_open && read.phase == SessionPhase::Idle => {
+                (format!("{}, quiet: its turn is still open (Codex may sleep inside a turn in Persistent mode)", state_of(SessionPhase::Working, None, read.since, None)), true, false)
+            }
+            None => (state_of(read.phase, read.turn, read.since, read.tool.as_deref()), read.phase == SessionPhase::Working, asks(read)),
+        },
         None => match (status, word) {
             (Some("idle" | "shell"), _) | (_, Some(HookWord::Idle)) => ("idle".to_string(), false, false),
             (Some("busy"), _) | (_, Some(HookWord::Working(_))) => ("working".to_string(), true, false),
-            _ if agent == Agent::Codex => ("running; where it stands can't be read without Pitwall's hook".to_string(), true, false),
-            _ => ("running; where it stands can't be read".to_string(), true, false),
+            _ => (agent.module().unsure(None, word).unwrap_or_else(|| "running; where it stands can't be read".to_string()), true, false),
         },
     }
 }
@@ -146,7 +143,8 @@ pub(super) fn caller_account(agent: Agent, tab_agent: Agent, own: Option<&Termin
         return None;
     }
     let own = own?;
-    let its_own = (own.kind == Agent::Codex.tab_kind()) == (agent == Agent::Codex);
+    // A tab that names no agent (a chat, a shell) counts as Claude's, as before there were agents.
+    let its_own = Agent::of_tab(&own.kind).unwrap_or_default() == agent;
     Some(own.account.clone().filter(|_| its_own).unwrap_or_else(|| MAIN.to_string()))
 }
 
@@ -164,14 +162,14 @@ pub(in crate::core) fn chat_agent(view: &TerminalView) -> Agent {
 }
 
 /// What a tab is, in a word or two.
-fn kind_of(view: &TerminalView) -> &'static str {
-    match view.kind.as_str() {
-        "chat" if chat_agent(view) == Agent::Codex => "Codex chat",
-        "chat" => "Claude chat",
-        "claude" => "Claude terminal",
-        "codex" => "Codex terminal",
-        _ if view.elevated => "administrator's shell",
-        _ => "shell",
+fn kind_of(view: &TerminalView) -> Cow<'static, str> {
+    if view.kind == "chat" {
+        return format!("{} chat", chat_agent(view).name()).into();
+    }
+    match Agent::of_tab(&view.kind) {
+        Some(agent) => format!("{} terminal", agent.name()).into(),
+        None if view.elevated => "administrator's shell".into(),
+        None => "shell".into(),
     }
 }
 
@@ -302,7 +300,7 @@ impl Core {
                 let own = tabs.iter().any(|view| view.id == tab && Agent::of_tab(&view.kind) == Some(agent));
                 if own || !runs.contains_key(&tab) {
                     runs.insert(tab, (agent, session.clone()));
-                    let status = running.get(session).filter(|_| agent == Agent::Claude).and_then(|run| self.status_now(session, run));
+                    let status = running.get(session).and_then(|run| agent.module().status_now(self, session, run));
                     match status {
                         Some(status) => statuses.insert(tab, status),
                         None => statuses.remove(&tab),
@@ -362,7 +360,7 @@ impl Core {
                     let read_now = state_now(agent, &id);
                     let asking = read_now.as_ref().is_some_and(|read| read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Asking));
                     let tool = read_now.as_ref().filter(|read| read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| turn.kind == TurnKind::Permission)).and_then(|read| read.tool.clone());
-                    let word = if agent == Agent::Codex { self.codex_hook_word(&id) } else { None };
+                    let word = agent.module().hook_word(self, &id);
                     let (state, working, dialog) = agent_stand(agent, read_now.as_ref(), statuses.get(&view.id).map(String::as_str), word);
                     let state = if Agent::of_tab(&view.kind) == Some(agent) { state } else { format!("{} runs in it: {state}", agent.name()) };
                     let (asking, tool) = if dialog { (asking, tool) } else { (false, None) };
@@ -447,12 +445,10 @@ impl Core {
     /// else the caller's own for its own agent, else the one in use. Never a shell.
     fn radio_tab_open(self: &Arc<Self>, agent: Agent, project: &ProjectView, session: &str, args: &Value) -> Outcome {
         let kind = text(args, "kind").unwrap_or_default();
-        let (tab_agent, chat) = match kind {
-            "claude" => (Agent::Claude, false),
-            "codex" => (Agent::Codex, false),
-            "chat" => (Agent::Claude, true),
-            "codex-chat" => (Agent::Codex, true),
-            _ => return refused("`kind` is one of: claude, codex, chat, codex-chat. No shell tab is opened over the radio."),
+        let (tab_agent, chat) = match (Agent::of_tab(kind), Agent::of_chat(kind)) {
+            (Some(agent), _) => (agent, false),
+            (None, Some(agent)) => (agent, true),
+            (None, None) => return refused("`kind` is one of: claude, codex, chat, codex-chat. No shell tab is opened over the radio."),
         };
         if !self.agent_on(tab_agent) {
             return refused(format!("{} is off in Pitwall: no tab of it is opened.", tab_agent.name()));
@@ -495,72 +491,22 @@ impl Core {
             }
         };
 
-        let opened = if chat && tab_agent == Agent::Codex {
-            let model = match model.map(|model| CodexModel::parse(model).ok_or(model)) {
-                Some(Err(_)) => return refused("A Codex chat's `model` is one of: gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra, gpt-6-luna."),
-                other => other.and_then(Result::ok),
+        let opened = if chat {
+            let own = self.lock().settings.project(path).start_with(tab_agent);
+            let open = match tab_agent.module().chat().asked(own, model, mode) {
+                Ok(open) => open,
+                Err(why) => return refused(why),
             };
-            let mode = match mode.map(|mode| CodexChatMode::parse(mode).ok_or(mode)) {
-                Some(Err(_)) => return refused("A Codex chat's `mode` is one of: readOnly, default, auto, plan."),
-                other => other.and_then(Result::ok),
-            };
-            let own = self.lock().settings.project(path).start_with(Agent::Codex).codex;
-            let mut start = CodexChatStart::from_start(own);
-            start.model = model.or(start.model);
-            start.mode = mode.unwrap_or(start.mode);
             let prompt = prompt.map(|text| ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false });
-            let open = ChatOpen { agent: Agent::Codex, codex: Some(start), account, prompt, exact: mode.is_some(), ..ChatOpen::default() };
-            match crate::chat::codex::program() {
-                Some(program) => self.open_chat_as(path, open, program, name, renamed, true),
-                None => Err(t!("chatCore.error.noClaude.codex")),
-            }
-        } else if chat {
-            let model = match model.map(|model| Model::parse(model).ok_or(model)) {
-                Some(Err(_)) => return refused("A chat's `model` is one of: fable, opus, sonnet, haiku."),
-                other => other.and_then(Result::ok),
-            };
-            let mode = match mode.map(|mode| ChatMode::parse(mode).filter(|mode| mode.at_start()).ok_or(mode)) {
-                Some(Err(_)) => return refused("A chat's `mode` is one of: normal, plan, acceptEdits, auto."),
-                other => other.and_then(Result::ok),
-            };
-            let start = (model.is_some() || mode.is_some()).then(|| ChatStart { model, mode: mode.unwrap_or_default(), effort: None });
-            let prompt = prompt.map(|text| ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false });
-            let open = ChatOpen { start, account, prompt, exact: mode.is_some(), ..ChatOpen::default() };
-            match chat_program() {
-                Some(program) => self.open_chat_as(path, open, program, name, renamed, true),
-                None => Err(t!("chatCore.error.noClaude")),
-            }
+            chat_program_of(tab_agent).and_then(|program| self.open_chat_as(path, ChatOpen { account, prompt, ..open }, program, name, renamed, true))
         } else {
             let mut start = self.lock().settings.project(path).start_with(tab_agent);
-            match tab_agent {
-                Agent::Claude => {
-                    if let Some(model) = model {
-                        let Some(model) = Model::parse(model) else {
-                            return refused("Claude's `model` is one of: fable, opus, sonnet, haiku.");
-                        };
-                        start.model = Some(model);
-                    }
-                    if let Some(mode) = mode {
-                        let Some(mode) = Mode::parse(mode) else {
-                            return refused("Claude's `mode` is one of: normal, plan, acceptEdits.");
-                        };
-                        start.mode = mode;
-                    }
-                }
-                Agent::Codex => {
-                    if let Some(model) = model {
-                        let Some(model) = CodexModel::parse(model) else {
-                            return refused("Codex's `model` is one of: gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra, gpt-6-luna.");
-                        };
-                        start.codex.model = Some(model);
-                    }
-                    if let Some(mode) = mode {
-                        let Some(mode) = CodexMode::parse(mode) else {
-                            return refused("Codex's `mode` is one of: normal, readOnly.");
-                        };
-                        start.codex.mode = mode;
-                    }
-                }
+            let (module, profile) = (tab_agent.module(), tab_agent.profile());
+            if model.is_some_and(|model| !module.take_model(&mut start, Some(model))) {
+                return refused(format!("{}'s `model` is one of: {}.", profile.name, profile.models.join(", ")));
+            }
+            if mode.is_some_and(|mode| !module.take_mode(&mut start, mode)) {
+                return refused(format!("{}'s `mode` is one of: {}.", profile.name, profile.modes.join(", ")));
             }
             let prompt = first_prompt(prompt);
             let launch = Launch::Agent { prompt, start, images: None, session: None };
@@ -593,20 +539,8 @@ impl Core {
             tab_agent.name(),
             account_word(&accounts, view.account.as_deref()),
         );
-        // A Codex session is told of by Pitwall's hook in its account's Codex, and by a Codex of
-        // 0.176.0 on itself on the main account (`codex_report.rs`), which the hook covers too.
-        if tab_agent == Agent::Codex {
-            let home = view.account.as_deref().and_then(|id| accounts.others.iter().find(|account| account.id == id)).map_or_else(|| self.codex_main_home(), |account| PathBuf::from(&account.dir));
-            match self.codex_hook_in(&home) {
-                HookState::Missing => said.push_str(
-                    " Pitwall's hook isn't in that account's Codex, so Pitwall may not follow this tab: unless its Codex tells Pitwall its session itself (Codex 0.176.0 or later on macOS or Linux, with its home at ~/.codex, not read-only), tab_wait, tab_list and tab_result won't see it, and even then Pitwall can't see its dialogs. The user adds the hook in Pitwall: Settings › Agents › Codex.",
-                ),
-                HookState::Waiting => said.push_str(
-                    " Pitwall hasn't heard from its hook in that account's Codex yet: until the user trusts it there (Codex's /hooks), tab_wait, tab_list and tab_result may not follow this tab.",
-                ),
-                HookState::Working => {}
-            }
-        }
+        let home = view.account.as_deref().and_then(|id| accounts.others.iter().find(|account| account.id == id)).map(|account| PathBuf::from(&account.dir));
+        said.push_str(tab_agent.module().followed_how(self, home.as_deref()));
         // On Windows a terminal's agent starts without its first prompt (`start_command`).
         if cfg!(windows) && !chat && text(args, "prompt").is_some() {
             said.push_str(" On Windows its prompt isn't given to it as it starts: send it with tab_send once the agent is up.");
@@ -985,8 +919,10 @@ fn waited(asked: &[u64], gone: &[u64], seen: &[Seen], done: bool, waited: Durati
     if seen.iter().any(|tab| !tab.working && !tab.dialog && tab.session.is_some()) {
         lines.push("Read what an agent said with tab_result.".into());
     }
-    if seen.iter().any(|tab| tab.view.kind == Agent::Codex.tab_kind() && tab.session.is_none() && tab.working) {
-        lines.push("A Codex tab that stays \"starting\" may be one Pitwall can't follow: its hook isn't trusted yet in that account's Codex (/hooks).".into());
+    for agent in Agent::ALL {
+        if seen.iter().any(|tab| tab.view.kind == agent.tab_kind() && tab.session.is_none() && tab.working) {
+            lines.extend(agent.module().starts_unseen().map(str::to_string));
+        }
     }
     if !done {
         lines.push("Call tab_wait again to go on waiting.".into());

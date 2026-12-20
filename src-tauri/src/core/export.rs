@@ -83,7 +83,7 @@ impl Core {
             day = day_name(end);
         }
 
-        let agents = self.agent_on(Agent::Codex) || rows.iter().any(|row| row.figures.agent != Agent::Claude);
+        let agents = Agent::ALL.into_iter().any(|agent| agent.told_apart() && self.agent_on(agent)) || rows.iter().any(|row| row.figures.agent.told_apart());
         (rows, agents)
     }
 }

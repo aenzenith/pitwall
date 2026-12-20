@@ -61,7 +61,7 @@ impl Start {
     /// (`new_uuid`; anything but a UUID is refused, and Claude has no run without one). Never
     /// `--dangerously-*`, `--yolo`, `--full-auto` or a config override but Codex's approvals.
     pub fn background_args(self, session: Option<&str>) -> Option<Vec<String>> {
-        self.agent.module().background_args(self, session)
+        self.agent.module().background_args(self, session).filter(|_| self.agent.caps().background)
     }
 }
 

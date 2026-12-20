@@ -15,7 +15,7 @@ use serde_json::Value;
 use super::super::laps::{radio_made, Barred, Lap, LapKind, LapRun, LapView, PausedBy, Place, RadioSave, Reason, RunResult, Script, ScriptGate, When, Where};
 use super::tools::{fitted, refused, text};
 use super::*;
-use crate::start::{CodexMode, CodexModel, Mode, Model, Start};
+use crate::start::Start;
 
 type Outcome = (Reply, CallResult);
 
@@ -35,8 +35,6 @@ const RUNS_SHOWN: usize = 10;
 /// The end of the last result answered, as `server_output` answers lines: its last lines, cut
 /// to size (`fitted`).
 const RESULT_LINES: usize = 40;
-/// Claude's models, as `start.rs` lists them (`Model::parse` takes each).
-const CLAUDE_MODELS: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
 const DAY_NAMES: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const NO_SUCH_JOB: &str = "This project has no job of that id in Pitwall's Laps. lap_list lists its jobs and their ids.";
@@ -176,16 +174,9 @@ fn kind_text(lap: &Lap) -> String {
     }
     let start = lap.start;
     let mut parts = vec![start.agent.name().to_string()];
-    match start.agent {
-        Agent::Claude => {
-            parts.extend(start.model.map(|model| format!("model {}", model.alias())));
-            parts.extend(start.mode.flag().map(|mode| format!("mode {mode}")));
-        }
-        Agent::Codex => {
-            parts.extend(start.codex.model.map(|model| format!("model {}", model.id())));
-            parts.extend((!start.codex.mode.is_normal()).then(|| format!("mode {}", start.codex.mode.word())));
-        }
-    }
+    let (model, mode) = start.agent.module().named(&start);
+    parts.extend(model.map(|model| format!("model {model}")));
+    parts.extend(mode.map(|mode| format!("mode {mode}")));
     parts.push(if lap.place_run == Where::Background { "in the background, read-only".into() } else { "in a tab".into() });
     format!("{kind} ({})", parts.join(", "))
 }
@@ -429,36 +420,15 @@ fn when_of(value: &Value) -> Result<When, String> {
     }
 }
 
-/// `start` with the model and the mode the radio named, each of its agent's list (`start.rs`);
-/// `default` for the model is the one the agent picks itself.
+/// `start` with the model and the mode the radio named, each of its agent's list
+/// (`Profile::models`, `modes`); `default` for the model is the one the agent picks itself.
 fn started(mut start: Start, model: Option<&str>, mode: Option<&str>) -> Result<Start, String> {
-    match start.agent {
-        Agent::Claude => {
-            if let Some(model) = model {
-                start.model = match model {
-                    "default" => None,
-                    model => Some(Model::parse(model).ok_or_else(|| format!("`model` for Claude is one of: {}, or default.", CLAUDE_MODELS.join(", ")))?),
-                };
-            }
-            if let Some(mode) = mode {
-                start.mode = Mode::parse(mode).ok_or("`mode` for Claude is one of: normal, plan, acceptEdits.")?;
-            }
-        }
-        Agent::Codex => {
-            if let Some(model) = model {
-                start.codex.model = match model {
-                    "default" => None,
-                    model => {
-                        let ids: Vec<&str> = CodexModel::ALL.iter().map(|model| model.id()).collect();
-                        Some(CodexModel::parse(model).ok_or_else(|| format!("`model` for Codex is one of: {}, or default.", ids.join(", ")))?)
-                    }
-                };
-            }
-            if let Some(mode) = mode {
-                let words: Vec<&str> = CodexMode::ALL.iter().map(|mode| mode.word()).collect();
-                start.codex.mode = CodexMode::parse(mode).ok_or_else(|| format!("`mode` for Codex is one of: {}.", words.join(", ")))?;
-            }
-        }
+    let (module, profile) = (start.agent.module(), start.agent.profile());
+    if model.is_some_and(|model| !module.take_model(&mut start, Some(model).filter(|model| *model != "default"))) {
+        return Err(format!("`model` for {} is one of: {}, or default.", profile.name, profile.models.join(", ")));
+    }
+    if mode.is_some_and(|mode| !module.take_mode(&mut start, mode)) {
+        return Err(format!("`mode` for {} is one of: {}.", profile.name, profile.modes.join(", ")));
     }
     Ok(start)
 }

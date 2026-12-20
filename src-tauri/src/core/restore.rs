@@ -14,6 +14,8 @@
 //! (Windows) is never written down, only counted: Windows asks for its permission each time, and
 //! nothing but the user opens one.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::layout::SavedLayout;
@@ -87,9 +89,10 @@ pub struct Reopened {
 impl Reopened {
     fn of(tabs: &[Tab]) -> Reopened {
         let projects: HashSet<&str> = tabs.iter().map(|tab| tab.path.as_str()).collect();
+        let of = |agent: Agent| tabs.iter().filter(|tab| tab.session.is_some() && tab.agent == agent).map(|tab| folder_name(&tab.path)).collect();
         Reopened {
-            claude: tabs.iter().filter(|tab| tab.session.is_some() && tab.agent == Agent::Claude).map(|tab| folder_name(&tab.path)).collect(),
-            codex: tabs.iter().filter(|tab| tab.session.is_some() && tab.agent == Agent::Codex).map(|tab| folder_name(&tab.path)).collect(),
+            claude: of(Agent::Claude),
+            codex: of(Agent::Codex),
             terminals: tabs.len(),
             terminal_projects: projects.len(),
         }
@@ -107,9 +110,8 @@ pub struct Restored {
     pub version: String,
     pub servers: usize,
     pub terminals: usize,
-    pub sessions: usize,
-    /// Codex's sessions among them, apart from Claude's (`sessions`).
-    pub codex: usize,
+    /// Each agent's sessions among them.
+    pub sessions: BTreeMap<Agent, usize>,
     /// The tabs that ran on through the restart, taken back from their holders.
     pub kept: usize,
     /// The main window was up.
@@ -352,7 +354,7 @@ impl Core {
                 let state = states.iter().find(|state| state.id == view.id)?;
                 let session = sessions.get(&view.id);
                 let running = state.foreground || state.pid.is_some_and(|pid| parents.contains(&pid));
-                let agent = session.map_or(Agent::Claude, |(_, _, agent)| *agent);
+                let agent = session.map(|(_, _, agent)| *agent).unwrap_or_default();
                 Some(Tab {
                     id: view.id,
                     path: view.path.clone(),
@@ -364,7 +366,7 @@ impl Core {
                     account: tab_account(view, agent),
                     kind: None,
                     pinned: view.pinned,
-                    read_only: session.is_some() && agent == Agent::Codex && state.codex == crate::start::CodexMode::ReadOnly,
+                    read_only: session.is_some() && agent.module().again(state.codex.read_only()).is_some(),
                     cut: session.map_or(running, |(_, busy, _)| *busy),
                     cols: state.cols,
                     rows: state.rows,
@@ -490,7 +492,7 @@ impl Core {
         let listed: Vec<String> = self.terminal_places();
         let known = |path: &str| listed.iter().any(|listed| same_path(listed, path)) && Path::new(path).is_dir();
 
-        let mut restored = Restored { version: record.version, servers: 0, terminals: 0, sessions: 0, codex: 0, kept: 0, window: record.window };
+        let mut restored = Restored { version: record.version, servers: 0, terminals: 0, sessions: BTreeMap::new(), kept: 0, window: record.window };
         // The terminal each of the record's tabs came back as, and its project.
         let mut opened: Vec<Option<(u64, String)>> = vec![None; record.tabs.len()];
 
@@ -507,10 +509,8 @@ impl Core {
                         // counts it with the rest.
                         restored.kept += 1;
                         restored.terminals += 1;
-                        match (held.session.is_some(), tab.agent) {
-                            (true, Agent::Claude) => restored.sessions += 1,
-                            (true, Agent::Codex) => restored.codex += 1,
-                            (false, _) => {}
+                        if held.session.is_some() {
+                            *restored.sessions.entry(tab.agent).or_default() += 1;
                         }
                         continue;
                     }
@@ -553,10 +553,7 @@ impl Core {
             restored.terminals += 1;
             match session {
                 Some(session) => {
-                    match tab.agent {
-                        Agent::Claude => restored.sessions += 1,
-                        Agent::Codex => restored.codex += 1,
-                    }
+                    *restored.sessions.entry(tab.agent).or_default() += 1;
                     self.board_resumed(&session, id);
                 }
                 None => self.seed_terminal(id, &replay(&tab.scrollback, tab.cut, record.at)),
@@ -640,7 +637,7 @@ mod tests {
         assert!(!core.restore_file().exists(), "a stale record is deleted too");
 
         write(&core, now_ms(), Vec::new(), Vec::new());
-        assert_eq!(core.restore(), Some(Restored { version: "9.9.9".into(), servers: 0, terminals: 0, sessions: 0, codex: 0, kept: 0, window: true }));
+        assert_eq!(core.restore(), Some(Restored { version: "9.9.9".into(), servers: 0, terminals: 0, sessions: BTreeMap::new(), kept: 0, window: true }));
         assert_eq!(core.restore(), None);
         assert!(!core.restore_file().exists());
     }
@@ -675,7 +672,7 @@ mod tests {
         );
         let restored = core.restore().expect("a fresh record");
 
-        assert_eq!((restored.servers, restored.terminals, restored.sessions), (0, 2, 0));
+        assert_eq!((restored.servers, restored.terminals, restored.sessions.len()), (0, 2, 0));
         let tabs = core.lock().terminal_list.clone();
         assert_eq!(tabs.iter().map(|tab| (tab.path.as_str(), tab.kind.as_str())).collect::<Vec<_>>(), vec![(listed.as_str(), "shell"), (listed.as_str(), "shell")]);
         let shown = core.terminal_buffer(tabs[0].id).data;

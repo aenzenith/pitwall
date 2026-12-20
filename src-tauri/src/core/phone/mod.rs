@@ -814,11 +814,7 @@ impl Core {
     fn phone_agent_guard(&self, tab: u64, kind: &str) -> Result<Option<conn::Guard>, ()> {
         #[cfg(unix)]
         {
-            let agent = match kind {
-                "claude" => crate::agent::Agent::Claude,
-                "codex" => crate::agent::Agent::Codex,
-                _ => return Err(()),
-            };
+            let agent = crate::agent::Agent::of_tab(kind).ok_or(())?;
             let shells = self.terminal_shells();
             let shell = shells.iter().find(|(_, id, _)| *id == tab).map(|(shell, _, _)| *shell).ok_or(())?;
             if let Some(group) = crate::process::terminal_group(shell).filter(|group| *group > 1 && *group != shell) {
@@ -966,7 +962,7 @@ impl Core {
         let path = args.get("project").and_then(serde_json::Value::as_str).and_then(|key| self.phone_project(key)).unwrap_or_default();
         let name = if path.is_empty() { "Pitwall".to_string() } else { signals_name(self, &path) };
         let body = crate::i18n::t!(&format!("core.phone.acted.{what}"), device = conn.name.as_str(), project = name.as_str());
-        let signal = super::signals::Signal { kind: super::signals::SignalKind::PhoneActed, path, name: name.clone(), detail: Some(conn.name.clone()), agent: crate::agent::Agent::Claude };
+        let signal = super::signals::Signal { kind: super::signals::SignalKind::PhoneActed, path, name: name.clone(), detail: Some(conn.name.clone()), agent: crate::agent::Agent::default() };
         self.signal_phone(signal, name, body);
     }
 }

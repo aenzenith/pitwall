@@ -589,7 +589,7 @@ fn move_project(settings: &mut Settings, from: &str, to: &str) {
         if ours.codex_mode.is_normal() {
             ours.codex_mode = theirs.codex_mode;
         }
-        if ours.agent.is_claude() {
+        if ours.agent == Agent::default() {
             ours.agent = theirs.agent;
         }
 

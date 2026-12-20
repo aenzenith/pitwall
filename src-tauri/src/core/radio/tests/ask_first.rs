@@ -112,8 +112,8 @@ fn no_start_runs_a_companion_marked_ask_first() {
             true,
             Some(Origin::Restore),
         ),
-        ("claude", quiet(|| assert!(!pad.call(&alpha, "server_restart", json!({ "action": "start" })).error)), false, true, Some(Origin::Claude)),
-        ("claude on restart", quiet(|| assert!(!pad.call(&alpha, "server_restart", json!({ "action": "restart" })).error)), true, true, Some(Origin::Claude)),
+        ("claude", quiet(|| assert!(!pad.call(&alpha, "server_restart", json!({ "action": "start" })).error)), false, true, Some(Origin::Radio(Agent::Claude))),
+        ("claude on restart", quiet(|| assert!(!pad.call(&alpha, "server_restart", json!({ "action": "restart" })).error)), true, true, Some(Origin::Radio(Agent::Claude))),
         ("terminal", Box::new(|| cli(Ask::Act { action: "start".into(), terminal: true })), true, true, None),
         ("no terminal", Box::new(|| cli(Ask::Act { action: "start".into(), terminal: false })), true, true, Some(Origin::NoTerminal)),
     ];

@@ -9,7 +9,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::sync::{self, SyncReport, SyncServer};
-use super::{check_dir, check_name, listed, login, new_dir, new_id, prepare, shown, unlink, Prepared, MAIN};
+use super::{check_dir, check_name, listed, login, new_dir, new_id, prepare, shown, unlink, AccountCommands, Prepared, MAIN};
 use crate::agent::Agent;
 use crate::i18n::t;
 use crate::settings::ClaudeAccount;
@@ -102,6 +102,9 @@ fn tell_sync(app: &AppHandle, id: &str, state: &'static str, report: Option<Sync
 fn other(app: &AppHandle, id: &str) -> Result<ClaudeAccount, String> {
     listed(&state(app).core.accounts_of(Agent::Claude), id).cloned().ok_or_else(|| t!("core.accounts.unknown"))
 }
+
+/// What `commands.rs` does with Claude's accounts.
+pub const COMMANDS: AccountCommands = AccountCommands { use_account, rename, remove, set_sync, reveal, folder, pick_folder, login, sync_now, sync_plan };
 
 /// The account in use from now on. Switched to another than the main one, its MCP servers are
 /// brought level (its switch on) or looked at (off: `differs` when the main one has more).

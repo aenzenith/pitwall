@@ -117,6 +117,17 @@ impl Agent {
     pub fn of_tab(kind: &str) -> Option<Self> {
         Self::parse(kind)
     }
+
+    /// The agent whose chat the radio and the phone call `kind` (`Profile::chat_kind`).
+    pub fn of_chat(kind: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|agent| agent.caps().chat && agent.profile().chat_kind == kind)
+    }
+
+    /// What is told of it says whose it is (`Profile::told_by`); of the others nothing had to,
+    /// before there were agents.
+    pub fn told_apart(self) -> bool {
+        self.profile().told_by.is_some()
+    }
 }
 
 /// Whatever a file says that isn't one of the words is Claude: another type, an agent of a newer
@@ -152,6 +163,14 @@ pub struct Caps {
     pub radio: bool,
     /// A session of it in VS Code can be brought up there.
     pub vscode: bool,
+    /// It runs in a chat of Pitwall's (`core/chat.rs`), Delta's among them. Not in the snapshot: the
+    /// window draws nothing from it.
+    #[serde(skip)]
+    pub chat: bool,
+    /// It answers in the background, read-only and with no tab (`AgentModule::background_args`,
+    /// `once_args`): a lap's run there, a mail's draft. Not in the snapshot, as `chat`.
+    #[serde(skip)]
+    pub background: bool,
 }
 
 /// Where Pitwall's hook stands in an agent: not installed; installed, but the agent hasn't run
@@ -209,7 +228,40 @@ pub struct Profile {
     /// `Agent::week_kind`, `Agent::spend_kind`.
     pub week_kind: &'static str,
     pub spend_kind: &'static str,
+    /// The word what is told of it is told apart by: its sentences' keys (`core/signals.rs`:
+    /// `agent_key`), its banners, its events on the phone's channel. None for Claude: its own were
+    /// there first and name no agent, and they stay as they are.
+    pub told_by: Option<&'static str>,
+    /// The words its models and its modes go by, in the order they are offered, the mode of its own
+    /// first (`AgentModule::take_model`, `take_mode`).
+    pub models: &'static [&'static str],
+    pub modes: &'static [&'static str],
+    /// The word the radio and the phone open a chat of it by.
+    pub chat_kind: &'static str,
+    /// Who names a session it starts.
+    pub session_id: SessionId,
+    /// What it does over the radio is marked in the server's output: the marks say Claude.
+    pub marks: bool,
+    /// Its sessions go on with another account of its own (`core/account_move.rs`).
+    pub moves: bool,
+    /// It is on until the user turns it off, looked for or not, and the user is never told that it
+    /// was found: every Pitwall before there were agents followed it.
+    pub presumed: bool,
+    /// A day that holds none of its tokens is told with a count of none; without it, such a day
+    /// tells nothing of it.
+    pub empty_day: bool,
     pub caps: Caps,
+}
+
+/// Who makes the id of a session an agent starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionId {
+    /// Pitwall: the session takes the one it is given (`AgentModule::start_words`,
+    /// `AgentModule::background_args`), known before it starts.
+    Given,
+    /// The agent itself, which tells it once it runs: in the background on the first line it says
+    /// (`AgentModule::told_session`).
+    Told,
 }
 
 /// What each agent's own module does for the rest of Pitwall (`agent/claude.rs`,
@@ -231,6 +283,11 @@ pub trait AgentModule: crate::core::AgentCore {
     fn set_radio(&self, all: &mut Settings, on: bool);
     /// Its fuel shows in the menu bar.
     fn fuel_in_bar(&self, all: &Settings) -> bool;
+    /// Shows its fuel in the menu bar (`bar`) and in the popover's foot (`popover`) or not, each
+    /// left as it is when none; false when that isn't set here (`Core::agent_set_fuel`).
+    fn show_fuel(&self, _all: &mut Settings, _bar: Option<bool>, _popover: Option<bool>) -> bool {
+        false
+    }
     /// The variables it is given another account's folder `dir` by (`accounts::env_of`); the main
     /// account's are none.
     fn account_env(&self, dir: &Path) -> Vec<(&'static str, OsString)> {
@@ -239,6 +296,13 @@ pub trait AgentModule: crate::core::AgentCore {
     /// A start of it from what was said in text (the window's choice, the radio's): each one of
     /// its lists, or its default.
     fn chosen(&self, model: Option<&str>, mode: Option<&str>) -> Start;
+    /// `start` with the model of this word (`Profile::models`), or with the one the agent picks
+    /// itself (none); false for any other word, `start` as it was.
+    fn take_model(&self, start: &mut Start, model: Option<&str>) -> bool;
+    /// `start` with the mode of this word (`Profile::modes`); false for any other, `start` as it was.
+    fn take_mode(&self, start: &mut Start, mode: &str) -> bool;
+    /// The words of the model and the mode `start` names, each none where it is the agent's own.
+    fn named(&self, start: &Start) -> (Option<&'static str>, Option<&'static str>);
     /// A new session's command line, word by word: its program, then what `start` says, and
     /// `session`, the id the session takes where the agent can be given one.
     fn start_words(&self, start: Start, session: Option<&str>) -> Vec<String>;
@@ -254,6 +318,33 @@ pub trait AgentModule: crate::core::AgentCore {
     fn images_flag(&self, folder: &Path, var: &str) -> String;
     /// What it runs with in the background, after its program's name (`Start::background_args`).
     fn background_args(&self, start: Start, session: Option<&str>) -> Option<Vec<String>>;
+    /// The session a run in the background told on the first line it said (`SessionId::Told`),
+    /// unchecked: that line's kind and the id alone are read of it.
+    fn told_session(&self, _line: &str) -> Option<String> {
+        None
+    }
+    /// What it runs with in the background for one answer alone (`core/mail/agent.rs`), its session
+    /// kept nowhere; `files`: it may read the folder it runs in. None where it has no such run.
+    fn once_args(&self, _start: Start, _session: Option<&str>, _files: bool) -> Option<Vec<String>> {
+        None
+    }
+    /// What a line of such a run's output is.
+    fn heard(&self, _line: &str) -> Heard {
+        Heard::Text
+    }
+}
+
+/// A line of what an agent says in a run of one answer (`AgentModule::once_args`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Heard {
+    /// A line of its answer.
+    Text,
+    /// The session it made for the run, unchecked.
+    Session(String),
+    /// Its answer whole; a later one takes its place.
+    Answer(String),
+    /// Nothing of its answer.
+    Nothing,
 }
 
 /// What each agent's watch does for the core, driven as `ClaudeWatch` is today: the projects to

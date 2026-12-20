@@ -557,7 +557,7 @@ impl Core {
             };
             let who = sender(&header.from);
             let subject = if header.subject.trim().is_empty() { t!("core.mail.noSubject") } else { header.subject.clone() };
-            let signal = crate::core::signals::Signal { kind: SignalKind::MailNew, path, name, detail: Some(who.clone()), agent: Agent::Claude };
+            let signal = crate::core::signals::Signal { kind: SignalKind::MailNew, path, name, detail: Some(who.clone()), agent: Agent::default() };
             let item = ItemId::new(&account.id, inbox, validity, header.uid).text();
             self.signal_mail(signal, &item, who, subject);
         }

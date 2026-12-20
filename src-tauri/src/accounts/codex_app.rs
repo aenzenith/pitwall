@@ -13,7 +13,7 @@ use super::app::{home, state, LoginEvent, NewFolder, PickedFolder, SyncEvent};
 use super::codex::{check_dir, new_dir, prepare, shares_main, unlink};
 use super::codex_sync;
 use super::sync::{SyncReport, SyncServer};
-use super::{check_name, listed, login, new_id, shown, Prepared, MAIN};
+use super::{check_name, listed, login, new_id, shown, AccountCommands, Prepared, MAIN};
 use crate::agent::Agent;
 use crate::i18n::t;
 use crate::settings::ClaudeAccount;
@@ -41,6 +41,9 @@ fn main_home(app: &AppHandle) -> PathBuf {
 fn other(app: &AppHandle, id: &str) -> Result<ClaudeAccount, String> {
     listed(&state(app).core.accounts_of(Agent::Codex), id).cloned().ok_or_else(|| t!("core.accounts.unknown"))
 }
+
+/// What `commands.rs` does with Codex's accounts.
+pub const COMMANDS: AccountCommands = AccountCommands { use_account, rename, remove, set_sync, reveal, folder, pick_folder, login, sync_now, sync_plan };
 
 /// The account the Codex sessions Pitwall starts use from now on. Switched to another than the
 /// main one, its MCP servers are brought level (its switch on) or looked at (off: `differs` when

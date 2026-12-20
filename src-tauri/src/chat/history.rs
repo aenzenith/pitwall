@@ -132,15 +132,11 @@ fn page_start(spots: &[Spot]) -> usize {
     start
 }
 
-/// The latest page of the log at `file` and where the rest is; nothing when it can't be read.
-pub fn read(file: &Path) -> Past {
-    read_to(file, None)
-}
-
-/// `read`, up to and with the entry `at` (a fork's cut) when one is named: the page before it,
-/// however far back in the log it is; nothing when the log holds no such entry, rather than turns
-/// the fork doesn't have.
-pub fn read_to(file: &Path, at: Option<&str>) -> Past {
+/// The latest page of the log at `file` and where the rest is; nothing when it can't be read. With
+/// `at` (the entry a fork is cut after), up to and with that entry: the page before it, however far
+/// back in the log it is; nothing when the log holds no such entry, rather than turns the fork
+/// doesn't have.
+pub fn read(file: &Path, at: Option<&str>) -> Past {
     let Ok(opened) = File::open(file) else {
         return Past::default();
     };

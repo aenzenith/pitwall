@@ -14,6 +14,7 @@ use std::io::{BufRead, BufReader};
 use std::process::Stdio;
 
 use super::*;
+use crate::agent::{Heard, SessionId};
 
 /// The longest an agent drafts.
 const DRAFT_MOST: Duration = Duration::from_secs(3 * 60);
@@ -36,26 +37,6 @@ const NO_PROJECT: &str = "Write it from the email and the user's instructions al
 /// The agent drafting now: its cancel flag.
 pub(super) struct Running {
     cancel: Arc<AtomicBool>,
-}
-
-/// One line of `codex exec --json`: its type, a thread's id, an item's type and text. Nothing else
-/// of it is read.
-#[derive(Deserialize)]
-struct ExecLine {
-    #[serde(rename = "type")]
-    kind: String,
-    #[serde(default)]
-    thread_id: Option<String>,
-    #[serde(default)]
-    item: Option<ExecItem>,
-}
-
-#[derive(Deserialize)]
-struct ExecItem {
-    #[serde(rename = "type")]
-    kind: String,
-    #[serde(default)]
-    text: Option<String>,
 }
 
 /// What the agent is given: the instruction, what the user told it, then who wrote, when, the
@@ -108,38 +89,21 @@ impl Core {
             Some(path) => Some(self.mail_project(path).ok_or(Problem::NotFound)?.0),
             None => None,
         };
-        let (settings, first_on) = {
+        let (settings, picked) = {
             let inner = self.lock();
             let settings = project.as_deref().map(|path| inner.settings.project(path));
             let wanted = settings.as_ref().map(|settings| settings.agent);
-            let on = |agent: Agent| super::super::agents::agent_on(&inner, agent);
-            let first_on = wanted.filter(|agent| on(*agent)).or_else(|| Agent::ALL.into_iter().find(|agent| on(*agent)));
-            (settings, first_on)
+            let picked = super::super::agents::first_on(&inner, wanted, |caps| caps.background);
+            (settings, picked)
         };
-        let agent = first_on.ok_or(Problem::Agent)?;
+        let agent = picked.ok_or(Problem::Agent)?;
         let start = settings.as_ref().map_or(crate::start::Start { agent, ..Default::default() }, |settings| settings.start_with(agent));
         let dir = match (&project, &settings) {
             (Some(path), Some(settings)) => settings.work_dir(path).ok_or(Problem::NotFound)?,
             _ => self.mail_free_dir().ok_or(Problem::Agent)?,
         };
-        let session = (agent == Agent::Claude).then(crate::start::new_uuid);
-        let mut args = start.background_args(session.as_deref()).ok_or(Problem::Agent)?;
-        // Without a project Claude has no tool at all: nothing to read but what it is given.
-        if project.is_none() && agent == Agent::Claude {
-            if let Some(at) = args.iter().position(|arg| arg == "--tools") {
-                if let Some(tools) = args.get_mut(at + 1) {
-                    tools.clear();
-                }
-            }
-        }
-        match agent {
-            Agent::Claude => args.extend(["--no-session-persistence", "--output-format", "text"].map(str::to_string)),
-            Agent::Codex => {
-                if let Some(at) = args.iter().position(|arg| arg == "exec") {
-                    args.insert(at + 1, "--ephemeral".to_string());
-                }
-            }
-        }
+        let session = (agent.profile().session_id == SessionId::Given).then(crate::start::new_uuid);
+        let args = agent.module().once_args(start, session.as_deref(), project.is_some()).ok_or(Problem::Agent)?;
         let program = crate::process::terminal_program(agent.profile().program).ok_or(Problem::Agent)?;
         let mut command = crate::process::terminal_command(&program, &[]);
         command.args(&args).current_dir(&dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -174,11 +138,10 @@ impl Core {
             });
         }
 
-        // Its answer, read as it comes: Claude's text whole, Codex's last message; Codex's thread
-        // kept apart as soon as it is named.
+        // Its answer, read as it comes (`AgentModule::heard`); the session it names itself kept
+        // apart as soon as it is named.
         let (done, read) = std::sync::mpsc::channel::<String>();
         if let Some(stdout) = child.stdout.take() {
-            let codex = agent == Agent::Codex;
             let apart = Arc::clone(&self.mail.agent_sessions);
             std::thread::spawn(move || {
                 let mut answer = String::new();
@@ -186,28 +149,16 @@ impl Core {
                     let Ok(line) = line else {
                         break;
                     };
-                    if !codex {
-                        if answer.len() < ANSWER_MOST {
+                    match agent.module().heard(&line) {
+                        Heard::Text if answer.len() < ANSWER_MOST => {
                             answer.push_str(&line);
                             answer.push('\n');
                         }
-                        continue;
-                    }
-                    let Ok(parsed) = serde_json::from_str::<ExecLine>(&line) else {
-                        continue;
-                    };
-                    match parsed.kind.as_str() {
-                        "thread.started" => {
-                            if let Some(thread) = parsed.thread_id.filter(|id| super::super::reveal::is_session_id(id)) {
-                                locked(&apart).insert(thread);
-                            }
+                        Heard::Session(session) if super::super::reveal::is_session_id(&session) => {
+                            locked(&apart).insert(session);
                         }
-                        "item.completed" => {
-                            if let Some(text) = parsed.item.filter(|item| item.kind == "agent_message").and_then(|item| item.text) {
-                                answer = text.chars().take(ANSWER_MOST).collect();
-                            }
-                        }
-                        _ => {}
+                        Heard::Answer(text) => answer = text.chars().take(ANSWER_MOST).collect(),
+                        Heard::Text | Heard::Session(_) | Heard::Nothing => {}
                     }
                 }
                 let _ = done.send(answer);

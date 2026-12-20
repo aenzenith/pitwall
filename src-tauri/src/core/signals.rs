@@ -99,20 +99,19 @@ pub struct Signal {
     pub name: String,
     /// A permission's tool, a command's name: see `SignalKind`. Nothing else.
     pub detail: Option<String>,
-    /// The agent it is about (whose session waits, worked long, used its limit); Claude for what
-    /// is about no agent (a server, a command, a card, the Garage).
+    /// The agent it is about (whose session waits, worked long, used its limit); the default one for
+    /// what is about no agent (a server, a command, a card, the Garage).
     pub agent: Agent,
 }
 
 /// The catalog key of a sentence that names `agent`: Claude's own key, as it always was; another
-/// agent's the same key with its id after a dot (`core.notify.finished.codex`). Languages bend a
-/// name ("Claude'a", "Codex'e"), so each agent's sentence is written whole, never with the name
-/// as a parameter.
+/// agent's the same key with its word after a dot (`core.notify.finished.codex`,
+/// `Profile::told_by`). Languages bend a name ("Claude'a", "Codex'e"), so each agent's sentence is
+/// written whole, never with the name as a parameter.
 pub fn agent_key(agent: Agent, key: &str) -> String {
-    if agent.is_claude() {
-        key.to_string()
-    } else {
-        format!("{key}.{}", agent.id())
+    match agent.profile().told_by {
+        Some(word) => format!("{key}.{word}"),
+        None => key.to_string(),
     }
 }
 
@@ -303,9 +302,9 @@ fn trouble(signal: &Signal) -> Option<(SignalKind, String, Option<String>)> {
 
 fn banner_id(signal: &Signal) -> String {
     if signal.kind.is_claudes() {
-        return match signal.agent {
-            Agent::Claude => signal.path.clone(),
-            agent => format!("{AGENT_BANNER}{}:{}", agent.id(), signal.path),
+        return match signal.agent.profile().told_by {
+            Some(word) => format!("{AGENT_BANNER}{word}:{}", signal.path),
+            None => signal.path.clone(),
         };
     }
     let mut id = format!("{BANNER}{}:{}", signal.kind.id(), signal.path);
@@ -351,7 +350,7 @@ fn banner(signal: &Signal, paused: bool) -> Option<Banner> {
 /// A banner Claude's mark doesn't belong on: a server's, a command's, the Garage's, and another
 /// agent's (its turns, its fuel alert).
 pub fn plain_banner(id: &str) -> bool {
-    id.starts_with(BANNER) || id.starts_with(AGENT_BANNER) || crate::fuel::alert_of(id).is_some_and(|agent| !agent.is_claude())
+    id.starts_with(BANNER) || id.starts_with(AGENT_BANNER) || crate::fuel::alert_of(id).is_some_and(Agent::told_apart)
 }
 
 /// Puts `entry` first on the list: one per project and kind (the fuel alert one per agent, a
@@ -598,7 +597,7 @@ impl Core {
         }
         self.save_settings();
 
-        let signal = Signal { kind: SignalKind::Update, path: String::new(), name: "Pitwall".into(), detail: Some(version.to_string()), agent: Agent::Claude };
+        let signal = Signal { kind: SignalKind::Update, path: String::new(), name: "Pitwall".into(), detail: Some(version.to_string()), agent: Agent::default() };
         let (title, body) = if available {
             (t!("update.dialog.available", version = version), t!("core.signal.updateAvailable"))
         } else {
@@ -734,7 +733,7 @@ impl Core {
                     note(("migrate", read.tool), !read.pending.is_empty());
                 }
                 if fresh {
-                    found.push(Signal { kind: SignalKind::DepsWaiting, path: report.path.clone(), name: name_of(inner, &report.path), detail: None, agent: Agent::Claude });
+                    found.push(Signal { kind: SignalKind::DepsWaiting, path: report.path.clone(), name: name_of(inner, &report.path), detail: None, agent: Agent::default() });
                 }
             }
             found
@@ -881,7 +880,7 @@ impl Core {
     pub fn open_banner(self: &Arc<Self>, id: &str) {
         if let Some(rest) = id.strip_prefix(AGENT_BANNER) {
             if let Some((agent, path)) = rest.split_once(':') {
-                self.open_waiting(path, Some(Agent::parse(agent).unwrap_or(Agent::Claude)));
+                self.open_waiting(path, Some(Agent::parse(agent).unwrap_or_default()));
             }
             return;
         }
@@ -894,7 +893,7 @@ impl Core {
             Some((path, detail)) => (path, Some(detail)),
             None => (rest, None),
         };
-        self.open_signal(kind, path, detail, Agent::Claude);
+        self.open_signal(kind, path, detail, Agent::default());
     }
 
     /// What a signal brings up: Claude's, the session where it runs; a server's or a command's,

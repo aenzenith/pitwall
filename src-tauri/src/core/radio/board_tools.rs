@@ -10,6 +10,8 @@
 //! moment (an edit or a move would call that wait off) or is on its way to an agent. A card of
 //! another project is answered as one that isn't there.
 
+use std::borrow::Cow;
+
 use serde_json::Value;
 
 use super::super::board::{stand, Card, Column, Stand};
@@ -34,13 +36,12 @@ const LIST_BYTES: usize = 40_000;
 
 /// `column`'s name as the board shows it (in English, for the agent); a card's agent names its
 /// column.
-fn column_name(column: Column, agent: Agent) -> &'static str {
-    match (column, agent) {
-        (Column::Queued, _) => "Up next",
-        (Column::Claude, Agent::Claude) => "With Claude",
-        (Column::Claude, Agent::Codex) => "With Codex",
-        (Column::Review, _) => "To review",
-        (Column::Done, _) => "Done",
+fn column_name(column: Column, agent: Agent) -> Cow<'static, str> {
+    match column {
+        Column::Queued => "Up next".into(),
+        Column::Claude => format!("With {}", agent.name()).into(),
+        Column::Review => "To review".into(),
+        Column::Done => "Done".into(),
     }
 }
 
@@ -194,8 +195,8 @@ impl Core {
             let mut shown: Vec<&Card> = cards.iter().filter(|card| card.column == column).collect();
             let all = shown.len();
             let head = match column {
-                Column::Claude => "With an agent",
-                _ => column_name(column, Agent::Claude),
+                Column::Claude => "With an agent".into(),
+                _ => column_name(column, Agent::default()),
             };
             let count = if all == 1 { "1 card".to_string() } else { format!("{all} cards") };
             let head = if column == Column::Done && all > DONE_LISTED {
@@ -366,7 +367,7 @@ impl Core {
         let (end, _) = place_of(&board.cards, &project.path, column, &last.id);
         self.board_changed(board);
 
-        let to = column_name(column, Agent::Claude);
+        let to = column_name(column, Agent::default());
         let mut reply = match (moved.len(), column) {
             (1, Column::Queued) => format!("Moved \"{}\" to \"{to}\", place {place} of {of}.", first.title),
             (1, _) => format!("Moved \"{}\" to \"{to}\".", first.title),

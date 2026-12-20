@@ -565,7 +565,7 @@ struct Title {
 impl Title {
     /// Another agent's fuel shows than Claude's alone: each share is told by its agent.
     fn named(&self) -> bool {
-        self.fuel.iter().any(|(agent, ..)| !agent.is_claude())
+        self.fuel.iter().any(|(agent, ..)| agent.told_apart())
     }
 }
 

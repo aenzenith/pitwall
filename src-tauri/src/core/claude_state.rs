@@ -168,8 +168,11 @@ impl Core {
         self.publish_apart();
         // So are the chats' own states, which stand over what the hook and the logs say, and the
         // tabs' sessions that rest (`rest.rs`).
-        // Codex's chats stand over Codex's own reading, once it is merged.
-        let (codex_chats, chats): (Vec<_>, Vec<_>) = self.chat_truths().into_iter().partition(|truth| truth.agent == Agent::Codex);
+        // Each agent's chats stand over that agent's own reading, once it is merged.
+        let mut chats: HashMap<Agent, Vec<_>> = HashMap::new();
+        for truth in self.chat_truths() {
+            chats.entry(truth.agent).or_default().push(truth);
+        }
         let resting = self.resting_sessions();
         self.codex_set_running();
         let announce = {
@@ -190,13 +193,13 @@ impl Core {
             mark_shell(&mut scan, &shell);
             let book = watch.seen_everywhere();
             let listed = watch.listed().to_vec();
-            if !chats.is_empty() {
+            if let Some(chats) = chats.remove(&Agent::Claude) {
                 super::chat::apply_chats(&mut scan, chats, &listed, |path| book.seen(path).unwrap_or(book.since), reckon);
             }
             // Every other agent that is on, as if Claude had its sessions too.
             let merged = self.merge_agents(&mut scan);
-            if !codex_chats.is_empty() && merged.contains(&Agent::Codex) {
-                super::chat::apply_chats(&mut scan, codex_chats, &listed, |path| book.seen(path).unwrap_or(book.since), reckon);
+            for chats in merged.iter().filter_map(|agent| chats.remove(agent)) {
+                super::chat::apply_chats(&mut scan, chats, &listed, |path| book.seen(path).unwrap_or(book.since), reckon);
             }
             // A tab's session that rests stands idle, as its process did: no end is heard of it.
             stand_idle(&mut scan, &resting);

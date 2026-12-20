@@ -59,7 +59,7 @@ const EVERY: Duration = Duration::from_secs(30);
 const ALERT_AT: f64 = 90.0;
 /// The limits that notify: the session, and the week across all models.
 const ALERTED: [&str; 2] = ["five_hour", "seven_day"];
-/// Claude's alert's identifier; another agent's is its own, with the agent's id after it
+/// Claude's alert's identifier; another agent's is its own, with the agent's word after it
 /// (`alert_id`).
 const NOTIFICATION_ID: &str = "pitwall:fuel";
 /// At or under this share left, a limit shows red: the page's `LOW_LEFT` (src/lib/fuel.ts).
@@ -72,10 +72,9 @@ const HOUR_MS: i64 = 60 * 60 * 1000;
 /// The identifier of `agent`'s alert, so that neither agent's banner replaces another's: a click on
 /// it opens the Fuel page on that agent.
 fn alert_id(agent: Agent) -> String {
-    if agent.is_claude() {
-        NOTIFICATION_ID.to_string()
-    } else {
-        format!("{NOTIFICATION_ID}:{}", agent.id())
+    match agent.profile().told_by {
+        Some(word) => format!("{NOTIFICATION_ID}:{word}"),
+        None => NOTIFICATION_ID.to_string(),
     }
 }
 

@@ -901,10 +901,7 @@ impl AgentsSettings {
     /// agent is on once it is found. Another agent that isn't found is off, whatever was said: the
     /// user's word is kept for when it is back.
     pub fn is_on(&self, agent: Agent, found: bool) -> bool {
-        if agent.is_claude() {
-            return self.of(agent).on.unwrap_or(true);
-        }
-        found && self.of(agent).on.unwrap_or(true)
+        (found || agent.profile().presumed) && self.of(agent).on.unwrap_or(true)
     }
 }
 
@@ -1178,8 +1175,6 @@ pub const PHONE_GRANT_MINUTES: [u32; 6] = [2, 5, 10, 15, 30, 60];
 /// What each kind of Delta's acts may do (`AssistantSettings::allow`): `ask`, through Pitwall's own
 /// card the user answers (`propose`); `self`, at once; `off`, never.
 pub const ASSISTANT_ALLOW: [&str; 3] = ["ask", "self", "off"];
-/// The agents Delta can run as.
-pub const ASSISTANT_AGENTS: [&str; 2] = ["claude", "codex"];
 /// How long a conversation with Delta lasts: a new one each day, or until the user clears it.
 pub const ASSISTANT_KEEP: [&str; 2] = ["day", "always"];
 /// The longest words the user adds to Delta's instructions.
@@ -1192,7 +1187,7 @@ pub const ASSISTANT_PROMPT_MAX: usize = 4_000;
 pub struct AssistantSettings {
     /// Off until the user turns it on.
     pub on: bool,
-    /// `claude` or `codex` (`ASSISTANT_AGENTS`).
+    /// `claude` or `codex` (an agent with a chat, `Caps::chat`).
     pub agent: String,
     /// The account it runs with, by id: one of Claude's accounts or Codex's, as `agent` says; none,
     /// the main one.
@@ -1330,8 +1325,8 @@ impl AssistantSettings {
     /// length, the models from `start.rs`'s lists alone, the voice's as the chat's are
     /// (`set_chat_settings`).
     pub fn checked(mut self) -> Self {
-        if !ASSISTANT_AGENTS.contains(&self.agent.as_str()) {
-            self.agent = "claude".into();
+        if !Agent::parse(&self.agent).is_some_and(|agent| agent.caps().chat) {
+            self.agent = Agent::default().id().into();
         }
         if !ASSISTANT_KEEP.contains(&self.keep.as_str()) {
             self.keep = "day".into();

@@ -1278,7 +1278,7 @@ impl Core {
         let Red { run, step, ids } = self.red_run(project)?;
         let agent = match text(args, "agent") {
             Some(word) => Agent::parse(word).ok_or("`agent` is claude or codex.")?,
-            None => self.give_agent(&project.path),
+            None => self.give_start(&project.path).agent,
         };
         Ok(serde_json::json!({ "run": run, "step": step, "agent": agent.id(), RUN_IDS: [ids.0, ids.1] }))
     }
@@ -1298,16 +1298,6 @@ impl Core {
         let step = run.failed_step().ok_or_else(|| format!("{}'s red run has no red step to give.", project.name))?;
         let label = if run.label.contains('#') { run.label.clone() } else { format!("{} #{}", run.label, run.number) };
         Ok(Red { run: label, step: step.name.clone(), ids: (run.id.clone(), step.id.clone()) })
-    }
-
-    /// The agent a card of the project at `path` goes to when nothing else is said: its own, as
-    /// the checkpoint's button gives it.
-    fn give_agent(&self, path: &str) -> Agent {
-        let agent = self.project_start(path).agent;
-        if self.agent_on(agent) {
-            return agent;
-        }
-        Agent::ALL.into_iter().find(|&agent| self.agent_on(agent)).unwrap_or(agent)
     }
 
     /// The project's red run given to an agent, as the checkpoint's button gives it (`hosts_card`,
@@ -1331,7 +1321,7 @@ impl Core {
                 Some(agent) => agent,
                 None => return refused("`agent` is claude or codex."),
             },
-            None => self.give_agent(&project.path),
+            None => self.give_start(&project.path).agent,
         };
         if !self.agent_on(agent) {
             return refused(format!("{} is off in Pitwall.", agent.name()));

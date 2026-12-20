@@ -561,7 +561,7 @@ impl Core {
         }
         if let Some(id) = merged {
             if self.hosts_merged(&target.repo, id) && self.host_settings(target.repo.host).notify.done {
-                let signal = Signal { kind: SignalKind::PrDone, path: target.path, name: target.name, detail: Some(format!("#{id}")), agent: Agent::Claude };
+                let signal = Signal { kind: SignalKind::PrDone, path: target.path, name: target.name, detail: Some(format!("#{id}")), agent: Agent::default() };
                 self.signal_with(signal, t!("core.hosts.signal.merged", id = id));
             }
         }
@@ -575,7 +575,7 @@ impl Core {
         };
         let mut told = Vec::new();
         let hidden = own.hidden.iter().any(|hidden| same_path(hidden, &target.path));
-        let signal = |kind: SignalKind, detail: String, body: String| (Signal { kind, path: target.path.clone(), name: target.name.clone(), detail: Some(detail), agent: Agent::Claude }, body);
+        let signal = |kind: SignalKind, detail: String, body: String| (Signal { kind, path: target.path.clone(), name: target.name.clone(), detail: Some(detail), agent: Agent::default() }, body);
         if let Some(run) = &now.run {
             let was = before.run.as_ref().filter(|old| old.id == run.id).map(|old| old.state);
             let changed = was != Some(run.state);

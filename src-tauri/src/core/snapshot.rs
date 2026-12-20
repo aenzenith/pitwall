@@ -188,7 +188,7 @@ impl Core {
         // Crashes are told, servers that came up are heard (`signals.rs`), the lock let go first:
         // however many turned at once, each sound once.
         let (crashed, up): (Vec<_>, Vec<_>) = turned.into_iter().partition(|(_, _, crashed)| *crashed);
-        self.signals(crashed.into_iter().map(|(path, name, _)| Signal { kind: SignalKind::ServerCrashed, path, name, detail: None, agent: Agent::Claude }).collect());
+        self.signals(crashed.into_iter().map(|(path, name, _)| Signal { kind: SignalKind::ServerCrashed, path, name, detail: None, agent: Agent::default() }).collect());
         if !up.is_empty() {
             let up: Vec<&str> = up.iter().map(|(path, ..)| path.as_str()).collect();
             self.sound(&up, |sounds| &sounds.server_ready);

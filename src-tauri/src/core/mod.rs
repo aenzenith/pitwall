@@ -102,6 +102,8 @@ mod agents;
 mod codex_state;
 mod codex_report;
 mod codex_past;
+mod codex_open;
+mod codex_cards;
 mod codex_accounts;
 pub(crate) mod uninstall;
 pub use activity::{DaySummary, WeekMark};

@@ -173,8 +173,8 @@ pub(in crate::core) fn remove(account: Option<&Path>) -> Result<(), String> {
 }
 
 /// `agent`'s sessions with a line to Pitwall now: this app's `--mcp` processes, one per session. A
-/// command line is only tested. A line whose server Codex started is Codex's (`process::is_codex`), any
-/// other Claude's, as before there were agents.
+/// command line is only tested. A line whose server a process of Codex's started is Codex's
+/// (`AgentCore::is_own`), any other Claude's, as before there were agents.
 pub(super) fn lines_of(agent: Agent) -> usize {
     let names: Vec<std::ffi::OsString> =
         [own_app(), std::env::current_exe().ok()].into_iter().flatten().filter_map(|app| app.file_name().map(|name| name.to_owned())).collect();
@@ -186,7 +186,11 @@ pub(super) fn lines_of(agent: Agent) -> usize {
         .values()
         .filter(|process| Path::new(&process.program).file_name().is_some_and(|name| names.iter().any(|own| own == name)))
         .filter(|process| process.line.strip_prefix(&process.program).is_some_and(|rest| rest.trim() == MCP_FLAG))
-        .filter(|process| table.get(&process.parent).is_some_and(crate::process::is_codex) == (agent == Agent::Codex))
+        .filter(|process| {
+            let parent = table.get(&process.parent);
+            let whose = Agent::ALL.into_iter().find(|other| other.told_apart() && parent.is_some_and(|parent| other.module().is_own(parent)));
+            whose.unwrap_or_default() == agent
+        })
         .count()
 }
 

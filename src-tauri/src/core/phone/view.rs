@@ -57,10 +57,7 @@ fn state_word(session: &LiveSession) -> &'static str {
 }
 
 fn agent_word(agent: Agent) -> String {
-    match agent {
-        Agent::Claude => "claude".into(),
-        Agent::Codex => "codex".into(),
-    }
+    agent.id().to_string()
 }
 
 /// Milliseconds, whether a reading gave seconds or milliseconds.
@@ -215,7 +212,7 @@ impl Core {
                     }
                 });
                 let kind = match (view.kind.as_str(), view.chat.as_ref().map(|chat| chat.agent)) {
-                    ("chat", Some(Agent::Codex)) => "codex-chat".to_string(),
+                    ("chat", Some(agent)) => agent.profile().chat_kind.to_string(),
                     (kind, _) => kind.to_string(),
                 };
                 tabs.push((
@@ -277,7 +274,7 @@ impl Core {
             })
             .collect();
 
-        let delta = settings.assistant.on && settings.assistant.agent == "claude" && settings.agents.is_on(Agent::Claude, true);
+        let delta = settings.assistant.on && Agent::parse(&settings.assistant.agent).is_some_and(|agent| agent.module().chat().delta_on_phone() && self.agent_on(agent));
         let view = PhoneView {
             mac: mac_name(),
             lang: snapshot.language.to_string(),

@@ -7,7 +7,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use super::{Agent, AgentModule, Caps, Profile};
+use super::{Agent, AgentModule, Caps, Heard, Profile, SessionId};
 use crate::settings::{AccountSettings, AgentSettings, AgentsSettings, Settings};
 use crate::start::Start;
 
@@ -22,9 +22,18 @@ pub const PROFILE: Profile = Profile {
     account_var: "CODEX_HOME",
     week_kind: "codexWeek",
     spend_kind: "codexSpend",
+    told_by: Some("codex"),
+    models: &["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-luna"],
+    modes: &["normal", "readOnly"],
+    chat_kind: "codex-chat",
+    session_id: SessionId::Told,
+    marks: false,
+    moves: false,
+    presumed: false,
+    empty_day: false,
     // Its permission waits come from the hook alone; nothing brings a session up inside VS Code's
     // Codex (CODEX.md, gap 8).
-    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: false },
+    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: false, chat: true, background: true },
 };
 
 pub struct Codex;
@@ -62,9 +71,38 @@ impl AgentModule for Codex {
         all.agents.codex.fuel_in_bar()
     }
 
+    /// On is as never said: the copy of the agents' part goes while it is the default.
+    fn show_fuel(&self, all: &mut Settings, bar: Option<bool>, popover: Option<bool>) -> bool {
+        let part = &mut all.agents.codex;
+        let said = |now: Option<bool>, was: Option<bool>| now.map_or(was, |on| (!on).then_some(false));
+        part.fuel_in_bar = said(bar, part.fuel_in_bar);
+        part.fuel_in_popover = said(popover, part.fuel_in_popover);
+        true
+    }
+
     fn chosen(&self, model: Option<&str>, mode: Option<&str>) -> Start {
         let codex = CodexStart { model: model.and_then(CodexModel::parse), mode: mode.and_then(CodexMode::parse).unwrap_or_default() };
         Start { agent: Agent::Codex, codex, ..Start::default() }
+    }
+
+    fn take_model(&self, start: &mut Start, model: Option<&str>) -> bool {
+        let taken = model.map(CodexModel::parse);
+        if taken == Some(None) {
+            return false;
+        }
+        start.codex.model = taken.flatten();
+        true
+    }
+
+    fn take_mode(&self, start: &mut Start, mode: &str) -> bool {
+        let taken = CodexMode::parse(mode);
+        start.codex.mode = taken.unwrap_or(start.codex.mode);
+        taken.is_some()
+    }
+
+    fn named(&self, start: &Start) -> (Option<&'static str>, Option<&'static str>) {
+        let mode = Some(start.codex.mode).filter(|mode| !mode.is_normal());
+        (start.codex.model.map(CodexModel::id), mode.map(CodexMode::word))
     }
 
     /// `codex --no-daemon`, then the model and the mode of `start` (`CodexStart::args`). Codex
@@ -105,6 +143,54 @@ impl AgentModule for Codex {
         args.push("-");
         Some(args.into_iter().map(str::to_string).collect())
     }
+
+    /// A `thread.started` line's.
+    fn told_session(&self, line: &str) -> Option<String> {
+        let line: ExecLine = serde_json::from_str(line).ok()?;
+        (line.kind == "thread.started").then_some(line.thread_id?)
+    }
+
+    /// As `background_args`, its thread written down nowhere (`--ephemeral`). It reads the folder it
+    /// runs in, whichever that is.
+    fn once_args(&self, start: Start, session: Option<&str>, _files: bool) -> Option<Vec<String>> {
+        let mut args = self.background_args(start, session)?;
+        let at = args.iter().position(|arg| arg == "exec")?;
+        args.insert(at + 1, "--ephemeral".to_string());
+        Some(args)
+    }
+
+    /// Its answer is its last message.
+    fn heard(&self, line: &str) -> Heard {
+        let Ok(line) = serde_json::from_str::<ExecLine>(line) else {
+            return Heard::Nothing;
+        };
+        let heard = match line.kind.as_str() {
+            "thread.started" => line.thread_id.map(Heard::Session),
+            "item.completed" => line.item.filter(|item| item.kind == "agent_message").and_then(|item| item.text).map(Heard::Answer),
+            _ => None,
+        };
+        heard.unwrap_or(Heard::Nothing)
+    }
+}
+
+/// One line of `codex exec --json`: its type, a thread's id, an item's type and text. Nothing else
+/// of it is read.
+#[derive(Deserialize)]
+struct ExecLine {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    thread_id: Option<String>,
+    #[serde(default)]
+    item: Option<ExecItem>,
+}
+
+#[derive(Deserialize)]
+struct ExecItem {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    text: Option<String>,
 }
 
 /// A Codex model, by the id Codex's `-m` takes. The list rots fast: a saved model no longer

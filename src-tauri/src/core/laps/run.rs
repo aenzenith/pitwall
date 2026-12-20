@@ -8,13 +8,12 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use chrono::TimeZone;
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use super::super::board::{born_for, stand, tab_name, Stand, UNSEEN_MS};
-use super::super::sessions::Running;
+use super::super::board::{stand, tab_name, Stand, UNSEEN_MS};
 use super::super::signals::Signal;
 use super::*;
+use crate::agent::SessionId;
 use crate::start::new_uuid;
 
 /// Of a script's output, the prompt gets the last this many bytes.
@@ -117,20 +116,6 @@ impl<R: std::io::Read> std::io::Read for Counted<R> {
         }
         read
     }
-}
-
-/// Of `codex exec --json`'s stdout, the first line alone: these two fields, nothing else.
-#[derive(Deserialize)]
-struct FirstLine {
-    #[serde(rename = "type")]
-    kind: String,
-    thread_id: Option<String>,
-}
-
-/// The thread's id, from a `thread.started` line.
-fn thread_started(line: &str) -> Option<String> {
-    let first: FirstLine = serde_json::from_str(line).ok()?;
-    (first.kind == "thread.started").then_some(first.thread_id?).filter(|id| is_session_id(id))
 }
 
 fn stopped(stop: &StopFlag) -> Option<Reason> {
@@ -553,7 +538,7 @@ impl Core {
             let laps = self.laps();
             let previous = laps.runs.get(&lap.id)?.iter().rev().find(|record| record.id != run && record.ended_at.is_some() && (record.session.is_some() || record.script))?;
             let output = if previous.session.is_none() { laps.store.read_output(&lap.id, &previous.id) } else { None };
-            (previous.session.clone(), previous.agent.unwrap_or(Agent::Claude), output)
+            (previous.session.clone(), previous.agent.unwrap_or_default(), output)
         };
         let text = match session {
             Some(session) => self.lap_message(agent, &session).0,
@@ -574,8 +559,8 @@ impl Core {
     fn lap_agent(self: &Arc<Self>, planned: &Planned, lap: &Lap, prompt: &str, deadline: Option<Instant>, stop: &StopFlag) -> (End, Option<String>) {
         let agent = lap.start.agent;
         let (account, dir) = self.lap_account(lap);
-        // Claude's session is Pitwall's own, made for this run before it starts.
-        let session = (agent == Agent::Claude).then(new_uuid);
+        // Made for this run before it starts, where the agent takes it.
+        let session = (agent.profile().session_id == SessionId::Given).then(new_uuid);
         // On Windows a tab's agent starts without its prompt (`terminal::start_command`: cmd.exe
         // can't take text safely), so a lap's runs in the background there.
         let background = lap.place_run == Where::Background || cfg!(windows);
@@ -606,7 +591,9 @@ impl Core {
         };
         let mut command = process::terminal_command(&program, &[]);
         command.args(&args).current_dir(lap.place.path()).stdin(Stdio::null()).stderr(Stdio::null());
-        command.stdout(if agent == Agent::Codex { Stdio::piped() } else { Stdio::null() });
+        // An agent that names its session itself tells it on the first line it says.
+        let tells = agent.profile().session_id == SessionId::Told;
+        command.stdout(if tells { Stdio::piped() } else { Stdio::null() });
         // The prompt, on stdin (`Start::background_args`).
         command.stdin(Stdio::piped());
         process::without_session_vars(&mut command);
@@ -633,7 +620,7 @@ impl Core {
             });
         }
 
-        // Codex's thread, from its first line; every other line is read and dropped unparsed.
+        // Its session, from its first line; every other line is read and dropped unparsed.
         let thread = Arc::new(Mutex::new(None::<String>));
         let read = Arc::new(AtomicUsize::new(0));
         if let Some(stdout) = child.stdout.take() {
@@ -641,18 +628,18 @@ impl Core {
             let mut first = true;
             process::read_lines(Counted { inner: stdout, ends: Arc::clone(&read), done: false }, move |line| {
                 if std::mem::take(&mut first) {
-                    *thread.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = thread_started(&line);
+                    *thread.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = agent.module().told_session(&line).filter(|id| is_session_id(id));
                 }
             });
         }
         let waited = wait_child(&mut child, pid, deadline, stop);
         self.lap_group(planned, None);
         // Its first line may still be on its way to the reader: read to the end, a second at most.
-        if agent == Agent::Codex {
+        if tells {
             process::wait_until(Duration::from_secs(1), || read.load(Ordering::SeqCst) >= 1);
         }
         let session = session.or_else(|| thread.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone());
-        if session.is_some() && agent == Agent::Codex {
+        if session.is_some() && tells {
             self.lap_session(planned, session.clone(), None, agent);
         }
         let end = match waited {
@@ -709,7 +696,7 @@ impl Core {
                 return End { session, ..End::new(RunResult::Failed, Some(Reason::NotStarted)) };
             }
             if session.is_none() {
-                session = self.lap_codex_session(tab, shell, given, &folder, &shells);
+                session = agent.module().session_in(self, tab, shell, given, &folder, &shells);
                 if session.is_some() {
                     self.lap_session(planned, session.clone(), Some(tab), agent);
                     if let Some(last) = self.laps().tabs.get_mut(&lap.id).filter(|last| last.tab == tab) {
@@ -722,7 +709,7 @@ impl Core {
             };
             let running = self.running_of(agent);
             let scanned = self.lap_state(&id);
-            if running.as_ref().is_some_and(|running| running.contains_key(&id)) && (agent == Agent::Claude || self.codex_tied_ids().contains(&id)) {
+            if running.as_ref().is_some_and(|running| running.contains_key(&id)) && agent.module().tied(self).is_none_or(|tied| tied.contains(&id)) {
                 ran = true;
             }
             let waits = scanned.as_ref().filter(|state| state.phase == SessionPhase::Waiting && state.turn.is_some_and(|turn| turn.kind == crate::claude::TurnKind::Permission)).and_then(|state| state.tool.clone());
@@ -739,28 +726,6 @@ impl Core {
                 _ => {}
             }
         }
-    }
-
-    /// The Codex session a lap's tab runs: the first one started in it soon after the give, as a
-    /// card's; else, no process tying one to it, by the rollouts (`codex_adopt_for`), the
-    /// sessions cards and laps hold left out.
-    fn lap_codex_session(&self, tab: u64, shell: u32, given: u64, folder: &str, shells: &[(u32, u64, String)]) -> Option<String> {
-        let running = self.codex_running()?;
-        let first = running
-            .iter()
-            .filter(|(_, run)| run.lineage.contains(&shell))
-            .filter_map(|(session, run)| Some((session.clone(), born_for(run, given)?)))
-            .min_by_key(|(_, born)| *born)
-            .map(|(session, _)| session);
-        if first.is_some() {
-            return first;
-        }
-        let mut held: HashSet<String> = self.board().cards.iter().filter_map(|card| card.session.clone()).collect();
-        held.extend(self.lap_sessions());
-        let mut links = HashMap::new();
-        let running: HashMap<Agent, HashMap<String, Running>> = HashMap::from([(Agent::Codex, running)]);
-        self.codex_adopt_for(&[(tab, given, folder.to_string())], &held, &mut links, &running, shells);
-        links.remove(&tab).map(|(session, _)| session)
     }
 
     /// The job's last tab is let go before a new run's opens: closed when no dialog shows it and
@@ -958,7 +923,7 @@ impl Core {
             Place::Project { .. } => self.project_name(&path),
             Place::Folder { .. } => Path::new(&path).file_name().map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned()),
         };
-        let agent = if lap.kind.has_agent() { lap.start.agent } else { Agent::Claude };
+        let agent = if lap.kind.has_agent() { lap.start.agent } else { Agent::default() };
         self.signal(Signal { kind, path: path.clone(), name, detail: Some(lap.name.clone()), agent });
         // The job's own switch asked for a sound: a command's, or Claude's finished one while
         // commands play none (their default), so that the switch is never silent.

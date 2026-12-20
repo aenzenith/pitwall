@@ -18,7 +18,6 @@
 use super::*;
 use crate::core::board::{Card, Column};
 use crate::core::radio::CallResult;
-use crate::start::CodexMode;
 
 /// How long Undo stays under a card's answer.
 pub(in crate::core) const UNDO_FOR: u64 = 10 * 60 * 1000;
@@ -125,7 +124,7 @@ impl Core {
                         let (agent, session) = now.session?;
                         let view = now.view;
                         // A chat's as it stands now, as a record has it (`chat_records`).
-                        let read_only = agent == Agent::Codex && self.chat_read_only(view.id).unwrap_or_else(|| self.codex_mode_of(&session) == CodexMode::ReadOnly);
+                        let read_only = agent.module().writes_nothing(self, view.id, &session);
                         let reverse = Reverse::Reopen {
                             path: path.to_string(),
                             name: view.name,

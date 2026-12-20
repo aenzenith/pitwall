@@ -52,10 +52,6 @@ pub enum Origin {
     Restore,
     /// A `pitwall://` link.
     Link,
-    /// Claude, over the team radio.
-    Claude,
-    /// Codex, over its team radio.
-    Codex,
     /// The supervisor, after a crash or a hang.
     Crash,
     /// `pitwall start | restart` at a terminal, which asks there itself (`cli.rs`).
@@ -64,6 +60,9 @@ pub enum Origin {
     NoTerminal,
     /// The phone app, by a paired phone's signed act (`phone/`).
     Phone,
+    /// An agent, over its team radio: the window reads its word (`claude`, `codex`).
+    #[serde(untagged)]
+    Radio(Agent),
 }
 
 /// A start/stop/restart the user asked for and hasn't seen finish yet; drives the spinner.

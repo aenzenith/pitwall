@@ -886,6 +886,8 @@ mod tests {
         core.board().cards.push(serde_json::from_value(card).unwrap());
         assert!(core.codex_mode_of(CLI_ID).read_only());
         assert!(Agent::Codex.module().opens_for_phone(&core, "/paddock", CLI_ID).unwrap().2);
+        // So is the tab of it that Delta closed and Undo opens again.
+        assert!(Agent::Codex.module().writes_nothing(&core, 1, CLI_ID));
 
         // Each is looked for in its own agent's files, and Claude's is told once its list is there.
         for (agent, session) in [(Agent::Claude, id), (Agent::Codex, CLI_ID)] {
@@ -969,7 +971,7 @@ mod tests {
         }
         core.dispose();
         assert!(held, "Claude's stand-in never showed in its tab");
-        assert_eq!(restored.map(|restored| restored.sessions), Some(0), "the update's record");
+        assert_eq!(restored.map(|restored| restored.sessions.len()), Some(0), "the update's record");
         assert_eq!(clicked, Some(Resumed::Opened));
         assert_eq!(given, Some(Ok(Some(tab))), "the card goes on in the tab that runs its session");
         assert_eq!(followed, Some(tab), "the card follows that tab");

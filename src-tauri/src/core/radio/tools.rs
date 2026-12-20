@@ -353,7 +353,7 @@ impl Core {
         // Marked in the server's output Claude read, each time: of several in a row the output
         // keeps the last (`output.rs`: `keep_line`). The marks say Claude: Codex's reading leaves
         // none.
-        if command.is_none() && !lines.is_empty() && agent == Agent::Claude {
+        if command.is_none() && !lines.is_empty() && agent.profile().marks {
             self.push_marker(&project.path, "claude-read", None);
         }
         if since {
@@ -394,14 +394,13 @@ impl Core {
         // in the output where it happens: a stop once it is under way, a start where its run
         // begins (`output.rs`: `mark_run`). A start the core refuses leaves no mark, and nor does
         // Codex's: the marks say Claude. Its start is routed as Claude's over the radio is, the
-        // commands marked "ask first" held the same way, as Codex's (`Origin::Codex`).
-        let marked = agent == Agent::Claude;
+        // commands marked "ask first" held the same way, as that agent's (`Origin::Radio`).
+        let marked = agent.profile().marks;
         self.mark_pending(path, action);
         if action != Action::Stop && marked {
             self.lock().asked_by_claude.insert(path.to_string(), kind);
         }
-        let by = if marked { Origin::Claude } else { Origin::Codex };
-        if self.route(path, action, false, by) && action == Action::Stop && marked {
+        if self.route(path, action, false, Origin::Radio(agent)) && action == Action::Stop && marked {
             self.push_marker(path, kind, None);
         }
         self.radio_wait(ACT_LIMIT, |inner| start_done(inner, path));

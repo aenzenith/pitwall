@@ -234,7 +234,7 @@ struct Mate {
 }
 
 /// Where a session stands, in plain words: its tool's name the only thing of it said.
-pub(super) fn state_of(phase: SessionPhase, turn: Option<Turn>, since: Option<u64>, tool: Option<&str>) -> String {
+pub(in crate::core) fn state_of(phase: SessionPhase, turn: Option<Turn>, since: Option<u64>, tool: Option<&str>) -> String {
     match phase {
         SessionPhase::Working => since.map_or_else(|| "working".to_string(), |since| format!("working since {}", crate::clock::clock(since as i64))),
         SessionPhase::Waiting => match turn.map(|turn| turn.kind) {
@@ -335,13 +335,7 @@ fn other_fuel(agent: Agent, account: &AccountFuel, now: u64) -> String {
         return format!("{who}: no reading yet");
     };
     let Some(usage) = state.usage.as_ref() else {
-        let why = match (agent, state.status) {
-            (_, Status::SignedOut) => "not signed in, no reading",
-            (Agent::Claude, Status::Expired) => "its sign-in has expired, no reading",
-            (Agent::Claude, Status::Loading | Status::Ready) => "no reading yet",
-            (Agent::Claude, _) => "Pitwall couldn't read it",
-            (Agent::Codex, _) => "no request in the last 8 days, no reading",
-        };
+        let why = agent.module().no_reading(state.status).0;
         return format!("{who}: {why}");
     };
     let window = |id: &str| usage.windows.iter().find(|window| window.id == id);
@@ -362,18 +356,7 @@ fn fuel_answer(agent: Agent, account: &str, state: Option<UsageState>, now: u64)
         return (Reply::ok(format!("Pitwall has no reading of {name}'s usage limits yet.")), none);
     };
     let Some(usage) = state.usage.as_ref() else {
-        let why = match (agent, state.status) {
-            (Agent::Claude, Status::SignedOut) => "Claude Code isn't signed in for the account Pitwall uses now, so there is no reading of its limits.",
-            (Agent::Claude, Status::Expired) => "Claude Code's sign-in has expired, so Pitwall can't read its limits. Opening Claude Code renews it.",
-            (Agent::Claude, Status::RateLimited) => "Anthropic asked Pitwall to wait before reading the limits again, and there is no earlier reading.",
-            (Agent::Claude, Status::Error) => "Pitwall couldn't read Claude's limits. It tries again by itself.",
-            (Agent::Claude, Status::Loading | Status::Ready) => "Pitwall is reading Claude's limits for the first time. Ask again in a minute.",
-            (Agent::Codex, Status::SignedOut) => "Codex isn't signed in for the account Pitwall uses now, so there is no reading of its limits.",
-            (Agent::Codex, _) => {
-                "Codex has made no request in the last 8 days, so there is no reading of its limits: Pitwall reads them from Codex's own logs, after its next request."
-            }
-        };
-        return (Reply::ok(why), none);
+        return (Reply::ok(agent.module().no_reading(state.status).1), none);
     };
 
     let window = |id: &str| usage.windows.iter().find(|window| window.id == id);
@@ -381,10 +364,9 @@ fn fuel_answer(agent: Agent, account: &str, state: Option<UsageState>, now: u64)
         return (Reply::ok(format!("{name}'s last reading has neither a 5-hour nor a weekly limit for the account in use.")), none);
     }
     let age = reading_age(state.fetched_at, now);
-    let head = match (agent, age) {
-        (Agent::Claude, Some(age)) => format!("Claude's usage limits for the account in use, {account}, as Pitwall last read them ({age}):"),
-        (Agent::Codex, Some(age)) => format!("Codex's usage limits for the account in use, {account}, as its last request told them ({age}):"),
-        (_, None) => format!("{name}'s usage limits for the account in use, {account}, as last read:"),
+    let head = match age {
+        Some(age) => format!("{name}'s usage limits for the account in use, {account}, {} ({age}):", agent.module().read_how()),
+        None => format!("{name}'s usage limits for the account in use, {account}, as last read:"),
     };
     let (session_line, session) = window_line("5-hour session", window("five_hour"), now);
     let (week_line, week) = window_line("week", window("seven_day"), now);

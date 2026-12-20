@@ -28,11 +28,36 @@ use std::process::Command;
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use tauri::AppHandle;
 
 use crate::agent::Agent;
 use crate::i18n::t;
 use crate::settings::{AccountSettings, ClaudeAccount, Settings};
 use crate::usage::UsageState;
+
+/// `AccountCommands::login`.
+type Login = fn(&AppHandle, &str, Option<String>, bool, bool) -> Result<(), String>;
+
+/// What the window does with an agent's accounts (`commands.rs`), by each agent's own hand
+/// (`app::COMMANDS`, `codex_app::COMMANDS`; `AgentCore::account_commands`): an account is added by its
+/// id, its name or a folder, as those say.
+pub struct AccountCommands {
+    /// The account the sessions Pitwall starts use from now on (`MAIN` for the main one).
+    pub use_account: fn(&AppHandle, &str) -> Result<(), String>,
+    pub rename: fn(&AppHandle, &str, &str) -> Result<(), String>,
+    pub remove: fn(&AppHandle, &str) -> Result<(), String>,
+    pub set_sync: fn(&AppHandle, &str, bool) -> Result<(), String>,
+    pub reveal: fn(&AppHandle, &str) -> Result<(), String>,
+    /// The folder a new account of this name gets.
+    pub folder: fn(&AppHandle, &str) -> Result<app::NewFolder, String>,
+    pub pick_folder: fn(&AppHandle) -> Result<Option<app::PickedFolder>, String>,
+    /// Starts adding an account: its name, its folder, the main one's settings shared, its servers
+    /// synced.
+    pub login: Login,
+    /// Its MCP servers brought level with the main account's, and what that would do.
+    pub sync_now: fn(&AppHandle, &str) -> Result<sync::SyncReport, String>,
+    pub sync_plan: fn(&AppHandle, &str) -> Result<sync::SyncReport, String>,
+}
 
 /// The main account's id, wherever an account is named by one.
 pub const MAIN: &str = "main";

@@ -692,7 +692,8 @@ impl Conn {
         use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
         hasher.update(self.salt);
-        hasher.update(if agent == crate::agent::Agent::Codex { b"codex\0".as_slice() } else { b"claude\0".as_slice() });
+        hasher.update(agent.id());
+        hasher.update(b"\0");
         hasher.update(session.as_bytes());
         let handle = pitwall_link::hex(&hasher.finalize()[..6]);
         let mut state = self.state();

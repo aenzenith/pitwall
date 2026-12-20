@@ -174,9 +174,9 @@ fn offer(signal: &Signal, events: &Events) -> Option<Offer> {
     };
     let ticked = events.ticked(word);
     let agents = matches!(kind, SignalKind::ClaudeAsking | SignalKind::ClaudePermission | SignalKind::ClaudeFinished | SignalKind::FuelHigh);
-    let (event, text) = match signal.agent {
-        agent if agents && !agent.is_claude() => (format!("{}-{}", agent.id(), event.strip_prefix("claude-").unwrap_or(event)), agent_key(agent, text)),
-        _ => (event.to_string(), text.to_string()),
+    let (event, text) = match signal.agent.profile().told_by.filter(|_| agents) {
+        Some(word) => (format!("{word}-{}", event.strip_prefix("claude-").unwrap_or(event)), agent_key(signal.agent, text)),
+        None => (event.to_string(), text.to_string()),
     };
     Some(Offer { event, text, word, ticked })
 }

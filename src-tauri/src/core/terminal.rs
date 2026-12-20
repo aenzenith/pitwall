@@ -153,11 +153,11 @@ impl Launch {
             Self::Agent { start, .. } => Some(*start),
             Self::Resume { start, .. } => *start,
         };
-        match given.map(|start| (start.agent, start)) {
-            Some((Agent::Claude, start)) => (Some(start), CodexMode::Normal),
-            Some((Agent::Codex, start)) => (None, start.codex.mode),
-            None => (None, CodexMode::Normal),
-        }
+        let Some(start) = given else {
+            return (None, CodexMode::Normal);
+        };
+        let mode = start.agent.module().again(start.codex.mode.read_only()).map_or(CodexMode::Normal, |again| again.codex.mode);
+        (Some(start).filter(|start| start.agent.profile().moves), mode)
     }
 }
 
@@ -396,7 +396,7 @@ pub(super) struct TabMeta {
 /// name, never its input, and since when.
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct HeldWait {
+pub struct HeldWait {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub thread: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -546,7 +546,6 @@ impl Core {
         // A shell's tab has an account of Claude's, for the Claude typed into it.
         let account_of = agent.unwrap_or(Agent::Claude);
         let account = crate::accounts::start_of(&self.lock().settings, account_of, account)?;
-        let claude = agent.is_some();
         let (shell, elevated) = match launch {
             Launch::Shell { shell, elevated } => (shells::on_this_system(*shell), *elevated),
             _ => (None, false),
@@ -591,10 +590,10 @@ impl Core {
         if std::env::var_os("LANG").is_none() {
             command.env("LANG", "en_US.UTF-8");
         }
-        let base = match shell {
-            _ if claude => agent.map_or("claude", Agent::tab_kind).to_string(),
-            Some(shell) => shell.name(),
-            None => Path::new(&shell_path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "shell".into()),
+        let base = match (agent, shell) {
+            (Some(agent), _) => agent.tab_kind().to_string(),
+            (None, Some(shell)) => shell.name(),
+            (None, None) => Path::new(&shell_path).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "shell".into()),
         };
         let kind = agent.map_or("shell", Agent::tab_kind);
 
@@ -697,7 +696,7 @@ impl Core {
             if let (Some(agent), Some(session)) = (Agent::of_tab(&kind), tab.session.clone().filter(|session| is_session_id(session))) {
                 inner.tab_seen.insert(id, (agent, session));
                 // Kept on for the next Pitwall until the hook says it was answered.
-                if let (Agent::Codex, None, Some(wait)) = (agent, &tab.rest, tab.wait.clone()) {
+                if let (None, Some(wait)) = (&tab.rest, tab.wait.clone()) {
                     inner.tab_waits.insert(id, wait);
                 }
             }
@@ -714,9 +713,9 @@ impl Core {
             (Some(rest), Some(agent), Some(session), Some(shell)) if self.agent_on(agent) => self.rest_back(view.id, agent, session.clone(), shell, rest),
             (rest, agent, _, _) => {
                 if let Some(session) = &session {
-                    // Its Codex runs on in it: tied again, as the hook had tied it.
-                    if let (None, Some(Agent::Codex), Some(shell)) = (rest, agent, pid) {
-                        self.codex_tie_back(session, shell, &tab.path, tab.wait.clone());
+                    // Its agent runs on in it.
+                    if let (None, Some(agent), Some(shell)) = (rest, agent, pid) {
+                        agent.module().taken_back(self, session, shell, &tab.path, tab.wait.clone());
                     }
                     self.board_resumed(session, view.id);
                 }
@@ -1034,72 +1033,36 @@ impl Core {
         }
     }
 
-    /// Gives each Claude tab the name of the session that runs in it, as Claude Code shows it in
-    /// `/resume`: once the session has one, and again when it changes (`/rename`, or another
-    /// session in the tab). A tab the user renamed keeps their title, and a session without a
-    /// name leaves the tab's as it is, and so do the laps' own tabs (`apart`), which show in no
-    /// panel. Runs after every refresh of Claude's state
-    /// (`refresh_claude`) and costs nothing while no tab is left to name. Codex's tabs are named
-    /// the same way first (`name_codex_terminals`).
+    /// Gives each agent's tab the name of the session that runs in it (`AgentCore::titles`: as
+    /// Claude Code shows it in `/resume`, Codex in its own list): once the session has one, and
+    /// again when it changes (`/rename`, or another session in the tab). A tab the user renamed
+    /// keeps their title, and a session without a name leaves the tab's as it is, and so do the
+    /// laps' own tabs (`apart`), which show in no panel. Runs after every refresh of the agents'
+    /// state (`refresh_claude`) and costs nothing while no tab is left to name.
     pub(super) fn name_terminals(&self) {
         self.remember_tab_sessions();
-        self.name_codex_terminals();
+        for agent in Agent::ALL {
+            self.name_tabs_of(agent);
+        }
         self.name_chats();
-        let open: Vec<u64> = self.lock().terminal_list.iter().filter(|t| t.kind == "claude" && !t.renamed && !t.apart).map(|t| t.id).collect();
-        if open.is_empty() {
-            return;
-        }
-        // Before the watch is locked: it may read the process table.
-        let Some(running) = self.running_cached() else {
-            return;
-        };
-
-        let shells = self.terminal_shells();
-        let sessions = tab_sessions(&running, &shells, &open);
-        if sessions.is_empty() {
-            return;
-        }
-
-        let names: Vec<(u64, String)> = match self.claude.lock() {
-            Ok(mut watch) => sessions
-                .iter()
-                .filter_map(|(terminal, (session, folder))| Some((*terminal, tab_name(&watch.peek(session, folder)?.title?))))
-                .filter(|(_, name)| !name.is_empty())
-                .collect(),
-            Err(_) => return,
-        };
-        self.give_names(names);
     }
 
-    /// Gives each Codex tab the name of the session that runs in it, as `name_terminals` does
-    /// Claude's: the name `/rename` gave it (`session_index.jsonl`), as Codex's watch holds it
-    /// for the session (`SessionState::title`). Nothing while Codex is off or no Codex tab is
-    /// left to name.
-    fn name_codex_terminals(&self) {
-        let open: Vec<u64> = self.lock().terminal_list.iter().filter(|t| t.kind == Agent::Codex.tab_kind() && !t.renamed && !t.apart).map(|t| t.id).collect();
+    /// `name_terminals` for `agent`'s tabs; nothing while it is off.
+    fn name_tabs_of(&self, agent: Agent) {
+        let open: Vec<u64> = self.lock().terminal_list.iter().filter(|t| t.kind == agent.tab_kind() && !t.renamed && !t.apart).map(|t| t.id).collect();
         if open.is_empty() {
             return;
         }
-        let Some(running) = self.codex_running() else {
+        // Before its watch is locked: it may read the process table.
+        let Some(running) = self.running_of(agent) else {
             return;
         };
         let shells = self.terminal_shells();
-        let sessions = tab_sessions(&running, &shells, &open);
+        let sessions: Vec<(u64, &str, &str)> = tab_sessions(&running, &shells, &open).into_iter().map(|(tab, (session, folder))| (tab, session.as_str(), folder)).collect();
         if sessions.is_empty() {
             return;
         }
-
-        let names: Vec<(u64, String)> = {
-            let inner = self.lock();
-            sessions
-                .iter()
-                .filter_map(|(terminal, (session, _))| {
-                    let title = inner.scanned.iter().find(|state| state.agent == Agent::Codex && &state.id == *session)?.title.as_deref()?;
-                    Some((*terminal, tab_name(title)))
-                })
-                .filter(|(_, name)| !name.is_empty())
-                .collect()
-        };
+        let names = agent.module().titles(self, &sessions).into_iter().map(|(tab, title)| (tab, tab_name(&title))).filter(|(_, name)| !name.is_empty()).collect();
         self.give_names(names);
     }
 
@@ -1114,9 +1077,10 @@ impl Core {
         }
         let shells = self.terminal_shells();
         let mut seen = Vec::new();
-        // The Codex tabs whose sessions were looked for: of these, one with none open has no
-        // permission request open either.
-        let mut codex_looked: Vec<u64> = Vec::new();
+        // The permission request each tab's session has open, as its agent's hook told it, of the
+        // agents whose next Pitwall hears no event of it: its holder keeps it for the Pitwall that
+        // takes the tab back. One with no session open has no request open either.
+        let mut waits: HashMap<u64, Option<HeldWait>> = HashMap::new();
         for agent in Agent::ALL {
             let ids: Vec<u64> = open.iter().filter(|(_, of)| *of == agent).map(|(id, _)| *id).collect();
             if ids.is_empty() || !self.agent_on(agent) {
@@ -1125,25 +1089,13 @@ impl Core {
             let Some(running) = self.running_of(agent) else {
                 continue;
             };
-            if agent == Agent::Codex {
-                codex_looked.clone_from(&ids);
+            let sessions: Vec<(u64, String)> = tab_sessions(&running, &shells, &ids).into_iter().map(|(tab, (session, _))| (tab, session.clone())).collect();
+            if let Some(mut open) = agent.module().requests(self, &sessions) {
+                waits.extend(ids.iter().map(|tab| (*tab, open.remove(tab))));
             }
-            seen.extend(tab_sessions(&running, &shells, &ids).into_iter().map(|(tab, (session, _))| (tab, agent, session.clone())));
+            seen.extend(sessions.into_iter().map(|(tab, session)| (tab, agent, session)));
         }
-        // The permission request each Codex tab's session has open, as the hook told it: its
-        // holder keeps it for the Pitwall that takes the tab back, which hears no event of it.
-        let waits: HashMap<u64, HeldWait> = match self.codex.lock() {
-            Ok(codex) if !codex_looked.is_empty() => seen
-                .iter()
-                .filter(|(_, agent, _)| *agent == Agent::Codex)
-                .filter_map(|(tab, _, session)| {
-                    let (thread, tool, since) = codex.permission_of(session)?;
-                    Some((*tab, HeldWait { thread, tool, since }))
-                })
-                .collect(),
-            _ => HashMap::new(),
-        };
-        if seen.is_empty() && codex_looked.is_empty() {
+        if seen.is_empty() && waits.is_empty() {
             return;
         }
         let changed: Vec<u64> = {
@@ -1155,8 +1107,7 @@ impl Core {
                     changed.push(tab);
                 }
             }
-            for tab in codex_looked {
-                let wait = waits.get(&tab).cloned();
+            for (tab, wait) in waits {
                 if inner.tab_waits.get(&tab) != wait.as_ref() {
                     match wait {
                         Some(wait) => inner.tab_waits.insert(tab, wait),

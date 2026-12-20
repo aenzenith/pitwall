@@ -8,7 +8,7 @@ use std::path::Path;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use super::{AgentModule, Caps, Profile};
+use super::{AgentModule, Caps, Profile, SessionId};
 use crate::settings::{AccountSettings, AgentSettings, AgentsSettings, Settings};
 use crate::start::{is_uuid, Start};
 
@@ -22,7 +22,16 @@ pub const PROFILE: Profile = Profile {
     account_var: "CLAUDE_CONFIG_DIR",
     week_kind: "week",
     spend_kind: "spend",
-    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: true },
+    told_by: None,
+    models: &["fable", "opus", "sonnet", "haiku"],
+    modes: &["normal", "plan", "acceptEdits"],
+    chat_kind: "chat",
+    session_id: SessionId::Given,
+    marks: true,
+    moves: true,
+    presumed: true,
+    empty_day: true,
+    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: true, chat: true, background: true },
 };
 
 pub struct Claude;
@@ -71,6 +80,25 @@ impl AgentModule for Claude {
         Start::claude(model.and_then(Model::parse), mode.and_then(Mode::parse).unwrap_or_default())
     }
 
+    fn take_model(&self, start: &mut Start, model: Option<&str>) -> bool {
+        let taken = model.map(Model::parse);
+        if taken == Some(None) {
+            return false;
+        }
+        start.model = taken.flatten();
+        true
+    }
+
+    fn take_mode(&self, start: &mut Start, mode: &str) -> bool {
+        let taken = Mode::parse(mode);
+        start.mode = taken.unwrap_or(start.mode);
+        taken.is_some()
+    }
+
+    fn named(&self, start: &Start) -> (Option<&'static str>, Option<&'static str>) {
+        (start.model.map(Model::alias), start.mode.flag())
+    }
+
     /// `claude`, the model and the mode of `start` (`args`), and `--session-id` for a session that
     /// takes an id of Pitwall's (a lap's, one moved before its first turn).
     fn start_words(&self, start: Start, session: Option<&str>) -> Vec<String> {
@@ -117,6 +145,18 @@ impl AgentModule for Claude {
         let mut args = vec!["-p", "--session-id", session, "--tools", BACKGROUND_TOOLS, "--strict-mcp-config"];
         args.extend(start.model.into_iter().flat_map(|model| ["--model", model.alias()]));
         Some(args.into_iter().map(str::to_string).collect())
+    }
+
+    /// As `background_args`, its session written down nowhere and its answer as plain text; without
+    /// a folder to read it has no tool at all (`--tools ""`): nothing to read but what it is given.
+    fn once_args(&self, start: Start, session: Option<&str>, files: bool) -> Option<Vec<String>> {
+        let mut args = self.background_args(start, session)?;
+        if !files {
+            let at = args.iter().position(|arg| arg == "--tools")?;
+            args.get_mut(at + 1)?.clear();
+        }
+        args.extend(["--no-session-persistence", "--output-format", "text"].map(str::to_string));
+        Some(args)
     }
 }
 

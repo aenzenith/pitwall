@@ -71,7 +71,7 @@ const FILE_VERSION: u32 = 1;
 const RESUME_GRACE_MS: u64 = 60_000;
 /// A card given in a terminal takes the session of a Claude started there within this long of
 /// the give; a `claude` started in that tab later is somebody else's work.
-const ADOPT_MS: u64 = 2 * 60 * 1000;
+pub(super) const ADOPT_MS: u64 = 2 * 60 * 1000;
 /// Each card's images are in a folder of its own under this one, beside the board's file.
 const IMAGES_DIR: &str = "board-images";
 /// A card holds this many images at most, each this large at most.
@@ -945,7 +945,7 @@ impl Give {
 
 /// What going on means for the session a card holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Carry {
+pub enum Carry {
     /// It runs, or may: the card follows it where it is.
     Follow,
     /// It has ended: it opens again.
@@ -959,7 +959,7 @@ enum Carry {
 /// there to open again; `ended`: the session is known to have ended though its log is fresh
 /// (seen running and gone since, or heard ending). A session that may still run is never opened
 /// again: two processes would write one log.
-fn carry(session: bool, starting: bool, liveness: &Liveness, logged: bool, ended: bool) -> Carry {
+pub(super) fn carry(session: bool, starting: bool, liveness: &Liveness, logged: bool, ended: bool) -> Carry {
     if !session {
         return if starting { Carry::Follow } else { Carry::Fresh };
     }
@@ -1331,12 +1331,10 @@ impl Core {
     /// the model and the mode of the project's settings, while that agent is on; else with the
     /// first agent that is, and the project's model and mode for it. Not under the board's lock:
     /// it takes the core's.
-    fn give_start(&self, path: &str) -> Start {
+    pub(super) fn give_start(&self, path: &str) -> Start {
         let start = self.project_start(path);
-        if self.agent_on(start.agent) {
-            return start;
-        }
-        Agent::ALL.into_iter().find(|&agent| self.agent_on(agent)).map_or(start, |agent| Start { agent, ..start })
+        let agent = super::agents::first_on(&self.lock(), Some(start.agent), |caps| caps.start).unwrap_or(start.agent);
+        Start { agent, ..start }
     }
 
     /// "Give now" on a card that waits for its moment: given at once, with what was chosen for
@@ -1630,9 +1628,9 @@ impl Core {
             _ => None,
         };
 
-        // A Codex session goes on with the account whose home keeps it (`reopen_codex`).
+        // It goes on with the account its agent keeps it under, where that can only be one.
         let account = match &launch {
-            Launch::Resume { agent: Agent::Codex, session, .. } => self.codex_rollout(session).map(|(account, _, _)| account),
+            Launch::Resume { agent, session, .. } => agent.module().kept_by(self, session),
             _ => None,
         };
         let new_tab = || if chat { self.card_chat(card, start, unasked) } else { self.open_terminal_with(&card.path, &launch, Some(tab_name(&card.title)), false, size, unasked, account.as_deref()) };
@@ -1707,10 +1705,8 @@ impl Core {
         self.board_changed(board);
     }
 
-    /// How `card`, moved back into `claude`, goes on (`carry`), from what is known of its session
-    /// now. A Codex session runs while `codex_running` lists it; it can be opened again while
-    /// Codex keeps its rollout, which its watch read or which is still among the plain ones
-    /// (`codex_logged`).
+    /// How `card`, moved back into `claude`, goes on (`carry`), from what its agent knows of its
+    /// session now (`AgentCore::carry`).
     fn carry_of(&self, card: &Card) -> Carry {
         let Some(session) = card.session.as_deref() else {
             let starting = card.terminal.is_some_and(|terminal| self.tab_open(terminal));
@@ -1718,110 +1714,7 @@ impl Core {
         };
 
         let heard = self.lock().scanned.iter().any(|s| s.id == session && s.ended);
-        if card.agent() == Agent::Codex {
-            let running = self.codex_running();
-            if running.as_ref().is_some_and(|running| running.contains_key(session)) {
-                return Carry::Follow;
-            }
-            let cli = self.codex_rollout(session).is_some_and(|(_, file, _)| super::reveal::codex_cli(&file));
-            let gone = card.ran && running.as_ref().is_some_and(|running| !super::reveal::codex_runs_unseen(running, cli));
-            return carry(true, false, &Liveness::Unknown, self.codex_logged(session, card.given_at), gone || heard);
-        }
-
-        let liveness = self.liveness(session);
-        let logged = self.session_log(session).is_some();
-        let gone = card.ran && self.running_cached().is_some_and(|running| !running.contains_key(session));
-        carry(true, false, &liveness, logged, gone || heard)
-    }
-
-    /// Codex keeps the rollout of `session` (given to a card at `given`): its watch read it, or a
-    /// plain rollout named for it was written since a day before the give, in one of Codex's
-    /// homes. Only file names are looked at; nothing of a rollout is read here.
-    fn codex_logged(&self, session: &str, given: Option<u64>) -> bool {
-        if self.lock().scanned.iter().any(|s| s.id == session && s.agent == Agent::Codex) {
-            return true;
-        }
-        let since = given.unwrap_or(0).saturating_sub(24 * 60 * 60 * 1000);
-        let ending = format!("-{session}.jsonl");
-        self.codex_homes().iter().any(|home| crate::codex::rollouts_since(home, since).iter().any(|file| file.file_name().is_some_and(|name| name.to_string_lossy().ends_with(&ending))))
-    }
-
-    /// The Codex cards whose session no process ties to their tab (`follow_board`): Codex's TUI
-    /// without Pitwall's hook (or before the user trusted it in `/hooks`), or under the shared
-    /// daemon, whose parents never reach the tab. A card in `claude` given lately takes its
-    /// project's one session of Codex's TUI that no card holds and no Pitwall tab's process runs,
-    /// its rollout begun within `ADOPT_MS` after the give; a session goes to the card given last
-    /// before it began, and a card two sessions would go to takes neither. Of a rollout only its
-    /// `session_meta` is read (`codex::rollout_meta`). The answer: the tabs of the cards still
-    /// without a session while Codex runs in them, up to `UNSEEN_MS` after the give.
-    fn codex_adopt(&self, links: &mut HashMap<u64, (String, u64)>, running: &HashMap<Agent, HashMap<String, Running>>, shells: &[(u32, u64, String)]) -> HashSet<u64> {
-        let now = now_ms();
-        let (cards, mut held): (Vec<(u64, u64, String)>, HashSet<String>) = {
-            let board = self.board();
-            let cards = board
-                .cards
-                .iter()
-                .filter(|card| card.column == Column::Claude && card.session.is_none() && card.agent() == Agent::Codex)
-                .filter_map(|card| Some((card.terminal?, card.given_at.unwrap_or(card.moved_at), card.path.clone())))
-                .filter(|(terminal, given, _)| !links.contains_key(terminal) && now.saturating_sub(*given) <= UNSEEN_MS)
-                .collect();
-            (cards, board.cards.iter().filter_map(|card| card.session.clone()).collect())
-        };
-        if cards.is_empty() {
-            return HashSet::new();
-        }
-        // A lap's run holds its session as a card does (the board's lock let go first).
-        held.extend(self.lap_sessions());
-        self.codex_adopt_for(&cards, &held, links, running, shells)
-    }
-
-    /// `codex_adopt` for `cards` (each a tab, when it was given work and its folder), the sessions
-    /// `held` by a card or a lap's run left out: the board's cards, and a lap's run in a Codex tab
-    /// that no process ties to its session (`laps/run.rs`). Locks neither the board nor the laps.
-    pub(super) fn codex_adopt_for(
-        &self,
-        cards: &[(u64, u64, String)],
-        held: &HashSet<String>,
-        links: &mut HashMap<u64, (String, u64)>,
-        running: &HashMap<Agent, HashMap<String, Running>>,
-        shells: &[(u32, u64, String)],
-    ) -> HashSet<u64> {
-        let in_tab = |run: &Running| shells.iter().any(|(shell, _, _)| run.lineage.contains(shell));
-        let codex = running.get(&Agent::Codex);
-        let free: Vec<(String, String)> = self
-            .lock()
-            .scanned
-            .iter()
-            .filter(|s| s.agent == Agent::Codex && !s.ended && !held.contains(&s.id) && cards.iter().any(|(_, _, path)| *path == s.path))
-            .filter(|s| !codex.and_then(|running| running.get(&s.id)).is_some_and(in_tab) && !links.values().any(|(linked, _)| *linked == s.id))
-            .map(|s| (s.id.clone(), s.path.clone()))
-            .collect();
-        let mut found: HashMap<u64, Vec<(String, u64)>> = HashMap::new();
-        for (session, path) in free {
-            let Some(began) = self.codex_began(&session) else {
-                continue;
-            };
-            let card = cards.iter().filter(|(_, given, of)| *of == path && *given <= began && began <= given + ADOPT_MS).max_by_key(|(_, given, _)| *given);
-            if let Some((terminal, _, _)) = card {
-                found.entry(*terminal).or_default().push((session, began));
-            }
-        }
-        for (terminal, sessions) in found {
-            if let [(session, began)] = sessions.as_slice() {
-                links.insert(terminal, (session.clone(), *began));
-            }
-        }
-        // One process table for all the cards, read once one needs it.
-        let mut pass = None;
-        cards.iter().filter(|(terminal, _, _)| !links.contains_key(terminal) && self.agent_may_run_with(*terminal, &mut pass)).map(|(terminal, _, _)| *terminal).collect()
-    }
-
-    /// When Codex's session `id` began, as the `session_meta` of the rollout Codex's watch read
-    /// says: a session of Codex's TUI (`cli`) only, what a card's tab runs.
-    fn codex_began(&self, id: &str) -> Option<u64> {
-        let file = self.codex.lock().ok()?.rollout_of(id)?;
-        let meta = crate::codex::rollout_meta(&file)?;
-        (meta.id == id && meta.source.as_deref() == Some("cli")).then_some(meta.started).flatten()
+        card.agent().module().carry(self, session, card.ran, card.given_at, heard)
     }
 
     /// Hands a card to a session that already runs (a Claude Code tab in VS Code, a Codex session
@@ -1831,7 +1724,7 @@ impl Core {
             return Err(format!("not a session id: {session}"));
         }
         let scanned = self.lock().scanned.iter().find(|s| s.id == session).cloned();
-        let agent = scanned.as_ref().map_or(Agent::Claude, |s| s.agent);
+        let agent = scanned.as_ref().map(|s| s.agent).unwrap_or_default();
         // At work on something else right now: that turn's end isn't the card's (`follow_board`).
         let running = self.running_of(agent);
         let busy = stand(session, scanned.as_ref(), running.as_ref(), false) == Stand::Busy;
@@ -1952,9 +1845,9 @@ impl Core {
         // Read again when Claude's sessions folder changed, else at most every 30 s; Codex's only
         // while a card follows one of its sessions. An agent missing here: nothing could be read.
         let followed: HashSet<Agent> = unlinked.iter().map(|(_, _, agent)| *agent).chain(linked.iter().map(|(_, agent)| *agent)).collect();
-        // Before the running ones: a Codex session missing from them has ended only if the hook
-        // tied it this run (`codex_tied_ids`); one Pitwall lost sight of may well work on.
-        let tied = if followed.contains(&Agent::Codex) { self.codex_tied_ids() } else { HashSet::new() };
+        // Before the running ones: of an agent whose sessions aren't all known to end once they are
+        // missing from them, those that are (`AgentCore::tied`).
+        let tied: HashMap<Agent, HashSet<String>> = followed.iter().filter_map(|agent| Some((*agent, agent.module().tied(self)?))).collect();
         let running: HashMap<Agent, HashMap<String, Running>> = followed.into_iter().filter_map(|agent| Some((agent, self.running_of(agent)?))).collect();
 
         // Each waiting terminal's session: that of the first Claude started in it, soon after
@@ -1989,10 +1882,8 @@ impl Core {
                 continue;
             };
             let next = processes.get(session).and_then(|pid| running.iter().find(|(_, run)| run.pid == *pid));
-            // Codex's: only its own TUI's process (`--no-daemon`, its parents reaching a terminal) is
-            // one conversation's. The shared daemon runs every session, and another one there is
-            // not this one gone on.
-            let next = next.filter(|(_, run)| *agent == Agent::Claude || (run.entrypoint.as_deref() == Some("cli") && (run.app.is_some() || shells.iter().any(|(shell, _, _)| run.lineage.contains(shell)))));
+            // Only in a process that is one conversation's alone.
+            let next = next.filter(|(_, run)| agent.module().one_conversation(run, shells.iter().any(|(shell, _, _)| run.lineage.contains(shell))));
             if let Some((next, _)) = next {
                 renamed.insert(session.clone(), next.clone());
             }
@@ -2055,7 +1946,7 @@ impl Core {
                 changed = true;
             }
 
-            let ran = card.ran && (card.agent() == Agent::Claude || tied.contains(session));
+            let ran = card.ran && tied.get(&card.agent()).is_none_or(|tied| tied.contains(session));
             let state = stand(session, scanned.get(session), running, ran);
             if card.column == Column::Review {
                 match state {
@@ -2138,7 +2029,7 @@ impl Core {
         // Told of once the board's lock is let go: a card is there to be looked at (`signals.rs`).
         for path in reviewed.into_iter().filter(|_| !first) {
             let name = self.project_name(&path);
-            self.signal(super::signals::Signal { kind: SignalKind::CardReview, path, name, detail: None, agent: Agent::Claude });
+            self.signal(super::signals::Signal { kind: SignalKind::CardReview, path, name, detail: None, agent: Agent::default() });
         }
     }
 }

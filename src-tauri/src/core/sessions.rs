@@ -404,8 +404,22 @@ struct Draft {
     scanned: Option<SessionState>,
     running: Option<Running>,
     day: Option<SessionDay>,
-    /// A Codex session (`running` from `codex_running`).
-    codex: bool,
+    /// Whose it is: as the scan has it, else the agent that runs it, else the day's file.
+    agent: Agent,
+}
+
+/// What an agent's own files tell of a session for the Sessions page (`AgentCore::look_at`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Looked {
+    /// Its log's name and last write.
+    pub peek: Option<Peek>,
+    /// Whether a process of the agent's may hold it that Pitwall can't tell: where none may, one
+    /// quiet a while has ended. None: that can't be told either.
+    pub held: Option<bool>,
+    /// A chat of Pitwall's ran it.
+    pub chat: bool,
+    /// It is no session of its own, whatever the day's file holds: in no list.
+    pub no_session: bool,
 }
 
 /// The draft of session `id`, new ones in the order met.
@@ -428,18 +442,15 @@ impl Core {
         if !is_session_id(session) {
             return None;
         }
-        // A Codex session's from its rollout (`codex::last_message`), while Codex is on.
-        let codex = self.lock().scanned.iter().any(|state| state.id == session && state.agent == Agent::Codex);
-        if codex {
-            return self.codex_last_message(session);
+        // Its agent's, as the scan has it; one the scan left out, the first's that keeps it.
+        let whose = self.lock().scanned.iter().find(|state| state.id == session).map(|state| state.agent);
+        if let Some(agent) = whose.filter(|agent| agent.told_apart()) {
+            return agent.module().last_message(self, session);
         }
         if self.sessions_cache().claude_off {
             return None;
         }
-        match self.session_log(session) {
-            Some((log, _)) => crate::claude::last_message(&log),
-            None => self.codex_last_message(session),
-        }
+        Agent::ALL.into_iter().find_map(|agent| agent.module().last_message(self, session))
     }
 
     /// `~/.claude/sessions`, beside the projects folder.
@@ -577,9 +588,8 @@ impl Core {
         };
         let pitwall: Vec<(u32, u64)> = self.terminal_shells().into_iter().map(|(shell, id, _)| (shell, id)).collect();
         let sightings: HashMap<String, Sighting> = self.sightings();
-        let running = self.running_cached();
-        let codex_running = self.codex_running();
-        let codex_held = self.sessions_cache().codex_held;
+        let mut running = self.running_by(|_| true, Self::running_of);
+        let readable: HashSet<Agent> = running.keys().copied().collect();
         // The tabs' sessions that rest (`rest.rs`).
         let resting = self.resting_sessions();
         let days = {
@@ -595,20 +605,21 @@ impl Core {
         for state in scanned {
             let id = state.id.clone();
             let draft = draft(&mut order, &mut drafts, &id);
-            draft.codex = state.agent == Agent::Codex;
+            draft.agent = state.agent;
             draft.scanned = Some(state);
         }
-        for (id, run) in running.iter().flatten().filter(|(id, _)| !apart.contains(*id)) {
-            draft(&mut order, &mut drafts, id).running = Some(run.clone());
-        }
-        for (id, run) in codex_running.iter().flatten().filter(|(id, _)| !apart.contains(*id)) {
-            let draft = draft(&mut order, &mut drafts, id);
-            draft.codex = true;
-            draft.running = Some(run.clone());
+        for agent in Agent::ALL {
+            for (id, run) in running.remove(&agent).into_iter().flatten().filter(|(id, _)| !apart.contains(id)) {
+                let draft = draft(&mut order, &mut drafts, &id);
+                draft.agent = agent;
+                draft.running = Some(run);
+            }
         }
         for (id, day) in days.into_iter().filter(|(id, _)| !apart.contains(id)) {
             let draft = draft(&mut order, &mut drafts, &id);
-            draft.codex |= day.agent == Agent::Codex;
+            if draft.scanned.is_none() && draft.running.is_none() {
+                draft.agent = day.agent;
+            }
             draft.day = Some(day);
         }
 
@@ -636,27 +647,11 @@ impl Core {
                 (id.clone(), path, folder)
             })
             .collect();
-        let mut peeks: HashMap<String, Peek> = match self.claude.lock() {
-            Ok(mut watch) => located
-                .iter()
-                .filter(|(id, _, folder)| is_session_id(id) && !folder.is_empty() && !drafts[id].codex)
-                .filter_map(|(id, _, folder)| Some((id.clone(), watch.peek(id, folder)?)))
-                .collect(),
-            Err(_) => HashMap::new(),
-        };
-        // Codex's: its rollout's last write and its name, from what its watch read, whether it is
-        // a thread of Codex's TUI or of a Codex chat of Pitwall's, and the threads that are no
-        // session of their own, which only the day's file still holds (Claude Code's Codex
-        // plugin's jobs, from before they were told apart).
-        let mut codex_cli: HashSet<String> = HashSet::new();
-        let mut codex_chat: HashSet<String> = HashSet::new();
-        let mut no_session: HashSet<String> = HashSet::new();
-        if located.iter().any(|(id, _, _)| drafts[id].codex) {
-            if let Ok(mut watch) = self.codex.lock() {
-                peeks.extend(located.iter().filter(|(id, _, _)| drafts[id].codex).filter_map(|(id, _, _)| Some((id.clone(), watch.peek(id)?))));
-                codex_cli.extend(located.iter().filter(|(id, _, _)| drafts[id].codex && watch.is_cli(id)).map(|(id, _, _)| id.clone()));
-                codex_chat.extend(located.iter().filter(|(id, _, _)| drafts[id].codex && watch.is_chat(id)).map(|(id, _, _)| id.clone()));
-                no_session.extend(located.iter().filter(|(id, _, _)| drafts[id].codex && watch.no_session(id)).map(|(id, _, _)| id.clone()));
+        let mut looked: HashMap<String, Looked> = HashMap::new();
+        for agent in Agent::ALL {
+            let own: Vec<(&str, &str)> = located.iter().filter(|(id, _, _)| drafts[id].agent == agent).map(|(id, _, folder)| (id.as_str(), folder.as_str())).collect();
+            if !own.is_empty() {
+                looked.extend(agent.module().look_at(self, &own, readable.contains(&agent)));
             }
         }
 
@@ -664,10 +659,11 @@ impl Core {
         let mut rows: Vec<SessionRow> = Vec::new();
 
         for (id, path, folder) in located {
-            let Some(draft) = drafts.remove(&id).filter(|_| !no_session.contains(&id)) else {
+            let looked = looked.remove(&id).unwrap_or_default();
+            let Some(draft) = drafts.remove(&id).filter(|_| !looked.no_session) else {
                 continue;
             };
-            let peek = peeks.get(&id);
+            let peek = looked.peek.as_ref();
             let scanned = draft.scanned.as_ref().map(|s| (row_phase(s.phase), s.turn.filter(|_| s.phase == SessionPhase::Waiting)));
             let decided = draft.scanned.as_ref().is_some_and(|s| s.hooked);
             let status = draft.running.as_ref().and_then(|r| r.status.as_deref());
@@ -680,21 +676,10 @@ impl Core {
             // Not running: ended, once its log has been quiet a while (an older Claude Code keeps
             // no sessions folder, so a session that writes now may well run).
             let last = peek.map(|p| p.modified).or(draft.day.as_ref().map(|d| d.end)).unwrap_or(0);
-            let running_now = match (&draft.running, &running) {
+            let running_now = match (&draft.running, looked.held) {
                 (Some(_), _) => Some(true),
-                // Codex's sessions the hook didn't tie to a process can't be told while a process of
-                // Codex's may hold them; once none may, one quiet a while has ended, as a click on it
-                // finds (`codex_liveness`). Those it told of end by it. A Codex chat's thread runs
-                // only where Codex's running sessions have it, in its chat (`codex_chats`) or in the
-                // process the hook tied it to: no other process of Codex's holds it.
-                (None, _) if draft.codex => match codex_held {
-                    Some(_) if codex_chat.contains(&id) && now.saturating_sub(last) > WORKING_WINDOW_MS => Some(false),
-                    Some((cli, other)) if !(if codex_cli.contains(&id) { cli } else { other }) && now.saturating_sub(last) > WORKING_WINDOW_MS => Some(false),
-                    _ => None,
-                },
-                (None, None) => None,
-                (None, Some(_)) if now.saturating_sub(last) > WORKING_WINDOW_MS => Some(false),
-                (None, Some(_)) => None,
+                (None, Some(false)) if now.saturating_sub(last) > WORKING_WINDOW_MS => Some(false),
+                (None, _) => None,
             };
             let ended_by_hook = draft.scanned.as_ref().is_some_and(|s| s.ended);
             let running_now = if ended_by_hook && draft.running.is_none() { Some(false) } else { running_now };
@@ -751,8 +736,8 @@ impl Core {
                     cache.origins.insert(id.clone(), (run.pid, origin.clone()));
                     origin
                 }
-                // A Codex chat's thread no chat holds now ran in one of Pitwall's.
-                None => cache.origins.get(&id).map(|(_, origin)| origin.clone()).unwrap_or(if codex_chat.contains(&id) { SessionOrigin::Chat } else { SessionOrigin::Unknown }),
+                // A chat's that no chat holds now ran in one of Pitwall's.
+                None => cache.origins.get(&id).map(|(_, origin)| origin.clone()).unwrap_or(if looked.chat { SessionOrigin::Chat } else { SessionOrigin::Unknown }),
             };
 
             let today = draft.day.map(|day| SessionToday {
@@ -776,7 +761,7 @@ impl Core {
             };
             rows.push(SessionRow {
                 id: id.clone(),
-                agent: draft.scanned.as_ref().map_or(if draft.codex { Agent::Codex } else { Agent::Claude }, |s| s.agent),
+                agent: draft.agent,
                 path,
                 folder,
                 project,

@@ -1,11 +1,13 @@
 //! What the core asks of Claude Code (`AgentCore`): its running sessions as its own files list them,
 //! its sessions' logs, and the rules its sessions are opened again by.
 
+use super::super::assistant::modified_ms;
 use super::super::radio::register;
+use super::super::reveal::is_session_id;
+use super::super::send::asks;
 use super::*;
 use crate::agent::claude::Claude;
 use crate::hooks::ClaudeHook;
-use crate::usage::Status;
 
 impl AgentCore for Claude {
     fn folder(&self, cfg: &CoreConfig) -> Option<PathBuf> {
@@ -69,6 +71,14 @@ impl AgentCore for Claude {
     /// Once it says where it stands.
     fn is_up(&self, run: &Running) -> bool {
         run.status.is_some()
+    }
+
+    fn account_commands(&self) -> Option<&'static AccountCommands> {
+        Some(&crate::accounts::app::COMMANDS)
+    }
+
+    fn chat(&self) -> &'static dyn ChatAgent {
+        &Claude
     }
 
     fn fuel(&self, fuel: &Fuel) -> Held {
@@ -153,4 +163,109 @@ impl AgentCore for Claude {
         }
         Ok(account.unwrap_or(crate::accounts::MAIN).to_string())
     }
+
+    /// Where it runs, or its project when it can't be told where (`reveal_as`); nothing while
+    /// Claude is off.
+    fn reveal(&self, core: &Arc<Core>, path: &str, session: &str) {
+        if !core.agent_on(Agent::Claude) {
+            return;
+        }
+        let liveness = if is_session_id(session) { core.liveness(session) } else { Liveness::Unknown };
+        core.reveal_as(path, session, liveness);
+    }
+
+    /// Claude Code's own files say whether it runs, its log whether there is something to open.
+    fn carry(&self, core: &Core, session: &str, ran: bool, _given: Option<u64>, heard: bool) -> Carry {
+        let liveness = core.liveness(session);
+        let logged = core.session_log(session).is_some();
+        let gone = ran && core.running_cached().is_some_and(|running| !running.contains_key(session));
+        super::super::board::carry(true, false, &liveness, logged, gone || heard)
+    }
+
+    /// Claude Code lists every one that runs.
+    fn tied(&self, _core: &Core) -> Option<HashSet<String>> {
+        None
+    }
+
+    /// A process of its own for each (`/clear` goes on in it under a new id).
+    fn one_conversation(&self, _run: &Running, _in_tab: bool) -> bool {
+        true
+    }
+
+    /// By Claude Code's own `status`, else its hook's events as the scan has them.
+    fn takes(&self, _core: &Core, _session: &str, run: &Running, state: Option<&SessionState>) -> Result<(), SendSkip> {
+        if run.status.as_deref() == Some("waiting") || state.is_some_and(asks) {
+            return Err(SendSkip::Dialog);
+        }
+        if run.status.is_none() && !state.is_some_and(|state| state.hooked) {
+            return Err(SendSkip::Unknown);
+        }
+        Ok(())
+    }
+
+    /// As `/resume` shows them: the name in the session's log.
+    fn titles(&self, core: &Core, sessions: &[(u64, &str, &str)]) -> Vec<(u64, String)> {
+        let Ok(mut watch) = core.claude.lock() else {
+            return Vec::new();
+        };
+        sessions.iter().filter_map(|(tab, session, folder)| Some((*tab, watch.peek(session, folder)?.title?))).collect()
+    }
+
+    /// Its log, in the folder Claude Code keeps it in; where its running sessions can be read, no
+    /// other process holds one.
+    fn look_at(&self, core: &Core, sessions: &[(&str, &str)], readable: bool) -> HashMap<String, Looked> {
+        let mut watch = core.claude.lock().ok();
+        sessions
+            .iter()
+            .map(|(id, folder)| {
+                let peek = watch.as_mut().filter(|_| is_session_id(id) && !folder.is_empty()).and_then(|watch| watch.peek(id, folder));
+                (id.to_string(), Looked { peek, held: readable.then_some(false), ..Looked::default() })
+            })
+            .collect()
+    }
+
+    fn past(&self, core: &Core, path: &str) -> Vec<PastSession> {
+        core.claude_past(path)
+    }
+
+    fn delta_log(&self, core: &Core, account: Option<&Path>, folder: &str, session: &str) -> Option<PathBuf> {
+        Some(delta_folder(core, account, folder).join(format!("{session}.jsonl"))).filter(|log| log.is_file())
+    }
+
+    /// Their names from the logs' `custom-title` and `ai-title` lines, their last line's time, else
+    /// the file's.
+    fn delta_past(&self, core: &Core, account: Option<&Path>, folder: &str, sessions: &[&str], _since: u64) -> HashMap<String, (Option<String>, Option<u64>)> {
+        let dir = delta_folder(core, account, folder);
+        sessions
+            .iter()
+            .filter_map(|session| {
+                let log = dir.join(format!("{session}.jsonl"));
+                let size = fs::metadata(&log).ok().filter(fs::Metadata::is_file)?.len();
+                let brief = crate::claude::log_brief(&log, size).unwrap_or_default();
+                Some((session.to_string(), (brief.title, brief.at.or_else(|| modified_ms(&log)))))
+            })
+            .collect()
+    }
+
+    /// Claude Code's `status`, its file read again.
+    fn status_now(&self, core: &Core, session: &str, run: &Running) -> Option<String> {
+        core.status_now(session, run)
+    }
+
+    fn no_reading(&self, status: Status) -> (&'static str, &'static str) {
+        match status {
+            Status::SignedOut => ("not signed in, no reading", "Claude Code isn't signed in for the account Pitwall uses now, so there is no reading of its limits."),
+            Status::Expired => ("its sign-in has expired, no reading", "Claude Code's sign-in has expired, so Pitwall can't read its limits. Opening Claude Code renews it."),
+            Status::RateLimited => ("Pitwall couldn't read it", "Anthropic asked Pitwall to wait before reading the limits again, and there is no earlier reading."),
+            Status::Error => ("Pitwall couldn't read it", "Pitwall couldn't read Claude's limits. It tries again by itself."),
+            Status::Loading | Status::Ready => ("no reading yet", "Pitwall is reading Claude's limits for the first time. Ask again in a minute."),
+        }
+    }
+}
+
+/// Claude's folder for the sessions Delta runs in `folder`, under the account whose folder is
+/// `account` (none: the main one).
+fn delta_folder(core: &Core, account: Option<&Path>, folder: &str) -> PathBuf {
+    let root = account.map_or_else(|| core.cfg.claude_dir.clone(), |dir| dir.join("projects"));
+    root.join(crate::claude::encode_project_path(folder))
 }

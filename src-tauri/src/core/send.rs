@@ -20,7 +20,6 @@ use super::sessions::Running;
 use super::*;
 use crate::chat::wire::ChatOutgoing;
 use crate::claude::TurnKind;
-use crate::codex::HookWord;
 
 /// How long after its paste an agent is given its Return: in the same read as the paste it would
 /// be taken as part of the paste (and no message sent).
@@ -86,10 +85,8 @@ enum Way {
 
 /// What a tab is judged by: the running sessions as just read.
 pub(super) struct Reads {
-    /// Claude's running sessions; none when they can't be told (Claude off).
-    claude: Option<HashMap<String, Running>>,
-    /// Codex's that its hook tied to a process; none while Codex is off.
-    codex: Option<HashMap<String, Running>>,
+    /// Each agent's running sessions; one that is off, or whose can't be told, isn't there.
+    running: HashMap<Agent, HashMap<String, Running>>,
     /// The process table, read once for the tabs that need it.
     pass: process::PassTable,
 }
@@ -125,7 +122,7 @@ fn lines(text: &str) -> String {
 }
 
 /// A session waits on the user with a dialog open: a question or a permission prompt.
-fn asks(state: &SessionState) -> bool {
+pub(super) fn asks(state: &SessionState) -> bool {
     state.phase == SessionPhase::Waiting && state.turn.is_some_and(|turn| matches!(turn.kind, TurnKind::Asking | TurnKind::Permission))
 }
 
@@ -137,26 +134,22 @@ impl Core {
         Ok(self.send_with(ids, &text, || self.reads_now()))
     }
 
-    /// The running sessions now: Claude's read afresh, Codex's as its hook tied them, read again
-    /// once what the hook just wrote was heard, which the watcher takes in only a moment later.
+    /// The running sessions now, read afresh (`running_afresh`), and again once what Codex's hook
+    /// just wrote was heard, which the watcher takes in only a moment later.
     /// Codex runs its hook before it shows a permission's dialog, so one on screen is heard here,
     /// a new session's of the same process too; heard again after the processes were read, for one
     /// that opened meanwhile. Not with the core or a watch locked.
     fn reads_now(self: &Arc<Self>) -> Reads {
-        let claude = self.read_running();
-        let tied = || {
-            self.sessions_cache().codex_stale = true;
-            self.codex_running()
-        };
+        let read = || self.running_by(|_| true, Self::running_afresh);
         self.hear_codex();
-        let mut codex = tied();
+        let mut running = read();
         for _ in 0..HEARD_AGAIN {
             if !self.hear_codex() {
                 break;
             }
-            codex = tied();
+            running = read();
         }
-        Reads { claude, codex, pass: None }
+        Reads { running, pass: None }
     }
 
     /// `send_to_tabs` with the readings `read` gives: once before the tabs are written to, and once
@@ -253,30 +246,17 @@ impl Core {
         // The sessions that run under the tab's shell, whatever the tab was opened for.
         if let Some(shell) = shell {
             let scanned: Vec<SessionState> = self.lock().scanned.clone();
-            let state = |session: &str, agent: Agent| scanned.iter().find(|state| state.id == session && state.agent == agent);
             let mut found = false;
             let mut unknown = None;
-            for (session, run) in reads.claude.iter().flatten().filter(|(_, run)| run.lineage.contains(&shell)) {
-                found = true;
-                let state = state(session, Agent::Claude);
-                if run.status.as_deref() == Some("waiting") || state.is_some_and(asks) {
-                    return Err(SendSkip::Dialog);
-                }
-                if run.status.is_none() && !state.is_some_and(|state| state.hooked) {
-                    unknown = Some(SendSkip::Unknown);
-                }
-            }
-            for (session, _) in reads.codex.iter().flatten().filter(|(_, run)| run.lineage.contains(&shell)) {
-                found = true;
-                // The hook's word of now alone lets it through. The scan leaves out a quiet
-                // session already looked at, reads a dialog looked at as work, and may hold still
-                // what the hook said of a process that ended; of it only a dialog counts.
-                let word = self.codex_hook_word(session);
-                if word == Some(HookWord::Dialog) || state(session, Agent::Codex).is_some_and(|state| state.hooked && asks(state)) {
-                    return Err(SendSkip::Dialog);
-                }
-                if word.is_none() {
-                    unknown = Some(SendSkip::Unhooked);
+            for agent in Agent::ALL {
+                for (session, run) in reads.running.get(&agent).into_iter().flatten().filter(|(_, run)| run.lineage.contains(&shell)) {
+                    found = true;
+                    let state = scanned.iter().find(|state| state.id == *session && state.agent == agent);
+                    match agent.module().takes(self, session, run, state) {
+                        Ok(()) => {}
+                        Err(SendSkip::Dialog) => return Err(SendSkip::Dialog),
+                        Err(skip) => unknown = Some(skip),
+                    }
                 }
             }
             if found {
@@ -287,8 +267,7 @@ impl Core {
         // No session of its: an agent's tab whose agent is only starting, can't be told, or ended.
         if let Some(agent) = Agent::of_tab(&kind) {
             return Err(match self.agent_may_run_with(id, &mut reads.pass) {
-                true if agent == Agent::Codex => SendSkip::Unhooked,
-                true => SendSkip::Starting,
+                true => agent.module().untold(),
                 false => SendSkip::Ended,
             });
         }
@@ -442,7 +421,7 @@ mod tests {
             }
         }
         core.lock().scanned = states;
-        let read = || Reads { claude: Some(claude.clone()), codex: Some(codex_running.clone()), pass: None };
+        let read = || Reads { running: HashMap::from([(Agent::Claude, claude.clone()), (Agent::Codex, codex_running.clone())]), pass: None };
 
         // Each line a command that leaves its mark when it runs.
         let results = core.send_with(&all, "echo cg-$((6*7))", read);

@@ -199,13 +199,14 @@ impl Core {
     /// `agent`'s tokens of today as its logs were last looked at (`fuel.rs`), if that look is of
     /// `date`: in all, and per project path, the look's time and count its one sample. `owners`: the
     /// project each session of the day's file was written down under; `listed`: the listed projects'
-    /// paths. None while the agent is off, and none of Codex's while today's rollouts hold none.
+    /// paths. None while the agent is off, and none while they hold none, but for an agent whose empty
+    /// day is told (`Profile::empty_day`).
     pub(super) fn tokens_today_of(&self, agent: Agent, date: &str, owners: &HashMap<String, String>, listed: &[String]) -> (Option<DaySpend>, BTreeMap<String, ProjectSpend>) {
         if !self.agent_on(agent) {
             return (None, BTreeMap::new());
         }
         let held = self.day_tokens(agent);
-        let Some((at, fuel)) = held.latest.as_ref().filter(|(_, fuel)| fuel.date == date && (agent.is_claude() || fuel.tokens > 0)) else {
+        let Some((at, fuel)) = held.latest.as_ref().filter(|(_, fuel)| fuel.date == date && (agent.profile().empty_day || fuel.tokens > 0)) else {
             return (None, BTreeMap::new());
         };
         let spend = DaySpend { tokens: fuel.tokens, week: fuel.week, estimated: fuel.estimated, undivided: fuel.undivided, samples: vec![(*at, fuel.tokens)] };

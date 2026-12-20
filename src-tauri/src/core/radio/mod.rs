@@ -37,6 +37,7 @@ mod tab_tools;
 pub(super) mod register;
 mod team_tools;
 pub use team_tools::AccountFuel;
+pub(in crate::core) use team_tools::state_of;
 pub(in crate::core) use tab_tools::{chat_agent, TabNow};
 mod tools;
 

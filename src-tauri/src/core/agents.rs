@@ -6,14 +6,21 @@
 //! beside this one (`agents/claude.rs`, `agents/codex.rs`), reached through `Agent::module`.
 
 use super::radio::register::Listed;
+use super::board::Carry;
+use super::chat::{ChatAgent, NoChat};
+use super::history::PastSession;
 use super::rest::Weighed;
 use super::reveal::Liveness;
-use super::sessions::Running;
+use super::send::SendSkip;
+use super::sessions::{Looked, Running};
+use super::terminal::HeldWait;
 use super::*;
-use crate::agent::AgentInfo;
+use crate::accounts::AccountCommands;
+use crate::agent::{AgentInfo, Caps};
+use crate::codex::HookWord;
 use crate::fuel::{Fuel, Held};
 use crate::process::ProcessInfo;
-use crate::usage::{UsageState, Window};
+use crate::usage::{Status, UsageState, Window};
 
 mod claude;
 mod codex;
@@ -103,6 +110,11 @@ pub trait AgentCore: Sync {
         true
     }
 
+    /// What a chat of it asks (`core/chat/agents.rs`).
+    fn chat(&self) -> &'static dyn ChatAgent {
+        &NoChat
+    }
+
     /// Its accounts' limits and today's tokens, as last read (`fuel.rs`).
     fn fuel(&self, _fuel: &Fuel) -> Held {
         Held::default()
@@ -176,6 +188,11 @@ pub trait AgentCore: Sync {
     /// The folders of its accounts changed (one added, removed).
     fn accounts_moved(&self, _core: &Core) {}
 
+    /// What the window does with its accounts; none: it has the one.
+    fn account_commands(&self) -> Option<&'static AccountCommands> {
+        None
+    }
+
     /// Why a session can't work with its account `id`, named `shown`, whose folder is `dir` (none:
     /// the main one), when its sign-in is known to be missing or over: said to an agent over the
     /// radio (`tab_account`), the account by its name alone.
@@ -195,6 +212,155 @@ pub trait AgentCore: Sync {
     /// `account` the run's own.
     fn opens_for_lap(&self, _core: &Core, _session: &str, _liveness: &Liveness, _account: Option<&str>) -> Result<String, String> {
         Err(t!("core.laps.error.noSession"))
+    }
+
+    /// Whether `session` is one of its own, by what it keeps of them. One no agent knows is the
+    /// first's, as before there were agents (`Core::reveal_now`).
+    fn owns(&self, _core: &Core, _session: &str) -> bool {
+        false
+    }
+
+    /// `session` brought up where it runs, else opened again; `path` is its project's
+    /// (`Core::reveal_now`).
+    fn reveal(&self, core: &Arc<Core>, path: &str, _session: &str) {
+        core.open_outside(path);
+    }
+
+    /// Whether a second process on a session of it does no harm: it says so and writes nothing.
+    fn opens_twice(&self) -> bool {
+        false
+    }
+
+    /// How a card that holds `session` goes on (`Core::carry_of`): `ran`, its session was seen
+    /// running; `given`, when it was given; `heard`, the scan has the session as ended.
+    fn carry(&self, _core: &Core, _session: &str, _ran: bool, _given: Option<u64>, heard: bool) -> Carry {
+        super::board::carry(true, false, &Liveness::Unknown, false, heard)
+    }
+
+    /// The account `session` can only be opened again with, where one alone keeps it; none: the one
+    /// in use, as any start.
+    fn kept_by(&self, _core: &Core, _session: &str) -> Option<String> {
+        None
+    }
+
+    /// Of its sessions, those that have ended once they are missing from its running ones; none:
+    /// every one has.
+    fn tied(&self, _core: &Core) -> Option<HashSet<String>> {
+        Some(HashSet::new())
+    }
+
+    /// Whether the process of `run` holds one conversation alone, so that another session in it is
+    /// the same one under a new id; `in_tab`: it runs in a tab of Pitwall's.
+    fn one_conversation(&self, _run: &Running, _in_tab: bool) -> bool {
+        false
+    }
+
+    /// The session of a lap's run, given to the agent at `given` in the tab `tab` (its shell
+    /// `shell`) from `folder`, once it can be told: where Pitwall didn't name it and no process tells
+    /// it either. `shells` are the tabs' shells.
+    fn session_in(&self, _core: &Core, _tab: u64, _shell: u32, _given: u64, _folder: &str, _shells: &[(u32, u64, String)]) -> Option<String> {
+        None
+    }
+
+    /// Whether a text may be written to `session` now, which runs as `run`, `state` being what the
+    /// scan has of it (`Core::judge`): never while a dialog is on screen, nor when that can't be
+    /// told, or the text answers the dialog.
+    fn takes(&self, _core: &Core, _session: &str, _run: &Running, _state: Option<&SessionState>) -> Result<(), SendSkip> {
+        Err(SendSkip::Unknown)
+    }
+
+    /// Why nothing is written to a tab of it whose agent runs with no session to be told.
+    fn untold(&self) -> SendSkip {
+        SendSkip::Starting
+    }
+
+    /// The names its own list gives these sessions (each with its tab and the folder it runs in);
+    /// one without a name is left out.
+    fn titles(&self, _core: &Core, _sessions: &[(u64, &str, &str)]) -> Vec<(u64, String)> {
+        Vec::new()
+    }
+
+    /// The permission request each of these sessions (each with its tab) has open, for the tabs'
+    /// holders, where the next Pitwall would hear no event of it; none: nothing has to be kept.
+    fn requests(&self, _core: &Core, _sessions: &[(u64, String)]) -> Option<HashMap<u64, HeldWait>> {
+        None
+    }
+
+    /// Its `session` runs on under `shell` in a tab its holder kept; `wait` is the request it had
+    /// open.
+    fn taken_back(&self, _core: &Core, _session: &str, _shell: u32, _path: &str, _wait: Option<HeldWait>) {}
+
+    /// What it last said in `session`, read when asked.
+    fn last_message(&self, core: &Core, session: &str) -> Option<String> {
+        self.said(&self.log(core, session)?)
+    }
+
+    /// What its files tell of these sessions (each with its folder) for the Sessions page;
+    /// `readable`: its running ones could be read.
+    fn look_at(&self, _core: &Core, _sessions: &[(&str, &str)], _readable: bool) -> HashMap<String, Looked> {
+        HashMap::new()
+    }
+
+    /// The past sessions of the project at `path` that open again (the terminals' history); none
+    /// while it is off.
+    fn past(&self, _core: &Core, _path: &str) -> Vec<PastSession> {
+        Vec::new()
+    }
+
+    /// Whether `session`, in the tab `tab`, was started so that it writes nothing, and has to be
+    /// told so again (`AgentModule::again`).
+    fn writes_nothing(&self, _core: &Core, _tab: u64, _session: &str) -> bool {
+        false
+    }
+
+    /// The log of Delta's `session`, run in `folder`, under the account whose folder is `account`
+    /// (none: the main one), while it is there. Names are compared; nothing is read.
+    fn delta_log(&self, _core: &Core, _account: Option<&Path>, _folder: &str, _session: &str) -> Option<PathBuf> {
+        None
+    }
+
+    /// Of Delta's `sessions` in that same place, those whose log is there: the session's name and
+    /// when its last message was. None of them is older than `since` (ms).
+    fn delta_past(&self, _core: &Core, _account: Option<&Path>, _folder: &str, _sessions: &[&str], _since: u64) -> HashMap<String, (Option<String>, Option<u64>)> {
+        HashMap::new()
+    }
+
+    /// Its own word, now, for where a running session of it stands (`run`).
+    fn status_now(&self, _core: &Core, _session: &str, _run: &Running) -> Option<String> {
+        None
+    }
+
+    /// Where its hook's latest word leaves `session`, where that tells more than the scan.
+    fn hook_word(&self, _core: &Core, _session: &str) -> Option<HookWord> {
+        None
+    }
+
+    /// Where a session of it stands when that can't be told for sure (`agent_stand`): `read` is what
+    /// the scan has of it, `word` its hook's. Such a one counts as at work. None: it can be told.
+    fn unsure(&self, _read: Option<&SessionState>, _word: Option<HookWord>) -> Option<String> {
+        None
+    }
+
+    /// What the radio says of a tab of it just opened with the account whose folder is `dir` (none:
+    /// the main one), when Pitwall may not follow it.
+    fn followed_how(&self, _core: &Core, _dir: Option<&Path>) -> &'static str {
+        ""
+    }
+
+    /// Why a tab of it may stay "starting" for the radio.
+    fn starts_unseen(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Why there is no reading of an account's limits, `status` being how that stands, for the
+    /// radio: in a few words beside the account's name, and whole, of the account in use.
+    fn no_reading(&self, _status: Status) -> (&'static str, &'static str) {
+        ("no reading", "Pitwall doesn't read this agent's limits.")
+    }
+
+    /// Whose reading of its limits the radio passes on.
+    fn read_how(&self) -> &'static str {
+        "as Pitwall last read them"
     }
 }
 
@@ -232,6 +398,12 @@ pub(super) fn agent_on(inner: &Inner, agent: Agent) -> bool {
     inner.settings.agents.is_on(agent, inner.found.contains(&agent))
 }
 
+/// The agent for what only some can do (`can`, of their capabilities) when none was picked: `wanted`
+/// while it is on and can, else the first that is and can.
+pub(super) fn first_on(inner: &Inner, wanted: Option<Agent>, can: fn(&Caps) -> bool) -> Option<Agent> {
+    wanted.into_iter().chain(Agent::ALL).find(|agent| agent_on(inner, *agent) && can(&agent.caps()))
+}
+
 /// Every agent as the snapshot carries it.
 pub(super) fn agent_infos(inner: &Inner) -> Vec<AgentInfo> {
     Agent::ALL
@@ -244,7 +416,7 @@ pub(super) fn agent_infos(inner: &Inner) -> Vec<AgentInfo> {
                 name: agent.name(),
                 on: agent_on(inner, agent),
                 found,
-                undecided: !agent.is_claude() && found && inner.settings.agents.of(agent).on.is_none() && !inner.settings.agents.of(agent).told,
+                undecided: !agent.profile().presumed && found && inner.settings.agents.of(agent).on.is_none() && !inner.settings.agents.of(agent).told,
                 caps: agent.caps(),
                 hook: hook.state,
                 hook_outdated: hook.outdated,
@@ -372,16 +544,8 @@ impl Core {
     /// (`bar`) and in the popover's foot (`popover`), each left as it is when none. Claude's are
     /// Settings' own (`fuel_in_bar`, `fuel_in_popover`), as before.
     pub fn agent_set_fuel(&self, agent: Agent, bar: Option<bool>, popover: Option<bool>) -> Result<(), String> {
-        if agent.is_claude() {
+        if !agent.module().show_fuel(&mut self.lock().settings, bar, popover) {
             return Err(format!("{}'s fuel is in Settings' form", agent.name()));
-        }
-        {
-            let mut inner = self.lock();
-            let part = inner.settings.agents.of_mut(agent);
-            // On is as never said: the copy of the agents' part goes while it is the default.
-            let said = |now: Option<bool>, was: Option<bool>| now.map_or(was, |on| (!on).then_some(false));
-            part.fuel_in_bar = said(bar, part.fuel_in_bar);
-            part.fuel_in_popover = said(popover, part.fuel_in_popover);
         }
         self.save_settings();
         self.notify();

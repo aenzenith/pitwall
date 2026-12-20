@@ -264,15 +264,8 @@ pub struct AssistantPast {
     pub open: bool,
 }
 
-/// Where Delta's agent keeps the logs of its sessions under one account: Claude's folder for the
-/// projects folder, Codex's home.
-enum Logs {
-    Claude(PathBuf),
-    Codex(PathBuf),
-}
-
 /// When a file last changed, in ms.
-fn modified_ms(file: &Path) -> Option<u64> {
+pub(super) fn modified_ms(file: &Path) -> Option<u64> {
     let at = fs::metadata(file).ok()?.modified().ok()?;
     Some(at.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64)
 }
@@ -372,7 +365,7 @@ impl Core {
             prompt.push_str("\n\nThe user's own words (Settings › Asistan):\n");
             prompt.push_str(&own);
         }
-        if agent == Agent::Codex {
+        if !agent.module().chat().takes_plugins() {
             prompt.push_str("\n\n# Errands\n\n");
             prompt.push_str(&crate::mcp::pilot_skills_text());
         }
@@ -692,46 +685,31 @@ impl Core {
         self.notify();
     }
 
-    /// Where `agent` keeps the logs of Delta's sessions under its account `account` (none: the
-    /// main one), Delta running in `folder`; none for an account Pitwall no longer lists.
-    fn assistant_logs(&self, agent: Agent, account: Option<&str>, folder: &str) -> Option<Logs> {
-        let account = account.filter(|id| *id != crate::accounts::MAIN);
-        let inner = self.lock();
-        Some(match agent {
-            Agent::Claude => {
-                let root = match account {
-                    None => self.cfg.claude_dir.clone(),
-                    Some(id) => PathBuf::from(&inner.settings.accounts.others.iter().find(|each| each.id == id)?.dir).join("projects"),
-                };
-                Logs::Claude(root.join(crate::claude::encode_project_path(folder)))
-            }
-            Agent::Codex => Logs::Codex(match account {
-                None => self.cfg.codex_home.clone(),
-                Some(id) => PathBuf::from(&inner.settings.agents.codex.accounts.others.iter().find(|each| each.id == id)?.dir),
-            }),
-        })
+    /// The folder of `agent`'s account `account`, none for the main one; none at all for an account
+    /// Pitwall no longer lists.
+    fn assistant_account(&self, agent: Agent, account: Option<&str>) -> Option<Option<PathBuf>> {
+        let Some(id) = account.filter(|id| *id != crate::accounts::MAIN) else {
+            return Some(None);
+        };
+        self.accounts_of(agent).others.into_iter().find(|each| each.id == id).map(|each| Some(PathBuf::from(each.dir)))
+    }
+
+    /// The log of Delta's session `session`, run in `folder` by `agent` with its account `account`,
+    /// while it is there (`AgentCore::delta_log`).
+    fn assistant_log_of(&self, agent: Agent, account: Option<&str>, folder: &str, session: &str) -> Option<PathBuf> {
+        if !crate::start::is_uuid(session) {
+            return None;
+        }
+        agent.module().delta_log(self, self.assistant_account(agent, account)?.as_deref(), folder, session)
     }
 
     /// The log of Delta's Claude session `session` under the account it runs with, and when it last
     /// changed: an account whose `projects` is its own keeps it there, and not where the sessions
     /// of the others are looked for (`session_log`).
     pub(super) fn assistant_claude_log(&self, account: Option<&str>, folder: &str, session: &str) -> Option<(PathBuf, u64)> {
-        let logs = self.assistant_logs(Agent::Claude, account, folder)?;
-        let log = Self::assistant_log_of(&logs, session)?;
+        let log = self.assistant_log_of(Agent::Claude, account, folder, session)?;
         let at = modified_ms(&log)?;
         Some((log, at))
-    }
-
-    /// The log of Delta's session `session` where `logs` says, while it is there. Names are
-    /// compared; nothing is read.
-    fn assistant_log_of(logs: &Logs, session: &str) -> Option<PathBuf> {
-        if !crate::start::is_uuid(session) {
-            return None;
-        }
-        match logs {
-            Logs::Claude(dir) => Some(dir.join(format!("{session}.jsonl"))).filter(|log| log.is_file()),
-            Logs::Codex(home) => crate::codex::find_rollout(home, session),
-        }
     }
 
     /// Delta's conversations for the bar's list: the one open and those its record names, each
@@ -750,7 +728,7 @@ impl Core {
         let Some(folder) = folder.filter(|_| set.on && self.agent_on(agent)) else {
             return Vec::new();
         };
-        let Some(logs) = self.assistant_logs(agent, set.account.as_deref(), &folder) else {
+        let Some(account) = self.assistant_account(agent, set.account.as_deref()) else {
             return Vec::new();
         };
         let record = self.assistant_record();
@@ -780,27 +758,15 @@ impl Core {
         let since = day.saturating_sub(PAST_DAYS * DAY_MS);
         wanted.retain(|(session, began)| *began >= since || open.as_deref() == Some(session.as_str()));
 
-        // A Codex home's rollouts are listed once, those written since the oldest the record keeps.
-        let (rollouts, names) = match &logs {
-            Logs::Codex(home) => (crate::codex::rollouts_since(home, day.saturating_sub((PAST_DAYS + 1) * DAY_MS)), crate::codex::session_names(home)),
-            Logs::Claude(_) => (Vec::new(), HashMap::new()),
-        };
+        wanted.retain(|(session, _)| crate::start::is_uuid(session));
+        let sessions: Vec<&str> = wanted.iter().map(|(session, _)| session.as_str()).collect();
+        // The oldest the record keeps, and a day more.
+        let oldest = day.saturating_sub((PAST_DAYS + 1) * DAY_MS);
+        let mut kept = agent.module().delta_past(self, account.as_deref(), &folder, &sessions, oldest);
         let mut out: Vec<AssistantPast> = wanted
             .into_iter()
-            .filter(|(session, _)| crate::start::is_uuid(session))
             .filter_map(|(session, began)| {
-                let (title, at) = match &logs {
-                    Logs::Claude(dir) => {
-                        let log = dir.join(format!("{session}.jsonl"));
-                        let size = fs::metadata(&log).ok().filter(fs::Metadata::is_file)?.len();
-                        let brief = crate::claude::log_brief(&log, size).unwrap_or_default();
-                        (brief.title, brief.at.or_else(|| modified_ms(&log)))
-                    }
-                    Logs::Codex(_) => {
-                        let rollout = rollouts.iter().find(|file| file.file_name().is_some_and(|name| name.to_string_lossy().contains(session.as_str())))?;
-                        (names.get(&session).cloned(), modified_ms(rollout))
-                    }
-                };
+                let (title, at) = kept.remove(&session)?;
                 Some(AssistantPast { open: open.as_deref() == Some(session.as_str()), session, title, at, day: began })
             })
             .collect();
@@ -832,8 +798,7 @@ impl Core {
         let tab = {
             let _writing = self.assistant_writing.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let record = self.assistant_record().filter(|record| record.sessions().contains(session)).ok_or_else(|| t!("assistant.past.gone"))?;
-            let logs = self.assistant_logs(agent, set.account.as_deref(), &folder).ok_or_else(|| t!("assistant.past.gone"))?;
-            Self::assistant_log_of(&logs, session).ok_or_else(|| t!("assistant.past.gone"))?;
+            self.assistant_log_of(agent, set.account.as_deref(), &folder, session).ok_or_else(|| t!("assistant.past.gone"))?;
             let tab = self.lock().assistant.let_go();
             let day = today();
             self.assistant_write(&Record { agent, account: set.account.clone(), ..record }.moved_on(session.to_string(), day, day));
@@ -914,14 +879,13 @@ impl Core {
     /// main account, the bar saying so once); else it stays set as it is and tells why it can't
     /// run. Its chat and its card go either way: an agent that is off runs nothing.
     pub(super) fn assistant_agent_off(&self, agent: Agent) {
-        let other = Agent::ALL.into_iter().find(|other| *other != agent);
         let (moved, tab) = {
             let mut inner = self.lock();
             let set = &inner.settings.assistant;
             if !set.on || Agent::parse(&set.agent).unwrap_or_default() != agent {
                 return;
             }
-            let moved = match other.filter(|other| super::agents::agent_on(&inner, *other)) {
+            let moved = match super::agents::first_on(&inner, None, |caps| caps.chat).filter(|other| *other != agent) {
                 Some(other) => {
                     inner.settings.assistant.agent = other.id().to_string();
                     inner.settings.assistant.account = None;

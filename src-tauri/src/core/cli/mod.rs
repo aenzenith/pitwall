@@ -259,7 +259,7 @@ fn server_text(project: &ProjectView, now: u64) -> String {
 /// user comes before one that works; a permission names its tool and nothing else of it. With
 /// Claude's sessions alone in it, as the list has it; beside another agent's, from Claude's own.
 fn claude_at(project: &ProjectView, sessions: &[SessionState], now: u64) -> Option<(ClaudeAt, String)> {
-    if !sessions.iter().any(|session| session.path == project.path && session.agent != Agent::Claude) {
+    if !sessions.iter().any(|session| session.path == project.path && session.agent.told_apart()) {
         return agent_at(Agent::Claude, project.claude, project.claude_working, project, sessions, now);
     }
     let (turn, working) = turns_of(Agent::Claude, project, sessions);
@@ -283,9 +283,8 @@ fn turns_of(agent: Agent, project: &ProjectView, sessions: &[SessionState]) -> (
 /// What `agent` is at, from its turn that waits (`turn`) or its working (`working`), in words
 /// that name it.
 fn agent_at(agent: Agent, turn: Option<Turn>, working: bool, project: &ProjectView, sessions: &[SessionState], now: u64) -> Option<(ClaudeAt, String)> {
-    let codex = agent == Agent::Codex;
     let Some(turn) = turn else {
-        let working_text = t!(if codex { "core.cli.claude.working.codex" } else { "core.cli.claude.working" });
+        let working_text = t!(&agent_key(agent, "core.cli.claude.working"));
         let at = ClaudeAt { state: "working".into(), tool: None, since: None };
         return working.then_some((at, working_text));
     };
@@ -297,15 +296,15 @@ fn agent_at(agent: Agent, turn: Option<Turn>, working: bool, project: &ProjectVi
                 .iter()
                 .find(|session| session.path == project.path && session.agent == agent && session.turn == Some(turn))
                 .and_then(|session| session.tool.clone());
-            let permission = t!(if codex { "core.cli.claude.permission.codex" } else { "core.cli.claude.permission" });
+            let permission = t!(&agent_key(agent, "core.cli.claude.permission"));
             let said = match &tool {
                 Some(tool) => format!("{permission} · {tool}"),
                 None => permission,
             };
             ("permission", tool, said)
         }
-        TurnKind::Asking => ("asking", None, format!("{} · {waited}", t!(if codex { "core.cli.claude.asking.codex" } else { "core.cli.claude.asking" }))),
-        TurnKind::Finished => ("finished", None, format!("{} · {waited}", t!(if codex { "core.cli.claude.finished.codex" } else { "core.cli.claude.finished" }))),
+        TurnKind::Asking => ("asking", None, format!("{} · {waited}", t!(&agent_key(agent, "core.cli.claude.asking")))),
+        TurnKind::Finished => ("finished", None, format!("{} · {waited}", t!(&agent_key(agent, "core.cli.claude.finished")))),
     };
     Some((ClaudeAt { state: state.into(), tool, since: Some(turn.at) }, said))
 }
