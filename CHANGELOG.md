@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.43.2](https://github.com/aenzenith/pitwall/compare/v1.43.1...v1.43.2) (2026-12-20)
+
+
+### Improvements
+
+* **phone:** the phone's Overview names each session as its tab on the Mac does ([2cb9e28](https://github.com/aenzenith/pitwall/commit/2cb9e283620ef151e0d3ccec9bf0b3a0f625d53a))
+
 ## [1.43.1](https://github.com/aenzenith/pitwall/compare/v1.43.0...v1.43.1) (2026-12-20)
 
 
