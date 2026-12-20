@@ -165,6 +165,7 @@ impl Core {
         let waiting = self.waiting_sessions();
         // Taken before the watch is locked: the laps take their lock alone.
         let apart = self.lap_sessions();
+        self.publish_apart();
         // So are the chats' own states, which stand over what the hook and the logs say, and the
         // tabs' sessions that rest (`rest.rs`).
         // Codex's chats stand over Codex's own reading, once it is merged.

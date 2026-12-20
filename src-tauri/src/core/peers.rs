@@ -13,6 +13,9 @@ const TAIL_CHUNK: u64 = 256 * 1024;
 /// A "line" that never ends is cut here.
 const TAIL_LINE_MAX: usize = 64 * 1024;
 
+/// The sessions kept apart, for the VS Code extension (PROTOCOL.md): their ids alone.
+const APART_FILE: &str = "apart-sessions.json";
+
 /// Where we are in another participant's output file.
 pub(super) struct Tail {
     file: PathBuf,
@@ -60,6 +63,28 @@ impl Core {
     /// Our record, now, if our servers changed since it was written.
     pub(super) fn publish_changed(&self) {
         self.publish_own(false);
+    }
+
+    /// Names the sessions that are no project's (`lap_sessions`: the laps', Delta's) in
+    /// `apart-sessions.json`, when they changed: their logs lie among the project's own, where the
+    /// VS Code extension would take a finished one for a turn that waits on the user. The file
+    /// stays at a quit, as those logs do. Only the Pitwall that runs the laps writes it: another
+    /// one knows their runs as they were at its start.
+    pub(super) fn publish_apart(&self) {
+        let mut published = self.published_apart.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !self.laps_held() {
+            return;
+        }
+        let mut apart: Vec<String> = self.lap_sessions().into_iter().collect();
+        apart.sort_unstable();
+        if published.as_ref() == Some(&apart) {
+            return;
+        }
+        let json = serde_json::json!({ "sessions": apart }).to_string();
+        // One that couldn't be written is tried again at the next look.
+        if super::restore::write_private(&self.cfg.registry_dir.join(APART_FILE), &json).is_ok() {
+            *published = Some(apart);
+        }
     }
 
     /// Publish our state, read everybody else's, see where Claude stands.

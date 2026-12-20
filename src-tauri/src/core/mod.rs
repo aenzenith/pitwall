@@ -423,6 +423,9 @@ pub struct Core {
     pids_lock: Mutex<()>,
     /// Our servers as our registry record last said; held while it is written (`peers.rs`).
     published: Mutex<Vec<crate::registry::ProjectState>>,
+    /// The sessions `apart-sessions.json` last named, none before it was written in this run; held
+    /// while it is written (`peers.rs`).
+    published_apart: Mutex<Option<Vec<String>>>,
     outbox: Arc<Mutex<Outbox>>,
     /// Projects whose Git state is to be read again.
     git_queue: Mutex<HashSet<String>>,
@@ -563,6 +566,7 @@ impl Core {
             calendar_busy: AtomicBool::new(false),
             pids_lock: Mutex::new(()),
             published: Mutex::new(Vec::new()),
+            published_apart: Mutex::new(None),
             outbox: Arc::new(Mutex::new(Outbox::default())),
             git_queue: Mutex::new(HashSet::new()),
             board: Mutex::new(board),

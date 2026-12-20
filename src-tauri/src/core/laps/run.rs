@@ -1042,6 +1042,8 @@ impl Core {
             record.agent = Some(agent);
             laps.save_runs(&planned.lap);
         }
+        // Named for the VS Code extension before its log has a turn to show.
+        self.publish_apart();
         self.laps_changed();
     }
 }

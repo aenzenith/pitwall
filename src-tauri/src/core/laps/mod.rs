@@ -1586,6 +1586,12 @@ impl Core {
         apart
     }
 
+    /// Whether this Pitwall runs the laps (`laps.lock`): one that doesn't has their runs as it read
+    /// them at its start.
+    pub(super) fn laps_held(&self) -> bool {
+        self.laps().lock.is_some()
+    }
+
     /// A session as the last scan has it: the laps' own first (`lap_scanned`), else any other
     /// (one a run took on after that scan).
     fn lap_state(&self, session: &str) -> Option<crate::claude::SessionState> {

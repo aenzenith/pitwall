@@ -1,25 +1,25 @@
 {
-  "since": "1.43.1",
+  "since": "1.43.2",
   "notes": [
     {
-      "kind": "new",
+      "kind": "fix",
       "title": {
-        "en": "Session names on your phone",
-        "tr": "Telefonda oturum adları",
-        "de": "Sitzungsnamen auf dem Handy",
-        "es": "Nombres de sesión en el móvil",
-        "ru": "Имена сессий на телефоне",
-        "ja": "スマホにセッション名",
-        "zh-Hans": "手机上显示会话名称"
+        "en": "No more orange dots for laps in VS Code",
+        "tr": "VS Code'da turlar için yanan turuncu nokta düzeltildi",
+        "de": "Keine orangen Punkte mehr für Runden in VS Code",
+        "es": "Las vueltas ya no encienden el punto naranja en VS Code",
+        "ru": "Круги больше не зажигают оранжевую точку в VS Code",
+        "ja": "VS Codeでラップにオレンジの点が付く問題を修正しました",
+        "zh-Hans": "修复了定时任务在 VS Code 中亮起橙色圆点的问题"
       },
       "body": {
-        "en": "The phone's Overview now names each session the way its tab on your Mac does, with the project just below. Update the phone app too to see them.",
-        "tr": "Telefondaki Genel bakış, her oturumu Mac'teki sekmesinin adıyla gösteriyor, projesi de hemen altında yazıyor. Görmek için telefon uygulamasını da güncellemen gerekiyor.",
-        "de": "Die Übersicht auf dem Handy nennt jede Sitzung jetzt so wie ihr Tab auf dem Mac, das Projekt steht direkt darunter. Dafür brauchst du auch die neue Handy-App.",
-        "es": "El Resumen del móvil llama ahora a cada sesión como su pestaña en el Mac, con el proyecto justo debajo. Para verlo, actualiza también la app del móvil.",
-        "ru": "Обзор на телефоне теперь называет каждую сессию так же, как её вкладка на Mac, а проект показан прямо под ней. Чтобы это увидеть, обновите и приложение на телефоне.",
-        "ja": "スマホの概要で、各セッションがMacのタブと同じ名前で表示され、そのすぐ下にプロジェクト名が出るようになりました。表示するにはスマホのアプリも更新してください。",
-        "zh-Hans": "手机上的概览现在会用 Mac 上标签页的名称显示每个会话，项目名就在下面。要看到这些，手机应用也需要更新。"
+        "en": "When a lap finished, the VS Code extension marked its project as if Claude were waiting for you. It no longer does. Update the extension too to get this.",
+        "tr": "Bir tur bitince VS Code eklentisi, Claude seni bekliyormuş gibi projeye nokta koyuyordu. Artık koymuyor. Bunun için eklentiyi de güncellemen gerekiyor.",
+        "de": "Wenn eine Runde fertig war, markierte die VS-Code-Erweiterung das Projekt, als würde Claude auf dich warten. Das passiert nicht mehr. Dafür brauchst du auch die neue Erweiterung.",
+        "es": "Al terminar una vuelta, la extensión de VS Code marcaba el proyecto como si Claude te estuviera esperando. Ya no lo hace. Para ello, actualiza también la extensión.",
+        "ru": "Когда круг завершался, расширение VS Code отмечало проект так, будто Claude ждёт вас. Больше этого не происходит. Для этого обновите и расширение.",
+        "ja": "ラップが終わると、VS Codeの拡張機能がClaudeの返事待ちのようにプロジェクトに印を付けていました。今後は付きません。拡張機能も更新してください。",
+        "zh-Hans": "定时任务结束后，VS Code 扩展会给项目加上标记，好像 Claude 在等你。现在不会了。扩展也需要更新才能生效。"
       }
     }
   ]
