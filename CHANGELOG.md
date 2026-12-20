@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.43.1](https://github.com/aenzenith/pitwall/compare/v1.43.0...v1.43.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **phone:** a long chat opens on the phone without cutting the line ([d8fce17](https://github.com/aenzenith/pitwall/commit/d8fce179745efdbe1620ef52acaa508c4900c875))
+
+
+### Improvements
+
+* **phone:** the phone answers every chat card and dialog the Mac does ([9c40450](https://github.com/aenzenith/pitwall/commit/9c404506f4d320f0555ef8b19b94f543be28f8a9))
+
 ## [1.43.0](https://github.com/aenzenith/pitwall/compare/v1.42.7...v1.43.0) (2026-12-19)
 
 
