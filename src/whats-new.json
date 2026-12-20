@@ -1,46 +1,25 @@
 {
-  "since": "1.42.7",
+  "since": "1.43.0",
   "notes": [
     {
-      "kind": "new",
+      "kind": "fix",
       "title": {
-        "en": "Pitwall on your Android phone",
-        "tr": "Pitwall artık Android telefonunda",
-        "de": "Pitwall auf deinem Android-Handy",
-        "es": "Pitwall en tu móvil Android",
-        "ru": "Pitwall на вашем Android-телефоне",
-        "ja": "AndroidスマホでもPitwall",
-        "zh-Hans": "在 Android 手机上使用 Pitwall"
+        "en": "Long chats open on your phone",
+        "tr": "Uzun sohbetlerin telefonda açılmaması düzeltildi",
+        "de": "Lange Chats öffnen sich auf dem Handy",
+        "es": "Los chats largos ya se abren en el móvil",
+        "ru": "Длинные чаты открываются на телефоне",
+        "ja": "長いチャットもスマホで開けるように",
+        "zh-Hans": "手机上也能打开长对话"
       },
       "body": {
-        "en": "Get the app and pair it in Settings › Phone: it tells you when an agent needs you, and you answer from the couch, watch the terminals or type into them. It talks straight to your Mac, over your network or Tailscale.",
-        "tr": "Uygulamayı Ayarlar › Telefon'dan indirip eşleştir: bir ajan seni beklediğinde haber verir, sen de koltuktan yanıtlarsın, terminalleri izler ya da yazarsın. Mac'ine doğrudan, kendi ağın ya da Tailscale üzerinden bağlanır.",
-        "de": "Hol dir die App über Einstellungen › Telefon und koppel dein Handy dort: Es meldet sich, wenn ein Agent dich braucht, und du antwortest vom Sofa, schaust den Terminals zu oder tippst hinein. Es spricht direkt mit deinem Mac, über dein Netz oder Tailscale.",
-        "es": "Descarga la app desde Ajustes › Teléfono y vincula ahí tu móvil: te avisa cuando un agente te necesita, y respondes desde el sofá, miras las terminales o escribes en ellas. Habla directamente con tu Mac, por tu red o por Tailscale.",
-        "ru": "Скачайте приложение и подключите телефон в Настройках › Телефон: он сообщит, когда агент вас ждёт, а вы ответите с дивана, посмотрите терминалы или напишете в них. Телефон связывается с Mac напрямую — через вашу сеть или Tailscale.",
-        "ja": "設定 › 電話 からアプリを入手してスマホをペアリングすると、エージェントがあなたを待っているときに知らせてくれます。ソファから答えたり、ターミナルを見たり、入力したりもできます。Mac とは自宅のネットワークか Tailscale で直接つながります。",
-        "zh-Hans": "在 设置 › 手机 中获取应用并配对手机：代理需要你时它会提醒你，你可以躺在沙发上回答、查看终端，甚至直接输入。手机通过你的网络或 Tailscale 直接连接 Mac。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Open a ClickUp task from a card",
-        "tr": "Karttan ClickUp görevi aç",
-        "de": "ClickUp-Aufgabe direkt aus einer Karte",
-        "es": "Crea una tarea de ClickUp desde una tarjeta",
-        "ru": "Задача в ClickUp прямо из карточки",
-        "ja": "カードから ClickUp のタスクを作成",
-        "zh-Hans": "从卡片新建 ClickUp 任务"
-      },
-      "body": {
-        "en": "Turn a board card into a task in your ClickUp list, note and images included. The card stays linked and shows the task's due date, priority and latest comments.",
-        "tr": "Panodaki bir kartı notu ve görselleriyle birlikte ClickUp listende göreve çevirebilirsin. Kart göreve bağlı kalır, bitiş tarihini, önceliğini ve son yorumlarını da gösterir.",
-        "de": "Mach aus einer Karte auf dem Board eine Aufgabe in deiner ClickUp-Liste, samt Notiz und Bildern. Die Karte bleibt verknüpft und zeigt Fälligkeit, Priorität und die neuesten Kommentare.",
-        "es": "Convierte una tarjeta del tablero en una tarea de tu lista de ClickUp, con su nota e imágenes. La tarjeta queda vinculada y muestra el vencimiento, la prioridad y los últimos comentarios.",
-        "ru": "Превратите карточку на доске в задачу в своём списке ClickUp вместе с заметкой и картинками. Карточка останется связанной и покажет срок, приоритет и свежие комментарии.",
-        "ja": "ボードのカードを、メモや画像ごと ClickUp のリストのタスクにできます。カードはタスクとつながったまま、期日や優先度、最新のコメントも表示します。",
-        "zh-Hans": "把看板上的卡片连同备注和图片变成 ClickUp 列表里的任务。卡片会保持关联，并显示截止日期、优先级和最新评论。"
+        "en": "Opening a long chat no longer drops the phone's connection: the latest messages come first, and earlier ones load when you ask for them.",
+        "tr": "Uzun bir sohbeti telefonda açınca bağlantı artık kopmuyor. Önce son mesajlar gelir, öncekiler sen istedikçe yüklenir.",
+        "de": "Ein langer Chat reißt die Verbindung zum Handy beim Öffnen nicht mehr ab: Zuerst kommen die neuesten Nachrichten, ältere lädst du bei Bedarf nach.",
+        "es": "Abrir un chat largo ya no corta la conexión del móvil: primero llegan los mensajes más recientes y los anteriores se cargan cuando los pides.",
+        "ru": "Длинный чат больше не обрывает связь с телефоном при открытии: сначала приходят последние сообщения, а более ранние подгружаются по запросу.",
+        "ja": "長いチャットを開いてもスマホの接続が切れなくなりました。新しいメッセージから届き、古いものは必要なときに読み込めます。",
+        "zh-Hans": "在手机上打开很长的对话时不会再断开连接：先显示最新的消息，更早的消息可按需加载。"
       }
     }
   ]

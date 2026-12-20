@@ -19,6 +19,33 @@ use crate::core::output::MARKER;
 use crate::core::routing::Origin;
 use crate::core::Core;
 
+/// What one reply of a chat's carries to a phone at most, in bytes of its frames' text: well under
+/// what a message may be (`pitwall_link::wire::MAX_MESSAGE`) and what may wait for a phone
+/// (`conn::QUEUE_MAX`), both 8 MB. A long chat (it holds 16 MB, its log's pages 8 MB) comes a page
+/// at a time, never in one reply that would cut the line.
+const CHAT_PAGE: usize = 3 << 20;
+/// A frame heavier than a page goes on one of its own up to this; one heavier still never reaches
+/// a phone.
+const CHAT_FRAME_MAX: usize = 5 << 20;
+
+/// The part of a log's page (`frames`, oldest first) that goes to a phone, the newest `skip` of it
+/// given already: the newest of the rest that fit on a page, and how many of the newest the next
+/// part leaves out while some of it is left.
+fn log_part(mut frames: Vec<Value>, skip: usize) -> (Vec<Value>, Option<usize>) {
+    let all = frames.len();
+    frames.truncate(all.saturating_sub(skip));
+    let weights: Vec<usize> = frames.iter().map(|frame| serde_json::to_vec(frame).map_or(usize::MAX, |text| text.len())).collect();
+    let (kept, next) = crate::core::chat::newest_fitting(&weights, CHAT_PAGE, CHAT_FRAME_MAX);
+    let part = kept.into_iter().map(|at| std::mem::take(&mut frames[at])).collect();
+    (part, next.map(|end| all - end))
+}
+
+/// What a phone gives back for the page before the one it got: the frames the chat holds still
+/// (`{"held": n}`), else its log's own cursor, else nothing (the conversation's start).
+fn held_cursor(rest: Option<u64>, log: Option<Value>) -> Option<Value> {
+    rest.map(|before| json!({ "held": before })).or(log)
+}
+
 type Answer = Result<Value, (&'static str, String)>;
 
 fn fail(code: &'static str) -> (&'static str, String) {
@@ -608,33 +635,41 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 return Err(fail("bad"));
             }
             conn.watch_chat(tab);
-            let buffer = core.chat_buffer(tab, 0).map_err(|error| failed("gone", error))?;
+            // Its newest frames, a page of them: what is still before them comes back by `chat.older`.
+            let page = core.chat_page(tab, None, CHAT_PAGE, CHAT_FRAME_MAX).map_err(|error| failed("gone", error))?;
+            let buffer = page.buffer;
             conn.chat_ready(tab, buffer.seq);
             core.phone_shown();
             core.phone_marks();
-            // What is still before the turns it holds: its history frame's cursor, as a scalar.
-            #[derive(serde::Deserialize)]
-            struct Head {
-                #[serde(rename = "type")]
-                kind_of: Option<String>,
-                kind: Option<String>,
-                older: Option<Value>,
-            }
-            let cursor = buffer.frames.iter().filter(|frame| frame.get().contains("\"history\"")).find_map(|frame| {
-                let head: Head = serde_json::from_str(frame.get()).ok()?;
-                (head.kind_of.as_deref() == Some("pitwall") && head.kind.as_deref() == Some("history")).then(|| head.older.and_then(|older| older.get("cursor").cloned())).flatten()
-            });
+            let cursor = held_cursor(page.rest, page.log);
             Ok(json!({ "frames": buffer.frames, "seq": buffer.seq, "state": buffer.state, "info": buffer.info, "pending": buffer.pending, "title": row.name, "agent": if row.kind == "codex-chat" { "codex" } else { "claude" }, "cursor": cursor }))
         }
         "chat.older" => {
             let (tab, row) = core.phone_tab(args)?;
+            let cursor = args.get("cursor").cloned().unwrap_or(Value::Null);
+            // A page of the frames the chat holds still, before those the phone was given.
+            if let Some(before) = cursor.get("held") {
+                let before = before.as_u64().ok_or_else(|| fail("bad"))?;
+                let page = core.chat_page(tab, Some(before), CHAT_PAGE, CHAT_FRAME_MAX).map_err(|error| failed("gone", error))?;
+                return Ok(json!({ "frames": page.buffer.frames, "cursor": held_cursor(page.rest, page.log) }));
+            }
             // Codex is asked for its earlier turns, and a chat asleep would be woken for that.
             if row.kind == "codex-chat" && core.chat_is_up(tab) != Some(true) {
                 return Err(fail("asleep"));
             }
-            let cursor = args.get("cursor").cloned().unwrap_or(Value::Null);
-            let older = core.chat_older(tab, &cursor).map_err(|error| failed("refused", error))?;
-            Ok(json!({ "frames": older.frames, "cursor": older.older.and_then(|older| older.get("cursor").cloned()) }))
+            // A page of the session's log, from its newest turns back: one too heavy for a phone's
+            // message comes in parts, the newest it was given (`skip`) left out of the next.
+            let (log, skip) = match cursor.get("log") {
+                Some(log) => (log.clone(), cursor.get("skip").and_then(Value::as_u64).and_then(|skip| usize::try_from(skip).ok()).ok_or_else(|| fail("bad"))?),
+                None => (cursor, 0),
+            };
+            let older = core.chat_older(tab, &log).map_err(|error| failed("refused", error))?;
+            let (frames, left) = log_part(older.frames, skip);
+            let cursor = match left {
+                Some(skip) => Some(json!({ "log": log, "skip": skip })),
+                None => older.older.and_then(|older| older.get("cursor").cloned()),
+            };
+            Ok(json!({ "frames": frames, "cursor": cursor }))
         }
         "tab.write" => {
             let (tab, row) = core.phone_tab(args)?;

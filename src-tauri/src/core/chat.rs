@@ -1009,6 +1009,39 @@ pub struct ChatOlder {
     pub older: Option<Value>,
 }
 
+/// One page of what a chat holds, for a phone (`core/phone/verbs.rs`), whose messages are bounded
+/// (`pitwall_link::wire::MAX_MESSAGE`): the buffer as `chat_buffer` gives it, its frames the
+/// page's alone.
+pub struct ChatPage {
+    pub buffer: ChatBuffer,
+    /// The number of the frame the next page goes back from, while older frames are held still.
+    pub rest: Option<u64>,
+    /// Where the session's log goes on before the turns the chat holds: its history frame's cursor.
+    pub log: Option<Value>,
+}
+
+/// Of frames weighing `weights` (oldest first), the newest that go on one page: their places,
+/// oldest first, and the place the next page goes back from while older ones are left. They weigh
+/// `budget` together at most, but for a frame heavier than that, which goes on a page of its own up
+/// to `alone`; a frame heavier still is passed over (it would never reach a phone).
+pub(crate) fn newest_fitting(weights: &[usize], budget: usize, alone: usize) -> (Vec<usize>, Option<usize>) {
+    let mut kept = Vec::new();
+    let mut total = 0;
+    for (at, &weight) in weights.iter().enumerate().rev() {
+        if weight > alone {
+            continue;
+        }
+        if !kept.is_empty() && total + weight > budget {
+            kept.reverse();
+            return (kept, Some(at + 1));
+        }
+        kept.push(at);
+        total += weight;
+    }
+    kept.reverse();
+    (kept, None)
+}
+
 /// The longest cursor a Codex chat's window gives back: Codex's own, as its `history` frame had it.
 const CURSOR_MAX: usize = 4096;
 
@@ -2763,6 +2796,38 @@ impl Core {
             info: shared.info.clone(),
             pending: shared.pending.iter().map(|pending| ChatPending { request_id: pending.id.clone(), request: pending.request.clone() }).collect(),
             remote: shared.remote_view(),
+        })
+    }
+
+    /// A page of what tab `id` holds for a phone: the newest frames before frame `before` (all of
+    /// them without one) that fit on a page (`newest_fitting`), read under the same lock as the
+    /// buffer's sequence, so that what follows it comes as its events.
+    pub fn chat_page(&self, id: u64, before: Option<u64>, budget: usize, alone: usize) -> Result<ChatPage, String> {
+        #[derive(serde::Deserialize)]
+        struct Head {
+            older: Option<Value>,
+        }
+        let tab = self.chat(id).ok_or_else(gone)?;
+        let shared = tab.lock();
+        let held: Vec<&Held> = shared.frames.iter().filter(|held| before.is_none_or(|before| held.n < before)).collect();
+        let weights: Vec<usize> = held.iter().map(|held| held.weight).collect();
+        let (kept, next) = newest_fitting(&weights, budget, alone);
+        let log = shared
+            .frames
+            .iter()
+            .filter(|held| held.history)
+            .find_map(|held| serde_json::from_str::<Head>(held.frame.get()).ok()?.older?.get("cursor").cloned());
+        Ok(ChatPage {
+            buffer: ChatBuffer {
+                seq: shared.seq,
+                frames: kept.iter().map(|&at| held[at].frame.clone()).collect(),
+                state: shared.state,
+                info: shared.info.clone(),
+                pending: shared.pending.iter().map(|pending| ChatPending { request_id: pending.id.clone(), request: pending.request.clone() }).collect(),
+                remote: shared.remote_view(),
+            },
+            rest: next.map(|at| held[at].n),
+            log,
         })
     }
 
