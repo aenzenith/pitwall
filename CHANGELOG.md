@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.43.3](https://github.com/aenzenith/pitwall/compare/v1.43.2...v1.43.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **laps:** the VS Code extension took a finished lap for a turn waiting on the user ([8d284d8](https://github.com/aenzenith/pitwall/commit/8d284d8a84e77bc3a4f249b0876ec0b0e59778c0))
+
 ## [1.43.2](https://github.com/aenzenith/pitwall/compare/v1.43.1...v1.43.2) (2026-12-20)
 
 

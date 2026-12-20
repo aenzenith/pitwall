@@ -4232,7 +4232,7 @@ dependencies = [
 
 [[package]]
 name = "pitwall"
-version = "1.43.2"
+version = "1.43.3"
 dependencies = [
  "apple-native-keyring-store",
  "async-imap",
