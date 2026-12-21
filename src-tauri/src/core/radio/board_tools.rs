@@ -454,13 +454,16 @@ impl Core {
                 if let Some(why) = kept(card, board.is_giving(id)) {
                     return refused(why);
                 }
+                if card.foreign_agent.is_some() {
+                    return refused(format!("\"{}\" was given to an agent this Pitwall doesn't know: only the user gives it, to an agent they pick.", card.title));
+                }
                 if board.waits_on_file(id) {
                     return refused(format!("\"{}\" still waits for its moment in the board's file, which Pitwall can't write now: leave it as it is, or ask the user.", card.title));
                 }
                 card
             }
             None => {
-                let free = |card: &&Card| card.schedule.is_none() && !board.is_giving(&card.id) && !board.waits_on_file(&card.id);
+                let free = |card: &&Card| card.schedule.is_none() && card.foreign_agent.is_none() && !board.is_giving(&card.id) && !board.waits_on_file(&card.id);
                 let top = board.cards.iter().filter(|card| card.path == project.path && card.column == Column::Queued).find(free);
                 let Some(card) = top else {
                     return refused("No card in \"Up next\" is free to take: none is there, or each waits for its moment.");

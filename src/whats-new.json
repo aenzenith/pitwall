@@ -1,25 +1,25 @@
 {
-  "since": "1.43.2",
+  "since": "1.43.3",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "No more orange dots for laps in VS Code",
-        "tr": "VS Code'da turlar için yanan turuncu nokta düzeltildi",
-        "de": "Keine orangen Punkte mehr für Runden in VS Code",
-        "es": "Las vueltas ya no encienden el punto naranja en VS Code",
-        "ru": "Круги больше не зажигают оранжевую точку в VS Code",
-        "ja": "VS Codeでラップにオレンジの点が付く問題を修正しました",
-        "zh-Hans": "修复了定时任务在 VS Code 中亮起橙色圆点的问题"
+        "en": "A newer Pitwall's work no longer goes to Claude",
+        "tr": "Yeni sürümün işlerinin Claude'a kayması düzeltildi",
+        "de": "Arbeit eines neueren Pitwall geht nicht mehr an Claude",
+        "es": "El trabajo de un Pitwall más nuevo ya no pasa a Claude",
+        "ru": "Работа из более нового Pitwall больше не уходит Claude",
+        "ja": "新しい Pitwall の作業が Claude に回る問題を修正しました",
+        "zh-Hans": "修复了较新 Pitwall 的工作被转给 Claude 的问题"
       },
       "body": {
-        "en": "When a lap finished, the VS Code extension marked its project as if Claude were waiting for you. It no longer does. Update the extension too to get this.",
-        "tr": "Bir tur bitince VS Code eklentisi, Claude seni bekliyormuş gibi projeye nokta koyuyordu. Artık koymuyor. Bunun için eklentiyi de güncellemen gerekiyor.",
-        "de": "Wenn eine Runde fertig war, markierte die VS-Code-Erweiterung das Projekt, als würde Claude auf dich warten. Das passiert nicht mehr. Dafür brauchst du auch die neue Erweiterung.",
-        "es": "Al terminar una vuelta, la extensión de VS Code marcaba el proyecto como si Claude te estuviera esperando. Ya no lo hace. Para ello, actualiza también la extensión.",
-        "ru": "Когда круг завершался, расширение VS Code отмечало проект так, будто Claude ждёт вас. Больше этого не происходит. Для этого обновите и расширение.",
-        "ja": "ラップが終わると、VS Codeの拡張機能がClaudeの返事待ちのようにプロジェクトに印を付けていました。今後は付きません。拡張機能も更新してください。",
-        "zh-Hans": "定时任务结束后，VS Code 扩展会给项目加上标记，好像 Claude 在等你。现在不会了。扩展也需要更新才能生效。"
+        "en": "If a newer Pitwall gave a card, a lap or a project to an agent this one doesn't know, that work no longer goes to Claude. It stays as it was until you pick an agent.",
+        "tr": "Daha yeni bir Pitwall bir kartı, turu ya da projeyi bu sürümün tanımadığı bir ajana verdiyse, o iş artık Claude'a geçmiyor. Sen bir ajan seçene kadar olduğu gibi kalıyor.",
+        "de": "Hat ein neueres Pitwall eine Karte, eine Runde oder ein Projekt einem Agenten gegeben, den diese Version nicht kennt, geht diese Arbeit nicht mehr an Claude. Sie bleibt, wie sie ist, bis du einen Agenten wählst.",
+        "es": "Si un Pitwall más nuevo le dio una tarjeta, una vuelta o un proyecto a un agente que esta versión no conoce, ese trabajo ya no pasa a Claude. Se queda como estaba hasta que elijas un agente.",
+        "ru": "Если более новый Pitwall отдал карточку, круг или проект агенту, которого эта версия не знает, эта работа больше не уходит Claude. Она остаётся как есть, пока ты не выберешь агента.",
+        "ja": "新しい Pitwall がこのバージョンの知らないエージェントにカード、ラップ、プロジェクトを渡していても、その作業は Claude に回らなくなりました。エージェントを選ぶまでそのまま残ります。",
+        "zh-Hans": "如果较新的 Pitwall 把卡片、圈次或项目交给了这个版本不认识的智能体，这些工作不再转给 Claude。在你选好智能体之前，它们会保持原样。"
       }
     }
   ]

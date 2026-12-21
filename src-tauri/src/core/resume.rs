@@ -29,9 +29,10 @@ struct OpenTab {
     name: Option<String>,
     /// The agent's session that ran in it.
     session: Option<String>,
-    /// Whose that session is; none written (every record before Codex): Claude's.
-    #[serde(skip_serializing_if = "Agent::is_claude")]
-    agent: Agent,
+    /// Whose that session is; none written (every record before Codex): Claude's. A newer
+    /// Pitwall's agent (`AgentWord::Foreign`) opens no tab (`launch_of`).
+    #[serde(skip_serializing_if = "AgentWord::is_claude")]
+    agent: AgentWord,
     /// The shell of the list it ran on Windows; none comes back as Command Prompt there, and
     /// elsewhere as the user's own shell.
     #[serde(deserialize_with = "shell_or_none", skip_serializing_if = "Option::is_none")]
@@ -217,7 +218,7 @@ impl Core {
                 Some(OpenTab {
                     name,
                     session: tab.session.clone(),
-                    agent: tab.agent,
+                    agent: tab.agent.clone(),
                     shell: tab.shell,
                     account: tab.account.clone(),
                     kind: tab.kind.clone(),
@@ -428,10 +429,11 @@ impl Core {
             return Some(Launch::Shell { shell: tab.shell, elevated: false });
         };
         let session = session.clone();
-        if !self.agent_on(tab.agent) {
+        let agent = tab.agent.known()?;
+        if !self.agent_on(agent) {
             return None;
         }
-        tab.agent.module().comes_back(self, &session).then(|| Launch::resume(tab.agent, session, tab.read_only))
+        agent.module().comes_back(self, &session).then(|| Launch::resume(agent, session, tab.read_only))
     }
 
     /// One tab of the record opened again in `path`: a chat as a chat on its session, any other
@@ -468,7 +470,7 @@ impl Core {
     /// with. None when its agent is off, its session runs elsewhere or it doesn't open.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn reopen_closed(self: &Arc<Self>, path: &str, agent: Agent, session: &str, chat: bool, name: Option<String>, account: Option<String>, read_only: bool) -> Option<u64> {
-        let tab = OpenTab { name, session: Some(session.to_string()), agent, account, kind: chat.then(|| super::chat::CHAT.to_string()), read_only, ..OpenTab::default() };
+        let tab = OpenTab { name, session: Some(session.to_string()), agent: agent.into(), account, kind: chat.then(|| super::chat::CHAT.to_string()), read_only, ..OpenTab::default() };
         self.put_back_tab(path, &tab)
     }
 
@@ -843,8 +845,12 @@ mod tests {
 
         // A Codex tab's session while Codex is off (no home of it here): nothing of Codex is read
         // for it, and the tab stays away rather than start Claude or Codex on that id.
-        let codex = OpenTab { session: Some(id.into()), agent: Agent::Codex, ..OpenTab::default() };
+        let codex = OpenTab { session: Some(id.into()), agent: Agent::Codex.into(), ..OpenTab::default() };
         assert_eq!(core.launch_of(&codex), None);
+
+        // A newer Pitwall's agent's session: no tab opens for it, and the record keeps its word.
+        let theirs: OpenTab = serde_json::from_value(serde_json::json!({ "session": id, "agent": "opencode" })).unwrap();
+        assert_eq!((core.launch_of(&theirs), &serde_json::to_value(&theirs).unwrap()["agent"]), (None, &serde_json::json!("opencode")));
     }
 
     /// Codex lets one process at a time write a thread, Claude Code two. So a session that can't be
@@ -876,7 +882,7 @@ mod tests {
         for (agent, session, launch, phone, lap) in cases {
             let liveness = core.liveness_of(agent, session);
             assert_eq!(liveness, Liveness::Unknown, "{agent:?}");
-            assert_eq!(core.launch_of(&OpenTab { session: Some(session.into()), agent, ..OpenTab::default() }), launch, "{agent:?}");
+            assert_eq!(core.launch_of(&OpenTab { session: Some(session.into()), agent: agent.into(), ..OpenTab::default() }), launch, "{agent:?}");
             assert_eq!(agent.module().opens_for_phone(&core, "/paddock", session), Ok(phone), "{agent:?}");
             assert_eq!(agent.module().opens_for_lap(&core, session, &liveness, None).ok(), lap, "{agent:?}");
         }

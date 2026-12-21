@@ -287,6 +287,10 @@ pub(super) struct Session {
     /// The token its shell was given for Codex's reports (`codex_report.rs`, `OSC7577_TOKEN`);
     /// none on Windows, where Codex sends none.
     report_token: Option<String>,
+    /// The kind its holder's meta gave it when that is a newer Pitwall's agent's
+    /// (`agent::foreign`), with the session id the meta named: the tab runs here as a shell, and
+    /// its meta keeps both.
+    kept: Option<(String, Option<String>)>,
 }
 
 impl Session {
@@ -474,11 +478,7 @@ impl Core {
         self.open_terminal_with(path, &Launch::Agent { prompt, start, images, session: None }, None, false, size, false, account)
     }
 
-    /// How a Claude session of the project at `path` starts when nothing else was chosen: the
-    /// model and the mode of the project's settings.
-    pub(super) fn project_start(&self, path: &str) -> Start {
-        self.lock().settings.project(path).start()
-    }
+
 
     /// `open_terminal`, starting with `launch`; `name` is the tab's title instead of the
     /// numbered `claude` / shell name, and `renamed` says the user chose it (a tab put back
@@ -624,7 +624,7 @@ impl Core {
         };
 
         let (start, codex) = launch.kept();
-        let session = Session { pane, input, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output, opened, elevated, start, codex, report_token };
+        let session = Session { pane, input, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output, opened, elevated, start, codex, report_token, kept: None };
         self.terminal_sessions().insert(view.id, session);
         self.held_meta(view.id);
         self.record_pids();
@@ -671,6 +671,7 @@ impl Core {
             Some(agent) => agent.tab_kind().to_string(),
             None => "shell".to_string(),
         };
+        let kept = crate::agent::foreign(&serde_json::Value::String(tab.kind.clone())).map(|word| (word.to_string(), tab.session.clone()));
         let view = {
             let mut inner = self.lock();
             inner.next_run += 1;
@@ -705,7 +706,7 @@ impl Core {
         };
         let codex = super::restore::codex_mode(tab.read_only);
         let report_token = tab.report_token.clone().filter(|token| super::codex_report::is_token(token));
-        let session = Session { pane: Pane { held, size: (cols, rows) }, input, pid, path: tab.path.clone(), scrollback, seq: 0, held: 0, wake: output, opened: Instant::now(), elevated: false, start: tab.start, codex, report_token };
+        let session = Session { pane: Pane { held, size: (cols, rows) }, input, pid, path: tab.path.clone(), scrollback, seq: 0, held: 0, wake: output, opened: Instant::now(), elevated: false, start: tab.start, codex, report_token, kept };
         self.terminal_sessions().insert(view.id, session);
         self.held_meta(view.id);
         let session = tab.session.filter(|session| is_session_id(session));
@@ -734,12 +735,12 @@ impl Core {
             self.chat_meta_sent(&tab);
             return;
         }
-        let (held, start, codex, report_token) = {
+        let (held, start, codex, report_token, kept) = {
             let sessions = self.terminal_sessions();
             let Some(session) = sessions.get(&id).filter(|session| session.pane.held_id().is_some()) else {
                 return;
             };
-            (Arc::clone(&session.pane.held), session.start, session.codex, session.report_token.clone())
+            (Arc::clone(&session.pane.held), session.start, session.codex, session.report_token.clone(), session.kept.clone())
         };
         let _sending = held.meta_lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let tab = {
@@ -747,9 +748,13 @@ impl Core {
             let Some(view) = inner.terminal_list.iter().find(|view| view.id == id) else {
                 return;
             };
+            let (kind, session) = match kept {
+                Some((word, session)) => (word, session),
+                None => (view.kind.clone(), inner.tab_seen.get(&id).map(|(_, session)| session.clone())),
+            };
             TabMeta {
                 path: view.path.clone(),
-                kind: view.kind.clone(),
+                kind,
                 name: view.name.clone(),
                 renamed: view.renamed,
                 account: view.account.clone(),
@@ -757,7 +762,7 @@ impl Core {
                 apart: view.apart,
                 start,
                 read_only: codex == CodexMode::ReadOnly,
-                session: inner.tab_seen.get(&id).map(|(_, session)| session.clone()),
+                session,
                 rest: None,
                 wait: inner.tab_waits.get(&id).cloned(),
                 report_token,
@@ -2275,6 +2280,49 @@ mod tests {
         let back = second.terminal_tabs()[0].id;
         assert_eq!(second.rest_session(back), Some((session.clone(), true)), "the tab came back without its rest");
         assert_eq!(second.resting_sessions().get(&session), Some(&7));
+        second.end_sessions_at_quit();
+        second.dispose();
+    }
+
+    /// A tab a newer Pitwall's agent ran in comes back from its holder as a shell, and its meta
+    /// keeps that agent's word, so that the newer Pitwall takes it back as its own.
+    #[test]
+    fn a_kept_tab_of_a_newer_agent_comes_back_a_shell_and_keeps_its_word() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (first, project, _) = shell_core(tmp.path());
+        first.add_project(&project).unwrap();
+        first.holds.detach_in_tests();
+        let id = first.open_terminal(&project, false, Some((80, 24))).unwrap().id;
+        let session = "9bb85e86-f618-4861-9858-03ec8fc36c28";
+        {
+            // A tab of that agent's, its session's id beside it, as the newer Pitwall's meta has it.
+            let mut inner = first.lock();
+            inner.terminal_list.iter_mut().find(|view| view.id == id).unwrap().kind = "opencode".into();
+            inner.tab_seen.insert(id, (crate::agent::Agent::Claude, session.to_string()));
+        }
+        first.held_meta(id);
+        first.keep_sessions_at_quit();
+        first.dispose();
+        drop(first);
+
+        let (second, _, _) = shell_core(tmp.path());
+        assert_eq!(second.reattach_holders(), 1);
+        let back = second.terminal_tabs()[0].id;
+        assert_eq!(second.lock().terminal_list.iter().find(|view| view.id == back).map(|view| view.kind.clone()).as_deref(), Some("shell"));
+        second.rename_terminal(back, "renamed");
+        let kinds = || -> Vec<(String, String, String)> {
+            fs::read_dir(second.cfg.settings_file.with_file_name("hold"))
+                .unwrap()
+                .filter_map(|entry| fs::read_to_string(entry.ok()?.path()).ok())
+                .filter_map(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+                .filter_map(|meta| {
+                    let tab = meta.get("tab")?;
+                    Some((tab.get("kind")?.as_str()?.to_string(), tab.get("name")?.as_str()?.to_string(), tab.get("session")?.as_str()?.to_string()))
+                })
+                .collect()
+        };
+        let kept = vec![("opencode".to_string(), "renamed".to_string(), session.to_string())];
+        assert!(wait_for(Duration::from_secs(5), || kinds() == kept), "{:?}", kinds());
         second.end_sessions_at_quit();
         second.dispose();
     }

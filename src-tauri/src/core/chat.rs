@@ -3187,6 +3187,11 @@ impl Core {
     /// record that names the chat open its session again.
     pub(super) fn chat_back_held(self: &Arc<Self>, held: hold::Held, events: mpsc::Receiver<hold::Event>, meta: &Value) -> Result<u64, bool> {
         let ended = |held: &hold::Held| Err(held.end_now());
+        // A newer Pitwall's agent's chat is ended as one of an agent that is off is: nothing here
+        // runs it.
+        if meta.get("agent").and_then(crate::agent::foreign).is_some() {
+            return ended(&held);
+        }
         let Ok(meta) = serde_json::from_value::<ChatMeta>(meta.clone()) else {
             return ended(&held);
         };

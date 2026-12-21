@@ -13,6 +13,7 @@ import { mailOn, mailSummary, needsUser } from "../../lib/mail";
 import { isMac, keys, TERMINAL_MOD } from "../../lib/platform";
 import { snapshot } from "../../lib/store";
 import type { Agent } from "../../lib/types";
+import { agentOf } from "../../lib/types";
 import DeltaMark from "../assistant/DeltaMark.vue";
 import CalendarMark from "../settings/CalendarMark.vue";
 import ClickUpMark from "../settings/ClickUpMark.vue";
@@ -41,11 +42,11 @@ const noAgent = computed(() => agentsOn.value.length === 0);
 const on = computed(() => saved.value.on && !noAgent.value);
 
 /** The agent picked while Delta is off, sent with the switch. */
-const picked = ref<Agent>(saved.value.agent);
+const picked = ref<Agent>(agentOf(saved.value.agent));
 /** The agent Delta runs as, or would: the one saved while it is on, else the one picked; one that
  * is off gives way to the first that is on. */
 const agent = computed<Agent>(() => {
-  const want = saved.value.on ? saved.value.agent : picked.value;
+  const want = saved.value.on ? agentOf(saved.value.agent) : picked.value;
   return agentOn(want) ? want : (agentsOn.value[0] ?? want);
 });
 

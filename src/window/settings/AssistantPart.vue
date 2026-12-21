@@ -15,6 +15,7 @@ import { assistantModelOf, partOf } from "../../lib/agentParts";
 import { modelLabel, modelsOf } from "../../lib/start";
 import { api, snapshot } from "../../lib/store";
 import type { Agent, AssistantAllowWord, AssistantCost, AssistantGroup, AssistantReads, AssistantSettings } from "../../lib/types";
+import { isAgent } from "../../lib/types";
 import DeltaMark from "../assistant/DeltaMark.vue";
 import VoiceSettings, { type VoiceSettingsValue } from "./VoiceSettings.vue";
 
@@ -50,7 +51,11 @@ function pickAgent(agent: Agent): void {
   void put({ agent, account: null });
 }
 
-const agent = computed(() => saved.value.agent);
+/** The agent Delta runs as; none while the settings name a newer Pitwall's agent this version
+ * doesn't know (`foreign`): no agent is shown picked and its account and model wait for a pick. */
+const known = computed<Agent | null>(() => (isAgent(saved.value.agent) ? saved.value.agent : null));
+const foreign = computed<string | null>(() => (known.value ? null : saved.value.agent));
+const agent = computed<Agent>(() => known.value ?? "claude");
 
 const accountOptions = computed<KitOption[]>(() =>
   accountsOf(agent.value).map((account) => ({ value: account.main ? "" : account.id, label: account.main ? t("accounts.main") : accountName(account) })),
@@ -193,19 +198,19 @@ const voiceValue = computed<VoiceSettingsValue>(() => ({
         <div class="row">
           <span class="name">
             <span id="as-agent">{{ t("assistant.settings.agent") }}</span>
-            <small>{{ t("assistant.settings.agentHint") }}</small>
+            <small>{{ foreign ? t("assistant.settings.agentForeign", { agent: foreign }) : t("assistant.settings.agentHint") }}</small>
           </span>
           <span data-h="seg" class="seg" role="group" aria-labelledby="as-agent">
-            <button v-for="each in AGENTS" :key="each" type="button" :aria-pressed="agent === each" :disabled="!agentOn(each)" @click="pickAgent(each)">
+            <button v-for="each in AGENTS" :key="each" type="button" :aria-pressed="known === each" :disabled="!agentOn(each)" @click="pickAgent(each)">
               <AgentMark :agent="each" :size="12" />{{ agentName(each) }}
             </button>
           </span>
         </div>
-        <div class="row">
+        <div v-if="known" class="row">
           <span class="name"><span>{{ t("assistant.settings.account") }}</span></span>
           <KitSelect class="pick" :options="accountOptions" :value="accountValue" :shown="accountOptions.length ? null : { label: t('accounts.main') }" :label="t('assistant.settings.account')" align="end" @pick="pickAccount" />
         </div>
-        <div class="row">
+        <div v-if="known" class="row">
           <span class="name"><span>{{ t("assistant.settings.model") }}</span></span>
           <KitSelect class="pick" :options="modelOptions" :value="modelValue" :label="t('assistant.settings.model')" align="end" @pick="pickModel" />
         </div>

@@ -29,7 +29,7 @@ use serde_json::{json, Value};
 
 use super::chat::{chat_program_of, ChatOpen};
 use super::*;
-use crate::agent::Agent;
+use crate::agent::{Agent, AgentWord};
 use crate::start::{ChatMode, ChatStart, CodexChatMode, CodexChatStart, CodexModel, Model};
 
 mod edit;
@@ -157,7 +157,9 @@ struct Record {
     day: u64,
     /// None after a conversation was cleared: the next message begins a new one.
     session: String,
-    agent: Agent,
+    /// Whose session it is. A newer Pitwall's agent (`AgentWord::Foreign`) goes on with no
+    /// conversation here: the next message begins a new one (`goes_on`).
+    agent: AgentWord,
     #[serde(default)]
     account: Option<String>,
     /// Delta's earlier sessions (cleared, another day's, another agent's or account's): apart as
@@ -247,7 +249,7 @@ impl Record {
     /// `today`: the same agent and account, and the same day unless a conversation lasts until a
     /// new one is begun.
     fn goes_on(&self, set: &crate::settings::AssistantSettings, agent: Agent, today: u64) -> bool {
-        !self.session.is_empty() && self.agent == agent && self.account == set.account && (set.keep == "always" || self.day == today)
+        !self.session.is_empty() && self.agent == AgentWord::Known(agent) && self.account == set.account && (set.keep == "always" || self.day == today)
     }
 }
 
@@ -276,10 +278,11 @@ pub(super) fn assistant_view(inner: &Inner) -> AssistantView {
     if !settings.on {
         return AssistantView::default();
     }
-    let agent = Agent::parse(&settings.agent).unwrap_or_default();
+    // A newer Pitwall's agent (`AssistantSettings::agent`) waits as an agent that is off does.
+    let agent = settings.agent();
     let problem = if folder_of(inner).is_none() {
         Some("folder")
-    } else if !super::agents::agent_on(inner, agent) {
+    } else if !agent.is_some_and(|agent| super::agents::agent_on(inner, agent)) {
         Some("agent")
     } else {
         None
@@ -506,10 +509,9 @@ impl Core {
             return Err(t!("assistant.error.off"));
         }
         let folder = folder.ok_or_else(|| t!("assistant.error.folder"))?;
-        let agent = Agent::parse(&settings.agent).unwrap_or_default();
-        if !self.agent_on(agent) {
+        let Some(agent) = settings.agent().filter(|agent| self.agent_on(*agent)) else {
             return Err(t!("assistant.error.agentOff"));
-        }
+        };
         let day = today();
         let fresh = |record: &Record| settings.keep == "always" || record.day == day;
         if let Some(id) = tab {
@@ -579,8 +581,8 @@ impl Core {
         }
         let was = self.assistant_record();
         let day = began.or_else(|| was.as_ref().filter(|record| record.session == session).map(|record| record.day)).unwrap_or_else(today);
-        let base = was.clone().unwrap_or(Record { day, session: String::new(), agent, account: account.clone(), past: Vec::new(), brief: None });
-        let record = Record { agent, account: account.clone(), ..base }.moved_on(session, day, today());
+        let base = was.clone().unwrap_or(Record { day, session: String::new(), agent: agent.into(), account: account.clone(), past: Vec::new(), brief: None });
+        let record = Record { agent: agent.into(), account: account.clone(), ..base }.moved_on(session, day, today());
         if was.as_ref() == Some(&record) {
             return;
         }
@@ -595,7 +597,8 @@ impl Core {
             if inner.assistant.tab != Some(id) {
                 return;
             }
-            (inner.settings.assistant.account.clone(), Agent::parse(&inner.settings.assistant.agent).unwrap_or_default())
+            let Some(agent) = inner.settings.assistant.agent() else { return };
+            (inner.settings.assistant.account.clone(), agent)
         };
         let began = self.assistant_record().filter(|record| record.session == was).map(|record| record.day);
         self.assistant_note(id, &account, agent, began);
@@ -608,9 +611,11 @@ impl Core {
         // A Codex thread's id is Codex's to give: written down once it gave it.
         let (account, agent) = {
             let inner = self.lock();
-            (inner.settings.assistant.account.clone(), Agent::parse(&inner.settings.assistant.agent).unwrap_or_default())
+            (inner.settings.assistant.account.clone(), inner.settings.assistant.agent())
         };
-        self.assistant_note(id, &account, agent, None);
+        if let Some(agent) = agent {
+            self.assistant_note(id, &account, agent, None);
+        }
         Ok(id)
     }
 
@@ -622,8 +627,7 @@ impl Core {
         let (tab, folder) = {
             let inner = self.lock();
             let set = &inner.settings.assistant;
-            let agent = Agent::parse(&set.agent).unwrap_or_default();
-            if !set.on || !super::agents::agent_on(&inner, agent) {
+            if !set.on || !set.agent().is_some_and(|agent| super::agents::agent_on(&inner, agent)) {
                 return Ok(None);
             }
             (inner.assistant.tab, folder_set(&inner))
@@ -724,7 +728,7 @@ impl Core {
             (inner.settings.assistant.clone(), folder_set(&inner))
         };
         let folder = folder.filter(there);
-        let agent = Agent::parse(&set.agent).unwrap_or_default();
+        let Some(agent) = set.agent() else { return Vec::new() };
         let Some(folder) = folder.filter(|_| set.on && self.agent_on(agent)) else {
             return Vec::new();
         };
@@ -789,10 +793,9 @@ impl Core {
             return Err(t!("assistant.error.off"));
         }
         let folder = folder.ok_or_else(|| t!("assistant.error.folder"))?;
-        let agent = Agent::parse(&set.agent).unwrap_or_default();
-        if !self.agent_on(agent) {
+        let Some(agent) = set.agent().filter(|agent| self.agent_on(*agent)) else {
             return Err(t!("assistant.error.agentOff"));
-        }
+        };
         // The record read, checked and moved on under its own lock, the open chat let go with it,
         // as a clear does; the chat is closed outside it.
         let tab = {
@@ -801,7 +804,7 @@ impl Core {
             self.assistant_log_of(agent, set.account.as_deref(), &folder, session).ok_or_else(|| t!("assistant.past.gone"))?;
             let tab = self.lock().assistant.let_go();
             let day = today();
-            self.assistant_write(&Record { agent, account: set.account.clone(), ..record }.moved_on(session.to_string(), day, day));
+            self.assistant_write(&Record { agent: agent.into(), account: set.account.clone(), ..record }.moved_on(session.to_string(), day, day));
             tab
         };
         if let Some(tab) = tab {
@@ -859,7 +862,7 @@ impl Core {
         let tab = {
             let mut inner = self.lock();
             let set = &mut inner.settings.assistant;
-            if Agent::parse(&set.agent).unwrap_or_default() != agent || set.account.as_deref() != Some(id) {
+            if set.agent() != Some(agent) || set.account.as_deref() != Some(id) {
                 return false;
             }
             set.account = None;
@@ -882,7 +885,7 @@ impl Core {
         let (moved, tab) = {
             let mut inner = self.lock();
             let set = &inner.settings.assistant;
-            if !set.on || Agent::parse(&set.agent).unwrap_or_default() != agent {
+            if !set.on || set.agent() != Some(agent) {
                 return;
             }
             let moved = match super::agents::first_on(&inner, None, |caps| caps.chat).filter(|other| *other != agent) {
@@ -972,7 +975,7 @@ impl Core {
             if !(set.on && set.brief.on) {
                 return None;
             }
-            let agent = Agent::parse(&set.agent).unwrap_or_default();
+            let agent = set.agent()?;
             if !super::agents::agent_on(&inner, agent) || !account_there(&inner, agent, set.account.as_deref()) {
                 return None;
             }
@@ -990,14 +993,14 @@ impl Core {
         }
         // Taken in memory first: a second look meanwhile finds it taken.
         self.lock().assistant.briefed = Some(day);
-        let agent = Agent::parse(&set.agent).unwrap_or_default();
+        let agent = set.agent()?;
         // Read and written under the record's own lock, as a clear and a new session write it: a
         // clear or a new conversation meanwhile is never written back over.
         let _writing = self.assistant_writing.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let record = match self.assistant_record() {
             Some(record) if record.brief == Some(day) => return None,
             Some(record) => Record { brief: Some(day), ..record },
-            None => Record { day, session: String::new(), agent, account: set.account.clone(), past: Vec::new(), brief: Some(day) },
+            None => Record { day, session: String::new(), agent: agent.into(), account: set.account.clone(), past: Vec::new(), brief: Some(day) },
         };
         self.assistant_write(&record).then_some(set.brief.at)
     }
@@ -1078,7 +1081,7 @@ impl Core {
         let assistant = {
             let inner = self.lock();
             let set = &inner.settings.assistant;
-            Agent::parse(&set.agent).unwrap_or_default() == agent && set.account.as_deref() == Some(id)
+            set.agent() == Some(agent) && set.account.as_deref() == Some(id)
         };
         AccountUses { assistant, laps: self.laps_using(agent, id) }
     }
@@ -1125,7 +1128,7 @@ mod tests {
     const DAY: u64 = 24 * 60 * 60 * 1000;
 
     fn record(session: &str, day: u64) -> Record {
-        Record { day, session: session.into(), agent: Agent::Claude, account: None, past: Vec::new(), brief: None }
+        Record { day, session: session.into(), agent: Agent::Claude.into(), account: None, past: Vec::new(), brief: None }
     }
 
     fn core_in(tmp: &Path) -> Arc<Core> {
@@ -1175,6 +1178,20 @@ mod tests {
         let record = core.assistant_record().unwrap();
         assert_eq!((record.session.as_str(), record.day), (earlier, day));
         assert_eq!(record.past.iter().map(|past| past.session.as_str()).collect::<Vec<_>>(), [open], "the one open before stays among the earlier ones");
+    }
+
+    /// A record a newer Pitwall wrote of Delta on an agent this one doesn't know: its session never
+    /// goes on here (a Claude or Codex given that id would open another agent's conversation), and
+    /// a new one begins.
+    #[test]
+    fn a_newer_agents_conversation_never_goes_on() {
+        let day = 100 * DAY;
+        let theirs: Record = serde_json::from_value(serde_json::json!({ "day": day, "session": "0b5e7c1a-0000-4000-8000-0000000000e1", "agent": "opencode" })).unwrap();
+        let set = crate::settings::AssistantSettings { keep: "always".into(), ..Default::default() };
+        for agent in Agent::ALL {
+            assert!(!theirs.goes_on(&set, agent, day), "{agent:?}");
+        }
+        assert!(record("0b5e7c1a-0000-4000-8000-0000000000e1", day).goes_on(&set, Agent::Claude, day));
     }
 
     /// Delta's sessions stay apart once their chat closed: a new one, a cleared conversation and

@@ -15,7 +15,7 @@ import { leadOf, left, pace } from "./fuel";
 import { hasAgent, lapAgent, type LapPlace, type LapView, type RunMark, type RunResult } from "./laps";
 import { atWork } from "./pages";
 import { WAIT_RANK } from "./sessions";
-import { projectAgentChoice } from "./start";
+import { projectAgentChoice, projectForeign } from "./start";
 import { api, board, fuel, laps, now, rootPlace, sessions, snapshot } from "./store";
 import { meetings } from "./meetings";
 import { AGENT_IDS } from "./types";
@@ -287,8 +287,9 @@ export function aheadItems(
 /** How a card up next is given from the Overview: as its project starts its sessions, as the
  * Board's own Give gives it (what a card was started with last is for giving it again once its
  * session closed, not for a card up next). */
-export function trayChoice(project: Project | null): AgentStartChoice {
-  return projectAgentChoice(project);
+export function trayChoice(project: Project | null): AgentStartChoice | null {
+  // A newer Pitwall's agent: none is picked here, and the core refuses the give (`give_start`).
+  return projectForeign(project) ? null : projectAgentChoice(project);
 }
 
 /* ---------- today's spans ---------- */
@@ -394,11 +395,13 @@ export const ahead = computed(() => aheadItems(lapList.value, fuels.value, waiti
 /** The cards up next of the lanes' projects, not told to wait: the tray, to drive onto their lane. */
 export const tray = computed<Card[]>(() => {
   const paths = new Set(lanes.value.map((lane) => lane.path));
-  return (board.value ?? []).filter((card) => card.column === "queued" && !card.schedule && paths.has(card.path));
+  // A card a newer Pitwall gave to an agent this one doesn't know is given only from the Board,
+  // with an agent picked for it there: the tray's give would start its project's agent.
+  return (board.value ?? []).filter((card) => card.column === "queued" && !card.schedule && !card.foreignAgent && paths.has(card.path));
 });
 
 /** A card's agent on the tray: the one its give would start. */
 export function trayAgent(card: Card): Agent {
   const project = listed.value.find((entry) => entry.path === card.path) ?? null;
-  return agentOf(trayChoice(project).agent);
+  return agentOf(trayChoice(project)?.agent);
 }

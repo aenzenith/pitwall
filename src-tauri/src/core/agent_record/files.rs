@@ -64,7 +64,7 @@ pub fn fill(world: &mut World) {
     settings.assistant = serde_json::from_value(json!({ "on": true, "agent": "claude", "account": "side", "model": "sonnet", "codexModel": "gpt-6-luna" })).unwrap();
     core.set_settings(settings);
     let chosen = |path: &str, agent: Agent| ProjectSettings {
-        agent,
+        agent: agent.into(),
         claude_model: Model::parse("opus"),
         claude_mode: Mode::Plan,
         codex_model: CodexModel::parse("gpt-6.1-terra"),

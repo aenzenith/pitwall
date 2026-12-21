@@ -925,3 +925,46 @@ fn a_phone_never_runs_a_job_held_for_the_users_look() {
     assert!(records(&core, "l-held").is_empty());
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
+
+/// A job a newer Pitwall gave to an agent this one doesn't know (`Lap::of_file`): it has no moment
+/// and never runs here, its start goes back into the file as it came (a window's save that still
+/// names that agent keeps it), and a later agent's models and modes on a known job's start
+/// (`agentStarts`) go back with it. Picking an agent in the dialog makes it this version's. Lost,
+/// the newer Pitwall's job would silently come back as Claude's.
+#[test]
+fn a_newer_agents_lap_never_runs_and_keeps_its_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let config = root.join("config");
+    fs::create_dir_all(&config).unwrap();
+    let start = serde_json::json!({ "agent": "opencode", "opencode": { "model": "big" } });
+    let starts = serde_json::json!({ "opencode": { "model": "small" } });
+    let mut theirs = serde_json::to_value(job("l-theirs", root, LapKind::Agent)).unwrap();
+    theirs["start"] = start.clone();
+    let mut ours = serde_json::to_value(job("l-ours", root, LapKind::Agent)).unwrap();
+    ours["start"] = serde_json::json!({ "agent": "codex", "agentStarts": starts });
+    fs::write(config.join("laps.json"), serde_json::json!({ "v": 1, "laps": [theirs, ours] }).to_string()).unwrap();
+
+    let core = core_at(root);
+    assert!(lock(&mut core.laps()), "the lock");
+    let held = core.laps().laps.iter().find(|lap| lap.id == "l-theirs").cloned().unwrap();
+    assert_eq!((held.foreign_agent.as_deref(), held.next_at), (Some("opencode"), None));
+    assert_eq!(serde_json::to_value(&held).unwrap()["foreignAgent"], "opencode");
+    assert_eq!(core.lap_begin_now("l-theirs", now_ms()).unwrap_err(), t!("core.laps.error.foreignAgent"));
+
+    let file = || -> serde_json::Value { serde_json::from_slice(&fs::read(config.join("laps.json")).unwrap()).unwrap() };
+    let written = |id: &str| file()["laps"].as_array().unwrap().iter().find(|lap| lap["id"] == id).cloned().unwrap();
+
+    // The window saves it with another name, the agent's word still on it: the start stays theirs.
+    core.lap_save(Lap { name: "Renamed".into(), ..held.clone() }).unwrap();
+    assert_eq!((written("l-theirs")["name"].as_str(), &written("l-theirs")["start"]), (Some("Renamed"), &start));
+    assert!(written("l-theirs").get("foreignAgent").is_none());
+    assert_eq!(written("l-ours")["start"]["agentStarts"], starts);
+    assert!(core.laps().laps.iter().find(|lap| lap.id == "l-theirs").unwrap().next_at.is_none());
+
+    // An agent picked for it: this version's job from then on.
+    let picked = Lap { foreign_agent: None, start: Start { agent: Agent::Codex, ..Start::default() }, ..held };
+    core.lap_save(picked).unwrap();
+    assert_eq!(written("l-theirs")["start"]["agent"], "codex");
+    assert!(core.laps().laps.iter().find(|lap| lap.id == "l-theirs").unwrap().foreign_agent.is_none());
+}

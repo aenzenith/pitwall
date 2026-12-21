@@ -5,7 +5,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::agent::Agent;
+use serde_json::Value;
+
+use crate::agent::{Agent, AgentWord};
 use crate::start::Start;
 
 /// What a job does when its moment comes.
@@ -263,13 +265,89 @@ pub struct Lap {
     /// The agent whose radio call added the job (`core/radio/lap_tools.rs`); none: the user made
     /// it, or changed it and saved it in the window since. Only such a job is changed or deleted
     /// over the radio; a pause, the switch or a save with nothing changed keeps it.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::agent::known_or_none")]
     pub by: Option<Agent>,
     /// The job holds a script line an agent wrote over the radio that the user hasn't read yet: it
     /// stays paused until the user resumes it in the window (`Core::lap_pause`), which alone lets
     /// it go. A window save keeps it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub review: bool,
+    /// The word of the agent a newer Pitwall gave the job to, one this version doesn't know
+    /// (`Lap::of_file`): it has no moment and never runs, its start kept as it came, until the user
+    /// picks an agent for it in its dialog (which sends the job without it). Never written into
+    /// the file: its start says it there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foreign_agent: Option<String>,
+    /// What of the job's file this version doesn't read, written back as it came.
+    #[serde(skip)]
+    pub kept: LapKept,
+}
+
+/// What of a job's file this version doesn't read (`Lap::of_file`): its start whole while it is a
+/// newer Pitwall's agent's, else the later agents' models and modes of its start (`agentStarts`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LapKept {
+    start: Option<Value>,
+    starts: Option<Value>,
+}
+
+impl Lap {
+    /// A job as `laps.json` or a backup has it (`serde_json`'s refusal for one that doesn't fit).
+    /// One a newer Pitwall gave to an agent this version doesn't know (its start's `agent`,
+    /// `agent::foreign`) keeps that start as it came and Claude's default here, has no moment and
+    /// runs never (`Laps::next_moment`, `Core::lap_begin`).
+    pub fn of_file(mut item: Value) -> serde_json::Result<Self> {
+        let mut kept = LapKept::default();
+        let mut foreign = None;
+        if let Some(fields) = item.as_object_mut() {
+            foreign = fields.get("start").and_then(|start| start.get("agent")).and_then(crate::agent::foreign).map(str::to_string);
+            if foreign.is_some() {
+                kept.start = fields.remove("start");
+                fields.remove("nextAt");
+            } else {
+                kept.starts = fields.get_mut("start").and_then(Value::as_object_mut).and_then(|start| start.remove(crate::core::board::AGENT_STARTS));
+            }
+            fields.remove("foreignAgent");
+        }
+        let mut lap: Self = serde_json::from_value(item)?;
+        lap.foreign_agent = foreign;
+        lap.kept = kept;
+        Ok(lap)
+    }
+
+    /// The job as `laps.json` and a backup keep it: what `of_file` set aside put back where it
+    /// was, and nothing that only the window is shown. A job that holds nothing set aside is
+    /// written as it always was.
+    pub fn to_file(&self) -> Value {
+        let mut value = serde_json::to_value(self).unwrap_or(Value::Null);
+        if let Some(fields) = value.as_object_mut() {
+            fields.remove("foreignAgent");
+            match (&self.foreign_agent, &self.kept.start, fields.get_mut("start")) {
+                (Some(_), Some(start), _) => {
+                    fields.insert("start".into(), start.clone());
+                }
+                (None, _, Some(Value::Object(start))) => {
+                    if let Some(starts) = &self.kept.starts {
+                        start.entry(crate::core::board::AGENT_STARTS).or_insert_with(|| starts.clone());
+                    }
+                }
+                _ => {}
+            }
+        }
+        value
+    }
+
+    /// A job the window or the radio sends back (`lap_store`) keeps what was set aside of `stored`:
+    /// its newer Pitwall's agent while the job sent still names that agent, the later agents'
+    /// models and modes always. Picking an agent in the dialog sends the job without that word: it
+    /// is this version's from then on. A new job (`stored` none) names no such agent.
+    pub fn keep_from(&mut self, stored: Option<&Lap>) {
+        let foreign = stored.filter(|stored| self.foreign_agent.is_some() && self.foreign_agent == stored.foreign_agent);
+        self.kept = LapKept { start: foreign.and_then(|stored| stored.kept.start.clone()), starts: stored.and_then(|stored| stored.kept.starts.clone()) };
+        if foreign.is_none() {
+            self.foreign_agent = None;
+        }
+    }
 }
 
 impl Default for Lap {
@@ -308,6 +386,8 @@ impl Default for Lap {
             created_at: 0,
             by: None,
             review: false,
+            foreign_agent: None,
+            kept: LapKept::default(),
         }
     }
 }
@@ -385,7 +465,8 @@ pub struct LapRun {
     pub code: Option<i32>,
     /// The agent's session (a UUID), once known.
     pub session: Option<String>,
-    pub agent: Option<Agent>,
+    /// The agent it ran, a newer Pitwall's word kept as it came (nothing here reads its session).
+    pub agent: Option<AgentWord>,
     /// The account it ran with, by id; none: the main one.
     pub account: Option<String>,
     /// The terminal tab it runs in, while it does.
@@ -415,6 +496,14 @@ pub struct RunMark {
     pub due: u64,
     pub result: Option<RunResult>,
     pub unread: bool,
+}
+
+impl LapRun {
+    /// The agent whose session it ran, as this version reads it: Claude for a run that names none
+    /// (every run before Codex), none for a newer Pitwall's agent, whose session nothing here reads.
+    pub fn agent_known(&self) -> Option<Agent> {
+        self.agent.as_ref().map_or(Some(Agent::Claude), AgentWord::known)
+    }
 }
 
 /// What a job's run in progress is at.

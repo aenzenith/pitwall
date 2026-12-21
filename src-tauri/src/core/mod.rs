@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::agent::{Agent, HookState};
+use crate::agent::{Agent, AgentWord, HookState};
 use crate::claude::{ClaudeWatch, SessionPhase, SessionState, Turn};
 use crate::codex::CodexWatch;
 use crate::git::GitInfo;

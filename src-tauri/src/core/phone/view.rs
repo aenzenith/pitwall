@@ -274,7 +274,7 @@ impl Core {
             })
             .collect();
 
-        let delta = settings.assistant.on && Agent::parse(&settings.assistant.agent).is_some_and(|agent| agent.module().chat().delta_on_phone() && self.agent_on(agent));
+        let delta = settings.assistant.on && settings.assistant.agent().is_some_and(|agent| agent.module().chat().delta_on_phone() && self.agent_on(agent));
         let view = PhoneView {
             mac: mac_name(),
             lang: snapshot.language.to_string(),

@@ -529,7 +529,7 @@ impl Core {
         };
         let (said, text): (String, Vec<&str>) = match (&result.message, &result.script) {
             (Some(message), _) if !message.trim().is_empty() => {
-                (format!("what {} last said in it", run.agent.unwrap_or(lap.start.agent).name()), message.lines().collect())
+                (format!("what {} last said in it", run.agent_known().unwrap_or(lap.start.agent).name()), message.lines().collect())
             }
             (_, Some(script)) if !script.is_empty() => ("its script's last output lines".to_string(), script.iter().map(String::as_str).collect()),
             _ if result.gone => {

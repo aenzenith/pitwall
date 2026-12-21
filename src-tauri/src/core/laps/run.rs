@@ -538,10 +538,10 @@ impl Core {
             let laps = self.laps();
             let previous = laps.runs.get(&lap.id)?.iter().rev().find(|record| record.id != run && record.ended_at.is_some() && (record.session.is_some() || record.script))?;
             let output = if previous.session.is_none() { laps.store.read_output(&lap.id, &previous.id) } else { None };
-            (previous.session.clone(), previous.agent.unwrap_or_default(), output)
+            (previous.session.clone(), previous.agent_known(), output)
         };
         let text = match session {
-            Some(session) => self.lap_message(agent, &session).0,
+            Some(session) => self.lap_message(agent?, &session).0,
             None => output.map(|lines| lines.join("\n")),
         }?;
         (!text.trim().is_empty()).then(|| tail_of(&text, PROMPT_SCRIPT_BYTES).1.to_string())
@@ -976,7 +976,7 @@ impl Core {
             };
             record.session = session;
             record.tab = tab;
-            record.agent = Some(agent);
+            record.agent = Some(agent.into());
             laps.save_runs(&planned.lap);
         }
         // Named for the VS Code extension before its log has a turn to show.

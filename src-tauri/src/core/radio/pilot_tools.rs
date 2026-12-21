@@ -31,6 +31,7 @@ const ASK_FIRST: &str =
     "The user wants to be asked before this kind of act. Put it, with the other acts of this request, in one propose card; nothing was done.";
 const ONE_CARD: &str = "A propose card needs a `title` of one short line and 1 to 20 `actions`.";
 const OVER: &str = "The user started a new conversation meanwhile: nothing was put in front of them.";
+const FOREIGN_PROJECT: &str = "This project names an agent this Pitwall doesn't know: pass `agent` to pick the one it goes to.";
 const LEFT: &str = "The user started a new conversation, or turned Delta off, meanwhile: nothing was done.";
 const WATCHED: &str = " Pitwall follows it: once its agent is done or asks the user something, you are told in a message that starts with [Pitwall/watch].";
 const UNWATCHED: &str = " Pitwall follows as many tabs as it can for this conversation already, so it doesn't follow this one: look at it with tab_list.";
@@ -372,12 +373,12 @@ impl Core {
         };
         let (on, agent) = {
             let inner = self.lock();
-            let agent = crate::agent::Agent::parse(&inner.settings.assistant.agent).unwrap_or_default();
-            (inner.settings.assistant.on && super::super::agents::agent_on(&inner, agent), agent)
+            let agent = inner.settings.assistant.agent();
+            (inner.settings.assistant.on && agent.is_some_and(|agent| super::super::agents::agent_on(&inner, agent)), agent)
         };
-        if !on {
+        let (true, Some(agent)) = (on, agent) else {
             return Reply::refused(mcp::PILOT_OFF);
-        }
+        };
         let Some(known) = mcp::pilot_tool(tool) else {
             return Reply::refused(format!("Unknown tool: {tool}"));
         };
@@ -1278,7 +1279,7 @@ impl Core {
         let Red { run, step, ids } = self.red_run(project)?;
         let agent = match text(args, "agent") {
             Some(word) => Agent::parse(word).ok_or("`agent` is claude or codex.")?,
-            None => self.give_start(&project.path).agent,
+            None => self.give_start(&project.path).ok_or(FOREIGN_PROJECT)?.agent,
         };
         Ok(serde_json::json!({ "run": run, "step": step, "agent": agent.id(), RUN_IDS: [ids.0, ids.1] }))
     }
@@ -1321,7 +1322,10 @@ impl Core {
                 Some(agent) => agent,
                 None => return refused("`agent` is claude or codex."),
             },
-            None => self.give_start(&project.path).agent,
+            None => match self.give_start(&project.path) {
+                Some(start) => start.agent,
+                None => return refused(FOREIGN_PROJECT),
+            },
         };
         if !self.agent_on(agent) {
             return refused(format!("{} is off in Pitwall.", agent.name()));
@@ -1370,10 +1374,11 @@ impl Core {
                 return Ok(());
             };
             let edited = card.edited(&picked, edits)?;
-            let agent = crate::agent::Agent::parse(&inner.settings.assistant.agent).unwrap_or_default();
-            // Delta off, or its agent, or a card of a conversation that is over: the card goes,
-            // and nothing of it runs.
-            let on = inner.settings.assistant.on && super::super::agents::agent_on(&inner, agent) && edited.epoch == inner.assistant.epoch;
+            let agent = inner.settings.assistant.agent();
+            // Delta off, or its agent (a newer Pitwall's too), or a card of a conversation that is
+            // over: the card goes, and nothing of it runs.
+            let on = inner.settings.assistant.on && agent.is_some_and(|agent| super::super::agents::agent_on(&inner, agent)) && edited.epoch == inner.assistant.epoch;
+            let agent = agent.unwrap_or_default();
             inner.assistant.proposal = None;
             (on.then_some(edited), inner.assistant.tab, agent)
         };

@@ -281,8 +281,37 @@ struct ImageEntry {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct BoardPart {
+    #[serde(serialize_with = "cards_to_file", deserialize_with = "cards_of_file")]
     cards: Vec<Card>,
     images: Vec<ImageEntry>,
+}
+
+/// The cards as the board's file keeps them (`Card::to_file`): what a newer Pitwall's agent held of
+/// one travels with it.
+fn cards_to_file<S: serde::Serializer>(cards: &[Card], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(cards.iter().map(Card::to_file))
+}
+
+/// The cards as the board's file reads them (`Card::of_file`); one that doesn't fit makes the
+/// backup a damaged one, as before.
+fn cards_of_file<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<Card>, D::Error> {
+    Vec::<Value>::deserialize(deserializer)?.into_iter().map(|item| Card::of_file(item).map_err(serde::de::Error::custom)).collect()
+}
+
+/// The laps as `laps.json` writes them (`Lap::to_file`), so what this version doesn't read of a job
+/// goes on with it.
+fn laps_to_file<S: serde::Serializer>(laps: &Option<Vec<Lap>>, serializer: S) -> Result<S::Ok, S::Error> {
+    match laps {
+        Some(laps) => serializer.collect_seq(laps.iter().map(Lap::to_file)),
+        None => serializer.serialize_none(),
+    }
+}
+
+/// The laps as `laps.json` reads them (`Lap::of_file`); one that doesn't fit makes the backup a
+/// damaged one, as before.
+fn laps_of_file<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Vec<Lap>>, D::Error> {
+    let Some(laps) = Option::<Vec<Value>>::deserialize(deserializer)? else { return Ok(None) };
+    laps.into_iter().map(|item| Lap::of_file(item).map_err(serde::de::Error::custom)).collect::<Result<Vec<_>, _>>().map(Some)
 }
 
 /// The file. A part is in it only when it was chosen.
@@ -305,8 +334,8 @@ struct Document {
     /// Each day's file as it is, by the day's name (`YYYY-MM-DD`).
     #[serde(skip_serializing_if = "Option::is_none")]
     activity: Option<BTreeMap<String, String>>,
-    /// The laps' jobs, as `for_backup` leaves them.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// The laps' jobs, as `for_backup` leaves them, in their file's form (`Lap::to_file`).
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "laps_to_file", deserialize_with = "laps_of_file")]
     laps: Option<Vec<Lap>>,
     /// The Sessions page's archive, groups and unread marks (`chat/meta.rs`: session ids and the
     /// groups' names), with the days, whose sessions they mark.
@@ -589,7 +618,7 @@ fn move_project(settings: &mut Settings, from: &str, to: &str) {
         if ours.codex_mode.is_normal() {
             ours.codex_mode = theirs.codex_mode;
         }
-        if ours.agent == Agent::default() {
+        if ours.agent == AgentWord::default() {
             ours.agent = theirs.agent;
         }
 
@@ -707,7 +736,7 @@ impl Core {
     fn backup_board(&self) -> BoardPart {
         let mut cards = self.board_state();
         for card in &mut cards {
-            card.schedule = None;
+            card.drop_schedule();
             // A task being opened is this Mac's request, and stays out.
             card.clickup_opening = None;
         }
@@ -859,7 +888,7 @@ impl Core {
             card.mail = card.mail.and_then(super::board::CardMail::of_file);
             // A card told to wait was told so where the backup was made: here it arrives as any
             // other card up next, with the model and the mode it was last started with.
-            card.schedule = None;
+            card.drop_schedule();
             found.push(Taken { card, images: held });
         }
 
@@ -1417,7 +1446,7 @@ mod tests {
         // The mode a Codex chat last took here stays: no file starts one that writes unasked.
         assert_eq!(settings.chat.codex_mode, "readOnly");
         let codex_project = settings.project(theirs);
-        assert_eq!((codex_project.agent, codex_project.codex_model, codex_project.codex_mode), (Agent::Codex, Some(crate::start::CodexModel::Sol), crate::start::CodexMode::ReadOnly));
+        assert_eq!((codex_project.agent, codex_project.codex_model, codex_project.codex_mode), (Agent::Codex.into(), Some(crate::start::CodexModel::Sol), crate::start::CodexMode::ReadOnly));
         // Projects, their settings and teams: the file's beside those that were here, and the
         // project both teams named is in the file's alone.
         assert_eq!(listed(&core), [here, theirs]);
@@ -1678,7 +1707,8 @@ mod tests {
             links: vec![link("staging")],
             claude_model: Some(crate::start::Model::Sonnet),
             claude_mode: crate::start::Mode::Plan,
-            agent: crate::agent::Agent::Claude,
+            agent: crate::agent::Agent::Claude.into(),
+            agent_starts: None,
             codex_model: None,
             codex_mode: crate::start::CodexMode::Normal,
             code: Some("PDK".into()),

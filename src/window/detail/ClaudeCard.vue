@@ -7,7 +7,8 @@ import { agentKey, ago, namesAgent, rowAgent } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { PROMPT_LEAD_MS } from "../../lib/sessions";
 import { api, now } from "../../lib/store";
-import type { Project } from "../../lib/types";
+import type { Agent, Project } from "../../lib/types";
+import { isAgent } from "../../lib/types";
 
 const props = defineProps<{ project: Project }>();
 
@@ -24,9 +25,9 @@ const finished = computed(() => {
 
 /** Whose state the card shows: the most urgent session's agent, as the project's row has it; else
  * the agent the project starts while that one is on, Claude's otherwise. */
-const agent = computed(() => {
+const agent = computed<Agent>(() => {
   const chosen = props.project.settings.agent;
-  return rowAgent(props.project) ?? (chosen && agentOn(chosen) ? chosen : "claude");
+  return rowAgent(props.project) ?? (isAgent(chosen) && agentOn(chosen) ? chosen : "claude");
 });
 
 const claudeTitle = computed(() => {

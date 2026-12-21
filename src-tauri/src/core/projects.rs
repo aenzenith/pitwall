@@ -319,6 +319,9 @@ impl Core {
             project.chat_trusted = inner.settings.project(path).chat_trusted;
             // Nor its mail rules, which are Posta's commands' alone (`core/mail/`).
             project.mail = inner.settings.project(path).mail;
+            // Nor what a newer Pitwall keeps there for its later agents (`agentStarts`), which this
+            // version never changes.
+            project.agent_starts = inner.settings.project(path).agent_starts;
             // Its lock file is looked for again where it runs now (`detect_managers`).
             let moved = inner.settings.project(path).folder != project.folder;
             if moved {

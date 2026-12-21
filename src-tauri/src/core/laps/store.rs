@@ -99,7 +99,7 @@ impl Store {
         let mut laps: Vec<Lap> = Vec::new();
         let mut left_out = 0;
         for item in items {
-            match serde_json::from_value::<Lap>(item) {
+            match Lap::of_file(item) {
                 Ok(lap) if own_id(&lap.id) && !laps.iter().any(|kept| kept.id == lap.id) => laps.push(lap),
                 _ => left_out += 1,
             }
@@ -116,6 +116,7 @@ impl Store {
         if !self.writable {
             return false;
         }
+        let laps: Vec<Value> = laps.iter().map(Lap::to_file).collect();
         let json = serde_json::json!({ "v": FILE_VERSION, "laps": laps });
         let written = serde_json::to_string_pretty(&json).map_err(|error| error.to_string()).and_then(|text| write_private(&self.laps_file(), &text).map_err(|error| error.to_string()));
         if let Err(error) = &written {

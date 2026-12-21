@@ -258,12 +258,14 @@ function projectOf(card: Card): Lane["project"] | null {
 /** A card up next given now, as the Board's own Give gives it: as its project starts its sessions;
  * its tab at the panel's size. */
 export function giveNow(card: Card): void {
-  send(card.id, () => api.boardGive(card.id, "new", panelMeasure.size(), trayChoice(projectOf(card))));
+  // A newer Pitwall's agent's card takes no pick of its project's: the core then refuses it.
+  send(card.id, () => api.boardGive(card.id, "new", panelMeasure.size(), card.foreignAgent ? null : trayChoice(projectOf(card))));
 }
 
 /** A card up next told to wait for its agent's refill, started as its project starts its sessions. */
 export function giveAtRefill(card: Card): void {
-  send(card.id, () => api.boardSchedule(card.id, trayChoice(projectOf(card))));
+  const start = card.foreignAgent ? null : trayChoice(projectOf(card));
+  if (start) send(card.id, () => api.boardSchedule(card.id, start));
 }
 
 /** A card that waits for its refill: given now (the core gives it only while it still waits). */

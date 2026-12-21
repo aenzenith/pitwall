@@ -121,8 +121,13 @@ const agent = computed<Agent>(() => lapAgent(draft));
 /** The agents on, and the job's own when it is off. */
 const agentChoices = computed<Agent[]>(() => (agentsOn.value.includes(agent.value) ? agentsOn.value : [...agentsOn.value, agent.value]));
 
+/** A newer Pitwall's agent the job was given to (`Lap.foreignAgent`): none of the agents is picked
+ * until the user picks one, which makes the job this version's. */
+const foreign = computed(() => draft.foreignAgent ?? null);
+
 function setAgent(to: Agent): void {
-  if (to === agent.value) return;
+  if (to === agent.value && !foreign.value) return;
+  delete draft.foreignAgent;
   const start = { ...draft.start };
   if (partOf(to).bare) delete start.agent;
   else start.agent = to;
@@ -305,8 +310,8 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
         <div v-if="hasAgent(draft.kind)" class="field">
           <span class="label">{{ t("laps.edit.agent") }}</span>
           <div class="agent-row">
-            <div data-h="seg" v-if="agentChoices.length > 1" class="seg" role="radiogroup" :aria-label="t('laps.edit.agent')">
-              <button v-for="one in agentChoices" :key="one" type="button" role="radio" :aria-checked="agent === one" :class="{ on: agent === one }" @click="setAgent(one)">
+            <div data-h="seg" v-if="agentChoices.length > 1 || foreign" class="seg" role="radiogroup" :aria-label="t('laps.edit.agent')">
+              <button v-for="one in agentChoices" :key="one" type="button" role="radio" :aria-checked="!foreign && agent === one" :class="{ on: !foreign && agent === one }" @click="setAgent(one)">
                 <AgentMark :agent="one" :size="11" />{{ agentName(one) }}
               </button>
             </div>
@@ -322,6 +327,7 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
               <option v-for="one in accounts" :key="one.id" :value="one.id">{{ accountName(one) }}</option>
             </select>
           </div>
+          <span v-if="foreign" class="hint">{{ t("laps.edit.agentForeign", { agent: foreign }) }}</span>
         </div>
 
         <div v-if="hasScript(draft.kind)" class="field">

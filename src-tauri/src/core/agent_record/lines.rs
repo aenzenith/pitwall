@@ -199,7 +199,7 @@ fn cards(world: &mut World) {
     }
 
     let was = world.core.settings().project(&path);
-    world.core.set_project_settings(&path, ProjectSettings { agent: Agent::Codex, codex_mode: crate::start::CodexMode::ReadOnly, ..was.clone() });
+    world.core.set_project_settings(&path, ProjectSettings { agent: Agent::Codex.into(), codex_mode: crate::start::CodexMode::ReadOnly, ..was.clone() });
     for (what, give) in [("as its Codex project says", Give::New), ("planned in its Codex project", Give::Plan)] {
         let id = card(world);
         world.road(what, TAB, |core| core.board_give(&id, give, None).unwrap());
@@ -342,7 +342,7 @@ fn mail(world: &mut World) {
     let path = world.project.clone();
     let was = world.core.settings().project(&path);
     world.road("in a project", 1, |core| core.mail_agent_ask(Some(&path), PROMPT).unwrap());
-    world.core.set_project_settings(&path, ProjectSettings { agent: Agent::Codex, codex_model: crate::start::CodexModel::parse("gpt-6-luna"), ..was.clone() });
+    world.core.set_project_settings(&path, ProjectSettings { agent: Agent::Codex.into(), codex_model: crate::start::CodexModel::parse("gpt-6-luna"), ..was.clone() });
     world.road("in a Codex project", 1, |core| core.mail_agent_ask(Some(&path), PROMPT).unwrap());
     world.core.set_project_settings(&path, was);
     world.road("in none", 1, |core| core.mail_agent_ask(None, PROMPT).unwrap());

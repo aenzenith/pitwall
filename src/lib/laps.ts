@@ -74,6 +74,10 @@ export type Lap = {
   by?: Agent;
   /** An agent wrote its script: it stays paused until the user resumes it here. */
   review?: boolean;
+  /** The word of the agent a newer Pitwall gave it to, which this one doesn't know: it never runs
+   * here, and its start is kept as it came, until an agent is picked for it (which sends the job
+   * without this). */
+  foreignAgent?: string | null;
   nextAt: number | null;
   streak: number;
   runsDone: number;

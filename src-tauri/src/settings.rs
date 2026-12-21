@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::registry::{now_ms, same_path, write_durable};
-use crate::agent::Agent;
+use crate::agent::{Agent, AgentWord};
 use crate::start::{CodexMode, CodexModel, CodexStart, Mode, Model, Start};
 
 /// A project's own command (queue worker, migrations, tests…), run from the detail panel.
@@ -69,10 +69,15 @@ pub struct ProjectSettings {
     #[serde(skip_serializing_if = "Mode::is_normal", deserialize_with = "crate::start::mode_or_normal")]
     pub claude_mode: Mode,
     /// The agent a session started here goes to when none is picked (a board card given, the
-    /// terminal panel's `+` at a click); Claude when the file names none or one this version
-    /// doesn't know.
-    #[serde(skip_serializing_if = "Agent::is_claude")]
-    pub agent: Agent,
+    /// terminal panel's `+` at a click); Claude when the file names none. One of a newer Pitwall's
+    /// is kept as it is and answers for nothing (`ProjectSettings::start`): a session of the
+    /// project then starts only with an agent picked for it.
+    #[serde(skip_serializing_if = "AgentWord::is_claude")]
+    pub agent: AgentWord,
+    /// Each later agent's model and mode for the project (`{ "<agent>": { "model", "mode" } }`), as
+    /// a newer Pitwall writes them: kept as they came and written back, read for nothing here.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "object_or_none")]
+    pub agent_starts: Option<Map<String, Value>>,
     /// The model a Codex session started here takes; none: the one Codex picks itself. One of a
     /// fixed list, whatever the file says (`start.rs`).
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::start::codex_model_or_none")]
@@ -108,6 +113,15 @@ pub struct ProjectSettings {
     /// added or used. Changed through Posta's own commands only.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "mail_rules")]
     pub mail: Vec<crate::mail::rules::Rule>,
+}
+
+/// A part a newer Pitwall writes and this one only keeps (`agentStarts`): an object as it came,
+/// nothing for anything else.
+pub fn object_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Map<String, Value>>, D::Error> {
+    Ok(match Value::deserialize(deserializer)? {
+        Value::Object(map) => Some(map),
+        _ => None,
+    })
 }
 
 /// The longest value a mail rule keeps: an address is 254 bytes at most.
@@ -482,15 +496,15 @@ fn editor_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<O
 
 impl ProjectSettings {
     /// How a session of the project starts when nothing else was chosen: its own agent, and
-    /// each agent's model and mode as its settings say.
-    pub fn start(&self) -> Start {
-        Start { agent: self.agent, model: self.claude_model, mode: self.claude_mode, codex: CodexStart { model: self.codex_model, mode: self.codex_mode } }
+    /// each agent's model and mode as its settings say. None while its agent is one this version
+    /// doesn't know: nothing starts for it but with an agent picked.
+    pub fn start(&self) -> Option<Start> {
+        self.agent.known().map(|agent| self.start_with(agent))
     }
 
-    /// `start` with another agent than the project's own: what the project's settings say for
-    /// that one.
+    /// `start` with an agent picked: what the project's settings say for that one.
     pub fn start_with(&self, agent: Agent) -> Start {
-        Start { agent, ..self.start() }
+        Start { agent, model: self.claude_model, mode: self.claude_mode, codex: CodexStart { model: self.codex_model, mode: self.codex_mode } }
     }
 
     /// Where the project at `path` runs its dev server and commands, and whose files are read
@@ -885,6 +899,10 @@ pub struct ClaudeAccount {
 pub struct AgentsSettings {
     pub claude: AgentSettings,
     pub codex: AgentSettings,
+    /// The parts of agents a newer Pitwall added (their keys): never read here, written back as they
+    /// came, so that going back to this version and on again loses no agent's switch or accounts.
+    #[serde(flatten)]
+    pub others: Map<String, Value>,
 }
 
 impl AgentsSettings {
@@ -1321,11 +1339,24 @@ impl AssistantAllow {
 }
 
 impl AssistantSettings {
+    /// The agent Delta runs with: none while the settings name a newer Pitwall's (Delta runs on
+    /// nothing until one is picked in Settings › Asistan); Claude for a word of no agent at all, as
+    /// before.
+    pub fn agent(&self) -> Option<Agent> {
+        let word = Value::String(self.agent.clone());
+        match crate::agent::foreign(&word) {
+            Some(_) => None,
+            None => Some(Agent::parse(&self.agent).unwrap_or_default()),
+        }
+    }
+
     /// The settings as they may be kept: every word one of its list, the prompt cut to its
     /// length, the models from `start.rs`'s lists alone, the voice's as the chat's are
     /// (`set_chat_settings`).
     pub fn checked(mut self) -> Self {
-        if !Agent::parse(&self.agent).is_some_and(|agent| agent.caps().chat) {
+        // A newer Pitwall's agent is kept as it is: Delta then waits for one picked (`agent`).
+        let foreign = crate::agent::foreign(&Value::String(self.agent.clone())).is_some();
+        if !foreign && !Agent::parse(&self.agent).is_some_and(|agent| agent.caps().chat) {
             self.agent = Agent::default().id().into();
         }
         if !ASSISTANT_KEEP.contains(&self.keep.as_str()) {
@@ -1428,11 +1459,12 @@ fn sessions_at_quit_or_end<'de, D: serde::Deserializer<'de>>(deserializer: D) ->
 /// What the empty terminal panel's box can open (`Settings::terminal_start`).
 pub const TERMINAL_STARTS: [&str; 4] = ["shell", "chat", "claude", "codex"];
 
-/// The empty terminal panel's pick as a file has it: one of `TERMINAL_STARTS`, none for
-/// anything else.
+/// The empty terminal panel's pick as a file has it: one of `TERMINAL_STARTS`, or a newer
+/// Pitwall's agent, kept as it came (the window opens its default for a kind it doesn't know);
+/// none for anything else.
 fn terminal_start_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
     let value = Value::deserialize(deserializer)?;
-    Ok(value.as_str().filter(|kind| TERMINAL_STARTS.contains(kind)).map(str::to_string))
+    Ok(value.as_str().filter(|kind| TERMINAL_STARTS.contains(kind) || crate::agent::foreign(&value).is_some()).map(str::to_string))
 }
 
 /// The bounds Settings › Terminal offers for the idle sessions' memory (`Settings::rest_above`),
@@ -1923,6 +1955,41 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+
+    /// Settings a newer Pitwall wrote with an agent this one doesn't know: its word on a project
+    /// (with the later agents' models and modes, `agentStarts`), its part of `agents`, Delta's agent
+    /// and the terminal's last kind are read without a start of their own here and written back as
+    /// they came. Lost, going back to this version would silently give the newer agent's work to
+    /// Claude.
+    #[test]
+    fn a_newer_agents_word_in_the_settings_is_kept_and_starts_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("settings.json");
+        let starts = json!({ "opencode": { "model": "big", "mode": "plan" } });
+        let theirs = json!({ "on": true, "radio": true });
+        fs::write(&file, json!({
+            "projects": { "/p": { "agent": "opencode", "agentStarts": starts }, "/q": { "agent": "codex", "agentStarts": starts } },
+            "agents": { "codex": { "on": true }, "opencode": theirs },
+            "assistant": { "on": true, "agent": "opencode" },
+            "terminalStart": "opencode",
+        }).to_string()).unwrap();
+
+        let settings = Settings::load(&file);
+        assert_eq!(settings.project("/p").start(), None);
+        assert_eq!(settings.project("/q").start().map(|start| start.agent), Some(Agent::Codex));
+        assert_eq!(settings.assistant.clone().checked().agent(), None);
+        assert_eq!(settings.terminal_start.as_deref(), Some("opencode"));
+
+        settings.save(&file);
+        let written: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!((&written["projects"]["/p"]["agent"], &written["projects"]["/p"]["agentStarts"]), (&json!("opencode"), &starts));
+        assert_eq!(written["projects"]["/q"]["agentStarts"], starts);
+        assert_eq!(written["agents"]["opencode"], theirs);
+        assert_eq!((&written["assistant"]["agent"], &written["terminalStart"]), (&json!("opencode"), &json!("opencode")));
+        let copy: Value = serde_json::from_slice(&fs::read(agents_file(&file)).unwrap()).unwrap();
+        assert_eq!(copy["opencode"], theirs);
+    }
 
     /// A tool that came after the settings were written starts as it starts for everyone, on or
     /// off; one the user switched off stays off, and nothing a file lacks turns a tool on that

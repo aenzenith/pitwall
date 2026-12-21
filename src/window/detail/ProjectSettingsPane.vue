@@ -11,6 +11,7 @@ import { modeLabel, modelLabel, modelsOf, modesOf, projectChoiceOf } from "../..
 import { api, snapshot } from "../../lib/store";
 import { codes } from "../../lib/tower";
 import type { Agent, Project } from "../../lib/types";
+import { isAgent } from "../../lib/types";
 
 const props = defineProps<{ project: Project }>();
 /** `edit`: the command dialog (`null` for a new command); `close`: saved, back to the details. */
@@ -96,6 +97,13 @@ async function saveSettings(): Promise<void> {
  * no other is on. */
 const agent = computed<Agent>(() => agentOf(projectSettings(props.project).agent));
 const shown = computed<Agent>(() => (multiAgent.value ? agent.value : "claude"));
+/** The word of a newer Pitwall's agent the settings name, which this version doesn't know: no
+ * agent is shown picked, nothing starts by the project's agent (the core refuses it) and the word
+ * stays in the settings until one is picked. */
+const foreign = computed<string | null>(() => {
+  const word = projectSettings(props.project).agent;
+  return word && !isAgent(word) ? word : null;
+});
 
 /** How a session of the agent shown starts in this project unless something else is picked for
  * it: a board card given, "New Claude". Kept as it is picked, as the commands are. */
@@ -229,9 +237,10 @@ function setOpen(from: OpenFrom, value: string): void {
     <section class="group" :aria-label="t(multiAgent ? 'settings.agents.agent' : 'settings.claude')">
       <div class="section-label">{{ t(multiAgent ? "settings.agents.agent" : "settings.claude") }}</div>
       <div class="picks">
-        <label v-if="multiAgent" class="pick">
+        <label v-if="multiAgent || foreign" class="pick">
           <span class="pick-name">{{ t("settings.agents.agent") }}</span>
-          <select data-h="field" :value="agent" @change="setAgent(($event.target as HTMLSelectElement).value)">
+          <select data-h="field" :value="foreign ? '' : agent" @change="setAgent(($event.target as HTMLSelectElement).value)">
+            <option v-if="foreign" value="" disabled>{{ foreign }}</option>
             <option v-for="known in agentsOn" :key="known" :value="known">{{ agentName(known) }}</option>
           </select>
         </label>
@@ -249,6 +258,7 @@ function setOpen(from: OpenFrom, value: string): void {
           </select>
         </label>
       </div>
+      <p v-if="foreign" class="hint">{{ t("detail.agentForeign", { agent: foreign }) }}</p>
     </section>
 
     <section class="group" :aria-label="t('detail.codeHeading')">

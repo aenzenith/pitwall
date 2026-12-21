@@ -2,8 +2,10 @@
 //! Each is a word of a fixed list (`Agent`) with a module of its own (`agent/claude.rs`,
 //! `agent/codex.rs`) that holds what tells it from another (`Profile`: its name, a brand never
 //! translated, its home folder, what Pitwall can do with it) and the words it is started with
-//! (`AgentModule`). Anything read from a file that isn't one of the words is Claude: every file
-//! written before there was a second agent names none.
+//! (`AgentModule`). A file that names no agent is Claude's: every file written before there was a
+//! second agent names none. A word of another agent's (`foreign`: one a newer Pitwall wrote) is
+//! never taken for one of these: what names it is set aside where it is read, and written back as
+//! it was (`AgentWord`).
 //!
 //! Which agents are on is the user's (`settings::AgentsSettings`, this Mac's own): Claude unless
 //! turned off; another one found on this Mac is on until the user turns it off, and one the user
@@ -130,12 +132,90 @@ impl Agent {
     }
 }
 
-/// Whatever a file says that isn't one of the words is Claude: another type, an agent of a newer
-/// Pitwall, nothing at all.
+/// Whatever a file says that isn't one of the words is Claude: another type, nothing at all. Where a
+/// file may name an agent of a newer Pitwall, it is read as an `AgentWord` instead, never as this.
 impl<'de> Deserialize<'de> for Agent {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(Value::deserialize(deserializer)?.as_str().and_then(Self::parse).unwrap_or_default())
     }
+}
+
+/// The word a file names an agent of another Pitwall by (one a newer version added): none of this
+/// version's, and of an agent id's shape (a few lowercase letters, digits, `-` or `_`). Anything
+/// else that isn't one of the words (another type, nothing, a word of another shape) is Claude, as
+/// before.
+pub fn foreign(value: &Value) -> Option<&str> {
+    value.as_str().filter(|word| Agent::parse(word).is_none() && (1..=32).contains(&word.len()) && word.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'))
+}
+
+/// An agent as a file names it: one of this version's, or the word of another's (`foreign`),
+/// which nothing here runs and which is written back as it was. Nothing, or anything else, is
+/// Claude, as `Agent` reads it, and is written as Claude always was.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AgentWord {
+    Known(Agent),
+    Foreign(String),
+}
+
+impl Default for AgentWord {
+    fn default() -> Self {
+        Self::Known(Agent::default())
+    }
+}
+
+impl From<Agent> for AgentWord {
+    fn from(agent: Agent) -> Self {
+        Self::Known(agent)
+    }
+}
+
+impl AgentWord {
+    /// The agent it names, when it is one of this version's.
+    pub fn known(&self) -> Option<Agent> {
+        match self {
+            Self::Known(agent) => Some(*agent),
+            Self::Foreign(_) => None,
+        }
+    }
+
+    /// The word of an agent this version doesn't know.
+    pub fn foreign(&self) -> Option<&str> {
+        match self {
+            Self::Known(_) => None,
+            Self::Foreign(word) => Some(word),
+        }
+    }
+
+    pub fn is_claude(&self) -> bool {
+        *self == Self::Known(Agent::Claude)
+    }
+}
+
+impl Serialize for AgentWord {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Known(agent) => agent.serialize(serializer),
+            Self::Foreign(word) => serializer.serialize_str(word),
+        }
+    }
+}
+
+/// Never refused: a word of another agent's is kept, anything else is read as `Agent` reads it.
+impl<'de> Deserialize<'de> for AgentWord {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        Ok(match foreign(&value) {
+            Some(word) => Self::Foreign(word.to_string()),
+            None => Self::Known(value.as_str().and_then(Agent::parse).unwrap_or_default()),
+        })
+    }
+}
+
+/// An agent a file may name or not (who added a card or a lap over the radio): one of this
+/// version's, nothing for anything else, so that a word this version doesn't know leaves it the
+/// user's, which the radio changes the least.
+pub fn known_or_none<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Agent>, D::Error> {
+    Ok(Value::deserialize(deserializer)?.as_str().and_then(Agent::parse))
 }
 
 /// What Pitwall can do with an agent, as data the window draws from.
@@ -378,21 +458,28 @@ mod tests {
     /// Files of today name no agent, and a newer Pitwall may name one this one doesn't know:
     /// either way the session, card or project is Claude's, and the file still reads.
     #[test]
-    fn whatever_isnt_a_known_agent_is_claude() {
-        #[derive(Deserialize)]
+    fn another_agents_word_is_kept_apart_and_anything_else_is_claude() {
+        #[derive(Deserialize, Serialize)]
         struct Holder {
             #[serde(default)]
-            agent: Agent,
+            agent: AgentWord,
         }
         let read = |json: serde_json::Value| serde_json::from_value::<Holder>(json).unwrap().agent;
-        assert_eq!(read(serde_json::json!({})), Agent::Claude);
-        assert_eq!(read(serde_json::json!({ "agent": "codex" })), Agent::Codex);
-        for odd in [serde_json::json!("opencode"), serde_json::json!("Codex"), serde_json::json!(" codex"), serde_json::json!(7), serde_json::json!(null), serde_json::json!(["codex"])] {
-            assert_eq!(read(serde_json::json!({ "agent": odd })), Agent::Claude, "{odd}");
+        assert_eq!(read(serde_json::json!({})), AgentWord::Known(Agent::Claude));
+        assert_eq!(read(serde_json::json!({ "agent": "codex" })), AgentWord::Known(Agent::Codex));
+        // A newer Pitwall's agent is never one of these, and goes back into the file as it came.
+        let foreign = read(serde_json::json!({ "agent": "opencode" }));
+        assert_eq!((foreign.known(), foreign.foreign()), (None, Some("opencode")));
+        assert_eq!(serde_json::to_value(Holder { agent: foreign }).unwrap(), serde_json::json!({ "agent": "opencode" }));
+        for odd in [serde_json::json!("Codex"), serde_json::json!(" codex"), serde_json::json!(""), serde_json::json!("a".repeat(33)), serde_json::json!(7), serde_json::json!(null), serde_json::json!(["codex"])] {
+            assert_eq!(read(serde_json::json!({ "agent": odd })), AgentWord::Known(Agent::Claude), "{odd}");
         }
         for agent in Agent::ALL {
             assert_eq!(serde_json::to_value(agent).unwrap(), serde_json::json!(agent.id()));
-            assert_eq!(read(serde_json::json!({ "agent": agent.id() })), agent);
+            assert_eq!(read(serde_json::json!({ "agent": agent.id() })), AgentWord::Known(agent));
+            assert_eq!(serde_json::from_value::<Agent>(serde_json::json!(agent.id())).unwrap(), agent);
         }
+        // Where no word of another agent's can be (none of the boundaries), `Agent` stays as it was.
+        assert_eq!(serde_json::from_value::<Agent>(serde_json::json!("opencode")).unwrap(), Agent::Claude);
     }
 }

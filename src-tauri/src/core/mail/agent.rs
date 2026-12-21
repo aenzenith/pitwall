@@ -92,7 +92,11 @@ impl Core {
         let (settings, picked) = {
             let inner = self.lock();
             let settings = project.as_deref().map(|path| inner.settings.project(path));
-            let wanted = settings.as_ref().map(|settings| settings.agent);
+            // A project that names a newer Pitwall's agent has none of these write for it.
+            if settings.as_ref().is_some_and(|settings| settings.agent.known().is_none()) {
+                return Err(Problem::Agent);
+            }
+            let wanted = settings.as_ref().and_then(|settings| settings.agent.known());
             let picked = super::super::agents::first_on(&inner, wanted, |caps| caps.background);
             (settings, picked)
         };

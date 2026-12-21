@@ -1973,7 +1973,7 @@ impl StartChoice {
 pub fn board_schedule(state: State<'_, AppState>, id: String, start: Option<StartChoice>) -> Result<(), String> {
     let start = match start {
         Some(start) => start.gated(),
-        None => state.core.board_start(&id).ok_or_else(|| format!("no such card: {id}"))?,
+        None => state.core.board_start(&id)?,
     };
     let at = state.fuel.refill_of(start.agent).ok_or_else(|| t!("core.start.noRefill"))?;
     state.core.board_schedule(&id, at, true, start)

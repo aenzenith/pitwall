@@ -319,7 +319,36 @@ pub struct Card {
     /// that doesn't hold to `CardMail::of_file` is no bond.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "part_or_none")]
     pub mail: Option<CardMail>,
+    /// The word of the agent a newer Pitwall gave it to, one this version doesn't know
+    /// (`Card::of_file`): it holds no start, schedule or session here, is given nothing and waits
+    /// for no refill until the user gives it to an agent picked for it (`Card::own`). Shown to the
+    /// window alone, never written into the file.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub foreign_agent: Option<String>,
+    /// What of the card's file this version doesn't read, written back as it came.
+    #[serde(skip)]
+    pub(super) kept: CardKept,
 }
+
+/// What of a card's file this version doesn't read (`Card::of_file`), kept to be written back as it
+/// came (`Card::to_file`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CardKept {
+    /// Its start, its schedule and its session while they are a newer Pitwall's agent's, by their
+    /// key in the card: each put back while the card holds none of its own.
+    parts: Vec<(&'static str, Value)>,
+    /// The later agents' models and modes (`agentStarts`) of its start and of its schedule's start,
+    /// put back into each while it is there.
+    starts: Option<Value>,
+    schedule_starts: Option<Value>,
+}
+
+/// The parts of a card that go with the agent it was given to: set aside whole while that agent is
+/// a newer Pitwall's (`Card::of_file`).
+const AGENT_PARTS: [&str; 3] = ["start", "schedule", "session"];
+
+/// Where a newer Pitwall writes each later agent's model and mode in a start (`CardKept::starts`).
+pub(super) const AGENT_STARTS: &str = "agentStarts";
 
 /// A card's mail (`Card::mail`): the account it came to and its Message-ID. Nothing else of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -479,6 +508,68 @@ impl Card {
     pub(super) fn agent(&self) -> Agent {
         self.start.map(|start| start.agent).unwrap_or_default()
     }
+
+    /// A card as the board's file or a backup has it (`serde_json`'s refusal for one that doesn't
+    /// fit). One that a newer Pitwall gave to an agent this version doesn't know (its start's or its
+    /// schedule's `agent`, `agent::foreign`) has its start, its schedule and its session set aside
+    /// whole (`CardKept`): nothing gives it, it waits for no refill and its session is followed
+    /// nowhere (none being its own here), until the user gives it to an agent picked for it.
+    pub(super) fn of_file(mut item: Value) -> serde_json::Result<Self> {
+        let mut kept = CardKept::default();
+        let mut foreign = None;
+        if let Some(fields) = item.as_object_mut() {
+            let word = |part: Option<&Value>| part.and_then(|part| part.get("agent")).and_then(crate::agent::foreign).map(str::to_string);
+            foreign = word(fields.get("start")).or_else(|| word(fields.get("schedule").and_then(|schedule| schedule.get("start"))));
+            if foreign.is_some() {
+                kept.parts = AGENT_PARTS.into_iter().filter_map(|key| Some((key, fields.remove(key)?))).collect();
+            } else {
+                let starts = |start: Option<&mut Value>| start.and_then(Value::as_object_mut).and_then(|start| start.remove(AGENT_STARTS));
+                kept.starts = starts(fields.get_mut("start"));
+                kept.schedule_starts = starts(fields.get_mut("schedule").and_then(|schedule| schedule.get_mut("start")));
+            }
+        }
+        let mut card: Self = serde_json::from_value(item)?;
+        card.foreign_agent = foreign;
+        card.kept = kept;
+        Ok(card)
+    }
+
+    /// The card as the board's file and a backup keep it: what `of_file` set aside put back where
+    /// it was, and nothing that only the window is shown. A card that holds nothing set aside is
+    /// written as it always was.
+    pub(super) fn to_file(&self) -> Value {
+        let mut value = serde_json::to_value(self).unwrap_or(Value::Null);
+        if let Some(fields) = value.as_object_mut() {
+            fields.remove("foreignAgent");
+            for (key, part) in &self.kept.parts {
+                if fields.get(*key).is_none_or(Value::is_null) {
+                    fields.insert(key.to_string(), part.clone());
+                }
+            }
+            let put = |start: Option<&mut Value>, starts: &Option<Value>| {
+                if let (Some(Value::Object(start)), Some(starts)) = (start, starts) {
+                    start.entry(AGENT_STARTS).or_insert_with(|| starts.clone());
+                }
+            };
+            put(fields.get_mut("start"), &self.kept.starts);
+            put(fields.get_mut("schedule").and_then(|schedule| schedule.get_mut("start")), &self.kept.schedule_starts);
+        }
+        value
+    }
+
+    /// Given or told to wait with an agent the user picked, or linked to a session of one: what a
+    /// newer Pitwall's agent held of it is let go, and it is this version's card from then on.
+    pub(super) fn own(&mut self) {
+        self.foreign_agent = None;
+        self.kept.parts.clear();
+    }
+
+    /// Its schedule is this Mac's own (a backup's card waits for nothing): set aside, it goes too.
+    pub(super) fn drop_schedule(&mut self) {
+        self.schedule = None;
+        self.kept.parts.retain(|(key, _)| *key != "schedule");
+        self.kept.schedule_starts = None;
+    }
 }
 
 pub(super) struct Board {
@@ -602,7 +693,8 @@ impl Board {
             let _ = fs::create_dir_all(parent);
         }
 
-        let json = serde_json::json!({ "version": FILE_VERSION, "cards": self.cards });
+        let cards: Vec<Value> = self.cards.iter().map(Card::to_file).collect();
+        let json = serde_json::json!({ "version": FILE_VERSION, "cards": cards });
         let written = serde_json::to_string_pretty(&json).map_err(|error| error.to_string()).and_then(|text| write_durable(&self.file, &text).map_err(|error| error.to_string()));
         if let Err(error) = &written {
             eprintln!("[pitwall] {} could not be written: {error}", self.file.display());
@@ -795,7 +887,7 @@ fn read_cards(file: &Path, now: u64) -> (Vec<Card>, bool, bool, Vec<Card>) {
     let mut cards: Vec<Card> = Vec::new();
     let mut unusable = 0;
     for item in items {
-        match serde_json::from_value::<Card>(item.clone()) {
+        match Card::of_file(item.clone()) {
             Ok(card) if !card.id.is_empty() && !cards.iter().any(|c| c.id == card.id) => cards.push(card),
             _ => unusable += 1,
         }
@@ -1132,6 +1224,8 @@ impl Core {
             clickup,
             clickup_opening: None,
             mail,
+            foreign_agent: None,
+            kept: CardKept::default(),
         };
         board.cards.push(card.clone());
         board.place(&card.id, Column::Queued, usize::MAX, now);
@@ -1283,7 +1377,7 @@ impl Core {
     /// of its project's, the project's model and mode for it.
     pub(super) fn board_give_unasked(self: &Arc<Self>, id: &str, agent: Option<Agent>) -> Result<Option<TerminalView>, String> {
         let path = self.board().find(id).map(|card| card.path.clone()).ok_or_else(|| no_card(id))?;
-        let chosen = agent.map(|agent| Start { agent, ..self.give_start(&path) });
+        let chosen = agent.map(|agent| self.lock().settings.project(&path).start_with(agent));
         self.board_give_as(id, Give::New, chosen, None, true)
     }
 
@@ -1294,6 +1388,14 @@ impl Core {
                 return Ok(None);
             }
             let card = board.find_mut(id).ok_or_else(|| no_card(id))?;
+            // A newer Pitwall's agent's card goes only to an agent the user picks for it, never on
+            // with a session of that agent's.
+            if card.foreign_agent.is_some() {
+                if chosen.is_none() || give == Give::Continue {
+                    return Err(t!("core.board.error.foreignAgent"));
+                }
+                card.own();
+            }
             let waited = card.schedule.take();
             let card = card.clone();
             // Taken from the line by hand: the next in line waits for it too.
@@ -1310,7 +1412,10 @@ impl Core {
         };
 
         let kept = card.start.filter(|_| give == Give::Continue);
-        let mut start = chosen.or(waited.map(|schedule| schedule.start)).or(kept).unwrap_or_else(|| self.give_start(&card.path));
+        let Some(mut start) = chosen.or(waited.map(|schedule| schedule.start)).or(kept).or_else(|| self.give_start(&card.path)) else {
+            self.board().giving.remove(id);
+            return Err(t!("core.board.error.foreignProject"));
+        };
         if give == Give::Plan {
             start.mode = Mode::Plan;
         }
@@ -1321,20 +1426,31 @@ impl Core {
     }
 
     /// How card `id` starts when nothing is chosen for it: as its project's settings say
-    /// (`give_start`).
-    pub fn board_start(&self, id: &str) -> Option<Start> {
-        let path = self.board().find(id)?.path.clone();
-        Some(self.give_start(&path))
+    /// (`give_start`). A card a newer Pitwall gave to an agent this one doesn't know has none, nor
+    /// has one of a project that names such an agent: each starts only with an agent picked for it.
+    pub fn board_start(&self, id: &str) -> Result<Start, String> {
+        let (path, foreign) = {
+            let board = self.board();
+            let card = board.find(id).ok_or_else(|| format!("no such card: {id}"))?;
+            (card.path.clone(), card.foreign_agent.is_some())
+        };
+        if foreign {
+            return Err(t!("core.board.error.foreignAgent"));
+        }
+        self.give_start(&path).ok_or_else(|| t!("core.board.error.foreignProject"))
     }
 
     /// How a card of the project at `path` starts when nothing is chosen for it: with the agent,
     /// the model and the mode of the project's settings, while that agent is on; else with the
-    /// first agent that is, and the project's model and mode for it. Not under the board's lock:
-    /// it takes the core's.
-    pub(super) fn give_start(&self, path: &str) -> Start {
-        let start = self.project_start(path);
-        let agent = super::agents::first_on(&self.lock(), Some(start.agent), |caps| caps.start).unwrap_or(start.agent);
-        Start { agent, ..start }
+    /// first agent that is, and the project's model and mode for it. None while the project names
+    /// a newer Pitwall's agent: a session of it starts only with an agent picked for it. Not under
+    /// the board's lock: it takes the core's.
+    pub(super) fn give_start(&self, path: &str) -> Option<Start> {
+        let inner = self.lock();
+        let project = inner.settings.project(path);
+        let own = project.start()?.agent;
+        let agent = super::agents::first_on(&inner, Some(own), |caps| caps.start).unwrap_or(own);
+        Some(project.start_with(agent))
     }
 
     /// "Give now" on a card that waits for its moment: given at once, with what was chosen for
@@ -1396,6 +1512,7 @@ impl Core {
             return Err(t!("core.start.noRefill"));
         }
         card.schedule = Some(Schedule { at, refill, start, line: false });
+        card.own();
         self.board_changed(board);
         Ok(())
     }
@@ -1735,6 +1852,7 @@ impl Core {
         let now = now_ms();
         let mut board = self.board();
         let card = board.place(id, Column::Claude, usize::MAX, now).ok_or_else(|| no_card(id))?;
+        card.own();
         if card.agent() != agent {
             card.start = Some(linked);
         }
@@ -2062,7 +2180,100 @@ mod tests {
             clickup: None,
             clickup_opening: None,
             mail: None,
+            foreign_agent: None,
+            kept: CardKept::default(),
         }
+    }
+
+    /// A card a newer Pitwall gave to an agent this one doesn't know (`Card::of_file`): it is read
+    /// with the rest, never given by its project's start nor waiting for its moment, and its start,
+    /// its moment and its session go back into the board's file and a backup as they came; a later
+    /// agent's models and modes on a known card's start (`agentStarts`) go back with it. Lost, the
+    /// newer Pitwall's card would silently come back as Claude's.
+    #[test]
+    fn a_newer_agents_card_is_kept_whole_and_given_only_to_an_agent_picked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config = tmp.path().join("config");
+        fs::create_dir_all(&config).unwrap();
+        let path = "/Users/me/projects/paddock";
+        let start = serde_json::json!({ "agent": "opencode", "opencode": { "model": "big" } });
+        let foreign = serde_json::json!({ "id": "f", "path": path, "title": "Theirs", "note": "", "column": "queued", "createdAt": 1, "movedAt": 1,
+            "session": "9bb85e86-f618-4861-9858-03ec8fc36c28", "start": start, "schedule": { "at": now_ms() + 60_000, "refill": true, "start": start } });
+        let starts = serde_json::json!({ "opencode": { "model": "small", "mode": "plan" } });
+        let known = serde_json::json!({ "id": "k", "path": path, "title": "Ours", "note": "", "column": "queued", "createdAt": 1, "movedAt": 1,
+            "start": { "agent": "codex", "agentStarts": starts } });
+        let plain = serde_json::json!({ "id": "p", "path": path, "title": "Plain", "note": "", "column": "queued", "createdAt": 1, "movedAt": 1 });
+        // Given there, at work and in review: their sessions are that agent's, never followed here.
+        let (working, resting) = ("9bb85e86-f618-4861-9858-03ec8fc36c29", "9bb85e86-f618-4861-9858-03ec8fc36c30");
+        let at_work = serde_json::json!({ "id": "fa", "path": path, "title": "Theirs at work", "note": "", "column": "claude", "createdAt": 1, "movedAt": 1,
+            "givenAt": 1, "worked": true, "session": working, "start": start });
+        let in_review = serde_json::json!({ "id": "fr", "path": path, "title": "Theirs in review", "note": "", "column": "review", "createdAt": 1, "movedAt": 1,
+            "givenAt": 1, "rested": true, "session": resting, "start": start });
+        fs::write(config.join("board.json"), serde_json::json!({ "version": 1, "cards": [foreign, known, plain, at_work, in_review] }).to_string()).unwrap();
+        let core = Core::new(
+            CoreConfig {
+                registry_dir: tmp.path().join("registry"),
+                claude_dir: tmp.path().join("claude").join("projects"),
+                codex_home: tmp.path().join("codex"),
+                settings_file: config.join("settings.json"),
+                claude_settings: tmp.path().join("claude").join("settings.json"),
+                legacy_registries: Vec::new(),
+                title: "Pitwall".into(),
+            },
+            Arc::new(|_| {}),
+        );
+
+        // Shown as up next with its agent's word, and nothing of it to give or follow.
+        let shown = core.board_state().into_iter().find(|card| card.id == "f").unwrap();
+        assert_eq!((shown.foreign_agent.as_deref(), shown.start, shown.schedule.is_none(), shown.session.as_deref()), (Some("opencode"), None, true, None));
+        assert_eq!(serde_json::to_value(&shown).unwrap()["foreignAgent"], "opencode");
+        for give in [Give::New, Give::Continue] {
+            assert_eq!(core.board_give("f", give, None).unwrap_err(), t!("core.board.error.foreignAgent"));
+        }
+        // Nor told to wait for a refill as its project starts its sessions (the tray's "at the refill").
+        assert_eq!(core.board_start("f").unwrap_err(), t!("core.board.error.foreignAgent"));
+        let mut given = Vec::new();
+        core.board_due_at(now_ms() + 120_000, &mut |card, _| {
+            given.push(card.id.clone());
+            Ok(())
+        });
+        assert!(given.is_empty(), "a newer agent's card waits for no moment here: {given:?}");
+
+        // Its sessions' ends and turns move none of them: this Pitwall follows no session of theirs.
+        {
+            let mut inner = core.lock();
+            for (id, phase, ended) in [(working, SessionPhase::Idle, true), (resting, SessionPhase::Working, false)] {
+                inner.scanned.push(SessionState { id: id.into(), agent: Agent::Claude, path: String::new(), folder: None, title: None, phase, turn: None, since: Some(now_ms()), hooked: true, ended, tool: None, subagents: 0, helping: 0, interrupted: false, background: None, turn_open: false });
+            }
+        }
+        core.follow_board();
+        core.follow_board();
+        let shown = core.board_state();
+        let of = |id: &str| shown.iter().find(|card| card.id == id).map(|card| (card.column, card.session.clone(), card.foreign_agent.clone())).unwrap();
+        assert_eq!(of("fa"), (Column::Claude, None, Some("opencode".into())));
+        assert_eq!(of("fr"), (Column::Review, None, Some("opencode".into())));
+
+        // Written again (another card's edit), the file holds what it held.
+        core.board_edit("p", "Plain, edited", "", &[]).unwrap();
+        let file: Value = serde_json::from_slice(&fs::read(config.join("board.json")).unwrap()).unwrap();
+        let written = |id: &str| file["cards"].as_array().unwrap().iter().find(|card| card["id"] == id).cloned().unwrap();
+        let theirs = written("f");
+        assert_eq!((&theirs["start"], &theirs["schedule"]["start"], &theirs["session"]), (&start, &start, &foreign["session"]));
+        assert!(theirs.get("foreignAgent").is_none());
+        assert_eq!(written("k")["start"]["agentStarts"], starts);
+        for (id, column, session) in [("fa", "claude", working), ("fr", "review", resting)] {
+            let theirs = written(id);
+            assert_eq!((&theirs["column"], &theirs["session"], &theirs["start"]), (&serde_json::json!(column), &serde_json::json!(session), &start), "{id}");
+        }
+
+        // A backup takes them as the file does.
+        let backup = tmp.path().join("backup.json");
+        core.backup_write(&backup, super::super::backup::BackupParts { settings: false, projects: false, board: true, activity: false, laps: false }).unwrap();
+        let document: Value = serde_json::from_slice(&fs::read(&backup).unwrap()).unwrap();
+        let cards = document.pointer("/board/cards").and_then(Value::as_array).unwrap();
+        let theirs = cards.iter().find(|card| card["id"] == "f").unwrap();
+        assert_eq!((&theirs["start"], theirs.get("foreignAgent")), (&start, None));
+        assert_eq!(cards.iter().find(|card| card["id"] == "k").unwrap()["start"]["agentStarts"], starts);
     }
 
     /// The board is the only copy of what the user wrote: it comes back whole after a restart,
@@ -2895,7 +3106,9 @@ mod tests {
         assert_eq!(back.cards, codex.cards);
         assert_eq!((back.cards[0].schedule.map(|schedule| schedule.start.agent), back.cards[1].agent()), (Some(Agent::Codex), Agent::Codex));
 
-        // Parts that don't fit cost only themselves: the cards and the file stay.
+        // Parts that don't fit cost only themselves: the cards and the file stay. An agent's word
+        // of no agent here is a newer Pitwall's: its card's start is set aside whole, its words
+        // reaching no command line (`Card::of_file`).
         let mut odd: Value = serde_json::from_str(&before).unwrap();
         odd["cards"][0]["schedule"] = serde_json::json!({ "at": "at four", "start": { "model": "sonnet" } });
         odd["cards"][0]["start"] = serde_json::json!("opus");
@@ -2906,7 +3119,7 @@ mod tests {
         assert!(read.writable);
         assert_eq!(read.cards.iter().map(|card| card.title.as_str()).collect::<Vec<_>>(), ["Invoice header", "Coupon rounding"]);
         assert_eq!((read.cards[0].schedule, read.cards[0].start), (None, None));
-        assert_eq!((read.cards[1].schedule, read.cards[1].start), (None, Some(Start::default())));
+        assert_eq!((read.cards[1].schedule, read.cards[1].start, read.cards[1].foreign_agent.as_deref()), (None, None, Some("gemini")));
         let aside = fs::read_dir(file.parent().unwrap()).unwrap().flatten().filter(|entry| entry.file_name().to_string_lossy().contains(".broken-")).count();
         assert_eq!(aside, 0);
 

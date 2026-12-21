@@ -89,7 +89,7 @@ pub struct Reopened {
 impl Reopened {
     fn of(tabs: &[Tab]) -> Reopened {
         let projects: HashSet<&str> = tabs.iter().map(|tab| tab.path.as_str()).collect();
-        let of = |agent: Agent| tabs.iter().filter(|tab| tab.session.is_some() && tab.agent == agent).map(|tab| folder_name(&tab.path)).collect();
+        let of = |agent: Agent| tabs.iter().filter(|tab| tab.session.is_some() && tab.agent.known() == Some(agent)).map(|tab| folder_name(&tab.path)).collect();
         Reopened {
             claude: of(Agent::Claude),
             codex: of(Agent::Codex),
@@ -131,9 +131,10 @@ pub(super) struct Tab {
     pub(super) renamed: bool,
     /// The agent's session running in it.
     pub(super) session: Option<String>,
-    /// Whose that session is; none written (every record before Codex): Claude's.
-    #[serde(default, skip_serializing_if = "Agent::is_claude")]
-    pub(super) agent: Agent,
+    /// Whose that session is; none written (every record before Codex): Claude's. A newer
+    /// Pitwall's agent (`AgentWord::Foreign`) opens no tab.
+    #[serde(default, skip_serializing_if = "AgentWord::is_claude")]
+    pub(super) agent: AgentWord,
     /// The shell of the list it ran on Windows; none comes back as Command Prompt there, and
     /// elsewhere as the user's own shell.
     #[serde(default, deserialize_with = "shell_or_none", skip_serializing_if = "Option::is_none")]
@@ -336,7 +337,7 @@ impl Core {
                         name: view.name.clone(),
                         renamed: view.renamed,
                         session: Some(chat.session),
-                        agent: chat.agent,
+                        agent: chat.agent.into(),
                         shell: None,
                         account: view.account.clone(),
                         kind: Some(super::chat::CHAT.into()),
@@ -361,7 +362,7 @@ impl Core {
                     name: view.name.clone(),
                     renamed: view.renamed,
                     session: session.map(|(id, _, _)| id.clone()),
-                    agent,
+                    agent: agent.into(),
                     shell: view.shell,
                     account: tab_account(view, agent),
                     kind: None,
@@ -419,7 +420,7 @@ impl Core {
         // A tab whose holder is a process of its own runs on; any other ends with Pitwall and is
         // opened again, cut off at what it was doing.
         let (running, reopened): (Vec<Tab>, Vec<Tab>) = standing.tabs.into_iter().partition(|tab| tab.hold.is_some());
-        cut.extend(reopened.iter().filter(|tab| tab.cut).map(|tab| Cut { kind: if tab.session.is_some() { tab.agent.id() } else { "shell" }, project: folder_name(&tab.path), name: tab.name.clone() }));
+        cut.extend(reopened.iter().filter(|tab| tab.cut).map(|tab| Cut { kind: match tab.agent.known() { Some(agent) if tab.session.is_some() => agent.id(), _ => "shell" }, project: folder_name(&tab.path), name: tab.name.clone() }));
         cut.extend(
             standing.commands.iter().filter(|(_, _, _, again)| !again).map(|(path, _, name, _)| Cut { kind: "command", project: folder_name(path), name: name.clone() }),
         );
@@ -509,8 +510,8 @@ impl Core {
                         // counts it with the rest.
                         restored.kept += 1;
                         restored.terminals += 1;
-                        if held.session.is_some() {
-                            *restored.sessions.entry(tab.agent).or_default() += 1;
+                        if let (Some(_), Some(agent)) = (&held.session, tab.agent.known()) {
+                            *restored.sessions.entry(agent).or_default() += 1;
                         }
                         continue;
                     }
@@ -519,10 +520,14 @@ impl Core {
                     None => tab.session = held.session,
                 }
             }
+            // A newer Pitwall's agent's session opens no tab here.
+            let Some(agent) = tab.agent.known().or(tab.session.is_none().then_some(Agent::Claude)) else {
+                continue;
+            };
             // An agent's session while that agent is off comes back as a shell: nothing of it is read.
-            let session = tab.session.filter(|id| is_session_id(id)).filter(|_| self.agent_on(tab.agent));
+            let session = tab.session.filter(|id| is_session_id(id)).filter(|_| self.agent_on(agent));
             let launch = match &session {
-                Some(session) => Launch::resume(tab.agent, session.clone(), tab.read_only),
+                Some(session) => Launch::resume(agent, session.clone(), tab.read_only),
                 None => Launch::Shell { shell: tab.shell, elevated: false },
             };
             let name: String = tab.name.trim().chars().take(TAB_NAME_MAX).collect();
@@ -553,7 +558,7 @@ impl Core {
             restored.terminals += 1;
             match session {
                 Some(session) => {
-                    *restored.sessions.entry(tab.agent).or_default() += 1;
+                    *restored.sessions.entry(agent).or_default() += 1;
                     self.board_resumed(&session, id);
                 }
                 None => self.seed_terminal(id, &replay(&tab.scrollback, tab.cut, record.at)),
@@ -617,7 +622,7 @@ mod tests {
 
     #[cfg(unix)]
     fn tab(path: &str, session: Option<&str>) -> Tab {
-        Tab { id: 0, path: path.into(), name: "zsh".into(), renamed: false, session: session.map(str::to_string), agent: Agent::Claude, shell: None, account: None, kind: None, pinned: false, read_only: false, cut: false, cols: 80, rows: 24, scrollback: "old output\r\n".into(), held: None, hold: None }
+        Tab { id: 0, path: path.into(), name: "zsh".into(), renamed: false, session: session.map(str::to_string), agent: Agent::Claude.into(), shell: None, account: None, kind: None, pinned: false, read_only: false, cut: false, cols: 80, rows: 24, scrollback: "old output\r\n".into(), held: None, hold: None }
     }
 
     fn write(core: &Core, at: u64, servers: Vec<String>, tabs: Vec<Tab>) {
@@ -667,7 +672,7 @@ mod tests {
                 tab(&listed, Some("x; touch pwned")),
                 tab(&tmp.path().join("gone").to_string_lossy(), None),
                 // A Codex session, Codex being off here: a shell, nothing of Codex started or read.
-                Tab { agent: Agent::Codex, ..tab(&listed, Some("9bb85e86-f618-4861-9858-03ec8fc36c28")) },
+                Tab { agent: Agent::Codex.into(), ..tab(&listed, Some("9bb85e86-f618-4861-9858-03ec8fc36c28")) },
             ],
         );
         let restored = core.restore().expect("a fresh record");

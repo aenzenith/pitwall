@@ -10,6 +10,7 @@ import { clockText, current, left, LOW_LEFT, percentText } from "./fuel";
 import { t } from "./i18n";
 import { projectSettings } from "./projectSettings";
 import type { Agent, AgentStartChoice, ClaudeStart, Fuel, Project, UsageWindow } from "./types";
+import { isAgent } from "./types";
 
 /** `agent`'s models and modes as the core offers them (`AgentInfo.models`, `AgentInfo.modes`), its
  * own mode first; empty until the core's first snapshot. */
@@ -64,6 +65,13 @@ export function projectChoiceOf(project: Project | null | undefined, agent: Agen
 export function projectAgent(project: Project | null | undefined): Agent {
   const chosen = agentOf(project ? projectSettings(project).agent : undefined);
   return agentOn(chosen) ? chosen : (agentsOn.value[0] ?? "claude");
+}
+
+/** The word of a newer Pitwall's agent `project`'s settings name, none of this version's: nothing
+ * starts by the project's agent until one is picked (the core refuses it, `give_start`). */
+export function projectForeign(project: Project | null | undefined): string | null {
+  const word = project ? projectSettings(project).agent : undefined;
+  return word && !isAgent(word) ? word : null;
 }
 
 /** How a session of `project` starts when nothing else is chosen: its agent's, as its settings

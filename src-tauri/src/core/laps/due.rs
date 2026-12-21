@@ -110,7 +110,7 @@ impl Laps {
     pub(super) fn begin(&mut self, index: usize, due: u64, by_hand: bool, now: u64) -> Planned {
         let run = self.new_id("r", now);
         let lap = self.laps[index].clone();
-        let record = LapRun { id: run.clone(), lap: lap.id.clone(), due, by_hand, started_at: now, agent: lap.kind.has_agent().then_some(lap.start.agent), tries: 1, ..Default::default() };
+        let record = LapRun { id: run.clone(), lap: lap.id.clone(), due, by_hand, started_at: now, agent: lap.kind.has_agent().then_some(lap.start.agent.into()), tries: 1, ..Default::default() };
         self.runs.entry(lap.id.clone()).or_default().push(record);
         let phase = if lap.kind.has_script() { "script" } else { "agent" };
         let stop: StopFlag = Arc::new(Mutex::new(None));

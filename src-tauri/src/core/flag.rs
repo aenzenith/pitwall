@@ -425,6 +425,8 @@ mod tests {
             clickup: None,
             clickup_opening: None,
             mail: None,
+            foreign_agent: None,
+            kept: Default::default(),
         }
     }
 

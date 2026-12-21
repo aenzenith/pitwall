@@ -25,6 +25,7 @@ import { projectAgent } from "../lib/start";
 import { api, now, snapshot } from "../lib/store";
 import type { Key } from "../lib/i18n";
 import type { Agent, CommandView, Folder, Project, ProjectLink } from "../lib/types";
+import { agentOf } from "../lib/types";
 
 /** A card's add-and-give button, in its project's agent's words. */
 const ADD_GIVE: Record<Agent, Key> = { claude: "capture.addGive", codex: "board.addGive.codex" };
@@ -792,7 +793,7 @@ onBeforeUnmount(() => {
           <template v-else-if="item.kind === 'ask'">
             <span class="folder-icon">
               <Spinner v-if="asking && i === index" :size="12" />
-              <DeltaMark v-else :agent="snapshot?.settings.assistant?.agent ?? 'claude'" :size="16" />
+              <DeltaMark v-else :agent="agentOf(snapshot?.settings.assistant?.agent)" :size="16" />
             </span>
             <div class="text">
               <div class="name">{{ t(item.show ? "assistant.ask.show" : "assistant.ask.here") }}</div>

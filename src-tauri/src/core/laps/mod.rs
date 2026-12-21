@@ -240,7 +240,8 @@ impl Laps {
     /// of `when` already): none while it is off, paused or ended; a refill job's is its agent's
     /// next refill, none until a reading told it.
     fn next_moment(&self, lap: &Lap, after: u64) -> Option<u64> {
-        if !lap.on || lap.paused.is_some() || lap.ends.after.is_some_and(|after| lap.runs_done >= after) {
+        // A newer Pitwall's agent's job has no moment here (`Lap::of_file`).
+        if !lap.on || lap.paused.is_some() || lap.foreign_agent.is_some() || lap.ends.after.is_some_and(|after| lap.runs_done >= after) {
             return None;
         }
         let next = match lap.when {
@@ -794,6 +795,7 @@ impl Core {
                 }
                 radio_may_save(&lap, stored.as_ref(), radio, laps.going.contains_key(&lap.id))?;
             }
+            lap.keep_from(stored.as_ref());
             let held = radio.is_some_and(|radio| radio.held);
             lap.by = match (&stored, radio) {
                 (Some(stored), None) if as_set(&lap) != as_set(stored) => None,
@@ -1101,6 +1103,9 @@ impl Core {
             if !held_ok && laps.laps[index].review {
                 return Err(t!("core.laps.error.held"));
             }
+            if laps.laps[index].foreign_agent.is_some() {
+                return Err(t!("core.laps.error.foreignAgent"));
+            }
             if laps.going.contains_key(id) {
                 return Err(t!("core.laps.error.running"));
             }
@@ -1295,7 +1300,7 @@ impl Core {
             let laps = self.laps();
             runs.iter().filter_map(|run| {
                 let (_, record) = laps.find_run(run)?;
-                Some((run.clone(), record.agent.unwrap_or_default(), record.session.clone()?))
+                Some((run.clone(), record.agent_known()?, record.session.clone()?))
             })
             .collect()
         };
@@ -1320,9 +1325,10 @@ impl Core {
             };
             (record.clone(), command, script)
         };
-        let (message, found) = match &record.session {
-            Some(session) => self.lap_message(record.agent.unwrap_or_default(), session),
-            None => (None, true),
+        // A newer Pitwall's agent's session: nothing here reads it, and it isn't said to be gone.
+        let (message, found) = match (&record.session, record.agent_known()) {
+            (Some(session), Some(agent)) => self.lap_message(agent, session),
+            _ => (None, true),
         };
         Ok(LapResult { run: record, command, script, message, gone: !found })
     }
@@ -1406,7 +1412,7 @@ impl Core {
         }
 
         let session = record.session.clone().filter(|session| is_session_id(session)).ok_or_else(|| t!("core.laps.error.noSession"))?;
-        let agent = record.agent.unwrap_or_default();
+        let agent = record.agent_known().ok_or_else(|| t!("core.laps.error.foreignAgent"))?;
         if !self.agent_on(agent) {
             return Err(Self::off_for_work(agent));
         }
@@ -1817,7 +1823,7 @@ impl Core {
         let now = now_ms();
         let mut laps = self.laps();
         let run = laps.new_id("r", now);
-        let record = LapRun { id: run, lap: lap.to_string(), due: now, started_at: now, ended_at: Some(now), result: Some(RunResult::Ok), session: Some(session.to_string()), agent: Some(Agent::Claude), ..Default::default() };
+        let record = LapRun { id: run, lap: lap.to_string(), due: now, started_at: now, ended_at: Some(now), result: Some(RunResult::Ok), session: Some(session.to_string()), agent: Some(Agent::Claude.into()), ..Default::default() };
         laps.runs.entry(lap.to_string()).or_default().push(record);
     }
 

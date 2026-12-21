@@ -25,7 +25,7 @@ import { agentTitle, ahead, fuels, isWait, lanes, lapList, lapOn, radio, tower, 
 import type { View } from "../../lib/pages";
 import { openAsPlus, openPanelOn, panelOver, panelPicked, panelTyping, terminalRequest, usePanelFollow } from "../../lib/panel";
 import { dragRegion, isMac, isWindows, keys } from "../../lib/platform";
-import { projectAgent } from "../../lib/start";
+import { projectAgent, projectForeign } from "../../lib/start";
 import { api, board, laps as lapState, now, sessions, snapshot } from "../../lib/store";
 import { partOf } from "../../lib/agentParts";
 import { AGENT_IDS, isAgent, type Agent, type Card } from "../../lib/types";
@@ -659,7 +659,7 @@ const chipOf = computed(() => stackRows.value[chipRow.value] ?? null);
 const newItems = computed(() => {
   const lane = stackLane.value;
   if (!lane) return [];
-  const own = projectAgent(lane.project);
+  const own = projectForeign(lane.project) ? null : projectAgent(lane.project);
   const out: Array<{ act: Agent | "chat"; label: string; key: string }> = [];
   for (const agent of AGENT_IDS) if (agentOn(agent)) out.push({ act: agent, label: t(partOf(agent).newTab), key: own === agent ? "N" : "" });
   if (agentOn("claude")) out.push({ act: "chat", label: t("chat.new"), key: "" });
@@ -993,7 +993,8 @@ function stackKey(event: KeyboardEvent): boolean {
   }
   const lane = focused.value;
   if (!lane) return false;
-  if (k === "N") {
+  if (k === "N" || (k === "n" && projectForeign(lane.project))) {
+    // A project set to a newer Pitwall's agent starts nothing by it: its menu asks which agent.
     event.preventDefault();
     if (stackOn.value && stackPath.value === lane.path) openMenu("new", lane.path, 0, true);
     return true;

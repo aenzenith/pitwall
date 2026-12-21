@@ -57,8 +57,9 @@ export type ProjectSettings = {
   claudeModel?: string;
   /** The mode such a session starts in; unset: normal. */
   claudeMode?: string;
-  /** The agent a session started here goes to when none is picked; unset: Claude. */
-  agent?: Agent;
+  /** The agent a session started here goes to when none is picked; unset: Claude. A word that is
+   * none of the agents is a newer Pitwall's, kept as it came: nothing starts by it here. */
+  agent?: Agent | (string & {});
   /** The model a Codex session started here takes; unset: the one Codex picks itself. */
   codexModel?: string;
   /** The mode such a session starts in; unset: normal. */
@@ -521,7 +522,9 @@ export type AssistantGroup = "tabs" | "servers" | "board" | "laps" | "app";
 
 export type AssistantSettings = {
   on: boolean;
-  agent: Agent;
+  /** One of the agents; a newer Pitwall's word for one this version doesn't know is kept as it
+   * is, and Delta waits for an agent to be picked (`AssistantSettings::agent` in the core). */
+  agent: Agent | (string & {});
   /** The account it runs with, by id; none, the main one. */
   account?: string | null;
   /** Claude's model alias / Codex's model id; none, the agent's own default. */
@@ -1055,6 +1058,9 @@ export type Card = {
   clickupOpening?: ClickUpOpening | null;
   /** The mail it was made from (Posta's "Karta çevir", lib/mail): its account and Message-ID. */
   mail?: { account: string; messageId: string } | null;
+  /** The word of the agent a newer Pitwall gave it to, which this one doesn't know: it isn't
+   * given until an agent is picked for it (the arrow beside Give), and waits for no refill. */
+  foreignAgent?: string | null;
 };
 
 /** A card's ClickUp task: its id, its list, its status as last read or written, when Pitwall last

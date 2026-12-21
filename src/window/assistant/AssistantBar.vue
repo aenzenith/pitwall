@@ -28,6 +28,7 @@ import { assistantModelOf } from "../../lib/agentParts";
 import { modelLabel } from "../../lib/start";
 import { api, snapshot } from "../../lib/store";
 import type { Agent, AssistantPast, CardEdit, WatchView } from "../../lib/types";
+import { agentOf, isAgent } from "../../lib/types";
 import ImageLightbox from "../board/ImageLightbox.vue";
 import ChatCard from "../chat/ChatCard.vue";
 import ChatIcon from "../chat/ChatIcon.vue";
@@ -54,7 +55,10 @@ const emit = defineEmits<{ settings: [part: "assistant" | "projects" | "agents"]
 
 const settings = assistantSettings;
 const view = assistantView;
-const agent = computed<Agent>(() => settings.value.agent);
+const agent = computed<Agent>(() => agentOf(settings.value.agent));
+/** A newer Pitwall's word for Delta's agent, which this version doesn't know: Delta waits for one
+ * to be picked in its settings. */
+const foreign = computed<string | null>(() => (isAgent(settings.value.agent) ? null : settings.value.agent));
 
 /** The chat's id: the snapshot's, or the one a send just opened before the snapshot told it. */
 const opened = ref<number | null>(null);
@@ -1014,6 +1018,7 @@ type Trouble = { text: string; go: { label: Key; part: "assistant" | "projects" 
 const trouble = computed<Trouble | null>(() => {
   const v = view.value;
   if (v.problem === "folder") return { text: t("assistant.trouble.folder"), go: { label: "assistant.trouble.toSettings", part: "projects" }, seen: false };
+  if (v.problem === "agent" && foreign.value) return { text: t("assistant.trouble.agentForeign", { agent: foreign.value }), go: { label: "assistant.trouble.toSettings", part: "assistant" }, seen: false };
   if (v.problem === "agent") return { text: t(agentKey("assistant.trouble.agentOff", agent.value)), go: { label: "assistant.trouble.toSettings", part: "assistant" }, seen: false };
   if (v.notice === "account") return { text: t(agentKey("assistant.trouble.accountGone", agent.value)), go: { label: "assistant.trouble.toSettings", part: "assistant" }, seen: true };
   if (v.notice === "agent") return { text: t(agentKey("assistant.trouble.agentMoved", agent.value)), go: { label: "assistant.trouble.toSettings", part: "assistant" }, seen: true };
