@@ -15,7 +15,6 @@ use super::send::SendSkip;
 use super::sessions::{Looked, Running};
 use super::terminal::HeldWait;
 use super::*;
-use crate::accounts::AccountCommands;
 use crate::agent::{AgentInfo, Caps};
 use crate::codex::HookWord;
 use crate::fuel::{Fuel, Held};
@@ -187,11 +186,6 @@ pub trait AgentCore: Sync {
 
     /// The folders of its accounts changed (one added, removed).
     fn accounts_moved(&self, _core: &Core) {}
-
-    /// What the window does with its accounts; none: it has the one.
-    fn account_commands(&self) -> Option<&'static AccountCommands> {
-        None
-    }
 
     /// Why a session can't work with its account `id`, named `shown`, whose folder is `dir` (none:
     /// the main one), when its sign-in is known to be missing or over: said to an agent over the

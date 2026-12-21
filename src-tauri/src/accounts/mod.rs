@@ -39,8 +39,8 @@ use crate::usage::UsageState;
 type Login = fn(&AppHandle, &str, Option<String>, bool, bool) -> Result<(), String>;
 
 /// What the window does with an agent's accounts (`commands.rs`), by each agent's own hand
-/// (`app::COMMANDS`, `codex_app::COMMANDS`; `AgentCore::account_commands`): an account is added by its
-/// id, its name or a folder, as those say.
+/// (`app::COMMANDS`, `codex_app::COMMANDS`): an account is added by its id, its name or a folder, as
+/// those say.
 pub struct AccountCommands {
     /// The account the sessions Pitwall starts use from now on (`MAIN` for the main one).
     pub use_account: fn(&AppHandle, &str) -> Result<(), String>,

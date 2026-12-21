@@ -746,57 +746,64 @@ pub fn refresh_fuel(app: AppHandle, state: State<'_, AppState>, force: bool) {
 
 /// What does the account commands of the agent `agent` names (`AccountCommands`): none (or a name
 /// Pitwall doesn't know) is Claude, as before.
-fn accounts_of(agent: Option<&str>) -> Result<&'static crate::accounts::AccountCommands, String> {
-    let agent = agent.and_then(crate::agent::Agent::parse).unwrap_or_default();
-    agent.module().account_commands().ok_or_else(|| format!("{} has one account", agent.name()))
+///
+/// Picked here and not asked of the agent (`AgentCore`), which the core's tests reach: these open
+/// the system's folder dialog, whose entry of Windows' common controls only a program with the
+/// app's manifest gets, and a test program that holds one doesn't start there.
+fn accounts_of(agent: Option<&str>) -> &'static crate::accounts::AccountCommands {
+    use crate::agent::Agent;
+    match agent.and_then(Agent::parse).unwrap_or_default() {
+        Agent::Claude => &crate::accounts::app::COMMANDS,
+        Agent::Codex => &crate::accounts::codex_app::COMMANDS,
+    }
 }
 
 /// The account the sessions Pitwall starts use from now on (`accounts::MAIN` for the main one).
 #[tauri::command]
 pub fn account_use(app: AppHandle, id: String, agent: Option<String>) -> Result<(), String> {
-    (accounts_of(agent.as_deref())?.use_account)(&app, &id)
+    (accounts_of(agent.as_deref()).use_account)(&app, &id)
 }
 
 #[tauri::command]
 pub fn account_rename(app: AppHandle, id: String, name: String, agent: Option<String>) -> Result<(), String> {
-    (accounts_of(agent.as_deref())?.rename)(&app, &id, &name)
+    (accounts_of(agent.as_deref()).rename)(&app, &id, &name)
 }
 
 /// Takes an account off the list; Claude Code's CLI takes the radio's entry out, so off the main
 /// thread.
 #[tauri::command]
 pub async fn account_remove(app: AppHandle, id: String, agent: Option<String>) -> Result<(), String> {
-    let accounts = accounts_of(agent.as_deref())?;
+    let accounts = accounts_of(agent.as_deref());
     tauri::async_runtime::spawn_blocking(move || (accounts.remove)(&app, &id)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 pub fn account_set_sync(app: AppHandle, id: String, on: bool, agent: Option<String>) -> Result<(), String> {
-    (accounts_of(agent.as_deref())?.set_sync)(&app, &id, on)
+    (accounts_of(agent.as_deref()).set_sync)(&app, &id, on)
 }
 
 #[tauri::command]
 pub fn account_reveal(app: AppHandle, id: String, agent: Option<String>) -> Result<(), String> {
-    (accounts_of(agent.as_deref())?.reveal)(&app, &id)
+    (accounts_of(agent.as_deref()).reveal)(&app, &id)
 }
 
 /// The folder a new account of this name gets.
 #[tauri::command]
 pub fn account_folder(app: AppHandle, name: String, agent: Option<String>) -> Result<crate::accounts::app::NewFolder, String> {
-    (accounts_of(agent.as_deref())?.folder)(&app, &name)
+    (accounts_of(agent.as_deref()).folder)(&app, &name)
 }
 
 /// A folder picked for an account: the system's dialog waits for the user, so off the main thread.
 #[tauri::command]
 pub async fn account_pick_folder(app: AppHandle, agent: Option<String>) -> Result<Option<crate::accounts::app::PickedFolder>, String> {
-    let accounts = accounts_of(agent.as_deref())?;
+    let accounts = accounts_of(agent.as_deref());
     tauri::async_runtime::spawn_blocking(move || (accounts.pick_folder)(&app)).await.map_err(|error| error.to_string())?
 }
 
 /// Starts adding an account; `account-login` (Codex's: `codex-account-login`) tells how it goes.
 #[tauri::command]
 pub fn account_login(app: AppHandle, name: String, dir: Option<String>, shared: bool, sync: bool, agent: Option<String>) -> Result<(), String> {
-    (accounts_of(agent.as_deref())?.login)(&app, &name, dir, shared, sync)
+    (accounts_of(agent.as_deref()).login)(&app, &name, dir, shared, sync)
 }
 
 #[tauri::command]
@@ -822,14 +829,14 @@ pub async fn claude_login_ends(app: AppHandle) -> Result<Vec<crate::core::Accoun
 /// An account's MCP servers brought level with the main account's now, through its agent's CLI.
 #[tauri::command]
 pub async fn account_sync(app: AppHandle, id: String, agent: Option<String>) -> Result<crate::accounts::sync::SyncReport, String> {
-    let accounts = accounts_of(agent.as_deref())?;
+    let accounts = accounts_of(agent.as_deref());
     tauri::async_runtime::spawn_blocking(move || (accounts.sync_now)(&app, &id)).await.map_err(|error| error.to_string())?
 }
 
 /// What a sync would do, writing nothing.
 #[tauri::command]
 pub async fn account_sync_plan(app: AppHandle, id: String, agent: Option<String>) -> Result<crate::accounts::sync::SyncReport, String> {
-    let accounts = accounts_of(agent.as_deref())?;
+    let accounts = accounts_of(agent.as_deref());
     tauri::async_runtime::spawn_blocking(move || (accounts.sync_plan)(&app, &id)).await.map_err(|error| error.to_string())?
 }
 

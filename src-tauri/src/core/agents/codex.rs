@@ -65,10 +65,6 @@ impl AgentCore for Codex {
         crate::process::is_codex(process)
     }
 
-    fn account_commands(&self) -> Option<&'static AccountCommands> {
-        Some(&crate::accounts::codex_app::COMMANDS)
-    }
-
     fn chat(&self) -> &'static dyn ChatAgent {
         &Codex
     }

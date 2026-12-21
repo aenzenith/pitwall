@@ -73,10 +73,6 @@ impl AgentCore for Claude {
         run.status.is_some()
     }
 
-    fn account_commands(&self) -> Option<&'static AccountCommands> {
-        Some(&crate::accounts::app::COMMANDS)
-    }
-
     fn chat(&self) -> &'static dyn ChatAgent {
         &Claude
     }
