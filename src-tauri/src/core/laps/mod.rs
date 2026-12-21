@@ -452,13 +452,14 @@ fn copy_name(name: &str, laps: &[Lap]) -> String {
         .unwrap_or_default()
 }
 
-/// `path` (resolved) is in one of `roots` (Claude's, Codex's, Pitwall's own folders), or in a
-/// folder of the home folder named as theirs (`.claude*`, `.codex*`, `.pitwall`).
+/// `path` (resolved) is in one of `roots` (the agents' and Pitwall's own folders), or in a folder
+/// of the home folder named as theirs (each agent's home and the accounts named after it, as
+/// `.claude*` and `.codex*`, and `.pitwall`).
 fn refused_place(path: &Path, home: &Path, roots: &[PathBuf]) -> bool {
     let home = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
     let theirs = path.strip_prefix(&home).ok().and_then(|rest| rest.components().next()).is_some_and(|first| {
         let name = first.as_os_str().to_string_lossy().to_lowercase();
-        name.starts_with(".claude") || name.starts_with(".codex") || name == ".pitwall"
+        Agent::ALL.into_iter().any(|agent| name.starts_with(agent.profile().home)) || name == ".pitwall"
     });
     theirs || roots.iter().any(|root| path.starts_with(root.canonicalize().unwrap_or_else(|_| root.clone())))
 }
@@ -508,14 +509,14 @@ impl Core {
         self.laps.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Claude's, Codex's and Pitwall's own folders: no lap runs or writes in them. The accounts'
+    /// Each agent's and Pitwall's own folders: no lap runs or writes in them. The accounts'
     /// folders are the settings' list, whether their agent is on or not.
     fn laps_refused_roots(&self) -> Vec<PathBuf> {
-        let mut roots = vec![self.cfg.registry_dir.clone(), self.cfg.codex_home.clone()];
+        let mut roots = vec![self.cfg.registry_dir.clone()];
         roots.extend(self.cfg.settings_file.parent().map(Path::to_path_buf));
-        roots.extend(self.cfg.claude_dir.parent().map(Path::to_path_buf));
+        roots.extend(Agent::ALL.into_iter().filter_map(|agent| agent.module().folder(&self.cfg)));
         let inner = self.lock();
-        let accounts = inner.settings.accounts.others.iter().chain(&inner.settings.agents.of(crate::agent::Agent::Codex).accounts.others);
+        let accounts = Agent::ALL.into_iter().flat_map(|agent| &agent.module().accounts(&inner.settings).others);
         roots.extend(accounts.map(|account| PathBuf::from(&account.dir)));
         roots
     }

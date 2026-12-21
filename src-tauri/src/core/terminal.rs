@@ -543,6 +543,11 @@ impl Core {
         if let Some(agent) = agent.filter(|agent| !self.agent_on(*agent)) {
             return Err(Self::off_in_tab(agent));
         }
+        // A session is opened again only by an agent Pitwall can open one again with, whoever asks
+        // (a click, a record, a card going on, a lap).
+        if matches!(launch, Launch::Resume { agent, .. } if !agent.caps().resume) {
+            return Err(t!("core.terminal.error.agentNoResume"));
+        }
         // A shell's tab has an account of Claude's, for the Claude typed into it.
         let account_of = agent.unwrap_or(Agent::Claude);
         let account = crate::accounts::start_of(&self.lock().settings, account_of, account)?;

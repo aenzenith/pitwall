@@ -3165,6 +3165,7 @@
   "core.board.error.foreignProject": "このプロジェクトの設定には、この Pitwall が知らないエージェントが指定されています。プロジェクトの設定か、「渡す」の横の矢印からエージェントを選んでください。",
   "core.laps.error.foreignAgent": "このラップは、新しい Pitwall がこのバージョンの知らないエージェントに渡したため、ここでは実行されません。ラップの画面でエージェントを選んでください。",
   "core.laps.error.agentNoLaps": "このエージェントは、ラップの実行先として設定された場所ではラップを実行できません。",
+  "core.terminal.error.agentNoResume": "Pitwall はこのエージェントのセッションを再び開けません。",
   "core.laps.error.noRun": "その実行はもうないか、実行中ではありません。",
   "core.laps.error.noSession": "この実行には開けるセッションがありません。",
   "core.laps.error.sessionUnsure": "そのセッションがまだ動いているか、まだ判断できません。少ししてからもう一度試してください。",

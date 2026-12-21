@@ -3269,6 +3269,7 @@
   "core.board.error.foreignProject": "Bu projenin ayarlarında bu Pitwall'ın tanımadığı bir ajan yazıyor. Proje ayarlarından ya da Ver düğmesinin yanındaki oktan bir ajan seçmelisin.",
   "core.laps.error.foreignAgent": "Bu turu daha yeni bir Pitwall, bu sürümün tanımadığı bir ajana verdi. Bu yüzden tur burada çalışmaz. Ajanını turun penceresinden seçmelisin.",
   "core.laps.error.agentNoLaps": "Bu ajan, turun çalışacağı yerde tur çalıştıramaz.",
+  "core.terminal.error.agentNoResume": "Pitwall bu ajanın oturumlarını yeniden açamaz.",
   "core.laps.error.noRun": "Bu koşu artık yok ya da çalışmıyor.",
   "core.laps.error.noSession": "Bu koşunun açılacak bir oturumu yok.",
   "core.laps.error.sessionUnsure": "Bu oturumun hâlâ çalışıp çalışmadığı henüz anlaşılmıyor. Birazdan yeniden dene.",

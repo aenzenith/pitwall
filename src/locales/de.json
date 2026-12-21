@@ -3296,6 +3296,7 @@
   "core.board.error.foreignProject": "Die Einstellungen dieses Projekts nennen einen Agenten, den dieses Pitwall nicht kennt. Wähle einen Agenten in den Projekteinstellungen oder über den Pfeil neben der Schaltfläche zum Geben.",
   "core.laps.error.foreignAgent": "Ein neueres Pitwall hat diese Runde einem Agenten gegeben, den diese Version nicht kennt, deshalb läuft sie hier nicht. Wähle ihren Agenten im Fenster der Runde.",
   "core.laps.error.agentNoLaps": "Dieser Agent kann dort, wo die Runde laufen soll, keine Runde ausführen.",
+  "core.terminal.error.agentNoResume": "Pitwall kann die Sitzungen dieses Agenten nicht erneut öffnen.",
   "core.laps.error.noRun": "Dieser Lauf ist weg oder läuft nicht.",
   "core.laps.error.noSession": "Dieser Lauf hat keine Sitzung zum Öffnen.",
   "core.laps.error.sessionUnsure": "Noch ist nicht klar, ob diese Sitzung noch läuft. Versuch es gleich noch einmal.",

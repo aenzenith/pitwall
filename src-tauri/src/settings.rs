@@ -931,17 +931,39 @@ impl Serialize for AgentsSettings {
     }
 }
 
+/// Read as the struct of one field per agent it was: an agent's part named twice is refused, as a
+/// field named twice is, and a newer Pitwall's parts are kept in the order they came.
 impl<'de> Deserialize<'de> for AgentsSettings {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let mut others = Map::<String, Value>::deserialize(deserializer)?;
-        let mut all = Self::default();
-        for (agent, part) in Agent::ALL.iter().zip(all.parts.iter_mut()) {
-            if let Some(value) = others.remove(agent.id()) {
-                *part = AgentSettings::deserialize(value).map_err(serde::de::Error::custom)?;
+        struct Parts;
+        impl<'de> serde::de::Visitor<'de> for Parts {
+            type Value = AgentsSettings;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("each agent's settings under its id")
+            }
+
+            fn visit_map<M: serde::de::MapAccess<'de>>(self, mut map: M) -> Result<AgentsSettings, M::Error> {
+                let mut all = AgentsSettings::default();
+                let mut read = [false; Agent::ALL.len()];
+                while let Some(key) = map.next_key::<String>()? {
+                    match Agent::parse(&key) {
+                        Some(agent) => {
+                            if std::mem::replace(&mut read[slot(agent)], true) {
+                                return Err(serde::de::Error::duplicate_field(agent.id()));
+                            }
+                            all.parts[slot(agent)] = map.next_value()?;
+                        }
+                        None => {
+                            let value = map.next_value::<Value>()?;
+                            all.others.insert(key, value);
+                        }
+                    }
+                }
+                Ok(all)
             }
         }
-        all.others = others;
-        Ok(all)
+        deserializer.deserialize_map(Parts)
     }
 }
 
@@ -1094,8 +1116,8 @@ pub struct Settings {
     /// Where the terminal panel stands: docked, floating or in a window of its own.
     #[serde(default)]
     pub terminal_place: TerminalPlace,
-    /// What the empty terminal panel's box opened last (`TERMINAL_STARTS`: a shell, a chat,
-    /// Claude or Codex), picked again at the next start; none until one is picked, and for a word
+    /// What the empty terminal panel's box opened last (`is_terminal_start`: a shell, a chat or
+    /// an agent), picked again at the next start; none until one is picked, and for a word
     /// that isn't one of them. This Mac's own, in no backup.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "terminal_start_or_none")]
     pub terminal_start: Option<String>,
@@ -1496,15 +1518,19 @@ fn sessions_at_quit_or_end<'de, D: serde::Deserializer<'de>>(deserializer: D) ->
     Ok(value.as_str().filter(|choice| SESSIONS_AT_QUIT.contains(choice)).unwrap_or(SESSIONS_AT_QUIT[0]).to_string())
 }
 
-/// What the empty terminal panel's box can open (`Settings::terminal_start`).
-pub const TERMINAL_STARTS: [&str; 4] = ["shell", "chat", "claude", "codex"];
+/// What the empty terminal panel's box can open (`Settings::terminal_start`): a shell, a chat or
+/// an agent Pitwall starts in a tab.
+pub fn is_terminal_start(kind: &str) -> bool {
+    matches!(kind, "shell" | "chat") || Agent::parse(kind).is_some_and(|agent| agent.caps().start)
+}
 
-/// The empty terminal panel's pick as a file has it: one of `TERMINAL_STARTS`, or a newer
-/// Pitwall's agent, kept as it came (the window opens its default for a kind it doesn't know);
-/// none for anything else.
+/// The empty terminal panel's pick as a file has it: a shell, a chat, one of the agents, or a
+/// newer Pitwall's agent, kept as it came (the window opens its default for a kind it doesn't
+/// know); none for anything else.
 fn terminal_start_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
     let value = Value::deserialize(deserializer)?;
-    Ok(value.as_str().filter(|kind| TERMINAL_STARTS.contains(kind) || crate::agent::foreign(&value).is_some()).map(str::to_string))
+    let kept = |kind: &&str| matches!(*kind, "shell" | "chat") || Agent::parse(kind).is_some() || crate::agent::foreign(&value).is_some();
+    Ok(value.as_str().filter(kept).map(str::to_string))
 }
 
 /// The bounds Settings › Terminal offers for the idle sessions' memory (`Settings::rest_above`),
@@ -1955,9 +1981,11 @@ fn salvage(mut value: Value) -> Settings {
     if let Some(sounds) = value.get_mut("sounds") {
         *sounds = fitting::<Sounds>(sounds.take());
     }
-    // Each agent's part on its own: one that doesn't fit keeps the user's word on it.
+    // Each agent's part on its own: one that doesn't fit keeps the user's word on it. A newer
+    // Pitwall's agent's part is left as it came (`AgentsSettings::others`): this version can't
+    // tell what of it fits.
     if let Some(Value::Object(agents)) = value.get_mut("agents") {
-        for part in agents.values_mut() {
+        for (_, part) in agents.iter_mut().filter(|(id, _)| Agent::parse(id).is_some()) {
             *part = fitting::<AgentSettings>(part.take());
         }
     }
@@ -2029,6 +2057,28 @@ mod tests {
         assert_eq!((&written["assistant"]["agent"], &written["terminalStart"]), (&json!("opencode"), &json!("opencode")));
         let copy: Value = serde_json::from_slice(&fs::read(agents_file(&file)).unwrap()).unwrap();
         assert_eq!(copy["opencode"], theirs);
+    }
+
+    /// A newer Pitwall's parts of `agents` are kept as they came and in their order, also when the
+    /// file had to be salvaged for a field of another type; an agent named twice reads as no
+    /// settings, as it did while each agent was a field. Lost, going back to this version would drop
+    /// the newer agent's switches without a word; reordered, each start would rewrite the file.
+    #[test]
+    fn a_newer_agents_parts_keep_their_place_and_outlive_a_salvage() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("settings.json");
+        let (alpha, beta) = (json!({ "on": true, "radio": { "tools": 1 } }), json!({ "told": "yes" }));
+        fs::write(&file, format!(r#"{{ "script": 5, "agents": {{ "claude": {{}}, "codex": {{ "on": true }}, "alpha": {alpha}, "beta": {beta} }} }}"#)).unwrap();
+
+        let settings = Settings::load(&file);
+        assert_eq!(settings.agents.of(Agent::Codex).on, Some(true));
+        settings.save(&file);
+        let written: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let agents = written["agents"].as_object().unwrap();
+        assert_eq!(agents.keys().collect::<Vec<_>>(), ["claude", "codex", "alpha", "beta"]);
+        assert_eq!((&agents["alpha"], &agents["beta"]), (&alpha, &beta));
+
+        assert!(serde_json::from_str::<AgentsSettings>(r#"{ "codex": { "on": false }, "codex": { "on": true } }"#).is_err());
     }
 
     /// A tool that came after the settings were written starts as it starts for everyone, on or

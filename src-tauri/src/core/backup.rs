@@ -621,6 +621,14 @@ fn move_project(settings: &mut Settings, from: &str, to: &str) {
         if ours.agent == AgentWord::default() {
             ours.agent = theirs.agent;
         }
+        // What a newer Pitwall keeps for its later agents: `to`'s own stays, and an agent it has
+        // none for takes `from`'s.
+        if let Some(starts) = theirs.agent_starts {
+            let kept = ours.agent_starts.get_or_insert_with(Default::default);
+            for (agent, start) in starts {
+                kept.entry(agent).or_insert(start);
+            }
+        }
 
         for mut command in theirs.commands {
             // The same command but for its id: `to` has it.
@@ -1708,7 +1716,8 @@ mod tests {
             claude_model: Some(crate::start::Model::Sonnet),
             claude_mode: crate::start::Mode::Plan,
             agent: crate::agent::Agent::Claude.into(),
-            agent_starts: None,
+            // A newer Pitwall's starts for agents of its own, never read here.
+            agent_starts: json!({ "opencode": { "model": "big-pickle" }, "later": { "mode": "plan" } }).as_object().cloned(),
             codex_model: None,
             codex_mode: crate::start::CodexMode::Normal,
             code: Some("PDK".into()),
@@ -1719,6 +1728,13 @@ mod tests {
             mail: Vec::new(),
         };
         core.set_project_settings(&old, kept.clone());
+        // The window never writes them: as a newer Pitwall's file holds them.
+        let starts = |path: &str, starts: &Option<Map<String, Value>>| {
+            let mut settings = core.settings();
+            settings.projects.get_mut(path).unwrap().agent_starts = starts.clone();
+            core.set_settings(settings);
+        };
+        starts(&old, &kept.agent_starts);
         core.mute_project(&old, true);
         for title in ["One", "Two"] {
             core.board_add(&old, title, "", &[]).unwrap();
@@ -1743,6 +1759,7 @@ mod tests {
         // To a folder with settings of its own: those stay, and what it lacks arrives. Its
         // `worker` is the same command under another id; its `deploy` has the id of `tests`.
         core.set_project_settings(&new, ProjectSettings { port: Some(4000), commands: vec![command("x9", "worker"), command("c2", "deploy")], links: vec![link("docs")], ..Default::default() });
+        starts(&new, &json!({ "opencode": { "model": "its-own" } }).as_object().cloned());
         core.rehome_project(&mid, &new).unwrap();
         let settings = core.settings();
         assert_eq!(settings.projects.keys().collect::<Vec<_>>(), [&new]);
@@ -1751,6 +1768,7 @@ mod tests {
         assert_eq!(merged.commands.iter().map(|command| command.name.as_str()).collect::<Vec<_>>(), ["worker", "deploy", "tests"]);
         assert_eq!(merged.commands.iter().map(|command| command.id.as_str()).collect::<HashSet<_>>().len(), 3, "{:?}", merged.commands);
         assert_eq!(merged.links, [link("docs"), link("staging")]);
+        assert_eq!(merged.agent_starts.map(Value::Object), Some(json!({ "opencode": { "model": "its-own" }, "later": { "mode": "plan" } })));
         assert_eq!((merged.claude_model, merged.claude_mode, merged.code.as_deref()), (kept.claude_model, kept.claude_mode, Some("PDK")));
         assert_eq!(settings.teams[0].projects, [new.clone(), other.clone()]);
         assert_eq!(settings.notifications.muted, [new.as_str()]);

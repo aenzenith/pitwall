@@ -524,8 +524,9 @@ impl Core {
             let Some(agent) = tab.agent.known().or(tab.session.is_none().then_some(Agent::Claude)) else {
                 continue;
             };
-            // An agent's session while that agent is off comes back as a shell: nothing of it is read.
-            let session = tab.session.filter(|id| is_session_id(id)).filter(|_| self.agent_on(agent));
+            // An agent's session while that agent is off, or of one Pitwall opens no session of again,
+            // comes back as a shell: nothing of it is read.
+            let session = tab.session.filter(|id| is_session_id(id)).filter(|_| self.agent_on(agent) && agent.caps().resume);
             let launch = match &session {
                 Some(session) => Launch::resume(agent, session.clone(), tab.read_only),
                 None => Launch::Shell { shell: tab.shell, elevated: false },

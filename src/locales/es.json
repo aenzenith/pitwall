@@ -3377,6 +3377,7 @@
   "core.board.error.foreignProject": "Los ajustes de este proyecto nombran un agente que este Pitwall no conoce. Elige un agente en los ajustes del proyecto o en la flecha junto a Dar.",
   "core.laps.error.foreignAgent": "Un Pitwall más nuevo le dio esta vuelta a un agente que esta versión no conoce, así que aquí no se ejecuta. Elige su agente en la ventana de la vuelta.",
   "core.laps.error.agentNoLaps": "Este agente no puede ejecutar una vuelta donde está configurada para ejecutarse.",
+  "core.terminal.error.agentNoResume": "Pitwall no puede volver a abrir las sesiones de este agente.",
   "core.laps.error.noRun": "Esa ejecución ya no existe o no está en marcha.",
   "core.laps.error.noSession": "Esta ejecución no tiene una sesión que abrir.",
   "core.laps.error.sessionUnsure": "Aún no se sabe si esa sesión sigue en marcha. Vuelve a intentarlo en un momento.",

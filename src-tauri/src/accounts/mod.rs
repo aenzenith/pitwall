@@ -397,8 +397,16 @@ pub fn start_with<'a>(accounts: &'a AccountSettings, id: Option<&str>) -> Result
     }
 }
 
-/// `agent`'s accounts as `settings` hold them.
+/// No accounts but the main one, for an agent Pitwall keeps none for.
+static MAIN_ONLY: AccountSettings = AccountSettings { main_name: None, others: Vec::new(), in_use: None };
+
+/// `agent`'s accounts as `settings` hold them; for an agent Pitwall keeps no accounts for, the main
+/// one alone, whatever its part of the settings was left holding: none of their folders is looked
+/// at or given to it.
 pub fn of(settings: &Settings, agent: Agent) -> &AccountSettings {
+    if !agent.caps().accounts {
+        return &MAIN_ONLY;
+    }
     agent.module().accounts(settings)
 }
 

@@ -3165,6 +3165,7 @@
   "core.board.error.foreignProject": "这个项目的设置里写的是这个 Pitwall 不认识的智能体。请在项目设置里，或用“交给”旁边的箭头选一个智能体。",
   "core.laps.error.foreignAgent": "这一圈是较新的 Pitwall 交给了这个版本不认识的智能体，所以在这里不会运行。请在这一圈的窗口里为它选一个智能体。",
   "core.laps.error.agentNoLaps": "这个智能体无法在这一圈设定的运行位置运行。",
+  "core.terminal.error.agentNoResume": "Pitwall 无法重新打开这个智能体的会话。",
   "core.laps.error.noRun": "这次运行已不存在，或没有在运行。",
   "core.laps.error.noSession": "这次运行没有可打开的会话。",
   "core.laps.error.sessionUnsure": "暂时还无法判断这个会话是否仍在运行，请稍后再试。",

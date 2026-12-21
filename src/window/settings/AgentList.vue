@@ -31,6 +31,8 @@ function state(info: AgentInfo, detail: AgentDetail | undefined): { text: string
   if (info.presumed) return { text: info.on ? version : t("settings.agents.state.off"), waits: false };
   if (!info.found) return { text: t("settings.agents.state.notFound"), waits: false };
   if (!info.on) return { text: t("settings.agents.state.off"), waits: false };
+  // One Pitwall puts no hook into has none to wait on or miss.
+  if (!info.caps.hook) return { text: version, waits: false };
   if (info.hook === "waiting") return { text: t("settings.agents.state.approval"), waits: true };
   if (info.hook === "missing") return { text: t("settings.agents.state.noHook"), waits: false };
   return { text: version, waits: false };

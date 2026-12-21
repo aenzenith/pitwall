@@ -3296,6 +3296,7 @@
   "core.board.error.foreignProject": "This project's settings name an agent this Pitwall doesn't know. Pick an agent in the project's settings, or from the arrow beside Give.",
   "core.laps.error.foreignAgent": "A newer Pitwall gave this lap to an agent this one doesn't know, so it doesn't run here. Pick its agent in the lap's dialog.",
   "core.laps.error.agentNoLaps": "This agent can't run a lap where it is set to run.",
+  "core.terminal.error.agentNoResume": "Pitwall can't open this agent's sessions again.",
   "core.laps.error.noRun": "That run is gone, or isn't running.",
   "core.laps.error.noSession": "This run has no session to open.",
   "core.laps.error.sessionUnsure": "Can't tell yet whether that session still runs. Try again in a moment.",

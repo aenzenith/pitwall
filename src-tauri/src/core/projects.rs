@@ -287,10 +287,11 @@ impl Core {
         self.notify();
     }
 
-    /// What the empty terminal panel's box opened (`shell`, `chat`, `claude` or `codex`), picked
-    /// again at its next start. Any other word changes nothing.
+    /// What the empty terminal panel's box opened (`shell`, `chat` or an agent's id,
+    /// `settings::is_terminal_start`), picked again at its next start. Any other word changes
+    /// nothing.
     pub fn set_terminal_start(&self, kind: &str) {
-        if !crate::settings::TERMINAL_STARTS.contains(&kind) {
+        if !crate::settings::is_terminal_start(kind) {
             return;
         }
         {
