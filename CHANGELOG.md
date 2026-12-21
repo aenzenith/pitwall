@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.44.0](https://github.com/aenzenith/pitwall/compare/v1.43.3...v1.44.0) (2026-12-21)
+
+
+### Features
+
+* **terminal:** what Claude and Codex say of themselves over OSC 7501 is shown on their tabs ([2d6e08a](https://github.com/aenzenith/pitwall/commit/2d6e08ab36116b45386882b5595fcb14cb862488))
+
+
+### Bug Fixes
+
+* **agents:** a newer Pitwall's agent no longer falls back to Claude ([b036da0](https://github.com/aenzenith/pitwall/commit/b036da05dd48aa07f206b3b34207f9b2bde2678d))
+* **agents:** chats come back as they stood, and what the folding left open is closed ([27f03ff](https://github.com/aenzenith/pitwall/commit/27f03fff4db96c422b5770a16e7d4a238bbc756e))
+
 ## [1.43.3](https://github.com/aenzenith/pitwall/compare/v1.43.2...v1.43.3) (2026-12-20)
 
 
