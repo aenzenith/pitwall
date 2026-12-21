@@ -7,7 +7,7 @@ import AgentMark from "../components/AgentMark.vue";
 import ClaudeDot from "../components/ClaudeDot.vue";
 import Icon from "../components/Icon.vue";
 import { moveChoice } from "../lib/accountMove";
-import { agentsOn } from "../lib/agents";
+import { agentsFor } from "../lib/agents";
 import { t } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
 import {
@@ -271,7 +271,7 @@ function splitMenu(event: MouseEvent, key: string, dir: SplitDir): void {
     ? [...props.shells.map((shell) => ({ text: t(SHELL_LABELS[shell]), accelerator: shell === "cmd" ? accelerator : undefined, action: () => split(key, dir, false, null, { shell, elevated: false }) })), "separator"]
     : [{ text: t("panes.shell"), accelerator, action: () => split(key, dir) }];
   // Each agent on, as the project starts it: Claude's goes as no start, as its settings say.
-  const on = agentsOn.value.map((agent) => ({ agent, part: partOf(agent), own: projectChoiceOf(props.project, agent) }));
+  const on = agentsFor("tab").map((agent) => ({ agent, part: partOf(agent), own: projectChoiceOf(props.project, agent) }));
   void menu.popup(event, [
     ...shellLines,
     ...on.map(({ part, own }) => ({ text: t(part.pane.tab), enabled: claude, action: () => split(key, dir, true, part.bare ? null : own) })),

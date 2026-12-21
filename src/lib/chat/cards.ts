@@ -4,7 +4,8 @@
 // on each, so the choice of indices and places here decides what lands in a settings file.
 
 import type { Key } from "../i18n";
-import { agentOf, type Agent } from "../types";
+import { agentOf } from "../types";
+import { partOf } from "../agentParts";
 import type { CanUseToolRequest, PermissionDestination } from "./wire";
 
 /** Where a rule can be kept, as the card offers them: this project for me, shared with the team,
@@ -208,15 +209,10 @@ const PLACE_KEYS: Record<PermissionDestination, Key> = {
 /** Where an agent keeps an "always" its chat sends as the user's settings, when the agent keeps it
  * itself: Codex, a command in its own rules, an MCP tool's approval in its settings. None: the
  * user's settings, as named. */
-const OWN_PLACES: Record<Agent, { mcp: Key; rule: Key } | null> = {
-  claude: null,
-  codex: { mcp: "chatInput.perm.place.codexSettings", rule: "chatInput.perm.place.codexRules" },
-};
-
 /** A place "always" may be kept in, in words. A Codex chat keeps it in the chat alone, or Codex
  * does: a command in its own rules, an MCP tool's approval in its settings. */
 export function placeKey(request: CanUseToolRequest, place: PermissionDestination): Key {
-  const own = OWN_PLACES[agentOf(request.agent)];
+  const own = partOf(agentOf(request.agent)).ownPlaces;
   if (!own || place !== "userSettings") return PLACE_KEYS[place];
   return mcpOf(request) ? own.mcp : own.rule;
 }

@@ -12,7 +12,7 @@ import HoverTip from "../components/HoverTip.vue";
 import Icon from "../components/Icon.vue";
 import ProjectPicker from "../components/ProjectPicker.vue";
 import { moveChoice } from "../lib/accountMove";
-import { agentOn, agentsOn } from "../lib/agents";
+import { agentOn, agentsFor } from "../lib/agents";
 import { handOff } from "../lib/chat/draft";
 import { chatSettings, startChat } from "../lib/chat/open";
 import type { ChatAgent } from "../lib/chat/wire";
@@ -1480,7 +1480,10 @@ function addMenu(event: Event): void {
 }
 
 /** What "+" says it opens: a tab or the agents that are on. */
-const addLabel = computed(() => (agentsOn.value.length > 1 ? t("terminal.add.all") : t(agentKey("terminal.add", agentsOn.value[0] ?? "claude"))));
+const addLabel = computed(() => {
+  const able = agentsFor("tab");
+  return able.length > 1 ? t("terminal.add.all") : t(agentKey("terminal.add", able[0] ?? "claude"));
+});
 
 /** How a tab of `agent` starts as the project's settings say: Claude's as no start (the core
  * reads them), any other's with them said. */
@@ -1491,7 +1494,7 @@ function ownStart(agent: Agent): AgentStartChoice | null {
 /** A new agent's tab as the project's settings say: Claude's, or the first one on while Claude is
  * off. While Settings › Terminal says "Sohbet" for it ("… açılınca"), a chat of it. */
 function openAgent(agent: Agent | null = null, account: string | null = null): void {
-  const which = agent ?? agentsOn.value[0] ?? "claude";
+  const which = agent ?? agentsFor("tab")[0] ?? "claude";
   if (partOf(which).opensChat(chatSettings.value)) return void openChatTab(which, null, null, account);
   void openTerminal(true, ownStart(which), null, null, account);
 }

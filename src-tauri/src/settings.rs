@@ -892,26 +892,66 @@ pub struct ClaudeAccount {
     pub sync: bool,
 }
 
-/// The coding agents Pitwall follows (`agent.rs`), each with its own part. This Mac's own (what is
-/// installed is this Mac's): in no backup, and changed through their own commands only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
+/// The coding agents Pitwall follows (`agent.rs`), each with its own part under its id
+/// (`"claude"`, `"codex"`), every one written in `Agent::ALL`'s order even when it is the default.
+/// This Mac's own (what is installed is this Mac's): in no backup, and changed through their own
+/// commands only.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentsSettings {
-    pub claude: AgentSettings,
-    pub codex: AgentSettings,
+    /// Each agent's part, in `Agent::ALL`'s order (`AgentsSettings::of`).
+    parts: [AgentSettings; Agent::ALL.len()],
     /// The parts of agents a newer Pitwall added (their keys): never read here, written back as they
-    /// came, so that going back to this version and on again loses no agent's switch or accounts.
-    #[serde(flatten)]
+    /// came, after this version's, so that going back to this version and on again loses no
+    /// agent's switch or accounts. Never one of this version's agents' ids.
     pub others: Map<String, Value>,
+}
+
+impl Default for AgentsSettings {
+    fn default() -> Self {
+        Self { parts: std::array::from_fn(|_| AgentSettings::default()), others: Map::new() }
+    }
+}
+
+/// Where `agent`'s part is among `AgentsSettings::parts`.
+fn slot(agent: Agent) -> usize {
+    Agent::ALL.iter().position(|each| *each == agent).expect("every agent is in Agent::ALL")
+}
+
+impl Serialize for AgentsSettings {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        for (agent, part) in Agent::ALL.iter().zip(&self.parts) {
+            map.serialize_entry(agent.id(), part)?;
+        }
+        for (key, value) in self.others.iter().filter(|(key, _)| Agent::parse(key).is_none()) {
+            map.serialize_entry(key, value)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for AgentsSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut others = Map::<String, Value>::deserialize(deserializer)?;
+        let mut all = Self::default();
+        for (agent, part) in Agent::ALL.iter().zip(all.parts.iter_mut()) {
+            if let Some(value) = others.remove(agent.id()) {
+                *part = AgentSettings::deserialize(value).map_err(serde::de::Error::custom)?;
+            }
+        }
+        all.others = others;
+        Ok(all)
+    }
 }
 
 impl AgentsSettings {
     pub fn of(&self, agent: Agent) -> &AgentSettings {
-        agent.module().settings(self)
+        &self.parts[slot(agent)]
     }
 
     pub fn of_mut(&mut self, agent: Agent) -> &mut AgentSettings {
-        agent.module().settings_mut(self)
+        &mut self.parts[slot(agent)]
     }
 
     /// Whether `agent` is followed, `found` telling whether its home folder is on this Mac: as the
@@ -2128,9 +2168,9 @@ mod tests {
         assert!(!copy.exists(), "nothing said, nothing kept");
 
         let mut settings = Settings { script: "serve".into(), ..Settings::default() };
-        settings.agents.codex.on = Some(false);
-        settings.agents.codex.told = true;
-        settings.agents.codex.radio = true;
+        settings.agents.of_mut(Agent::Codex).on = Some(false);
+        settings.agents.of_mut(Agent::Codex).told = true;
+        settings.agents.of_mut(Agent::Codex).radio = true;
         settings.save(&file);
         #[cfg(unix)]
         {
@@ -2165,9 +2205,9 @@ mod tests {
 
         let settings = Settings::load(&file);
         assert_eq!(settings.script, "serve", "the rest is kept");
-        assert_eq!(settings.agents.codex.on, Some(false));
-        assert!(settings.agents.codex.told);
-        assert!(settings.agents.codex.accounts.others.is_empty(), "the account that doesn't parse goes");
+        assert_eq!(settings.agents.of(Agent::Codex).on, Some(false));
+        assert!(settings.agents.of(Agent::Codex).told);
+        assert!(settings.agents.of(Agent::Codex).accounts.others.is_empty(), "the account that doesn't parse goes");
         assert!(!settings.agents.is_on(Agent::Codex, true));
         assert_eq!(Settings::load(&file), settings, "and is written back so");
     }

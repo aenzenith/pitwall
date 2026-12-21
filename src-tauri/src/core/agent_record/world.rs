@@ -305,7 +305,7 @@ impl World {
         let mut settings = core.settings();
         let account = |id: &str, dir: &str| ClaudeAccount { id: id.into(), name: id.into(), dir: root.join("home").join(dir).to_string_lossy().into_owned(), shared: false, sync: false };
         settings.accounts.others = vec![account("side", ".claude-side"), account("apart", ".claude-apart")];
-        settings.agents.codex.accounts.others = vec![account("codex-side", ".codex-side")];
+        settings.agents.of_mut(crate::agent::Agent::Codex).accounts.others = vec![account("codex-side", ".codex-side")];
         settings.projects_dir = Some(root.join("pits").to_string_lossy().into_owned());
         core.set_settings(settings);
         core.chat_trust(&project).unwrap();

@@ -4,7 +4,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import AgentMark from "../../components/AgentMark.vue";
 import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import { accountName, accountsOf } from "../../lib/accounts";
-import { agentName, agentOn } from "../../lib/agents";
+import { agentCan, agentName, agentOn } from "../../lib/agents";
 import { ASSISTANT_PROMPT_MAX, assistantSettings, useAssistantForm } from "../../lib/assistant";
 import { clickupOn } from "../../lib/clickup";
 import { compactText, moneyText } from "../../lib/fuel";
@@ -15,7 +15,7 @@ import { assistantModelOf, partOf } from "../../lib/agentParts";
 import { modelLabel, modelsOf } from "../../lib/start";
 import { api, snapshot } from "../../lib/store";
 import type { Agent, AssistantAllowWord, AssistantCost, AssistantGroup, AssistantReads, AssistantSettings } from "../../lib/types";
-import { isAgent } from "../../lib/types";
+import { AGENT_IDS, isAgent } from "../../lib/types";
 import DeltaMark from "../assistant/DeltaMark.vue";
 import VoiceSettings, { type VoiceSettingsValue } from "./VoiceSettings.vue";
 
@@ -44,7 +44,8 @@ function setOn(event: Event): void {
   void putSwitch(event, (on) => ({ on }), () => saved.value.on);
 }
 
-const AGENTS: Agent[] = ["claude", "codex"];
+/** The agents Delta may run as: those that run in a chat of Pitwall's, on or not. */
+const AGENTS = computed<Agent[]>(() => AGENT_IDS.filter((agent) => agentCan(agent, "chat")));
 
 function pickAgent(agent: Agent): void {
   if (agent === saved.value.agent || !agentOn(agent)) return;

@@ -7,9 +7,10 @@
 // today's worked stretches lie as faint trails. Nothing here is made up: the road is drawn from
 // lib/night/road, which reads the stores.
 
+import { AGENT_PARTS } from "../agentParts";
 import { t } from "../i18n";
 import { resultLabel, type RunResult } from "../laps";
-import type { Agent } from "../types";
+import { AGENT_IDS, type Agent } from "../types";
 import { arrange, ground, LANE_WIDTH, laneSpan, placed, slotOf, subOf } from "./layout";
 import { FAR, FOV, type Scene } from "./scene";
 import { paintStack } from "./stack";
@@ -26,10 +27,8 @@ const whiter = (c: RGB, f: number): RGB => [c[0] + (1 - c[0]) * f, c[1] + (1 - c
 
 /** The road's colours: the app's own (tokens.css), as light at night and, a little softer, at the
  * light theme's dusk. */
-export type Palette = {
+export type Palette = Record<Agent, RGB> & {
   day: boolean;
-  claude: RGB;
-  codex: RGB;
   run: RGB;
   crash: RGB;
   warn: RGB;
@@ -46,7 +45,23 @@ export type Palette = {
   beam: Record<Light, RGB>;
 };
 
-const NIGHT_BASE = { claude: hex("#f0883e"), codex: hex("#c7ccd3"), lap: hex("#9db4d6") };
+const LAP = hex("#9db4d6");
+
+/** Each light's colour in a theme: each agent's (its row in lib/agentParts) and a lap's. */
+function bases(theme: "night" | "day"): Record<Light, RGB> {
+  return { ...(Object.fromEntries(AGENT_IDS.map((agent) => [agent, hex(AGENT_PARTS[agent].light[theme])])) as Record<Agent, RGB>), lap: LAP };
+}
+
+/** Each light turned towards white by `f` of it: a hot core, a pulse, a beam. */
+function shades(base: Record<Light, RGB>, f: (light: Light) => number): Record<Light, RGB> {
+  return Object.fromEntries((Object.keys(base) as Light[]).map((light) => [light, whiter(base[light], f(light))])) as Record<Light, RGB>;
+}
+
+/** How white a light's hot core turns: its agent's own (Codex's, a grey, less, so it doesn't burn
+ * white), a lap's. */
+const coreOf = (light: Light): number => (light === "lap" ? 0.6 : AGENT_PARTS[light].light.core);
+
+const NIGHT_BASE = bases("night");
 
 export const NIGHT: Palette = {
   day: false,
@@ -59,12 +74,12 @@ export const NIGHT: Palette = {
   grey: hex("#5c626c"),
   lamp: [0.9, 0.94, 1],
   meet: hex("#d1dbff"),
-  core: { claude: whiter(NIGHT_BASE.claude, 0.62), codex: whiter(NIGHT_BASE.codex, 0.55), lap: whiter(NIGHT_BASE.lap, 0.6) },
-  pulse: { claude: whiter(NIGHT_BASE.claude, 0.3), codex: whiter(NIGHT_BASE.codex, 0.3), lap: whiter(NIGHT_BASE.lap, 0.3) },
-  beam: { claude: whiter(NIGHT_BASE.claude, 0.75), codex: whiter(NIGHT_BASE.codex, 0.75), lap: whiter(NIGHT_BASE.lap, 0.75) },
+  core: shades(NIGHT_BASE, coreOf),
+  pulse: shades(NIGHT_BASE, () => 0.3),
+  beam: shades(NIGHT_BASE, () => 0.75),
 };
 
-const DAY_BASE = { claude: hex("#f0883e"), codex: hex("#a9b1bd"), lap: hex("#9db4d6") };
+const DAY_BASE = bases("day");
 
 /** The light theme's road is a dusk (G2 Alacakaranlık): its lights glow as the night's do, on a
  * mid-tone asphalt. Codex's a shade deeper, so it doesn't burn white; the lamps just on, warm; the
@@ -80,9 +95,9 @@ export const DAY: Palette = {
   grey: hex("#7d838d"),
   lamp: hex("#ffd9a8"),
   meet: hex("#d6ddf7"),
-  core: { claude: whiter(DAY_BASE.claude, 0.62), codex: whiter(DAY_BASE.codex, 0.55), lap: whiter(DAY_BASE.lap, 0.6) },
-  pulse: { claude: whiter(DAY_BASE.claude, 0.3), codex: whiter(DAY_BASE.codex, 0.3), lap: whiter(DAY_BASE.lap, 0.3) },
-  beam: { claude: whiter(DAY_BASE.claude, 0.75), codex: whiter(DAY_BASE.codex, 0.75), lap: whiter(DAY_BASE.lap, 0.75) },
+  core: shades(DAY_BASE, coreOf),
+  pulse: shades(DAY_BASE, () => 0.3),
+  beam: shades(DAY_BASE, () => 0.75),
 };
 
 /* ---------- the road's measures ---------- */
@@ -305,12 +320,12 @@ function inOut(v: number, edge: number): number {
 }
 
 function colourOf(pal: Palette, agent: Agent): RGB {
-  return agent === "codex" ? pal.codex : pal.claude;
+  return pal[agent] ?? pal.claude;
 }
 
-/** The arch's height: Claude's the taller, so two refills at one moment both show. */
+/** The arch's height, its agent's own: Claude's the taller, so two refills at one moment both show. */
 function archHeight(agent: Agent): number {
-  return agent === "claude" ? 2.6 : 2.1;
+  return (AGENT_PARTS[agent] ?? AGENT_PARTS.claude).light.arch.height;
 }
 
 /* ---------- an agent's light, from one look into the next ---------- */
@@ -1168,8 +1183,6 @@ export type Words = { clock: (at: number) => string; length: (ms: number) => str
 const isWait = (state: RoadAgent["state"]): state is WaitState => state === "permission" || state === "asking" || state === "finished";
 
 const WAIT_WORDS = { permission: "overview.road.permission", asking: "overview.road.asking", finished: "overview.road.finished" } as const;
-const REFILL_WORDS = { claude: "overview.road.refill", codex: "overview.road.refill.codex" } as const;
-const DRY_WORDS = { claude: "overview.road.dry", codex: "overview.road.dry.codex" } as const;
 
 /** Where a working light's minutes step up to, and a waiting light's beacon, when the word beside
  * them is in the way (lights side by side in a lane's sub-lanes). */
@@ -1438,14 +1451,14 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
   for (const arch of road.arches) {
     if (arch.at > tMax || arch.at < look.now) continue;
     const cards = arch.cards ? `<span class="ct">${esc(t("board.cardCount", { count: arch.cards }))}</span>` : "";
-    const side = arch.agent === "codex" ? 1 : -1;
+    const side = (AGENT_PARTS[arch.agent] ?? AGENT_PARTS.claude).light.arch.side;
     out.push({
       id: `rf${arch.agent}`,
       ...(aside ? { x: side * (H + 0.4), y: archHeight(arch.agent), ax: side > 0 ? 0 : -100, ay: -50 } : { x: 0, y: archHeight(arch.agent) + 0.16 }),
       z: zOf(look, arch.at),
       cls: `rf ${arch.agent}${look.hotGate === `refill:${arch.agent}` ? " hot" : ""}`,
       act: `fly:refill:${arch.agent}`,
-      html: `<b>${esc(t(REFILL_WORDS[arch.agent]))}</b><span class="tm">${clock(arch.at)}</span>${cards}`,
+      html: `<b>${esc(t(AGENT_PARTS[arch.agent].words.refill))}</b><span class="tm">${clock(arch.at)}</span>${cards}`,
     });
   }
   // A meeting's words at its start, right of the road's middle (at its end while it is under way):
@@ -1475,7 +1488,7 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
   }
   for (const dry of road.dries) {
     if (dry.at > tMax || dry.at < look.now) continue;
-    out.push({ id: `dry${dry.agent}`, x: H + 0.3, y: 0, z: zOf(look, dry.at), ax: 0, ay: -50, cls: "dry", keep: true, html: `<b>${esc(t(DRY_WORDS[dry.agent]))}</b><span class="tm">${clock(dry.at)}</span>` });
+    out.push({ id: `dry${dry.agent}`, x: H + 0.3, y: 0, z: zOf(look, dry.at), ax: 0, ay: -50, cls: "dry", keep: true, html: `<b>${esc(t(AGENT_PARTS[dry.agent].words.dry))}</b><span class="tm">${clock(dry.at)}</span>` });
   }
   const held = look.held;
   if (held && held.lane >= 0) {

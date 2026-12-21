@@ -78,12 +78,12 @@ function label(kind: EmptyKind): string {
   return agentName(kind);
 }
 
-const PLACEHOLDERS: Record<EmptyKind, Key> = {
-  shell: "terminal.empty.placeholder.shell",
-  chat: "terminal.empty.placeholder.chat",
-  claude: "terminal.empty.placeholder",
-  codex: "terminal.empty.placeholder.codex",
-};
+/** The box's placeholder: a shell's and a chat's, else its agent's. */
+function placeholderOf(kind: EmptyKind): Key {
+  if (kind === "shell") return "terminal.empty.placeholder.shell";
+  if (kind === "chat") return "terminal.empty.placeholder.chat";
+  return partOf(kind).words.placeholder;
+}
 
 /* ---------- what is typed ---------- */
 
@@ -652,8 +652,8 @@ defineExpose({ focus: focusBox });
           class="input"
           rows="2"
           spellcheck="false"
-          :placeholder="t(PLACEHOLDERS[picked])"
-          :aria-label="t(PLACEHOLDERS[picked])"
+          :placeholder="t(placeholderOf(picked))"
+          :aria-label="t(placeholderOf(picked))"
           @keydown="fieldKeys"
           @paste="onPaste"
         ></textarea>

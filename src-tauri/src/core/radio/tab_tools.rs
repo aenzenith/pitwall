@@ -453,6 +453,11 @@ impl Core {
         if !self.agent_on(tab_agent) {
             return refused(format!("{} is off in Pitwall: no tab of it is opened.", tab_agent.name()));
         }
+        // A tab of the radio's is waited on and read (`tab_wait`, `tab_result`): only of an agent
+        // Pitwall follows.
+        if !tab_agent.caps().follows() {
+            return refused(format!("Pitwall doesn't follow {}'s sessions: no tab of it is opened over the radio.", tab_agent.name()));
+        }
         let path = project.path.as_str();
 
         // The bounds: tabs of the radio's standing in the project, and this session's opens.
@@ -731,12 +736,12 @@ impl Core {
         }
     }
 
-    /// The accounts of each agent that is on, by the names `account` takes: `main`, then each
-    /// other whose folder is there.
+    /// The accounts of each agent that is on and that `tab_open` opens (`Caps::follows`), by the
+    /// names `account` takes: `main`, then each other whose folder is there.
     fn tab_account_names(&self) -> String {
         let mut parts = Vec::new();
         for agent in Agent::ALL {
-            if !self.agent_on(agent) {
+            if !self.agent_on(agent) || !agent.caps().follows() {
                 continue;
             }
             let accounts = self.accounts_of(agent);

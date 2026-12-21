@@ -1622,7 +1622,8 @@ export type AgentSettings = {
   fuelInPopover?: boolean;
 };
 
-export type AgentsSettings = { claude?: AgentSettings; codex?: AgentSettings };
+/** Each agent's part, under its id (`settings.rs`'s `AgentsSettings`). */
+export type AgentsSettings = Partial<Record<Agent, AgentSettings>>;
 
 /** Another agent's part of the Fuel page, beside Claude's (`Fuel` with `codex` while Codex is
  * on): its account in use's limits (Codex's read from its own logs: `fetchedAt` is when Codex

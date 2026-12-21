@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
-import { agentName, agentOn, agentsOn } from "../../lib/agents";
+import { agentName, agentsFor } from "../../lib/agents";
 import { assistantSettings, useAssistantForm } from "../../lib/assistant";
 import { HOST_NAMES } from "../../lib/checkpoint";
 import { clickupOn } from "../../lib/clickup";
@@ -37,8 +37,10 @@ const emit = defineEmits<{ openIntegration: [id: IntegrationId]; toAgents: [] }>
 const saved = assistantSettings;
 const { error, put, putSwitch } = useAssistantForm();
 
+/** The agents on that Delta can run as (a chat of Pitwall's). */
+const able = computed(() => agentsFor("chat"));
 /** No agent Delta could run as: both off, or not on this computer. */
-const noAgent = computed(() => agentsOn.value.length === 0);
+const noAgent = computed(() => able.value.length === 0);
 const on = computed(() => saved.value.on && !noAgent.value);
 
 /** The agent picked while Delta is off, sent with the switch. */
@@ -47,7 +49,7 @@ const picked = ref<Agent>(agentOf(saved.value.agent));
  * is off gives way to the first that is on. */
 const agent = computed<Agent>(() => {
   const want = saved.value.on ? agentOf(saved.value.agent) : picked.value;
-  return agentOn(want) ? want : (agentsOn.value[0] ?? want);
+  return able.value.includes(want) ? want : (able.value[0] ?? want);
 });
 
 /** While it is on, a pick goes to the core as Settings' does, with that agent's main account. */
@@ -158,11 +160,11 @@ function onListKey(event: KeyboardEvent): void {
         <p class="text lead">{{ t("assistant.settings.lead") }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <!-- The agent it runs as, while there is a choice; with none on, the way to the agents' step. -->
-        <div v-if="noAgent || agentsOn.length > 1" class="runs">
+        <div v-if="noAgent || able.length > 1" class="runs">
           <span id="setup-delta-agent" class="runs-name">{{ t("assistant.settings.agent") }}</span>
           <button v-if="noAgent" type="button" data-h="btn" class="control" @click="emit('toAgents')">{{ t("setup.step.agents") }}</button>
           <span v-else data-h="seg" class="runs-seg" role="group" aria-labelledby="setup-delta-agent">
-            <button v-for="each in agentsOn" :key="each" type="button" :aria-pressed="agent === each" @click="pick(each)">
+            <button v-for="each in able" :key="each" type="button" :aria-pressed="agent === each" @click="pick(each)">
               <AgentMark :agent="each" :size="12" />{{ agentName(each) }}
             </button>
           </span>

@@ -147,7 +147,7 @@ pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
 
     if Path::new(&account.dir).is_dir() {
         let _ = core.codex_account_hook(&account.dir, false);
-        if core.settings().agents.codex.radio && core.agent_on(Agent::Codex) {
+        if core.settings().agents.of(crate::agent::Agent::Codex).radio && core.agent_on(Agent::Codex) {
             let _ = core.radio_account(Agent::Codex, &account.dir, false);
         }
         unlink(&main_home(app), Path::new(&account.dir));
@@ -290,7 +290,7 @@ fn finish(app: &AppHandle, mut account: ClaudeAccount, prepared: &Prepared) {
             Ok(false) | Err(_) => "failed",
         },
     };
-    let radio = match core.settings().agents.codex.radio && core.agent_on(Agent::Codex) {
+    let radio = match core.settings().agents.of(crate::agent::Agent::Codex).radio && core.agent_on(Agent::Codex) {
         false => "off",
         true if core.radio_account(Agent::Codex, &account.dir, true).is_ok() => "added",
         true => "failed",

@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use super::{Agent, AgentModule, Caps, Heard, Profile, SessionId};
-use crate::settings::{AccountSettings, AgentSettings, AgentsSettings, Settings};
+use crate::settings::Settings;
 use crate::start::Start;
 
 pub const PROFILE: Profile = Profile {
@@ -43,37 +43,9 @@ impl AgentModule for Codex {
         &PROFILE
     }
 
-    fn settings<'a>(&self, all: &'a AgentsSettings) -> &'a AgentSettings {
-        &all.codex
-    }
-
-    fn settings_mut<'a>(&self, all: &'a mut AgentsSettings) -> &'a mut AgentSettings {
-        &mut all.codex
-    }
-
-    fn accounts<'a>(&self, all: &'a Settings) -> &'a AccountSettings {
-        &all.agents.codex.accounts
-    }
-
-    fn accounts_mut<'a>(&self, all: &'a mut Settings) -> &'a mut AccountSettings {
-        &mut all.agents.codex.accounts
-    }
-
-    fn radio(&self, all: &Settings) -> bool {
-        all.agents.codex.radio
-    }
-
-    fn set_radio(&self, all: &mut Settings, on: bool) {
-        all.agents.codex.radio = on;
-    }
-
-    fn fuel_in_bar(&self, all: &Settings) -> bool {
-        all.agents.codex.fuel_in_bar()
-    }
-
     /// On is as never said: the copy of the agents' part goes while it is the default.
     fn show_fuel(&self, all: &mut Settings, bar: Option<bool>, popover: Option<bool>) -> bool {
-        let part = &mut all.agents.codex;
+        let part = all.agents.of_mut(super::Agent::Codex);
         let said = |now: Option<bool>, was: Option<bool>| now.map_or(was, |on| (!on).then_some(false));
         part.fuel_in_bar = said(bar, part.fuel_in_bar);
         part.fuel_in_popover = said(popover, part.fuel_in_popover);

@@ -62,7 +62,7 @@ fn open(core: &Arc<Core>, path: &str, agent: Agent, start: Option<Start>, accoun
 fn use_accounts(core: &Core, claude: Option<&str>, codex: Option<&str>) {
     let mut settings = core.settings();
     settings.accounts.in_use = claude.map(str::to_string);
-    settings.agents.codex.accounts.in_use = codex.map(str::to_string);
+    settings.agents.of_mut(crate::agent::Agent::Codex).accounts.in_use = codex.map(str::to_string);
     core.set_settings(settings);
 }
 
@@ -228,7 +228,8 @@ fn cards(world: &mut World) {
     let mut settings = world.core.settings();
     (settings.chat.open, settings.chat.codex_open) = ("chat".into(), "chat".into());
     world.core.set_settings(settings.clone());
-    for agent in Agent::ALL {
+    // Each agent that takes a card into a chat of its own.
+    for agent in Agent::ALL.into_iter().filter(|agent| agent.caps().chat && agent.caps().follows()) {
         let id = card(world);
         let start = Start::chosen(Some(agent.id()), None, None);
         let title = format!("to a chat of {}", agent.id());

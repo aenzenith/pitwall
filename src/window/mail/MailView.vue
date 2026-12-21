@@ -16,7 +16,7 @@ import Collapse from "../../components/Collapse.vue";
 import ContextMenu, { type ContextEntry, type ContextSubEntry } from "../../components/ContextMenu.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { agentsOn } from "../../lib/agents";
+import { agentsFor, agentsOn } from "../../lib/agents";
 import { inDelta } from "../../lib/assistant";
 import { lift, liftAttr } from "../../lib/hud/lift";
 import { agentKey } from "../../lib/format";
@@ -698,7 +698,7 @@ function askRead(item: MailItem, what: ReadAsk["what"]): void {
 }
 
 /** The agent the read pane's button would take: the first one on, by default. */
-const firstAgent = computed<Agent>(() => agentsOn.value[0] ?? "claude");
+const firstAgent = computed<Agent>(() => agentsFor("background")[0] ?? "claude");
 
 function rowMenu(item: MailItem, event: MouseEvent): void {
   if (!chosen.value.has(item.id)) chosen.value = new Set();
@@ -731,8 +731,11 @@ function rowMenu(item: MailItem, event: MouseEvent): void {
   menuView.value?.show(event, entries);
 }
 
+/** The agent that drafts a reply for a project's mail, as the core picks it (`core/mail/agent.rs`):
+ * the project's own while it is on and drafts in the background, else the first one that does. */
 function firstAgentOf(path: string): Agent {
-  return projectAgent(snapshot.value?.projects.find((each) => each.path === path) ?? null);
+  const own = projectAgent(snapshot.value?.projects.find((each) => each.path === path) ?? null);
+  return agentsFor("background").includes(own) ? own : firstAgent.value;
 }
 
 /** A folder's menu: all of it read; an account's settings. */

@@ -398,7 +398,7 @@ fn a_lap_runs_and_writes_nowhere_a_lap_may_not() {
     fs::create_dir_all(root.join("codex")).unwrap();
     assert!(!core.agent_on(Agent::Codex));
     let account = ClaudeAccount { id: "a1b2".into(), name: "work".into(), dir: root.join("codex-work").to_string_lossy().into_owned(), ..Default::default() };
-    core.lock().settings.agents.codex.accounts.others.push(account);
+    core.lock().settings.agents.of_mut(crate::agent::Agent::Codex).accounts.others.push(account);
     let roots = core.laps_refused_roots();
     for dir in ["codex", "codex-work"] {
         let dir = root.join(dir);

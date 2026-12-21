@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use super::{AgentModule, Caps, Profile, SessionId};
-use crate::settings::{AccountSettings, AgentSettings, AgentsSettings, Settings};
+use crate::settings::{AccountSettings, Settings};
 use crate::start::{is_uuid, Start};
 
 pub const PROFILE: Profile = Profile {
@@ -39,14 +39,6 @@ pub struct Claude;
 impl AgentModule for Claude {
     fn profile(&self) -> &'static Profile {
         &PROFILE
-    }
-
-    fn settings<'a>(&self, all: &'a AgentsSettings) -> &'a AgentSettings {
-        &all.claude
-    }
-
-    fn settings_mut<'a>(&self, all: &'a mut AgentsSettings) -> &'a mut AgentSettings {
-        &mut all.claude
     }
 
     fn accounts<'a>(&self, all: &'a Settings) -> &'a AccountSettings {

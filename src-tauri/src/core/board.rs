@@ -1416,6 +1416,11 @@ impl Core {
             self.board().giving.remove(id);
             return Err(t!("core.board.error.foreignProject"));
         };
+        // A card waits on its session's turn: an agent Pitwall doesn't follow takes none.
+        if !start.agent.caps().follows() {
+            self.board().giving.remove(id);
+            return Err(t!("core.board.error.agentNoCards"));
+        }
         if give == Give::Plan {
             start.mode = Mode::Plan;
         }
@@ -1449,7 +1454,7 @@ impl Core {
         let inner = self.lock();
         let project = inner.settings.project(path);
         let own = project.start()?.agent;
-        let agent = super::agents::first_on(&inner, Some(own), |caps| caps.start).unwrap_or(own);
+        let agent = super::agents::first_on(&inner, Some(own), crate::agent::Caps::follows).unwrap_or(own);
         Some(project.start_with(agent))
     }
 
@@ -1495,6 +1500,9 @@ impl Core {
     pub fn board_schedule(&self, id: &str, at: u64, refill: bool, start: Start) -> Result<(), String> {
         if !self.agent_on(start.agent) {
             return Err(Self::off_for_work(start.agent));
+        }
+        if !start.agent.caps().follows() {
+            return Err(t!("core.board.error.agentNoCards"));
         }
         let listed = self.listed_paths();
         let mut board = self.board();

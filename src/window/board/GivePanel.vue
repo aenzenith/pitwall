@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
-import { agentName, agentsOn } from "../../lib/agents";
+import { agentName, agentsFor } from "../../lib/agents";
 import { language, t } from "../../lib/i18n";
 import { boardPlaceAtRefill, placeParams } from "../../lib/line";
 import { partOf } from "../../lib/agentParts";
@@ -48,7 +48,10 @@ const emit = defineEmits<{
 }>();
 
 /** The agents to pick from: those on, while more than one is. */
-const choosable = computed<Agent[]>(() => (agentsOn.value.length > 1 ? agentsOn.value : []));
+const choosable = computed<Agent[]>(() => {
+  const able = agentsFor("cards");
+  return able.length > 1 ? able : [];
+});
 const agent = ref<Agent>(props.initial.agent);
 /** Each agent's model and mode as picked, so that going back to an agent finds its own. */
 const picks = ref(Object.fromEntries(AGENT_IDS.map((each) => [each, { model: props.initial.starts[each].model, mode: props.initial.starts[each].mode }])) as Record<Agent, { model: string | null; mode: string }>);

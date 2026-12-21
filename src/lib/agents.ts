@@ -4,6 +4,7 @@
 
 import { computed } from "vue";
 
+import { AGENT_PARTS } from "./agentParts";
 import { snapshot } from "./store";
 import { agentOf } from "./types";
 import type { Agent, AgentInfo } from "./types";
@@ -11,13 +12,9 @@ import type { Agent, AgentInfo } from "./types";
 export { agentOf };
 
 /** An agent's name: a brand, the same in every language, as the core names it too. */
-const NAMES: Record<Agent, string> = { claude: "Claude", codex: "Codex" };
-
 export function agentName(agent: Agent): string {
-  return NAMES[agent] ?? NAMES.claude;
+  return (AGENT_PARTS[agent] ?? AGENT_PARTS.claude).name;
 }
-
-
 
 /** Every agent as the core lists them, on or not; empty until the first snapshot. */
 export const agents = computed<AgentInfo[]>(() => snapshot.value?.agents ?? []);
@@ -37,4 +34,25 @@ export function agentInfo(agent: Agent): AgentInfo | null {
 
 export function agentOn(agent: Agent): boolean {
   return agentsOn.value.includes(agent);
+}
+
+/** What a place of the window gives an agent, by what the core says it can do (agent.rs's `Caps`):
+ * a tab of its own (`start`); a card, a lap in a tab or a project's agent, which wait on its turns
+ * (`Caps::follows`: started, told of by its hook, opened again); a chat (Delta's among them); a run
+ * in the background (a lap's there, a mail's draft). */
+export type AgentUse = "tab" | "cards" | "chat" | "background";
+
+/** `agent` can be given `use`. Before the first snapshot, as before there were agents: Claude can. */
+export function agentCan(agent: Agent, use: AgentUse): boolean {
+  const caps = agentInfo(agent)?.caps;
+  if (!caps) return agent === "claude" && !agents.value.length;
+  if (use === "tab") return caps.start;
+  if (use === "cards") return caps.start && caps.hook && caps.resume;
+  if (use === "chat") return caps.chat;
+  return caps.background;
+}
+
+/** The agents on that can be given `use`, in the core's order. */
+export function agentsFor(use: AgentUse): Agent[] {
+  return agentsOn.value.filter((agent) => agentCan(agent, use));
 }

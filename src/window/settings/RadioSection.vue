@@ -3,18 +3,18 @@ import { ref } from "vue";
 
 import { partOf } from "../../lib/agentParts";
 import { agentKey } from "../../lib/format";
-import type { Agent, RadioState, RadioTool } from "../../lib/types";
+import { AGENT_IDS, type Agent, type RadioState, type RadioTool } from "../../lib/types";
 
 /** The tools there are, as the core lists them: they wait for nothing, so they are asked for
  * once, when the section is first made, and kept while the app runs. */
 const tools = ref<RadioTool[]>([]);
 /** What the core said when last asked, of each agent's radio: kept while the app runs, so the
  * section opens as it was. */
-const asked = ref<Record<Agent, RadioState | null>>({ claude: null, codex: null });
+const asked = ref(Object.fromEntries(AGENT_IDS.map((agent) => [agent, null])) as Record<Agent, RadioState | null>);
 /** The ask under way, of each: one at a time, however often the section comes into view. */
-const flying: Record<Agent, Promise<void> | null> = { claude: null, codex: null };
+const flying = Object.fromEntries(AGENT_IDS.map((agent) => [agent, null])) as Record<Agent, Promise<void> | null>;
 /** Counted up as a turn on or off begins and ends: an answer asked for before then is not taken. */
-const turns: Record<Agent, number> = { claude: 0, codex: 0 };
+const turns = Object.fromEntries(AGENT_IDS.map((agent) => [agent, 0])) as Record<Agent, number>;
 </script>
 
 <script setup lang="ts">

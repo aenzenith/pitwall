@@ -23,7 +23,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::claude::ScanResult;
-use crate::settings::{AccountSettings, AgentSettings, AgentsSettings, Settings};
+use crate::settings::{AccountSettings, Settings};
 use crate::start::Start;
 
 pub mod claude;
@@ -250,6 +250,15 @@ pub struct Caps {
     pub background: bool,
 }
 
+impl Caps {
+    /// Pitwall follows its sessions (`docs/AJAN-KATLAMA.md`'s tier 2): it starts them, its hook
+    /// tells their turns and an ended one opens again. What waits on a session's turn needs it: a
+    /// board card given, one waiting for its refill, a lap, a tab the radio or Delta opens.
+    pub fn follows(&self) -> bool {
+        self.start && self.hook && self.resume
+    }
+}
+
 /// Where Pitwall's hook stands in an agent: not installed; installed, but the agent hasn't run
 /// it yet (Codex runs a hook only once the user trusted it in `/hooks`); or at work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -357,17 +366,30 @@ pub enum SessionId {
 /// (`core/agents.rs`), which every module answers too.
 pub trait AgentModule: crate::core::AgentCore {
     fn profile(&self) -> &'static Profile;
-    /// Its part of the agents' settings (`AgentsSettings::of`).
-    fn settings<'a>(&self, all: &'a AgentsSettings) -> &'a AgentSettings;
-    fn settings_mut<'a>(&self, all: &'a mut AgentsSettings) -> &'a mut AgentSettings;
-    /// Its accounts in the settings, its main one's name and the others.
-    fn accounts<'a>(&self, all: &'a Settings) -> &'a AccountSettings;
-    fn accounts_mut<'a>(&self, all: &'a mut Settings) -> &'a mut AccountSettings;
+    /// Which agent it is: the one whose table is its own.
+    fn agent(&self) -> Agent {
+        Agent::ALL.into_iter().find(|agent| agent.profile().id == self.profile().id).expect("every module is an agent's")
+    }
+    /// Its accounts in the settings, its main one's name and the others: its part of the agents'
+    /// settings (`AgentsSettings::of`) unless it keeps them elsewhere (Claude's, from before there
+    /// were agents).
+    fn accounts<'a>(&self, all: &'a Settings) -> &'a AccountSettings {
+        &all.agents.of(self.agent()).accounts
+    }
+    fn accounts_mut<'a>(&self, all: &'a mut Settings) -> &'a mut AccountSettings {
+        &mut all.agents.of_mut(self.agent()).accounts
+    }
     /// Its radio's switch: Pitwall among its MCP servers.
-    fn radio(&self, all: &Settings) -> bool;
-    fn set_radio(&self, all: &mut Settings, on: bool);
+    fn radio(&self, all: &Settings) -> bool {
+        all.agents.of(self.agent()).radio
+    }
+    fn set_radio(&self, all: &mut Settings, on: bool) {
+        all.agents.of_mut(self.agent()).radio = on;
+    }
     /// Its fuel shows in the menu bar.
-    fn fuel_in_bar(&self, all: &Settings) -> bool;
+    fn fuel_in_bar(&self, all: &Settings) -> bool {
+        all.agents.of(self.agent()).fuel_in_bar()
+    }
     /// Shows its fuel in the menu bar (`bar`) and in the popover's foot (`popover`) or not, each
     /// left as it is when none; false when that isn't set here (`Core::agent_set_fuel`).
     fn show_fuel(&self, _all: &mut Settings, _bar: Option<bool>, _popover: Option<bool>) -> bool {

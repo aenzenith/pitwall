@@ -515,7 +515,7 @@ impl Core {
         roots.extend(self.cfg.settings_file.parent().map(Path::to_path_buf));
         roots.extend(self.cfg.claude_dir.parent().map(Path::to_path_buf));
         let inner = self.lock();
-        let accounts = inner.settings.accounts.others.iter().chain(&inner.settings.agents.codex.accounts.others);
+        let accounts = inner.settings.accounts.others.iter().chain(&inner.settings.agents.of(crate::agent::Agent::Codex).accounts.others);
         roots.extend(accounts.map(|account| PathBuf::from(&account.dir)));
         roots
     }
@@ -698,6 +698,14 @@ impl Core {
         // A tab's agent gets no prompt on Windows (see `lap_agent`): the job says where it runs.
         if cfg!(windows) {
             lap.place_run = Where::Background;
+        }
+        // A run waits on its end: in a tab, its session's turn (`Caps::follows`); in the background,
+        // its process's (`Caps::background`). An agent that can do neither takes no lap.
+        if lap.kind.has_agent() {
+            let caps = lap.start.agent.caps();
+            if !(if lap.place_run == Where::Background { caps.background } else { caps.follows() }) {
+                return unfit("core.laps.error.agentNoLaps");
+            }
         }
         if !lap.kind.has_script() {
             lap.script = None;

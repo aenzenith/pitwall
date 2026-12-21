@@ -1442,7 +1442,7 @@ mod tests {
         // What is told is this Mac's own too, Claude waiting and the fuel alert as every other event.
         assert_eq!((settings.notify, settings.fuel_alert), (true, true));
         // So are the agents: Codex stays off, its radio too. A project's agent travels with it.
-        assert_eq!((settings.agents.codex.on, settings.agents.codex.radio), (Some(false), false));
+        assert_eq!((settings.agents.of(crate::agent::Agent::Codex).on, settings.agents.of(crate::agent::Agent::Codex).radio), (Some(false), false));
         // The mode a Codex chat last took here stays: no file starts one that writes unasked.
         assert_eq!(settings.chat.codex_mode, "readOnly");
         let codex_project = settings.project(theirs);

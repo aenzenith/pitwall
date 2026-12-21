@@ -55,9 +55,9 @@ pub fn fill(world: &mut World) {
 
     let mut settings = core.settings();
     settings.accounts.in_use = Some("side".into());
-    settings.agents.codex.accounts.in_use = Some("codex-side".into());
+    settings.agents.of_mut(crate::agent::Agent::Codex).accounts.in_use = Some("codex-side".into());
     settings.radio.on = true;
-    settings.agents.codex.radio = true;
+    settings.agents.of_mut(crate::agent::Agent::Codex).radio = true;
     settings.terminal_start = Some("codex".into());
     settings.chat.codex_open = "chat".into();
     settings.chat.codex_mode = "auto".into();
@@ -78,8 +78,8 @@ pub fn fill(world: &mut World) {
     laps(world);
     day(world);
 
-    // Delta on Claude, then on Codex: its earlier session stays among its own.
-    for agent in Agent::ALL {
+    // Delta on Claude, then on Codex (each agent it runs as): its earlier session stays among its own.
+    for agent in Agent::ALL.into_iter().filter(|agent| agent.caps().chat) {
         let mut settings = core.settings();
         settings.assistant.agent = agent.id().into();
         settings.assistant.account = Some(if agent == Agent::Claude { "side" } else { "codex-side" }.into());

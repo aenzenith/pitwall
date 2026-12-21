@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
 import { accountName, accountsOf } from "../lib/accounts";
-import { agentInfo, agentsOn } from "../lib/agents";
+import { agentsFor } from "../lib/agents";
 import { partOf } from "../lib/agentParts";
 import { t } from "../lib/i18n";
 import { SHELL_LABELS, shellIcon } from "../lib/shells";
@@ -114,7 +114,7 @@ function agentSub(agent: Agent): SubEntry[] {
 }
 
 /** The agents a chat can be had with, while each is on. */
-const chatAgents = computed<Agent[]>(() => agentsOn.value.filter((agent) => agentInfo(agent)?.caps.chat));
+const chatAgents = computed<Agent[]>(() => agentsFor("chat"));
 
 /** The chat's details: a chat with each agent that has one, while it is on; the row itself opens
  * the first of them. */
@@ -146,7 +146,7 @@ const rows = computed<Row[]>(() => {
   // A chat, Claude's or Codex's, second, over the agents' tabs (the user's word, 2026-11-14).
   const first = chatAgents.value[0];
   if (first) made.push({ id: "chat", label: t("chat.new"), keys: null, sub: chatSub(), run: () => emit("chat", first) });
-  for (const agent of agentsOn.value) {
+  for (const agent of agentsFor("tab")) {
     // Claude's goes as the project's settings say (no start), any other with the project's own.
     const own = partOf(agent).bare ? null : projectChoiceOf(props.project, agent);
     made.push({ id: agent, label: t(partOf(agent).newTab), keys: null, sub: agentSub(agent), run: () => emit("agent", own, null) });

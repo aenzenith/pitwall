@@ -3,8 +3,9 @@ import { computed } from "vue";
 
 import Rich from "../../components/Rich.vue";
 import { clockText, dayClockText, isWeek, pace, position } from "../../lib/fuel";
-import { language, t, type Key } from "../../lib/i18n";
+import { language, t } from "../../lib/i18n";
 import type { Agent, UsageWindow } from "../../lib/types";
+import { partOf } from "../../lib/agentParts";
 
 /**
  * The session window, or the week on a reading without one, as a strip from its start to its
@@ -66,25 +67,12 @@ const spans = computed(() => {
   return { spans: parts.join(","), now: String(n) };
 });
 
-const SENTENCES = { idle: "fuel.pace.idle", empty: "fuel.pace.empty", early: "fuel.pace.early", out: "fuel.pace.out", lasts: "fuel.pace.lasts" } as const;
-/** Codex's, where the sentence names the agent. */
-const CODEX_SENTENCES = { ...SENTENCES, idle: "fuel.pace.idle.codex", empty: "fuel.pace.empty.codex", out: "fuel.pace.out.codex" } as const;
-/** The week's, where the window is named a week and its moments have their day. */
-const WEEK_SENTENCES = { idle: "fuel.pace.week.idle", empty: "fuel.pace.week.empty", early: "fuel.pace.week.early", out: "fuel.pace.week.out", lasts: "fuel.pace.week.lasts" } as const;
-const CODEX_WEEK_SENTENCES = { ...WEEK_SENTENCES, idle: "fuel.pace.week.idle.codex", empty: "fuel.pace.week.empty.codex", out: "fuel.pace.week.out.codex" } as const;
-
-type Sentences = Record<keyof typeof SENTENCES, Key>;
-/** Each agent's sentences, the session's and the week's: Claude's name no agent. */
-const AGENT_SENTENCES: Record<Agent, { session: Sentences; week: Sentences }> = {
-  claude: { session: SENTENCES, week: WEEK_SENTENCES },
-  codex: { session: CODEX_SENTENCES, week: CODEX_WEEK_SENTENCES },
-};
-
 const title = computed(() => t(week.value ? "fuel.pace.week.title" : "fuel.pace.title"));
 
 /** What the strip means in words; all of it red once the fuel is out. */
 const sentence = computed(() => {
-  const own = AGENT_SENTENCES[props.agent ?? "claude"];
+  // Its agent's sentences, the session's and the week's: Claude's name no agent.
+  const own = partOf(props.agent ?? "claude").words.pace;
   const keys = week.value ? own.week : own.session;
   return { key: keys[state.value.kind], out: state.value.kind === "empty" };
 });

@@ -523,7 +523,7 @@ impl Core {
         if homes.is_empty() {
             return None;
         }
-        let others = self.lock().settings.agents.codex.accounts.others.clone();
+        let others = self.lock().settings.agents.of(crate::agent::Agent::Codex).accounts.others.clone();
         homes.iter().enumerate().find_map(|(index, home)| {
             let account = match index {
                 0 => crate::accounts::MAIN.to_string(),

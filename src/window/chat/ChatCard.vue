@@ -7,8 +7,9 @@ import { mcpOf } from "../../lib/chat/cards";
 import type { ChatCardEmits, ChatCardProps } from "../../lib/chat/ui";
 import type { CanUseToolRequest, ChatAnswer, ElicitationRequest } from "../../lib/chat/wire";
 import { agentKey } from "../../lib/format";
-import { t, type Key } from "../../lib/i18n";
-import { agentOf, type Agent } from "../../lib/types";
+import { t } from "../../lib/i18n";
+import { agentOf } from "../../lib/types";
+import { partOf } from "../../lib/agentParts";
 import ElicitForm from "./ElicitForm.vue";
 import PermissionCard from "./PermissionCard.vue";
 import QuestionCard from "./QuestionCard.vue";
@@ -39,16 +40,6 @@ const questions = computed(() => {
   return Array.isArray(list) ? list.length : 0;
 });
 
-/** What a Codex chat's shim asks of its own (`chat/codex.rs`): a command, a patch, more access. */
-const CODEX_CARDS: Partial<Record<string, Key>> = {
-  Bash: "chatInput.card.command.codex",
-  ApplyPatch: "chatInput.card.patch.codex",
-  Permissions: "chatInput.card.access.codex",
-};
-
-/** The cards an agent's chat asks of its own, by their tool's name: Claude's are its tools'. */
-const OWN_CARDS: Record<Agent, Partial<Record<string, Key>>> = { claude: {}, codex: CODEX_CARDS };
-
 const title = computed(() => {
   switch (kind.value) {
     case "permission": {
@@ -57,7 +48,7 @@ const title = computed(() => {
       const name = request.display_name || (mcp ? `${mcp.server} · ${mcp.tool}` : request.tool_name);
       // A shim's own, named in words; an MCP tool's by its name, as Claude's are.
       const agent = agentOf(request.agent);
-      const own = OWN_CARDS[agent][request.tool_name];
+      const own = partOf(agent).ownCards[request.tool_name];
       return own ? t(own) : t(agentKey("chatInput.card.permission", agent), { tool: name });
     }
     case "question":

@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import AgentMark from "../../components/AgentMark.vue";
 import Rich from "../../components/Rich.vue";
 import Spinner from "../../components/Spinner.vue";
+import { partOf } from "../../lib/agentParts";
 import { agents } from "../../lib/agents";
 import { runsDelta } from "../../lib/assistant";
 import { agentsTab } from "../../lib/format";
@@ -23,19 +24,10 @@ import DeltaAgentOff from "../settings/DeltaAgentOff.vue";
  */
 const props = defineProps<{ shown: boolean }>();
 
-/** What Pitwall does for each agent, each by its own command. */
-const ACT: Record<Agent, { hook: () => Promise<unknown>; radio: () => Promise<unknown>; radioOn: () => boolean }> = {
-  claude: {
-    hook: () => api.installClaudeHook(),
-    radio: () => api.radioSet(true),
-    radioOn: () => !!snapshot.value?.settings.radio?.on,
-  },
-  codex: {
-    hook: () => api.installCodexHook(),
-    radio: () => api.codexRadioSet(true),
-    radioOn: () => !!snapshot.value?.settings.agents?.codex?.radio,
-  },
-};
+/** Its team radio is on, as the settings say. */
+function radioOnOf(agent: Agent): boolean {
+  return partOf(agent).radioOn(snapshot.value?.settings);
+}
 
 /** Each agent's CLI version, as Settings › Agents asks for it: once, when the step first shows. */
 const details = ref<AgentDetail[]>([]);
@@ -69,7 +61,7 @@ function hookToDo(info: AgentInfo): boolean {
 }
 
 function radioToDo(info: AgentInfo): boolean {
-  return info.caps.radio && !ACT[info.id].radioOn();
+  return info.caps.radio && !radioOnOf(info.id);
 }
 
 const todo = computed(() => agents.value.some((info) => info.on && (hookToDo(info) || radioToDo(info))));
@@ -93,9 +85,9 @@ async function act(info: AgentInfo, part: "hook" | "radio" | "check"): Promise<b
   busy.value = { agent: info.id, part };
   errors.value = { ...errors.value, [info.id]: undefined };
   try {
-    if (part === "hook") await ACT[info.id].hook();
+    if (part === "hook") await partOf(info.id).calls.hookInstall();
     // Without the agent's CLI to add it with, the core says so ("Codex wasn't found").
-    else if (part === "radio") await ACT[info.id].radio();
+    else if (part === "radio") await partOf(info.id).calls.radioSet(true);
     else {
       notYet.value = { ...notYet.value, [info.id]: undefined };
       const said = await api.checkCodexHook();
@@ -238,7 +230,7 @@ async function setOn(info: AgentInfo, on: boolean, box: HTMLInputElement | null)
 
             <span class="cell">
               <template v-if="!info.caps.radio"></template>
-              <span v-else-if="ACT[info.id].radioOn()" class="state on"><span class="light" data-h="dot" data-tone="run"></span>{{ t("radio.on") }}</span>
+              <span v-else-if="radioOnOf(info.id)" class="state on"><span class="light" data-h="dot" data-tone="run"></span>{{ t("radio.on") }}</span>
               <template v-else>
                 <span class="state"><span class="light" data-h="dot" data-tone="idle" data-ring></span>{{ t("radio.off") }}</span>
                 <button type="button" data-h="btn" class="control" :disabled="!!busy" :aria-busy="working(info.id, 'radio')" @click="one(info, 'radio')">

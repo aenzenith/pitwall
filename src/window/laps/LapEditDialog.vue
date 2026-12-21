@@ -5,7 +5,7 @@ import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { accountName, accountsOf } from "../../lib/accounts";
-import { agentName, agentsOn } from "../../lib/agents";
+import { agentName, agentsFor } from "../../lib/agents";
 import { useBackdropClose } from "../../lib/dialog";
 import { useReturnFocus } from "../../lib/dialogFocus";
 import { language, t } from "../../lib/i18n";
@@ -118,8 +118,12 @@ function movePlace(to: LapPlace): void {
 
 const agent = computed<Agent>(() => lapAgent(draft));
 
-/** The agents on, and the job's own when it is off. */
-const agentChoices = computed<Agent[]>(() => (agentsOn.value.includes(agent.value) ? agentsOn.value : [...agentsOn.value, agent.value]));
+/** The agents on that can run it where it runs (in the background, or in a tab of the laps' that
+ * waits on its turn), and the job's own when it is off. */
+const agentChoices = computed<Agent[]>(() => {
+  const able = agentsFor(background.value ? "background" : "cards");
+  return able.includes(agent.value) ? able : [...able, agent.value];
+});
 
 /** A newer Pitwall's agent the job was given to (`Lap.foreignAgent`): none of the agents is picked
  * until the user picks one, which makes the job this version's. */

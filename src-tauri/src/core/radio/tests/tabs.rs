@@ -392,7 +392,7 @@ fn tab_open_refuses_an_account_it_cant_open_with() {
     settings.radio.tools.insert("tab_open".into(), true);
     let account = |id: &str, name: &str, dir: &str| ClaudeAccount { id: id.into(), name: name.into(), dir: dir.into(), shared: false, sync: false };
     settings.accounts.others = vec![account("b17e", "Bireysel", &personal), account("90e0", "Old", &gone)];
-    settings.agents.codex.accounts.others = vec![account("c0de", "Side", &codex_side)];
+    settings.agents.of_mut(crate::agent::Agent::Codex).accounts.others = vec![account("c0de", "Side", &codex_side)];
     core.set_settings(settings);
     let project = core.radio_project(&alpha).unwrap();
     let call = |args: Value| core.radio_tab(Agent::Claude, &project, "tab_open", Some(CALLER), &args).0;

@@ -673,7 +673,7 @@ function frame(stamp: number): void {
     hot: span(frameLook.hot),
     focus: span(focus),
     drop: held && heldLane >= 0 ? [dropAt[0], dropAt[1], held.target === "refill" ? 1 : 0, 1] : [1, 0, 0, 0],
-    dropCol: held ? [...(held.agent === "codex" ? pal.codex : pal.claude)] : [0, 0, 0],
+    dropCol: held ? [...(pal[held.agent] ?? pal.claude)] : [0, 0, 0],
     pads: [-2.4, heldRefill === null ? 0 : zOf(frameLook, heldRefill) + 0.45],
     dry: dryStretch(r, frameLook),
     pool,

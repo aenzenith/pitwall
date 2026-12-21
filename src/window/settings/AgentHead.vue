@@ -18,11 +18,11 @@ import type { Agent, AgentDetail } from "../../lib/types";
  */
 const props = defineProps<{ agent: Agent; detail: AgentDetail | null; faded?: boolean; on?: boolean }>();
 
-/** Each agent's CLI, by its own name: brands, the same in every language. */
-const CLI: Record<Agent, string> = { claude: "Claude Code", codex: "Codex CLI" };
 
 const line = computed(() => {
-  const cli = props.detail?.version ? `${CLI[props.agent]} ${props.detail.version}` : CLI[props.agent];
+  // Its CLI, by its own name: a brand, the same in every language.
+  const name = partOf(props.agent).cliName;
+  const cli = props.detail?.version ? `${name} ${props.detail.version}` : name;
   return props.detail?.home ? `${cli} · ${props.detail.home}` : cli;
 });
 

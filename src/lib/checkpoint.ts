@@ -7,11 +7,12 @@
 import { computed, ref } from "vue";
 
 import { clock } from "./day";
-import { t, type Key } from "./i18n";
+import { t } from "./i18n";
 import { ago } from "./format";
 import { panelMeasure } from "./panel";
 import { api, snapshot } from "./store";
 import type { Agent, Card, CodeRun, CodeView, Host, HostsView, RunStep } from "./types";
+import { partOf } from "./agentParts";
 
 /** Every project read, by path. */
 export const codes = computed<CodeView[]>(() => snapshot.value?.code ?? []);
@@ -189,11 +190,10 @@ export function openOnCheckpoint(path: string): void {
   pageAsked.value = "checkpoint";
 }
 
-const GIVE_LABELS: Record<Agent, Key> = { claude: "checkpoint.give.claude", codex: "checkpoint.give.codex" };
 
 /** The give button's words for the project's agent. */
 export function giveLabel(agent: Agent): string {
-  return t(GIVE_LABELS[agent]);
+  return t(partOf(agent).words.giveRun);
 }
 
 /** Settings › Integrations › Bitbucket and GitHub as last asked of the core (`hosts_view`): asked as

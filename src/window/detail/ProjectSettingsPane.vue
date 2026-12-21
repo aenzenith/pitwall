@@ -5,7 +5,7 @@ import Icon from "../../components/Icon.vue";
 import { t, type Key } from "../../lib/i18n";
 import { OPEN_LABELS, OPEN_TARGETS, type OpenFrom } from "../../lib/open";
 import { projectSettings, updateProjectSettings } from "../../lib/projectSettings";
-import { agentName, agentOf, agentsOn, multiAgent } from "../../lib/agents";
+import { agentName, agentOf, agentsFor, multiAgent } from "../../lib/agents";
 import { partOf } from "../../lib/agentParts";
 import { modeLabel, modelLabel, modelsOf, modesOf, projectChoiceOf } from "../../lib/start";
 import { api, snapshot } from "../../lib/store";
@@ -110,7 +110,7 @@ const foreign = computed<string | null>(() => {
 const start = computed(() => projectChoiceOf(props.project, shown.value));
 
 function setAgent(value: string): void {
-  const picked = agentsOn.value.find((known) => known === value);
+  const picked = agentsFor("cards").find((known) => known === value);
   if (!picked) return;
   void updateProjectSettings(props.project.path, (s) => ({ ...s, agent: partOf(picked).bare ? undefined : picked }));
 }
@@ -241,7 +241,7 @@ function setOpen(from: OpenFrom, value: string): void {
           <span class="pick-name">{{ t("settings.agents.agent") }}</span>
           <select data-h="field" :value="foreign ? '' : agent" @change="setAgent(($event.target as HTMLSelectElement).value)">
             <option v-if="foreign" value="" disabled>{{ foreign }}</option>
-            <option v-for="known in agentsOn" :key="known" :value="known">{{ agentName(known) }}</option>
+            <option v-for="known in agentsFor('cards')" :key="known" :value="known">{{ agentName(known) }}</option>
           </select>
         </label>
         <label class="pick">

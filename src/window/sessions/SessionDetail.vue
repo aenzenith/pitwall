@@ -13,7 +13,7 @@ import { agentKey, agentsKey, ago, editorName, homePath, namesAgent } from "../.
 import type { Shot } from "../../lib/cardImages";
 import { compactText, moneyText } from "../../lib/fuel";
 import { KIT } from "../../lib/hud/kit";
-import { language, t, type Key } from "../../lib/i18n";
+import { language, t } from "../../lib/i18n";
 import { revealTab } from "../../lib/panel";
 import { stamp, type Period } from "../../lib/period";
 import { dragRegion, isMac, isWindows } from "../../lib/platform";
@@ -229,21 +229,10 @@ const agent = computed<Agent>(() => agentOf(face.value.row.agent));
 const section = computed(() => (partOf(agent.value).bare ? t("window.col.claude") : agentName(agent.value)));
 
 /** The card's head while its agent works or waits, in each agent's words. */
-type CardWords = { permissionTool: Key; permission: Key; asking: Key; finished: Key; working: Key };
-const CARD_WORDS: Record<Agent, CardWords> = {
-  claude: { permissionTool: "sessions.card.permissionTool", permission: "detail.claudePermission", asking: "detail.claudeAsking", finished: "detail.claudeFinished", working: "detail.claudeWorking" },
-  codex: {
-    permissionTool: "sessions.card.permissionTool.codex",
-    permission: "sessions.card.permission.codex",
-    asking: "sessions.card.asking.codex",
-    finished: "sessions.card.finished.codex",
-    working: "sessions.card.working.codex",
-  },
-};
 
 const cardTitle = computed(() => {
   const row = face.value.row;
-  const words = CARD_WORDS[agent.value];
+  const words = partOf(agent.value).words.card;
   switch (row.phase) {
     case "waiting": {
       const kind = row.turn?.kind;

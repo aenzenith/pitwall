@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 
-import ClaudeLogo from "../components/ClaudeLogo.vue";
+import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
-import OpenAILogo from "../components/OpenAILogo.vue";
 import Spinner from "../components/Spinner.vue";
 import { useBackdropClose } from "../lib/dialog";
 import { openUnfocused, useReturnFocus } from "../lib/dialogFocus";
@@ -157,8 +156,7 @@ function onBackdrop(event: MouseEvent): void {
         <div class="section-label group-label">{{ group.label }}</div>
         <div v-for="(row, index) in group.rows" :key="index" class="row">
           <span class="mark">
-            <ClaudeLogo v-if="row.mark === 'claude'" :size="14" :color="row.working ? 'var(--claude)' : 'currentColor'" />
-            <OpenAILogo v-else-if="row.mark === 'codex'" :size="14" :color="row.working ? 'var(--claude)' : 'currentColor'" />
+            <AgentMark v-if="isAgent(row.mark)" :agent="row.mark" :size="14" :color="row.working ? 'var(--claude)' : 'currentColor'" />
             <Icon v-else :name="row.mark" />
           </span>
           <span class="what">

@@ -72,7 +72,7 @@ fn since_read_hands_each_reader_its_own_outputs_new_lines_once() {
         fs::create_dir_all(pad.tmp.path().join("codex")).unwrap();
         assert!(pad.core.look_for_agents());
         let mut settings = pad.core.settings();
-        settings.agents.codex.radio = true;
+        settings.agents.of_mut(crate::agent::Agent::Codex).radio = true;
         pad.core.set_settings(settings);
         let tui = std::process::Command::new("/bin/sleep").arg0("codex").arg("30").spawn().unwrap();
         assert!(process::seen_with(tui.id(), "codex"));

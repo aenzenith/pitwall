@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 
 import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
-import { agentOn } from "../../lib/agents";
+import { agentOn, agentsFor } from "../../lib/agents";
 import { inDelta } from "../../lib/assistant";
 import { clock } from "../../lib/day";
 import { showFiles, toggleFiles } from "../../lib/explorer";
@@ -28,7 +28,7 @@ import { dragRegion, isMac, isWindows, keys } from "../../lib/platform";
 import { projectAgent, projectForeign } from "../../lib/start";
 import { api, board, laps as lapState, now, sessions, snapshot } from "../../lib/store";
 import { partOf } from "../../lib/agentParts";
-import { AGENT_IDS, isAgent, type Agent, type Card } from "../../lib/types";
+import { isAgent, type Agent, type Card } from "../../lib/types";
 import { answer, answersHere, call, cardEdit, fly, focusLane, giveAtRefill, giveNow, lapOpen, openAgent, readRun, restart, review, selectLane, setGo, showCrash } from "./acts";
 import { useBlockedMarks } from "./blocked";
 import HorizonRuler from "./HorizonRuler.vue";
@@ -661,7 +661,7 @@ const newItems = computed(() => {
   if (!lane) return [];
   const own = projectForeign(lane.project) ? null : projectAgent(lane.project);
   const out: Array<{ act: Agent | "chat"; label: string; key: string }> = [];
-  for (const agent of AGENT_IDS) if (agentOn(agent)) out.push({ act: agent, label: t(partOf(agent).newTab), key: own === agent ? "N" : "" });
+  for (const agent of agentsFor("tab")) out.push({ act: agent, label: t(partOf(agent).newTab), key: own === agent ? "N" : "" });
   if (agentOn("claude")) out.push({ act: "chat", label: t("chat.new"), key: "" });
   return out;
 });

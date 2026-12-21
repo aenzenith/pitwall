@@ -22,7 +22,44 @@ export type ModeIcon = "default" | "plan" | "acceptEdits" | "dontAsk";
 /** Its fuel as the Fuel payload carries it: Claude's is the payload itself, another's its part. */
 export type FuelPart = AgentFuel;
 
+/** The sentences its fuel's pace strip says (Fuel page), each kind's key. */
+export type PaceSentences = Record<"idle" | "empty" | "early" | "out" | "lasts", Key>;
+
+/** The head of a session's card while its agent works or waits (Sessions page). */
+export type CardWords = { permissionTool: Key; permission: Key; asking: Key; finished: Key; working: Key };
+
 export type AgentPart = {
+  /** Its name, a brand, the same in every language, as the core names it too; and its CLI's. */
+  name: string;
+  cliName: string;
+  /** Its mark: Claude's, or the OpenAI mark (components/AgentMark). */
+  mark: "claude" | "openai";
+  /** Its light on the road (lib/night/paint): the night's and the light theme's dusk's, how white
+   * its hot core turns, and its refill's arch: how high it stands, and the side its words take when
+   * they step aside (left -1, right 1). */
+  light: { night: string; day: string; core: number; arch: { height: number; side: -1 | 1 } };
+  /** The sentences that name it, where a sentence's key isn't one `agentKey` makes. */
+  words: {
+    /** The quick switcher's "Add and give". */
+    addGive: Key;
+    /** The checkpoint's "Give to …" of a red run. */
+    giveRun: Key;
+    /** The road's refill arch and the moment its fuel runs dry. */
+    refill: Key;
+    dry: Key;
+    /** The terminal panel's empty box, with its tab picked. */
+    placeholder: Key;
+    pace: { session: PaceSentences; week: PaceSentences };
+    card: CardWords;
+  };
+  /** The cards its chat asks of its own, by their tool's name (Codex's shim's): Claude's are its
+   * tools', named as tools. */
+  ownCards: Partial<Record<string, Key>>;
+  /** Where it keeps an "always" its chat sends as the user's settings, when it keeps it itself
+   * (Codex: a command in its own rules, an MCP tool's approval in its settings). */
+  ownPlaces: { mcp: Key; rule: Key } | null;
+  /** Why Delta's bar takes no PDF while Delta runs on it; none: it takes them. */
+  pdfRefused: Key | null;
   /** The word its sentences' keys take after a dot (`core.notify.finished.codex`, lib/format
    * `agentKey`). None for Claude: its keys were there before there were agents. */
   toldBy: string | null;
@@ -116,12 +153,18 @@ export type AgentPart = {
     accountSync(id: string): Promise<import("./types").AgentSyncReport>;
     accountRemove(id: string): Promise<unknown>;
     accountSyncPlan(id: string): Promise<import("./types").AgentSyncReport>;
+    /** Its hook installed (the first run's agents step). */
+    hookInstall(): Promise<unknown>;
   };
 };
 
 const CLAUDE_MODES: Record<string, Key> = { normal: "start.mode.normal", plan: "start.mode.plan", acceptEdits: "start.mode.acceptEdits" };
 const CLAUDE_MODELS: Record<string, Key> = { fable: "start.model.fable", opus: "start.model.opus", sonnet: "start.model.sonnet", haiku: "start.model.haiku" };
 const CODEX_MODES: Record<string, Key> = { normal: "start.mode.normal", readOnly: "start.codexMode.readOnly" };
+
+const PACE = { idle: "fuel.pace.idle", empty: "fuel.pace.empty", early: "fuel.pace.early", out: "fuel.pace.out", lasts: "fuel.pace.lasts" } as const;
+/** The week's, where the window is named a week and its moments have their day. */
+const WEEK_PACE = { idle: "fuel.pace.week.idle", empty: "fuel.pace.week.empty", early: "fuel.pace.week.early", out: "fuel.pace.week.out", lasts: "fuel.pace.week.lasts" } as const;
 
 function five(limits: UsageState | undefined, ids: string[], now: number): number | null {
   const windows = limits?.usage?.windows ?? [];
@@ -136,6 +179,22 @@ function codexFuelOf(fuel: Fuel | null): AgentFuel | null {
 
 export const AGENT_PARTS: Record<Agent, AgentPart> = {
   claude: {
+    name: "Claude",
+    cliName: "Claude Code",
+    mark: "claude",
+    light: { night: "#f0883e", day: "#f0883e", core: 0.62, arch: { height: 2.6, side: -1 } },
+    words: {
+      addGive: "capture.addGive",
+      giveRun: "checkpoint.give.claude",
+      refill: "overview.road.refill",
+      dry: "overview.road.dry",
+      placeholder: "terminal.empty.placeholder",
+      pace: { session: PACE, week: WEEK_PACE },
+      card: { permissionTool: "sessions.card.permissionTool", permission: "detail.claudePermission", asking: "detail.claudeAsking", finished: "detail.claudeFinished", working: "detail.claudeWorking" },
+    },
+    ownCards: {},
+    ownPlaces: null,
+    pdfRefused: null,
     toldBy: null,
     bare: true,
     kept: (start) => ({ model: start?.model, mode: start?.mode }),
@@ -193,9 +252,37 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
       accountSync: (id) => api.accountSync(id),
       accountRemove: (id) => api.accountRemove(id),
       accountSyncPlan: (id) => api.accountSyncPlan(id),
+      hookInstall: () => api.installClaudeHook(),
     },
   },
   codex: {
+    name: "Codex",
+    cliName: "Codex CLI",
+    mark: "openai",
+    // A shade deeper at dusk, and its core whitened less, so it doesn't burn white.
+    light: { night: "#c7ccd3", day: "#a9b1bd", core: 0.55, arch: { height: 2.1, side: 1 } },
+    words: {
+      addGive: "board.addGive.codex",
+      giveRun: "checkpoint.give.codex",
+      refill: "overview.road.refill.codex",
+      dry: "overview.road.dry.codex",
+      placeholder: "terminal.empty.placeholder.codex",
+      pace: {
+        session: { ...PACE, idle: "fuel.pace.idle.codex", empty: "fuel.pace.empty.codex", out: "fuel.pace.out.codex" },
+        week: { ...WEEK_PACE, idle: "fuel.pace.week.idle.codex", empty: "fuel.pace.week.empty.codex", out: "fuel.pace.week.out.codex" },
+      },
+      card: {
+        permissionTool: "sessions.card.permissionTool.codex",
+        permission: "sessions.card.permission.codex",
+        asking: "sessions.card.asking.codex",
+        finished: "sessions.card.finished.codex",
+        working: "sessions.card.working.codex",
+      },
+    },
+    // What its chat's shim asks of its own (`chat/codex.rs`): a command, a patch, more access.
+    ownCards: { Bash: "chatInput.card.command.codex", ApplyPatch: "chatInput.card.patch.codex", Permissions: "chatInput.card.access.codex" },
+    ownPlaces: { mcp: "chatInput.perm.place.codexSettings", rule: "chatInput.perm.place.codexRules" },
+    pdfRefused: "assistant.attach.codexPdf",
     toldBy: "codex",
     bare: false,
     kept: (start) => ({ model: start?.codex?.model, mode: start?.codex?.mode }),
@@ -253,6 +340,7 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
       accountSync: (id) => api.agentAccountSync("codex", id),
       accountRemove: (id) => api.agentAccountRemove("codex", id),
       accountSyncPlan: (id) => api.agentAccountSyncPlan("codex", id),
+      hookInstall: () => api.installCodexHook(),
     },
   },
 };

@@ -214,7 +214,7 @@ fn a_codex_call_acts_on_its_folders_project_alone() {
     fs::create_dir_all(pad.tmp.path().join("codex")).unwrap();
     assert!(pad.core.look_for_agents());
     let mut settings = pad.core.settings();
-    settings.agents.codex.radio = true;
+    settings.agents.of_mut(crate::agent::Agent::Codex).radio = true;
     pad.core.set_settings(settings);
     for caller in &callers {
         let reply = pad.core.radio_call(caller, "server_status", &json!({}));
