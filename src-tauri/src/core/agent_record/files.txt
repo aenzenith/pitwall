@@ -403,32 +403,32 @@
 {"name":"Codex's tab","session":"<side codex session>","agent":"codex","account":"codex-side","readOnly":true},
 {"name":"Codex asks","session":null},
 {"name":null,"session":null,"account":"side"},
-{"name":null,"session":"<new id 1>","account":"side","kind":"chat"},
-{"name":"Codex's chat","session":"<codex chat's session>","agent":"codex","kind":"chat","readOnly":true}]}]}
+{"name":null,"session":"<new id 1>","account":"side","kind":"chat","stood":{"mode":"plan","model":"haiku","effort":"high"}},
+{"name":"Codex's chat","session":"<codex chat's session>","agent":"codex","kind":"chat","readOnly":true,"stood":{"mode":"readOnly","model":"gpt-6.1-sol","effort":"low"}}]}]}
 
 ## restore.json, the sessions ending
 {"v":1,"at":<time>,"version":"9.9.9","window":true,"servers":[],"commands":[],"tabs":[{"path":"<project>","name":"Claude's tab","renamed":true,"session":"<claude session>","account":"side","pinned":true,"cut":false,"cols":80,"rows":24,"scrollback":""},
 {"path":"<project>","name":"Codex's tab","renamed":true,"session":"<side codex session>","agent":"codex","account":"codex-side","readOnly":true,"cut":false,"cols":80,"rows":24,"scrollback":""},
 {"path":"<project>","name":"Codex asks","renamed":true,"session":null,"cut":false,"cols":80,"rows":24,"scrollback":""},
 {"path":"<project>","name":"shell","renamed":false,"session":null,"account":"side","cut":false,"cols":80,"rows":24,"scrollback":""},
-{"path":"<project>","name":"Chat","renamed":false,"session":"<new id 1>","account":"side","kind":"chat","cut":false,"cols":0,"rows":0,"scrollback":""},
-{"path":"<project>","name":"Codex's chat","renamed":true,"session":"<codex chat's session>","agent":"codex","kind":"chat","readOnly":true,"cut":false,"cols":0,"rows":0,"scrollback":""}],"layouts":[]}
+{"path":"<project>","name":"Chat","renamed":false,"session":"<new id 1>","account":"side","kind":"chat","stood":{"mode":"plan","model":"haiku","effort":"high"},"cut":false,"cols":0,"rows":0,"scrollback":""},
+{"path":"<project>","name":"Codex's chat","renamed":true,"session":"<codex chat's session>","agent":"codex","kind":"chat","readOnly":true,"stood":{"mode":"readOnly","model":"gpt-6.1-sol","effort":"low"},"cut":false,"cols":0,"rows":0,"scrollback":""}],"layouts":[]}
 
 ## last-session.json, the sessions running on
 {"v":1,"at":<time>,"projects":[{"path":"<project>","server":false,"commands":[],"tabs":[{"name":"Claude's tab","session":null,"account":"side","pinned":true,"held":{"id":"<holder>","session":"<claude session>"}},
 {"name":"Codex's tab","session":null,"agent":"codex","account":"codex-side","readOnly":true,"held":{"id":"<holder>","session":"<side codex session>"}},
 {"name":"Codex asks","session":null,"held":{"id":"<holder>"}},
 {"name":null,"session":null,"account":"side","held":{"id":"<holder>"}},
-{"name":null,"session":null,"account":"side","kind":"chat","held":{"id":"<holder>","session":"<new id 1>"}},
-{"name":"Codex's chat","session":null,"agent":"codex","kind":"chat","readOnly":true,"held":{"id":"<holder>","session":"<codex chat's session>"}}]}]}
+{"name":null,"session":null,"account":"side","kind":"chat","stood":{"mode":"plan","model":"haiku","effort":"high"},"held":{"id":"<holder>","session":"<new id 1>"}},
+{"name":"Codex's chat","session":null,"agent":"codex","kind":"chat","readOnly":true,"stood":{"mode":"readOnly","model":"gpt-6.1-sol","effort":"low"},"held":{"id":"<holder>","session":"<codex chat's session>"}}]}]}
 
 ## restore.json, the sessions running on
 {"v":1,"at":<time>,"version":"9.9.9","window":true,"servers":[],"commands":[],"tabs":[{"path":"<project>","name":"Claude's tab","renamed":true,"session":null,"account":"side","pinned":true,"cut":false,"cols":80,"rows":24,"scrollback":"","held":{"id":"<holder>","session":"<claude session>"}},
 {"path":"<project>","name":"Codex's tab","renamed":true,"session":null,"agent":"codex","account":"codex-side","readOnly":true,"cut":false,"cols":80,"rows":24,"scrollback":"","held":{"id":"<holder>","session":"<side codex session>"}},
 {"path":"<project>","name":"Codex asks","renamed":true,"session":null,"cut":false,"cols":80,"rows":24,"scrollback":"","held":{"id":"<holder>"}},
 {"path":"<project>","name":"shell","renamed":false,"session":null,"account":"side","cut":false,"cols":80,"rows":24,"scrollback":"","held":{"id":"<holder>"}},
-{"path":"<project>","name":"Chat","renamed":false,"session":null,"account":"side","kind":"chat","cut":false,"cols":0,"rows":0,"scrollback":"","held":{"id":"<holder>","session":"<new id 1>"}},
-{"path":"<project>","name":"Codex's chat","renamed":true,"session":null,"agent":"codex","kind":"chat","readOnly":true,"cut":false,"cols":0,"rows":0,"scrollback":"","held":{"id":"<holder>","session":"<codex chat's session>"}}],"layouts":[]}
+{"path":"<project>","name":"Chat","renamed":false,"session":null,"account":"side","kind":"chat","stood":{"mode":"plan","model":"haiku","effort":"high"},"cut":false,"cols":0,"rows":0,"scrollback":"","held":{"id":"<holder>","session":"<new id 1>"}},
+{"path":"<project>","name":"Codex's chat","renamed":true,"session":null,"agent":"codex","kind":"chat","readOnly":true,"stood":{"mode":"readOnly","model":"gpt-6.1-sol","effort":"low"},"cut":false,"cols":0,"rows":0,"scrollback":"","held":{"id":"<holder>","session":"<codex chat's session>"}}],"layouts":[]}
 
 ## a backup
 /<root>/pits/garage/agent = "codex"

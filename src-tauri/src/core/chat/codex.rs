@@ -120,6 +120,20 @@ impl ChatAgent for Codex {
         !codex_mode_now(tab, shared).writes()
     }
 
+    fn stood(&self, tab: &ChatTab, shared: &Shared) -> ChatStood {
+        let (model, effort) = switched(shared);
+        ChatStood {
+            mode: codex_mode_now(tab, shared).word().to_string(),
+            model: model.or_else(|| tab.codex.model.map(|model| model.id().to_string())),
+            effort: effort.or_else(|| tab.codex.effort.map(|effort| effort.word().to_string())),
+        }
+    }
+
+    fn stand(&self, made: &mut Made, stood: &ChatStood) {
+        made.codex = CodexChatStart::of(stood.model.as_deref(), Some(&stood.mode), stood.effort.as_deref());
+        made.kept = stood.asked_model().filter(|_| made.codex.model.is_none()).into_iter().collect();
+    }
+
     fn in_terminal(&self, tab: &ChatTab, read_only: bool) -> Start {
         let mode = if read_only { CodexMode::ReadOnly } else { CodexMode::Normal };
         Start { agent: Agent::Codex, codex: CodexStart { model: tab.codex.model, mode }, ..Start::default() }
@@ -182,14 +196,7 @@ fn codex_setup(tab: &ChatTab, session: &ChatSession) -> Setup {
         ChatSession::Fork { from, at, .. } => Opening::Fork { from: from.clone(), at: at.clone() },
     };
     let mode = codex_mode_now(tab, &shared);
-    let model = shared.kept.iter().find_map(|kept| match kept {
-        ChatControl::SetModel { model } => Some(model.clone()),
-        _ => None,
-    });
-    let effort = shared.kept.iter().find_map(|kept| match kept {
-        ChatControl::SetEffort { level } => Some(level.clone()),
-        _ => None,
-    });
+    let (model, effort) = switched(&shared);
     Setup {
         opening,
         cwd: tab.path.clone(),

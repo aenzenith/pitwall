@@ -103,10 +103,13 @@ impl AgentModule for Codex {
         read_only.then(|| Start { agent: Agent::Codex, codex: CodexStart { model: None, mode: CodexMode::ReadOnly }, ..Start::default() })
     }
 
-    /// The folder as one of Codex's directories.
+    /// Nothing: Codex's sandboxes hold back what it writes, never what it reads, so it opens an
+    /// image by the path its prompt names. `--add-dir` makes a folder one it may write to, and a
+    /// Codex that writes nowhere (`-s read-only`, a folder it doesn't trust yet, `sandbox_mode` in
+    /// the user's own configuration) ends at once when it is given one (0.178.0).
     #[cfg(unix)]
-    fn images_flag(&self, _folder: &std::path::Path, var: &str) -> String {
-        format!("--add-dir \"${var}\"")
+    fn images_flag(&self, _folder: &std::path::Path, _var: &str) -> Option<String> {
+        None
     }
 
     /// `--no-daemon exec -s read-only -c approval_policy=never --skip-git-repo-check --json`, the

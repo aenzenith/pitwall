@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { chatAgent } from "../lib/chat/agent";
+import { tabAgent } from "../lib/chat/agent";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import PhoneTabMark from "./PhoneTabMark.vue";
@@ -39,7 +39,6 @@ import { partOf } from "../lib/agentParts";
 import { modelLabel, modelsOf, projectChoiceOf, startChoice } from "../lib/start";
 import { attach, fitView, lent, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
-import { agentOf } from "../lib/types";
 import type { AgentStartChoice, Project, Shell, ShellChoice, TerminalView } from "../lib/types";
 
 import ChatView from "./chat/ChatView.vue";
@@ -471,8 +470,7 @@ function stopMove(): void {
 const movingAgent = computed(() => {
   const key = moving.value?.key;
   const terminal = key ? leaves(props.layout.tree).find((pane) => pane.key === key)?.terminal : null;
-  const kind = terminal != null ? views.value.get(terminal)?.kind : undefined;
-  return kind && kind !== "shell" ? (kind === "chat" ? chatAgent(views.value.get(terminal!)) : kind) : null;
+  return terminal != null ? tabAgent(views.value.get(terminal)) : null;
 });
 
 const DROP_LABELS: Record<Side, "panes.moveLeft" | "panes.moveRight" | "panes.moveUp" | "panes.moveDown"> = { left: "panes.moveLeft", right: "panes.moveRight", top: "panes.moveUp", bottom: "panes.moveDown" };
@@ -558,7 +556,7 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
         >
           <PhoneTabMark :tab="pane.leaf.terminal">
             <Icon v-if="views.get(pane.leaf.terminal)?.by" name="radio" :class="['radio-mark', views.get(pane.leaf.terminal)?.by, { resting: views.get(pane.leaf.terminal)?.rest }]" :size="12" />
-            <AgentMark v-else-if="views.get(pane.leaf.terminal) && views.get(pane.leaf.terminal)?.kind !== 'shell'" :class="{ resting: views.get(pane.leaf.terminal)?.rest }" :agent="agentOf(views.get(pane.leaf.terminal)!.kind)" :size="11" />
+            <AgentMark v-else-if="tabAgent(views.get(pane.leaf.terminal))" :class="{ resting: views.get(pane.leaf.terminal)?.rest }" :agent="tabAgent(views.get(pane.leaf.terminal))!" :size="11" />
             <Icon v-else :name="shellIcon(views.get(pane.leaf.terminal)?.shell)" :size="11" />
           </PhoneTabMark>
           <span class="name">{{ nameOf(pane.leaf.terminal) }}</span>

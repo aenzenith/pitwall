@@ -45,7 +45,9 @@ impl Core {
         if self.sessions_by_account(Agent::Codex).get(id).is_some_and(|count| *count > 0) {
             return true;
         }
-        let tabs: Vec<u64> = self.lock().terminal_list.iter().filter(|view| view.kind == Agent::Codex.tab_kind() && view.account.as_deref() == Some(id)).map(|view| view.id).collect();
+        // Delta's chat holds no account back: it goes to the main one (`account_gone`).
+        let theirs = |view: &TerminalView| view.agent() == Some(Agent::Codex) && !(view.apart && view.kind == super::chat::CHAT);
+        let tabs: Vec<u64> = self.lock().terminal_list.iter().filter(|view| theirs(view) && view.account.as_deref() == Some(id)).map(|view| view.id).collect();
         tabs.into_iter().any(|tab| self.agent_may_run_in(tab))
     }
 

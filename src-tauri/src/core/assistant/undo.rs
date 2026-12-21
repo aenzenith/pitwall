@@ -17,6 +17,7 @@
 
 use super::*;
 use crate::core::board::{Card, Column};
+use crate::core::chat::ChatStood;
 use crate::core::radio::CallResult;
 
 /// How long Undo stays under a card's answer.
@@ -53,7 +54,7 @@ pub(in crate::core) struct Undone {
 #[derive(Debug, Clone)]
 pub(in crate::core) enum Reverse {
     /// A tab closed: its session opened again in a new tab of its project.
-    Reopen { path: String, name: String, renamed: bool, agent: Agent, session: String, chat: bool, account: Option<String>, read_only: bool },
+    Reopen { path: String, name: String, renamed: bool, agent: Agent, session: String, chat: bool, account: Option<String>, read_only: bool, stood: Option<ChatStood> },
     /// A card added: deleted, while it is as it was added.
     Unadd { path: String, card: Box<Card> },
     /// Cards moved at once: back where they stood; `left`, the order their columns were left in.
@@ -134,6 +135,7 @@ impl Core {
                             chat: view.kind == super::super::chat::CHAT,
                             account: view.account,
                             read_only,
+                            stood: self.chat_stood(view.id),
                         };
                         Some((view.id, reverse))
                     })
@@ -231,12 +233,12 @@ impl Core {
     /// One way back taken: what was done, or why it wasn't, of each card it is for.
     fn undo_one(self: &Arc<Self>, reverse: &Reverse) -> Vec<Result<String, String>> {
         match reverse {
-            Reverse::Reopen { path, name, renamed, agent, session, chat, account, read_only } => {
+            Reverse::Reopen { path, name, renamed, agent, session, chat, account, read_only, stood } => {
                 if !self.agent_on(*agent) {
                     return vec![Err(format!("{} is off in Pitwall", agent.name()))];
                 }
                 let given = renamed.then(|| name.clone());
-                vec![match self.reopen_closed(path, *agent, session, *chat, given, account.clone(), *read_only) {
+                vec![match self.reopen_closed(path, *agent, session, *chat, given, account.clone(), *read_only, stood.clone()) {
                     Some(_) => Ok(format!("the session of \"{name}\" opened again in a new tab")),
                     None => Err(format!("the session of \"{name}\" didn't open again: it runs elsewhere now, or couldn't be opened")),
                 }]

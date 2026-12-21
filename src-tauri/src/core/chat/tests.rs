@@ -304,6 +304,130 @@ fn a_chat_comes_back_at_once_after_a_quit_that_kept_the_agents() {
     }
 }
 
+/// A chat put back by a quit's record stands in the mode it stood in, never in the one Settings
+/// starts a chat in nor the one last picked, either of which may let its agent run commands
+/// unasked; a mode the record names in a word of no list asks first. Claude's is asked of the
+/// process before any message, since no flag says `default` (the user's own Claude Code settings
+/// pick the mode then) or `dontAsk`, and a process that takes neither never gets a message.
+#[test]
+fn a_chat_comes_back_in_the_mode_it_stood_in() {
+    let (claude, codex) = (Agent::Claude, Agent::Codex);
+    let cases = [
+        (claude, "plan", None, "plan"),
+        (claude, "default", None, "default"),
+        (claude, "dontAsk", None, "dontAsk"),
+        (claude, "default", None, ""),
+        (codex, "default", None, "default"),
+        (codex, "auto", Some("danger-full-access"), "default"),
+    ];
+    for (agent, mode, written, back) in cases {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("codex")).unwrap();
+        let (_, sink) = heard();
+        let core = core_in(tmp.path(), sink);
+        let (path, log, dir) = quiet_project(tmp.path(), &core);
+        let program = dir.join("codex");
+        fs::write(&program, FAKE_CODEX.replace("@LOG@", &tmp.path().join("codex.log").to_string_lossy())).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        CODEX_PROGRAM.with(|own| *own.borrow_mut() = Some(program));
+
+        let id = ready_chat(&core, &path, ChatOpen { agent, ..ChatOpen::default() });
+        core.chat_control(id, &ChatControl::SetMode { mode: mode.into() }).unwrap();
+        // What a start with no mode of its own takes.
+        core.lock().settings.chat.mode = "auto".into();
+        core.note_codex_mode("auto");
+        core.save_settings();
+        core.chat_send(id, ChatOutgoing::text("go on".into())).unwrap();
+        let session = session_of(&core, id);
+        if agent == Agent::Codex {
+            wait_for("the card", || pending(&core, id).len() == 1);
+            let day = tmp.path().join("codex").join("sessions").join("2026").join("12").join("09");
+            fs::create_dir_all(&day).unwrap();
+            let meta = json!({ "timestamp": "2026-12-09T10:00:00.000Z", "type": "session_meta", "payload": { "id": session, "session_id": session, "timestamp": "2026-12-09T10:00:00.000Z", "cwd": path, "originator": "pitwall", "source": "vscode" } });
+            fs::write(day.join(format!("rollout-2026-12-09T10-00-00-{session}.jsonl")), format!("{meta}\n")).unwrap();
+        } else {
+            wait_for("the turn", || log_of(&log).contains("user "));
+            logged(tmp.path(), &session);
+        }
+        core.keep_sessions_at_quit();
+        core.save_last_session();
+        core.dispose();
+        if let Some(word) = written {
+            let record = tmp.path().join("config").join("last-session.json");
+            let text = fs::read_to_string(&record).unwrap();
+            assert!(text.contains(&format!("\"mode\":\"{mode}\"")), "{text}");
+            fs::write(&record, text.replace(&format!("\"mode\":\"{mode}\""), &format!("\"mode\":\"{word}\""))).unwrap();
+        }
+
+        let refused = back.is_empty();
+        if refused {
+            fs::write(dir.join("nomode"), "").unwrap();
+        }
+        let before = log_of(&log).len();
+        let (_, sink) = heard();
+        let next = core_in(tmp.path(), sink);
+        next.reattach_holders();
+        let restored = next.restore();
+        next.resume_start(restored.is_some());
+        next.discovery_over();
+        let id = next.snapshot().projects[0].terminals[0].id;
+        if refused {
+            wait_for("the chat's end", || state_of(&next, id) == Some(ChatState::Exited));
+            assert!(!is_ready(&next, id));
+            assert_eq!(next.chat_stood(id).unwrap().mode, mode, "still the mode it is put back in");
+            next.dispose();
+            continue;
+        }
+        wait_for("the chat, back", || is_ready(&next, id));
+        assert_eq!(session_of(&next, id), session);
+        if agent == Agent::Codex {
+            let stands = next.chat_buffer(id, 0).unwrap().info.and_then(|info| info.permission_mode);
+            assert_eq!(stands.as_deref(), Some(back), "{agent:?} {mode} {written:?}");
+        } else {
+            let line = starts(&log).pop().unwrap();
+            assert!(line.contains(&format!("--resume {session}")), "{line}");
+            assert_eq!(line.contains("--permission-mode plan "), back == "plan", "{line}");
+            assert_eq!(line.contains("--permission-mode "), back == "plan", "{line}");
+            let said = log_of(&log).split_off(before);
+            assert!(said.contains(&format!("\"mode\":\"{back}\"")), "{back}: {said}");
+        }
+        next.dispose();
+    }
+}
+
+/// One that can't come back as a chat goes on in a terminal, in plan mode when it stood in it: a
+/// terminal without the word would let its Claude write.
+#[test]
+fn a_chat_put_back_in_a_terminal_stays_in_plan_mode() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, sink) = heard();
+    let core = core_in(tmp.path(), sink);
+    let (path, log, _) = quiet_project(tmp.path(), &core);
+    let id = ready_chat(&core, &path, ChatOpen::default());
+    core.chat_control(id, &ChatControl::SetMode { mode: "plan".into() }).unwrap();
+    core.chat_send(id, ChatOutgoing::text("go on".into())).unwrap();
+    wait_for("the turn", || log_of(&log).contains("user "));
+    logged(tmp.path(), &session_of(&core, id));
+    // Its project's chats are no longer allowed.
+    core.lock().settings.projects.get_mut(&path).unwrap().chat_trusted = false;
+    core.save_settings();
+    core.save_last_session();
+    core.dispose();
+
+    let (_, sink) = heard();
+    let next = core_in(tmp.path(), sink);
+    next.reattach_holders();
+    let restored = next.restore();
+    next.resume_start(restored.is_some());
+    next.discovery_over();
+    next.resume_restore(false);
+    let tab = next.snapshot().projects[0].terminals[0].clone();
+    assert_eq!(tab.kind, "claude");
+    let start = next.terminal_facts(tab.id).and_then(|facts| facts.start);
+    assert_eq!(start.map(|start| start.mode), Some(Mode::Plan));
+    next.dispose();
+}
+
 /// A chat kept by a quit runs on in its holder and the next start takes it back as it stood: the
 /// same process (never a second one on its session, its stdin never closed), its open card still
 /// open, an answer to it reaching that process and what the process says after it reaching the

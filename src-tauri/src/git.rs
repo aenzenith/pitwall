@@ -113,6 +113,12 @@ pub struct DayCommit {
 /// `until` (seconds), newest first, `most` at most. `None` when the folder isn't a Git work tree
 /// or git didn't answer in time; none before the first commit.
 pub fn day_log(path: &str, since: i64, until: i64, most: usize) -> Option<Vec<DayCommit>> {
+    day_log_by(path, since, until, most, filters_since())
+}
+
+/// `day_log` with git's own filter for the older bound (`filters`), or, for a git without one,
+/// over the last `OLD_GIT_WALK` commits before `until`.
+fn day_log_by(path: &str, since: i64, until: i64, most: usize, filters: bool) -> Option<Vec<DayCommit>> {
     if !Path::new(path).join(".git").exists() {
         return None;
     }
@@ -131,10 +137,14 @@ pub fn day_log(path: &str, since: i64, until: i64, most: usize) -> Option<Vec<Da
     // `--since-as-filter` and `--min-age` bound the committer's time, in seconds, as the filter
     // below does. `--max-age` would stop the walk at the first older commit, and a history whose
     // times aren't in order (a rebase, a merge, a clock set wrong) would lose the day's commits
-    // behind it; a git before 2.37 has only that.
-    let newer = if filters_since() { format!("--since-as-filter=@{since}") } else { format!("--max-age={since}") };
-    let (older, count) = (format!("--min-age={}", until - 1), most.to_string());
-    command.args(["log", "--no-color", "--format=%ct%x1f%an%x1f%s%x1e", &newer, &older, "-n", &count, "HEAD"]);
+    // behind it; a git before 2.37 has only that, so it is given no older bound and hands on more
+    // than was asked for.
+    let (older, count) = (format!("--min-age={}", until - 1), if filters { most } else { most.max(OLD_GIT_WALK) }.to_string());
+    command.args(["log", "--no-color", "--format=%ct%x1f%an%x1f%s%x1e", &older, "-n", &count]);
+    if filters {
+        command.arg(format!("--since-as-filter=@{since}"));
+    }
+    command.arg("HEAD");
     if upstream.is_some() {
         command.arg("@{upstream}");
     }
@@ -148,6 +158,10 @@ pub fn day_log(path: &str, since: i64, until: i64, most: usize) -> Option<Vec<Da
     commits.truncate(most);
     Some(commits)
 }
+
+/// How many commits before the day's end a git without `--since-as-filter` hands on, for the day's
+/// to be picked out of here.
+const OLD_GIT_WALK: usize = 5_000;
 
 /// Whether this Mac's git takes `--since-as-filter` (2.37 on), asked of `git --version` once.
 fn filters_since() -> bool {
@@ -303,8 +317,12 @@ mod tests {
         git(&["commit", "-q", "--allow-empty", "-m", "Rebased from last week"], day - 5 * 86_400);
         git(&["commit", "-q", "--allow-empty", "-m", "Evening"], day + 7_200);
 
-        let commits = day_log(repo.to_str().unwrap(), day, day + 86_400, 10).unwrap();
-        let subjects: Vec<&str> = commits.iter().map(|commit| commit.subject.as_str()).collect();
-        assert_eq!(subjects, ["Evening", "Morning"], "the day's commit behind the older one is found");
+        // By git's own filter where it has one, and as a git before 2.37 is asked.
+        for filters in [filters_since(), false] {
+            let commits = day_log_by(repo.to_str().unwrap(), day, day + 86_400, 10, filters).unwrap();
+            let subjects: Vec<&str> = commits.iter().map(|commit| commit.subject.as_str()).collect();
+            assert_eq!(subjects, ["Evening", "Morning"], "the day's commit behind the older one is found (filters: {filters})");
+            assert_eq!(day_log_by(repo.to_str().unwrap(), day, day + 86_400, 1, filters).unwrap().len(), 1, "no more than asked for");
+        }
     }
 }

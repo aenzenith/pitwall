@@ -12,7 +12,7 @@ import { t } from "./i18n";
 import { isLinux, isMac, isWindows, keys, primary, terminalChord, windowsBuild } from "./platform";
 import { api, panelPlaces } from "./store";
 import { resolvedTheme, themeAt, type ResolvedTheme } from "./theme";
-import { agentOf } from "./types";
+import { tabAgent } from "./chat/agent";
 import type { ClaudeAccount, TerminalView } from "./types";
 import { agentKey } from "./format";
 
@@ -1032,11 +1032,11 @@ export function codexAccountName(account: ClaudeAccount): string {
   return accountName(account);
 }
 
-/** The name a tab shows beside its own: the account its agent runs with (a Codex tab's a Codex
- * account, any other's a Claude account), when it is another than the main one and still listed. */
+/** The name a tab shows beside its own: the account its agent runs with (a Codex tab's or a Codex
+ * chat's a Codex account, any other's a Claude account), when it is another than the main one and still listed. */
 export function tabAccountLabel(view: TerminalView | undefined): string | null {
-  // A shell tab's, a chat's: Claude's.
-  const account = accountByIdOf(agentOf(view?.kind), view?.account);
+  // A shell tab's: Claude's.
+  const account = accountByIdOf(tabAgent(view) ?? "claude", view?.account);
   return account && !account.main ? accountName(account) : null;
 }
 

@@ -106,10 +106,10 @@ impl Core {
             return;
         };
         let shells = self.terminal_shells();
-        // An agent's tab has an account of that agent, any other one (a shell, a chat) Claude's: a
+        // An agent's tab and a chat with it have an account of that agent, a shell tab Claude's: a
         // session of another agent run in it is its main account's.
         let tabs: HashMap<u64, Option<String>> =
-            self.lock().terminal_list.iter().filter(|view| Agent::of_tab(&view.kind).unwrap_or_default() == agent).map(|view| (view.id, view.account.clone())).collect();
+            self.lock().terminal_list.iter().filter(|view| view.account_agent() == agent).map(|view| (view.id, view.account.clone())).collect();
         // Delta's own counts nowhere (`assistant.rs`): its account is let go without waiting for it.
         let delta = self.assistant_session();
 

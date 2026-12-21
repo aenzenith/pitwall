@@ -123,12 +123,12 @@ impl AgentModule for Claude {
     /// question no one sees in a tab opened unasked. Only a folder whose path the rule takes as it
     /// is (`plain_rule_path`) gets the rule; any other is still added as before.
     #[cfg(unix)]
-    fn images_flag(&self, folder: &Path, var: &str) -> String {
-        if plain_rule_path(folder) {
+    fn images_flag(&self, folder: &Path, var: &str) -> Option<String> {
+        Some(if plain_rule_path(folder) {
             format!("--allowedTools \"Read(/${var}/**)\"")
         } else {
             format!("--add-dir \"${var}\"")
-        }
+        })
     }
 
     /// `-p --session-id <session> --tools Read,Grep,Glob --strict-mcp-config` (no MCP server

@@ -40,7 +40,7 @@ const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 /// KB, skipped as they pass.
 const META_LIMIT: u64 = 16 << 20;
 /// The rollout of a session the hook tells of, outside today's and yesterday's folders (a session
-/// opened again), is looked for again after this long.
+/// opened again, or one that runs for days), is looked for again after this long.
 const LOCATE_EVERY_MS: u64 = 5 * 60 * 1000;
 /// A session that began after Pitwall's hook was put in (or its file changed) tells within this
 /// long whether Codex runs the hook for it: `SessionStart` comes the moment it begins.
@@ -862,7 +862,7 @@ struct HookSession {
     last: u64,
     /// When it started (`SessionStart`).
     started: Option<u64>,
-    /// It started anew (not `resume`): its rollout is a new one, in today's folder.
+    /// It started anew (not `resume`) and no prompt was sent yet: it has no rollout to look for.
     fresh: bool,
     /// Subagents started and not stopped yet: they keep the turn at work.
     helping: HashSet<String>,
@@ -915,6 +915,7 @@ impl HookSession {
                 Some(HookPhase::Idle)
             }
             "UserPromptSubmit" => {
+                self.fresh = false;
                 self.helpers.clear();
                 Some(HookPhase::Working)
             }
@@ -1216,9 +1217,9 @@ impl CodexWatch {
         self.ready = true;
     }
 
-    /// The rollouts of the hooked sessions whose rollout isn't one of today's or yesterday's: a
-    /// session opened again writes into its old one. Each is looked for by name again only after
-    /// a while.
+    /// The rollouts of the hooked sessions whose rollout isn't one read of today's or yesterday's: a
+    /// session opened again writes into its old one, and one that runs for days into its first
+    /// day's. Each is looked for by name again only after a while.
     fn locate(&mut self, now: u64) {
         let known: HashSet<String> = self
             .rollouts
@@ -1228,7 +1229,8 @@ impl CodexWatch {
             .flat_map(|meta| [Some(meta.id.clone()), meta.session_id.clone()])
             .flatten()
             .collect();
-        // A session begun anew writes into today's folder, once its first prompt is sent.
+        // A session begun anew writes one, into that day's folder, once its first prompt is sent;
+        // it writes into it as long as it runs, days later too.
         let wanted: Vec<String> = self.hooked.iter().filter(|(id, session)| !known.contains(*id) && !session.fresh).map(|(id, _)| id.clone()).collect();
         self.located.retain(|id, _| self.hooked.contains_key(id));
 
@@ -2025,41 +2027,46 @@ pub(crate) mod tests {
     /// A turn the rollout tells of and the hook doesn't (its entries taken out or turned off while
     /// the session runs): the hook's last word, "at its prompt", is not where it stands, and a
     /// dialog of that turn would go unseen. It has no word then, so nothing is sent to its tab and
-    /// the tab is never closed or taken for done; once that turn is over it idles again.
+    /// the tab is never closed or taken for done; once that turn is over it idles again. The same of
+    /// a session that has run for days, whose rollout stays in its first day's folder.
     #[test]
     fn a_turn_the_hook_never_told_of_leaves_it_no_word() {
-        let tmp = tempfile::tempdir().unwrap();
-        let home = tmp.path().join("codex");
-        let registry = tmp.path().join("registry");
-        fs::create_dir_all(&registry).unwrap();
-        fs::write(registry.join("claude-seen.json"), format!(r#"{{"since":0,"paths":{{"{PROJECT}":{}}}}}"#, now_ms())).unwrap();
-        let stopped = now_ms() - WORKING_WINDOW_MS - 60_000;
-        let at = |ms: u64| SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(ms);
-        for event in ["SessionStart", "UserPromptSubmit", "Stop"] {
-            let file = crate::hooks::write_event(&registry.join("codex-events"), &format!("event={event}\nsession_id={CLI_ID}\nppid=4242\ncwd={PROJECT}\n")).unwrap();
-            fs::File::options().write(true).open(file).unwrap().set_modified(at(stopped)).unwrap();
-        }
-        let listed = vec![PROJECT.to_string()];
-        let mut watch = CodexWatch::new(home.clone(), &registry);
-        watch.set_homes(vec![home.clone()]);
+        for days in [0, 3] {
+            let tmp = tempfile::tempdir().unwrap();
+            let home = tmp.path().join("codex");
+            let registry = tmp.path().join("registry");
+            fs::create_dir_all(&registry).unwrap();
+            fs::write(registry.join("claude-seen.json"), format!(r#"{{"since":0,"paths":{{"{PROJECT}":{}}}}}"#, now_ms())).unwrap();
+            let stopped = now_ms() - WORKING_WINDOW_MS - 60_000;
+            let at = |ms: u64| SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(ms);
+            for event in ["SessionStart", "UserPromptSubmit", "Stop"] {
+                let file = crate::hooks::write_event(&registry.join("codex-events"), &format!("event={event}\nsession_id={CLI_ID}\nppid=4242\ncwd={PROJECT}\n")).unwrap();
+                fs::File::options().write(true).open(file).unwrap().set_modified(at(stopped)).unwrap();
+            }
+            let listed = vec![PROJECT.to_string()];
+            let mut watch = CodexWatch::new(home.clone(), &registry);
+            watch.set_homes(vec![home.clone()]);
 
-        let mut rollout = CLI.to_string();
-        let mut told = |kind: &str, field: &str, ms: u64| {
-            rollout.push_str(&format!("{{\"type\":\"event_msg\",\"payload\":{{\"type\":\"{kind}\",\"{field}\":{}}}}}\n", ms as f64 / 1000.0));
-            let day = write_rollouts(&home, &[(CLI_ID, &rollout)]);
+            let day = day_folder(&home, now_ms() - days * DAY_MS);
+            fs::create_dir_all(&day).unwrap();
             let file = day.join(format!("rollout-2026-11-02T10-00-00-{CLI_ID}.jsonl"));
-            fs::File::options().write(true).open(file).unwrap().set_modified(at(ms)).unwrap();
-        };
-        let word = |watch: &mut CodexWatch| {
-            assert!(of(&watch.scan(&listed), CLI_ID).is_none(), "the scan still has it");
-            watch.hook_word(CLI_ID)
-        };
-        // The turn the hook's `Stop` ended.
-        told("task_complete", "completed_at", stopped + 20);
-        assert_eq!(word(&mut watch), Some(HookWord::Idle));
-        told("task_started", "started_at", stopped + 10_000);
-        assert_eq!(word(&mut watch), None);
-        told("task_complete", "completed_at", stopped + 20_000);
-        assert_eq!(word(&mut watch), Some(HookWord::Idle));
+            let mut rollout = CLI.to_string();
+            let mut told = |kind: &str, field: &str, ms: u64| {
+                rollout.push_str(&format!("{{\"type\":\"event_msg\",\"payload\":{{\"type\":\"{kind}\",\"{field}\":{}}}}}\n", ms as f64 / 1000.0));
+                fs::write(&file, marked(&rollout)).unwrap();
+                fs::File::options().write(true).open(&file).unwrap().set_modified(at(ms)).unwrap();
+            };
+            let word = |watch: &mut CodexWatch| {
+                assert!(of(&watch.scan(&listed), CLI_ID).is_none(), "the scan still has it");
+                watch.hook_word(CLI_ID)
+            };
+            // The turn the hook's `Stop` ended.
+            told("task_complete", "completed_at", stopped + 20);
+            assert_eq!(word(&mut watch), Some(HookWord::Idle), "{days} days old");
+            told("task_started", "started_at", stopped + 10_000);
+            assert_eq!(word(&mut watch), None, "{days} days old");
+            told("task_complete", "completed_at", stopped + 20_000);
+            assert_eq!(word(&mut watch), Some(HookWord::Idle), "{days} days old");
+        }
     }
 }

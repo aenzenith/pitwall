@@ -13,6 +13,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::chat::ChatStood;
 use super::layout::SavedLayout;
 use super::restore::{write_private, HeldTab};
 use super::reveal::{is_session_id, Opened};
@@ -50,6 +51,10 @@ struct OpenTab {
     /// when so, as no record before it has it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     read_only: bool,
+    /// A chat's mode, model and effort as it stood, which it comes back with; written for chats
+    /// alone, as no record before it has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stood: Option<ChatStood>,
     /// It ran on in its holder, a process of its own (`hold.rs`), when Pitwall quit: the next
     /// start takes it back from the holder whatever Settings says of the rest, and this record
     /// keeps only its place among the panes (and its session, for a holder gone by then).
@@ -224,6 +229,7 @@ impl Core {
                     kind: tab.kind.clone(),
                     pinned: tab.pinned,
                     read_only: tab.read_only,
+                    stood: tab.stood.clone(),
                     held: tab.held.clone(),
                     taken: None,
                     away: false,
@@ -443,7 +449,7 @@ impl Core {
         let account = self.account_back_for(&launch, tab.account.as_deref());
         let chat = tab.kind.as_deref() == Some(super::chat::CHAT);
         let open = || match (&launch, chat) {
-            (Launch::Resume { .. }, true) => self.chat_back(path, &launch, tab.name.clone(), tab.name.is_some(), &account),
+            (Launch::Resume { .. }, true) => self.chat_back(path, &launch, tab.name.clone(), tab.name.is_some(), &account, tab.stood.as_ref()),
             _ => self.open_terminal_with(path, &launch, tab.name.clone(), tab.name.is_some(), None, false, Some(&account)),
         };
         let id = match &launch {
@@ -466,11 +472,11 @@ impl Core {
 
     /// A tab Delta's card closed, opened again in `path` as the user's undo asks
     /// (`assistant/undo.rs`): its session going on in a new tab as a record puts one back
-    /// (`put_back_tab`), a chat as a chat, with the name the user gave it and the account it ran
-    /// with. None when its agent is off, its session runs elsewhere or it doesn't open.
+    /// (`put_back_tab`), a chat as a chat, as it stood, with the name the user gave it and the
+    /// account it ran with. None when its agent is off, its session runs elsewhere or it doesn't open.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn reopen_closed(self: &Arc<Self>, path: &str, agent: Agent, session: &str, chat: bool, name: Option<String>, account: Option<String>, read_only: bool) -> Option<u64> {
-        let tab = OpenTab { name, session: Some(session.to_string()), agent: agent.into(), account, kind: chat.then(|| super::chat::CHAT.to_string()), read_only, ..OpenTab::default() };
+    pub(super) fn reopen_closed(self: &Arc<Self>, path: &str, agent: Agent, session: &str, chat: bool, name: Option<String>, account: Option<String>, read_only: bool, stood: Option<ChatStood>) -> Option<u64> {
+        let tab = OpenTab { name, session: Some(session.to_string()), agent: agent.into(), account, kind: chat.then(|| super::chat::CHAT.to_string()), read_only, stood, ..OpenTab::default() };
         self.put_back_tab(path, &tab)
     }
 

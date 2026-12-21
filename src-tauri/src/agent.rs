@@ -427,9 +427,9 @@ pub trait AgentModule: crate::core::AgentCore {
     /// started so that it writes nothing. None: its id alone.
     fn again(&self, read_only: bool) -> Option<Start>;
     /// The option that lets it read `folder`, which the line names by the environment variable
-    /// `var`: the images its first prompt names are there.
+    /// `var`: the images its first prompt names are there. None: it reads them without one.
     #[cfg(unix)]
-    fn images_flag(&self, folder: &Path, var: &str) -> String;
+    fn images_flag(&self, folder: &Path, var: &str) -> Option<String>;
     /// What it runs with in the background, after its program's name (`Start::background_args`).
     fn background_args(&self, start: Start, session: Option<&str>) -> Option<Vec<String>>;
     /// The session a run in the background told on the first line it said (`SessionId::Told`),

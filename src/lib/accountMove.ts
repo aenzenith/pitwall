@@ -1,10 +1,10 @@
 import { accountById, accountName, accounts, loginEnds, severalAccounts } from "./accounts";
+import { tabAgent } from "./chat/agent";
 import { peekChat } from "./chat/store";
 import { leadOf, percentText } from "./fuel";
 import { language, t } from "./i18n";
 import { now, sessions } from "./store";
 import { agentInfo } from "./agents";
-import { isAgent } from "./types";
 import type { TerminalView } from "./types";
 
 /**
@@ -38,9 +38,9 @@ export function moveBusy(term: TerminalView): boolean {
 /** Tab `term`'s choice of accounts: a Claude chat's or a Claude Code terminal's while there is
  * more than one of Claude's accounts, else none. Reactive: read where the menu is built. */
 export function moveChoice(term: TerminalView): MoveChoice | null {
-  // A chat, or a terminal of an agent whose sessions go on with another of its accounts.
-  const moves = term.kind === "chat" || (isAgent(term.kind) && !!agentInfo(term.kind)?.moves);
-  if (!moves || term.elevated || !severalAccounts.value) return null;
+  // A chat with an agent whose sessions go on with another of its accounts, or a terminal of it.
+  const agent = tabAgent(term);
+  if (!agent || !agentInfo(agent)?.moves || term.elevated || !severalAccounts.value) return null;
   const current = term.account ?? "main";
   const from = accountById(current);
   const at = now.value;

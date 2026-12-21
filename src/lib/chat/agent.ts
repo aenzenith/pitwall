@@ -4,12 +4,20 @@
  * process's own words say it too, as a `codex` capability in its `initialize` reply, which is what
  * a dialog of the chat reads (it is given the chat's `info`, not its view).
  */
-import { agentOf } from "../types";
+import { agentOf, isAgent } from "../types";
+import type { Agent, TerminalView } from "../types";
 import type { ChatAgent, ChatInfo, ChatView } from "./wire";
 
 /** The agent of a chat tab's view; Claude's for a view that names none. */
 export function chatAgent(view: { chat?: ChatView | null } | null | undefined): ChatAgent {
   return agentOf(view?.chat?.agent);
+}
+
+/** The agent a tab is one of: the one its own terminal was opened for, or the one its chat talks
+ * to; none for a shell (`TerminalView::agent` in the core). */
+export function tabAgent(view: Pick<TerminalView, "kind" | "chat"> | null | undefined): Agent | null {
+  if (view?.kind === "chat") return chatAgent(view);
+  return isAgent(view?.kind) ? view.kind : null;
 }
 
 /** Whether the process that said `info` is a Codex chat's. */

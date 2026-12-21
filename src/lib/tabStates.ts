@@ -1,4 +1,5 @@
 import { agentOn } from "./agents";
+import { chatAgent } from "./chat/agent";
 import { peekChat } from "./chat/store";
 import { t } from "./i18n";
 import { statusLine } from "./sessions";
@@ -65,9 +66,10 @@ export function tabStates(terms: readonly TerminalView[]): Map<number, TabState>
   for (const term of terms) {
     if (term.kind !== "chat" || states.has(term.id)) continue;
     const chat = peekChat(term.id);
+    const agent = chatAgent(term);
     const state = chat?.state ?? term.chat?.state;
-    if (state === "running") states.set(term.id, { phase: "working", text: t("chat.tab.working"), agent: "claude" });
-    else if (state === "requires_action" || (chat?.pending.length ?? 0) > 0) states.set(term.id, { phase: "waiting", text: t("chat.tab.waiting"), agent: "claude" });
+    if (state === "running") states.set(term.id, { phase: "working", text: t("chat.tab.working"), agent });
+    else if (state === "requires_action" || (chat?.pending.length ?? 0) > 0) states.set(term.id, { phase: "waiting", text: t("chat.tab.waiting"), agent });
   }
   return states;
 }

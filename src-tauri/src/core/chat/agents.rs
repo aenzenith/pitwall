@@ -133,6 +133,21 @@ pub trait ChatAgent: Sync {
         false
     }
 
+    /// How the chat stands now, for the start that puts it back (`stand`).
+    fn stood(&self, _tab: &ChatTab, _shared: &Shared) -> ChatStood {
+        ChatStood::default()
+    }
+
+    /// Makes a chat put back start as it stood: each word one of the start's lists, a mode it can't
+    /// start in the one that asks first; a model no start is given is asked of its process.
+    fn stand(&self, _made: &mut Made, _stood: &ChatStood) {}
+
+    /// How a terminal opens the session of a chat put back that can't be a chat here, as it stood;
+    /// none: as any session of its agent is opened again.
+    fn stood_in_terminal(&self, _stood: &ChatStood) -> Option<Start> {
+        None
+    }
+
     /// How a terminal starts the session of a chat that has no turn yet, as the chat was started;
     /// `read_only`: `writes_nothing`.
     fn in_terminal(&self, tab: &ChatTab, _read_only: bool) -> Start {

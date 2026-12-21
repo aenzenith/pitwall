@@ -376,7 +376,7 @@ impl Core {
             let inner = self.lock();
             crate::accounts::start_with(&inner.settings.accounts, None).ok().flatten().map_or_else(|| crate::accounts::MAIN.to_string(), |account| account.id.clone())
         };
-        let tab = match self.open_once(session, || self.chat_back(&path, &launch, None, false, &account)) {
+        let tab = match self.open_once(session, || self.chat_back(&path, &launch, None, false, &account, None)) {
             Opened::Opening => return true,
             Opened::Failed(_) => return false,
             Opened::Held(tab) => tab,

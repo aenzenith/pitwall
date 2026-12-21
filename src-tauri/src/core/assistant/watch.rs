@@ -12,7 +12,7 @@
 
 use super::*;
 use crate::chat::wire::ChatOutgoing;
-use crate::core::radio::{chat_agent, TabNow};
+use crate::core::radio::TabNow;
 
 /// How many tabs one conversation follows at once.
 pub(in crate::core) const WATCH_MOST: usize = 8;
@@ -189,10 +189,8 @@ impl Core {
         let Some(view) = self.lock().terminal_list.iter().find(|view| view.id == tab).cloned() else {
             return false;
         };
-        let agent = match Agent::of_tab(&view.kind) {
-            Some(agent) => agent,
-            None if view.kind == super::super::chat::CHAT => chat_agent(&view),
-            None => return false,
+        let Some(agent) = view.agent() else {
+            return false;
         };
         let spawn = {
             let mut inner = self.lock();

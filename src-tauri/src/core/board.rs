@@ -22,7 +22,7 @@
 //! one in its prompt, and a file in the card's own folder under `board-images/`, beside
 //! `board.json`. A given card names those files under its text, and Claude starts with a rule
 //! that lets it read that folder alone (`start_command` in `terminal.rs`), so it reads them
-//! without asking; Codex with the folder among its directories (`--add-dir`).
+//! without asking; Codex reads them by their paths as it is.
 //!
 //! A given card asks Claude to end with a short summary, and the card's details show what
 //! Claude last said in its session once the work is over, as a session's details do

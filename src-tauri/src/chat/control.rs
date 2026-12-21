@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::i18n::t;
@@ -56,7 +56,7 @@ pub fn generate_title(text: &str) -> Value {
 pub const DIALOG_KINDS: [&str; 0] = [];
 
 /// What the window asks of a chat's process (`wire.ts` `ChatControl`).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ChatControl {
     SetMode { mode: String },

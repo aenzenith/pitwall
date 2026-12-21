@@ -90,8 +90,9 @@ struct Seen {
 /// the scan left out, as it does one quiet for a while once its project was looked at. The scan is
 /// of a moment ago: a Claude that calls itself busy is at work, whatever turn over or dialog the
 /// scan still holds (one on screen is `waiting`), and so is a Codex whose hook told of work begun
-/// since the turn the scan holds. One whose turn is over while a subagent goes on began nothing
-/// since: there the scan's word stands, which lets a subagent that went quiet go.
+/// since the turn the scan holds. A coarse clock (Linux's) gives a turn's end and the prompt right
+/// after it one time: that is work begun since too. One whose turn is over while a subagent goes
+/// on began nothing since: there the scan's word stands, which lets a subagent that went quiet go.
 pub(super) fn agent_stand(agent: Agent, read: Option<&SessionState>, status: Option<&str>, word: Option<HookWord>) -> (String, bool, bool) {
     let asks = |read: &SessionState| read.phase == SessionPhase::Waiting && read.turn.is_some_and(|turn| matches!(turn.kind, TurnKind::Asking | TurnKind::Permission));
     if (status == Some("waiting") || word == Some(HookWord::Dialog)) && !read.is_some_and(asks) {
@@ -101,9 +102,10 @@ pub(super) fn agent_stand(agent: Agent, read: Option<&SessionState>, status: Opt
         Some(HookWord::Working(since)) => Some(since),
         _ => None,
     };
+    let stood = |read: &SessionState| read.turn.map(|turn| turn.at).or(read.since).unwrap_or(0);
     match read {
         Some(read) if status == Some("busy") && read.phase != SessionPhase::Working => ("working".to_string(), true, false),
-        Some(read) if read.phase != SessionPhase::Working && begun.is_some_and(|begun| begun > read.turn.map(|turn| turn.at).or(read.since).unwrap_or(0)) => {
+        Some(read) if read.phase != SessionPhase::Working && begun.is_some_and(|begun| begun > stood(read) || begun == stood(read) && read.helping == 0) => {
             (state_of(SessionPhase::Working, None, begun, None), true, false)
         }
         Some(read) => match agent.module().unsure(Some(read), word) {
@@ -143,8 +145,7 @@ pub(super) fn caller_account(agent: Agent, tab_agent: Agent, own: Option<&Termin
         return None;
     }
     let own = own?;
-    // A tab that names no agent (a chat, a shell) counts as Claude's, as before there were agents.
-    let its_own = Agent::of_tab(&own.kind).unwrap_or_default() == agent;
+    let its_own = own.account_agent() == agent;
     Some(own.account.clone().filter(|_| its_own).unwrap_or_else(|| MAIN.to_string()))
 }
 
@@ -156,15 +157,10 @@ fn account_word(accounts: &AccountSettings, id: Option<&str>) -> String {
     }
 }
 
-/// The agent a chat tab talks to.
-pub(in crate::core) fn chat_agent(view: &TerminalView) -> Agent {
-    view.chat.as_ref().map(|chat| chat.agent).unwrap_or_default()
-}
-
 /// What a tab is, in a word or two.
 fn kind_of(view: &TerminalView) -> Cow<'static, str> {
     if view.kind == "chat" {
-        return format!("{} chat", chat_agent(view).name()).into();
+        return format!("{} chat", view.account_agent().name()).into();
     }
     match Agent::of_tab(&view.kind) {
         Some(agent) => format!("{} terminal", agent.name()).into(),
@@ -315,7 +311,7 @@ impl Core {
             .map(|view| {
                 let state_now = |agent: Agent, id: &str| scanned.iter().find(|state| state.agent == agent && state.id == id).cloned();
                 if view.kind == "chat" {
-                    let session = view.chat.as_ref().and_then(|chat| chat.session.clone()).map(|id| (chat_agent(&view), id));
+                    let session = view.chat.as_ref().and_then(|chat| chat.session.clone()).map(|id| (view.account_agent(), id));
                     let (state, asleep, awake) = self.chat_rest_of(view.id).unwrap_or((ChatState::Exited, false, false));
                     let read = session.as_ref().and_then(|(agent, id)| state_now(*agent, id)).filter(|_| !asleep && state != ChatState::Exited);
                     let mut words = match &read {
@@ -411,8 +407,7 @@ impl Core {
         for tab in seen.iter().take(TABS_LISTED_MAX) {
             let view = &tab.view;
             let mut line = format!("- tab {}: {} \"{}\", {}", view.id, kind_of(view), named(view), tab.state);
-            let tab_agent = if view.kind == "chat" { Some(chat_agent(view)) } else { Agent::of_tab(&view.kind) };
-            if let Some((tab_agent, accounts)) = tab_agent.and_then(|agent| Some((agent, accounts.get(&agent)?))) {
+            if let Some((tab_agent, accounts)) = view.agent().and_then(|agent| Some((agent, accounts.get(&agent)?))) {
                 line.push_str(&format!(", {}'s account {}", tab_agent.name(), account_word(accounts, view.account.as_deref())));
             }
             if let Some((_, id)) = &tab.session {

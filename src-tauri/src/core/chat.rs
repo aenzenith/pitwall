@@ -917,7 +917,7 @@ pub struct ChatOpen {
 }
 
 /// A tab about to be made: everything checked.
-struct Made<'a> {
+pub struct Made<'a> {
     path: &'a str,
     agent: Agent,
     program: PathBuf,
@@ -930,6 +930,9 @@ struct Made<'a> {
     renamed: bool,
     unasked: bool,
     pilot: bool,
+    /// What its first process is asked once it is up, before any message (`Core::chat_woken`): the
+    /// mode a chat put back stood in, and what else of it no start is given (`ChatStood`).
+    kept: Vec<ChatControl>,
 }
 
 /// What `chat_buffer` gives a window that comes back (`wire.ts` `ChatBuffer`).
@@ -1277,6 +1280,7 @@ impl Core {
             renamed,
             unasked,
             pilot,
+            kept: Vec::new(),
         })
     }
 
@@ -1327,7 +1331,7 @@ impl Core {
             worktree: made.worktree,
             program: made.program,
             nap: nap(),
-            shared: Mutex::new(Shared::new(session_id.clone(), sent)),
+            shared: Mutex::new(Shared { kept: made.kept, ..Shared::new(session_id.clone(), sent) }),
             changed: Condvar::new(),
             out,
             older: OnceLock::new(),
@@ -1431,7 +1435,11 @@ impl Core {
                 shared.rest = Rest::Awake;
                 shared.roused = false;
                 shared.pinned = false;
-                shared.kept.clear();
+                // But for a chat put back, whose first process is told how it stood (`Made::kept`),
+                // and the next one too when that one never took its mode.
+                if shared.generation > 1 && stood_mode(&shared.kept).is_none() {
+                    shared.kept.clear();
+                }
                 shared.state = ChatState::Starting;
                 shared.since = now_ms();
                 tab.push(&mut shared, own("state", json!({ "state": ChatState::Starting })));
@@ -1569,10 +1577,12 @@ impl Core {
         // What it wrote last is read before its end is told, a moment at most.
         let end = how.recv_timeout(READ_WAIT).unwrap_or(End::Eof);
         let stderr = String::from_utf8_lossy(tail.make_contiguous()).into_owned();
-        self.chat_ended(tab, generation, code, end, &stderr);
+        // Before the end is told: a quit waits for no more than that (`wait_gone`), and a holder
+        // no one let go of stays on with its ended process until its grace is up.
         if exited {
             held.release();
         }
+        self.chat_ended(tab, generation, code, end, &stderr);
     }
 
     /// Sends `initialize` and waits for its reply: then the tab knows the process (`info`), and
@@ -1582,12 +1592,13 @@ impl Core {
         let known = self.chat_request(tab, generation, control::initialize(suggestions)).and_then(|reply| {
             let mut info = ChatInfo::of_initialize(&reply);
             // The radio's skills, before any message goes: refused or unanswered, the chat goes
-            // on without them.
-            let skills = match tab.pilot {
-                true => self.assistant_skills(),
-                false => self.chat_skills(),
+            // on without them. Written only for a chat whose agent takes them.
+            let skills = match (tab.chat().takes_plugins(), tab.pilot) {
+                (false, _) => None,
+                (true, true) => self.assistant_skills(),
+                (true, false) => self.chat_skills(),
             };
-            if let Some(root) = skills.filter(|_| tab.chat().takes_plugins()) {
+            if let Some(root) = skills {
                 if let Ok(reply) = self.chat_ask(tab, generation, control::add_plugin(&root), PLUGIN_WAIT) {
                     info.take_commands(&reply);
                 }
@@ -1652,16 +1663,19 @@ impl Core {
     /// to it: the mode the chat was in and the lasting controls it had taken are asked of it again
     /// (each checked against what this process lists, one it refuses left out), and `info` keeps
     /// what only a turn tells of (the model, the tools, the servers), so the window's chips and
-    /// lists stay as they were. Nothing for any other start.
+    /// lists stay as they were. The first process of a chat put back is asked the mode the chat
+    /// stood in and what else no start is given (`Made::kept`). Nothing for any other start.
     ///
     /// The mode is the one thing a message must not go without (held for a chat in plan mode, it
     /// would run in the mode of the start, which may be auto): a process that doesn't take it
     /// fails its wake with the CLI's error, as one that never answered `initialize` does. A mode
-    /// no control of Pitwall's sets is one the start gave, and this process stands in it too.
+    /// no control of Pitwall's sets is one the start gave, and this process stands in it too; but
+    /// a start says nothing for `default`, which leaves the mode to the user's own Claude Code
+    /// settings, so a chat put back in it has to be told.
     fn chat_woken(&self, tab: &ChatTab, generation: u64, info: &mut ChatInfo) -> Result<(), String> {
         let (was, kept) = {
             let shared = tab.lock();
-            if shared.generation != generation || shared.rest != Rest::Waking {
+            if shared.generation != generation || (shared.rest != Rest::Waking && shared.kept.is_empty()) {
                 return Ok(());
             }
             (shared.info.clone().unwrap_or_default(), shared.kept.clone())
@@ -1671,17 +1685,26 @@ impl Core {
         let ask = |control: &ChatControl| control::request_body(control, &known, &HashSet::new()).and_then(|body| self.chat_request(tab, generation, body)).is_ok();
         let stands = tab.chat().starts_as_it_stood();
         let kept = if stands { Vec::new() } else { kept };
-        if let Some(mode) = was.permission_mode.clone().filter(|mode| !stands && info.permission_mode.as_ref() != Some(mode)) {
+        let back = stood_mode(&kept);
+        let given = mode_given(tab, back.is_some());
+        if let Some(mode) = back.or_else(|| was.permission_mode.clone()).filter(|mode| !stands && info.permission_mode.as_ref() != Some(mode)) {
             if let Ok(body) = control::request_body(&ChatControl::SetMode { mode: mode.clone() }, &known, &HashSet::new()) {
                 match self.chat_request(tab, generation, body) {
                     Ok(_) => info.permission_mode = Some(mode),
                     // The mode its start gave it is the one it stands in, asked or not.
-                    Err(_) if mode == tab.start.mode.word() => {}
+                    Err(_) if given == Some(mode.as_str()) => {}
                     Err(error) => return Err(error),
                 }
             }
         }
-        for control in &kept {
+        // Taken: from here on `info` says it, and a restart by the user starts as its start says.
+        {
+            let mut shared = tab.lock();
+            if shared.generation == generation {
+                shared.kept.retain(|control| !matches!(control, ChatControl::SetMode { .. }));
+            }
+        }
+        for control in kept.iter().filter(|control| lasting(control)) {
             ask(control);
         }
         info.version = info.version.take().or(was.version);
@@ -3339,28 +3362,35 @@ impl Core {
     /// allowed, its agent's program isn't found or the session has no log. The caller has made sure
     /// nothing runs it (`open_once`). `launch` is how a terminal would open it again, with what it
     /// has to be told once more: a chat that wrote nothing comes back read-only either way. Any other
-    /// launch opens in the terminal.
-    pub(super) fn chat_back(self: &Arc<Self>, path: &str, launch: &Launch, name: Option<String>, renamed: bool, account: &str) -> Result<TerminalView, String> {
-        let in_terminal = || self.open_terminal_with(path, launch, name.clone(), renamed, None, false, Some(account));
+    /// launch opens in the terminal. `stood`: the mode, the model and the effort the chat goes on
+    /// with, in a terminal those of them its agent's start has a word for
+    /// (`ChatAgent::stood_in_terminal`); none (a record before it): the project's start and the
+    /// settings' mode.
+    pub(super) fn chat_back(self: &Arc<Self>, path: &str, launch: &Launch, name: Option<String>, renamed: bool, account: &str, stood: Option<&ChatStood>) -> Result<TerminalView, String> {
+        let in_terminal = |launch: &Launch| self.open_terminal_with(path, launch, name.clone(), renamed, None, false, Some(account));
         let Launch::Resume { agent, session, start } = launch else {
-            return in_terminal();
+            return in_terminal(launch);
         };
         let chat = agent.module().chat();
         let trusted = self.lock().settings.project(path).chat_trusted;
         let (Some(program), Some((log, _)), true) = (chat.program(), chat.written(self, None, path, session, false), trusted) else {
-            return in_terminal();
+            let start = start.or_else(|| stood.and_then(|stood| chat.stood_in_terminal(stood)));
+            return in_terminal(&Launch::Resume { agent: *agent, session: session.clone(), start });
         };
         let mut made = self.chat_made(path, *agent, None, None, Some(account), program, None, false, name.clone(), renamed, false, false)?;
-        if start.is_some_and(|start| start.codex.mode.read_only()) {
+        if let Some(stood) = stood {
+            chat.stand(&mut made, stood);
+        }
+        if start.is_some_and(|start| start.codex.mode.read_only()) && made.codex.mode.writes() {
             made.codex.mode = CodexChatMode::ReadOnly;
         }
         self.make_chat(made, ChatSession::Resume(session.to_string()), chat.past(&log, None))
     }
 
-    /// The chats a record names: by tab, the session, whether a turn of it is at work and whether
+    /// The chats a record names: by tab, the session, whether a turn of it is at work, whether
     /// it is a Codex chat that writes nothing (Read-only, Plan) as it stands now, which comes back
-    /// read-only. One whose session has no log, and was sent nothing that will write one, isn't
-    /// named.
+    /// so, and the mode, the model and the effort it stands in. One whose session has no log, and
+    /// was sent nothing that will write one, isn't named.
     pub(super) fn chat_records(&self) -> HashMap<u64, ChatRecord> {
         let tabs: Vec<Arc<ChatTab>> = self.chats().values().cloned().collect();
         let chats: Vec<(u64, bool, ChatRecord)> = tabs
@@ -3371,7 +3401,8 @@ impl Core {
                     let read_only = tab.chat().writes_nothing(tab, &shared);
                     let working = matches!(shared.state, ChatState::Running | ChatState::RequiresAction);
                     let hold = shared.hold.as_ref().filter(|hold| hold.detached && shared.running).map(|hold| hold.id.clone());
-                    (tab.id, shared.sent, ChatRecord { agent: tab.agent, session: shared.session.clone(), working, read_only, hold })
+                    let stood = tab.chat().stood(tab, &shared);
+                    (tab.id, shared.sent, ChatRecord { agent: tab.agent, session: shared.session.clone(), working, read_only, stood, hold })
                 })
             })
             .collect();
@@ -3384,6 +3415,13 @@ impl Core {
         let tab = self.chat(id)?;
         let shared = tab.lock();
         Some(tab.chat().writes_nothing(&tab, &shared))
+    }
+
+    /// How chat `id` stands now, for what opens its session again; none when `id` is no chat.
+    pub(super) fn chat_stood(&self, id: u64) -> Option<ChatStood> {
+        let tab = self.chat(id)?;
+        let shared = tab.lock();
+        Some(tab.chat().stood(&tab, &shared))
     }
 
     /// Where each running chat's session stands by the chat itself (its cards, its state), for the
@@ -3507,6 +3545,57 @@ pub(super) struct PilotState {
     pub(super) path: String,
 }
 
+/// How a chat stands, in its agent's own words, for the start that puts it back (a quit's record,
+/// an update's, a tab Delta closed): its mode, always, so that no chat comes back in a wider one,
+/// and the model and the effort it was given; none: its agent's own choice. Read back through the
+/// lists alone (`ChatAgent::stand`). Put back in a terminal instead, it keeps the modes a
+/// terminal's start has a word for (`ChatAgent::stood_in_terminal`): any other is its agent's own.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChatStood {
+    pub mode: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+}
+
+impl ChatStood {
+    /// The model as a process is asked it once it is up, for one no start is given: only a plain
+    /// name, which the process then looks up in its own list.
+    fn asked_model(&self) -> Option<ChatControl> {
+        let plain = |model: &&String| model.as_str() != "default" && !model.is_empty() && model.len() <= 100 && model.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.:/[]".contains(&byte));
+        self.model.as_ref().filter(plain).map(|model| ChatControl::SetModel { model: model.clone() })
+    }
+}
+
+/// The mode a chat put back is still to be asked (`Made::kept`): none once its process took it.
+fn stood_mode(kept: &[ChatControl]) -> Option<String> {
+    kept.iter().find_map(|kept| match kept {
+        ChatControl::SetMode { mode } => Some(mode.clone()),
+        _ => None,
+    })
+}
+
+/// The mode chat `tab`'s process stands in by its start alone, asked or not; `back`: a chat put
+/// back, whose `default` no start says (`chat_woken`).
+fn mode_given(tab: &ChatTab, back: bool) -> Option<&'static str> {
+    Some(tab.start.mode).filter(|mode| !back || *mode != ChatMode::Default).map(ChatMode::word)
+}
+
+/// The model and the effort chat's process was last switched to, which its start doesn't say.
+fn switched(shared: &Shared) -> (Option<String>, Option<String>) {
+    let model = shared.kept.iter().find_map(|kept| match kept {
+        ChatControl::SetModel { model } => Some(model.clone()),
+        _ => None,
+    });
+    let effort = shared.kept.iter().find_map(|kept| match kept {
+        ChatControl::SetEffort { level } => Some(level.clone()),
+        _ => None,
+    });
+    (model, effort)
+}
+
 /// A chat as a record names it (`Core::chat_records`).
 #[derive(Debug, Clone)]
 pub(super) struct ChatRecord {
@@ -3514,8 +3603,9 @@ pub(super) struct ChatRecord {
     pub session: String,
     /// A turn of it is at work.
     pub working: bool,
-    /// A Codex chat that writes nothing (Read-only, Plan): it comes back read-only.
+    /// A Codex chat that writes nothing (Read-only, Plan): it comes back so.
     pub read_only: bool,
+    pub stood: ChatStood,
     /// Its holder's id, while its process runs in a holder of its own (`Tab::hold`).
     pub hold: Option<String>,
 }
@@ -3708,6 +3798,9 @@ struct Kept {
     streams: HashMap<String, String>,
     /// What the buffer holds of each message still in the CLI's queue (`Shared::queued`).
     queued: Vec<Value>,
+    /// The lasting controls the process took (`Shared::kept`): the chat taken back wakes, and is
+    /// recorded, as it stands.
+    kept: Vec<Value>,
 }
 
 /// A card's request, as the CLI asked it (`Pending`).
@@ -3739,6 +3832,7 @@ impl Kept {
             awake: shared.awake,
             streams: shared.streams.clone(),
             queued: shared.queued.iter().map(|(_, frame)| frame.clone()).collect(),
+            kept: shared.kept.iter().filter_map(|control| serde_json::to_value(control).ok()).collect(),
         }
     }
 
@@ -3760,6 +3854,7 @@ impl Kept {
         shared.awake = self.awake;
         shared.streams = self.streams;
         shared.queued = self.queued.into_iter().filter_map(|frame| Some((frame.get("uuid")?.as_str()?.to_string(), frame))).collect();
+        shared.kept = self.kept.into_iter().filter_map(|control| serde_json::from_value(control).ok()).filter(lasting).collect();
     }
 }
 

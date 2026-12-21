@@ -72,9 +72,9 @@ pub struct TerminalView {
     /// the refill's line), not by the user: it doesn't take the keyboard. Set as the tab is made,
     /// so the first snapshot it is in says so.
     pub unasked: bool,
-    /// The account of its agent it runs with, by id; none: the main one. A Claude tab's and a
-    /// shell tab's is a Claude account (`accounts/`), a Codex tab's a Codex account
-    /// (`core/codex_accounts.rs`).
+    /// The account of its agent it runs with, by id; none: the main one. A Claude tab's, a Claude
+    /// chat's and a shell tab's is a Claude account (`accounts/`), a Codex tab's and a Codex chat's
+    /// a Codex account (`core/codex_accounts.rs`): `account_agent`.
     pub account: Option<String>,
     /// The laps' own (a run's tab, or one a run's dialog opened its session again in): a layer of
     /// its own, as their sessions are. In no snapshot (no project's tabs), in no record of a quit
@@ -102,6 +102,22 @@ pub struct TerminalView {
     /// nothing rests, closes, is sent, is told or moves for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<Box<ProgramView>>,
+}
+
+impl TerminalView {
+    /// The agent the tab is one of: the one its own terminal was opened for, or the one its chat
+    /// talks to. None for a shell.
+    pub(super) fn agent(&self) -> Option<Agent> {
+        if self.kind == super::chat::CHAT {
+            return Some(self.chat.as_ref().map(|chat| chat.agent).unwrap_or_default());
+        }
+        Agent::of_tab(&self.kind)
+    }
+
+    /// Whose account the tab runs with (`account`): its agent's, a shell's Claude's.
+    pub(super) fn account_agent(&self) -> Agent {
+        self.agent().unwrap_or_default()
+    }
 }
 
 /// Where the program in a tab said it stands (OSC 7501): `state` `idle`, `working`, `blocked` or
@@ -1599,8 +1615,8 @@ const IMAGES_VAR: &str = "PITWALL_IMAGES";
 /// that stays after the agent is started without it.
 ///
 /// `images`, the folder of the images that prompt names, is one the agent may read for that start
-/// alone (`AgentModule::images_flag`). The folder goes in `PITWALL_IMAGES`, never into the command
-/// line either.
+/// alone (`AgentModule::images_flag`; an agent that needs no option for it gets none). The folder
+/// goes in `PITWALL_IMAGES`, never into the command line either.
 ///
 /// `session`, the id a lap's run gives its new session, is written into the line of an agent that
 /// takes one: only a session id (a UUID, `is_session_id`) gets there, anything else is left out.
@@ -1609,9 +1625,9 @@ pub(super) fn start_command(shell: &str, prompt: Option<&str>, start: Start, ima
     let module = start.agent.module();
     let quoted = shell.replace('\'', "'\\''");
     let line = module.start_words(start, session.filter(|session| is_session_id(session))).join(" ");
-    let images = images.filter(|_| prompt.is_some());
-    let script = match (prompt, images) {
-        (Some(_), Some(folder)) => format!("{line} {} -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} -u {IMAGES_VAR} '{quoted}' -l", module.images_flag(folder, IMAGES_VAR)),
+    let images = images.filter(|_| prompt.is_some()).and_then(|folder| Some((folder, module.images_flag(folder, IMAGES_VAR)?)));
+    let script = match (prompt, &images) {
+        (Some(_), Some((_, flag))) => format!("{line} {flag} -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} -u {IMAGES_VAR} '{quoted}' -l"),
         (Some(_), None) => format!("{line} -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} '{quoted}' -l"),
         (None, _) => format!("{line}; exec '{quoted}' -l"),
     };
@@ -1621,8 +1637,8 @@ pub(super) fn start_command(shell: &str, prompt: Option<&str>, start: Start, ima
     if let Some(prompt) = prompt {
         command.env(PROMPT_VAR, prompt);
     }
-    if let Some(images) = images {
-        command.env(IMAGES_VAR, images);
+    if let Some((folder, _)) = images {
+        command.env(IMAGES_VAR, folder);
     }
     command
 }
@@ -1988,15 +2004,14 @@ mod tests {
             assert_eq!(script(&command(start, None, None)), format!("{program}{line}; exec '/bin/zsh' -l"));
             assert_eq!(script(&command(start, Some("x"), None)), format!("{program}{line} -- \"$PITWALL_PROMPT\"; exec env -u PITWALL_PROMPT '/bin/zsh' -l"));
             // The images' folder: Claude may read it (never asked to trust it as a directory of
-            // its own), Codex has it added.
-            let images = match start.agent {
-                Agent::Claude => r#"--allowedTools "Read(/$PITWALL_IMAGES/**)""#,
-                Agent::Codex => r#"--add-dir "$PITWALL_IMAGES""#,
+            // its own); Codex reads anywhere, and with a folder added to write to it wouldn't
+            // start read-only.
+            let folder = Path::new("/Users/me/Library/Application Support/com.aenzenith.pitwall/prompt-images/0f3c");
+            let with_images = match start.agent {
+                Agent::Claude => format!("{program}{line} --allowedTools \"Read(/$PITWALL_IMAGES/**)\" -- \"$PITWALL_PROMPT\"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '/bin/zsh' -l"),
+                Agent::Codex => format!("{program}{line} -- \"$PITWALL_PROMPT\"; exec env -u PITWALL_PROMPT '/bin/zsh' -l"),
             };
-            assert_eq!(
-                script(&command(start, Some("x"), Some(Path::new("/Users/me/Library/Application Support/com.aenzenith.pitwall/prompt-images/0f3c")))),
-                format!("{program}{line} {images} -- \"$PITWALL_PROMPT\"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '/bin/zsh' -l")
-            );
+            assert_eq!(script(&command(start, Some("x"), Some(folder))), with_images);
 
             assert_eq!(windows(start), args);
         }
@@ -2076,9 +2091,14 @@ mod tests {
             for arg in &args {
                 assert!(!arg.contains("pwned") && !arg.contains("dangerously") && !arg.contains("yolo"), "{arg}");
             }
-            assert_eq!(made.get_env("PITWALL_IMAGES"), Some(folder.as_os_str()));
             assert_eq!(made.get_env("PITWALL_PROMPT"), Some(std::ffi::OsStr::new(&prompt)));
             let script = args.last().unwrap();
+            // Only an agent that needs an option to read it is told of it.
+            if start.agent == Agent::Codex {
+                assert!(made.get_env("PITWALL_IMAGES").is_none() && !script.contains("PITWALL_IMAGES"), "{script}");
+                continue;
+            }
+            assert_eq!(made.get_env("PITWALL_IMAGES"), Some(folder.as_os_str()));
             assert!(script.contains(r#" --add-dir "$PITWALL_IMAGES" -- "$PITWALL_PROMPT";"#), "{script}");
             assert!(script.ends_with("exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '/bin/zsh' -l"), "{script}");
         }

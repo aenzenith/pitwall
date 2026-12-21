@@ -2,45 +2,24 @@
   "since": "1.43.3",
   "notes": [
     {
-      "kind": "new",
-      "title": {
-        "en": "Tabs hear where the agent stands",
-        "tr": "Sekmeler ajanın durumunu kendisinden duyuyor",
-        "de": "Tabs hören, wo der Agent steht",
-        "es": "Las pestañas saben en qué está el agente",
-        "ru": "Вкладки знают, чем занят агент",
-        "ja": "タブがエージェントの状態をじかに受け取ります",
-        "zh-Hans": "标签页直接得知智能体的状态"
-      },
-      "body": {
-        "en": "A tab now shows Claude waiting on its folder trust question, and Codex waiting for a permission even without its hook. A turn you stop with Esc ends right away.",
-        "tr": "Sekme artık Claude'un klasör güven sorusunda beklediğini, Codex'in de hook'u olmasa bile izin beklediğini gösteriyor. Esc ile durdurduğun tur da hemen bitiyor.",
-        "de": "Ein Tab zeigt jetzt, wenn Claude auf die Frage wartet, ob du dem Ordner vertraust, und wenn Codex auch ohne seinen Hook auf eine Erlaubnis wartet. Eine Runde, die du mit Esc stoppst, endet sofort.",
-        "es": "Ahora la pestaña muestra cuando Claude espera tu respuesta sobre si confías en la carpeta, y cuando Codex espera un permiso aunque no tenga su hook. Un turno que paras con Esc termina al momento.",
-        "ru": "Вкладка теперь показывает, что Claude ждёт ответа, доверяешь ли ты папке, а Codex ждёт разрешения даже без своего хука. Ход, остановленный клавишей Esc, заканчивается сразу.",
-        "ja": "フォルダを信頼するかの質問で Claude が待っているときや、フックがなくても Codex が許可を待っているときに、タブがそれを示すようになりました。Esc で止めたターンはすぐに終わります。",
-        "zh-Hans": "现在，Claude 在等你回答是否信任文件夹时，或 Codex 即使没有钩子也在等待许可时，标签页都会显示出来。用 Esc 停下的回合会立刻结束。"
-      }
-    },
-    {
       "kind": "fix",
       "title": {
-        "en": "A newer Pitwall's work no longer goes to Claude",
-        "tr": "Yeni sürümün işlerinin Claude'a kayması düzeltildi",
-        "de": "Arbeit eines neueren Pitwall geht nicht mehr an Claude",
-        "es": "El trabajo de un Pitwall más nuevo ya no pasa a Claude",
-        "ru": "Работа из более нового Pitwall больше не уходит Claude",
-        "ja": "新しい Pitwall の作業が Claude に回る問題を修正しました",
-        "zh-Hans": "修复了较新 Pitwall 的工作被转给 Claude 的问题"
+        "en": "Agents run on a renewed base, faults fixed",
+        "tr": "Ajan altyapısı yenilendi, hataları giderildi",
+        "de": "Agenten auf neuer Grundlage, Fehler behoben",
+        "es": "Base de los agentes renovada y fallos corregidos",
+        "ru": "Основа для агентов обновлена, ошибки исправлены",
+        "ja": "エージェントの土台を作り直し、不具合を修正しました",
+        "zh-Hans": "重做了智能体的底层，并修复了发现的问题"
       },
       "body": {
-        "en": "If a newer Pitwall gave a card, a lap or a project to an agent this one doesn't know, that work no longer goes to Claude. It stays as it was until you pick an agent.",
-        "tr": "Daha yeni bir Pitwall bir kartı, turu ya da projeyi bu sürümün tanımadığı bir ajana verdiyse, o iş artık Claude'a geçmiyor. Sen bir ajan seçene kadar olduğu gibi kalıyor.",
-        "de": "Hat ein neueres Pitwall eine Karte, eine Runde oder ein Projekt einem Agenten gegeben, den diese Version nicht kennt, geht diese Arbeit nicht mehr an Claude. Sie bleibt, wie sie ist, bis du einen Agenten wählst.",
-        "es": "Si un Pitwall más nuevo le dio una tarjeta, una vuelta o un proyecto a un agente que esta versión no conoce, ese trabajo ya no pasa a Claude. Se queda como estaba hasta que elijas un agente.",
-        "ru": "Если более новый Pitwall отдал карточку, круг или проект агенту, которого эта версия не знает, эта работа больше не уходит Claude. Она остаётся как есть, пока ты не выберешь агента.",
-        "ja": "新しい Pitwall がこのバージョンの知らないエージェントにカード、ラップ、プロジェクトを渡していても、その作業は Claude に回らなくなりました。エージェントを選ぶまでそのまま残ります。",
-        "zh-Hans": "如果较新的 Pitwall 把卡片、圈次或项目交给了这个版本不认识的智能体，这些工作不再转给 Claude。在你选好智能体之前，它们会保持原样。"
+        "en": "Claude and Codex now share one base in Pitwall. We also fixed the faults we found on the way.",
+        "tr": "Claude ve Codex artık Pitwall'da ortak bir altyapıyla çalışıyor. Bu sırada bulduğumuz hataları da giderdik.",
+        "de": "Claude und Codex laufen in Pitwall jetzt auf derselben Grundlage. Die Fehler, die uns dabei aufgefallen sind, haben wir gleich mit behoben.",
+        "es": "Claude y Codex comparten ahora una misma base en Pitwall. De paso corregimos los fallos que encontramos.",
+        "ru": "Claude и Codex теперь работают в Pitwall на общей основе. Заодно мы исправили найденные по пути ошибки.",
+        "ja": "Pitwall の中で Claude と Codex が同じ土台で動くようになりました。途中で見つけた不具合も直しています。",
+        "zh-Hans": "Claude 和 Codex 现在在 Pitwall 里共用同一套底层。途中发现的问题也一并修好了。"
       }
     }
   ]

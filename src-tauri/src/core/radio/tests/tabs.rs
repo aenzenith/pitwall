@@ -208,6 +208,10 @@ fn a_codex_turn_asleep_is_at_work_to_the_tab_tools() {
     let over = SessionState { turn: Some(crate::claude::Turn { kind: crate::claude::TurnKind::Finished, at: 5_000 }), since: Some(5_000), helping: 1, ..read(SessionPhase::Waiting, false) };
     let (state, working, _) = agent_stand(Agent::Codex, Some(&over), None, Some(HookWord::Working(5_000)));
     assert!(!working, "{state}");
+    // The same moment with no subagent left: a prompt right after that end, both of one tick of a
+    // coarse clock. It is at work, not over.
+    let (state, working, _) = agent_stand(Agent::Codex, Some(&SessionState { helping: 0, ..over }), None, Some(HookWord::Working(5_000)));
+    assert!(working, "{state}");
 }
 
 /// The scan leaves out a session quiet for a while once its project was looked at. Claude Code's
@@ -411,6 +415,11 @@ fn a_tab_the_radio_opens_runs_with_its_callers_account() {
     assert_eq!(caller_account(Agent::Codex, Agent::Codex, Some(&own)).as_deref(), Some(crate::accounts::MAIN));
     assert_eq!(caller_account(Agent::Claude, Agent::Codex, Some(&own)), None);
     assert_eq!(caller_account(Agent::Claude, Agent::Claude, None), None);
+
+    // A Codex chat runs on a Codex account of its own.
+    let chat = crate::chat::ChatView { session: None, state: crate::chat::ChatState::Idle, title: None, remote: false, agent: Agent::Codex };
+    let own = TerminalView { chat: Some(chat), ..view("chat", Some("c0dex")) };
+    assert_eq!(caller_account(Agent::Codex, Agent::Codex, Some(&own)).as_deref(), Some("c0dex"));
     core.close_terminal(id);
 }
 

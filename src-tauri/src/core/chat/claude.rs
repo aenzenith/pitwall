@@ -98,14 +98,45 @@ impl ChatAgent for Claude {
         true
     }
 
-    fn in_terminal(&self, tab: &ChatTab, _read_only: bool) -> Start {
-        let mode = match tab.start.mode {
-            ChatMode::Plan => Mode::Plan,
-            ChatMode::AcceptEdits => Mode::AcceptEdits,
-            _ => Mode::Normal,
-        };
-        Start { model: tab.start.model, mode, ..Start::default() }
+    fn stood(&self, tab: &ChatTab, shared: &Shared) -> ChatStood {
+        let (model, effort) = switched(shared);
+        ChatStood {
+            // One put back whose process hasn't taken its mode yet still stands in it.
+            mode: stood_mode(&shared.kept)
+                .or_else(|| shared.info.as_ref().and_then(|info| info.permission_mode.clone()))
+                .unwrap_or_else(|| tab.start.mode.word().to_string()),
+            model: model.or_else(|| tab.start.model.map(|model| model.alias().to_string())),
+            effort: effort.or_else(|| tab.start.effort.map(|effort| effort.word().to_string())),
+        }
     }
+
+    /// The mode is asked of the process too: its start has no word for `default`, under which the
+    /// user's own Claude Code settings pick the mode, nor for `dontAsk`.
+    fn stand(&self, made: &mut Made, stood: &ChatStood) {
+        let mode = ChatMode::parse(&stood.mode).unwrap_or_default();
+        made.start = ChatStart::of(stood.model.as_deref(), Some(mode.word()), stood.effort.as_deref());
+        let model = stood.asked_model().filter(|_| made.start.model.is_none());
+        made.kept = std::iter::once(ChatControl::SetMode { mode: mode.word().into() }).chain(model).collect();
+    }
+
+    fn stood_in_terminal(&self, stood: &ChatStood) -> Option<Start> {
+        Some(terminal_start(stood.model.as_deref().and_then(Model::parse), ChatMode::parse(&stood.mode).unwrap_or_default()))
+    }
+
+    fn in_terminal(&self, tab: &ChatTab, _read_only: bool) -> Start {
+        terminal_start(tab.start.model, tab.start.mode)
+    }
+}
+
+/// A chat's model and mode as a terminal's start says them: a mode it has no word for (auto,
+/// `dontAsk`) starts in Claude Code's own.
+fn terminal_start(model: Option<Model>, mode: ChatMode) -> Start {
+    let mode = match mode {
+        ChatMode::Plan => Mode::Plan,
+        ChatMode::AcceptEdits => Mode::AcceptEdits,
+        _ => Mode::Normal,
+    };
+    Start { model, mode, ..Start::default() }
 }
 
 /// The `claude` a chat runs: the one on the terminal's `PATH`; in a test, the stand-in it set.

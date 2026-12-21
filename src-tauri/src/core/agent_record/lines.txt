@@ -167,9 +167,9 @@ codex [--no-daemon] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second
 shell [-l] (environment 5)
 
 ## codex: a first prompt and an image
-shell [-l] [-i] [-c] [codex --no-daemon --add-dir "$PITWALL_IMAGES" -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '<shell>' -l] (environment 6)
-codex [--no-daemon] [--add-dir] [<root>/config/prompt-images/<new id 1>] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the images named>\n[Image #1] <root>/config/prompt-images/<new id 1>/1.png] (environment 6)
-shell [-l] (environment 7)
+shell [-l] [-i] [-c] [codex --no-daemon -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 9)
+codex [--no-daemon] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the images named>\n[Image #1] <root>/config/prompt-images/<new id 1>/1.png] (environment 9)
+shell [-l] (environment 5)
 
 ## a shell
 shell  (environment 1)
@@ -235,7 +235,7 @@ codex [resume] [--no-daemon] [<codex session>] (environment 1)
 shell [-l] (environment 1)
 
 ## claude: clicked, where a click opens a chat
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 10)
 
 ## codex: started read-only
 shell [-l] [-i] [-c] [codex resume --no-daemon -s read-only <read-only codex session>; exec '<shell>' -l] (environment 1)
@@ -333,53 +333,53 @@ shell [-l] (environment 2)
 shell [-l] [-i] [-c] [claude --model sonnet --permission-mode plan --session-id <new id 1>; exec '<shell>' -l] (environment 1)
 
 ## claude: a chat, main to side: before
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 10)
 
 ## claude: a chat, main to side
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 10)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 11)
 
 ## claude: a chat, side to main: before
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 10)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 11)
 
 ## claude: a chat, side to main
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 10)
 
 # A card
 
 ## as its project says
-shell [-l] [-i] [-c] [claude --allowedTools "Read(/$PITWALL_IMAGES/**)" -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '<shell>' -l] (environment 11)
-claude [--allowedTools] [Read(/<root>/config/board-images/<card>/**)] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 11)
+shell [-l] [-i] [-c] [claude --allowedTools "Read(/$PITWALL_IMAGES/**)" -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '<shell>' -l] (environment 12)
+claude [--allowedTools] [Read(/<root>/config/board-images/<card>/**)] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 12)
 shell [-l] (environment 7)
 
 ## planned
-shell [-l] [-i] [-c] [claude --permission-mode plan --allowedTools "Read(/$PITWALL_IMAGES/**)" -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '<shell>' -l] (environment 11)
-claude [--permission-mode] [plan] [--allowedTools] [Read(/<root>/config/board-images/<card>/**)] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 11)
+shell [-l] [-i] [-c] [claude --permission-mode plan --allowedTools "Read(/$PITWALL_IMAGES/**)" -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '<shell>' -l] (environment 12)
+claude [--permission-mode] [plan] [--allowedTools] [Read(/<root>/config/board-images/<card>/**)] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 12)
 shell [-l] (environment 7)
 
 ## to Claude
-shell [-l] [-i] [-c] [claude --model haiku --permission-mode acceptEdits --allowedTools "Read(/$PITWALL_IMAGES/**)" -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '<shell>' -l] (environment 11)
-claude [--model] [haiku] [--permission-mode] [acceptEdits] [--allowedTools] [Read(/<root>/config/board-images/<card>/**)] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 11)
+shell [-l] [-i] [-c] [claude --model haiku --permission-mode acceptEdits --allowedTools "Read(/$PITWALL_IMAGES/**)" -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '<shell>' -l] (environment 12)
+claude [--model] [haiku] [--permission-mode] [acceptEdits] [--allowedTools] [Read(/<root>/config/board-images/<card>/**)] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 12)
 shell [-l] (environment 7)
 
 ## to Codex
-shell [-l] [-i] [-c] [codex --no-daemon --add-dir "$PITWALL_IMAGES" -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '<shell>' -l] (environment 11)
-codex [--no-daemon] [--add-dir] [<root>/config/board-images/<card>] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 11)
-shell [-l] (environment 7)
+shell [-l] [-i] [-c] [codex --no-daemon -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 13)
+codex [--no-daemon] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 13)
+shell [-l] (environment 5)
 
 ## to Codex read-only
-shell [-l] [-i] [-c] [codex --no-daemon -m gpt-6.1-terra -s read-only --add-dir "$PITWALL_IMAGES" -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '<shell>' -l] (environment 11)
-codex [--no-daemon] [-m] [gpt-6.1-terra] [-s] [read-only] [--add-dir] [<root>/config/board-images/<card>] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 11)
-shell [-l] (environment 7)
+shell [-l] [-i] [-c] [codex --no-daemon -m gpt-6.1-terra -s read-only -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 13)
+codex [--no-daemon] [-m] [gpt-6.1-terra] [-s] [read-only] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 13)
+shell [-l] (environment 5)
 
 ## as its Codex project says
-shell [-l] [-i] [-c] [codex --no-daemon -s read-only --add-dir "$PITWALL_IMAGES" -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '<shell>' -l] (environment 11)
-codex [--no-daemon] [-s] [read-only] [--add-dir] [<root>/config/board-images/<card>] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 11)
-shell [-l] (environment 7)
+shell [-l] [-i] [-c] [codex --no-daemon -s read-only -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 13)
+codex [--no-daemon] [-s] [read-only] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 13)
+shell [-l] (environment 5)
 
 ## planned in its Codex project
-shell [-l] [-i] [-c] [codex --no-daemon -s read-only --add-dir "$PITWALL_IMAGES" -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '<shell>' -l] (environment 11)
-codex [--no-daemon] [-s] [read-only] [--add-dir] [<root>/config/board-images/<card>] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 11)
-shell [-l] (environment 7)
+shell [-l] [-i] [-c] [codex --no-daemon -s read-only -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 13)
+codex [--no-daemon] [-s] [read-only] [--] [update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>] (environment 13)
+shell [-l] (environment 5)
 
 ## going on with <claude session>, started in plan
 shell [-l] [-i] [-c] [claude --resume <claude session>; exec '<shell>' -l] (environment 1)
@@ -397,10 +397,10 @@ codex [resume] [--no-daemon] [-s] [read-only] [<side codex session>] (environmen
 shell [-l] (environment 8)
 
 ## to a chat of claude
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## to a chat of codex
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"update\n\nthe note's\n\"words\" [Image #1]\n\n<the summary asked for>","text_elements":[]},{"type":"image","url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}],"effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
@@ -422,7 +422,7 @@ claude [--resume] [<claude session>] (environment 1)
 shell [-l] (environment 1)
 
 ## claude: a chat
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 10)
 
 ## codex
 shell [-l] [-i] [-c] [codex resume --no-daemon <codex session>; exec '<shell>' -l] (environment 1)
@@ -440,7 +440,7 @@ codex [resume] [--no-daemon] [-s] [read-only] [<codex session>] (environment 1)
 shell [-l] (environment 1)
 
 ## codex: a chat
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/resume {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write","threadId":"<codex chat's session>","excludeTurns":true}
 
 ## a shell
@@ -474,7 +474,7 @@ claude [--resume] [<claude session>] (environment 1)
 shell [-l] (environment 1)
 
 ## claude: a chat
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 10)
 
 ## codex
 shell [-l] [-i] [-c] [codex resume --no-daemon <codex session>; exec '<shell>' -l] (environment 1)
@@ -492,7 +492,7 @@ codex [resume] [--no-daemon] [-s] [read-only] [<codex session>] (environment 1)
 shell [-l] (environment 1)
 
 ## codex: a chat
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/resume {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write","threadId":"<codex chat's session>","excludeTurns":true}
 
 ## a shell
@@ -511,39 +511,39 @@ shell [-l] (environment 1)
 # A lap
 
 ## claude: in tab, the account in use
-shell [-l] [-i] [-c] [claude --session-id <new id 1> -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 13)
-claude [--session-id] [<new id 1>] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>] (environment 13)
+shell [-l] [-i] [-c] [claude --session-id <new id 1> -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 15)
+claude [--session-id] [<new id 1>] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>] (environment 15)
 shell [-l] (environment 5)
 
 ## claude: in tab, the account side
-shell [-l] [-i] [-c] [claude --model opus --permission-mode plan --session-id <new id 1> -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 14)
-claude [--model] [opus] [--permission-mode] [plan] [--session-id] [<new id 1>] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>] (environment 14)
-shell [-l] (environment 15)
+shell [-l] [-i] [-c] [claude --model opus --permission-mode plan --session-id <new id 1> -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 16)
+claude [--model] [opus] [--permission-mode] [plan] [--session-id] [<new id 1>] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>] (environment 16)
+shell [-l] (environment 17)
 
 ## codex: in tab, the account in use
-shell [-l] [-i] [-c] [codex --no-daemon -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 13)
-codex [--no-daemon] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>] (environment 13)
+shell [-l] [-i] [-c] [codex --no-daemon -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 15)
+codex [--no-daemon] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>] (environment 15)
 shell [-l] (environment 5)
 
 ## codex: in tab, the account codex-side
-shell [-l] [-i] [-c] [codex --no-daemon -m gpt-6-astra -s read-only -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 16)
-codex [--no-daemon] [-m] [gpt-6-astra] [-s] [read-only] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>] (environment 16)
-shell [-l] (environment 17)
+shell [-l] [-i] [-c] [codex --no-daemon -m gpt-6-astra -s read-only -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 18)
+codex [--no-daemon] [-m] [gpt-6-astra] [-s] [read-only] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>] (environment 18)
+shell [-l] (environment 19)
 
 ## claude: in background, the account in use
-claude [-p] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--strict-mcp-config] (environment 18)
+claude [-p] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--strict-mcp-config] (environment 20)
   < --yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the lap's summary asked for>
 
 ## claude: in background, the account side
-claude [-p] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--strict-mcp-config] [--model] [opus] (environment 19)
+claude [-p] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--strict-mcp-config] [--model] [opus] (environment 21)
   < --yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the lap's summary asked for>
 
 ## codex: in background, the account in use
-codex [--no-daemon] [exec] [-s] [read-only] [-c] [approval_policy=never] [--skip-git-repo-check] [--json] [-] (environment 18)
+codex [--no-daemon] [exec] [-s] [read-only] [-c] [approval_policy=never] [--skip-git-repo-check] [--json] [-] (environment 20)
   < --yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the lap's summary asked for>
 
 ## codex: in background, the account codex-side
-codex [--no-daemon] [exec] [-s] [read-only] [-c] [approval_policy=never] [--skip-git-repo-check] [--json] [-m] [gpt-6-astra] [-] (environment 20)
+codex [--no-daemon] [exec] [-s] [read-only] [-c] [approval_policy=never] [--skip-git-repo-check] [--json] [-m] [gpt-6-astra] [-] (environment 22)
   < --yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the lap's summary asked for>
 
 ## claude: in tab, the account in use: its session from the result
@@ -589,166 +589,166 @@ shell [-l] (environment 8)
 # A reply drafted for a mail
 
 ## in a project
-claude [-p] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--strict-mcp-config] [--no-session-persistence] [--output-format] [text] (environment 18)
+claude [-p] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--strict-mcp-config] [--no-session-persistence] [--output-format] [text] (environment 20)
   < --yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit
 
 ## in a Codex project
-codex [--no-daemon] [exec] [--ephemeral] [-s] [read-only] [-c] [approval_policy=never] [--skip-git-repo-check] [--json] [-m] [gpt-6-luna] [-] (environment 18)
+codex [--no-daemon] [exec] [--ephemeral] [-s] [read-only] [-c] [approval_policy=never] [--skip-git-repo-check] [--json] [-m] [gpt-6-luna] [-] (environment 20)
   < --yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit
 
 ## in none
-claude [-p] [--session-id] [<new id 1>] [--tools] [] [--strict-mcp-config] [--no-session-persistence] [--output-format] [text] in <root>/config/mail-draft (environment 18)
+claude [-p] [--session-id] [<new id 1>] [--tools] [] [--strict-mcp-config] [--no-session-persistence] [--output-format] [text] in <root>/config/mail-draft (environment 20)
   < --yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit
 
 ## in none, Claude off
-codex [--no-daemon] [exec] [--ephemeral] [-s] [read-only] [-c] [approval_policy=never] [--skip-git-repo-check] [--json] [-] in <root>/config/mail-draft (environment 18)
+codex [--no-daemon] [exec] [--ephemeral] [-s] [read-only] [-c] [approval_policy=never] [--skip-git-repo-check] [--json] [-] in <root>/config/mail-draft (environment 20)
   < --yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit
 
 # A chat
 
 ## claude: as it starts by itself
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## codex: as it starts by itself
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## claude: no model, default
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: fable, default
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [fable] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [fable] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: opus, default
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [opus] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [opus] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: sonnet, default
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [sonnet] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [sonnet] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: haiku, default
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [haiku] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [haiku] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: no model, acceptEdits
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [acceptEdits] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [acceptEdits] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: no model, plan
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [plan] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [plan] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: no model, auto
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: no model, dontAsk
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: no model, bypassPermissions
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: low effort
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--effort] [low] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--effort] [low] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: medium effort
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--effort] [medium] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--effort] [medium] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: high effort
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--effort] [high] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--effort] [high] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: xhigh effort
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--effort] [xhigh] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--effort] [xhigh] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: max effort
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--effort] [max] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--effort] [max] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## codex: no model, default
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## codex: gpt-6.1-sol, default
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write","model":"gpt-6.1-sol"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## codex: gpt-6.1-terra, default
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write","model":"gpt-6.1-terra"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"model":"gpt-6.1-terra","effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## codex: gpt-6-astra, default
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write","model":"gpt-6-astra"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"model":"gpt-6-astra","effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## codex: gpt-6-luna, default
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write","model":"gpt-6-luna"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"model":"gpt-6-luna","effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## codex: no model, readOnly
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"on-request","sandbox":"read-only"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"approvalPolicy":"on-request"}
 
 ## codex: no model, auto
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"on-request","sandbox":"workspace-write"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"approvalPolicy":"on-request","sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## codex: no model, plan
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"on-request","sandbox":"read-only"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"approvalPolicy":"on-request","collaborationMode":{"mode":"plan","settings":{"model":"gpt-6.1-sol","reasoning_effort":null,"developer_instructions":null}}}
 
 ## codex: no model, fullAccess
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## codex: low effort
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":"low","sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## codex: xhigh effort
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":"xhigh","sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## claude: the account side
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 11)
 
 ## claude: the account apart
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 21)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 23)
 
 ## claude: in a worktree
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] [--worktree] [chat-<worktree>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] [--worktree] [chat-<worktree>] (environment 10)
 
 ## claude: going on
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 10)
 
 ## claude: a fork
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] [--fork-session] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] [--fork-session] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: a fork cut at an entry
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] [--fork-session] [--session-id] [<new id 1>] [--resume-session-at] [<claude entry>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] [--fork-session] [--session-id] [<new id 1>] [--resume-session-at] [<claude entry>] (environment 10)
 
 ## codex: the account codex-side
-codex [app-server] (environment 22)
+codex [app-server] (environment 24)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## codex: going on
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/resume {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write","threadId":"<codex chat's session>","excludeTurns":true}
   < turn/start {"threadId":"<codex chat's session>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
 ## claude: hook rows, no suggestions, a cut turn going on
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--include-hook-events] [--session-id] [<new id 1>] (environment 23)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--include-hook-events] [--session-id] [<new id 1>] (environment 25)
 
 # A chat going on in a terminal
 
 ## claude: one with a log: the chat
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 10)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--resume] [<claude session>] (environment 11)
 
 ## claude: one with a log
 shell [-l] [-i] [-c] [claude --resume <claude session>; exec '<shell>' -l] (environment 2)
@@ -756,7 +756,7 @@ claude [--resume] [<claude session>] (environment 2)
 shell [-l] (environment 2)
 
 ## claude: one with no turn yet: the chat
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [opus] [--permission-mode] [plan] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [opus] [--permission-mode] [plan] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## claude: one with no turn yet
 shell [-l] [-i] [-c] [claude --model opus --permission-mode plan --session-id <new id 1>; exec '<shell>' -l] (environment 1)
@@ -764,7 +764,7 @@ claude [--model] [opus] [--permission-mode] [plan] [--session-id] [<new id 1>] (
 shell [-l] (environment 1)
 
 ## codex: one that writes: the chat
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"on-request","sandbox":"workspace-write","model":"gpt-6.1-sol"}
 
 ## codex: one that writes
@@ -773,7 +773,7 @@ codex [--no-daemon] [-m] [gpt-6.1-sol] (environment 1)
 shell [-l] (environment 1)
 
 ## codex: one that reads alone: the chat
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"on-request","sandbox":"read-only"}
 
 ## codex: one that reads alone
@@ -782,7 +782,7 @@ codex [--no-daemon] [-s] [read-only] (environment 1)
 shell [-l] (environment 1)
 
 ## codex: going on: the chat
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/resume {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write","threadId":"<codex chat's session>","excludeTurns":true}
 
 ## codex: going on
@@ -793,18 +793,18 @@ shell [-l] (environment 1)
 # Delta
 
 ## claude
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--prompt-suggestions] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--setting-sources] [user] [--strict-mcp-config] [--mcp-config] [<root>/config/assistant/mcp.json] [--allowedTools] [mcp__pitwall] [--permission-mode] [dontAsk] [--append-system-prompt-file] [<root>/config/assistant/prompt.md] in <root>/pits (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--prompt-suggestions] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--setting-sources] [user] [--strict-mcp-config] [--mcp-config] [<root>/config/assistant/mcp.json] [--allowedTools] [mcp__pitwall] [--permission-mode] [dontAsk] [--append-system-prompt-file] [<root>/config/assistant/prompt.md] in <root>/pits (environment 10)
 
 ## claude: a model and another account
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [sonnet] [--prompt-suggestions] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--setting-sources] [user] [--strict-mcp-config] [--mcp-config] [<root>/config/assistant/mcp.json] [--allowedTools] [mcp__pitwall] [--permission-mode] [dontAsk] [--append-system-prompt-file] [<root>/config/assistant/prompt.md] in <root>/pits (environment 10)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [sonnet] [--prompt-suggestions] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--setting-sources] [user] [--strict-mcp-config] [--mcp-config] [<root>/config/assistant/mcp.json] [--allowedTools] [mcp__pitwall] [--permission-mode] [dontAsk] [--append-system-prompt-file] [<root>/config/assistant/prompt.md] in <root>/pits (environment 11)
 
 ## codex
-codex [app-server] in <root>/pits (environment 12)
+codex [app-server] in <root>/pits (environment 14)
   < thread/start {"cwd":"<root>/pits","approvalPolicy":"never","sandbox":"read-only","developerInstructions":"You are Delta, the race engineer on Pitw…","config":{"mcp_servers":{"docs":{"enabled":false},"pitwall":{"command":"<pitwall>","args":["--mcp","--pilot"]}},"features.apps":false,"features.plugins":false}}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"What waits for me?","text_elements":[]}],"effort":null,"approvalPolicy":"never"}
 
 ## codex: a model and another account
-codex [app-server] in <root>/pits (environment 22)
+codex [app-server] in <root>/pits (environment 24)
   < thread/start {"cwd":"<root>/pits","approvalPolicy":"never","sandbox":"read-only","developerInstructions":"You are Delta, the race engineer on Pitw…","config":{"mcp_servers":{"docs":{"enabled":false},"pitwall":{"command":"<pitwall>","args":["--mcp","--pilot"]}},"features.apps":false,"features.plugins":false},"model":"gpt-6.1-terra"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"What waits for me?","text_elements":[]}],"model":"gpt-6.1-terra","effort":null,"approvalPolicy":"never"}
 
@@ -816,9 +816,9 @@ claude  (environment 1)
 shell [-l] (environment 1)
 
 ## {"kind":"claude","model":"opus","mode":"plan","account":"side","prompt":"--yolo $(touch pwned) `id` \"quoted\" it's\nand a second line; exit"}
-shell [-l] [-i] [-c] [claude --model opus --permission-mode plan -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 24)
-claude [--model] [opus] [--permission-mode] [plan] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit] (environment 24)
-shell [-l] (environment 15)
+shell [-l] [-i] [-c] [claude --model opus --permission-mode plan -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 26)
+claude [--model] [opus] [--permission-mode] [plan] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit] (environment 26)
+shell [-l] (environment 17)
 
 ## {"kind":"codex"}
 shell [-l] [-i] [-c] [codex --no-daemon; exec '<shell>' -l] (environment 1)
@@ -826,105 +826,105 @@ codex [--no-daemon] (environment 1)
 shell [-l] (environment 1)
 
 ## {"kind":"codex","model":"gpt-6-luna","mode":"readOnly","account":"codex-side","prompt":"--yolo $(touch pwned) `id` \"quoted\" it's\nand a second line; exit"}
-shell [-l] [-i] [-c] [codex --no-daemon -m gpt-6-luna -s read-only -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 25)
-codex [--no-daemon] [-m] [gpt-6-luna] [-s] [read-only] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit] (environment 25)
-shell [-l] (environment 17)
+shell [-l] [-i] [-c] [codex --no-daemon -m gpt-6-luna -s read-only -- "$PITWALL_PROMPT"; exec env -u PITWALL_PROMPT '<shell>' -l] (environment 27)
+codex [--no-daemon] [-m] [gpt-6-luna] [-s] [read-only] [--] [--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit] (environment 27)
+shell [-l] (environment 19)
 
 ## {"kind":"chat","model":"haiku","mode":"plan"}
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [haiku] [--permission-mode] [plan] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--model] [haiku] [--permission-mode] [plan] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
 ## {"kind":"codex-chat","mode":"readOnly","prompt":"Look at it"}
-codex [app-server] (environment 12)
+codex [app-server] (environment 14)
   < thread/start {"cwd":"<project>","approvalPolicy":"on-request","sandbox":"read-only"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"approvalPolicy":"on-request"}
 
 # The agents' own commands
 
 ## claude: its version
-shell [-l] [-c] [claude --version] in ~ (environment 26)
-claude [--version] in ~ (environment 26)
+shell [-l] [-c] [claude --version] in ~ (environment 28)
+claude [--version] in ~ (environment 28)
 
 ## codex: its version
-shell [-l] [-c] [codex --version] in ~ (environment 26)
-codex [--version] in ~ (environment 26)
+shell [-l] [-c] [codex --version] in ~ (environment 28)
+codex [--version] in ~ (environment 28)
 
 ## claude: the radio on
-shell [-l] [-c] [claude mcp add --scope user pitwall -- '<pitwall>' --mcp] in ~ (environment 26)
-claude [mcp] [add] [--scope] [user] [pitwall] [--] [<pitwall>] [--mcp] in ~ (environment 26)
-shell [-l] [-c] [claude mcp add --scope user pitwall -- '<pitwall>' --mcp] in ~ (environment 27)
-claude [mcp] [add] [--scope] [user] [pitwall] [--] [<pitwall>] [--mcp] in ~ (environment 27)
 shell [-l] [-c] [claude mcp add --scope user pitwall -- '<pitwall>' --mcp] in ~ (environment 28)
 claude [mcp] [add] [--scope] [user] [pitwall] [--] [<pitwall>] [--mcp] in ~ (environment 28)
+shell [-l] [-c] [claude mcp add --scope user pitwall -- '<pitwall>' --mcp] in ~ (environment 29)
+claude [mcp] [add] [--scope] [user] [pitwall] [--] [<pitwall>] [--mcp] in ~ (environment 29)
+shell [-l] [-c] [claude mcp add --scope user pitwall -- '<pitwall>' --mcp] in ~ (environment 30)
+claude [mcp] [add] [--scope] [user] [pitwall] [--] [<pitwall>] [--mcp] in ~ (environment 30)
 
 ## codex: the radio on
-shell [-l] [-c] [codex mcp add pitwall -- '<pitwall>' --mcp] in ~ (environment 26)
-codex [mcp] [add] [pitwall] [--] [<pitwall>] [--mcp] in ~ (environment 26)
-shell [-l] [-c] [codex mcp add pitwall -- '<pitwall>' --mcp] in ~ (environment 29)
-codex [mcp] [add] [pitwall] [--] [<pitwall>] [--mcp] in ~ (environment 29)
+shell [-l] [-c] [codex mcp add pitwall -- '<pitwall>' --mcp] in ~ (environment 28)
+codex [mcp] [add] [pitwall] [--] [<pitwall>] [--mcp] in ~ (environment 28)
+shell [-l] [-c] [codex mcp add pitwall -- '<pitwall>' --mcp] in ~ (environment 31)
+codex [mcp] [add] [pitwall] [--] [<pitwall>] [--mcp] in ~ (environment 31)
 
 ## codex: whether it runs the hook
-codex [app-server] in ~/.codex (environment 30)
+codex [app-server] in ~/.codex (environment 32)
 
 ## claude: a chat of the account main
-claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 9)
-
-## claude: the plugins of the account main
-claude [plugin] [list] [--json] (environment 31)
-
-## claude: a chat of the account side
 claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 10)
 
+## claude: the plugins of the account main
+claude [plugin] [list] [--json] (environment 33)
+
+## claude: a chat of the account side
+claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--permission-mode] [auto] [--prompt-suggestions] [--session-id] [<new id 1>] (environment 11)
+
 ## claude: the plugins of the account side
-claude [plugin] [list] [--json] (environment 32)
+claude [plugin] [list] [--json] (environment 34)
 
 ## an uninstall
-shell [-l] [-c] [claude mcp remove pitwall --scope user] in ~ (environment 26)
-claude [mcp] [remove] [pitwall] [--scope] [user] in ~ (environment 26)
-shell [-l] [-c] [claude mcp remove pitwall --scope user] in ~ (environment 27)
-claude [mcp] [remove] [pitwall] [--scope] [user] in ~ (environment 27)
 shell [-l] [-c] [claude mcp remove pitwall --scope user] in ~ (environment 28)
 claude [mcp] [remove] [pitwall] [--scope] [user] in ~ (environment 28)
-shell [-l] [-c] [codex mcp remove pitwall] in ~ (environment 26)
-codex [mcp] [remove] [pitwall] in ~ (environment 26)
-shell [-l] [-c] [codex mcp remove pitwall] in ~ (environment 29)
-codex [mcp] [remove] [pitwall] in ~ (environment 29)
+shell [-l] [-c] [claude mcp remove pitwall --scope user] in ~ (environment 29)
+claude [mcp] [remove] [pitwall] [--scope] [user] in ~ (environment 29)
+shell [-l] [-c] [claude mcp remove pitwall --scope user] in ~ (environment 30)
+claude [mcp] [remove] [pitwall] [--scope] [user] in ~ (environment 30)
+shell [-l] [-c] [codex mcp remove pitwall] in ~ (environment 28)
+codex [mcp] [remove] [pitwall] in ~ (environment 28)
+shell [-l] [-c] [codex mcp remove pitwall] in ~ (environment 31)
+codex [mcp] [remove] [pitwall] in ~ (environment 31)
 
 ## claude: the radio off
-shell [-l] [-c] [claude mcp remove pitwall --scope user] in ~ (environment 26)
-claude [mcp] [remove] [pitwall] [--scope] [user] in ~ (environment 26)
-shell [-l] [-c] [claude mcp remove pitwall --scope user] in ~ (environment 27)
-claude [mcp] [remove] [pitwall] [--scope] [user] in ~ (environment 27)
 shell [-l] [-c] [claude mcp remove pitwall --scope user] in ~ (environment 28)
 claude [mcp] [remove] [pitwall] [--scope] [user] in ~ (environment 28)
+shell [-l] [-c] [claude mcp remove pitwall --scope user] in ~ (environment 29)
+claude [mcp] [remove] [pitwall] [--scope] [user] in ~ (environment 29)
+shell [-l] [-c] [claude mcp remove pitwall --scope user] in ~ (environment 30)
+claude [mcp] [remove] [pitwall] [--scope] [user] in ~ (environment 30)
 
 ## codex: the radio off
-shell [-l] [-c] [codex mcp remove pitwall] in ~ (environment 26)
-codex [mcp] [remove] [pitwall] in ~ (environment 26)
-shell [-l] [-c] [codex mcp remove pitwall] in ~ (environment 29)
-codex [mcp] [remove] [pitwall] in ~ (environment 29)
+shell [-l] [-c] [codex mcp remove pitwall] in ~ (environment 28)
+codex [mcp] [remove] [pitwall] in ~ (environment 28)
+shell [-l] [-c] [codex mcp remove pitwall] in ~ (environment 31)
+codex [mcp] [remove] [pitwall] in ~ (environment 31)
 
 ## claude: an account's MCP servers
-claude [mcp] [add-json] [-s] [user] [docs] [{"type":"stdio","command":"docs-server","args":["--stdio"]}] in ~ (environment 33)
+claude [mcp] [add-json] [-s] [user] [docs] [{"type":"stdio","command":"docs-server","args":["--stdio"]}] in ~ (environment 35)
 
 ## codex: an account's MCP servers
-codex [mcp] [list] [--json] in ~ (environment 30)
-codex [mcp] [list] [--json] in ~ (environment 34)
-codex [mcp] [add] [docs] [--] [docs-server] [--stdio] in ~ (environment 34)
+codex [mcp] [list] [--json] in ~ (environment 32)
+codex [mcp] [list] [--json] in ~ (environment 36)
+codex [mcp] [add] [docs] [--] [docs-server] [--stdio] in ~ (environment 36)
 
 ## claude: when the sign-in of the main account ends
-claude [auth] [status] [--json] in ~ (environment 35)
+claude [auth] [status] [--json] in ~ (environment 37)
 
 ## claude: when the sign-in of the account side ends
-claude [auth] [status] [--json] in ~ (environment 33)
+claude [auth] [status] [--json] in ~ (environment 35)
 
 ## claude: the sign-in of an account
-claude [auth] [login] [--claudeai] in ~ (environment 33)
-
-## claude: the main account's sign-in again
 claude [auth] [login] [--claudeai] in ~ (environment 35)
 
+## claude: the main account's sign-in again
+claude [auth] [login] [--claudeai] in ~ (environment 37)
+
 ## codex: the sign-in of an account
-codex [login] in ~ (environment 34)
+codex [login] in ~ (environment 36)
 
 # Environments
 
@@ -1040,6 +1040,20 @@ codex [login] in ~ (environment 34)
   + TERM_PROGRAM=Pitwall
 
 9:
+  - CLAUDE_CODE_REMOTE_MEMORY_DIR
+  - CLAUDE_CONFIG_DIR
+  - INIT_CWD
+  - NODE
+  - npm_config_prefix
+  - npm_lifecycle_event
+  + COLORTERM=truecolor
+  + LANG=en_US.UTF-8
+  + OSC7577_TOKEN=<the tab's own>
+  + PITWALL_PROMPT=--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the images named>\n[Image #1] <root>/config/prompt-images/<new id 1>/1.png
+  + TERM=xterm-256color
+  + TERM_PROGRAM=Pitwall
+
+10:
   - AI_AGENT
   - CLAUDECODE
   - CLAUDE_CODE_CHILD_SESSION
@@ -1068,7 +1082,7 @@ codex [login] in ~ (environment 34)
   + FORCE_COLOR=0
   + NO_COLOR=1
 
-10:
+11:
   - AI_AGENT
   - CLAUDECODE
   - CLAUDE_CODE_CHILD_SESSION
@@ -1097,7 +1111,7 @@ codex [login] in ~ (environment 34)
   + FORCE_COLOR=0
   + NO_COLOR=1
 
-11:
+12:
   - CLAUDE_CODE_REMOTE_MEMORY_DIR
   - CLAUDE_CONFIG_DIR
   - INIT_CWD
@@ -1112,30 +1126,6 @@ codex [login] in ~ (environment 34)
   + TERM=xterm-256color
   + TERM_PROGRAM=Pitwall
 
-12:
-  - AI_AGENT
-  - CLAUDECODE
-  - CLAUDE_CODE_CHILD_SESSION
-  - CLAUDE_CODE_ENTRYPOINT
-  - CLAUDE_CODE_EXECPATH
-  - CLAUDE_CODE_MESSAGING_SOCKET
-  - CLAUDE_CODE_MESSAGING_TOKEN
-  - CLAUDE_CODE_SESSION_ATTENDED
-  - CLAUDE_CODE_SESSION_ID
-  - CLAUDE_CONFIG_DIR
-  - CLAUDE_EFFORT
-  - CLAUDE_PID
-  - CODEX_SESSION_ID
-  - CODEX_THREAD_ID
-  - INIT_CWD
-  - NODE
-  - PITWALL_IMAGES
-  - PITWALL_PROMPT
-  - npm_config_prefix
-  - npm_lifecycle_event
-  + FORCE_COLOR=0
-  + NO_COLOR=1
-
 13:
   - CLAUDE_CODE_REMOTE_MEMORY_DIR
   - CLAUDE_CONFIG_DIR
@@ -1146,46 +1136,55 @@ codex [login] in ~ (environment 34)
   + COLORTERM=truecolor
   + LANG=en_US.UTF-8
   + OSC7577_TOKEN=<the tab's own>
-  + PITWALL_PROMPT=--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>
+  + PITWALL_PROMPT=update\n\nthe note's\n"words" [Image #1]\n\n<the images named>\n[Image #1] <root>/config/board-images/<card>/1.png\n\n<the summary asked for>
   + TERM=xterm-256color
   + TERM_PROGRAM=Pitwall
 
 14:
+  - AI_AGENT
+  - CLAUDECODE
+  - CLAUDE_CODE_CHILD_SESSION
+  - CLAUDE_CODE_ENTRYPOINT
+  - CLAUDE_CODE_EXECPATH
+  - CLAUDE_CODE_MESSAGING_SOCKET
+  - CLAUDE_CODE_MESSAGING_TOKEN
+  - CLAUDE_CODE_SESSION_ATTENDED
+  - CLAUDE_CODE_SESSION_ID
+  - CLAUDE_CONFIG_DIR
+  - CLAUDE_EFFORT
+  - CLAUDE_PID
+  - CODEX_SESSION_ID
+  - CODEX_THREAD_ID
   - INIT_CWD
   - NODE
-  - npm_config_prefix
-  - npm_lifecycle_event
-  + CLAUDE_CODE_REMOTE_MEMORY_DIR=~/.claude
-  + CLAUDE_CONFIG_DIR=~/.claude-side
-  + COLORTERM=truecolor
-  + LANG=en_US.UTF-8
-  + OSC7577_TOKEN=<the tab's own>
-  + PITWALL_PROMPT=--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>
-  + TERM=xterm-256color
-  + TERM_PROGRAM=Pitwall
-
-15:
-  - INIT_CWD
-  - NODE
+  - PITWALL_IMAGES
   - PITWALL_PROMPT
   - npm_config_prefix
   - npm_lifecycle_event
-  + CLAUDE_CODE_REMOTE_MEMORY_DIR=~/.claude
-  + CLAUDE_CONFIG_DIR=~/.claude-side
-  + COLORTERM=truecolor
-  + LANG=en_US.UTF-8
-  + OSC7577_TOKEN=<the tab's own>
-  + TERM=xterm-256color
-  + TERM_PROGRAM=Pitwall
+  + FORCE_COLOR=0
+  + NO_COLOR=1
 
-16:
+15:
   - CLAUDE_CODE_REMOTE_MEMORY_DIR
   - CLAUDE_CONFIG_DIR
   - INIT_CWD
   - NODE
   - npm_config_prefix
   - npm_lifecycle_event
-  + CODEX_HOME=~/.codex-side
+  + COLORTERM=truecolor
+  + LANG=en_US.UTF-8
+  + OSC7577_TOKEN=<the tab's own>
+  + PITWALL_PROMPT=--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>
+  + TERM=xterm-256color
+  + TERM_PROGRAM=Pitwall
+
+16:
+  - INIT_CWD
+  - NODE
+  - npm_config_prefix
+  - npm_lifecycle_event
+  + CLAUDE_CODE_REMOTE_MEMORY_DIR=~/.claude
+  + CLAUDE_CONFIG_DIR=~/.claude-side
   + COLORTERM=truecolor
   + LANG=en_US.UTF-8
   + OSC7577_TOKEN=<the tab's own>
@@ -1194,6 +1193,35 @@ codex [login] in ~ (environment 34)
   + TERM_PROGRAM=Pitwall
 
 17:
+  - INIT_CWD
+  - NODE
+  - PITWALL_PROMPT
+  - npm_config_prefix
+  - npm_lifecycle_event
+  + CLAUDE_CODE_REMOTE_MEMORY_DIR=~/.claude
+  + CLAUDE_CONFIG_DIR=~/.claude-side
+  + COLORTERM=truecolor
+  + LANG=en_US.UTF-8
+  + OSC7577_TOKEN=<the tab's own>
+  + TERM=xterm-256color
+  + TERM_PROGRAM=Pitwall
+
+18:
+  - CLAUDE_CODE_REMOTE_MEMORY_DIR
+  - CLAUDE_CONFIG_DIR
+  - INIT_CWD
+  - NODE
+  - npm_config_prefix
+  - npm_lifecycle_event
+  + CODEX_HOME=~/.codex-side
+  + COLORTERM=truecolor
+  + LANG=en_US.UTF-8
+  + OSC7577_TOKEN=<the tab's own>
+  + PITWALL_PROMPT=--yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit\n\n<the summary asked for>
+  + TERM=xterm-256color
+  + TERM_PROGRAM=Pitwall
+
+19:
   - CLAUDE_CODE_REMOTE_MEMORY_DIR
   - CLAUDE_CONFIG_DIR
   - INIT_CWD
@@ -1207,48 +1235,6 @@ codex [login] in ~ (environment 34)
   + OSC7577_TOKEN=<the tab's own>
   + TERM=xterm-256color
   + TERM_PROGRAM=Pitwall
-
-18:
-  - AI_AGENT
-  - CLAUDECODE
-  - CLAUDE_CODE_CHILD_SESSION
-  - CLAUDE_CODE_ENTRYPOINT
-  - CLAUDE_CODE_EXECPATH
-  - CLAUDE_CODE_MESSAGING_SOCKET
-  - CLAUDE_CODE_MESSAGING_TOKEN
-  - CLAUDE_CODE_REMOTE_MEMORY_DIR
-  - CLAUDE_CODE_SESSION_ATTENDED
-  - CLAUDE_CODE_SESSION_ID
-  - CLAUDE_CONFIG_DIR
-  - CLAUDE_EFFORT
-  - CLAUDE_PID
-  - CODEX_SESSION_ID
-  - CODEX_THREAD_ID
-  - PITWALL_IMAGES
-  - PITWALL_PROMPT
-  + FORCE_COLOR=0
-  + NO_COLOR=1
-
-19:
-  - AI_AGENT
-  - CLAUDECODE
-  - CLAUDE_CODE_CHILD_SESSION
-  - CLAUDE_CODE_ENTRYPOINT
-  - CLAUDE_CODE_EXECPATH
-  - CLAUDE_CODE_MESSAGING_SOCKET
-  - CLAUDE_CODE_MESSAGING_TOKEN
-  - CLAUDE_CODE_SESSION_ATTENDED
-  - CLAUDE_CODE_SESSION_ID
-  - CLAUDE_EFFORT
-  - CLAUDE_PID
-  - CODEX_SESSION_ID
-  - CODEX_THREAD_ID
-  - PITWALL_IMAGES
-  - PITWALL_PROMPT
-  + CLAUDE_CODE_REMOTE_MEMORY_DIR=~/.claude
-  + CLAUDE_CONFIG_DIR=~/.claude-side
-  + FORCE_COLOR=0
-  + NO_COLOR=1
 
 20:
   - AI_AGENT
@@ -1268,11 +1254,53 @@ codex [login] in ~ (environment 34)
   - CODEX_THREAD_ID
   - PITWALL_IMAGES
   - PITWALL_PROMPT
-  + CODEX_HOME=~/.codex-side
   + FORCE_COLOR=0
   + NO_COLOR=1
 
 21:
+  - AI_AGENT
+  - CLAUDECODE
+  - CLAUDE_CODE_CHILD_SESSION
+  - CLAUDE_CODE_ENTRYPOINT
+  - CLAUDE_CODE_EXECPATH
+  - CLAUDE_CODE_MESSAGING_SOCKET
+  - CLAUDE_CODE_MESSAGING_TOKEN
+  - CLAUDE_CODE_SESSION_ATTENDED
+  - CLAUDE_CODE_SESSION_ID
+  - CLAUDE_EFFORT
+  - CLAUDE_PID
+  - CODEX_SESSION_ID
+  - CODEX_THREAD_ID
+  - PITWALL_IMAGES
+  - PITWALL_PROMPT
+  + CLAUDE_CODE_REMOTE_MEMORY_DIR=~/.claude
+  + CLAUDE_CONFIG_DIR=~/.claude-side
+  + FORCE_COLOR=0
+  + NO_COLOR=1
+
+22:
+  - AI_AGENT
+  - CLAUDECODE
+  - CLAUDE_CODE_CHILD_SESSION
+  - CLAUDE_CODE_ENTRYPOINT
+  - CLAUDE_CODE_EXECPATH
+  - CLAUDE_CODE_MESSAGING_SOCKET
+  - CLAUDE_CODE_MESSAGING_TOKEN
+  - CLAUDE_CODE_REMOTE_MEMORY_DIR
+  - CLAUDE_CODE_SESSION_ATTENDED
+  - CLAUDE_CODE_SESSION_ID
+  - CLAUDE_CONFIG_DIR
+  - CLAUDE_EFFORT
+  - CLAUDE_PID
+  - CODEX_SESSION_ID
+  - CODEX_THREAD_ID
+  - PITWALL_IMAGES
+  - PITWALL_PROMPT
+  + CODEX_HOME=~/.codex-side
+  + FORCE_COLOR=0
+  + NO_COLOR=1
+
+23:
   - AI_AGENT
   - CLAUDECODE
   - CLAUDE_CODE_CHILD_SESSION
@@ -1301,7 +1329,7 @@ codex [login] in ~ (environment 34)
   + FORCE_COLOR=0
   + NO_COLOR=1
 
-22:
+24:
   - AI_AGENT
   - CLAUDECODE
   - CLAUDE_CODE_CHILD_SESSION
@@ -1326,7 +1354,7 @@ codex [login] in ~ (environment 34)
   + FORCE_COLOR=0
   + NO_COLOR=1
 
-23:
+25:
   - AI_AGENT
   - CLAUDECODE
   - CLAUDE_CODE_CHILD_SESSION
@@ -1355,7 +1383,7 @@ codex [login] in ~ (environment 34)
   + FORCE_COLOR=0
   + NO_COLOR=1
 
-24:
+26:
   - INIT_CWD
   - NODE
   - npm_config_prefix
@@ -1369,7 +1397,7 @@ codex [login] in ~ (environment 34)
   + TERM=xterm-256color
   + TERM_PROGRAM=Pitwall
 
-25:
+27:
   - CLAUDE_CODE_REMOTE_MEMORY_DIR
   - CLAUDE_CONFIG_DIR
   - INIT_CWD
@@ -1384,26 +1412,26 @@ codex [login] in ~ (environment 34)
   + TERM=xterm-256color
   + TERM_PROGRAM=Pitwall
 
-26:
-  + FORCE_COLOR=0
-
-27:
-  + CLAUDE_CONFIG_DIR=~/.claude-side
-  + FORCE_COLOR=0
-
 28:
-  + CLAUDE_CONFIG_DIR=~/.claude-apart
   + FORCE_COLOR=0
 
 29:
-  + CODEX_HOME=~/.codex-side
+  + CLAUDE_CONFIG_DIR=~/.claude-side
   + FORCE_COLOR=0
 
 30:
+  + CLAUDE_CONFIG_DIR=~/.claude-apart
+  + FORCE_COLOR=0
+
+31:
+  + CODEX_HOME=~/.codex-side
+  + FORCE_COLOR=0
+
+32:
   + FORCE_COLOR=0
   + NO_COLOR=1
 
-31:
+33:
   - AI_AGENT
   - CLAUDECODE
   - CLAUDE_CODE_CHILD_SESSION
@@ -1427,7 +1455,7 @@ codex [login] in ~ (environment 34)
   + SSH_ASKPASS=/usr/bin/false
   + SSH_ASKPASS_REQUIRE=force
 
-32:
+34:
   - AI_AGENT
   - CLAUDECODE
   - CLAUDE_CODE_CHILD_SESSION
@@ -1451,17 +1479,17 @@ codex [login] in ~ (environment 34)
   + SSH_ASKPASS=/usr/bin/false
   + SSH_ASKPASS_REQUIRE=force
 
-33:
+35:
   + CLAUDE_CONFIG_DIR=~/.claude-side
   + FORCE_COLOR=0
   + NO_COLOR=1
 
-34:
+36:
   + CODEX_HOME=~/.codex-side
   + FORCE_COLOR=0
   + NO_COLOR=1
 
-35:
+37:
   - CLAUDE_CONFIG_DIR
   + FORCE_COLOR=0
   + NO_COLOR=1

@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::chat::ChatStood;
 use super::layout::SavedLayout;
 use super::reveal::{is_session_id, Opened};
 use super::shells::{shell_or_none, Shell};
@@ -155,6 +156,10 @@ pub(super) struct Tab {
     /// (`-s read-only`); written only when so, as no record before it has it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) read_only: bool,
+    /// A chat's mode, model and effort as it stood, which it comes back with; written for chats
+    /// alone, as no record before it has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) stood: Option<ChatStood>,
     /// That session was at work, or (without one) a command was running.
     cut: bool,
     cols: u16,
@@ -284,8 +289,7 @@ pub(crate) fn write_private(file: &Path, json: &str) -> std::io::Result<()> {
 /// tab, Claude's): the tab's own when it was opened for that agent, else the main one (a Codex
 /// tab's shell runs Claude with the main account, a shell tab's Codex with the main home).
 fn tab_account(view: &TerminalView, agent: Agent) -> Option<String> {
-    let tab = Agent::of_tab(&view.kind).unwrap_or_default();
-    (tab == agent).then(|| view.account.clone()).flatten()
+    (view.account_agent() == agent).then(|| view.account.clone()).flatten()
 }
 
 impl Core {
@@ -343,6 +347,7 @@ impl Core {
                         kind: Some(super::chat::CHAT.into()),
                         pinned: view.pinned,
                         read_only: chat.read_only,
+                        stood: Some(chat.stood),
                         cut: chat.working,
                         cols: 0,
                         rows: 0,
@@ -368,6 +373,7 @@ impl Core {
                     kind: None,
                     pinned: view.pinned,
                     read_only: session.is_some() && agent.module().again(state.codex.read_only()).is_some(),
+                    stood: None,
                     cut: session.map_or(running, |(_, busy, _)| *busy),
                     cols: state.cols,
                     rows: state.rows,
@@ -536,7 +542,7 @@ impl Core {
             let account = self.account_back_for(&launch, tab.account.as_deref());
             let chat = tab.kind.as_deref() == Some(super::chat::CHAT);
             let open = || match (&launch, chat) {
-                (Launch::Resume { .. }, true) => self.chat_back(&tab.path, &launch, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account),
+                (Launch::Resume { .. }, true) => self.chat_back(&tab.path, &launch, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account, tab.stood.as_ref()),
                 _ => self.open_terminal_with(&tab.path, &launch, (!name.is_empty()).then_some(name.clone()), tab.renamed, size, false, Some(&account)),
             };
             let id = match &session {
@@ -623,7 +629,7 @@ mod tests {
 
     #[cfg(unix)]
     fn tab(path: &str, session: Option<&str>) -> Tab {
-        Tab { id: 0, path: path.into(), name: "zsh".into(), renamed: false, session: session.map(str::to_string), agent: Agent::Claude.into(), shell: None, account: None, kind: None, pinned: false, read_only: false, cut: false, cols: 80, rows: 24, scrollback: "old output\r\n".into(), held: None, hold: None }
+        Tab { id: 0, path: path.into(), name: "zsh".into(), renamed: false, session: session.map(str::to_string), agent: Agent::Claude.into(), shell: None, account: None, kind: None, pinned: false, read_only: false, stood: None, cut: false, cols: 80, rows: 24, scrollback: "old output\r\n".into(), held: None, hold: None }
     }
 
     fn write(core: &Core, at: u64, servers: Vec<String>, tabs: Vec<Tab>) {

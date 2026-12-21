@@ -442,15 +442,13 @@ impl Core {
         if !is_session_id(session) {
             return None;
         }
-        // Its agent's, as the scan has it; one the scan left out, the first's that keeps it.
+        // Its agent's, as the scan has it; one the scan left out, the first's that is on
+        // and keeps it.
         let whose = self.lock().scanned.iter().find(|state| state.id == session).map(|state| state.agent);
         if let Some(agent) = whose.filter(|agent| agent.told_apart()) {
             return agent.module().last_message(self, session);
         }
-        if self.sessions_cache().claude_off {
-            return None;
-        }
-        Agent::ALL.into_iter().find_map(|agent| agent.module().last_message(self, session))
+        Agent::ALL.into_iter().filter(|agent| self.agent_on(*agent)).find_map(|agent| agent.module().last_message(self, session))
     }
 
     /// `~/.claude/sessions`, beside the projects folder.
