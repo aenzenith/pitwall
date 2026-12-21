@@ -344,6 +344,13 @@ pub struct Profile {
     /// A day that holds none of its tokens is told with a count of none; without it, such a day
     /// tells nothing of it.
     pub empty_day: bool,
+    /// The name it gives itself in an OSC 7501 report's `app` (the holder's `status.rs`): what a
+    /// tab's program says of itself is shown for it alone. None: it says nothing so.
+    pub status_app: Option<&'static str>,
+    /// Its report says `done` when a turn ends (Claude Code's does): its `idle` is then a turn
+    /// stopped (Esc) or a dialog closed, shown at once; without it, an `idle` may be a turn's end,
+    /// which waits a moment for the hook's word of it (`core/terminal.rs`, `program_said`).
+    pub status_done: bool,
     pub caps: Caps,
 }
 

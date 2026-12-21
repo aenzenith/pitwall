@@ -125,6 +125,47 @@ fn a_tab_tool_reaches_only_the_tabs_it_may() {
     }
 }
 
+/// What a program in a tab says of itself over OSC 7501 is unsigned, and anything there may write
+/// it: it reaches the tab's view through its holder, cut out of what the terminal shows, and nothing
+/// goes by it. A Claude tab whose shell runs a program that claims to be an idle Claude still takes
+/// no message and closes with `force` alone; once its shell holds the terminal again, what the
+/// program said goes.
+#[cfg(unix)]
+#[test]
+fn a_programs_word_in_a_tab_is_shown_and_opens_nothing() {
+    let pad = paddock(true);
+    let alpha = pad.project("alpha");
+    let mut settings = pad.core.settings();
+    for tool in ["tab_close", "tab_send"] {
+        settings.radio.tools.insert(tool.into(), true);
+    }
+    pad.core.set_settings(settings);
+    let core = &pad.core;
+    let project = core.radio_project(&alpha).unwrap();
+    let call = |tool: &str, args: Value| core.radio_tab(Agent::Claude, &project, tool, Some(CALLER), &args).0;
+    let open = |id: u64| core.lock().terminal_list.iter().any(|view| view.id == id);
+    let program = |id: u64| core.lock().terminal_list.iter().find(|view| view.id == id).and_then(|view| view.program.clone());
+
+    let tab = core.open_terminal(&alpha, false, Some((80, 24))).unwrap().id;
+    core.lock().terminal_list.iter_mut().find(|view| view.id == tab).unwrap().kind = "claude".into();
+    assert!(wait_for(|| !core.terminal_buffer(tab).data.is_empty() && !core.terminal_busy(tab, &mut None)), "the shell never came to rest");
+    // One job of its own that says it and goes on, as an agent's process holds the terminal.
+    core.write_terminal(tab, "sh -c \"printf '\\033]7501;state=idle:app=claude-code:msg=eA==\\007'; sleep 30\"\r");
+    assert!(wait_for(|| program(tab).is_some_and(|said| said.state == "idle" && said.agent == Agent::Claude)), "the report never reached the tab");
+    assert!(!core.terminal_buffer(tab).data.contains("\x1b]7501"), "the report reached the terminal");
+    assert!(core.terminal_busy(tab, &mut None));
+
+    call("tab_send", json!({ "tabs": [tab], "text": "echo PITWALL-MARK" }));
+    call("tab_close", json!({ "tabs": [tab] }));
+    thread::sleep(Duration::from_millis(500));
+    assert!(open(tab), "a program's word closed the tab");
+    assert!(!core.terminal_buffer(tab).data.contains("PITWALL-MARK"), "a program's word let a message in");
+
+    core.write_terminal(tab, "\x03");
+    assert!(wait_for(|| program(tab).is_none()), "what the program said outlived it");
+    core.close_terminal(tab);
+}
+
 /// A Codex turn asleep in Persistent mode (`clock.sleep`, up to 12 hours) writes nothing, and past
 /// the working window the scan reads it idle, its turn still open: its tab stays at work, so
 /// `tab_close` closes it only with `force`, `tab_wait` waits on and Delta isn't told it is done.

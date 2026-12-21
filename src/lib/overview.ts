@@ -17,6 +17,7 @@ import { atWork } from "./pages";
 import { WAIT_RANK } from "./sessions";
 import { projectAgentChoice, projectForeign } from "./start";
 import { api, board, fuel, laps, now, rootPlace, sessions, snapshot } from "./store";
+import { agentTab, tabReports, weigh } from "./tabReports";
 import { meetings } from "./meetings";
 import { AGENT_IDS } from "./types";
 import type { Agent, AgentStartChoice, Background, Card, CommandView, DaySummary, Meeting, Project, SessionRow, Turn, UsageState, UsageWindow } from "./types";
@@ -43,6 +44,12 @@ export type LaneAgent = {
   tool: string | null;
   helpers: number;
   bg?: Background | null;
+  /** A light no session tells of, drawn from what the program in this tab of the terminal panel
+   * said of itself (`tabReports.ts`): its click brings that tab up. */
+  tab?: number;
+  /** Its state is what the program in its tab said of itself, not its session's own: drawn, never
+   * told (no banner). */
+  heard?: boolean;
 };
 
 /** A lane of the road: a project, its server, its agents (those that wait first) and the board's
@@ -106,9 +113,28 @@ function agentRank(agent: LaneAgent): number {
  * A project's agents: its sessions that work or wait (the snapshot's), and those still open and
  * idle (the Sessions page's rows), of the agents that are on. A wait or a turn under way the
  * project tells without a session listed for it (Claude Code without the hook) stands in for one.
+ * What the program in a session's tab said of itself is weighed in (`tabReports.ts`), and an
+ * agent's tab no session tells of shows its program's wait or turn at work.
  */
 export function laneAgents(project: Project, rows: readonly SessionRow[], on: (agent: Agent) => boolean): LaneAgent[] {
-  const live: LaneAgent[] = project.claudeSessions
+  const reports = tabReports(project.terminals, on);
+  const tabOf = new Map<string, number>();
+  const told = new Set<number>();
+  for (const row of rows) {
+    if (row.origin.kind !== "pitwall") continue;
+    tabOf.set(row.id, row.origin.terminal);
+    if (row.phase !== "ended") told.add(row.origin.terminal);
+  }
+  const weighIn = (agent: LaneAgent): LaneAgent => {
+    const tab = agent.session ? tabOf.get(agent.session) : undefined;
+    if (tab === undefined) return agent;
+    told.add(tab);
+    const stand = { state: agent.state, since: agent.since, tool: agent.tool };
+    const weighed = weigh(stand, reports.get(tab), agent.agent);
+    if (!weighed || weighed === stand) return agent;
+    return { ...agent, state: weighed.state, since: weighed.since, tool: weighed.tool, helpers: weighed.state === "working" ? agent.helpers : 0, heard: true };
+  };
+  const fromSessions: LaneAgent[] = project.claudeSessions
     .filter((session) => on(session.agent))
     .map((session) => ({
       key: session.id,
@@ -120,17 +146,30 @@ export function laneAgents(project: Project, rows: readonly SessionRow[], on: (a
       helpers: session.phase === "working" ? (session.helpers ?? 0) : 0,
       bg: session.background ?? null,
     }));
-  const first = agentsOn.value[0] ?? "claude";
-  if (project.claude && !live.some((agent) => isWait(agent.state)) && on(first)) {
-    live.push({ key: `turn:${project.path}`, session: null, agent: first, state: project.claude.kind, since: project.claude.at, tool: null, helpers: 0 });
-  }
-  if (project.claudeWorking && !live.some((agent) => agent.state === "working") && on(first)) {
-    live.push({ key: `work:${project.path}`, session: null, agent: first, state: "working", since: null, tool: null, helpers: 0 });
-  }
+  // What the sessions told before any report was weighed in: the project's own wait and turn at
+  // work below stand in only where no session told them, so a report that ended one (Esc) never
+  // brings it back.
+  const sessionWaits = fromSessions.some((agent) => isWait(agent.state));
+  const sessionWorks = fromSessions.some((agent) => agent.state === "working");
+  const live = fromSessions.map(weighIn);
   const known = new Set(live.map((agent) => agent.session));
   const idle: LaneAgent[] = rows
     .filter((row) => row.path === project.path && row.phase === "idle" && row.running !== false && on(row.agent) && !known.has(row.id))
-    .map((row) => ({ key: row.id, session: row.id, agent: row.agent, state: "idle", since: row.since, tool: null, helpers: 0, bg: row.background ?? null }));
+    .map((row) => weighIn({ key: row.id, session: row.id, agent: row.agent, state: "idle", since: row.since, tool: null, helpers: 0, bg: row.background ?? null }));
+  for (const term of project.terminals) {
+    const report = reports.get(term.id);
+    const stand = report && !told.has(term.id) && agentTab(term) ? weigh(null, report, null) : null;
+    if (report && stand) live.push({ key: `tab:${term.id}`, session: null, agent: report.agent, state: stand.state, since: stand.since, tool: null, helpers: 0, tab: term.id, heard: true });
+  }
+  const tabWaits = live.some((agent) => agent.tab !== undefined && isWait(agent.state));
+  const tabWorks = live.some((agent) => agent.tab !== undefined && agent.state === "working");
+  const first = agentsOn.value[0] ?? "claude";
+  if (project.claude && !sessionWaits && !tabWaits && on(first)) {
+    live.push({ key: `turn:${project.path}`, session: null, agent: first, state: project.claude.kind, since: project.claude.at, tool: null, helpers: 0 });
+  }
+  if (project.claudeWorking && !sessionWorks && !tabWorks && on(first)) {
+    live.push({ key: `work:${project.path}`, session: null, agent: first, state: "working", since: null, tool: null, helpers: 0 });
+  }
   return [...live, ...idle].sort((a, b) => agentRank(a) - agentRank(b));
 }
 

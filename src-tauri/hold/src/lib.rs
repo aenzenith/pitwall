@@ -15,4 +15,5 @@ pub mod meta;
 pub mod proto;
 pub mod screen;
 pub mod server;
+pub mod status;
 pub mod wire;

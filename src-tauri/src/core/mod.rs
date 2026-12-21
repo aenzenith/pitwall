@@ -296,6 +296,10 @@ struct Inner {
     /// The permission request open in each Codex tab, as its holder's meta keeps it
     /// (`TabMeta::wait`, `remember_tab_sessions`). In memory only, gone with the tab.
     tab_waits: HashMap<u64, terminal::HeldWait>,
+    /// How many times the program in each tab said where it stands (`program_said`): an `idle` or
+    /// a `done` is shown after a moment only while nothing came after it. In memory only, gone with
+    /// the tab.
+    program_heard: HashMap<u64, u64>,
     /// How the panel lays each project's terminals out, by project, while not one at a time
     /// (`layout.rs`).
     terminal_layouts: HashMap<String, layout::TerminalLayout>,

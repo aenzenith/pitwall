@@ -418,7 +418,15 @@ export type TerminalView = {
   /** Opened over the team radio, by this agent's session (`tab_open`): the tab shows the radio's
    * mark in that agent's colour in place of its own. Absent for every other tab; in no record. */
   by?: Agent;
+  /** What the program in it last said of itself over OSC 7501 (core `ProgramView`): shown, never
+   * acted on (`tabReports.ts`). Absent when it said nothing, took it back or gave the terminal back
+   * to the shell. */
+  program?: ProgramReport;
 };
+
+/** A program's word of itself in a tab (OSC 7501): `kind` with `blocked` alone; `agent` the one
+ * whose name it gave itself; `at` when Pitwall heard it (ms). */
+export type ProgramReport = { state: "idle" | "working" | "blocked" | "done"; kind?: "permission" | "question"; agent: Agent; at: number };
 
 /** A shell a new terminal can start on Windows, by the core's word for it (core/shells.rs). */
 export type Shell = "cmd" | "powershell" | "pwsh";

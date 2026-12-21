@@ -31,6 +31,8 @@ pub const PROFILE: Profile = Profile {
     moves: false,
     presumed: false,
     empty_day: false,
+    status_app: Some("codex"),
+    status_done: false,
     // Its permission waits come from the hook alone; nothing brings a session up inside VS Code's
     // Codex (CODEX.md, gap 8).
     caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: false, chat: true, background: true },

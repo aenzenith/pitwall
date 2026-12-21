@@ -23,6 +23,7 @@ use crate::link::{Link, Listener, Wire};
 use crate::meta::{self, Meta};
 use crate::proto::{self, Bad, Ctl, ExitInfo, Intent, Kind, State};
 use crate::screen::Model;
+use crate::status::{self, Piece, Status};
 use crate::wire::{self, Dir, Line, Msg};
 
 /// Output queued for a controller past which it is dropped for a snapshot.
@@ -343,6 +344,10 @@ struct Inner {
     rows: u16,
     seq: u64,
     fg: Option<i32>,
+    /// What the program in the terminal last said of itself (OSC 7501, `status.rs`), until it takes
+    /// it back, ends or gives the terminal back to the shell: told to every controller that
+    /// attaches, since it changes while none is.
+    program: Option<Status>,
     log: Log,
     finishing: Option<Instant>,
     killing: bool,
@@ -479,6 +484,7 @@ fn new_shared(cfg: Config) -> io::Result<Arc<Shared>> {
         rows,
         seq: 0,
         fg: None,
+        program: None,
         log: Log { next: 1, ..Log::default() },
         finishing: None,
         killing: false,
@@ -770,6 +776,13 @@ fn handshake(
         features,
     };
     out.ctl(&welcome, None);
+    if cfg.kind == Kind::Pty {
+        // What the program said while no controller heard it (CONTRACT.md §10).
+        program_left(&mut inner);
+        if let Some(program) = inner.program.as_ref() {
+            out.ctl(&program_ctl(Some(program)), None);
+        }
+    }
     if cfg.kind == Kind::Pipe {
         // The checkpoint, then every entry after it (CONTRACT.md §11).
         let log = &inner.log;
@@ -1395,6 +1408,9 @@ fn start_child(shared: &Arc<Shared>, inner: &mut Inner) -> Result<Value, String>
 
 fn pty_reader(shared: Arc<Shared>, mut read: Box<dyn Read + Send>) {
     let mut buf = vec![0u8; READ_CHUNK];
+    // OSC 7501 is cut out before the model sees the output (CONTRACT.md §10, "Program status"),
+    // on Unix alone: on Windows the terminal stays as it was.
+    let mut scanner = cfg!(unix).then(status::Scanner::default);
     loop {
         let n = match read.read(&mut buf) {
             Ok(0) => break,
@@ -1404,14 +1420,88 @@ fn pty_reader(shared: Arc<Shared>, mut read: Box<dyn Read + Send>) {
         };
         let bytes = &buf[..n];
         let mut inner = shared.lock();
-        pty_output(&mut inner, bytes);
+        match scanner.as_mut() {
+            Some(scanner) => scanned_output(&mut inner, scanner, bytes),
+            None => pty_output(&mut inner, bytes),
+        }
         if std::mem::take(&mut inner.trim_wake) {
             shared.wake.notify_all();
         }
     }
     let mut inner = shared.lock();
+    if let Some(rest) = scanner.as_mut().map(status::Scanner::flush).filter(|rest| !rest.is_empty()) {
+        pty_output(&mut inner, rest);
+    }
     inner.open_readers = inner.open_readers.saturating_sub(1);
     shared.wake.notify_all();
+}
+
+/// A read of the PTY less its OSC 7501 sequences: the question answered where it was asked, before
+/// the model answers anything after it (Claude Code takes the terminal for one that speaks it only
+/// when this answer comes before its device query's), and a report kept and told.
+fn scanned_output(inner: &mut Inner, scanner: &mut status::Scanner, bytes: &[u8]) {
+    let mut pieces = Vec::new();
+    scanner.scan(bytes, &mut pieces);
+    for piece in pieces {
+        match piece {
+            Piece::Out(bytes) => pty_output(inner, bytes),
+            Piece::Asked => answer_program(inner),
+            Piece::Report(status) => {
+                let said = (status.state != status::State::Clear).then_some(status);
+                set_program(inner, said);
+            }
+        }
+    }
+    program_left(inner);
+}
+
+/// The answer to OSC 7501's question, queued for the child as the model's answers are.
+fn answer_program(inner: &mut Inner) {
+    let size = status::ANSWER.len();
+    if inner.queued_in + size > INPUT_CAP {
+        return;
+    }
+    if let Some(input) = inner.input.as_ref() {
+        if input.send(Job::Raw(status::ANSWER.to_vec())).is_ok() {
+            inner.queued_in += size;
+        }
+    }
+}
+
+/// What the program says of itself now; the controller is told of a change.
+fn set_program(inner: &mut Inner, program: Option<Status>) {
+    if inner.program == program {
+        return;
+    }
+    inner.program = program;
+    if let Some(ctl) = inner.ctl.as_ref() {
+        ctl.out.ctl(&program_ctl(inner.program.as_ref()), None);
+    }
+}
+
+/// What the program said goes once the shell holds the terminal again: a program that ended
+/// without taking it back (Codex says nothing as it ends) said it of itself alone.
+fn program_left(inner: &mut Inner) {
+    if inner.program.is_none() {
+        return;
+    }
+    let (Some(pty), Some(shell)) = (inner.pty.as_ref(), inner.pid.and_then(|pid| i32::try_from(pid).ok())) else {
+        return;
+    };
+    if pty.foreground() == Some(shell) {
+        set_program(inner, None);
+    }
+}
+
+fn program_ctl(program: Option<&Status>) -> Ctl {
+    match program {
+        Some(status) => Ctl::Program {
+            state: status.state.word().into(),
+            kind: status.wait.map(|wait| wait.word().into()),
+            app: status.app.clone(),
+        },
+        None => Ctl::Program { state: status::State::Clear.word().into(), kind: None, app: None },
+    }
 }
 
 /// PTY and synthetic output share one stream, model and history, under the same lock.
@@ -1689,6 +1779,8 @@ fn waiter(shared: Arc<Shared>, tree: Arc<Tree>) {
     inner.exited_at = Some(Instant::now());
     inner.exited_seq = if shared.cfg.kind == Kind::Pty { inner.seq } else { inner.log.last() };
     inner.input = None;
+    // The end says it all: nothing the program said outlives it.
+    inner.program = None;
     save(&shared, &mut inner);
     let seq = inner.exited_seq;
     let after = (shared.cfg.kind == Kind::Pipe).then_some(inner.log.next);
@@ -2019,6 +2111,105 @@ mod tests {
         let restored = again.call(|op| Ctl::Snapshot { op }, WAIT).unwrap();
         assert_eq!(restored["alt"], false);
         assert!(restored["data"].as_str().unwrap().contains("rest"));
+        handle.end(Duration::ZERO);
+    }
+
+    // Claude Code takes a terminal for one that speaks OSC 7501 only when the answer comes before
+    // its device query's: in one read or cut anywhere, with the model or without it (degraded, or
+    // an in-process holder in a release build, where the window answers the device query).
+    #[test]
+    fn osc_7501_is_answered_before_the_device_query_and_never_reaches_the_model() {
+        let (_dir, handle) = holder(Kind::Pty);
+        let asked: &[u8] = b"\x1b]7501;?\x07\x1b[>0q\x1b[c";
+        let rest: &[u8] = b"\x1b[>0q\x1b[c";
+        for degraded in [false, true] {
+            for cut in [asked.len(), 1, 3, 8, 9, 10, 12] {
+                let (tx, rx) = mpsc::channel();
+                let seq = {
+                    let mut inner = handle.shared.lock();
+                    if degraded {
+                        inner.model = None;
+                        inner.degraded = true;
+                    }
+                    inner.input = Some(tx);
+                    let from = inner.seq;
+                    let mut scanner = status::Scanner::default();
+                    scanned_output(&mut inner, &mut scanner, &asked[..cut]);
+                    scanned_output(&mut inner, &mut scanner, &asked[cut..]);
+                    inner.input = None;
+                    inner.queued_in = 0;
+                    inner.seq - from
+                };
+                let answers: Vec<Vec<u8>> = rx
+                    .try_iter()
+                    .map(|job| match job {
+                        Job::Raw(bytes) => bytes,
+                        _ => panic!("not an answer"),
+                    })
+                    .collect();
+                let mut want = vec![status::ANSWER.to_vec()];
+                if !degraded {
+                    want.push(b"\x1b[?1;2c".to_vec());
+                }
+                assert_eq!(answers, want, "degraded {degraded}, cut at {cut}");
+                assert_eq!(seq, rest.len() as u64, "only the rest is output: degraded {degraded}, cut at {cut}");
+            }
+        }
+        handle.end(Duration::ZERO);
+    }
+
+    // What a program says changes while no Pitwall listens: the next controller hears where it
+    // stands, never its message, and nothing of it outlives the child.
+    #[test]
+    fn what_a_program_said_is_told_to_the_next_controller_and_goes_with_its_end() {
+        let (_dir, handle) = holder(Kind::Pty);
+        let program = |events: &mpsc::Receiver<Event>| loop {
+            match events.recv_timeout(WAIT).expect("no Program") {
+                Event::Ctl(ctl @ Ctl::Program { .. }) => break ctl,
+                _ => continue,
+            }
+        };
+        let blocked = Ctl::Program { state: "blocked".into(), kind: Some("permission".into()), app: Some("claude-code".into()) };
+        let mut scanner = status::Scanner::default();
+        {
+            let mut inner = handle.shared.lock();
+            scanned_output(&mut inner, &mut scanner, b"a\x1b]7501;state=blocked:kind=permission:app=claude-code:msg=c2VjcmV0\x07b");
+        }
+        let (client, events) = connect(&handle, 6);
+        assert_eq!(program(&events), blocked);
+        let screen = client.call(|op| Ctl::Snapshot { op }, WAIT).unwrap();
+        assert!(screen["data"].as_str().unwrap().contains("ab"));
+        assert!(!screen["data"].as_str().unwrap().contains("7501"));
+        {
+            let mut inner = handle.shared.lock();
+            // Said again, it tells nothing; a report of a background task neither.
+            scanned_output(&mut inner, &mut scanner, b"\x1b]7501;state=blocked:kind=permission:app=claude-code\x07\x1b]7501;state=working:id=t1\x07");
+            scanned_output(&mut inner, &mut scanner, b"\x1b]7501;state=working:app=codex\x07");
+        }
+        assert_eq!(program(&events), Ctl::Program { state: "working".into(), kind: None, app: Some("codex".into()) });
+        {
+            let mut inner = handle.shared.lock();
+            scanned_output(&mut inner, &mut scanner, b"\x1b]7501;state=clear\x07");
+        }
+        assert_eq!(program(&events), Ctl::Program { state: "clear".into(), kind: None, app: None });
+        assert!(handle.shared.lock().program.is_none());
+        client.call(|op| Ctl::Detach { op, intent: Intent::Keep }, WAIT).unwrap();
+        {
+            let mut inner = handle.shared.lock();
+            scanned_output(&mut inner, &mut scanner, b"\x1b]7501;state=idle:app=codex\x07");
+        }
+        let (again, events) = connect(&handle, 7);
+        let idle = Ctl::Program { state: "idle".into(), kind: None, app: Some("codex".into()) };
+        assert_eq!(program(&events), idle);
+        // Once the shell holds the terminal (here the child is the shell), what was said goes.
+        again.call(|op| Ctl::Start { op }, WAIT).unwrap();
+        {
+            let mut inner = handle.shared.lock();
+            scanned_output(&mut inner, &mut scanner, b"\x1b]7501;state=working:app=codex\x07");
+            assert!(inner.program.is_none());
+        }
+        assert_eq!(program(&events), Ctl::Program { state: "working".into(), kind: None, app: Some("codex".into()) });
+        assert_eq!(program(&events), Ctl::Program { state: "clear".into(), kind: None, app: None });
         handle.end(Duration::ZERO);
     }
 

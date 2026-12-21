@@ -1308,6 +1308,7 @@ impl Core {
                 pinned: false,
                 by: None,
                 rest: None,
+                program: None,
             };
             inner.terminal_list.push(view.clone());
             view
@@ -3239,6 +3240,7 @@ impl Core {
                 pinned: meta.pinned,
                 by: None,
                 rest: None,
+                program: None,
             };
             inner.terminal_list.push(view.clone());
             view

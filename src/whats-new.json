@@ -2,6 +2,27 @@
   "since": "1.43.3",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Tabs hear where the agent stands",
+        "tr": "Sekmeler ajanın durumunu kendisinden duyuyor",
+        "de": "Tabs hören, wo der Agent steht",
+        "es": "Las pestañas saben en qué está el agente",
+        "ru": "Вкладки знают, чем занят агент",
+        "ja": "タブがエージェントの状態をじかに受け取ります",
+        "zh-Hans": "标签页直接得知智能体的状态"
+      },
+      "body": {
+        "en": "A tab now shows Claude waiting on its folder trust question, and Codex waiting for a permission even without its hook. A turn you stop with Esc ends right away.",
+        "tr": "Sekme artık Claude'un klasör güven sorusunda beklediğini, Codex'in de hook'u olmasa bile izin beklediğini gösteriyor. Esc ile durdurduğun tur da hemen bitiyor.",
+        "de": "Ein Tab zeigt jetzt, wenn Claude auf die Frage wartet, ob du dem Ordner vertraust, und wenn Codex auch ohne seinen Hook auf eine Erlaubnis wartet. Eine Runde, die du mit Esc stoppst, endet sofort.",
+        "es": "Ahora la pestaña muestra cuando Claude espera tu respuesta sobre si confías en la carpeta, y cuando Codex espera un permiso aunque no tenga su hook. Un turno que paras con Esc termina al momento.",
+        "ru": "Вкладка теперь показывает, что Claude ждёт ответа, доверяешь ли ты папке, а Codex ждёт разрешения даже без своего хука. Ход, остановленный клавишей Esc, заканчивается сразу.",
+        "ja": "フォルダを信頼するかの質問で Claude が待っているときや、フックがなくても Codex が許可を待っているときに、タブがそれを示すようになりました。Esc で止めたターンはすぐに終わります。",
+        "zh-Hans": "现在，Claude 在等你回答是否信任文件夹时，或 Codex 即使没有钩子也在等待许可时，标签页都会显示出来。用 Esc 停下的回合会立刻结束。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "A newer Pitwall's work no longer goes to Claude",

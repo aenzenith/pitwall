@@ -41,6 +41,8 @@ pub(super) const STARTING: Duration = Duration::from_secs(1);
 /// An administrator's tab whose sudo ends with a failure this soon after it was opened is one
 /// Windows wasn't given the permission for (`refused_exit`), whatever its code.
 const REFUSED_WITHIN: Duration = Duration::from_secs(10);
+/// How long a program's word that a turn ended waits before the window is told (`program_said`).
+const PROGRAM_SETTLE: Duration = Duration::from_millis(1500);
 /// What sudo ends with when its elevation was cancelled, the permission refused however long
 /// Windows' dialog was read: `ERROR_CANCELLED`, or the same as an `HRESULT`.
 const CANCELLED: [u32; 2] = [1223, 0x8007_04C7];
@@ -95,6 +97,38 @@ pub struct TerminalView {
     /// the records name its session, which comes back as any other.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rest: Option<super::RestState>,
+    /// What the program in it last said of itself over OSC 7501, through its holder (`Ctl::Program`,
+    /// `program_said`). In memory only, in no record, for the window alone: no session's state, so
+    /// nothing rests, closes, is sent, is told or moves for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<Box<ProgramView>>,
+}
+
+/// Where the program in a tab said it stands (OSC 7501): `state` `idle`, `working`, `blocked` or
+/// `done`, `kind` with `blocked` alone (`permission`, `question`), the agent whose name it gave
+/// itself (`Profile::status_app`), and when Pitwall heard it (ms since the epoch).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgramView {
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<&'static str>,
+    pub agent: Agent,
+    pub at: u64,
+}
+
+impl ProgramView {
+    /// What a holder's `Program` says, for a known agent that is on (`on`); none for a clear.
+    fn of(state: &str, kind: Option<&str>, app: Option<&str>, on: impl Fn(Agent) -> bool) -> Option<ProgramView> {
+        let agent = Agent::ALL.into_iter().find(|agent| app.is_some() && agent.profile().status_app == app)?;
+        let state = ["idle", "working", "blocked", "done"].into_iter().find(|word| *word == state)?;
+        let kind = kind.filter(|_| state == "blocked").and_then(|kind| ["permission", "question"].into_iter().find(|word| *word == kind));
+        on(agent).then(|| ProgramView { state, kind, agent, at: crate::registry::now_ms() })
+    }
+
+    fn same(&self, other: &ProgramView) -> bool {
+        (self.state, self.kind, self.agent) == (other.state, other.kind, other.agent)
+    }
 }
 
 /// A terminal's recent output and the number of its last chunk, so a view can draw the history
@@ -210,6 +244,8 @@ enum Pty {
     /// The shell ended, `failed` with a code other than 0 (`code`; none when it couldn't be read):
     /// what was read before goes first, then the tab.
     Exited { failed: bool, code: Option<u32> },
+    /// What the program in the terminal said of itself (OSC 7501, the holder's `Program`).
+    Program { state: String, kind: Option<String>, app: Option<String> },
 }
 
 /// What a move to another account takes from the tab it leaves (`Core::terminal_facts`): its
@@ -623,7 +659,7 @@ impl Core {
                 None => format!("{base} {}", same + 1),
             };
             let account = account.map(|(id, _)| id);
-            let view = TerminalView { id, path: path.to_string(), name, kind: kind.into(), chat: None, shell, elevated, renamed, unasked, account, apart, pinned: false, by: None, rest: None };
+            let view = TerminalView { id, path: path.to_string(), name, kind: kind.into(), chat: None, shell, elevated, renamed, unasked, account, apart, pinned: false, by: None, rest: None, program: None };
             inner.terminal_list.push(view.clone());
             view
         };
@@ -698,6 +734,7 @@ impl Core {
                 pinned: tab.pinned,
                 by: None,
                 rest: None,
+                program: None,
             };
             if let (Some(agent), Some(session)) = (Agent::of_tab(&kind), tab.session.clone().filter(|session| is_session_id(session))) {
                 inner.tab_seen.insert(id, (agent, session));
@@ -785,7 +822,7 @@ impl Core {
     /// always), else once it has been held for `Shown::hold`, is `HOLD_BYTES` long, the tab is
     /// shown (`Pty::Shown`) or its shell ended. The tab goes once its shell has ended, after the
     /// output read before that, unless Windows refused it its permission (`refused`).
-    fn stream_terminal(&self, id: u64, apart: bool, read: mpsc::Receiver<Pty>) {
+    fn stream_terminal(self: &Arc<Self>, id: u64, apart: bool, read: mpsc::Receiver<Pty>) {
         let mut pending: Vec<u8> = Vec::new();
         // Codex's reports, cut out before the scrollback or the window take anything; only in a
         // tab whose shell was given a token (`codex_report.rs`).
@@ -811,6 +848,7 @@ impl Core {
             };
             let mut now = matches!(first, Pty::Shown);
             let mut degraded = false;
+            let mut said = None;
             if !now {
                 if let Some(wait) = sent.and_then(|sent| GATHER.checked_sub(sent.elapsed())) {
                     thread::sleep(wait);
@@ -829,7 +867,14 @@ impl Core {
                         exited = Some((failed, code));
                         break;
                     }
+                    Pty::Program { state, kind, app } => said = Some((state, kind, app)),
                 }
+            }
+            if let Some((state, kind, app)) = said.filter(|_| !apart) {
+                self.program_said(id, &state, kind.as_deref(), app.as_deref());
+            }
+            if exited.is_some() {
+                self.program_said(id, "clear", None, None);
             }
 
             let mut data = take_text(&mut pending);
@@ -872,6 +917,44 @@ impl Core {
                 self.forget_terminal(id);
             }
         }
+    }
+
+    /// What the program in tab `id` said of itself (OSC 7501), as the window shows it. A turn's end
+    /// (a `done`, or an `idle` of an agent that says no `done`, `Profile::status_done`) after
+    /// `PROGRAM_SETTLE`, unless more came meanwhile: the hook's word of that end (a turn finished) is
+    /// in by then, so a light at work never goes out for a moment before it shows the turn
+    /// finished. A turn stopped with Esc shows at once.
+    fn program_said(self: &Arc<Self>, id: u64, state: &str, kind: Option<&str>, app: Option<&str>) {
+        let program = ProgramView::of(state, kind, app, |agent| self.agent_on(agent));
+        let ends = program.as_ref().is_some_and(|said| said.state == "done" || (said.state == "idle" && !said.agent.profile().status_done));
+        // What was heard is counted and, but for a turn's end, shown under one lock, so a timer of
+        // an earlier word never shows over it.
+        let heard = {
+            let mut inner = self.lock();
+            let heard = inner.program_heard.entry(id).or_default();
+            *heard += 1;
+            let heard = *heard;
+            if !ends {
+                let changed = show_program(&mut inner, id, program);
+                drop(inner);
+                if changed {
+                    self.notify();
+                }
+                return;
+            }
+            heard
+        };
+        let core = Arc::clone(self);
+        thread::spawn(move || {
+            thread::sleep(PROGRAM_SETTLE);
+            let changed = {
+                let mut inner = core.lock();
+                inner.program_heard.get(&id) == Some(&heard) && show_program(&mut inner, id, program)
+            };
+            if changed {
+                core.notify();
+            }
+        });
     }
 
     /// An administrator's tab whose sudo ended as one Windows refused the permission ends
@@ -1263,6 +1346,7 @@ impl Core {
             inner.terminal_list.retain(|t| t.id != id);
             inner.tab_seen.remove(&id);
             inner.tab_waits.remove(&id);
+            inner.program_heard.remove(&id);
             before != inner.terminal_list.len()
         };
         self.rest_gone(id);
@@ -1617,6 +1701,17 @@ pub(super) fn tab_sessions<'a>(running: &'a HashMap<String, super::sessions::Run
     sessions.into_iter().map(|(terminal, (_, _, session, folder))| (terminal, (session, folder))).collect()
 }
 
+/// Puts what tab `id`'s program said on its view; whether that changed it.
+fn show_program(inner: &mut Inner, id: u64, program: Option<ProgramView>) -> bool {
+    match inner.terminal_list.iter_mut().find(|view| view.id == id) {
+        Some(view) if !matches!((&view.program, &program), (None, None)) && !view.program.as_deref().zip(program.as_ref()).is_some_and(|(was, now)| was.same(now)) => {
+            view.program = program.map(Box::new);
+            true
+        }
+        _ => false,
+    }
+}
+
 /// Whether an administrator's tab whose sudo ended so, `age` after it was opened, was refused the
 /// permission: sudo's code for a cancelled elevation at any age, or any failure within
 /// `REFUSED_WITHIN` (another code, or one that couldn't be read).
@@ -1677,6 +1772,9 @@ fn read_held(held: &Held, events: mpsc::Receiver<hold::Event>, output: mpsc::Sen
             // the output after this on (`Pty::Degraded`).
             hold::Event::Ctl(hold::Ctl::Degraded { .. }) => {
                 let _ = output.send(Pty::Degraded);
+            }
+            hold::Event::Ctl(hold::Ctl::Program { state, kind, app }) => {
+                let _ = output.send(Pty::Program { state, kind, app });
             }
             hold::Event::Ctl(hold::Ctl::Exited { code, .. }) => {
                 let code = code.and_then(|code| u32::try_from(code).ok());

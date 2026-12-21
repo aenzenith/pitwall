@@ -384,6 +384,25 @@ snapshot.
 **Foreground.** unix: after a read the holder compares the PTY's foreground process group with the
 last one sent and sends `Fg{pgid}` on a change.
 
+**Program status.** unix, with the `program-status` feature (`status.rs`): OSC 7501, the program
+status protocol, is cut out of the PTY's output before the model, the history or the controller
+sees a byte of it, a sequence cut between reads carried over (the bytes that might begin one at the
+end of a read wait for the next). The question (`ESC ] 7501 ; ?…`) is answered `ESC ] 7501 ; ? ESC \`
+where it was asked, queued for the child before the answers the model gives to what came after it:
+Claude Code takes the terminal for one that speaks it only when that answer comes before its DA1's,
+so it is given with the model degraded too (the window answering DA1 then). Of a report
+(`field=value:…`, ended by BEL or ST) only `state` (`idle`, `working`, `blocked`, `done`, `clear`),
+`kind` (with `blocked`: `permission`, `question`), `app` (lower-case letters, digits and `-`) and
+whether it has an `id` are read; `msg`, `title` and every other field stream past, never stored or
+decoded. A report with an `id` (a background task's), one of another state or one longer than
+4 KiB is none. The holder keeps the latest and sends `Program{state, kind, app}` on a change (a
+`clear` as `state: "clear"`), and again to each controller that attaches, right after `Welcome`; it
+is dropped, told as a clear, once the PTY's foreground group is the child's own again (the shell
+holds the terminal: a program that ended without a clear), and silently at the child's end. The
+recording of `xterm6-replies` doesn't hold it: xterm.js 6 drops OSC 7501 unanswered, and the
+answer is the scanner's, not the model's. An older holder answers nothing and cuts nothing, and its
+tab is as before; on Windows nothing is cut or answered.
+
 **Degraded.** A panic in the model (caught: the holder unwinds) drops the model; the bytes keep
 flowing, `Degraded{what: "model"}` is sent, and from then on `Snapshot` gets `Failed{code:
 "degraded"}` and no query is answered: the client's xterm answers them again from then on (the core
@@ -463,7 +482,8 @@ panic being caught and never a fault). It keeps a ring of the last 512 trace
 events: a code, a time, an op or seq, a platform error number, queue high-water marks; never bytes of
 input, output, a line, a note or a checkpoint. `Status` answers counters (bytes in and out, lines,
 ring fill, queue high-water, uptime, memory, proto, build, epoch, intent, tied, degraded). `Trace`
-answers the ring; the core writes it to a file only when the user exports a diagnostic.
+answers the ring; the core writes it to a file only when the user exports a diagnostic. Of a
+program's OSC 7501 report the holder keeps its state, kind and name alone, in memory (§10).
 
 ## 14. Platform checks that need a person or another OS
 

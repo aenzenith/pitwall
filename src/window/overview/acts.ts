@@ -10,7 +10,7 @@ import { minutes } from "../../lib/night/paint";
 import { hoursFor, momentOf } from "../../lib/night/road";
 import { isWait, lanes, lapList, trayChoice, unreadRun, type Lane, type LaneAgent, type RadioItem } from "../../lib/overview";
 import type { View } from "../../lib/pages";
-import { cardRequest, openPanelOn, panelMeasure, showOutput } from "../../lib/panel";
+import { cardRequest, openPanelOn, panelMeasure, revealTab, showOutput } from "../../lib/panel";
 import { sessionTerminal } from "../../lib/sessions";
 import { api, board, rootPlace, sessions, snapshot } from "../../lib/store";
 import { terminalSettings } from "../../lib/terminalSettings";
@@ -153,6 +153,8 @@ export function answersHere(agent: LaneAgent | null): boolean {
  * Settings says), to read what it said and reply; else brought up where it runs, its tab in the
  * terminal panel. With no session to name, the project in the list. */
 export function bring(lane: Lane, agent: LaneAgent | null = null): void {
+  // A light only a tab's program tells of: that tab.
+  if (agent && !agent.session && agent.tab !== undefined) return revealTab(lane.path, agent.tab);
   const asked = agent?.session ? agent : (lane.agents.find((each) => asks(each.state) && each.session) ?? lane.agents.find((each) => isWait(each.state) && each.session) ?? null);
   const session = asked?.session ?? null;
   if (!session) return openProject(lane.path);
@@ -175,10 +177,11 @@ export function reveal(path: string, session: string): void {
  * says so (the user's word, 2026-12-04: "bitti tıklanınca terminal yerine ilk önce dialog
  * açılsın"). Its lane is not looked at for it (the user's word, 2026-11-28: "ajana tıklayınca
  * sadece sekmesini açsın, şeriti seçmesin"). A light with no session to name (no hook) does
- * nothing. */
+ * nothing; one only a tab's program tells of brings that tab up. */
 export function openAgent(lane: Lane, agent: LaneAgent): void {
   if (asks(agent.state) || finishedHere(agent)) return bring(lane, agent);
   if (agent.session) reveal(lane.path, agent.session);
+  else if (agent.tab !== undefined) revealTab(lane.path, agent.tab);
 }
 
 /** A crashed server's output, in the terminal panel. */

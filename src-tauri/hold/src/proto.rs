@@ -10,7 +10,7 @@ pub const MAGIC: &str = "pitwall-hold";
 /// The meta file's schema.
 pub const SCHEMA: u32 = 1;
 /// What this holder can do beyond the frozen core of proto 1.
-pub const FEATURES: &[&str] = &["replies-xterm6", "history-lines", "pending-bytes", "notes", "feed"];
+pub const FEATURES: &[&str] = &["replies-xterm6", "history-lines", "pending-bytes", "notes", "feed", "program-status"];
 
 /// The largest terminal a holder takes (CONTRACT.md §8): a wider screen than any window draws,
 /// and a model of it a few MiB at most.
@@ -123,13 +123,23 @@ pub enum Ctl {
     Evicted,
     Degraded { what: String },
     LogLost { through: u64 },
+    /// What the program in the terminal last said of itself (OSC 7501, CONTRACT.md §10): `state`
+    /// `idle`, `working`, `blocked`, `done` or `clear` (it took it back, ended or gave the
+    /// terminal back to the shell); `kind` with `blocked` alone; `app` the name it gives itself.
+    Program {
+        state: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kind: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        app: Option<String>,
+    },
 }
 
 const NAMES: &[&str] = &[
     "ServerHello", "ClientHello", "Welcome", "Refused", "Start", "Resize", "Snapshot", "History",
     "Checkpoint", "SetIntent", "SetMeta", "Signal", "Kill", "CloseInput", "Release", "Detach",
     "Status", "Trace", "Done", "Failed", "Unsupported", "Gap", "Exited", "Fg", "Evicted",
-    "Degraded", "LogLost", "Feed",
+    "Degraded", "LogLost", "Feed", "Program",
 ];
 
 impl Ctl {

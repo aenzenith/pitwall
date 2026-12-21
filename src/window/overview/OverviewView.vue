@@ -1190,14 +1190,15 @@ watch(
     const down = new Set(seen?.down ?? []);
     for (const lane of list) {
       serving.set(lane.path, lane.serving);
-      for (const agent of lane.agents) if (isWait(agent.state)) waitsNow.set(agent.key, agent.state);
+      // A wait a tab's program told of is drawn, never told: it is seen once its session tells it.
+      for (const agent of lane.agents) if (isWait(agent.state) && !agent.heard) waitsNow.set(agent.key, agent.state);
     }
     // The laps come apart from the snapshot: their runs are seen once they are there.
     const runs = lapState.value ? new Map(laps.map((lap) => [lap.id, lap.running?.run ?? null])) : null;
     if (seen) {
       for (const lane of list) {
         for (const agent of lane.agents) {
-          if (!isWait(agent.state) || seen.waits.get(agent.key) === agent.state) continue;
+          if (!isWait(agent.state) || agent.heard || seen.waits.get(agent.key) === agent.state) continue;
           banner({ cls: "hot", agent: agent.agent, icon: "server", project: lane.name, text: t(agentKey(BANNER_WAITS[agent.state], agent.agent)) });
         }
         const was = seen.serving.get(lane.path);
