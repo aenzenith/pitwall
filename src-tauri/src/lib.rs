@@ -47,6 +47,7 @@ mod awake;
 mod memory;
 mod antigravity;
 mod antigravity_hooks;
+mod antigravity_usage;
 mod codex;
 mod codex_hooks;
 mod codex_usage;

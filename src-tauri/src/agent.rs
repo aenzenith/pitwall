@@ -221,6 +221,17 @@ pub fn known_or_none<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Optio
     Ok(Value::deserialize(deserializer)?.as_str().and_then(Agent::parse))
 }
 
+/// `agent`'s fuel shown in the menu bar (`bar`) and in the popover's foot (`popover`) or not, each
+/// left as it is when none, in its part of the agents' settings (`AgentModule::show_fuel`). On is as
+/// never said: the copy of the agents' part goes while it is the default.
+pub(crate) fn show_fuel_in(all: &mut Settings, agent: Agent, bar: Option<bool>, popover: Option<bool>) -> bool {
+    let part = all.agents.of_mut(agent);
+    let said = |now: Option<bool>, was: Option<bool>| now.map_or(was, |on| (!on).then_some(false));
+    part.fuel_in_bar = said(bar, part.fuel_in_bar);
+    part.fuel_in_popover = said(popover, part.fuel_in_popover);
+    true
+}
+
 /// What Pitwall can do with an agent, as data the window draws from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -246,8 +257,10 @@ pub struct Caps {
     pub radio: bool,
     /// A session of it in VS Code can be brought up there.
     pub vscode: bool,
-    /// It runs in a chat of Pitwall's (`core/chat.rs`), Delta's among them.
+    /// It runs in a chat of Pitwall's (`core/chat.rs`).
     pub chat: bool,
+    /// Delta runs on it (`core/assistant.rs`): a chat of its own with Pitwall's tools alone.
+    pub assistant: bool,
     /// It answers in the background, read-only and with no tab (`AgentModule::background_args`,
     /// `once_args`): a lap's run there, a mail's draft.
     pub background: bool,

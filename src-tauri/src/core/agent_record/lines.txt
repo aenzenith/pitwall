@@ -431,6 +431,12 @@ codex [app-server] (environment 15)
   < thread/start {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"update\n\nthe note's\n\"words\" [Image #1]\n\n<the summary asked for>","text_elements":[]},{"type":"image","url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}],"effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
+## to a chat of antigravity
+agy [acp] (environment 15)
+  < session/new {"cwd":"<project>","mcpServers":[]}
+  < session/set_mode {"sessionId":"<new id 1>","modeId":"auto"}
+  < session/prompt {"sessionId":"<new id 1>","prompt":[{"type":"text","text":"update\n\nthe note's\n\"words\" [Image #1]\n\n<the summary asked for>"},{"type":"image","mimeType":"image/png","data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}]}
+
 # After a quit
 
 ## claude: the main account
@@ -769,6 +775,37 @@ codex [app-server] (environment 15)
   < thread/resume {"cwd":"<project>","approvalPolicy":"untrusted","sandbox":"workspace-write","threadId":"<codex chat's session>","excludeTurns":true}
   < turn/start {"threadId":"<codex chat's session>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"sandboxPolicy":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":false,"excludeSlashTmp":false}}
 
+## antigravity: as it starts by itself
+agy [acp] (environment 15)
+  < session/new {"cwd":"<project>","mcpServers":[]}
+  < session/set_mode {"sessionId":"<new id 1>","modeId":"auto"}
+  < session/prompt {"sessionId":"<new id 1>","prompt":[{"type":"text","text":"Look at it"}]}
+
+## antigravity: asks before each step
+agy [acp] (environment 15)
+  < session/new {"cwd":"<project>","mcpServers":[]}
+  < session/set_mode {"sessionId":"<new id 1>","modeId":"default"}
+  < session/prompt {"sessionId":"<new id 1>","prompt":[{"type":"text","text":"Look at it"}]}
+
+## antigravity: planning first, with a model
+shell [-l] [-c] [agy models] in ~ (environment 10)
+agy [models] in ~ (environment 10)
+agy [acp] (environment 15)
+  < session/new {"cwd":"<project>","mcpServers":[]}
+  < session/set_mode {"sessionId":"<new id 1>","modeId":"plan"}
+  < session/set_model {"sessionId":"<new id 1>","modelId":"gemini-3.5-flash"}
+  < session/prompt {"sessionId":"<new id 1>","prompt":[{"type":"text","text":"Look at it"}]}
+
+## antigravity: going on
+shell [-l] [-c] [agy conversations list --limit 0 --sort age] in ~ (environment 10)
+agy [conversations] [list] [--limit] [0] [--sort] [age] in ~ (environment 10)
+shell [-l] [-c] [agy conversations list --limit 0 --sort age] in ~ (environment 10)
+agy [conversations] [list] [--limit] [0] [--sort] [age] in ~ (environment 10)
+agy [acp] (environment 15)
+  < session/load {"sessionId":"<antigravity session>","cwd":"<project>","mcpServers":[]}
+  < session/set_mode {"sessionId":"<antigravity session>","modeId":"auto"}
+  < session/prompt {"sessionId":"<antigravity session>","prompt":[{"type":"text","text":"Look at it"}]}
+
 ## claude: hook rows, no suggestions, a cut turn going on
 claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--verbose] [--include-partial-messages] [--permission-prompt-tool] [stdio] [--replay-user-messages] [--include-hook-events] [--session-id] [<new id 1>] (environment 26)
 
@@ -815,6 +852,22 @@ codex [app-server] (environment 15)
 ## codex: going on
 shell [-l] [-i] [-c] [codex resume --no-daemon <codex chat's session>; exec '<shell>' -l] (environment 1)
 codex [resume] [--no-daemon] [<codex chat's session>] (environment 1)
+shell [-l] (environment 1)
+
+## antigravity: going on, planning first: the chat
+shell [-l] [-c] [agy conversations list --limit 0 --sort age] in ~ (environment 10)
+agy [conversations] [list] [--limit] [0] [--sort] [age] in ~ (environment 10)
+shell [-l] [-c] [agy conversations list --limit 0 --sort age] in ~ (environment 10)
+agy [conversations] [list] [--limit] [0] [--sort] [age] in ~ (environment 10)
+agy [acp] (environment 15)
+  < session/load {"sessionId":"<antigravity session>","cwd":"<project>","mcpServers":[]}
+  < session/set_mode {"sessionId":"<antigravity session>","modeId":"plan"}
+
+## antigravity: going on, planning first
+shell [-l] [-c] [agy conversations list --limit 0 --sort age] in ~ (environment 10)
+agy [conversations] [list] [--limit] [0] [--sort] [age] in ~ (environment 10)
+shell [-l] [-i] [-c] [agy --no-server --mode plan --conversation <antigravity session>; exec '<shell>' -l] (environment 1)
+agy [--no-server] [--mode] [plan] [--conversation] [<antigravity session>] (environment 1)
 shell [-l] (environment 1)
 
 # Delta
@@ -864,6 +917,12 @@ claude [-p] [--input-format] [stream-json] [--output-format] [stream-json] [--ve
 codex [app-server] (environment 15)
   < thread/start {"cwd":"<project>","approvalPolicy":"on-request","sandbox":"read-only"}
   < turn/start {"threadId":"<new id 1>","input":[{"type":"text","text":"Look at it","text_elements":[]}],"effort":null,"approvalPolicy":"on-request"}
+
+## {"kind":"antigravity-chat","mode":"plan","prompt":"Look at it"}
+agy [acp] (environment 15)
+  < session/new {"cwd":"<project>","mcpServers":[]}
+  < session/set_mode {"sessionId":"<new id 1>","modeId":"plan"}
+  < session/prompt {"sessionId":"<new id 1>","prompt":[{"type":"text","text":"Look at it"}]}
 
 # The agents' own commands
 

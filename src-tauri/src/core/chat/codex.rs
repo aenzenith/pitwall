@@ -7,7 +7,8 @@ use std::process::Command;
 use super::super::sessions::Running;
 use super::*;
 use crate::agent::codex::Codex;
-use crate::chat::codex::{Opening, Pilot, Setup};
+use crate::chat::codex::{Opening, Pilot, Setup as CodexSetup};
+use crate::chat::Setup;
 use crate::settings::ChatSettings;
 use crate::start::CodexModel;
 
@@ -79,7 +80,7 @@ impl ChatAgent for Codex {
             setup.pilot = Some(Pilot { instructions, server });
         }
         let home = tab.account().map(|(_, dir)| dir);
-        Ok((crate::chat::codex::command(&tab.program, &setup.cwd, home.as_deref()), Some(setup)))
+        Ok((crate::chat::codex::command(&tab.program, &setup.cwd, home.as_deref()), Some(Setup::Codex(setup))))
     }
 
     fn has_shim(&self) -> bool {
@@ -87,7 +88,7 @@ impl ChatAgent for Codex {
     }
 
     fn shim(&self, tab: &ChatTab, session: &ChatSession) -> Option<Setup> {
-        Some(codex_setup(tab, session))
+        Some(Setup::Codex(codex_setup(tab, session)))
     }
 
     fn starts_as_it_stood(&self) -> bool {
@@ -112,7 +113,7 @@ impl ChatAgent for Codex {
         CodexChatMode::parse(mode).map(CodexChatMode::word)
     }
 
-    fn mode_picked(&self, core: &Core, mode: &str) {
+    fn mode_picked(&self, core: &Core, _tab: &ChatTab, mode: &str) {
         core.note_codex_mode(mode);
     }
 
@@ -188,7 +189,7 @@ fn codex_mode_now(tab: &ChatTab, shared: &Shared) -> CodexChatMode {
 /// What a Codex chat's next process opens with: its thread (`session`), and the mode, model and
 /// effort the chat stands in now (what its last process took, else its start); the thread's
 /// earlier turns go to the window with the tab's first process only.
-fn codex_setup(tab: &ChatTab, session: &ChatSession) -> Setup {
+fn codex_setup(tab: &ChatTab, session: &ChatSession) -> CodexSetup {
     let shared = tab.lock();
     let opening = match session {
         ChatSession::New(_) => Opening::New,
@@ -197,7 +198,7 @@ fn codex_setup(tab: &ChatTab, session: &ChatSession) -> Setup {
     };
     let mode = codex_mode_now(tab, &shared);
     let (model, effort) = switched(&shared);
-    Setup {
+    CodexSetup {
         opening,
         cwd: tab.path.clone(),
         model: model.or_else(|| tab.codex.model.map(|model| model.id().to_string())),
@@ -216,29 +217,7 @@ impl Core {
     /// is never a process of Codex's that may hold any session unseen (`untied_codex`), and a
     /// thread that sleeps still runs here. A new thread Codex hasn't named yet stands for none.
     pub(in crate::core) fn codex_chats(&self, running: &mut HashMap<String, Running>) {
-        let tabs: Vec<Arc<ChatTab>> = self.chats_of(Agent::Codex);
-        for tab in tabs {
-            let shared = tab.lock();
-            if shared.gone || shared.reset {
-                continue;
-            }
-            let pid = shared.pid.filter(|_| shared.running);
-            let stand_in = shared.stood_for().then(|| resting_pid(tab.id));
-            let lineage: Vec<u32> = pid.into_iter().chain(stand_in).collect();
-            let Some(&first) = lineage.first() else {
-                continue;
-            };
-            running.entry(shared.session.clone()).or_insert_with(|| Running {
-                pid: first,
-                entrypoint: Some("sdk-cli".into()),
-                cwd: Some(tab.path.clone()),
-                started_at: None,
-                status: None,
-                status_at: None,
-                lineage,
-                app: None,
-            });
-        }
+        self.chats_running(Agent::Codex, running);
     }
 
     /// A mode the user picked in a Codex chat (`mode`, a word of `CodexChatMode`'s): a new Codex

@@ -25,6 +25,8 @@ pub const CODEX_READ_ONLY: &str = "01a2464b-4c96-70e1-add1-e0ac7c122a01";
 pub const CODEX_SIDE: &str = "01a2464b-4c96-70e1-add1-e0ac7c122a02";
 /// A thread a Codex chat of Pitwall's started.
 pub const CODEX_CHAT: &str = "01a2464b-4c96-70e1-add1-e0ac7c122a03";
+/// A conversation of Antigravity's, with a transcript, that no `agy` holds.
+pub const ANTIGRAVITY: &str = "4c3b2a19-0f8e-4d7c-9b6a-5f4e3d2c1b0a";
 
 /// What an agent or npm left in the environment Pitwall itself was started with: each road says
 /// for itself what of it an agent may see.
@@ -117,12 +119,35 @@ fi
 : > "$dir/done"
 "#;
 
-/// `agy`: tells its version and its MCP servers, takes the radio's entry, and in a tab ends at once.
+/// `agy`: tells its version and its MCP servers, takes the radio's entry, its ACP server answers
+/// what a chat's shim asks, and in a tab it ends at once.
 const AGY_CLI: &str = r#"
 case "$1 $2" in
   "--version ") echo "1.6.1" ;;
   "mcp list") echo "NAME  TYPE  STATUS  COMMAND/URL" ;;
   "models ") printf 'gemini-3.5-flash\tGemini 3.5 Flash\n' ;;
+  "conversations list") printf '%s  12 KB  2026-12-20 10:00  idle  A look\n' '@ANTIGRAVITY@' ;;
+  "acp ")
+    while IFS= read -r line; do
+      printf '%s\n' "$line" >> "$dir/stdin"
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+      [ -n "$id" ] || continue
+      case "$line" in
+        *'"method":"initialize"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}},"agentInfo":{"name":"agy","version":"1.6.1"}}}\n' "$id" ;;
+        *'"method":"session/new"'*)
+          printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"0b1c2d3e-4f50-4617-8293-a4b5c6d7e8f9","modes":{"currentModeId":"auto","availableModes":[{"id":"auto","name":"Auto"},{"id":"default","name":"Default"},{"id":"plan","name":"Plan"}]},"models":{"currentModelId":"gemini-3.5-pro","availableModels":[{"modelId":"gemini-3.5-pro","name":"Gemini 3.5 Pro"},{"modelId":"gemini-3.5-flash","name":"Gemini 3.5 Flash"}]}}}\n' "$id"
+          : > "$dir/done"
+          ;;
+        *'"method":"session/load"'*)
+          printf '{"jsonrpc":"2.0","id":%s,"result":{"modes":{"currentModeId":"auto","availableModes":[{"id":"auto","name":"Auto"},{"id":"default","name":"Default"},{"id":"plan","name":"Plan"}]}}}\n' "$id"
+          : > "$dir/done"
+          ;;
+        *'"method":"session/prompt"'*) : > "$dir/turned" ;;
+        *) printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
+      esac
+    done
+    exit 0
+    ;;
 esac
 : > "$dir/done"
 "#;
@@ -253,7 +278,7 @@ fn furnish(root: &Path) {
     }
     std::os::unix::fs::symlink(root.join("home/.claude/projects"), root.join("home/.claude-side/projects")).unwrap();
     for (file, name, rest) in [("the user's/shell", "shell", SHELL), ("bin/claude", "claude", CLAUDE_CLI), ("bin/codex", "codex", CODEX_CLI), ("bin/agy", "agy", AGY_CLI)] {
-        let text = format!("{WRITE_DOWN}{rest}").replace("@NAME@", name).replace("@OUT@", &root.join("out").to_string_lossy()).replace("@HOME@", &root.join("home").to_string_lossy());
+        let text = format!("{WRITE_DOWN}{rest}").replace("@NAME@", name).replace("@OUT@", &root.join("out").to_string_lossy()).replace("@HOME@", &root.join("home").to_string_lossy()).replace("@ANTIGRAVITY@", ANTIGRAVITY);
         let file = root.join(file);
         fs::write(&file, text).unwrap();
         fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
@@ -276,6 +301,9 @@ fn furnish(root: &Path) {
         let meta = json!({ "timestamp": "2026-12-20T10:00:00.000Z", "type": "session_meta", "payload": { "id": id, "session_id": id, "timestamp": "2026-12-20T10:00:00.000Z", "cwd": project, "originator": originator, "source": source } });
         fs::write(day.join(format!("rollout-2026-12-20T10-00-00-{id}.jsonl")), format!("{meta}\n")).unwrap();
     }
+    let logs = root.join("home/.gemini/antigravity-cli/brain").join(ANTIGRAVITY).join(".system_generated/logs");
+    fs::create_dir_all(&logs).unwrap();
+    fs::write(logs.join("transcript_full.jsonl"), "{\"source\":\"USER_EXPLICIT\",\"type\":\"USER_INPUT\",\"status\":\"DONE\"}\n").unwrap();
 }
 
 /// What one stand-in wrote down.
@@ -339,6 +367,7 @@ impl World {
             (CODEX_READ_ONLY.into(), "<read-only codex session>".into()),
             (CODEX_SIDE.into(), "<side codex session>".into()),
             (CODEX_CHAT.into(), "<codex chat's session>".into()),
+            (ANTIGRAVITY.into(), "<antigravity session>".into()),
         ];
         Self { root: root.to_path_buf(), core, project, base: std::env::vars().filter(|(name, _)| !SHELLS_OWN.contains(&name.as_str())).collect(), environments: Vec::new(), record: String::new(), names }
     }
@@ -405,9 +434,15 @@ impl World {
 
     /// `road` of one Codex chat with a message: what its thread and its first turn were asked with.
     pub fn turn<T>(&mut self, title: &str, act: impl FnOnce(&Arc<Core>) -> T) -> T {
+        self.turns(title, 1, act)
+    }
+
+    /// `turn` with `count` stand-ins started: the chat's process and what was asked before it (an
+    /// Antigravity chat's models, its conversations' list).
+    pub fn turns<T>(&mut self, title: &str, count: usize, act: impl FnOnce(&Arc<Core>) -> T) -> T {
         let core = Arc::clone(&self.core);
         let came = act(&core);
-        self.look(title, 1, "turned", false);
+        self.look_turned(title, count);
         self.close();
         came
     }
@@ -419,13 +454,23 @@ impl World {
 
     /// What `count` stand-ins wrote down by the time each left its `mark`.
     fn look(&mut self, title: &str, count: usize, mark: &str, in_any_order: bool) {
+        self.look_for(title, count, (mark, count), in_any_order);
+    }
+
+    /// What `count` stand-ins wrote down by the time one chat's turn began (`turned`).
+    fn look_turned(&mut self, title: &str, count: usize) {
+        self.look_for(title, count, ("turned", 1), false);
+    }
+
+    /// What `count` stand-ins wrote down once `marks` of them left `mark`.
+    fn look_for(&mut self, title: &str, count: usize, (mark, marks): (&str, usize), in_any_order: bool) {
         let out = self.root.join("out");
         let dirs = || -> Vec<PathBuf> { fs::read_dir(&out).unwrap().flatten().map(|dir| dir.path()).collect() };
         let left = |dirs: &[PathBuf], mark: &str| dirs.iter().filter(|dir| dir.join(mark).exists()).count();
         // Each that began wrote down all it was given.
         process::wait_until(START_LIMIT, || {
             let dirs = dirs();
-            left(&dirs, mark) >= count && left(&dirs, "done") == dirs.len()
+            left(&dirs, mark) >= marks && dirs.len() >= count && left(&dirs, "done") == dirs.len()
         });
         let mut all: Vec<(u32, Seen)> = dirs().iter().map(|dir| (dir.file_name().unwrap().to_string_lossy().parse().unwrap(), read(dir))).collect();
         all.sort_by_key(|(n, _)| *n);
@@ -488,16 +533,20 @@ impl World {
         line
     }
 
-    /// What an agent was told on its stdin: a prompt whole; of a Codex chat's wire, what opens its
-    /// thread and starts its turns.
+    /// What an agent was told on its stdin: a prompt whole; of a Codex chat's wire and an ACP
+    /// chat's (Antigravity's), what opens its thread or session, sets how it runs and starts its
+    /// turns.
     fn told(&self, name: &str, args: &[String], stdin: &str) -> Vec<String> {
-        if name != "codex" || args.first().map(String::as_str) != Some("app-server") {
-            return vec![self.named(stdin)];
-        }
-        const OPENING: [&str; 5] = ["thread/start", "thread/resume", "thread/fork", "thread/settings/update", "turn/start"];
+        const CODEX: [&str; 5] = ["thread/start", "thread/resume", "thread/fork", "thread/settings/update", "turn/start"];
+        const ACP: [&str; 5] = ["session/new", "session/load", "session/set_mode", "session/set_model", "session/prompt"];
+        let opening: &[&str] = match (name, args.first().map(String::as_str)) {
+            ("codex", Some("app-server")) => &CODEX,
+            ("agy", Some("acp")) => &ACP,
+            _ => return vec![self.named(stdin)],
+        };
         let asked = stdin.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok());
         asked
-            .filter(|line| line["method"].as_str().is_some_and(|method| OPENING.contains(&method)) && line["params"]["ephemeral"] != json!(true))
+            .filter(|line| line["method"].as_str().is_some_and(|method| opening.contains(&method)) && line["params"]["ephemeral"] != json!(true))
             .map(|mut line| {
                 shorten(&mut line["params"]);
                 self.named(&format!("{} {}", line["method"].as_str().unwrap(), line["params"]))

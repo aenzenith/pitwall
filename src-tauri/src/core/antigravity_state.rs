@@ -11,6 +11,7 @@ use super::sessions::{lineage, terminal_app, Running};
 use super::*;
 use crate::antigravity::{HookWord, Tied};
 use crate::antigravity_hooks::AntigravityHook;
+use crate::antigravity_usage::Problem as UsageProblem;
 use crate::claude::TurnKind;
 use crate::process::ProcessInfo;
 use crate::start::Start;
@@ -117,15 +118,21 @@ impl Core {
     }
 
     /// Writes down the mode conversation `session` runs in, from the start its tab was given; the
-    /// oldest let go past `MODES_KEPT`, any past `MODES_FOR_MS`.
+    /// oldest let go past `MODES_KEPT`, any past `MODES_FOR_MS`. One in `agy`'s own is taken out.
     pub(super) fn antigravity_note_mode(&self, session: &str, start: &Start) {
         use crate::agent::antigravity::AntigravityMode;
         let mode = start.agent_starts.antigravity.mode;
-        if !crate::start::is_uuid(session) || mode == AntigravityMode::Normal {
+        if !crate::start::is_uuid(session) {
             return;
         }
         let now = crate::registry::now_ms();
         let mut modes = self.read_modes();
+        if mode == AntigravityMode::Normal {
+            if modes.remove(session).is_some() {
+                let _ = super::restore::write_private(&self.modes_file(), &serde_json::Value::Object(modes).to_string());
+            }
+            return;
+        }
         if modes.get(session).and_then(|kept| kept.get("mode")?.as_str()) == Some(mode.word()) {
             return;
         }
@@ -197,7 +204,16 @@ impl Core {
     }
 
     /// Its conversations whose `agy` runs now, by id; none while it is off or nothing could be read.
+    /// An Antigravity chat's conversation runs in its `agy acp` (`chats_running`), laid in as it
+    /// stands now, not as the cache last read it.
     pub(super) fn antigravity_running(&self) -> Option<HashMap<String, Running>> {
+        let mut running = self.antigravity_hooked()?;
+        self.chats_running(Agent::Antigravity, &mut running);
+        Some(running)
+    }
+
+    /// `antigravity_running` as its hook and the process table tell it.
+    fn antigravity_hooked(&self) -> Option<HashMap<String, Running>> {
         if !self.agent_on(Agent::Antigravity) {
             return None;
         }
@@ -278,6 +294,46 @@ impl Core {
         }
         self.sessions_cache().agy_models = Some((Instant::now(), models.clone()));
         Ok(models)
+    }
+
+    /// Its limits as `agy usage --json` prints them, which `agy` asks Google for: only while it is
+    /// on. Why an ask brought none is told apart by `agy login --status` alone (it ends with 1 while
+    /// signed out); nothing of the sign-in is read.
+    pub fn antigravity_usage(&self) -> Result<crate::usage::Usage, UsageProblem> {
+        if !self.agent_on(Agent::Antigravity) {
+            return Err(UsageProblem::Failed("agy"));
+        }
+        match super::radio::register::agy("agy usage --json") {
+            Some((Some(0), text)) => crate::antigravity_usage::usage_of(&text).ok_or(UsageProblem::Failed("agyAnswer")),
+            // Its exit code alone, both its streams thrown away unread, and only while Antigravity is
+            // still on.
+            Some((Some(code), _)) if code != 127 && self.agent_on(Agent::Antigravity) => match super::radio::register::agy_code("agy login --status") {
+                Some(1) => Err(UsageProblem::SignedOut),
+                _ => Err(UsageProblem::Failed("agy")),
+            },
+            _ => Err(UsageProblem::Failed("agy")),
+        }
+    }
+
+    /// The latest moment an Antigravity session was at work, in ms: now while one works (its
+    /// background too), else when the last one's model last ran: a finished turn's end, read or
+    /// not, or when its wait on the user began. What `agy usage` is asked again after.
+    pub fn antigravity_worked(&self) -> Option<i64> {
+        let now = crate::registry::now_ms();
+        let inner = self.lock();
+        let at = inner
+            .scanned
+            .iter()
+            .chain(&inner.lap_scanned)
+            .filter(|session| session.agent == Agent::Antigravity)
+            .filter_map(|session| match session.phase {
+                SessionPhase::Working => Some(now),
+                SessionPhase::Waiting => session.turn.map(|turn| turn.at).or(session.since),
+                SessionPhase::Idle if session.background.is_some() || session.turn_open => Some(now),
+                SessionPhase::Idle => session.since,
+            })
+            .max()?;
+        i64::try_from(at).ok()
     }
 
     /// The hook's state into what the snapshot carries; true when it changed.

@@ -637,6 +637,28 @@ async function setCodexOpen(choice: "terminal" | "chat"): Promise<void> {
   }
 }
 
+/** "Antigravity açılınca": the same choice for Antigravity's buttons and its ended sessions,
+ * Terminal until the user picks Sohbet. Listed while Antigravity is on. */
+const antigravityChatOn = computed(() => agentOn("antigravity"));
+const antigravityOpenPicked = ref<"terminal" | "chat" | null>(null);
+watch(
+  () => snapshot.value?.settings.chat?.antigravityOpen,
+  () => (antigravityOpenPicked.value = null),
+);
+const antigravityOpen = computed(() => antigravityOpenPicked.value ?? chatSettings.value.antigravityOpen);
+
+async function setAntigravityOpen(choice: "terminal" | "chat"): Promise<void> {
+  if (antigravityOpen.value === choice) return;
+  error.value = "";
+  antigravityOpenPicked.value = choice;
+  try {
+    await api.setChatSettings({ antigravityOpen: choice });
+  } catch (reason) {
+    antigravityOpenPicked.value = null;
+    error.value = String(reason);
+  }
+}
+
 /** Where a project opens from each place unless it chose its own (lib/open); `hint` says what
  * opens it there. */
 const OPEN_FROM: Array<{ from: OpenFrom; label: Key; hint: Key }> = [
@@ -1673,6 +1695,17 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
             </div>
             <span data-h="seg" class="seg" role="group" aria-labelledby="terminal-codex-open">
               <button v-for="choice in CHAT_OPENS" :key="choice.id" type="button" :aria-pressed="codexOpen === choice.id" @click="setCodexOpen(choice.id)">
+                {{ t(choice.label) }}
+              </button>
+            </span>
+          </div>
+          <div v-if="antigravityChatOn" class="hook">
+            <div class="hook-text">
+              <span id="terminal-antigravity-open">{{ t("chatSurface.settings.open.antigravity") }}</span>
+              <small>{{ t("chatSurface.settings.openHint.antigravity") }}</small>
+            </div>
+            <span data-h="seg" class="seg" role="group" aria-labelledby="terminal-antigravity-open">
+              <button v-for="choice in CHAT_OPENS" :key="choice.id" type="button" :aria-pressed="antigravityOpen === choice.id" @click="setAntigravityOpen(choice.id)">
                 {{ t(choice.label) }}
               </button>
             </span>

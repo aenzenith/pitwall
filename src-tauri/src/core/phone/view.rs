@@ -273,6 +273,9 @@ impl Core {
         if let Some(row) = fuel_value.get("codex").filter(|codex| !codex.is_null()).and_then(|codex| fuel_rows("codex", codex)) {
             fuel.push(row);
         }
+        if let Some(row) = fuel_value.get("antigravity").filter(|part| !part.is_null()).and_then(|part| fuel_rows("antigravity", part)) {
+            fuel.push(row);
+        }
 
         let laps = {
             let state = self.laps_state();

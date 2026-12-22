@@ -35,7 +35,7 @@ pub const PROFILE: Profile = Profile {
     status_done: false,
     // Its permission waits come from the hook alone; nothing brings a session up inside VS Code's
     // Codex (CODEX.md, gap 8).
-    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: false, chat: true, background: true, asks_models: false, dialogs: true },
+    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: false, chat: true, assistant: true, background: true, asks_models: false, dialogs: true },
 };
 
 pub struct Codex;
@@ -45,13 +45,8 @@ impl AgentModule for Codex {
         &PROFILE
     }
 
-    /// On is as never said: the copy of the agents' part goes while it is the default.
     fn show_fuel(&self, all: &mut Settings, bar: Option<bool>, popover: Option<bool>) -> bool {
-        let part = all.agents.of_mut(super::Agent::Codex);
-        let said = |now: Option<bool>, was: Option<bool>| now.map_or(was, |on| (!on).then_some(false));
-        part.fuel_in_bar = said(bar, part.fuel_in_bar);
-        part.fuel_in_popover = said(popover, part.fuel_in_popover);
-        true
+        super::show_fuel_in(all, super::Agent::Codex, bar, popover)
     }
 
     fn chosen(&self, model: Option<&str>, mode: Option<&str>) -> Start {

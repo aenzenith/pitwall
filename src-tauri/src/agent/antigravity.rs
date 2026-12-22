@@ -12,6 +12,12 @@ use serde_json::{Map, Value};
 use super::{Agent, AgentModule, Caps, Profile, SessionId};
 use crate::start::Start;
 
+/// Whether Antigravity is offered in Sohbet, through its ACP server (`agy acp`, `chat/acp.rs`): not
+/// in the app yet. `agy` 1.6.2 was seen writing a file in its asking mode without asking; it opens
+/// once a live run shows its permissions come (`a_live` in `chat/acp/tests.rs`). The tests keep the
+/// chat's code checked meanwhile.
+pub const CHAT: bool = cfg!(test);
+
 pub const PROFILE: Profile = Profile {
     id: "antigravity",
     name: "Antigravity",
@@ -34,9 +40,10 @@ pub const PROFILE: Profile = Profile {
     empty_day: false,
     status_app: Some("antigravity"),
     status_done: true,
-    // No fuel or tokens yet (a later release), no accounts of Pitwall's, no chat, no run in the
-    // background (`agy -p` can't be held to read-only tools), and its dialogs aren't read off the
-    // screen: the tab itself is shown for them.
+    // Its limits are what `agy usage` says (`antigravity_usage.rs`); no tokens (no source of them
+    // is clean yet), no accounts of Pitwall's, no chat yet (`CHAT`), none of Delta's, no run in the background (`agy -p` can't be held to
+    // read-only tools), and its dialogs aren't read off the screen: the tab itself is shown for
+    // them.
     caps: Caps {
         hook: true,
         permission: true,
@@ -44,12 +51,13 @@ pub const PROFILE: Profile = Profile {
         resume: true,
         models: true,
         modes: true,
-        fuel: false,
+        fuel: true,
         tokens: false,
         accounts: false,
         radio: true,
         vscode: false,
-        chat: false,
+        chat: CHAT,
+        assistant: false,
         background: false,
         asks_models: true,
         dialogs: false,
@@ -65,6 +73,10 @@ pub struct Antigravity;
 impl AgentModule for Antigravity {
     fn profile(&self) -> &'static Profile {
         &PROFILE
+    }
+
+    fn show_fuel(&self, all: &mut crate::settings::Settings, bar: Option<bool>, popover: Option<bool>) -> bool {
+        super::show_fuel_in(all, Agent::Antigravity, bar, popover)
     }
 
     /// No account of Pitwall's: nothing goes into its environment for one.

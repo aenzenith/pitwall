@@ -2774,6 +2774,71 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   color: rgba(255, 255, 255, 0.9);
 }
 
+/* Three agents and more: a row each (Y2), its share, its bar and its refill on one line, how long
+   until it refills under them; the bars stand at one place in every row. */
+.overview .fuel .rows {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 14px 10px;
+}
+
+.overview .fuel .row {
+  display: grid;
+  grid-template-columns: 16px 52px minmax(0, 1fr) minmax(0, 76px);
+  grid-template-areas:
+    "mk share lv at"
+    ". sub sub sub";
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 1px;
+  padding: 9px 0;
+}
+
+.overview .fuel .row .mk {
+  grid-area: mk;
+}
+
+.overview .fuel .row .share {
+  grid-area: share;
+  font-size: 19px;
+  line-height: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--ov-strong);
+  white-space: nowrap;
+}
+
+.overview .fuel .row .lv {
+  grid-area: lv;
+  height: 5px;
+}
+
+.overview .fuel .row .at {
+  grid-area: at;
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--ov-muted);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overview .fuel .row .sub {
+  grid-area: sub;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--ov-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overview .fuel .row .sub.bad {
+  color: var(--crash-text);
+}
+
 /* The fuel as dials: the gauge and its ghost needle are drawn round the share. */
 .overview .fuel .dials {
   display: grid;

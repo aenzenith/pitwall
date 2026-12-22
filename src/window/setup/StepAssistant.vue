@@ -38,7 +38,7 @@ const saved = assistantSettings;
 const { error, put, putSwitch } = useAssistantForm();
 
 /** The agents on that Delta can run as (a chat of Pitwall's). */
-const able = computed(() => agentsFor("chat"));
+const able = computed(() => agentsFor("assistant"));
 /** No agent Delta could run as: both off, or not on this computer. */
 const noAgent = computed(() => able.value.length === 0);
 const on = computed(() => saved.value.on && !noAgent.value);

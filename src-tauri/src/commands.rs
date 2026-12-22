@@ -1971,6 +1971,13 @@ impl StartChoice {
     fn codex_chat(&self) -> crate::start::CodexChatStart {
         crate::start::CodexChatStart::of(self.model.as_deref(), self.mode.as_deref(), self.effort.as_deref())
     }
+
+    /// An Antigravity chat's start: its model a slug (`agy models` checks it as the chat starts),
+    /// its mode one of the three words.
+    fn antigravity_chat(&self) -> crate::agent::antigravity::AntigravityStart {
+        use crate::agent::antigravity::{AntigravityMode, AntigravityStart, Slug};
+        AntigravityStart { model: self.model.as_deref().and_then(Slug::parse), mode: self.mode.as_deref().and_then(AntigravityMode::parse).unwrap_or_default() }
+    }
 }
 
 /// Tells a card up next to wait until its agent's limits refill, as the last reading of them
@@ -2318,6 +2325,7 @@ pub async fn open_chat(
         // Each agent's chat takes its own of the two (`ChatAgent::own`).
         start: start.as_ref().map(StartChoice::chat),
         codex: start.as_ref().map(StartChoice::codex_chat),
+        antigravity: start.as_ref().map(StartChoice::antigravity_chat),
         account,
         session,
         fork: fork.map(|fork| (fork.session, fork.at)),

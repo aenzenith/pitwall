@@ -2,9 +2,10 @@
 import { computed, ref } from "vue";
 
 import Spinner from "../../../components/Spinner.vue";
+import { agentKey } from "../../../lib/format";
 import { t } from "../../../lib/i18n";
 import { api } from "../../../lib/store";
-import { isCodexInfo } from "../../../lib/chat/agent";
+import { infoAgent } from "../../../lib/chat/agent";
 import { peekChat } from "../../../lib/chat/store";
 import type { ChatState } from "../../../lib/chat/wire";
 import { errorText } from "./shared";
@@ -21,7 +22,7 @@ const emit = defineEmits<{ done: [] }>();
 
 const exited = computed(() => props.state === "exited");
 /** A Codex chat's words name Codex: its app server didn't answer, its terminal is Codex's. */
-const codex = computed(() => isCodexInfo(peekChat(props.id)?.info ?? null));
+const agent = computed(() => infoAgent(peekChat(props.id)?.info ?? null));
 const busy = ref(false);
 const failed = ref<string | null>(null);
 
@@ -42,10 +43,10 @@ async function toTerminal(): Promise<void> {
 
 <template>
   <div class="unanswered" role="alert">
-    <p class="say">{{ exited ? t(codex ? "chatDialog.unanswered.exited.codex" : "chatDialog.unanswered.exited") : t(codex ? "chatDialog.unanswered.text.codex" : "chatDialog.unanswered.text") }}</p>
+    <p class="say">{{ exited ? t(agentKey("chatDialog.unanswered.exited", agent)) : t(agentKey("chatDialog.unanswered.text", agent)) }}</p>
     <p v-if="error" class="why">{{ error }}</p>
     <template v-if="!exited">
-      <p class="hint">{{ t(codex ? "chatDialog.unanswered.hint.codex" : "chatDialog.unanswered.hint") }}</p>
+      <p class="hint">{{ t(agentKey("chatDialog.unanswered.hint", agent)) }}</p>
       <div>
         <button type="button" data-h="btn" data-ghostbtn class="control" :disabled="busy" :aria-busy="busy" @click="toTerminal">
           <span :class="{ hidden: busy }">{{ t("chatDialog.unanswered.terminal") }}</span>

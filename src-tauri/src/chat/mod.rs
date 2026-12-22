@@ -9,6 +9,7 @@
 //! the core's memory for its tab alone: never written down, logged, in a snapshot, a record or a
 //! backup.
 
+pub mod acp;
 pub mod codex;
 pub mod control;
 pub mod history;
@@ -23,6 +24,103 @@ use serde::{Deserialize, Serialize};
 /// holder (a quit that lets the process run on, `Flushed`): never written to the process. U+001E
 /// is a byte no JSON line holds unescaped.
 pub const FENCE: &str = "\u{1e}fence";
+
+/// What a chat's shim starts from: Codex's app server's, or an ACP agent's (`acp.rs`).
+#[derive(Debug, Clone)]
+pub enum Setup {
+    Codex(codex::Setup),
+    Acp(acp::Setup),
+}
+
+impl Setup {
+    /// The same, its session's earlier turns given to the window (a chat taken back from its
+    /// holder).
+    pub fn with_history(self) -> Self {
+        match self {
+            Self::Codex(setup) => Self::Codex(codex::Setup { history: true, ..setup }),
+            Self::Acp(setup) => Self::Acp(acp::Setup { history: true, ..setup }),
+        }
+    }
+}
+
+/// The agent's side of a chat's shim (`codex::Codex`, `acp::Acp`): the holder's log handed on.
+#[derive(Clone)]
+pub enum Side {
+    Codex(codex::Codex),
+    Acp(acp::Acp),
+}
+
+impl Side {
+    pub fn heard(&self, line: serde_json::Value, seq: u64) {
+        match self {
+            Self::Codex(side) => side.heard(line, seq),
+            Self::Acp(side) => side.heard(line, seq),
+        }
+    }
+
+    pub fn written(&self, line: &[u8], note: Option<&[u8]>, seq: u64) {
+        match self {
+            Self::Codex(side) => side.written(line, note, seq),
+            Self::Acp(side) => side.written(line, note, seq),
+        }
+    }
+
+    pub fn checkpoint(&self) {
+        match self {
+            Self::Codex(side) => side.checkpoint(),
+            Self::Acp(side) => side.checkpoint(),
+        }
+    }
+
+    /// The holder's log's entry `seq` was read, whatever it held: where an ACP chat's replay ends.
+    pub fn seen(&self, seq: u64) {
+        match self {
+            Self::Codex(_) => {}
+            Self::Acp(side) => side.seen(seq),
+        }
+    }
+
+    pub fn ended(&self, end: reader::End) {
+        match self {
+            Self::Codex(side) => side.ended(end),
+            Self::Acp(side) => side.ended(end),
+        }
+    }
+}
+
+/// A shim set between the core and a chat's process: the core writes `input` and reads `output`,
+/// and `side` is handed what the process writes.
+pub struct Wire {
+    pub input: std::sync::mpsc::Sender<String>,
+    pub output: std::sync::mpsc::Receiver<serde_json::Value>,
+    pub side: Side,
+}
+
+/// A line to the agent and the note the holder keeps beside it.
+pub use codex::ToCodex as ToAgent;
+
+/// The shim for `setup`, its lines to the agent going to `to_agent`.
+pub fn wire(setup: Setup, to_agent: std::sync::mpsc::Sender<ToAgent>) -> Wire {
+    match setup {
+        Setup::Codex(setup) => {
+            let wire = codex::wire(setup, to_agent);
+            Wire { input: wire.input, output: wire.output, side: Side::Codex(wire.codex) }
+        }
+        Setup::Acp(setup) => {
+            let wire = acp::wire(setup, to_agent);
+            Wire { input: wire.input, output: wire.output, side: Side::Acp(wire.acp) }
+        }
+    }
+}
+
+/// A shim brought back from a checkpoint's snapshot `shim`, its holder's log ending at the entry
+/// `until` as the core attached; none when it isn't one this version reads.
+pub fn wire_back(setup: Setup, shim: serde_json::Value, until: u64, to_agent: std::sync::mpsc::Sender<ToAgent>) -> Option<Wire> {
+    match setup {
+        Setup::Codex(setup) => codex::wire_back(setup, shim, to_agent).map(|wire| Wire { input: wire.input, output: wire.output, side: Side::Codex(wire.codex) }),
+        Setup::Acp(setup) => acp::wire_back(setup, shim, until, to_agent).map(|wire| Wire { input: wire.input, output: wire.output, side: Side::Acp(wire.acp) }),
+    }
+}
 
 /// Where a chat's process stands: the CLI's own `session_state_changed`, and the core's ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -215,6 +215,8 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 // The agents a new tab may be opened with, as the Mac has them on (an older phone
                 // skips it and offers Claude and Codex as before).
                 "agents": Agent::ALL.into_iter().filter(|agent| agent.caps().start && core.agent_on(*agent)).map(Agent::id).collect::<Vec<_>>(),
+                // Those of them a new chat may be opened with.
+                "chats": Agent::ALL.into_iter().filter(|agent| agent.caps().chat && core.agent_on(*agent)).map(Agent::id).collect::<Vec<_>>(),
                 // Where the Mac is reached now: the phone keeps them beside its QR's.
                 "hosts": super::reach(settings.lan, settings.tailscale),
                 // What it takes of the phone's answers: 1, every answer the window's own gives

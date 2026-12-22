@@ -68,6 +68,14 @@ export function duration(ms: number): string {
   return hours ? t("time.duration", { hours, minutes: String(minutes % 60).padStart(2, "0") }) : t("time.durationMinutes", { minutes });
 }
 
+/** `duration`, with the days of a span a day long or more: `5 d 2 h` (a week's refill), never
+ * `122 h 00 min`. */
+export function longDuration(ms: number): string {
+  const hours = Math.floor(Math.round(ms / 60_000) / 60);
+  if (hours < 24) return duration(ms);
+  return t("time.durationDays", { days: Math.floor(hours / 24), hours: hours % 24 });
+}
+
 /* ---------- spans ---------- */
 
 /** How long `spans` cover together, overlaps counted once. */

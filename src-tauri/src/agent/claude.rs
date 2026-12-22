@@ -33,7 +33,7 @@ pub const PROFILE: Profile = Profile {
     empty_day: true,
     status_app: Some("claude-code"),
     status_done: true,
-    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: true, chat: true, background: true, asks_models: false, dialogs: true },
+    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: true, chat: true, assistant: true, background: true, asks_models: false, dialogs: true },
 };
 
 pub struct Claude;

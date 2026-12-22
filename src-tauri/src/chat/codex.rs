@@ -2437,7 +2437,7 @@ pub fn command(program: &Path, cwd: &str, home: Option<&Path>) -> Command {
 }
 
 /// A Codex chat's environment over what `command` would have (`command`'s rules), and its pipes.
-fn prepare(command: &mut Command, home: Option<&Path>) {
+pub(super) fn prepare(command: &mut Command, home: Option<&Path>) {
     crate::process::without_session_vars(command);
     let npm = |name: &std::ffi::OsStr| name.to_str().is_some_and(|name| name.starts_with("npm_") || name == "INIT_CWD" || name == "NODE");
     let mut drop: Vec<OsString> = command.get_envs().map(|(name, _)| name.to_os_string()).filter(|name| npm(name)).collect();

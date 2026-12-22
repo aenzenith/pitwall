@@ -10,7 +10,9 @@ import type { Agent, SpendToday, UsageWindow } from "../../lib/types";
  * without one), what is left when it refills (or when it runs out first), and today's tokens with
  * what the API would have charged. `readAt`: when `window` was read.
  */
-const props = defineProps<{ window: UsageWindow | null; readAt: number; today: SpendToday | null; stale: boolean; agent?: Agent }>();
+/** `counts`: the agent's tokens are counted (none are of Antigravity's): today's tokens and cost
+ * are told only then. */
+const props = withDefaults(defineProps<{ window: UsageWindow | null; readAt: number; today: SpendToday | null; counts?: boolean; stale: boolean; agent?: Agent }>(), { counts: true, agent: undefined });
 
 const NONE = "—";
 
@@ -38,8 +40,10 @@ const cells = computed<Cell[]>(() => {
           meter: atRefill ?? undefined,
         };
 
+  const burn: Cell = { key: "rate", value: rate === null ? NONE : t("fuel.trip.rateValue", { value: percentText(rate, lang, 1) }), label: t("fuel.trip.rate"), hot: false };
+  if (!props.counts) return [burn, refill];
   return [
-    { key: "rate", value: rate === null ? NONE : t("fuel.trip.rateValue", { value: percentText(rate, lang, 1) }), label: t("fuel.trip.rate"), hot: false },
+    burn,
     refill,
     { key: "tokens", value: today ? compactText(today.tokens.total, lang) : NONE, label: t("fuel.trip.tokens"), hot: false },
     { key: "cost", value: today ? `≈ ${moneyText(today.costUsd, "USD", lang)}` : NONE, label: t("fuel.trip.cost"), hot: false },
@@ -49,7 +53,7 @@ const cells = computed<Cell[]>(() => {
 
 <template>
   <!-- A plate of the HUD's glass under the dials: level on top (the dials stand above it). -->
-  <dl :class="['trip', { stale }]" data-h="sheet" data-bend="none" data-top="flat" data-cut="4 12 4 12" data-delay="0.16">
+  <dl :class="['trip', { stale, two: cells.length === 2 }]" data-h="sheet" data-bend="none" data-top="flat" data-cut="4 12 4 12" data-delay="0.16">
     <template v-for="(cell, i) in cells" :key="cell.key">
       <i v-if="i" class="rule" data-h="rule" aria-hidden="true"></i>
       <div class="cell">
@@ -73,6 +77,11 @@ const cells = computed<Cell[]>(() => {
   align-items: stretch;
   margin: 0;
   padding: 4px 8px;
+}
+
+/* Without today's tokens and cost (an agent whose tokens aren't counted): its two parts. */
+.trip.two {
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
 }
 
 /* The hairlines between the parts, drawn by the kit. */

@@ -1023,7 +1023,7 @@ fn a_codex_chat_starts_in_the_mode_last_picked() {
     fs::create_dir_all(tmp.path().join("codex")).unwrap();
     core.look_for_agents();
     assert!(core.agent_on(Agent::Codex));
-    let start = |codex: Option<(CodexChatStart, bool)>| core.chat_made(&path, Agent::Codex, None, codex, None, PathBuf::from("codex"), None, false, None, false, false, false).unwrap().codex.mode;
+    let start = |codex: Option<(CodexChatStart, bool)>| core.chat_made(&path, Agent::Codex, (None, codex, None), None, PathBuf::from("codex"), None, false, None, false, false, false).unwrap().codex.mode;
     let named = |mode| CodexChatStart { mode, ..CodexChatStart::default() };
 
     // Before any pick: Codex's default, which asks first.

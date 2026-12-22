@@ -16,7 +16,12 @@ import { cut, length, moment, momentParams } from "./words";
  * far. Read as the Fuel page reads it: nothing more is asked for it. Each agent is a dial (the HUD
  * kit's `dial`, lib/night/cockpit): the kit draws its gauge and its ghost needle (where
  * the needle will stand at the refill at the pace so far) under these words, and its share rolls in.
+ * With more than two agents the dials don't fit side by side: each agent is a row (the user's pick,
+ * Y2), its share, its bar and its refill on one line and how long until it refills under them.
  */
+
+/** A row each, once a third agent has a reading. */
+const rowed = computed(() => fuels.value.length > 2);
 
 /** The window's name over the arcs, when every agent's leads with the same one. */
 const heading = computed(() => {
@@ -82,16 +87,31 @@ function refillParts(fuel: AgentFuel): string[] {
 function short(fuel: AgentFuel): boolean {
   return fuel.empty || (fuel.dry !== null && (fuel.refill === null || fuel.dry < fuel.refill));
 }
+
+/** A row's line under its share: when it runs dry first, else how long until it refills. */
+function rowLine(fuel: AgentFuel): string {
+  if (short(fuel)) return lastsLine(fuel);
+  return fuel.refill === null || fuel.refill <= now.value ? "" : length(fuel.refill - now.value);
+}
 </script>
 
 <template>
-  <section v-if="fuels.length" :class="['glass', 'fuel', 'dialed']" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 88 67.5 58" :aria-label="t('fuel.title')">
+  <section v-if="fuels.length" :class="['glass', 'fuel', rowed ? 'rowed' : 'dialed']" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 88 67.5 58" :aria-label="t('fuel.title')">
     <div class="gh">
       <span>{{ t("fuel.title") }}</span><span>{{ heading }}</span>
     </div>
     <i class="ghr" data-h="rule" data-fade="right" aria-hidden="true"></i>
-    <i v-if="fuels.length > 1" class="vr" data-h="rule" data-k=".6" aria-hidden="true"></i>
-    <div class="dials">
+    <div v-if="rowed" class="rows">
+      <div v-for="fuel in fuels" :key="fuel.agent" :class="['row', fuel.agent, { short: short(fuel) }]" :data-agent="fuel.agent" role="group" :aria-label="agentName(fuel.agent)" :title="ghostTitle(fuel)">
+        <AgentMark class="mk" :agent="fuel.agent" :size="14" />
+        <b class="share num">{{ share(fuel) }}</b>
+        <i class="lv" data-h="bar" data-max="100" :data-tone="short(fuel) ? 'bad' : fuel.agent" :data-v="Math.round(fuel.left)" aria-hidden="true"></i>
+        <span class="at num">{{ fuel.refill === null ? "" : moment(fuel.refill, now) }}</span>
+        <small :class="['sub', 'num', { bad: short(fuel) }]">{{ rowLine(fuel) }}</small>
+      </div>
+    </div>
+    <i v-if="!rowed && fuels.length > 1" class="vr" data-h="rule" data-k=".6" aria-hidden="true"></i>
+    <div v-if="!rowed" class="dials">
       <div v-for="fuel in fuels" :key="fuel.agent" :class="['dial', fuel.agent, { short: short(fuel) }]" :data-agent="fuel.agent" role="group" :aria-label="agentName(fuel.agent)" :title="ghostTitle(fuel)">
         <i
           class="dz"

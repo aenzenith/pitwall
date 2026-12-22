@@ -7,11 +7,12 @@ use serde_json::{json, Value};
 
 use super::super::board::{Column, NewImage};
 use super::super::radio::Caller;
-use super::world::{core_in, record, World, CLAUDE, CLAUDE_ENTRY, CODEX, CODEX_CHAT, CODEX_READ_ONLY, CODEX_SIDE};
+use super::world::{core_in, record, World, ANTIGRAVITY, CLAUDE, CLAUDE_ENTRY, CODEX, CODEX_CHAT, CODEX_READ_ONLY, CODEX_SIDE};
 use super::super::*;
 use crate::accounts::login_end::LoginEnd;
 use crate::chat::wire::ChatOutgoing;
 use crate::chat::ChatState;
+use crate::agent::antigravity::{AntigravityMode, AntigravityStart, Slug};
 use crate::start::{ChatStart, CodexChatStart, Start};
 
 /// The stand-ins a terminal tab starts: its shell, the agent, the shell that stays.
@@ -232,7 +233,7 @@ fn cards(world: &mut World) {
     }
 
     let mut settings = world.core.settings();
-    (settings.chat.open, settings.chat.codex_open) = ("chat".into(), "chat".into());
+    (settings.chat.open, settings.chat.codex_open, settings.chat.antigravity_open) = ("chat".into(), "chat".into(), "chat".into());
     world.core.set_settings(settings.clone());
     // Each agent that takes a card into a chat of its own.
     for agent in Agent::ALL.into_iter().filter(|agent| agent.caps().chat && agent.caps().follows()) {
@@ -240,7 +241,7 @@ fn cards(world: &mut World) {
         let start = Start::chosen(Some(agent.id()), None, None);
         let title = format!("to a chat of {}", agent.id());
         let give = |core: &Arc<Core>| core.board_give_with(&id, Give::New, Some(start), None).unwrap();
-        if agent == Agent::Codex { world.turn(&title, give) } else { world.road(&title, 1, give) };
+        if agent == Agent::Claude { world.road(&title, 1, give) } else { world.turn(&title, give) };
         world.core.board_delete(&id);
     }
     (settings.chat.open, settings.chat.codex_open) = ("terminal".into(), "terminal".into());
@@ -404,11 +405,25 @@ fn chats(world: &mut World) {
         ("codex: the account codex-side".into(), ChatOpen { agent: Agent::Codex, account: Some("codex-side".into()), prompt: said(), ..ChatOpen::default() }),
         ("codex: going on".into(), ChatOpen { agent: Agent::Codex, session: Some(CODEX_CHAT.into()), prompt: said(), ..ChatOpen::default() }),
     ]);
+    let antigravity = |model: Option<&str>, mode: AntigravityMode| ChatOpen { agent: Agent::Antigravity, antigravity: Some(AntigravityStart { model: model.and_then(Slug::parse), mode }), exact: true, prompt: said(), ..ChatOpen::default() };
+    roads.extend([
+        ("antigravity: as it starts by itself".to_string(), ChatOpen { agent: Agent::Antigravity, prompt: said(), ..ChatOpen::default() }),
+        ("antigravity: asks before each step".into(), antigravity(None, AntigravityMode::Asks)),
+        ("antigravity: planning first, with a model".into(), antigravity(Some("gemini-3.5-flash"), AntigravityMode::Plan)),
+        ("antigravity: going on".into(), ChatOpen { agent: Agent::Antigravity, session: Some(ANTIGRAVITY.into()), prompt: said(), ..ChatOpen::default() }),
+    ]);
     for (title, open) in roads {
+        // An Antigravity chat asks `agy` for its models before a model is given, and for its
+        // conversations twice before one goes on, as it is opened and right before it is loaded
+        // (each through the user's shell).
+        let asked = match open.agent {
+            Agent::Antigravity if open.session.is_some() => 4,
+            Agent::Antigravity if open.antigravity.is_some_and(|start| start.model.is_some()) => 2,
+            _ => 0,
+        };
         match open.agent {
             Agent::Claude => world.road(&title, 1, |core| chat(core, &path, open)),
-            Agent::Codex => world.turn(&title, |core| chat(core, &path, open)),
-            Agent::Antigravity => unreachable!("Antigravity has no chat"),
+            Agent::Codex | Agent::Antigravity => world.turns(&title, 1 + asked, |core| chat(core, &path, open)),
         };
     }
 
@@ -428,12 +443,16 @@ fn chats(world: &mut World) {
         ("codex: one that writes", ChatOpen { prompt: None, ..codex(Some("gpt-6.1-sol"), Some("auto"), None) }),
         ("codex: one that reads alone", ChatOpen { prompt: None, ..codex(None, Some("readOnly"), None) }),
         ("codex: going on", ChatOpen { agent: Agent::Codex, session: Some(CODEX_CHAT.into()), ..ChatOpen::default() }),
+        ("antigravity: going on, planning first", ChatOpen { agent: Agent::Antigravity, session: Some(ANTIGRAVITY.into()), antigravity: Some(AntigravityStart { model: None, mode: AntigravityMode::Plan }), exact: true, ..ChatOpen::default() }),
     ];
     for (title, open) in roads {
+        // Of an Antigravity conversation, its CLI's list is read first (`agy conversations list`):
+        // by the chat twice, as it opens and before it loads, by the terminal once.
+        let asked = if open.agent == Agent::Antigravity { 2 } else { 0 };
         let id = chat(&world.core, &path, open);
         ready(&world.core, id);
-        world.seen(&format!("{title}: the chat"), 1);
-        world.road(title, TAB, |core| core.chat_to_terminal(id).unwrap());
+        world.seen(&format!("{title}: the chat"), 1 + 2 * asked);
+        world.road(title, TAB + asked, |core| core.chat_to_terminal(id).unwrap());
     }
 }
 
@@ -482,6 +501,7 @@ fn radio(world: &mut World) {
         (json!({ "kind": "codex", "model": "gpt-6-luna", "mode": "readOnly", "account": "codex-side", "prompt": PROMPT }), TAB),
         (json!({ "kind": "chat", "model": "haiku", "mode": "plan" }), 1),
         (json!({ "kind": "codex-chat", "mode": "readOnly", "prompt": "Look at it" }), 1),
+        (json!({ "kind": "antigravity-chat", "mode": "plan", "prompt": "Look at it" }), 1),
     ];
     for (args, count) in roads {
         let title = args.to_string();
@@ -490,7 +510,7 @@ fn radio(world: &mut World) {
             let reply = core.radio_call(&Caller { cwd: calls.clone(), ppid: pid }, "tab_open", &args);
             assert!(!reply.error, "{}", reply.text);
         };
-        if args["kind"] == "codex-chat" { world.turn(&title, call) } else { world.road(&title, count, call) };
+        if args["kind"] == "codex-chat" || args["kind"] == "antigravity-chat" { world.turn(&title, call) } else { world.road(&title, count, call) };
     }
     fs::remove_file(listed).unwrap();
     agent.kill().unwrap();

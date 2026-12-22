@@ -54,6 +54,8 @@ const QUIT_KILL_MS: u64 = 600;
 const KILL_WAIT: Duration = Duration::from_secs(4);
 /// How long a holder found at a start is given to answer its connection.
 const ATTACH_WAIT: Duration = Duration::from_secs(2);
+/// How long a holder has to tell where its chat's log ends (`Held::log_last`).
+const STATUS_WAIT: Duration = Duration::from_secs(2);
 /// How long a quit that lets a holder run on waits for what was typed and not yet taken.
 const DRAIN_WAIT: Duration = Duration::from_secs(5);
 /// How many lines of a terminal's history come back with its screen at a start.
@@ -698,6 +700,12 @@ impl Held {
                 Err(_) => return false,
             }
         }
+    }
+
+    /// The last entry of a chat's log (`Status`'s `seq`): as the core attached, where what the
+    /// holder replays of it ends. None when the holder doesn't answer.
+    pub(super) fn log_last(&self) -> Option<u64> {
+        self.client.call(|op| Ctl::Status { op }, STATUS_WAIT).ok()?.get("seq").and_then(Value::as_u64)
     }
 
     /// Closes a chat's child's stdin once what was written before it went: Claude's CLI writes

@@ -430,11 +430,12 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "tab_open",
-        description: "Opens a new Claude or Codex terminal tab, or a Claude or Codex chat, in this project's terminal panel, in the background, \
+        description: "Opens a new terminal tab or chat of Claude, Codex or Antigravity in this project's terminal panel, in the background, \
                       with any of Pitwall's accounts of its agent: the user sees it there and can step in. Give it a `prompt` to start it \
                       on a job, then wait for it with tab_wait and read its answer with tab_result. The radio answers no dialog: for work \
-                      that writes files, pick the mode acceptEdits (a chat's auto, Codex's normal, a Codex chat's auto), else it stops at \
-                      the first permission and waits for the user; for a look only, plan (Codex's readOnly). No shell tab is opened over the radio.",
+                      that writes files, pick the mode acceptEdits (a chat's auto, Codex's normal, a Codex chat's auto, Antigravity's normal), \
+                      else it stops at the first permission and waits for the user; for a look only, plan (Codex's readOnly). No shell tab is \
+                      opened over the radio.",
         acts: true,
         default_on: false,
         arguments: || {
@@ -447,7 +448,7 @@ pub const TOOLS: &[Tool] = &[
                 },
                 "mode": {
                     "type": "string",
-                    "description": "Claude: normal, plan or acceptEdits. A chat: normal, plan, acceptEdits or auto. Codex: normal or readOnly. Antigravity: normal, asks (asks before each step) or plan. A Codex chat: readOnly, default (asks before each write and command), auto (writes in the project, asks to go outside it) or plan. The project's own when left out; a chat whose project names none starts in the mode the user set or last picked.",
+                    "description": "Claude: normal, plan or acceptEdits. A chat: normal, plan, acceptEdits or auto. Codex: normal or readOnly. Antigravity (and an Antigravity chat): normal, asks (asks before each step) or plan. A Codex chat: readOnly, default (asks before each write and command), auto (writes in the project, asks to go outside it) or plan. The project's own when left out; a chat whose project names none starts in the mode the user set or last picked.",
                 },
                 "name": { "type": "string", "description": "The tab's name. It takes its session's when left out." },
                 "account": {

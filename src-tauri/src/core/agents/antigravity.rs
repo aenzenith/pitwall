@@ -68,6 +68,11 @@ impl AgentCore for Antigravity {
         crate::process::is_antigravity(process)
     }
 
+    /// Its ACP server behind a shim (`core/chat/antigravity.rs`).
+    fn chat(&self) -> &'static dyn ChatAgent {
+        &Antigravity
+    }
+
     /// A `SIGTERM` puts its terminal back as it was (FACTS §10).
     fn leaves_modes_on(&self) -> bool {
         false
@@ -196,12 +201,37 @@ impl AgentCore for Antigravity {
         }
     }
 
-    fn no_reading(&self, _status: Status) -> (&'static str, &'static str) {
-        ("not read", "Pitwall doesn't read Antigravity's limits.")
+    fn fuel(&self, fuel: &Fuel) -> Held {
+        fuel.antigravity()
     }
 
+    /// Its 5-hour window's, else its week's (a free account has a week alone).
+    fn refill(&self, state: &UsageState) -> Option<u64> {
+        crate::fuel::refill_in(state, &["five_hour", "seven_day"])
+    }
+
+    /// Only just read, as Claude's: an older reading, kept while `agy` can't be asked, tells nothing
+    /// new.
+    fn alerts(&self, state: &UsageState, _window: &Window, _now: i64) -> bool {
+        state.status == Status::Ready
+    }
+
+    #[cfg(target_os = "macos")]
+    fn mark(&self) -> Option<&'static [u8]> {
+        Some(include_bytes!("../../../icons/tray-mark-antigravity.png"))
+    }
+
+    fn no_reading(&self, status: Status) -> (&'static str, &'static str) {
+        match status {
+            Status::SignedOut => ("not signed in, no reading", "Antigravity's CLI isn't signed in, so there is no reading of its limits."),
+            Status::Loading | Status::Ready => ("no reading yet", "Pitwall is reading Antigravity's limits for the first time. Ask again in a minute."),
+            _ => ("Pitwall couldn't read it", "Pitwall couldn't read Antigravity's limits through its CLI. It tries again by itself."),
+        }
+    }
+
+    /// What `agy usage` said.
     fn read_how(&self) -> &'static str {
-        "not read by Pitwall"
+        "as its CLI last told them"
     }
 }
 

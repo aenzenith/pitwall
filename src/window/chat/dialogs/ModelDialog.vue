@@ -5,7 +5,7 @@ import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
 import { t, type Key } from "../../../lib/i18n";
 import { useReturnFocus } from "../../../lib/dialogFocus";
-import { isCodexInfo } from "../../../lib/chat/agent";
+import { isShimInfo } from "../../../lib/chat/agent";
 import { isDraft } from "../../../lib/chat/draft";
 import { noteControl, peekChat } from "../../../lib/chat/store";
 import type { ChatEffort, ChatModelInfo } from "../../../lib/chat/wire";
@@ -43,9 +43,9 @@ useReturnFocus();
 /** The empty panel's chat box (lib/chat/draft): a start takes the model and the effort alone, so
  * thinking and Ultracode, which only a chat's Claude Code switches, aren't offered. */
 const draft = isDraft(props.id);
-/** A Codex chat: its models came with its start (the shim's `initialize`), and thinking and
- * Ultracode are Claude Code's alone. */
-const codex = isCodexInfo(props.info);
+/** A chat behind a shim (Codex's, Antigravity's): its models came with its start (the shim's
+ * `initialize`), and thinking and Ultracode are Claude Code's alone. */
+const codex = isShimInfo(props.info);
 
 const listed = useAsk<Listed>(() => props.id);
 const settings = useAsk<Settings>(() => props.id);

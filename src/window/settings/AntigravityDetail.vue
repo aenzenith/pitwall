@@ -14,7 +14,8 @@ import RadioSection from "./RadioSection.vue";
  * it turns on by itself once it is (unless the user turned it off). Off by the user's word: what that
  * means, and the way to take out what Pitwall put into it (its plugin, the radio's entry), which
  * stays. On: the hook (Pitwall's plugin, which `agy` runs with no approval of its own), and the team
- * radio. It has no fuel and no accounts. Everything here goes to the core by its own command.
+ * radio, and where its fuel shows, which Pitwall asks `agy` for (`agy usage`). It has no accounts.
+ * Everything here goes to the core by its own command.
  */
 const props = defineProps<{ info: AgentInfo; detail: AgentDetail | null }>();
 
@@ -55,6 +56,16 @@ const removeOffHook = () =>
     hookTakenOut.value = true;
   });
 const removeRadio = () => run("radio", () => api.agentRadioSet("antigravity", false));
+
+/** Where its fuel shows: on until the user unticks it. */
+const fuelInBar = computed(() => snapshot.value?.settings.agents?.antigravity?.fuelInBar !== false);
+const fuelInPopover = computed(() => snapshot.value?.settings.agents?.antigravity?.fuelInPopover !== false);
+
+/** A box of its fuel ticked or not: at once, by its own command. */
+function setFuel(where: { bar?: boolean; popover?: boolean }): void {
+  error.value = "";
+  api.agentSetFuel("antigravity", where).catch((reason) => (error.value = String(reason)));
+}
 </script>
 
 <template>
@@ -95,6 +106,23 @@ const removeRadio = () => run("radio", () => api.agentRadioSet("antigravity", fa
     </template>
 
     <template v-else>
+      <!-- Its fuel, as Codex's part has it (the same rows); no interval of its own: it is asked at
+           Claude's, and where Claude's has it, a title and what to know, with nothing to set. -->
+      <label data-h="row" class="check">
+        <input type="checkbox" role="switch" data-h="switch" :checked="fuelInBar" @change="setFuel({ bar: ($event.target as HTMLInputElement).checked })" />
+        <span>{{ t("settings.fuelInBar") }}</span>
+      </label>
+      <label data-h="row" class="check">
+        <input type="checkbox" role="switch" data-h="switch" :checked="fuelInPopover" @change="setFuel({ popover: ($event.target as HTMLInputElement).checked })" />
+        <span>{{ t("settings.fuelInPopover") }}</span>
+      </label>
+      <div class="hook">
+        <div class="hook-text">
+          <span>{{ t("settings.agents.fuelTitle") }}</span>
+          <small><Rich :text="t('settings.agents.fuelText.antigravity')"><template #agy><code>agy usage</code></template></Rich></small>
+        </div>
+      </div>
+
       <!-- The hook under its part's name: Pitwall installs its plugin, which agy runs at once. Its
            name and how it stands, what to know of it, and under them the one thing to do. -->
       <div class="section-label part-label">{{ t("setup.agents.hook") }}</div>
@@ -140,6 +168,22 @@ const removeRadio = () => run("radio", () => api.agentRadioSet("antigravity", fa
 
 <style scoped src="./settings.css"></style>
 <style scoped>
+/* A line that turns its switch from end to end: the kit lights it under the pointer, a little wider
+   than its words (SettingsView's `.check`). */
+.check {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  min-height: 46px;
+  margin: 0 -12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
 /* Its rows one under the other, as Claude's part's are (SettingsView: the pane's room). */
 .codex {
   display: flex;

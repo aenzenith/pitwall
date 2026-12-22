@@ -12,7 +12,10 @@ export type ChatState = "starting" | "idle" | "running" | "requires_action" | "e
 
 export type ChatExitReason = "closed" | "error" | "notFound" | "startFailed" | "elsewhere";
 
-export type ChatPermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "dontAsk" | CodexChatMode;
+export type ChatPermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "dontAsk" | CodexChatMode | AcpChatMode;
+/** An ACP chat's modes (Antigravity's, `chat/acp.rs`'s profile), its terminal's words: its own,
+ * asking before each step, planning first. */
+export type AcpChatMode = "normal" | "asks" | "plan";
 /** A Codex chat's modes (`start::CodexChatMode`): read-only, asks before each write and command
  * (`default`), writes in the project and asks to go outside it (`auto`), plan. Never full access. */
 export type CodexChatMode = "readOnly" | "default" | "auto" | "plan";
@@ -305,6 +308,8 @@ export type ChatSettings = {
   open: "terminal" | "chat";
   /** What a Codex button opens, and where an ended Codex session opens again ("Codex açılınca"). */
   codexOpen: "terminal" | "chat";
+  /** What an Antigravity button opens, and where an ended Antigravity session opens again. */
+  antigravityOpen: "terminal" | "chat";
   sendKey: "enter" | "mod-enter";
   /** What a chat starts in where nothing else names a mode (Settings › Claude › Sohbet). */
   mode: "default" | "auto";
@@ -335,6 +340,7 @@ export function voiceDelayOf(value: unknown): number {
 export const CHAT_DEFAULTS: ChatSettings = {
   open: "terminal",
   codexOpen: "terminal",
+  antigravityOpen: "terminal",
   sendKey: "enter",
   mode: "auto",
   suggestions: true,

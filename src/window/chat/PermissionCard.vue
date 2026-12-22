@@ -3,11 +3,12 @@ import { computed, nextTick, ref } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { alwaysOffer, field, inputText, lineDiff, mcpArguments, mcpOf, patchChanges, placeKey } from "../../lib/chat/cards";
+import { alwaysOffer, changeFields, field, inputText, lineDiff, mcpArguments, mcpOf, patchChanges, placeKey } from "../../lib/chat/cards";
 import { relativePath } from "../../lib/chat/composer";
 import type { CanUseToolRequest, ChatAnswer, PermissionDestination } from "../../lib/chat/wire";
 import { partOf } from "../../lib/agentParts";
 import { t, type Key } from "../../lib/i18n";
+import { agentKey } from "../../lib/format";
 import { agentOf } from "../../lib/types";
 import { api } from "../../lib/store";
 
@@ -35,6 +36,8 @@ const strict = computed(() => !!props.request.requires_user_interaction);
 /** A Codex chat's card: its "no" takes no words (Codex is told only that it was declined). */
 /** The card is the shim's (a Codex chat's): its answers are the shim's. */
 const codex = computed(() => partOf(agentOf(props.request.agent)).shimChat);
+/** Its agent takes a change edited before it is allowed. */
+const takesEdits = computed(() => partOf(agentOf(props.request.agent)).cardEdits);
 /** A Codex chat's file changes (`ApplyPatch`), each file with its lines. */
 const patches = computed(() => (tool.value === "ApplyPatch" ? patchChanges(input.value) : []));
 const PATCH_KINDS: Record<"add" | "delete" | "update", Key> = { add: "chatInput.perm.patch.add", delete: "chatInput.perm.patch.delete", update: "chatInput.perm.patch.update" };
@@ -43,9 +46,11 @@ const PATCH_KINDS: Record<"add" | "delete" | "update", Key> = { add: "chatInput.
 
 const file = computed(() => relativePath(field(input.value, "file_path") || field(input.value, "notebook_path"), props.path));
 
-/** Edit and Write can be changed before they are allowed ("edit first", V148). */
-const editKey = computed<"new_string" | "content" | null>(() => (tool.value === "Edit" ? "new_string" : tool.value === "Write" ? "content" : null));
-const original = computed(() => (editKey.value ? field(input.value, editKey.value) : ""));
+/** Edit and Write show their change whole, and can be changed before they are allowed ("edit
+ * first", V148) where their agent takes a change edited. */
+const fields = computed(() => changeFields(tool.value, takesEdits.value));
+const editKey = computed(() => fields.value.editable);
+const original = computed(() => (fields.value.shown ? field(input.value, fields.value.shown) : ""));
 const editing = ref(false);
 /** The words as the user left them: kept when the field closes (Esc, "show the diff"), sent with
  * the yes whenever they differ from Claude's. */
@@ -243,7 +248,7 @@ defineExpose({ key });
         <Icon name="file" :size="13" />
         <span class="cc-path" :title="file">{{ file }}</span>
         <span v-if="input.replace_all === true" class="cc-tag">{{ t("chatInput.perm.replaceAll") }}</span>
-        <button class="cc-link" type="button" data-h="btn" data-quiet :disabled="!!sent" @click="startEdit">{{ editing ? t("chatInput.perm.showDiff") : t("chatInput.perm.editFirst") }}</button>
+        <button v-if="takesEdits" class="cc-link" type="button" data-h="btn" data-quiet :disabled="!!sent" @click="startEdit">{{ editing ? t("chatInput.perm.showDiff") : t("chatInput.perm.editFirst") }}</button>
       </div>
       <textarea v-if="editing" v-model="edited" data-h="field" class="cc-textarea mono" spellcheck="false" :aria-label="t('chatInput.perm.editFirst')"></textarea>
       <div v-if="!editing || tool === 'Edit'" class="cc-diff selectable">
@@ -344,7 +349,7 @@ defineExpose({ key });
         <Spinner v-if="sent === 'no'" :size="11" /><span v-else class="cc-k">{{ choices.length }}</span>{{ t(codex ? "chatInput.perm.denyNow" : "chatInput.perm.deny") }}
       </button>
       <span class="cc-gap"></span>
-      <button class="cc-btn quiet" type="button" data-h="btn" data-quiet :disabled="!!sent" :title="t(codex ? 'chatInput.perm.stopTitle.codex' : 'chatInput.perm.stopTitle')" @click="stop">
+      <button class="cc-btn quiet" type="button" data-h="btn" data-quiet :disabled="!!sent" :title="t(agentKey('chatInput.perm.stopTitle', agentOf(request.agent)))" @click="stop">
         <Spinner v-if="sent === 'stop'" :size="11" /><span v-else class="cc-k">esc</span>{{ t("chatInput.perm.stop") }}
       </button>
     </div>

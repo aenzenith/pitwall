@@ -85,6 +85,12 @@ const modeAt = computed(() => Math.max(0, modes.value.findIndex((option) => opti
 /** When the agent's limit refills, while its reading knows. */
 const refill = computed(() => refillAt(fuel.value, now.value, agent.value));
 const refillTime = computed(() => (refill.value === null ? null : timeParams(refill.value, language.value)));
+/** The refill's moment beside the switch, with its day when it isn't today (a week's: `Tue 20:32`). */
+const refillShown = computed(() => {
+  if (!refillTime.value || refill.value === null) return null;
+  const day = momentDay(refill.value, agent.value, language.value, now.value);
+  return day ? `${day} ${refillTime.value.time}` : refillTime.value.time;
+});
 
 // The moment passed, or the reading lost it, while the panel was open: there is only now.
 watch(refill, (at) => {
@@ -332,7 +338,7 @@ onBeforeUnmount(() => {
           <button type="button" tabindex="-1" :aria-pressed="when === 'now'" @click="when = 'now'">{{ t("start.when.now") }}</button>
           <button type="button" tabindex="-1" :aria-pressed="when === 'refill'" @click="when = 'refill'">{{ t("start.when.refill") }}</button>
         </div>
-        <span class="gp-time">{{ refillTime.time }}</span>
+        <span class="gp-time">{{ refillShown }}</span>
       </div>
     </div>
 

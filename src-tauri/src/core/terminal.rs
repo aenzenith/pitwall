@@ -633,7 +633,8 @@ impl Core {
             let Some(listed) = self.antigravity_conversations() else {
                 return Err(t!("core.terminal.error.agyConversations"));
             };
-            if self.antigravity_running().is_some_and(|running| running.contains_key(session)) || listed.get(session) == Some(&true) {
+            // Nor one an Antigravity chat of Pitwall's holds, which its list calls idle.
+            if self.antigravity_running().is_some_and(|running| running.contains_key(session)) || listed.get(session) == Some(&true) || self.chat_writing(session) {
                 return Err(t!("core.terminal.error.openElsewhere.antigravity"));
             }
             agy = start.or_else(|| self.antigravity_mode_of(session));
@@ -1329,7 +1330,7 @@ impl Core {
         // An Antigravity conversation another process holds now, or that `agy` can't be asked of,
         // isn't started again (`agy` lets two write it). Its own list alone: a resting session's
         // stand-in runs on in the hook's.
-        if agent == Agent::Antigravity && self.antigravity_conversations().is_none_or(|list| list.get(session) == Some(&true)) {
+        if agent == Agent::Antigravity && (self.chat_writing(session) || self.antigravity_conversations().is_none_or(|list| list.get(session) == Some(&true))) {
             return false;
         }
         let agy = (agent == Agent::Antigravity).then(|| self.antigravity_mode_of(session)).flatten();

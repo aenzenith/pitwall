@@ -79,7 +79,7 @@ pub fn fill(world: &mut World) {
     day(world);
 
     // Delta on Claude, then on Codex (each agent it runs as): its earlier session stays among its own.
-    for agent in Agent::ALL.into_iter().filter(|agent| agent.caps().chat) {
+    for agent in Agent::ALL.into_iter().filter(|agent| agent.caps().assistant) {
         let mut settings = core.settings();
         settings.assistant.agent = agent.id().into();
         settings.assistant.account = Some(if agent == Agent::Claude { "side" } else { "codex-side" }.into());

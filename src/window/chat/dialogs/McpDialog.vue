@@ -3,7 +3,8 @@ import { computed, onMounted, reactive, ref } from "vue";
 
 import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
-import { isCodexInfo } from "../../../lib/chat/agent";
+import { infoAgent, isShimInfo } from "../../../lib/chat/agent";
+import { agentKey } from "../../../lib/format";
 import { t, type Key } from "../../../lib/i18n";
 import { api } from "../../../lib/store";
 import DialogFrame from "./DialogFrame.vue";
@@ -21,7 +22,7 @@ const props = defineProps<DialogProps>();
 const emit = defineEmits<{ close: [] }>();
 /** A Codex chat's servers are only listed: Codex's app server switches, reconnects and signs in
  * none of them for a chat. */
-const codex = computed(() => isCodexInfo(props.info));
+const codex = computed(() => isShimInfo(props.info));
 
 type Server = {
   name: string;
@@ -231,7 +232,7 @@ const rowId = (index: number) => `chat-mcp-${props.id}-${index}`;
 
     <NotAnswered v-if="actionError" :id="id" :state="state" :error="actionError" @done="frame?.close()" />
 
-    <p class="note">{{ t(codex ? "chatDialog.mcp.note.codex" : "chatDialog.mcp.note") }}</p>
+    <p class="note">{{ t(agentKey("chatDialog.mcp.note", infoAgent(props.info))) }}</p>
 
     <template #foot>
       <button type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>

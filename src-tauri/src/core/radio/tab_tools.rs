@@ -435,7 +435,7 @@ impl Core {
         (Reply::ok(lines.join("\n")), CallResult::Tabs { count })
     }
 
-    /// A new Claude or Codex terminal, or a Claude chat, in the project's panel, in the background
+    /// A new terminal or chat of an agent Pitwall follows, in the project's panel, in the background
     /// (`unasked`: it takes neither the view nor the keyboard): with the account `account` names,
     /// else the caller's own for its own agent, else the one in use. Never a shell.
     fn radio_tab_open(self: &Arc<Self>, agent: Agent, project: &ProjectView, session: &str, args: &Value) -> Outcome {

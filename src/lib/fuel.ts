@@ -105,10 +105,12 @@ const NAMES: Record<string, Key> = {
   seven_day_omelette: "fuel.name.design",
 };
 
-/** A limit's name: ours, else the API's, else its id without `seven_day_` (`Opus`). */
+/** A limit's name: ours, else the API's, else its id without `seven_day_` (`Opus`). Another model
+ * group's 5-hour window (Antigravity's `five_hour_g2`) is its group's name and the session's. */
 export function windowName(window: UsageWindow, translate: (key: Key) => string): string {
   const key = NAMES[window.id];
   if (key) return translate(key);
+  if (window.name && window.id.startsWith("five_hour_")) return `${window.name} · ${translate("fuel.session")}`;
   if (window.name) return window.name;
   const bare = window.id.replace(/^seven_day_/, "").replace(/_/g, " ");
   return bare.charAt(0).toUpperCase() + bare.slice(1);
@@ -201,6 +203,9 @@ const ERRORS: Record<UsageError | "unknown", [Key, Key]> = {
   badResponse: ["fuel.error.badResponse", "fuel.error.badResponseHint"],
   credentials: ["fuel.error.credentials", "fuel.error.credentialsHint"],
   keychain: ["fuel.error.keychain", "fuel.error.keychainHint"],
+  // Antigravity's: its CLI couldn't be asked, or what it said couldn't be read.
+  agy: ["fuel.error.agy", "fuel.error.agyHint"],
+  agyAnswer: ["fuel.error.agyAnswer", "fuel.error.agyAnswerHint"],
   unknown: ["fuel.error.unknown", "fuel.error.unknownHint"],
 };
 

@@ -636,6 +636,11 @@ function submit(priority: "next" | "now"): void {
   if (shell.value) {
     const line = typed.slice(1).trim();
     if (!line) return;
+    const noShell = partOf(agentOf(props.agent)).noShell;
+    if (noShell) {
+      say(t(noShell));
+      return;
+    }
     remember(typed);
     emit("shell", line);
     clearAfterSend(true);
@@ -726,7 +731,7 @@ function recallDown(el: HTMLTextAreaElement): boolean {
 }
 
 function cycleMode(): void {
-  emit("control", { kind: "setMode", mode: nextMode(props.mode, model.value, codex.value) });
+  emit("control", { kind: "setMode", mode: nextMode(props.mode, model.value, partOf(agentOf(props.agent)).chatModes ?? false) });
 }
 
 /** Ctrl+S: the draft put aside, or the one put aside back. */
@@ -833,18 +838,14 @@ const MODES: Record<string, Key> = {
   auto: "chatInput.mode.auto",
   dontAsk: "chatInput.mode.dontAsk",
 };
-/** A Codex chat's modes in its own words: it asks before each write and command by default, and
- * auto writes in the project, asking to go outside it. */
-const CODEX_MODE_KEYS: Record<string, Key> = {
-  readOnly: "chatInput.mode.readOnly",
-  default: "chatInput.mode.default.codex",
-  auto: "chatInput.mode.auto.codex",
-  plan: "chatInput.mode.plan",
-};
 /** A Codex chat (its app server behind the core's shim): Claude Code's own chips stay away. */
 /** The chat is Codex's, behind the shim: its modes and words are the shim's. */
 const codex = computed(() => partOf(agentOf(props.agent)).shimChat);
-const modeLabel = computed(() => t((codex.value ? CODEX_MODE_KEYS : MODES)[props.mode ?? "default"] ?? "chatInput.mode.default"));
+const modeLabel = computed(() => {
+  const part = partOf(agentOf(props.agent));
+  const mode = props.mode ?? part.chatModes?.[0] ?? "default";
+  return t((part.chatModes ? part.chatModeKey(mode) : MODES[mode]) ?? "chatInput.mode.default");
+});
 const modeIcon = computed(() => MODE_ICONS[(props.mode ?? "default") as keyof typeof MODE_ICONS] ?? MODE_ICONS.default);
 
 const EFFORTS: Record<string, Key> = {

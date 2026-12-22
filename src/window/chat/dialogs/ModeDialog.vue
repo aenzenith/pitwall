@@ -5,7 +5,8 @@ import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
 import { useReturnFocus } from "../../../lib/dialogFocus";
 import { t, type Key } from "../../../lib/i18n";
-import { isCodexInfo } from "../../../lib/chat/agent";
+import { partOf } from "../../../lib/agentParts";
+import { infoAgent } from "../../../lib/chat/agent";
 import { modelOf } from "../../../lib/chat/commands";
 import { isDraft, START_MODES } from "../../../lib/chat/draft";
 import { peekChat } from "../../../lib/chat/store";
@@ -47,7 +48,17 @@ const CODEX: Mode[] = [
   { id: "plan", name: "chatDialog.mode.plan", note: "chatDialog.mode.planNote.codex" },
   { id: "readOnly", name: "chatDialog.mode.readOnly", note: "chatDialog.mode.readOnlyNote" },
 ];
-const codex = isCodexInfo(props.info);
+/** An Antigravity chat's three, its terminal's (`chat/acp.rs`): its own way, asking before each
+ * step, planning first. */
+const ANTIGRAVITY: Mode[] = [
+  { id: "normal", name: "start.mode.normal", note: "chatDialog.mode.normalNote.antigravity" },
+  { id: "asks", name: "start.agyMode.asks", note: "chatDialog.mode.asksNote.antigravity" },
+  { id: "plan", name: "chatDialog.mode.plan", note: "chatDialog.mode.planNote.antigravity" },
+];
+const agent = infoAgent(props.info);
+const codex = agent !== "claude";
+/** A mode's icon: Antigravity's words are drawn as its terminal's chip draws them. */
+const iconOf = (mode: ChatPermissionMode) => MODE_ICONS[agent === "antigravity" ? partOf("antigravity").modeIcon(mode) : (mode as keyof typeof MODE_ICONS)] ?? MODE_ICONS.default;
 
 const menu = ref<HTMLElement | null>(null);
 const listEl = ref<HTMLElement | null>(null);
@@ -66,7 +77,7 @@ const place = useChipMenu({
 });
 
 /** The empty panel's chat box offers the modes a chat starts in (lib/chat/draft). */
-const modes = codex ? CODEX : isDraft(props.id) ? ALL.filter((mode) => START_MODES.includes(mode.id)) : ALL;
+const modes = agent === "antigravity" ? ANTIGRAVITY : codex ? CODEX : isDraft(props.id) ? ALL.filter((mode) => START_MODES.includes(mode.id)) : ALL;
 
 /** The chat's model as it runs now (a switch made here, else the last turn's, else the CLI's
  * default): auto is off only where its row says so. */
@@ -139,7 +150,7 @@ const rowId = (index: number) => `chat-mode-${props.id}-${index}`;
           pick(mode);
         "
       >
-        <span class="mark lead"><ChatIcon :name="MODE_ICONS[mode.id]" :size="14" /></span>
+        <span class="mark lead"><ChatIcon :name="iconOf(mode.id)" :size="14" /></span>
         <span class="text">
           <span class="name">{{ t(mode.name) }}</span>
           <span class="desc">{{ t(off(mode) ? "chatDialog.mode.autoOff" : mode.note) }}</span>

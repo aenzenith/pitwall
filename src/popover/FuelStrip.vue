@@ -5,8 +5,10 @@ import { computed } from "vue";
 import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
 import { accountInUse, accountName, severalAccounts } from "../lib/accounts";
+import { partOf } from "../lib/agentParts";
 import { agentName, agentOn } from "../lib/agents";
 import { codexFuel } from "../lib/codexFuel";
+import { agentKey } from "../lib/format";
 import { clockText, cluster, dayClockText, errorKeys, isStale, LOW_LEFT, percentText, type ClusterDial } from "../lib/fuel";
 import { language, t } from "../lib/i18n";
 import type { Page } from "../lib/pages";
@@ -21,8 +23,9 @@ import FuelDial from "./FuelDial.vue";
 // is off, before the first reading, and for an account without plan limits. With Codex's dials
 // to show too (Settings › Agents › Codex), the strip is two halves side by side, Claude's and
 // Codex's, each its agent's mark, its lead dial and share and when that refills; each half opens
-// the page on its agent. Codex's alone (Claude's box off) is the whole strip as Claude's is, its
-// mark beside its share.
+// the page on its agent. With Antigravity's too, the strip is three parts, each its mark, its
+// dial, its share and when it refills alone. Another agent's alone (Claude's box off) is the whole
+// strip as Claude's is, its mark beside its share.
 
 /** A dial as the strip writes it: `share` is what is left, as the language writes a percent;
  * `when` the moment it refills alone (a week's with its weekday), none before it started. */
@@ -51,11 +54,12 @@ function tag(limits: UsageState): string {
   }
 }
 
-/** Why there is no reading, as the Fuel page's notice heads it; null while one is on its way. */
-function title(limits: UsageState): string | null {
+/** Why there is no reading of `agent`'s limits, as the Fuel page's notice heads it; null while
+ * one is on its way. */
+function title(limits: UsageState, agent: Agent): string | null {
   switch (limits.status) {
     case "signedOut":
-      return t("fuel.state.signedOut.title");
+      return t(agentKey("fuel.state.signedOut.title", agent));
     case "expired":
       return t("fuel.state.expired.title");
     case "rateLimited":
@@ -75,9 +79,9 @@ function drawn(dial: ClusterDial): Drawn {
   return { key: dial.key, left: dial.left, name, caption: dial.caption, when, share: percentText(dial.left, language.value), low: dial.left <= LOW_LEFT };
 }
 
-const shown = computed<Shown | null>(() => {
-  const limits = fuel.value?.limits;
-  if (!limits || !agentOn("claude") || !snapshot.value?.settings.fuelInPopover) return null;
+/** The strip of an agent whose limits Pitwall asks for (Claude's, Antigravity's). */
+function asked(agent: Agent, limits: UsageState | null | undefined): Shown | null {
+  if (!limits) return null;
   if (limits.usage) {
     const { windows, dials } = cluster(limits.usage, now.value, t, language.value);
     // An API-key account has no plan limits to draw; Extra usage alone is no cluster.
@@ -87,9 +91,11 @@ const shown = computed<Shown | null>(() => {
     const stale = isStale(limits);
     return { kind: "dials", lead: drawn(lead), rest: dials.filter((dial) => dial !== lead).map(drawn), stale, why: stale ? tag(limits) : null };
   }
-  const text = title(limits);
+  const text = title(limits, agent);
   return text ? { kind: "line", text } : null;
-});
+}
+
+const shown = computed<Shown | null>(() => (agentOn("claude") && snapshot.value?.settings.fuelInPopover ? asked("claude", fuel.value?.limits) : null));
 
 /** One agent's half of the strip while Codex's dials show: its lead dial alone. `note`: the
  * dial's name and when it refills, the time alone (half a strip has no room for more), `tip` the
@@ -100,12 +106,14 @@ function emptyHalf(agent: Agent, note: string): Half {
   return { agent, left: 0, name: note, share: "—", note, tip: note, low: false, stale: true, empty: true };
 }
 
-/** An agent's strip as its half: its lead dial alone. */
-function half(agent: Agent, strip: Shown): Half {
+/** An agent's strip as its half: its lead dial alone. A third (`third`) says when it refills
+ * alone, its dial's name being its tip. */
+function half(agent: Agent, strip: Shown, third: boolean): Half {
   if (strip.kind === "line") return emptyHalf(agent, strip.text);
   const lead = strip.lead;
   const tip = `${lead.name} · ${lead.caption}`;
-  return { agent, left: lead.left, name: lead.name, share: lead.share, note: `${lead.name} · ${lead.when ?? lead.caption}`, tip, low: lead.low, stale: strip.stale, empty: false };
+  const when = lead.when ?? lead.caption;
+  return { agent, left: lead.left, name: lead.name, share: lead.share, note: third ? when : `${lead.name} · ${when}`, tip, low: lead.low, stale: strip.stale, empty: false };
 }
 
 /** Codex's strip, as Claude's: while Codex is on and its box is ticked. Its limits are its own
@@ -120,10 +128,27 @@ const codexShown = computed<Shown | null>(() => {
   return { kind: "dials", lead: drawn(lead), rest: dials.filter((dial) => dial !== lead).map(drawn), stale: false, why: null };
 });
 
-/** The halves, Claude's first, while both have something to say. */
+/** Antigravity's strip, as Claude's: while it is on and its box is ticked. */
+const antigravityShown = computed<Shown | null>(() => {
+  if (!agentOn("antigravity") || snapshot.value?.settings.agents?.antigravity?.fuelInPopover === false) return null;
+  return asked("antigravity", partOf("antigravity").fuel(fuel.value)?.limits);
+});
+
+/** Each agent's strip that has something to say, Claude's first. */
+const strips = computed(() =>
+  (
+    [
+      ["claude", shown.value],
+      ["codex", codexShown.value],
+      ["antigravity", antigravityShown.value],
+    ] as Array<[Agent, Shown | null]>
+  ).filter((pair): pair is [Agent, Shown] => pair[1] !== null),
+);
+
+/** The halves (thirds with three agents), while more than one has something to say. */
 const halves = computed<Half[] | null>(() => {
-  const [claude, codex] = [shown.value, codexShown.value];
-  return claude && codex ? [half("claude", claude), half("codex", codex)] : null;
+  const list = strips.value;
+  return list.length > 1 ? list.map(([agent, strip]) => half(agent, strip, list.length > 2)) : null;
 });
 
 /** With more than one Claude account, the one in use: named beside its share (or before why
@@ -134,9 +159,10 @@ const account = computed(() => (severalAccounts.value && accountInUse.value ? ac
  * mark to say whose. */
 const single = computed(() => {
   if (halves.value) return null;
-  if (shown.value) return { agent: "claude" as Agent, strip: shown.value, account: account.value, marked: false };
-  if (codexShown.value) return { agent: "codex" as Agent, strip: codexShown.value, account: null, marked: true };
-  return null;
+  const [one] = strips.value;
+  if (!one) return null;
+  const [agent, strip] = one;
+  return agent === "claude" ? { agent, strip, account: account.value, marked: false } : { agent, strip, account: null, marked: true };
 });
 
 /** Pitwall's window, on the Fuel page (on `agent`'s part, from a half): the way the switcher's `/`
@@ -152,7 +178,7 @@ function openFuel(agent?: Agent): void {
   <!-- Claude's and Codex's halves, side by side: each its own button. -->
   <footer v-if="halves" class="fuelstrip">
     <i class="fuelstrip-edge" data-h="rule" aria-hidden="true"></i>
-    <span class="fuelstrip-halves">
+    <span :class="['fuelstrip-halves', { thirds: halves.length > 2 }]">
       <template v-for="(half, at) in halves" :key="half.agent">
         <span v-if="at > 0" class="fuelstrip-rule" data-h="rule" aria-hidden="true"></span>
         <button
@@ -246,6 +272,18 @@ function openFuel(agent?: Agent): void {
   flex-direction: row;
   align-items: center;
   gap: 10px;
+}
+
+/* Three agents' thirds: a little closer, their words cut rather than wrapped. */
+.thirds .fuelstrip-open.half {
+  gap: 7px;
+  padding: 7px 5px;
+}
+
+.thirds .fuelstrip-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .half .fuelstrip-top,

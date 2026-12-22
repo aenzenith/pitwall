@@ -12,6 +12,7 @@ import type { AgentFuel, AgentsFuel, AssistantSettings, ClaudeStart, DayProject,
 import type { Agent } from "./types";
 import { agyModelName } from "./agyModels";
 import type { ChatSettings } from "./chat/wire";
+import { ACP_MODES, CODEX_MODES as CODEX_CHAT_MODES } from "./chat/agent";
 
 /** An agent's part of a start, as a file keeps it: none of either is the agent's own. */
 export type StartPart = { model?: string; mode?: string };
@@ -124,6 +125,15 @@ export type AgentPart = {
   /** Its chat is the agent behind Pitwall's shim (Codex's app server, `chat/codex.rs`): its modes,
    * its cards' words and the answers they take are the shim's, not Claude Code's. */
   shimChat: boolean;
+  /** The modes a chat of it can be in, as its menu lists them and Shift+Tab goes through them;
+   * none: Claude Code's own (`nextMode`'s cycle). */
+  chatModes: readonly string[] | null;
+  /** A mode of its chat as the composer's chip names it; none: Claude Code's word for it. */
+  chatModeKey(mode: string): Key | null;
+  /** A card of its chat may be allowed with its change edited first ("Edit first"). */
+  cardEdits: boolean;
+  /** Why its chat runs no `!` line (it would skip the steps the agent asks about); none: it runs one. */
+  noShell: Key | null;
   /** Its auto mode draws an offer over its input once it blocked a command (lib/blockedOffer). */
   blockedOffer: boolean;
   /** Its accounts' claude.ai sign-in ends, as its CLI says (accounts' `login_end`). */
@@ -177,6 +187,14 @@ function five(limits: UsageState | undefined, ids: string[], now: number): numbe
 }
 
 const AGY_MODES: Record<string, Key> = { normal: "start.mode.normal", asks: "start.agyMode.asks", plan: "start.mode.plan" };
+/** A Codex chat's modes in its own words: it asks before each write and command by default, and
+ * auto writes in the project, asking to go outside it. */
+const CODEX_CHAT_KEYS: Record<string, Key> = {
+  readOnly: "chatInput.mode.readOnly",
+  default: "chatInput.mode.default.codex",
+  auto: "chatInput.mode.auto.codex",
+  plan: "chatInput.mode.plan",
+};
 
 /** A start kept in two fields of a project's settings (Claude's, Codex's). */
 function fieldsStart(model: "claudeModel" | "codexModel", mode: "claudeMode" | "codexMode"): Pick<AgentPart, "projectStart" | "withProjectStart"> {
@@ -223,6 +241,10 @@ function laterStart(id: string): Pick<AgentPart, "kept" | "withModel" | "withMod
 
 function codexFuelOf(fuel: Fuel | null): AgentFuel | null {
   return (fuel as AgentsFuel | null)?.codex ?? null;
+}
+
+function antigravityFuelOf(fuel: Fuel | null): AgentFuel | null {
+  return (fuel as AgentsFuel | null)?.antigravity ?? null;
 }
 
 export const AGENT_PARTS: Record<Agent, AgentPart> = {
@@ -282,6 +304,10 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
     seenElsewhere: true,
     rewinds: true,
     shimChat: false,
+    chatModes: null,
+    chatModeKey: () => null,
+    cardEdits: true,
+    noShell: null,
     blockedOffer: true,
     signInEnds: true,
     heard: false,
@@ -370,6 +396,10 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
     seenElsewhere: false,
     rewinds: false,
     shimChat: true,
+    chatModes: CODEX_CHAT_MODES,
+    chatModeKey: (mode) => CODEX_CHAT_KEYS[mode] ?? null,
+    cardEdits: true,
+    noShell: null,
     blockedOffer: false,
     signInEnds: false,
     heard: true,
@@ -403,8 +433,10 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
       refill: "overview.road.refill.antigravity",
       dry: "overview.road.dry.antigravity",
       placeholder: "terminal.empty.placeholder.antigravity",
-      // It has no fuel: its pace is never told.
-      pace: { session: PACE, week: WEEK_PACE },
+      pace: {
+        session: { ...PACE, idle: "fuel.pace.idle.antigravity", empty: "fuel.pace.empty.antigravity", out: "fuel.pace.out.antigravity" },
+        week: { ...WEEK_PACE, idle: "fuel.pace.week.idle.antigravity", empty: "fuel.pace.week.empty.antigravity", out: "fuel.pace.week.out.antigravity" },
+      },
       card: {
         permissionTool: "sessions.card.permissionTool.antigravity",
         permission: "sessions.card.permission.antigravity",
@@ -426,29 +458,36 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
     modelWeeks: false,
     modeKey: (mode) => AGY_MODES[mode] ?? "start.mode.normal",
     modeIcon: (mode) => (mode === "plan" ? "plan" : "default"),
-    // No limits of it are read, no tokens counted and no accounts kept.
-    fuel: () => null,
-    onFuelPage: () => false,
-    refill: () => null,
-    refillsByDay: false,
+    // Its limits are what `agy usage` says (the core's antigravity_usage.rs); no tokens are counted
+    // and no accounts kept.
+    fuel: (fuel) => antigravityFuelOf(fuel),
+    onFuelPage: (fuel) => !!antigravityFuelOf(fuel),
+    refill: (fuel, now) => five(antigravityFuelOf(fuel)?.limits, ["five_hour", "seven_day"], now),
+    refillsByDay: true,
     projectSpend: () => null,
     daySpend: () => null,
     emptyDay: false,
     accountEvent: (name) => `antigravity-${name}`,
     accounts: () => [],
     radioOn: (settings) => !!settings?.agents?.antigravity?.radio,
-    opensChat: () => false,
+    opensChat: (chat) => chat.antigravityOpen === "chat",
     // Its mode is given again at every reopening (the core's), so the line names none.
     resumeLine: (id) => `agy --conversation ${id}`,
     seenElsewhere: false,
     rewinds: false,
-    shimChat: false,
+    // Its ACP server, behind the core's shim (`chat/acp.rs`), in the modes of its terminal.
+    shimChat: true,
+    chatModes: ACP_MODES,
+    chatModeKey: (mode) => AGY_MODES[mode] ?? null,
+    // ACP allows a change only as the agent proposed it.
+    cardEdits: false,
+    noShell: "chatInput.notice.antigravityShell",
     blockedOffer: false,
     signInEnds: false,
     heard: false,
     tabsAsChat: false,
     chatTakesStart: false,
-    chatIdTold: false,
+    chatIdTold: true,
     newTab: "terminal.newAntigravity",
     newChat: "chat.agent.antigravity",
     pane: { tab: "panes.antigravity", with: "terminal.antigravityWith", mode: "plan", modeKey: "start.mode.plan" },

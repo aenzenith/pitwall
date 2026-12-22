@@ -25,5 +25,29 @@ export function isCodexInfo(info: ChatInfo | null | undefined): boolean {
   return !!info?.capabilities?.includes("codex");
 }
 
+/** Whether the process that said `info` is an ACP agent's behind the core's shim
+ * (`src-tauri/src/chat/acp.rs`: Antigravity's), which names its agent beside `acp`. */
+export function isAcpInfo(info: ChatInfo | null | undefined): boolean {
+  return !!info?.capabilities?.includes("acp");
+}
+
+/** The agent whose process said `info`: Codex's, an ACP agent's by the name it gives, else
+ * Claude's. */
+export function infoAgent(info: ChatInfo | null | undefined): Agent {
+  if (isCodexInfo(info)) return "codex";
+  const named = isAcpInfo(info) ? info?.capabilities?.find((word) => word !== "acp" && isAgent(word)) : undefined;
+  return named && isAgent(named) ? named : "claude";
+}
+
+/** Whether the process that said `info` is an agent's behind one of the core's shims (Codex's,
+ * an ACP agent's): what is Claude Code's alone is no chat of its. */
+export function isShimInfo(info: ChatInfo | null | undefined): boolean {
+  return isCodexInfo(info) || isAcpInfo(info);
+}
+
+/** An ACP chat's modes, the words of its terminal's start: its agent's own, asking before each
+ * step, planning first. */
+export const ACP_MODES = ["normal", "asks", "plan"] as const;
+
 /** A Codex chat's modes in the order its menu lists them and Shift+Tab goes through them. */
 export const CODEX_MODES = ["default", "auto", "plan", "readOnly"] as const;

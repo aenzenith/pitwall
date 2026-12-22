@@ -2,7 +2,7 @@
 // today), how long, how long ago, and a translated sentence cut where its value goes so that the
 // value can be set apart (a bold number) without a key of its own.
 
-import { clock, duration } from "../../lib/day";
+import { clock, longDuration } from "../../lib/day";
 import { agentKey, ago } from "../../lib/format";
 import { language, t, type Key } from "../../lib/i18n";
 import type { LaneAgent } from "../../lib/overview";
@@ -41,9 +41,9 @@ export function hoursText(hours: number): string {
   return t("overview.hours", { count: format.format(Math.round(hours * 10) / 10) });
 }
 
-/** `14 min`, `1 h 05 min`. */
+/** `14 min`, `1 h 05 min`, `5 d 2 h`. */
 export function length(ms: number): string {
-  return duration(ms);
+  return longDuration(ms);
 }
 
 /** `3 min ago`. */

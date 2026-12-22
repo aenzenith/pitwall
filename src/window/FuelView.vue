@@ -7,10 +7,10 @@ import Icon from "../components/Icon.vue";
 import Rich from "../components/Rich.vue";
 import Spinner from "../components/Spinner.vue";
 import { accountInUse, accountName, askLoginEnds, loginEndedOn, severalAccounts } from "../lib/accounts";
-import { agentName, multiAgent } from "../lib/agents";
+import { agentInfo, agentName, multiAgent } from "../lib/agents";
 import { partOf } from "../lib/agentParts";
 import { fuelAgents, fuelPicked as picked, fuelShown as agent } from "../lib/codexFuel";
-import { duration } from "../lib/day";
+import { longDuration } from "../lib/day";
 import { agentKey, ago } from "../lib/format";
 import { chatGptShares, clockText, cluster, errorKeys, isStale, leftAtRefill, pace as paceOf } from "../lib/fuel";
 import { language, t } from "../lib/i18n";
@@ -48,6 +48,11 @@ const MIN_SPIN_MS = 500;
 const multi = computed(() => multiAgent.value && fuelAgents.value.length > 1);
 /** The picked agent's limits are what it heard itself (Codex's), not what Pitwall asked. */
 const heard = computed(() => partOf(agent.value).heard);
+
+/** The picked agent's tokens are counted, and its accounts kept (Antigravity's are neither): what
+ * shows of them is drawn only then. */
+const counts = computed(() => agentInfo(agent.value)?.caps.tokens !== false);
+const hasAccounts = computed(() => agentInfo(agent.value)?.caps.accounts !== false);
 
 /** The picked agent's part of the payload: its limits, today's tokens. */
 const part = computed(() => partOf(agent.value).fuel(fuel.value));
@@ -89,9 +94,9 @@ const extraOnGauge = computed(() => gauges.value.extraOnGauge);
 /** The limits without a dial, listed under the cluster on request; one never used isn't worth a line. */
 const rest = computed(() => windows.value.filter((window) => window.used > 0 && ![session.value, gauges.value.week, gauges.value.side].includes(window)));
 
-/** How long until it refills, in hours and minutes. */
+/** How long until it refills, in hours and minutes (a week's in days and hours). */
 function until(window: UsageWindow): string | null {
-  return window.resetsAt !== null && window.resetsAt > now.value ? duration(window.resetsAt - now.value) : null;
+  return window.resetsAt !== null && window.resetsAt > now.value ? longDuration(window.resetsAt - now.value) : null;
 }
 
 /** When the reading was taken: the pace and the ghost needles are worked out from it. */
@@ -142,7 +147,7 @@ const notice = computed<Notice | null>(() => {
   }
   switch (state.status) {
     case "signedOut":
-      return { kind: "signedOut", tag: t("fuel.state.signedOut.tag"), title: t("fuel.state.signedOut.title"), body: t("fuel.state.signedOut.body") };
+      return { kind: "signedOut", tag: t("fuel.state.signedOut.tag"), title: t(agentKey("fuel.state.signedOut.title", agent.value)), body: t(agentKey("fuel.state.signedOut.body", agent.value)) };
     case "expired": {
       // Past its sign-in's end, as Claude Code says it: only signing in again renews it.
       const inUse = accountInUse.value;
@@ -443,7 +448,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
               </button>
             </span>
             <span class="rule-v" data-h="rule" aria-hidden="true"></span>
-            <AccountPanel :key="agent" :agent="agent" plan data-swap @add="openSettings('addAccount')" @manage="openSettings('accounts')" />
+            <AccountPanel v-if="hasAccounts" :key="agent" :agent="agent" plan data-swap @add="openSettings('addAccount')" @manage="openSettings('accounts')" />
           </div>
           <!-- Across from it, for a moment after a switch: what new sessions open with, and how its
                MCP servers went. Held over the page: nothing moves as it comes and goes. -->
@@ -459,6 +464,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
                   <Rich v-if="notice.kind === 'signedOut' || notice.kind === 'ended'" :text="notice.body">
                     <template #claude><code>claude</code></template>
                     <template #codex><code>codex</code></template>
+                    <template #agy><code>agy</code></template>
                     <template #login><code>/login</code></template>
                   </Rich>
                   <template v-else>{{ notice.body }}</template>
@@ -511,7 +517,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
                computer and the leading window's pace, parted by a line, the foot under them. They stay
                where they are at a switch, their words fading in. -->
           <div v-if="(windows.length || today) && !unreadOnly" class="lower">
-            <TripComputer ref="trip" :window="lead" :read-at="limits?.fetchedAt ?? now" :today="today" :stale="stale" :agent="agent" />
+            <TripComputer ref="trip" :window="lead" :read-at="limits?.fetchedAt ?? now" :today="today" :counts="counts" :stale="stale" :agent="agent" />
             <Transition :css="false" @enter="paceIn" @leave="paceOut">
               <SessionPace v-if="lead" ref="pace" :window="lead" :read-at="limits?.fetchedAt ?? now" :now="now" :stale="stale" :agent="partOf(agent).bare ? undefined : agent" />
             </Transition>
@@ -534,7 +540,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
         :last-read="heard && limits?.fetchedAt ? { at: limits.fetchedAt, now, chatGpt: chatGptShares(limits.plan) } : null"
       />
       </div>
-      <FuelToday v-if="!firstLoad && !unreadOnly" class="today" :agent="agent" :today="today" :stale="stale" />
+      <FuelToday v-if="!firstLoad && !unreadOnly && counts" class="today" :agent="agent" :today="today" :stale="stale" />
     </div>
     <AccountRenewDialog v-if="renewing" :account="renewing" @close="renewing = null" />
   </div>

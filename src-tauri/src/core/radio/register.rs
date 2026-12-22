@@ -265,6 +265,13 @@ pub(in crate::core) fn agy(line: &str) -> Option<(Option<i32>, String)> {
     run(Agent::Antigravity, line, None).map(|said| (said.code, said.text))
 }
 
+/// `agy`'s exit code for `line` alone: what it prints, on either stream, goes nowhere (the shell
+/// sends both to the null device), so nothing of it is read.
+pub(in crate::core) fn agy_code(line: &str) -> Option<i32> {
+    let quiet = if cfg!(windows) { format!("{line} >NUL 2>&1") } else { format!("{line} >/dev/null 2>&1") };
+    run(Agent::Antigravity, &quiet, None).and_then(|said| said.code)
+}
+
 fn agy_add_line(app: &Path) -> String {
     format!("agy mcp add {SERVER_NAME} -- {} {MCP_FLAG}", quote(&app.to_string_lossy()))
 }

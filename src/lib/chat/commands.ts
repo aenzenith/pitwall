@@ -7,7 +7,7 @@
 // the tables here, so one Claude Code makes headless later is simply sent.
 
 import { fuzzy } from "../fuzzy";
-import { CODEX_MODES, isCodexInfo } from "./agent";
+import { CODEX_MODES, isAcpInfo, isCodexInfo } from "./agent";
 import { t, type Key } from "../i18n";
 import type { ChatDialogKind, ChatDialogOpen } from "./ui";
 import type { ChatCommand, ChatControl, ChatEffort, ChatInfo, ChatModelInfo, ChatPermissionMode } from "./wire";
@@ -94,6 +94,12 @@ const CODEX_OWN: { name: string; key: Key; hint?: Key }[] = [
   { name: "model", key: "chatInput.cmd.model" },
   { name: "mcp", key: "chatInput.cmd.mcp" },
   { name: "plan", key: "chatInput.cmd.plan.codex", hint: "chatInput.hint.plan" },
+];
+
+/** An ACP chat's own (Antigravity's): its model and plan mode, beside what its agent lists. */
+const ACP_OWN: { name: string; key: Key; hint?: Key }[] = [
+  { name: "model", key: "chatInput.cmd.model" },
+  { name: "plan", key: "chatInput.cmd.plan.antigravity", hint: "chatInput.hint.plan" },
 ];
 
 /** Only Claude Code's terminal UI has these (inventory part 2, §10): typed in a chat, the session
@@ -183,12 +189,13 @@ export function menuCommands(info: ChatInfo | null): MenuCommand[] {
   const skills = new Set(info?.skills ?? []);
   const listed = listedNames(info);
   const out: MenuCommand[] = [];
-  if (isCodexInfo(info)) {
+  if (isCodexInfo(info) || isAcpInfo(info)) {
+    const own = isAcpInfo(info) ? ACP_OWN : CODEX_OWN;
     for (const command of info?.commands ?? []) {
       out.push({ name: command.name, description: (command.description ?? "").split("\n")[0], hint: command.argumentHint ?? "", needs: false, aliases: [], section: "builtin", via: "send" });
     }
-    for (const own of CODEX_OWN) {
-      if (!listed.has(own.name)) out.push({ name: own.name, description: t(own.key), hint: own.hint ? t(own.hint) : "", needs: false, aliases: [], section: "builtin", via: own.name === "plan" ? "send" : "dialog" });
+    for (const each of own) {
+      if (!listed.has(each.name)) out.push({ name: each.name, description: t(each.key), hint: each.hint ? t(each.hint) : "", needs: false, aliases: [], section: "builtin", via: each.name === "plan" ? "send" : "dialog" });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -284,6 +291,7 @@ export function routeCommand(name: string, rest: string, ctx: RouteContext): Rou
   const arg = rest || undefined;
   const dialog = (kind: ChatDialogKind): Route => ({ kind: "dialog", open: arg ? { kind, arg } : { kind } });
   if (isCodexInfo(ctx.info)) return routeCodex(name, rest, ctx, dialog);
+  if (isAcpInfo(ctx.info)) return routeAcp(name, rest, ctx, dialog);
 
   switch (name) {
     case "model": {
@@ -360,6 +368,29 @@ function routeCodex(name: string, rest: string, ctx: RouteContext, dialog: (kind
   return { kind: "send" };
 }
 
+/** Where `/name rest` goes in an ACP chat (Antigravity's): the model and plan mode as in Codex's;
+ * what its agent lists (`available_commands_update`) and anything not known as text; a dialog or
+ * a terminal's command of Claude Code's, an effort, a rename or the MCP servers' state is no ACP
+ * chat's. */
+function routeAcp(name: string, rest: string, ctx: RouteContext, dialog: (kind: ChatDialogKind) => Route): Route {
+  switch (name) {
+    case "model": {
+      const picked = rest ? (ctx.info?.models ?? []).find((model) => model.value === rest || model.displayName === rest) : null;
+      return picked ? { kind: "control", control: { kind: "setModel", model: picked.value } } : dialog("model");
+    }
+    case "plan": {
+      const control: ChatControl = { kind: "setMode", mode: "plan" };
+      return rest ? { kind: "control", control, then: rest } : { kind: "control", control };
+    }
+    case "config":
+    case "settings":
+      return rest ? { kind: "send" } : { kind: "settings" };
+  }
+  if (listedNames(ctx.info).has(name)) return { kind: "send" };
+  if (DIALOGS[name] || TERMINAL.has(name) || ["add-dir", "cd", "effort", "rename", "mcp"].includes(name)) return { kind: "refused", key: "chatInput.notice.antigravityNo" };
+  return { kind: "send" };
+}
+
 /** The names a skill, a plugin's command or an MCP prompt goes by in the CLI's list (aliases too):
  * typed anywhere in a message, each is drawn as one (`skillSegments`). */
 export function skillNames(info: ChatInfo | null): Set<string> {
@@ -377,15 +408,17 @@ export function skillNames(info: ChatInfo | null): Set<string> {
  * message's start it is drawn as one. */
 export function isKnownCommand(name: string, info: ChatInfo | null): boolean {
   if (isCodexInfo(info)) return listedNames(info).has(name) || CODEX_OWN.some((own) => own.name === name) || name === "effort" || name === "rename";
+  if (isAcpInfo(info)) return listedNames(info).has(name) || ACP_OWN.some((own) => own.name === name);
   return listedNames(info).has(name) || !!DIALOGS[name] || TERMINAL.has(name) || name === "add-dir" || name === "config";
 }
 
 /** The permission modes Shift+Tab goes through, as Claude Code's cycle: auto only where the
  * model takes it; `dontAsk` is never in it (its dialog alone). */
-export function nextMode(mode: string | null, model: ChatModelInfo | null, codex = false): ChatPermissionMode {
-  if (codex) {
-    const at = CODEX_MODES.indexOf((mode ?? "default") as (typeof CODEX_MODES)[number]);
-    return CODEX_MODES[(at + 1) % CODEX_MODES.length];
+export function nextMode(mode: string | null, model: ChatModelInfo | null, own: boolean | readonly string[] = false): ChatPermissionMode {
+  const modes: readonly string[] | null = own === true ? CODEX_MODES : own || null;
+  if (modes?.length) {
+    const at = modes.indexOf(mode ?? modes[0]);
+    return modes[(at + 1) % modes.length] as ChatPermissionMode;
   }
   const cycle: ChatPermissionMode[] = ["default", "acceptEdits", "plan"];
   if (model?.supportsAutoMode) cycle.push("auto");

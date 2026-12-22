@@ -172,10 +172,10 @@ pub struct Heard {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct Attempt {
-    at: i64,
+pub(crate) struct Attempt {
+    pub(crate) at: i64,
     /// Whether it went as far as the endpoint; a sign-in check alone costs the API nothing.
-    reached_api: bool,
+    pub(crate) reached_api: bool,
 }
 
 impl UsageState {
@@ -272,7 +272,7 @@ impl UsageWatch {
 
 /// Whether a request nobody asked for is due (`UsageWatch::refresh_due`). After a check that
 /// stopped at the sign-in, as before: every minute, there being no request to spare.
-fn due(now: i64, floor_ms: i64, worked: Option<i64>, last: Option<Attempt>, read_at: Option<i64>, retry_at: Option<i64>) -> bool {
+pub(crate) fn due(now: i64, floor_ms: i64, worked: Option<i64>, last: Option<Attempt>, read_at: Option<i64>, retry_at: Option<i64>) -> bool {
     if !may_start(now, false, floor_ms, last, retry_at) {
         return false;
     }
@@ -422,7 +422,7 @@ impl Shared {
 /// Whether a refresh may start: never inside a 429's wait; after a request, not for a minute
 /// when forced and `every_ms` otherwise; after a check that stopped at the sign-in (signed out,
 /// expired), at once when forced and after a minute otherwise.
-fn may_start(now: i64, force: bool, every_ms: i64, last: Option<Attempt>, retry_at: Option<i64>) -> bool {
+pub(crate) fn may_start(now: i64, force: bool, every_ms: i64, last: Option<Attempt>, retry_at: Option<i64>) -> bool {
     if retry_at.is_some_and(|at| now < at) {
         return false;
     }

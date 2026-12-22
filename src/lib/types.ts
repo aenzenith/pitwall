@@ -749,7 +749,7 @@ export type UsageExtra = {
   currency: string | null;
 };
 
-export type UsageError = "network" | "timeout" | "forbidden" | "server" | "http" | "badResponse" | "credentials" | "keychain";
+export type UsageError = "network" | "timeout" | "forbidden" | "server" | "http" | "badResponse" | "credentials" | "keychain" | "agy" | "agyAnswer";
 
 export type UsageState = {
   status: "ready" | "loading" | "signedOut" | "expired" | "rateLimited" | "error";
@@ -1593,8 +1593,10 @@ export type AgentCaps = {
   accounts: boolean;
   radio: boolean;
   vscode: boolean;
-  /** It runs in a chat of Pitwall's, Delta's among them. */
+  /** It runs in a chat of Pitwall's. */
   chat: boolean;
+  /** Delta runs on it. */
+  assistant?: boolean;
   /** It answers in the background, read-only and with no tab (a lap's run there, a mail's draft). */
   background: boolean;
   /** Its models are asked of the agent itself (`agy models`), not of a list of Pitwall's. */
@@ -1648,7 +1650,7 @@ export type AgentsSettings = Partial<Record<Agent, AgentSettings>>;
 export type AgentFuel = { limits: UsageState; today: SpendToday | null; accounts: ClaudeAccount[] };
 
 /** The Fuel payload with the other agents' parts: none while they are off. */
-export type AgentsFuel = Fuel & { codex?: AgentFuel };
+export type AgentsFuel = Fuel & { codex?: AgentFuel; antigravity?: AgentFuel };
 
 /** One MCP server of a Codex account's sync: Claude's states, and `cantCopy` for one Codex's
  * `codex mcp add` can't say as it is set (headers, a working folder, tools picked…), named and

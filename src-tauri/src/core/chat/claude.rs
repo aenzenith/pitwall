@@ -8,7 +8,7 @@ use super::super::agents::agent_on;
 use super::super::sessions::Running;
 use super::*;
 use crate::agent::claude::Claude;
-use crate::chat::codex::Setup;
+use crate::chat::Setup;
 use crate::settings::ChatSettings;
 
 impl ChatAgent for Claude {

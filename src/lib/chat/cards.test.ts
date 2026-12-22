@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { alwaysOffer } from "./cards";
+import { alwaysOffer, changeFields } from "./cards";
 import type { CanUseToolRequest, PermissionUpdate } from "./wire";
 
 const request = (suggestions: PermissionUpdate[] | undefined, more: Partial<CanUseToolRequest> = {}): CanUseToolRequest => ({
@@ -44,5 +44,16 @@ describe("a permission card's always offer", () => {
 
   it("never offers bypassing permissions", () => {
     expect(alwaysOffer(request([mode("bypassPermissions")]))).toBeNull();
+  });
+});
+
+// An Antigravity card takes no edit, yet the yes allows the change as the agent proposed it: a
+// card that hid that change would have the user allow what they never saw.
+describe("a change card", () => {
+  it("shows a Write's and an Edit's change whole, editable only where the agent takes an edit", () => {
+    expect(changeFields("Write", false)).toEqual({ shown: "content", editable: null });
+    expect(changeFields("Edit", false)).toEqual({ shown: "new_string", editable: null });
+    expect(changeFields("Write", true)).toEqual({ shown: "content", editable: "content" });
+    expect(changeFields("Bash", true)).toEqual({ shown: null, editable: null });
   });
 });

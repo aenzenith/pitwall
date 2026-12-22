@@ -159,7 +159,7 @@ pub struct TabRow {
     pub id: u64,
     pub project: String,
     pub project_name: String,
-    /// `shell` | `claude` | `codex` | `chat` | `codex-chat`
+    /// `shell` | `claude` | `codex` | `chat` | `codex-chat` | `antigravity-chat`
     pub kind: String,
     pub name: String,
     pub pinned: bool,

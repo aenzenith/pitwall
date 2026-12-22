@@ -37,10 +37,12 @@ use crate::chat::reader::{self, End};
 use crate::chat::wire::{self, ChatInfo, ChatOutgoing, ShellCarry};
 use crate::chat::{history, meta, process as cli, ChatExitReason, ChatState, ChatView};
 use crate::claude::TurnKind;
+use crate::agent::antigravity::{AntigravityMode, AntigravityStart, Slug};
 use crate::agent::SessionId;
 use crate::start::{chat_args, is_uuid, new_uuid, worktree_name, ChatMode, ChatSession, ChatStart, CodexChatMode, CodexChatStart, CodexMode, CodexStart, Mode, Model, Start};
 
 mod agents;
+mod antigravity;
 mod claude;
 mod codex;
 
@@ -124,6 +126,8 @@ pub struct ChatTab {
     start: ChatStart,
     /// A Codex chat's model, mode and effort as it was opened (`agent` Codex).
     codex: CodexChatStart,
+    /// An Antigravity chat's model and mode as it was opened (`agent` Antigravity).
+    antigravity: AntigravityStart,
     /// The session it was opened on: a fork's stays one until its copy has a log.
     origin: ChatSession,
     /// The worktree Pitwall named for it (O12).
@@ -327,9 +331,12 @@ pub struct Shared {
     /// under: where a chat taken back from its holder reads its earlier turns up to.
     last: Option<String>,
     /// A Codex chat's shim, which makes its checkpoints (`Codex::checkpoint`).
-    codex: Option<crate::chat::codex::Codex>,
+    codex: Option<crate::chat::Side>,
     /// The fences its writer passed (`Flushed`).
     flushed: Option<Arc<Flushed>>,
+    /// Its session goes on in a terminal (`chat_to_terminal`), its process ended: the terminal
+    /// that opens it is no second writer (`chat_writing`).
+    leaving: bool,
 }
 
 impl Shared {
@@ -384,6 +391,7 @@ impl Shared {
             last: None,
             codex: None,
             flushed: None,
+            leaving: false,
         }
     }
 
@@ -898,6 +906,8 @@ pub struct ChatOpen {
     /// A Codex chat's model, mode and effort; none: the project's own Codex model and mode. Its
     /// Normal (`default`) is the mode last picked in a Codex chat unless `exact`.
     pub codex: Option<CodexChatStart>,
+    /// An Antigravity chat's model and mode; none: the project's own Antigravity start.
+    pub antigravity: Option<AntigravityStart>,
     /// The Claude account by id (`accounts::MAIN` for the main one); none: the one in use.
     pub account: Option<String>,
     /// A session to go on with.
@@ -924,6 +934,7 @@ pub struct Made<'a> {
     account: Option<(String, PathBuf)>,
     start: ChatStart,
     codex: CodexChatStart,
+    antigravity: AntigravityStart,
     worktree: Option<String>,
     prompt: Option<ChatOutgoing>,
     name: Option<String>,
@@ -1054,6 +1065,10 @@ pub(super) enum TruthPhase {
     Finished { at: u64 },
 }
 
+/// The starts a chat is made with: Claude's and Codex's, each with whether its mode stands as it is
+/// (`ChatOpen::exact`), and Antigravity's.
+type Starts = (Option<(ChatStart, bool)>, Option<(CodexChatStart, bool)>, Option<AntigravityStart>);
+
 impl Core {
     pub(super) fn chats(&self) -> MutexGuard<'_, HashMap<u64, Arc<ChatTab>>> {
         self.chat_tabs.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -1132,18 +1147,59 @@ impl Core {
         self.chats().values().filter(|tab| tab.agent == agent).cloned().collect()
     }
 
+    /// Each chat of `agent`'s session laid among that agent's running sessions, as `chats_asleep`
+    /// lays Claude's: its process (what stands for it while it sleeps, falls asleep or wakes),
+    /// idle in its tab, unless a hook tied a process to it. A new session its agent hasn't named
+    /// yet stands for none.
+    pub(in crate::core) fn chats_running(&self, agent: Agent, running: &mut HashMap<String, super::sessions::Running>) {
+        let tabs: Vec<Arc<ChatTab>> = self.chats_of(agent);
+        for tab in tabs {
+            let shared = tab.lock();
+            if shared.gone || shared.reset {
+                continue;
+            }
+            let pid = shared.pid.filter(|_| shared.running);
+            let stand_in = shared.stood_for().then(|| resting_pid(tab.id));
+            let lineage: Vec<u32> = pid.into_iter().chain(stand_in).collect();
+            let Some(&first) = lineage.first() else {
+                continue;
+            };
+            running.entry(shared.session.clone()).or_insert_with(|| super::sessions::Running {
+                pid: first,
+                entrypoint: Some("sdk-cli".into()),
+                cwd: Some(tab.path.clone()),
+                started_at: None,
+                status: None,
+                status_at: None,
+                lineage,
+                app: None,
+            });
+        }
+    }
+
     /// The view of chat tab `id`, while it is open.
     fn chat_view(&self, id: u64) -> Option<TerminalView> {
         self.lock().terminal_list.iter().find(|view| view.id == id && view.kind == CHAT).cloned()
     }
 
     /// The open chat that holds `session`, running or not: a session is never in two chats.
-    fn chat_holding(&self, session: &str) -> Option<TerminalView> {
+    pub(super) fn chat_holding(&self, session: &str) -> Option<TerminalView> {
         let id = self.chats().values().find(|tab| {
             let shared = tab.lock();
             !shared.gone && shared.session == session
         })?.id;
         self.chat_view(id)
+    }
+
+    /// Whether an open chat holds `session` and may write it again (its process runs, or a message
+    /// wakes it): `agy` lets two processes write one conversation, so a terminal never opens or
+    /// wakes one of an Antigravity chat's. One going on in a terminal (`chat_to_terminal`) holds it
+    /// no more.
+    pub(super) fn chat_writing(&self, session: &str) -> bool {
+        self.chats().values().any(|tab| {
+            let shared = tab.lock();
+            !shared.gone && !shared.leaving && shared.session == session
+        })
     }
 
     /// Open chat `id`, which holds the session asked for, when it is Delta's as the one asking is
@@ -1166,11 +1222,11 @@ impl Core {
     /// Code can't tell of fails too. Opened again once only, whoever asks (`open_once`).
     pub(super) fn open_chat_as(self: &Arc<Self>, path: &str, open: ChatOpen, program: PathBuf, name: Option<String>, renamed: bool, unasked: bool) -> Result<TerminalView, String> {
         let chat = open.agent.module().chat();
-        let ChatOpen { agent, start, codex, account, session, fork, prompt, worktree, exact, pilot } = chat.own(open);
+        let ChatOpen { agent, start, codex, antigravity, account, session, fork, prompt, worktree, exact, pilot } = chat.own(open);
         // A session one account alone keeps goes on with that one, unless one is named.
         let of = fork.as_ref().map(|(from, _)| from).or(session.as_ref()).filter(|id| is_uuid(id));
         let account = account.or_else(|| of.and_then(|id| agent.module().kept_by(self, id)));
-        let made = self.chat_made(path, agent, start.map(|start| (start, exact)), codex.map(|start| (start, exact)), account.as_deref(), program, prompt, worktree, name, renamed, unasked, pilot)?;
+        let made = self.chat_made(path, agent, (start.map(|start| (start, exact)), codex.map(|start| (start, exact)), antigravity), account.as_deref(), program, prompt, worktree, name, renamed, unasked, pilot)?;
 
         match (session, fork) {
             (_, Some((from, at))) => {
@@ -1224,8 +1280,7 @@ impl Core {
         &self,
         path: &'a str,
         agent: Agent,
-        start: Option<(ChatStart, bool)>,
-        codex: Option<(CodexChatStart, bool)>,
+        (start, codex, antigravity): Starts,
         account: Option<&str>,
         program: PathBuf,
         prompt: Option<ChatOutgoing>,
@@ -1258,6 +1313,9 @@ impl Core {
         }
         if let Some(prompt) = &prompt {
             prompt.checked(false)?;
+            if let Some(why) = agent.module().chat().turns_down(prompt) {
+                return Err(why);
+            }
         }
         Ok(Made {
             path,
@@ -1269,6 +1327,7 @@ impl Core {
                 Some((start, false)) => codex_with_mode(start, codex_mode),
                 None => codex_with_mode(CodexChatStart::from_start(own.codex), codex_mode),
             },
+            antigravity: antigravity.unwrap_or(own.agent_starts.antigravity),
             start: match start {
                 Some((start, true)) => start,
                 Some((start, false)) => with_mode(start, mode),
@@ -1327,6 +1386,7 @@ impl Core {
             agent: made.agent,
             start: made.start,
             codex: made.codex,
+            antigravity: made.antigravity,
             origin: session.clone(),
             worktree: made.worktree,
             program: made.program,
@@ -1517,6 +1577,7 @@ impl Core {
                         }
                     }
                     next = next.max(line.seq + 1);
+                    let seq = line.seq;
                     match line.dir {
                         hold::Dir::Stdout => {
                             let Some(to) = stdout.as_ref() else {
@@ -1553,6 +1614,9 @@ impl Core {
                             }
                             None => {}
                         },
+                    }
+                    if let Some(Stdout::Codex(side)) = stdout.as_ref() {
+                        side.seen(seq);
                     }
                 }
                 // The holder's log was cut past its bounds: what the tab holds no longer follows
@@ -1954,9 +2018,10 @@ impl Core {
                 if cache.reopened.get(&was) == Some(&tab.id) {
                     cache.reopened.remove(&was);
                 }
-                cache.reopened.insert(now, tab.id);
+                cache.reopened.insert(now.clone(), tab.id);
             }
             self.chat_meta_sent(tab);
+            tab.chat().session_told(self, tab, &now);
             // Delta's Codex thread takes its id from Codex: its record follows (`assistant.json`).
             if tab.pilot {
                 self.assistant_adopted(tab.id, &was);
@@ -2378,6 +2443,9 @@ impl Core {
             let mut shared = tab.lock();
             let at = shared.pending.iter().position(|pending| pending.id == request).ok_or_else(|| t!("chatCore.error.notPending"))?;
             let body = control::answer_body(&shared.pending[at].request, answer)?;
+            if let Some(why) = tab.chat().edits_refused().filter(|_| control::edits_input(&shared.pending[at].request, &body)) {
+                return Err(why);
+            }
             let writer = shared.writer.as_ref().ok_or_else(not_running)?;
             writer.send(control::answer_line(request, body).to_string()).map_err(|_| not_running())?;
             // A rule allowed for the session lives in its process alone.
@@ -2493,7 +2561,7 @@ impl Core {
             }
         }
         if let ChatControl::SetMode { mode } = control {
-            tab.chat().mode_picked(self, mode);
+            tab.chat().mode_picked(self, tab, mode);
         }
         wire::scrub_answer(&mut reply);
         if !control.carries_content() {
@@ -2686,17 +2754,21 @@ impl Core {
         self.chat_unrest(&tab);
         end_process(&tab, true);
         // A chat that writes nothing as it stands goes on so there.
-        let (session, running, read_only) = {
+        let (session, running, read_only, goes_on) = {
             let shared = tab.lock();
-            (shared.session.clone(), shared.running, tab.chat().writes_nothing(&tab, &shared))
+            (shared.session.clone(), shared.running, tab.chat().writes_nothing(&tab, &shared), tab.chat().goes_on_in_terminal(&tab, &shared))
         };
         if running {
             return Err(t!("chatCore.error.stillRunning"));
         }
+        tab.lock().leaving = true;
         let (name, renamed) = self.chat_view(id).map(|view| (view.name, view.renamed)).unwrap_or_default();
         let account = tab.account().map_or_else(|| crate::accounts::MAIN.to_string(), |(id, _)| id);
         let launch = match self.session_now(&tab, &session) {
-            ChatSession::Resume(session) => Launch::resume(tab.agent, session, read_only),
+            ChatSession::Resume(session) => match (Launch::resume(tab.agent, session, read_only), goes_on) {
+                (Launch::Resume { agent, session, start: None }, Some(start)) => Launch::Resume { agent, session, start: Some(start) },
+                (launch, _) => launch,
+            },
             // One with no turn yet has nothing the terminal could go on with: it starts there as it
             // did here, under its id where the agent takes one.
             ChatSession::New(session) => {
@@ -2707,7 +2779,11 @@ impl Core {
             ChatSession::Fork { .. } => return Err(t!("chatCore.error.noLog")),
         };
         let open = || self.open_terminal_with(&tab.path, &launch, Some(name.clone()), renamed, None, false, Some(&account));
-        let view = match self.open_once(&session, open) {
+        let opened = self.open_once(&session, open);
+        if !matches!(opened, Opened::New(_)) {
+            tab.lock().leaving = false;
+        }
+        let view = match opened {
             Opened::New(view) => view,
             Opened::Held(_) | Opened::Opening => return Err(ELSEWHERE.into()),
             Opened::Failed(error) => return Err(error),
@@ -2906,6 +2982,9 @@ impl Core {
         if tab.pilot {
             return Err(refused());
         }
+        if let Some(why) = tab.chat().shell_refused() {
+            return Err(why);
+        }
         let line = line.trim().to_string();
         if line.is_empty() || line.chars().count() > SHELL_LINE_MAX || line.contains('\0') {
             return Err(refused());
@@ -3006,6 +3085,7 @@ impl Core {
             let next: crate::settings::ChatSettings = serde_json::from_value(merged).map_err(|_| refused())?;
             if !matches!(next.open.as_str(), "terminal" | "chat")
                 || !matches!(next.codex_open.as_str(), "terminal" | "chat")
+                || !matches!(next.antigravity_open.as_str(), "terminal" | "chat")
                 || !matches!(next.send_key.as_str(), "enter" | "mod-enter")
                 || !matches!(next.mode.as_str(), "default" | "auto")
                 || crate::voice::models::Model::parse(&next.voice_model).is_none()
@@ -3095,6 +3175,7 @@ impl Core {
             agent: start.agent,
             start: Some(ChatStart::from_start(start)),
             codex: Some(CodexChatStart::from_start(start.codex)),
+            antigravity: Some(start.agent_starts.antigravity),
             prompt: Some(self.card_message(card)),
             ..ChatOpen::default()
         };
@@ -3123,6 +3204,8 @@ impl Core {
             codex_model: tab.codex.model.map(|model| model.id().to_string()),
             codex_mode: Some(tab.codex.mode.word().to_string()),
             codex_effort: tab.codex.effort.map(|effort| effort.word().to_string()),
+            antigravity_model: tab.antigravity.model.map(|model| model.as_str().to_string()),
+            antigravity_mode: Some(tab.antigravity.mode).filter(|mode| *mode != AntigravityMode::Normal).map(|mode| mode.word().to_string()),
             worktree: tab.worktree.clone(),
             apart: tab.pilot,
         };
@@ -3244,7 +3327,13 @@ impl Core {
         let account = crate::accounts::start_of(&self.lock().settings, meta.agent, meta.account.as_deref()).ok().flatten();
         let program = chat.program().unwrap_or_else(|| PathBuf::from(meta.agent.profile().program));
         let session = kept.session.clone();
-        let state = kept.state.filter(|state| matches!(state, ChatState::Idle | ChatState::Running | ChatState::RequiresAction)).unwrap_or(ChatState::Idle);
+        // A checkpoint made before the last Pitwall saw its `initialize` answered: the chat starts
+        // again as it did, asked it once more, where its agent's shim answers it from what it has.
+        let unfinished = kept.info.is_none() && chat.initializes_again();
+        let state = match unfinished {
+            true => ChatState::Starting,
+            false => kept.state.filter(|state| matches!(state, ChatState::Idle | ChatState::Running | ChatState::RequiresAction)).unwrap_or(ChatState::Idle),
+        };
         let view = {
             let mut inner = self.lock();
             inner.next_run += 1;
@@ -3276,6 +3365,10 @@ impl Core {
             agent: meta.agent,
             start: ChatStart::of(meta.model.as_deref(), meta.mode.as_deref(), meta.effort.as_deref()),
             codex: CodexChatStart::of(meta.codex_model.as_deref(), meta.codex_mode.as_deref(), meta.codex_effort.as_deref()),
+            antigravity: AntigravityStart {
+                model: meta.antigravity_model.as_deref().and_then(Slug::parse),
+                mode: meta.antigravity_mode.as_deref().and_then(AntigravityMode::parse).unwrap_or_default(),
+            },
             origin: ChatSession::Resume(session.clone()),
             worktree: meta.worktree.clone(),
             program,
@@ -3288,8 +3381,17 @@ impl Core {
         });
         self.send_chat_events(view.id, frames_out);
         let held = Arc::new(held);
-        let setup = chat.shim(&tab, &ChatSession::Resume(session.clone())).map(|setup| crate::chat::codex::Setup { history: true, ..setup });
-        let Some(Pipes { writer, stdout, frames, codex, flushed }) = pipes(&held, setup.zip(shim).map(|(setup, shim)| CodexPipe::Back(setup, shim))) else {
+        let setup = chat.shim(&tab, &ChatSession::Resume(session.clone())).map(crate::chat::Setup::with_history);
+        // Where the holder's log ends as it is taken back: what a shim makes of the entries up to it
+        // is a replay, which asks the agent nothing it was asked already.
+        let until = match shim {
+            Some(_) => match held.log_last() {
+                Some(until) => until,
+                None => return ended(&held),
+            },
+            None => 0,
+        };
+        let Some(Pipes { writer, stdout, frames, codex, flushed }) = pipes(&held, setup.zip(shim).map(|(setup, shim)| CodexPipe::Back(setup, shim, until))) else {
             self.lock().terminal_list.retain(|known| known.id != view.id);
             return ended(&held);
         };
@@ -3316,7 +3418,7 @@ impl Core {
             shared.codex = codex;
             shared.flushed = Some(flushed);
             shared.running = true;
-            shared.ready = true;
+            shared.ready = !unfinished;
             shared.covered = covers;
             shared.checked = covers;
             if !past.frames.is_empty() {
@@ -3350,6 +3452,12 @@ impl Core {
         // Its session is this tab's: nothing opens it again while its process runs here.
         self.sessions_cache().reopened.insert(session, view.id);
         self.chat_threads(&tab, 1, held, events, stdout, frames, covers + 1);
+        if unfinished {
+            let core = Arc::clone(self);
+            let tab = Arc::clone(&tab);
+            let suggestions = self.lock().settings.chat.suggestions;
+            thread::spawn(move || core.chat_initialize(&tab, 1, suggestions));
+        }
         watch_rest(&tab);
         self.record_pids();
         self.chat_changed(&tab, true);
@@ -3377,7 +3485,7 @@ impl Core {
             let start = start.or_else(|| stood.and_then(|stood| chat.stood_in_terminal(stood)));
             return in_terminal(&Launch::Resume { agent: *agent, session: session.clone(), start });
         };
-        let mut made = self.chat_made(path, *agent, None, None, Some(account), program, None, false, name.clone(), renamed, false, false)?;
+        let mut made = self.chat_made(path, *agent, (None, None, None), Some(account), program, None, false, name.clone(), renamed, false, false)?;
         if let Some(stood) = stood {
             chat.stand(&mut made, stood);
         }
@@ -3681,7 +3789,7 @@ type Frames = Box<dyn Iterator<Item = Result<(Value, u64), End>> + Send>;
 /// writes the frames itself), or to the shim (Codex's app server, whose lines it makes frames of).
 enum Stdout {
     Frames(mpsc::Sender<Result<(Value, u64), End>>),
-    Codex(crate::chat::codex::Codex),
+    Codex(crate::chat::Side),
 }
 
 impl Stdout {
@@ -3736,6 +3844,10 @@ pub(super) struct ChatMeta {
     pub codex_mode: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub codex_effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub antigravity_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub antigravity_mode: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree: Option<String>,
     /// Delta's chat (`ChatTab::pilot`), as `TabMeta::apart` reads it: never taken back.
@@ -3874,8 +3986,9 @@ fn write_checkpoint(tab: &ChatTab, shared: &mut Shared, shim: Option<Value>) {
 /// What a chat's Codex shim starts from: a new start, or a checkpoint's snapshot
 /// (`chat_back_held`).
 enum CodexPipe {
-    New(crate::chat::codex::Setup),
-    Back(crate::chat::codex::Setup, Value),
+    New(crate::chat::Setup),
+    /// With the last entry of the holder's log as the core attached (`Held::log_last`).
+    Back(crate::chat::Setup, Value, u64),
 }
 
 /// A chat process's pipes through its holder (`pipes`).
@@ -3883,7 +3996,7 @@ struct Pipes {
     writer: mpsc::Sender<String>,
     stdout: Stdout,
     frames: Frames,
-    codex: Option<crate::chat::codex::Codex>,
+    codex: Option<crate::chat::Side>,
     flushed: Arc<Flushed>,
 }
 
@@ -3940,18 +4053,18 @@ fn pipes(held: &Arc<hold::Held>, codex: Option<CodexPipe>) -> Option<Pipes> {
         Some(pipe) => {
             let (to_codex, codex_lines) = mpsc::channel();
             let wire = match pipe {
-                CodexPipe::New(setup) => crate::chat::codex::wire(setup, to_codex),
-                CodexPipe::Back(setup, shim) => crate::chat::codex::wire_back(setup, shim, to_codex)?,
+                CodexPipe::New(setup) => crate::chat::wire(setup, to_codex),
+                CodexPipe::Back(setup, shim, until) => crate::chat::wire_back(setup, shim, until, to_codex)?,
             };
             write_codex(held, codex_lines, Arc::clone(&flushed));
-            let codex = wire.codex.clone();
-            Some(Pipes { writer: wire.input, stdout: Stdout::Codex(wire.codex), frames: Box::new(wire.output.into_iter().map(|frame| Ok((frame, 0)))), codex: Some(codex), flushed })
+            let codex = wire.side.clone();
+            Some(Pipes { writer: wire.input, stdout: Stdout::Codex(wire.side), frames: Box::new(wire.output.into_iter().map(|frame| Ok((frame, 0)))), codex: Some(codex), flushed })
         }
     }
 }
 
 /// `write_held` for a Codex chat's shim: each line with its note (`ToCodex`).
-fn write_codex(held: &Arc<hold::Held>, lines: mpsc::Receiver<crate::chat::codex::ToCodex>, flushed: Arc<Flushed>) {
+fn write_codex(held: &Arc<hold::Held>, lines: mpsc::Receiver<crate::chat::ToAgent>, flushed: Arc<Flushed>) {
     let held = Arc::clone(held);
     thread::spawn(move || {
         for line in lines {
@@ -4070,7 +4183,8 @@ pub(super) fn apply_chats(scan: &mut crate::claude::ScanResult, truths: Vec<Chat
             TruthPhase::Working { since } => (SessionPhase::Working, None, Some(since), None),
             TruthPhase::Waiting { turn, tool } => (SessionPhase::Waiting, Some(turn), Some(turn.at), tool),
             TruthPhase::Finished { at } if at > baseline(&path) => (SessionPhase::Waiting, Some(Turn { kind: TurnKind::Finished, at }), Some(at), None),
-            TruthPhase::Finished { .. } => (SessionPhase::Idle, None, None, None),
+            // Looked at: idle since its turn ended, which stays known.
+            TruthPhase::Finished { at } => (SessionPhase::Idle, None, Some(at), None),
         };
         scan.sessions.push(SessionState {
             id: truth.session,

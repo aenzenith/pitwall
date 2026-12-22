@@ -2,6 +2,27 @@
   "since": "1.45.0",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Antigravity's fuel shows too",
+        "tr": "Antigravity'nin yakıtı da görünüyor",
+        "de": "Antigravity zeigt jetzt seinen Tankstand",
+        "es": "También se ve el combustible de Antigravity",
+        "ru": "Теперь видно и топливо Antigravity",
+        "ja": "Antigravity の燃料も表示",
+        "zh-Hans": "现在也能看到 Antigravity 的燃料"
+      },
+      "body": {
+        "en": "See how much of Antigravity's limits is left, right beside your other agents, and let a card or a lap start once they refill.",
+        "tr": "Antigravity'nin ne kadar hakkının kaldığını öteki ajanlarının yanında görebilir, kartlarını ve turlarını hakkı dolunca başlatabilirsin.",
+        "de": "Sieh neben deinen anderen Agenten, wie viel Antigravity noch übrig hat, und lass eine Karte oder Runde nach dem Auffüllen starten.",
+        "es": "Mira cuánto le queda a Antigravity junto a tus otros agentes y haz que una tarjeta o una vuelta empiece cuando se rellene.",
+        "ru": "Смотрите рядом с другими агентами, сколько осталось у Antigravity, и запускайте карточку или круг, когда лимит пополнится.",
+        "ja": "Antigravity の残りをほかのエージェントと並べて確認でき、回復したらカードやラップを始められます。",
+        "zh-Hans": "在其他智能体旁边就能看到 Antigravity 还剩多少，还可以让卡片或圈次等它恢复后开始。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Antigravity can use your tabs over the radio",

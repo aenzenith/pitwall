@@ -5,7 +5,7 @@
 use std::process::Command;
 
 use super::*;
-use crate::chat::codex::Setup;
+use crate::chat::Setup;
 use crate::settings::ChatSettings;
 
 /// What a chat asks of its agent. A chat lives by the frames of Claude Code's CLI: an agent that
@@ -104,8 +104,26 @@ pub trait ChatAgent: Sync {
         None
     }
 
+    /// A chat of it taken back from a checkpoint made before its `initialize` was answered is
+    /// asked it again (its shim answering from what it has); else such a chat is taken as ready.
+    fn initializes_again(&self) -> bool {
+        false
+    }
+
     /// Why `message` can't go to it; none: it can.
     fn turns_down(&self, _message: &ChatOutgoing) -> Option<String> {
+        None
+    }
+
+    /// Why a card of it can't be allowed with its input changed (its process takes a change only
+    /// as it proposed it); none: it can.
+    fn edits_refused(&self) -> Option<String> {
+        None
+    }
+
+    /// Why a `!` line can't run in a chat of it (the line would skip the steps it asks about);
+    /// none: it can.
+    fn shell_refused(&self) -> Option<String> {
         None
     }
 
@@ -120,8 +138,11 @@ pub trait ChatAgent: Sync {
         None
     }
 
-    /// The user picked `mode` in a chat of it.
-    fn mode_picked(&self, _core: &Core, _mode: &str) {}
+    /// The user picked `mode` in chat `tab` of it.
+    fn mode_picked(&self, _core: &Core, _tab: &ChatTab, _mode: &str) {}
+
+    /// The agent named the session of chat `tab` (`SessionId::Told`): it is `session` from now on.
+    fn session_told(&self, _core: &Core, _tab: &ChatTab, _session: &str) {}
 
     /// It works in folders beside the project's that the user adds (`Core::chat_add_dir`).
     fn takes_folders(&self) -> bool {
@@ -145,6 +166,12 @@ pub trait ChatAgent: Sync {
     /// How a terminal opens the session of a chat put back that can't be a chat here, as it stood;
     /// none: as any session of its agent is opened again.
     fn stood_in_terminal(&self, _stood: &ChatStood) -> Option<Start> {
+        None
+    }
+
+    /// What a terminal that goes on with the session of chat `tab` (`chat_to_terminal`) is given of
+    /// a start; none: as any session of its agent is opened again (`Launch::resume`).
+    fn goes_on_in_terminal(&self, _tab: &ChatTab, _shared: &Shared) -> Option<Start> {
         None
     }
 

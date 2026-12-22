@@ -45,7 +45,7 @@ function setOn(event: Event): void {
 }
 
 /** The agents Delta may run as: those that run in a chat of Pitwall's, on or not. */
-const AGENTS = computed<Agent[]>(() => AGENT_IDS.filter((agent) => agentCan(agent, "chat")));
+const AGENTS = computed<Agent[]>(() => AGENT_IDS.filter((agent) => agentCan(agent, "assistant")));
 
 function pickAgent(agent: Agent): void {
   if (agent === saved.value.agent || !agentOn(agent)) return;

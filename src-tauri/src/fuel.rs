@@ -23,6 +23,12 @@
 //! those same rollouts tell it. Its alert is its own; the menu bar, the sidebar and the
 //! popover's fuel stay Claude's.
 //!
+//! Antigravity's part (while it is on): its limits are what `agy usage --json` says
+//! (`antigravity_usage.rs`), asked of its CLI at Claude's pace: after an Antigravity session was at
+//! work, or when the reading is half an hour old, as the window comes forward and as the page asks.
+//! No tokens of it are counted. Its alert is its own; the menu bar and the popover show its fuel
+//! while its boxes in Settings › Agents say so.
+//!
 //! The laps (`core/laps/`) hear of each agent's readings, every account's by its id, and of the
 //! account in use: the week's share used and the refills still ahead (`Core::laps_fuel`), for a
 //! job's fuel guard and for "Dolunca", each on the account the job runs with. Nothing more is
@@ -39,6 +45,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::accounts::{self, AccountView};
 use crate::agent::Agent;
+use crate::antigravity_usage::{AgyUsage, Ask};
 use crate::clock::{day_name, local_day};
 use crate::codex_spend::CodexSpend;
 use crate::codex_usage::{self, Reading, Readings, WeekRead};
@@ -109,6 +116,9 @@ pub struct FuelView {
     /// Codex's, while it is on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub codex: Option<AgentFuelView>,
+    /// Antigravity's, while it is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub antigravity: Option<AgentFuelView>,
 }
 
 /// An agent's part of the page: its account in use's limits, today's tokens, its accounts.
@@ -152,6 +162,8 @@ pub struct Fuel {
     /// One look at Codex's logs at a time (`read_codex`): `codex` is held only to take its readers
     /// out and put them back, never over a file read or a subprocess, so the page never waits.
     codex_reading: Mutex<()>,
+    /// Antigravity's limits, asked of `agy` while it is on.
+    antigravity: AgyUsage,
 }
 
 /// What is known of Codex's limits and tokens as of the last look.
@@ -204,6 +216,7 @@ impl Fuel {
             week: Mutex::new(WeekDay::default()),
             codex: Mutex::new(CodexFuel::default()),
             codex_reading: Mutex::new(()),
+            antigravity: AgyUsage::default(),
         }
     }
 
@@ -269,13 +282,19 @@ impl Fuel {
         Held { limits: codex.limits.clone(), today: codex.today.clone() }
     }
 
+    /// Antigravity's limits as last read, its one account's (none before the first ask); no tokens.
+    pub fn antigravity(&self) -> Held {
+        Held { limits: self.antigravity.state().map(|state| vec![(accounts::MAIN.to_string(), state)]).unwrap_or_default(), today: None }
+    }
+
     pub fn view(&self) -> FuelView {
         let Some(state) = self.app.try_state::<AppState>() else {
-            return FuelView { limits: UsageState::loading(), today: None, accounts: Vec::new(), codex: None };
+            return FuelView { limits: UsageState::loading(), today: None, accounts: Vec::new(), codex: None, antigravity: None };
         };
         let claude = self.part(&state.core, Agent::Claude);
         let codex = state.core.agent_on(Agent::Codex).then(|| self.part(&state.core, Agent::Codex));
-        FuelView { limits: claude.limits, today: claude.today, accounts: claude.accounts, codex }
+        let antigravity = state.core.agent_on(Agent::Antigravity).then(|| self.part(&state.core, Agent::Antigravity));
+        FuelView { limits: claude.limits, today: claude.today, accounts: claude.accounts, codex, antigravity }
     }
 
     /// `agent`'s part of the page: the main account first, then the others as they were added.
@@ -386,6 +405,8 @@ impl Fuel {
                     state.fuel.read_spend(&app);
                 }
                 state.fuel.read_codex(&app, false);
+                let worked = state.core.antigravity_worked();
+                state.fuel.read_antigravity(&app, Ask::Due { floor_ms: settings.fuel_every_ms(), worked });
                 // A session that refilled meanwhile shows full in the menu bar too.
                 crate::tray::refresh(&app, &state.core.snapshot());
             }
@@ -400,6 +421,7 @@ impl Fuel {
         if claude {
             self.refresh_all(force, every_ms);
         }
+        self.read_antigravity(app, Ask::Page { force, every_ms });
         let app = app.clone();
         thread::spawn(move || {
             if let Some(state) = app.try_state::<AppState>() {
@@ -534,17 +556,72 @@ impl Fuel {
     /// when a Claude of it worked since they were read, a minute after the last request at the
     /// soonest, as the Fuel page's opening reads them; off the caller's thread.
     pub fn looked(&self, app: &AppHandle) {
-        if !self.claude_on() {
-            return;
-        }
+        let claude = self.claude_on();
         let app = app.clone();
         thread::spawn(move || {
             if let Some(state) = app.try_state::<AppState>() {
                 let settings = state.core.settings();
                 let floor = settings.fuel_every_ms().min(crate::usage::FORCED_FLOOR_MS);
-                state.fuel.refresh_due(floor, &state.core.claudes_worked(), Some(&accounts::in_use_id(&settings.accounts)));
+                if claude {
+                    state.fuel.refresh_due(floor, &state.core.claudes_worked(), Some(&accounts::in_use_id(&settings.accounts)));
+                }
+                // Antigravity's the same way, as `agy` tells them.
+                state.fuel.read_antigravity(&app, Ask::Due { floor_ms: floor, worked: state.core.antigravity_worked() });
             }
         });
+    }
+
+    /// Antigravity's limits asked of `agy` as `how` allows (`AgyUsage::begin`), on a thread of
+    /// their own; every window hears of the answer. Nothing is asked while it is off; turned off,
+    /// what was held goes.
+    fn read_antigravity(&self, app: &AppHandle, how: Ask) {
+        let Some(state) = app.try_state::<AppState>() else {
+            return;
+        };
+        if !state.core.agent_on(Agent::Antigravity) {
+            if self.antigravity.clear() {
+                self.send(app);
+                crate::tray::refresh(app, &state.core.snapshot());
+            }
+            return;
+        }
+        let now = now_ms() as i64;
+        let before = self.antigravity.state().and_then(|state| Agent::Antigravity.module().refill(&state));
+        let Some(epoch) = self.antigravity.begin(now, how) else {
+            return;
+        };
+        self.send(app);
+        let handle = app.clone();
+        let spawned = thread::Builder::new().name("agy-usage".into()).spawn(move || {
+            let Some(state) = handle.try_state::<AppState>() else {
+                return;
+            };
+            let said = state.core.antigravity_usage();
+            if state.fuel.antigravity.finish(epoch, now_ms() as i64, said) {
+                state.fuel.antigravity_read(&handle, before);
+            }
+        });
+        if spawned.is_err() {
+            self.antigravity.finish(epoch, now, Err(crate::antigravity_usage::Problem::Failed("agy")));
+            self.send(app);
+        }
+    }
+
+    /// Antigravity's limits were just read (`before`: the refill its last reading had): every
+    /// window, the menu bar, a board card waiting for its refill, the laps and its alert follow.
+    fn antigravity_read(&self, app: &AppHandle, before: Option<u64>) {
+        self.send(app);
+        let Some(state) = app.try_state::<AppState>() else {
+            return;
+        };
+        let core = &state.core;
+        crate::tray::refresh(app, &core.snapshot());
+        let limits = self.antigravity.state().filter(|limits| limits.status == Status::Ready);
+        if let Some(at) = limits.and_then(|limits| Agent::Antigravity.module().refill(&limits)).filter(|at| Some(*at) != before) {
+            core.board_refill(Agent::Antigravity, at);
+        }
+        self.to_laps(core, Agent::Antigravity);
+        self.alert(core, Agent::Antigravity, accounts::MAIN);
     }
 
     /// What a chat's Claude said of the account `id`'s limits with one of its own answers
@@ -769,7 +846,7 @@ impl Fuel {
     /// laps (`Core::laps_fuel`): their fuel guard and "Dolunca" follow a job's own account. Nothing
     /// before the first look.
     fn to_laps(&self, core: &Core, agent: Agent) {
-        let readings: Vec<(String, Option<FuelReading>)> = agent.module().fuel(self).limits.iter().map(|(id, state)| (id.clone(), laps_reading(state))).collect();
+        let readings: Vec<(String, Option<FuelReading>)> = agent.module().fuel(self).limits.iter().map(|(id, state)| (id.clone(), laps_reading(agent, state))).collect();
         if !readings.is_empty() {
             core.laps_fuel(agent, &accounts::in_use_id(&core.accounts_of(agent)), readings);
         }
@@ -797,8 +874,10 @@ pub fn refill_in(state: &UsageState, windows: &[&str]) -> Option<u64> {
 
 /// What the laps take of a reading (`Core::laps_fuel`): the week's share used as the page shows
 /// it (a week whose refill has passed is full again; none on a plan without one), and the
-/// refills still ahead, the 5-hour session's first, then the week's. None before a reading.
-fn laps_reading(state: &UsageState) -> Option<FuelReading> {
+/// refills still ahead, the 5-hour session's first, then the week's. Antigravity's one refill is
+/// its session's, else its week's (`Agent::refill`), so a job set to its refill runs once for it.
+/// None before a reading.
+fn laps_reading(agent: Agent, state: &UsageState) -> Option<FuelReading> {
     let usage = state.usage.as_ref()?;
     let now = now_ms();
     let window = |id: &str| usage.windows.iter().find(|window| window.id == id);
@@ -807,7 +886,10 @@ fn laps_reading(state: &UsageState) -> Option<FuelReading> {
         Some(at) if at <= now => 0.0,
         _ => week.used.clamp(0.0, 100.0),
     });
-    let refills = ["five_hour", "seven_day"].into_iter().filter_map(|id| window(id).and_then(ahead)).collect();
+    let refills = match agent {
+        Agent::Antigravity => agent.module().refill(state).into_iter().collect(),
+        _ => ["five_hour", "seven_day"].into_iter().filter_map(|id| window(id).and_then(ahead)).collect(),
+    };
     Some((week, refills))
 }
 

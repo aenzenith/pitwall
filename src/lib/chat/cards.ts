@@ -233,3 +233,11 @@ export function field(input: Record<string, unknown> | undefined, key: string): 
   const value = input?.[key];
   return typeof value === "string" ? value : "";
 }
+
+/** Of an Edit or a Write card: the field that holds the change (`new_string`, `content`), which the
+ * card always shows whole, and the one the user may edit before allowing it: none where the agent
+ * takes no change edited (an ACP chat's), its change shown all the same. */
+export function changeFields(tool: string, takesEdits: boolean): { shown: "new_string" | "content" | null; editable: "new_string" | "content" | null } {
+  const shown = tool === "Edit" ? "new_string" : tool === "Write" ? "content" : null;
+  return { shown, editable: takesEdits ? shown : null };
+}

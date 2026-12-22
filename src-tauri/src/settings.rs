@@ -1419,7 +1419,7 @@ impl AssistantSettings {
     pub fn checked(mut self) -> Self {
         // A newer Pitwall's agent is kept as it is: Delta then waits for one picked (`agent`).
         let foreign = crate::agent::foreign(&Value::String(self.agent.clone())).is_some();
-        if !foreign && !Agent::parse(&self.agent).is_some_and(|agent| agent.caps().chat) {
+        if !foreign && !Agent::parse(&self.agent).is_some_and(|agent| agent.caps().assistant) {
             self.agent = Agent::default().id().into();
         }
         if !ASSISTANT_KEEP.contains(&self.keep.as_str()) {
@@ -1571,8 +1571,8 @@ impl Default for TerminalSettings {
 }
 
 /// How chats open and behave (`src/lib/chat/wire.ts` `ChatSettings`, its defaults
-/// `CHAT_DEFAULTS`). The window reads them; the core reads `open` and `codex_open` (a board card
-/// of Claude's or Codex's given while it says `chat`), `mode` and `codex_mode` (what a chat starts in, `Core::chat_made`), `suggestions`, `hook_rows`
+/// `CHAT_DEFAULTS`). The window reads them; the core reads `open`, `codex_open` and
+/// `antigravity_open` (a board card of that agent's given while it says `chat`), `mode` and `codex_mode` (what a chat starts in, `Core::chat_made`), `suggestions`, `hook_rows`
 /// and `continue_interrupted` (`chat_args`, the chat's environment).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -1583,6 +1583,9 @@ pub struct ChatSettings {
     /// What a Codex button opens, and where an ended Codex session clicked in the window opens
     /// again: `terminal` (the default) or `chat`.
     pub codex_open: String,
+    /// What an Antigravity button opens, and where an ended Antigravity session clicked in the
+    /// window opens again: `terminal` (the default) or `chat`.
+    pub antigravity_open: String,
     /// What sends a message: `enter` or `mod-enter`.
     pub send_key: String,
     /// The mode a chat starts in where nothing else names one (its start's mode `default`):
@@ -1632,6 +1635,7 @@ impl Default for ChatSettings {
         Self {
             open: "terminal".into(),
             codex_open: "terminal".into(),
+            antigravity_open: "terminal".into(),
             send_key: "enter".into(),
             mode: "auto".into(),
             codex_mode: "default".into(),
@@ -1662,6 +1666,11 @@ impl ChatSettings {
     /// A Codex button opens a chat.
     pub fn opens_codex_chat(&self) -> bool {
         self.codex_open == "chat"
+    }
+
+    /// An Antigravity button opens a chat.
+    pub fn opens_antigravity_chat(&self) -> bool {
+        self.antigravity_open == "chat"
     }
 }
 

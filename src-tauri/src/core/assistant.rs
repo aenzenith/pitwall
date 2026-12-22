@@ -888,7 +888,7 @@ impl Core {
             if !set.on || set.agent() != Some(agent) {
                 return;
             }
-            let moved = match super::agents::first_on(&inner, None, |caps| caps.chat).filter(|other| *other != agent) {
+            let moved = match super::agents::first_on(&inner, None, |caps| caps.assistant).filter(|other| *other != agent) {
                 Some(other) => {
                     inner.settings.assistant.agent = other.id().to_string();
                     inner.settings.assistant.account = None;

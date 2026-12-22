@@ -474,6 +474,7 @@ impl Core {
         let mut cache = self.sessions_cache();
         cache.stale = true;
         cache.codex_stale = true;
+        cache.agy_stale = true;
         cache.gone_shells.retain(|(_, at)| at.elapsed() < GONE_FOR);
         if let Some(shell) = shell {
             cache.gone_shells.push((shell, Instant::now()));

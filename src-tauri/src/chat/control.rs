@@ -378,6 +378,13 @@ fn overlaid(tool: &str, original: &Value, edited: Option<&Map<String, Value>>) -
     Ok(input)
 }
 
+/// Whether the allow `body` (`answer_body`'s) changes the input card `request` asked about: the
+/// user edited what it does before allowing it.
+pub fn edits_input(request: &Value, body: &Value) -> bool {
+    let asked = request.get("input").cloned().unwrap_or_else(|| json!({}));
+    body.get("behavior").and_then(Value::as_str) == Some("allow") && body.get("updatedInput").is_some_and(|given| *given != asked)
+}
+
 /// The `response` of the core's answer to the CLI's request `request` (its body, as the CLI sent
 /// it): built from the user's `answer` on that request alone. An allow carries the whole input
 /// (`overlaid`), "always" only copies of the request's own `permission_suggestions`, each placed
@@ -470,6 +477,19 @@ pub fn is_card(subtype: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Test 1: an allow whose input the user changed is told apart from one as the card asked, so
+    /// an agent that takes no change edited is never handed one it would run as first proposed.
+    #[test]
+    fn an_allow_of_an_edited_change_is_told_apart() {
+        let request = json!({ "subtype": "can_use_tool", "tool_name": "Write", "input": { "file_path": "/p/a", "content": "hi" } });
+        let allow = |input: Option<Value>| answer_body(&request, &ChatAnswer::Allow { input: input.and_then(|input| input.as_object().cloned()), always: None, mode: None }).unwrap();
+        assert!(!edits_input(&request, &allow(None)));
+        assert!(!edits_input(&request, &allow(Some(json!({ "content": "hi" })))));
+        assert!(edits_input(&request, &allow(Some(json!({ "content": "bye" })))));
+        let deny = answer_body(&request, &ChatAnswer::Deny { message: String::new(), interrupt: false }).unwrap();
+        assert!(!edits_input(&request, &deny));
+    }
 
     const MESSAGE: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
 

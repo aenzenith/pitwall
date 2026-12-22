@@ -48,6 +48,7 @@ export const chatSettings = computed<ChatSettings>(() => {
   }
   if (out.open !== "chat") out.open = "terminal";
   if (out.codexOpen !== "chat") out.codexOpen = "terminal";
+  if (out.antigravityOpen !== "chat") out.antigravityOpen = "terminal";
   if (out.sendKey !== "mod-enter") out.sendKey = "enter";
   if (out.mode !== "auto") out.mode = "default";
   if (out.voiceModel !== "large") out.voiceModel = "small";
