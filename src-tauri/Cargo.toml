@@ -130,7 +130,11 @@ trash = { version = "5.4.0", default-features = false, features = ["freedesktop"
 # Posta's secrets in the Secret Service, over zbus as the notifications are (pure Rust crypto).
 zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
 # The desktop's colour scheme from its portal, for the tray icon's shade (`tray.rs`); the locked
-# screen, the idle time and what holds sleep and a logout back (`desktop_bus.rs`).
+# screen, the idle time and what holds sleep and a logout back (`desktop_bus.rs`); the global
+# shortcuts under Wayland (`shortcuts/portal.rs`).
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
-# The time since the last input in an X11 session (`presence.rs`).
+# Which display the windows are on and whether it composites them (`desk.rs`): Tauri's own GTK.
+gtk = "0.18"
+# The time since the last input in an X11 session (`presence.rs`); its panels, beside which the
+# mini tower may stand (`desk.rs`).
 x11rb = { version = "0.13", default-features = false, features = ["screensaver"] }

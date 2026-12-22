@@ -38,6 +38,7 @@ mod mcp;
 mod flag;
 mod unsaved;
 mod shortcuts;
+mod desk;
 mod tower;
 mod terminals;
 mod chat;
@@ -528,6 +529,8 @@ pub fn run() {
                 let _ = login_item::set(app.handle(), true);
             }
             let settings = core.settings();
+            #[cfg(target_os = "linux")]
+            desk::start(app.handle());
             // The quick switcher's and the mini tower's, each on its own.
             shortcuts::resume(app.handle(), &core);
             apply_theme(app.handle(), &settings.theme);
@@ -988,6 +991,8 @@ pub fn run() {
             commands::tower_form,
             commands::tower_shortcut,
             commands::tower_fit,
+            commands::desk_view,
+            commands::switcher_fit,
             commands::cli_state,
             commands::phone_status,
             commands::phone_door_set,

@@ -251,6 +251,8 @@ pub fn present_switcher<R: Runtime>(app: &AppHandle<R>) {
     if !center_on_pointer(app, &switcher) {
         let _ = switcher.move_window(Position::Center);
     }
+    #[cfg(target_os = "linux")]
+    crate::desk::hand_over(&switcher);
     let shown = windows::show(&switcher);
     focus_alone(&switcher);
     #[cfg(debug_assertions)]
@@ -529,6 +531,8 @@ pub fn reveal_outside<R: Runtime>(app: &AppHandle<R>, path: &str, target: &str) 
 /// Puts the main window up, in front, with the keyboard.
 pub fn present_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(main) = app.get_webview_window(MAIN) {
+        #[cfg(target_os = "linux")]
+        crate::desk::hand_over(&main);
         let _ = windows::show(&main);
         let _ = main.unminimize();
         let _ = main.set_focus();

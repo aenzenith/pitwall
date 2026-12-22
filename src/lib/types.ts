@@ -383,6 +383,14 @@ export type TerminalPlace = {
 /** The chequered flag: a quit from Pitwall's own menus shows what is still open first. */
 export type FlagSettings = { atQuit: boolean };
 
+/** What a Linux desktop lets Pitwall do (desk.rs). `workspaces`: a window can stay on every
+ * workspace (X11). `shortcuts`: how the global ones go under Wayland, null on X11: through the
+ * desktop's portal or not, whether the desktop asks the user right now, and the keys it gave each. */
+export interface DeskView {
+  workspaces: boolean;
+  shortcuts: { portal: boolean; asking: boolean; keys: Record<string, string> } | null;
+}
+
 /** The mini tower: shown or not, a row per project or one row of codes, without the projects
  * that neither run nor wait, on every desktop; its own global shortcut and that shortcut's keys;
  * and where it was left (the core's own). */

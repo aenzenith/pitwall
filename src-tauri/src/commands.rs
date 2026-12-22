@@ -1039,8 +1039,11 @@ pub fn dismiss_suggestion(state: State<'_, AppState>, path: String) {
 
 /// The first run's steps are over: finished or put off.
 #[tauri::command]
-pub fn set_onboarded(state: State<'_, AppState>) {
+pub fn set_onboarded(_app: AppHandle, state: State<'_, AppState>) {
     state.core.set_onboarded();
+    // Under Wayland the desktop asks the user about the shortcuts: not before these steps are over.
+    #[cfg(target_os = "linux")]
+    crate::shortcuts::resume(&_app, &state.core);
 }
 
 /* ---------- what's new, and what was open at the last quit ---------- */
@@ -1882,6 +1885,24 @@ pub fn tower_shortcut(app: AppHandle, state: State<'_, AppState>, keys: String) 
     }
     crate::shortcuts::resume(&app, &state.core);
     taken
+}
+
+/// What a Linux desktop lets Pitwall do, for Settings (`desk.rs`); nothing to say elsewhere.
+#[tauri::command]
+pub fn desk_view() -> crate::desk::View {
+    crate::desk::view()
+}
+
+/// The quick switcher's window as tall as its panel, on Linux (`desk::fit`); the page sizes it by
+/// itself elsewhere. Only its own page may say so.
+#[tauri::command]
+pub fn switcher_fit(window: tauri::WebviewWindow, width: f64, height: f64) {
+    #[cfg(target_os = "linux")]
+    if window.label() == crate::SWITCHER {
+        crate::desk::fit(&window, width.clamp(1.0, 2000.0), height.clamp(1.0, 2000.0));
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (window, width, height);
 }
 
 /// The tower's page has drawn: how large its content is. Its window takes that size and, when

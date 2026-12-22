@@ -275,6 +275,27 @@
       }
     },
     {
+      "kind": "new",
+      "title": {
+        "en": "The mini tower fits in on Linux",
+        "tr": "Mini kule Linux masaüstüne yerleşti",
+        "de": "Der Mini-Turm fügt sich unter Linux ein",
+        "es": "La minitorre se adapta a tu escritorio Linux",
+        "ru": "Мини-башня прижилась на рабочем столе Linux",
+        "ja": "ミニタワーが Linux のデスクトップになじみます",
+        "zh-Hans": "迷你塔更贴合 Linux 桌面"
+      },
+      "body": {
+        "en": "In an X11 session it can follow you to every workspace, and it stands beside your panel, never over it. The quick switcher has its cut corners too.",
+        "tr": "X11 oturumunda seninle her çalışma alanına gelebilir ve panelinin üstünde değil, yanında durur. Hızlı geçiş de kesik köşelerine kavuştu.",
+        "de": "In einer X11-Sitzung folgt er dir auf jede Arbeitsfläche und steht neben deiner Leiste, nie darüber. Auch der Projektumschalter hat jetzt seine abgeschnittenen Ecken.",
+        "es": "En una sesión X11 puede seguirte a todos los espacios de trabajo y se queda junto a tu panel, nunca encima. El selector rápido también luce ya sus esquinas cortadas.",
+        "ru": "В сеансе X11 она может следовать за вами на все рабочие столы и стоит рядом с панелью, а не поверх неё. У быстрого перехода теперь тоже срезанные углы.",
+        "ja": "X11 セッションでは、どのワークスペースにもついてきて、パネルに重ならず横に並びます。クイックスイッチャーの角も斜めに切られた形になりました。",
+        "zh-Hans": "在 X11 会话中，它可以跟着你到每个工作区，并停在面板旁边，不会盖住它。快速切换器也有了切角外观。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Closed Antigravity sessions leave the Overview",

@@ -19,6 +19,7 @@ import { projectTick, type ProjectTick } from "../lib/hud/tick";
 import { t } from "../lib/i18n";
 import { generalOpen, openFolderFromOutside, openFromOutside, openTarget } from "../lib/open";
 import { pages, type Page, type PageEntry } from "../lib/pages";
+import { glass } from "../lib/glass";
 import { isLinux, keys, primary } from "../lib/platform";
 import { GROW, stillMotion } from "../lib/slide";
 import { projectAgent } from "../lib/start";
@@ -525,7 +526,8 @@ let shrinking: ReturnType<typeof setTimeout> | undefined;
  * (`GROW`, as a box's does in the window): a taller window comes first and the panel grows into
  * it; a shorter one comes once the panel has shrunk, so it never cuts the panel short. The rest
  * of the window meanwhile is see-through. Hidden, the system asking for less motion, or on Linux
- * (whose window may not be see-through: the page paints it whole), both change at once.
+ * (whose window may not be see-through, and whose window managers resize it in their own time),
+ * both change at once.
  */
 async function fitWindow(glide = true): Promise<void> {
   const mine = ++fitting;
@@ -544,7 +546,7 @@ async function fitWindow(glide = true): Promise<void> {
   if (!glide || !shown.value || isLinux || stillMotion()) {
     panelHeight.value = height;
     windowHeight = height;
-    await win.setSize(new LogicalSize(WIDTH, height));
+    await (isLinux ? api.fitSwitcher(WIDTH, height) : win.setSize(new LogicalSize(WIDTH, height)));
     return;
   }
 
@@ -639,8 +641,8 @@ onBeforeUnmount(() => {
     :style="panelHeight === null ? undefined : { height: `${panelHeight}px` }"
     data-hroot="menu"
     data-h="pane"
-    :data-cut="isLinux ? '0 0 0 0' : '10 10 10 10'"
-    :data-alpha="isLinux ? undefined : VEIL"
+    :data-cut="glass ? '10 10 10 10' : '0 0 0 0'"
+    :data-alpha="glass ? VEIL : undefined"
     @mousedown="onPress"
   >
     <div class="search">
@@ -895,14 +897,14 @@ onBeforeUnmount(() => {
 /* The quick switcher stands over the desktop, which shows through the panel (a veil, never blurred):
    while the kit draws, its pane is that veil (data-alpha), so the host's opaque ground under the
    canvas goes (the canvas is cut at the window's corners as every bare window's is, styles/hud.css).
-   Without the kit, the panel's own veil (`--sw-veil`). Linux keeps the host's ground and its opaque
-   panel: the window is opaque there. */
-:root[data-hud][data-surface="switcher"]:not([data-platform="linux"]) {
+   Without the kit, the panel's own veil (`--sw-veil`). An opaque window (Linux without compositing,
+   lib/glass) keeps the host's ground and its opaque panel. */
+:root[data-hud][data-surface="switcher"]:not([data-opaque]) {
   --hud-ground: transparent;
   --sw-veil: rgba(9, 11, 16, 0.92);
 }
 
-:root[data-hud][data-surface="switcher"][data-theme="light"]:not([data-platform="linux"]) {
+:root[data-hud][data-surface="switcher"][data-theme="light"]:not([data-opaque]) {
   --sw-veil: rgba(244, 245, 248, 0.9);
 }
 </style>
@@ -961,9 +963,8 @@ onBeforeUnmount(() => {
   backdrop-filter: none;
 }
 
-/* Linux: square corners on the solid ground the page paints there (tokens.css), as the window may
-   not be see-through. */
-:root[data-platform="linux"] .panel {
+/* An opaque window: square corners on the solid ground the page paints there (tokens.css). */
+:root[data-opaque] .panel {
   --cut: 0px;
 }
 

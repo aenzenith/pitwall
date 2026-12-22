@@ -8,6 +8,7 @@ import "./styles/night.css";
 import "./styles/hud.css";
 
 import { freeAnimations } from "./lib/animationsFreed";
+import { followGlass } from "./lib/glass";
 import { holdWhileWindowMoves } from "./lib/holding";
 import { mountBare } from "./lib/hud/bare";
 import { language, spoken } from "./lib/i18n";
@@ -28,6 +29,9 @@ freeAnimations();
 // mac | windows | linux: the styles that differ by system (title bar room, scrollbars, a
 // borderless window's ground) branch on it.
 document.documentElement.dataset.platform = platform;
+
+// data-opaque: a window whose see-through parts would be black.
+followGlass();
 
 // dark | light: the token set every surface is drawn with (tokens.css), from Settings › Appearance
 // or the system, and again whenever either changes.

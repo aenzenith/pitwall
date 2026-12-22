@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // Settings › General › Mini tower. Its own: saved by its own commands, never with the form.
 //
-// Whether the mini tower shows, its form, what it leaves out, on which desktops (macOS), and its
+// Whether the mini tower shows, its form, what it leaves out, on which desktops (macOS, X11), and its
 // global shortcut: on or off, and the keys. Every value is the snapshot's (`settings.tower`); a
 // change goes to the core at once and the tower follows it there.
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
+import { desk, deskGivesKeys, shortcutShown, useDesk } from "../../lib/desk";
 import { shortcutLabel } from "../../lib/format";
 import { t, type Key } from "../../lib/i18n";
 import { isMac, keys, shortcutModifiers } from "../../lib/platform";
@@ -19,6 +20,7 @@ const FORMS: Array<{ id: TowerSettings["form"]; name: Key }> = [
   { id: "strip", name: "tower.form.strip" },
 ];
 
+useDesk();
 const tower = computed(() => towerSettings(snapshot.value?.settings.tower));
 /** Why the shortcut wasn't taken: its keys belong to another app, or to the quick switcher. */
 const error = ref("");
@@ -157,15 +159,17 @@ onBeforeUnmount(() => {
         <span class="name">{{ t("tower.hideStopped") }}</span>
         <input type="checkbox" role="switch" data-h="switch" :checked="tower.hideStopped" @change="flip($event, (on) => api.towerOption('hideStopped', on), () => tower.hideStopped)" />
       </label>
-      <!-- Desktops of this kind are macOS's. -->
-      <label v-if="isMac" data-h="row" class="row">
+      <!-- macOS's desktops and an X11 session's workspaces; under Wayland no app may pick them. -->
+      <label v-if="isMac || desk?.workspaces" data-h="row" class="row">
         <span class="name">{{ t("tower.allSpaces") }}</span>
         <input type="checkbox" role="switch" data-h="switch" :checked="tower.allSpaces" @change="flip($event, (on) => api.towerOption('allSpaces', on), () => tower.allSpaces)" />
       </label>
       <div class="row boxed">
         <label for="tower-shortcut" class="name">{{ t("settings.shortcut") }}</label>
         <!-- One width, whatever it reads: the keys, those held, or the call to press some. -->
+        <kbd v-if="deskGivesKeys()" data-h="field" class="recorder">{{ shortcutShown("mini-tower", tower.shortcutKeys) || t("settings.shortcutNoKeys") }}</kbd>
         <button
+          v-else
           type="button"
           data-h="field" :class="['recorder', 'keys', { live: recording }]"
           :aria-label="t(recording ? 'settings.shortcutRecording' : 'settings.shortcutChange')"
@@ -177,6 +181,7 @@ onBeforeUnmount(() => {
         <input id="tower-shortcut" type="checkbox" role="switch" data-h="switch" :checked="tower.shortcut" @change="flip($event, (on) => api.towerOption('shortcut', on), () => tower.shortcut)" />
       </div>
     </div>
+    <small v-if="deskGivesKeys()" class="keys-hint">{{ t(desk?.shortcuts?.asking ? "settings.shortcutAsking" : "settings.shortcutSystem") }}</small>
     <small v-if="recording" class="keys-hint">{{ t("settings.shortcutHint", { ...shortcutModifiers(), esc: keys("Escape") }) }}</small>
     <p v-if="error" class="error">{{ error }}</p>
   </div>

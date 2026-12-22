@@ -95,6 +95,66 @@ fn rooms(area: Rect, dock: Rect) -> [Rect; 4] {
     ]
 }
 
+/// The Dock (or an X11 desktop's panel) on this screen: when the system took a band off the
+/// screen's bottom, left, right or top (`area`, what it leaves free) and the Dock as the window
+/// server has it (`dock`) lies in that band, the screen's area with the band given back and the
+/// Dock as thick as the band, as long as the window server has it. Else none: the band stays out
+/// (a Dock that hides takes none, and one on another screen none here).
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn beside(frame: Rect, area: Rect, dock: Rect) -> Option<(Rect, Rect)> {
+    let (right, bottom) = (frame.x + frame.w, frame.y + frame.h);
+    let (free_right, free_bottom) = (area.x + area.w, area.y + area.h);
+    // Each band, whether it runs across the screen, and the area with it given back.
+    let bands = [
+        (Rect { x: frame.x, y: free_bottom, w: frame.w, h: bottom - free_bottom }, true, Rect { h: bottom - area.y, ..area }),
+        (Rect { x: frame.x, y: area.y, w: area.x - frame.x, h: area.h }, false, Rect { x: frame.x, w: free_right - frame.x, ..area }),
+        (Rect { x: free_right, y: area.y, w: right - free_right, h: area.h }, false, Rect { w: right - area.x, ..area }),
+        // A Mac's is the menu bar's, where its Dock never is.
+        (Rect { x: frame.x, y: frame.y, w: frame.w, h: area.y - frame.y }, true, Rect { y: frame.y, h: free_bottom - frame.y, ..area }),
+    ];
+    let (middle_x, middle_y) = (dock.x + dock.w / 2.0, dock.y + dock.h / 2.0);
+    let holds = |band: &Rect| {
+        band.w > 0.0 && band.h > 0.0 && (band.x..=band.x + band.w).contains(&middle_x) && (band.y..=band.y + band.h).contains(&middle_y)
+    };
+    let (band, across, area) = bands.into_iter().find(|(band, _, _)| holds(band))?;
+    // Whole points, rounded outwards.
+    let dock = if across {
+        let (from, to) = (dock.x.max(band.x).floor(), (dock.x + dock.w).min(band.x + band.w).ceil());
+        Rect { x: from, w: to - from, ..band }
+    } else {
+        let (from, to) = (dock.y.max(band.y).floor(), (dock.y + dock.h).min(band.y + band.h).ceil());
+        Rect { y: from, h: to - from, ..band }
+    };
+    (dock.w > 0.0 && dock.h > 0.0).then_some((area, dock))
+}
+
+/// The screen with the room beside its panels free, given the desktop's `panels` (X11): `beside`
+/// for the first edge whose panels leave some, those that share that edge taken as one. A screen
+/// whose panels run from end to end, take no room or stand elsewhere stays as the desktop leaves it.
+#[cfg(target_os = "linux")]
+fn between(screen: Screen, panels: &[Rect]) -> Screen {
+    let mut edges: Vec<(Rect, Rect)> = Vec::new();
+    for (area, dock) in panels.iter().filter_map(|panel| beside(screen.frame, screen.area, *panel)) {
+        match edges.iter_mut().find(|(at, _)| *at == area) {
+            Some((_, all)) => {
+                let (x, y) = (all.x.min(dock.x), all.y.min(dock.y));
+                *all = Rect { x, y, w: (all.x + all.w).max(dock.x + dock.w) - x, h: (all.y + all.h).max(dock.y + dock.h) - y };
+            }
+            None => edges.push((area, dock)),
+        }
+    }
+    // Along the edge alone: whether the band given back lies above or below, or at a side.
+    let some_room = |(area, dock): &(Rect, Rect)| {
+        let [above, below, left, right] = rooms(*area, *dock);
+        let room = if area.h > screen.area.h { left.w.max(right.w) } else { above.h.max(below.h) };
+        room >= HOLD
+    };
+    match edges.into_iter().find(some_room) {
+        Some((area, dock)) => Screen { area, dock: Some(dock), ..screen },
+        None => screen,
+    }
+}
+
 /// `rect`, inside `area`, kept off `dock`: where it stands when it doesn't cover it; else moved
 /// into the nearest of the rooms beside it (`rooms`) that it fits in, as little as it takes. One
 /// that fits in none (a list as tall as the screen over a Dock at its bottom) goes into the room
@@ -224,6 +284,12 @@ pub fn sync<R: Runtime>(app: &AppHandle<R>) {
         spaces(&_window, tower.all_spaces);
         pointer::follow(&_window);
     }
+    // On every workspace, or on the one it was shown on: X11's window managers keep both for a
+    // window that is hidden and shown again. Under Wayland no app may say it.
+    #[cfg(target_os = "linux")]
+    if crate::desk::x11() {
+        let _ = _window.set_visible_on_all_workspaces(tower.all_spaces);
+    }
 }
 
 /// The tower's shortcut: shown becomes hidden, hidden shown, and stays so over a restart.
@@ -309,7 +375,7 @@ fn arrange<R: Runtime>(window: &WebviewWindow<R>, size: (f64, f64), left_at: Opt
 
 #[cfg(not(target_os = "macos"))]
 fn arrange<R: Runtime>(window: &WebviewWindow<R>, size: (f64, f64), left_at: Option<[i32; 4]>, turned: bool) {
-    use tauri::{PhysicalPosition, PhysicalSize};
+    use tauri::PhysicalPosition;
 
     let scale = window.scale_factor().unwrap_or(1.0);
     let now = frame(window);
@@ -318,7 +384,10 @@ fn arrange<R: Runtime>(window: &WebviewWindow<R>, size: (f64, f64), left_at: Opt
     if let Some((to, hold)) = settle(from, (size.0 * scale, size.1 * scale), &screens(window.app_handle()), MARGIN * scale, turned, held) {
         keep(hold, to);
         if Some(to) != now {
-            let _ = window.set_size(PhysicalSize::new(to.w.round() as u32, to.h.round() as u32));
+            #[cfg(target_os = "linux")]
+            crate::desk::fit(window, to.w / scale, to.h / scale);
+            #[cfg(not(target_os = "linux"))]
+            let _ = window.set_size(tauri::PhysicalSize::new(to.w.round() as u32, to.h.round() as u32));
             let _ = window.set_position(PhysicalPosition::new(to.x.round() as i32, to.y.round() as i32));
         }
     }
@@ -328,7 +397,8 @@ fn arrange<R: Runtime>(window: &WebviewWindow<R>, size: (f64, f64), left_at: Opt
 }
 
 /// Every screen in physical pixels, the main one first. The taskbar's whole band stays out of
-/// the free area: its own rectangle isn't asked for.
+/// the free area: its own rectangle isn't asked for. On X11 the panels' are, as the screens are
+/// read and nowhere else (`desk::panels`): the room beside one that leaves some is free.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn screens<R: Runtime>(app: &AppHandle<R>) -> Vec<Screen> {
     let rect = |x: i32, y: i32, w: u32, h: u32| Rect { x: f64::from(x), y: f64::from(y), w: f64::from(w), h: f64::from(h) };
@@ -342,6 +412,10 @@ pub(crate) fn screens<R: Runtime>(app: &AppHandle<R>) -> Vec<Screen> {
     if let Some(main) = main {
         all.retain(|screen| *screen != main);
         all.insert(0, main);
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(panels) = crate::desk::panels() {
+        return all.into_iter().map(|screen| between(screen, &panels)).collect();
     }
     all
 }
@@ -452,7 +526,7 @@ pub(crate) mod mac {
     use objc2_app_kit::{NSScreen, NSWindow};
     use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
 
-    use super::{Rect, Screen};
+    use super::{beside, Rect, Screen};
 
     fn turned(rect: NSRect, top: f64) -> Rect {
         Rect { x: rect.origin.x, y: top - (rect.origin.y + rect.size.height), w: rect.size.width, h: rect.size.height }
@@ -511,36 +585,6 @@ pub(crate) mod mac {
         let rect = Rect { x: rect.origin.x, y: rect.origin.y, w: rect.size.width, h: rect.size.height };
         let sane = [rect.x, rect.y, rect.w, rect.h].iter().all(|side| side.is_finite()) && rect.w >= 0.0 && rect.h >= 0.0 && rect.w + rect.h > 0.0;
         (error == 0 && sane).then_some(rect)
-    }
-
-    /// The Dock on this screen: when AppKit took a band off the screen's bottom, left or right
-    /// (`area`, its visible frame) and the window server's Dock (`dock`) lies in that band, the
-    /// screen's area with the band given back and the Dock as thick as the band, as long as the
-    /// window server has it. Else none: the band stays out (a Dock that hides takes none, and
-    /// one on another screen none here).
-    fn beside(frame: Rect, area: Rect, dock: Rect) -> Option<(Rect, Rect)> {
-        let (right, bottom) = (frame.x + frame.w, frame.y + frame.h);
-        let (free_right, free_bottom) = (area.x + area.w, area.y + area.h);
-        // Each band, whether it runs across the screen, and the area with it given back.
-        let bands = [
-            (Rect { x: frame.x, y: free_bottom, w: frame.w, h: bottom - free_bottom }, true, Rect { h: bottom - area.y, ..area }),
-            (Rect { x: frame.x, y: area.y, w: area.x - frame.x, h: area.h }, false, Rect { x: frame.x, w: free_right - frame.x, ..area }),
-            (Rect { x: free_right, y: area.y, w: right - free_right, h: area.h }, false, Rect { w: right - area.x, ..area }),
-        ];
-        let (middle_x, middle_y) = (dock.x + dock.w / 2.0, dock.y + dock.h / 2.0);
-        let holds = |band: &Rect| {
-            band.w > 0.0 && band.h > 0.0 && (band.x..=band.x + band.w).contains(&middle_x) && (band.y..=band.y + band.h).contains(&middle_y)
-        };
-        let (band, across, area) = bands.into_iter().find(|(band, _, _)| holds(band))?;
-        // Whole points, rounded outwards.
-        let dock = if across {
-            let (from, to) = (dock.x.max(band.x).floor(), (dock.x + dock.w).min(band.x + band.w).ceil());
-            Rect { x: from, w: to - from, ..band }
-        } else {
-            let (from, to) = (dock.y.max(band.y).floor(), (dock.y + dock.h).min(band.y + band.h).ceil());
-            Rect { y: from, h: to - from, ..band }
-        };
-        (dock.w > 0.0 && dock.h > 0.0).then_some((area, dock))
     }
 
     pub fn frame(window: &NSWindow, top: f64) -> Rect {

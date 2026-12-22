@@ -87,10 +87,11 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
     }
 
     let config = app.config().app.windows.iter().find(|config| config.label == label)?.clone();
-    // Linux composites a see-through window only on some desktops (black corners elsewhere), so
-    // the switcher is opaque there and its page paints the whole window.
+    // Linux composites a see-through window only on some desktops (black corners elsewhere). The
+    // switcher's page is told whether this one does (`desk::glass`, and again when that changes)
+    // and paints the whole window where it doesn't; every other window is opaque.
     #[cfg(target_os = "linux")]
-    let config = tauri::utils::config::WindowConfig { transparent: false, ..config };
+    let config = tauri::utils::config::WindowConfig { transparent: config.transparent && label == SWITCHER, ..config };
     // Windows: the main window, the terminals' window and the canvases' draw their own title bar (window/TitleBar),
     // the system's is off. Their edges, shadow, corners and resizing stay the system's (the shadow
     // is on by default).
@@ -122,6 +123,8 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
             // (canvas/inject.js): every frame of its window starts with what
             // closes the ways to the network that no policy does.
             let builder = if canvases { builder.initialization_script_for_all_frames(crate::canvas::IN_FRAMES) } else { builder };
+            #[cfg(target_os = "linux")]
+            let builder = if label == SWITCHER { builder.initialization_script(format!("window.__PITWALL_GLASS__ = {};", crate::desk::glass())) } else { builder };
             builder
                 .on_navigation(move |url| own_page(url, dev.as_ref(), canvases))
                 // No page makes a window. A link in a mail's body asks for one (its frame runs no

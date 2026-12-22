@@ -556,11 +556,11 @@ html[data-surface="main"] body {
   background: var(--bg-app);
 }
 
-/* Linux: a borderless window may not be composited (an X11 desktop without a compositor), and its
-   see-through corners would turn black. The page paints the panel's own ground edge to edge and
+/* Linux: a borderless window may not be composited (an X11 desktop without a compositor: lib/glass's
+   data-opaque), and its see-through corners would turn black. The page paints the panel's own ground edge to edge and
    the panel's corners go square (Popover, Switcher), so it looks right either way. */
-html[data-platform="linux"][data-surface="popover"] body,
-html[data-platform="linux"][data-surface="switcher"] body {
+html[data-opaque][data-surface="popover"] body,
+html[data-opaque][data-surface="switcher"] body {
   background: var(--bg-panel);
 }
 
