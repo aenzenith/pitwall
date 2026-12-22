@@ -153,7 +153,7 @@ pub(super) fn head(table: &HashMap<u32, process::ProcessInfo>, run: &Running, sh
 /// What a terminal says of itself rather than what is typed: a report a program asked for (the
 /// cursor's place, the terminal's kind, a mode, a colour), a focus change or the mouse. It goes
 /// to the shell as ever, and wakes nothing.
-fn is_report(data: &str) -> bool {
+pub(super) fn is_report(data: &str) -> bool {
     let Some(rest) = data.strip_prefix('\x1b') else {
         return false;
     };
@@ -310,7 +310,7 @@ impl Core {
                 .terminal_list
                 .iter()
                 .filter(|view| view.rest.is_none() && view.chat.is_none())
-                .filter_map(|view| Some((view.id, Agent::of_tab(&view.kind)?, view.apart || view.pinned || view.elevated)))
+                .filter_map(|view| Some((view.id, Agent::of_tab(&view.kind)?, view.first.is_some() || view.apart || view.pinned || view.elevated)))
                 .collect()
         };
         let tabs: Vec<(u64, Agent, bool)> = tabs.into_iter().map(|(id, agent, kept)| (id, agent, kept || self.shown.has(id) || self.phone_keeps(id))).filter(|(_, _, kept)| !kept).collect();

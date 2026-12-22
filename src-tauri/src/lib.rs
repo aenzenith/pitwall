@@ -641,6 +641,7 @@ pub fn run() {
             commands::custom_sound_remove,
             commands::open_terminal,
             commands::terminal_shells,
+            commands::take_first_job,
             commands::open_sudo_settings,
             commands::admin_not_restored_seen,
             commands::rename_terminal,

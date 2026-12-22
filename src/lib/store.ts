@@ -412,6 +412,8 @@ export const api = {
     }),
   /** The shells "+" offers on Windows (none elsewhere), asked of the system now. */
   terminalShells: () => invoke<TerminalShells>("terminal_shells"),
+  /** The first job a tab's agent couldn't be given yet, taken for the clipboard (Windows). */
+  takeFirstJob: (id: number) => invoke<string | null>("take_first_job", { id }),
   /** Windows' settings for sudo (System › For developers). */
   openSudoSettings: () => invoke("open_sudo_settings"),
   /** The panel said that the last quit's or update's administrator's tabs weren't put back. */

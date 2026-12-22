@@ -20,6 +20,8 @@ mod verbs;
 mod view;
 mod voice;
 
+pub(super) use screen::rows_of;
+
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, TcpListener};
 use std::path::PathBuf;

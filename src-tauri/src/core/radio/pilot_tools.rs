@@ -446,8 +446,9 @@ impl Core {
                     let (mut reply, result) = self.radio_dispatch(agent, &project, name, Some(session), &own_args(args), reader.as_deref());
                     // A tab Delta opened is followed until its agent is done or asks.
                     if let CallResult::TabOpened { id, .. } = &result {
-                        // On Windows a terminal's agent isn't given its prompt (`radio_tab_open`).
-                        let prompted = text(args, "prompt").is_some() && (!cfg!(windows) || text(args, "kind").is_some_and(|kind| kind.ends_with("chat")));
+                        // A prompt that waits for the user's Return begins nothing yet (`first_job.rs`).
+                        let alone = self.lock().terminal_list.iter().find(|view| view.id == *id).and_then(|view| view.agent()).is_none_or(|agent| self.begins_alone(agent));
+                        let prompted = text(args, "prompt").is_some() && (alone || text(args, "kind").is_some_and(|kind| kind.ends_with("chat")));
                         reply.text.push_str(if self.assistant_watch(epoch, *id, &project.name, &project.path, prompted) { WATCHED } else { UNWATCHED });
                     }
                     (reply, result)

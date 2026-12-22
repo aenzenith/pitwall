@@ -23,7 +23,7 @@ use crate::claude::TurnKind;
 
 /// How long after its paste an agent is given its Return: in the same read as the paste it would
 /// be taken as part of the paste (and no message sent).
-const ENTER_AFTER: Duration = Duration::from_millis(200);
+pub(super) const ENTER_AFTER: Duration = Duration::from_millis(200);
 /// How many times more Codex's processes are read when its hook told of something meanwhile.
 const HEARD_AGAIN: usize = 3;
 /// The most of a message that is sent, as of the empty box's first prompt.
@@ -78,7 +78,7 @@ pub struct SendResult {
 
 /// How a tab takes the message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Way {
+pub(super) enum Way {
     /// An agent at its prompt, or at work (it queues what comes): a paste, then a Return.
     Paste,
     /// A shell at its prompt: each line, then a Return.
@@ -95,9 +95,16 @@ pub(super) struct Reads {
     pass: process::PassTable,
 }
 
+impl Reads {
+    /// The sessions that run under `shell`, each with its agent.
+    pub(super) fn running_under(&self, shell: u32) -> impl Iterator<Item = (Agent, &Running)> {
+        self.running.iter().flat_map(move |(agent, running)| running.values().filter(move |run| run.lineage.contains(&shell)).map(move |run| (*agent, run)))
+    }
+}
+
 /// The message as it is written: line ends as `\n`, no control character but a tab, trimmed and
 /// cut to `SEND_BYTES` on a character's boundary; none when nothing is left.
-fn message(text: &str) -> Option<String> {
+pub(super) fn message(text: &str) -> Option<String> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let text: String = text.chars().filter(|&c| c == '\n' || c == '\t' || !c.is_control()).collect();
     let mut text = text.trim().to_string();
@@ -116,7 +123,7 @@ fn message(text: &str) -> Option<String> {
 
 /// A paste as a terminal app's own is: its lines in brackets (the text holds no escape that could
 /// end them early: `message` took every control character out).
-fn pasted(text: &str) -> String {
+pub(super) fn pasted(text: &str) -> String {
     format!("\x1b[200~{}\x1b[201~", text.replace('\n', "\r"))
 }
 
@@ -151,7 +158,7 @@ impl Core {
     /// Codex runs its hook before it shows a permission's dialog, so one on screen is heard here,
     /// a new session's of the same process too; heard again after the processes were read, for one
     /// that opened meanwhile. Not with the core or a watch locked.
-    fn reads_now(self: &Arc<Self>) -> Reads {
+    pub(super) fn reads_now(self: &Arc<Self>) -> Reads {
         let read = || self.running_by(|_| true, Self::running_afresh);
         self.hear_codex();
         let mut running = read();
@@ -235,6 +242,12 @@ impl Core {
 
     /// How tab `id` takes a message now, or why it takes none.
     fn judge(&self, id: u64, reads: &mut Reads) -> Result<Way, SendSkip> {
+        self.judge_in(id, reads, false)
+    }
+
+    /// `judge`, for a first job (`first_job.rs`): `lap`, that of a lap's run, goes into the run's
+    /// own tab, which no other message reaches.
+    pub(super) fn judge_in(&self, id: u64, reads: &mut Reads, lap: bool) -> Result<Way, SendSkip> {
         let (kind, apart, elevated, resting, blocked) = {
             let inner = self.lock();
             let view = inner.terminal_list.iter().find(|view| view.id == id).ok_or(SendSkip::Gone)?;
@@ -246,7 +259,7 @@ impl Core {
         if blocked {
             return Err(SendSkip::Dialog);
         }
-        if apart {
+        if apart && !lap {
             return Err(SendSkip::Laps);
         }
         if elevated {

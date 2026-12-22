@@ -1741,6 +1741,8 @@ impl Core {
                 // A one-word card alone would be read as one of Claude's subcommands (`update`,
                 // `doctor`, `mcp`…) even after `--`; with the line under it, it never is one word.
                 let prompt = format!("{text}\n\n{}", t!("board.summaryPrompt"));
+                // Typed into the agent's input, a card that begins with `/` would run as a command.
+                let prompt = if self.types_first() && prompt.trim_start().starts_with('/') { super::first_job::led(&prompt) } else { prompt };
                 let images = images.map(|(dir, _)| dir);
                 Launch::Agent { prompt: Some(prompt), start, images, session: None }
             }
@@ -1928,6 +1930,20 @@ impl Core {
             }
         }
         self.board_changed(board);
+    }
+
+    /// The agent in `terminal` never took its card's text (it didn't start, or its tab closed
+    /// first): the card goes back to the top of "Up next". False when it holds no such card.
+    pub(super) fn board_first_lost(&self, terminal: u64) -> bool {
+        let mut board = self.board();
+        let Some(id) = board.cards.iter().find(|card| card.terminal == Some(terminal) && card.column == Column::Claude && !card.worked).map(|card| card.id.clone()) else {
+            return false;
+        };
+        if let Some(card) = board.place(&id, Column::Queued, 0, now_ms()) {
+            card.terminal = None;
+        }
+        self.board_changed(board);
+        true
     }
 
     /// Follows the cards given to an agent: a card started in a Pitwall terminal takes the session

@@ -1372,6 +1372,7 @@ impl Core {
                 by: None,
                 rest: None,
                 program: None,
+                first: None,
             };
             inner.terminal_list.push(view.clone());
             view
@@ -3353,6 +3354,7 @@ impl Core {
                 by: None,
                 rest: None,
                 program: None,
+                first: None,
             };
             inner.terminal_list.push(view.clone());
             view

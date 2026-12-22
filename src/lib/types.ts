@@ -431,6 +431,10 @@ export type TerminalView = {
    * acted on (`tabReports.ts`). Absent when it said nothing, took it back or gave the terminal back
    * to the shell. */
   program?: ProgramReport;
+  /** Windows: its agent's first job, held until the agent can take it (`held`: longer than a start
+   * takes, or beside what the user typed), or in its input for the user's Return
+   * (core/first_job.rs). */
+  first?: "waiting" | "held" | "pasted";
 };
 
 /** A program's word of itself in a tab (OSC 7501): `kind` with `blocked` alone; `agent` the one

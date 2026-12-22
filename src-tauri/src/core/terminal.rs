@@ -102,6 +102,10 @@ pub struct TerminalView {
     /// nothing rests, closes, is sent, is told or moves for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<Box<ProgramView>>,
+    /// Its agent's first job, typed into it rather than given on its command line (Windows,
+    /// `first_job.rs`): held, or in the agent's input for the user's Return. In no record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first: Option<super::first_job::FirstStand>,
 }
 
 impl TerminalView {
@@ -640,8 +644,10 @@ impl Core {
             agy = start.or_else(|| self.antigravity_mode_of(session));
         }
         let shell_path = CommandBuilder::new_default_prog().get_shell();
+        // Where a command line can't hold it, the agent's first job is typed once it is up.
+        let typed = self.types_first();
         let mut command = match launch {
-            Launch::Agent { prompt, start, images, session } => start_command(&shell_path, prompt.as_deref(), self.start_listed(*start, account.as_ref().map(|(_, dir)| dir.as_path())), images.as_deref(), session.as_deref()),
+            Launch::Agent { prompt, start, images, session } => start_command(&shell_path, prompt.as_deref().filter(|_| !typed), self.start_listed(*start, account.as_ref().map(|(_, dir)| dir.as_path())), images.as_deref(), session.as_deref()),
             Launch::Resume { agent: Agent::Antigravity, session, .. } => resume_command(&shell_path, Agent::Antigravity, session, agy)?,
             Launch::Resume { agent, session, start } => resume_command(&shell_path, *agent, session, *start)?,
             Launch::Shell { .. } => shells::command(shell, elevated)?,
@@ -706,7 +712,7 @@ impl Core {
                 None => format!("{base} {}", same + 1),
             };
             let account = account.map(|(id, _)| id);
-            let view = TerminalView { id, path: path.to_string(), name, kind: kind.into(), chat: None, shell, elevated, renamed, unasked, account, apart, pinned: false, by: None, rest: None, program: None };
+            let view = TerminalView { id, path: path.to_string(), name, kind: kind.into(), chat: None, shell, elevated, renamed, unasked, account, apart, pinned: false, by: None, rest: None, program: None, first: None };
             inner.terminal_list.push(view.clone());
             view
         };
@@ -721,6 +727,11 @@ impl Core {
         let core = Arc::clone(self);
         let id = view.id;
         thread::spawn(move || core.stream_terminal(id, apart, read));
+        if let Launch::Agent { prompt: Some(prompt), .. } = launch {
+            if typed {
+                self.first_hold(id, prompt, apart);
+            }
+        }
 
         Ok(view)
     }
@@ -782,6 +793,7 @@ impl Core {
                 by: None,
                 rest: None,
                 program: None,
+                first: None,
             };
             if let (Some(agent), Some(session)) = (Agent::of_tab(&kind), tab.session.clone().filter(|session| is_session_id(session))) {
                 inner.tab_seen.insert(id, (agent, session));
@@ -1379,6 +1391,7 @@ impl Core {
         if self.rest_typed(id, data) {
             return;
         }
+        self.first_keys(id, data);
         self.tab_input(id, data);
     }
 
@@ -1416,6 +1429,17 @@ impl Core {
                 answers: session.pane.answers(),
             })
             .unwrap_or(TerminalBuffer { data: String::new(), seq: 0, answers: false })
+    }
+
+    /// How far tab `id` has drawn, for telling when it goes quiet; none once it is gone.
+    pub(super) fn terminal_drew(&self, id: u64) -> Option<(u64, usize)> {
+        self.terminal_sessions().get(&id).map(|session| (session.seq, session.held))
+    }
+
+    /// Tab `id`'s screen as rows of plain text.
+    pub(super) fn terminal_rows(&self, id: u64) -> Option<Vec<String>> {
+        let (drawn, (cols, rows)) = self.terminal_sessions().get(&id).map(|session| (session.scrollback.clone(), session.pane.size))?;
+        Some(super::phone::rows_of(&drawn, cols, rows))
     }
 
     /// All a tab drew lately, what is held for a window not showing it too.
@@ -1462,7 +1486,11 @@ impl Core {
             self.emit(CoreEvent::TerminalExit { id });
             self.notify();
         }
-        // A board card's Claude ran in it: the card goes to review.
+        // A board card's Claude ran in it: the card goes to review, or back when it was never given
+        // its text.
+        if self.first_let_go(id) {
+            self.board_first_lost(id);
+        }
         self.board_terminal_gone(id);
     }
 
@@ -1541,6 +1569,15 @@ impl Core {
             };
             process::pass_table(pass).is_none_or(|table| table.values().any(|process| process.parent == shell))
         }
+    }
+
+    /// What tab `id`'s shell started and still runs, on Windows, which has no foreground group.
+    #[cfg(windows)]
+    pub(super) fn terminal_children(&self, id: u64) -> Vec<u32> {
+        let Some(shell) = self.terminal_sessions().get(&id).and_then(|session| session.pid) else {
+            return Vec::new();
+        };
+        process::process_table().unwrap_or_default().iter().filter(|(_, process)| process.parent == shell).map(|(pid, _)| *pid).collect()
     }
 
     /// Of tab `id`: its shell, its size and the model and the mode its Claude was started with

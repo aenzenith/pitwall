@@ -1278,40 +1278,10 @@ async function openTerminal(
     if (where || layout.value) placeTerminal(view.id, where ?? { kind: "auto" }, claude ? "claude" : "shell");
     chooseTab(props.project.path, { kind: "terminal", id: view.id });
     if (prompt && !claude) void api.writeTerminal(view.id, `${prompt.replace(/\r?\n/g, "\r")}\r`).catch(() => undefined);
-    // Windows' agents take no first prompt on their command line: it waits in their input instead.
-    else if (prompt && isWindows) pasteWhenQuiet(view.id, prompt);
     return true;
   } finally {
     opening.value = false;
   }
-}
-
-/**
- * On Windows, an agent's first job is pasted into its input once it is up: once its tab has drawn
- * something and then gone quiet for a moment (Windows tells no session's tab), as a paste, so it
- * waits there for the user's Return. A tab that never draws, or closes, gets nothing.
- */
-function pasteWhenQuiet(id: number, text: string): void {
-  const began = Date.now();
-  let seq = -1;
-  let since = began;
-  const step = async (): Promise<void> => {
-    if (Date.now() - began > 30_000) return;
-    try {
-      const now = (await api.terminalBuffer(id)).seq;
-      if (now !== seq) {
-        seq = now;
-        since = Date.now();
-      } else if (now > 0 && Date.now() - since >= 1500) {
-        await api.writeTerminal(id, `\x1b[200~${text}\x1b[201~`);
-        return;
-      }
-    } catch {
-      return;
-    }
-    window.setTimeout(() => void step(), 250);
-  };
-  void step();
 }
 
 /** A new chat tab (the "+" menu's Yeni sohbet, an empty pane's button, the empty panel's box):
@@ -1459,6 +1429,12 @@ watch(
  * `followTab`) comes up without it, so the page keeps its arrow keys.
  */
 let asked: number | null = null;
+
+/** A first job its agent couldn't be given yet, on the clipboard: the user pastes it themselves. */
+async function copyFirstJob(id: number): Promise<void> {
+  const text = await api.takeFirstJob(id).catch(() => null);
+  if (text) void api.copyText(text);
+}
 
 /* ---------- "+": a new tab, or an agent's session ---------- */
 
@@ -3665,6 +3641,20 @@ defineExpose({ openTerminal, closeShown });
           <template v-else>{{ t("terminal.adminNotRestored", { count: notRestored }) }}</template>
         </span>
         <button type="button" class="notice-x" :aria-label="t('common.close')" :title="t('common.close')" @click="closeNotice">×</button>
+      </div>
+    </Transition>
+    <!-- Windows: the first job of the tab in sight waits in its agent's input for the user's Return,
+         or is held still (core/first_job.rs), until it went. -->
+    <Transition name="fade">
+      <div v-if="(active?.first === 'pasted' || active?.first === 'held') && !collapsed" class="notice" role="status">
+        <Icon name="terminal" :size="13" />
+        <span class="notice-text">
+          <template v-if="active.first === 'held'">
+            {{ t("terminal.firstJob.held") }}
+            <button type="button" class="notice-link" @click="copyFirstJob(active.id)">{{ t("terminal.firstJob.copy") }}</button>
+          </template>
+          <template v-else>{{ t("terminal.firstJob.pasted") }}</template>
+        </span>
       </div>
     </Transition>
     <!-- Why a tab's session didn't move to another account, until it is closed. -->

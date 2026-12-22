@@ -30,6 +30,7 @@ pub const PROFILE: Profile = Profile {
     session_id: SessionId::Told,
     marks: false,
     moves: false,
+    tells_early: false,
     presumed: false,
     empty_day: false,
     status_app: Some("codex"),

@@ -332,6 +332,13 @@ pub async fn terminal_shells() -> Result<crate::core::TerminalShells, String> {
     tauri::async_runtime::spawn_blocking(crate::core::installed_shells).await.map_err(|error| error.to_string())
 }
 
+/// The first job tab `id`'s agent couldn't be given yet (Windows, `core/first_job.rs`), for the
+/// clipboard: the user pastes it themselves, and Pitwall gives it no more.
+#[tauri::command]
+pub fn take_first_job(app: AppHandle, id: u64) -> Option<String> {
+    app.state::<AppState>().core.take_first_job(id)
+}
+
 /// Windows' settings for sudo (System › For developers), from the panel's line about an
 /// administrator's shell that opened in a window of its own: that page, and nothing else.
 #[tauri::command]

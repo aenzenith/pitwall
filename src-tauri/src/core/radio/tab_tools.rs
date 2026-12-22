@@ -21,6 +21,7 @@ use serde_json::Value;
 
 use super::super::board::{tab_name, Column};
 use super::super::chat::{chat_program_of, ChatOpen, UNTRUSTED};
+use super::super::first_job::FirstStand;
 use super::super::reveal::Liveness;
 use super::super::send::SendSkip;
 use super::super::terminal::{first_prompt, tab_sessions, Launch};
@@ -333,6 +334,10 @@ impl Core {
                 if view.elevated {
                     return Seen { view, session: None, state: "an administrator's shell".into(), busy: false, working: false, dialog: false, starting: false, asking: false, tool: None, ended: false };
                 }
+                if matches!(view.first, Some(FirstStand::Waiting | FirstStand::Held)) && !self.first_over(view.id) {
+                    let session = runs.get(&view.id).cloned();
+                    return Seen { view, session, state: "its agent is starting: Pitwall gives it its first prompt once it is up".into(), busy: true, working: true, dialog: false, starting: true, asking: false, tool: None, ended: false };
+                }
                 if let Some(rest) = view.rest {
                     let state = match rest {
                         RestState::Resting => "idle, resting: Pitwall ended its process to free memory; tab_wake starts its session again",
@@ -546,9 +551,9 @@ impl Core {
         );
         let home = view.account.as_deref().and_then(|id| accounts.others.iter().find(|account| account.id == id)).map(|account| PathBuf::from(&account.dir));
         said.push_str(tab_agent.module().followed_how(self, home.as_deref()));
-        // On Windows a terminal's agent starts without its first prompt (`start_command`).
-        if cfg!(windows) && !chat && text(args, "prompt").is_some() {
-            said.push_str(" On Windows its prompt isn't given to it as it starts: send it with tab_send once the agent is up.");
+        // Where the first prompt is typed, an agent that can't be read yet gets no Return.
+        if !chat && !self.begins_alone(tab_agent) && text(args, "prompt").is_some() {
+            said.push_str(" Its prompt is put into its input once it is up, and on Windows waits there for the user's Return: Pitwall can't tell whether this agent shows a dialog before its first turn.");
         }
         (Reply::ok(said), CallResult::TabOpened { name: view.name, id: view.id })
     }

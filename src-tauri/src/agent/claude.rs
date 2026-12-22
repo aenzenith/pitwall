@@ -29,6 +29,7 @@ pub const PROFILE: Profile = Profile {
     session_id: SessionId::Given,
     marks: true,
     moves: true,
+    tells_early: true,
     presumed: true,
     empty_day: true,
     status_app: Some("claude-code"),

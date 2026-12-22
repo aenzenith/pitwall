@@ -32,7 +32,7 @@ pub(super) struct Dialog {
 }
 
 /// The tab's screen as rows of plain text, from what it showed lately at its size.
-pub(super) fn rows_of(scrollback: &str, cols: u16, rows: u16) -> Vec<String> {
+pub(in crate::core) fn rows_of(scrollback: &str, cols: u16, rows: u16) -> Vec<String> {
     let mut model = Model::new(cols.max(20), rows.max(5));
     model.feed(scrollback.as_bytes());
     model.text_rows()

@@ -68,6 +68,7 @@ mod terminal;
 mod prompt_images;
 mod custom_sounds;
 mod send;
+mod first_job;
 pub use send::SendResult;
 mod shells;
 mod watch;
@@ -421,6 +422,10 @@ pub struct Core {
     /// The tabs whose agent's session rests (`rest.rs`); a leaf, read where the running sessions
     /// are.
     rests: Mutex<HashMap<u64, rest::Rest>>,
+    /// The first jobs typed into their tabs (`first_job.rs`), by tab; a leaf.
+    first_jobs: Mutex<HashMap<u64, first_job::FirstJob>>,
+    /// First jobs are typed, not given on the command line: Windows, and the tests of it.
+    first_typed: AtomicBool,
     /// What the day's timeline has written down last.
     activity: Mutex<activity::Recorder>,
     /// The day's Claude tokens as last looked at, and what of them was written down.
@@ -585,6 +590,8 @@ impl Core {
             shown: Arc::default(),
             holds,
             rests: Mutex::new(HashMap::new()),
+            first_jobs: Mutex::new(HashMap::new()),
+            first_typed: AtomicBool::new(cfg!(windows)),
             activity: Mutex::new(activity::Recorder::default()),
             day_tokens: Agent::ALL.map(|agent| (agent, Mutex::default())).into(),
             sessions: Mutex::new(sessions::SessionsCache::new(claude_off)),

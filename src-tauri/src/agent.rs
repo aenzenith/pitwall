@@ -360,6 +360,9 @@ pub struct Profile {
     pub marks: bool,
     /// Its sessions go on with another account of its own (`core/account_move.rs`).
     pub moves: bool,
+    /// It says where it stands before its first turn, so that a first job typed into it can be sent
+    /// with nobody looking (`core/first_job.rs`).
+    pub tells_early: bool,
     /// It is on until the user turns it off, looked for or not, and the user is never told that it
     /// was found: every Pitwall before there were agents followed it.
     pub presumed: bool,

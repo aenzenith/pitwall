@@ -128,6 +128,27 @@
       }
     },
     {
+      "kind": "new",
+      "title": {
+        "en": "First jobs go out by themselves on Windows",
+        "tr": "Windows'ta ilk iş kendiliğinden gidiyor",
+        "de": "Erste Aufgaben gehen unter Windows von selbst los",
+        "es": "En Windows, la primera tarea se envía sola",
+        "ru": "В Windows первая задача отправляется сама",
+        "ja": "Windows でも最初の作業が自動で送られます",
+        "zh-Hans": "在 Windows 上，第一项任务会自动发出"
+      },
+      "body": {
+        "en": "Give Claude a card or type a job, pictures included, and it starts right away in its tab. Claude's laps can run in a tab too. In Codex you still press Enter.",
+        "tr": "Claude'a bir kart ver ya da işini yaz, istersen görsel de ekle: sekmesinde hemen başlar. Claude'un turları da artık sekmede çalışabilir. Codex'te Enter'a yine sen basarsın.",
+        "de": "Gib Claude eine Karte oder tippe eine Aufgabe, auch mit Bildern, und es legt in seinem Tab sofort los. Auch Claudes Runden können jetzt in einem Tab laufen. Bei Codex drückst du weiterhin selbst die Eingabetaste.",
+        "es": "Dale a Claude una tarjeta o escribe una tarea, también con imágenes, y empieza enseguida en su pestaña. Sus vueltas también pueden ejecutarse en una pestaña. En Codex sigues pulsando Intro tú.",
+        "ru": "Дайте Claude карточку или напишите задачу, можно с картинками, и он сразу начнёт в своей вкладке. Круги Claude тоже могут идти во вкладке. В Codex вы по-прежнему нажимаете Enter сами.",
+        "ja": "Claude にカードを渡すか、作業を書くだけで（画像も付けられます）、タブですぐに始まります。Claude のラップもタブで動かせます。Codex では、これまでどおり Enter を押してください。",
+        "zh-Hans": "把卡片交给 Claude，或写下一项任务，还可以附上图片，它会立刻在标签页里开始。Claude 的定时任务也可以在标签页中运行了。在 Codex 中仍由你按回车。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Closed Antigravity sessions leave the Overview",
