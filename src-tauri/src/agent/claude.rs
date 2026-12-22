@@ -132,6 +132,14 @@ impl AgentModule for Claude {
         })
     }
 
+    /// `--allowedTools Read(//c/Users/…/**)`, the way Claude Code writes a Windows path in a rule
+    /// (its permissions page), for a folder `windows_rule` can write so; any other gets no rule, and
+    /// Claude asks before it reads the images.
+    #[cfg(any(windows, test))]
+    fn images_words(&self, folder: &str) -> Vec<String> {
+        windows_rule(folder).map(|rule| vec!["--allowedTools".to_string(), rule]).unwrap_or_default()
+    }
+
     /// `-p --session-id <session> --tools Read,Grep,Glob --strict-mcp-config` (no MCP server
     /// either) and the model of its list. Print mode answers and ends; with its tools it can only
     /// read, so no mode flag is given. None without a session id: Claude has no run without one.
@@ -256,6 +264,19 @@ pub fn mode_or_normal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Mode
 /// The tools Claude has in the background: reading alone.
 const BACKGROUND_TOOLS: &str = "Read,Grep,Glob";
 
+/// The rule that lets Claude read the Windows folder `folder` alone. It goes into `cmd.exe`'s line,
+/// maybe through npm's `claude.cmd` too, so only a drive's path of plain ASCII letters, digits, `.`,
+/// `_` and `-` gets one: no space to quote, no `%`, `&`, `^`, `(` or `!` to be read there.
+#[cfg(any(windows, test))]
+fn windows_rule(folder: &str) -> Option<String> {
+    let (drive, path) = folder.split_once(":\\")?;
+    let mut letters = drive.chars();
+    let letter = letters.next().filter(char::is_ascii_alphabetic)?;
+    let plain = |part: &str| !part.is_empty() && part != ".." && part.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    let parts: Vec<&str> = path.split('\\').collect();
+    (letters.next().is_none() && parts.iter().all(|part| plain(part))).then(|| format!("Read(//{}/{}/**)", letter.to_ascii_lowercase(), parts.join("/")))
+}
+
 /// Whether Claude's permission rule takes `folder` as it is written: an absolute path of letters,
 /// digits, spaces and `/._-+@,:~=%` alone, so nothing in it reads as a pattern (`*`, `?`, `[`,
 /// `!`, `\`) or ends the rule (`)`). Pitwall's own folders (`board-images/`, `prompt-images/`
@@ -263,4 +284,19 @@ const BACKGROUND_TOOLS: &str = "Read,Grep,Glob";
 #[cfg(unix)]
 fn plain_rule_path(folder: &Path) -> bool {
     folder.to_str().is_some_and(|path| path.starts_with('/') && path.chars().all(|c| c.is_alphanumeric() || " /._-+@,:~=%".contains(c)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rule stands in `cmd.exe`'s own line: a folder with a sign that means something there, or
+    /// to the rule, gets none rather than run a part of its name or open more than the folder.
+    #[test]
+    fn only_a_plain_windows_folder_gets_a_read_rule() {
+        assert_eq!(windows_rule(r"C:\Users\alex\AppData\Roaming\com.x.pitwall\prompt-images\0a-1").as_deref(), Some("Read(//c/Users/alex/AppData/Roaming/com.x.pitwall/prompt-images/0a-1/**)"));
+        for folder in [r"C:\Users\Ali Veli\p", r"C:\Users\a&calc\p", r"C:\%PATH%\p", r"C:\a^b\p", r"C:\a)b\p", r"C:\a*\p", r"C:\çalışma\p", r"C:\a\..\p", r"C:\a\\p", r"C:\", r"\\server\share\p", "/Users/alex/p", r"CD:\a", r"\\?\C:\a"] {
+            assert_eq!(windows_rule(folder), None, "{folder}");
+        }
+    }
 }

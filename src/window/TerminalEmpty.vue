@@ -14,7 +14,6 @@ import { MODE_ICONS, type ChatDialogOpen, type ComposerApi, type TerminalRef } f
 import type { ChatControl, ChatOutgoing } from "../lib/chat/wire";
 import { t, type Key } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
-import { isWindows } from "../lib/platform";
 import { markOpened } from "../lib/sessionsMeta";
 import { SHELL_LABELS } from "../lib/shells";
 import { partOf } from "../lib/agentParts";
@@ -67,9 +66,9 @@ const field = ref<HTMLTextAreaElement | null>(null);
 
 const kinds = computed(() => EMPTY_KINDS.filter(kindOn));
 const picked = computed(() => emptyPick.value);
-/** Claude's or Codex's tab: the box takes pictures (not on Windows, where their tab takes no first job). */
+/** Claude's or Codex's tab: the box takes pictures. */
 const agentBox = computed(() => isAgentKind(picked.value));
-const takesImages = computed(() => agentBox.value && !isWindows);
+const takesImages = computed(() => agentBox.value);
 
 /** A kind's name: a shell's and a chat's in the app's words, an agent's its brand. */
 function label(kind: EmptyKind): string {

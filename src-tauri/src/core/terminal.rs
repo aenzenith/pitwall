@@ -1772,16 +1772,20 @@ pub(super) fn start_command(shell: &str, prompt: Option<&str>, start: Start, ima
 
 /// `cmd.exe /K` can't take arbitrary text safely: `%VAR%` expands before quoting is parsed, so
 /// quotes, `&` or `|` in a card would end the argument and run as commands. The agent starts
-/// without the card's text here (it stays unused) rather than risk that.
+/// without it, and it is typed into its input once it is up (`first_job.rs`).
 #[cfg(windows)]
-pub(super) fn start_command(_shell: &str, _prompt: Option<&str>, start: Start, _images: Option<&Path>, session: Option<&str>) -> CommandBuilder {
+pub(super) fn start_command(_shell: &str, _prompt: Option<&str>, start: Start, images: Option<&Path>, session: Option<&str>) -> CommandBuilder {
+    let module = start.agent.module();
+    let mut words = module.start_words(start, session.filter(|session| is_session_id(session)));
+    words.extend(images.and_then(Path::to_str).map(|folder| module.images_words(folder)).unwrap_or_default());
     let mut command = CommandBuilder::new("cmd.exe");
-    command.args(windows_args(start.agent.module().start_words(start, session.filter(|session| is_session_id(session)))));
+    command.args(windows_args(words));
     command
 }
 
 /// What `cmd.exe` is given on Windows to run an agent: `/K`, then the agent's words, each an
-/// argument of its own and a constant, but a session id.
+/// argument of its own and a constant, but a session id and the folder of its images
+/// (`AgentModule::images_words`).
 #[cfg(any(windows, test))]
 fn windows_args(words: Vec<String>) -> Vec<String> {
     std::iter::once("/K".to_string()).chain(words).collect()

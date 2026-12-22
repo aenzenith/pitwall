@@ -26,11 +26,10 @@ const KEPT: Duration = Duration::from_secs(24 * 60 * 60);
 
 impl Core {
     /// `prompt` (the box's text as `first_prompt` left it) with `images` (`data:` URLs) written
-    /// and named under it, and the folder they are in; as it was, and none, without images. On
-    /// Windows the agent takes no first prompt on its line, so none is written there. Refused
+    /// and named under it, and the folder they are in; as it was, and none, without images. Refused
     /// whole, with nothing written, when one isn't an image or there are too many.
     pub(super) fn with_images(&self, prompt: Option<String>, images: &[String]) -> Result<(Option<String>, Option<PathBuf>), String> {
-        if images.is_empty() || cfg!(windows) {
+        if images.is_empty() {
             return Ok((prompt, None));
         }
         if images.len() > IMAGES_MAX {
@@ -81,6 +80,8 @@ fn private(dir: &Path) {
     let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
 }
 
+/// On Windows the folder is in the user's own `AppData`, whose access it takes over: the user, the
+/// system and its administrators.
 #[cfg(not(unix))]
 fn private(_dir: &Path) {}
 

@@ -455,6 +455,13 @@ pub trait AgentModule: crate::core::AgentCore {
     /// `var`: the images its first prompt names are there. None: it reads them without one.
     #[cfg(unix)]
     fn images_flag(&self, folder: &Path, var: &str) -> Option<String>;
+    /// The same on Windows, as arguments of `cmd.exe` (`terminal::start_command`), where no
+    /// variable is read safely: only words nothing there takes apart. None: it is started without
+    /// one, and asks before it reads the folder where it has to.
+    #[cfg(any(windows, test))]
+    fn images_words(&self, _folder: &str) -> Vec<String> {
+        Vec::new()
+    }
     /// What it runs with in the background, after its program's name (`Start::background_args`).
     fn background_args(&self, start: Start, session: Option<&str>) -> Option<Vec<String>>;
     /// The session a run in the background told on the first line it said (`SessionId::Told`),
