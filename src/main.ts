@@ -7,6 +7,7 @@ import "./styles/tokens.css";
 import "./styles/night.css";
 import "./styles/hud.css";
 
+import { freeAnimations } from "./lib/animationsFreed";
 import { holdWhileWindowMoves } from "./lib/holding";
 import { mountBare } from "./lib/hud/bare";
 import { language, spoken } from "./lib/i18n";
@@ -20,6 +21,9 @@ import { followGround, followLook, followTheme } from "./lib/theme";
 const label = getCurrentWindow().label;
 
 document.documentElement.dataset.surface = label;
+
+// WebKit keeps every animation it handed the page, and its element: let go once over.
+freeAnimations();
 
 // mac | windows | linux: the styles that differ by system (title bar room, scrollbars, a
 // borderless window's ground) branch on it.

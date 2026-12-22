@@ -1,67 +1,25 @@
 {
-  "since": "1.45.0",
+  "since": "1.46.0",
   "notes": [
     {
-      "kind": "new",
-      "title": {
-        "en": "Antigravity's fuel shows too",
-        "tr": "Antigravity'nin yakıtı da görünüyor",
-        "de": "Antigravity zeigt jetzt seinen Tankstand",
-        "es": "También se ve el combustible de Antigravity",
-        "ru": "Теперь видно и топливо Antigravity",
-        "ja": "Antigravity の燃料も表示",
-        "zh-Hans": "现在也能看到 Antigravity 的燃料"
-      },
-      "body": {
-        "en": "See how much of Antigravity's limits is left, right beside your other agents, and let a card or a lap start once they refill.",
-        "tr": "Antigravity'nin ne kadar hakkının kaldığını öteki ajanlarının yanında görebilir, kartlarını ve turlarını hakkı dolunca başlatabilirsin.",
-        "de": "Sieh neben deinen anderen Agenten, wie viel Antigravity noch übrig hat, und lass eine Karte oder Runde nach dem Auffüllen starten.",
-        "es": "Mira cuánto le queda a Antigravity junto a tus otros agentes y haz que una tarjeta o una vuelta empiece cuando se rellene.",
-        "ru": "Смотрите рядом с другими агентами, сколько осталось у Antigravity, и запускайте карточку или круг, когда лимит пополнится.",
-        "ja": "Antigravity の残りをほかのエージェントと並べて確認でき、回復したらカードやラップを始められます。",
-        "zh-Hans": "在其他智能体旁边就能看到 Antigravity 还剩多少，还可以让卡片或圈次等它恢复后开始。"
-      }
-    },
-    {
       "kind": "fix",
       "title": {
-        "en": "Antigravity can use your tabs over the radio",
-        "tr": "Antigravity'nin radyodan sekme açamaması düzeltildi",
-        "de": "Antigravity kann über den Funk Tabs öffnen",
-        "es": "Antigravity ya abre pestañas por la radio",
-        "ru": "Antigravity теперь открывает вкладки по радио",
-        "ja": "Antigravity が無線でタブを開けない問題を修正",
-        "zh-Hans": "修复 Antigravity 无法通过无线电打开标签页"
+        "en": "Long chats no longer eat up memory",
+        "tr": "Uzun sohbetlerde belleğin şişmesi düzeltildi",
+        "de": "Lange Chats fressen keinen Speicher mehr",
+        "es": "Los chats largos ya no se comen la memoria",
+        "ru": "Долгие чаты больше не съедают память",
+        "ja": "長いチャットでメモリが増え続ける問題を修正",
+        "zh-Hans": "修复了长聊天占用内存不断增加的问题"
       },
       "body": {
-        "en": "It now knows its own tab, so it can open another one and hand it work.",
-        "tr": "Artık kendi sekmesini tanıyor, yeni bir sekme açıp oraya iş verebiliyor.",
-        "de": "Es kennt jetzt seinen eigenen Tab und kann einen weiteren öffnen und ihm Arbeit geben.",
-        "es": "Ahora reconoce su propia pestaña, así que puede abrir otra y darle trabajo.",
-        "ru": "Теперь он узнаёт свою вкладку и может открыть другую и дать ей работу.",
-        "ja": "自分のタブを認識できるようになり、別のタブを開いて仕事を渡せます。",
-        "zh-Hans": "它现在能认出自己的标签页，可以打开另一个并把活交给它。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Answers from your phone go through",
-        "tr": "Telefondan verdiğin cevaplar artık yerine ulaşıyor",
-        "de": "Antworten vom Telefon kommen jetzt an",
-        "es": "Las respuestas desde el teléfono ya llegan",
-        "ru": "Ответы с телефона теперь доходят",
-        "ja": "スマートフォンからの回答が確実に届くようになりました",
-        "zh-Hans": "手机上的回答现在能送达了"
-      },
-      "body": {
-        "en": "Your phone no longer says a dialog changed when it is still the same one, and it finds this Mac again after your router gives it a new address.",
-        "tr": "Telefon, aynı duran bir diyalog için artık \"diyalog değişti\" demiyor. Modem bu Mac'e yeni bir adres verdiğinde de onu yeniden buluyor.",
-        "de": "Dein Telefon meldet keinen geänderten Dialog mehr, wenn es noch derselbe ist, und findet diesen Mac wieder, wenn der Router ihm eine neue Adresse gibt.",
-        "es": "El teléfono ya no dice que un diálogo cambió cuando sigue siendo el mismo, y vuelve a encontrar este Mac cuando el router le da otra dirección.",
-        "ru": "Телефон больше не сообщает, что диалог изменился, если он остался тем же, и снова находит этот Mac, когда роутер выдаёт ему новый адрес.",
-        "ja": "同じダイアログなのに「変わりました」と表示されることがなくなり、ルーターがこの Mac に新しいアドレスを割り当てても、スマートフォンが見つけ直します。",
-        "zh-Hans": "对话框没有变化时，手机不会再提示它已改变；路由器给这台 Mac 分配新地址后，手机也能重新找到它。"
+        "en": "Pitwall used to hold on to more memory with every step an agent took. Now it stays light even when it's open all day.",
+        "tr": "Ajan çalıştıkça Pitwall giderek daha çok bellek tutuyordu. Artık bütün gün açık kalsa da hafif kalıyor.",
+        "de": "Mit jedem Schritt eines Agenten hielt Pitwall mehr Speicher fest. Jetzt bleibt es schlank, auch wenn es den ganzen Tag läuft.",
+        "es": "Pitwall se quedaba con más memoria a cada paso de un agente. Ahora sigue ligero aunque esté abierto todo el día.",
+        "ru": "С каждым шагом агента Pitwall занимал всё больше памяти. Теперь он остаётся лёгким, даже если открыт весь день.",
+        "ja": "エージェントが作業するたびに Pitwall のメモリ使用量が増えていました。一日中開いたままでも軽く動きます。",
+        "zh-Hans": "以前智能体每执行一步，Pitwall 占用的内存就会增加。现在开一整天也依然轻快。"
       }
     }
   ]

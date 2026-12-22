@@ -2197,6 +2197,11 @@ const retryText = computed(() => {
   max-width: 900px;
   margin: 0 auto;
   padding: 16px 20px 12px;
+  /* A layer of its own for as long as the chat shows. A turn masked under its stuck message
+     (ChatTurn's `.flow[data-under]`) inside the scroller's own mask took a layer the size of the turn
+     each time a tool's icon began to breathe, and WebKit never gave its memory back: about 16 MB a
+     tool call in a window of 2560×1410 (measured 22 Dec 2026). With this one standing it makes none. */
+  will-change: opacity;
 }
 
 /* The search bar over the conversation's top right, as over a terminal's. */
