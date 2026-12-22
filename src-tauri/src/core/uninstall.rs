@@ -46,7 +46,7 @@ pub fn uninstall_mode(mut args: impl Iterator<Item = OsString>) -> bool {
         if let Some(config) = &config {
             super::hold::end_every_holder(config);
         }
-        // The registry's key for `pitwall://` links, while it leads to this app.
+        // What the app wrote for its `pitwall://` links, and the command's folder on the user's PATH.
         super::Core::cli_uninstall();
         clean(&home, settings.as_deref());
         let _ = done.send(());

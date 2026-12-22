@@ -83,6 +83,9 @@ pub use crate::antigravity_hooks::antigravity_hook_mode;
 pub use crate::codex_hooks::codex_hook_mode;
 pub use crate::core::uninstall::uninstall_mode;
 
+/// As the `pitwall` command says it: its own program on Windows has this too (`command/`).
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub const POPOVER: &str = "popover";
 pub const MAIN: &str = "main";
 pub const SWITCHER: &str = "switcher";

@@ -84,6 +84,8 @@ async function openSystemSettings(): Promise<void> {
 const cli = ref<CliState | null>(null);
 const installing = ref(false);
 const cliError = ref("");
+/** Just installed on Windows, where a terminal that is open keeps the PATH it began with. */
+const fresh = ref(false);
 /** Counted up as an install begins and ends: an answer asked for before then is not taken. */
 let turns = 0;
 
@@ -114,6 +116,7 @@ async function install(): Promise<void> {
   turns++;
   try {
     cli.value = await api.cliInstall();
+    fresh.value = isWindows && !!cli.value.path;
   } catch (reason) {
     cliError.value = String(reason);
   } finally {
@@ -250,6 +253,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
           </button>
         </div>
         <p v-if="cliError" class="error" role="alert">{{ cliError }}</p>
+        <p v-else-if="fresh" class="fresh" role="status">{{ t("cli.newTerminal") }}</p>
       </template>
 
       <!-- The editor: only where there is a choice to make. -->
@@ -315,8 +319,15 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
   margin-left: auto;
 }
 
-.options .error {
+.options .error,
+.options .fresh {
   margin: -6px 0 12px;
+}
+
+.options .fresh {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 
 /* Where a row stands may take two lines (a dev build's notifications say whose they are): the

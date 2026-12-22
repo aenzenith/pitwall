@@ -4,6 +4,7 @@ use std::process::Command;
 fn main() {
     link_clang_runtime();
     build_holder();
+    build_command();
     tauri_build::build()
 }
 
@@ -49,6 +50,41 @@ fn build_holder() {
     copy_if_changed(&built, &dest);
     // The core's tests run tabs in holders of their own from it (`core/hold.rs`).
     println!("cargo:rustc-env=PITWALL_HOLD_SIDECAR={}", dest.display());
+}
+
+/// The `pitwall` command on Windows (`command/`), where the app has no console to answer in: a
+/// console program of its own, packed beside the app as `cli\pitwall.exe`
+/// (`tauri.windows.conf.json`). Built here as the holder is, only for Windows. It brings the C
+/// runtime inside it: nothing else in its folder does.
+fn build_command() {
+    let target = std::env::var("TARGET").expect("cargo sets it");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets it"));
+    for file in ["command/src", "command/Cargo.toml", "command/Cargo.lock", "src/caller.rs", "src/cli.rs", "src/i18n.rs", "src/line.rs", "../src/locales", "Cargo.toml"] {
+        println!("cargo:rerun-if-changed={file}");
+    }
+    let target_dir = manifest.join("target").join("command");
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let status = Command::new(cargo)
+        .args(["build", "--release", "--locked", "--bin", "pitwall", "--target", &target, "--manifest-path"])
+        .arg(manifest.join("command").join("Cargo.toml"))
+        .env("PITWALL_VERSION", std::env::var("CARGO_PKG_VERSION").expect("cargo sets it"))
+        .env("CARGO_TARGET_DIR", &target_dir)
+        .env("CARGO_PROFILE_RELEASE_LTO", "true")
+        .env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "1")
+        .env("CARGO_PROFILE_RELEASE_STRIP", "true")
+        .env("CARGO_PROFILE_RELEASE_INCREMENTAL", "false")
+        // The only flags it is built with (see the holder's).
+        .env("CARGO_ENCODED_RUSTFLAGS", "-Ctarget-feature=+crt-static")
+        .env_remove("RUSTFLAGS")
+        .env_remove("CARGO_BUILD_RUSTFLAGS")
+        .env_remove("CARGO_BUILD_TARGET_DIR")
+        .status()
+        .expect("cargo runs");
+    assert!(status.success(), "the pitwall command (src-tauri/command) didn't build");
+    copy_if_changed(&target_dir.join(&target).join("release").join("pitwall.exe"), &manifest.join("binaries").join("pitwall-command.exe"));
 }
 
 /// Copies only a binary that changed, so that `tauri dev`'s watcher doesn't take the copy for an edit.

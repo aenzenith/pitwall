@@ -1,7 +1,8 @@
 //! The command line, the terminal's end: `pitwall <subcommand>` is the app's own binary, run
 //! through the link Settings › General puts on the shell's PATH. It answers and exits before
-//! anything of the app starts and knows nothing itself: what it is asked goes to the running app
-//! over the command line's own line (`core/cli`), and what comes back is printed.
+//! anything of the app starts and knows nothing itself (on Windows, where the app has no console,
+//! it is a program of its own built from this file, `command/`): what it is asked goes to the
+//! running app over the command line's own line (`core/cli`), and what comes back is printed.
 //!
 //! The line is of the radio's kind (`mcp.rs`): a port on 127.0.0.1 and two secrets, in a file
 //! only the user can read (`~/.pitwall/cli.json`). Both ends show they can read it before
@@ -329,6 +330,24 @@ fn clean(text: &str) -> String {
     text.chars().filter(|c| *c == '\t' || !c.is_control()).collect()
 }
 
+/// Whether the terminal takes the colours' codes.
+#[cfg(not(windows))]
+fn colours() -> bool {
+    true
+}
+
+/// Whether the console takes the colours' codes: Windows' own does once it is told to.
+#[cfg(windows)]
+fn colours() -> bool {
+    use windows_sys::Win32::System::Console::{GetConsoleMode, GetStdHandle, SetConsoleMode, ENABLE_VIRTUAL_TERMINAL_PROCESSING, STD_OUTPUT_HANDLE};
+    let mut mode = 0;
+    // SAFETY: the process's own output, which lives as long as it does; a failure is told by 0.
+    unsafe {
+        let out = GetStdHandle(STD_OUTPUT_HANDLE);
+        GetConsoleMode(out, &mut mode) != 0 && SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0
+    }
+}
+
 /// Colour, on a terminal only and never with `NO_COLOR`.
 #[derive(Clone, Copy)]
 struct Paint {
@@ -341,7 +360,7 @@ impl Paint {
     fn of(terminal: bool) -> Self {
         let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
         let term = std::env::var("TERM").unwrap_or_default();
-        Self { on: terminal && !set("NO_COLOR") && term != "dumb", wide: term.contains("256") || set("COLORTERM") }
+        Self { on: terminal && !set("NO_COLOR") && term != "dumb" && colours(), wide: term.contains("256") || set("COLORTERM") }
     }
 
     fn with(&self, code: &str, text: &str) -> String {
@@ -824,7 +843,7 @@ fn asked(words: &[String], vars: impl Iterator<Item = (OsString, OsString)>) -> 
 /// Command mode: when the binary was started as the `pitwall` command (through its link, or
 /// with one of its subcommands), answers and gives what the process is to end with, before
 /// anything of the app starts. `None`: it is the app that was started. Always so on Windows, where
-/// the app has no console to answer in.
+/// the app has no console to answer in and the command is a program of its own (`command/`).
 pub fn cli_mode(mut args: impl Iterator<Item = OsString>) -> Option<i32> {
     if cfg!(windows) {
         return None;
@@ -849,7 +868,7 @@ pub(crate) fn command(words: &[String]) -> i32 {
             DONE
         }
         Ok(Parsed::Version) => {
-            println!("pitwall {}", env!("CARGO_PKG_VERSION"));
+            println!("pitwall {}", crate::VERSION);
             DONE
         }
         Ok(Parsed::Call { project, ask, json }) => run(file.as_ref(), project, ask, json),

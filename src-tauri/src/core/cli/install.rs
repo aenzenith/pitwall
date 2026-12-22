@@ -23,6 +23,15 @@ pub(super) enum Refused {
     NoFolder,
 }
 
+impl Refused {
+    pub(super) fn said(self, places: &Places) -> String {
+        match self {
+            Self::Taken(other) => t!("core.cli.install.taken", path = places.shown(&other)),
+            Self::NoFolder => t!("core.cli.install.noFolder"),
+        }
+    }
+}
+
 /// What installing goes by: the folders of the shell's PATH in its order, the home folder, and
 /// the app the link leads to.
 pub(super) struct Places {
@@ -68,15 +77,9 @@ fn left_behind(link: &Path, app: &Path) -> bool {
     nowhere && led.is_some_and(|led| in_bundle(&led).map_or(is_image(&led) && is_image(app), |parts| Some(parts) == in_bundle(app)))
 }
 
-#[cfg(unix)]
 fn link_to(app: &Path, link: &Path) -> std::io::Result<()> {
     // Never in the place of what is there: a name that is taken is an error.
     std::os::unix::fs::symlink(app, link)
-}
-
-#[cfg(not(unix))]
-fn link_to(_app: &Path, _link: &Path) -> std::io::Result<()> {
-    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 impl Places {
@@ -94,6 +97,11 @@ impl Places {
             here.app = image;
         }
         Some(here)
+    }
+
+    /// The shell gave its PATH: only then does its not holding the command say anything.
+    pub(super) fn read() -> bool {
+        process::shell_path().is_some()
     }
 
     /// The app itself, when it is the `pitwall` the shell finds: a package put it there. A link is
@@ -192,7 +200,7 @@ impl Places {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::os::unix::fs::symlink;
 

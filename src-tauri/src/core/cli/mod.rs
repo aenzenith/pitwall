@@ -27,11 +27,14 @@ use crate::cli::{line_file, Agreed, Ask, Call, ClaudeAt, Companion, LineFile, Ro
 use crate::mcp::{receive, same_secret, send, Hello, Timed, Welcome};
 
 mod handler;
+#[cfg_attr(windows, path = "install_windows.rs")]
 mod install;
 mod scheme;
+#[cfg(any(windows, test))]
+mod user_path;
 
 use super::output::MARKER;
-use install::{Places, Refused};
+use install::Places;
 
 /// Callers answered at once, each having shown the key; one more is closed unanswered. Those
 /// who haven't yet are strangers, at the radio's door (`Stranger`, `HELLO_LIMIT`).
@@ -1027,11 +1030,11 @@ impl Core {
     /// taken away by hand closes the line, one that is there opens it. It asks the shell for its
     /// PATH, so off the main thread.
     pub fn cli_state(self: &Arc<Self>) -> CliState {
-        // On Windows the app has no console to answer in.
-        if cfg!(windows) {
+        let places = Places::here();
+        // On Windows the command is a program beside the app: a build without it has none.
+        if cfg!(windows) && places.is_none() {
             return CliState { status: "unsupported", path: None };
         }
-        let places = Places::here();
         // A package put the command there itself: only the line is switched, and the command
         // counts as installed while that is open.
         if let Some(packaged) = places.as_ref().and_then(Places::packaged) {
@@ -1041,15 +1044,15 @@ impl Core {
         let found = places.as_ref().and_then(Places::found);
         if crate::is_bundled() && places.is_some() {
             let on = self.lock().settings.cli.on;
-            if let Some(on) = line_follows(found.is_some(), process::shell_path().is_some(), on) {
+            if let Some(on) = line_follows(found.is_some(), Places::read(), on) {
                 let _ = self.cli_turn(on);
             }
         }
         CliState { status: "ready", path: found.zip(places).map(|(link, places)| places.shown(&link)) }
     }
 
-    /// Puts the `pitwall` command on the shell's PATH, as a link to this app, and opens the
-    /// line. Never from a dev build: its binary moves with the build folder.
+    /// Puts the `pitwall` command on the shell's PATH, as a link to this app (on Windows its own
+    /// program's folder), and opens the line. Never from a dev build: its binary moves with the build folder.
     pub fn cli_install(self: &Arc<Self>) -> Result<CliState, String> {
         if !crate::is_bundled() {
             return Err(t!("core.cli.install.dev"));
@@ -1059,10 +1062,7 @@ impl Core {
         // the refusal below asks for) counts at once.
         process::reread_terminal_env();
         let places = Places::here().ok_or_else(|| t!("core.cli.install.noFolder"))?;
-        let link = places.install().map_err(|refused| match refused {
-            Refused::Taken(other) => t!("core.cli.install.taken", path = places.shown(&other)),
-            Refused::NoFolder => t!("core.cli.install.noFolder"),
-        })?;
+        let link = places.install().map_err(|refused| refused.said(&places))?;
         if let Err(error) = self.cli_turn(true) {
             places.remove();
             return Err(error);
@@ -1124,9 +1124,14 @@ impl Core {
         });
     }
 
-    /// What an uninstall takes out of the system for the links (`core/uninstall.rs`).
+    /// What an uninstall takes out of the system for the links and, on Windows, the command
+    /// (`core/uninstall.rs`).
     pub(crate) fn cli_uninstall() {
         handler::unregister();
+        #[cfg(windows)]
+        if let Some(places) = Places::here() {
+            places.remove();
+        }
     }
 
     /// A `pitwall://` link the system handed over. Any app or web page can open one, so it does

@@ -17,6 +17,7 @@ import { computed, onBeforeUnmount, onMounted } from "vue";
 import InfoPopover from "../../components/InfoPopover.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t, type Key } from "../../lib/i18n";
+import { isWindows } from "../../lib/platform";
 import { api, snapshot } from "../../lib/store";
 
 /**
@@ -42,6 +43,8 @@ const parts = computed(() => {
 /** Being installed or taken out. */
 const busy = ref(false);
 const error = ref("");
+/** Just installed on Windows, where a terminal that is open keeps the PATH it began with. */
+const fresh = ref(false);
 
 /** The links alone, where there is no command to install. */
 const commandless = computed(() => asked.value?.status === "unsupported");
@@ -90,6 +93,7 @@ async function turn(): Promise<void> {
   turns++;
   try {
     asked.value = await (where.value ? api.cliRemove() : api.cliInstall());
+    fresh.value = isWindows && !!where.value;
   } catch (reason) {
     error.value = String(reason);
   } finally {
@@ -183,6 +187,7 @@ onBeforeUnmount(() => watcher?.disconnect());
       </label>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-else-if="fresh" class="fresh" role="status">{{ t("cli.newTerminal") }}</p>
   </div>
 </template>
 
@@ -206,6 +211,12 @@ onBeforeUnmount(() => watcher?.disconnect());
 
 /* Where the command is: a path, in the face paths are in, at the button's side. Too long for
    the row, its folders give way and its end stays. */
+.fresh {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
 .where {
   display: flex;
   flex: 1 1 0;

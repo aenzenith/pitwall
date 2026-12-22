@@ -172,6 +172,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "The pitwall command on Windows and Linux",
+        "tr": "pitwall komutu Windows ve Linux'ta",
+        "de": "Der pitwall-Befehl unter Windows und Linux",
+        "es": "El comando pitwall en Windows y Linux",
+        "ru": "Команда pitwall в Windows и Linux",
+        "ja": "pitwall コマンドが Windows と Linux でも",
+        "zh-Hans": "pitwall 命令登陆 Windows 和 Linux"
+      },
+      "body": {
+        "en": "Start servers, follow their output and add cards from your own terminal. pitwall:// links work there now too. Both are in Settings › General.",
+        "tr": "Sunucuları kendi terminalinden başlatabilir, çıktılarını izleyebilir, kart ekleyebilirsin. pitwall:// bağlantıları da artık orada çalışıyor. İkisi de Ayarlar › Genel'de.",
+        "de": "Starte Server, verfolge ihre Ausgabe und lege Karten an, direkt aus deinem Terminal. Auch pitwall://-Links funktionieren dort jetzt. Beides findest du unter Einstellungen › Allgemein.",
+        "es": "Inicia servidores, sigue su salida y agrega tarjetas desde tu propia terminal. Los enlaces pitwall:// también funcionan ahí. Los dos están en Ajustes › General.",
+        "ru": "Запускайте серверы, следите за их выводом и добавляйте карточки прямо из терминала. Ссылки pitwall:// там теперь тоже работают. И то и другое — в «Настройки › Основные».",
+        "ja": "自分のターミナルからサーバーを起動したり、出力を追ったり、カードを追加したりできます。pitwall:// リンクも使えるようになりました。どちらも設定 › 一般にあります。",
+        "zh-Hans": "在自己的终端里就能启动服务器、查看输出、添加卡片。pitwall:// 链接现在也能用了。两者都在“设置 › 通用”中。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Phone alerts only while you're away, on Windows and Linux too",
         "tr": "Telefona haber, Windows ve Linux'ta da yalnız sen yokken",
         "de": "Aufs Handy nur, wenn du weg bist, auch unter Windows und Linux",

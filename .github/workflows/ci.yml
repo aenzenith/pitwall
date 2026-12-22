@@ -74,3 +74,14 @@ jobs:
 
       - name: Holder tests
         run: cargo test --manifest-path src-tauri/hold/Cargo.toml --locked
+
+      # The `pitwall` command's own program on Windows, a crate of its own too: the app's build
+      # script built it, and it answers.
+      - name: Command clippy
+        run: cargo clippy --manifest-path src-tauri/command/Cargo.toml --locked --all-targets -- -D warnings
+
+      - name: Command answers
+        if: runner.os == 'Windows'
+        run: |
+          ./src-tauri/binaries/pitwall-command.exe --version
+          ./src-tauri/binaries/pitwall-command.exe --help

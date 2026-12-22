@@ -1,0 +1,24 @@
+[package]
+name = "pitwall-command"
+version = "0.1.0"
+description = "The pitwall command on Windows, where the app itself has no console"
+authors = ["Mustafa Sarı"]
+edition = "2021"
+license = "MIT"
+publish = false
+
+# Its tests are the app's: every module but `main.rs` is one of `src-tauri/src`.
+[[bin]]
+name = "pitwall"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sys-locale = "0.3.2"
+dirs = "7.0.0"
+libc = "0.2.189"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }

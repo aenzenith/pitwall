@@ -19,7 +19,21 @@
 ; Known gap: "Uninstall" picked in an installer of the version already there runs in place too,
 ; and keeps the hooks.
 
+; The `pitwall` command is a program of its own ($INSTDIR\cli\pitwall.exe) that may be running in a
+; terminal (`pitwall logs -f`) while an update installs: Windows writes over no program that runs,
+; but lets it be renamed, so it is moved aside first. The copy goes at the next install or at the
+; uninstall, once nothing runs it. Its folder's place on the PATH goes with --uninstall-cleanup.
+
+!macro NSIS_HOOK_PREINSTALL
+  Delete "$INSTDIR\cli\pitwall.exe.old"
+  Rename "$INSTDIR\cli\pitwall.exe" "$INSTDIR\cli\pitwall.exe.old"
+  Delete "$INSTDIR\cli\pitwall.exe.old"
+  ClearErrors
+!macroend
+
 !macro NSIS_HOOK_PREUNINSTALL
+  Delete "$INSTDIR\cli\pitwall.exe.old"
+  ClearErrors
   ${If} $UpdateMode <> 1
   ${AndIf} $EXEDIR != $INSTDIR
     !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"

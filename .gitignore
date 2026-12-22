@@ -12,4 +12,5 @@ CLAUDE.md
 .impeccable/
 src-tauri/binaries/
 src-tauri/hold/target/
+src-tauri/command/target/
 .claude/
