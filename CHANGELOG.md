@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.45.0](https://github.com/aenzenith/pitwall/compare/v1.44.0...v1.45.0) (2026-12-22)
+
+
+### Features
+
+* **agents:** Antigravity's CLI is followed, started and given cards beside Claude and Codex ([2142c2d](https://github.com/aenzenith/pitwall/commit/2142c2d7ea25fbca15805c0edd7c632a4249951c))
+
 ## [1.44.0](https://github.com/aenzenith/pitwall/compare/v1.43.3...v1.44.0) (2026-12-21)
 
 
