@@ -1,8 +1,9 @@
 //! Keeps the computer awake while a lap runs (`core/laps/run.rs`, a job's "Mac'i uyanık tut"):
 //! macOS an `IOPMAssertion` of kind `PreventUserIdleSystemSleep`, taken in this process (no
 //! `caffeinate` child); Windows `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` on a
-//! thread kept for it, since that state is a thread's; nothing elsewhere. It only keeps an idle
-//! system from sleeping: it wakes nothing, and a closed lid or the user's own sleep still win.
+//! thread kept for it, since that state is a thread's; Linux logind's `idle` hold and the desktop's
+//! own (`desktop_bus.rs`), whichever of them there is. It only keeps an idle system from sleeping:
+//! it wakes nothing, and a closed lid or the user's own sleep still win.
 
 /// Held while it lives; let go when dropped.
 pub struct Awake {
@@ -11,6 +12,11 @@ pub struct Awake {
     /// Dropped, the thread that holds the state lets it go and ends.
     #[cfg(windows)]
     _held: std::sync::mpsc::Sender<()>,
+    /// logind's hold lasts while this is open.
+    #[cfg(target_os = "linux")]
+    _idle: Option<zbus::zvariant::OwnedFd>,
+    #[cfg(target_os = "linux")]
+    _desktop: Option<crate::desktop_bus::Hold>,
 }
 
 impl Awake {
@@ -120,7 +126,18 @@ fn hold(_reason: &str) -> Option<Awake> {
     set.recv().ok().filter(|ok| *ok).map(|_| Awake { _held: held })
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
-fn hold(_reason: &str) -> Option<Awake> {
-    None
+/// Two holds, since each stops another's sleep: logind's `idle` its own (`IdleAction`), and the
+/// desktop's the one GNOME and KDE put the computer to sleep with. Not logind's `sleep`, which
+/// stands in the way of a sleep the user asks for. Waits for a few seconds at most.
+#[cfg(target_os = "linux")]
+fn hold(reason: &str) -> Option<Awake> {
+    use crate::desktop_bus::{hold_session, system, within, LOGIND, SUSPEND};
+
+    let (why, said) = (reason.to_string(), reason.to_string());
+    let idle = within(move || {
+        let answer = system()?.call_method(Some(LOGIND), "/org/freedesktop/login1", Some("org.freedesktop.login1.Manager"), "Inhibit", &("idle", "Pitwall", why.as_str(), "block")).ok()?;
+        answer.body().deserialize::<zbus::zvariant::OwnedFd>().ok()
+    });
+    let desktop = within(move || hold_session(SUSPEND, &said));
+    (idle.is_some() || desktop.is_some()).then_some(Awake { _idle: idle, _desktop: desktop })
 }

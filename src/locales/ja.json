@@ -2257,7 +2257,6 @@
   "laps.adv.timeout": "{minutes} 分を超えたら停止",
   "laps.adv.awake": "実行中は Mac をスリープさせない",
   "laps.adv.awake.other": "実行中はコンピュータをスリープさせない",
-  "laps.adv.awake.linux": "Linux では使えません",
   "laps.adv.fuel.when": "Claude の週間使用量が {share} を超えたら",
   "laps.adv.fuel.when.codex": "Codex の週間使用量が {share} を超えたら",
   "laps.adv.fuel.when.antigravity": "Antigravity の週間使用量が {share} を超えたら",

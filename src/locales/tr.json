@@ -2311,7 +2311,6 @@
   "laps.adv.timeout": "{minutes} dakikadan uzun sürerse durdur",
   "laps.adv.awake": "Koşu sürerken Mac uyumasın",
   "laps.adv.awake.other": "Koşu sürerken bilgisayar uyumasın",
-  "laps.adv.awake.linux": "Linux'ta yok",
   "laps.adv.fuel.when": "Claude haftalık {share} üstündeyse",
   "laps.adv.fuel.when.codex": "Codex haftalık {share} üstündeyse",
   "laps.adv.fuel.when.antigravity": "Antigravity haftalık {share} üstündeyse",

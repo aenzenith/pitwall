@@ -2500,7 +2500,6 @@
   "laps.adv.timeout": "Остановить, если работает дольше {minutes} мин",
   "laps.adv.awake": "Не давать Mac засыпать во время запуска",
   "laps.adv.awake.other": "Не давать компьютеру засыпать во время запуска",
-  "laps.adv.awake.linux": "Недоступно в Linux",
   "laps.adv.fuel.when": "Если недельный расход Claude выше {share}",
   "laps.adv.fuel.when.codex": "Если недельный расход Codex выше {share}",
   "laps.adv.fuel.when.antigravity": "Если недельный расход Antigravity выше {share}",

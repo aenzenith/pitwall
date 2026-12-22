@@ -2257,7 +2257,6 @@
   "laps.adv.timeout": "运行超过 {minutes} 分钟就停止",
   "laps.adv.awake": "运行期间让 Mac 保持唤醒",
   "laps.adv.awake.other": "运行期间让电脑保持唤醒",
-  "laps.adv.awake.linux": "Linux 上不可用",
   "laps.adv.fuel.when": "Claude 本周用量超过 {share} 时",
   "laps.adv.fuel.when.codex": "Codex 本周用量超过 {share} 时",
   "laps.adv.fuel.when.antigravity": "Antigravity 本周用量超过 {share} 时",

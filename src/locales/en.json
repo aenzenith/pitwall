@@ -2338,7 +2338,6 @@
   "laps.adv.timeout": "Stop if it runs longer than {minutes} minutes",
   "laps.adv.awake": "Keep the Mac awake while it runs",
   "laps.adv.awake.other": "Keep the computer awake while it runs",
-  "laps.adv.awake.linux": "Not available on Linux",
   "laps.adv.fuel.when": "When Claude's week is over {share}",
   "laps.adv.fuel.when.codex": "When Codex's week is over {share}",
   "laps.adv.fuel.when.antigravity": "When Antigravity's week is over {share}",

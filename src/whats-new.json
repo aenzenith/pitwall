@@ -170,6 +170,27 @@
       }
     },
     {
+      "kind": "new",
+      "title": {
+        "en": "Linux stays awake while a lap runs",
+        "tr": "Tur koşarken Linux da uyumaz",
+        "de": "Linux bleibt wach, solange eine Runde läuft",
+        "es": "Linux no se duerme mientras corre una vuelta",
+        "ru": "Linux не засыпает, пока идёт круг",
+        "ja": "ラップの実行中は Linux もスリープしません",
+        "zh-Hans": "定时任务运行时，Linux 也不会睡眠"
+      },
+      "body": {
+        "en": "Tick the box in a lap's settings and an idle computer won't doze off halfway through. You can still put it to sleep yourself.",
+        "tr": "Turun ayarlarında kutuyu işaretlersen bilgisayar koşunun ortasında kendiliğinden uykuya dalmaz. İstersen onu yine kendin uyutabilirsin.",
+        "de": "Setz in den Einstellungen der Runde den Haken, und der Computer schläft nicht mittendrin ein. Selbst schlafen legen kannst du ihn weiterhin.",
+        "es": "Marca la casilla en los ajustes de la vuelta y el equipo no se dormirá a mitad. Tú puedes suspenderlo cuando quieras.",
+        "ru": "Отметьте это в настройках круга, и компьютер не уснёт на полпути. Усыпить его самому по-прежнему можно.",
+        "ja": "ラップの設定でチェックを入れると、実行の途中で勝手にスリープしません。自分でスリープさせることはできます。",
+        "zh-Hans": "在任务设置里勾选后，电脑不会在运行中途自己睡着。你仍然可以手动让它睡眠。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Closed Antigravity sessions leave the Overview",

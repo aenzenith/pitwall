@@ -2386,7 +2386,6 @@
   "laps.adv.timeout": "Detener si dura más de {minutes} minutos",
   "laps.adv.awake": "Mantener la Mac despierta mientras se ejecuta",
   "laps.adv.awake.other": "Mantener la computadora despierta mientras se ejecuta",
-  "laps.adv.awake.linux": "No disponible en Linux",
   "laps.adv.fuel.when": "Si el uso semanal de Claude supera el {share}",
   "laps.adv.fuel.when.codex": "Si el uso semanal de Codex supera el {share}",
   "laps.adv.fuel.when.antigravity": "Si el uso semanal de Antigravity supera el {share}",

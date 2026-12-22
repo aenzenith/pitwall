@@ -7,7 +7,7 @@ import { partOf } from "../../lib/agentParts";
 import { agentKey } from "../../lib/format";
 import { language, t } from "../../lib/i18n";
 import { hasAgent, lapAgent, noonOf, shareText, type Lap } from "../../lib/laps";
-import { isLinux, isMac, isWindows } from "../../lib/platform";
+import { isMac, isWindows } from "../../lib/platform";
 import type { Agent } from "../../lib/types";
 
 /**
@@ -213,8 +213,8 @@ function setEndsDate(event: Event): void {
                 </template>
               </Rich>
             </label>
-            <label :class="['check', { off: isLinux }]" :title="isLinux ? t('laps.adv.awake.linux') : undefined">
-              <input data-h="check" v-model="lap.awake" type="checkbox" :disabled="isLinux" />
+            <label class="check">
+              <input data-h="check" v-model="lap.awake" type="checkbox" />
               {{ t(isMac ? "laps.adv.awake" : "laps.adv.awake.other") }}
             </label>
           </template>

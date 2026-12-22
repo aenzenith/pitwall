@@ -2338,7 +2338,6 @@
   "laps.adv.timeout": "Stoppen, wenn sie länger als {minutes} Minuten läuft",
   "laps.adv.awake": "Mac während des Laufs wach halten",
   "laps.adv.awake.other": "Computer während des Laufs wach halten",
-  "laps.adv.awake.linux": "Unter Linux nicht verfügbar",
   "laps.adv.fuel.when": "Wenn Claudes Wochenverbrauch über {share} liegt",
   "laps.adv.fuel.when.codex": "Wenn der Wochenverbrauch von Codex über {share} liegt",
   "laps.adv.fuel.when.antigravity": "Wenn der Wochenverbrauch von Antigravity über {share} liegt",

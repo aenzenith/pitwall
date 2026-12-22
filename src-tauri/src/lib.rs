@@ -32,6 +32,8 @@ mod usage;
 mod whatsnew;
 mod windows;
 mod presence;
+#[cfg(target_os = "linux")]
+mod desktop_bus;
 mod mcp;
 mod flag;
 mod unsaved;
