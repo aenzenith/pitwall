@@ -249,6 +249,9 @@ pub(super) struct SessionsCache {
     pub(super) agy: Option<HashMap<String, Running>>,
     pub(super) agy_at: Option<Instant>,
     pub(super) agy_stale: bool,
+    /// Read with those: whether an `agy` runs that may hold a conversation they don't list; `None`:
+    /// can't be told.
+    pub(super) agy_held: Option<bool>,
     /// Its models as `agy models` last listed them, and when.
     pub(super) agy_models: Option<ModelsRead>,
     /// Codex's models as its app server last listed them, and when, by the account's folder (none:

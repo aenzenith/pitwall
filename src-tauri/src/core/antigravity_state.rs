@@ -55,6 +55,21 @@ fn running_of(table: &HashMap<u32, ProcessInfo>, tied: &[Tied]) -> HashMap<Strin
     found
 }
 
+/// `agy`'s words that do one thing and end: a process of one of these holds no conversation.
+const HOLDS_NONE: [&str; 7] = ["conversations", "help", "login", "mcp", "models", "plugin", "usage"];
+
+/// Whether an `agy` of `table` may hold a conversation `running` doesn't list: one neither tied nor
+/// started under a tied one, not ending with its tab (`gone`), nor one that only does one thing
+/// (`HOLDS_NONE`; Pitwall runs some itself).
+fn untied_agy(table: &HashMap<u32, ProcessInfo>, running: &HashMap<String, Running>, gone: &[u32]) -> bool {
+    let accounted = |pid: &u32| gone.contains(pid) || running.values().any(|run| run.pid == *pid);
+    let one_thing = |process: &ProcessInfo| {
+        let rest = process.line.strip_prefix(process.program.as_str()).unwrap_or_default();
+        rest.split_whitespace().next().is_some_and(|word| HOLDS_NONE.contains(&word))
+    };
+    table.iter().any(|(pid, process)| process::is_antigravity(process) && !one_thing(process) && !lineage(table, *pid).iter().any(accounted))
+}
+
 /// What `agy conversations list --limit 0` says: each conversation's id and whether a process may
 /// hold it now (its status, the fourth column, columns two spaces apart: anything but `idle`); its
 /// size, time and title are skipped.
@@ -178,6 +193,7 @@ impl Core {
             let mut cache = self.sessions_cache();
             cache.agy = None;
             cache.agy_at = None;
+            cache.agy_held = None;
         }
         self.watch_antigravity();
         self.update_antigravity_hook_status();
@@ -224,14 +240,18 @@ impl Core {
             }
         }
         let tied = self.antigravity.lock().map(|watch| watch.tied()).unwrap_or_default();
-        let mut running = if tied.is_empty() { Some(HashMap::new()) } else { process::process_table().map(|table| running_of(&table, &tied)) };
+        let table = process::process_table();
+        let mut running = if tied.is_empty() { Some(HashMap::new()) } else { table.as_ref().map(|table| running_of(table, &tied)) };
         let gone = self.gone_shells();
         if let Some(running) = running.as_mut() {
             running.retain(|_, run| !run.lineage.iter().any(|pid| gone.contains(pid)));
             self.stand_in(Agent::Antigravity, running);
         }
+        // Whether a conversation none of them is may still run (`Antigravity::look_at`).
+        let held = table.as_ref().zip(running.as_ref()).map(|(table, running)| untied_agy(table, running, &gone));
         let mut cache = self.sessions_cache();
         cache.agy = running.clone();
+        cache.agy_held = held;
         cache.agy_at = Some(Instant::now());
         cache.agy_stale = false;
         running
@@ -416,6 +436,67 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only an `agy` that may hold a conversation keeps an untied one from having ended: not the
+    /// tied one or its own children, one ending with its tab, or one Pitwall asks for the limits.
+    #[test]
+    fn only_an_untied_agy_may_hold_a_conversation() {
+        let row = |parent: u32, line: &str| ProcessInfo { parent, line: line.to_string(), name: "agy".into(), program: "/opt/my bin/agy".into() };
+        let table = |rows: &[(u32, u32, &str)]| -> HashMap<u32, ProcessInfo> { rows.iter().map(|(pid, parent, rest)| (*pid, row(*parent, &format!("/opt/my bin/agy{rest}")))).collect() };
+        let tie = Tied { id: "a".into(), ppid: 20, cwd: None, started: None };
+        let tied = table(&[(20, 1, " --no-server"), (21, 20, "")]);
+        assert!(!untied_agy(&tied, &running_of(&tied, &[tie]), &[]));
+        assert!(untied_agy(&tied, &HashMap::new(), &[]));
+        assert!(!untied_agy(&tied, &HashMap::new(), &[20]));
+        assert!(!untied_agy(&table(&[(30, 1, " usage --json")]), &HashMap::new(), &[]));
+        assert!(untied_agy(&table(&[(30, 1, "")]), &HashMap::new(), &[]));
+    }
+
+    /// The day's file still has this morning's conversation after a restart, which the hook tells
+    /// nothing of any more: with no `agy` left to hold it, it has ended; while one may, it can't be
+    /// told. Drawn as open, it stood on the Overview all day.
+    #[test]
+    fn a_conversation_of_the_day_with_no_agy_left_has_ended() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("p").to_string_lossy().into_owned();
+        let id = "6f1c2b0e-8a8e-4c9a-9a51-6f6f00000001";
+        let core = Core::new(
+            CoreConfig {
+                registry_dir: tmp.path().join("registry"),
+                claude_dir: tmp.path().join("claude").join("projects"),
+                codex_home: tmp.path().join("codex"),
+                antigravity_home: tmp.path().join("antigravity"),
+                settings_file: tmp.path().join("config").join("settings.json"),
+                claude_settings: tmp.path().join("claude").join("settings.json"),
+                legacy_registries: Vec::new(),
+                title: "Pitwall".into(),
+            },
+            Arc::new(|_| {}),
+        );
+        core.lock().found.insert(Agent::Antigravity);
+        // Twenty minutes ago, or as the day began: both within the day the list is of.
+        let now = crate::registry::now_ms();
+        let (midnight, _, _) = crate::clock::local_day(now);
+        let at = now.saturating_sub(20 * 60_000);
+        let day = tmp.path().join("config").join("activity");
+        fs::create_dir_all(&day).unwrap();
+        let name = |ms: u64| crate::clock::day_name(ms);
+        let line = |t: u64, state: &str| serde_json::json!({ "t": t, "path": project, "kind": "antigravity", "state": state, "session": id }).to_string();
+        if at < midnight {
+            return; // The day is younger than the conversation: nothing of it to list.
+        }
+        fs::write(day.join(format!("{}.jsonl", name(now))), format!("{}\n{}\n", line(at, "working"), line(at + 1_000, "idle"))).unwrap();
+
+        let phase_while = |held: bool| {
+            let mut cache = core.sessions_cache();
+            (cache.agy, cache.agy_at, cache.agy_stale, cache.agy_held) = (Some(HashMap::new()), Some(Instant::now()), false, Some(held));
+            drop(cache);
+            let view = core.sessions_view(&HashMap::new());
+            view.sessions.iter().find(|row| row.id == id).map(|row| (row.phase, row.running)).expect("a row of the day")
+        };
+        assert_eq!(phase_while(true), (super::super::sessions::RowPhase::Idle, None));
+        assert_eq!(phase_while(false), (super::super::sessions::RowPhase::Ended, Some(false)));
+    }
 
     /// Of its CLI's tables only an id of a UUID's shape and a slug of a model's are taken: a title
     /// or a name that reads like either is no row.

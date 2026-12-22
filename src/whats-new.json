@@ -21,6 +21,18 @@
         "ja": "気にしていないエージェントの燃料は、そのエージェントの設定でオフにすると燃料パネルから消えます。",
         "zh-Hans": "不关心某个智能体的燃料？在它的设置里关掉，燃料面板中就不再显示。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Closed Antigravity sessions leave the Overview",
+        "tr": "Kapanan Antigravity oturumunun genel bakışta kalması düzeltildi",
+        "de": "Beendete Antigravity-Sitzungen verschwinden aus der Übersicht",
+        "es": "Las sesiones de Antigravity cerradas ya no se quedan en el Resumen",
+        "ru": "Закрытые сеансы Antigravity больше не остаются в обзоре",
+        "ja": "終了した Antigravity のセッションが概要に残る問題を修正しました",
+        "zh-Hans": "修复了已关闭的 Antigravity 会话仍留在概览的问题"
+      }
     }
   ]
 }

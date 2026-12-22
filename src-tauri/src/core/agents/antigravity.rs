@@ -43,6 +43,14 @@ impl AgentCore for Antigravity {
         core.antigravity.lock().ok()?.transcript(session).filter(|file| file.is_file())
     }
 
+    /// A conversation the hook didn't tie to a process in this run (only the day's file still has it
+    /// after a restart, or a `/clear` took its `agy`) can't be told while an untied `agy` may hold it
+    /// (`agy_held`); once none may, one quiet a while has ended.
+    fn look_at(&self, core: &Core, sessions: &[(&str, &str)], readable: bool) -> HashMap<String, Looked> {
+        let held = core.sessions_cache().agy_held.filter(|_| readable);
+        sessions.iter().map(|(id, _)| (id.to_string(), Looked { held, ..Looked::default() })).collect()
+    }
+
     fn said(&self, log: &Path) -> Option<String> {
         crate::antigravity::message_in(log)
     }
