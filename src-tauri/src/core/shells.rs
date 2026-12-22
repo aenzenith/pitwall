@@ -1,10 +1,11 @@
-//! The shells a new terminal can start on Windows (Command Prompt, Windows PowerShell,
-//! PowerShell 7), and an administrator's shell. The window names a shell by a word of a fixed
+//! The shells a new terminal can start: on Windows Command Prompt, Windows PowerShell and
+//! PowerShell 7, and an administrator's shell; on macOS and Linux those of zsh, bash, fish and sh
+//! that the system lists (`/etc/shells`), beside the user's login shell. The window names a shell by a word of a fixed
 //! list, never by a path or a command line (`Shell::parse`): where each one is installed is found
 //! here when it is asked for, and that and the mode Windows' sudo runs in are all that is read for
 //! it, nothing of it kept or logged. An administrator's shell opens only when the user picks one,
 //! Windows asking for its permission first: in the tab through sudo when sudo runs inline, else in
-//! a window of its own. Elsewhere a tab has the user's own shell, as before.
+//! a window of its own. An agent's tab and a project's commands stay with the login shell.
 
 use portable_pty::CommandBuilder;
 use serde::{Deserialize, Deserializer};
@@ -23,12 +24,19 @@ pub enum Shell {
     Powershell,
     /// PowerShell 7, once it is installed.
     Pwsh,
+    /// macOS' and Linux' own, each by its program's name.
+    Zsh,
+    Bash,
+    Fish,
+    Sh,
 }
 
 impl Shell {
-    /// In the menu's order.
+    /// This system's, in the menu's order.
     #[cfg(windows)]
     const ALL: [Self; 3] = [Self::Cmd, Self::Powershell, Self::Pwsh];
+    #[cfg(not(windows))]
+    const ALL: [Self; 4] = [Self::Zsh, Self::Bash, Self::Fish, Self::Sh];
 
     /// One of the list, or nothing: no other text names a shell.
     pub fn parse(text: &str) -> Option<Self> {
@@ -36,16 +44,25 @@ impl Shell {
             "cmd" => Some(Self::Cmd),
             "powershell" => Some(Self::Powershell),
             "pwsh" => Some(Self::Pwsh),
+            "zsh" => Some(Self::Zsh),
+            "bash" => Some(Self::Bash),
+            "fish" => Some(Self::Fish),
+            "sh" => Some(Self::Sh),
             _ => None,
         }
     }
 
-    /// Its name as Windows gives it, in the language of the moment: the tab's title.
+    /// Its name as Windows gives it, in the language of the moment, else its program's: the tab's
+    /// title.
     pub(super) fn name(self) -> String {
         match self {
             Self::Cmd => t!("terminal.shell.cmd"),
             Self::Powershell => t!("terminal.shell.powershell"),
             Self::Pwsh => t!("terminal.shell.pwsh"),
+            Self::Zsh => "zsh".into(),
+            Self::Bash => "bash".into(),
+            Self::Fish => "fish".into(),
+            Self::Sh => "sh".into(),
         }
     }
 }
@@ -57,24 +74,28 @@ pub(super) fn shell_or_none<'de, D: Deserializer<'de>>(deserializer: D) -> Resul
 }
 
 /// The shell of the list a shell tab runs: on Windows the one asked for, Command Prompt when none
-/// was; elsewhere none (the user's own shell).
+/// of its own was; elsewhere the one asked for while it is installed, none being the user's login
+/// shell.
 pub(super) fn on_this_system(shell: Option<Shell>) -> Option<Shell> {
-    if cfg!(windows) {
-        Some(shell.unwrap_or(Shell::Cmd))
-    } else {
-        None
-    }
+    let shell = shell.filter(|shell| Shell::ALL.contains(shell));
+    #[cfg(windows)]
+    return Some(shell.unwrap_or(Shell::Cmd));
+    #[cfg(not(windows))]
+    return shell.filter(|shell| unix::found().iter().any(|(one, _)| one == shell));
 }
 
 /// The shells the "+" menu offers, and where an administrator's opens.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalShells {
-    /// The installed ones, in the menu's order; none where there is no choice (macOS, Linux).
+    /// The installed ones, in the menu's order; on macOS and Linux those beside the user's own.
     pub shells: Vec<Shell>,
     /// `inline`: an administrator's shell opens in a tab (sudo runs inline); `window`: in a window
-    /// of its own. None where there is no choice.
+    /// of its own. None on macOS and Linux.
     pub elevate: Option<&'static str>,
+    /// macOS and Linux: the user's login shell by its program's name, what a tab opens with none
+    /// picked.
+    pub own: Option<String>,
 }
 
 /// What came of opening a shell.
@@ -91,7 +112,7 @@ pub enum TerminalOpened {
 
 impl Core {
     /// A shell tab in the project's folder: on Windows the shell of the list picked (`shell`),
-    /// elsewhere the user's own. `elevated`, an administrator's (Windows only): in the tab through
+    /// elsewhere too, none being the user's own. `elevated`, an administrator's (Windows only): in the tab through
     /// sudo when sudo runs inline, else in a window of its own, Windows asking for the permission
     /// first either way. Waits for that answer, so not on the main thread.
     pub fn open_shell(self: &Arc<Self>, path: &str, shell: Option<Shell>, elevated: bool, size: Option<(u16, u16)>) -> Result<TerminalOpened, String> {
@@ -120,27 +141,33 @@ impl Core {
 #[cfg(windows)]
 pub fn installed_shells() -> TerminalShells {
     let shells = Shell::ALL.into_iter().filter(|shell| win::program(*shell).is_some()).collect();
-    TerminalShells { shells, elevate: Some(if win::sudo_inline() { "inline" } else { "window" }) }
+    TerminalShells { shells, elevate: Some(if win::sudo_inline() { "inline" } else { "window" }), own: None }
 }
 
 #[cfg(not(windows))]
 pub fn installed_shells() -> TerminalShells {
-    TerminalShells { shells: Vec::new(), elevate: None }
+    TerminalShells { shells: unix::found().into_iter().map(|(shell, _)| shell).collect(), elevate: None, own: Some(unix::file_name(&unix::login())) }
 }
 
 /// What a shell tab starts: on Windows the shell of the list, through sudo for an
-/// administrator's; elsewhere the user's own shell (`shell` is none there).
+/// administrator's; elsewhere the one of the list, else the user's own, each as a login shell.
 #[cfg(windows)]
 pub(super) fn command(shell: Option<Shell>, elevated: bool) -> Result<CommandBuilder, String> {
     win::command(shell.unwrap_or(Shell::Cmd), elevated)
 }
 
 #[cfg(not(windows))]
-pub(super) fn command(_shell: Option<Shell>, elevated: bool) -> Result<CommandBuilder, String> {
+pub(super) fn command(shell: Option<Shell>, elevated: bool) -> Result<CommandBuilder, String> {
     if elevated {
         return Err("no administrator's shell on this system".into());
     }
-    Ok(CommandBuilder::new_default_prog())
+    let mut command = CommandBuilder::new_default_prog();
+    // The default program is the one `SHELL` names, started as a login shell (its `argv[0]` begins
+    // with `-`), as the user's own is.
+    if let Some((_, program)) = shell.and_then(|shell| unix::found().into_iter().find(|(one, _)| *one == shell)) {
+        command.env("SHELL", program);
+    }
+    Ok(command)
 }
 
 /// Sudo runs inline: an administrator's shell can open in Pitwall's own tab.
@@ -205,7 +232,47 @@ fn elevated_args(shell: Shell, folder: &str) -> Option<String> {
             let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
             format!("-NoExit -EncodedCommand {}", BASE64.encode(bytes))
         }
+        // None of Windows'.
+        Shell::Zsh | Shell::Bash | Shell::Fish | Shell::Sh => return None,
     })
+}
+
+#[cfg(not(windows))]
+mod unix {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    use portable_pty::CommandBuilder;
+
+    use super::Shell;
+
+    /// The user's own shell, as a tab starts it.
+    pub fn login() -> String {
+        CommandBuilder::new_default_prog().get_shell()
+    }
+
+    pub fn file_name(program: &str) -> String {
+        Path::new(program).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "shell".into())
+    }
+
+    /// The shells of the list installed here beside the user's own, each with its program: read of
+    /// the system's list now.
+    pub fn found() -> Vec<(Shell, PathBuf)> {
+        listed(&std::fs::read_to_string("/etc/shells").unwrap_or_default(), &login())
+    }
+
+    /// Those of the list `text` (`/etc/shells`) names by a whole path that can run, the first path
+    /// of each (`/bin/bash` and `/usr/bin/bash` are one shell), without the one `login` is.
+    pub fn listed(text: &str, login: &str) -> Vec<(Shell, PathBuf)> {
+        let runs = |program: &Path| program.is_absolute() && program.metadata().is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0);
+        let own = Shell::parse(&file_name(login));
+        let programs: Vec<&Path> = text.lines().map(|line| Path::new(line.split('#').next().unwrap_or_default().trim())).collect();
+        Shell::ALL
+            .into_iter()
+            .filter(|shell| Some(*shell) != own)
+            .filter_map(|shell| Some((shell, programs.iter().find(|program| Shell::parse(&file_name(&program.to_string_lossy())) == Some(shell) && runs(program))?.to_path_buf())))
+            .collect()
+    }
 }
 
 #[cfg(windows)]
@@ -243,6 +310,7 @@ mod win {
             Shell::Cmd => Some(command_prompt()),
             Shell::Powershell => Some(windows_folder().join(r"System32\WindowsPowerShell\v1.0\powershell.exe")).filter(|file| file.is_file()),
             Shell::Pwsh => pwsh(),
+            Shell::Zsh | Shell::Bash | Shell::Fish | Shell::Sh => None,
         }
     }
 
@@ -320,6 +388,72 @@ mod tests {
     use super::*;
     use base64::engine::general_purpose::STANDARD as BASE64;
     use base64::Engine as _;
+
+    /// A shell opens only from the system's own list, by a word: a name the list lacks, one that
+    /// can't run, a relative path or another program is none, and the user's own isn't told twice.
+    #[cfg(unix)]
+    #[test]
+    fn only_a_listed_shell_that_runs_is_offered() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let file = |name: &str, mode: u32| {
+            let path = tmp.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "").unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let (bash, again, zsh, fish, evil) = (file("a/bash", 0o755), file("b/bash", 0o755), file("a/zsh", 0o755), file("a/fish", 0o644), file("a/evil", 0o755));
+        let text = format!("# shells\n{bash}  # the first\n{again}\n{zsh}\n{fish}\n{evil}\nsh\n/none/sh\n");
+        assert_eq!(unix::listed(&text, "/bin/zsh"), vec![(Shell::Bash, bash.clone().into())]);
+        assert_eq!(unix::listed(&text, "/opt/nu").iter().map(|(shell, _)| *shell).collect::<Vec<_>>(), vec![Shell::Zsh, Shell::Bash]);
+        assert!(unix::listed("", "/bin/zsh").is_empty());
+
+        assert_eq!(Shell::parse("/bin/bash"), None);
+        assert_eq!(on_this_system(Some(Shell::Cmd)), None);
+    }
+
+    /// The shell picked is the one that runs in the tab, as a login shell in the project's folder,
+    /// and the tab's record names it by its word.
+    #[cfg(unix)]
+    #[test]
+    fn a_picked_shell_runs_in_its_tab() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("paddock");
+        std::fs::create_dir_all(&project).unwrap();
+        let project = project.canonicalize().unwrap().to_string_lossy().into_owned();
+        let core = Core::new(
+            CoreConfig {
+                registry_dir: tmp.path().join("registry"),
+                claude_dir: tmp.path().join("claude").join("projects"),
+                codex_home: tmp.path().join("codex"),
+                antigravity_home: tmp.path().join("antigravity"),
+                settings_file: tmp.path().join("config").join("settings.json"),
+                claude_settings: tmp.path().join("claude").join("settings.json"),
+                legacy_registries: Vec::new(),
+                title: "Pitwall".into(),
+            },
+            Arc::new(|_| {}),
+        );
+        core.holds.detach_in_tests();
+        core.add_project(&project).unwrap();
+        for (shell, program) in unix::found() {
+            let Ok(TerminalOpened::Tab { view }) = core.open_shell(&project, Some(shell), false, Some((200, 24))) else {
+                panic!("{shell:?} didn't open");
+            };
+            assert_eq!((view.shell, view.name.as_str()), (Some(shell), shell.name().as_str()));
+            // Fish has no `$0`; its own word says a login shell.
+            let ask = if shell == Shell::Fish { "status is-login; and echo is=-(basename (status fish-path))=$SHELL=$PWD=" } else { "echo is=$0=$SHELL=$PWD=" };
+            core.write_terminal(view.id, &format!("{ask}\r"));
+            let wanted = format!("is=-{}={}={project}=", shell.name(), program.display());
+            assert!(process::wait_until(Duration::from_secs(20), || core.terminal_buffer(view.id).data.contains(&wanted)), "{shell:?}: {}", core.terminal_buffer(view.id).data);
+            let kept: crate::core::terminal::TabMeta = serde_json::from_str(&serde_json::to_string(&crate::core::terminal::TabMeta { shell: Some(shell), ..Default::default() }).unwrap()).unwrap();
+            assert_eq!(kept.shell, Some(shell));
+        }
+        assert_eq!(serde_json::from_str::<crate::core::terminal::TabMeta>(r#"{"path":"/p","shell":"/bin/bash"}"#).unwrap().path, "/p");
+        core.dispose();
+    }
 
     /// The script an encoded PowerShell command runs.
     fn decoded(arguments: &str) -> String {

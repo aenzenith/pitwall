@@ -410,7 +410,8 @@ export type TerminalView = {
   kind: "shell" | Agent | "chat";
   /** A chat tab's own state; absent for every other tab. */
   chat?: ChatView;
-  /** The shell of the list a shell tab runs on Windows; null elsewhere and for a Claude tab. */
+  /** The shell of the list a shell tab runs; null for the user's own (macOS, Linux) and for an
+   * agent's tab. */
   shell: Shell | null;
   /** An administrator's shell (Windows, through sudo): no record puts it back. */
   elevated: boolean;
@@ -441,15 +442,17 @@ export type TerminalView = {
  * whose name it gave itself; `at` when Pitwall heard it (ms). */
 export type ProgramReport = { state: "idle" | "working" | "blocked" | "done"; kind?: "permission" | "question"; agent: Agent; at: number };
 
-/** A shell a new terminal can start on Windows, by the core's word for it (core/shells.rs). */
-export type Shell = "cmd" | "powershell" | "pwsh";
+/** A shell a new terminal can start, by the core's word for it (core/shells.rs): Windows' three,
+ * then macOS' and Linux'. */
+export type Shell = "cmd" | "powershell" | "pwsh" | "zsh" | "bash" | "fish" | "sh";
 
 /** A shell picked from "+" (or a split's menu): which, and whether an administrator's. */
 export type ShellChoice = { shell: Shell; elevated: boolean };
 
-/** The shells "+" offers on Windows (none elsewhere), and where an administrator's opens: in a tab
- * (sudo runs inline) or in a window of its own. */
-export type TerminalShells = { shells: Shell[]; elevate: "inline" | "window" | null };
+/** The shells "+" offers and, on Windows, where an administrator's opens: in a tab (sudo runs
+ * inline) or in a window of its own. Elsewhere `own` is the user's login shell by its program's
+ * name, which a new tab opens, and `shells` the others. */
+export type TerminalShells = { shells: Shell[]; elevate: "inline" | "window" | null; own: string | null };
 
 /** What came of opening a terminal: its tab; an administrator's shell in a window of its own; or
  * nothing, Windows' permission not given. */

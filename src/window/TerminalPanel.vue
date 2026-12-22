@@ -120,11 +120,11 @@ import {
   type Side,
   type SplitDir,
 } from "../lib/panes";
-import { isWindows, keys, primary } from "../lib/platform";
+import { keys, primary } from "../lib/platform";
 import type { ProjectAct } from "../lib/projectMenu";
 import { sessionWaits } from "../lib/sessions";
 import { lapNewIn } from "../lib/laps";
-import { shellIcon } from "../lib/shells";
+import { NO_SHELLS, shellIcon } from "../lib/shells";
 import { settingsAsked } from "../lib/projectSettings";
 import { partOf } from "../lib/agentParts";
 import { choiceAgent, projectChoiceOf } from "../lib/start";
@@ -139,7 +139,7 @@ import { doubleClickAgent, terminalSettings } from "../lib/terminalSettings";
 import { attach, findKey, finds, findStep, fitView, focusView, lent, measure, openFind, paneKeys, showTabs, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
 import { isAgent } from "../lib/types";
-import type { Agent, AgentStartChoice, ChatStartChoice, Project, SessionRow, Shell, ShellChoice, TerminalView } from "../lib/types";
+import type { Agent, AgentStartChoice, ChatStartChoice, Project, SessionRow, ShellChoice, TerminalShells, TerminalView } from "../lib/types";
 import { foldInto, growFrom, letKitGo, swapBox } from "../lib/winMotion";
 import AddMenu from "./AddMenu.vue";
 import CanvasButton from "./CanvasButton.vue";
@@ -1438,14 +1438,15 @@ async function copyFirstJob(id: number): Promise<void> {
 
 /* ---------- "+": a new tab, or an agent's session ---------- */
 
-/** The shells installed here, Windows' alone (none elsewhere): asked of the core once. */
-const shells = ref<Shell[]>([]);
-if (isWindows) {
+/** The shells installed here: asked of the core as the panel comes up and again as "+" opens. */
+const shells = ref<TerminalShells>(NO_SHELLS);
+function findShells(): void {
   void api
     .terminalShells()
-    .then((found) => (shells.value = found.shells))
+    .then((found) => (shells.value = found))
     .catch(() => undefined);
 }
+findShells();
 
 /** "+"'s menu (AddMenu): a new tab, "New Claude", "New Codex" for the agents that are on, each
  * opening at a click as the project's settings say, its details beside it. */
@@ -1453,6 +1454,7 @@ const addMenuView = ref<InstanceType<typeof AddMenu> | null>(null);
 
 function addMenu(event: Event): void {
   if (opening.value) return;
+  findShells();
   addMenuView.value?.show(event.currentTarget as HTMLElement, event.type === "keydown");
 }
 

@@ -60,7 +60,7 @@ pub struct TerminalView {
     /// A chat tab's session, state and title; none for every other tab.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chat: Option<crate::chat::ChatView>,
-    /// The shell of the list a shell tab runs on Windows (`shells.rs`); none elsewhere and for a
+    /// The shell of the list a shell tab runs (`shells.rs`); none for the user's own and for a
     /// Claude tab.
     pub shell: Option<Shell>,
     /// An administrator's shell, through sudo (Windows): never put back by a record.
@@ -165,7 +165,7 @@ pub struct TerminalBuffer {
 /// What a terminal starts with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Launch {
-    /// The user's shell, or on Windows the shell of the list picked (none: Command Prompt);
+    /// The shell of the list picked, or none: the user's own (on Windows Command Prompt);
     /// `elevated`, an administrator's, through sudo.
     Shell { shell: Option<Shell>, elevated: bool },
     /// A new session of `start`'s agent, then the shell: with a first prompt (a board card's
@@ -455,6 +455,9 @@ pub(super) struct TabMeta {
     /// Pitwall that takes the tab back still reads them: Pitwall's own, made for the tab.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report_token: Option<String>,
+    /// The shell of the list it runs (`TerminalView::shell`).
+    #[serde(default, deserialize_with = "shells::shell_or_none", skip_serializing_if = "Option::is_none")]
+    pub shell: Option<Shell>,
 }
 
 /// A Codex tab's open permission request as its holder's meta keeps it (`TabMeta::wait`,
@@ -783,7 +786,7 @@ impl Core {
                 name,
                 kind: kind.clone(),
                 chat: None,
-                shell: None,
+                shell: tab.shell,
                 elevated: false,
                 renamed: tab.renamed,
                 unasked: false,
@@ -867,6 +870,7 @@ impl Core {
                 rest: None,
                 wait: inner.tab_waits.get(&id).cloned(),
                 report_token,
+                shell: view.shell,
             }
         };
         let tab = TabMeta { rest: self.held_rest(id), ..tab };

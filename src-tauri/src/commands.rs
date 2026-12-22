@@ -289,8 +289,9 @@ pub fn continue_let_go(state: State<'_, AppState>, sessions: Vec<String>) {
 
 /// `start`: for an agent's tab, the agent and its model and mode chosen from the "+" menu (a
 /// Codex start opens a Codex tab); without it, Claude with the project's own. `account`: for an
-/// agent's tab, that agent's account it runs with; without it, the one in use. `shell`: on Windows, the shell of the list a shell tab runs, by its
-/// word (`Shell::parse`; any other is none, Command Prompt), never a path or a command line;
+/// agent's tab, that agent's account it runs with; without it, the one in use. `shell`: the shell of the
+/// list a shell tab runs, by its word (`Shell::parse`; any other is none: the user's own shell,
+/// Command Prompt on Windows), never a path or a command line;
 /// `elevated`, an administrator's, which waits for Windows' permission: off the main thread.
 /// `prompt`: for an agent's tab, its first job (the empty panel's box), handed to the agent as a
 /// board card's text is, never written into its command line; a shell tab takes none. `images`:
@@ -325,8 +326,8 @@ pub async fn open_terminal(
     .map_err(|error| error.to_string())?
 }
 
-/// The shells the terminal panel's "+" offers on Windows, and where an administrator's opens:
-/// asked of the system now, nothing kept. None elsewhere.
+/// The shells the terminal panel's "+" offers, and where an administrator's opens (Windows): asked
+/// of the system now, nothing kept.
 #[tauri::command]
 pub async fn terminal_shells() -> Result<crate::core::TerminalShells, String> {
     tauri::async_runtime::spawn_blocking(crate::core::installed_shells).await.map_err(|error| error.to_string())

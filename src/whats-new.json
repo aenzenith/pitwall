@@ -149,6 +149,27 @@
       }
     },
     {
+      "kind": "new",
+      "title": {
+        "en": "Pick the shell for a new terminal",
+        "tr": "Yeni terminalin kabuğunu sen seç",
+        "de": "Wähle die Shell für ein neues Terminal",
+        "es": "Elige la shell de cada terminal nueva",
+        "ru": "Выбирайте оболочку для нового терминала",
+        "ja": "新しいターミナルのシェルを選べます",
+        "zh-Hans": "新终端用哪个 Shell，由你来选"
+      },
+      "body": {
+        "en": "On macOS and Linux too, the + menu now lists your zsh, bash, fish and sh. The tab comes back in the same shell when you reopen Pitwall.",
+        "tr": "Artık macOS ve Linux'ta da + menüsünde zsh, bash, fish ve sh arasından seçim yapabilirsin. Pitwall'u yeniden açtığında sekme aynı kabukla geri gelir.",
+        "de": "Auch unter macOS und Linux listet das Menü + jetzt zsh, bash, fish und sh. Öffnest du Pitwall wieder, kommt der Tab mit derselben Shell zurück.",
+        "es": "También en macOS y Linux, el menú + muestra ahora tus zsh, bash, fish y sh. Al volver a abrir Pitwall, la pestaña vuelve con la misma shell.",
+        "ru": "Теперь и в macOS и Linux меню + предлагает zsh, bash, fish и sh. Когда вы снова откроете Pitwall, вкладка вернётся с той же оболочкой.",
+        "ja": "macOS と Linux でも、+ メニューから zsh、bash、fish、sh を選べるようになりました。Pitwall を開き直しても、タブは同じシェルで戻ります。",
+        "zh-Hans": "在 macOS 和 Linux 上，+ 菜单现在也会列出 zsh、bash、fish 和 sh。重新打开 Pitwall 后，标签页会以同一个 Shell 回来。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Closed Antigravity sessions leave the Overview",

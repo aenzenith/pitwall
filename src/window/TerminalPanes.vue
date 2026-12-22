@@ -34,12 +34,12 @@ import {
   type Side,
   type SplitDir,
 } from "../lib/panes";
-import { SHELL_LABELS, shellIcon } from "../lib/shells";
+import { NO_SHELLS, shellIcon, shellRows } from "../lib/shells";
 import { partOf } from "../lib/agentParts";
 import { modelLabel, modelsOf, projectChoiceOf, startChoice } from "../lib/start";
 import { attach, fitView, lent, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
-import type { AgentStartChoice, Project, Shell, ShellChoice, TerminalView } from "../lib/types";
+import type { AgentStartChoice, Project, ShellChoice, TerminalShells, TerminalView } from "../lib/types";
 
 import CanvasButton from "./CanvasButton.vue";
 import ChatView from "./chat/ChatView.vue";
@@ -73,8 +73,8 @@ const props = defineProps<{
   rowAt?: (x: number, y: number) => boolean;
   /** The names the panes show (lib/tabs: `distinctNames`); a terminal's own without. */
   names?: Map<number, string>;
-  /** The shells installed, on Windows (a split's menu offers them); none elsewhere. */
-  shells?: Shell[];
+  /** The shells there are to pick (a split's menu offers them). */
+  shells?: TerminalShells;
   /** What an empty pane's box asked for, opened there (TerminalPanel's `launchEmpty`). */
   launch?: (start: EmptyStart, place: Place) => Promise<boolean>;
 }>();
@@ -259,16 +259,17 @@ function split(key: string, dir: SplitDir, claude = false, start: AgentStartChoi
   emit("open", { kind: "split", key, dir }, claude, start, shell);
 }
 
-/** A split button's other choices, on its right-click as on "+": a shell (on Windows each shell
- * installed, Command Prompt the one the button opens), each agent that is on as the project's
+/** A split button's other choices, on its right-click as on "+": a shell (each one installed
+ * where there are several, the usual one the one the button opens), each agent that is on as the project's
  * settings say, or with a model (Claude: or plan mode) of its own. */
 function splitMenu(event: MouseEvent, key: string, dir: SplitDir): void {
   if (!splits(key, dir)) return;
   // A Claude session needs more room than a shell: with too little for it, its lines are off.
   const claude = splits(key, dir, true);
   const accelerator = dir === "row" ? PANE_ACCELERATORS.right : PANE_ACCELERATORS.down;
-  const shellLines: MenuEntry[] = props.shells?.length
-    ? [...props.shells.map((shell) => ({ text: t(SHELL_LABELS[shell]), accelerator: shell === "cmd" ? accelerator : undefined, action: () => split(key, dir, false, null, { shell, elevated: false }) })), "separator"]
+  const installed = shellRows(props.shells ?? NO_SHELLS);
+  const shellLines: MenuEntry[] = installed.length
+    ? [...installed.map(({ label, choice, usual }) => ({ text: label, accelerator: usual ? accelerator : undefined, action: () => split(key, dir, false, null, choice) })), "separator"]
     : [{ text: t("panes.shell"), accelerator, action: () => split(key, dir) }];
   // Each agent on, as the project starts it: Claude's goes as no start, as its settings say.
   const on = agentsFor("tab").map((agent) => ({ agent, part: partOf(agent), own: projectChoiceOf(props.project, agent) }));

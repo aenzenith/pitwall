@@ -34,8 +34,8 @@ struct OpenTab {
     /// Pitwall's agent (`AgentWord::Foreign`) opens no tab (`launch_of`).
     #[serde(skip_serializing_if = "AgentWord::is_claude")]
     agent: AgentWord,
-    /// The shell of the list it ran on Windows; none comes back as Command Prompt there, and
-    /// elsewhere as the user's own shell.
+    /// The shell of the list it ran; none, or one no longer installed, comes back as the user's
+    /// own shell (on Windows as Command Prompt).
     #[serde(deserialize_with = "shell_or_none", skip_serializing_if = "Option::is_none")]
     shell: Option<Shell>,
     /// The account it ran with, by id, its session's agent's; none: the main one (`accounts/`).

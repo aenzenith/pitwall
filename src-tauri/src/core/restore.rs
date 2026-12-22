@@ -142,8 +142,8 @@ pub(super) struct Tab {
     /// Pitwall's agent (`AgentWord::Foreign`) opens no tab.
     #[serde(default, skip_serializing_if = "AgentWord::is_claude")]
     pub(super) agent: AgentWord,
-    /// The shell of the list it ran on Windows; none comes back as Command Prompt there, and
-    /// elsewhere as the user's own shell.
+    /// The shell of the list it ran; none, or one no longer installed, comes back as the user's
+    /// own shell (on Windows as Command Prompt).
     #[serde(default, deserialize_with = "shell_or_none", skip_serializing_if = "Option::is_none")]
     pub(super) shell: Option<Shell>,
     /// The account it ran with, by id, its session's agent's (a Codex session's a Codex

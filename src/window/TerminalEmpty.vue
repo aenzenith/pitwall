@@ -15,12 +15,12 @@ import type { ChatControl, ChatOutgoing } from "../lib/chat/wire";
 import { t, type Key } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
 import { markOpened } from "../lib/sessionsMeta";
-import { SHELL_LABELS } from "../lib/shells";
+import { NO_SHELLS, adminRows, shellRows, type ShellRow } from "../lib/shells";
 import { partOf } from "../lib/agentParts";
 import { modeLabel, modelLabel, modelsOf, modesOf, projectChoiceOf } from "../lib/start";
 import { snapshot } from "../lib/store";
 import { BOX_CHAT, draftOf, EMPTY_KINDS, emptyPick, imagesOf, isAgentKind, keepDraft, keepImages, kindAgent, kindOn, lastSeen, pickEmpty, type BoxImage, type EmptyKind, type EmptyStart } from "../lib/terminalEmpty";
-import type { Agent, AgentStartChoice, ChatStartChoice, PastSession, Project, Shell, ShellChoice } from "../lib/types";
+import type { Agent, AgentStartChoice, ChatStartChoice, PastSession, Project, ShellChoice, TerminalShells } from "../lib/types";
 import ImageLightbox from "./board/ImageLightbox.vue";
 import ChatIcon from "./chat/ChatIcon.vue";
 import Composer from "./chat/Composer.vue";
@@ -50,8 +50,8 @@ const props = defineProps<{
   opening: boolean;
   /** An empty pane's: no last session, and its head only while the pane has room for it. */
   pane?: boolean;
-  /** The shells installed, on Windows (the shell's chip offers them, an administrator's too); none elsewhere. */
-  shells?: Shell[];
+  /** The shells there are to pick (the shell's chip offers them, on Windows an administrator's too). */
+  shells?: TerminalShells;
   /** Opens what was asked; true once a tab opened. */
   launch: (start: EmptyStart) => Promise<boolean>;
 }>();
@@ -194,7 +194,7 @@ function shotThumb(n: number): HTMLElement | null {
 
 /* ---------- the start a chip picks, for this one start ---------- */
 
-/** Picked on a chip, by project and agent (and on Windows the shell); gone once it started, or
+/** Picked on a chip, by project and agent (and the shell); gone once it started, or
  * the project's own came back. */
 type Chosen = { starts: Partial<Record<Agent, AgentStartChoice>>; shell: ShellChoice | null };
 const NONE_CHOSEN: Chosen = { starts: {}, shell: null };
@@ -208,12 +208,18 @@ watch(
  * show none of them). */
 const chipAgent = computed<Agent>(() => (isAgentKind(picked.value) ? picked.value : "claude"));
 const agentStart = computed<AgentStartChoice>(() => chosen.value.starts[chipAgent.value] ?? projectChoiceOf(props.project, chipAgent.value));
-/** A new tab's shell when none was picked: the Command Prompt, as "+" has it checked. */
-const shellStart = computed<ShellChoice>(() => chosen.value.shell ?? { shell: "cmd", elevated: false });
-/** The shell's chip shows only where there are shells to pick (Windows). */
-const shellChip = computed(() => (props.shells?.length ?? 0) > 0);
+const shellItems = computed(() => shellRows(props.shells ?? NO_SHELLS));
+const adminItems = computed(() => adminRows(props.shells ?? NO_SHELLS));
+/** The shell a tab opens: the one picked, else the usual one, as "+" has it checked. None (and no
+ * chip) where there is nothing to pick. */
+const shellStart = computed<ShellRow | undefined>(() => {
+  const now = chosen.value.shell;
+  const picked = now && [...shellItems.value, ...adminItems.value].find((row) => row.choice?.shell === now.shell && row.choice.elevated === now.elevated);
+  return picked || shellItems.value.find((row) => row.usual);
+});
+const elevated = computed(() => shellStart.value?.choice?.elevated ?? false);
 
-const shellText = computed(() => t(SHELL_LABELS[shellStart.value.shell]) + (shellStart.value.elevated ? ` · ${t("terminal.asAdmin")}` : ""));
+const shellText = computed(() => (shellStart.value?.label ?? "") + (elevated.value ? ` · ${t("terminal.asAdmin")}` : ""));
 const modelText = computed(() => modelLabel(chipAgent.value, agentStart.value.model));
 const modeText = computed(() => modeLabel(chipAgent.value, agentStart.value.mode));
 /** The mode's icon, as the chat's chip draws its own. */
@@ -234,13 +240,13 @@ function under(event: MouseEvent): { clientX: number; clientY: number } {
 
 function shellMenu(event: MouseEvent): void {
   const now = shellStart.value;
-  const item = (shell: Shell, elevated: boolean): MenuEntry => ({
-    text: t(SHELL_LABELS[shell]),
-    checked: now.shell === shell && now.elevated === elevated,
-    action: () => void (chosen.value = { ...chosen.value, shell: { shell, elevated } }),
+  const item = (row: ShellRow): MenuEntry => ({
+    text: row.label,
+    checked: row.key === now?.key,
+    action: () => void (chosen.value = { ...chosen.value, shell: row.choice }),
   });
-  const shells = props.shells ?? [];
-  const entries: MenuEntry[] = [...shells.map((shell) => item(shell, false)), "separator", { text: t("terminal.asAdmin"), enabled: false }, ...shells.map((shell) => item(shell, true))];
+  const admin = adminItems.value.map(item);
+  const entries: MenuEntry[] = [...shellItems.value.map(item), ...(admin.length ? (["separator", { text: t("terminal.asAdmin"), enabled: false }, ...admin] as MenuEntry[]) : [])];
   void menu.popup(under(event), entries).then(() => field.value?.focus());
 }
 
@@ -661,8 +667,8 @@ defineExpose({ focus: focusBox });
           <span>{{ notice }}</span>
         </div>
         <div class="row">
-          <button v-if="picked === 'shell' && shellChip" type="button" data-h="btn" data-ghostbtn class="chip-btn" :title="t('terminal.empty.shellTitle')" @click="shellMenu">
-            <Icon v-if="shellStart.elevated" name="shield" :size="12" class="lead warn" />
+          <button v-if="picked === 'shell' && shellStart" type="button" data-h="btn" data-ghostbtn class="chip-btn" :title="t('terminal.empty.shellTitle')" @click="shellMenu">
+            <Icon v-if="elevated" name="shield" :size="12" class="lead warn" />
             <ChatIcon v-else name="terminal" :size="14" class="lead" />
             <span class="lbl">{{ shellText }}</span>
           </button>

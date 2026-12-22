@@ -7,9 +7,9 @@ import { accountName, accountsOf } from "../lib/accounts";
 import { agentsFor } from "../lib/agents";
 import { partOf } from "../lib/agentParts";
 import { t } from "../lib/i18n";
-import { SHELL_LABELS, shellIcon } from "../lib/shells";
+import { adminRows, shellIcon, shellRows, type ShellRow } from "../lib/shells";
 import { modeLabel, modelLabel, modelsOf, modesOf, projectChoiceOf } from "../lib/start";
-import type { Agent, AgentStartChoice, Project, Shell, ShellChoice } from "../lib/types";
+import type { Agent, AgentStartChoice, Project, ShellChoice, TerminalShells } from "../lib/types";
 
 /**
  * The terminal panel's "+": Pitwall's own menu, since a row of the system's can't both open at a
@@ -23,8 +23,8 @@ import type { Agent, AgentStartChoice, Project, Shell, ShellChoice } from "../li
  */
 const props = defineProps<{
   project: Project;
-  /** The shells installed (Windows alone; none elsewhere). */
-  shells: Shell[];
+  /** The shells there are to pick; none where there is one alone. */
+  shells: TerminalShells;
 }>();
 
 const emit = defineEmits<{
@@ -122,27 +122,28 @@ function chatSub(): SubEntry[] {
   return chatAgents.value.map((agent) => ({ kind: "item", key: `chat-${agent}`, label: t(partOf(agent).newChat), checked: false, enabled: true, run: () => emit("chat", agent) }));
 }
 
-/** On Windows the shells installed (the one a new tab opens checked), then each as an
+/** The shells installed (the one a new tab opens checked), then on Windows each as an
  * administrator's under its own head. */
 function shellSub(): SubEntry[] {
-  const item = (shell: Shell, elevated: boolean): SubEntry => ({
+  const item = ({ key, label, shell, choice, usual }: ShellRow): SubEntry => ({
     kind: "item",
-    key: `${elevated ? "admin" : "shell"}-${shell}`,
-    label: t(SHELL_LABELS[shell]),
-    icon: elevated ? "shield" : shellIcon(shell),
-    tone: elevated ? "warn" : shellIcon(shell) === "powershell" ? "link" : "nav",
-    checked: !elevated && shell === "cmd",
+    key: `shell-${key}`,
+    label,
+    icon: choice?.elevated ? "shield" : shellIcon(shell),
+    tone: choice?.elevated ? "warn" : shellIcon(shell) === "powershell" ? "link" : "nav",
+    checked: usual,
     enabled: true,
-    run: () => emit("shell", { shell, elevated }),
+    run: () => emit("shell", choice),
   });
-  return [...props.shells.map((shell) => item(shell, false)), sep("s1"), head("ah", t("terminal.asAdmin")), ...props.shells.map((shell) => item(shell, true))];
+  const admin = adminRows(props.shells).map(item);
+  return [...shellRows(props.shells).map(item), ...(admin.length ? [sep("s1"), head("ah", t("terminal.asAdmin")), ...admin] : [])];
 }
 
 // Worked out again each time the menu opens: the project's settings or the accounts may have
 // changed since.
 const rows = computed<Row[]>(() => {
   void open.value;
-  const made: Row[] = [{ id: "shell", label: t("terminal.newTab"), keys: null, sub: props.shells.length ? shellSub() : null, run: () => emit("shell", null) }];
+  const made: Row[] = [{ id: "shell", label: t("terminal.newTab"), keys: null, sub: props.shells.shells.length ? shellSub() : null, run: () => emit("shell", null) }];
   // A chat, Claude's or Codex's, second, over the agents' tabs (the user's word, 2026-11-14).
   const first = chatAgents.value[0];
   if (first) made.push({ id: "chat", label: t("chat.new"), keys: null, sub: chatSub(), run: () => emit("chat", first) });
