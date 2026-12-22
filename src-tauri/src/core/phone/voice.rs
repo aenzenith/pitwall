@@ -89,7 +89,7 @@ impl Core {
 
     /// A paired phone's voice switch, changed in Settings: its connection is cut, its take with
     /// it, and it comes back with the switch in its hello.
-    pub fn phone_device_voice(&self, id: &str, on: bool) -> Result<(), String> {
+    pub fn phone_device_voice(self: &Arc<Self>, id: &str, on: bool) -> Result<(), String> {
         let before = self.door.shared.store().device(id).map(|found| found.voice);
         self.door.shared.store().set_voice(id, on)?;
         if before != Some(on) {

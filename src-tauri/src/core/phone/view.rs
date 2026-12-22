@@ -189,6 +189,38 @@ impl Core {
             });
             sessions.push(raw);
         }
+        // A tab whose agent shows a dialog its session's own state doesn't tell of (Antigravity's
+        // hook says nothing of one): it waits too, else its phone could neither type nor answer.
+        for (project, raw) in snapshot.projects.iter().zip(&sessions) {
+            for session in raw {
+                let Some(now) = session.row.tab.and_then(|id| tab_states.get(&id)).filter(|now| now.dialog) else {
+                    continue;
+                };
+                let kind = if now.asking { "question" } else { "permission" };
+                match waits.iter_mut().find(|wait| wait.agent == session.agent && wait.id == session.id) {
+                    Some(wait) if wait.row.kind == "finished" => {
+                        wait.row.kind = kind.into();
+                        wait.row.tool = now.tool.clone();
+                    }
+                    Some(_) => {}
+                    None => waits.push(RawWait {
+                        agent: session.agent,
+                        id: session.id.clone(),
+                        row: WaitRow {
+                            handle: String::new(),
+                            project: project_key(&project.path),
+                            project_name: project.name.clone(),
+                            agent: agent_word(session.agent),
+                            kind: kind.into(),
+                            tool: now.tool.clone(),
+                            since: session.row.since.unwrap_or(0),
+                            tab: session.row.tab,
+                            name: session.row.name.clone(),
+                        },
+                    }),
+                }
+            }
+        }
         waits.sort_by_key(|wait| std::cmp::Reverse(wait.row.since));
 
         let mut tabs = Vec::new();

@@ -1,25 +1,25 @@
 {
-  "since": "1.44.0",
+  "since": "1.45.0",
   "notes": [
     {
-      "kind": "new",
+      "kind": "fix",
       "title": {
-        "en": "Antigravity joins Claude and Codex",
-        "tr": "Antigravity de Claude ve Codex'in yanına geldi",
-        "de": "Antigravity kommt zu Claude und Codex dazu",
-        "es": "Antigravity se suma a Claude y Codex",
-        "ru": "Antigravity теперь рядом с Claude и Codex",
-        "ja": "Antigravity が Claude と Codex に加わりました",
-        "zh-Hans": "Antigravity 加入了 Claude 和 Codex 的行列"
+        "en": "Answers from your phone go through",
+        "tr": "Telefondan verdiğin cevaplar artık yerine ulaşıyor",
+        "de": "Antworten vom Telefon kommen jetzt an",
+        "es": "Las respuestas desde el teléfono ya llegan",
+        "ru": "Ответы с телефона теперь доходят",
+        "ja": "スマートフォンからの回答が確実に届くようになりました",
+        "zh-Hans": "手机上的回答现在能送达了"
       },
       "body": {
-        "en": "If you use Google's Antigravity CLI, open it in a tab, hand it cards and see when it works, waits on you or is done, right beside your other agents.",
-        "tr": "Google'ın Antigravity CLI'ını kullanıyorsan onu bir sekmede açabilir, ona kart verebilir, çalışırken, seni beklerken ya da bitirdiğinde diğer ajanlarının yanında görebilirsin.",
-        "de": "Nutzt du Googles Antigravity CLI, öffnest du es in einem Tab, gibst ihm Karten und siehst neben deinen anderen Agenten, wann es arbeitet, auf dich wartet oder fertig ist.",
-        "es": "Si usas Antigravity CLI de Google, puedes abrirlo en una pestaña, darle tarjetas y ver cuándo trabaja, te espera o termina, junto a tus otros agentes.",
-        "ru": "Если вы пользуетесь Antigravity CLI от Google, его можно открыть во вкладке, отдать ему карточку и видеть рядом с другими агентами, когда он работает, ждёт вас или закончил.",
-        "ja": "Google の Antigravity CLI を使っているなら、タブで開いてカードを渡し、作業中か、あなたを待っているか、終わったかをほかのエージェントと並べて確認できます。",
-        "zh-Hans": "如果你在用 Google 的 Antigravity CLI，可以在标签页中打开它、把卡片交给它，并在其他智能体旁边看到它在工作、在等你，还是已经完成。"
+        "en": "Your phone no longer says a dialog changed when it is still the same one, and it finds this Mac again after your router gives it a new address.",
+        "tr": "Telefon, aynı duran bir diyalog için artık \"diyalog değişti\" demiyor. Modem bu Mac'e yeni bir adres verdiğinde de onu yeniden buluyor.",
+        "de": "Dein Telefon meldet keinen geänderten Dialog mehr, wenn es noch derselbe ist, und findet diesen Mac wieder, wenn der Router ihm eine neue Adresse gibt.",
+        "es": "El teléfono ya no dice que un diálogo cambió cuando sigue siendo el mismo, y vuelve a encontrar este Mac cuando el router le da otra dirección.",
+        "ru": "Телефон больше не сообщает, что диалог изменился, если он остался тем же, и снова находит этот Mac, когда роутер выдаёт ему новый адрес.",
+        "ja": "同じダイアログなのに「変わりました」と表示されることがなくなり、ルーターがこの Mac に新しいアドレスを割り当てても、スマートフォンが見つけ直します。",
+        "zh-Hans": "对话框没有变化时，手机不会再提示它已改变；路由器给这台 Mac 分配新地址后，手机也能重新找到它。"
       }
     }
   ]

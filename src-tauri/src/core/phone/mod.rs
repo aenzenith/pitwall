@@ -133,6 +133,15 @@ impl Shared {
         given.insert(tab, (print.to_string(), Instant::now()));
         true
     }
+
+    /// The dialog of `print` answered in `tab` left the screen: one that comes just like it is
+    /// another, and may be answered at once.
+    pub(super) fn answered_gone(&self, tab: u64, print: &str) {
+        let mut given = self.given.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if given.get(&tab).is_some_and(|(was, _)| was == print) {
+            given.remove(&tab);
+        }
+    }
 }
 
 pub type FuelFn = Box<dyn Fn() -> serde_json::Value + Send + Sync>;
@@ -376,6 +385,28 @@ fn hosts(lan: bool, tailscale: bool) -> Vec<HostView> {
     found
 }
 
+/// The addresses a phone is told, the ones on now first, then the Mac's own name on the local
+/// network (`….local`, which macOS answers to by itself): it still finds the Mac once the router
+/// gave it another address. Eight at most, as a QR holds.
+fn reach(lan: bool, tailscale: bool) -> Vec<String> {
+    let mut found: Vec<String> = hosts(lan, tailscale).into_iter().map(|host| host.address).take(7).collect();
+    found.extend(local_name().filter(|_| lan));
+    found
+}
+
+/// The Mac's Bonjour name, as another device on its network looks it up.
+fn local_name() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/sbin/scutil").args(["--get", "LocalHostName"]).output().ok()?;
+        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let plain = !name.is_empty() && name.len() <= 63 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        plain.then(|| format!("{name}.local"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
 /// This Mac's name, as a phone shows it.
 fn mac_name() -> String {
     #[cfg(target_os = "macos")]
@@ -509,8 +540,9 @@ impl Core {
         }
         if marks_changed {
             self.phone_marks();
-            self.phone_unfit_all();
         }
+        // Each look: a grant may have ended, or the dialog a tab's size was held for was answered.
+        self.phone_unfit_all();
         // A tab the Mac resized: its phones are told its new size.
         let live: Vec<Arc<conn::Conn>> = shared.conns().clone();
         for conn in live {
@@ -599,7 +631,7 @@ impl Core {
     }
 
     /// Cuts every connection (the door closed, or Telefonu çıkar for all).
-    pub(super) fn phone_cut_all(&self, why: &'static str) {
+    pub(super) fn phone_cut_all(self: &Arc<Self>, why: &'static str) {
         let conns: Vec<Arc<conn::Conn>> = self.door.shared.conns().drain(..).collect();
         for conn in &conns {
             conn.end_grant(why);
@@ -630,13 +662,13 @@ impl Core {
 
     /// Telefonu çıkar: the phone `device` (every phone when none) is cut off now; it may come back
     /// by itself, and the user keeps it from that by removing it.
-    pub fn phone_cut(&self, device: Option<&str>) {
+    pub fn phone_cut(self: &Arc<Self>, device: Option<&str>) {
         self.phone_cut_as(device, "cut");
     }
 
     /// As `phone_cut`, its grant ended for `why` (`rules`: the phone's rights or the door's switches
     /// changed on the Mac).
-    fn phone_cut_as(&self, device: Option<&str>, why: &'static str) {
+    fn phone_cut_as(self: &Arc<Self>, device: Option<&str>, why: &'static str) {
         match device {
             None => self.phone_cut_all(why),
             Some(device) => {
@@ -659,10 +691,43 @@ impl Core {
         }
     }
 
-    /// Puts back the Mac's own size of every tab a phone fitted to itself that no phone watches
-    /// any longer.
-    fn phone_unfit_all(&self) {
-        let watched: HashSet<u64> = self.door.shared.conns().iter().flat_map(|conn| conn.watched_tabs()).collect();
+    /// Puts back the Mac's own size of tab `tab`, when a phone fitted it to itself.
+    fn phone_unfit(&self, tab: u64) {
+        let size = self.door.shared.fitted.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&tab);
+        if let Some((cols, rows)) = size {
+            self.resize_terminal(tab, cols, rows);
+        }
+    }
+
+    /// What a phone's older connection watched, fitted and wrote in is let go.
+    fn phone_let_go(self: &Arc<Self>) {
+        self.phone_shown();
+        self.phone_unfit_all();
+        self.phone_marks();
+    }
+
+    /// Whether the agent of tab `tab` shows a dialog now.
+    fn phone_dialog_up(self: &Arc<Self>, tab: u64) -> bool {
+        let path = self.lock().terminal_list.iter().find(|view| view.id == tab).map(|view| view.path.clone());
+        path.is_some_and(|path| self.tabs_now(&path, &[tab]).iter().any(|now| now.dialog))
+    }
+
+    /// Puts back the Mac's own size of every tab a phone fitted to itself and no longer writes in
+    /// (a tab is fitted under the write grant alone). One whose agent shows a dialog waits for its
+    /// answer while a phone is connected: the phone left the tab to answer it, and the dialog drawn
+    /// again at another width would make that answer stale.
+    fn phone_unfit_all(self: &Arc<Self>) {
+        if self.door.shared.fitted.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).is_empty() {
+            return;
+        }
+        let (mut watched, connected): (HashSet<u64>, bool) = {
+            let conns = self.door.shared.conns();
+            (conns.iter().filter(|conn| !conn.is_closed()).filter_map(|conn| conn.grant_tab()).collect(), conns.iter().any(|conn| !conn.is_closed()))
+        };
+        if connected {
+            let let_go: Vec<u64> = self.door.shared.fitted.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).keys().filter(|tab| !watched.contains(tab)).copied().collect();
+            watched.extend(let_go.into_iter().filter(|tab| self.phone_dialog_up(*tab)));
+        }
         let back: Vec<(u64, (u16, u16))> = {
             let mut fitted = self.door.shared.fitted.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let gone: Vec<u64> = fitted.keys().filter(|tab| !watched.contains(tab)).copied().collect();
@@ -725,7 +790,7 @@ impl Core {
                 psk: pitwall_link::b64(&pairing.psk),
                 pair: pairing.id.clone(),
                 port: settings.port,
-                hosts: hosts(settings.lan, settings.tailscale).into_iter().map(|host| host.address).take(8).collect(),
+                hosts: reach(settings.lan, settings.tailscale),
                 exp: pairing.until / 1000,
             }
             .encode()
@@ -774,7 +839,7 @@ impl Core {
 
     /// A paired phone's level, terminal right or name, changed in Settings; it takes them at its
     /// next request. Lowering the level lowers the terminal right with it.
-    pub fn phone_device_set(&self, id: &str, level: Option<&str>, terminal: Option<&str>, name: Option<&str>) -> Result<(), String> {
+    pub fn phone_device_set(self: &Arc<Self>, id: &str, level: Option<&str>, terminal: Option<&str>, name: Option<&str>) -> Result<(), String> {
         let level = level.map(|level| Level::parse(level).ok_or("level")).transpose()?;
         let terminal = terminal.map(|terminal| Terminal::parse(terminal).ok_or("terminal")).transpose()?;
         let before = self.phone_rights(id);
@@ -890,7 +955,7 @@ impl Core {
     }
 
     /// Forgets a paired phone: its key is let in no more, and its connections are cut.
-    pub fn phone_device_remove(&self, id: &str) -> Result<(), String> {
+    pub fn phone_device_remove(self: &Arc<Self>, id: &str) -> Result<(), String> {
         for conn in self.door.shared.conns().iter().filter(|conn| conn.device == id) {
             conn.send_event("revoked", serde_json::Value::Null);
         }
@@ -902,7 +967,7 @@ impl Core {
     }
 
     /// A new key for the Mac: every paired phone is forgotten with the old one and pairs again.
-    pub fn phone_rekey(&self) -> Result<(), String> {
+    pub fn phone_rekey(self: &Arc<Self>) -> Result<(), String> {
         self.phone_cut_all("cut");
         self.door.shared.notices.forget();
         self.door.shared.store().rekey()
@@ -1027,6 +1092,21 @@ mod door_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One answer a dialog, whoever taps twice; the next one drawn just like it is another.
+    #[test]
+    fn a_dialog_is_answered_once_until_it_left_the_screen() {
+        let dir = tempfile::tempdir().unwrap();
+        let door = Door::new(dir.path().to_path_buf());
+        assert!(door.shared.answer_once(1, "p"));
+        assert!(!door.shared.answer_once(1, "p"));
+        // Another dialog, or another tab, going takes nothing from it.
+        door.shared.answered_gone(1, "q");
+        door.shared.answered_gone(2, "p");
+        assert!(!door.shared.answer_once(1, "p"));
+        door.shared.answered_gone(1, "p");
+        assert!(door.shared.answer_once(1, "p"));
+    }
 
     #[test]
     fn paths_and_who_comes_in() {

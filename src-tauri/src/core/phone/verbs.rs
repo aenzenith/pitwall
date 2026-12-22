@@ -215,6 +215,8 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 // The agents a new tab may be opened with, as the Mac has them on (an older phone
                 // skips it and offers Claude and Codex as before).
                 "agents": Agent::ALL.into_iter().filter(|agent| agent.caps().start && core.agent_on(*agent)).map(Agent::id).collect::<Vec<_>>(),
+                // Where the Mac is reached now: the phone keeps them beside its QR's.
+                "hosts": super::reach(settings.lan, settings.tailscale),
                 // What it takes of the phone's answers: 1, every answer the window's own gives
                 // (a chat card's whole, a terminal dialog's every seen choice and free words).
                 "asks": 1,
@@ -223,9 +225,13 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         "ping" => Ok(json!({})),
         "view.sub" => {
             conn.subscribe_view();
+            let turn = conn.view_turn();
             let base = core.phone_view_base();
             let view = core.phone_view_for(&base, conn, level, terminal);
-            Ok(conn.view_reply(view))
+            let reply = conn.view_reply(view, turn);
+            // What changed while it was read goes out at the loop's next look.
+            core.door.shared.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+            Ok(reply)
         }
         "project.get" => {
             let path = core.phone_path(args)?;
@@ -254,12 +260,18 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         "output.sub" | "output.unsub" => {
             let path = core.phone_path(args)?;
             let job = args.get("job").and_then(Value::as_str).map(str::to_string);
-            conn.subscribe_output(path, job, verb == "output.sub");
+            if !conn.subscribe_output(path, job, verb == "output.sub") {
+                return Err(fail("limit"));
+            }
             Ok(json!({}))
         }
         "wait.get" => {
-            let (agent, session) = conn.session_of(str_arg(args, "handle")?).ok_or_else(|| fail("gone"))?;
             let base = core.phone_view_base();
+            // A page left open over a reconnect may ask before the view named its sessions.
+            for wait in &base.waits {
+                conn.handle_of(wait.agent, &wait.id);
+            }
+            let (agent, session) = conn.session_of(str_arg(args, "handle")?).ok_or_else(|| fail("gone"))?;
             let wait = base.waits.iter().find(|wait| wait.agent == agent && wait.id == session).ok_or_else(|| fail("gone"))?;
             let tab = core.phone_session_tab(agent, &session);
             let mut dialog = Value::Null;
@@ -268,7 +280,8 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 if now.view.kind == "chat" {
                     let buffer = core.chat_buffer(*tab, u64::MAX).map_err(|error| failed("gone", error))?;
                     chat = json!({ "tab": tab, "pending": buffer.pending });
-                } else if wait.row.kind != "finished" {
+                } else if wait.row.kind != "finished" && now.dialog {
+                    // Only while `wait.answer` would take its answer (`now.dialog` there too).
                     if let Some(found) = core.phone_dialog(*tab, wait.row.kind != "question") {
                         dialog = json!({ "tab": tab, "rows": found.rows, "print": found.print, "barred": found.barred, "free": found.free, "choices": found.choices, "multi": found.multi, "seen": found.seen });
                     }
@@ -684,6 +697,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             } else {
                 if conn.grant_tab() == Some(tab) {
                     conn.end_grant("off");
+                    core.phone_unfit_all();
                     core.phone_marks();
                 }
                 Ok(json!({}))
@@ -733,6 +747,13 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         }
         "tab.fit" => {
             let tab = u64_arg(args, "tab")?;
+            // The user's fit turned off: the Mac's own size again.
+            if args.get("off").and_then(Value::as_bool) == Some(true) {
+                let (idle, max) = core.phone_grant_limits();
+                conn.live_grant(tab, idle, max).map_err(fail)?;
+                core.phone_unfit(tab);
+                return Ok(json!({}));
+            }
             let cols = u64_arg(args, "cols")?;
             let rows = u64_arg(args, "rows")?;
             if !(20..=400).contains(&cols) || !(5..=200).contains(&rows) {
@@ -909,7 +930,25 @@ fn wait_answer(core: &Arc<Core>, conn: &Arc<Conn>, args: &Value) -> Answer {
         return Err(fail("stale"));
     }
     core.write_terminal(tab, &bytes);
+    phone_answer_follow(core, tab, dialog.print, !question);
     Ok(json!({}))
+}
+
+/// Watches the answered dialog leave the screen, while its answer is held to be given once.
+fn phone_answer_follow(core: &Arc<Core>, tab: u64, print: String, permission: bool) {
+    let core = Arc::downgrade(core);
+    let _ = std::thread::Builder::new().name("phone-answered".into()).spawn(move || {
+        for _ in 0..50 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let Some(core) = core.upgrade() else {
+                return;
+            };
+            if core.phone_dialog(tab, permission).is_none_or(|dialog| dialog.print != print) {
+                core.door.shared.answered_gone(tab, &print);
+                return;
+            }
+        }
+    });
 }
 
 /// Keys as the phone typed them (`keysFor` of `screenAsk.ts`) as the tokens `answer_bytes`

@@ -179,7 +179,7 @@ pub(super) struct Conn {
     pub hash: [u8; 32],
     /// The phone's act key (SubjectPublicKeyInfo DER).
     pub act: Vec<u8>,
-    /// A salt of its own for the sessions' handles.
+    /// The phone's own salt for the sessions' handles (`handle_salt`).
     salt: [u8; 32],
     queue: Mutex<Queue>,
     wake: Condvar,
@@ -548,13 +548,22 @@ impl Conn {
         self.send_event("view", serde_json::to_value(&view).unwrap_or_default());
     }
 
-    /// The view as a reply's data (`view.sub`), noted as sent.
-    pub(super) fn view_reply(&self, mut view: PhoneView) -> Value {
+    /// The place of a view about to be built for a reply: taken before the core is read, so a view
+    /// the loop sends meanwhile is the newer one by its `seq` too.
+    pub(super) fn view_turn(&self) -> u64 {
+        let mut state = self.state();
+        state.view_seq += 1;
+        state.view_seq
+    }
+
+    /// The view as a reply's data (`view.sub`) in its place `turn`, noted as sent. When the loop
+    /// sent one meanwhile, nothing counts as sent: the next look sends the view again, for a phone
+    /// that takes the reply over it.
+    pub(super) fn view_reply(&self, mut view: PhoneView, turn: u64) -> Value {
         let mut state = self.state();
         view.seq = 0;
-        state.last_view = serde_json::to_string(&view).ok();
-        state.view_seq += 1;
-        view.seq = state.view_seq;
+        state.last_view = if state.view_seq == turn { serde_json::to_string(&view).ok() } else { None };
+        view.seq = turn;
         serde_json::to_value(&view).unwrap_or_default()
     }
 
@@ -676,18 +685,22 @@ impl Conn {
         }
     }
 
-    pub(super) fn subscribe_output(&self, path: String, job: Option<String>, on: bool) {
+    /// Whether it is as asked: a seventeenth output is not taken, and the phone hears so.
+    pub(super) fn subscribe_output(&self, path: String, job: Option<String>, on: bool) -> bool {
         let mut state = self.state();
-        if on {
-            if state.outputs.len() < 16 {
-                state.outputs.insert((path, job));
-            }
-        } else {
-            state.outputs.remove(&(path, job));
+        let output = (path, job);
+        if !on {
+            state.outputs.remove(&output);
+            return true;
         }
+        if state.outputs.len() >= 16 && !state.outputs.contains(&output) {
+            return false;
+        }
+        state.outputs.insert(output);
+        true
     }
 
-    /// The handle a session goes by on this connection.
+    /// The handle a session goes by for this phone, the same on its next connection.
     pub(super) fn handle_of(&self, agent: crate::agent::Agent, session: &str) -> String {
         use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
@@ -707,6 +720,17 @@ impl Conn {
     pub(super) fn session_of(&self, handle: &str) -> Option<(crate::agent::Agent, String)> {
         self.state().handles.get(handle).cloned()
     }
+}
+
+/// The salt of phone `device`'s session handles: its own, told to no one, and the same each time it
+/// comes back, so a page it left open still names its session.
+fn handle_salt(private: &[u8; 32], device: &str) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(b"pitwall-phone-handles\0");
+    hasher.update(private);
+    hasher.update(device.as_bytes());
+    hasher.finalize().into()
 }
 
 /// The writer: the queue in order, a ping when nothing went for a while.
@@ -933,7 +957,7 @@ fn daily(core: Weak<Core>, mut input: BufReader<TcpStream>, mut output: TcpStrea
         name: device.name.clone(),
         hash,
         act: pitwall_link::unb64(&device.act).unwrap_or_default(),
-        salt: pitwall_link::random32(),
+        salt: handle_salt(&key.private, &device.id),
         queue: Mutex::new(Queue::default()),
         wake: Condvar::new(),
         closed: AtomicBool::new(false),
@@ -961,11 +985,17 @@ fn daily(core: Weak<Core>, mut input: BufReader<TcpStream>, mut output: TcpStrea
         conns.push(Arc::clone(&conn));
         older
     };
+    let replaced = !older.is_empty();
     for other in older {
         other.end_grant("off");
         other.close();
     }
     shared.live.store(true, Ordering::Relaxed);
+    if replaced {
+        // What the older one watched and fitted is let go now: the loop, which counts the
+        // connections, sees as many as before.
+        strong.phone_let_go();
+    }
     if !door_open() {
         conn.close();
         return;
@@ -1088,6 +1118,20 @@ mod tests {
             state: Mutex::new(State::default()),
         };
         (conn, other)
+    }
+
+    /// A phone back on a new connection still means the same session by the handle it holds; another
+    /// phone's handles, or another Mac key's, are never the same.
+    #[test]
+    fn a_phones_handles_outlive_its_connection_and_are_its_own() {
+        let handle = |key: u8, device: &str| {
+            let (mut conn, _other) = conn();
+            conn.salt = handle_salt(&[key; 32], device);
+            conn.handle_of(crate::agent::Agent::Claude, "s1")
+        };
+        assert_eq!(handle(1, "d1"), handle(1, "d1"));
+        assert_ne!(handle(1, "d1"), handle(1, "d2"));
+        assert_ne!(handle(1, "d1"), handle(2, "d1"));
     }
 
     #[test]
