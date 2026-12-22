@@ -844,7 +844,6 @@
   "setup.step.startupHint": "{keys} selector rápido · minitorre · abrir al iniciar sesión",
   "setup.step.alerts": "Avisos y herramientas",
   "setup.step.alertsHint": "Notificaciones · comando pitwall · móvil",
-  "setup.step.alertsHintNoCli": "Notificaciones · móvil",
   "setup.step.look": "Apariencia",
   "setup.step.lookHint": "Elige si Pitwall dibuja la imagen completa o ahorra recursos.",
   "setup.look.quality.text": "La carretera fluye, los paneles dejan ver lo de detrás como un cristal esmerilado y la escena llega volando al abrir la ventana.",

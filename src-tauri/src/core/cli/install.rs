@@ -3,6 +3,9 @@
 //! folder and takes nobody's place: a file or a link that is there under the name and isn't this
 //! app's stays as it is, and so it does when the command is taken out again. This app's is also
 //! the link it left when it was moved (`left_behind`): installing puts that one right.
+//!
+//! On Linux the link leads to the AppImage's own file. A `.deb`'s binary is `pitwall` on the PATH
+//! already (`packaged`): nothing is put there or taken away, and only the line is switched.
 
 use std::path::Component;
 
@@ -48,14 +51,21 @@ fn in_bundle(file: &Path) -> Option<Vec<&std::ffi::OsStr>> {
     bundled.then_some(parts)
 }
 
+/// An AppImage by its file's name: this app's as it is released, `Pitwall_<version>_<arch>.AppImage`.
+fn is_image(file: &Path) -> bool {
+    let name = file.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default();
+    name.starts_with("pitwall") && name.ends_with(".appimage")
+}
+
 /// Whether `link` is one this app left behind when it was moved (run from its disk image or
 /// the Downloads folder, then dragged to Applications): a link that leads nowhere any more, to
-/// what was this very executable in this very bundle, by its last four parts. Both, or it is
-/// somebody else's: a link that leads nowhere else, or to a copy of the app that is still there.
+/// what was this very executable in this very bundle, by its last four parts, or to an AppImage of
+/// Pitwall's, by its name (one moved, or a newer one in its place). Both, or it is somebody
+/// else's: a link that leads nowhere else, or to a copy of the app that is still there.
 fn left_behind(link: &Path, app: &Path) -> bool {
     let nowhere = fs::metadata(link).is_err();
     let led = fs::read_link(link).ok();
-    nowhere && led.as_deref().and_then(in_bundle).is_some_and(|led| Some(led) == in_bundle(app))
+    nowhere && led.is_some_and(|led| in_bundle(&led).map_or(is_image(&led) && is_image(app), |parts| Some(parts) == in_bundle(app)))
 }
 
 #[cfg(unix)]
@@ -73,7 +83,25 @@ impl Places {
     /// This machine's: the terminal's PATH (the login shell is asked once, as for a dev
     /// server), the user's home folder, and the app that runs.
     pub(super) fn here() -> Option<Self> {
-        Some(Self { path: process::terminal_path(), home: dirs::home_dir()?, app: std::env::current_exe().ok()? })
+        #[allow(unused_mut)]
+        let mut here = Self { path: process::terminal_path(), home: dirs::home_dir()?, app: std::env::current_exe().ok()? };
+        // From an AppImage the app is the image, and the PATH may begin with folders of its mount,
+        // which are gone with this run.
+        #[cfg(target_os = "linux")]
+        if let Some(image) = process::appimage() {
+            let mount = std::env::var_os("APPDIR").map(PathBuf::from);
+            here.path.retain(|folder| !mount.as_ref().is_some_and(|mount| folder.starts_with(mount)));
+            here.app = image;
+        }
+        Some(here)
+    }
+
+    /// The app itself, when it is the `pitwall` the shell finds: a package put it there. A link is
+    /// none, and so is one that another program's stands before.
+    pub(super) fn packaged(&self) -> Option<PathBuf> {
+        let first = self.folders().into_iter().map(|folder| folder.join(COMMAND)).find(|file| taken(file))?;
+        let itself = fs::symlink_metadata(&first).is_ok_and(|meta| meta.is_file());
+        (itself && matches!((fs::canonicalize(&first), fs::canonicalize(&self.app)), (Ok(file), Ok(app)) if file == app)).then_some(first)
     }
 
     /// The folders of the PATH a command can be in, each once: the absolute ones, as written.
@@ -122,7 +150,7 @@ impl Places {
     /// `pitwall` of somebody else's anywhere on the PATH is left alone and nothing is installed
     /// beside it: one of the two would never be the one that runs.
     pub(super) fn install(&self) -> Result<PathBuf, Refused> {
-        if let Some(link) = self.found() {
+        if let Some(link) = self.packaged().or_else(|| self.found()) {
             return Ok(link);
         }
         for link in self.folders().into_iter().map(|folder| folder.join(COMMAND)).filter(|link| left_behind(link, &self.app)) {
@@ -305,6 +333,39 @@ mod tests {
             assert_eq!(machine.places.install(), Err(Refused::Taken(link.clone())), "{what}");
             assert_eq!(fs::read_link(&link).unwrap(), led, "{what}: replaced");
         }
+    }
+
+    /// A package's `pitwall` is the app itself: it counts as the command and taking the command out
+    /// never deletes it. An AppImage's link follows the image when it is moved or replaced, and
+    /// no other link that leads nowhere is taken for one.
+    #[test]
+    fn a_packages_own_binary_is_never_removed_and_an_images_link_follows_it() {
+        let mut package = machine(&["first", "usr/bin"]);
+        let binary = package.dir("usr/bin").join(COMMAND);
+        fs::write(&binary, "the app").unwrap();
+        package.places.app = binary.clone();
+        assert_eq!((package.places.packaged(), package.places.install()), (Some(binary.clone()), Ok(binary.clone())));
+        package.places.remove();
+        assert!(binary.is_file() && !taken(&package.dir("first").join(COMMAND)));
+        // Another program's comes first on the PATH: the command isn't this app's.
+        let other = package.dir("first").join(COMMAND);
+        fs::write(&other, "theirs").unwrap();
+        assert_eq!((package.places.packaged(), package.places.install()), (None, Err(Refused::Taken(other))));
+
+        let mut image = machine(&["first"]);
+        let link = image.dir("first").join(COMMAND);
+        let at = |name: &str| image.root.join(name);
+        let (old, new) = (at("Pitwall_1.0.0_amd64.AppImage"), at("home/Pitwall_1.1.0_amd64.AppImage"));
+        fs::write(&old, "the image").unwrap();
+        image.places.app = old.clone();
+        assert_eq!(image.places.install(), Ok(link.clone()));
+        fs::rename(&old, &new).unwrap();
+        image.places.app = new.clone();
+        assert_eq!((image.places.found(), image.places.install()), (None, Ok(link.clone())));
+        assert_eq!(fs::read_link(&link).unwrap(), new);
+        fs::remove_file(&link).unwrap();
+        symlink(image.root.join("Other_1.0.0_amd64.AppImage"), &link).unwrap();
+        assert_eq!(image.places.install(), Err(Refused::Taken(link)));
     }
 
     /// A PATH folder that is in the home folder by its text, under a link that leads out of

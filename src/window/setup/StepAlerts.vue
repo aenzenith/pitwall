@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t, type Key } from "../../lib/i18n";
-import { isMac, isWindows } from "../../lib/platform";
+import { isWindows } from "../../lib/platform";
 import { useEditor } from "../../lib/setup";
 import { api } from "../../lib/store";
 import type { CliState, Editor, NotifyAccess, PhoneChannel, PhoneView } from "../../lib/types";
@@ -87,12 +87,13 @@ const cliError = ref("");
 /** Counted up as an install begins and ends: an answer asked for before then is not taken. */
 let turns = 0;
 
-/** On macOS only so far: nothing of it is drawn elsewhere. */
-const cliShown = computed(() => isMac && cli.value?.status !== "unsupported");
+/** Nothing of it is drawn where the command isn't there to be installed. */
+const cliShown = computed(() => cli.value?.status !== "unsupported");
 /** Where it is, in two: its folders, which give way when it is long, and its end, which stays. */
 const cliPath = computed(() => {
   const path = cli.value?.path ?? "";
-  const cut = path.lastIndexOf("/", path.lastIndexOf("/") - 1);
+  const at = (from?: number): number => Math.max(path.lastIndexOf("/", from), path.lastIndexOf("\\", from));
+  const cut = at(at() - 1);
   return cut > 0 ? { head: path.slice(0, cut), tail: path.slice(cut) } : { head: "", tail: path };
 });
 
@@ -171,7 +172,7 @@ async function readPhone(): Promise<void> {
 
 function read(): void {
   void readAccess();
-  if (isMac) void readCli();
+  void readCli();
   void readEditors();
   void readPhone();
 }

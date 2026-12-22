@@ -8,7 +8,7 @@ import { agentsKey, shortcutLabel } from "../lib/format";
 import { t, type Key } from "../lib/i18n";
 import { agents } from "../lib/agents";
 import { KIT } from "../lib/hud/kit";
-import { dragRegion, isMac } from "../lib/platform";
+import { dragRegion } from "../lib/platform";
 import { api, snapshot } from "../lib/store";
 import type { IntegrationId } from "../lib/integrations";
 import type { ExtensionStatus } from "../lib/types";
@@ -46,8 +46,7 @@ const steps = computed<Array<{ id: Step; title: Key; hint: Key }>>(() => [
   { id: "agents", title: "setup.step.agents", hint: "setup.step.agentsHint" },
   { id: "extension", title: "setup.step.extension", hint: "setup.step.extensionHint" },
   { id: "startup", title: "setup.step.startup", hint: "setup.step.startupHint" },
-  // The pitwall command is macOS's alone so far: elsewhere its line says nothing of it.
-  { id: "alerts", title: "setup.step.alerts", hint: isMac ? "setup.step.alertsHint" : "setup.step.alertsHintNoCli" },
+  { id: "alerts", title: "setup.step.alerts", hint: "setup.step.alertsHint" },
   // Delta, which can be turned on here, and the integrations, set up later in Settings (the user's
   // pick, 15 Dec: a step of its own before the last).
   { id: "assistant", title: "setup.step.assistant", hint: "setup.step.assistantHint" },

@@ -16,6 +16,8 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+pub use crate::caller::*;
+
 /// An output line longer than this is cut there; the rest comes as the next line.
 pub const LINE_MAX: usize = 16 * 1024;
 
@@ -35,28 +37,7 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     command
 }
 
-/// What Claude Code hands every process it starts: the marks of running inside one of its
-/// sessions, and that session's own id, socket and key. The app carries them when its start
-/// goes back to such a process: a dev run from a shell Claude opened, or from a terminal of an
-/// editor Claude launched. A card's Claude hands on what Pitwall gave it too: the card's text and
-/// the folder of its images (`core/terminal.rs`).
-const CLAUDE_SESSION_VARS: &[&str] = &[
-    "CLAUDECODE",
-    "CLAUDE_CODE_CHILD_SESSION",
-    "CLAUDE_CODE_SESSION_ID",
-    "CLAUDE_CODE_SESSION_ATTENDED",
-    "CLAUDE_CODE_ENTRYPOINT",
-    "CLAUDE_CODE_EXECPATH",
-    "CLAUDE_CODE_MESSAGING_SOCKET",
-    "CLAUDE_CODE_MESSAGING_TOKEN",
-    "CLAUDE_PID",
-    "CLAUDE_EFFORT",
-    "AI_AGENT",
-    "PITWALL_PROMPT",
-    "PITWALL_IMAGES",
-];
-
-/// Takes those out of the app's own environment, so nothing it starts (a terminal, a dev server,
+/// Takes the agents' session variables (`caller.rs`) out of the app's own environment, so nothing it starts (a terminal, a dev server,
 /// an editor) passes for a part of that session. A `claude` that inherits
 /// `CLAUDE_CODE_CHILD_SESSION` takes itself for a nested session: it keeps no log and no file
 /// among the running sessions, so a card given to it has nothing to follow. Called once, before
@@ -90,44 +71,6 @@ pub fn without_session_vars(command: &mut Command) -> &mut Command {
 /// wasn't found; a project's own scripts would get Pitwall's package as theirs.
 fn npm_script_var(name: &str) -> bool {
     name.starts_with("npm_") || name == "INIT_CWD"
-}
-
-/// One of those is among `names` (the variables a process was started with, the empty ones
-/// left out): it was started from inside a Claude Code session.
-pub fn in_claude_session(mut names: impl Iterator<Item = String>) -> bool {
-    names.any(|name| CLAUDE_SESSION_VARS.contains(&name.as_str()))
-}
-
-/// What Codex sets in the commands it runs for a session (`CODEX_THREAD_ID`, and the older
-/// `CODEX_SESSION_ID`): the command line refuses to act from inside one, as from inside Claude's.
-const CODEX_SESSION_VARS: [&str; 2] = ["CODEX_THREAD_ID", "CODEX_SESSION_ID"];
-
-/// One of those is among `names` (the variables a process was started with, the empty ones
-/// left out): it was started from inside a Codex session.
-pub fn in_codex_session(mut names: impl Iterator<Item = String>) -> bool {
-    names.any(|name| CODEX_SESSION_VARS.contains(&name.as_str()))
-}
-
-/// What `agy` sets in the commands it runs for a conversation: names only, never read for their
-/// values (two of them carry its language server's address and token). The command line refuses
-/// to act from inside one, as from inside Claude's, and nothing Pitwall starts inherits them.
-pub const ANTIGRAVITY_SESSION_VARS: [&str; 11] = [
-    "ANTIGRAVITY_AGENT",
-    "ANTIGRAVITY_AGENTAPI_EXE",
-    "ANTIGRAVITY_APP_DATA_DIR",
-    "ANTIGRAVITY_CONVERSATION_ID",
-    "ANTIGRAVITY_CSRF_TOKEN",
-    "ANTIGRAVITY_LS_ADDRESS",
-    "ANTIGRAVITY_LS_VERSION",
-    "ANTIGRAVITY_PROJECT_ID",
-    "ANTIGRAVITY_ROOT_CONVERSATION_ID",
-    "ANTIGRAVITY_SOURCE_METADATA",
-    "ANTIGRAVITY_TRAJECTORY_ID",
-];
-
-/// One of those is among `names`: it was started from inside an Antigravity conversation.
-pub fn in_antigravity_session(mut names: impl Iterator<Item = String>) -> bool {
-    names.any(|name| ANTIGRAVITY_SESSION_VARS.contains(&name.as_str()))
 }
 
 /// An `agy` process, by its name or its program's: only tested, its command line never kept.
@@ -786,17 +729,6 @@ pub fn installed_app(exe: &Path, appimage: bool) -> bool {
         return appimage || exe.starts_with("/usr") || exe.starts_with("/opt");
     }
     !cargo_build(exe)
-}
-
-/// The AppImage this process runs from, the file itself; none when it is no AppImage's. An image's
-/// `$APPIMAGE` is handed on to everything started from it (a terminal in one, which starts a dev
-/// build), so it counts only for a program inside that image's own mount (`$APPDIR`).
-#[cfg(target_os = "linux")]
-pub fn appimage() -> Option<std::path::PathBuf> {
-    let set = |name: &str| std::env::var_os(name).map(std::path::PathBuf::from).filter(|path| path.is_absolute());
-    let (image, mount) = (set("APPIMAGE")?, set("APPDIR")?);
-    let exe = std::env::current_exe().ok()?;
-    (exe.starts_with(std::fs::canonicalize(mount).ok()?) && image.is_file()).then_some(image)
 }
 
 /// `exe` lies in a cargo `target` folder: `target/debug`, `target/release`, or the same under a

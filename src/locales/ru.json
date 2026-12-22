@@ -867,7 +867,6 @@
   "setup.step.startupHint": "{keys} быстрый переход · мини-башня · открывать при входе",
   "setup.step.alerts": "Уведомления и инструменты",
   "setup.step.alertsHint": "Уведомления · команда pitwall · телефон",
-  "setup.step.alertsHintNoCli": "Уведомления · телефон",
   "setup.step.look": "Оформление",
   "setup.step.lookHint": "Выберите, рисует ли Pitwall полную картинку или бережёт ресурсы.",
   "setup.look.quality.text": "Дорога движется, панели просвечивают, как матовое стекло, а при открытии окна сцена влетает в кадр.",

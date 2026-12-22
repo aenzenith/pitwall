@@ -834,7 +834,6 @@
   "setup.step.startupHint": "{keys} hızlı geçiş · mini kule · girişte başlat",
   "setup.step.alerts": "Bildirimler ve araçlar",
   "setup.step.alertsHint": "Bildirimler · pitwall komutu · telefon",
-  "setup.step.alertsHintNoCli": "Bildirimler · telefon",
   "setup.step.look": "Görünüm",
   "setup.step.lookHint": "Pitwall'ın tam görüntüyle mi, daha az kaynakla mı çizileceğini seç.",
   "setup.look.quality.text": "Yol akar, paneller buzlu cam gibi arkasını gösterir ve pencere açılırken sahne uçarak gelir.",

@@ -837,7 +837,6 @@
   "setup.step.startupHint": "{keys} quick switcher · mini tower · launch at login",
   "setup.step.alerts": "Alerts and tools",
   "setup.step.alertsHint": "Notifications · pitwall command · phone",
-  "setup.step.alertsHintNoCli": "Notifications · phone",
   "setup.step.look": "Appearance",
   "setup.step.lookHint": "Choose whether Pitwall draws the full picture or saves resources.",
   "setup.look.quality.text": "The road flows, panels show what's behind them like frosted glass, and the scene flies in as the window opens.",

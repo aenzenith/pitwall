@@ -837,7 +837,6 @@
   "setup.step.startupHint": "{keys} Projektumschalter · Mini-Turm · beim Anmelden öffnen",
   "setup.step.alerts": "Benachrichtigungen und Werkzeuge",
   "setup.step.alertsHint": "Benachrichtigungen · pitwall-Befehl · Handy",
-  "setup.step.alertsHintNoCli": "Benachrichtigungen · Handy",
   "setup.step.look": "Erscheinungsbild",
   "setup.step.lookHint": "Wähle, ob Pitwall das volle Bild zeichnet oder Ressourcen spart.",
   "setup.look.quality.text": "Die Straße fließt, Flächen lassen wie Milchglas durchscheinen, was dahinter liegt, und beim Öffnen fliegt die Szene herein.",

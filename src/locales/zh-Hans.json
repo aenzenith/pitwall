@@ -822,7 +822,6 @@
   "setup.step.startupHint": "{keys} 快速切换器 · 迷你塔 · 登录时启动",
   "setup.step.alerts": "通知与工具",
   "setup.step.alertsHint": "通知 · pitwall 命令 · 手机",
-  "setup.step.alertsHintNoCli": "通知 · 手机",
   "setup.step.look": "外观",
   "setup.step.lookHint": "选择 Pitwall 绘制完整画面，还是节省资源。",
   "setup.look.quality.text": "道路流动，面板像磨砂玻璃一样透出背后的画面，打开窗口时场景会飞入。",

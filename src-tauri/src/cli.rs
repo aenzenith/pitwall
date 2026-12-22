@@ -21,12 +21,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::i18n::{self, t};
-use crate::mcp::{greet, read_line, send};
-use crate::process;
+use crate::caller;
+use crate::line::{greet, read_line, send};
 
-/// On macOS only so far: none of it has run elsewhere. On Linux the package's own binary is
-/// `pitwall` on the PATH already, and it is the app; on Windows the app has no console.
-pub(crate) const SUPPORTED: bool = cfg!(target_os = "macos");
 /// How the two ends talk, as the line's file and a hello say it (`v`). 2: `stop --command`, and
 /// a run's caller that shuts its side of the line has left (^C), which stops what it started.
 /// 3: a start's commands marked "ask first" are asked about at the terminal.
@@ -201,6 +198,8 @@ enum Parsed {
 fn synopsis(word: &str) -> String {
     let (project, name) = (t!("core.cli.arg.project"), t!("core.cli.arg.name"));
     match word {
+        // The word alone opens the app on Linux where the package's own binary is the command.
+        "status" | "--json" if cfg!(target_os = "linux") => "pitwall status [--json]".into(),
         "status" | "--json" => "pitwall [status] [--json]".into(),
         "start" | "stop" | "restart" => format!("pitwall start | stop | restart [{project}]"),
         "logs" => format!("pitwall logs [-f] [{project}] [--command <{name}>]"),
@@ -635,7 +634,7 @@ fn agreed(terminal: bool, answer: impl FnOnce() -> String) -> bool {
 fn run(file: Option<&LineFile>, project: Option<String>, ask: Ask, json: bool) -> i32 {
     let out = std::io::stdout();
     let paint = Paint::of(out.is_terminal());
-    let cwd = std::env::current_dir().map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_default();
+    let cwd = working_dir().to_string_lossy().into_owned();
     // An output that is followed has no end of its own: it ends with whoever reads it.
     let follows = matches!(ask, Ask::Logs { follow: true, .. });
     let mut call = Call { cwd, project, ask };
@@ -752,8 +751,40 @@ fn run(file: Option<&LineFile>, project: Option<String>, ask: Ask, json: bool) -
 
 /// Started through the link the app installs: macOS names the path a process was started by,
 /// and that is the link.
+#[cfg(not(target_os = "linux"))]
 fn through_link() -> bool {
     std::env::current_exe().and_then(std::fs::symlink_metadata).is_ok_and(|meta| meta.file_type().is_symlink())
+}
+
+/// Started through the link the app installs to its AppImage: Linux names the program itself, and
+/// the image says the word it was started by (`$ARGV0`). A package's `pitwall` is no link: with
+/// no word after it, it is the app.
+#[cfg(target_os = "linux")]
+fn through_link() -> bool {
+    let (Some(image), Some(word)) = (caller::appimage(), std::env::var_os("ARGV0").map(PathBuf::from)) else {
+        return false;
+    };
+    if word.file_name() != Some("pitwall".as_ref()) {
+        return false;
+    }
+    let is_link = |link: &Path| std::fs::symlink_metadata(link).is_ok_and(|meta| meta.file_type().is_symlink());
+    let leads = |link: &Path| is_link(link) && matches!((std::fs::canonicalize(link), std::fs::canonicalize(&image)), (Ok(led), Ok(image)) if led == image);
+    if word.components().count() > 1 {
+        return leads(&word) || leads(&working_dir().join(&word));
+    }
+    std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|folder| leads(&folder.join(&word))))
+}
+
+/// The folder the command was run in. An AppImage starts its program in a folder of its own and
+/// says where it was (`$OWD`).
+fn working_dir() -> PathBuf {
+    #[cfg(target_os = "linux")]
+    if caller::appimage().is_some() {
+        if let Some(dir) = std::env::var_os("OWD").map(PathBuf::from).filter(|dir| dir.is_absolute()) {
+            return dir;
+        }
+    }
+    std::env::current_dir().unwrap_or_default()
 }
 
 /// Why a start of the command asks the app nothing.
@@ -778,13 +809,13 @@ enum Unasked {
 fn asked(words: &[String], vars: impl Iterator<Item = (OsString, OsString)>) -> Result<Parsed, Unasked> {
     let parsed = parse(words).map_err(Unasked::Usage)?;
     let names: Vec<String> = vars.filter(|(_, value)| !value.is_empty()).map(|(name, _)| name.to_string_lossy().into_owned()).collect();
-    if matches!(parsed, Parsed::Call { .. }) && process::in_claude_session(names.iter().cloned()) {
+    if matches!(parsed, Parsed::Call { .. }) && caller::in_claude_session(names.iter().cloned()) {
         return Err(Unasked::InsideClaude);
     }
-    if matches!(parsed, Parsed::Call { .. }) && process::in_codex_session(names.iter().cloned()) {
+    if matches!(parsed, Parsed::Call { .. }) && caller::in_codex_session(names.iter().cloned()) {
         return Err(Unasked::InsideCodex);
     }
-    if matches!(parsed, Parsed::Call { .. }) && process::in_antigravity_session(names.into_iter()) {
+    if matches!(parsed, Parsed::Call { .. }) && caller::in_antigravity_session(names.into_iter()) {
         return Err(Unasked::InsideAntigravity);
     }
     Ok(parsed)
@@ -792,9 +823,10 @@ fn asked(words: &[String], vars: impl Iterator<Item = (OsString, OsString)>) -> 
 
 /// Command mode: when the binary was started as the `pitwall` command (through its link, or
 /// with one of its subcommands), answers and gives what the process is to end with, before
-/// anything of the app starts. `None`: it is the app that was started.
+/// anything of the app starts. `None`: it is the app that was started. Always so on Windows, where
+/// the app has no console to answer in.
 pub fn cli_mode(mut args: impl Iterator<Item = OsString>) -> Option<i32> {
-    if !SUPPORTED {
+    if cfg!(windows) {
         return None;
     }
     let _program = args.next();
@@ -802,12 +834,16 @@ pub fn cli_mode(mut args: impl Iterator<Item = OsString>) -> Option<i32> {
     if !words.first().is_some_and(|first| WORDS.contains(&first.as_str())) && !through_link() {
         return None;
     }
+    Some(command(&words))
+}
 
+/// The command itself: answers what `words` ask for and gives what the process is to end with.
+pub(crate) fn command(words: &[String]) -> i32 {
     let file = dirs::home_dir().and_then(|home| LineFile::read(&line_file(&home.join(".pitwall"))));
     // In the app's language, as it last said; the system's while it never has.
     i18n::set(i18n::resolve(file.as_ref().map_or("", |file| file.lang.as_str())));
 
-    Some(match asked(&words, std::env::vars_os()) {
+    match asked(words, std::env::vars_os()) {
         Ok(Parsed::Help) => {
             print!("{}", help());
             DONE
@@ -833,7 +869,7 @@ pub fn cli_mode(mut args: impl Iterator<Item = OsString>) -> Option<i32> {
             eprintln!("{usage}");
             USAGE
         }
-    })
+    }
 }
 
 #[cfg(test)]

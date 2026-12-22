@@ -23,7 +23,7 @@ use super::radio::{last_lines, saved, secret, Stranger, Strangers, HELLO_LIMIT};
 use super::routing::{start_done, to_stop};
 use super::*;
 use crate::claude::{SessionPhase, SessionState, Turn, TurnKind};
-use crate::cli::{line_file, Agreed, Ask, Call, ClaudeAt, Companion, LineFile, Row, Said, Tone, LINE_VERSION, SUPPORTED};
+use crate::cli::{line_file, Agreed, Ask, Call, ClaudeAt, Companion, LineFile, Row, Said, Tone, LINE_VERSION};
 use crate::mcp::{receive, same_secret, send, Hello, Timed, Welcome};
 
 mod handler;
@@ -346,7 +346,7 @@ impl Core {
     /// At start: the line opens when the command is installed. Not, a file a run before left
     /// goes.
     pub fn cli_start(self: &Arc<Self>) {
-        if SUPPORTED && self.lock().settings.cli.on {
+        if self.lock().settings.cli.on {
             if let Err(error) = self.cli_open() {
                 eprintln!("[pitwall] {error}");
             }
@@ -1027,11 +1027,17 @@ impl Core {
     /// taken away by hand closes the line, one that is there opens it. It asks the shell for its
     /// PATH, so off the main thread.
     pub fn cli_state(self: &Arc<Self>) -> CliState {
-        if !SUPPORTED {
+        // On Windows the app has no console to answer in.
+        if cfg!(windows) {
             return CliState { status: "unsupported", path: None };
         }
-
         let places = Places::here();
+        // A package put the command there itself: only the line is switched, and the command
+        // counts as installed while that is open.
+        if let Some(packaged) = places.as_ref().and_then(Places::packaged) {
+            let on = self.lock().settings.cli.on;
+            return CliState { status: "ready", path: on.then(|| packaged.to_string_lossy().into_owned()) };
+        }
         let found = places.as_ref().and_then(Places::found);
         if crate::is_bundled() && places.is_some() {
             let on = self.lock().settings.cli.on;
@@ -1045,9 +1051,6 @@ impl Core {
     /// Puts the `pitwall` command on the shell's PATH, as a link to this app, and opens the
     /// line. Never from a dev build: its binary moves with the build folder.
     pub fn cli_install(self: &Arc<Self>) -> Result<CliState, String> {
-        if !SUPPORTED {
-            return Ok(CliState { status: "unsupported", path: None });
-        }
         if !crate::is_bundled() {
             return Err(t!("core.cli.install.dev"));
         }
@@ -1069,10 +1072,6 @@ impl Core {
 
     /// Takes the command out again (only a link that leads to this app) and closes the line.
     pub fn cli_remove(self: &Arc<Self>) -> Result<CliState, String> {
-        if !SUPPORTED {
-            return Ok(CliState { status: "unsupported", path: None });
-        }
-
         let left = Places::here().and_then(|places| {
             places.remove();
             places.found().map(|link| places.shown(&link))
@@ -1204,6 +1203,6 @@ impl Core {
     }
 }
 
-// The line is on macOS only (`SUPPORTED`), and its links are a Unix file system's.
+// Its file's permissions and its commands are a Unix system's.
 #[cfg(all(test, unix))]
 mod tests;

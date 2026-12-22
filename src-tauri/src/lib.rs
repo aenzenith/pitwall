@@ -42,6 +42,7 @@ mod tower;
 mod terminals;
 mod chat;
 mod plugins;
+mod caller;
 mod cli;
 mod start;
 mod files;
@@ -59,6 +60,7 @@ mod voice;
 mod calendar;
 mod hosts;
 mod handover;
+mod line;
 mod mail;
 mod canvas;
 

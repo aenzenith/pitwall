@@ -822,7 +822,6 @@
   "setup.step.startupHint": "{keys} クイックスイッチャー · ミニタワー · ログイン時に起動",
   "setup.step.alerts": "通知とツール",
   "setup.step.alertsHint": "通知 · pitwall コマンド · スマホ",
-  "setup.step.alertsHintNoCli": "通知 · スマホ",
   "setup.step.look": "外観",
   "setup.step.lookHint": "Pitwall をフルの画面で描くか、リソースを節約して描くかを選びます。",
   "setup.look.quality.text": "道路が流れ、パネルはすりガラスのように背後を透かし、ウィンドウを開くとシーンが飛び込んできます。",
