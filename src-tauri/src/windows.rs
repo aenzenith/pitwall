@@ -21,7 +21,7 @@ const FALLBACK: Duration = Duration::from_secs(3);
 /// session in one of Pitwall's terminals) send the main window just before opening it. If the
 /// window's page isn't listening yet they would be lost, so the last one waits here and is sent
 /// again once it is.
-const FOR_MAIN: [&str; 9] = ["reveal-project", "reveal-files", "reveal-output", "reveal-fuel", "reveal-terminal", "focus-terminal", "reveal-page", "reveal-mail", "delta-asked"];
+const FOR_MAIN: [&str; 10] = ["reveal-project", "reveal-files", "reveal-output", "reveal-fuel", "reveal-terminal", "focus-terminal", "reveal-page", "reveal-mail", "delta-asked", "reveal-waiting"];
 
 /// The most events kept for another window's page (`wait_for`): past it, the oldest go.
 const MAX_KEPT: usize = 32;

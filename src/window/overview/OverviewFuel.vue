@@ -6,8 +6,9 @@ import { agentName } from "../../lib/agents";
 import { percentText, windowName } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
 import { cockpit, ghostOf } from "../../lib/night/cockpit";
-import { lanes, shownFuels, type AgentFuel } from "../../lib/overview";
-import { now } from "../../lib/store";
+import { fuels, lanes, shownFuels, type AgentFuel } from "../../lib/overview";
+import { now, snapshot } from "../../lib/store";
+import FuelCut from "./FuelCut.vue";
 import { cut, length, moment, momentParams } from "./words";
 
 /**
@@ -23,6 +24,19 @@ import { cut, length, moment, momentParams } from "./words";
 
 /** A row each, once a third agent has a reading. */
 const rowed = computed(() => shownFuels.value.length > 2);
+
+/** The agents whose sessions the limit cut, one the user hid here too: its dial stays away, its cut
+ * sessions don't. */
+const cutFuels = computed(() => fuels.value.filter((fuel) => (snapshot.value?.cuts ?? []).some((each) => each.agent === fuel.agent)));
+
+/** The cut ones on lines of their own under the rest: two dials cut at once, which have no room for
+ * it under each, and an agent hidden here. */
+const lined = computed(() => {
+  const shown = new Set(shownFuels.value.map((fuel) => fuel.agent));
+  const hidden = cutFuels.value.filter((fuel) => !shown.has(fuel.agent));
+  if (rowed.value) return hidden;
+  return cutFuels.value.length > 1 || hidden.length ? cutFuels.value : [];
+});
 
 /** The window's name over the arcs, when every agent's leads with the same one. */
 const heading = computed(() => {
@@ -108,7 +122,7 @@ function rowLine(fuel: AgentFuel): string {
 </script>
 
 <template>
-  <section v-if="shownFuels.length" :class="['glass', 'fuel', rowed ? 'rowed' : 'dialed']" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 88 67.5 58" :aria-label="t('fuel.title')">
+  <section v-if="shownFuels.length || lined.length" :class="['glass', 'fuel', rowed ? 'rowed' : 'dialed']" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 88 67.5 58" :aria-label="t('fuel.title')">
     <div class="gh">
       <span>{{ t("fuel.title") }}</span><span>{{ heading }}</span>
     </div>
@@ -120,10 +134,11 @@ function rowLine(fuel: AgentFuel): string {
         <i class="lv" data-h="bar" data-max="100" :data-tone="short(fuel) ? 'bad' : fuel.agent" :data-v="Math.round(fuel.left)" aria-hidden="true"></i>
         <small :class="['sub', 'num', { bad: short(fuel) }]" :title="short(fuel) && !fuel.empty ? lastsLine(fuel) : undefined">{{ rowLine(fuel) }}</small>
         <span class="at num">{{ fuel.refill === null ? "" : moment(fuel.refill, now) }}</span>
+        <FuelCut class="cutline" :fuel="fuel" across />
       </div>
     </div>
     <i v-if="!rowed && shownFuels.length > 1" class="vr" data-h="rule" data-k=".6" aria-hidden="true"></i>
-    <div v-if="!rowed" class="dials">
+    <div v-if="!rowed && shownFuels.length" class="dials">
       <div v-for="fuel in shownFuels" :key="fuel.agent" :class="['dial', fuel.agent, { short: short(fuel) }]" :data-agent="fuel.agent" role="group" :aria-label="agentName(fuel.agent)" :title="ghostTitle(fuel)">
         <i
           class="dz"
@@ -152,7 +167,11 @@ function rowLine(fuel: AgentFuel): string {
           <div v-for="part in refillParts(fuel)" :key="part">{{ part }}</div>
           <div v-if="lastsLine(fuel)" :class="['l3', { bad: short(fuel) }]">{{ lastsLine(fuel) }}</div>
         </div>
+        <FuelCut v-if="!lined.length" :fuel="fuel" />
       </div>
+    </div>
+    <div v-if="lined.length" class="cuts">
+      <FuelCut v-for="fuel in lined" :key="fuel.agent" :fuel="fuel" marked />
     </div>
   </section>
 </template>

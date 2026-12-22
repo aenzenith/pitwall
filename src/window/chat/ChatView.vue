@@ -11,6 +11,7 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, s
 import AgentMark from "../../components/AgentMark.vue";
 import ClaudeDot from "../../components/ClaudeDot.vue";
 import Collapse from "../../components/Collapse.vue";
+import CommitButton from "../../components/CommitButton.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import type { Shot } from "../../lib/cardImages";
@@ -1050,7 +1051,20 @@ const btwLine = computed(() => {
     open: btwOpen.value,
   };
 });
-const lineShown = computed(() => !!phase.value || model.value.tasks.length > 0 || fileCount.value > 0 || model.value.commands.length > 0 || !!btwLine.value);
+/** The turn is over and its project has changes Git holds no commit of: "Commit" stands where the
+ * turn's words were (the user's word, 22 Dec: no row of its own). */
+const commits = computed(() => !phase.value && !busy.value && !empty.value && model.value.state !== "exited" && (snapshot.value?.projects.find((project) => project.path === path.value)?.git?.changes ?? 0) > 0);
+const committing = ref(false);
+async function commitSay(text: string): Promise<void> {
+  if (committing.value) return;
+  committing.value = true;
+  await send({ text, images: [], documents: [], priority: "next", pasted: false });
+  committing.value = false;
+}
+function commitDraft(text: string): void {
+  composer.value?.lead(text);
+}
+const lineShown = computed(() => !!phase.value || model.value.tasks.length > 0 || fileCount.value > 0 || model.value.commands.length > 0 || !!btwLine.value || commits.value);
 const WAITING = { phase: "waiting", text: "" } as const;
 
 type Ghost = { tab: DetailTab; count: number; label: string; icon: "agent" | "pencil" | "terminal"; live: { phase: "waiting" | "working"; text: string } | null; state: string | null };
@@ -1993,6 +2007,7 @@ const retryText = computed(() => {
               <span class="faint">{{ elapsed }}</span>
               <button v-if="phase.stuck" type="button" data-h="btn" data-ghostbtn class="control small" @click="interrupt">{{ t("chat.status.stop") }}</button>
             </div>
+            <CommitButton v-if="commits" :path="path" :session="session" :busy="committing" above @say="commitSay" @draft="commitDraft" />
             <span class="grow"></span>
             <div class="ghosts" role="group" :aria-label="t('chat.side.title')">
               <!-- The side questions, until their panel is closed: it opens again as it was left;

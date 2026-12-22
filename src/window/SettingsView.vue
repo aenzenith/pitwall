@@ -40,6 +40,7 @@ import FlagSection from "./settings/FlagSection.vue";
 import PhoneDoorPart from "./settings/PhoneDoorPart.vue";
 import RadioSection from "./settings/RadioSection.vue";
 import TowerSection from "./settings/TowerSection.vue";
+import WaitingShortcut from "./settings/WaitingShortcut.vue";
 import MissingProjects from "./backup/MissingProjects.vue";
 import IntegrationList from "./settings/IntegrationList.vue";
 import ClickUpPart from "./settings/ClickUpPart.vue";
@@ -1850,6 +1851,8 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
             <small v-if="recording">{{ t("settings.shortcutHint", { ...shortcutModifiers(), esc: keys("Escape") }) }}</small>
           </div>
           <p v-if="shortcutError" class="error">{{ shortcutError }}</p>
+          <!-- Saved by its own commands. -->
+          <WaitingShortcut @change.stop />
 
           <button type="button" data-h="btn" data-ghostbtn class="control quiet" @click="emit('openSetup')">{{ t("settings.openSetup") }}</button>
           <div class="field">

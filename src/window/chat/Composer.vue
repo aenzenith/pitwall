@@ -1280,6 +1280,11 @@ const exposed: ComposerApi = {
     setFieldText(text);
     field.value?.focus();
   },
+  lead: (text: string) => {
+    const typed = draft.value.text;
+    setFieldText(typed.trim() ? `${text}\n${typed}` : text);
+    field.value?.focus();
+  },
   run: (line: string) => {
     setFieldText(line);
     submit("next");

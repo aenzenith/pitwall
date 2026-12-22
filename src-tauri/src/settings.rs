@@ -1066,6 +1066,10 @@ pub struct Settings {
     pub shortcut: bool,
     /// The keys, in global-hotkey form: `Ctrl+Alt+KeyP`, `Alt+Space`, `Super+Shift+KeyK`.
     pub shortcut_keys: String,
+    /// Another one brings up the first session that waits on the user, off until it is turned on;
+    /// its keys. This Mac's own.
+    pub waiting_shortcut: bool,
+    pub waiting_shortcut_keys: String,
     pub projects: BTreeMap<String, ProjectSettings>,
     /// The project list order the user dragged into place.
     pub order: Vec<String>,
@@ -1702,6 +1706,8 @@ impl Default for Settings {
             launch_at_login: false,
             shortcut: true,
             shortcut_keys: if cfg!(target_os = "macos") { "Alt+Shift+KeyP" } else { "Ctrl+Alt+KeyP" }.into(),
+            waiting_shortcut: false,
+            waiting_shortcut_keys: if cfg!(target_os = "macos") { "Alt+Shift+KeyN" } else { "Ctrl+Alt+KeyN" }.into(),
             projects: BTreeMap::new(),
             order: Vec::new(),
             added: None,

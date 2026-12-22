@@ -467,6 +467,24 @@ impl Core {
         Agent::ALL.into_iter().filter(|agent| self.agent_on(*agent)).find_map(|agent| agent.module().last_message(self, session))
     }
 
+    /// What the user last asked in a session, for the Overview's call of one that finished a while
+    /// ago: read when asked, cut to `REQUEST_CHARS`, never kept or logged.
+    pub fn last_request(&self, session: &str) -> Option<String> {
+        const REQUEST_CHARS: usize = 1_200;
+        if !is_session_id(session) {
+            return None;
+        }
+        let whose = self.lock().scanned.iter().find(|state| state.id == session).map(|state| state.agent);
+        let asked = match whose.filter(|agent| agent.told_apart()) {
+            Some(agent) => agent.module().last_request(self, session),
+            None => Agent::ALL.into_iter().filter(|agent| self.agent_on(*agent)).find_map(|agent| agent.module().last_request(self, session)),
+        }?;
+        Some(match asked.char_indices().nth(REQUEST_CHARS) {
+            Some((at, _)) => format!("{}…", asked[..at].trim_end()),
+            None => asked,
+        })
+    }
+
     /// `~/.claude/sessions`, beside the projects folder.
     pub(super) fn sessions_dir(&self) -> Option<PathBuf> {
         self.cfg.claude_dir.parent().map(|claude| claude.join("sessions"))

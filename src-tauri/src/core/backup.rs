@@ -192,6 +192,8 @@ impl General {
             // This Mac's own: how its windows are drawn and when their road moves go with its
             // graphics, and whether its terminal tabs run on after a quit goes with its processes.
             look: _, motion: _, sessions_at_quit: _,
+            // This Mac's own: which keys are free differs from one to the next.
+            waiting_shortcut: _, waiting_shortcut_keys: _,
             // This Mac's own: Claude's accounts are folders and Keychain items here.
             accounts: _,
             // This Mac's own: which agents are installed and followed here, and their accounts.

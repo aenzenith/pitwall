@@ -88,6 +88,8 @@ mod plugins;
 mod clickup;
 mod calendar;
 mod canvas;
+mod continues;
+pub use continues::CutView;
 pub use canvas::{Canvas, CanvasFile, CanvasView, Decision};
 mod hosts;
 mod phone;
@@ -399,6 +401,10 @@ struct Inner {
     phone_marks: Vec<phone::PhoneMark>,
     /// The canvases the agents put up and what became of their answers (`canvas.rs`).
     canvases: canvas::Canvases,
+    /// The sessions their usage limit cut, and those told to go on (`continues.rs`).
+    continues: continues::Continues,
+    /// How long each project's changes and commits have waited, as `flag_refresh` last read it.
+    git_ages: HashMap<String, crate::git::Ages>,
 }
 
 pub struct Core {
@@ -439,6 +445,8 @@ pub struct Core {
     /// The calendars are being read (`calendar.rs`).
     /// Answers to the canvases are being tried again (`canvas.rs`).
     canvas_busy: AtomicBool,
+    /// The cut sessions are being looked at (`continues.rs`).
+    continues_busy: AtomicBool,
     calendar_busy: AtomicBool,
     /// Held while the pids file is built and written, so it is never stale or torn.
     pids_lock: Mutex<()>,
@@ -547,6 +555,7 @@ impl Core {
         let holds = hold::Holds::new(cfg.settings_file.parent().unwrap_or(Path::new(".")));
         let mail = mail::Mail::load(&cfg.settings_file);
         let canvases = canvas::Canvases::load(&cfg.settings_file, now_ms());
+        let continues = continues::Continues::load(&cfg.settings_file, now_ms());
         let cfg_dir = cfg.settings_file.parent().unwrap_or(Path::new(".")).to_path_buf();
         // Every event goes past the phone app's door first, whichever clone of the sink sends it
         // (a chat's reader and the outputs' flush hold their own).
@@ -564,6 +573,8 @@ impl Core {
                 board_unsaved: board.read_only(),
                 clickup: clickup_summary,
                 canvases,
+                continues,
+                git_ages: HashMap::new(),
                 bitbucket_token,
                 whats_new,
                 found,
@@ -587,6 +598,7 @@ impl Core {
             fetch_busy: AtomicBool::new(false),
             calendar_busy: AtomicBool::new(false),
             canvas_busy: AtomicBool::new(false),
+            continues_busy: AtomicBool::new(false),
             pids_lock: Mutex::new(()),
             published: Mutex::new(Vec::new()),
             published_apart: Mutex::new(None),
@@ -723,6 +735,8 @@ impl Core {
         self.mail_tick(tick);
         // An answer held for its session is tried again, off this thread (`canvas.rs`).
         self.canvas_tick(tick);
+        // A session its limit cut goes on once it refilled, when it was told to (`continues.rs`).
+        self.continues_tick(tick);
 
         // A lap whose moment came runs (`laps/`), and the laps' tabs no one needs close.
         self.laps_due();

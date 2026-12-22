@@ -55,6 +55,14 @@ impl AgentCore for Antigravity {
         crate::antigravity::message_in(log)
     }
 
+    fn asked(&self, log: &Path) -> Option<String> {
+        crate::antigravity::request_in(log)
+    }
+
+    fn limit_cut(&self, log: &Path) -> Option<LimitCut> {
+        crate::antigravity::limit_cut(log)
+    }
+
     fn at_work(&self, core: &Core, _running: &HashMap<String, Running>) -> HashSet<String> {
         core.lock().scanned.iter().filter(|state| state.agent == Agent::Antigravity && state.phase == SessionPhase::Working).map(|state| state.id.clone()).collect()
     }

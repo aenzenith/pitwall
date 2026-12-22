@@ -871,6 +871,16 @@ impl Core {
         self.open_url(&url)
     }
 
+    /// The address of the page of a project's open pull request, for the clipboard.
+    pub fn hosts_pr_page(&self, path: &str) -> Result<String, String> {
+        let read = self.code_of(path)?;
+        let pr = read.view.pr.as_ref().ok_or("no pull request")?.id;
+        Ok(match read.repo.host {
+            Host::Bitbucket => bitbucket::Client::pr_page(&read.repo, pr),
+            Host::Github => github::Client::pr_page(&read.repo, pr),
+        })
+    }
+
     /// "Claude'a ver": a card at the top of the project's "Up next" with the run's red step, its
     /// failed tests or its log's last lines, the pull request and the run's page. Given by the
     /// window as a card is.

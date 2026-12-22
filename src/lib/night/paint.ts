@@ -138,6 +138,10 @@ export type RoadAgent = {
   /** Its turn finished with a command auto mode blocked, which its terminal offers to allow
    * (lib/blockedOffer): its light says so in place of "Finished". */
   blocked?: boolean;
+  /** A canvas of its session waits for the user's decisions, or its usage limit cut its turn: said
+   * in place of "Finished" too. */
+  decides?: boolean;
+  cut?: boolean;
 };
 
 /** Work a session's turn left running: a background command (Claude Code doesn't say how many),
@@ -1302,13 +1306,16 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
         const loud = m ? m.loud : state === "finished" ? 0 : 1;
         const rise = m ? m.stand : 1;
         const blocked = state === "finished" && !!a.blocked;
+        const decides = state === "finished" && !blocked && !!a.decides;
+        const cut = state === "finished" && !blocked && !decides && !!a.cut;
+        const word = blocked ? "overview.road.blocked" : decides ? "overview.road.decision" : cut ? "overview.road.cut" : WAIT_WORDS[state];
         const top = 0.2 + (11 + 14 * loud) * 0.09 * rise;
         out.push({
           id: `ag${a.key}:${state}`,
           x: ax,
           y: top + 0.26 - 0.06 * loud,
           z: HEAD,
-          cls: `bc ${a.agent}${state === "finished" ? " fin" : ""}${blocked ? " blk" : ""}`,
+          cls: `bc ${a.agent}${state === "finished" ? " fin" : ""}${blocked ? " blk" : decides || cut ? " say" : ""}`,
           act: `agent:${i}:${j}`,
           keep: true,
           fixed: true,
@@ -1316,7 +1323,7 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
           alts: WAIT_ALTS,
           leadFrom: [ax, top, HEAD],
           rest,
-          html: `<b>${esc(t(blocked ? "overview.road.blocked" : WAIT_WORDS[state]))}</b><span class="bl">${tool}${time}</span>`,
+          html: `<b>${esc(t(word))}</b><span class="bl">${tool}${time}</span>`,
         });
       }
       // Work its turn left running: where a working light's word stands, what runs and since when;

@@ -34,6 +34,7 @@ import { useBlockedMarks } from "./blocked";
 import HorizonRuler from "./HorizonRuler.vue";
 import LanePanel from "./LanePanel.vue";
 import OverviewCall from "./OverviewCall.vue";
+import { keyOf } from "./walk";
 import OverviewAhead from "./OverviewAhead.vue";
 import OverviewFuel from "./OverviewFuel.vue";
 import OverviewRadio from "./OverviewRadio.vue";
@@ -1235,13 +1236,8 @@ function closeCall(): void {
   call.value = null;
 }
 
-/** What keeps a call apart from another: a new one opens its own dialog. */
-const callKey = computed(() => {
-  const open = call.value;
-  if (!open) return "";
-  if (open.kind === "session" || open.kind === "finished") return `${open.kind}:${open.session}`;
-  return open.kind === "review" ? `review:${open.card}` : `lap:${open.run}`;
-});
+/** What keeps a call apart from another (walk): a new one opens its own dialog. */
+const callKey = computed(() => keyOf(call.value));
 
 // A run whose result shows that ends meanwhile (the user watched it) is read at once, as on the
 // Laps page.
@@ -2845,6 +2841,94 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   color: var(--crash-text);
 }
 
+/* The sessions the limit cut, and what goes on with them (FuelCut). */
+.overview .fuel .cutrow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  margin-top: 9px;
+  font-size: 11.5px;
+  line-height: 15px;
+}
+
+.overview .fuel .cutrow .cw {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--claude-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.overview .fuel .cutrow.codex .cw {
+  color: var(--ov-ink);
+}
+.overview .fuel .cutrow.antigravity .cw {
+  color: var(--ov-antigravity-text);
+}
+
+.overview .fuel .cutrow .cw.bad {
+  color: var(--crash-text);
+}
+
+.overview .fuel .cutrow .mb {
+  height: 26px;
+}
+
+.overview .fuel .cutrow .due {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ov-muted);
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.overview .fuel .cutrow .due span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.overview .fuel .cutrow.across {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 0;
+}
+
+.overview .fuel .cutrow.across .cw {
+  flex: 1 1 0;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--ov-muted);
+}
+
+.overview .fuel .cutrow.across .due {
+  margin-left: auto;
+}
+
+.overview .fuel .row .cutline {
+  grid-area: 3 / 1 / 4 / -1;
+  margin-top: 6px;
+}
+
+.overview .fuel .cuts {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0 14px;
+  padding: 11px 0 13px;
+  border-top: 1px solid var(--ov-line);
+}
+
 /* The fuel as dials: the gauge and its ghost needle are drawn round the share. */
 .overview .fuel .dials {
   display: grid;
@@ -4026,6 +4110,11 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 /* Finished with a command auto mode blocked: its word alone, in the warning's colour. */
 .overview .lb.bc.blk b {
   color: var(--warn-text);
+}
+
+/* Finished with something for the user yet: its canvas's decisions, or its fuel gone. */
+.overview .lb.bc.say b {
+  color: var(--claude-text);
 }
 
 .overview .lb.bc .tool {

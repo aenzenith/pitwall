@@ -173,6 +173,13 @@ fn foot(lines: &[String], end: usize) -> usize {
 /// A dialog's choices as read: its number, whether the cursor is on it, its label.
 type Choice = (u32, bool, String);
 
+/// Whether what takes the keys on this screen is a list of choices: its cursor is the last one drawn.
+/// A numbered message further up stands over the agent's own input line.
+pub(super) fn choosing(rows: &[String]) -> bool {
+    let last = rows.iter().map(|row| unframe(row)).rfind(|line| line.trim_start().starts_with(['❯', '›', '>']));
+    last.is_some_and(|line| option(&line).is_some()) && dialog(rows, false).is_some()
+}
+
 /// The dialog at the foot of `rows`, or none when there is no run of choices 1, 2, … with the
 /// cursor on one (what `screenAsk.ts` reads, its bounds kept loose: the phone reads it closely).
 ///
@@ -351,6 +358,15 @@ mod tests {
 
     fn screen(lines: &[&str]) -> Vec<String> {
         lines.iter().map(|line| line.to_string()).collect()
+    }
+
+    /// A Return into a menu picks from it, and a message held back for a list that is none never goes.
+    #[test]
+    fn a_menu_takes_the_keys_and_an_old_numbered_message_does_not() {
+        let menu = ["What do you want to do?", " ❯ 1. Stop and wait for the limit to reset", "   2. Upgrade your plan", " Enter to confirm · Esc to cancel"];
+        assert!(choosing(&screen(&menu)));
+        let asked = ["❯ 1. fix the header", "  2. then the footer", "  ⎿ You've hit your session limit", "────────", "❯ ", "────────"];
+        assert!(!choosing(&screen(&asked)));
     }
 
     #[test]

@@ -557,6 +557,13 @@ export const api = {
   resumeClaude: (path: string, session: string) => invoke<import("./types").Resumed>("resume_claude", { path, session }),
   /** What Claude last said in a session (Markdown): read when asked, never kept. */
   lastMessage: (session: string) => invoke<string | null>("claude_last_message", { session }),
+  /** What the user last asked in a session: read when asked, never kept. */
+  lastRequest: (session: string) => invoke<string | null>("last_request", { session }),
+  /** The sessions their usage limit cut (`Snapshot.cuts`): told to go on once it refills, now (with
+   * another account of theirs when one is named), or not any more. */
+  continueAtRefill: (sessions: string[]) => invoke("continue_at_refill", { sessions }),
+  continueNow: (sessions: string[], account: string | null = null) => invoke("continue_now", { sessions, account }),
+  continueLetGo: (sessions: string[]) => invoke("continue_let_go", { sessions }),
   /** Every listed project's dependencies (the Garage page). */
   depsState: () => invoke<DepReport[]>("deps_state"),
   /** Reads lock files and installed packages again: one project's, or every one's (`null`). */
@@ -590,6 +597,8 @@ export const api = {
   /** The list's "Only favourites and open". */
   setFavouritesOnly: (on: boolean) => invoke("set_favourites_only", { on }),
   setShortcut: (keys: string) => invoke("set_shortcut", { keys }),
+  waitingShortcut: (keys: string) => invoke("waiting_shortcut", { keys }),
+  waitingShortcutOn: (on: boolean) => invoke("waiting_shortcut_on", { on }),
   suspendShortcut: () => invoke("suspend_shortcut"),
   resumeShortcut: () => invoke("resume_shortcut"),
   showSwitcher: () => invoke("show_switcher"),
@@ -774,6 +783,7 @@ export const api = {
   /** The red step's log tail, read now and kept by the caller alone. */
   hostsLog: (path: string) => invoke<import("./types").RunLog>("hosts_log", { path }),
   /** A page of the host in the browser: the branch's pull request, its run, or a review asked (`id`). */
+  hostsCopyPr: (path: string) => invoke("hosts_copy_pr", { path }),
   hostsOpen: (path: string, what: "pr" | "run" | "ask", id?: number) => invoke("hosts_open", { path, what, id }),
   /** The run's card, at the top of "Up next": the window gives it. */
   hostsCard: (path: string) => invoke<Card>("hosts_card", { path }),

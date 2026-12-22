@@ -40,6 +40,14 @@ impl AgentCore for Claude {
         crate::claude::last_message(log)
     }
 
+    fn asked(&self, log: &Path) -> Option<String> {
+        crate::claude::last_request(log)
+    }
+
+    fn limit_cut(&self, log: &Path) -> Option<LimitCut> {
+        crate::claude::limit_cut(log)
+    }
+
     /// Claude Code's own word.
     fn at_work(&self, _core: &Core, running: &HashMap<String, Running>) -> HashSet<String> {
         running.iter().filter(|(_, run)| run.status.as_deref() == Some("busy")).map(|(id, _)| id.clone()).collect()

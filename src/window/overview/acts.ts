@@ -4,6 +4,7 @@
 
 import { ref } from "vue";
 
+import { decidingSessions, showCanvas } from "../../lib/canvas";
 import type { LapView } from "../../lib/laps";
 import { flyBack, flyTo, look } from "../../lib/night/live";
 import { minutes } from "../../lib/night/paint";
@@ -136,7 +137,7 @@ function reviewOf(session: string): Card | null {
 /** Whether a session whose turn finished opens in the call (Settings › Terminal: "Biten oturuma
  * tıklayınca", `finished`), what it last said there: wherever it runs, a card of it in review
  * opening that card's call instead. */
-function finishedHere(agent: LaneAgent | null): boolean {
+export function finishedHere(agent: LaneAgent | null): boolean {
   return !!agent?.session && agent.state === "finished" && terminalSettings.value.finished === "call";
 }
 
@@ -146,6 +147,15 @@ function finishedHere(agent: LaneAgent | null): boolean {
 export function answersHere(agent: LaneAgent | null): boolean {
   if (!agent?.session) return false;
   return (asks(agent.state) && sessionTab(agent.session) !== null) || finishedHere(agent);
+}
+
+/** The call a session of a lane opens, when a click on it opens one. */
+export function callFor(lane: Lane, agent: LaneAgent | null): Call | null {
+  const session = agent?.session;
+  if (!agent || !session || !answersHere(agent)) return null;
+  if (!finishedHere(agent)) return { kind: "session", path: lane.path, session };
+  const card = reviewOf(session);
+  return card ? { kind: "review", card: card.id } : { kind: "finished", path: lane.path, session, at: agent.since ?? null };
 }
 
 /** A session (the one asked for, else one that waits on you): in the call over the page while it
@@ -158,10 +168,8 @@ export function bring(lane: Lane, agent: LaneAgent | null = null): void {
   const asked = agent?.session ? agent : (lane.agents.find((each) => asks(each.state) && each.session) ?? lane.agents.find((each) => isWait(each.state) && each.session) ?? null);
   const session = asked?.session ?? null;
   if (!session) return openProject(lane.path);
-  if (finishedHere(asked)) {
-    const card = reviewOf(session);
-    call.value = card ? { kind: "review", card: card.id } : { kind: "finished", path: lane.path, session, at: asked?.since ?? null };
-  } else if (answersHere(asked)) call.value = { kind: "session", path: lane.path, session };
+  const opens = callFor(lane, asked);
+  if (opens) call.value = opens;
   else reveal(lane.path, session);
 }
 
@@ -179,6 +187,9 @@ export function reveal(path: string, session: string): void {
  * sadece sekmesini açsın, şeriti seçmesin"). A light with no session to name (no hook) does
  * nothing; one only a tab's program tells of brings that tab up. */
 export function openAgent(lane: Lane, agent: LaneAgent): void {
+  // Its canvas waits for decisions ("Karar" on its light): the canvases' window, on that one.
+  const canvas = agent.session && agent.state === "finished" ? decidingSessions.value.get(agent.session) : undefined;
+  if (canvas) return showCanvas(canvas.id);
   if (asks(agent.state) || finishedHere(agent)) return bring(lane, agent);
   if (agent.session) reveal(lane.path, agent.session);
   else if (agent.tab !== undefined) revealTab(lane.path, agent.tab);

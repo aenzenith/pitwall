@@ -1,4 +1,5 @@
-//! Pitwall's global shortcuts: the quick switcher's and the mini tower's. Each is registered
+//! Pitwall's global shortcuts: the quick switcher's, the mini tower's and the one that brings up
+//! what waits on the user. Each is registered
 //! and dropped on its own, so new keys for one never cost the other its own, and the plugin's
 //! one handler tells which of them fired.
 //!
@@ -7,7 +8,7 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Emitter, Runtime};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 use crate::core::Core;
@@ -19,15 +20,17 @@ use crate::settings::Settings;
 pub enum Which {
     Switcher,
     Tower,
+    /// The first session that waits on the user, in the Overview's call.
+    Waiting,
 }
 
-/// The keys registered now: the switcher's, the tower's. Never held while one is registered or
+/// The keys registered now: the switcher's, the tower's, the waiting one's. Never held while one is registered or
 /// dropped: that waits for the main thread, where a shortcut that fires meanwhile reads this.
-type Held = Mutex<[Option<Shortcut>; 2]>;
+type Held = Mutex<[Option<Shortcut>; 3]>;
 
-static HELD: Held = Mutex::new([None, None]);
+static HELD: Held = Mutex::new([None, None, None]);
 
-fn held(book: &Held) -> MutexGuard<'_, [Option<Shortcut>; 2]> {
+fn held(book: &Held) -> MutexGuard<'_, [Option<Shortcut>; 3]> {
     book.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -93,64 +96,82 @@ fn set(system: &impl Keys, book: &Held, which: Which, on: bool, keys: &str) -> R
     result
 }
 
-/// Neither is registered: while new keys are recorded.
-fn drop_both(system: &impl Keys, book: &Held) {
-    for which in [Which::Switcher, Which::Tower] {
+/// `which`'s switch and keys as `settings` has them, in the order the keys go where two have the
+/// same: the quick switcher's first, the waiting one's last.
+const ALL: [Which; 3] = [Which::Switcher, Which::Tower, Which::Waiting];
+
+fn wanted(settings: &Settings, which: Which) -> (bool, &str) {
+    match which {
+        Which::Switcher => (settings.shortcut, &settings.shortcut_keys),
+        Which::Tower => (settings.tower.shortcut, &settings.tower.shortcut_keys),
+        Which::Waiting => (settings.waiting_shortcut, &settings.waiting_shortcut_keys),
+    }
+}
+
+/// None is registered: while new keys are recorded.
+fn drop_all(system: &impl Keys, book: &Held) {
+    for which in ALL {
         let _ = set(system, book, which, false, "");
     }
 }
 
-/// New keys for `which`, as its recorder hands them over (both shortcuts stand down while it
-/// records). The other one is registered again first, so keys it holds are refused as taken,
-/// the way another app's are, instead of being taken from it without a word.
+/// New keys for `which`, as its recorder hands them over (every shortcut stands down while it
+/// records). The others are registered again first, so keys one of them holds are refused as
+/// taken, the way another app's are, instead of being taken from it without a word.
 fn take_with(system: &impl Keys, book: &Held, which: Which, keys: &str, settings: &Settings) -> Result<(), String> {
-    let _ = match which {
-        Which::Switcher => set(system, book, Which::Tower, settings.tower.shortcut, &settings.tower.shortcut_keys),
-        Which::Tower => set(system, book, Which::Switcher, settings.shortcut, &settings.shortcut_keys),
-    };
+    for other in ALL.into_iter().filter(|other| *other != which) {
+        let (on, keys) = wanted(settings, other);
+        let _ = set(system, book, other, on, keys);
+    }
     set(system, book, which, true, keys)
 }
 
-/// Both as `settings` has them. Should both be on with the same keys (a settings file that
-/// names them twice, a backup's keys that are the tower's here), the quick switcher has them
-/// and the tower none: true then.
-fn put_back(system: &impl Keys, book: &Held, settings: &Settings) -> bool {
-    let keys = |on: bool, keys: &str| if on { keys.parse::<Shortcut>().ok() } else { None };
-    let switcher = keys(settings.shortcut, &settings.shortcut_keys);
-    let tower = keys(settings.tower.shortcut, &settings.tower.shortcut_keys);
-    let clash = switcher.is_some() && switcher == tower;
-    let tower = if clash { None } else { tower };
+/// All as `settings` has them. Should two be on with the same keys (a settings file that names
+/// them twice, a backup's keys that are another's here), the first of `ALL` has them and the
+/// other none: those left without.
+fn put_back(system: &impl Keys, book: &Held, settings: &Settings) -> Vec<Which> {
+    let mut given: Vec<Shortcut> = Vec::new();
+    let mut without = Vec::new();
+    let plan = ALL.map(|which| {
+        let (on, keys) = wanted(settings, which);
+        let keys = if on { keys.parse::<Shortcut>().ok() } else { None };
+        if keys.is_some_and(|keys| given.contains(&keys)) {
+            without.push(which);
+            return None;
+        }
+        given.extend(keys);
+        keys
+    });
 
-    // What is to go goes first: one may be given the keys the other still holds.
-    for (which, wanted) in [(Which::Switcher, switcher), (Which::Tower, tower)] {
-        if held(book)[which as usize] != wanted {
+    // What is to go goes first: one may be given the keys another still holds.
+    for which in ALL {
+        if held(book)[which as usize] != plan[which as usize] {
             let _ = set(system, book, which, false, "");
         }
     }
-    let _ = set(system, book, Which::Switcher, settings.shortcut, &settings.shortcut_keys);
-    let _ = set(system, book, Which::Tower, settings.tower.shortcut && !clash, &settings.tower.shortcut_keys);
-    clash
+    for which in ALL {
+        let (on, keys) = wanted(settings, which);
+        let _ = set(system, book, which, on && !without.contains(&which), keys);
+    }
+    without
 }
 
-/// `put_back` as the core's settings are, and the tower's switch turned off there when the
-/// quick switcher has its keys: a shortcut is never left on in Settings and dead.
+/// `put_back` as the core's settings are, and the switch of one whose keys another has turned off
+/// there: a shortcut is never left on in Settings and dead.
 fn resume_with(system: &impl Keys, book: &Held, core: &Core) {
-    if put_back(system, book, &core.settings()) {
-        let _ = core.set_tower_option("shortcut", false);
+    for which in put_back(system, book, &core.settings()) {
+        match which {
+            Which::Tower => drop(core.set_tower_option("shortcut", false)),
+            Which::Waiting => core.set_waiting_shortcut(false, None),
+            Which::Switcher => {}
+        }
     }
 }
 
-/// Which of the two `shortcut` is, of those registered now.
+/// Which of them `shortcut` is, of those registered now.
 fn whose(book: &Held, shortcut: &Shortcut) -> Option<Which> {
-    let [switcher, tower] = *held(book);
-
-    if tower.as_ref() == Some(shortcut) {
-        Some(Which::Tower)
-    } else if switcher.as_ref() == Some(shortcut) {
-        Some(Which::Switcher)
-    } else {
-        None
-    }
+    let held = *held(book);
+    ALL.into_iter().find(|which| held[*which as usize].as_ref() == Some(shortcut))
 }
 
 /// Registers `which`'s shortcut (or none when off), leaving the other's as it is. An error
@@ -160,19 +181,19 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, which: Which, on: bool, keys: &str)
     set(&System(app), &HELD, which, on, keys)
 }
 
-/// While new keys are recorded, neither shortcut fires.
+/// While new keys are recorded, no shortcut fires.
 pub fn suspend<R: Runtime>(app: &AppHandle<R>) {
-    drop_both(&System(app), &HELD);
+    drop_all(&System(app), &HELD);
 }
 
 /// New keys for `which` from its recorder, registered if they can be had: not when another app
-/// holds them, nor when Pitwall's other shortcut does. `resume` follows either way.
+/// holds them, nor when another of Pitwall's does. `resume` follows either way.
 pub fn take<R: Runtime>(app: &AppHandle<R>, which: Which, keys: &str, settings: &Settings) -> Result<(), String> {
     take_with(&System(app), &HELD, which, keys, settings)
 }
 
-/// Both as Settings has them: at start, after a recording, after an import. Both on with the
-/// same keys: the quick switcher keeps them and the tower's switch goes off, in Settings too.
+/// All as Settings has them: at start, after a recording, after an import. Two on with the same
+/// keys: the first of `ALL` keeps them and the other's switch goes off, in Settings too.
 pub fn resume<R: Runtime>(app: &AppHandle<R>, core: &Core) {
     resume_with(&System(app), &HELD, core);
 }
@@ -183,6 +204,10 @@ pub fn fired<R: Runtime>(app: &AppHandle<R>, shortcut: &Shortcut) {
     match whose(&HELD, shortcut) {
         Some(Which::Tower) => crate::tower::toggle(app),
         Some(Which::Switcher) => crate::tray::toggle_switcher(app),
+        Some(Which::Waiting) => {
+            crate::tray::show_main(app);
+            let _ = app.emit("reveal-waiting", ());
+        }
         None => {}
     }
 }
@@ -233,9 +258,17 @@ mod tests {
         }
     }
 
+    fn none(without: &[Which]) -> bool {
+        without.is_empty()
+    }
+
+    fn towers(without: &[Which]) -> bool {
+        without == [Which::Tower]
+    }
+
     /// Nothing registered yet.
     fn blank() -> Held {
-        Mutex::new([None, None])
+        Mutex::new([None, None, None])
     }
 
     /// Settings with each shortcut on with its keys, or off.
@@ -265,7 +298,7 @@ mod tests {
     fn a_change_to_one_shortcut_leaves_the_other_its_keys() {
         let (desk, book) = (Desk { theirs: vec![keys("Alt+Space")], ..Desk::default() }, blank());
         let both = settings(Some(A), Some(B));
-        assert!(!put_back(&desk, &book, &both));
+        assert!(none(&put_back(&desk, &book, &both)));
         assert!(desk.holds(&[A, B]));
         assert_eq!(fires(&book), [SWITCHER, TOWER, None]);
 
@@ -297,7 +330,7 @@ mod tests {
         assert_eq!(whose(&book, &keys("Alt+Space")), None, "keys that were refused fire nothing");
 
         // While new keys are recorded neither fires; then both do again.
-        drop_both(&desk, &book);
+        drop_all(&desk, &book);
         assert!(desk.holds(&[]));
         assert_eq!(fires(&book), [None, None, None]);
         put_back(&desk, &book, &both);
@@ -315,15 +348,15 @@ mod tests {
             let both = settings(Some(A), Some(B));
             put_back(&desk, &book, &both);
 
-            drop_both(&desk, &book);
+            drop_all(&desk, &book);
             assert!(take_with(&desk, &book, which, others, &both).is_err(), "{which:?} took the other's keys");
             // Refused: Settings stay as they were, and both come back.
-            assert!(!put_back(&desk, &book, &both));
+            assert!(none(&put_back(&desk, &book, &both)));
             assert!(desk.holds(&[A, B]));
             assert_eq!(fires(&book), [SWITCHER, TOWER, None], "{which:?}");
 
             // Keys nobody holds are taken, and the other shortcut is back with its own.
-            drop_both(&desk, &book);
+            drop_all(&desk, &book);
             take_with(&desk, &book, which, C, &both).unwrap();
             assert!(desk.holds(&[others, C]));
             assert_eq!(whose(&book, &keys(C)), Some(which));
@@ -334,7 +367,7 @@ mod tests {
         let (desk, book) = (Desk::default(), blank());
         let alone = settings(Some(A), None);
         put_back(&desk, &book, &alone);
-        drop_both(&desk, &book);
+        drop_all(&desk, &book);
         take_with(&desk, &book, Which::Switcher, &alone.tower.shortcut_keys, &alone).unwrap();
     }
 
@@ -345,25 +378,25 @@ mod tests {
     fn the_same_keys_for_both_leave_the_switcher_its_keys_and_the_towers_switch_off() {
         // A settings file that names the same keys twice.
         let (desk, book) = (Desk::default(), blank());
-        assert!(put_back(&desk, &book, &settings(Some(A), Some(A))));
+        assert!(towers(&put_back(&desk, &book, &settings(Some(A), Some(A)))));
         assert!(desk.holds(&[A]));
         assert_eq!(fires(&book), [SWITCHER, None, None]);
         // The same keys written another way are the same keys.
-        assert!(put_back(&desk, &book, &settings(Some(A), Some("Alt+Ctrl+KeyP"))));
+        assert!(towers(&put_back(&desk, &book, &settings(Some(A), Some("Alt+Ctrl+KeyP")))));
         // With one of them off there is nothing to settle.
-        assert!(!put_back(&desk, &book, &settings(Some(A), None)));
-        assert!(!put_back(&desk, &book, &settings(None, Some(A))));
+        assert!(none(&put_back(&desk, &book, &settings(Some(A), None))));
+        assert!(none(&put_back(&desk, &book, &settings(None, Some(A)))));
         assert_eq!(fires(&book), [TOWER, None, None]);
 
         // An import: the switcher is given the keys the tower holds here.
         let (desk, book) = (Desk::default(), blank());
         put_back(&desk, &book, &settings(Some(A), Some(B)));
-        assert!(put_back(&desk, &book, &settings(Some(B), Some(B))));
+        assert!(towers(&put_back(&desk, &book, &settings(Some(B), Some(B)))));
         assert!(desk.holds(&[B]));
         assert_eq!(fires(&book), [None, SWITCHER, None]);
         // Each given the other's keys is no clash: both have theirs.
-        assert!(!put_back(&desk, &book, &settings(Some(A), Some(B))));
-        assert!(!put_back(&desk, &book, &settings(Some(B), Some(A))));
+        assert!(none(&put_back(&desk, &book, &settings(Some(A), Some(B)))));
+        assert!(none(&put_back(&desk, &book, &settings(Some(B), Some(A)))));
         assert!(desk.holds(&[A, B]));
         assert_eq!(fires(&book), [TOWER, SWITCHER, None]);
 

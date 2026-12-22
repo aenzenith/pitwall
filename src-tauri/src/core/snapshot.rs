@@ -159,6 +159,8 @@ pub struct Snapshot {
     pub canvases: Vec<super::CanvasView>,
     /// The canvases' window is there on this system (`crate::canvas::supported`).
     pub canvas_window: bool,
+    /// The sessions of the panel's tabs their usage limit cut (`continues.rs`).
+    pub cuts: Vec<super::CutView>,
 }
 
 /// The last `Snapshot::seq` given.
@@ -329,6 +331,7 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         phone_tabs: inner.phone_marks.clone(),
         canvases: super::canvas::views(inner),
         canvas_window: crate::canvas::supported(),
+        cuts: super::continues::views(inner),
     }
 }
 

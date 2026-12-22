@@ -135,6 +135,8 @@ export type ComposerApi = {
   attach: (path: string, startLine?: number, endLine?: number) => void;
   /** Replace the draft (edit and resend, prompt history). */
   setText: (text: string) => void;
+  /** A sentence before what is typed already, which stays under it. */
+  lead: (text: string) => void;
   /** Run `line` as if it were typed and sent (what the empty panel's box handed over). */
   run: (line: string) => void;
 };

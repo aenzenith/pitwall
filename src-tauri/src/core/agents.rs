@@ -16,6 +16,7 @@ use super::sessions::{Looked, Running};
 use super::terminal::HeldWait;
 use super::*;
 use crate::agent::{AgentInfo, Caps};
+use crate::claude::LimitCut;
 use crate::codex::HookWord;
 use crate::fuel::{Fuel, Held};
 use crate::process::ProcessInfo;
@@ -70,6 +71,16 @@ pub trait AgentCore: Sync {
 
     /// What the agent last said in the session written down in `log`.
     fn said(&self, _log: &Path) -> Option<String> {
+        None
+    }
+
+    /// What the user last asked in the session written down in `log`.
+    fn asked(&self, _log: &Path) -> Option<String> {
+        None
+    }
+
+    /// Whether the session written down in `log` stands where its usage limit cut a turn.
+    fn limit_cut(&self, _log: &Path) -> Option<LimitCut> {
         None
     }
 
@@ -288,6 +299,11 @@ pub trait AgentCore: Sync {
     /// What it last said in `session`, read when asked.
     fn last_message(&self, core: &Core, session: &str) -> Option<String> {
         self.said(&self.log(core, session)?)
+    }
+
+    /// What the user last asked in `session`, read when asked.
+    fn last_request(&self, core: &Core, session: &str) -> Option<String> {
+        self.asked(&self.log(core, session)?)
     }
 
     /// What its files tell of these sessions (each with its folder) for the Sessions page;

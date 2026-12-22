@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 
 import type { MenuPoint } from "../lib/nativeMenu";
+import { useTeleportTarget } from "../lib/teleport";
 import type { Agent } from "../lib/types";
 import AgentMark from "./AgentMark.vue";
 import Icon from "./Icon.vue";
@@ -21,6 +22,10 @@ export type ContextItem = {
   meta?: string;
   /** A few words at the row's end in the text's face: what it is set to now, why it is greyed. */
   note?: string;
+  /** A second line under the label, in fainter small letters: what picking it brings about. */
+  hint?: string;
+  /** A tick of a list picked from: the menu stays, and `run` hands it its rows anew (`update`). */
+  keep?: boolean;
   /** Greyed and passed over when false. */
   enabled?: boolean;
   danger?: boolean;
@@ -45,8 +50,8 @@ export type ContextSubItem = {
 /** A choice, a rule, or a head over the choices that follow it. */
 export type ContextSubEntry = ContextSubItem | { kind: "sep"; key: string } | { kind: "head"; key: string; label: string };
 
-/** A row, a rule between rows, or a head over the rows that follow it. */
-export type ContextEntry = ContextItem | { kind: "sep"; key: string } | { kind: "head"; key: string; label: string };
+/** A row, a rule between rows, a head over the rows that follow it, or a note in faint letters. */
+export type ContextEntry = ContextItem | { kind: "sep"; key: string } | { kind: "head"; key: string; label: string } | { kind: "note"; key: string; label: string };
 
 /**
  * A right click's menu drawn by Pitwall in the kit's look (a pane of the HUD's, as ProjectMenu's
@@ -56,6 +61,7 @@ export type ContextEntry = ContextItem | { kind: "sep"; key: string } | { kind: 
  * Escape goes back. The keyboard moves over the rows that can be picked; Escape gives the
  * keyboard back to where it was, as the system's menu does.
  */
+const popups = useTeleportTarget();
 const entries = ref<ContextEntry[]>([]);
 const open = ref(false);
 /** The row under the pointer or the keyboard, by its place among `entries`. */
@@ -136,8 +142,24 @@ function pick(at: number, keyed = false): void {
   const entry = entries.value[at];
   if (entry?.kind !== "item" || entry.enabled === false) return;
   if (entry.sub) return subOf.value === at && !keyed ? closeSub() : openSub(at, keyed);
+  if (entry.keep) return entry.run();
   hide(true);
   entry.run();
+}
+
+/** Its rows anew while it is open, where it stands (a `keep` row's run). */
+function update(made: ContextEntry[]): void {
+  if (!open.value) return;
+  entries.value = made;
+  if (active.value >= made.length) active.value = -1;
+  // Wider or taller now, it may reach past the window's edge.
+  void nextTick(() => {
+    const box = list.value;
+    if (!box) return;
+    const left = Math.max(MARGIN, Math.min(parseFloat(place.value.left), window.innerWidth - box.offsetWidth - MARGIN));
+    const top = Math.max(MARGIN, Math.min(parseFloat(place.value.top), window.innerHeight - box.offsetHeight - MARGIN));
+    place.value = { left: `${left}px`, top: `${top}px` };
+  });
 }
 
 /** Shows row `at`'s list beside it (on its left when there is no room on its right), kept inside
@@ -251,13 +273,13 @@ function onKey(event: KeyboardEvent): void {
   event.stopPropagation();
 }
 
-defineExpose({ show, hide, open });
+defineExpose({ show, update, hide, open });
 
 onBeforeUnmount(() => hide());
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport :to="popups()">
     <div
       v-if="open"
       ref="list"
@@ -275,6 +297,7 @@ onBeforeUnmount(() => hide());
     >
       <template v-for="(entry, i) in entries" :key="entry.key">
         <div v-if="entry.kind === 'head'" class="mh" aria-hidden="true">{{ entry.label }}</div>
+        <div v-else-if="entry.kind === 'note'" class="mnote">{{ entry.label }}</div>
         <div v-else-if="entry.kind === 'sep'" class="msep" data-h="rule" role="separator"></div>
         <div
           v-else
@@ -285,14 +308,14 @@ onBeforeUnmount(() => hide());
           data-h="row"
           :data-at="i"
           :data-on="active === i || subOf === i ? '1' : undefined"
-          :class="['mi', { hv: active === i || subOf === i, off: entry.enabled === false, danger: entry.danger }]"
+          :class="['mi', { hv: active === i || subOf === i, two: entry.hint, off: entry.enabled === false, danger: entry.danger }]"
           @mouseenter="hoverRow(i)"
           @click="pick(i)"
         >
           <AgentMark v-if="entry.agent" :agent="entry.agent" :size="14" />
           <Icon v-else-if="entry.icon" :name="entry.icon" :size="14" class="mark" />
           <span v-else-if="marked" class="mark-room" aria-hidden="true"></span>
-          <span class="lb">{{ entry.label }}</span>
+          <span class="lb">{{ entry.label }}<small v-if="entry.hint">{{ entry.hint }}</small></span>
           <span v-if="entry.note" class="note">{{ entry.note }}</span>
           <span v-if="entry.meta" class="meta">{{ entry.meta }}</span>
           <span v-if="entry.keys" class="kb">{{ entry.keys }}</span>
@@ -377,6 +400,25 @@ onBeforeUnmount(() => hide());
   border-radius: 6px;
   white-space: nowrap;
   cursor: default;
+}
+
+.mi.two {
+  height: 42px;
+}
+
+.mi.two .lb small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mnote {
+  padding: 5px 10px 4px;
+  font-size: 11px;
+  color: var(--text-subtle);
 }
 
 .mi.hv {

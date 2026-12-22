@@ -331,6 +331,107 @@ pub fn last_message(file: &Path) -> Option<String> {
     scan_tail(file, size, read_last_message)
 }
 
+/// A turn an agent's usage limit cut short: when, and when the limit refills as the agent's own log
+/// has it (ms).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LimitCut {
+    pub at: u64,
+    pub resets: Option<u64>,
+    /// Its agent goes on by itself at the refill, while it runs (Claude Code's own setting).
+    pub own: bool,
+}
+
+/// Whether the log's last word is Claude Code's own note that the usage limit ended the turn: the
+/// line's fields alone tell it (`error`, `quotaLimits`), never its text. Any later line of the
+/// conversation, the user's or Claude's, means it went on. Claude Code says in a notice of its own
+/// after it when it goes on by itself at the refill; no field tells that notice apart, so this one
+/// line of Claude Code's (`system`, `informational`) is compared with those words, never kept.
+pub fn read_limit_cut(lines: &[&str]) -> Option<Option<LimitCut>> {
+    // The latest notice after the cut decides.
+    let mut own: Option<bool> = None;
+    for line in lines.iter().rev() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(entry) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let flag = |key: &str| entry.get(key).and_then(Value::as_bool).unwrap_or(false);
+        let kind = entry.get("type").and_then(Value::as_str);
+        if own.is_none() && kind == Some("system") && entry.get("subtype").and_then(Value::as_str) == Some("informational") {
+            own = Some(entry.get("content").and_then(Value::as_str).is_some_and(|said| said.contains("set to continue automatically")));
+        }
+        // Claude Code went on by itself: a line of its own, not the user's.
+        if entry.get("origin").and_then(|origin| origin.get("kind")).and_then(Value::as_str) == Some("auto-continuation") {
+            return Some(None);
+        }
+        if !matches!(kind, Some("user" | "assistant")) || flag("isSidechain") || flag("isMeta") {
+            continue;
+        }
+        let limits = entry.get("quotaLimits");
+        let refused = limits.and_then(|limits| limits.get("status")).and_then(Value::as_str) == Some("rejected");
+        let cut = kind == Some("assistant") && flag("isApiErrorMessage") && entry.get("error").and_then(Value::as_str) == Some("rate_limit") && refused;
+        return Some(cut.then(|| LimitCut {
+            at: entry.get("timestamp").and_then(Value::as_str).and_then(parse_iso_ms).unwrap_or(0),
+            resets: limits.and_then(|limits| limits.get("resetsAt")).and_then(Value::as_u64).map(|seconds| seconds * 1000),
+            own: own == Some(true),
+        }));
+    }
+    None
+}
+
+/// `read_limit_cut` of the session logged in `file`.
+pub fn limit_cut(file: &Path) -> Option<LimitCut> {
+    let size = fs::metadata(file).ok()?.len();
+    scan_tail(file, size, read_limit_cut).flatten()
+}
+
+/// What the user last asked in these lines: the text of the last line they wrote themselves
+/// (`origin` `human`), whatever its images. A line of a tool's, a subagent's or a peer's, Claude
+/// Code's own notes and a command (`/…`, `!…`) are none. For the Overview's call of a finished
+/// session only (`last_request`).
+pub fn read_last_request(lines: &[&str]) -> Option<String> {
+    for line in lines.iter().rev() {
+        if !line.contains("\"human\"") {
+            continue;
+        }
+        let Ok(entry) = serde_json::from_str::<Value>(line.trim()) else {
+            continue;
+        };
+        let flag = |key: &str| entry.get(key).and_then(Value::as_bool).unwrap_or(false);
+        let human = entry.get("origin").and_then(|origin| origin.get("kind")).and_then(Value::as_str) == Some("human");
+        if entry.get("type").and_then(Value::as_str) != Some("user") || !human || ["isSidechain", "isMeta", "isCompactSummary", "interruptedByCancel"].into_iter().any(flag) {
+            continue;
+        }
+        let content = entry.get("message").and_then(|message| message.get("content"));
+        let asked = match content {
+            Some(Value::String(text)) => text.trim().to_string(),
+            Some(Value::Array(blocks)) => {
+                let kind = |block: &Value, kind: &str| block.get("type").and_then(Value::as_str) == Some(kind);
+                if blocks.iter().any(|block| kind(block, "tool_result")) {
+                    continue;
+                }
+                let texts: Vec<&str> = blocks.iter().filter(|block| kind(block, "text")).filter_map(|block| block.get("text").and_then(Value::as_str)).map(str::trim).collect();
+                texts.join("\n").trim().to_string()
+            }
+            _ => continue,
+        };
+        let own = ["<command-", "<bash-", "<local-command-"].iter().any(|tag| asked.starts_with(tag));
+        if !asked.is_empty() && !own {
+            return Some(asked);
+        }
+    }
+    None
+}
+
+/// What the user last asked in the session logged in `file` (`read_last_request`): read when asked
+/// and handed over, never kept or logged.
+pub fn last_request(file: &Path) -> Option<String> {
+    let size = fs::metadata(file).ok()?.len();
+    scan_tail(file, size, read_last_request)
+}
+
 /// Claude Code's folder name for a project, as Claude Code makes it: every UTF-16 unit that isn't
 /// an ASCII letter or digit becomes `-` (`C:\Users\me\proj` is `C--Users-me-proj`). A name
 /// longer than 200 is cut there and gets the path's hash, in base 36, after a `-`.
@@ -1645,6 +1746,30 @@ impl AgentWatch for ClaudeWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_limit_cut_is_the_last_word_alone_and_a_request_is_the_users_own_words() {
+        let asked = r#"{"type":"user","origin":{"kind":"human"},"message":{"content":[{"type":"image"},{"type":"text","text":" Add the export. "}]}}"#;
+        let tool = r#"{"type":"user","origin":{"kind":"human"},"message":{"content":[{"type":"tool_result","content":"SECRET"},{"type":"text","text":"SECRET"}]}}"#;
+        let peer = r#"{"type":"user","origin":{"kind":"peer"},"message":{"content":"SECRET \"human\""}}"#;
+        let command = r#"{"type":"user","origin":{"kind":"human"},"message":{"content":"<command-name>/clear</command-name>"}}"#;
+        let cut = r#"{"type":"assistant","isApiErrorMessage":true,"error":"rate_limit","quotaLimits":{"status":"rejected","resetsAt":1800000000},"timestamp":"2027-01-15T07:00:00.000Z"}"#;
+        let warned = r#"{"type":"assistant","isApiErrorMessage":true,"error":"rate_limit","quotaLimits":{"status":"allowed_warning","resetsAt":1800000000}}"#;
+
+        assert_eq!(read_last_request(&[asked, tool, peer, command, cut]).as_deref(), Some("Add the export."));
+        assert_eq!(read_last_request(&[tool, peer, command]), None);
+
+        let found = read_limit_cut(&[asked, cut, r#"{"type":"system"}"#]).flatten().expect("cut");
+        assert_eq!((found.resets, found.own), (Some(1_800_000_000_000), false));
+        // Claude Code goes on by itself: never told to as well.
+        let set = r#"{"type":"system","subtype":"informational","content":"Usage limit reached · set to continue automatically at 9pm"}"#;
+        let went = r#"{"type":"user","isMeta":true,"origin":{"kind":"auto-continuation"},"message":{"content":"SECRET"}}"#;
+        assert!(read_limit_cut(&[asked, cut, set]).flatten().expect("cut").own);
+        assert_eq!(read_limit_cut(&[asked, cut, set, went]), Some(None));
+        // It went on since, or was only warned: never told to go on again.
+        assert_eq!(read_limit_cut(&[cut, asked]), Some(None));
+        assert_eq!(read_limit_cut(&[asked, warned]), Some(None));
+    }
 
     #[test]
     fn seen_state_from_another_writer_is_never_lost() {

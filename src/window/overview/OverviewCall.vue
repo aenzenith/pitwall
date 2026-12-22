@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch, type Ref } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import Collapse from "../../components/Collapse.vue";
+import CommitButton from "../../components/CommitButton.vue";
 import Icon from "../../components/Icon.vue";
 import Markdown from "../../components/Markdown.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agentOf } from "../../lib/agents";
 import { chatSettings } from "../../lib/chat/open";
 import { chatModel, loadChat } from "../../lib/chat/store";
+import { decidingSessions, showCanvas } from "../../lib/canvas";
 import type { ChatAnswer, ChatPending } from "../../lib/chat/wire";
 import { useBackdropClose } from "../../lib/dialog";
 import { KIT } from "../../lib/hud/kit";
@@ -34,6 +36,7 @@ import { offerTab, useBlockedOffer } from "./blocked";
 import BlockedOffer from "./BlockedOffer.vue";
 import CallAsk from "./CallAsk.vue";
 import { useLapCall } from "./lapCall";
+import { drafts, keyOf, nameBy, place, step, stepped } from "./walk";
 
 /**
  * The call (GB, "terminali açmaya gerek kalmadan"): what a click on the Overview opens to be
@@ -64,6 +67,9 @@ import { useLapCall } from "./lapCall";
  *   agent waits in its tab on a permission or a question, that wait under it, answered as a
  *   session's terminal dialog is (its tab, the laps' own, shown here when its screen can't be read,
  *   as the Laps page's dialog shows it: never lent to the panel).
+ * While more than one waits, the head counts them and ‹ › (← →, A and D) go from one to the next in
+ * the call's place (walk), a finished session whose turn is old told with what was asked of it and
+ * the files changed.
  * What was said is read when asked and held here only. Whatever goes meanwhile (the card leaving
  * review) leaves what was shown.
  */
@@ -76,6 +82,9 @@ const dialog = ref<HTMLDialogElement | null>(null);
 const pops = ref<HTMLElement | null>(null);
 provide(teleportTarget, () => pops.value);
 useReturnFocus();
+/** Come in the place of the call before it: it stands there at once, with no entrance. */
+const instant = stepped.value;
+stepped.value = false;
 
 /* ---------- where it stands: the top of the page, centred over it ---------- */
 
@@ -370,11 +379,24 @@ const { text: said, read } = useLastMessageRead(
   () => (row.value ? messageState(row.value, now.value) : `${laneAgent.value?.state ?? ""} ${laneAgent.value?.since ?? ""} ${card.value?.movedAt ?? ""}`),
 );
 
-/** The files Git sees changed in a card's project, as the Files window reads them; none: no list. */
+/** Its turn finished a while ago: what was asked of it is told again over what it said, and the
+ * files changed are listed, so that the thread is picked up here. As the call opened: one that
+ * grows old meanwhile stays as it is. */
+const OLD_MS = 15 * 60_000;
+const old = ref(props.call.kind === "finished" && now.value - (props.call.at ?? now.value) > OLD_MS);
+const request = ref<string | null>(null);
+if (old.value && props.call.kind === "finished") {
+  api.lastRequest(props.call.session).then(
+    (text) => (request.value = text),
+    () => undefined,
+  );
+}
+
+/** The files Git sees changed in a card's project (an old finished session's too), as the Files window reads them; none: no list. */
 const changes = ref<GitMark[] | null>(null);
 const FILES_SHOWN = 8;
 watch(
-  () => (props.call.kind === "review" ? path.value : null),
+  () => (props.call.kind === "review" || old.value ? path.value : null),
   (where) => {
     changes.value = null;
     if (!where) return;
@@ -423,7 +445,8 @@ function lendTab(): void {
   }
   if (!view || !dialog.value?.open || !host.value) return;
   if (held === view.id && lent.value === view.id && heldIn === host.value) return;
-  lend(view.id, host.value, !typingInAsk);
+  // Stepped to, the keyboard stays with the call: the next A or D would be typed into the tab.
+  lend(view.id, host.value, !typingInAsk && !instant);
   typingInAsk = false;
   held = view.id;
   heldIn = host.value;
@@ -471,6 +494,7 @@ onMounted(() => {
   // The ask came up with the call (a chat read already): the keyboard back on it.
   dialog.value?.querySelector<HTMLElement>(".cask")?.focus({ preventScroll: true });
   lendTab();
+  if (replying.value) fit(true);
   lapRun.start();
   const view = tab.value;
   if (props.call.kind === "session" && view?.kind === "chat") {
@@ -505,6 +529,9 @@ function onKey(event: KeyboardEvent): void {
   } else if (terminalChord(event) && event.code === "KeyT") {
     event.preventDefault();
     event.stopPropagation();
+  } else if (walks(event)) {
+    event.preventDefault();
+    step(event.key === "ArrowLeft" || event.key.toLowerCase() === "a" ? -1 : 1);
   } else if ((props.call.kind === "finished" || blocked.value) && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && !(event.target instanceof Element && event.target.closest("input, textarea"))) {
     const key = event.key.toLowerCase();
     if (blocked.value && (key === "1" || key === "2")) {
@@ -519,6 +546,14 @@ function onKey(event: KeyboardEvent): void {
       toPanel();
     }
   }
+}
+
+/** ← → (A, D) go to the call before and after, where the keys aren't a field's or a menu's: the
+ * prompt's own arrows (a form's questions) are taken before they come here. */
+function walks(event: KeyboardEvent): boolean {
+  if (place.value.count < 2 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.isComposing) return false;
+  if (event.target instanceof Element && event.target.closest("input, textarea, [role='menu']")) return false;
+  return event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "a" || event.key === "d" || event.key === "A" || event.key === "D";
 }
 
 /** The key that opened the call (the radio's Return), still held: its repeats reach nothing, where
@@ -571,8 +606,10 @@ const canReply = computed(() => {
   return props.call.kind === "finished" && !!view && view.kind !== "shell" && !view.elevated;
 });
 
-const replying = ref(false);
-const draft = ref("");
+const draftOf = keyOf(props.call);
+const draft = ref(drafts.get(draftOf) ?? "");
+const replying = ref(!!draft.value);
+watch(draft, (text) => void (text ? drafts.set(draftOf, text) : drafts.delete(draftOf)), { flush: "sync" });
 const sendingReply = ref(false);
 const replyField = ref<HTMLTextAreaElement | null>(null);
 
@@ -625,10 +662,13 @@ function pasted(text: string): string {
  * tab whose session rests is typed into as a key would be: the rest wakes it and hands it the text
  * once it is up (core/rest.rs). Left out, the reason shows and the text stays. */
 async function sendReply(): Promise<void> {
+  if (await say(draft.value.trim(), sendingReply)) draft.value = "";
+}
+
+async function say(text: string, going: Ref<boolean>): Promise<boolean> {
   const view = tab.value;
-  const text = draft.value.trim();
-  if (!view || !text || sendingReply.value) return;
-  sendingReply.value = true;
+  if (!view || !text || sendingReply.value || committing.value) return false;
+  going.value = true;
   error.value = "";
   try {
     if (view.rest) {
@@ -639,16 +679,47 @@ async function sendReply(): Promise<void> {
       const [result] = await api.sendToTabs([view.id], text);
       if (result?.skipped) {
         error.value = skipWhy(result.skipped, view.kind);
-        return;
+        return false;
       }
     }
-    draft.value = "";
     dismiss();
+    return true;
   } catch (failure) {
     error.value = String(failure);
+    return false;
   } finally {
-    sendingReply.value = false;
+    going.value = false;
   }
+}
+
+/* ---------- its changes: committed by its agent, told so from here (CommitButton) ---------- */
+
+const committing = ref(false);
+
+function commitSay(text: string): void {
+  void say(text, committing);
+}
+
+/** A longer sentence into the reply box, before what is typed there already, to be read and sent. */
+function draftSay(text: string): void {
+  draft.value = draft.value.trim() ? `${text}\n${draft.value}` : text;
+  openReply();
+}
+
+/** Its work is done (its pull request open, nothing left to commit): its tab closes with the call. */
+function closeTab(): void {
+  const view = tab.value;
+  if (!view) return;
+  dismiss();
+  void api.closeTerminal(view.id);
+}
+
+/** The canvas its session put up, while it waits for the user's decisions. */
+const canvas = computed(() => (props.call.kind === "finished" && sessionId.value ? (decidingSessions.value.get(sessionId.value) ?? null) : null));
+function openCanvas(): void {
+  if (!canvas.value) return;
+  showCanvas(canvas.value.id);
+  dismiss();
 }
 
 /* ---------- what auto mode blocked: allowed from here ---------- */
@@ -728,7 +799,8 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
     data-hroot="dialog"
     data-h="pane"
     data-cut="10 10 10 10"
-    :class="['call-float', { leaving }]"
+    :data-hwhole="instant ? '' : undefined"
+    :class="['call-float', { leaving, instant }]"
     :style="placeStyle"
     :aria-label="title"
     @close="emit('close')"
@@ -745,6 +817,11 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
       <span class="fnm">{{ title }}</span>
       <span v-if="projectName && projectName !== title" class="fpj">{{ projectName }}</span>
       <span class="sp"></span>
+      <span v-if="place.count > 1" class="walk">
+        <button type="button" class="ib" data-h="btn" data-quiet :aria-label="t('overview.call.prev', { name: nameBy(-1) })" :title="t('overview.call.prev', { name: nameBy(-1) })" @click="step(-1)"><Icon name="chevron" :size="12" class="back" /></button>
+        <span class="count" aria-live="polite">{{ place.at }} / {{ place.count }}</span>
+        <button type="button" class="ib" data-h="btn" data-quiet :aria-label="t('overview.call.next', { name: nameBy(1) })" :title="t('overview.call.next', { name: nameBy(1) })" @click="step(1)"><Icon name="chevron" :size="12" /></button>
+      </span>
       <button v-if="(call.kind === 'session' || call.kind === 'finished') && tab" type="button" class="ib" data-h="btn" data-quiet :aria-label="t('overview.call.dock')" :title="t('overview.call.dock')" @click="toPanel">
         <Icon name="panel-dock" :size="13" />
       </button>
@@ -783,6 +860,11 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
     <!-- A session whose turn finished: what it last said (read when the call opens and as its state
          moves, held here only), Reply (its box, the text to its tab), its terminal and the changes. -->
     <div v-else-if="call.kind === 'finished'" class="fbody">
+      <template v-if="old && request">
+        <div class="said-h">{{ t("overview.call.asked") }}</div>
+        <p class="asked selectable">{{ request }}</p>
+        <i class="arule" data-h="rule" aria-hidden="true"></i>
+      </template>
       <div class="said-top">
         <span class="said-h">{{ t(agentKey("overview.call.saidHead", agent)) }}</span>
         <span v-if="finishedAt !== null" class="when">{{ t("overview.call.finishedAgo", { ago: ago(finishedAt, now) }) }}</span>
@@ -792,6 +874,19 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
       <p v-else class="hint">{{ t(agentKey("overview.call.saidNone", agent)) }}</p>
 
       <Collapse :show="!!blocked"><BlockedOffer v-if="blocked" :offer="blocked" :sent="allowing" @allow="allow" /></Collapse>
+
+      <div v-if="filesShown.length" class="files">
+        <div v-for="file in filesShown" :key="file.path" class="fr" :title="file.path">
+          <span :class="['fk', TONE[file.mark]]">{{ file.mark }}</span><span class="fp">{{ file.path }}</span>
+        </div>
+        <div v-if="filesMore" class="fr more">{{ t("overview.call.moreFiles", { count: filesMore }) }}</div>
+      </div>
+
+      <div v-if="canvas" class="canvas-strip">
+        <Icon name="layout" :size="12" />
+        <span>{{ t(canvas.questions ? "overview.call.canvas" : "overview.call.canvasNote", { count: canvas.questions }) }}</span>
+        <button type="button" class="mb" data-h="btn" :data-tone="agent" @click="openCanvas">{{ t("canvas.open") }}</button>
+      </div>
 
       <!-- The box eases open and shut, never jumping in (the user's word, 6 Dec). -->
       <Collapse :show="replying">
@@ -821,9 +916,9 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
         <button v-if="tab" type="button" class="mb" data-h="btn" @click="toPanel"><Icon name="terminal" :size="11" />{{ t("overview.call.toTerminal") }}</button>
         <button v-else type="button" class="mb" data-h="btn" :title="t('sessions.action.bringUpTitle')" @click="toPanel"><Icon name="external" :size="11" />{{ t("sessions.action.bringUp") }}</button>
         <button type="button" class="mb" data-h="btn" :disabled="!listed" @click="showChanges"><Icon name="source-control" :size="11" />{{ t("overview.call.changes") }}</button>
+        <CommitButton v-if="canReply && tab" :path="path" :session="sessionId" :closes="!tab.pinned" :busy="committing" @say="commitSay" @draft="draftSay" @close="closeTab" />
         <span class="sp"></span>
         <span v-if="runsIn" class="keys where">{{ runsIn }}</span>
-        <span v-else-if="canReply && !replying" class="keys"><kbd>R</kbd> {{ t("overview.call.keyReply") }} · <kbd>T</kbd> {{ t("overview.call.keyTerminal") }}</span>
         <span v-else-if="replying" class="keys"><kbd>{{ keys("Escape") }}</kbd> {{ t("overview.call.keyBack") }}</span>
       </div>
       <p v-if="error" class="ferr" role="alert">{{ error }}</p>
@@ -1054,6 +1149,10 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   }
 }
 
+.call-float.instant:not(.leaving) {
+  animation: none;
+}
+
 /* The HUD kit draws the pane (lib/hud: its glass, rim and cut, and its birth for the entrance); the
    CSS glass keeps the look above. */
 :root.h-gl .call-float,
@@ -1187,6 +1286,26 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   cursor: default;
 }
 
+/* Where the call stands among what waits, between its two arrows. */
+.walk {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  margin-right: 8px;
+}
+
+.walk .count {
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--fl-ink);
+  white-space: nowrap;
+}
+
+.walk .back {
+  transform: rotate(180deg);
+}
+
 /* ---------- the bodies ---------- */
 
 .fbody {
@@ -1207,6 +1326,44 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--fl-label);
+}
+
+/* What was asked of an old turn, over what it said: a few lines, in faint letters. */
+.asked {
+  flex-shrink: 0;
+  margin: 6px 0 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  color: var(--fl-label);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.arule {
+  flex-shrink: 0;
+  height: 1px;
+  margin: 12px 0;
+  background: var(--fl-head-line);
+}
+
+:root.h-gl .call-float .arule {
+  background: transparent;
+}
+
+/* A canvas its session put up, waiting for decisions. */
+.canvas-strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--fl-files);
+}
+
+.canvas-strip .mb {
+  margin-left: auto;
 }
 
 .said-h.sub {

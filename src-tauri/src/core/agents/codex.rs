@@ -39,6 +39,14 @@ impl AgentCore for Codex {
         crate::codex::message_in(log)
     }
 
+    fn asked(&self, log: &Path) -> Option<String> {
+        crate::codex::request_in(log)
+    }
+
+    fn limit_cut(&self, log: &Path) -> Option<LimitCut> {
+        crate::codex::limit_cut(log)
+    }
+
     /// As Codex's watch has it.
     fn at_work(&self, core: &Core, _running: &HashMap<String, Running>) -> HashSet<String> {
         core.lock().scanned.iter().filter(|state| state.agent == Agent::Codex && state.phase == SessionPhase::Working).map(|state| state.id.clone()).collect()

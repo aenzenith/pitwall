@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::agent::{Agent, AgentWatch};
-use crate::claude::{owner, parse_iso_ms, read_seen_books, system_ms, Background, ScanResult, SeenBook, SessionPhase, SessionState, Turn, TurnKind, EVENT_MAX_AGE_MS, WORKING_WINDOW_MS};
+use crate::claude::{owner, parse_iso_ms, LimitCut, read_seen_books, system_ms, Background, ScanResult, SeenBook, SessionPhase, SessionState, Turn, TurnKind, EVENT_MAX_AGE_MS, WORKING_WINDOW_MS};
 use crate::registry::now_ms;
 
 /// How much of a transcript's end is read for its last lines.
@@ -375,6 +375,9 @@ struct Step {
     kind: Option<String>,
     status: Option<String>,
     created_at: Option<String>,
+    /// Of an `ERROR_MESSAGE` line: the answer's number.
+    #[serde(default)]
+    error_code: Option<serde_json::Value>,
 }
 
 /// A line of the agent's own message, its words alone.
@@ -429,6 +432,32 @@ pub fn message_in(file: &Path) -> Option<String> {
             return None;
         }
         serde_json::from_str::<Said>(&line).ok()?.content.filter(|words| !words.trim().is_empty())
+    })
+}
+
+/// Whether the transcript at `file` ends with the usage limit's refusal (`ERROR_MESSAGE`, 429), by
+/// the line's fields alone. `agy` writes no refill time there.
+pub fn limit_cut(file: &Path) -> Option<LimitCut> {
+    let step = last_lines(file).into_iter().rev().find_map(|line| serde_json::from_str::<Step>(&line).ok())?;
+    let refused = step.error_code.as_ref().is_some_and(|code| code.as_u64() == Some(429) || code.as_str() == Some("429"));
+    (step.source.as_deref() == Some("SYSTEM") && step.kind.as_deref() == Some("ERROR_MESSAGE") && refused)
+        .then(|| LimitCut { at: step.created_at.as_deref().and_then(parse_iso_ms).unwrap_or(0), resets: None, own: false })
+}
+
+/// What the user last asked in the transcript at `file`: the newest line they wrote themselves
+/// (`USER_EXPLICIT`, `USER_INPUT`), the words inside `agy`'s own marks alone.
+pub fn request_in(file: &Path) -> Option<String> {
+    last_lines(file).into_iter().rev().find_map(|line| {
+        let step: Step = serde_json::from_str(&line).ok()?;
+        if step.source.as_deref() != Some("USER_EXPLICIT") || step.kind.as_deref() != Some("USER_INPUT") {
+            return None;
+        }
+        let content = serde_json::from_str::<Said>(&line).ok()?.content?;
+        let asked = match content.split_once("<USER_REQUEST>") {
+            Some((_, rest)) => rest.split_once("</USER_REQUEST>").map_or(rest, |(asked, _)| asked),
+            None => &content,
+        };
+        Some(asked.trim().to_string()).filter(|asked| !asked.is_empty())
     })
 }
 

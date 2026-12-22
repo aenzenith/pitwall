@@ -331,6 +331,7 @@ impl Core {
         let now = now_ms();
 
         let shifted = self.shifted_tabs();
+        let goes_on = self.cuts_of_their_own();
         // An Antigravity that says it works or waits isn't idle, whatever its hook said last: a
         // turn's first hook event may come after its own word of it.
         let said_busy: HashSet<u64> = self
@@ -358,7 +359,7 @@ impl Core {
                 let seen = scanned.get(session);
                 let weighed = Weighed {
                     agent,
-                    kept: shifted.contains(&tab) || said_busy.contains(&tab),
+                    kept: shifted.contains(&tab) || said_busy.contains(&tab) || goes_on.contains(session),
                     carded: carded_sessions.contains(session) || carded_tabs.contains(&tab),
                     under_shell: head.is_some(),
                     status: run.status.as_deref(),

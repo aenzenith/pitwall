@@ -507,9 +507,11 @@ impl Core {
     fn pilot_projects(&self) -> Outcome {
         let snapshot = self.snapshot();
         let names = names_apart(&snapshot.projects);
+        // Git is asked before the board's lock is taken: nothing waits on it.
+        let ages: Vec<crate::git::Ages> = snapshot.projects.iter().map(|project| project.git.as_ref().filter(|info| info.changes > 0 || info.ahead > 0).map(|info| crate::git::ages(&project.path, info)).unwrap_or_default()).collect();
         let board = self.board();
         let mut lines = Vec::new();
-        for (project, name) in snapshot.projects.iter().zip(&names) {
+        for ((project, name), ages) in snapshot.projects.iter().zip(&names).zip(&ages) {
             let mut parts = vec![match (project.status, project.port) {
                 ("running", Some(port)) => format!("server running on port {port}"),
                 (status, _) => format!("server {status}"),
@@ -518,6 +520,18 @@ impl Core {
                 let sessions: Vec<String> = project.claude_sessions.iter().filter(|session| session.agent == agent).map(standing).collect();
                 if !sessions.is_empty() {
                     parts.push(format!("{}: {}", agent.name(), sessions.join("; ")));
+                }
+            }
+            if let Some(info) = project.git.as_ref().filter(|info| info.changes > 0 || info.ahead > 0) {
+                let waits = |count: u32, what: &str, since: Option<u64>| {
+                    let days = since.map(|since| now_ms().saturating_sub(since) / 86_400_000);
+                    format!("{count} {what}{}", days.map(|days| if days == 0 { ", since today".to_string() } else { format!(", the oldest {days} days old") }).unwrap_or_default())
+                };
+                if info.changes > 0 {
+                    parts.push(waits(info.changes, "files not committed", ages.commit));
+                }
+                if info.ahead > 0 {
+                    parts.push(waits(info.ahead, "commits not pushed", ages.push));
                 }
             }
             if !project.terminals.is_empty() {

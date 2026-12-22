@@ -4,7 +4,7 @@
 import { computed } from "vue";
 
 import { t } from "./i18n";
-import { api, snapshot } from "./store";
+import { api, sessions, snapshot } from "./store";
 import type { CanvasView } from "./types";
 
 /** Every canvas not answered yet, the newest first. */
@@ -19,6 +19,20 @@ export function waitsOnUser(canvas: CanvasView): boolean {
 export function canvasOfTab(tab: number | null | undefined): CanvasView | null {
   return tab == null ? null : (openCanvases.value.find((canvas) => canvas.tab === tab) ?? null);
 }
+
+/** The sessions a canvas of theirs waits on the user for, each with its newest one: by the tab the
+ * canvas names, as the sessions' list or the tab's chat ties it. */
+export const decidingSessions = computed<ReadonlyMap<string, CanvasView>>(() => {
+  const found = new Map<string, CanvasView>();
+  for (const canvas of openCanvases.value) {
+    if (canvas.tab === undefined || !waitsOnUser(canvas)) continue;
+    const row = (sessions.value?.sessions ?? []).find((each) => each.origin.kind === "pitwall" && each.origin.terminal === canvas.tab && each.running !== false);
+    const chat = (snapshot.value?.projects ?? []).flatMap((project) => project.terminals).find((tab) => tab.id === canvas.tab)?.chat?.session;
+    const session = chat ?? row?.id;
+    if (session && !found.has(session)) found.set(session, canvas);
+  }
+  return found;
+});
 
 /** A canvas's row in a tooltip: its title and what it waits for. */
 export function canvasTip(canvas: CanvasView): string {

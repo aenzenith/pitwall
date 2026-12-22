@@ -433,7 +433,7 @@ fn message(title: &str, questions: &[Question], decision: &Decision, again: bool
 
 /// Where the session that asked stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Place {
+pub(super) enum Place {
     /// In this tab of Pitwall's.
     Tab(u64),
     /// Resting in it (`rest.rs`).
@@ -447,7 +447,7 @@ enum Place {
 }
 
 /// The tab `session` of `agent` is in, or was last seen in; never one of the laps'.
-fn tab_of(inner: &Inner, agent: Agent, session: &str) -> Option<u64> {
+pub(super) fn tab_of(inner: &Inner, agent: Agent, session: &str) -> Option<u64> {
     let holds = |view: &&TerminalView| match &view.chat {
         Some(chat) => chat.agent == agent && chat.session.as_deref() == Some(session),
         None => inner.tab_seen.get(&view.id).is_some_and(|(seen, id)| *seen == agent && id == session),
@@ -703,7 +703,7 @@ impl Core {
         self.lock().canvases.records.iter().filter(|record| record.saved.agent == agent && record.saved.session == session && !record.over()).count()
     }
 
-    fn canvas_place(&self, agent: Agent, session: &str) -> Place {
+    pub(super) fn canvas_place(&self, agent: Agent, session: &str) -> Place {
         let (tab, chat) = {
             let inner = self.lock();
             let tab = tab_of(&inner, agent, session);

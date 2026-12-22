@@ -44,6 +44,7 @@ import OverviewView from "./overview/OverviewView.vue";
 import AssistantBar from "./assistant/AssistantBar.vue";
 import { askDeltaAbout, callDelta, closeDelta, deltaAsked, deltaOn } from "../lib/assistant";
 import { DELTA_ASKED, type DeltaAsked } from "../lib/deltaAsk";
+import { openFirst } from "./overview/walk";
 import { listenMail, mailFresh, mailOn } from "../lib/mail";
 import { checkpointCount, checkpointPick, hostsOn, pageAsked, runCall } from "../lib/checkpoint";
 import { lazy, warm } from "../lib/lazy";
@@ -836,6 +837,7 @@ let unlistenFiles: UnlistenFn | null = null;
 let unlistenFuelReveal: UnlistenFn | null = null;
 let unlistenTerminal: UnlistenFn | null = null;
 let unlistenFocus: UnlistenFn | null = null;
+let unlistenWaiting: UnlistenFn | null = null;
 let unlistenPage: UnlistenFn | null = null;
 let unlistenProjectAct: UnlistenFn | null = null;
 let unlistenDeltaAsked: UnlistenFn | null = null;
@@ -1023,6 +1025,12 @@ onMounted(async () => {
   // Bringing up a Claude session that runs in one of Pitwall's terminals: that terminal.
   unlistenTerminal = await listen<{ path: string; id: number }>("reveal-terminal", (event) => void revealTerminal(event.payload.path, event.payload.id));
   // Opened from outside the window where Settings › Projects says its terminal (lib/open).
+  // Its shortcut, from anywhere: the first thing that waits on the user, in the Overview's call.
+  unlistenWaiting = await listen("reveal-waiting", () => {
+    settingsOpen.value = false;
+    view.value = "overview";
+    void nextTick(openFirst);
+  });
   unlistenFocus = await listen<{ path: string }>("focus-terminal", (event) => {
     settingsOpen.value = false;
     focusTerminal(event.payload.path);
@@ -1070,6 +1078,7 @@ onBeforeUnmount(() => {
   unlistenFuelReveal?.();
   unlistenTerminal?.();
   unlistenFocus?.();
+  unlistenWaiting?.();
   unlistenPage?.();
   unlistenProjectAct?.();
   unlistenDeltaAsked?.();

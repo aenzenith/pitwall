@@ -8,6 +8,19 @@
   "common.cancel": "キャンセル",
   "common.save": "保存",
   "common.close": "閉じる",
+  "commit.commit": "コミット",
+  "commit.push": "コミットしてプッシュ",
+  "commit.pr": "プルリクエストを作成",
+  "commit.more": "その他のコミット方法",
+  "commit.say": "このセッションで行った変更をコミットしてください。",
+  "commit.sayPush": "このセッションで行った変更をコミットし、ブランチをプッシュしてください。",
+  "commit.sayPr": "このセッションで行った変更をコミットし、ブランチをプッシュして、プルリクエストを作成してください。",
+  "commit.closeTab": "タブを閉じる",
+  "commit.openPr": "プルリクエストを開く",
+  "commit.copyPr": "プルリクエストのリンクをコピー",
+  "commit.others": {
+    "other": "このプロジェクトでは、ほかに {count} 個のセッションが作業中です。"
+  },
   "common.back": "戻る",
   "common.expand": "展開",
   "common.collapse": "折りたたむ",
@@ -539,6 +552,7 @@
   "settings.languageSystem": "システム（{language}）",
   "settings.launchAtLogin": "ログイン時に起動",
   "settings.shortcutToggle": "どこからでもショートカットでクイックスイッチャーを開く",
+  "settings.waitingShortcutToggle": "どこからでもショートカットで、あなたを待っているものを開く",
   "settings.shortcut": "ショートカット",
   "settings.shortcutChange": "ショートカットを変更",
   "settings.shortcutRecording": "新しいショートカットを押してください（Escapeでキャンセル）",
@@ -2881,6 +2895,7 @@
   "core.move.underShell": "Claude がこのタブのシェルで直接動いていないため、移せません。",
   "core.move.stillRunning": "このタブの Claude が終了しなかったため、セッションは元のままです。",
   "core.move.failed": "新しいタブを開けなかったため、セッションはここで元のアカウントのまま続いています: {error}",
+  "core.move.stayed": "別のアカウントでセッションを開始できなかったため、元のアカウントのままです。",
   "core.move.noSession": "このタブに Claude のセッションが見つかりません。",
   "core.error.launchAtLoginDev": "ログイン時の起動はインストール済みのアプリでのみ機能し、開発ビルドでは機能しません。",
   "core.error.hookDev": "フックはインストール済みのアプリでのみ機能し、開発ビルドでは機能しません。",
@@ -3126,6 +3141,14 @@
   "flag.sessions": {
     "other": "{count} セッション"
   },
+  "flag.continues": "燃料が回復したら続行",
+  "flag.since.today": "今日",
+  "flag.since.days": {
+    "other": "{count} 日前から"
+  },
+  "flag.since.weeks": {
+    "other": "{count} 週間前から"
+  },
   "flag.servers": {
     "other": "{count} サーバー"
   },
@@ -3193,6 +3216,7 @@
   "start.givenAtDay": "{day}曜 {time} に渡す予定",
   "start.givenAfterDay": "{day}曜 {time} 以降 · {place} 番目",
   "core.start.noRefill": "待てる回復時刻がありません。",
+  "core.continue.prompt": "使用量の上限に達して途中で止まりましたが、今はまた作業できます。中断したところから続けてください。",
   "flag.scheduled": "燃料が回復したら渡す",
   "flag.claude.codex": "Codexが入力を待っています",
   "flag.claude.antigravity": "Antigravityが入力を待っています",
@@ -4335,6 +4359,8 @@
   "overview.road.permission": "許可",
   "overview.road.asking": "質問",
   "overview.road.finished": "完了",
+  "overview.road.decision": "判断待ち",
+  "overview.road.cut": "燃料切れ",
   "overview.road.blocked": "ブロック",
   "overview.road.background": "バックグラウンド",
   "overview.road.background.shell": "シェル",
@@ -4379,6 +4405,23 @@
   "overview.fuel.pace": "このペースだと {time} に {share} 残ります。",
   "overview.fuel.paceShort": "このペースだと {time} の回復より前に使い切ります。",
   "overview.fuel.empty": "燃料が尽きました。",
+  "overview.fuel.cut": {
+    "other": "中断 {count} 件"
+  },
+  "overview.fuel.continue": "続ける",
+  "overview.fuel.continueNow": "今すぐ続ける",
+  "overview.fuel.atRefill": "回復したら続ける",
+  "overview.fuel.atRefillHint": "{time} に順番に続きます。",
+  "overview.fuel.withAccount": "{name} で今すぐ続ける",
+  "overview.fuel.withAccountHint": "このアカウントは残り {share} です。",
+  "overview.fuel.pickSome": "セッションを選ぶ…",
+  "overview.fuel.pick": "続けるセッション",
+  "overview.fuel.dueAt": {
+    "other": "{time} に {count} 件が続行"
+  },
+  "overview.fuel.continuing": "続けています…",
+  "overview.fuel.own": "上限が回復すると Claude Code が自動で続けます",
+  "overview.fuel.letGo": "自動で続けない",
   "overview.ahead": "この先",
   "overview.ahead.in": "{time}後",
   "overview.meeting.on": "ミーティング中",
@@ -4428,13 +4471,18 @@
   "overview.call.saidHead.antigravity": "Antigravity の最後のメッセージ",
   "overview.call.changes": "変更を表示",
   "overview.call.finishedAgo": "{ago}に完了",
+  "overview.call.prev": "前へ: {name}",
+  "overview.call.next": "次へ: {name}",
+  "overview.call.asked": "あなたの最後の依頼",
+  "overview.call.canvas": {
+    "other": "キャンバスがあり、{count} 件の判断を待っています。"
+  },
+  "overview.call.canvasNote": "見てほしいキャンバスがあります。",
   "overview.call.reply": "返信",
   "overview.call.replyPlaceholder": "Claude に返信…",
   "overview.call.replyPlaceholder.codex": "Codex に返信…",
   "overview.call.replyPlaceholder.antigravity": "Antigravity に返信…",
   "overview.call.toTerminal": "ターミナルで開く",
-  "overview.call.keyReply": "返信",
-  "overview.call.keyTerminal": "ターミナル",
   "overview.call.keyBack": "戻る",
   "overview.call.blockedHead": "自動モードがブロックしました",
   "overview.call.allowOnce": "一度だけ許可",
@@ -5152,7 +5200,7 @@
   "assistant.error.folder": "Delta にはプロジェクトフォルダが必要ですが、選ばれていません。",
   "assistant.error.agentOff": "Delta のエージェントがオフです。設定 › エージェントでオンにするか、Delta 用に別のエージェントを選べます。",
   "assistant.error.files": "Delta のファイルを書き込めませんでした: {error}",
-  "assistant.brief.message": "ユーザーが設定した朝のブリーフィングの時間です。ユーザーを待っているもの（質問中や許可待ちのセッション）、赤い CI の実行、レビュー待ちのカード、残りの燃料、昨日から開いたままのタブを集め、このメッセージの言語で、1 行に 1 つの話題を短い番号付きの 5 行にまとめてください。操作は何もしないでください。",
+  "assistant.brief.message": "ユーザーが設定した朝のブリーフィングの時間です。ユーザーを待っているもの（質問中や許可待ちのセッション）、赤い CI の実行、レビュー待ちのカード、残りの燃料、変更やコミットが何日も残っているプロジェクト、昨日から開いたままのタブを集め、このメッセージの言語で、1 行に 1 つの話題を短い番号付きの 5 行にまとめてください。操作は何もしないでください。",
   "assistant.brief.row": "朝のブリーフィング · {at}",
   "assistant.brief.ready": "朝のブリーフィングが届きました · {at}。クリックすると表示されます。",
   "settings.assistant.brief.part": "朝のブリーフィング",

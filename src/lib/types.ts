@@ -276,6 +276,10 @@ export type Settings = {
   shortcut: boolean;
   /** Global-hotkey form: `Ctrl+Alt+KeyP`, `Alt+Space`. */
   shortcutKeys: string;
+  /** The shortcut that brings up the first thing that waits on you, on the Overview: off until the
+   * user turns it on, this Mac's own. */
+  waitingShortcut?: boolean;
+  waitingShortcutKeys?: string;
   /** Ask for new versions and download them without being asked (Settings › About still can). */
   autoUpdate: boolean;
   projects: Record<string, ProjectSettings>;
@@ -461,12 +465,28 @@ export type RootPlace = Project & { missing: boolean };
 /** A subfolder of the projects folder. */
 export type Folder = { name: string; path: string };
 
+/** A session its usage limit cut: when, when the limit refills as its log says, and when it was
+ * told to go on (ms). */
+export type CutView = {
+  agent: Agent;
+  session: string;
+  tab: number;
+  path: string;
+  at: number;
+  resets?: number;
+  /** Its agent goes on by itself at the refill: only another account is offered. */
+  own?: boolean;
+  due?: number;
+};
+
 export type Snapshot = {
   phoneTabs: Array<{ tab: number; writing: boolean; device: string }>;
   /** The canvases agents put up (core/canvas.rs), the oldest first; answered ones stay a while. */
   canvases: CanvasView[];
   /** The canvases' window is there on this system. */
   canvasWindow: boolean;
+  /** The sessions of the panel's tabs their usage limit cut (core/continues.rs). */
+  cuts?: CutView[];
   /** Its place among the snapshots the core took: a window keeps the latest it has seen. */
   seq: number;
   projects: Project[];
@@ -1561,8 +1581,9 @@ export type CanvasDecision = { picks: Record<string, CanvasPick>; notes: Record<
 
 /* ---------- The chequered flag: what is still open (flag_state) ---------- */
 
-/** A project with something of Git's left: `count` changes to commit, or commits to push. */
-export type FlagGit = { path: string; name: string; branch: string; count: number };
+/** A project with something of Git's left: `count` changes to commit, or commits to push, and since
+ * when the oldest of them waits (ms), once it was read. */
+export type FlagGit = { path: string; name: string; branch: string; count: number; since: number | null };
 
 /** A Claude session that waits on you: with what (`tool`: a permission prompt's tool, by name
  * alone), and since when (ms). */
@@ -1575,12 +1596,15 @@ export type FlagReview = { path: string; name: string; cards: number };
  * while one of them waits its turn in the refill's line. */
 export type FlagScheduled = { path: string; name: string; cards: number; at: number | null };
 
+/** A project's sessions told to go on once their limit refills: how many, and the first moment. */
+export type FlagContinue = { path: string; name: string; sessions: number; at: number };
+
 /** What still runs: the projects whose dev server does, the commands (each with its `project`'s
  * name), and whether some of it is being stopped right now. */
 export type FlagRunning = { servers: Array<{ path: string; name: string }>; commands: Array<{ path: string; project: string; id: string; name: string }>; stopping: boolean };
 
 /** What is still open, part by part; a part with nothing in it is empty. */
-export type Flag = { commit: FlagGit[]; push: FlagGit[]; claude: FlagWait[]; review: FlagReview[]; scheduled: FlagScheduled[]; running: FlagRunning };
+export type Flag = { commit: FlagGit[]; push: FlagGit[]; claude: FlagWait[]; review: FlagReview[]; scheduled: FlagScheduled[]; continues?: FlagContinue[]; running: FlagRunning };
 
 /** The core's answer: what is open, and whether a quit was held and waits on the dialog. */
 export type FlagState = { open: Flag; asked: boolean };

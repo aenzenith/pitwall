@@ -221,6 +221,60 @@ pub fn read_status(path: &str) -> Result<Option<GitInfo>, TimedOut> {
     Ok(output.status.success().then(|| parse_status(&String::from_utf8_lossy(&output.stdout))).flatten())
 }
 
+/// How long what waits in a repository has waited: since when its oldest change stands, and since
+/// when its oldest commit not pushed does (ms).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Ages {
+    pub commit: Option<u64>,
+    pub push: Option<u64>,
+}
+
+/// The most changed files looked at for their age.
+const AGED_FILES: usize = 2_000;
+
+/// The ages of what `info` counts in the repository at `path`: the commits' own times, and the
+/// changed files' as the disk has them (names and times alone; nothing of a file is read).
+pub fn ages(path: &str, info: &GitInfo) -> Ages {
+    let ms = |time: std::time::SystemTime| time.duration_since(std::time::UNIX_EPOCH).ok().map(|since| since.as_millis() as u64);
+    let run = |args: &[&str]| {
+        let mut command = read_command(path);
+        command.args(args);
+        crate::process::output_within(&mut command, STATUS_LIMIT).ok().filter(|output| output.status.success()).map(|output| output.stdout)
+    };
+
+    let push = (info.ahead > 0).then(|| run(&["log", "@{u}..HEAD", "--format=%ct"])).flatten().and_then(|out| String::from_utf8_lossy(&out).lines().filter_map(|line| line.trim().parse::<u64>().ok()).min()).map(|seconds| seconds * 1000);
+
+    let commit = (info.changes > 0).then(|| run(&["status", "--porcelain=v1", "-z", "--untracked-files=normal"])).flatten().and_then(|out| {
+        // `git status` names them from the repository's top, which may be above the project.
+        let top = run(&["rev-parse", "--show-toplevel"]).map(|out| String::from_utf8_lossy(&out).trim_end_matches(['\r', '\n']).to_string())?;
+        let mut fields = out.split(|byte| *byte == 0);
+        let mut oldest: Option<u64> = None;
+        for _ in 0..AGED_FILES {
+            let Some(field) = fields.next().filter(|field| field.len() > 3) else {
+                break;
+            };
+            // A rename's old name is a field of its own, after it.
+            if matches!(field[0], b'R' | b'C') || matches!(field[1], b'R' | b'C') {
+                fields.next();
+            }
+            let name = String::from_utf8_lossy(&field[3..]);
+            let Ok(meta) = std::fs::symlink_metadata(Path::new(&top).join(&*name)) else {
+                continue;
+            };
+            let changed = meta.modified().ok().and_then(ms);
+            // A new file may carry an old time of its own (one unpacked, one copied): it waits
+            // here only since it came.
+            let since = if field[0] == b'?' { changed.max(meta.created().ok().and_then(ms)) } else { changed };
+            oldest = match (oldest, since) {
+                (Some(oldest), Some(since)) => Some(oldest.min(since)),
+                (oldest, since) => oldest.or(since),
+            };
+        }
+        oldest
+    });
+    Ages { commit, push }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use std::fs;

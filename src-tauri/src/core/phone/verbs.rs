@@ -166,12 +166,21 @@ impl Core {
         None
     }
 
-    /// A tab's screen as plain rows and the dialog on it.
+    /// Whether tab `id`'s own screen waits for one of its choices to be picked.
+    pub(in crate::core) fn shows_choices(&self, id: u64) -> bool {
+        self.screen_rows(id).is_some_and(|rows| screen::choosing(&rows))
+    }
+
+    /// The dialog on a tab's screen.
     fn phone_dialog(&self, tab: u64, permission: bool) -> Option<screen::Dialog> {
+        screen::dialog(&self.screen_rows(tab)?, permission)
+    }
+
+    fn screen_rows(&self, tab: u64) -> Option<Vec<String>> {
         let (cols, rows) = self.terminal_facts(tab)?.size?;
         // All the tab drew, what is held for a window not showing it too.
         let data = self.terminal_drawn(tab)?;
-        screen::dialog(&screen::rows_of(&data, cols, rows), permission)
+        Some(screen::rows_of(&data, cols, rows))
     }
 
     /// A write grant's minutes: with no key, and in all (Settings › Telefon).

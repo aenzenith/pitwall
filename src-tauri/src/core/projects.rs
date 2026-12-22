@@ -117,6 +117,9 @@ impl Core {
                 projects: kept.projects,
                 order: kept.order,
                 shortcut_keys: kept.shortcut_keys,
+                // By its own commands too (`set_waiting_shortcut`).
+                waiting_shortcut: kept.waiting_shortcut,
+                waiting_shortcut_keys: kept.waiting_shortcut_keys,
                 projects_dir: kept.projects_dir,
                 board_scope: kept.board_scope,
                 board_view: kept.board_view,
@@ -201,6 +204,20 @@ impl Core {
             let mut inner = self.lock();
             inner.settings.shortcut = true;
             inner.settings.shortcut_keys = keys;
+        }
+
+        self.save_settings();
+        self.notify();
+    }
+
+    /// The switch of the shortcut that brings up what waits, and its keys when they are new.
+    pub fn set_waiting_shortcut(&self, on: bool, keys: Option<String>) {
+        {
+            let mut inner = self.lock();
+            inner.settings.waiting_shortcut = on;
+            if let Some(keys) = keys {
+                inner.settings.waiting_shortcut_keys = keys;
+            }
         }
 
         self.save_settings();

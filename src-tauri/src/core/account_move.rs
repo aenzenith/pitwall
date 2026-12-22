@@ -71,6 +71,11 @@ impl Core {
         }
     }
 
+    /// Whether tab `id` stands with `account` (`accounts::MAIN` for the main one).
+    pub(super) fn tab_runs_with(&self, id: u64, account: &str) -> bool {
+        self.account_of_tab(id).is_ok_and(|now| account_word(&now) == account)
+    }
+
     /// The window shows tab `id` with `account`, and the records name it so (`TerminalView::account`).
     pub(super) fn show_tab_account(&self, id: u64, account: &MoveAccount) {
         {

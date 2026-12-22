@@ -25,6 +25,90 @@
     {
       "kind": "new",
       "title": {
+        "en": "Go from one waiting session to the next",
+        "tr": "Bekleyenler arasında tek tek ilerle",
+        "de": "Von einer wartenden Sitzung zur nächsten",
+        "es": "De una sesión en espera a la siguiente",
+        "ru": "Переходите от одной ждущей сессии к другой",
+        "ja": "待っているセッションを次々に確認",
+        "zh-Hans": "逐个处理等待你的会话"
+      },
+      "body": {
+        "en": "With a call open on the Overview, the arrow keys take you to the next one. Turn on its shortcut in Settings and you land on the first from anywhere.",
+        "tr": "Genel bakışta bir çağrı açıkken ok tuşlarıyla sıradakine geçersin. Ayarlardan kısayolunu açarsan her yerden doğruca ilk bekleyene gidersin.",
+        "de": "Ist in der Übersicht ein Aufruf offen, bringen dich die Pfeiltasten zum nächsten. Mit dem Kurzbefehl aus den Einstellungen landest du von überall direkt beim ersten.",
+        "es": "Con una llamada abierta en el Resumen, las flechas te llevan a la siguiente. Activa su atajo en Ajustes y llegarás a la primera desde cualquier lugar.",
+        "ru": "Когда на обзоре открыт вызов, стрелки переведут вас к следующему. Включите сочетание клавиш в настройках, и вы откуда угодно попадёте к первому.",
+        "ja": "概要で呼び出しを開いているときは、矢印キーで次へ進めます。設定でショートカットをオンにすれば、どこからでも最初の 1 件を開けます。",
+        "zh-Hans": "在概览中打开一个呼叫时，用方向键即可跳到下一个。在设置中启用快捷键后，随时随地都能直达第一个。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Commit with one press",
+        "tr": "Tek tuşla commitle",
+        "de": "Mit einem Klick committen",
+        "es": "Haz commit con un clic",
+        "ru": "Коммит в одно нажатие",
+        "ja": "ワンクリックでコミット",
+        "zh-Hans": "一键提交"
+      },
+      "body": {
+        "en": "When an agent finishes, press Commit in the chat or on the Overview and it commits what it changed. It can push or open a pull request too.",
+        "tr": "Ajan işini bitirince sohbette ya da Genel bakışta Commitle'ye bas, yaptığı değişiklikleri commitlesin. İstersen pushlar, PR da açar.",
+        "de": "Ist ein Agent fertig, drückst du im Chat oder in der Übersicht auf Committen, und er committet seine Änderungen. Auf Wunsch pusht er auch oder öffnet einen Pull Request.",
+        "es": "Cuando un agente termina, pulsa Hacer commit en el chat o en el Resumen y guardará lo que cambió. También puede hacer push o abrir un pull request.",
+        "ru": "Когда агент закончит, нажмите «Закоммитить» в чате или на обзоре, и он закоммитит свои изменения. Может и запушить, и открыть pull request.",
+        "ja": "エージェントが作業を終えたら、チャットか概要で「コミット」を押すだけで変更がコミットされます。プッシュやプルリクエストの作成も頼めます。",
+        "zh-Hans": "代理完成后，在聊天或概览中点“提交”，它就会提交自己的更改，也可以推送或创建拉取请求。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Out of fuel? Your sessions pick up again",
+        "tr": "Yakıt bitince yarım kalan iş sürüyor",
+        "de": "Tank leer? Deine Sitzungen machen weiter",
+        "es": "¿Sin combustible? Tus sesiones siguen después",
+        "ru": "Топливо кончилось? Сессии продолжатся",
+        "ja": "燃料が切れても、続きから再開",
+        "zh-Hans": "燃料耗尽后，会话可以接着干"
+      },
+      "body": {
+        "en": "Press Continue in the Overview's Fuel panel: sessions the limit cut off go on by themselves at the refill, or right away with another account.",
+        "tr": "Limitin yarıda kestiği oturumlar için Yakıt panelinde Sürdür'e bas. Dolumda kendiliğinden ya da başka hesabınla hemen devam ederler.",
+        "de": "Drück im Tank-Bereich der Übersicht auf Fortsetzen: Vom Limit unterbrochene Sitzungen machen nach dem Auffüllen von selbst weiter oder sofort mit einem anderen Konto.",
+        "es": "Pulsa Continuar en el panel de combustible del Resumen: las sesiones que cortó el límite siguen solas al recargarse, o al momento con otra cuenta.",
+        "ru": "Нажмите «Продолжить» на панели топлива: прерванные лимитом сессии продолжатся сами после пополнения или сразу с другим аккаунтом.",
+        "ja": "概要の燃料パネルで「続ける」を押すと、上限で止まったセッションが回復時に自動で、または別のアカウントですぐに再開します。",
+        "zh-Hans": "在概览的燃料面板点“继续”：被上限中断的会话会在恢复后自动继续，或立即用另一个账户继续。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "See how long work has been waiting",
+        "tr": "Unuttuğun iş ne zamandır bekliyor, gör",
+        "de": "Sieh, wie lange Arbeit schon wartet",
+        "es": "Mira cuánto lleva esperando tu trabajo",
+        "ru": "Видно, как давно ждёт работа",
+        "ja": "どれだけ放置しているかがわかる",
+        "zh-Hans": "看看工作搁置了多久"
+      },
+      "body": {
+        "en": "The chequered flag now tells you how many days changes have waited for a commit or a push.",
+        "tr": "Damalı bayrak artık commit ya da push bekleyen değişikliklerin kaç gündür beklediğini söylüyor.",
+        "de": "Die Zielflagge zeigt jetzt, seit wie vielen Tagen Änderungen auf einen Commit oder Push warten.",
+        "es": "La bandera a cuadros ahora te dice cuántos días llevan los cambios esperando un commit o un push.",
+        "ru": "Клетчатый флаг теперь показывает, сколько дней изменения ждут коммита или пуша.",
+        "ja": "チェッカーフラッグに、変更がコミットやプッシュを何日待っているかが表示されます。",
+        "zh-Hans": "方格旗现在会告诉你，更改等待提交或推送已有多少天。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Pick whose fuel the Overview shows",
         "tr": "Genel bakışta kimin yakıtı görünsün, sen seç",
         "de": "Wähle, wessen Tank die Übersicht zeigt",

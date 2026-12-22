@@ -29,6 +29,8 @@ pub struct FlagGit {
     pub name: String,
     pub branch: String,
     pub count: u32,
+    /// Since when the oldest of them waits, in ms, once it was read (`git::ages`).
+    pub since: Option<u64>,
 }
 
 /// An agent's session that waits on the user.
@@ -68,6 +70,18 @@ pub struct FlagScheduled {
     /// The earliest of their moments, in ms; none while one of them waits its turn in the
     /// refill's line (`Schedule::line`): it has no moment, and comes before any that has.
     pub at: Option<u64>,
+}
+
+/// A project's sessions told to go on once their usage limit refills (`continues.rs`): the core
+/// tells them then, while Pitwall runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlagContinue {
+    pub path: String,
+    pub name: String,
+    pub sessions: usize,
+    /// The first of their moments, in ms.
+    pub at: u64,
 }
 
 /// A project whose dev server runs (here, or in an editor window), or is on its way up or down.
@@ -113,13 +127,15 @@ pub struct Flag {
     pub review: Vec<FlagReview>,
     /// Listed projects with cards that wait for their moment, in the list's order.
     pub scheduled: Vec<FlagScheduled>,
+    /// Projects with sessions that go on at their refill, the first moment first.
+    pub continues: Vec<FlagContinue>,
     pub running: FlagRunning,
 }
 
 impl Flag {
     /// Nothing is open: a quit goes on at once, and the dialog says so in one line.
     pub fn is_empty(&self) -> bool {
-        self.commit.is_empty() && self.push.is_empty() && self.claude.is_empty() && self.review.is_empty() && self.scheduled.is_empty() && self.running.servers.is_empty() && self.running.commands.is_empty()
+        self.commit.is_empty() && self.push.is_empty() && self.claude.is_empty() && self.review.is_empty() && self.scheduled.is_empty() && self.continues.is_empty() && self.running.servers.is_empty() && self.running.commands.is_empty()
     }
 }
 
@@ -134,13 +150,13 @@ pub struct FlagState {
 
 /// What is open, from the projects as the snapshot has them, the last scan's sessions and the
 /// board's cards. A project muted for notifications counts like any other.
-pub(super) fn gather(projects: &[ProjectView], sessions: &[SessionState], cards: &[Card]) -> Flag {
+pub(super) fn gather(projects: &[ProjectView], sessions: &[SessionState], cards: &[Card], ages: &HashMap<String, git::Ages>, continues: &[(String, u64)]) -> Flag {
     let name = |path: &str| projects.iter().find(|project| project.path == path).map_or_else(|| folder_name(path), |project| project.name.clone());
-    let git = |count: fn(&GitInfo) -> u32| -> Vec<FlagGit> {
+    let git = |count: fn(&GitInfo) -> u32, since: fn(&git::Ages) -> Option<u64>| -> Vec<FlagGit> {
         let rows = projects.iter().filter_map(|project| {
             let info = project.git.as_ref()?;
             let count = count(info);
-            (count > 0).then(|| FlagGit { path: project.path.clone(), name: project.name.clone(), branch: info.branch.clone(), count })
+            (count > 0).then(|| FlagGit { path: project.path.clone(), name: project.name.clone(), branch: info.branch.clone(), count, since: ages.get(&project.path).and_then(since) })
         });
         rows.collect()
     };
@@ -196,6 +212,18 @@ pub(super) fn gather(projects: &[ProjectView], sessions: &[SessionState], cards:
     }
     scheduled.sort_by_key(|row| place(&row.path));
 
+    let mut going: Vec<FlagContinue> = Vec::new();
+    for (path, at) in continues {
+        match going.iter_mut().find(|row| row.path == *path) {
+            Some(row) => {
+                row.sessions += 1;
+                row.at = row.at.min(*at);
+            }
+            None => going.push(FlagContinue { path: path.clone(), name: name(path), sessions: 1, at: *at }),
+        }
+    }
+    going.sort_by_key(|row| row.at);
+
     let servers = projects.iter().filter(|project| matches!(project.status, "running" | "busy"));
     let commands = projects.iter().flat_map(|project| {
         let running = project.commands.iter().filter(|command| matches!(command.status, "running" | "busy"));
@@ -204,11 +232,12 @@ pub(super) fn gather(projects: &[ProjectView], sessions: &[SessionState], cards:
     let stopping = projects.iter().any(|project| project.phase == Some("stopping…") || project.commands.iter().any(|command| command.status == "busy"));
 
     Flag {
-        commit: git(|info| info.changes),
-        push: git(|info| info.ahead),
+        commit: git(|info| info.changes, |ages| ages.commit),
+        push: git(|info| info.ahead, |ages| ages.push),
         claude,
         review,
         scheduled,
+        continues: going,
         running: FlagRunning { servers: servers.map(|project| FlagServer { path: project.path.clone(), name: project.name.clone() }).collect(), commands: commands.collect(), stopping },
     }
 }
@@ -220,16 +249,23 @@ fn holds(at_quit: bool, asked: bool, flag: &Flag) -> bool {
     at_quit && !asked && !flag.is_empty()
 }
 
+/// What a look at a project's Git brings, one after the other.
+enum Read {
+    State(Option<GitInfo>),
+    Ages(git::Ages),
+}
+
 impl Core {
     /// What is still open, as things stand in the core now.
     pub fn flag(&self) -> Flag {
-        let (projects, sessions) = {
+        let (projects, sessions, ages) = {
             let inner = self.lock();
-            (build_snapshot(&inner).projects, inner.scanned.clone())
+            (build_snapshot(&inner).projects, inner.scanned.clone(), inner.git_ages.clone())
         };
+        let continues = self.continues_waiting();
         // The board's lock is never held together with the core's.
         let cards = self.board().cards.clone();
-        gather(&projects, &sessions, &cards)
+        gather(&projects, &sessions, &cards, &ages, &continues)
     }
 
     /// The same, with whether a quit waits on the dialog.
@@ -249,39 +285,59 @@ impl Core {
 
         let count = paths.len();
         let queue = Arc::new(Mutex::new(paths));
-        let (sender, receiver) = mpsc::channel();
+        let (sender, receiver) = mpsc::channel::<(String, Read)>();
         for _ in 0..count.min(READERS) {
             let (queue, sender) = (Arc::clone(&queue), sender.clone());
-            thread::spawn(move || loop {
-                let next = queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).pop();
-                let Some(path) = next else {
-                    return;
-                };
-                let state = git::status(&path);
-                // Nobody waits any more: the rest is left to the next poll.
-                if sender.send((path, state)).is_err() {
-                    return;
+            thread::spawn(move || {
+                let mut open = Vec::new();
+                loop {
+                    let next = queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).pop();
+                    let Some(path) = next else {
+                        break;
+                    };
+                    let state = git::status(&path);
+                    open.extend(state.clone().filter(|info| info.changes > 0 || info.ahead > 0).map(|info| (path.clone(), info)));
+                    // Nobody waits any more: the rest is left to the next poll.
+                    if sender.send((path, Read::State(state))).is_err() {
+                        return;
+                    }
+                }
+                // How old they are comes after every state, and takes none of their time.
+                for (path, info) in open {
+                    let ages = git::ages(&path, &info);
+                    if sender.send((path, Read::Ages(ages))).is_err() {
+                        return;
+                    }
                 }
             });
         }
         drop(sender);
 
         let deadline = Instant::now() + limit;
-        let mut read: Vec<(String, Option<GitInfo>)> = Vec::with_capacity(count);
-        while read.len() < count {
-            match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                Ok(state) => read.push(state),
-                Err(_) => break,
-            }
+        let mut read = Vec::with_capacity(count);
+        while let Ok(one) = receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            read.push(one);
         }
 
         {
             let mut inner = self.lock();
-            for (path, state) in read {
-                match state {
-                    Some(info) => inner.git.insert(path, info),
-                    None => inner.git.remove(&path),
-                };
+            for (path, one) in read {
+                match one {
+                    Read::State(Some(info)) => {
+                        // Nothing waits there any more: no age either.
+                        if info.changes == 0 && info.ahead == 0 {
+                            inner.git_ages.remove(&path);
+                        }
+                        inner.git.insert(path, info);
+                    }
+                    Read::State(None) => {
+                        inner.git.remove(&path);
+                        inner.git_ages.remove(&path);
+                    }
+                    Read::Ages(ages) => {
+                        inner.git_ages.insert(path, ages);
+                    }
+                }
             }
         }
         self.notify();

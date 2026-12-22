@@ -30,7 +30,7 @@ use serde::Deserialize;
 
 use crate::agent::{Agent, AgentWatch, HookState};
 use crate::claude::{
-    is_tool_name, owner, parse_iso_ms, read_seen_books, scan_tail, system_ms, Peek, ScanResult, SeenBook, SessionPhase, SessionState, Turn, TurnKind, ANSWER_SLACK_MS,
+    is_tool_name, owner, parse_iso_ms, read_seen_books, scan_tail, system_ms, LimitCut, Peek, ScanResult, SeenBook, SessionPhase, SessionState, Turn, TurnKind, ANSWER_SLACK_MS,
     EVENT_MAX_AGE_MS, WORKING_WINDOW_MS,
 };
 use crate::registry::now_ms;
@@ -347,6 +347,15 @@ struct TurnPayload {
     started_at: Option<f64>,
     #[serde(deserialize_with = "number")]
     completed_at: Option<f64>,
+    /// Why the turn failed: its kind alone.
+    error: Option<TurnError>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct TurnError {
+    #[serde(deserialize_with = "text")]
+    codex_error_info: Option<String>,
 }
 
 /// The one text a `task_complete` gives: what Codex said at the turn's end.
@@ -380,6 +389,20 @@ struct ItemHead {
 #[serde(default)]
 struct ItemContent {
     content: Vec<Block>,
+}
+
+/// A user message's text blocks with what each is, read only once `ItemHead` said it is the user's.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Asked {
+    content: Vec<Block>,
+    internal_chat_message_metadata_passthrough: AskedKinds,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct AskedKinds {
+    content_item_kinds: Vec<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -502,6 +525,8 @@ struct TurnLine {
     mark: Mark,
     /// The line's time.
     at: u64,
+    /// The turn ended because the usage limit was reached.
+    limit: bool,
 }
 
 /// The last turn line in these lines. Every other line is passed over; of a turn line only its
@@ -528,7 +553,8 @@ fn read_turn(lines: &[&str]) -> Option<TurnLine> {
             _ => continue,
         };
         let at = head.timestamp.as_deref().and_then(parse_iso_ms).or_else(|| seconds.filter(|s| *s > 0.0).map(|s| (s * 1000.0) as u64)).unwrap_or(0);
-        return Some(TurnLine { mark, at });
+        let limit = mark == Mark::Complete && payload.error.is_some_and(|error| error.codex_error_info.as_deref() == Some("usage_limit_exceeded"));
+        return Some(TurnLine { mark, at, limit });
     }
     None
 }
@@ -699,6 +725,57 @@ pub(crate) fn message_in(file: &Path) -> Option<String> {
     scan_tail(file, size, read_last_message)
 }
 
+/// Whether the rollout at `file` ends with a turn the usage limit cut. Codex writes no refill time
+/// there: its limits tell it (`codex_usage`).
+pub(crate) fn limit_cut(file: &Path) -> Option<LimitCut> {
+    let size = stat(file).ok()?.len();
+    look(file);
+    scan_tail(file, size, read_turn).filter(|turn| turn.limit).map(|turn| LimitCut { at: turn.at, resets: None, own: false })
+}
+
+/// What the user last asked in these lines: the text Codex marks as the user's own (`user.text`),
+/// never the instructions and the surroundings it sends along with it. None where it marks none
+/// (an older Codex).
+pub(crate) fn read_last_request(lines: &[&str]) -> Option<String> {
+    for line in lines.iter().rev() {
+        let line = line.trim();
+        if !line.contains("\"user.text\"") {
+            continue;
+        }
+        if serde_json::from_str::<Head>(line).ok().and_then(|head| head.kind).as_deref() != Some("response_item") {
+            continue;
+        }
+        let Ok(WithPayload { payload: item }) = serde_json::from_str::<WithPayload<ItemHead>>(line) else {
+            continue;
+        };
+        if item.kind.as_deref() != Some("message") || item.role.as_deref() != Some("user") {
+            continue;
+        }
+        let Ok(WithPayload { payload }) = serde_json::from_str::<WithPayload<Asked>>(line) else {
+            continue;
+        };
+        let kinds = payload.internal_chat_message_metadata_passthrough.content_item_kinds;
+        let asked: Vec<String> = payload
+            .content
+            .into_iter()
+            .zip(kinds)
+            .filter(|(block, kind)| kind == "user.text" && block.kind.as_deref() == Some("input_text"))
+            .filter_map(|(block, _)| block.text.map(|text| text.trim().to_string()).filter(|text| !text.is_empty()))
+            .collect();
+        if !asked.is_empty() {
+            return Some(asked.join("\n"));
+        }
+    }
+    None
+}
+
+/// What the user last asked in the rollout at `file`: read when asked, never kept or logged.
+pub(crate) fn request_in(file: &Path) -> Option<String> {
+    let size = stat(file).ok()?.len();
+    look(file);
+    scan_tail(file, size, read_last_request)
+}
+
 /// The sessions' names as `/rename` gave them (`$CODEX_HOME/session_index.jsonl`, the latest line
 /// of each id winning), by session id: names only.
 pub fn session_names(home: &Path) -> HashMap<String, String> {
@@ -739,7 +816,7 @@ struct Rollout {
 /// rollouts were last written).
 fn rollout_state(turn: Option<TurnLine>, logged: u64, baseline: u64, recent: u64) -> (SessionPhase, Option<Turn>) {
     match turn {
-        Some(TurnLine { mark: Mark::Complete, at }) if at > baseline => (SessionPhase::Waiting, Some(Turn { kind: TurnKind::Finished, at })),
+        Some(TurnLine { mark: Mark::Complete, at, .. }) if at > baseline => (SessionPhase::Waiting, Some(Turn { kind: TurnKind::Finished, at })),
         Some(TurnLine { mark: Mark::Started, .. }) | None if logged > recent => (SessionPhase::Working, None),
         _ => (SessionPhase::Idle, None),
     }
@@ -1429,7 +1506,7 @@ impl CodexWatch {
             let gone = hook.as_ref().is_some_and(|hook| hook.ppid.is_some()) && running.as_ref().is_some_and(|running| !running.contains(&id));
             // A turn at work by the hook that its rollout says ended or was cut short since the
             // hook's latest event (a `Stop` or `Interrupt` never heard): the rollout decides.
-            if let (Some(hook), Some(TurnLine { mark: Mark::Complete | Mark::Aborted, at })) = (hook.as_mut(), rollout.and_then(|rollout| rollout.turn)) {
+            if let (Some(hook), Some(TurnLine { mark: Mark::Complete | Mark::Aborted, at, .. })) = (hook.as_mut(), rollout.and_then(|rollout| rollout.turn)) {
                 if hook.phase == HookPhase::Working && at > hook.last {
                     hook.phase = HookPhase::Log;
                 }

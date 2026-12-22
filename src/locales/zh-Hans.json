@@ -8,6 +8,19 @@
   "common.cancel": "取消",
   "common.save": "保存",
   "common.close": "关闭",
+  "commit.commit": "提交",
+  "commit.push": "提交并推送",
+  "commit.pr": "创建拉取请求",
+  "commit.more": "更多提交方式",
+  "commit.say": "请提交你在本次会话中所做的更改。",
+  "commit.sayPush": "请提交你在本次会话中所做的更改，并推送该分支。",
+  "commit.sayPr": "请提交你在本次会话中所做的更改，推送该分支并创建拉取请求。",
+  "commit.closeTab": "关闭标签页",
+  "commit.openPr": "打开拉取请求",
+  "commit.copyPr": "复制拉取请求链接",
+  "commit.others": {
+    "other": "此项目中还有 {count} 个会话在工作。"
+  },
   "common.back": "返回",
   "common.expand": "展开",
   "common.collapse": "收起",
@@ -539,6 +552,7 @@
   "settings.languageSystem": "跟随系统（{language}）",
   "settings.launchAtLogin": "登录时启动",
   "settings.shortcutToggle": "在任何地方用快捷键打开快速切换器",
+  "settings.waitingShortcutToggle": "在任何地方用快捷键打开等待你处理的事",
   "settings.shortcut": "快捷键",
   "settings.shortcutChange": "更改快捷键",
   "settings.shortcutRecording": "按下新的快捷键，或按 Escape 取消",
@@ -2881,6 +2895,7 @@
   "core.move.underShell": "Claude 不是直接在这个标签页的 shell 中运行，所以无法移动。",
   "core.move.stillRunning": "这个标签页里的 Claude 没有退出，会话保持原样。",
   "core.move.failed": "无法打开新标签页，会话仍在这里用原账户继续：{error}",
+  "core.move.stayed": "会话无法用另一个账号启动，因此仍使用原来的账号。",
   "core.move.noSession": "这个标签页里没有找到 Claude 会话。",
   "core.error.launchAtLoginDev": "“登录时启动”仅适用于已安装的应用，在开发版本中不可用。",
   "core.error.hookDev": "Hook 仅适用于已安装的应用，在开发版本中不可用。",
@@ -3126,6 +3141,14 @@
   "flag.sessions": {
     "other": "{count} 个会话"
   },
+  "flag.continues": "燃料恢复后继续",
+  "flag.since.today": "今天",
+  "flag.since.days": {
+    "other": "已 {count} 天"
+  },
+  "flag.since.weeks": {
+    "other": "已 {count} 周"
+  },
   "flag.servers": {
     "other": "{count} 个服务器"
   },
@@ -3193,6 +3216,7 @@
   "start.givenAtDay": "将于{day} {time} 交出",
   "start.givenAfterDay": "{day} {time} 之后 · 第 {place} 位",
   "core.start.noRefill": "没有可等待的恢复时间。",
+  "core.continue.prompt": "你因用量上限中途停下，现在可以继续工作了。请从中断的地方继续。",
   "flag.scheduled": "燃料恢复后交出",
   "flag.claude.codex": "Codex 正在等你",
   "flag.claude.antigravity": "Antigravity 正在等你",
@@ -4335,6 +4359,8 @@
   "overview.road.permission": "授权",
   "overview.road.asking": "提问",
   "overview.road.finished": "完成",
+  "overview.road.decision": "待决定",
+  "overview.road.cut": "燃料耗尽",
   "overview.road.blocked": "已拦截",
   "overview.road.background": "后台运行",
   "overview.road.background.shell": "Shell",
@@ -4379,6 +4405,23 @@
   "overview.fuel.pace": "按此速度，到 {time} 还剩 {share}。",
   "overview.fuel.paceShort": "按此速度，{time} 恢复之前就会用完。",
   "overview.fuel.empty": "燃料已耗尽。",
+  "overview.fuel.cut": {
+    "other": "{count} 个会话中断"
+  },
+  "overview.fuel.continue": "继续",
+  "overview.fuel.continueNow": "立即继续",
+  "overview.fuel.atRefill": "恢复后继续",
+  "overview.fuel.atRefillHint": "将在 {time} 依次继续。",
+  "overview.fuel.withAccount": "立即用 {name} 继续",
+  "overview.fuel.withAccountHint": "该账户还剩 {share}。",
+  "overview.fuel.pickSome": "选择会话…",
+  "overview.fuel.pick": "要继续的会话",
+  "overview.fuel.dueAt": {
+    "other": "{count} 个将在 {time} 继续"
+  },
+  "overview.fuel.continuing": "正在继续…",
+  "overview.fuel.own": "额度恢复后 Claude Code 会自行继续",
+  "overview.fuel.letGo": "不自动继续",
   "overview.ahead": "前方",
   "overview.ahead.in": "{time}后",
   "overview.meeting.on": "会议中",
@@ -4428,13 +4471,18 @@
   "overview.call.saidHead.antigravity": "Antigravity 的最后一条消息",
   "overview.call.changes": "查看更改",
   "overview.call.finishedAgo": "{ago}完成",
+  "overview.call.prev": "上一个：{name}",
+  "overview.call.next": "下一个：{name}",
+  "overview.call.asked": "你最后的请求",
+  "overview.call.canvas": {
+    "other": "有一个画布，等待你做 {count} 个决定。"
+  },
+  "overview.call.canvasNote": "有一个画布等你查看。",
   "overview.call.reply": "回复",
   "overview.call.replyPlaceholder": "回复 Claude…",
   "overview.call.replyPlaceholder.codex": "回复 Codex…",
   "overview.call.replyPlaceholder.antigravity": "回复 Antigravity…",
   "overview.call.toTerminal": "在终端中打开",
-  "overview.call.keyReply": "回复",
-  "overview.call.keyTerminal": "终端",
   "overview.call.keyBack": "返回",
   "overview.call.blockedHead": "自动模式已拦截",
   "overview.call.allowOnce": "允许一次",
@@ -5152,7 +5200,7 @@
   "assistant.error.folder": "Delta 需要项目文件夹，但还没有选择。",
   "assistant.error.agentOff": "Delta 的智能体已关闭，可在 设置 › 智能体 中开启，或为 Delta 选择另一个。",
   "assistant.error.files": "无法写入 Delta 的文件：{error}",
-  "assistant.brief.message": "到了用户设定的早间简报时间。请汇总等待用户处理的事（正在提问或等待权限的会话）、红色的 CI 运行、待审查的卡片、剩余燃料，以及从昨天起一直开着的标签页，用本消息的语言写成五行简短的编号条目，每行一个主题。不要执行任何操作。",
+  "assistant.brief.message": "到了用户设定的早间简报时间。请汇总等待用户处理的事（正在提问或等待权限的会话）、红色的 CI 运行、待审查的卡片、剩余燃料、更改或提交已搁置多日的项目，以及从昨天起一直开着的标签页，用本消息的语言写成五行简短的编号条目，每行一个主题。不要执行任何操作。",
   "assistant.brief.row": "早间简报 · {at}",
   "assistant.brief.ready": "早间简报已送达 · {at}，点一下就能看到。",
   "settings.assistant.brief.part": "早间简报",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
@@ -75,10 +75,13 @@ watch(snapshot, soon);
 
 /* ---------- the parts ---------- */
 
+/** How long the oldest of a project's changes or commits has waited, and whether that is long. */
+type Age = { text: string; old: boolean };
+
 type Row =
-  | { key: string; part: "commit" | "push"; path: string; name: string; branch: string; count: string; label: string }
+  | { key: string; part: "commit" | "push"; path: string; name: string; branch: string; age: Age | null; count: string; label: string }
   | { key: string; part: "claude"; path: string; name: string; session: string; status: string; tool: { before: string; name: string; after: string } | null; label: string }
-  | { key: string; part: "review" | "scheduled"; path: string; name: string; count: string; label: string }
+  | { key: string; part: "review" | "scheduled" | "continues"; path: string; name: string; count: string; label: string }
   | { key: string; part: "running"; name: string; sub: string };
 
 /** `key`: told apart where one part comes once an agent (Claude's, Codex's sessions). */
@@ -95,6 +98,19 @@ function lasting(since: number): string {
   return duration(Math.max(now.value - since, 1));
 }
 
+const DAY = 86_400_000;
+/** Whole days from which a wait is told in the warning's colour. */
+const OLD_DAYS = 7;
+
+/** Since when a project's Git line waits, in days, past two weeks in weeks. */
+function age(since: number | null): Age | null {
+  if (since === null || since === undefined) return null;
+  const midnight = (at: number): number => new Date(at).setHours(0, 0, 0, 0);
+  const days = Math.max(0, Math.round((midnight(now.value) - midnight(since)) / DAY));
+  const text = days === 0 ? t("flag.since.today") : days < 14 ? t("flag.since.days", { count: days }) : t("flag.since.weeks", { count: Math.floor(days / 7) });
+  return { text, old: days >= OLD_DAYS };
+}
+
 const parts = computed<Part[]>(() => {
   const open = flag.value;
   const list: Part[] = [];
@@ -104,7 +120,7 @@ const parts = computed<Part[]>(() => {
       id: "commit",
       label: t("flag.commit"),
       count: t("flag.projects", { count: open.commit.length }),
-      rows: open.commit.map((row) => ({ key: `commit\u001f${row.path}`, part: "commit", path: row.path, name: row.name, branch: row.branch, count: t("flag.changes", { count: row.count }), label: t("flag.openEditor", { name: row.name }) })),
+      rows: open.commit.map((row) => ({ key: `commit\u001f${row.path}`, part: "commit", path: row.path, name: row.name, branch: row.branch, age: age(row.since), count: t("flag.changes", { count: row.count }), label: t("flag.openEditor", { name: row.name }) })),
     });
   }
   if (open.push.length) {
@@ -112,7 +128,7 @@ const parts = computed<Part[]>(() => {
       id: "push",
       label: t("flag.push"),
       count: t("flag.projects", { count: open.push.length }),
-      rows: open.push.map((row) => ({ key: `push\u001f${row.path}`, part: "push", path: row.path, name: row.name, branch: row.branch, count: t("flag.commits", { count: row.count }), label: t("flag.openTerminal", { name: row.name }) })),
+      rows: open.push.map((row) => ({ key: `push\u001f${row.path}`, part: "push", path: row.path, name: row.name, branch: row.branch, age: age(row.since), count: t("flag.commits", { count: row.count }), label: t("flag.openTerminal", { name: row.name }) })),
     });
   }
   // Where the agents wait on you: a part each, Claude's first, counted alike.
@@ -157,6 +173,17 @@ const parts = computed<Part[]>(() => {
       label: t("flag.scheduled"),
       count: t("flag.cards", { count: open.scheduled.reduce((sum, row) => sum + row.cards, 0) }),
       rows: open.scheduled.map((row) => ({ key: `scheduled\u001f${row.path}`, part: "scheduled", path: row.path, name: row.name, count: count(row), label: t("flag.openBoard", { name: row.name }) })),
+    });
+  }
+
+  // Sessions told to go on once their limit refills: Pitwall tells them, so a quit loses them.
+  const continues = open.continues ?? [];
+  if (continues.length) {
+    list.push({
+      id: "continues",
+      label: t("flag.continues"),
+      count: t("flag.sessions", { count: continues.reduce((sum, row) => sum + row.sessions, 0) }),
+      rows: continues.map((row) => ({ key: `continues\u001f${row.path}`, part: "continues", path: row.path, name: row.name, count: `${t("flag.sessions", { count: row.sessions })} · ${clock(row.at)}`, label: t("flag.bringUp", { name: row.name }) })),
     });
   }
 
@@ -286,6 +313,11 @@ async function run(row: Row): Promise<void> {
       else if (cardRequest.value?.id === "" && cardRequest.value.path === row.path) cardRequest.value = null;
       return;
     }
+    // Where they stand: the project's terminals.
+    case "continues":
+      close();
+      void emitTo("main", "focus-terminal", { path: row.path });
+      return;
     case "running":
       return stopAll();
   }
@@ -446,7 +478,7 @@ onBeforeUnmount(() => {
                   <path d="M12 19V5M6 11l6-6 6 6" />
                 </svg>
                 <Icon v-else-if="row.part === 'review'" name="board" :size="13" />
-                <Icon v-else-if="row.part === 'scheduled'" name="clock" :size="13" />
+                <Icon v-else-if="row.part === 'scheduled' || row.part === 'continues'" name="clock" :size="13" />
                 <span v-else :class="['dot', row.part]"></span>
               </span>
               <span class="name" role="gridcell" :title="row.name">{{ row.name }}</span>
@@ -454,6 +486,7 @@ onBeforeUnmount(() => {
               <template v-if="row.part === 'commit' || row.part === 'push'">
                 <span class="sub" role="gridcell" :title="row.branch">{{ row.branch }}</span>
                 <span class="grow"></span>
+                <span v-if="row.age" :class="['age', { old: row.age.old }]" role="gridcell">{{ row.age.text }}</span>
                 <span class="count" role="gridcell">{{ row.count }}</span>
                 <button type="button" data-h="btn" data-quiet class="icon" tabindex="-1" :aria-label="row.label" :title="row.label" :disabled="busy === row.key" :aria-busy="busy === row.key" @click.stop="run(row)">
                   <Spinner v-if="busy === row.key" :size="12" />
@@ -478,7 +511,7 @@ onBeforeUnmount(() => {
                 </button>
               </template>
 
-              <template v-else-if="row.part === 'review' || row.part === 'scheduled'">
+              <template v-else-if="row.part === 'review' || row.part === 'scheduled' || row.part === 'continues'">
                 <span class="grow"></span>
                 <span class="count" role="gridcell">{{ row.count }}</span>
                 <button type="button" data-h="btn" data-quiet class="icon" tabindex="-1" :aria-label="row.label" :title="row.label" :disabled="busy === row.key" :aria-busy="busy === row.key" @click.stop="run(row)">
@@ -730,6 +763,19 @@ onBeforeUnmount(() => {
 
 .count {
   color: var(--soft);
+}
+
+/* Since when it waits, before how much. */
+.age {
+  flex-shrink: 0;
+  margin-right: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.age.old {
+  color: var(--warn-text);
 }
 
 /* What Claude waits with has the room the project's name leaves, and stands at its right end.

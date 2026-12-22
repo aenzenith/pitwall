@@ -254,6 +254,37 @@ pub async fn claude_last_message(app: AppHandle, session: String) -> Option<Stri
     tauri::async_runtime::spawn_blocking(move || core.last_message(&session)).await.ok().flatten()
 }
 
+/// What the user last asked in a session, for the Overview's call of one that finished a while ago:
+/// read from its log off the main thread, never kept.
+#[tauri::command]
+pub async fn last_request(app: AppHandle, session: String) -> Option<String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.last_request(&session)).await.ok().flatten()
+}
+
+/// The sessions their usage limit cut go on once it refills (`core/continues.rs`): the moment is
+/// the core's own reading, never the window's.
+#[tauri::command]
+pub fn continue_at_refill(state: State<'_, AppState>, sessions: Vec<String>) -> Result<(), String> {
+    match state.core.continue_at_refill(&sessions, |agent, account, cut| state.fuel.refill_after(agent, account, cut)) {
+        0 => Err(t!("core.start.noRefill")),
+        _ => Ok(()),
+    }
+}
+
+/// They go on now, with `account` when one is named (each moved to it first). Off the main thread.
+#[tauri::command]
+pub async fn continue_now(app: AppHandle, sessions: Vec<String>, account: Option<String>) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.continue_now(&sessions, account.as_deref())).await.map_err(|error| error.to_string())?.map(|_| ())
+}
+
+/// They don't go on by themselves any more.
+#[tauri::command]
+pub fn continue_let_go(state: State<'_, AppState>, sessions: Vec<String>) {
+    state.core.continue_let_go(&sessions);
+}
+
 /* ---------- project terminals ---------- */
 
 /// `start`: for an agent's tab, the agent and its model and mode chosen from the "+" menu (a
@@ -603,6 +634,26 @@ pub fn set_shortcut(app: AppHandle, state: State<'_, AppState>, keys: String) ->
     let taken = crate::shortcuts::take(&app, crate::shortcuts::Which::Switcher, &keys, &state.core.settings());
     if taken.is_ok() {
         state.core.set_shortcut_keys(keys);
+    }
+    crate::shortcuts::resume(&app, &state.core);
+    taken
+}
+
+/// Whether a global shortcut of its own brings up the first session that waits on the user. An
+/// error when its keys can't be registered, and the switch stays off.
+#[tauri::command]
+pub fn waiting_shortcut_on(app: AppHandle, state: State<'_, AppState>, on: bool) -> Result<(), String> {
+    crate::shortcuts::apply(&app, crate::shortcuts::Which::Waiting, on, &state.core.settings().waiting_shortcut_keys)?;
+    state.core.set_waiting_shortcut(on, None);
+    Ok(())
+}
+
+/// New keys for it, which is on from then; the old ones come back when they can't be had.
+#[tauri::command]
+pub fn waiting_shortcut(app: AppHandle, state: State<'_, AppState>, keys: String) -> Result<(), String> {
+    let taken = crate::shortcuts::take(&app, crate::shortcuts::Which::Waiting, &keys, &state.core.settings());
+    if taken.is_ok() {
+        state.core.set_waiting_shortcut(true, Some(keys));
     }
     crate::shortcuts::resume(&app, &state.core);
     taken
@@ -2843,6 +2894,13 @@ pub async fn hosts_log(app: AppHandle, path: String) -> Result<crate::core::RunL
 #[tauri::command]
 pub fn hosts_open(state: State<'_, AppState>, path: String, what: String, id: Option<u64>) -> Result<(), String> {
     state.core.hosts_open(&path, &what, id)
+}
+
+/// A project's pull request's address on the clipboard.
+#[tauri::command]
+pub fn hosts_copy_pr(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<(), String> {
+    crate::copy_text(&app, state.core.hosts_pr_page(&path)?);
+    Ok(())
 }
 
 /// "Claude'a ver": the run's card at the top of the project's "Up next"; the window gives it.

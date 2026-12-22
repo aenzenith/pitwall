@@ -727,6 +727,13 @@ impl Fuel {
         agent.module().refill(&self.limits_in_use(core, agent)?)
     }
 
+    /// When a session cut at `cut` on `agent`'s `account` can go on: the last refill still ahead of
+    /// the windows that ran out; now, once a reading newer than the cut has none run out; else the
+    /// refill a card waits for.
+    pub fn refill_after(&self, agent: Agent, account: &str, cut: u64) -> Option<u64> {
+        refill_after_cut(&agent.module().fuel(self).of(agent, account)?, cut, now_ms()).or_else(|| self.refill_of(agent))
+    }
+
     /// The week's limit through `date`: from the day's file the first time the day is met.
     fn week_of(&self, core: &Core, date: &str) -> std::sync::MutexGuard<'_, WeekDay> {
         let mut week = lock(&self.week);
@@ -870,6 +877,17 @@ pub fn refill_in(state: &UsageState, windows: &[&str]) -> Option<u64> {
     let held = &state.usage.as_ref()?.windows;
     let lead = windows.iter().find_map(|id| held.iter().find(|window| window.id == *id))?;
     u64::try_from(lead.resets_at?).ok().filter(|at| *at > now_ms())
+}
+
+/// `Fuel::refill_after` of one reading.
+fn refill_after_cut(state: &UsageState, cut: u64, now: u64) -> Option<u64> {
+    let windows = &state.usage.as_ref()?.windows;
+    let ahead = |window: &Window| window.resets_at.and_then(|at| u64::try_from(at).ok()).filter(|at| *at > now);
+    let out = windows.iter().filter(|window| matches!(window.id.as_str(), "five_hour" | "seven_day") && window.used >= 99.5);
+    let last = out.clone().filter_map(ahead).max();
+    let read = state.fetched_at.and_then(|at| u64::try_from(at).ok()).unwrap_or(0);
+    let over = if out.clone().count() > 0 { out.clone().all(|window| window.resets_at.is_some()) } else { read > cut };
+    last.or_else(|| over.then_some(now))
 }
 
 /// What the laps take of a reading (`Core::laps_fuel`): the week's share used as the page shows
