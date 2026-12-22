@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.46.0](https://github.com/aenzenith/pitwall/compare/v1.45.0...v1.46.0) (2026-12-22)
+
+
+### Features
+
+* **fuel:** Antigravity's fuel shows beside Claude's and Codex's ([4e8ef48](https://github.com/aenzenith/pitwall/commit/4e8ef489dd26081fe0d6297c4f0c1d29221ae84d))
+
+
+### Bug Fixes
+
+* **phone:** a dialog that didn't change takes the phone's answer, and a new address keeps the Mac ([61838e9](https://github.com/aenzenith/pitwall/commit/61838e9708fab7b2795bb76d6cb7a19d6580989e))
+* **radio:** a call from Antigravity knows its own session and tab ([4a43893](https://github.com/aenzenith/pitwall/commit/4a4389331b1088dcbb6fd6f76d75a76f46b87d11))
+
 ## [1.45.0](https://github.com/aenzenith/pitwall/compare/v1.44.0...v1.45.0) (2026-12-22)
 
 
