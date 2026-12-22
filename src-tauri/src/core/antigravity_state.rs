@@ -22,7 +22,7 @@ const READ_EVERY: Duration = Duration::from_secs(30);
 /// it starts (its sign-in check), before any conversation.
 const WAIT_SETTLES: Duration = Duration::from_secs(1);
 /// How long a list of its models is held.
-const MODELS_FOR: Duration = Duration::from_secs(60 * 60);
+pub(super) const MODELS_FOR: Duration = Duration::from_secs(60 * 60);
 
 /// The conversations of `tied` whose `agy` runs, by id: the nearest `agy` at or above the hook's
 /// parent. One `agy` holds one conversation at a time: of those tied to it, the one started last.

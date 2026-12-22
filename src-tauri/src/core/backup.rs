@@ -1455,7 +1455,7 @@ mod tests {
         // The mode a Codex chat last took here stays: no file starts one that writes unasked.
         assert_eq!(settings.chat.codex_mode, "readOnly");
         let codex_project = settings.project(theirs);
-        assert_eq!((codex_project.agent, codex_project.codex_model, codex_project.codex_mode), (Agent::Codex.into(), Some(crate::start::CodexModel::Sol), crate::start::CodexMode::ReadOnly));
+        assert_eq!((codex_project.agent, codex_project.codex_model, codex_project.codex_mode), (Agent::Codex.into(), crate::start::CodexModel::parse("gpt-6.1-sol"), crate::start::CodexMode::ReadOnly));
         // Projects, their settings and teams: the file's beside those that were here, and the
         // project both teams named is in the file's alone.
         assert_eq!(listed(&core), [here, theirs]);

@@ -151,8 +151,9 @@ const fn price(input: f64, output: f64, read: f64, fast: f64) -> Price {
 }
 
 /// API prices from platform.claude.com/docs/en/about-claude/pricing, by family and version.
-/// Cache reads are 0.1× input except on Fable and Mythos 5.2 and 5.1 (0.025×) and Opus 5.5
-/// (0.05×). Fast mode costs double on Fable 5.2, Mythos 5.2 and Opus 5.5, 5 and 4.8; Opus 4.6
+/// Cache reads are 0.1× input except on Fable and Mythos 5.2 and 5.1 (0.025×) and Opus
+/// and Sonnet 5.6 and 5.5 (0.05×). Fast mode costs double on Fable 5.2, Mythos 5.2 and Opus 5.6,
+/// 5.5, 5 and 4.8; Opus 4.6
 /// bills it at standard rates. Haiku 5.5 has two rate cards: a prompt over 100K tokens costs
 /// five times as much.
 const PRICES: &[(&str, (u32, u32), Price)] = &[
@@ -162,6 +163,7 @@ const PRICES: &[(&str, (u32, u32), Price)] = &[
     ("mythos", (5, 1), price(10.0, 50.0, 0.25, 1.0)),
     ("fable", (5, 0), price(10.0, 50.0, 1.0, 1.0)),
     ("mythos", (5, 0), price(10.0, 50.0, 1.0, 1.0)),
+    ("opus", (5, 6), price(4.0, 20.0, 0.20, 2.0)),
     ("opus", (5, 5), price(4.0, 20.0, 0.20, 2.0)),
     ("opus", (5, 0), price(5.0, 25.0, 0.50, 2.0)),
     ("opus", (4, 8), price(5.0, 25.0, 0.50, 2.0)),
@@ -170,7 +172,8 @@ const PRICES: &[(&str, (u32, u32), Price)] = &[
     ("opus", (4, 5), price(5.0, 25.0, 0.50, 1.0)),
     ("opus", (4, 1), price(15.0, 75.0, 1.50, 1.0)),
     ("opus", (4, 0), price(15.0, 75.0, 1.50, 1.0)),
-    ("sonnet", (5, 5), price(2.0, 10.0, 0.20, 1.0)),
+    ("sonnet", (5, 6), price(2.0, 10.0, 0.10, 1.0)),
+    ("sonnet", (5, 5), price(2.0, 10.0, 0.10, 1.0)),
     ("sonnet", (5, 0), price(2.0, 10.0, 0.20, 1.0)),
     ("sonnet", (4, 6), price(3.0, 15.0, 0.30, 1.0)),
     ("sonnet", (4, 5), price(3.0, 15.0, 0.30, 1.0)),
@@ -914,7 +917,7 @@ mod tests {
                 sidechain(anonymous(reply(now, "s1", "m3", "r3", "claude-haiku-4-5", usage(10, 0)))),
             ],
         );
-        write(&project.join("s2.jsonl"), &[anonymous(reply(now, "s2", "m4", "r4", "claude-opus-5-6", usage(7, 0)))]);
+        write(&project.join("s2.jsonl"), &[anonymous(reply(now, "s2", "m4", "r4", "claude-opus-9-9", usage(7, 0)))]);
 
         let mut spend = Spend::new(tmp.path().to_path_buf());
         spend.refresh_at(now);
@@ -1008,7 +1011,7 @@ mod tests {
             &tmp.path().join("p/s.jsonl"),
             &[
                 reply(now, "s", "a", "ra", "claude-sonnet-4-5", million.clone()),
-                reply(now, "s", "b", "rb", "claude-opus-5-6", million.clone()),
+                reply(now, "s", "b", "rb", "claude-opus-9-9", million.clone()),
                 reply(now, "s", "c", "rc", "claude-3-opus-20240229", million),
             ],
         );
@@ -1018,9 +1021,9 @@ mod tests {
         let today = spend.today();
         assert_eq!(today.tokens.input, 3_000_000);
         assert!(close(today.cost_usd, 3.0));
-        assert_eq!(today.unpriced_models, ["claude-3-opus-20240229", "claude-opus-5-6"]);
-        assert!(!row(&today, "claude-opus-5-6").priced);
-        assert_eq!(row(&today, "claude-opus-5-6").cost_usd, 0.0);
+        assert_eq!(today.unpriced_models, ["claude-3-opus-20240229", "claude-opus-9-9"]);
+        assert!(!row(&today, "claude-opus-9-9").priced);
+        assert_eq!(row(&today, "claude-opus-9-9").cost_usd, 0.0);
     }
 
     #[test]
@@ -1032,6 +1035,8 @@ mod tests {
         // Opus 5.5: 4 in, 20 out, 5 and 8 for 5m and 1h writes, 0.20 for reads.
         assert!(close(cost("claude-opus-5-5", million(m, m, m, m, m), false), 37.2));
         assert!(close(cost("claude-opus-5-5", million(m, 0, 0, 0, 0), true), 8.0));
+        assert!(close(cost("claude-opus-5-6", million(m, m, m, m, m), false), 37.2));
+        assert!(close(cost("claude-sonnet-5-6", million(m, m, m, m, m), false), 18.6));
         assert!(close(cost("claude-opus-4-6", million(m, 0, 0, 0, 0), true), 5.0), "Opus 4.6 bills fast mode at standard rates");
         // Fable 5.2: 8 in, 40 out, 10 and 16 for writes, 0.20 for reads; fast mode doubles it.
         assert!(close(cost("claude-fable-5-2", million(m, m, m, m, m), false), 74.2));

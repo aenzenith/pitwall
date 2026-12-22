@@ -637,6 +637,11 @@ impl Core {
             if !self.agent_on(agent) {
                 return Err(format!("{} is off in Pitwall (Settings › Agents), so no job is given to it.", agent.name()));
             }
+            let (_, folder) = self.lap_account(&lap);
+            let named = given.model.as_deref().filter(|model| *model != "default");
+            if let Some(why) = named.and_then(|model| self.model_refused(agent, model, folder.as_deref())) {
+                return Err(why);
+            }
             lap.start = started(lap.start, given.model.as_deref(), given.mode.as_deref())?;
             if lap.prompt.trim().is_empty() {
                 return Err("A job with an agent needs a `prompt`: what the agent should do.".into());

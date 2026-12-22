@@ -10,7 +10,7 @@ import { t, type Key } from "./i18n";
 import { api } from "./store";
 import type { AgentFuel, AgentsFuel, AssistantSettings, ClaudeStart, DayProject, DaySpend, DaySummary, Fuel, PastSession, ProjectSettings, ProjectSpend, RadioState, Resumed, Settings, UsageState, ClaudeAccount } from "./types";
 import type { Agent } from "./types";
-import { agyModelName } from "./agyModels";
+import { askedModelName } from "./agentModels";
 import type { ChatSettings } from "./chat/wire";
 import { ACP_MODES, CODEX_MODES as CODEX_CHAT_MODES } from "./chat/agent";
 
@@ -453,7 +453,7 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
     ...laterStart("antigravity"),
     pickKept: true,
     assistantModel: null,
-    modelName: (model) => (model ? agyModelName(model) : t("start.agyModel.auto")),
+    modelName: (model) => (model ? askedModelName("antigravity", model) : t("start.agyModel.auto")),
     monoModels: false,
     modelWeeks: false,
     modeKey: (mode) => AGY_MODES[mode] ?? "start.mode.normal",

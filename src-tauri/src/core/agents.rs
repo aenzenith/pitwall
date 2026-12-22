@@ -430,6 +430,18 @@ impl Core {
         agent_on(&self.lock(), agent)
     }
 
+    /// `agent`'s models as its own CLI lists them for the account in use (`Caps::asks_models`).
+    pub fn agent_models(&self, agent: Agent) -> Result<Vec<(String, String)>, ModelsProblem> {
+        match agent {
+            Agent::Antigravity => self.antigravity_models(),
+            Agent::Codex => {
+                let account = crate::accounts::start_of(&self.lock().settings, agent, None).ok().flatten();
+                self.codex_models(account.as_ref().map(|(_, dir)| dir.as_path()))
+            }
+            Agent::Claude => Err(ModelsProblem::None),
+        }
+    }
+
     /// The folder of `agent`'s main account.
     pub fn agent_folder(&self, agent: Agent) -> PathBuf {
         agent.module().folder(&self.cfg).unwrap_or_default()

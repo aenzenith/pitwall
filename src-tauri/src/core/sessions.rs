@@ -214,6 +214,9 @@ pub struct SessionsView {
     pub unlisted: usize,
 }
 
+/// An agent's models as its CLI last listed them, id and name, and when.
+pub(super) type ModelsRead = (Instant, Vec<(String, String)>);
+
 /// What the page keeps between two requests.
 #[derive(Default)]
 pub(super) struct SessionsCache {
@@ -247,7 +250,10 @@ pub(super) struct SessionsCache {
     pub(super) agy_at: Option<Instant>,
     pub(super) agy_stale: bool,
     /// Its models as `agy models` last listed them, and when.
-    pub(super) agy_models: Option<(Instant, Vec<(String, String)>)>,
+    pub(super) agy_models: Option<ModelsRead>,
+    /// Codex's models as its app server last listed them, and when, by the account's folder (none:
+    /// the main one's).
+    pub(super) codex_models: HashMap<Option<PathBuf>, ModelsRead>,
     /// The shells of the tabs that just went (`Core::tab_gone`), and when: what ran under one is
     /// ending with it, so it runs no more.
     pub(super) gone_shells: Vec<(u32, Instant)>,

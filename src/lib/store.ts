@@ -998,8 +998,8 @@ export const api = {
   uninstallCodexHook: () => invoke("uninstall_codex_hook"),
   installAntigravityHook: () => invoke("install_antigravity_hook"),
   uninstallAntigravityHook: () => invoke("uninstall_antigravity_hook"),
-  /** Antigravity's models as `agy models` lists them, `[slug, name]`; refused with why there are none. */
-  antigravityModels: () => invoke<[string, string][]>("antigravity_models"),
+  /** The models of an agent that is asked for them, `[id, name]`; refused with why there are none. */
+  agentModels: (agent: import("./types").Agent) => invoke<[string, string][]>("agent_models", { agent }),
   resumeAntigravity: (path: string, session: string) => invoke<import("./types").Resumed>("resume_antigravity", { path, session }),
   agentRadioState: (agent: import("./types").Agent) => invoke<RadioState>("agent_radio_state", { agent }),
   agentRadioSet: (agent: import("./types").Agent, on: boolean) => invoke<RadioState>("agent_radio_set", { agent, on }),

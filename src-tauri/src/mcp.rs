@@ -319,7 +319,7 @@ pub const TOOLS: &[Tool] = &[
                     "required": ["kind"],
                 },
                 "agent": { "type": "string", "enum": ["claude", "codex", "antigravity"], "description": "The agent it gives the prompt to. Yours when left out. Antigravity runs only in a tab." },
-                "model": { "type": "string", "description": "Claude: fable, opus, sonnet or haiku. Codex: gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra or gpt-6-luna. Antigravity: a model as `agy models` lists it. default: the agent's own choice. The project's when left out." },
+                "model": { "type": "string", "description": "Claude: fable, opus, sonnet or haiku. Codex: a model's id as Codex lists it, such as gpt-6.3-astra. Antigravity: a model as `agy models` lists it. default: the agent's own choice. The project's when left out." },
                 "mode": { "type": "string", "enum": ["normal", "plan", "acceptEdits", "readOnly", "asks"], "description": "Claude: normal, plan or acceptEdits. Codex: normal or readOnly. Antigravity: normal, asks or plan. The project's when left out." },
                 "where": { "type": "string", "enum": ["tab", "background"], "description": "In a tab of Pitwall's, where it may ask for permissions (the default), or in the background, read-only." },
                 "carry": { "type": "boolean", "description": "The last run's result goes into the next run's prompt." },
@@ -444,7 +444,7 @@ pub const TOOLS: &[Tool] = &[
                 "prompt": { "type": "string", "description": "Its first job." },
                 "model": {
                     "type": "string",
-                    "description": "Claude (and a chat): fable, opus, sonnet or haiku. Codex (and a Codex chat): gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra or gpt-6-luna. Antigravity: a model as `agy models` lists it. The project's own when left out.",
+                    "description": "Claude (and a chat): fable, opus, sonnet or haiku. Codex (and a Codex chat): a model's id as Codex lists it, such as gpt-6.3-astra. Antigravity: a model as `agy models` lists it. The project's own when left out.",
                 },
                 "mode": {
                     "type": "string",

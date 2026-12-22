@@ -1599,7 +1599,7 @@ export type AgentCaps = {
   assistant?: boolean;
   /** It answers in the background, read-only and with no tab (a lap's run there, a mail's draft). */
   background: boolean;
-  /** Its models are asked of the agent itself (`agy models`), not of a list of Pitwall's. */
+  /** Its models are asked of the agent itself (lib/agentModels); `AgentInfo.models` is what is offered until it answered. */
   asksModels: boolean;
   /** Its dialogs are read off its tab's screen, for the Overview's call and the phone to answer. */
   dialogs: boolean;

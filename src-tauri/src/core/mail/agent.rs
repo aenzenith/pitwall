@@ -107,7 +107,7 @@ impl Core {
             _ => self.mail_free_dir().ok_or(Problem::Agent)?,
         };
         let session = (agent.profile().session_id == SessionId::Given).then(crate::start::new_uuid);
-        let args = agent.module().once_args(start, session.as_deref(), project.is_some()).ok_or(Problem::Agent)?;
+        let args = agent.module().once_args(self.start_listed(start, None), session.as_deref(), project.is_some()).ok_or(Problem::Agent)?;
         let program = crate::process::terminal_program(agent.profile().program).ok_or(Problem::Agent)?;
         let mut command = crate::process::terminal_command(&program, &[]);
         command.args(&args).current_dir(&dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());

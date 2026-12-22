@@ -641,7 +641,7 @@ impl Core {
         }
         let shell_path = CommandBuilder::new_default_prog().get_shell();
         let mut command = match launch {
-            Launch::Agent { prompt, start, images, session } => start_command(&shell_path, prompt.as_deref(), *start, images.as_deref(), session.as_deref()),
+            Launch::Agent { prompt, start, images, session } => start_command(&shell_path, prompt.as_deref(), self.start_listed(*start, account.as_ref().map(|(_, dir)| dir.as_path())), images.as_deref(), session.as_deref()),
             Launch::Resume { agent: Agent::Antigravity, session, .. } => resume_command(&shell_path, Agent::Antigravity, session, agy)?,
             Launch::Resume { agent, session, start } => resume_command(&shell_path, *agent, session, *start)?,
             Launch::Shell { .. } => shells::command(shell, elevated)?,
@@ -2037,17 +2037,17 @@ mod tests {
     ];
 
     /// Every way a Codex session starts, the same way, after `codex --no-daemon`.
-    const CODEX_STARTS: [(Option<CodexModel>, CodexMode, &str, &[&str]); 10] = [
+    const CODEX_STARTS: [(Option<&str>, CodexMode, &str, &[&str]); 10] = [
         (None, CodexMode::Normal, "", &[]),
         (None, CodexMode::ReadOnly, " -s read-only", &["-s", "read-only"]),
-        (Some(CodexModel::Sol), CodexMode::Normal, " -m gpt-6.1-sol", &["-m", "gpt-6.1-sol"]),
-        (Some(CodexModel::Sol), CodexMode::ReadOnly, " -m gpt-6.1-sol -s read-only", &["-m", "gpt-6.1-sol", "-s", "read-only"]),
-        (Some(CodexModel::Terra), CodexMode::Normal, " -m gpt-6.1-terra", &["-m", "gpt-6.1-terra"]),
-        (Some(CodexModel::Terra), CodexMode::ReadOnly, " -m gpt-6.1-terra -s read-only", &["-m", "gpt-6.1-terra", "-s", "read-only"]),
-        (Some(CodexModel::Astra), CodexMode::Normal, " -m gpt-6-astra", &["-m", "gpt-6-astra"]),
-        (Some(CodexModel::Astra), CodexMode::ReadOnly, " -m gpt-6-astra -s read-only", &["-m", "gpt-6-astra", "-s", "read-only"]),
-        (Some(CodexModel::Luna), CodexMode::Normal, " -m gpt-6-luna", &["-m", "gpt-6-luna"]),
-        (Some(CodexModel::Luna), CodexMode::ReadOnly, " -m gpt-6-luna -s read-only", &["-m", "gpt-6-luna", "-s", "read-only"]),
+        (Some("gpt-6.1-sol"), CodexMode::Normal, " -m gpt-6.1-sol", &["-m", "gpt-6.1-sol"]),
+        (Some("gpt-6.1-sol"), CodexMode::ReadOnly, " -m gpt-6.1-sol -s read-only", &["-m", "gpt-6.1-sol", "-s", "read-only"]),
+        (Some("gpt-6.1-terra"), CodexMode::Normal, " -m gpt-6.1-terra", &["-m", "gpt-6.1-terra"]),
+        (Some("gpt-6.1-terra"), CodexMode::ReadOnly, " -m gpt-6.1-terra -s read-only", &["-m", "gpt-6.1-terra", "-s", "read-only"]),
+        (Some("gpt-6-astra"), CodexMode::Normal, " -m gpt-6-astra", &["-m", "gpt-6-astra"]),
+        (Some("gpt-6-astra"), CodexMode::ReadOnly, " -m gpt-6-astra -s read-only", &["-m", "gpt-6-astra", "-s", "read-only"]),
+        (Some("gpt-6-luna"), CodexMode::Normal, " -m gpt-6-luna", &["-m", "gpt-6-luna"]),
+        (Some("gpt-6-luna"), CodexMode::ReadOnly, " -m gpt-6-luna -s read-only", &["-m", "gpt-6-luna", "-s", "read-only"]),
     ];
 
     /// Both agents' starts: the start, how its line begins, its own words for the model and the
@@ -2055,7 +2055,7 @@ mod tests {
     fn every_start() -> Vec<(Start, &'static str, &'static str, Vec<&'static str>)> {
         let claude = STARTS.into_iter().map(|(model, mode, line, args)| (Start::claude(model, mode), "claude", line, [&["/K", "claude"][..], args].concat()));
         let codex = CODEX_STARTS.into_iter().map(|(model, mode, line, args)| {
-            (Start { agent: Agent::Codex, codex: CodexStart { model, mode }, ..Start::default() }, "codex --no-daemon", line, [&["/K", "codex", "--no-daemon"][..], args].concat())
+            (Start { agent: Agent::Codex, codex: CodexStart { model: model.and_then(CodexModel::parse), mode }, ..Start::default() }, "codex --no-daemon", line, [&["/K", "codex", "--no-daemon"][..], args].concat())
         });
         claude.chain(codex).collect()
     }
@@ -2113,12 +2113,12 @@ mod tests {
             ("opus; touch /tmp/pwned", "plan; touch /tmp/pwned"),
             ("sonnet --dangerously-skip-permissions", "bypassPermissions"),
             ("$(touch /tmp/pwned)", "`touch /tmp/pwned`"),
-            ("claude-opus-5-5", "acceptEdits --dangerously-skip-permissions"),
+            ("claude-opus-5-5 ", "acceptEdits --dangerously-skip-permissions"),
             ("' -- ; touch /tmp/pwned #", "dontAsk"),
             ("gpt-6.1-sol; touch /tmp/pwned", "read-only; touch /tmp/pwned"),
             ("gpt-6.1-sol --dangerously-bypass-approvals-and-sandbox", "danger-full-access"),
             ("GPT-6-LUNA", "workspace-write"),
-            ("gpt-5.5", "--yolo"),
+            ("gpt_5.5", "--yolo"),
             ("-c sandbox_mode=danger-full-access", "readOnly --full-auto"),
         ] {
             let said = Start::chosen(None, Some(model), Some(mode));

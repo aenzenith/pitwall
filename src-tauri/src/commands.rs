@@ -2027,11 +2027,12 @@ pub fn uninstall_antigravity_hook(state: State<'_, AppState>) -> Result<(), Stri
     state.core.uninstall_antigravity_hook()
 }
 
-/// Antigravity's models as `agy models` lists them (slug, name), held an hour; why there are none.
+/// The models of an agent that is asked for them (`Caps::asks_models`: id, name), as its own CLI
+/// lists them for the account in use, held an hour; why there are none.
 #[tauri::command]
-pub async fn antigravity_models(state: State<'_, AppState>) -> Result<Vec<(String, String)>, crate::core::ModelsProblem> {
+pub async fn agent_models(state: State<'_, AppState>, agent: crate::agent::Agent) -> Result<Vec<(String, String)>, crate::core::ModelsProblem> {
     let core = state.core.clone();
-    tauri::async_runtime::spawn_blocking(move || core.antigravity_models()).await.unwrap_or(Err(crate::core::ModelsProblem::Missing))
+    tauri::async_runtime::spawn_blocking(move || core.agent_models(agent)).await.unwrap_or(Err(crate::core::ModelsProblem::Missing))
 }
 
 #[tauri::command]

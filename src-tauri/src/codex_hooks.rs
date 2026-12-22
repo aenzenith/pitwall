@@ -41,7 +41,7 @@ const TIMEOUT_S: u64 = 5;
 /// The name `/hooks` lists each entry by (Codex's `statusMessage`, also what its status line would
 /// say of a run that outlasted 300 ms); part of what Codex trusts, so it never changes either.
 const NAME: &str = "Pitwall";
-/// How long Codex's app server may take to say which hooks it trusts.
+/// How long Codex's app server may take to answer what it is asked (`ask_server`).
 const ASK_WITHIN: Duration = Duration::from_secs(10);
 const READ_WITHIN: Duration = Duration::from_millis(4_000);
 
@@ -374,6 +374,60 @@ fn end_server(mut child: Child) {
     let _ = child.wait();
 }
 
+/// Asks Codex's app server one thing: `codex app-server` (the CLI at `codex` run with `env` and no
+/// shell, in `home`) is greeted, asked `method`, and ended once it answered. The line it answered
+/// with, unread; none when it refused or took too long.
+pub(crate) fn ask_server(codex: &Path, env: &[(&str, &str)], home: &Path, method: &str, params: Value) -> Option<String> {
+    let mut command = crate::process::terminal_command(codex, env);
+    command.arg("app-server").current_dir(home).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command.spawn().ok()?;
+    let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+        end_server(child);
+        return None;
+    };
+    let (lines, heard) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines() {
+            let Ok(line) = line else { break };
+            if lines.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let deadline = Instant::now() + ASK_WITHIN;
+    // The answer to `id`, read as `T`; every other line skipped.
+    let answer = |id: u64| -> Option<String> {
+        loop {
+            let line = heard.recv_timeout(deadline.checked_duration_since(Instant::now())?).ok()?;
+            let head: Answer<serde::de::IgnoredAny> = match serde_json::from_str(&line) {
+                Ok(head) => head,
+                Err(_) => continue,
+            };
+            if head.id == Some(id) {
+                return head.result.is_some().then_some(line);
+            }
+        }
+    };
+    let mut send = |message: Value| writeln!(input, "{message}").and_then(|()| input.flush()).is_ok();
+    let said = (|| {
+        let hello = json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "pitwall", "version": env!("CARGO_PKG_VERSION") } } });
+        if !send(hello) {
+            return None;
+        }
+        answer(1)?;
+        if !send(json!({ "method": "initialized" })) || !send(json!({ "id": 2, "method": method, "params": params })) {
+            return None;
+        }
+        answer(2)
+    })();
+    // Its input closed, the app server leaves.
+    drop(input);
+    end_server(child);
+    said
+}
+
 impl CodexHook {
     pub fn new(codex_home: &Path, registry_dir: &Path) -> Self {
         Self {
@@ -500,59 +554,12 @@ impl CodexHook {
     /// `hooks/list` for the home and ended once it answered. Of each hook only its event, its
     /// command (tested), its file, its switch and its trust are read; nothing of it is kept.
     pub fn ask_codex(&self, codex: &Path, env: &[(&str, &str)]) -> Result<CodexTrust, String> {
-        let failed = || t!("core.codex.askFailed");
         let home = self.hooks_file.parent().map(Path::to_path_buf).unwrap_or_default();
-        let mut command = crate::process::terminal_command(codex, env);
-        command.arg("app-server").current_dir(&home).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
-        let mut child = command.spawn().map_err(|_| failed())?;
-        let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-            end_server(child);
-            return Err(failed());
-        };
-        let (lines, heard) = mpsc::channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(output).lines() {
-                let Ok(line) = line else { break };
-                if lines.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        let deadline = Instant::now() + ASK_WITHIN;
-        // The answer to `id`, read as `T`; every other line skipped.
-        let answer = |id: u64| -> Option<String> {
-            loop {
-                let line = heard.recv_timeout(deadline.checked_duration_since(Instant::now())?).ok()?;
-                let head: Answer<serde::de::IgnoredAny> = match serde_json::from_str(&line) {
-                    Ok(head) => head,
-                    Err(_) => continue,
-                };
-                if head.id == Some(id) {
-                    return head.result.is_some().then_some(line);
-                }
-            }
-        };
-        let mut send = |message: Value| writeln!(input, "{message}").and_then(|()| input.flush()).is_ok();
-        let trust = (|| {
-            let hello = json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "pitwall", "version": env!("CARGO_PKG_VERSION") } } });
-            if !send(hello) {
-                return None;
-            }
-            answer(1)?;
-            let list = json!({ "id": 2, "method": "hooks/list", "params": { "cwds": [home] } });
-            if !send(json!({ "method": "initialized" })) || !send(list) {
-                return None;
-            }
-            let listed: Answer<ListResult> = serde_json::from_str(&answer(2)?).ok()?;
-            let listed: Vec<Listed> = listed.result?.data.into_iter().flat_map(|entry| entry.hooks).collect();
-            Some(self.trust_of(&listed))
-        })();
-        // Its input closed, the app server leaves.
-        drop(input);
-        end_server(child);
-        trust.ok_or_else(failed)
+        let answer = ask_server(codex, env, &home, "hooks/list", json!({ "cwds": [home] }));
+        let listed: Option<Answer<ListResult>> = answer.and_then(|line| serde_json::from_str(&line).ok());
+        let listed = listed.and_then(|listed| listed.result).ok_or_else(|| t!("core.codex.askFailed"))?;
+        let listed: Vec<Listed> = listed.data.into_iter().flat_map(|entry| entry.hooks).collect();
+        Ok(self.trust_of(&listed))
     }
 
     /// An entry that runs Pitwall: one of its handlers is ours.

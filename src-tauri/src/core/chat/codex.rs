@@ -27,7 +27,7 @@ impl ChatAgent for Codex {
 
     fn asked(&self, own: Start, model: Option<&str>, mode: Option<&str>) -> Result<ChatOpen, String> {
         let model = match model.map(|model| CodexModel::parse(model).ok_or(model)) {
-            Some(Err(_)) => return Err("A Codex chat's `model` is one of: gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra, gpt-6-luna.".into()),
+            Some(Err(_)) => return Err("A Codex chat's `model` is one of the ids Codex lists.".into()),
             other => other.and_then(Result::ok),
         };
         let mode = match mode.map(|mode| CodexChatMode::parse(mode).ok_or(mode)) {
@@ -80,6 +80,10 @@ impl ChatAgent for Codex {
             setup.pilot = Some(Pilot { instructions, server });
         }
         let home = tab.account().map(|(_, dir)| dir);
+        // One Codex switched to by itself or the user's pick inside the chat is Codex's already.
+        if setup.model.as_deref() == tab.codex.model.as_ref().map(CodexModel::id) {
+            setup.model = core.codex_listed(tab.codex.model, home.as_deref()).map(|model| model.id().to_string());
+        }
         Ok((crate::chat::codex::command(&tab.program, &setup.cwd, home.as_deref()), Some(Setup::Codex(setup))))
     }
 

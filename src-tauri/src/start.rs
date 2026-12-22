@@ -390,6 +390,7 @@ pub fn chat_args(start: ChatStart, session: &ChatSession, suggestions: bool, hoo
 mod tests {
     use super::*;
     use crate::agent::claude::args;
+    use crate::agent::codex::KNOWN_MODELS;
 
     /// The agent, the model and the mode are written into a command line. Only the values of the
     /// lists get there, for either agent: whatever else the window, a settings file or the board's
@@ -451,7 +452,10 @@ mod tests {
         for text in hostile {
             assert_eq!(Model::parse(text), None, "{text:?}");
             assert_eq!(Mode::parse(text), None, "{text:?}");
-            assert_eq!(CodexModel::parse(text), None, "{text:?}");
+            // A Codex model is told by its shape here, by Codex's own list as it starts
+            // (`Core::codex_listed`): nothing with a space, a quote or an option's dash is one.
+            let codex_model = CodexModel::parse(text);
+            assert_eq!(codex_model.is_some(), text.starts_with(|c: char| c.is_ascii_lowercase()) && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-')), "{text:?}");
             assert_eq!(CodexMode::parse(text), None, "{text:?}");
             // As the window says it, and as a file does: the default, with nothing on the line.
             assert_eq!(Start::chosen(None, Some(text), Some(text)), Start::default(), "{text:?}");
@@ -459,18 +463,19 @@ mod tests {
             assert_eq!(read, Start::default(), "{text:?}");
             assert!(args(read).is_empty(), "{text:?}");
             // Said or read for Codex: Codex's own choice, nothing on its line either.
-            let codex = Start { agent: Agent::Codex, ..Start::default() };
+            let codex = Start { agent: Agent::Codex, codex: CodexStart { model: codex_model, mode: CodexMode::Normal }, ..Start::default() };
             let said = Start::chosen(Some("codex"), Some(text), Some(text));
             let read: Start = serde_json::from_value(serde_json::json!({ "agent": "codex", "codex": { "model": text, "mode": text } })).unwrap();
             for start in [said, read] {
                 assert_eq!(start, codex, "{text:?}");
-                assert!(start.codex.args().is_empty() && args(start).is_empty(), "{text:?}");
+                assert_eq!(start.codex.args().len(), if codex_model.is_some() { 2 } else { 0 }, "{text:?}");
+                assert!(args(start).is_empty(), "{text:?}");
             }
             // An agent named in other words is Claude, with Claude's default.
             assert_eq!(Start::chosen(Some(text), Some("gpt-6.1-sol"), Some("readOnly")), Start::default(), "{text:?}");
         }
         // Not text at all: the default too, and the file still reads.
-        for odd in [serde_json::json!(7), serde_json::json!(null), serde_json::json!(["opus"]), serde_json::json!({ "opus": true })] {
+        for odd in [serde_json::json!(7), serde_json::json!(null), serde_json::json!(["opus "]), serde_json::json!({ "opus": true })] {
             let read: Start = serde_json::from_value(serde_json::json!({ "model": odd, "mode": odd })).unwrap();
             assert_eq!(read, Start::default(), "{odd}");
             // Codex's part of another type, or holding one: Codex's own choice, the agent kept.
@@ -505,14 +510,14 @@ mod tests {
 
         // Every Codex start there is: the words of its two lists and nothing else, never a flag
         // that skips its approvals or its sandbox.
-        let allowed = ["-m", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-luna", "-s", "read-only"];
+        let allowed = [&KNOWN_MODELS[..], &["-m", "-s", "read-only"]].concat();
         let mut seen = std::collections::HashSet::new();
-        for model in std::iter::once(None).chain(CodexModel::ALL.into_iter().map(Some)) {
+        for model in std::iter::once(None).chain(KNOWN_MODELS.map(CodexModel::parse)) {
             for mode in CodexMode::ALL {
                 let codex = CodexStart { model, mode };
                 let start = Start { agent: Agent::Codex, codex, ..Start::default() };
                 let words = codex.args();
-                assert!(words.iter().all(|arg| allowed.contains(arg)), "{words:?}");
+                assert!(words.iter().all(|arg| allowed.contains(&arg.as_str())), "{words:?}");
                 assert_eq!(words.len(), 2 * (usize::from(model.is_some()) + usize::from(mode != CodexMode::Normal)), "{words:?}");
                 let line = words.join(" ");
                 assert!(line.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b' ')), "{line:?}");
@@ -523,12 +528,12 @@ mod tests {
                 assert_eq!(written["agent"], "codex");
                 assert_eq!(serde_json::from_value::<Start>(written).unwrap(), start);
                 // And what the window names by the words of the lists is that start.
-                assert_eq!(Start::chosen(Some("codex"), model.map(CodexModel::id), Some(mode.word())), start);
+                assert_eq!(Start::chosen(Some("codex"), model.as_ref().map(CodexModel::id), Some(mode.word())), start);
                 assert!(seen.insert(line));
             }
         }
-        assert_eq!(seen.len(), 10);
-        assert_eq!(CodexStart { model: Some(CodexModel::Terra), mode: CodexMode::ReadOnly }.args(), ["-m", "gpt-6.1-terra", "-s", "read-only"]);
+        assert_eq!(seen.len(), 20);
+        assert_eq!(CodexStart { model: CodexModel::parse("gpt-6.1-terra"), mode: CodexMode::ReadOnly }.args(), ["-m", "gpt-6.1-terra", "-s", "read-only"]);
 
         // A Claude start is written as before there were agents: the default as `{}`, with neither
         // an agent nor a Codex part, and Claude's words for its model and mode.

@@ -21,6 +21,48 @@
         "ja": "エージェントが作業するたびに Pitwall のメモリ使用量が増えていました。一日中開いたままでも軽く動きます。",
         "zh-Hans": "以前智能体每执行一步，Pitwall 占用的内存就会增加。现在开一整天也依然轻快。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Codex's newest models are here",
+        "tr": "Codex'in yeni modelleri geldi",
+        "de": "Die neuesten Codex-Modelle sind da",
+        "es": "Ya están los modelos más nuevos de Codex",
+        "ru": "Новейшие модели Codex уже здесь",
+        "ja": "Codex の最新モデルが選べます",
+        "zh-Hans": "Codex 的最新模型来了"
+      },
+      "body": {
+        "en": "The list now comes from Codex itself, so a new model like GPT-6.3 Astra shows up as soon as Codex has it.",
+        "tr": "Model listesi artık doğrudan Codex'ten geliyor. GPT-6.3 Astra gibi yeni bir model, Codex'e gelir gelmez burada da görünüyor.",
+        "de": "Die Liste kommt jetzt direkt von Codex. Ein neues Modell wie GPT-6.3 Astra taucht auf, sobald Codex es hat.",
+        "es": "La lista ahora viene del propio Codex: un modelo nuevo como GPT-6.3 Astra aparece en cuanto Codex lo tiene.",
+        "ru": "Список теперь приходит прямо из Codex, и новая модель вроде GPT-6.3 Astra появляется, как только она есть в Codex.",
+        "ja": "一覧を Codex から直接受け取るようになり、GPT-6.3 Astra のような新しいモデルも、Codex に来ればすぐ選べます。",
+        "zh-Hans": "模型列表现在直接来自 Codex，像 GPT-6.3 Astra 这样的新模型，Codex 一有，这里就能选。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Opus 5.6 and Sonnet 5.6 have their cost",
+        "tr": "Opus 5.6 ve Sonnet 5.6'nın eksik maliyeti düzeltildi",
+        "de": "Opus 5.6 und Sonnet 5.6 haben jetzt ihre Kosten",
+        "es": "Opus 5.6 y Sonnet 5.6 ya muestran su coste",
+        "ru": "У Opus 5.6 и Sonnet 5.6 появилась стоимость",
+        "ja": "Opus 5.6 と Sonnet 5.6 のコストが出ない問題を修正",
+        "zh-Hans": "修复 Opus 5.6 和 Sonnet 5.6 没有费用的问题"
+      },
+      "body": {
+        "en": "The Fuel page counted their tokens but not what they would cost.",
+        "tr": "Yakıt sayfası bu modellerin tokenlerini sayıyor ama maliyetlerini hesaba katmıyordu.",
+        "de": "Die Tankseite zählte ihre Tokens, aber nicht, was sie kosten würden.",
+        "es": "La página de combustible contaba sus tokens, pero no lo que costarían.",
+        "ru": "Страница топлива считала их токены, но не их стоимость.",
+        "ja": "燃料ページではトークンだけが数えられ、コストに入っていませんでした。",
+        "zh-Hans": "燃料页面之前只统计了它们的 token，没有算上费用。"
+      }
     }
   ]
 }

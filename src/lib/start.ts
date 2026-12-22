@@ -5,7 +5,7 @@
 // the refill. Pure but for the language (`t`).
 
 import { agentInfo, agentOf, agentOn, agentsOn } from "./agents";
-import { agyModelSlugs } from "./agyModels";
+import { askedModels, heldModels } from "./agentModels";
 import { partOf, projectPart, type StartPart } from "./agentParts";
 import { clockText, current, left, LOW_LEFT, percentText } from "./fuel";
 import { t } from "./i18n";
@@ -16,9 +16,16 @@ import { isAgent } from "./types";
 /** `agent`'s models and modes as the core offers them (`AgentInfo.models`, `AgentInfo.modes`), its
  * own mode first; empty until the core's first snapshot. */
 export function modelsOf(agent: Agent): string[] {
-  // An agent whose CLI names its models is asked for them (Antigravity's `agy models`).
-  if (agentInfo(agent)?.caps.asksModels) return agyModelSlugs();
-  return agentInfo(agent)?.models ?? [];
+  // An agent whose CLI names its models is asked for them; until it answered, the core's own list.
+  const asked = agentInfo(agent)?.caps.asksModels ? askedModels(agent) : [];
+  return asked.length ? asked : (agentInfo(agent)?.models ?? []);
+}
+
+/** The list a kept model is held against: an agent that is asked for its models has none until it
+ * answered, and isn't asked for this (the core looks again as the session starts). */
+function modelsKnown(agent: Agent): string[] {
+  const info = agentInfo(agent);
+  return info?.caps.asksModels ? heldModels(agent) : (info?.models ?? []);
 }
 
 export function modesOf(agent: Agent): string[] {
@@ -49,7 +56,7 @@ export function startChoice(agent: Agent, model: string | null, mode: string): A
 /** `agent`'s part of a start as a file keeps it, with every part said: a model that isn't one of
  * its list is the agent's own choice, a mode that isn't is its own (normal). */
 export function choiceFor(agent: Agent, part: StartPart): AgentStartChoice {
-  return startChoice(agent, known(modelsOf(agent), part.model), known(modesOf(agent), part.mode) ?? "normal");
+  return startChoice(agent, known(modelsKnown(agent), part.model), known(modesOf(agent), part.mode) ?? "normal");
 }
 
 /** The agent a choice is for: none is Claude. */

@@ -2514,13 +2514,9 @@ mod tests {
     }
 
     const CHOSEN: Start = Start::claude(Some(crate::start::Model::Sonnet), Mode::Plan);
-    const CODEX: Start = Start {
-        agent: Agent::Codex,
-        model: None,
-        mode: Mode::Normal,
-        codex: crate::start::CodexStart { model: Some(crate::start::CodexModel::Sol), mode: crate::start::CodexMode::ReadOnly },
-        agent_starts: crate::start::AgentStarts::new(),
-    };
+    fn codex_start() -> Start {
+        Start::chosen(Some("codex"), Some("gpt-6.1-sol"), Some("readOnly"))
+    }
 
     /// The board's file says card `id` waits for a moment.
     fn waits_on_disk(file: &Path, id: &str) -> bool {
@@ -2605,13 +2601,13 @@ mod tests {
         // Codex's card the same: once, with Codex's choice, beside Claude's. None waits for Codex
         // while it is off (its home not found), and a start then gives nothing.
         let codex = restarted.board_add(&project, "Codex's", "", &[]).unwrap().id;
-        assert!(restarted.board_schedule(&codex, at, false, CODEX).is_err());
+        assert!(restarted.board_schedule(&codex, at, false, codex_start()).is_err());
         fs::create_dir_all(tmp.path().join("codex")).unwrap();
         restarted.look_for_agents();
-        restarted.board_schedule(&codex, at, false, CODEX).unwrap();
+        restarted.board_schedule(&codex, at, false, codex_start()).unwrap();
         let claude = waiting(&restarted, &project, "Claude's", at);
-        assert_eq!(schedule_of(&restarted, &codex), Some(Schedule { at, refill: false, start: CODEX, line: false }));
-        assert_eq!(look(&restarted, at), [(codex.clone(), CODEX), (claude.clone(), CHOSEN)]);
+        assert_eq!(schedule_of(&restarted, &codex), Some(Schedule { at, refill: false, start: codex_start(), line: false }));
+        assert_eq!(look(&restarted, at), [(codex.clone(), codex_start()), (claude.clone(), CHOSEN)]);
         assert_eq!(look(&restarted, at + 1_000), []);
         assert_eq!(look(&core_at(tmp.path()), at + 2_000), []);
 
@@ -2832,7 +2828,7 @@ mod tests {
         fs::create_dir_all(tmp.path().join("codex")).unwrap();
         core.look_for_agents();
         let codex = core.board_add(&project, "At Codex's refill", "", &[]).unwrap().id;
-        core.board_schedule(&codex, at, true, CODEX).unwrap();
+        core.board_schedule(&codex, at, true, codex_start()).unwrap();
 
         core.board_refill(Agent::Claude, at + minutes(7));
         assert_eq!(schedule_of(&core, &refill).map(|schedule| schedule.at), Some(at + minutes(7)));
@@ -2932,7 +2928,7 @@ mod tests {
         let mut codex = Vec::new();
         for title in ["Codex first", "Codex second"] {
             let id = core.board_add(&project, title, "", &[]).unwrap().id;
-            core.board_schedule(&id, at, true, CODEX).unwrap();
+            core.board_schedule(&id, at, true, codex_start()).unwrap();
             codex.push(id);
         }
         let [codex_first, codex_second] = <[String; 2]>::try_from(codex).unwrap();
@@ -3003,8 +2999,8 @@ mod tests {
         let at = now_ms() + 60_000;
         let first = core.board_add(&project, "First for Codex", "", &[]).unwrap().id;
         let second = core.board_add(&project, "Second for Codex", "", &[]).unwrap().id;
-        core.board_schedule(&first, at, true, CODEX).unwrap();
-        core.board_schedule(&second, at, true, CODEX).unwrap();
+        core.board_schedule(&first, at, true, codex_start()).unwrap();
+        core.board_schedule(&second, at, true, codex_start()).unwrap();
         assert_eq!(look(&core, at).into_iter().map(|(id, _)| id).collect::<Vec<_>>(), std::slice::from_ref(&first));
 
         // As `launch_card` leaves it: in its tab, its session not known yet.
@@ -3012,7 +3008,7 @@ mod tests {
         {
             let mut board = core.board();
             let card = board.place(&first, Column::Claude, usize::MAX, given).unwrap();
-            (card.terminal, card.given_at, card.session, card.start) = (Some(1), Some(given), None, Some(CODEX));
+            (card.terminal, card.given_at, card.session, card.start) = (Some(1), Some(given), None, Some(codex_start()));
         }
         let older = "019a0000-0000-7000-8000-0000000000a0";
         let session = "019a0000-0000-7000-8000-0000000000aa";
@@ -3111,8 +3107,8 @@ mod tests {
 
         // A card given to Codex, and one that waits for Codex: they load back Codex's.
         let mut codex = Board::load(file.clone(), now);
-        codex.cards[0].schedule = Some(Schedule { at: now + 3_600_000, refill: true, start: CODEX, line: false });
-        codex.cards[1].start = Some(CODEX);
+        codex.cards[0].schedule = Some(Schedule { at: now + 3_600_000, refill: true, start: codex_start(), line: false });
+        codex.cards[1].start = Some(codex_start());
         assert!(codex.save());
         let raw: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!(raw["cards"][1]["start"], serde_json::json!({ "agent": "codex", "codex": { "model": "gpt-6.1-sol", "mode": "readOnly" } }));
@@ -3185,7 +3181,7 @@ mod tests {
         let core = core_at(tmp.path());
         core.look_for_agents();
         let mut given = card("c", Column::Review);
-        given.start = Some(CODEX);
+        given.start = Some(codex_start());
         given.session = Some(CLI_ID.into());
         given.ran = true;
         given.given_at = Some(now_ms());

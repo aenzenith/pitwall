@@ -491,6 +491,11 @@ impl Core {
             }
         };
 
+        let folder = crate::accounts::start_of(&self.lock().settings, tab_agent, account.as_deref()).ok().flatten().map(|(_, dir)| dir);
+        if let Some(why) = model.and_then(|model| self.model_refused(tab_agent, model, folder.as_deref())) {
+            return refused(why);
+        }
+
         let opened = if chat {
             let own = self.lock().settings.project(path).start_with(tab_agent);
             let open = match tab_agent.module().chat().asked(own, model, mode) {

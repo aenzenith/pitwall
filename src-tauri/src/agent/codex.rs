@@ -7,6 +7,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
+use super::antigravity::Slug;
 use super::{Agent, AgentModule, Caps, Heard, Profile, SessionId};
 use crate::settings::Settings;
 use crate::start::Start;
@@ -23,7 +24,7 @@ pub const PROFILE: Profile = Profile {
     week_kind: "codexWeek",
     spend_kind: "codexSpend",
     told_by: Some("codex"),
-    models: &["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-luna"],
+    models: &KNOWN_MODELS,
     modes: &["normal", "readOnly"],
     chat_kind: "codex-chat",
     session_id: SessionId::Told,
@@ -35,7 +36,7 @@ pub const PROFILE: Profile = Profile {
     status_done: false,
     // Its permission waits come from the hook alone; nothing brings a session up inside VS Code's
     // Codex (CODEX.md, gap 8).
-    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: false, chat: true, assistant: true, background: true, asks_models: false, dialogs: true },
+    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: false, chat: true, assistant: true, background: true, asks_models: true, dialogs: true },
 };
 
 pub struct Codex;
@@ -71,25 +72,25 @@ impl AgentModule for Codex {
 
     fn named<'a>(&self, start: &'a Start) -> (Option<&'a str>, Option<&'static str>) {
         let mode = Some(start.codex.mode).filter(|mode| !mode.is_normal());
-        (start.codex.model.map(CodexModel::id), mode.map(CodexMode::word))
+        (start.codex.model.as_ref().map(CodexModel::id), mode.map(CodexMode::word))
     }
 
     /// `codex --no-daemon`, then the model and the mode of `start` (`CodexStart::args`). Codex
     /// takes no id for a new session: `session` is never among them.
     fn start_words(&self, start: Start, _session: Option<&str>) -> Vec<String> {
-        let mut words = vec![PROFILE.program, "--no-daemon"];
+        let mut words = vec![PROFILE.program.to_string(), "--no-daemon".to_string()];
         words.extend(start.codex.args());
-        words.into_iter().map(str::to_string).collect()
+        words
     }
 
     /// `codex resume --no-daemon`, the mode it goes on in and the id: the mode alone, the model
     /// stays the session's own.
     fn resume_words(&self, session: &str, start: Option<Start>) -> Vec<String> {
         let mode = start.map(|start| start.codex.mode).unwrap_or_default();
-        let mut words = vec![PROFILE.program, "resume", "--no-daemon"];
+        let mut words: Vec<String> = [PROFILE.program, "resume", "--no-daemon"].map(str::to_string).into();
         words.extend(CodexStart { model: None, mode }.args());
-        words.push(session);
-        words.into_iter().map(str::to_string).collect()
+        words.push(session.to_string());
+        words
     }
 
     /// Its sandbox, again each time: a Codex before 0.174.0 could let a read-only session write
@@ -111,7 +112,7 @@ impl AgentModule for Codex {
     /// model of its list and `-` (the prompt from stdin). Read-only whatever its mode says.
     fn background_args(&self, start: Start, _session: Option<&str>) -> Option<Vec<String>> {
         let mut args = vec!["--no-daemon", "exec", "-s", "read-only", "-c", NO_APPROVALS, "--skip-git-repo-check", "--json"];
-        args.extend(start.codex.model.into_iter().flat_map(|model| ["-m", model.id()]));
+        args.extend(start.codex.model.iter().flat_map(|model| ["-m", model.id()]));
         args.push("-");
         Some(args.into_iter().map(str::to_string).collect())
     }
@@ -165,38 +166,58 @@ struct ExecItem {
     text: Option<String>,
 }
 
-/// A Codex model, by the id Codex's `-m` takes. The list rots fast: a saved model no longer
-/// listed starts with no flag, Codex's own choice.
+/// A Codex model, by the id Codex's `-m` takes: a `Slug`, so no shell word or option is one. Which
+/// ids there are is Codex's to say (`Core::codex_models`): one it doesn't list goes onto no command
+/// line (`Core::codex_listed`), and the session starts with no flag, Codex's own choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub enum CodexModel {
-    #[serde(rename = "gpt-6.1-sol")]
-    Sol,
-    #[serde(rename = "gpt-6.1-terra")]
-    Terra,
-    #[serde(rename = "gpt-6-astra")]
-    Astra,
-    #[serde(rename = "gpt-6-luna")]
-    Luna,
-}
+#[serde(transparent)]
+pub struct CodexModel(Slug);
+
+/// What is offered, and taken, until Codex was asked or while it can't be: its list as 0.178.0 gave
+/// it on 22 Dec 2026.
+pub const KNOWN_MODELS: [&str; 9] =
+    ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-luna"];
 
 impl CodexModel {
-    /// In the order the window offers them.
-    pub const ALL: [Self; 4] = [Self::Sol, Self::Terra, Self::Astra, Self::Luna];
-
     /// What `-m` is given.
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::Sol => "gpt-6.1-sol",
-            Self::Terra => "gpt-6.1-terra",
-            Self::Astra => "gpt-6-astra",
-            Self::Luna => "gpt-6-luna",
-        }
+    pub fn id(&self) -> &str {
+        self.0.as_str()
     }
 
-    /// One of the list, or nothing: no other text names a model.
+    /// A model id by its shape alone; whether Codex has it is asked as it starts.
     pub fn parse(text: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|model| model.id() == text)
+        Slug::parse(text).map(Self)
     }
+}
+
+/// `model/list`'s answer, as far as it is read.
+#[derive(Deserialize)]
+struct ModelList {
+    #[serde(default)]
+    data: Vec<ListedModel>,
+}
+
+#[derive(Deserialize)]
+struct ListedModel {
+    id: String,
+    #[serde(default, rename = "displayName")]
+    name: Option<String>,
+    #[serde(default)]
+    hidden: bool,
+}
+
+/// The models of an answer to `model/list`, id and name, in Codex's order: the ones it shows, with
+/// an id of a model's shape.
+pub fn models_in(line: &str) -> Vec<(String, String)> {
+    #[derive(Deserialize)]
+    struct Answer {
+        result: ModelList,
+    }
+    let Ok(answer) = serde_json::from_str::<Answer>(line) else {
+        return Vec::new();
+    };
+    let shown = answer.result.data.into_iter().filter(|model| !model.hidden && CodexModel::parse(&model.id).is_some());
+    shown.map(|model| (model.id.clone(), model.name.unwrap_or(model.id).chars().take(80).collect())).collect()
 }
 
 /// The mode a Codex session starts in: Codex's own, or read-only (`--sandbox read-only`). Nothing
@@ -235,7 +256,7 @@ impl CodexMode {
     }
 }
 
-/// A Codex model as a file has it: one of the list, and nothing for anything else.
+/// A Codex model as a file has it: an id of a model's shape, and nothing for anything else.
 pub fn codex_model_or_none<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<CodexModel>, D::Error> {
     Ok(Value::deserialize(deserializer)?.as_str().and_then(CodexModel::parse))
 }
@@ -261,16 +282,16 @@ impl CodexStart {
         *self == Self::default()
     }
 
-    /// Codex's arguments for it, each a constant of this file (`-m gpt-6.1-sol`, `-s read-only`),
-    /// in the argument list form. Never `--no-daemon`: that belongs to every command line Pitwall
+    /// Codex's arguments for it (`-m gpt-6.1-sol`, `-s read-only`), in the argument list form: a
+    /// model's id and constants of this file. Never `--no-daemon`: that belongs to every command line Pitwall
     /// starts Codex with (`start_words`).
-    pub fn args(self) -> Vec<&'static str> {
+    pub fn args(self) -> Vec<String> {
         let mut args = Vec::new();
         if let Some(model) = self.model {
-            args.extend(["-m", model.id()]);
+            args.extend(["-m".to_string(), model.id().to_string()]);
         }
         if self.mode == CodexMode::ReadOnly {
-            args.extend(["-s", "read-only"]);
+            args.extend(["-s", "read-only"].map(str::to_string));
         }
         args
     }

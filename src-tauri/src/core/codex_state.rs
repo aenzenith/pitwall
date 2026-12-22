@@ -6,10 +6,12 @@
 //! unread once a day old.
 
 use super::*;
+use super::antigravity_state::MODELS_FOR;
 use super::sessions::{lineage, terminal_app, Running};
 use crate::codex::{HookWord, Tied};
 use crate::codex_hooks::{CodexHook, CodexHookStatus};
 use crate::process::ProcessInfo;
+use crate::start::{CodexModel, Start};
 
 /// Codex's running sessions are read again at most this often, unless the hook told of one
 /// starting or ending.
@@ -300,6 +302,74 @@ impl Core {
         result
     }
 
+    /// Codex's models for the account whose folder is `home` (none: the main one), id and name, as
+    /// its app server lists them (`model/list`, `codex_hooks::ask_server`), held an hour in memory;
+    /// why there are none. Its answer's other fields are not read.
+    pub fn codex_models(&self, home: Option<&Path>) -> Result<Vec<(String, String)>, ModelsProblem> {
+        // One ask at a time: whoever waited finds the answer held.
+        static ASKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        if !self.agent_on(Agent::Codex) {
+            return Err(ModelsProblem::Missing);
+        }
+        let _asking = ASKING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((_, models)) = self.codex_models_held(home).filter(|(at, _)| at.elapsed() < MODELS_FOR) {
+            return Ok(models);
+        }
+        let codex = crate::accounts::codex_sync::codex_program().ok_or(ModelsProblem::Missing)?;
+        let folder = home.map(|home| home.to_string_lossy().into_owned());
+        let env: Vec<(&str, &str)> = folder.as_deref().map(|folder| (Agent::Codex.profile().account_var, folder)).into_iter().collect();
+        let answer = crate::codex_hooks::ask_server(&codex, &env, home.unwrap_or(&self.cfg.codex_home), "model/list", serde_json::json!({ "limit": 100 }));
+        let models = crate::agent::codex::models_in(&answer.ok_or(ModelsProblem::Missing)?);
+        if models.is_empty() {
+            return Err(ModelsProblem::None);
+        }
+        self.sessions_cache().codex_models.insert(home.map(Path::to_path_buf), (Instant::now(), models.clone()));
+        Ok(models)
+    }
+
+    fn codex_models_held(&self, home: Option<&Path>) -> Option<super::sessions::ModelsRead> {
+        self.sessions_cache().codex_models.get(&home.map(Path::to_path_buf)).cloned()
+    }
+
+    /// The ids a Codex start of that account takes: what Codex lists, else what it last listed, else
+    /// `KNOWN_MODELS`.
+    pub(super) fn codex_model_ids(&self, home: Option<&Path>) -> Vec<String> {
+        let listed = self.codex_models(home).ok().or_else(|| self.codex_models_held(home).map(|(_, models)| models));
+        match listed {
+            Some(models) => models.into_iter().map(|(id, _)| id).collect(),
+            None => crate::agent::codex::KNOWN_MODELS.map(str::to_string).into(),
+        }
+    }
+
+    /// `model` while a Codex of that account has it, else none: Codex's own choice. Codex is asked
+    /// only about one that the list at hand (what it last listed, else `KNOWN_MODELS`) lacks.
+    pub(super) fn codex_listed(&self, model: Option<CodexModel>, home: Option<&Path>) -> Option<CodexModel> {
+        model.filter(|model| {
+            let at_hand = match self.codex_models_held(home) {
+                Some((_, models)) => models.iter().any(|(id, _)| id == model.id()),
+                None => crate::agent::codex::KNOWN_MODELS.contains(&model.id()),
+            };
+            at_hand || self.codex_model_ids(home).iter().any(|id| id == model.id())
+        })
+    }
+
+    /// `start` with a model its agent has (`codex_listed`); an agent other than Codex checks its own.
+    pub(super) fn start_listed(&self, mut start: Start, home: Option<&Path>) -> Start {
+        if start.agent == Agent::Codex {
+            start.codex.model = self.codex_listed(start.codex.model, home);
+        }
+        start
+    }
+
+    /// Why a model the radio named for `agent` can't be had, with the ones that can; none when it
+    /// can, or when the agent's own start tells.
+    pub(super) fn model_refused(&self, agent: Agent, model: &str, home: Option<&Path>) -> Option<String> {
+        if agent != Agent::Codex || CodexModel::parse(model).is_some_and(|model| self.codex_listed(Some(model), home).is_some()) {
+            return None;
+        }
+        Some(format!("Codex's `model` is one of: {}.", self.codex_model_ids(home).join(", ")))
+    }
+
     /// Asks Codex itself whether it trusts and runs Pitwall's hook in its own home (Settings ›
     /// Agents › Codex, "Check"; `CodexHook::ask_codex`): once it runs every entry, that is written
     /// down and the hook reads at work without waiting for an event. What Codex said, counted.
@@ -407,6 +477,54 @@ mod tests {
     /// Every look into the Codex home under `root` (`codex::LOOKS`), from any test's thread.
     fn looks_under(root: &Path) -> Vec<PathBuf> {
         crate::codex::LOOKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().filter(|path| path.starts_with(root)).cloned().collect()
+    }
+
+    /// A Codex model goes onto a command line only while Codex has it: what it last listed for the
+    /// account the session runs with, else `KNOWN_MODELS`. Any other word of a model's shape (a
+    /// settings file's, a card's, the radio's) starts Codex with its own choice.
+    #[test]
+    fn a_codex_start_takes_only_a_model_codex_lists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = Core::new(
+            CoreConfig {
+                registry_dir: tmp.path().join("registry"),
+                claude_dir: tmp.path().join("claude").join("projects"),
+                codex_home: tmp.path().join("codex"),
+                antigravity_home: tmp.path().join("antigravity"),
+                settings_file: tmp.path().join("config").join("settings.json"),
+                claude_settings: tmp.path().join("claude").join("settings.json"),
+                legacy_registries: Vec::new(),
+                title: "Pitwall".into(),
+            },
+            Arc::new(|_| {}),
+        );
+        core.lock().settings.agents.of_mut(Agent::Codex).on = Some(true);
+        let taken = |model: &str, home: Option<&Path>| {
+            let start = Start::chosen(Some("codex"), Some(model), Some("readOnly"));
+            core.start_listed(start, home).codex.args().join(" ")
+        };
+        // Codex can't be asked in a test: the list Pitwall knows.
+        assert_eq!(taken("gpt-6.3-astra", None), "-m gpt-6.3-astra -s read-only");
+        for word in ["gpt-9-nova", "never", "danger-full-access"] {
+            assert_eq!(taken(word, None), "-s read-only", "{word}");
+            assert!(core.model_refused(Agent::Codex, word, None).unwrap().contains("gpt-6.3-astra"));
+        }
+
+        // Its answer: the models it shows, in its order, nothing else of it kept.
+        let answer = r#"{"id":2,"result":{"data":[{"id":"gpt-9-nova","displayName":"GPT-9-Nova","hidden":false},{"id":"gpt-reserve","hidden":true},{"id":"--yolo"},{"id":"gpt-6-luna"}]}}"#;
+        let listed = crate::agent::codex::models_in(answer);
+        assert_eq!(listed, [("gpt-9-nova".to_string(), "GPT-9-Nova".to_string()), ("gpt-6-luna".into(), "gpt-6-luna".into())]);
+        assert!(crate::agent::codex::models_in(r#"{"id":2,"error":{"code":1}}"#).is_empty());
+        core.sessions_cache().codex_models.insert(None, (Instant::now(), listed));
+
+        assert_eq!(taken("gpt-9-nova", None), "-m gpt-9-nova -s read-only");
+        assert_eq!(taken("gpt-6.3-astra", None), "-s read-only", "one Codex no longer lists");
+        assert_eq!(core.model_refused(Agent::Codex, "gpt-9-nova", None), None);
+        // Another account's list is its own.
+        assert_eq!(taken("gpt-9-nova", Some(&tmp.path().join("side"))), "-s read-only");
+        // Claude's start is left as it is.
+        let claude = Start::chosen(None, Some("opus"), None);
+        assert_eq!(core.start_listed(claude, None), claude);
     }
 
     /// A user who turned Codex off has said Pitwall is not to read it: its rollouts, its names,

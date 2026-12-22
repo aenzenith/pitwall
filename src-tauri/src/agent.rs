@@ -264,7 +264,8 @@ pub struct Caps {
     /// It answers in the background, read-only and with no tab (`AgentModule::background_args`,
     /// `once_args`): a lap's run there, a mail's draft.
     pub background: bool,
-    /// Its models are asked of the agent itself (`agy models`), not of a list of Pitwall's.
+    /// Its models are asked of the agent itself (`agy models`, Codex's `model/list`): its
+    /// profile's list is only what is offered until it answered.
     pub asks_models: bool,
     /// Its dialogs are read off its tab's screen, for the Overview's call and the phone to answer.
     pub dialogs: bool,

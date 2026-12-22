@@ -8,6 +8,7 @@ use super::*;
 use super::super::backup::BackupParts;
 use super::super::CoreConfig;
 use crate::settings::{ClaudeAccount, CustomCommand};
+use crate::agent::codex::KNOWN_MODELS;
 use crate::start::{new_uuid, CodexMode, CodexModel, CodexStart, Mode, Model, Start};
 
 fn core_at(root: &Path) -> Arc<Core> {
@@ -667,13 +668,13 @@ fn an_agent_is_started_with_the_fixed_flags_alone() {
             starts.push(Start::claude(model, mode));
         }
     }
-    for model in std::iter::once(None).chain(CodexModel::ALL.map(Some)) {
+    for model in std::iter::once(None).chain(KNOWN_MODELS.map(CodexModel::parse)) {
         for mode in CodexMode::ALL {
             starts.push(Start { agent: Agent::Codex, codex: CodexStart { model, mode }, ..Start::default() });
         }
     }
     let fixed = ["-p", "--session-id", "--tools", "Read,Grep,Glob", "--strict-mcp-config", "--model", "--no-daemon", "exec", "-s", "read-only", "-c", "approval_policy=never", "--skip-git-repo-check", "--json", "-m", "-"];
-    let models: Vec<&str> = Model::ALL.iter().map(|model| model.alias()).chain(CodexModel::ALL.iter().map(|model| model.id())).collect();
+    let models: Vec<&str> = Model::ALL.iter().map(|model| model.alias()).chain(KNOWN_MODELS).collect();
     for start in starts {
         let session = new_uuid();
         assert!(is_session_id(&session), "{session}");

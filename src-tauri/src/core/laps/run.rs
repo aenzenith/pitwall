@@ -550,7 +550,7 @@ impl Core {
     /// The account the job's agent runs with: its own, else the one in use; one that was
     /// removed (or whose folder is gone) is the main one. Its id (none: the main one) and the
     /// folder it is given as.
-    fn lap_account(&self, lap: &Lap) -> (Option<String>, Option<PathBuf>) {
+    pub(in crate::core) fn lap_account(&self, lap: &Lap) -> (Option<String>, Option<PathBuf>) {
         crate::accounts::start_of(&self.lock().settings, lap.start.agent, lap.account.as_deref()).ok().flatten().unzip()
     }
 
@@ -564,7 +564,7 @@ impl Core {
         // On Windows a tab's agent starts without its prompt (`terminal::start_command`: cmd.exe
         // can't take text safely), so a lap's runs in the background there.
         let background = lap.place_run == Where::Background || cfg!(windows);
-        let args = if background { lap.start.background_args(session.as_deref()) } else { None };
+        let args = if background { self.start_listed(lap.start, dir.as_deref()).background_args(session.as_deref()) } else { None };
 
         let hook = self.laps().agent_hook.clone();
         let (end, said) = if let Some(hook) = hook {

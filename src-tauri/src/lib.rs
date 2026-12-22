@@ -916,7 +916,7 @@ pub fn run() {
             commands::uninstall_codex_hook,
             commands::install_antigravity_hook,
             commands::uninstall_antigravity_hook,
-            commands::antigravity_models,
+            commands::agent_models,
             commands::agent_radio_state,
             commands::agent_radio_set,
             commands::resume_antigravity,
