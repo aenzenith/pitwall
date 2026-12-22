@@ -346,4 +346,7 @@ const laps = computed(() =>
 :root .overview.holo .psec.kod .mb.cl[data-tone="codex"] {
   color: var(--ov-codex-text);
 }
+:root .overview.holo .psec.kod .mb.cl[data-tone="antigravity"] {
+  color: var(--ov-antigravity-text);
+}
 </style>

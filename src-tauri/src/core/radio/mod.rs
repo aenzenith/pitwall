@@ -516,6 +516,14 @@ impl Core {
         self.radio_turn(Agent::Codex, on)
     }
 
+    /// A later agent's radio turned on or off, as Codex's is (`radio_turn`); Claude's has its own.
+    pub fn agent_radio_set(self: &Arc<Self>, agent: Agent, on: bool) -> Result<RadioState, String> {
+        if agent == Agent::Claude {
+            return Err("Claude's radio has its own switch".into());
+        }
+        self.radio_turn(agent, on)
+    }
+
     /// Turns `agent`'s radio on or off. On: Pitwall is added to its MCP servers as this app's own
     /// binary (in the place of whatever is there under its name), then the endpoint opens, then its
     /// other accounts get it too. Off: Pitwall is taken out again, from every account, and the

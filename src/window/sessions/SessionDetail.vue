@@ -594,6 +594,9 @@ const fuel = computed(() => {
 .part.codex {
   background: var(--codex);
 }
+.part.antigravity {
+  background: var(--antigravity);
+}
 
 .part.k1 {
   opacity: 0.75;

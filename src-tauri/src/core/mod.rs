@@ -105,6 +105,8 @@ mod codex_past;
 mod codex_open;
 mod codex_cards;
 mod codex_accounts;
+mod antigravity_state;
+pub use antigravity_state::ModelsProblem;
 pub(crate) mod uninstall;
 pub use activity::{DaySummary, WeekMark};
 mod export;
@@ -226,6 +228,9 @@ pub struct CoreConfig {
     /// Codex's home folder (`$CODEX_HOME`, else `~/.codex`; `Agent::home_in`): its sessions, its
     /// `hooks.json`, its `session_index.jsonl`. Read only while Codex is on.
     pub codex_home: PathBuf,
+    /// Antigravity's CLI folder (`~/.gemini/antigravity-cli`): its transcripts. Read only while
+    /// Antigravity is on.
+    pub antigravity_home: PathBuf,
     pub settings_file: PathBuf,
     /// `~/.claude/settings.json`, where the Claude Code hook goes.
     pub claude_settings: PathBuf,
@@ -416,6 +421,8 @@ pub struct Core {
     /// Codex's sessions (`codex.rs`). Locked after `claude` and before `inner`, never the other
     /// way: `claude` → `codex` → `inner`.
     codex: Mutex<CodexWatch>,
+    /// Antigravity's conversations (`antigravity.rs`): locked after `codex` and before `inner`.
+    antigravity: Mutex<crate::antigravity::AntigravityWatch>,
     hook: ClaudeHook,
     /// File-system events for Claude's logs, the hook's events and Git; started by the first
     /// poll.
@@ -482,6 +489,7 @@ impl Core {
         let legacy_seen = cfg.legacy_registries.iter().map(|dir| dir.join("claude-seen.json")).collect();
         let claude = ClaudeWatch::new(cfg.claude_dir.clone(), &cfg.registry_dir).with_legacy_seen(legacy_seen);
         let codex = CodexWatch::new(cfg.codex_home.clone(), &cfg.registry_dir);
+        let antigravity = crate::antigravity::AntigravityWatch::new(cfg.antigravity_home.clone(), &cfg.registry_dir);
         let found = agents::look(&cfg);
         let hook = ClaudeHook::new(cfg.claude_settings.clone(), &cfg.registry_dir);
         let favourites = registry.read_favourites();
@@ -562,6 +570,7 @@ impl Core {
             reservations: Mutex::new(Reservations::default()),
             claude: Mutex::new(claude),
             codex: Mutex::new(codex),
+            antigravity: Mutex::new(antigravity),
             hook,
             watch: Mutex::new(None),
             git_busy: AtomicBool::new(false),

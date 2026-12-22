@@ -259,6 +259,55 @@ pub(in crate::core) fn codex_remove(home: Option<&Path>) -> Result<(), String> {
     }
 }
 
+/// Runs `line`, one of Antigravity's CLI (`agy`), in the user's shell: how it ended and what it
+/// printed. `None`: no shell, or no answer in time.
+pub(in crate::core) fn agy(line: &str) -> Option<(Option<i32>, String)> {
+    run(Agent::Antigravity, line, None).map(|said| (said.code, said.text))
+}
+
+fn agy_add_line(app: &Path) -> String {
+    format!("agy mcp add {SERVER_NAME} -- {} {MCP_FLAG}", quote(&app.to_string_lossy()))
+}
+
+/// Whether `agy mcp list` names the radio, and which app it runs: its table's `COMMAND/URL` column
+/// (columns two spaces apart), the app being its words before ` --mcp`.
+pub(in crate::core) fn agy_listed() -> Listed {
+    let Some(said) = run(Agent::Antigravity, "agy mcp list", None) else {
+        return Listed::Unknown;
+    };
+    match said.code {
+        Some(0) => {
+            let row = said.text.lines().find(|line| line.split_whitespace().next() == Some(SERVER_NAME));
+            let Some(row) = row else {
+                return Listed::No;
+            };
+            let command = row.split("  ").map(str::trim).filter(|cell| !cell.is_empty()).nth(3).unwrap_or_default();
+            let app = command.strip_suffix(&format!(" {MCP_FLAG}")).unwrap_or(command).trim_matches(['\'', '"']);
+            match fs::canonicalize(app) {
+                Err(_) => Listed::Gone,
+                Ok(app) if Some(app.clone()) == own_app().and_then(|own| fs::canonicalize(own).ok()) => Listed::Own,
+                Ok(_) => Listed::Other,
+            }
+        }
+        Some(code) if NOT_FOUND.contains(&code) => Listed::Missing,
+        _ => Listed::Unknown,
+    }
+}
+
+pub(in crate::core) fn agy_add() -> Result<(), String> {
+    let app = own_app().ok_or_else(|| t!("core.radio.cliSilent.antigravity"))?;
+    settled(Agent::Antigravity, run(Agent::Antigravity, &agy_add_line(&app), None))
+}
+
+/// Takes the radio out of `agy` (`agy mcp remove`, which ends badly for a name that isn't there:
+/// looked for first).
+pub(in crate::core) fn agy_remove() -> Result<(), String> {
+    if agy_listed() == Listed::No {
+        return Ok(());
+    }
+    settled(Agent::Antigravity, run(Agent::Antigravity, &format!("agy mcp remove {SERVER_NAME}"), None))
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -278,6 +327,11 @@ mod tests {
             let output = std::process::Command::new("/bin/sh").args(["-c", &line]).output().unwrap();
             let words: Vec<&str> = std::str::from_utf8(&output.stdout).unwrap().lines().collect();
 
+            assert_eq!(words, ["mcp", "add", "pitwall", "--", path, "--mcp"], "{line}");
+
+            let line = agy_add_line(Path::new(path)).replacen("agy", "printf '%s\\n'", 1);
+            let output = std::process::Command::new("/bin/sh").args(["-c", &line]).output().unwrap();
+            let words: Vec<&str> = std::str::from_utf8(&output.stdout).unwrap().lines().collect();
             assert_eq!(words, ["mcp", "add", "pitwall", "--", path, "--mcp"], "{line}");
         }
     }

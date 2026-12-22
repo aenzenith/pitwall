@@ -996,6 +996,13 @@ export const api = {
   /** Pitwall's hook in Codex's `hooks.json`; Codex runs it once the user trusted it in `/hooks`. */
   installCodexHook: () => invoke("install_codex_hook"),
   uninstallCodexHook: () => invoke("uninstall_codex_hook"),
+  installAntigravityHook: () => invoke("install_antigravity_hook"),
+  uninstallAntigravityHook: () => invoke("uninstall_antigravity_hook"),
+  /** Antigravity's models as `agy models` lists them, `[slug, name]`; refused with why there are none. */
+  antigravityModels: () => invoke<[string, string][]>("antigravity_models"),
+  resumeAntigravity: (path: string, session: string) => invoke<import("./types").Resumed>("resume_antigravity", { path, session }),
+  agentRadioState: (agent: import("./types").Agent) => invoke<RadioState>("agent_radio_state", { agent }),
+  agentRadioSet: (agent: import("./types").Agent, on: boolean) => invoke<RadioState>("agent_radio_set", { agent, on }),
   /** "Check": what Codex itself says of Pitwall's lines in `hooks.json`, trusted and on out of
    * all; once it runs them all, the hook reads On. */
   checkCodexHook: () => invoke<{ trusted: number; total: number }>("check_codex_hook"),

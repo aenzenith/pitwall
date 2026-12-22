@@ -241,6 +241,13 @@ pub(super) struct SessionsCache {
     /// Read with those: whether a process of Codex's runs that may hold a session they don't list
     /// (`reveal::untied_codex`), a thread of Codex's TUI and any other; `None`: can't be told.
     pub(super) codex_held: Option<(bool, bool)>,
+    /// Antigravity's running conversations as last read (`Core::antigravity_running`), when, and
+    /// whether the hook told of one starting since.
+    pub(super) agy: Option<HashMap<String, Running>>,
+    pub(super) agy_at: Option<Instant>,
+    pub(super) agy_stale: bool,
+    /// Its models as `agy models` last listed them, and when.
+    pub(super) agy_models: Option<(Instant, Vec<(String, String)>)>,
     /// The shells of the tabs that just went (`Core::tab_gone`), and when: what ran under one is
     /// ending with it, so it runs no more.
     pub(super) gone_shells: Vec<(u32, Instant)>,
@@ -855,6 +862,7 @@ mod tests {
                 registry_dir: tmp.path().join("registry"),
                 claude_dir: claude.join("projects"),
                 codex_home: claude.with_file_name("codex"),
+                antigravity_home: claude.with_file_name("antigravity"),
                 settings_file: tmp.path().join("config").join("settings.json"),
                 claude_settings: claude.join("settings.json"),
                 legacy_registries: Vec::new(),

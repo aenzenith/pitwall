@@ -74,7 +74,8 @@ const modelOptions = computed<KitOption[]>(() => [
 const modelValue = computed(() => assistantModelOf(saved.value, agent.value) ?? "");
 
 function pickModel(value: string): void {
-  void put({ [partOf(agent.value).assistantModel]: value || null });
+  const field = partOf(agent.value).assistantModel;
+  if (field) void put({ [field]: value || null });
 }
 
 const GROUPS: Array<{ id: AssistantGroup; name: Key; hint: Key }> = [

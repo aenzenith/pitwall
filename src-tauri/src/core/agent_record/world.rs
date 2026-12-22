@@ -28,7 +28,7 @@ pub const CODEX_CHAT: &str = "01a2464b-4c96-70e1-add1-e0ac7c122a03";
 
 /// What an agent or npm left in the environment Pitwall itself was started with: each road says
 /// for itself what of it an agent may see.
-const CARRIED: [&str; 25] = [
+const CARRIED: [&str; 27] = [
     "CLAUDECODE",
     "CLAUDE_CODE_CHILD_SESSION",
     "CLAUDE_CODE_SESSION_ID",
@@ -44,6 +44,8 @@ const CARRIED: [&str; 25] = [
     "PITWALL_IMAGES",
     "CODEX_THREAD_ID",
     "CODEX_SESSION_ID",
+    "ANTIGRAVITY_CONVERSATION_ID",
+    "ANTIGRAVITY_CSRF_TOKEN",
     "npm_config_prefix",
     "npm_lifecycle_event",
     "INIT_CWD",
@@ -112,6 +114,16 @@ if [ -e "@OUT@/../stay" ]; then
   trap 'rm -f "@HOME@/.claude/sessions/$$.json"; exit 0' TERM
   while :; do sleep 0.1; done
 fi
+: > "$dir/done"
+"#;
+
+/// `agy`: tells its version and its MCP servers, takes the radio's entry, and in a tab ends at once.
+const AGY_CLI: &str = r#"
+case "$1 $2" in
+  "--version ") echo "1.6.1" ;;
+  "mcp list") echo "NAME  TYPE  STATUS  COMMAND/URL" ;;
+  "models ") printf 'gemini-3.5-flash\tGemini 3.5 Flash\n' ;;
+esac
 : > "$dir/done"
 "#;
 
@@ -236,11 +248,11 @@ fn environment(root: &Path) -> Vec<(String, String)> {
 
 /// The folders, the stand-ins and the sessions already there.
 fn furnish(root: &Path) {
-    for dir in ["bin", "tmp", "out", "the user's", "home/.claude/projects", "home/.claude/sessions", "home/.codex", "home/.claude-apart/projects", "home/.claude-side", "home/.codex-side", "pits/paddock"] {
+    for dir in ["bin", "tmp", "out", "the user's", "home/.claude/projects", "home/.claude/sessions", "home/.codex", "home/.claude-apart/projects", "home/.claude-side", "home/.codex-side", "home/.gemini/antigravity-cli", "pits/paddock"] {
         fs::create_dir_all(root.join(dir)).unwrap();
     }
     std::os::unix::fs::symlink(root.join("home/.claude/projects"), root.join("home/.claude-side/projects")).unwrap();
-    for (file, name, rest) in [("the user's/shell", "shell", SHELL), ("bin/claude", "claude", CLAUDE_CLI), ("bin/codex", "codex", CODEX_CLI)] {
+    for (file, name, rest) in [("the user's/shell", "shell", SHELL), ("bin/claude", "claude", CLAUDE_CLI), ("bin/codex", "codex", CODEX_CLI), ("bin/agy", "agy", AGY_CLI)] {
         let text = format!("{WRITE_DOWN}{rest}").replace("@NAME@", name).replace("@OUT@", &root.join("out").to_string_lossy()).replace("@HOME@", &root.join("home").to_string_lossy());
         let file = root.join(file);
         fs::write(&file, text).unwrap();
@@ -309,7 +321,7 @@ impl World {
         settings.projects_dir = Some(root.join("pits").to_string_lossy().into_owned());
         core.set_settings(settings);
         core.chat_trust(&project).unwrap();
-        assert!(Agent::ALL.into_iter().all(|agent| core.agent_on(agent)), "both agents are on");
+        assert!(Agent::ALL.into_iter().all(|agent| core.agent_on(agent)), "every agent is on");
 
         let names = vec![
             (std::env::current_exe().unwrap().to_string_lossy().into_owned(), "<pitwall>".to_string()),
@@ -519,6 +531,7 @@ pub fn core_in(root: &Path, sink: Sink) -> Arc<Core> {
             registry_dir: root.join("home/.pitwall"),
             claude_dir: root.join("home/.claude/projects"),
             codex_home: root.join("home/.codex"),
+            antigravity_home: root.join("home/.gemini/antigravity-cli"),
             settings_file: root.join("config/settings.json"),
             claude_settings: root.join("home/.claude/settings.json"),
             legacy_registries: Vec::new(),

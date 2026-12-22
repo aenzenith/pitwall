@@ -110,15 +110,17 @@ mod tests {
         let installed = |agent: Agent, dir: &Path| match agent {
             Agent::Claude => ClaudeHook::new(dir.join("settings.json"), &registry).status().installed,
             Agent::Codex => CodexHook::new(dir, &registry).status().state != crate::agent::HookState::Missing,
+            Agent::Antigravity => unreachable!("Antigravity's hook is put in and taken out by its own CLI alone"),
         };
         let file = |agent: Agent| match agent {
             Agent::Claude => "settings.json",
             Agent::Codex => "hooks.json",
+            Agent::Antigravity => unreachable!(),
         };
 
         let mut settings = Settings::default();
         let mut dirs = Vec::new();
-        for agent in Agent::ALL {
+        for agent in Agent::ALL.into_iter().filter(|agent| agent.caps().accounts) {
             let other = PathBuf::from(format!("{}-other", agent.home_in(home).display()));
             *agent.module().accounts_mut(&mut settings) = crate::settings::AccountSettings {
                 others: vec![ClaudeAccount { id: "0a".into(), name: "Other".into(), dir: other.display().to_string(), ..ClaudeAccount::default() }],
@@ -131,6 +133,7 @@ mod tests {
                 match agent {
                     Agent::Claude => ClaudeHook::new(dir.join("settings.json"), &registry).install().unwrap(),
                     Agent::Codex => CodexHook::new(&dir, &registry).install().unwrap(),
+                    Agent::Antigravity => unreachable!(),
                 }
                 assert!(installed(agent, &dir), "{}", dir.display());
                 dirs.push((agent, dir));

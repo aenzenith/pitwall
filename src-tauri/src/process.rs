@@ -63,7 +63,7 @@ const CLAUDE_SESSION_VARS: &[&str] = &[
 /// the app starts a thread.
 pub fn leave_claude_session() {
     // A Codex session's too (`CODEX_SESSION_VARS`): a dev run from a shell Codex opened.
-    for name in CLAUDE_SESSION_VARS.iter().chain(&CODEX_SESSION_VARS) {
+    for name in CLAUDE_SESSION_VARS.iter().chain(&CODEX_SESSION_VARS).chain(&ANTIGRAVITY_SESSION_VARS) {
         std::env::remove_var(name);
     }
     // And npm's (`npm_script_var`): a dev run is a script of npm's.
@@ -77,7 +77,7 @@ pub fn leave_claude_session() {
 /// would have: a lap's agent started in the background (`core/laps/run.rs`) is never a part of
 /// another session, whatever the terminal's environment holds.
 pub fn without_session_vars(command: &mut Command) -> &mut Command {
-    for name in CLAUDE_SESSION_VARS.iter().chain(&CODEX_SESSION_VARS) {
+    for name in CLAUDE_SESSION_VARS.iter().chain(&CODEX_SESSION_VARS).chain(&ANTIGRAVITY_SESSION_VARS) {
         command.env_remove(name);
     }
     command
@@ -106,6 +106,33 @@ const CODEX_SESSION_VARS: [&str; 2] = ["CODEX_THREAD_ID", "CODEX_SESSION_ID"];
 /// left out): it was started from inside a Codex session.
 pub fn in_codex_session(mut names: impl Iterator<Item = String>) -> bool {
     names.any(|name| CODEX_SESSION_VARS.contains(&name.as_str()))
+}
+
+/// What `agy` sets in the commands it runs for a conversation: names only, never read for their
+/// values (two of them carry its language server's address and token). The command line refuses
+/// to act from inside one, as from inside Claude's, and nothing Pitwall starts inherits them.
+pub const ANTIGRAVITY_SESSION_VARS: [&str; 11] = [
+    "ANTIGRAVITY_AGENT",
+    "ANTIGRAVITY_AGENTAPI_EXE",
+    "ANTIGRAVITY_APP_DATA_DIR",
+    "ANTIGRAVITY_CONVERSATION_ID",
+    "ANTIGRAVITY_CSRF_TOKEN",
+    "ANTIGRAVITY_LS_ADDRESS",
+    "ANTIGRAVITY_LS_VERSION",
+    "ANTIGRAVITY_PROJECT_ID",
+    "ANTIGRAVITY_ROOT_CONVERSATION_ID",
+    "ANTIGRAVITY_SOURCE_METADATA",
+    "ANTIGRAVITY_TRAJECTORY_ID",
+];
+
+/// One of those is among `names`: it was started from inside an Antigravity conversation.
+pub fn in_antigravity_session(mut names: impl Iterator<Item = String>) -> bool {
+    names.any(|name| ANTIGRAVITY_SESSION_VARS.contains(&name.as_str()))
+}
+
+/// An `agy` process, by its name or its program's: only tested, its command line never kept.
+pub fn is_antigravity(process: &ProcessInfo) -> bool {
+    runs_program(process, crate::agent::antigravity::PROFILE.program)
 }
 
 /// A Codex process, by its name or its program's (`codex`, `codex.exe`, in any case): only

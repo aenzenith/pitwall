@@ -1088,7 +1088,7 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
     const n = per.get(key) ?? 0;
     per.set(key, n + 1);
     const u = laneU(card.lane);
-    chevron(laneX(road, card.lane) + (card.agent === "codex" ? 0.3 * u : 0), z(card.at) + 0.55 + n * 0.45, card.agent, n, u);
+    chevron(laneX(road, card.lane) + Math.max(0, AGENT_IDS.indexOf(card.agent as Agent)) * 0.3 * u, z(card.at) + 0.55 + n * 0.45, card.agent, n, u);
   }
   road.line.forEach((card, n) => chevron(laneX(road, card.lane), -0.9 - n * 0.45, card.agent, n, laneU(card.lane)));
 

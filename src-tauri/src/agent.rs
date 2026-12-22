@@ -26,6 +26,7 @@ use crate::claude::ScanResult;
 use crate::settings::{AccountSettings, Settings};
 use crate::start::Start;
 
+pub mod antigravity;
 pub mod claude;
 pub mod codex;
 
@@ -36,11 +37,12 @@ pub enum Agent {
     #[default]
     Claude,
     Codex,
+    Antigravity,
 }
 
 impl Agent {
     /// Every agent, in the order the window lists them.
-    pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+    pub const ALL: [Self; 3] = [Self::Claude, Self::Codex, Self::Antigravity];
 
     /// What tells it from another agent, as data.
     pub fn profile(self) -> &'static Profile {
@@ -52,6 +54,7 @@ impl Agent {
         match self {
             Self::Claude => &claude::Claude,
             Self::Codex => &codex::Codex,
+            Self::Antigravity => &antigravity::Antigravity,
         }
     }
 
@@ -248,6 +251,10 @@ pub struct Caps {
     /// It answers in the background, read-only and with no tab (`AgentModule::background_args`,
     /// `once_args`): a lap's run there, a mail's draft.
     pub background: bool,
+    /// Its models are asked of the agent itself (`agy models`), not of a list of Pitwall's.
+    pub asks_models: bool,
+    /// Its dialogs are read off its tab's screen, for the Overview's call and the phone to answer.
+    pub dialogs: bool,
 }
 
 impl Caps {
@@ -416,7 +423,7 @@ pub trait AgentModule: crate::core::AgentCore {
     /// `start` with the mode of this word (`Profile::modes`); false for any other, `start` as it was.
     fn take_mode(&self, start: &mut Start, mode: &str) -> bool;
     /// The words of the model and the mode `start` names, each none where it is the agent's own.
-    fn named(&self, start: &Start) -> (Option<&'static str>, Option<&'static str>);
+    fn named<'a>(&self, start: &'a Start) -> (Option<&'a str>, Option<&'static str>);
     /// A new session's command line, word by word: its program, then what `start` says, and
     /// `session`, the id the session takes where the agent can be given one.
     fn start_words(&self, start: Start, session: Option<&str>) -> Vec<String>;
@@ -445,6 +452,11 @@ pub trait AgentModule: crate::core::AgentCore {
     /// What a line of such a run's output is.
     fn heard(&self, _line: &str) -> Heard {
         Heard::Text
+    }
+    /// What comes before a first prompt on its command line: `--` for most (the prompt is then
+    /// one argument that no option can be read in), `agy`'s `-i`.
+    fn prompt_flag(&self) -> &'static str {
+        "--"
     }
 }
 

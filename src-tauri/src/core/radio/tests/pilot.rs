@@ -334,6 +334,7 @@ fn the_morning_brief_goes_once_a_day() {
             registry_dir: pad.tmp.path().join("registry"),
             claude_dir: pad.tmp.path().join("claude").join("projects"),
             codex_home: pad.tmp.path().join("codex"),
+            antigravity_home: pad.tmp.path().join("antigravity"),
             settings_file: pad.tmp.path().join("config").join("settings.json"),
             claude_settings: pad.tmp.path().join("claude").join("settings.json"),
             legacy_registries: Vec::new(),

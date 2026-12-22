@@ -35,8 +35,8 @@ export const KIT: HudKit = (() => {
 
   /* ---------- colours: state only ---------- */
 
-  const NIGHT_T = { claude: hex("#f0883e"), codex: hex("#c7ccd3"), run: hex("#73c991"), bad: hex("#f1564c"), warn: hex("#e2b340"), lap: hex("#9db4d6"), idle: hex("#6a717c"), off: hex("#3f4550"), white: hex("#e6e8eb"), ink: [0.74, 0.81, 0.94], lock: [0.86, 0.92, 1], red: [0.945, 0.36, 0.34] };
-  const DUSK_T = { claude: hex("#ea580c"), codex: hex("#59606b"), run: hex("#16a34a"), bad: hex("#d13b3b"), warn: hex("#c98a00"), lap: hex("#4f6d96"), idle: hex("#8a919b"), off: hex("#b9bec6"), white: hex("#3d434c"), ink: [0.17, 0.2, 0.25], lock: [0.12, 0.15, 0.2], red: hex("#d13b3b") };
+  const NIGHT_T = { claude: hex("#f0883e"), codex: hex("#c7ccd3"), antigravity: hex("#5b9dff"), run: hex("#73c991"), bad: hex("#f1564c"), warn: hex("#e2b340"), lap: hex("#9db4d6"), idle: hex("#6a717c"), off: hex("#3f4550"), white: hex("#e6e8eb"), ink: [0.74, 0.81, 0.94], lock: [0.86, 0.92, 1], red: [0.945, 0.36, 0.34] };
+  const DUSK_T = { claude: hex("#ea580c"), codex: hex("#59606b"), antigravity: hex("#1f6fe5"), run: hex("#16a34a"), bad: hex("#d13b3b"), warn: hex("#c98a00"), lap: hex("#4f6d96"), idle: hex("#8a919b"), off: hex("#b9bec6"), white: hex("#3d434c"), ink: [0.17, 0.2, 0.25], lock: [0.12, 0.15, 0.2], red: hex("#d13b3b") };
   let T = NIGHT_T;
   const tone = (n) => T[n] || T.ink;
 

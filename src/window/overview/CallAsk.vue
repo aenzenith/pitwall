@@ -712,4 +712,8 @@ const hasDescriptions = computed(() => props.ask.rows.some((row) => !!row.descri
 :root.h-gl .send[data-tone="codex"] {
   color: var(--codex-text);
 }
+:root.h-gl .next[data-tone="antigravity"],
+:root.h-gl .send[data-tone="antigravity"] {
+  color: var(--antigravity-text);
+}
 </style>

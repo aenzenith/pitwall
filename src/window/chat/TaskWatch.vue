@@ -262,6 +262,9 @@ async function latest(): Promise<void> {
 .st.running.codex {
   color: var(--codex);
 }
+.st.running.antigravity {
+  color: var(--antigravity);
+}
 
 .st.running.shell,
 .st.running.other {

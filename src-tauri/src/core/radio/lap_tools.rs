@@ -340,7 +340,7 @@ impl Given {
             given.when = Some(when_of(when)?);
         }
         if let Some(agent) = word("agent") {
-            given.agent = Some(agent.as_str().and_then(Agent::parse).ok_or("`agent` is claude or codex.")?);
+            given.agent = Some(agent.as_str().and_then(Agent::parse).ok_or("`agent` is claude, codex or antigravity.")?);
         }
         given.model = text(args, "model").map(str::to_string);
         given.mode = text(args, "mode").map(str::to_string);

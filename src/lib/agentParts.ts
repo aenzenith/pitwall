@@ -10,6 +10,7 @@ import { t, type Key } from "./i18n";
 import { api } from "./store";
 import type { AgentFuel, AgentsFuel, AssistantSettings, ClaudeStart, DayProject, DaySpend, DaySummary, Fuel, PastSession, ProjectSettings, ProjectSpend, RadioState, Resumed, Settings, UsageState, ClaudeAccount } from "./types";
 import type { Agent } from "./types";
+import { agyModelName } from "./agyModels";
 import type { ChatSettings } from "./chat/wire";
 
 /** An agent's part of a start, as a file keeps it: none of either is the agent's own. */
@@ -32,8 +33,8 @@ export type AgentPart = {
   /** Its name, a brand, the same in every language, as the core names it too; and its CLI's. */
   name: string;
   cliName: string;
-  /** Its mark: Claude's, or the OpenAI mark (components/AgentMark). */
-  mark: "claude" | "openai";
+  /** Its mark: Claude's, the OpenAI mark, or Antigravity's (components/AgentMark). */
+  mark: "claude" | "openai" | "antigravity";
   /** Its light on the road (lib/night/paint): the night's and the light theme's dusk's, how white
    * its hot core turns, and its refill's arch: how high it stands, and the side its words take when
    * they step aside (left -1, right 1). */
@@ -71,13 +72,15 @@ export type AgentPart = {
   kept(start: ClaudeStart | null | undefined): StartPart;
   withModel(start: ClaudeStart, model: string | null): ClaudeStart;
   withMode(start: ClaudeStart, mode: string): ClaudeStart;
-  /** The fields a project's settings keep its start in. */
-  project: { model: "claudeModel" | "codexModel"; mode: "claudeMode" | "codexMode" };
+  /** Its start as a project's settings keep it, and those settings with it set (a model none
+   * and the normal mode are left out). */
+  projectStart(settings: ProjectSettings | null | undefined): StartPart;
+  withProjectStart(settings: ProjectSettings, part: StartPart): ProjectSettings;
   /** The model and the mode picked for it in a card's give panel stay its project's for the next
    * give (the agent always does). */
   pickKept: boolean;
-  /** The field Delta's settings keep its model in. */
-  assistantModel: "model" | "codexModel";
+  /** The field Delta's settings keep its model in; none for an agent Delta never runs on. */
+  assistantModel: "model" | "codexModel" | null;
   /** A model's name as offered; none is the agent's own choice. `mono`: the names are ids. */
   modelName(model: string | null): string;
   monoModels: boolean;
@@ -173,6 +176,51 @@ function five(limits: UsageState | undefined, ids: string[], now: number): numbe
   return at !== null && at > now ? at : null;
 }
 
+const AGY_MODES: Record<string, Key> = { normal: "start.mode.normal", asks: "start.agyMode.asks", plan: "start.mode.plan" };
+
+/** A start kept in two fields of a project's settings (Claude's, Codex's). */
+function fieldsStart(model: "claudeModel" | "codexModel", mode: "claudeMode" | "codexMode"): Pick<AgentPart, "projectStart" | "withProjectStart"> {
+  return {
+    projectStart: (settings) => ({ model: settings?.[model], mode: settings?.[mode] }),
+    withProjectStart: (settings, part) => {
+      const next = { ...settings };
+      delete next[model];
+      delete next[mode];
+      if (part.model) next[model] = part.model;
+      if (part.mode && part.mode !== "normal") next[mode] = part.mode;
+      return next;
+    },
+  };
+}
+
+/** A later agent's part of a start under `agentStarts`, beside the parts of agents this version
+ * doesn't know, which stay as they came. */
+function laterStart(id: string): Pick<AgentPart, "kept" | "withModel" | "withMode" | "projectStart" | "withProjectStart"> {
+  const part = (starts: Record<string, StartPart> | undefined): StartPart => ({ model: starts?.[id]?.model, mode: starts?.[id]?.mode });
+  const put = (starts: Record<string, StartPart> | undefined, next: StartPart): Record<string, StartPart> | undefined => {
+    const all = { ...starts };
+    const own: StartPart = {};
+    if (next.model) own.model = next.model;
+    if (next.mode && next.mode !== "normal") own.mode = next.mode;
+    if (own.model || own.mode) all[id] = own;
+    else delete all[id];
+    return Object.keys(all).length ? all : undefined;
+  };
+  const withStarts = <T extends { agentStarts?: Record<string, StartPart> }>(value: T, starts: Record<string, StartPart> | undefined): T => {
+    const next = { ...value };
+    if (starts) next.agentStarts = starts;
+    else delete next.agentStarts;
+    return next;
+  };
+  return {
+    kept: (start) => part(start?.agentStarts),
+    withModel: (start, model) => withStarts(start, put(start.agentStarts, { ...part(start.agentStarts), model: model ?? undefined })),
+    withMode: (start, mode) => withStarts(start, put(start.agentStarts, { ...part(start.agentStarts), mode })),
+    projectStart: (settings) => part(settings?.agentStarts),
+    withProjectStart: (settings, next) => withStarts(settings, put(settings.agentStarts, next)),
+  };
+}
+
 function codexFuelOf(fuel: Fuel | null): AgentFuel | null {
   return (fuel as AgentsFuel | null)?.codex ?? null;
 }
@@ -210,7 +258,7 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
       else delete next.mode;
       return next;
     },
-    project: { model: "claudeModel", mode: "claudeMode" },
+    ...fieldsStart("claudeModel", "claudeMode"),
     pickKept: false,
     assistantModel: "model",
     // A model the window has no name for (one the core added since) is shown by its alias.
@@ -298,7 +346,7 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
       else delete codex.mode;
       return { ...start, codex };
     },
-    project: { model: "codexModel", mode: "codexMode" },
+    ...fieldsStart("codexModel", "codexMode"),
     pickKept: true,
     assistantModel: "codexModel",
     modelName: (model) => model ?? t("start.codexModel.auto"),
@@ -343,6 +391,80 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
       hookInstall: () => api.installCodexHook(),
     },
   },
+  antigravity: {
+    name: "Antigravity",
+    cliName: "Antigravity CLI",
+    mark: "antigravity",
+    // One blue, the night's and the light theme's dusk's.
+    light: { night: "#5b9dff", day: "#1f6fe5", core: 0.55, arch: { height: 2.35, side: 1 } },
+    words: {
+      addGive: "board.addGive.antigravity",
+      giveRun: "checkpoint.give.antigravity",
+      refill: "overview.road.refill.antigravity",
+      dry: "overview.road.dry.antigravity",
+      placeholder: "terminal.empty.placeholder.antigravity",
+      // It has no fuel: its pace is never told.
+      pace: { session: PACE, week: WEEK_PACE },
+      card: {
+        permissionTool: "sessions.card.permissionTool.antigravity",
+        permission: "sessions.card.permission.antigravity",
+        asking: "sessions.card.asking.antigravity",
+        finished: "sessions.card.finished.antigravity",
+        working: "sessions.card.working.antigravity",
+      },
+    },
+    ownCards: {},
+    ownPlaces: null,
+    pdfRefused: null,
+    toldBy: "antigravity",
+    bare: false,
+    ...laterStart("antigravity"),
+    pickKept: true,
+    assistantModel: null,
+    modelName: (model) => (model ? agyModelName(model) : t("start.agyModel.auto")),
+    monoModels: false,
+    modelWeeks: false,
+    modeKey: (mode) => AGY_MODES[mode] ?? "start.mode.normal",
+    modeIcon: (mode) => (mode === "plan" ? "plan" : "default"),
+    // No limits of it are read, no tokens counted and no accounts kept.
+    fuel: () => null,
+    onFuelPage: () => false,
+    refill: () => null,
+    refillsByDay: false,
+    projectSpend: () => null,
+    daySpend: () => null,
+    emptyDay: false,
+    accountEvent: (name) => `antigravity-${name}`,
+    accounts: () => [],
+    radioOn: (settings) => !!settings?.agents?.antigravity?.radio,
+    opensChat: () => false,
+    // Its mode is given again at every reopening (the core's), so the line names none.
+    resumeLine: (id) => `agy --conversation ${id}`,
+    seenElsewhere: false,
+    rewinds: false,
+    shimChat: false,
+    blockedOffer: false,
+    signInEnds: false,
+    heard: false,
+    tabsAsChat: false,
+    chatTakesStart: false,
+    chatIdTold: false,
+    newTab: "terminal.newAntigravity",
+    newChat: "chat.agent.antigravity",
+    pane: { tab: "panes.antigravity", with: "terminal.antigravityWith", mode: "plan", modeKey: "start.mode.plan" },
+    calls: {
+      // Its history isn't listed yet: `agy` names no folder of its conversations.
+      past: () => Promise.resolve([]),
+      resume: (path, session) => api.resumeAntigravity(path, session),
+      radioState: () => api.agentRadioState("antigravity"),
+      radioSet: (on) => api.agentRadioSet("antigravity", on),
+      accountUse: () => Promise.reject(new Error("Antigravity has no accounts")),
+      accountSync: () => Promise.reject(new Error("Antigravity has no accounts")),
+      accountRemove: () => Promise.reject(new Error("Antigravity has no accounts")),
+      accountSyncPlan: () => Promise.reject(new Error("Antigravity has no accounts")),
+      hookInstall: () => api.installAntigravityHook(),
+    },
+  },
 };
 
 /** `agent`'s row. */
@@ -352,11 +474,11 @@ export function partOf(agent: Agent): AgentPart {
 
 /** A project's settings' start for `agent`. */
 export function projectPart(settings: ProjectSettings | null | undefined, agent: Agent): StartPart {
-  const fields = AGENT_PARTS[agent].project;
-  return { model: settings?.[fields.model], mode: settings?.[fields.mode] };
+  return AGENT_PARTS[agent].projectStart(settings);
 }
 
 /** Delta's model for `agent`, as its settings keep it. */
 export function assistantModelOf(settings: AssistantSettings | null | undefined, agent: Agent): string | null {
-  return settings?.[AGENT_PARTS[agent].assistantModel] ?? null;
+  const field = AGENT_PARTS[agent].assistantModel;
+  return field ? (settings?.[field] ?? null) : null;
 }

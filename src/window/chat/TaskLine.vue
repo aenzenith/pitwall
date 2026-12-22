@@ -137,6 +137,9 @@ const line = computed(() => (props.span ? trace(props.task, props.span, props.no
 .st.running.codex {
   color: var(--codex);
 }
+.st.running.antigravity {
+  color: var(--antigravity);
+}
 
 .st.running.shell,
 .st.running.other {
@@ -266,6 +269,9 @@ const line = computed(() => (props.span ? trace(props.task, props.span, props.no
 
 .bar.running.codex {
   background: linear-gradient(90deg, transparent, var(--codex));
+}
+.bar.running.antigravity {
+  background: linear-gradient(90deg, transparent, var(--antigravity));
 }
 
 .bar.running.shell,

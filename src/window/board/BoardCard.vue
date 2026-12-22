@@ -651,6 +651,9 @@ function giveMenu(event: Event): void {
 .bbtn.claude[data-tone="codex"] {
   color: var(--text-soft);
 }
+.bbtn.claude[data-tone="antigravity"] {
+  color: var(--text-soft);
+}
 
 .bbtn.square {
   flex-shrink: 0;

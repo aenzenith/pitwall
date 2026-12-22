@@ -222,6 +222,9 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
 .tile-value.codex {
   color: var(--codex-text);
 }
+.tile-value.antigravity {
+  color: var(--antigravity-text);
+}
 
 .tile-note {
   font-size: 11px;

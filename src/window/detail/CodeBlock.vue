@@ -369,6 +369,9 @@ function openHost(): void {
 .bbtn[data-tone="codex"] {
   color: var(--codex-soft, var(--text-soft));
 }
+.bbtn[data-tone="antigravity"] {
+  color: var(--antigravity-soft, var(--text-soft));
+}
 .bbtn.square {
   width: 24px;
   padding: 0;

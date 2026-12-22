@@ -171,6 +171,9 @@ function onKey(event: KeyboardEvent): void {
 .lane-week.codex {
   color: var(--codex-text);
 }
+.lane-week.antigravity {
+  color: var(--antigravity-text);
+}
 
 .lane-agent {
   margin-right: 3px;

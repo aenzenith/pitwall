@@ -96,6 +96,9 @@ const heading = computed(() => t(namesAgent.value ? "window.col.agent" : "window
 .card.hot.codex .card-title {
   color: var(--codex-text);
 }
+.card.hot.antigravity .card-title {
+  color: var(--antigravity-text);
+}
 
 .card-sub {
   font-size: 12px;
@@ -107,6 +110,9 @@ const heading = computed(() => t(namesAgent.value ? "window.col.agent" : "window
 }
 
 .card.hot.codex .card-sub {
+  color: var(--text-muted);
+}
+.card.hot.antigravity .card-sub {
   color: var(--text-muted);
 }
 
@@ -123,6 +129,9 @@ const heading = computed(() => t(namesAgent.value ? "window.col.agent" : "window
 
 .card.codex .seen {
   color: var(--codex-text);
+}
+.card.antigravity .seen {
+  color: var(--antigravity-text);
 }
 
 :root.h-gl .seen {

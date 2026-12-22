@@ -857,7 +857,7 @@ impl Core {
         let Some(table) = crate::process::process_table() else {
             return false;
         };
-        let word = agent.tab_kind();
+        let word = agent.profile().program;
         table.iter().any(|(&pid, process)| pid != shell && process.line.to_lowercase().contains(word) && super::sessions::lineage(&table, pid).contains(&shell) && in_group(pid))
     }
 
@@ -1065,6 +1065,7 @@ mod tests {
                 registry_dir: tmp.path().join("registry"),
                 claude_dir: tmp.path().join("claude").join("projects"),
                 codex_home: tmp.path().join("codex"),
+                antigravity_home: tmp.path().join("antigravity"),
                 settings_file: tmp.path().join("config").join("settings.json"),
                 claude_settings: tmp.path().join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),

@@ -87,6 +87,8 @@ pub(crate) const RADIO_OFF: &str = "Pitwall's team radio is off. The user can tu
 pub(crate) const PILOT_OFF: &str = "Delta is off in Pitwall (Settings › Asistan), so Pitwall answers none of its tools.";
 /// `RADIO_OFF` to a Codex session: its radio is its own, in its own part of Settings.
 pub(crate) const CODEX_RADIO_OFF: &str = "Pitwall's team radio is off for Codex. The user can turn it on in Pitwall: Settings › Agents › Codex.";
+/// `RADIO_OFF` to an Antigravity session: its radio is its own, in its own part of Settings.
+pub(crate) const ANTIGRAVITY_RADIO_OFF: &str = "Pitwall's team radio is off for Antigravity. The user can turn it on in Pitwall: Settings › Agents › Antigravity.";
 const NOT_RUNNING: &str = "Pitwall isn't running. Ask the user to open Pitwall, then try again.";
 const WENT_QUIET: &str = "Pitwall stopped answering before this call was done. Check what happened before trying it again.";
 const TOO_LONG: &str = "Pitwall's answer was too long to pass on. Ask for less at once.";
@@ -316,9 +318,9 @@ pub const TOOLS: &[Tool] = &[
                     },
                     "required": ["kind"],
                 },
-                "agent": { "type": "string", "enum": ["claude", "codex"], "description": "The agent it gives the prompt to. Yours when left out." },
-                "model": { "type": "string", "description": "Claude: fable, opus, sonnet or haiku. Codex: gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra or gpt-6-luna. default: the agent's own choice. The project's when left out." },
-                "mode": { "type": "string", "enum": ["normal", "plan", "acceptEdits", "readOnly"], "description": "Claude: normal, plan or acceptEdits. Codex: normal or readOnly. The project's when left out." },
+                "agent": { "type": "string", "enum": ["claude", "codex", "antigravity"], "description": "The agent it gives the prompt to. Yours when left out. Antigravity runs only in a tab." },
+                "model": { "type": "string", "description": "Claude: fable, opus, sonnet or haiku. Codex: gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra or gpt-6-luna. Antigravity: a model as `agy models` lists it. default: the agent's own choice. The project's when left out." },
+                "mode": { "type": "string", "enum": ["normal", "plan", "acceptEdits", "readOnly", "asks"], "description": "Claude: normal, plan or acceptEdits. Codex: normal or readOnly. Antigravity: normal, asks or plan. The project's when left out." },
                 "where": { "type": "string", "enum": ["tab", "background"], "description": "In a tab of Pitwall's, where it may ask for permissions (the default), or in the background, read-only." },
                 "carry": { "type": "boolean", "description": "The last run's result goes into the next run's prompt." },
                 "ends_after": { "type": "integer", "minimum": 0, "description": "It switches itself off after this many runs. 0, or left out: no end." },
@@ -359,9 +361,9 @@ pub const TOOLS: &[Tool] = &[
                     },
                     "required": ["kind"],
                 },
-                "agent": { "type": "string", "enum": ["claude", "codex"] },
+                "agent": { "type": "string", "enum": ["claude", "codex", "antigravity"] },
                 "model": { "type": "string", "description": "As lap_add takes it." },
-                "mode": { "type": "string", "enum": ["normal", "plan", "acceptEdits", "readOnly"] },
+                "mode": { "type": "string", "enum": ["normal", "plan", "acceptEdits", "readOnly", "asks"] },
                 "where": { "type": "string", "enum": ["tab", "background"] },
                 "carry": { "type": "boolean" },
                 "ends_after": { "type": "integer", "minimum": 0, "description": "How many runs before it switches itself off. 0 takes the end off." },
@@ -437,15 +439,15 @@ pub const TOOLS: &[Tool] = &[
         default_on: false,
         arguments: || {
             json!({
-                "kind": { "type": "string", "enum": ["claude", "codex", "chat", "codex-chat"], "description": "claude or codex: an agent in a terminal tab; chat: a Claude chat; codex-chat: a Codex chat." },
+                "kind": { "type": "string", "enum": ["claude", "codex", "antigravity", "chat", "codex-chat"], "description": "claude, codex or antigravity: an agent in a terminal tab; chat: a Claude chat; codex-chat: a Codex chat." },
                 "prompt": { "type": "string", "description": "Its first job." },
                 "model": {
                     "type": "string",
-                    "description": "Claude (and a chat): fable, opus, sonnet or haiku. Codex (and a Codex chat): gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra or gpt-6-luna. The project's own when left out.",
+                    "description": "Claude (and a chat): fable, opus, sonnet or haiku. Codex (and a Codex chat): gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra or gpt-6-luna. Antigravity: a model as `agy models` lists it. The project's own when left out.",
                 },
                 "mode": {
                     "type": "string",
-                    "description": "Claude: normal, plan or acceptEdits. A chat: normal, plan, acceptEdits or auto. Codex: normal or readOnly. A Codex chat: readOnly, default (asks before each write and command), auto (writes in the project, asks to go outside it) or plan. The project's own when left out; a chat whose project names none starts in the mode the user set or last picked.",
+                    "description": "Claude: normal, plan or acceptEdits. A chat: normal, plan, acceptEdits or auto. Codex: normal or readOnly. Antigravity: normal, asks (asks before each step) or plan. A Codex chat: readOnly, default (asks before each write and command), auto (writes in the project, asks to go outside it) or plan. The project's own when left out; a chat whose project names none starts in the mode the user set or last picked.",
                 },
                 "name": { "type": "string", "description": "The tab's name. It takes its session's when left out." },
                 "account": {
@@ -762,7 +764,7 @@ pub const PILOT_TOOLS: &[Tool] = &[
                 "from": { "type": "string", "description": "The first day, as YYYY-MM-DD on this Mac's clock; today when left out." },
                 "to": { "type": "string", "description": "The last day, as YYYY-MM-DD; the same as from when left out. Seven days at most in all." },
                 "project": { "type": "string", "description": "One project's name, as projects gives it; every project when left out." },
-                "agent": { "type": "string", "enum": ["claude", "codex"], "description": "One agent's figures; both when left out." },
+                "agent": { "type": "string", "enum": ["claude", "codex", "antigravity"], "description": "One agent's figures; all of them when left out." },
             })
         },
         required: &[],
@@ -778,7 +780,7 @@ pub const PILOT_TOOLS: &[Tool] = &[
         arguments: || {
             json!({
                 "project": { "type": "string", "description": "The project, by its name as projects gives it." },
-                "agent": { "type": "string", "enum": ["claude", "codex"], "description": "The agent to give it to; the project's own when left out." },
+                "agent": { "type": "string", "enum": ["claude", "codex", "antigravity"], "description": "The agent to give it to; the project's own when left out." },
             })
         },
         required: &["project"],
@@ -1121,6 +1123,12 @@ fn for_codex() -> bool {
     parent != 0 && crate::process::process_table().and_then(|table| table.get(&parent).map(crate::process::is_codex)).unwrap_or(false)
 }
 
+/// Whether this server was started by Antigravity (`agy`), as `for_codex` tells Codex.
+fn for_antigravity() -> bool {
+    let parent = parent_pid();
+    parent != 0 && crate::process::process_table().and_then(|table| table.get(&parent).map(crate::process::is_antigravity)).unwrap_or(false)
+}
+
 /// A call's answer for Claude (or Codex): the app's, or why there is none.
 fn call(file: Option<&Path>, tool: &str, args: Value, pilot: bool) -> Reply {
     let Some(endpoint) = file.and_then(Endpoint::read) else {
@@ -1128,6 +1136,8 @@ fn call(file: Option<&Path>, tool: &str, args: Value, pilot: bool) -> Reply {
             PILOT_OFF
         } else if for_codex() {
             CODEX_RADIO_OFF
+        } else if for_antigravity() {
+            ANTIGRAVITY_RADIO_OFF
         } else {
             RADIO_OFF
         });

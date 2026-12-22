@@ -5,6 +5,7 @@
 // the refill. Pure but for the language (`t`).
 
 import { agentInfo, agentOf, agentOn, agentsOn } from "./agents";
+import { agyModelSlugs } from "./agyModels";
 import { partOf, projectPart, type StartPart } from "./agentParts";
 import { clockText, current, left, LOW_LEFT, percentText } from "./fuel";
 import { t } from "./i18n";
@@ -15,6 +16,8 @@ import { isAgent } from "./types";
 /** `agent`'s models and modes as the core offers them (`AgentInfo.models`, `AgentInfo.modes`), its
  * own mode first; empty until the core's first snapshot. */
 export function modelsOf(agent: Agent): string[] {
+  // An agent whose CLI names its models is asked for them (Antigravity's `agy models`).
+  if (agentInfo(agent)?.caps.asksModels) return agyModelSlugs();
   return agentInfo(agent)?.models ?? [];
 }
 

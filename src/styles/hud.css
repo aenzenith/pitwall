@@ -9,7 +9,7 @@
 :root[data-hud] {
   --ink: #e6e8eb; --strong: #f2f3f5; --lit: #fff; --soft: #c7ccd3; --muted: #8a919c; --faint: #7f8794; --dim: #6a717c; --off: #4c525c;
   --line: rgba(255, 255, 255, 0.075); --fill: rgba(255, 255, 255, 0.05); --shade: rgba(7, 10, 15, 0.94);
-  --claude-mark: #d97757; --codex: #c7ccd3; --codex-text: #d7dae0;
+  --claude-mark: #d97757; --codex: #c7ccd3; --codex-text: #d7dae0; --antigravity: #5b9dff; --antigravity-text: #8fbcff;
   --run-text: #8fd6a8; --bad: #f1564c; --bad-text: #f2938e; --warn: #e2b340; --warn-text: #ecc870; --lap: #9db4d6; --lap-text: #b4c6e0; --idle: #6a717c;
   --focus: rgba(255, 255, 255, 0.82);
   --road-ink: #c7ccd3; --road-strong: #f2f3f5; --road-faint: #7f8794;
@@ -22,7 +22,7 @@
 :root[data-hud][data-theme="light"] {
   --ink: #1b1e24; --strong: #0f1114; --lit: #0f1114; --soft: #343a43; --muted: #4f5661; --faint: #626974; --dim: #747b86; --off: #a3a9b2;
   --line: rgba(20, 24, 32, 0.1); --fill: rgba(20, 24, 32, 0.05); --shade: rgba(246, 247, 249, 0.96);
-  --claude-mark: #d97757; --codex: #59606b; --codex-text: #3d434c;
+  --claude-mark: #d97757; --codex: #59606b; --codex-text: #3d434c; --antigravity: #1f6fe5; --antigravity-text: #1757b8;
   --run-text: #15803d; --bad: #d13b3b; --bad-text: #b42323; --warn: #c98a00; --warn-text: #9a6700; --lap: #4f6d96; --lap-text: #3f5a80; --idle: #8a919b;
   --focus: rgba(15, 17, 20, 0.75);
   --road-ink: #f2eeea; --road-strong: #fff; --road-faint: rgba(240, 242, 246, 0.82);
@@ -76,7 +76,7 @@ html.h-gl input[role="switch"][data-h="switch"]::before {
 :where([data-h=btn]:hover) { color: var(--lit); }
 :where([data-h=btn][data-quiet]) { width: 26px; padding: 0; color: var(--muted); } :where([data-h=btn][data-quiet]:hover) { color: var(--lit); }
 :where([data-h=btn][data-primary]) { color: var(--strong); font-weight: 500; }
-:where([data-h=btn][data-tone=claude]) { color: var(--claude-text); } :where([data-h=btn][data-tone=codex]) { color: var(--codex-text); } :where([data-h=btn][data-tone=run]) { color: var(--run-text); } :where([data-h=btn][data-tone=bad]) { color: var(--bad-text); } :where([data-h=btn][data-tone=lap]) { color: var(--lap-text); }
+:where([data-h=btn][data-tone=claude]) { color: var(--claude-text); } :where([data-h=btn][data-tone=codex]) { color: var(--codex-text); } :where([data-h=btn][data-tone=antigravity]) { color: var(--antigravity-text); } :where([data-h=btn][data-tone=run]) { color: var(--run-text); } :where([data-h=btn][data-tone=bad]) { color: var(--bad-text); } :where([data-h=btn][data-tone=lap]) { color: var(--lap-text); }
 :where([data-h=btn].hot) { color: #fff; text-shadow: 0 0 4px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9); }
 :where(html[data-theme="light"]) :where([data-h=btn].hot) { color: var(--strong); text-shadow: none; }
 :where([data-h=btn]:disabled), :where([data-h=btn][aria-disabled=true]) { opacity: .42; pointer-events: none; }
@@ -200,7 +200,7 @@ html.h-gl input[role="switch"][data-h="switch"]::before {
 :where(html.h-still:not(.h-gl)) :where([data-h=dot][data-pulse]) { animation: none; }
 @keyframes hpulse { 50% { opacity: .45; } }
 :where(html:not(.h-gl)) :where([data-h=rule]) { background: var(--line); }
-:where([data-tone=claude]), :where([data-state][data-agent=claude]) { --tone: var(--claude); } :where([data-tone=codex]), :where([data-state][data-agent=codex]) { --tone: var(--codex); }
+:where([data-tone=claude]), :where([data-state][data-agent=claude]) { --tone: var(--claude); } :where([data-tone=codex]), :where([data-state][data-agent=codex]) { --tone: var(--codex); } :where([data-tone=antigravity]), :where([data-state][data-agent=antigravity]) { --tone: var(--antigravity); }
 :where([data-tone=run]), :where([data-state=run]) { --tone: var(--run); } :where([data-tone=bad]), :where([data-state=crash]) { --tone: var(--bad); } :where([data-tone=warn]) { --tone: var(--warn); }
 :where([data-tone=lap]), :where([data-state=lap]) { --tone: var(--lap); } :where([data-tone=idle]), :where([data-state=idle]) { --tone: var(--idle); }
 :where([data-state=work]:not([data-agent])), :where([data-state=wait]:not([data-agent])), :where([data-state=review]:not([data-agent])) { --tone: var(--claude); }

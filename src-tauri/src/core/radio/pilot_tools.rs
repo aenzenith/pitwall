@@ -1223,7 +1223,7 @@ impl Core {
         let agent = match text(args, "agent") {
             Some(word) => match Agent::parse(word) {
                 Some(agent) => Some(agent),
-                None => return refused("`agent` is claude or codex."),
+                None => return refused("`agent` is claude, codex or antigravity."),
             },
             None => None,
         };
@@ -1278,7 +1278,7 @@ impl Core {
     fn give_args(&self, project: &ProjectView, args: &Value) -> Result<Value, String> {
         let Red { run, step, ids } = self.red_run(project)?;
         let agent = match text(args, "agent") {
-            Some(word) => Agent::parse(word).ok_or("`agent` is claude or codex.")?,
+            Some(word) => Agent::parse(word).ok_or("`agent` is claude, codex or antigravity.")?,
             None => self.give_start(&project.path).ok_or(FOREIGN_PROJECT)?.agent,
         };
         Ok(serde_json::json!({ "run": run, "step": step, "agent": agent.id(), RUN_IDS: [ids.0, ids.1] }))
@@ -1320,7 +1320,7 @@ impl Core {
         let agent = match text(args, "agent") {
             Some(word) => match Agent::parse(word) {
                 Some(agent) => agent,
-                None => return refused("`agent` is claude or codex."),
+                None => return refused("`agent` is claude, codex or antigravity."),
             },
             None => match self.give_start(&project.path) {
                 Some(start) => start.agent,

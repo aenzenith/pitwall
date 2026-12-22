@@ -68,10 +68,11 @@ const cut = computed<Row[]>(() =>
 const kept = computed<Row[]>(() => {
   const rows: Row[] = [];
   if (!plan.value) return rows;
-  const { claude, codex = [], terminals, terminalProjects } = plan.value;
+  const { claude, codex = [], antigravity = [], terminals, terminalProjects } = plan.value;
   // One entry a session: a project with two of them is named once.
   if (claude.length) rows.push({ mark: "claude", name: t("update.back.claude", { count: claude.length }), sub: [...new Set(claude)].join(", "), outcome: t("update.keep.sessionsOutcome", { count: claude.length }) });
   if (codex.length) rows.push({ mark: "codex", name: t("update.back.claude.codex", { count: codex.length }), sub: [...new Set(codex)].join(", "), outcome: t("update.keep.sessionsOutcome", { count: codex.length }) });
+  if (antigravity.length) rows.push({ mark: "antigravity", name: t("update.back.claude.antigravity", { count: antigravity.length }), sub: [...new Set(antigravity)].join(", "), outcome: t("update.keep.sessionsOutcome", { count: antigravity.length }) });
   if (terminals) rows.push({ mark: "terminal", name: t("update.back.terminals", { count: terminals }), sub: t("update.back.terminalsIn", { count: terminalProjects }), outcome: t("update.keep.terminalsOutcome", { count: terminals }) });
   return rows;
 });
@@ -83,9 +84,10 @@ const back = computed<Row[]>(() => {
   if (servers.length) rows.push({ mark: "server", name: t("update.back.servers", { count: servers.length }), sub: servers.join(", "), outcome: t("update.back.serversOutcome", { count: servers.length }) });
   const reopened = plan.value?.reopened;
   if (!reopened) return rows;
-  const { claude, codex = [], terminals, terminalProjects } = reopened;
+  const { claude, codex = [], antigravity = [], terminals, terminalProjects } = reopened;
   if (claude.length) rows.push({ mark: "claude", name: t("update.back.claude", { count: claude.length }), sub: [...new Set(claude)].join(", "), outcome: t("update.back.claudeOutcome", { count: claude.length }) });
   if (codex.length) rows.push({ mark: "codex", name: t("update.back.claude.codex", { count: codex.length }), sub: [...new Set(codex)].join(", "), outcome: t("update.back.claudeOutcome", { count: codex.length }) });
+  if (antigravity.length) rows.push({ mark: "antigravity", name: t("update.back.claude.antigravity", { count: antigravity.length }), sub: [...new Set(antigravity)].join(", "), outcome: t("update.back.claudeOutcome", { count: antigravity.length }) });
   if (terminals) rows.push({ mark: "terminal", name: t("update.back.terminals", { count: terminals }), sub: t("update.back.terminalsIn", { count: terminalProjects }), outcome: t("update.back.terminalsOutcome", { count: terminals }) });
   return rows;
 });

@@ -212,6 +212,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 "lang": lang,
                 "proto": pitwall_link::PROTO,
                 "voice": core.phone_voice_on(&conn.device),
+                // The agents a new tab may be opened with, as the Mac has them on (an older phone
+                // skips it and offers Claude and Codex as before).
+                "agents": Agent::ALL.into_iter().filter(|agent| agent.caps().start && core.agent_on(*agent)).map(Agent::id).collect::<Vec<_>>(),
                 // What it takes of the phone's answers: 1, every answer the window's own gives
                 // (a chat card's whole, a terminal dialog's every seen choice and free words).
                 "asks": 1,

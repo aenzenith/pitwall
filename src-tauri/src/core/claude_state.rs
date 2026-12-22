@@ -175,6 +175,7 @@ impl Core {
         }
         let resting = self.resting_sessions();
         self.codex_set_running();
+        self.antigravity_set_running();
         let announce = {
             let Ok(mut watch) = self.claude.lock() else {
                 return false;

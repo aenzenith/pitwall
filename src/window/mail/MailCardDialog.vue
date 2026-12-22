@@ -215,6 +215,9 @@ onMounted(() => openUnfocused(dialog.value, () => makeButton.value));
 .tone[data-tone="codex"] {
   color: var(--codex-text);
 }
+.tone[data-tone="antigravity"] {
+  color: var(--antigravity-text);
+}
 .hidden {
   visibility: hidden;
 }

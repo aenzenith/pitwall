@@ -46,7 +46,8 @@
       "inUse": "codex-side"
     },
     "radio": true
-  }
+  },
+  "antigravity": {}
 }
 
 ## board.json
@@ -487,6 +488,7 @@ days: {"t":<time>,"path":"<project>","kind":"claude","state":"working","session"
 ## the agents that are on
 claude: true
 codex: true
+antigravity: true
 
 ## board.json
 with Claude: claude, start {"model":"haiku","mode":"acceptEdits"}, schedule null, by None

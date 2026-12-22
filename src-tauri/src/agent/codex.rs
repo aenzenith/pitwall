@@ -35,7 +35,7 @@ pub const PROFILE: Profile = Profile {
     status_done: false,
     // Its permission waits come from the hook alone; nothing brings a session up inside VS Code's
     // Codex (CODEX.md, gap 8).
-    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: false, chat: true, background: true },
+    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: false, chat: true, background: true, asks_models: false, dialogs: true },
 };
 
 pub struct Codex;
@@ -74,7 +74,7 @@ impl AgentModule for Codex {
         taken.is_some()
     }
 
-    fn named(&self, start: &Start) -> (Option<&'static str>, Option<&'static str>) {
+    fn named<'a>(&self, start: &'a Start) -> (Option<&'a str>, Option<&'static str>) {
         let mode = Some(start.codex.mode).filter(|mode| !mode.is_normal());
         (start.codex.model.map(CodexModel::id), mode.map(CodexMode::word))
     }

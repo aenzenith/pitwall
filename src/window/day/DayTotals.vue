@@ -179,4 +179,7 @@ function focusPart(event: FocusEvent, part: SplitPart): void {
 .total-value.codex {
   color: var(--codex-text);
 }
+.total-value.antigravity {
+  color: var(--antigravity-text);
+}
 </style>

@@ -16,6 +16,7 @@ fn core_at(root: &Path) -> Arc<Core> {
             registry_dir: root.join("registry"),
             claude_dir: root.join("claude").join("projects"),
             codex_home: root.join("codex"),
+            antigravity_home: root.join("antigravity"),
             settings_file: root.join("config").join("settings.json"),
             claude_settings: root.join("claude").join("settings.json"),
             legacy_registries: Vec::new(),
@@ -685,6 +686,7 @@ fn an_agent_is_started_with_the_fixed_flags_alone() {
             Agent::Claude => assert!(flags.windows(2).any(|pair| pair == ["--session-id", session.as_str()]) && flags.windows(2).any(|pair| pair == ["--tools", "Read,Grep,Glob"]) && flags.contains(&"--strict-mcp-config".to_string())),
             // Codex asks no one in the background (since 0.174.0 `exec` takes the folder's policy, and an
             // untrusted folder's turned down every command), and its config is overridden in this alone.
+            Agent::Antigravity => unreachable!("Antigravity runs no lap in the background"),
             Agent::Codex => assert!(flags.windows(2).any(|pair| pair == ["-s", "read-only"]) && flags.windows(2).any(|pair| pair == ["-c", "approval_policy=never"]) && flags.iter().filter(|flag| *flag == "-c").count() == 1 && flags.contains(&"--no-daemon".to_string()) && flags.last().map(String::as_str) == Some("-")),
         }
     }

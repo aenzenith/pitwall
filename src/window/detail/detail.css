@@ -248,6 +248,9 @@
 .k-btn[data-tone="codex"] {
   color: var(--codex-text);
 }
+.k-btn[data-tone="antigravity"] {
+  color: var(--antigravity-text);
+}
 
 /* A section's "Add" and a found address to add: the kit's ghost plate with its small cut (the
    canvas's add chip), smaller than a button. */

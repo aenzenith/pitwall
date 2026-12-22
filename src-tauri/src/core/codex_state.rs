@@ -80,6 +80,7 @@ impl Core {
         let paths = self.listed_paths();
         self.follow_claude(&paths);
         self.follow_codex(&paths);
+        self.follow_antigravity(&paths);
         self.watch_paths(&paths);
         self.update_codex_hook_status();
         self.refresh_claude();
@@ -136,15 +137,21 @@ impl Core {
     /// watch has read once. Called with the `claude` watch locked; locks `codex`, then `inner`.
     /// The agents it merged.
     pub(super) fn merge_agents(&self, scan: &mut crate::claude::ScanResult) -> Vec<Agent> {
+        let mut merged = Vec::new();
         let Ok(mut codex) = self.codex.lock() else {
-            return Vec::new();
+            return merged;
         };
-        let watch: &mut dyn crate::agent::AgentWatch = &mut *codex;
-        if self.agent_on(watch.agent()) && watch.ready() {
-            scan.merge(watch.evaluate());
-            return vec![watch.agent()];
+        let Ok(mut antigravity) = self.antigravity.lock() else {
+            return merged;
+        };
+        let watches: [&mut dyn crate::agent::AgentWatch; 2] = [&mut *codex, &mut *antigravity];
+        for watch in watches {
+            if self.agent_on(watch.agent()) && watch.ready() {
+                scan.merge(watch.evaluate());
+                merged.push(watch.agent());
+            }
         }
-        Vec::new()
+        merged
     }
 
     /// A Codex tab a holder kept (`terminal_back`): Codex session `session` runs on in it, tied
@@ -422,6 +429,7 @@ mod tests {
                 registry_dir: tmp.path().join("registry"),
                 claude_dir: tmp.path().join("claude").join("projects"),
                 codex_home: home.clone(),
+                antigravity_home: home.with_file_name("antigravity"),
                 settings_file: tmp.path().join("config").join("settings.json"),
                 claude_settings: tmp.path().join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),

@@ -27,6 +27,8 @@ pub(super) struct Watch {
     /// Codex's folders watched: its day folders, or where a day folder is yet to be made, and its
     /// hook's events. None while Codex is off.
     codex: Vec<PathBuf>,
+    /// Antigravity's hook's events folder, while Antigravity is on.
+    agy: Option<PathBuf>,
     routes: Arc<Mutex<Routes>>,
 }
 
@@ -45,6 +47,7 @@ struct Routes {
     /// The folders a day folder of Codex's is yet to be made in.
     codex_parents: Vec<PathBuf>,
     codex_events: Option<PathBuf>,
+    agy_events: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -66,6 +69,7 @@ struct Changes {
     codex_events: bool,
     /// A day folder of Codex's may have been made: its folders are looked at again.
     codex_folders: bool,
+    agy_events: bool,
 }
 
 impl Routes {
@@ -90,6 +94,13 @@ impl Routes {
             // Deleting the files we applied reports too; only files still there count.
             if path.extension().is_some_and(|ext| ext == "event" || ext == "json") && path.exists() {
                 changes.events = true;
+            }
+            return;
+        }
+
+        if self.agy_events.as_ref().is_some_and(|dir| path.starts_with(dir)) {
+            if path.extension().is_some_and(|ext| ext == "event") && path.exists() {
+                changes.agy_events = true;
             }
             return;
         }
@@ -182,6 +193,7 @@ impl Core {
         // Each agent's, while it is on; let go while it is off.
         self.follow_claude(&paths);
         self.follow_codex(&paths);
+        self.follow_antigravity(&paths);
 
         self.watch_paths(&paths);
         self.lock().git.retain(|path, _| paths.contains(path));
@@ -213,6 +225,7 @@ impl Core {
         };
 
         self.follow_codex_projects(paths);
+        self.follow_antigravity_projects(paths);
         self.watch_paths(paths);
         self.lock().git.retain(|path, _| paths.contains(path));
         self.refresh_git(added);
@@ -235,7 +248,7 @@ impl Core {
         let shared = Arc::clone(&routes);
 
         thread::spawn(move || core.handle_changes(&receiver, &shared));
-        *slot = Some(Watch { watcher, claude: Vec::new(), git: HashMap::new(), codex: Vec::new(), routes });
+        *slot = Some(Watch { watcher, claude: Vec::new(), git: HashMap::new(), codex: Vec::new(), agy: None, routes });
     }
 
     /// Watches Codex's folders while it is on (`CodexWatch::folders`: each home's today's and
@@ -290,6 +303,30 @@ impl Core {
         routes.codex_days = found.iter().filter(|dir| watch.codex.contains(dir)).map(|dir| (canonical(dir), dir.clone())).collect();
         routes.codex_parents = parents.iter().filter(|dir| watch.codex.contains(dir)).map(|dir| canonical(dir)).collect();
         routes.codex_events = events.filter(|dir| watch.codex.contains(dir)).map(|dir| canonical(&dir));
+    }
+
+    /// Watches Antigravity's hook's events while it is on; nothing of it while it is off.
+    pub(super) fn watch_antigravity(&self) {
+        let wanted = self.agent_on(Agent::Antigravity).then(|| self.antigravity.lock().ok().map(|watch| watch.events_dir().to_path_buf())).flatten();
+        if let Some(dir) = &wanted {
+            let _ = fs::create_dir_all(dir);
+        }
+        let mut slot = self.watch_slot();
+        let Some(watch) = slot.as_mut() else {
+            return;
+        };
+        if wanted != watch.agy {
+            if let Some(old) = watch.agy.take() {
+                let _ = notify::Watcher::unwatch(&mut watch.watcher, &old);
+            }
+            if let Some(dir) = wanted {
+                if notify::Watcher::watch(&mut watch.watcher, &dir, RecursiveMode::NonRecursive).is_ok() {
+                    watch.agy = Some(dir);
+                }
+            }
+        }
+        let mut routes = watch.routes.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        routes.agy_events = watch.agy.as_deref().map(canonical);
     }
 
     /// Watches the Claude folders and the Git folders of `paths`, and stops watching those of
@@ -456,7 +493,12 @@ impl Core {
             }
         }
 
-        if claude_changed || codex_changed {
+        let agy_changed = (changes.rescan || changes.agy_events) && self.agent_on(Agent::Antigravity);
+        if agy_changed {
+            git.extend(self.antigravity_take_events());
+        }
+
+        if claude_changed || codex_changed || agy_changed {
             self.refresh_claude();
         }
 

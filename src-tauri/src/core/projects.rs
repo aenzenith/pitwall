@@ -320,9 +320,9 @@ impl Core {
             project.chat_trusted = inner.settings.project(path).chat_trusted;
             // Nor its mail rules, which are Posta's commands' alone (`core/mail/`).
             project.mail = inner.settings.project(path).mail;
-            // Nor what a newer Pitwall keeps there for its later agents (`agentStarts`), which this
-            // version never changes.
-            project.agent_starts = inner.settings.project(path).agent_starts;
+            // Nor what a newer Pitwall keeps there for its later agents (`agentStarts`): the form
+            // says the known agents' parts alone.
+            project.agent_starts = crate::agent::antigravity::merge_project_starts(project.agent_starts.as_ref(), inner.settings.project(path).agent_starts.as_ref());
             // Its lock file is looked for again where it runs now (`detect_managers`).
             let moved = inner.settings.project(path).folder != project.folder;
             if moved {
@@ -457,6 +457,7 @@ mod tests {
                 registry_dir: root.join("registry"),
                 claude_dir: root.join("claude"),
                 codex_home: root.join("codex"),
+                antigravity_home: root.join("antigravity"),
                 settings_file: root.join("settings.json"),
                 claude_settings: root.join("claude-settings.json"),
                 legacy_registries: Vec::new(),

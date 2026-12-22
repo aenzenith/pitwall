@@ -1487,6 +1487,8 @@ onBeforeUnmount(() => {
 .overview {
   --ov-codex: #c7ccd3;
   --ov-codex-text: #d7dae0;
+  --ov-antigravity: #5b9dff;
+  --ov-antigravity-text: #8fbcff;
   --ov-lap: #9db4d6;
   --ov-ink: #e6e8eb;
   --ov-strong: #f2f3f5;
@@ -1513,6 +1515,8 @@ onBeforeUnmount(() => {
 :root[data-theme="light"] .overview {
   --ov-codex: #59606b;
   --ov-codex-text: #3d434c;
+  --ov-antigravity: #1f6fe5;
+  --ov-antigravity-text: #1757b8;
   --ov-lap: #4f6d96;
   --ov-ink: var(--text);
   --ov-strong: var(--text-strong);
@@ -2183,6 +2187,9 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 .overview .trow.w.codex .nm small {
   color: var(--ov-codex-text);
 }
+.overview .trow.w.antigravity .nm small {
+  color: var(--ov-antigravity-text);
+}
 
 .overview .trow.w .pos {
   color: var(--ov-strong);
@@ -2231,6 +2238,10 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 .overview .frow.codex .rfl {
   stroke: var(--ov-codex);
   filter: drop-shadow(0 0 4px rgba(199, 204, 211, 0.45));
+}
+.overview .frow.antigravity .rfl {
+  stroke: var(--ov-antigravity);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ov-antigravity) 45%, transparent));
 }
 
 .overview .frow.short .rfl {
@@ -2553,6 +2564,10 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 .overview .prow.agent.codex.permission .pt b,
 .overview .prow.agent.codex.asking .pt b {
   color: var(--ov-codex-text);
+}
+.overview .prow.agent.antigravity.permission .pt b,
+.overview .prow.agent.antigravity.asking .pt b {
+  color: var(--ov-antigravity-text);
 }
 
 .overview .prow .dot {
@@ -2926,6 +2941,9 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 :root .overview.holo .mb.cl[data-tone="codex"] {
   color: var(--ov-codex-text);
 }
+:root .overview.holo .mb.cl[data-tone="antigravity"] {
+  color: var(--ov-antigravity-text);
+}
 
 :root .overview.holo .mb.rn {
   color: var(--run-text);
@@ -3105,6 +3123,10 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   background: var(--ov-codex);
   box-shadow: 0 0 8px rgba(199, 204, 211, 0.7);
 }
+.overview .call.antigravity::before {
+  background: var(--ov-antigravity);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ov-antigravity) 70%, transparent);
+}
 
 .overview .call.crash::before {
   background: var(--crash);
@@ -3174,6 +3196,9 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 
 .overview .call.codex .cw {
   color: var(--ov-codex-text);
+}
+.overview .call.antigravity .cw {
+  color: var(--ov-antigravity-text);
 }
 
 .overview .call.crash .cw {
@@ -3825,6 +3850,9 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 .overview .lb.wrk.codex {
   color: var(--ov-codex-text);
 }
+.overview .lb.wrk.antigravity {
+  color: var(--ov-antigravity-text);
+}
 
 /* A light whose turn is over while work it left runs on (lib/night/paint): where a working one's
    word stands, in the dimmed beam's cool tone: its word, what runs and since when. */
@@ -3903,6 +3931,12 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   color: var(--ov-ink);
   box-shadow: 0 0 22px rgba(199, 204, 211, 0.25);
 }
+.overview .lb.bc.antigravity {
+  background: color-mix(in srgb, var(--ov-antigravity) 12%, rgba(16, 20, 28, 0.86));
+  border-color: color-mix(in srgb, var(--ov-antigravity) 55%, transparent);
+  color: var(--ov-antigravity-text);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--ov-antigravity) 32%, transparent);
+}
 
 /* A finished turn not looked at yet: a calmer beacon. */
 .overview .lb.bc.fin {
@@ -3912,6 +3946,10 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 
 .overview .lb.bc.fin.codex {
   border-color: rgba(199, 204, 211, 0.3);
+}
+.overview .lb.bc.fin.antigravity {
+  border-color: color-mix(in srgb, var(--ov-antigravity) 32%, transparent);
+  box-shadow: none;
 }
 
 /* Finished with a command auto mode blocked: its word alone, in the warning's colour. */
@@ -4181,6 +4219,12 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   color: var(--ov-ink);
   box-shadow: 0 0 18px rgba(199, 204, 211, 0.22);
 }
+.overview .lb.gy.wait.antigravity {
+  background: color-mix(in srgb, var(--ov-antigravity) 12%, rgba(16, 20, 28, 0.86));
+  border-color: color-mix(in srgb, var(--ov-antigravity) 55%, transparent);
+  color: var(--ov-antigravity-text);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--ov-antigravity) 28%, transparent);
+}
 
 .overview .lb.gy.wait .nm {
   color: var(--ov-strong);
@@ -4242,9 +4286,18 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   border-color: rgba(199, 204, 211, 0.35);
   color: var(--ov-codex-text);
 }
+.overview .lb.rf.antigravity {
+  background: color-mix(in srgb, var(--ov-antigravity) 10%, rgba(16, 20, 28, 0.74));
+  border-color: color-mix(in srgb, var(--ov-antigravity) 38%, transparent);
+  color: var(--ov-antigravity-text);
+}
 
 .overview .lb.rf.codex .tm,
 .overview .lb.rf.codex .ct {
+  color: var(--ov-ink);
+}
+.overview .lb.rf.antigravity .tm,
+.overview .lb.rf.antigravity .ct {
   color: var(--ov-ink);
 }
 
@@ -4464,6 +4517,12 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   color: var(--text);
   box-shadow: 0 0 20px rgba(220, 224, 232, 0.45);
 }
+:root[data-theme="light"] .overview .lb.bc.antigravity {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: color-mix(in srgb, var(--ov-antigravity) 60%, transparent);
+  color: var(--agy-text);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--ov-antigravity) 35%, transparent);
+}
 
 :root[data-theme="light"] .overview .lb.bc.fin {
   border-color: rgba(240, 136, 62, 0.45);
@@ -4472,6 +4531,9 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 
 :root[data-theme="light"] .overview .lb.bc.fin.codex {
   border-color: rgba(199, 204, 211, 0.6);
+}
+:root[data-theme="light"] .overview .lb.bc.fin.antigravity {
+  border-color: color-mix(in srgb, var(--ov-antigravity) 40%, transparent);
 }
 
 :root[data-theme="light"] .overview .lb.bc .tool {
@@ -4549,6 +4611,12 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   color: var(--text);
   box-shadow: 0 0 18px rgba(220, 224, 232, 0.4);
 }
+:root[data-theme="light"] .overview .lb.gy.wait.antigravity {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: color-mix(in srgb, var(--ov-antigravity) 60%, transparent);
+  color: var(--agy-text);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--ov-antigravity) 32%, transparent);
+}
 
 :root[data-theme="light"] .overview .lb.gy.wait .nm,
 :root[data-theme="light"] .overview .lb.gy.fail .nm {
@@ -4622,9 +4690,17 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   background: rgba(255, 255, 255, 0.88);
   border-color: rgba(199, 204, 211, 0.8);
 }
+:root[data-theme="light"] .overview .lb.rf.antigravity {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: color-mix(in srgb, var(--ov-antigravity) 45%, transparent);
+}
 
 :root[data-theme="light"] .overview .lb.rf.codex .tm,
 :root[data-theme="light"] .overview .lb.rf.codex .ct {
+  color: var(--text);
+}
+:root[data-theme="light"] .overview .lb.rf.antigravity .tm,
+:root[data-theme="light"] .overview .lb.rf.antigravity .ct {
   color: var(--text);
 }
 

@@ -788,9 +788,7 @@ function remember(id: string, start: AgentStartChoice): void {
     delete next.agent;
     const named = part.bare ? next : { ...next, agent: which };
     if (!part.pickKept) return named;
-    delete named[part.project.model];
-    delete named[part.project.mode];
-    return { ...named, ...(start.model ? { [part.project.model]: start.model } : {}), ...(start.mode !== "normal" ? { [part.project.mode]: start.mode } : {}) };
+    return part.withProjectStart(named, { model: start.model ?? undefined, mode: start.mode });
   });
 }
 

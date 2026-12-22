@@ -103,6 +103,7 @@ mod tests {
             "PITWALL_PROMPT",
             "PITWALL_IMAGES",
             "CODEX_THREAD_ID",
+            "ANTIGRAVITY_CONVERSATION_ID",
             "npm_config_prefix",
             "npm_lifecycle_event",
             "INIT_CWD",

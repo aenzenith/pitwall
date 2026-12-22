@@ -23,6 +23,7 @@ use crate::usage::{Status, UsageState, Window};
 
 mod claude;
 mod codex;
+mod antigravity;
 
 /// What the core asks of an agent: where its sessions stand, where they are written down, how one is
 /// opened again. What an agent leaves out can't be told of it, so one Pitwall only starts answers
@@ -605,6 +606,7 @@ mod tests {
                 registry_dir: tmp.join("registry"),
                 claude_dir: tmp.join("claude").join("projects"),
                 codex_home: tmp.join("codex"),
+                antigravity_home: tmp.join("antigravity"),
                 settings_file: tmp.join("config").join("settings.json"),
                 claude_settings: tmp.join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),

@@ -754,6 +754,9 @@ body.grabbing .head {
 .head .radio-mark.codex {
   color: var(--codex);
 }
+.head .radio-mark.antigravity {
+  color: var(--antigravity);
+}
 
 .name {
   min-width: 0;

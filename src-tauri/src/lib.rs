@@ -45,6 +45,8 @@ mod files;
 mod agent;
 mod awake;
 mod memory;
+mod antigravity;
+mod antigravity_hooks;
 mod codex;
 mod codex_hooks;
 mod codex_usage;
@@ -70,6 +72,7 @@ use crate::core::{Core, CoreConfig, CoreEvent};
 pub use crate::hooks::hook_mode;
 pub use crate::mcp::mcp_mode;
 pub use crate::cli::cli_mode;
+pub use crate::antigravity_hooks::antigravity_hook_mode;
 pub use crate::codex_hooks::codex_hook_mode;
 pub use crate::core::uninstall::uninstall_mode;
 
@@ -386,6 +389,7 @@ pub fn run() {
                     registry_dir,
                     claude_dir: home.join(".claude").join("projects"),
                     codex_home: agent::Agent::Codex.home_in(&home),
+                    antigravity_home: agent::Agent::Antigravity.home_in(&home),
                     settings_file: app.path().app_config_dir()?.join("settings.json"),
                     claude_settings: home.join(".claude").join("settings.json"),
                     legacy_registries: legacy,
@@ -909,6 +913,12 @@ pub fn run() {
             commands::board_give_now,
             commands::install_codex_hook,
             commands::uninstall_codex_hook,
+            commands::install_antigravity_hook,
+            commands::uninstall_antigravity_hook,
+            commands::antigravity_models,
+            commands::agent_radio_state,
+            commands::agent_radio_set,
+            commands::resume_antigravity,
             commands::check_codex_hook,
             commands::codex_past,
             commands::resume_codex,

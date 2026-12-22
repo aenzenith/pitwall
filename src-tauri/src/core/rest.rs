@@ -330,6 +330,16 @@ impl Core {
         let shells = self.terminal_shells();
         let now = now_ms();
 
+        let shifted = self.shifted_tabs();
+        // An Antigravity that says it works or waits isn't idle, whatever its hook said last: a
+        // turn's first hook event may come after its own word of it.
+        let said_busy: HashSet<u64> = self
+            .lock()
+            .terminal_list
+            .iter()
+            .filter(|view| Agent::of_tab(&view.kind) == Some(Agent::Antigravity) && view.program.as_ref().is_some_and(|said| said.state == "working" || said.state == "blocked"))
+            .map(|view| view.id)
+            .collect();
         let mut idle = Vec::new();
         for agent in Agent::ALL {
             let ids: Vec<u64> = tabs.iter().filter(|(_, of, _)| *of == agent).map(|(id, _, _)| *id).collect();
@@ -348,7 +358,7 @@ impl Core {
                 let seen = scanned.get(session);
                 let weighed = Weighed {
                     agent,
-                    kept: false,
+                    kept: shifted.contains(&tab) || said_busy.contains(&tab),
                     carded: carded_sessions.contains(session) || carded_tabs.contains(&tab),
                     under_shell: head.is_some(),
                     status: run.status.as_deref(),
@@ -649,6 +659,7 @@ mod tests {
                 registry_dir: tmp.path().join("registry"),
                 claude_dir: tmp.path().join("claude").join("projects"),
                 codex_home: tmp.path().join("codex"),
+                antigravity_home: tmp.path().join("antigravity"),
                 settings_file: tmp.path().join("config").join("settings.json"),
                 claude_settings: tmp.path().join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),

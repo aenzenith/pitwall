@@ -1099,6 +1099,9 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
 :root.h-gl .call-float .rsend[data-tone="codex"] {
   color: var(--codex-text);
 }
+:root.h-gl .call-float .rsend[data-tone="antigravity"] {
+  color: var(--antigravity-text);
+}
 
 /* The card on the Board: the kit's ghost button, its plate as wide as the buttons' beside it. */
 :root.h-gl .call-float .flink {

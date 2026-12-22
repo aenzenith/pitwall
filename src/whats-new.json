@@ -1,25 +1,25 @@
 {
-  "since": "1.43.3",
+  "since": "1.44.0",
   "notes": [
     {
-      "kind": "fix",
+      "kind": "new",
       "title": {
-        "en": "Agents run on a renewed base, faults fixed",
-        "tr": "Ajan altyapısı yenilendi, hataları giderildi",
-        "de": "Agenten auf neuer Grundlage, Fehler behoben",
-        "es": "Base de los agentes renovada y fallos corregidos",
-        "ru": "Основа для агентов обновлена, ошибки исправлены",
-        "ja": "エージェントの土台を作り直し、不具合を修正しました",
-        "zh-Hans": "重做了智能体的底层，并修复了发现的问题"
+        "en": "Antigravity joins Claude and Codex",
+        "tr": "Antigravity de Claude ve Codex'in yanına geldi",
+        "de": "Antigravity kommt zu Claude und Codex dazu",
+        "es": "Antigravity se suma a Claude y Codex",
+        "ru": "Antigravity теперь рядом с Claude и Codex",
+        "ja": "Antigravity が Claude と Codex に加わりました",
+        "zh-Hans": "Antigravity 加入了 Claude 和 Codex 的行列"
       },
       "body": {
-        "en": "Claude and Codex now share one base in Pitwall. We also fixed the faults we found on the way.",
-        "tr": "Claude ve Codex artık Pitwall'da ortak bir altyapıyla çalışıyor. Bu sırada bulduğumuz hataları da giderdik.",
-        "de": "Claude und Codex laufen in Pitwall jetzt auf derselben Grundlage. Die Fehler, die uns dabei aufgefallen sind, haben wir gleich mit behoben.",
-        "es": "Claude y Codex comparten ahora una misma base en Pitwall. De paso corregimos los fallos que encontramos.",
-        "ru": "Claude и Codex теперь работают в Pitwall на общей основе. Заодно мы исправили найденные по пути ошибки.",
-        "ja": "Pitwall の中で Claude と Codex が同じ土台で動くようになりました。途中で見つけた不具合も直しています。",
-        "zh-Hans": "Claude 和 Codex 现在在 Pitwall 里共用同一套底层。途中发现的问题也一并修好了。"
+        "en": "If you use Google's Antigravity CLI, open it in a tab, hand it cards and see when it works, waits on you or is done, right beside your other agents.",
+        "tr": "Google'ın Antigravity CLI'ını kullanıyorsan onu bir sekmede açabilir, ona kart verebilir, çalışırken, seni beklerken ya da bitirdiğinde diğer ajanlarının yanında görebilirsin.",
+        "de": "Nutzt du Googles Antigravity CLI, öffnest du es in einem Tab, gibst ihm Karten und siehst neben deinen anderen Agenten, wann es arbeitet, auf dich wartet oder fertig ist.",
+        "es": "Si usas Antigravity CLI de Google, puedes abrirlo en una pestaña, darle tarjetas y ver cuándo trabaja, te espera o termina, junto a tus otros agentes.",
+        "ru": "Если вы пользуетесь Antigravity CLI от Google, его можно открыть во вкладке, отдать ему карточку и видеть рядом с другими агентами, когда он работает, ждёт вас или закончил.",
+        "ja": "Google の Antigravity CLI を使っているなら、タブで開いてカードを渡し、作業中か、あなたを待っているか、終わったかをほかのエージェントと並べて確認できます。",
+        "zh-Hans": "如果你在用 Google 的 Antigravity CLI，可以在标签页中打开它、把卡片交给它，并在其他智能体旁边看到它在工作、在等你，还是已经完成。"
       }
     }
   ]

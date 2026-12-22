@@ -765,6 +765,8 @@ enum Unasked {
     InsideClaude,
     /// It was started from inside a Codex session.
     InsideCodex,
+    /// It was started from inside an Antigravity conversation.
+    InsideAntigravity,
 }
 
 /// What a start of the command is to do: what its `words` ask for, unless it was started from
@@ -779,8 +781,11 @@ fn asked(words: &[String], vars: impl Iterator<Item = (OsString, OsString)>) -> 
     if matches!(parsed, Parsed::Call { .. }) && process::in_claude_session(names.iter().cloned()) {
         return Err(Unasked::InsideClaude);
     }
-    if matches!(parsed, Parsed::Call { .. }) && process::in_codex_session(names.into_iter()) {
+    if matches!(parsed, Parsed::Call { .. }) && process::in_codex_session(names.iter().cloned()) {
         return Err(Unasked::InsideCodex);
+    }
+    if matches!(parsed, Parsed::Call { .. }) && process::in_antigravity_session(names.into_iter()) {
+        return Err(Unasked::InsideAntigravity);
     }
     Ok(parsed)
 }
@@ -818,6 +823,10 @@ pub fn cli_mode(mut args: impl Iterator<Item = OsString>) -> Option<i32> {
         }
         Err(Unasked::InsideCodex) => {
             eprintln!("{}", t!("core.cli.insideClaude.codex"));
+            FAILED
+        }
+        Err(Unasked::InsideAntigravity) => {
+            eprintln!("{}", t!("core.cli.insideClaude.antigravity"));
             FAILED
         }
         Err(Unasked::Usage(usage)) => {
@@ -871,6 +880,9 @@ mod tests {
             }
             for mark in ["CODEX_THREAD_ID", "CODEX_SESSION_ID"] {
                 assert_eq!(asked(&words(line), inside(mark)), Err(Unasked::InsideCodex), "{line:?} is held with {mark} set");
+            }
+            for mark in ["ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_AGENT"] {
+                assert_eq!(asked(&words(line), inside(mark)), Err(Unasked::InsideAntigravity), "{line:?} is held with {mark} set");
             }
             // Codex's own home set in the user's terminal is no session.
             assert!(matches!(asked(&words(line), vars(&[("CODEX_HOME", "/Users/me/.codex"), ("CODEX_THREAD_ID", "")])), Ok(Parsed::Call { .. })), "{line:?}");

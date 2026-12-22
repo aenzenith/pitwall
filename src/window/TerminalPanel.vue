@@ -4097,6 +4097,9 @@ defineExpose({ openTerminal, closeShown });
 .tab-label .radio-mark.codex {
   color: var(--codex);
 }
+.tab-label .radio-mark.antigravity {
+  color: var(--antigravity);
+}
 
 /* A chat's tab: the speech bubble in its agent's colour, Claude's orange and Codex's white (the
    user's word, 5 Dec). */
@@ -4106,6 +4109,9 @@ defineExpose({ openTerminal, closeShown });
 }
 
 .tab-label .chat-mark.codex {
+  color: var(--text-strong);
+}
+.tab-label .chat-mark.antigravity {
   color: var(--text-strong);
 }
 

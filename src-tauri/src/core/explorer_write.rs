@@ -450,6 +450,7 @@ mod tests {
                 registry_dir: dir.path().join("registry"),
                 claude_dir: dir.path().join("claude"),
                 codex_home: dir.path().join("codex"),
+                antigravity_home: dir.path().join("antigravity"),
                 settings_file: dir.path().join("settings.json"),
                 claude_settings: dir.path().join("claude-settings.json"),
                 legacy_registries: Vec::new(),

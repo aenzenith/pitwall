@@ -1139,6 +1139,7 @@ mod agent_tests {
                 registry_dir: tmp.join("registry"),
                 claude_dir: tmp.join("claude"),
                 codex_home: tmp.join("codex"),
+                antigravity_home: tmp.join("antigravity"),
                 settings_file: tmp.join("config").join("settings.json"),
                 claude_settings: tmp.join("claude-settings.json"),
                 legacy_registries: Vec::new(),

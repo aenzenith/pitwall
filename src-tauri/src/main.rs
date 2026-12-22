@@ -11,6 +11,10 @@ fn main() {
     if pitwall_lib::codex_hook_mode(std::env::args_os().skip(1)) {
         return;
     }
+    // Antigravity's hook there (`--antigravity-hook <Event>`), the same way (`antigravity_hooks.rs`).
+    if pitwall_lib::antigravity_hook_mode(std::env::args_os().skip(1)) {
+        return;
+    }
     // The Windows uninstaller's cleanup (`--uninstall-cleanup`): Pitwall's hooks and team radio
     // taken out of Claude Code and Codex before the app is deleted (`core/uninstall.rs`).
     if pitwall_lib::uninstall_mode(std::env::args_os().skip(1)) {

@@ -343,6 +343,12 @@ pub(super) struct Session {
     /// (`agent::foreign`), with the session id the meta named: the tab runs here as a shell, and
     /// its meta keeps both.
     kept: Option<(String, Option<String>)>,
+    /// An Antigravity tab's start when its mode isn't `agy`'s own, written down for its
+    /// conversation once it is known (`antigravity_note_mode`): `agy` keeps none.
+    agy: Option<Start>,
+    /// ⇧⇥ was typed into it (Antigravity's own mode switch): the mode Pitwall wrote down may be
+    /// another now, so it never rests (S1).
+    shifted: bool,
 }
 
 impl Session {
@@ -609,9 +615,33 @@ impl Core {
         };
         let (cols, rows) = size.filter(|&(cols, rows)| cols > 0 && rows > 0).unwrap_or((80, 24));
 
+        // An Antigravity conversation is opened once: `agy` lets two write it. Its mode is given
+        // again, as `agy` keeps none.
+        let mut agy = match launch {
+            Launch::Agent { start, .. } if start.agent == Agent::Antigravity && !start.agent_starts.is_default() => Some(*start),
+            _ => None,
+        };
+        // A model `agy` doesn't list would run its default unasked (FACTS §9): looked up first.
+        if let Some(model) = agy.and_then(|start| start.agent_starts.antigravity.model) {
+            let models = self.antigravity_models().map_err(|_| t!("core.terminal.error.agyModels"))?;
+            if !models.iter().any(|(slug, _)| slug == model.as_str()) {
+                return Err(t!("core.terminal.error.agyModel"));
+            }
+        }
+        if let Launch::Resume { agent: Agent::Antigravity, session, start } = launch {
+            // `agy` lets two processes write one conversation: one it can't be asked of isn't opened.
+            let Some(listed) = self.antigravity_conversations() else {
+                return Err(t!("core.terminal.error.agyConversations"));
+            };
+            if self.antigravity_running().is_some_and(|running| running.contains_key(session)) || listed.get(session) == Some(&true) {
+                return Err(t!("core.terminal.error.openElsewhere.antigravity"));
+            }
+            agy = start.or_else(|| self.antigravity_mode_of(session));
+        }
         let shell_path = CommandBuilder::new_default_prog().get_shell();
         let mut command = match launch {
             Launch::Agent { prompt, start, images, session } => start_command(&shell_path, prompt.as_deref(), *start, images.as_deref(), session.as_deref()),
+            Launch::Resume { agent: Agent::Antigravity, session, .. } => resume_command(&shell_path, Agent::Antigravity, session, agy)?,
             Launch::Resume { agent, session, start } => resume_command(&shell_path, *agent, session, *start)?,
             Launch::Shell { .. } => shells::command(shell, elevated)?,
         };
@@ -681,7 +711,7 @@ impl Core {
         };
 
         let (start, codex) = launch.kept();
-        let session = Session { pane, input, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output, opened, elevated, start, codex, report_token, kept: None };
+        let session = Session { pane, input, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output, opened, elevated, start, codex, report_token, kept: None, agy, shifted: false };
         self.terminal_sessions().insert(view.id, session);
         self.held_meta(view.id);
         self.record_pids();
@@ -764,7 +794,7 @@ impl Core {
         };
         let codex = super::restore::codex_mode(tab.read_only);
         let report_token = tab.report_token.clone().filter(|token| super::codex_report::is_token(token));
-        let session = Session { pane: Pane { held, size: (cols, rows) }, input, pid, path: tab.path.clone(), scrollback, seq: 0, held: 0, wake: output, opened: Instant::now(), elevated: false, start: tab.start, codex, report_token, kept };
+        let session = Session { pane: Pane { held, size: (cols, rows) }, input, pid, path: tab.path.clone(), scrollback, seq: 0, held: 0, wake: output, opened: Instant::now(), elevated: false, start: tab.start, codex, report_token, kept, agy: None, shifted: false };
         self.terminal_sessions().insert(view.id, session);
         self.held_meta(view.id);
         let session = tab.session.filter(|session| is_session_id(session));
@@ -942,6 +972,9 @@ impl Core {
     /// finished. A turn stopped with Esc shows at once.
     fn program_said(self: &Arc<Self>, id: u64, state: &str, kind: Option<&str>, app: Option<&str>) {
         let program = ProgramView::of(state, kind, app, |agent| self.agent_on(agent));
+        if let Some(said) = program.as_ref().filter(|said| said.agent == Agent::Antigravity) {
+            self.antigravity_said(id, said.state, said.kind);
+        }
         let ends = program.as_ref().is_some_and(|said| said.state == "done" || (said.state == "idle" && !said.agent.profile().status_done));
         // What was heard is counted and, but for a turn's end, shown under one lock, so a timer of
         // an earlier word never shows over it.
@@ -1150,6 +1183,7 @@ impl Core {
     /// state (`refresh_claude`) and costs nothing while no tab is left to name.
     pub(super) fn name_terminals(&self) {
         self.remember_tab_sessions();
+        self.note_apart_agy_modes();
         for agent in Agent::ALL {
             self.name_tabs_of(agent);
         }
@@ -1207,11 +1241,15 @@ impl Core {
         if seen.is_empty() && waits.is_empty() {
             return;
         }
+        let mut noted: Vec<(u64, String)> = Vec::new();
         let changed: Vec<u64> = {
             let mut inner = self.lock();
             let mut changed = Vec::new();
             for (tab, agent, session) in seen {
                 if inner.terminal_list.iter().any(|t| t.id == tab) && inner.tab_seen.get(&tab).is_none_or(|(_, was)| *was != session) {
+                    if agent == Agent::Antigravity {
+                        noted.push((tab, session.clone()));
+                    }
                     inner.tab_seen.insert(tab, (agent, session));
                     changed.push(tab);
                 }
@@ -1233,6 +1271,45 @@ impl Core {
         for tab in changed {
             self.held_meta(tab);
         }
+        // An Antigravity conversation's mode, now that its id is known (S1).
+        for (tab, session) in noted {
+            let start = self.terminal_sessions().get(&tab).and_then(|kept| kept.agy);
+            if let Some(start) = start {
+                self.antigravity_note_mode(&session, &start);
+            }
+        }
+    }
+
+    /// The mode of an Antigravity run in a tab of the laps', written down as a panel tab's is
+    /// (S1), so that its session opened again for the run's dialog (`lap_terminal`) goes on in
+    /// it. Only a tab started in a mode of Pitwall's choosing is looked at.
+    fn note_apart_agy_modes(&self) {
+        let apart: Vec<u64> = self.lock().terminal_list.iter().filter(|t| t.apart && Agent::of_tab(&t.kind) == Some(Agent::Antigravity)).map(|t| t.id).collect();
+        if apart.is_empty() || !self.agent_on(Agent::Antigravity) {
+            return;
+        }
+        let starts: Vec<(u64, Start)> = {
+            let sessions = self.terminal_sessions();
+            apart.iter().filter_map(|id| Some((*id, sessions.get(id)?.agy?))).collect()
+        };
+        if starts.is_empty() {
+            return;
+        }
+        let Some(running) = self.running_of(Agent::Antigravity) else {
+            return;
+        };
+        let shells = self.terminal_shells();
+        let ids: Vec<u64> = starts.iter().map(|(id, _)| *id).collect();
+        for (tab, (session, _)) in tab_sessions(&running, &shells, &ids) {
+            if let Some((_, start)) = starts.iter().find(|(id, _)| *id == tab) {
+                self.antigravity_note_mode(session, start);
+            }
+        }
+    }
+
+    /// Tabs into which ⇧⇥ was typed in an Antigravity (`Session::shifted`): they never rest.
+    pub(super) fn shifted_tabs(&self) -> HashSet<u64> {
+        self.terminal_sessions().iter().filter(|(_, session)| session.shifted).map(|(id, _)| *id).collect()
     }
 
     /// The session last seen under tab `id`, of the tab's own agent (`remember_tab_sessions`).
@@ -1249,13 +1326,23 @@ impl Core {
         if !is_session_id(session) {
             return false;
         }
+        // An Antigravity conversation another process holds now, or that `agy` can't be asked of,
+        // isn't started again (`agy` lets two write it). Its own list alone: a resting session's
+        // stand-in runs on in the hook's.
+        if agent == Agent::Antigravity && self.antigravity_conversations().is_none_or(|list| list.get(session) == Some(&true)) {
+            return false;
+        }
+        let agy = (agent == Agent::Antigravity).then(|| self.antigravity_mode_of(session)).flatten();
         // What was typed at the prompt goes first: Ctrl+U on Unix, Esc in Command Prompt.
         let clear = if cfg!(windows) { "\x1b" } else { "\x15" };
         let mut sessions = self.terminal_sessions();
         let Some(tab) = sessions.get_mut(&id) else {
             return false;
         };
-        let line = wake_line(agent, session, tab.codex);
+        let line = match agent {
+            Agent::Antigravity => agent.module().resume_words(session, agy).join(" "),
+            _ => wake_line(agent, session, tab.codex),
+        };
         tab.opened = Instant::now();
         tab.input.send(format!("{clear}{line}\r")).is_ok()
     }
@@ -1296,7 +1383,9 @@ impl Core {
 
     /// `data` into tab `id`'s input as it stands, resting or not (`write_terminal` looks first).
     pub(super) fn tab_input(&self, id: u64, data: &str) {
-        if let Some(session) = self.terminal_sessions().get(&id) {
+        let shifts = data.contains("\x1b[Z") && self.lock().terminal_list.iter().any(|view| view.id == id && Agent::of_tab(&view.kind) == Some(Agent::Antigravity));
+        if let Some(session) = self.terminal_sessions().get_mut(&id) {
+            session.shifted |= shifts;
             let _ = session.input.send(data.to_string());
         }
     }
@@ -1416,7 +1505,7 @@ impl Core {
             return true;
         };
 
-        let word = agent.tab_kind();
+        let word = agent.profile().program;
         table.iter().any(|(&pid, process)| {
             let under = || if pid == shell { cfg!(unix) } else { super::sessions::lineage(table, pid).contains(&shell) };
             process.line.to_lowercase().contains(word) && under()
@@ -1627,8 +1716,8 @@ pub(super) fn start_command(shell: &str, prompt: Option<&str>, start: Start, ima
     let line = module.start_words(start, session.filter(|session| is_session_id(session))).join(" ");
     let images = images.filter(|_| prompt.is_some()).and_then(|folder| Some((folder, module.images_flag(folder, IMAGES_VAR)?)));
     let script = match (prompt, &images) {
-        (Some(_), Some((_, flag))) => format!("{line} {flag} -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} -u {IMAGES_VAR} '{quoted}' -l"),
-        (Some(_), None) => format!("{line} -- \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} '{quoted}' -l"),
+        (Some(_), Some((_, flag))) => format!("{line} {flag} {} \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} -u {IMAGES_VAR} '{quoted}' -l", module.prompt_flag()),
+        (Some(_), None) => format!("{line} {} \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} '{quoted}' -l", module.prompt_flag()),
         (None, _) => format!("{line}; exec '{quoted}' -l"),
     };
 
@@ -2010,6 +2099,7 @@ mod tests {
             let with_images = match start.agent {
                 Agent::Claude => format!("{program}{line} --allowedTools \"Read(/$PITWALL_IMAGES/**)\" -- \"$PITWALL_PROMPT\"; exec env -u PITWALL_PROMPT -u PITWALL_IMAGES '/bin/zsh' -l"),
                 Agent::Codex => format!("{program}{line} -- \"$PITWALL_PROMPT\"; exec env -u PITWALL_PROMPT '/bin/zsh' -l"),
+                Agent::Antigravity => unreachable!("not among every_start's"),
             };
             assert_eq!(script(&command(start, Some("x"), Some(folder))), with_images);
 
@@ -2191,6 +2281,7 @@ mod tests {
                 registry_dir: tmp.join("registry"),
                 claude_dir: tmp.join("claude").join("projects"),
                 codex_home: tmp.join("codex"),
+                antigravity_home: tmp.join("antigravity"),
                 settings_file: tmp.join("config").join("settings.json"),
                 claude_settings: tmp.join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),

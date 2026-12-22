@@ -74,8 +74,9 @@ pub struct ProjectSettings {
     /// project then starts only with an agent picked for it.
     #[serde(skip_serializing_if = "AgentWord::is_claude")]
     pub agent: AgentWord,
-    /// Each later agent's model and mode for the project (`{ "<agent>": { "model", "mode" } }`), as
-    /// a newer Pitwall writes them: kept as they came and written back, read for nothing here.
+    /// Each later agent's model and mode for the project (`{ "<agent>": { "model", "mode" } }`):
+    /// Antigravity's read through its own shape (`AgentStarts::of_map`), a newer Pitwall's agent's
+    /// kept as it came and written back.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "object_or_none")]
     pub agent_starts: Option<Map<String, Value>>,
     /// The model a Codex session started here takes; none: the one Codex picks itself. One of a
@@ -504,7 +505,7 @@ impl ProjectSettings {
 
     /// `start` with an agent picked: what the project's settings say for that one.
     pub fn start_with(&self, agent: Agent) -> Start {
-        Start { agent, model: self.claude_model, mode: self.claude_mode, codex: CodexStart { model: self.codex_model, mode: self.codex_mode } }
+        Start { agent, model: self.claude_model, mode: self.claude_mode, codex: CodexStart { model: self.codex_model, mode: self.codex_mode }, agent_starts: crate::start::AgentStarts::of_map(self.agent_starts.as_ref()) }
     }
 
     /// Where the project at `path` runs its dev server and commands, and whose files are read
@@ -2075,7 +2076,8 @@ mod tests {
         settings.save(&file);
         let written: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
         let agents = written["agents"].as_object().unwrap();
-        assert_eq!(agents.keys().collect::<Vec<_>>(), ["claude", "codex", "alpha", "beta"]);
+        let order: Vec<&str> = Agent::ALL.iter().map(|agent| agent.id()).chain(["alpha", "beta"]).collect();
+        assert_eq!(agents.keys().map(String::as_str).collect::<Vec<_>>(), order);
         assert_eq!((&agents["alpha"], &agents["beta"]), (&alpha, &beta));
 
         assert!(serde_json::from_str::<AgentsSettings>(r#"{ "codex": { "on": false }, "codex": { "on": true } }"#).is_err());

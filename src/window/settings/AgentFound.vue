@@ -5,7 +5,8 @@ import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agents } from "../../lib/agents";
-import { t } from "../../lib/i18n";
+import { partOf } from "../../lib/agentParts";
+import { t, type Key } from "../../lib/i18n";
 import { api } from "../../lib/store";
 
 /**
@@ -31,7 +32,7 @@ async function act(what: "off" | "hook"): Promise<void> {
     if (what === "off") {
       await api.agentSetOn(info.id, false);
     } else {
-      await api.installCodexHook();
+      await partOf(info.id).calls.hookInstall();
       await api.agentTold(info.id);
     }
   } catch (reason) {
@@ -50,13 +51,13 @@ function close(): void {
   <div v-if="found && !found.presumed && !hidden" class="found" data-h="pane" data-cut="8 8 8 8" role="status">
     <AgentMark :agent="found.id" :size="20" />
     <div class="text">
-      <span class="title">{{ t("agents.found.title.codex") }}</span>
-      <span class="sub">{{ t(found.hook === "missing" ? "agents.found.text.codex" : "agents.found.textHooked.codex") }}</span>
+      <span class="title">{{ t(`agents.found.title.${found.id}` as Key) }}</span>
+      <span class="sub">{{ t(`agents.found.${found.hook === "missing" ? "text" : "textHooked"}.${found.id}` as Key) }}</span>
       <span v-if="error" class="error" role="alert">{{ error }}</span>
     </div>
     <div class="acts">
       <button type="button" data-h="btn" class="control" :disabled="!!busy" :aria-busy="busy === 'off'" @click="act('off')">
-        <span :class="{ hidden: busy === 'off' }">{{ t("agents.found.off.codex") }}</span>
+        <span :class="{ hidden: busy === 'off' }">{{ t(`agents.found.off.${found.id}` as Key) }}</span>
         <Spinner v-if="busy === 'off'" class="over" :size="12" />
       </button>
       <button v-if="found.hook === 'missing'" type="button" data-h="btn" data-primary class="control primary" :disabled="!!busy" :aria-busy="busy === 'hook'" @click="act('hook')">

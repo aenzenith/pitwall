@@ -262,4 +262,7 @@ onBeforeUnmount(() => {
 .ab.agent[data-tone="codex"] {
   color: var(--codex-text);
 }
+.ab.agent[data-tone="antigravity"] {
+  color: var(--antigravity-text);
+}
 </style>

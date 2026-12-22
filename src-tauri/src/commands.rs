@@ -750,60 +750,62 @@ pub fn refresh_fuel(app: AppHandle, state: State<'_, AppState>, force: bool) {
 /// Picked here and not asked of the agent (`AgentCore`), which the core's tests reach: these open
 /// the system's folder dialog, whose entry of Windows' common controls only a program with the
 /// app's manifest gets, and a test program that holds one doesn't start there.
-fn accounts_of(agent: Option<&str>) -> &'static crate::accounts::AccountCommands {
+fn accounts_of(agent: Option<&str>) -> Result<&'static crate::accounts::AccountCommands, String> {
     use crate::agent::Agent;
     match agent.and_then(Agent::parse).unwrap_or_default() {
-        Agent::Claude => &crate::accounts::app::COMMANDS,
-        Agent::Codex => &crate::accounts::codex_app::COMMANDS,
+        Agent::Claude => Ok(&crate::accounts::app::COMMANDS),
+        Agent::Codex => Ok(&crate::accounts::codex_app::COMMANDS),
+        // No accounts of Pitwall's (`Caps::accounts`).
+        Agent::Antigravity => Err(t!("core.accounts.none")),
     }
 }
 
 /// The account the sessions Pitwall starts use from now on (`accounts::MAIN` for the main one).
 #[tauri::command]
 pub fn account_use(app: AppHandle, id: String, agent: Option<String>) -> Result<(), String> {
-    (accounts_of(agent.as_deref()).use_account)(&app, &id)
+    (accounts_of(agent.as_deref())?.use_account)(&app, &id)
 }
 
 #[tauri::command]
 pub fn account_rename(app: AppHandle, id: String, name: String, agent: Option<String>) -> Result<(), String> {
-    (accounts_of(agent.as_deref()).rename)(&app, &id, &name)
+    (accounts_of(agent.as_deref())?.rename)(&app, &id, &name)
 }
 
 /// Takes an account off the list; Claude Code's CLI takes the radio's entry out, so off the main
 /// thread.
 #[tauri::command]
 pub async fn account_remove(app: AppHandle, id: String, agent: Option<String>) -> Result<(), String> {
-    let accounts = accounts_of(agent.as_deref());
+    let accounts = accounts_of(agent.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || (accounts.remove)(&app, &id)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 pub fn account_set_sync(app: AppHandle, id: String, on: bool, agent: Option<String>) -> Result<(), String> {
-    (accounts_of(agent.as_deref()).set_sync)(&app, &id, on)
+    (accounts_of(agent.as_deref())?.set_sync)(&app, &id, on)
 }
 
 #[tauri::command]
 pub fn account_reveal(app: AppHandle, id: String, agent: Option<String>) -> Result<(), String> {
-    (accounts_of(agent.as_deref()).reveal)(&app, &id)
+    (accounts_of(agent.as_deref())?.reveal)(&app, &id)
 }
 
 /// The folder a new account of this name gets.
 #[tauri::command]
 pub fn account_folder(app: AppHandle, name: String, agent: Option<String>) -> Result<crate::accounts::app::NewFolder, String> {
-    (accounts_of(agent.as_deref()).folder)(&app, &name)
+    (accounts_of(agent.as_deref())?.folder)(&app, &name)
 }
 
 /// A folder picked for an account: the system's dialog waits for the user, so off the main thread.
 #[tauri::command]
 pub async fn account_pick_folder(app: AppHandle, agent: Option<String>) -> Result<Option<crate::accounts::app::PickedFolder>, String> {
-    let accounts = accounts_of(agent.as_deref());
+    let accounts = accounts_of(agent.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || (accounts.pick_folder)(&app)).await.map_err(|error| error.to_string())?
 }
 
 /// Starts adding an account; `account-login` (Codex's: `codex-account-login`) tells how it goes.
 #[tauri::command]
 pub fn account_login(app: AppHandle, name: String, dir: Option<String>, shared: bool, sync: bool, agent: Option<String>) -> Result<(), String> {
-    (accounts_of(agent.as_deref()).login)(&app, &name, dir, shared, sync)
+    (accounts_of(agent.as_deref())?.login)(&app, &name, dir, shared, sync)
 }
 
 #[tauri::command]
@@ -829,14 +831,14 @@ pub async fn claude_login_ends(app: AppHandle) -> Result<Vec<crate::core::Accoun
 /// An account's MCP servers brought level with the main account's now, through its agent's CLI.
 #[tauri::command]
 pub async fn account_sync(app: AppHandle, id: String, agent: Option<String>) -> Result<crate::accounts::sync::SyncReport, String> {
-    let accounts = accounts_of(agent.as_deref());
+    let accounts = accounts_of(agent.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || (accounts.sync_now)(&app, &id)).await.map_err(|error| error.to_string())?
 }
 
 /// What a sync would do, writing nothing.
 #[tauri::command]
 pub async fn account_sync_plan(app: AppHandle, id: String, agent: Option<String>) -> Result<crate::accounts::sync::SyncReport, String> {
-    let accounts = accounts_of(agent.as_deref());
+    let accounts = accounts_of(agent.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || (accounts.sync_plan)(&app, &id)).await.map_err(|error| error.to_string())?
 }
 
@@ -2009,6 +2011,23 @@ pub fn install_codex_hook(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn install_antigravity_hook(state: State<'_, AppState>) -> Result<(), String> {
+    state.core.install_antigravity_hook()
+}
+
+#[tauri::command]
+pub fn uninstall_antigravity_hook(state: State<'_, AppState>) -> Result<(), String> {
+    state.core.uninstall_antigravity_hook()
+}
+
+/// Antigravity's models as `agy models` lists them (slug, name), held an hour; why there are none.
+#[tauri::command]
+pub async fn antigravity_models(state: State<'_, AppState>) -> Result<Vec<(String, String)>, crate::core::ModelsProblem> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || core.antigravity_models()).await.unwrap_or(Err(crate::core::ModelsProblem::Missing))
+}
+
+#[tauri::command]
 pub fn uninstall_codex_hook(state: State<'_, AppState>) -> Result<(), String> {
     state.core.uninstall_codex_hook()
 }
@@ -2083,6 +2102,27 @@ pub async fn codex_radio_state(app: AppHandle) -> Result<crate::core::RadioState
 pub async fn codex_radio_set(app: AppHandle, on: bool) -> Result<crate::core::RadioState, String> {
     let core = std::sync::Arc::clone(&app.state::<AppState>().core);
     tauri::async_runtime::spawn_blocking(move || core.codex_radio_set(on)).await.map_err(|error| error.to_string())?
+}
+
+/// A later agent's radio as its CLI has it (Antigravity's).
+#[tauri::command]
+pub async fn agent_radio_state(app: AppHandle, agent: crate::agent::Agent) -> Result<crate::core::RadioState, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.radio_state(agent)).await.map_err(|error| error.to_string())
+}
+
+/// A later agent's radio turned on or off (Antigravity's), as Codex's is.
+#[tauri::command]
+pub async fn agent_radio_set(app: AppHandle, agent: crate::agent::Agent, on: bool) -> Result<crate::core::RadioState, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.agent_radio_set(agent, on)).await.map_err(|error| error.to_string())?
+}
+
+/// An Antigravity conversation brought up in its tab, or opened again once it ended.
+#[tauri::command]
+pub async fn resume_antigravity(app: AppHandle, path: String, session: String) -> Result<crate::core::Resumed, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.resume_antigravity(&path, &session)).await.map_err(|error| error.to_string())
 }
 
 /* ---------- the laps (Turlar) ---------- */

@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::agent::Agent;
 pub use crate::agent::claude::{mode_or_normal, model_or_none, Mode, Model};
+pub use crate::agent::antigravity::{AgentStarts, Slug};
 pub use crate::agent::codex::{codex_mode_or_normal, codex_model_or_none, CodexMode, CodexModel, CodexStart};
 
 /// How a session starts: the agent it goes to, and each agent's model and mode, of which only the
@@ -30,7 +31,14 @@ pub struct Start {
     /// Codex's model and mode.
     #[serde(skip_serializing_if = "CodexStart::is_default", deserialize_with = "codex_or_default")]
     pub codex: CodexStart,
+    /// The later agents' parts (Antigravity's model and mode), under `agentStarts`, where an older
+    /// Pitwall keeps them as they came (`agent::antigravity::keep_later_starts`).
+    #[serde(rename = "agentStarts", skip_serializing_if = "AgentStarts::is_default")]
+    pub agent_starts: AgentStarts,
 }
+
+/// Where a start keeps the later agents' parts (`Start::agent_starts`).
+pub const AGENT_STARTS: &str = "agentStarts";
 
 /// Codex's part as a file has it; anything that doesn't fit is Codex's own choice.
 fn codex_or_default<'de, D: Deserializer<'de>>(deserializer: D) -> Result<CodexStart, D::Error> {
@@ -40,7 +48,7 @@ fn codex_or_default<'de, D: Deserializer<'de>>(deserializer: D) -> Result<CodexS
 impl Start {
     /// A Claude start, as a constant can have it.
     pub const fn claude(model: Option<Model>, mode: Mode) -> Self {
-        Self { agent: Agent::Claude, model, mode, codex: CodexStart { model: None, mode: CodexMode::Normal } }
+        Self { agent: Agent::Claude, model, mode, codex: CodexStart { model: None, mode: CodexMode::Normal }, agent_starts: AgentStarts::new() }
     }
 
     /// From what was said in text for `agent` (none: Claude, one not known: Claude too): the

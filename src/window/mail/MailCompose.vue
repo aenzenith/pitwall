@@ -739,6 +739,9 @@ onBeforeUnmount(() => {
 .dstrip[data-tone="codex"] {
   color: var(--codex-text);
 }
+.dstrip[data-tone="antigravity"] {
+  color: var(--antigravity-text);
+}
 .dh {
   color: var(--text-subtle);
   font-family: var(--font-mono);

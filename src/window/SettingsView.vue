@@ -33,6 +33,7 @@ import AssistantPart from "./settings/AssistantPart.vue";
 import AgentHead from "./settings/AgentHead.vue";
 import AgentList from "./settings/AgentList.vue";
 import CodexDetail from "./settings/CodexDetail.vue";
+import AntigravityDetail from "./settings/AntigravityDetail.vue";
 import ChatSection from "./settings/ChatSection.vue";
 import CliSection from "./settings/CliSection.vue";
 import FlagSection from "./settings/FlagSection.vue";
@@ -1460,6 +1461,7 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
           <AccountsSection :start-add="startPart === 'addAccount' && (!agentsTab || agentPicked === 'claude')" />
           </template>
           </div>
+          <AntigravityDetail v-if="agentsTab && agents.find((i) => i.id === 'antigravity')" v-show="agentShown === 'antigravity'" class="agent-part own" :info="agents.find((i) => i.id === 'antigravity')!" :detail="detailOf('antigravity')" />
           <CodexDetail
             v-if="agentsTab && codexInfo"
             v-show="agentShown === 'codex'"

@@ -152,24 +152,36 @@ impl Core {
         if let Some(daemon) = self.radio_codex_parent(caller.ppid) {
             return self.radio_codex_call(caller, daemon, tool, args);
         }
+        // A server Antigravity started is Antigravity's, through its own switch. One whose parent
+        // can't be told (no process table) is answered only while Antigravity's switch would let
+        // it be too.
+        let parent = self.radio_antigravity_parent(caller.ppid);
+        let agent = if parent == Some(true) { Agent::Antigravity } else { Agent::Claude };
         let (on, allowed) = {
             let inner = self.lock();
-            (inner.settings.radio.on && super::super::agents::agent_on(&inner, Agent::Claude), inner.settings.radio.allows(tool))
+            let antigravity_lets = || !super::super::agents::agent_on(&inner, Agent::Antigravity) || super::answers(&inner, Agent::Antigravity);
+            let on = match agent {
+                Agent::Claude => inner.settings.radio.on && super::super::agents::agent_on(&inner, Agent::Claude) && (parent.is_some() || antigravity_lets()),
+                other => super::answers(&inner, other),
+            };
+            (on, inner.settings.radio.allows(tool))
         };
         if !on {
-            return Reply::refused(mcp::RADIO_OFF);
+            return Reply::refused(if agent == Agent::Claude { mcp::RADIO_OFF } else { mcp::ANTIGRAVITY_RADIO_OFF });
         }
         let Some(tool) = TOOLS.iter().find(|known| known.name == tool) else {
             return Reply::refused(format!("Unknown tool: {tool}"));
         };
 
-        let session = self.radio_session(caller.ppid);
-        // Who reads an output, for `since_read`: the session, else Claude Code's own process.
+        // Antigravity's session isn't told from its process: its call is answered all the same and
+        // noted nowhere, as an untied Codex call is.
+        let session = if agent == Agent::Claude { self.radio_session(caller.ppid) } else { None };
+        // Who reads an output, for `since_read`: the session, else the agent's own process.
         let reader = team_tools::reader(session.as_deref(), caller.ppid, false);
         let (reply, result) = match self.radio_project(&caller.cwd) {
             None => refused(NO_PROJECT),
             Some(_) if !allowed => refused(SWITCHED_OFF),
-            Some(project) => self.radio_dispatch(Agent::Claude, &project, tool.name, session.as_deref(), args, reader.as_deref()),
+            Some(project) => self.radio_dispatch(agent, &project, tool.name, session.as_deref(), args, reader.as_deref()),
         };
 
         self.radio_note(session.as_deref(), tool.name, result);
@@ -216,6 +228,16 @@ impl Core {
         let table = process::process_table()?;
         let parent = table.get(&ppid).filter(|parent| process::is_codex(parent))?;
         Some(register::is_codex_daemon(parent))
+    }
+
+    /// Whether the server that calls was started by Antigravity (its parent is `agy`). A Claude
+    /// Code session's own pid among those read already is Claude's without a look;
+    /// None when the process table can't be read.
+    fn radio_antigravity_parent(&self, ppid: u32) -> Option<bool> {
+        if ppid == 0 || self.running_cached().is_some_and(|running| running.values().any(|run| run.pid == ppid)) {
+            return Some(false);
+        }
+        process::process_table().map(|table| table.get(&ppid).is_some_and(process::is_antigravity))
     }
 
     /// A Codex call, through its own gates: Codex's radio on (and Codex), a tool there is, the

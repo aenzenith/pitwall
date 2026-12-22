@@ -110,7 +110,7 @@ function rowTick(project: Project): { state: string | undefined; agent: string |
 /** Whose card waits: one agent's tone, Claude's while more than one waits. */
 const waitTone = computed(() => {
   const who = new Set(waiting.value.map((project) => rowAgent(project) ?? "claude"));
-  return who.size === 1 && who.has("codex") ? "codex" : "claude";
+  return who.size === 1 ? [...who][0] : "claude";
 });
 
 /** Stands in for a tool's name while its sentence is put together (no name ever holds it). */

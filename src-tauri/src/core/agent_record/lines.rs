@@ -54,6 +54,7 @@ fn open(core: &Arc<Core>, path: &str, agent: Agent, start: Option<Start>, accoun
     let opened = match agent {
         Agent::Claude => core.open_claude_terminal_with(path, start, None, account, prompt, images),
         Agent::Codex => core.open_codex_terminal_with(path, start, None, account, prompt, images),
+        Agent::Antigravity => core.open_agent_terminal_with(path, Agent::Antigravity, start, None, account, prompt, images),
     };
     opened.unwrap().id
 }
@@ -85,6 +86,11 @@ fn tabs(world: &mut World) {
         world.road(&format!("{}: a first prompt", agent.id()), TAB, |core| open(core, &path, agent, Some(start), None, Some(PROMPT), &[]));
         world.road(&format!("{}: a first prompt and an image", agent.id()), TAB, |core| open(core, &path, agent, Some(start), None, Some(PROMPT), &[PIXEL.into()]));
     }
+    let start = Start::chosen(Some("antigravity"), None, None);
+    world.road("antigravity: a first prompt", TAB, |core| open(core, &path, Agent::Antigravity, Some(start), None, Some(PROMPT), &[]));
+    world.road("antigravity: a first prompt and an image", TAB, |core| open(core, &path, Agent::Antigravity, Some(start), None, Some(PROMPT), &[PIXEL.into()]));
+    let start = Start::chosen(Some("antigravity"), Some("gemini-3.5-flash"), Some("plan"));
+    world.road("antigravity: a model and a mode", TAB + 2, |core| open(core, &path, Agent::Antigravity, Some(start), None, None, &[]));
     world.road("a shell", 1, |core| core.open_terminal(&path, false, None).unwrap());
 
     use_accounts(&world.core, Some("side"), Some("codex-side"));
@@ -324,6 +330,7 @@ fn laps(world: &mut World) {
             (Agent::Claude, _) => CLAUDE,
             (Agent::Codex, false) => CODEX,
             (Agent::Codex, true) => CODEX_SIDE,
+            (Agent::Antigravity, _) => unreachable!("Antigravity runs no lap job here"),
         };
         runs.as_array_mut().unwrap_or_else(|| panic!("{file:?}"))[0]["session"] = json!(session);
         fs::write(&file, runs.to_string()).unwrap();
@@ -401,6 +408,7 @@ fn chats(world: &mut World) {
         match open.agent {
             Agent::Claude => world.road(&title, 1, |core| chat(core, &path, open)),
             Agent::Codex => world.turn(&title, |core| chat(core, &path, open)),
+            Agent::Antigravity => unreachable!("Antigravity has no chat"),
         };
     }
 

@@ -305,7 +305,7 @@ impl Lap {
                 kept.start = fields.remove("start");
                 fields.remove("nextAt");
             } else {
-                kept.starts = fields.get_mut("start").and_then(Value::as_object_mut).and_then(|start| start.remove(crate::core::board::AGENT_STARTS));
+                kept.starts = fields.get("start").and_then(|start| start.get(crate::start::AGENT_STARTS)).cloned();
             }
             fields.remove("foreignAgent");
         }
@@ -327,9 +327,7 @@ impl Lap {
                     fields.insert("start".into(), start.clone());
                 }
                 (None, _, Some(Value::Object(start))) => {
-                    if let Some(starts) = &self.kept.starts {
-                        start.entry(crate::core::board::AGENT_STARTS).or_insert_with(|| starts.clone());
-                    }
+                    crate::agent::antigravity::keep_later_starts(start, self.kept.starts.as_ref());
                 }
                 _ => {}
             }

@@ -833,6 +833,9 @@ watch(
 .ab.agent[data-tone="codex"] {
   color: var(--codex-text);
 }
+.ab.agent[data-tone="antigravity"] {
+  color: var(--antigravity-text);
+}
 /* An icon of its own in a framed button, as square as the words' buttons are tall. */
 .ab.sq {
   width: 28px;

@@ -64,6 +64,7 @@ fn core_in(tmp: &Path, sink: Sink) -> Arc<Core> {
             registry_dir: tmp.join("registry"),
             claude_dir: tmp.join("claude").join("projects"),
             codex_home: tmp.join("codex"),
+            antigravity_home: tmp.join("antigravity"),
             settings_file: tmp.join("config").join("settings.json"),
             claude_settings: tmp.join("claude").join("settings.json"),
             legacy_registries: Vec::new(),

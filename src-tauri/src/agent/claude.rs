@@ -33,7 +33,7 @@ pub const PROFILE: Profile = Profile {
     empty_day: true,
     status_app: Some("claude-code"),
     status_done: true,
-    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: true, chat: true, background: true },
+    caps: Caps { hook: true, permission: true, start: true, resume: true, models: true, modes: true, fuel: true, tokens: true, accounts: true, radio: true, vscode: true, chat: true, background: true, asks_models: false, dialogs: true },
 };
 
 pub struct Claude;
@@ -89,7 +89,7 @@ impl AgentModule for Claude {
         taken.is_some()
     }
 
-    fn named(&self, start: &Start) -> (Option<&'static str>, Option<&'static str>) {
+    fn named<'a>(&self, start: &'a Start) -> (Option<&'a str>, Option<&'static str>) {
         (start.model.map(Model::alias), start.mode.flag())
     }
 

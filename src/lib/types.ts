@@ -64,6 +64,9 @@ export type ProjectSettings = {
   codexModel?: string;
   /** The mode such a session starts in; unset: normal. */
   codexMode?: string;
+  /** The later agents' starts (Antigravity's model and mode), by agent; an agent this version
+   * doesn't know keeps its part as it came. */
+  agentStarts?: Record<string, { model?: string; mode?: string }>;
   /** The three letters the mini tower writes for it; unset: told from its name. */
   code?: string;
   /** Where it opens from each place, in place of Pitwall's choice (`Settings.open`); a place
@@ -1150,11 +1153,13 @@ export type RestartPlan = {
   claude: string[];
   /** The same of Codex's sessions; absent with Claude alone. */
   codex?: string[];
+  /** The projects of the Antigravity conversations, the same way. */
+  antigravity?: string[];
   /** Tabs and chats, which run on, and in how many projects. */
   terminals: number;
   terminalProjects: number;
   /** The tabs closed and opened again, the same way; absent with none. */
-  reopened?: { claude: string[]; codex?: string[]; terminals: number; terminalProjects: number };
+  reopened?: { claude: string[]; codex?: string[]; antigravity?: string[]; terminals: number; terminalProjects: number };
 };
 
 /* ---------- The phone's channel (core/relay.rs: phone_config, phone_set) ---------- */
@@ -1538,7 +1543,7 @@ export type LinkAction = "start" | "stop" | "restart" | "show";
 /** How a session starts, as the core keeps it: no agent is Claude, no model is the agent's own
  * choice, no mode is normal. `model`/`mode` are Claude's, `codex` Codex's (lib/agentParts `kept`).
  * A model and a mode are words of the agent's own lists (`AgentInfo.models`, `AgentInfo.modes`). */
-export type ClaudeStart = { agent?: Agent; model?: string; mode?: string; codex?: { model?: string; mode?: string } };
+export type ClaudeStart = { agent?: Agent; model?: string; mode?: string; codex?: { model?: string; mode?: string }; agentStarts?: Record<string, { model?: string; mode?: string }> };
 
 /** How a session is to start, as the window says it to the core (the core keeps only words of
  * the agent's lists): `model` null is the agent's own choice. `agent` is left out for one whose
@@ -1560,7 +1565,7 @@ export type CardSchedule = { at: number; refill: boolean; start: ClaudeStart; li
 /* ---------- The coding agents (src-tauri/src/agent.rs) ---------- */
 
 /** The coding agents, by the core's word for each, in its order (`Agent::ALL`). */
-export const AGENT_IDS = ["claude", "codex"] as const;
+export const AGENT_IDS = ["claude", "codex", "antigravity"] as const;
 
 /** A coding agent, by the core's word for it. Its name is a brand, never translated (lib/agents). */
 export type Agent = (typeof AGENT_IDS)[number];
@@ -1592,6 +1597,10 @@ export type AgentCaps = {
   chat: boolean;
   /** It answers in the background, read-only and with no tab (a lap's run there, a mail's draft). */
   background: boolean;
+  /** Its models are asked of the agent itself (`agy models`), not of a list of Pitwall's. */
+  asksModels: boolean;
+  /** Its dialogs are read off its tab's screen, for the Overview's call and the phone to answer. */
+  dialogs: boolean;
 };
 
 /** Pitwall's hook in an agent: not installed; installed but not run yet (Codex runs it once the

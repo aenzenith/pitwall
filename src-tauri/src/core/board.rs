@@ -348,7 +348,7 @@ pub struct CardKept {
 const AGENT_PARTS: [&str; 3] = ["start", "schedule", "session"];
 
 /// Where a newer Pitwall writes each later agent's model and mode in a start (`CardKept::starts`).
-pub(super) const AGENT_STARTS: &str = "agentStarts";
+pub(super) const AGENT_STARTS: &str = crate::start::AGENT_STARTS;
 
 /// A card's mail (`Card::mail`): the account it came to and its Message-ID. Nothing else of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -523,7 +523,7 @@ impl Card {
             if foreign.is_some() {
                 kept.parts = AGENT_PARTS.into_iter().filter_map(|key| Some((key, fields.remove(key)?))).collect();
             } else {
-                let starts = |start: Option<&mut Value>| start.and_then(Value::as_object_mut).and_then(|start| start.remove(AGENT_STARTS));
+                let starts = |start: Option<&mut Value>| start.and_then(|start| start.get(AGENT_STARTS)).cloned();
                 kept.starts = starts(fields.get_mut("start"));
                 kept.schedule_starts = starts(fields.get_mut("schedule").and_then(|schedule| schedule.get_mut("start")));
             }
@@ -547,8 +547,8 @@ impl Card {
                 }
             }
             let put = |start: Option<&mut Value>, starts: &Option<Value>| {
-                if let (Some(Value::Object(start)), Some(starts)) = (start, starts) {
-                    start.entry(AGENT_STARTS).or_insert_with(|| starts.clone());
+                if let Some(Value::Object(start)) = start {
+                    crate::agent::antigravity::keep_later_starts(start, starts.as_ref());
                 }
             };
             put(fields.get_mut("start"), &self.kept.starts);
@@ -2223,6 +2223,7 @@ mod tests {
                 registry_dir: tmp.path().join("registry"),
                 claude_dir: tmp.path().join("claude").join("projects"),
                 codex_home: tmp.path().join("codex"),
+                antigravity_home: tmp.path().join("antigravity"),
                 settings_file: config.join("settings.json"),
                 claude_settings: tmp.path().join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),
@@ -2344,6 +2345,7 @@ mod tests {
                 registry_dir: tmp.path().join("registry"),
                 claude_dir: tmp.path().join("claude").join("projects"),
                 codex_home: tmp.path().join("codex"),
+                antigravity_home: tmp.path().join("antigravity"),
                 settings_file: settings_file.clone(),
                 claude_settings: tmp.path().join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),
@@ -2380,6 +2382,7 @@ mod tests {
                 registry_dir: tmp.path().join("registry"),
                 claude_dir: tmp.path().join("claude").join("projects"),
                 codex_home: tmp.path().join("codex"),
+                antigravity_home: tmp.path().join("antigravity"),
                 settings_file: config.join("settings.json"),
                 claude_settings: tmp.path().join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),
@@ -2449,6 +2452,7 @@ mod tests {
                 registry_dir: tmp.path().join("registry"),
                 claude_dir: tmp.path().join("claude").join("projects"),
                 codex_home: tmp.path().join("codex"),
+                antigravity_home: tmp.path().join("antigravity"),
                 settings_file: tmp.path().join("config").join("settings.json"),
                 claude_settings: tmp.path().join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),
@@ -2489,6 +2493,7 @@ mod tests {
                 registry_dir: root.join("registry"),
                 claude_dir: root.join("claude").join("projects"),
                 codex_home: root.join("codex"),
+                antigravity_home: root.join("antigravity"),
                 settings_file: root.join("config").join("settings.json"),
                 claude_settings: root.join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),
@@ -2514,6 +2519,7 @@ mod tests {
         model: None,
         mode: Mode::Normal,
         codex: crate::start::CodexStart { model: Some(crate::start::CodexModel::Sol), mode: crate::start::CodexMode::ReadOnly },
+        agent_starts: crate::start::AgentStarts::new(),
     };
 
     /// The board's file says card `id` waits for a moment.

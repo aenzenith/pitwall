@@ -119,13 +119,13 @@ function setAgent(value: string): void {
 function setModel(value: string): void {
   const which = shown.value;
   const model = modelsOf(which).find((known) => known === value);
-  void updateProjectSettings(props.project.path, (s) => ({ ...s, [partOf(which).project.model]: model }));
+  void updateProjectSettings(props.project.path, (s) => partOf(which).withProjectStart(s, { ...partOf(which).projectStart(s), model }));
 }
 
 function setMode(value: string): void {
   const which = shown.value;
   const mode = modesOf(which).find((known) => known === value && known !== "normal");
-  void updateProjectSettings(props.project.path, (s) => ({ ...s, [partOf(which).project.mode]: mode }));
+  void updateProjectSettings(props.project.path, (s) => partOf(which).withProjectStart(s, { ...partOf(which).projectStart(s), mode }));
 }
 
 /** The three letters the mini tower writes for the project when none is set: told from its name,

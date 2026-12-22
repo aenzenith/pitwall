@@ -372,6 +372,9 @@ onBeforeUnmount(() => {
 .st.running.codex {
   color: var(--codex);
 }
+.st.running.antigravity {
+  color: var(--antigravity);
+}
 
 .st.running.shell,
 .st.running.other {
@@ -557,6 +560,9 @@ onBeforeUnmount(() => {
 
 .pip.codex {
   background: var(--codex);
+}
+.pip.antigravity {
+  background: var(--antigravity);
 }
 
 .pip.shell,

@@ -443,7 +443,7 @@ impl Core {
         let (tab_agent, chat) = match (Agent::of_tab(kind), Agent::of_chat(kind)) {
             (Some(agent), _) => (agent, false),
             (None, Some(agent)) => (agent, true),
-            (None, None) => return refused("`kind` is one of: claude, codex, chat, codex-chat. No shell tab is opened over the radio."),
+            (None, None) => return refused("`kind` is one of: claude, codex, antigravity, chat, codex-chat. No shell tab is opened over the radio."),
         };
         if !self.agent_on(tab_agent) {
             return refused(format!("{} is off in Pitwall: no tab of it is opened.", tab_agent.name()));
@@ -696,6 +696,10 @@ impl Core {
                     return refused(format!("The session of tab {id} \"{name}\" was opened again in another tab: it isn't started a second time."));
                 }
                 if !self.wake_terminal(id, agent, &session) {
+                    // Antigravity's own list said it runs, or couldn't be read: `agy` lets two write one.
+                    if agent == Agent::Antigravity && self.terminal_sessions().contains_key(&id) {
+                        return refused(format!("The session of tab {id} \"{name}\" may run elsewhere (Antigravity's list of its conversations says so, or couldn't be read): it isn't started a second time."));
+                    }
                     return refused(NO_TAB);
                 }
                 self.sessions_cache().reopened.insert(session.clone(), id);

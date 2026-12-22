@@ -66,6 +66,9 @@ pub struct RestartPlan {
     /// The projects of the Codex sessions, the same way; none with Claude alone.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub codex: Vec<String>,
+    /// The projects of the Antigravity conversations, the same way.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub antigravity: Vec<String>,
     /// The terminal tabs that run on (their holders are processes of their own; a chat's never
     /// is), and in how many projects.
     pub terminals: usize,
@@ -83,6 +86,8 @@ pub struct Reopened {
     pub claude: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub codex: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub antigravity: Vec<String>,
     pub terminals: usize,
     pub terminal_projects: usize,
 }
@@ -94,6 +99,7 @@ impl Reopened {
         Reopened {
             claude: of(Agent::Claude),
             codex: of(Agent::Codex),
+            antigravity: of(Agent::Antigravity),
             terminals: tabs.len(),
             terminal_projects: projects.len(),
         }
@@ -437,6 +443,7 @@ impl Core {
             servers: standing.servers.iter().map(|path| folder_name(path)).collect(),
             claude: running.claude,
             codex: running.codex,
+            antigravity: running.antigravity,
             terminals: running.terminals,
             terminal_projects: running.terminal_projects,
             reopened: Reopened::of(&reopened),
@@ -618,6 +625,7 @@ mod tests {
                 registry_dir: tmp.join("registry"),
                 claude_dir: tmp.join("claude").join("projects"),
                 codex_home: tmp.join("codex"),
+                antigravity_home: tmp.join("antigravity"),
                 settings_file: tmp.join("config").join("settings.json"),
                 claude_settings: tmp.join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),

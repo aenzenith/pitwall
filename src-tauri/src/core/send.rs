@@ -216,11 +216,17 @@ impl Core {
 
     /// How tab `id` takes a message now, or why it takes none.
     fn judge(&self, id: u64, reads: &mut Reads) -> Result<Way, SendSkip> {
-        let (kind, apart, elevated, resting) = {
+        let (kind, apart, elevated, resting, blocked) = {
             let inner = self.lock();
             let view = inner.terminal_list.iter().find(|view| view.id == id).ok_or(SendSkip::Gone)?;
-            (view.kind.clone(), view.apart, view.elevated, view.rest.is_some())
+            // Antigravity's hook tells of no dialog: its own word of one counts at once, before it
+            // stood long enough to be told and before its conversation is known.
+            let blocked = Agent::of_tab(&view.kind) == Some(Agent::Antigravity) && view.program.as_ref().is_some_and(|said| said.state == "blocked");
+            (view.kind.clone(), view.apart, view.elevated, view.rest.is_some(), blocked)
         };
+        if blocked {
+            return Err(SendSkip::Dialog);
+        }
         if apart {
             return Err(SendSkip::Laps);
         }
@@ -290,6 +296,7 @@ mod tests {
                 registry_dir: tmp.join("registry"),
                 claude_dir: tmp.join("claude").join("projects"),
                 codex_home: tmp.join("codex"),
+                antigravity_home: tmp.join("antigravity"),
                 settings_file: tmp.join("config").join("settings.json"),
                 claude_settings: tmp.join("claude").join("settings.json"),
                 legacy_registries: Vec::new(),

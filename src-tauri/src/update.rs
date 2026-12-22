@@ -391,8 +391,10 @@ pub fn restored(app: &AppHandle, restored: &Restored) {
 
     let title = t!("update.restored.title", version = restored.version);
     let of = |agent: Agent| restored.sessions.get(&agent).copied().unwrap_or(0);
-    let (sessions, codex) = (of(Agent::Claude), of(Agent::Codex));
-    let body = if codex == 0 {
+    let (sessions, codex, antigravity) = (of(Agent::Claude), of(Agent::Codex), of(Agent::Antigravity));
+    let body = if antigravity > 0 {
+        t!("update.restored.body.antigravity", servers = restored.servers, terminals = restored.terminals, sessions = sessions, codex = codex, antigravity = antigravity)
+    } else if codex == 0 {
         t!("update.restored.body", servers = restored.servers, terminals = restored.terminals, sessions = sessions)
     } else {
         t!("update.restored.body.codex", servers = restored.servers, terminals = restored.terminals, sessions = sessions, codex = codex)
