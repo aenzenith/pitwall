@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.46.1](https://github.com/aenzenith/pitwall/compare/v1.46.0...v1.46.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **chat:** a long chat no longer grows the window's memory with every tool call ([3915dcf](https://github.com/aenzenith/pitwall/commit/3915dcf22daff8c3c82836623bbd3a27ee982386))
+* **fuel:** a new model's cost no longer waits for an update ([15d0468](https://github.com/aenzenith/pitwall/commit/15d04684d995d3452b6ff9b27b4c58fa47b750f9))
+
+
+### Improvements
+
+* **codex:** the models offered are the ones Codex itself lists ([b188f5e](https://github.com/aenzenith/pitwall/commit/b188f5eafa4b7a063b73f815ce6375a13bfa6abd))
+
 ## [1.46.0](https://github.com/aenzenith/pitwall/compare/v1.45.0...v1.46.0) (2026-12-22)
 
 
