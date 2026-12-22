@@ -1,0 +1,99 @@
+name: Release macOS on Intel
+
+# The way round GitHub's shortage of macOS arm64 machines (see rerun.yml), started by hand for a
+# release that is out without its macOS files: the same arm64 app, signed and notarized the same,
+# built from the tag on an Intel machine of the same macOS, and added to the release and its
+# latest.json. The other platforms' installers are left as they are.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release's tag, e.g. v1.46.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: macOS build on Intel
+    runs-on: macos-26-intel
+    env:
+      TAG: ${{ inputs.tag }}
+      TARGET: aarch64-apple-darwin
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      PITWALL_GOOGLE_CLIENT_ID: ${{ secrets.PITWALL_GOOGLE_CLIENT_ID }}
+      PITWALL_GOOGLE_CLIENT_SECRET: ${{ secrets.PITWALL_GOOGLE_CLIENT_SECRET }}
+      PITWALL_MICROSOFT_CLIENT_ID: ${{ secrets.PITWALL_MICROSOFT_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: release-macos-26-intel
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          # Never an ad hoc signed app, nor one whose update can't be checked.
+          for name in APPLE_CERTIFICATE APPLE_ID TAURI_SIGNING_PRIVATE_KEY; do
+            [ -n "${!name}" ] || { echo "::error::$name is not among the secrets."; exit 1; }
+          done
+          echo '{ "bundle": { "createUpdaterArtifacts": true } }' > "$GITHUB_WORKSPACE/updater.conf.json"
+          npm run tauri build -- --target "$TARGET" --bundles app,dmg --config "$GITHUB_WORKSPACE/updater.conf.json"
+
+      - name: Check the app
+        run: |
+          set -euo pipefail
+          app="src-tauri/target/$TARGET/release/bundle/macos/Pitwall.app"
+          for file in "$app"/Contents/MacOS/*; do
+            echo "$file: $(lipo -archs "$file")"
+            [ "$(lipo -archs "$file")" = arm64 ]
+          done
+          codesign --verify --deep --strict "$app"
+          xcrun stapler validate "$app"
+
+      - name: Attach to release
+        run: |
+          set -euo pipefail
+          # An arm64 machine may have come meanwhile: its files stay.
+          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          if grep -qx 'Pitwall_aarch64.app.tar.gz.sig' <<<"$assets"; then
+            echo "::notice::$TAG has its macOS files already: nothing attached."
+            exit 0
+          fi
+          cd "src-tauri/target/$TARGET/release/bundle"
+          mv macos/Pitwall.app.tar.gz macos/Pitwall_aarch64.app.tar.gz
+          mv macos/Pitwall.app.tar.gz.sig macos/Pitwall_aarch64.app.tar.gz.sig
+          gh release upload "$TAG" dmg/*.dmg macos/Pitwall_aarch64.app.tar.gz macos/Pitwall_aarch64.app.tar.gz.sig --clobber
+          gh release download "$TAG" --pattern latest.json
+          jq --arg url "https://github.com/$GH_REPO/releases/download/$TAG/Pitwall_aarch64.app.tar.gz" \
+            --arg signature "$(cat macos/Pitwall_aarch64.app.tar.gz.sig)" \
+            '.platforms["darwin-aarch64"] = {signature: $signature, url: $url}' latest.json > next.json
+          mv next.json latest.json
+          jq '{version, platforms: (.platforms | keys)}' latest.json
+          gh release upload "$TAG" latest.json --clobber
