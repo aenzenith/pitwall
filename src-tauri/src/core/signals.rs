@@ -677,7 +677,7 @@ impl Core {
                 }
             }
             // The phone has its own list of events: it is asked whatever this Mac shows.
-            if phone && verdict.relay && self.relay(signal) {
+            if phone && verdict.relay && self.relay(signal, || missed(signal, banner.as_ref(), now)) {
                 handed.push(missed(signal, banner.as_ref(), now));
             }
             // A paired phone's own list of events, as the channel's: its wake (`phone/push.rs`).
@@ -701,6 +701,23 @@ impl Core {
             self.notify();
         }
         verdicts
+    }
+
+    /// What went to the phone since the last look, once the desktop had told that the user is away
+    /// (`relay`): on the list too, as what went at once is.
+    #[cfg(target_os = "linux")]
+    pub(super) fn relayed(&self) {
+        let told = self.relay_told();
+        if told.is_empty() {
+            return;
+        }
+        {
+            let mut inner = self.lock();
+            for entry in told {
+                miss(&mut inner.missed, entry);
+            }
+        }
+        self.notify();
     }
 
     /// A sound that is no signal's own (servers that came up, in `paths`), once for them all:

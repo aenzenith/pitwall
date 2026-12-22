@@ -4288,9 +4288,11 @@ dependencies = [
  "trash",
  "ureq",
  "whisper-rs",
+ "windows",
  "windows-native-keyring-store",
  "windows-registry",
  "windows-sys 0.61.2",
+ "x11rb",
  "zbus",
  "zbus-secret-service-keyring-store",
 ]

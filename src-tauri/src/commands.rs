@@ -1328,8 +1328,14 @@ pub fn quit(app: AppHandle) {
 /// The channel as Settings shows it. The Telegram token never comes along: only whether one is
 /// stored.
 #[tauri::command]
-pub fn phone_config(state: State<'_, AppState>) -> crate::core::PhoneView {
-    state.core.phone_view()
+pub async fn phone_config(app: AppHandle) -> Result<crate::core::PhoneView, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    let read = move || {
+        // Which moments a Linux desktop can tell, asked again: it may not have been up at the start.
+        crate::presence::learn();
+        core.phone_view()
+    };
+    tauri::async_runtime::spawn_blocking(read).await.map_err(|error| error.to_string())
 }
 
 /// Settings' form, kept. An empty Telegram token keeps the stored one.

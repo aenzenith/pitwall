@@ -172,6 +172,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Phone alerts only while you're away, on Windows and Linux too",
+        "tr": "Telefona haber, Windows ve Linux'ta da yalnız sen yokken",
+        "de": "Aufs Handy nur, wenn du weg bist, auch unter Windows und Linux",
+        "es": "Avisos al móvil solo si no estás, también en Windows y Linux",
+        "ru": "Сообщения на телефон, только когда вас нет, теперь и в Windows, и в Linux",
+        "ja": "離席中だけスマホに通知、Windows と Linux でも",
+        "zh-Hans": "只在你离开时通知手机，Windows 和 Linux 也可以"
+      },
+      "body": {
+        "en": "Pitwall can now wait until your screen is locked before it messages your phone on Windows and on Linux with GNOME or KDE. Linux can also wait until you've been away for 5 minutes, where the desktop can tell.",
+        "tr": "Windows'ta ve GNOME ya da KDE kullanan Linux'ta Pitwall artık telefonuna yazmak için ekranının kilitlenmesini bekleyebilir. Linux'ta, masaüstün bunu bildirebiliyorsa, 5 dakika bakmamanı da bekler.",
+        "de": "Unter Windows und unter Linux mit GNOME oder KDE kann Pitwall jetzt warten, bis dein Bildschirm gesperrt ist, bevor es dir aufs Handy schreibt. Unter Linux geht auch „5 Minuten abwesend“, wenn der Desktop das verrät.",
+        "es": "En Windows y en Linux con GNOME o KDE, Pitwall ya puede esperar a que la pantalla esté bloqueada para escribirte al móvil. En Linux también puede esperar a que lleves 5 minutos fuera, si el escritorio lo sabe.",
+        "ru": "В Windows и в Linux с GNOME или KDE Pitwall теперь может писать на телефон, только когда экран заблокирован. В Linux можно подождать и 5 минут без действий, если рабочий стол умеет об этом сказать.",
+        "ja": "Windows と、GNOME か KDE の Linux で、画面がロックされているときだけスマホに知らせるようにできます。Linux では、デスクトップが対応していれば 5 分間操作がないときにも絞れます。",
+        "zh-Hans": "在 Windows 以及使用 GNOME 或 KDE 的 Linux 上，Pitwall 现在可以等屏幕锁定后再给手机发消息。在 Linux 上，如果桌面支持，也可以等你离开 5 分钟后再发。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Linux stays awake while a lap runs",
         "tr": "Tur koşarken Linux da uyumaz",
         "de": "Linux bleibt wach, solange eine Runde läuft",

@@ -483,6 +483,9 @@ pub struct Core {
     sink: Sink,
     /// The phone's channel (`relay.rs`); never held together with `inner`.
     phone: relay::Phone,
+    /// What went to the phone once a Linux desktop had told where the user is (`relay_told`).
+    #[cfg(target_os = "linux")]
+    phone_told: Arc<Mutex<Vec<Missed>>>,
     /// The phone app's door (`phone/`): its key, the paired phones, the connections; never
     /// held together with `inner`.
     door: phone::Door,
@@ -621,6 +624,8 @@ impl Core {
             discover_busy: AtomicBool::new(false),
             sink,
             phone: relay::Phone::default(),
+            #[cfg(target_os = "linux")]
+            phone_told: Arc::default(),
             door,
             clickup,
             hosts,
@@ -686,6 +691,9 @@ impl Core {
         if pruned {
             self.record_pids();
         }
+
+        #[cfg(target_os = "linux")]
+        self.relayed();
 
         for command in self.registry.drain_commands() {
             self.handle_command(command);

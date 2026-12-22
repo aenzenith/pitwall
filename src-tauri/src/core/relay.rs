@@ -64,15 +64,31 @@ enum When {
 impl When {
     /// The moments this system can tell, in the order Settings offers them.
     fn offered() -> Vec<When> {
+        When::of(presence::tells())
+    }
+
+    fn of(tells: Option<presence::Tells>) -> Vec<When> {
         let mut moments = Vec::new();
-        if presence::TELLS_LOCKED {
+        if tells.is_some_and(|tells| tells.locked) {
             moments.push(When::Locked);
         }
-        if presence::TELLS_IDLE {
+        if tells.is_some_and(|tells| tells.idle) {
             moments.push(When::Idle);
         }
         moments.push(When::Always);
         moments
+    }
+
+    /// The moment that holds: the one picked, or the first one offered where the system can't tell
+    /// it (another desktop than the one it was picked on). As picked while the desktop wasn't asked
+    /// yet, so that nothing goes early.
+    fn held(self, tells: Option<presence::Tells>) -> When {
+        let offered = When::of(tells);
+        if tells.is_none() || offered.contains(&self) {
+            self
+        } else {
+            offered[0]
+        }
     }
 
     /// Whether this is the moment, with the user's presence as `look` tells it. What the system
@@ -220,15 +236,16 @@ impl Default for PhoneConfig {
             telegram_token: String::new(),
             telegram_chat: String::new(),
             webhook_url: String::new(),
-            when: When::offered()[0],
+            // The first of the moments, where the system tells it (`When::held`).
+            when: When::Locked,
             events: Events::default(),
         }
     }
 }
 
 impl PhoneConfig {
-    /// As it is kept: trimmed, the ntfy server with its scheme and no slash at its end (the
-    /// public one when none is named), and a moment this system can tell.
+    /// As it is kept: trimmed, and the ntfy server with its scheme and no slash at its end (the
+    /// public one when none is named).
     fn tidy(mut self) -> Self {
         for field in [&mut self.ntfy_server, &mut self.ntfy_topic, &mut self.telegram_token, &mut self.telegram_chat, &mut self.webhook_url] {
             *field = field.trim().to_string();
@@ -238,9 +255,6 @@ impl PhoneConfig {
             server if server.contains("://") => server.to_string(),
             server => format!("https://{server}"),
         };
-        if !When::offered().contains(&self.when) {
-            self.when = When::offered()[0];
-        }
         self
     }
 
@@ -506,6 +520,12 @@ impl State {
         let config: PhoneConfig = fs::read_to_string(file).ok().and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default();
         Self { config: config.tidy(), telegram: TELEGRAM.into(), sent: HashMap::new(), failure: None }
     }
+
+    /// Whether `signal` goes or not by where the user is.
+    #[cfg(target_os = "linux")]
+    fn looks(&self, signal: &Signal) -> bool {
+        self.config.on && offer(signal, &self.config.events).is_some_and(|offer| offer.ticked) && self.config.when.held(presence::tells()) != When::Always
+    }
 }
 
 /// The channel as the core holds it: apart from `inner`, so a signal never waits on that lock,
@@ -515,6 +535,43 @@ pub(super) struct Phone(Arc<Mutex<Option<State>>>);
 
 fn locked(phone: &Mutex<Option<State>>) -> MutexGuard<'_, Option<State>> {
     phone.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Hands `signal` to the channel when its gate lets it through, `look` telling where the user is.
+fn hand(phone: &Arc<Mutex<Option<State>>>, signal: &Signal, named: bool, title: &str, look: impl FnOnce() -> Presence) -> bool {
+    let handed = locked(phone).as_mut().and_then(|phone| {
+        let config = &phone.config;
+        let offer = offer(signal, &config.events).filter(|offer| config.on && offer.ticked)?;
+
+        let now = Instant::now();
+        let key = (signal.path.clone(), signal.kind, signal.agent);
+        if phone.sent.get(&key).is_some_and(|last| now.duration_since(*last) < REST) || !config.when.held(presence::tells()).is_now(look) {
+            return None;
+        }
+        let target = match config.target(&phone.telegram) {
+            Ok(target) => target,
+            Err(failure) => {
+                phone.failure = Some(failure);
+                return None;
+            }
+        };
+
+        phone.sent.retain(|_, last| now.duration_since(*last) < REST);
+        phone.sent.insert(key, now);
+        Some((target, Message::of(signal, &offer, title, named)))
+    });
+    let Some((target, message)) = handed else {
+        return false;
+    };
+
+    let phone = Arc::clone(phone);
+    thread::spawn(move || {
+        let failure = send(&target, &message).err();
+        if let Some(phone) = locked(&phone).as_mut() {
+            phone.failure = failure;
+        }
+    });
+    true
 }
 
 impl Core {
@@ -528,8 +585,33 @@ impl Core {
 
     /// Hands `signal` to the phone's channel when the user asked for that; true when it was
     /// handed over. Returns at once: the send is on its own thread.
-    pub(super) fn relay(&self, signal: &Signal) -> bool {
+    ///
+    /// On Linux the user's presence is asked of the desktop over D-Bus, which nothing here may wait
+    /// for: a signal it decides is looked at on a thread of its own, and one that went is told
+    /// later (`relay_told`).
+    pub(super) fn relay(&self, signal: &Signal, entry: impl FnOnce() -> Missed) -> bool {
+        #[cfg(target_os = "linux")]
+        if self.with_phone(|phone| phone.looks(signal)) {
+            let (phone, named, title, signal, entry) = (Arc::clone(&self.phone.0), self.relay_named(signal), self.cfg.title.clone(), signal.clone(), entry());
+            let told = Arc::clone(&self.phone_told);
+            thread::spawn(move || {
+                let seen = presence::now();
+                if hand(&phone, &signal, named, &title, || seen) {
+                    told.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(entry);
+                }
+            });
+            return false;
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = entry;
         self.relay_seen(signal, presence::now)
+    }
+
+    /// The signals that went to the phone once the desktop had told where the user is, since the
+    /// last look.
+    #[cfg(target_os = "linux")]
+    pub(super) fn relay_told(&self) -> Vec<Missed> {
+        std::mem::take(&mut *self.phone_told.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
     }
 
     /// `relay`, with the user's presence as `look` tells it.
@@ -538,39 +620,9 @@ impl Core {
         // name is then no project's name to send. Looked up before the channel's lock, never under
         // it.
         let named = self.relay_named(signal);
-        let handed = self.with_phone(|phone| {
-            let config = &phone.config;
-            let offer = offer(signal, &config.events).filter(|offer| config.on && offer.ticked)?;
-
-            let now = Instant::now();
-            let key = (signal.path.clone(), signal.kind, signal.agent);
-            if phone.sent.get(&key).is_some_and(|last| now.duration_since(*last) < REST) || !config.when.is_now(look) {
-                return None;
-            }
-            let target = match config.target(&phone.telegram) {
-                Ok(target) => target,
-                Err(failure) => {
-                    phone.failure = Some(failure);
-                    return None;
-                }
-            };
-
-            phone.sent.retain(|_, last| now.duration_since(*last) < REST);
-            phone.sent.insert(key, now);
-            Some((target, Message::of(signal, &offer, &self.cfg.title, named)))
-        });
-        let Some((target, message)) = handed else {
-            return false;
-        };
-
-        let phone = Arc::clone(&self.phone.0);
-        thread::spawn(move || {
-            let failure = send(&target, &message).err();
-            if let Some(phone) = locked(&phone).as_mut() {
-                phone.failure = failure;
-            }
-        });
-        true
+        // Read from its file, should this be the first look.
+        self.with_phone(|_| ());
+        hand(&self.phone.0, signal, named, &self.cfg.title, look)
     }
 
     /// Whether `signal`'s name is a listed project's: a lap's folder that no listed project holds
@@ -596,7 +648,7 @@ impl Core {
                 telegram_token: !config.telegram_token.is_empty(),
                 telegram_chat: config.telegram_chat.clone(),
                 webhook_url: config.webhook_url.clone(),
-                when: config.when,
+                when: config.when.held(presence::tells()),
                 events: config.events,
                 moments: When::offered(),
                 sample,
@@ -948,6 +1000,17 @@ mod tests {
         // And not again within the minute.
         assert!(!core.relay_seen(&signal(SignalKind::ClaudeAsking), away));
         assert!(requests.recv_timeout(QUIET).is_err(), "sent twice in a minute");
+    }
+
+    /// The moment picked holds until the desktop said it can't tell it: before that, nothing goes
+    /// as if "always" had been picked.
+    #[test]
+    fn a_moment_the_system_has_not_told_of_yet_stays_as_picked() {
+        let tells = |locked, idle| Some(presence::Tells { locked, idle });
+        assert_eq!(When::Locked.held(None), When::Locked);
+        assert_eq!(When::Locked.held(tells(true, true)), When::Locked);
+        assert_eq!(When::Locked.held(tells(false, true)), When::Idle);
+        assert_eq!(When::Idle.held(tells(false, false)), When::Always);
     }
 
     /// The address is the user's secret: its file is theirs alone to read, the token never comes

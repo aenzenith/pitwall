@@ -442,6 +442,8 @@ pub fn run() {
             sessions::Sessions::start(app.handle());
             update::Update::start(app.handle());
             prices::start(app.handle());
+            // What the phone's channel may go by here: on Linux the desktop says.
+            thread::spawn(presence::learn);
 
             // The tabs whose holders a Pitwall before this one left running come back first, so
             // that the cleanup of processes after it leaves their sessions alone.

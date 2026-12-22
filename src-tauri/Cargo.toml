@@ -129,3 +129,5 @@ zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-cr
 # The desktop's colour scheme from its portal, for the tray icon's shade (`tray.rs`); the locked
 # screen, the idle time and what holds sleep and a logout back (`desktop_bus.rs`).
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+# The time since the last input in an X11 session (`presence.rs`).
+x11rb = { version = "0.13", default-features = false, features = ["screensaver"] }
