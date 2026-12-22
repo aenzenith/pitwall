@@ -2,7 +2,7 @@
   <img src=".github/readme/icon.png" width="112" height="112" alt="">
   <h1>Pitwall</h1>
   <p>
-    <b>Pitwall runs your dev servers and tells you when Claude Code or Codex is waiting on you.</b>
+    <b>Pitwall runs your dev servers and tells you when Claude Code, Codex or Antigravity is waiting on you.</b>
   </p>
   <p>
     <a href="https://github.com/aenzenith/pitwall/releases/latest"><b>Download</b></a> ·
@@ -25,7 +25,7 @@ else. Half an hour later one of them has been waiting on a permission for twenty
 dev server you needed crashed while nobody looked.
 
 Pitwall lives in the menu bar and keeps watch for you. It runs each project's dev server, follows
-every Claude Code and Codex session on the machine wherever it was started, and tells you the
+every Claude Code, Codex and Antigravity CLI session on the machine wherever it was started, and tells you the
 moment one of them waits on you.
 
 ## Features
@@ -61,7 +61,10 @@ whoever started the server.
 Pitwall follows every Claude Code session through a hook it adds to Claude Code's settings,
 whether the session runs in a terminal, in VS Code or in one of Pitwall's tabs. Codex is followed
 beside it once Pitwall finds Codex on your machine; Pitwall's hook for Codex starts reporting after
-you trust it in Codex's `/hooks`. When a session finishes, asks a question or needs your
+you trust it in Codex's `/hooks`. Antigravity, Google's CLI, is followed the same way once Pitwall
+finds it and you install Pitwall's hook for it in Settings › Agents; it opens in Pitwall's own
+tabs, takes cards and laps there, and its questions and permissions are seen in those tabs. When
+a session finishes, asks a question or needs your
 permission, its light changes and a notification tells you. One click brings the session up where
 it runs.
 
@@ -200,6 +203,8 @@ Pitwall has no account and no analytics, and it reads everything on your own mac
   counts. It never reads your prompts. What an agent last said is read only when you open it, and
   never stored.
 - A permission wait shows the tool's name only, never the command or its input.
+- Of Antigravity it reads what Pitwall's own hook writes and the last lines of its conversation
+  logs, for their states only. It never reads Antigravity's sign-in and asks Google nothing.
 - Claude's limits come from Anthropic's usage endpoint, asked with Claude Code's own sign-in, which
   Pitwall never stores. Codex's limits come from Codex's own logs, so nothing is asked of OpenAI.
 - The pit board sends something off the machine only once you turn it on: the project's name, what
