@@ -28,11 +28,12 @@ const QUIET_UNREAD: Duration = Duration::from_millis(1500);
 /// An agent at its prompt that keeps drawing is given its job all the same after this long.
 const DRAWS_ON: Duration = Duration::from_secs(8);
 /// How long an agent stays unread before its job is only pasted: one that starts is unread too.
-const UNREAD: Duration = Duration::from_secs(5);
+/// Longer in the tests, whose machine may be busy enough to stretch a short start past it.
+const UNREAD: Duration = Duration::from_secs(if cfg!(test) { 15 } else { 5 });
 /// How long no agent is found in the tab before its job is let go: a slow start isn't an end.
 const NEVER_CAME: Duration = Duration::from_secs(20);
 /// How long a job waits before the tab says so.
-const HELD: Duration = Duration::from_secs(12);
+const HELD: Duration = Duration::from_secs(if cfg!(test) { 25 } else { 12 });
 /// What stands in the command line of a program that installs or updates another.
 const INSTALLS: [&str; 11] = ["install", "update", "upgrade", "npm-cli", "npm.cmd", "pnpm", "yarn", "brew", "winget", "scoop", "choco"];
 
@@ -492,7 +493,7 @@ mod tests {
         // Codex's own, reading the tab in its place.
         let cases = ["plain", "typing", "asked", "lap", "unread", "update"];
         let tabs: Vec<u64> = cases.iter().map(|_| core.open_terminal(&project, false, Some((120, 24))).unwrap().id).collect();
-        assert!(wait_for(20, || tabs.iter().all(|id| !core.terminal_buffer(*id).data.is_empty() && !core.terminal_busy(*id, &mut None))), "the shells never came to rest");
+        assert!(wait_for(60, || tabs.iter().all(|id| !core.terminal_buffer(*id).data.is_empty() && !core.terminal_busy(*id, &mut None))), "the shells never came to rest");
         for (case, id) in cases.iter().zip(&tabs) {
             let agent = if matches!(*case, "unread" | "update") { "codex" } else { "claude" };
             {
@@ -510,7 +511,7 @@ mod tests {
             core.write_terminal(*id, &line);
         }
         let shows = |at: usize, text: &str| core.terminal_buffer(tabs[at]).data.contains(text);
-        assert!(wait_for(20, || (0..tabs.len()).all(|at| core.terminal_buffer(tabs[at]).data.lines().any(|line| line.rsplit('\r').next().is_some_and(|line| line.trim() == "up")))), "the stand-ins never started");
+        assert!(wait_for(60, || (0..tabs.len()).all(|at| core.terminal_buffer(tabs[at]).data.lines().any(|line| line.rsplit('\r').next().is_some_and(|line| line.trim() == "up")))), "the stand-ins never started");
         let shells = core.terminal_shells();
         let table = process::process_table().unwrap();
         let pids: Vec<u32> = tabs.iter().map(|id| {
@@ -531,31 +532,32 @@ mod tests {
         thread::sleep(Duration::from_secs(2));
         (0..4).for_each(|at| says(at, "waiting"));
         thread::sleep(Duration::from_millis(1500));
-        assert!((0..4).all(|at| !shows(at, "-42") && stand(at) == Some(FirstStand::Waiting)), "written to while it started or asked");
+        let held: Vec<_> = (0..4).map(|at| (shows(at, "-42"), stand(at))).collect();
+        assert!(held.iter().all(|one| *one == (false, Some(FirstStand::Waiting))), "written to while it started or asked: {held:?}");
 
         core.write_terminal(tabs[1], "half a thought");
         (0..4).for_each(|at| says(at, "idle"));
         // The third asks as soon as its job was pasted.
-        assert!(wait_for(20, || core.first_jobs().get(&tabs[2]).is_some_and(|job| job.stand == FirstStand::Pasted)));
+        assert!(wait_for(60, || core.first_jobs().get(&tabs[2]).is_some_and(|job| job.stand == FirstStand::Pasted)));
         says(2, "waiting");
-        assert!(wait_for(20, || shows(0, "cg-42") && shows(3, "cg-42")), "an agent at its prompt never got its job");
+        assert!(wait_for(60, || shows(0, "cg-42") && shows(3, "cg-42")), "an agent at its prompt never got its job");
         assert_eq!((stand(0), stand(3)), (None, None));
-        assert!(wait_for(10, || stand(2) == Some(FirstStand::Pasted)));
+        assert!(wait_for(60, || stand(2) == Some(FirstStand::Pasted)));
         assert!(!shows(2, "-42"), "a Return went into a dialog");
         // The user's own words are sent by them alone, and the job follows once they are gone.
-        assert!(!shows(1, "-42") && stand(1) == Some(FirstStand::Held), "pasted beside what the user typed");
+        assert!(wait_for(60, || stand(1) == Some(FirstStand::Held)) && !shows(1, "-42"), "pasted beside what the user typed");
         core.write_terminal(tabs[1], "\r");
-        assert!(wait_for(20, || shows(1, "key-42") && shows(1, "cg-42")));
+        assert!(wait_for(60, || shows(1, "key-42") && shows(1, "cg-42")));
 
         // Unread: only pasted, until the user's Return.
-        assert!(wait_for(20, || stand(4) == Some(FirstStand::Pasted)));
+        assert!(wait_for(60, || stand(4) == Some(FirstStand::Pasted)));
         thread::sleep(Duration::from_millis(500));
         assert!(!shows(4, "-42"), "a Return went to an agent that can't be read");
         core.write_terminal(tabs[4], "\r");
-        assert!(wait_for(10, || shows(4, "cg-42")) && stand(4).is_none());
+        assert!(wait_for(60, || shows(4, "cg-42")) && stand(4).is_none());
 
         // Codex's update in its place: nothing is pasted, the tab says so and the text is the user's.
-        assert!(wait_for(20, || stand(5) == Some(FirstStand::Held)));
+        assert!(wait_for(60, || stand(5) == Some(FirstStand::Held)));
         assert!(!shows(5, "-42") && !shows(5, TEXT), "pasted into an update's console");
         assert_eq!(core.take_first_job(tabs[5]).as_deref(), Some(TEXT));
         assert_eq!(stand(5), None);

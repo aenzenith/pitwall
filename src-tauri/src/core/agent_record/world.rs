@@ -492,11 +492,14 @@ impl World {
     /// Every tab and chat closed and its agent ended, so that its session may be opened again.
     pub fn close(&self) {
         let open = || -> Vec<u64> { self.core.lock().terminal_list.iter().map(|view| view.id).collect() };
-        let closing = open();
-        for id in &closing {
-            self.core.close_terminal(*id);
-        }
+        let mut closing: HashSet<u64> = HashSet::new();
+        // Looked for anew each time: a lap opens its tab in a thread of its own, whose stand-ins may
+        // have written all down before the tab is on the list.
         let ended = || {
+            for id in open() {
+                self.core.close_terminal(id);
+                closing.insert(id);
+            }
             let running = self.core.read_running().unwrap_or_default();
             open().is_empty() && closing.iter().all(|id| self.core.chat_alive(*id) != Some(true)) && !running.contains_key(CLAUDE)
         };
