@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.47.0](https://github.com/aenzenith/pitwall/compare/v1.46.1...v1.47.0) (2026-12-22)
+
+
+### Features
+
+* **canvas:** an agent's page opens in Pitwall and your decisions go back to its session ([bc66d5b](https://github.com/aenzenith/pitwall/commit/bc66d5b7552b8b2df9c44020483f6476a827786c))
+* **chat:** a finished session's changes are committed from its line, the call or the chat ([e34455f](https://github.com/aenzenith/pitwall/commit/e34455f6e17ae9f3783f5c9b276198c9a718ac39))
+* **cli:** the pitwall command works on Linux ([0b1c21c](https://github.com/aenzenith/pitwall/commit/0b1c21cfa829af92ca631bd4c54c4d0977176d26))
+* **cli:** the pitwall command works on Windows ([be27bd1](https://github.com/aenzenith/pitwall/commit/be27bd1e1d003bd661d3d0a2911bf8ec3462b601))
+* **files:** Windows and GNOME wait for unsaved files before the session ends ([04c70e4](https://github.com/aenzenith/pitwall/commit/04c70e4146ac2ab5572b078f58089192a1f1f91e))
+* **flag:** the chequered flag says how long each thing has waited ([e34455f](https://github.com/aenzenith/pitwall/commit/e34455f6e17ae9f3783f5c9b276198c9a718ac39))
+* **laps:** a lap keeps a Linux computer awake while it runs ([e59e2aa](https://github.com/aenzenith/pitwall/commit/e59e2aaca9dfba24d27789ab961c0169feab432b))
+* **laps:** Claude's laps can run in a tab on Windows ([ebee1ff](https://github.com/aenzenith/pitwall/commit/ebee1ff350047da9ea4ada99999b15ab058a00e1))
+* **links:** pitwall:// links work on Windows and Linux ([010dd6b](https://github.com/aenzenith/pitwall/commit/010dd6b32b74c114a561fe3c246753b66965dc61))
+* **linux:** global shortcuts work under Wayland ([525334a](https://github.com/aenzenith/pitwall/commit/525334a2bc3b9c9298923f120b9ec085e647706d))
+* **linux:** the mini tower follows every workspace and stands beside a panel, and the quick switcher has its cut corners ([09bf129](https://github.com/aenzenith/pitwall/commit/09bf1296fcfcdc3b325c2e205c832af01de91a56))
+* **notifications:** the phone channel waits for a locked screen on Windows and Linux ([61d8d1c](https://github.com/aenzenith/pitwall/commit/61d8d1cb7109c94243d974c68814fc10335a0a0a))
+* **overview:** each agent's fuel can be left out of the Fuel panel ([5c42221](https://github.com/aenzenith/pitwall/commit/5c42221b132f9415d2cd08fc4ae7868de275f9c1))
+* **overview:** go through what waits on you one by one, and send cut sessions on ([e34455f](https://github.com/aenzenith/pitwall/commit/e34455f6e17ae9f3783f5c9b276198c9a718ac39))
+* **setup:** the first run shows whether Windows lets notifications through ([5786f0b](https://github.com/aenzenith/pitwall/commit/5786f0b6957fe7e0b0c6054db63f56a473fc24d7))
+* **terminal:** a first job reaches the agent by itself on Windows ([963f5d4](https://github.com/aenzenith/pitwall/commit/963f5d41402d8dd533d22dec9b116668a029ea1f))
+* **terminal:** a new terminal's shell can be picked on macOS and Linux ([f7cad2b](https://github.com/aenzenith/pitwall/commit/f7cad2b7f9a74fd8d8ec7b1d773313511ca4a692))
+* **terminal:** pictures reach an agent's tab on Windows ([6344ea9](https://github.com/aenzenith/pitwall/commit/6344ea979394645c68515d2515a3e1e47026067b))
+
+
+### Bug Fixes
+
+* **antigravity:** a closed session no longer stays on the Overview ([6440410](https://github.com/aenzenith/pitwall/commit/644041031e74344ab003420a7653c601b3d6b7bc))
+* **mail:** a long mail is no longer blank on Linux ([733f7e8](https://github.com/aenzenith/pitwall/commit/733f7e8af7be02aee6f8bfa85ba09392f8987106))
+
 ## [1.46.1](https://github.com/aenzenith/pitwall/compare/v1.46.0...v1.46.1) (2026-12-22)
 
 
