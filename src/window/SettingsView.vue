@@ -17,6 +17,7 @@ import { chatSettings } from "../lib/chat/open";
 import { agentKey, agentsKey, agentsTab, ago, agoDays, editorName, guideUrl, megabytes, shortcutLabel, updateError } from "../lib/format";
 import { LANGUAGES, languageName, t, type Key } from "../lib/i18n";
 import { OPEN_LABELS, OPEN_TARGETS, type OpenFrom } from "../lib/open";
+import { desk, deskGivesKeys, shortcutShown, useDesk } from "../lib/desk";
 import { isMac, keys, shortcutModifiers } from "../lib/platform";
 import { recordingEnded, recordingStarts } from "../lib/shortcutRecording";
 import { api, now, snapshot, update } from "../lib/store";
@@ -700,6 +701,7 @@ watch(
 
 /* ---------- shortcut recorder ---------- */
 
+useDesk();
 const recording = ref(false);
 /** What the keyboard is sending right now, shown live while recording. */
 const held = ref("");
@@ -1839,7 +1841,10 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
           </label>
           <div class="shortcut">
             <span class="shortcut-label">{{ t("settings.shortcut") }}</span>
+            <!-- Under Wayland the desktop gives the keys: only shown here. -->
+            <kbd v-if="deskGivesKeys()" data-h="field" class="recorder">{{ shortcutShown("quick-switcher", form.shortcutKeys) || t("settings.shortcutNoKeys") }}</kbd>
             <button
+              v-else
               type="button"
               data-h="field" :class="['recorder', { live: recording }]"
               :aria-label="t(recording ? 'settings.shortcutRecording' : 'settings.shortcutChange')"
@@ -1849,6 +1854,7 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
               <template v-else>{{ shortcutLabel(form.shortcutKeys) }}</template>
             </button>
             <small v-if="recording">{{ t("settings.shortcutHint", { ...shortcutModifiers(), esc: keys("Escape") }) }}</small>
+            <small v-else-if="desk?.shortcuts">{{ t(desk.shortcuts.asking ? "settings.shortcutAsking" : desk.shortcuts.portal ? "settings.shortcutSystem" : "settings.shortcutXwayland") }}</small>
           </div>
           <p v-if="shortcutError" class="error">{{ shortcutError }}</p>
           <!-- Saved by its own commands. -->

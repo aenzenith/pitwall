@@ -2920,6 +2920,7 @@
   "core.error.shortcutNoDisplay": "无法注册 {keys}：全局快捷键需要 X11 显示（X11 或 XWayland）",
   "shortcut.portal.switcher": "打开 Pitwall 的快速切换器",
   "shortcut.portal.tower": "显示或隐藏 Pitwall 的迷你塔",
+  "shortcut.portal.waiting": "打开 Pitwall 中等待你处理的事",
   "core.error.depsNotListed": "不是列表中的项目：{path}",
   "core.clickup.error.onBoard": "看板上已有一张卡片关联了这个 ClickUp 任务。",
   "core.clickup.error.noCard": "这张卡片已不在看板上。",

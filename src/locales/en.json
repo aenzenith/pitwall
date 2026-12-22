@@ -3038,6 +3038,7 @@
   "core.error.shortcutNoDisplay": "{keys} could not be registered: global shortcuts need an X11 display (X11 or XWayland)",
   "shortcut.portal.switcher": "Open Pitwall's quick switcher",
   "shortcut.portal.tower": "Show or hide Pitwall's mini tower",
+  "shortcut.portal.waiting": "Open what's waiting for you in Pitwall",
   "core.error.depsNotListed": "Not a listed project: {path}",
   "core.clickup.error.onBoard": "A card on the board already holds this ClickUp task.",
   "core.clickup.error.noCard": "This card is no longer on the board.",

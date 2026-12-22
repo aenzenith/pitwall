@@ -277,6 +277,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Global shortcuts work under Wayland",
+        "tr": "Genel kısayollar Wayland'da da çalışıyor",
+        "de": "Globale Kurzbefehle funktionieren jetzt unter Wayland",
+        "es": "Los atajos globales ya funcionan en Wayland",
+        "ru": "Глобальные сочетания клавиш работают в Wayland",
+        "ja": "Wayland でもグローバルショートカットが使えます",
+        "zh-Hans": "全局快捷键现在支持 Wayland"
+      },
+      "body": {
+        "en": "On Linux, your desktop asks once whether Pitwall may have its keys. Say yes and they work from any app.",
+        "tr": "Linux'ta masaüstün, Pitwall'un tuşlarını bir kez sorar. Evet dersen her uygulamanın içinden çalışırlar.",
+        "de": "Unter Linux fragt dein Desktop einmal, ob Pitwall seine Tasten bekommt. Sagst du Ja, wirken sie aus jeder App heraus.",
+        "es": "En Linux, tu escritorio te pregunta una vez si Pitwall puede usar sus teclas. Di que sí y funcionarán desde cualquier aplicación.",
+        "ru": "В Linux рабочий стол один раз спросит, можно ли Pitwall занять свои клавиши. Согласитесь, и они будут работать из любого приложения.",
+        "ja": "Linux では、Pitwall にキーを使わせてよいかをデスクトップが一度だけ尋ねます。許可すると、どのアプリからでも使えます。",
+        "zh-Hans": "在 Linux 上，桌面会询问一次是否允许 Pitwall 使用这些按键。同意后，在任何应用里都能用。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "The mini tower fits in on Linux",
         "tr": "Mini kule Linux masaüstüne yerleşti",
         "de": "Der Mini-Turm fügt sich unter Linux ein",

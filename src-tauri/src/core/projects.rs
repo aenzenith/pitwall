@@ -219,7 +219,14 @@ impl Core {
                 inner.settings.waiting_shortcut_keys = keys;
             }
         }
+        self.save_settings();
+        self.notify();
+    }
 
+    /// The quick switcher's shortcut is off: the desktop's portal was told no (`shortcuts/portal.rs`).
+    #[cfg(target_os = "linux")]
+    pub fn shortcut_off(&self) {
+        self.lock().settings.shortcut = false;
         self.save_settings();
         self.notify();
     }

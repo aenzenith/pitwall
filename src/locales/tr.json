@@ -3011,6 +3011,7 @@
   "core.error.shortcutNoDisplay": "{keys} kaydedilemedi: genel kısayollar bir X11 ekranı ister (X11 ya da XWayland)",
   "shortcut.portal.switcher": "Pitwall'un hızlı geçişini aç",
   "shortcut.portal.tower": "Pitwall'un mini kulesini göster ya da gizle",
+  "shortcut.portal.waiting": "Pitwall'da sıradaki bekleyeni aç",
   "core.error.depsNotListed": "Listede olmayan proje: {path}",
   "core.clickup.error.onBoard": "Bu ClickUp görevi panodaki bir kartta zaten duruyor.",
   "core.clickup.error.noCard": "Bu kart artık panoda yok.",

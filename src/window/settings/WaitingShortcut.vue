@@ -3,6 +3,7 @@
 // (the Overview's call, walk.ts). Saved by its own commands, never with the form.
 import { computed, ref } from "vue";
 
+import { desk, deskGivesKeys, shortcutShown, useDesk } from "../../lib/desk";
 import { shortcutLabel } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { useKeyRecorder } from "../../lib/keyRecorder";
@@ -12,6 +13,7 @@ import { api, snapshot } from "../../lib/store";
 const on = computed(() => snapshot.value?.settings.waitingShortcut ?? false);
 const combo = computed(() => snapshot.value?.settings.waitingShortcutKeys ?? "");
 
+useDesk();
 const root = ref<HTMLElement | null>(null);
 const { recording, held, error, toggle } = useKeyRecorder(root, api.waitingShortcut);
 
@@ -36,11 +38,14 @@ async function flip(event: Event): Promise<void> {
     </label>
     <div class="shortcut">
       <span class="shortcut-label">{{ t("settings.shortcut") }}</span>
-      <button type="button" data-h="field" :class="['recorder', { live: recording }]" :aria-label="t(recording ? 'settings.shortcutRecording' : 'settings.shortcutChange')" @click="toggle">
+      <!-- Under Wayland the desktop gives the keys: only shown here. -->
+      <kbd v-if="deskGivesKeys()" data-h="field" class="recorder">{{ shortcutShown("open-waiting", combo) || t("settings.shortcutNoKeys") }}</kbd>
+      <button v-else type="button" data-h="field" :class="['recorder', { live: recording }]" :aria-label="t(recording ? 'settings.shortcutRecording' : 'settings.shortcutChange')" @click="toggle">
         <template v-if="recording">{{ held || t("settings.shortcutPress") }}</template>
         <template v-else>{{ shortcutLabel(combo) }}</template>
       </button>
       <small v-if="recording">{{ t("settings.shortcutHint", { ...shortcutModifiers(), esc: keys("Escape") }) }}</small>
+      <small v-else-if="desk?.shortcuts">{{ t(desk.shortcuts.asking ? "settings.shortcutAsking" : desk.shortcuts.portal ? "settings.shortcutSystem" : "settings.shortcutXwayland") }}</small>
     </div>
     <p v-if="error" class="error">{{ error }}</p>
   </div>

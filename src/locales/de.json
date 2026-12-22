@@ -3038,6 +3038,7 @@
   "core.error.shortcutNoDisplay": "{keys} konnte nicht registriert werden: Globale Tastaturkurzbefehle brauchen ein X11-Display (X11 oder XWayland)",
   "shortcut.portal.switcher": "Pitwalls Projektumschalter öffnen",
   "shortcut.portal.tower": "Pitwalls Mini-Turm ein- oder ausblenden",
+  "shortcut.portal.waiting": "Öffnen, was in Pitwall auf dich wartet",
   "core.error.depsNotListed": "Kein Projekt aus der Liste: {path}",
   "core.clickup.error.onBoard": "Eine Karte auf dem Board hat diese ClickUp-Aufgabe schon.",
   "core.clickup.error.noCard": "Diese Karte ist nicht mehr auf dem Board.",

@@ -3274,6 +3274,7 @@
   "core.error.shortcutNoDisplay": "Не удалось зарегистрировать {keys}: глобальным сочетаниям клавиш нужен дисплей X11 (X11 или XWayland)",
   "shortcut.portal.switcher": "Открыть быстрый переход Pitwall",
   "shortcut.portal.tower": "Показать или скрыть мини-башню Pitwall",
+  "shortcut.portal.waiting": "Открыть то, что ждёт вас в Pitwall",
   "core.error.depsNotListed": "Проекта нет в списке: {path}",
   "core.clickup.error.onBoard": "Эта задача ClickUp уже есть на карточке на доске.",
   "core.clickup.error.noCard": "Этой карточки больше нет на доске.",

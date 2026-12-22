@@ -3105,6 +3105,7 @@
   "core.error.shortcutNoDisplay": "No se pudo registrar {keys}: los atajos globales necesitan una pantalla X11 (X11 o XWayland)",
   "shortcut.portal.switcher": "Abrir el selector rápido de Pitwall",
   "shortcut.portal.tower": "Mostrar u ocultar la minitorre de Pitwall",
+  "shortcut.portal.waiting": "Abrir lo que te espera en Pitwall",
   "core.error.depsNotListed": "No es un proyecto de la lista: {path}",
   "core.clickup.error.onBoard": "Una tarjeta del tablero ya tiene esta tarea de ClickUp.",
   "core.clickup.error.noCard": "Esta tarjeta ya no está en el tablero.",

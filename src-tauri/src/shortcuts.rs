@@ -5,6 +5,7 @@
 //!
 //! What is registered and what is dropped is decided here against `Keys`: the system's own
 //! shortcuts in the app (the plugin), a list in the tests, which take nothing from the system.
+//! Under Wayland the desktop gives the keys itself, through its portal (`portal`), where it has one.
 
 use std::sync::{Mutex, MutexGuard};
 
@@ -14,6 +15,9 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use crate::core::Core;
 use crate::i18n::t;
 use crate::settings::Settings;
+
+#[cfg(target_os = "linux")]
+pub mod portal;
 
 /// What a shortcut is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,6 +182,11 @@ fn whose(book: &Held, shortcut: &Shortcut) -> Option<Which> {
 /// means the keys are invalid or already taken, by another app or by Pitwall's other shortcut;
 /// nothing is registered for `which` then.
 pub fn apply<R: Runtime>(app: &AppHandle<R>, which: Which, on: bool, keys: &str) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if portal::has_them() {
+        portal::want(app, which, on.then(|| keys.to_string()));
+        return Ok(());
+    }
     set(&System(app), &HELD, which, on, keys)
 }
 
@@ -195,20 +204,30 @@ pub fn take<R: Runtime>(app: &AppHandle<R>, which: Which, keys: &str, settings: 
 /// All as Settings has them: at start, after a recording, after an import. Two on with the same
 /// keys: the first of `ALL` keeps them and the other's switch goes off, in Settings too.
 pub fn resume<R: Runtime>(app: &AppHandle<R>, core: &Core) {
+    #[cfg(target_os = "linux")]
+    if portal::has_them() {
+        return portal::resume(app, core);
+    }
     resume_with(&System(app), &HELD, core);
 }
 
 /// A registered shortcut was pressed: the switcher's opens or closes the search, the tower's
 /// shows or hides the tower.
 pub fn fired<R: Runtime>(app: &AppHandle<R>, shortcut: &Shortcut) {
-    match whose(&HELD, shortcut) {
-        Some(Which::Tower) => crate::tower::toggle(app),
-        Some(Which::Switcher) => crate::tray::toggle_switcher(app),
-        Some(Which::Waiting) => {
+    if let Some(which) = whose(&HELD, shortcut) {
+        run(app, which);
+    }
+}
+
+/// What `which` does, however its keys were heard.
+fn run<R: Runtime>(app: &AppHandle<R>, which: Which) {
+    match which {
+        Which::Tower => crate::tower::toggle(app),
+        Which::Switcher => crate::tray::toggle_switcher(app),
+        Which::Waiting => {
             crate::tray::show_main(app);
             let _ = app.emit("reveal-waiting", ());
         }
-        None => {}
     }
 }
 

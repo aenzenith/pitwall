@@ -38,8 +38,11 @@ pub use linux::*;
 
 #[cfg(target_os = "linux")]
 mod linux {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Mutex;
+    use std::time::Duration;
 
     use gtk::gdk;
     use gtk::prelude::*;
@@ -109,19 +112,47 @@ mod linux {
         });
     }
 
-    /// Makes a window the user can't resize `width` by `height`, in GTK's own units: GTK keeps such
-    /// a window at its default size and lets no `resize` (Tauri's `set_size`) change it.
+    /// How long a window takes to have its new size, and its page to be laid out in it.
+    const FITTED: Duration = Duration::from_millis(300);
+
+    thread_local! {
+        /// The latest fitting of each window, by its label: an earlier one leaves the rest to it.
+        static FITTING: RefCell<HashMap<String, u32>> = RefCell::default();
+    }
+
+    /// Makes a window the user can't resize `width` by `height`, in GTK's own units. GTK never
+    /// resizes such a window (Tauri's `set_size` does nothing), nor lets it get smaller than its
+    /// page, which is as large as the window: it is one the user could resize for that moment.
     pub fn fit<R: Runtime>(window: &WebviewWindow<R>, width: f64, height: f64) {
         let of = window.clone();
         let _ = window.run_on_main_thread(move || {
-            if let Ok(window) = of.gtk_window() {
-                window.set_default_size(width.round() as i32, height.round() as i32);
+            let Ok(window) = of.gtk_window() else {
+                return;
+            };
+            let (width, height) = (width.round() as i32, height.round() as i32);
+            let label = of.label().to_string();
+            let mine = FITTING.with_borrow_mut(|fitting| {
+                let latest = fitting.entry(label.clone()).or_default();
+                *latest = latest.wrapping_add(1);
+                *latest
+            });
+            // A page asks for no size of its own, and GTK takes 200 for that.
+            if let Some(page) = window.child() {
+                page.set_size_request(1, 1);
             }
+            window.set_default_size(width, height);
+            window.set_resizable(true);
+            window.resize(width, height);
+            gtk::glib::timeout_add_local_once(FITTED, move || {
+                if FITTING.with_borrow(|fitting| fitting.get(&label) == Some(&mine)) {
+                    window.set_resizable(false);
+                }
+            });
         });
     }
 
     pub fn view() -> View {
-        View { workspaces: x11(), shortcuts: None }
+        View { workspaces: x11(), shortcuts: wayland().then(crate::shortcuts::portal::view) }
     }
 
     /// Whether the X server is XWayland, which says so itself.

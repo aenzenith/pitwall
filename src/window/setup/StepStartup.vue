@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 
+import { deskGivesKeys, useDesk } from "../../lib/desk";
 import { t, type Key } from "../../lib/i18n";
 import { shortcutCaps, useSwitch } from "../../lib/setup";
 import { api, snapshot } from "../../lib/store";
@@ -13,6 +14,7 @@ import type { TowerSettings } from "../../lib/types";
  * records new ones).
  */
 
+useDesk();
 const caps = computed(() => shortcutCaps(snapshot.value?.settings.shortcutKeys ?? ""));
 
 const { on: shortcutOn, error: shortcutError, set: setShortcut } = useSwitch("shortcut");
@@ -56,7 +58,7 @@ function setForm(form: TowerSettings["form"]): void {
           <input type="checkbox" role="switch" data-h="switch" :checked="shortcutOn" @change="setShortcut(($event.target as HTMLInputElement).checked)" />
           <span class="opt-text">
             <span>{{ t("settings.shortcutToggle") }}</span>
-            <span class="hint">{{ t("setup.startup.shortcutHint") }}</span>
+            <span class="hint">{{ t(deskGivesKeys() ? "settings.shortcutSystem" : "setup.startup.shortcutHint") }}</span>
           </span>
         </label>
         <kbd v-if="caps.length" data-h="field" :class="['keys', { off: !shortcutOn }]">{{ caps.join(" ") }}</kbd>

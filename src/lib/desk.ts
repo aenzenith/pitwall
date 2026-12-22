@@ -10,7 +10,7 @@ import { api } from "./store";
 import type { DeskView } from "./types";
 
 /** A shortcut by the name the desktop's portal knows it by (shortcuts/portal.rs). */
-export type PortalShortcut = "quick-switcher" | "mini-tower";
+export type PortalShortcut = "quick-switcher" | "mini-tower" | "open-waiting";
 
 export const desk = ref<DeskView | null>(null);
 

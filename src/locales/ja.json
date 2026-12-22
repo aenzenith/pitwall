@@ -2920,6 +2920,7 @@
   "core.error.shortcutNoDisplay": "{keys}を登録できませんでした：グローバルショートカットには X11 ディスプレイ（X11 または XWayland）が必要です",
   "shortcut.portal.switcher": "Pitwall のクイックスイッチャーを開く",
   "shortcut.portal.tower": "Pitwall のミニタワーを表示または非表示にする",
+  "shortcut.portal.waiting": "Pitwall であなたを待っているものを開く",
   "core.error.depsNotListed": "リストにないプロジェクトです：{path}",
   "core.clickup.error.onBoard": "この ClickUp タスクはすでにボードのカードにあります。",
   "core.clickup.error.noCard": "このカードはもうボードにありません。",
