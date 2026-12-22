@@ -78,6 +78,15 @@ jobs:
               echo "main moved on: its own CI run counts."
               exit 0
             fi
+            # The Intel machine's build (release-macos.yml) may have finished the release meanwhile:
+            # the latest one's commit is then the release PR's, made on this run's.
+            if [ "$WORKFLOW" = Release ]; then
+              tag="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+              if [ "$(gh api "repos/$GH_REPO/commits/$tag" --jq '.parents[0].sha')" = "$SHA" ]; then
+                echo "::notice::$tag is out on every platform already."
+                exit 0
+              fi
+            fi
 
             echo "::notice::No runner took a job of attempt $attempt: its failed jobs run again."
             gh run rerun "$RUN" --failed

@@ -169,8 +169,9 @@ jobs:
           echo "::error::The release PR was merged but no release was cut: run this job again."
           exit 1
 
-  # When a release is cut, the app is built from its tag on each platform and the installers are
-  # attached to the release.
+  # A release is cut as a draft with its tag (`draft` and `force-tag-creation` in
+  # release-please-config.json). The app is built from the tag on each platform, and the release is
+  # published only once it holds every platform's files (the `finish` job).
   #
   # macOS is signed with the Developer ID in tauri.conf.json when its certificate is among the
   # secrets (APPLE_CERTIFICATE, the .p12 in base64, and APPLE_CERTIFICATE_PASSWORD), and notarized
@@ -178,8 +179,8 @@ jobs:
   # APPLE_TEAM_ID). Without the certificate it is signed ad hoc, as before.
   #
   # With the updater's key among the secrets (TAURI_SIGNING_PRIVATE_KEY and its password), each
-  # installer also gets a signature, and macOS the archive an update is installed from; the
-  # `manifest` job then writes `latest.json`. Without the key the release has installers only.
+  # installer also gets a signature, and macOS the archive an update is installed from. Without
+  # the key no release is whole, and it stays a draft.
   build:
     name: ${{ matrix.name }} build
     needs: release-please
@@ -274,7 +275,25 @@ jobs:
           mv Pitwall.app.tar.gz "Pitwall_${arch}.app.tar.gz"
           mv Pitwall.app.tar.gz.sig "Pitwall_${arch}.app.tar.gz.sig"
 
+      # The macOS files go to the release through `finish`: an Intel machine may bring them too
+      # (release-macos.yml), and the two must never mix.
+      - name: Gather the macOS files
+        if: runner.os == 'macOS'
+        run: |
+          mkdir macos-files
+          cp ${{ matrix.files }} ${{ matrix.updater }} macos-files/
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: macos
+          path: macos-files
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 5
+
       - name: Attach to release
+        if: runner.os != 'macOS'
         shell: bash
         run: |
           shopt -s nullglob
@@ -284,50 +303,49 @@ jobs:
           fi
           gh release upload "$TAG" "${files[@]}" --clobber
 
-  # What the installed apps ask for (`plugins.updater.endpoints` in tauri.conf.json): the version
-  # and, per system and installer, where its update is and its signature. Written last, from the
-  # signatures the release has, so it never names a file that isn't there; a platform whose build
-  # failed is left out and the others still update.
-  manifest:
-    name: Update manifest
+  # Attaches the macOS files, and once every platform's are there writes `latest.json` and
+  # publishes the release (tools/release/finish.sh). With a platform missing it stays a draft:
+  # rerun.yml runs the build no runner took again, and this job after it.
+  finish:
+    name: Publish once whole
     needs: [release-please, build]
     if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    concurrency:
+      group: release-finish-${{ inputs.tag || needs.release-please.outputs.tag_name }}
+      cancel-in-progress: false
     env:
       TAG: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Write latest.json
+      - uses: actions/checkout@v5
+
+      # A pattern, so that a macOS build that brought nothing is no failure here.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: macos
+          merge-multiple: true
+          path: macos-files
+
+      - name: Finish the release
+        env:
+          FORCE_MACOS: ${{ github.event_name == 'workflow_dispatch' }}
+        run: tools/release/finish.sh macos-files
+
+      # A job no runner took ends as cancelled, one that broke as failed. The first time, an Intel
+      # machine is asked to build the macOS app too, while rerun.yml goes on asking for an arm64
+      # one: whichever is done first finishes the release.
+      - name: Ask an Intel machine for the macOS app
+        if: ${{ github.run_attempt == 1 && needs.build.result != 'success' }}
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          mkdir sigs
-          gh release download "$TAG" --pattern '*.sig' --dir sigs || true
-
-          base="https://github.com/$GH_REPO/releases/download/$TAG"
-          platforms='{}'
-          add() {
-            platforms="$(jq --arg key "$1" --arg url "$base/$(basename "${2%.sig}")" --arg signature "$(cat "$2")" \
-              '. + {($key): {signature: $signature, url: $url}}' <<<"$platforms")"
-          }
-
-          for sig in sigs/*.app.tar.gz.sig; do
-            name="$(basename "$sig" .app.tar.gz.sig)"
-            add "darwin-${name##*_}" "$sig"
-          done
-          # The plain key is what a build that doesn't know its installer asks for.
-          for sig in sigs/*-setup.exe.sig; do add windows-x86_64 "$sig"; add windows-x86_64-nsis "$sig"; done
-          for sig in sigs/*.msi.sig; do add windows-x86_64-msi "$sig"; done
-          for sig in sigs/*.AppImage.sig; do add linux-x86_64 "$sig"; add linux-x86_64-appimage "$sig"; done
-          for sig in sigs/*.deb.sig; do add linux-x86_64-deb "$sig"; done
-
-          if [ "$platforms" = '{}' ]; then
-            echo "No signatures on $TAG: no update manifest."
-            exit 0
+          conclusion="$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/1/jobs" --paginate \
+            --jq '.jobs[] | select(.name == "macOS build") | .conclusion')"
+          if [ "$conclusion" = cancelled ]; then
+            gh workflow run release-macos.yml --ref main -f tag="$TAG"
+            echo "::notice::No arm64 machine took the macOS build: an Intel one is asked too."
           fi
-
-          jq -n --arg version "${TAG#v}" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson platforms "$platforms" \
-            '{version: $version, pub_date: $date, platforms: $platforms}' > latest.json
-          cat latest.json
-          gh release upload "$TAG" latest.json --clobber

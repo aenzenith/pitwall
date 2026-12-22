@@ -4,6 +4,8 @@
   "bootstrap-sha": "4bc5606a23d97b6b36db59894bfc8f764489d000",
   "include-component-in-tag": false,
   "include-v-in-tag": true,
+  "draft": true,
+  "force-tag-creation": true,
   "changelog-sections": [
     { "type": "feat", "section": "Features" },
     { "type": "fix", "section": "Bug Fixes" },
