@@ -409,7 +409,8 @@ export const tower = computed(() => towerOrder(lanes.value, lapping.value));
 
 export const radio = computed(() => radioItems(lanes.value, today.value.crashes));
 
-/** Each agent that is on, with a reading, in the core's order: Claude first. */
+/** Each agent that is on, with a reading, in the core's order: Claude first. The road and
+ * what is ahead show every one's refill; the fuel panel, `shownFuels`. */
 export const fuels = computed<AgentFuel[]>(() => {
   const at = now.value;
   const out: AgentFuel[] = [];
@@ -428,6 +429,15 @@ export const waiting = computed<Card[]>(() => {
   const paths = new Set(lanes.value.map((lane) => lane.path));
   return (board.value ?? []).filter((card) => card.column === "queued" && card.schedule && paths.has(card.path) && agentOn(agentOf(card.schedule.start.agent)));
 });
+
+/** `agent`'s fuel shows in the Overview's fuel panel, as Settings › Agents says: on until the user turns it off. */
+function fuelShown(agent: Agent): boolean {
+  const settings = snapshot.value?.settings;
+  return (agent === "claude" ? settings?.fuelInOverview : settings?.agents?.[agent]?.fuelInOverview) !== false;
+}
+
+/** The fuel panel's agents: the ones the user didn't hide there. */
+export const shownFuels = computed(() => fuels.value.filter((fuel) => fuelShown(fuel.agent)));
 
 export const ahead = computed(() => aheadItems(lapList.value, fuels.value, waiting.value, now.value, agentOn, meetings.value));
 

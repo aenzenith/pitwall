@@ -473,6 +473,7 @@ const form = reactive<Settings>({
   fuelAlert: true,
   fuelInBar: true,
   fuelInPopover: true,
+  fuelInOverview: true,
   barProjects: "working",
   terminalProjects: "open",
   fuelEvery: 15,
@@ -1419,6 +1420,10 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
           <label data-h="row" class="check">
             <input v-model="form.fuelInPopover" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.fuelInPopover") }}</span>
+          </label>
+          <label data-h="row" class="check">
+            <input v-model="form.fuelInOverview" type="checkbox" role="switch" data-h="switch" />
+            <span>{{ t("settings.fuelInOverview") }}</span>
           </label>
           <div class="hook">
             <div class="hook-text">

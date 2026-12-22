@@ -1027,7 +1027,7 @@ export const api = {
   /** Turns an agent on or off at the user's word; a look finds it again for nothing after. */
   agentSetOn: (agent: import("./types").Agent, on: boolean) => invoke("agent_set_on", { agent, on }),
   /** Where an agent's fuel shows (not Claude's: Settings' form has it); one left out stays. */
-  agentSetFuel: (agent: import("./types").Agent, where: { bar?: boolean; popover?: boolean }) => invoke("agent_set_fuel", { agent, bar: where.bar ?? null, popover: where.popover ?? null }),
+  agentSetFuel: (agent: import("./types").Agent, where: { bar?: boolean; popover?: boolean; overview?: boolean }) => invoke("agent_set_fuel", { agent, bar: where.bar ?? null, popover: where.popover ?? null, overview: where.overview ?? null }),
   /** The user was told that an agent was found and turned on: the notice closes for good. */
   agentTold: (agent: import("./types").Agent) => invoke("agent_told", { agent }),
   /** Looks for the agents' home folders again; true when that changed what is found. */

@@ -583,6 +583,7 @@
   "settings.claudesInBar": "作業中の Claude セッション数をメニューバーに表示",
   "settings.fuelInBar": "燃料の残量をメニューバーに表示",
   "settings.fuelInPopover": "メニューバーのウインドウにメーターを表示",
+  "settings.fuelInOverview": "燃料を概要に表示",
   "settings.fuelEvery": "上限を確認する間隔",
   "settings.fuelEveryHint": "Claude が作業している間、上限をこの間隔より頻繁に Anthropic へ問い合わせることはありません。休んでいる間は 30 分ごとに問い合わせます。チャットは応答のたびに上限を受け取るので、問い合わせは発生しません。問い合わせが多すぎると、Anthropic はしばらく応答しなくなります。その場合、Pitwall は指定された時刻まで待ちます。",
   "settings.agents.fuelTitle": "上限の読み取り元",

@@ -75,8 +75,8 @@ impl AgentModule for Antigravity {
         &PROFILE
     }
 
-    fn show_fuel(&self, all: &mut crate::settings::Settings, bar: Option<bool>, popover: Option<bool>) -> bool {
-        super::show_fuel_in(all, Agent::Antigravity, bar, popover)
+    fn show_fuel(&self, all: &mut crate::settings::Settings, bar: Option<bool>, popover: Option<bool>, overview: Option<bool>) -> bool {
+        super::show_fuel_in(all, Agent::Antigravity, bar, popover, overview)
     }
 
     /// No account of Pitwall's: nothing goes into its environment for one.

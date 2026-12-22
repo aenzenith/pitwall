@@ -254,6 +254,8 @@ export type Settings = {
   fuelInBar: boolean;
   /** The limits' dials in the popover, in its foot. */
   fuelInPopover: boolean;
+  /** Claude's fuel in the Overview's fuel panel; its refill stays on the road either way. */
+  fuelInOverview: boolean;
   /** Which projects the menu bar's window lists: `all`, or `working` (the favourites and the
    * projects at work), the default; read leniently. */
   barProjects?: string;
@@ -1635,10 +1637,11 @@ export type AgentSettings = {
   told?: boolean;
   /** Its team radio (Codex's: Pitwall among its MCP servers); Claude's is `Settings.radio`. */
   radio?: boolean;
-  /** Its fuel in the menu bar and its dials in the popover's foot: on unless false. Claude's are
-   * `Settings.fuelInBar` and `Settings.fuelInPopover`. */
+  /** Its fuel in the menu bar, its dials in the popover's foot and its fuel on the Overview: on
+   * unless false. Claude's are `Settings.fuelInBar`, `.fuelInPopover` and `.fuelInOverview`. */
   fuelInBar?: boolean;
   fuelInPopover?: boolean;
+  fuelInOverview?: boolean;
 };
 
 /** Each agent's part, under its id (`settings.rs`'s `AgentsSettings`). */

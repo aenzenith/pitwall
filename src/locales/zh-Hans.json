@@ -583,6 +583,7 @@
   "settings.claudesInBar": "在菜单栏显示工作中的 Claude 会话数量",
   "settings.fuelInBar": "在菜单栏显示剩余燃料",
   "settings.fuelInPopover": "在菜单栏窗口中显示仪表",
+  "settings.fuelInOverview": "在概览中显示燃料",
   "settings.fuelEvery": "查询限额的间隔",
   "settings.fuelEveryHint": "Claude 工作时，向 Anthropic 查询限额的频率不会超过这个间隔；空闲时每半小时查询一次。对话会随每次回复带回限额，无需额外查询。查询过于频繁时，Anthropic 会暂时停止响应；这时 Pitwall 会等到对方给出的时间。",
   "settings.agents.fuelTitle": "限额从哪里来",

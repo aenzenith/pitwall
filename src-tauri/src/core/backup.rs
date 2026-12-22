@@ -132,6 +132,7 @@ struct General {
     projects_dir: Option<String>,
     fuel_in_bar: bool,
     fuel_in_popover: bool,
+    fuel_in_overview: bool,
     bar_projects: String,
     terminal_projects: String,
     fuel_every: u32,
@@ -166,7 +167,7 @@ impl General {
         // backups or kept out of them on purpose.
         let Settings {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
             // This Mac's own: its registration with the system, and what it has shown so far.
             launch_at_login: _, seen_version: _, update_told: _, onboarded: _, seen_folders: _, board_scope: _,
@@ -207,7 +208,7 @@ impl General {
 
         Self {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
         }
     }
@@ -232,7 +233,7 @@ impl General {
 
         let Self {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
         } = serde_json::from_value(Value::Object(fields))?;
         let chat = ChatSettings { remote_asked: settings.chat.remote_asked, codex_mode: settings.chat.codex_mode.clone(), ..chat };
@@ -247,7 +248,7 @@ impl General {
 
         Ok(Settings {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
             ..settings.clone()
         })

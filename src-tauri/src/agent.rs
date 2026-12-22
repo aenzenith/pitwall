@@ -221,14 +221,15 @@ pub fn known_or_none<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Optio
     Ok(Value::deserialize(deserializer)?.as_str().and_then(Agent::parse))
 }
 
-/// `agent`'s fuel shown in the menu bar (`bar`) and in the popover's foot (`popover`) or not, each
-/// left as it is when none, in its part of the agents' settings (`AgentModule::show_fuel`). On is as
+/// `agent`'s fuel shown in the menu bar (`bar`), in the popover's foot (`popover`) and on the Overview
+/// (`overview`) or not, each left as it is when none, in its part of the agents' settings (`AgentModule::show_fuel`). On is as
 /// never said: the copy of the agents' part goes while it is the default.
-pub(crate) fn show_fuel_in(all: &mut Settings, agent: Agent, bar: Option<bool>, popover: Option<bool>) -> bool {
+pub(crate) fn show_fuel_in(all: &mut Settings, agent: Agent, bar: Option<bool>, popover: Option<bool>, overview: Option<bool>) -> bool {
     let part = all.agents.of_mut(agent);
     let said = |now: Option<bool>, was: Option<bool>| now.map_or(was, |on| (!on).then_some(false));
     part.fuel_in_bar = said(bar, part.fuel_in_bar);
     part.fuel_in_popover = said(popover, part.fuel_in_popover);
+    part.fuel_in_overview = said(overview, part.fuel_in_overview);
     true
 }
 
@@ -418,9 +419,9 @@ pub trait AgentModule: crate::core::AgentCore {
     fn fuel_in_bar(&self, all: &Settings) -> bool {
         all.agents.of(self.agent()).fuel_in_bar()
     }
-    /// Shows its fuel in the menu bar (`bar`) and in the popover's foot (`popover`) or not, each
-    /// left as it is when none; false when that isn't set here (`Core::agent_set_fuel`).
-    fn show_fuel(&self, _all: &mut Settings, _bar: Option<bool>, _popover: Option<bool>) -> bool {
+    /// Shows its fuel in the menu bar (`bar`), in the popover's foot (`popover`) and on the
+    /// Overview (`overview`) or not, each left as it is when none; false when that isn't set here (`Core::agent_set_fuel`).
+    fn show_fuel(&self, _all: &mut Settings, _bar: Option<bool>, _popover: Option<bool>, _overview: Option<bool>) -> bool {
         false
     }
     /// The variables it is given another account's folder `dir` by (`accounts::env_of`); the main

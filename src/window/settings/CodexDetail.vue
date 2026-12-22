@@ -32,6 +32,7 @@ const radioOn = computed(() => !!snapshot.value?.settings.agents?.codex?.radio);
 /** Where its fuel shows: on until the user unticks it. */
 const fuelInBar = computed(() => snapshot.value?.settings.agents?.codex?.fuelInBar !== false);
 const fuelInPopover = computed(() => snapshot.value?.settings.agents?.codex?.fuelInPopover !== false);
+const fuelInOverview = computed(() => snapshot.value?.settings.agents?.codex?.fuelInOverview !== false);
 /** Turned off by the user: not found, it doesn't turn on by itself. */
 const saidOff = computed(() => snapshot.value?.settings.agents?.codex?.on === false);
 /** Off, the hook's state isn't read again: once "Remove hook" did its work there, it is gone. */
@@ -71,7 +72,7 @@ const removeOffHook = () =>
   });
 const removeRadio = () => run("radio", () => api.codexRadioSet(false));
 /** A box of its fuel ticked or not: at once, by its own command. */
-function setFuel(where: { bar?: boolean; popover?: boolean }): void {
+function setFuel(where: { bar?: boolean; popover?: boolean; overview?: boolean }): void {
   error.value = "";
   api.agentSetFuel("codex", where).catch((reason) => (error.value = String(reason)));
 }
@@ -132,6 +133,10 @@ const checkHook = () =>
       <label data-h="row" class="check">
         <input type="checkbox" role="switch" data-h="switch" :checked="fuelInPopover" @change="setFuel({ popover: ($event.target as HTMLInputElement).checked })" />
         <span>{{ t("settings.fuelInPopover") }}</span>
+      </label>
+      <label data-h="row" class="check">
+        <input type="checkbox" role="switch" data-h="switch" :checked="fuelInOverview" @change="setFuel({ overview: ($event.target as HTMLInputElement).checked })" />
+        <span>{{ t("settings.fuelInOverview") }}</span>
       </label>
       <div class="hook">
         <div class="hook-text">

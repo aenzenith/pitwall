@@ -602,6 +602,7 @@
   "settings.claudesInBar": "Mostrar el número de sesiones de Claude trabajando en la barra de menús",
   "settings.fuelInBar": "Mostrar el combustible restante en la barra de menús",
   "settings.fuelInPopover": "Mostrar los indicadores en la ventana de la barra de menús",
+  "settings.fuelInOverview": "Mostrar el combustible en el Resumen",
   "settings.fuelEvery": "Consultar los límites cada",
   "settings.fuelEveryHint": "Mientras Claude trabaja, sus límites se consultan a Anthropic como mucho con esta frecuencia; cuando descansa, se consultan cada media hora. Un chat los trae con cada respuesta, sin hacer ninguna consulta. Si se pregunta demasiado a menudo, Anthropic deja de responder durante un rato; Pitwall espera entonces hasta la hora que se le indica.",
   "settings.agents.fuelTitle": "De dónde salen los límites",

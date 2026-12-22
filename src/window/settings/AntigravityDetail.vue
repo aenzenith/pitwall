@@ -60,9 +60,10 @@ const removeRadio = () => run("radio", () => api.agentRadioSet("antigravity", fa
 /** Where its fuel shows: on until the user unticks it. */
 const fuelInBar = computed(() => snapshot.value?.settings.agents?.antigravity?.fuelInBar !== false);
 const fuelInPopover = computed(() => snapshot.value?.settings.agents?.antigravity?.fuelInPopover !== false);
+const fuelInOverview = computed(() => snapshot.value?.settings.agents?.antigravity?.fuelInOverview !== false);
 
 /** A box of its fuel ticked or not: at once, by its own command. */
-function setFuel(where: { bar?: boolean; popover?: boolean }): void {
+function setFuel(where: { bar?: boolean; popover?: boolean; overview?: boolean }): void {
   error.value = "";
   api.agentSetFuel("antigravity", where).catch((reason) => (error.value = String(reason)));
 }
@@ -115,6 +116,10 @@ function setFuel(where: { bar?: boolean; popover?: boolean }): void {
       <label data-h="row" class="check">
         <input type="checkbox" role="switch" data-h="switch" :checked="fuelInPopover" @change="setFuel({ popover: ($event.target as HTMLInputElement).checked })" />
         <span>{{ t("settings.fuelInPopover") }}</span>
+      </label>
+      <label data-h="row" class="check">
+        <input type="checkbox" role="switch" data-h="switch" :checked="fuelInOverview" @change="setFuel({ overview: ($event.target as HTMLInputElement).checked })" />
+        <span>{{ t("settings.fuelInOverview") }}</span>
       </label>
       <div class="hook">
         <div class="hook-text">

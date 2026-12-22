@@ -46,8 +46,8 @@ impl AgentModule for Codex {
         &PROFILE
     }
 
-    fn show_fuel(&self, all: &mut Settings, bar: Option<bool>, popover: Option<bool>) -> bool {
-        super::show_fuel_in(all, super::Agent::Codex, bar, popover)
+    fn show_fuel(&self, all: &mut Settings, bar: Option<bool>, popover: Option<bool>, overview: Option<bool>) -> bool {
+        super::show_fuel_in(all, super::Agent::Codex, bar, popover, overview)
     }
 
     fn chosen(&self, model: Option<&str>, mode: Option<&str>) -> Start {

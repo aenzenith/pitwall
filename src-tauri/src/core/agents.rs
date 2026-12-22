@@ -552,10 +552,11 @@ impl Core {
     }
 
     /// Where `agent`'s fuel shows, at the user's word (Settings › Agents): in the menu bar
-    /// (`bar`) and in the popover's foot (`popover`), each left as it is when none. Claude's are
-    /// Settings' own (`fuel_in_bar`, `fuel_in_popover`), as before.
-    pub fn agent_set_fuel(&self, agent: Agent, bar: Option<bool>, popover: Option<bool>) -> Result<(), String> {
-        if !agent.module().show_fuel(&mut self.lock().settings, bar, popover) {
+    /// (`bar`), in the popover's foot (`popover`) and on the Overview (`overview`), each left as it
+    /// is when none. Claude's are Settings' own (`fuel_in_bar`, `fuel_in_popover`,
+    /// `fuel_in_overview`).
+    pub fn agent_set_fuel(&self, agent: Agent, bar: Option<bool>, popover: Option<bool>, overview: Option<bool>) -> Result<(), String> {
+        if !agent.module().show_fuel(&mut self.lock().settings, bar, popover, overview) {
             return Err(format!("{}'s fuel is in Settings' form", agent.name()));
         }
         self.save_settings();

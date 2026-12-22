@@ -2071,10 +2071,10 @@ pub fn agent_set_on(state: State<'_, AppState>, agent: crate::agent::Agent, on: 
     state.core.agent_set_on(agent, on)
 }
 
-/// Where an agent's fuel shows (Settings › Agents): in the menu bar, in the popover's foot.
+/// Where an agent's fuel shows (Settings › Agents): in the menu bar, in the popover's foot, on the Overview.
 #[tauri::command]
-pub fn agent_set_fuel(state: State<'_, AppState>, agent: crate::agent::Agent, bar: Option<bool>, popover: Option<bool>) -> Result<(), String> {
-    state.core.agent_set_fuel(agent, bar, popover)
+pub fn agent_set_fuel(state: State<'_, AppState>, agent: crate::agent::Agent, bar: Option<bool>, popover: Option<bool>, overview: Option<bool>) -> Result<(), String> {
+    state.core.agent_set_fuel(agent, bar, popover, overview)
 }
 
 /// The user was told that an agent was found and turned on: the notice closes for good.

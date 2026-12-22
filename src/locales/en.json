@@ -596,6 +596,7 @@
   "settings.claudesInBar": "Show the number of working Claude sessions in the menu bar",
   "settings.fuelInBar": "Show the fuel left in the menu bar",
   "settings.fuelInPopover": "Show the gauges in the menu bar window",
+  "settings.fuelInOverview": "Show the fuel on the Overview",
   "settings.fuelEvery": "Ask for the limits every",
   "settings.fuelEveryHint": "While Claude works, Anthropic is asked for its limits no more often than this; while it rests, they are asked once every half hour. A chat brings them with each answer, without asking. Asked too often, Anthropic stops answering for a while; Pitwall then waits until the time it is told.",
   "settings.agents.fuelTitle": "Where the limits come from",

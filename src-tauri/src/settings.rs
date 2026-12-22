@@ -1012,6 +1012,10 @@ pub struct AgentSettings {
     /// Its dials in the popover's foot, beside Claude's; as `fuel_in_bar`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fuel_in_popover: Option<bool>,
+    /// Its fuel in the Overview's fuel panel (its refill stays on the road); as `fuel_in_bar`.
+    /// Read by the window alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fuel_in_overview: Option<bool>,
 }
 
 impl AgentSettings {
@@ -1076,6 +1080,8 @@ pub struct Settings {
     pub fuel_in_bar: bool,
     /// The dials in the popover, in its foot.
     pub fuel_in_popover: bool,
+    /// Claude's fuel in the Overview's fuel panel; its refill stays on the road either way.
+    pub fuel_in_overview: bool,
     /// Which projects the menu bar's window lists (Settings › Projects): `all`, or `working`, the
     /// favourites and the projects at work (anything else reads as `working`).
     pub bar_projects: String,
@@ -1696,6 +1702,7 @@ impl Default for Settings {
             fuel_alert: true,
             fuel_in_bar: true,
             fuel_in_popover: true,
+            fuel_in_overview: true,
             bar_projects: "working".into(),
             terminal_projects: "open".into(),
             fuel_every: 15,

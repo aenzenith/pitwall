@@ -6,12 +6,12 @@ import { agentName } from "../../lib/agents";
 import { percentText, windowName } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
 import { cockpit, ghostOf } from "../../lib/night/cockpit";
-import { fuels, lanes, type AgentFuel } from "../../lib/overview";
+import { lanes, shownFuels, type AgentFuel } from "../../lib/overview";
 import { now } from "../../lib/store";
 import { cut, length, moment, momentParams } from "./words";
 
 /**
- * The fuel (Yakıt): each agent that is on, what is left of the limit that leads (its 5-hour
+ * The fuel (Yakıt): each agent that is on and shown here (Settings › Agents), what is left of the limit that leads (its 5-hour
  * window, else its week) as an arc, when it refills, and whether it lasts until then at the pace so
  * far. Read as the Fuel page reads it: nothing more is asked for it. Each agent is a dial (the HUD
  * kit's `dial`, lib/night/cockpit): the kit draws its gauge and its ghost needle (where
@@ -22,11 +22,11 @@ import { cut, length, moment, momentParams } from "./words";
  */
 
 /** A row each, once a third agent has a reading. */
-const rowed = computed(() => fuels.value.length > 2);
+const rowed = computed(() => shownFuels.value.length > 2);
 
 /** The window's name over the arcs, when every agent's leads with the same one. */
 const heading = computed(() => {
-  const list = fuels.value;
+  const list = shownFuels.value;
   if (!list.length || list.some((fuel) => fuel.lead.id !== list[0].lead.id)) return "";
   return windowName(list[0].lead, t);
 });
@@ -108,13 +108,13 @@ function rowLine(fuel: AgentFuel): string {
 </script>
 
 <template>
-  <section v-if="fuels.length" :class="['glass', 'fuel', rowed ? 'rowed' : 'dialed']" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 88 67.5 58" :aria-label="t('fuel.title')">
+  <section v-if="shownFuels.length" :class="['glass', 'fuel', rowed ? 'rowed' : 'dialed']" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 88 67.5 58" :aria-label="t('fuel.title')">
     <div class="gh">
       <span>{{ t("fuel.title") }}</span><span>{{ heading }}</span>
     </div>
     <i class="ghr" data-h="rule" data-fade="right" aria-hidden="true"></i>
     <div v-if="rowed" class="rows">
-      <div v-for="fuel in fuels" :key="fuel.agent" :class="['row', fuel.agent, { short: short(fuel) }]" :data-agent="fuel.agent" role="group" :aria-label="agentName(fuel.agent)" :title="paceTitle(fuel)">
+      <div v-for="fuel in shownFuels" :key="fuel.agent" :class="['row', fuel.agent, { short: short(fuel) }]" :data-agent="fuel.agent" role="group" :aria-label="agentName(fuel.agent)" :title="paceTitle(fuel)">
         <AgentMark class="mk" :agent="fuel.agent" :size="14" />
         <b class="share num">{{ share(fuel) }}</b>
         <i class="lv" data-h="bar" data-max="100" :data-tone="short(fuel) ? 'bad' : fuel.agent" :data-v="Math.round(fuel.left)" aria-hidden="true"></i>
@@ -122,9 +122,9 @@ function rowLine(fuel: AgentFuel): string {
         <span class="at num">{{ fuel.refill === null ? "" : moment(fuel.refill, now) }}</span>
       </div>
     </div>
-    <i v-if="!rowed && fuels.length > 1" class="vr" data-h="rule" data-k=".6" aria-hidden="true"></i>
+    <i v-if="!rowed && shownFuels.length > 1" class="vr" data-h="rule" data-k=".6" aria-hidden="true"></i>
     <div v-if="!rowed" class="dials">
-      <div v-for="fuel in fuels" :key="fuel.agent" :class="['dial', fuel.agent, { short: short(fuel) }]" :data-agent="fuel.agent" role="group" :aria-label="agentName(fuel.agent)" :title="ghostTitle(fuel)">
+      <div v-for="fuel in shownFuels" :key="fuel.agent" :class="['dial', fuel.agent, { short: short(fuel) }]" :data-agent="fuel.agent" role="group" :aria-label="agentName(fuel.agent)" :title="ghostTitle(fuel)">
         <i
           class="dz"
           data-h="dial"

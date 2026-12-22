@@ -594,6 +594,7 @@
   "settings.claudesInBar": "Çalışan Claude sayısını menü çubuğunda göster",
   "settings.fuelInBar": "Kalan yakıtı menü çubuğunda göster",
   "settings.fuelInPopover": "Menü çubuğu penceresinde ibreleri göster",
+  "settings.fuelInOverview": "Yakıtı Genel bakışta göster",
   "settings.fuelEvery": "Limitleri sorma aralığı",
   "settings.fuelEveryHint": "Claude çalıştıkça limitleri Anthropic'e en fazla bu sıklıkla sorulur; Claude boştayken yarım saatte bir sorulur. Sohbetler limitleri her yanıtla birlikte getirir, bunun için ayrıca soru sorulmaz. Çok sık sorulunca Anthropic bir süre yanıt vermez; Pitwall o zaman söylenen saati bekler.",
   "settings.agents.fuelTitle": "Limitler nereden okunur",
