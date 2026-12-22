@@ -3,9 +3,10 @@ import { computed, ref } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Rich from "../../components/Rich.vue";
+import { partOf } from "../../lib/agentParts";
 import { agentKey } from "../../lib/format";
 import { language, t } from "../../lib/i18n";
-import { hasAgent, noonOf, shareText, type Lap } from "../../lib/laps";
+import { hasAgent, lapAgent, noonOf, shareText, type Lap } from "../../lib/laps";
 import { isLinux, isMac, isWindows } from "../../lib/platform";
 import type { Agent } from "../../lib/types";
 
@@ -95,10 +96,11 @@ const groups = computed<Row[]>(() => {
     { id: "gate", label: "laps.adv.gate", icon: "source-control" },
     { id: "time", label: "laps.adv.time", icon: "stop" },
   ];
-  // On Windows a lap's agent always runs in the background (the core's `lap_agent`).
+  // On Windows only an agent that tells where it stands runs in a tab (the core's
+  // `lap_in_background`).
   if (withAgent.value) {
     list.push({ id: "fuel", label: "laps.adv.fuel", icon: "fuel" });
-    if (!isWindows) list.push({ id: "where", label: "laps.adv.where", icon: "terminal" });
+    if (!isWindows || partOf(lapAgent(props.lap)).tellsEarly) list.push({ id: "where", label: "laps.adv.where", icon: "terminal" });
   }
   list.push({ id: "missed", label: "laps.adv.missed", icon: "moon" }, { id: "overlap", label: "laps.adv.overlap", icon: "clock" });
   if (withAgent.value) list.push({ id: "carry", label: "laps.adv.carry", icon: "restart" });

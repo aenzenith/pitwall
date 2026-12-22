@@ -141,8 +141,8 @@ function setAgent(to: Agent): void {
 
 const modelValue = computed(() => partOf(agent.value).kept(draft.start).model ?? "");
 // A job that runs in the background reads only (Claude with its reading tools alone, Codex in its
-// read-only sandbox), as it always does on Windows: a mode would change nothing there.
-const background = computed(() => draft.where === "background" || isWindows);
+// read-only sandbox), as Codex always does on Windows (the core's `lap_in_background`): a mode would change nothing there.
+const background = computed(() => draft.where === "background" || (isWindows && !partOf(agent.value).tellsEarly));
 const modeValue = computed(() => partOf(agent.value).kept(draft.start).mode ?? "normal");
 
 function setModel(event: Event): void {

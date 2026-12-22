@@ -696,8 +696,8 @@ impl Core {
         if !lap.kind.has_agent() {
             lap.prompt = String::new();
         }
-        // A tab's agent gets no prompt on Windows (see `lap_agent`): the job says where it runs.
-        if cfg!(windows) {
+        // The job says where it runs where a tab's agent can't be sent its prompt.
+        if lap.kind.has_agent() && self.lap_in_background(lap) {
             lap.place_run = Where::Background;
         }
         // A run waits on its end: in a tab, its session's turn (`Caps::follows`); in the background,
@@ -1403,8 +1403,7 @@ impl Core {
         let (record, folder, name, going, last, read_only) = {
             let laps = self.laps();
             let (lap, record) = laps.find_run(run).ok_or_else(|| t!("core.laps.error.noRun"))?;
-            // On Windows a lap's agent always runs in the background (`run.rs`).
-            let background = lap.place_run == Where::Background || cfg!(windows);
+            let background = self.lap_in_background(lap);
             let going = laps.going.get(&lap.id).filter(|going| going.run == run).map(|going| (going.tab, going.phase == "agent" && background));
             let last = laps.tabs.get(&lap.id).filter(|last| last.session.is_some() && last.session == record.session).map(|last| last.tab);
             // Its Codex opened again as it ran: read-only in the background (`exec -s read-only`),

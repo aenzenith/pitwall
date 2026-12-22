@@ -11,7 +11,7 @@ use chrono::TimeZone;
 use sha2::{Digest, Sha256};
 
 use super::super::board::{stand, tab_name, Stand, UNSEEN_MS};
-use super::super::signals::Signal;
+use super::super::signals::{Signal, SignalKind};
 use super::*;
 use crate::agent::SessionId;
 use crate::start::new_uuid;
@@ -23,6 +23,8 @@ const LINES_HELD: usize = 4000;
 const BYTES_HELD: usize = 256 * 1024;
 /// How often a run looks at its process, its stop and its deadline; and at its tab's session.
 const POLL: Duration = Duration::from_millis(100);
+/// How long a run's agent may hold its prompt back before the user is told it asks something.
+const ASKS_MS: u64 = 60_000;
 const FOLLOW: Duration = Duration::from_secs(1);
 /// What is stopped is given this long to end before it is killed, then this long to go.
 const GRACE: Duration = Duration::from_millis(600);
@@ -527,7 +529,7 @@ impl Core {
             }
         }
         // A run in the background only reads: what it found, not what it changed.
-        let background = lap.place_run == Where::Background || cfg!(windows);
+        let background = self.lap_in_background(lap);
         text.push_str(&format!("\n\n{}", if background { t!("core.laps.prompt.summary") } else { t!("board.summaryPrompt") }));
         text
     }
@@ -554,6 +556,13 @@ impl Core {
         crate::accounts::start_of(&self.lock().settings, lap.start.agent, lap.account.as_deref()).ok().flatten().unzip()
     }
 
+    /// The job's agent runs in the background: as the job says, and on Windows where the agent
+    /// can't be sent its prompt with nobody at the machine (`begins_alone`: Codex, whose hook says
+    /// nothing before its first turn).
+    pub(in crate::core) fn lap_in_background(&self, lap: &Lap) -> bool {
+        lap.place_run == Where::Background || !self.begins_alone(lap.start.agent)
+    }
+
     /// The agent, in a tab or the background (or the tests' stand-in): its end, and what it said
     /// when the stand-in tells it.
     fn lap_agent(self: &Arc<Self>, planned: &Planned, lap: &Lap, prompt: &str, deadline: Option<Instant>, stop: &StopFlag) -> (End, Option<String>) {
@@ -561,9 +570,7 @@ impl Core {
         let (account, dir) = self.lap_account(lap);
         // Made for this run before it starts, where the agent takes it.
         let session = (agent.profile().session_id == SessionId::Given).then(new_uuid);
-        // On Windows a tab's agent starts without its prompt (`terminal::start_command`: cmd.exe
-        // can't take text safely), so a lap's runs in the background there.
-        let background = lap.place_run == Where::Background || cfg!(windows);
+        let background = self.lap_in_background(lap);
         let args = if background { self.start_listed(lap.start, dir.as_deref()).background_args(session.as_deref()) } else { None };
 
         let hook = self.laps().agent_hook.clone();
@@ -656,6 +663,16 @@ impl Core {
     /// the give didn't start, as a card's in the board's line.
     #[allow(clippy::too_many_arguments)]
     fn lap_tab(self: &Arc<Self>, planned: &Planned, lap: &Lap, prompt: &str, session: Option<String>, account: Option<&str>, deadline: Option<Instant>, stop: &StopFlag) -> End {
+        let end = self.lap_in_tab(planned, lap, prompt, session, account, deadline, stop);
+        // A prompt still held for the tab's agent never goes once the run is over.
+        if let Some(tab) = self.laps().tabs.get(&lap.id).map(|last| last.tab) {
+            self.first_let_go(tab);
+        }
+        end
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn lap_in_tab(self: &Arc<Self>, planned: &Planned, lap: &Lap, prompt: &str, session: Option<String>, account: Option<&str>, deadline: Option<Instant>, stop: &StopFlag) -> End {
         let agent = lap.start.agent;
         let folder = lap.place.path().to_string();
         self.lap_close_last_tab(&lap.id);
@@ -673,6 +690,7 @@ impl Core {
         let (mut worked, mut ran) = (false, false);
         let mut permission: Option<String> = None;
         let mut look = Instant::now();
+        let mut told = false;
         loop {
             let reason = stopped(stop).or_else(|| deadline.filter(|deadline| Instant::now() >= *deadline).map(|_| Reason::Timeout));
             if let Some(reason) = reason {
@@ -694,6 +712,16 @@ impl Core {
             };
             if !worked && now_ms().saturating_sub(given) > UNSEEN_MS {
                 return End { session, ..End::new(RunResult::Failed, Some(Reason::NotStarted)) };
+            }
+            // Its agent asks something before its session begins (whether to trust the folder, a
+            // sign-in): no Return goes there, and the user is told, once.
+            if !told && now_ms().saturating_sub(given) > ASKS_MS && self.first_waits(tab) {
+                told = true;
+                let name = match &lap.place {
+                    Place::Project { path } => self.project_name(path),
+                    Place::Folder { path } => Path::new(path).file_name().map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned()),
+                };
+                self.signal(Signal { kind: SignalKind::ClaudeAsking, path: folder.clone(), name, detail: None, agent });
             }
             if session.is_none() {
                 session = agent.module().session_in(self, tab, shell, given, &folder, &shells);
@@ -824,6 +852,12 @@ impl Core {
             self.write_terminal(tab, "\u{3}");
             thread::sleep(Duration::from_millis(300));
             self.write_terminal(tab, "\u{3}");
+            // What is still there is ended with all it started, the tab's shell left.
+            if !process::wait_until(Duration::from_secs(2), || !self.terminal_busy(tab, &mut None)) {
+                for pid in self.terminal_children(tab) {
+                    process::end_process(pid, true);
+                }
+            }
         }
     }
 
