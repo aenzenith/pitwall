@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t, type Key } from "../../lib/i18n";
-import { isMac } from "../../lib/platform";
+import { isMac, isWindows } from "../../lib/platform";
 import { useEditor } from "../../lib/setup";
 import { api } from "../../lib/store";
 import type { CliState, Editor, NotifyAccess, PhoneChannel, PhoneView } from "../../lib/types";
@@ -25,7 +25,8 @@ const ACCESS: Record<Exclude<NotifyAccess, "unknown">, Key> = {
   allowed: "setup.alerts.allowed",
   off: "setup.alerts.off",
   notAsked: "setup.alerts.notAsked",
-  borrowed: "setup.alerts.borrowed",
+  // A dev build's are another app's: Script Editor's on macOS, PowerShell's on Windows.
+  borrowed: isWindows ? "setup.alerts.borrowed.windows" : "setup.alerts.borrowed",
 };
 
 /** What the system allows; null until it said. */
@@ -217,7 +218,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
         </span>
         <span class="actions">
           <button v-if="access === 'off' || access === 'borrowed'" type="button" data-h="btn" class="control" :disabled="opening" :aria-busy="opening" @click="openSystemSettings">
-            <span :class="{ hidden: opening }">{{ t("setup.alerts.systemSettings") }}</span>
+            <span :class="{ hidden: opening }">{{ t(isWindows ? "setup.alerts.systemSettings.windows" : "setup.alerts.systemSettings") }}</span>
             <Spinner v-if="opening" class="over" :size="12" />
           </button>
           <button type="button" data-h="btn" class="control" :disabled="testing || access === 'off'" :aria-busy="testing" @click="test">

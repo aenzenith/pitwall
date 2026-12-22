@@ -191,6 +191,27 @@
       }
     },
     {
+      "kind": "new",
+      "title": {
+        "en": "Setup shows if Windows notifications are on",
+        "tr": "İlk açılış, Windows bildirimlerinin açık olup olmadığını gösterir",
+        "de": "Die Einrichtung zeigt, ob Windows-Benachrichtigungen an sind",
+        "es": "La configuración inicial muestra si las notificaciones de Windows están activas",
+        "ru": "При первом запуске видно, включены ли уведомления Windows",
+        "ja": "初回設定で Windows の通知がオンか分かります",
+        "zh-Hans": "首次设置会显示 Windows 通知是否开启"
+      },
+      "body": {
+        "en": "If they're off, a button takes you straight to the right page in Windows Settings.",
+        "tr": "Kapalılarsa bir düğme seni Windows Ayarları'ndaki doğru sayfaya götürür.",
+        "de": "Sind sie aus, bringt dich ein Knopf direkt auf die richtige Seite der Windows-Einstellungen.",
+        "es": "Si están desactivadas, un botón te lleva a la página correcta de la Configuración de Windows.",
+        "ru": "Если они выключены, кнопка откроет нужную страницу параметров Windows.",
+        "ja": "オフのときは、ボタンから Windows の設定の該当ページをすぐに開けます。",
+        "zh-Hans": "如果已关闭，可以用按钮直接打开 Windows 设置里的对应页面。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Closed Antigravity sessions leave the Overview",
