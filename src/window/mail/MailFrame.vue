@@ -71,6 +71,12 @@ const runs = computed(() => (props.html || !props.text ? [] : textRuns(props.tex
   background: #ffffff;
   clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
 }
+/* WebKitGTK draws nothing of a clipped frame whose page scrolls: there the paper stands inside the
+   cut corners instead, square. */
+:root[data-platform="linux"] .paper {
+  margin: 2px;
+  clip-path: none;
+}
 .plain {
   flex: 1;
   min-height: 0;

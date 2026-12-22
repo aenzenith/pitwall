@@ -327,6 +327,18 @@
         "ja": "終了した Antigravity のセッションが概要に残る問題を修正しました",
         "zh-Hans": "修复了已关闭的 Antigravity 会话仍留在概览的问题"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Long mails are no longer blank on Linux",
+        "tr": "Linux'ta boş görünen uzun postalar düzeltildi",
+        "de": "Lange Mails sind unter Linux nicht mehr leer",
+        "es": "Los correos largos ya no salen en blanco en Linux",
+        "ru": "Длинные письма в Linux больше не пустые",
+        "ja": "Linux で長いメールが空白になる問題を修正",
+        "zh-Hans": "修复了 Linux 上长邮件显示空白的问题"
+      }
     }
   ]
 }
