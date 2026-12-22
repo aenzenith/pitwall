@@ -4549,6 +4549,8 @@
   "overview.fuel.lasts": "It lasts until the refill.",
   "overview.fuel.ghost": "The ghost needle shows that {share} will be left at the refill.",
   "overview.fuel.ghostShort": "The ghost needle shows that you will be {share} short at the refill.",
+  "overview.fuel.pace": "At this pace you'll have {share} left at {time}.",
+  "overview.fuel.paceShort": "At this pace you'll run out before the refill at {time}.",
   "overview.fuel.empty": "Fuel is out.",
   "overview.ahead": "On the road",
   "overview.ahead.in": "in {time}",

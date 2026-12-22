@@ -4548,6 +4548,8 @@
   "overview.fuel.lasts": "Er reicht bis zur Auffüllung.",
   "overview.fuel.ghost": "Die Geisternadel zeigt, dass bei der Auffüllung noch {share} übrig sind.",
   "overview.fuel.ghostShort": "Die Geisternadel zeigt, dass bis zur Auffüllung {share} fehlen.",
+  "overview.fuel.pace": "In diesem Tempo hast du um {time} noch {share} im Tank.",
+  "overview.fuel.paceShort": "In diesem Tempo ist dein Tank vor der Auffüllung um {time} leer.",
   "overview.fuel.empty": "Der Tank ist leer.",
   "overview.ahead": "Unterwegs",
   "overview.ahead.in": "in {time}",

@@ -4642,6 +4642,8 @@
   "overview.fuel.lasts": "Alcanza hasta la recarga.",
   "overview.fuel.ghost": "La aguja fantasma indica que en la recarga quedará {share}.",
   "overview.fuel.ghostShort": "La aguja fantasma indica que hasta la recarga faltará {share}.",
+  "overview.fuel.pace": "A este ritmo te quedará un {share} a {las} {time}.",
+  "overview.fuel.paceShort": "A este ritmo te quedarás sin combustible antes de la recarga de {las} {time}.",
   "overview.fuel.empty": "Se acabó el combustible.",
   "overview.ahead": "En camino",
   "overview.ahead.in": "en {time}",

@@ -4375,6 +4375,8 @@
   "overview.fuel.lasts": "能撑到恢复。",
   "overview.fuel.ghost": "幽灵指针表示恢复时还剩 {share}。",
   "overview.fuel.ghostShort": "幽灵指针表示到恢复时还差 {share}。",
+  "overview.fuel.pace": "按此速度，到 {time} 还剩 {share}。",
+  "overview.fuel.paceShort": "按此速度，{time} 恢复之前就会用完。",
   "overview.fuel.empty": "燃料已耗尽。",
   "overview.ahead": "前方",
   "overview.ahead.in": "{time}后",

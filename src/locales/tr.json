@@ -4505,6 +4505,8 @@
   "overview.fuel.lasts": "Dolum gelene kadar yeter.",
   "overview.fuel.ghost": "Hayalet ibre, dolumda {share} kalacağını gösterir.",
   "overview.fuel.ghostShort": "Hayalet ibre, dolumda {share} eksik kalacağını gösterir.",
+  "overview.fuel.pace": "Bu hızla gidersen {time}'{at} {share} yakıtın kalır.",
+  "overview.fuel.paceShort": "Bu hızla gidersen yakıtın {time}'{at}ki dolumdan önce biter.",
   "overview.fuel.empty": "Yakıt bitti.",
   "overview.ahead": "Yolda",
   "overview.ahead.in": "{time} sonra",

@@ -74,6 +74,16 @@ function ghostTitle(fuel: AgentFuel): string {
   return ghost < 0 ? t("overview.fuel.ghostShort", { share: percentText(-ghost, language.value) }) : t("overview.fuel.ghost", { share: percentText(ghost, language.value) });
 }
 
+/** A row's tooltip, which has no needle: what will be left at the refill at the pace so far, or that
+ * it runs dry before it. None without a pace, nor once it is empty. */
+function paceTitle(fuel: AgentFuel): string {
+  if (fuel.empty || fuel.refill === null) return "";
+  const at = momentParams(fuel.refill, now.value);
+  if (fuel.dry !== null && fuel.dry < fuel.refill) return t("overview.fuel.paceShort", at);
+  const ghost = ghostOf(fuel, now.value);
+  return ghost === null || ghost < 0 ? "" : t("overview.fuel.pace", { ...at, share: percentText(ghost, language.value) });
+}
+
 /** The ghost needle for the kit's dial: where the share will stand at the refill at the pace so
  * far, below zero what will be missing (none without a pace). */
 function ghostV(fuel: AgentFuel): number | undefined {
@@ -104,7 +114,7 @@ function rowLine(fuel: AgentFuel): string {
     </div>
     <i class="ghr" data-h="rule" data-fade="right" aria-hidden="true"></i>
     <div v-if="rowed" class="rows">
-      <div v-for="fuel in fuels" :key="fuel.agent" :class="['row', fuel.agent, { short: short(fuel) }]" :data-agent="fuel.agent" role="group" :aria-label="agentName(fuel.agent)" :title="ghostTitle(fuel)">
+      <div v-for="fuel in fuels" :key="fuel.agent" :class="['row', fuel.agent, { short: short(fuel) }]" :data-agent="fuel.agent" role="group" :aria-label="agentName(fuel.agent)" :title="paceTitle(fuel)">
         <AgentMark class="mk" :agent="fuel.agent" :size="14" />
         <b class="share num">{{ share(fuel) }}</b>
         <i class="lv" data-h="bar" data-max="100" :data-tone="short(fuel) ? 'bad' : fuel.agent" :data-v="Math.round(fuel.left)" aria-hidden="true"></i>

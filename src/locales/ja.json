@@ -4375,6 +4375,8 @@
   "overview.fuel.lasts": "回復まで持ちます。",
   "overview.fuel.ghost": "ゴースト針は、回復時に {share} 残ることを示します。",
   "overview.fuel.ghostShort": "ゴースト針は、回復までに {share} 足りなくなることを示します。",
+  "overview.fuel.pace": "このペースだと {time} に {share} 残ります。",
+  "overview.fuel.paceShort": "このペースだと {time} の回復より前に使い切ります。",
   "overview.fuel.empty": "燃料が尽きました。",
   "overview.ahead": "この先",
   "overview.ahead.in": "{time}後",

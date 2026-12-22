@@ -4897,6 +4897,8 @@
   "overview.fuel.lasts": "Хватит до пополнения.",
   "overview.fuel.ghost": "Призрачная стрелка показывает, что к пополнению останется {share}.",
   "overview.fuel.ghostShort": "Призрачная стрелка показывает, что до пополнения не хватит {share}.",
+  "overview.fuel.pace": "При таком темпе в {time} останется {share} топлива.",
+  "overview.fuel.paceShort": "При таком темпе топливо кончится до пополнения в {time}.",
   "overview.fuel.empty": "Топливо кончилось.",
   "overview.ahead": "Впереди",
   "overview.ahead.in": "через {time}",
