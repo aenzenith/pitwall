@@ -1,0 +1,73 @@
+name: Prices
+
+# The API prices the app shows costs by, kept on the release `prices-1` (src-tauri/src/prices.rs reads
+# them once a day), so that a new model needs no release of the app. models.dev's open list is read
+# once a day; a new model's price is published, and one that looks wrong waits in an issue
+# (tools/prices/prices.mjs). Nothing is committed.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      accept:
+        description: "Models whose changed price is right, by id with commas between, or all"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  prices:
+    name: Publish the prices
+    if: ${{ github.repository == 'aenzenith/pitwall' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: "Prices: models wait for a look"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Work out the prices
+        env:
+          ACCEPT: ${{ inputs.accept }}
+        run: |
+          mkdir -p before out
+          curl -fsSL --retry 3 --max-time 60 -o list.json https://models.dev/api.json
+          # Only a release that isn't there yet starts from nothing: any other failure ends the run,
+          # so a published price is never taken for a new one.
+          releases="$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')"
+          if grep -qx prices-1 <<< "$releases"; then
+            gh release download prices-1 --pattern prices.json --dir before
+          fi
+          node tools/prices/run.mjs list.json before/prices.json out
+
+      # Never the latest release: the app's updates and the site's downloads go by that one.
+      - name: Publish them
+        run: |
+          [ -f out/prices.json ] || exit 0
+          if [ -f before/prices.json ]; then
+            gh release upload prices-1 out/prices.json --clobber
+          else
+            gh release create prices-1 out/prices.json --prerelease --latest=false --title "Model prices" \
+              --notes "The API prices Pitwall shows costs by, from models.dev. Kept up to date by the Prices workflow; not a version of the app."
+          fi
+
+      - name: Tell of what waits
+        run: |
+          issue="$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")"
+          if [ ! -f out/held.md ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "Nothing waits any more."
+          elif [ -z "$issue" ]; then
+            gh issue create --title "$TITLE" --body-file out/held.md
+          elif [ "$(gh issue view "$issue" --json body --jq .body | tr -d '\r')" != "$(cat out/held.md)" ]; then
+            gh issue edit "$issue" --body-file out/held.md
+            gh issue comment "$issue" --body "The list above changed."
+          fi

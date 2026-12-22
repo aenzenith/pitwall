@@ -80,12 +80,20 @@ const PRICES: &[(&str, Price)] = &[
 
 /// A model's price: its id as listed, or with a date after it (`gpt-6.1-sol-2026-10-01`); none
 /// for anything else, which is never guessed.
+///
+/// The prices file's (`prices.rs`) come before the table's.
 fn price_of(model: &str) -> Option<Price> {
+    price_in(crate::prices::current().as_deref(), model)
+}
+
+fn price_in(listed: Option<&crate::prices::Prices>, model: &str) -> Option<Price> {
     let model = model.trim().to_ascii_lowercase();
-    PRICES.iter().find_map(|(id, price)| {
+    let is = |id: &str| {
         let dated = model.strip_prefix(id).and_then(|rest| rest.strip_prefix('-')).is_some_and(|date| !date.is_empty() && date.bytes().all(|b| b.is_ascii_digit() || b == b'-'));
-        (model == *id || dated).then_some(*price)
-    })
+        model == id || dated
+    };
+    let found = listed.and_then(|prices| prices.codex.iter().find(|(id, _)| is(id)));
+    found.map(|(_, listed)| price(listed.input, listed.read, listed.output)).or_else(|| PRICES.iter().find(|(id, _)| is(id)).map(|(_, price)| *price))
 }
 
 /// One request's counts as Codex writes them.
@@ -254,6 +262,10 @@ impl CodexSpend {
             (self.start, self.end, self.date) = local_day(now);
         }
         self.files.retain(|path, _| files.contains(path));
+        // The prices file may have come, or changed, since.
+        for (id, _, price) in &mut self.models {
+            *price = price_of(id);
+        }
         for path in files {
             self.read(path, files);
         }

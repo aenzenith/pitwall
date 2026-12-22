@@ -17,6 +17,7 @@ mod login_item;
 #[cfg_attr(windows, path = "notify_windows.rs")]
 mod notify;
 mod ports;
+mod prices;
 mod process;
 mod registry;
 mod resolve;
@@ -414,6 +415,7 @@ pub fn run() {
             fuel::Fuel::start(app.handle());
             sessions::Sessions::start(app.handle());
             update::Update::start(app.handle());
+            prices::start(app.handle());
 
             // The tabs whose holders a Pitwall before this one left running come back first, so
             // that the cleanup of processes after it leaves their sessions alone.

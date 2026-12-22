@@ -55,13 +55,13 @@
         "zh-Hans": "修复 Opus 5.6 和 Sonnet 5.6 没有费用的问题"
       },
       "body": {
-        "en": "The Fuel page counted their tokens but not what they would cost.",
-        "tr": "Yakıt sayfası bu modellerin tokenlerini sayıyor ama maliyetlerini hesaba katmıyordu.",
-        "de": "Die Tankseite zählte ihre Tokens, aber nicht, was sie kosten würden.",
-        "es": "La página de combustible contaba sus tokens, pero no lo que costarían.",
-        "ru": "Страница топлива считала их токены, но не их стоимость.",
-        "ja": "燃料ページではトークンだけが数えられ、コストに入っていませんでした。",
-        "zh-Hans": "燃料页面之前只统计了它们的 token，没有算上费用。"
+        "en": "The Fuel page counted their tokens but not what they would cost. New models now get theirs without waiting for an update.",
+        "tr": "Yakıt sayfası bu modellerin tokenlerini sayıyor ama maliyetlerini hesaba katmıyordu. Artık yeni modellerin maliyeti de güncelleme beklemeden geliyor.",
+        "de": "Die Tankseite zählte ihre Tokens, aber nicht, was sie kosten würden. Neue Modelle bekommen ihre Kosten jetzt ohne Update.",
+        "es": "La página de combustible contaba sus tokens, pero no lo que costarían. Los modelos nuevos ya tendrán el suyo sin esperar una actualización.",
+        "ru": "Страница топлива считала их токены, но не их стоимость. Теперь у новых моделей она появляется без ожидания обновления.",
+        "ja": "燃料ページではトークンだけが数えられ、コストに入っていませんでした。これからは、新しいモデルのコストもアップデートを待たずに表示されます。",
+        "zh-Hans": "燃料页面之前只统计了它们的 token，没有算上费用。以后新模型的费用也不用等更新就能看到。"
       }
     }
   ]

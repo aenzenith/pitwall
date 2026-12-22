@@ -212,8 +212,33 @@ fn model_version(model: &str) -> Option<(&'static str, (u32, u32))> {
     }
 }
 
-/// The API price of a model; `None` for a model not in the table, which is never guessed.
+/// The API price of a model: the prices file's (`prices.rs`), else the table's; `None` for a model
+/// neither has, which is never guessed.
 fn price_of(model: &str) -> Option<Price> {
+    price_in(crate::prices::current().as_deref(), model)
+}
+
+fn price_in(listed: Option<&crate::prices::Prices>, model: &str) -> Option<Price> {
+    let built_in = built_in(model);
+    let version = model_version(model);
+    let found = listed.and_then(|prices| {
+        // A family this Pitwall doesn't know is found by its whole id.
+        prices.claude.get(model).or_else(|| prices.claude.iter().find(|(id, _)| version.is_some() && model_version(id) == version).map(|(_, listed)| listed))
+    });
+    let Some(listed) = found else {
+        return built_in;
+    };
+    Some(Price {
+        input: listed.input,
+        output: listed.output,
+        read: listed.read,
+        // A list that doesn't tell of fast mode doesn't say it costs the same.
+        fast: listed.fast.or(built_in.map(|price| price.fast)).unwrap_or(1.0),
+        long: listed.long.map(|long| (long.from, long.times)),
+    })
+}
+
+fn built_in(model: &str) -> Option<Price> {
     let (family, version) = model_version(model)?;
     PRICES.iter().find(|(f, v, _)| *f == family && *v == version).map(|(_, _, price)| *price)
 }
@@ -422,6 +447,10 @@ impl Spend {
     }
 
     fn refresh_at(&mut self, now: u64) {
+        // The prices file may have come, or changed, since.
+        for model in &mut self.models {
+            model.price = price_of(&model.id);
+        }
         if !(self.start..self.end).contains(&now) {
             self.begin_day(now);
         }
@@ -999,6 +1028,20 @@ mod tests {
         write(&log, &[short]);
         spend.refresh_at(now);
         assert_eq!(spend.today().tokens.total, 8);
+    }
+
+    #[test]
+    fn the_prices_file_comes_before_the_table_and_guesses_nothing() {
+        let file = crate::prices::tests::listed(
+            r#"{"schema":1,"claude":{"claude-opus-5-6":{"input":3,"output":15,"read":0.3},"claude-opus-9-9":{"input":1,"output":2,"read":0.1,"fast":3,"long":{"from":1000,"times":2}},"claude-saga-1":{"input":7,"output":8,"read":0.7}}}"#,
+        );
+        let of = |model: &str| price_in(Some(&file), model);
+        assert_eq!(of("claude-opus-9-9-20270101"), Some(price(1.0, 2.0, 0.1, 3.0).long(1000, 2.0)));
+        assert_eq!(of("claude-opus-5-6"), Some(price(3.0, 15.0, 0.3, 2.0)), "its fast mode, untold, is the table's");
+        assert_eq!(of("claude-saga-1"), Some(price(7.0, 8.0, 0.7, 1.0)));
+        assert_eq!(of("claude-opus-5-5"), price_in(None, "claude-opus-5-5"));
+        assert_eq!(of("claude-opus-9-8"), None);
+        assert_eq!(of("claude-saga-2"), None);
     }
 
     #[test]
