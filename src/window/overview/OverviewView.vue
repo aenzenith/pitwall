@@ -2774,8 +2774,9 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   color: rgba(255, 255, 255, 0.9);
 }
 
-/* Three agents and more: a row each (Y2), its share, its bar and its refill on one line, how long
-   until it refills under them; the bars stand at one place in every row. */
+/* Three agents and more: a row each (Y2), its share and its bar on one line, the bar to the card's
+   edge, how long until it refills and its moment under them; the bars start at one place in every
+   row. */
 .overview .fuel .rows {
   display: flex;
   flex-direction: column;
@@ -2784,10 +2785,11 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 
 .overview .fuel .row {
   display: grid;
-  grid-template-columns: 16px 52px minmax(0, 1fr) minmax(0, 76px);
+  grid-template-columns: 16px 52px minmax(0, 1fr) auto;
   grid-template-areas:
-    "mk share lv at"
-    ". sub sub sub";
+    "mk share lv lv"
+    ". sub sub at";
+  grid-template-rows: auto 16px;
   align-items: center;
   column-gap: 12px;
   row-gap: 1px;
@@ -2815,17 +2817,17 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 
 .overview .fuel .row .at {
   grid-area: at;
+  align-self: baseline;
   font-size: 12px;
   line-height: 15px;
   color: var(--ov-muted);
   text-align: right;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .overview .fuel .row .sub {
   grid-area: sub;
+  align-self: baseline;
   min-width: 0;
   font-size: 11.5px;
   line-height: 15px;
@@ -2833,6 +2835,10 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.overview .fuel .row .sub::first-letter {
+  text-transform: uppercase;
 }
 
 .overview .fuel .row .sub.bad {

@@ -17,7 +17,8 @@ import { cut, length, moment, momentParams } from "./words";
  * kit's `dial`, lib/night/cockpit): the kit draws its gauge and its ghost needle (where
  * the needle will stand at the refill at the pace so far) under these words, and its share rolls in.
  * With more than two agents the dials don't fit side by side: each agent is a row (the user's pick,
- * Y2), its share, its bar and its refill on one line and how long until it refills under them.
+ * Y2), its share and its bar on one line, and under them how long until it refills and, at the
+ * right end, when.
  */
 
 /** A row each, once a third agent has a reading. */
@@ -88,9 +89,10 @@ function short(fuel: AgentFuel): boolean {
   return fuel.empty || (fuel.dry !== null && (fuel.refill === null || fuel.dry < fuel.refill));
 }
 
-/** A row's line under its share: when it runs dry first, else how long until it refills. */
+/** A row's line under its share: when it runs dry first, in few words (the refill's moment stands
+ * beside it; the whole sentence is its tooltip), else how long until it refills. */
 function rowLine(fuel: AgentFuel): string {
-  if (short(fuel)) return lastsLine(fuel);
+  if (short(fuel)) return fuel.empty || fuel.dry === null ? lastsLine(fuel) : t("fuel.strip.empty", { time: moment(fuel.dry, now.value) });
   return fuel.refill === null || fuel.refill <= now.value ? "" : length(fuel.refill - now.value);
 }
 </script>
@@ -106,8 +108,8 @@ function rowLine(fuel: AgentFuel): string {
         <AgentMark class="mk" :agent="fuel.agent" :size="14" />
         <b class="share num">{{ share(fuel) }}</b>
         <i class="lv" data-h="bar" data-max="100" :data-tone="short(fuel) ? 'bad' : fuel.agent" :data-v="Math.round(fuel.left)" aria-hidden="true"></i>
+        <small :class="['sub', 'num', { bad: short(fuel) }]" :title="short(fuel) && !fuel.empty ? lastsLine(fuel) : undefined">{{ rowLine(fuel) }}</small>
         <span class="at num">{{ fuel.refill === null ? "" : moment(fuel.refill, now) }}</span>
-        <small :class="['sub', 'num', { bad: short(fuel) }]">{{ rowLine(fuel) }}</small>
       </div>
     </div>
     <i v-if="!rowed && fuels.length > 1" class="vr" data-h="rule" data-k=".6" aria-hidden="true"></i>
