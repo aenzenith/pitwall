@@ -4,6 +4,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "Antigravity can use your tabs over the radio",
+        "tr": "Antigravity'nin radyodan sekme açamaması düzeltildi",
+        "de": "Antigravity kann über den Funk Tabs öffnen",
+        "es": "Antigravity ya abre pestañas por la radio",
+        "ru": "Antigravity теперь открывает вкладки по радио",
+        "ja": "Antigravity が無線でタブを開けない問題を修正",
+        "zh-Hans": "修复 Antigravity 无法通过无线电打开标签页"
+      },
+      "body": {
+        "en": "It now knows its own tab, so it can open another one and hand it work.",
+        "tr": "Artık kendi sekmesini tanıyor, yeni bir sekme açıp oraya iş verebiliyor.",
+        "de": "Es kennt jetzt seinen eigenen Tab und kann einen weiteren öffnen und ihm Arbeit geben.",
+        "es": "Ahora reconoce su propia pestaña, así que puede abrir otra y darle trabajo.",
+        "ru": "Теперь он узнаёт свою вкладку и может открыть другую и дать ей работу.",
+        "ja": "自分のタブを認識できるようになり、別のタブを開いて仕事を渡せます。",
+        "zh-Hans": "它现在能认出自己的标签页，可以打开另一个并把活交给它。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Answers from your phone go through",
         "tr": "Telefondan verdiğin cevaplar artık yerine ulaşıyor",
         "de": "Antworten vom Telefon kommen jetzt an",

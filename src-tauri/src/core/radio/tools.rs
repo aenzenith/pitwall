@@ -145,6 +145,18 @@ pub(super) fn signed(agent: Agent, before: &str, note: &str, now: u64) -> String
     }
 }
 
+/// The one session of `running` whose agent started the server that calls (`pid`, the server's
+/// parent): the session that runs as that process, or, with `between`, under it through a
+/// process in between (Codex's). None when no session, or more than one, is tied to it.
+fn tied_session(running: HashMap<String, Running>, pid: u32, between: bool) -> Option<String> {
+    let mut tied = running.into_iter().filter(|(_, run)| run.pid == pid || (between && run.lineage.iter().take(2).any(|own| *own == pid)));
+    let (session, _) = tied.next()?;
+    if tied.next().is_some() {
+        return None;
+    }
+    Some(session)
+}
+
 impl Core {
     /// One call, through the gates (see the top of `radio`): the radio on, a tool there is, a
     /// folder of a listed project, the tool's switch.
@@ -173,9 +185,13 @@ impl Core {
             return Reply::refused(format!("Unknown tool: {tool}"));
         };
 
-        // Antigravity's session isn't told from its process: its call is answered all the same and
-        // noted nowhere, as an untied Codex call is.
-        let session = if agent == Agent::Claude { self.radio_session(caller.ppid) } else { None };
+        // Antigravity's session is the one its hook (or a chat of Pitwall's) tied to the very `agy`
+        // that started the server, never one of an `agy` under it; tied to none, the call is
+        // answered all the same and noted nowhere, as an untied Codex call is.
+        let session = match agent {
+            Agent::Claude => self.radio_session(caller.ppid),
+            _ => self.antigravity_running().and_then(|running| tied_session(running, caller.ppid, false)),
+        };
         // Who reads an output, for `since_read`: the session, else the agent's own process.
         let reader = team_tools::reader(session.as_deref(), caller.ppid, false);
         let (reply, result) = match self.radio_project(&caller.cwd) {
@@ -274,12 +290,12 @@ impl Core {
     fn radio_codex_session(&self, caller: &Caller, daemon: bool) -> Option<String> {
         let running = self.codex_running()?;
         let pid = caller.ppid;
+        if !daemon {
+            return tied_session(running, pid, true);
+        }
         let real = |path: &str| fs::canonicalize(path).ok();
         let here = real(&caller.cwd);
-        let mut tied = running.into_iter().filter(|(_, run)| match daemon {
-            true => run.pid == pid && here.is_some() && run.cwd.as_deref().and_then(real) == here,
-            false => run.pid == pid || run.lineage.iter().take(2).any(|own| *own == pid),
-        });
+        let mut tied = running.into_iter().filter(|(_, run)| run.pid == pid && here.is_some() && run.cwd.as_deref().and_then(real) == here);
         let (session, _) = tied.next()?;
         if tied.next().is_some() {
             return None;
@@ -533,5 +549,30 @@ impl Core {
         }
 
         (Reply::ok(format!("Noted on the card \"{title}\", which is in review now.")), CallResult::Noted)
+    }
+}
+
+#[cfg(test)]
+mod tied_tests {
+    use super::*;
+
+    fn run(lineage: Vec<u32>) -> Running {
+        Running { pid: lineage[0], entrypoint: Some("cli".into()), cwd: None, started_at: None, status: None, status_at: None, app: None, lineage }
+    }
+
+    /// An Antigravity call names its session: the one tied to the very `agy` that started the
+    /// server, never another `agy`'s nor that of an `agy` it started, and none while two sessions
+    /// claim it. A Codex call takes the session under a process in between, as before.
+    #[test]
+    fn a_call_is_tied_to_the_session_of_the_process_that_started_its_server() {
+        let running = HashMap::from([("mine".to_string(), run(vec![200, 100])), ("other".to_string(), run(vec![300, 101]))]);
+        assert_eq!(tied_session(running.clone(), 200, false).as_deref(), Some("mine"));
+        assert_eq!(tied_session(running.clone(), 999, false), None);
+        // An unhooked `agy` (100) whose hooked child (200) runs "mine": its calls are no one's.
+        assert_eq!(tied_session(running.clone(), 100, false), None);
+        assert_eq!(tied_session(running.clone(), 100, true).as_deref(), Some("mine"));
+        let mut twice = running;
+        twice.insert("again".to_string(), run(vec![200, 100]));
+        assert_eq!(tied_session(twice, 200, false), None);
     }
 }
