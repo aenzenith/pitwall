@@ -322,6 +322,18 @@ impl Core {
         self.save_settings();
     }
 
+    /// Where the canvases' window was left (`canvas.rs`). No page draws from it.
+    pub fn set_canvas_frame(&self, frame: [i32; 4]) {
+        {
+            let mut inner = self.lock();
+            if inner.settings.canvas_frame == Some(frame) {
+                return;
+            }
+            inner.settings.canvas_frame = Some(frame);
+        }
+        self.save_settings();
+    }
+
     /// The terminals' window stays above other windows, or not: written and told to the windows.
     pub fn set_terminals_on_top(&self, on: bool) {
         {

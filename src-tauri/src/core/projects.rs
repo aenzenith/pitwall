@@ -144,6 +144,8 @@ impl Core {
                 cli: kept.cli,
                 // Where the terminal panel stands: by its own commands (`layout.rs`).
                 terminal_place: kept.terminal_place,
+                // Where the canvases' window was left: by its own window (`canvas.rs`).
+                canvas_frame: kept.canvas_frame,
                 // What its empty box opened last: by its own command (`set_terminal_start`).
                 terminal_start: kept.terminal_start,
                 // Claude's accounts: by their own commands (`core/accounts.rs`).

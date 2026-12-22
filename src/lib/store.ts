@@ -1,7 +1,8 @@
-import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, ref, watch } from "vue";
+
+import { invoke } from "./invoke";
 
 import type {
   BackupInfo,
@@ -57,6 +58,9 @@ import type { PhoneConfig, PhoneView } from "./types";
 import type {
   MailAccountView,
   MailBody,
+  CanvasDecision,
+  CanvasFile,
+  CanvasOpened,
   MailContact,
   MailDigest,
   MailMoveDone,
@@ -869,13 +873,37 @@ export const api = {
   /** The quiet hours: on or off, from when to when (`HH:MM`). */
   quietHours: (on: boolean, from: string, to: string) => invoke("quiet_hours", { on, from, to }),
   /** Whether an event brings a notification. */
-  notifyEvent: (event: "claude" | "serverCrashed" | "command" | "longTurn" | "deps" | "fuel", on: boolean) => invoke("notify_event", { event, on }),
+  notifyEvent: (event: "claude" | "serverCrashed" | "command" | "longTurn" | "deps" | "fuel" | "canvas", on: boolean) => invoke("notify_event", { event, on }),
   /** After how many minutes one turn is told of. */
   notifyLongTurn: (minutes: number) => invoke("notify_long_turn", { minutes }),
   muteProject: (path: string, muted: boolean) => invoke("mute_project", { path, muted }),
   /** Opens what a missed notification was about; its line goes. `agent`: whose line it is. */
   missedOpen: (path: string, kind: SignalKind, agent: import("./types").Agent = "claude") => invoke("missed_open", { path, kind, agent }),
   missedClear: () => invoke("missed_clear"),
+
+  /* The canvases (core/canvas.rs). The first two are the other windows'; the rest the canvases' own
+     window's, which may ask the core for nothing else (canvas.rs: `COMMANDS`). */
+  /** Brings the canvases' window up, on canvas `id` when there is one. */
+  canvasWindow: (id: string | null = null) => invoke("canvas_window", { id }),
+  canvasToggle: () => invoke("canvas_toggle"),
+  /** The canvas's page and questions; null when it is no longer kept. */
+  canvasOpen: (id: string) => invoke<CanvasOpened | null>("canvas_open", { id }),
+  canvasOpenFile: (name: string) => invoke<CanvasOpened>("canvas_open_file", { name }),
+  canvasFiles: () => invoke<CanvasFile[]>("canvas_files"),
+  /** When each page's file was last written; 0: it is gone. */
+  canvasStamps: (pages: string[]) => invoke<Record<string, number>>("canvas_stamps", { pages }),
+  canvasPageClose: (page: string) => invoke("canvas_page_close", { page }),
+  /** The answer goes to the session that asked, or is held: the snapshot says which. */
+  canvasSend: (id: string, decision: CanvasDecision) => invoke("canvas_send", { id, decision }),
+  /** A held answer back into the page's hands; false when it went meanwhile. */
+  canvasLetGo: (id: string) => invoke<boolean>("canvas_let_go", { id }),
+  /** The session that ended goes on, and takes the answer. */
+  canvasResume: (id: string) => invoke("canvas_resume", { id }),
+  canvasCopy: (id: string, decision: CanvasDecision) => invoke<boolean>("canvas_copy", { id, decision }),
+  canvasDismiss: (id: string) => invoke("canvas_dismiss", { id }),
+  canvasLink: (url: string) => invoke("canvas_link", { url }),
+  canvasBrowser: (page: string) => invoke("canvas_browser", { page }),
+  canvasHide: () => invoke("canvas_hide"),
 
   /* The team radio (core/radio): Claude Code asks Pitwall. */
   /** The tools there are, in the core's order: answered at once. */

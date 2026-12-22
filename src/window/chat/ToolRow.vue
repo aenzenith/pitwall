@@ -3,6 +3,7 @@ import { computed, inject, ref } from "vue";
 
 import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
+import { canvasOfTab, canvasTip, openCanvases, showCanvas } from "../../lib/canvas";
 import type { ChangeEntry, CommandEntry, TaskEntry, ToolEntry } from "../../lib/chat/store";
 import { inputLines, toolLook, uncheckedWhy } from "../../lib/chat/tools";
 import { CHAT_PLAN, CHAT_ROW } from "../../lib/chat/ui";
@@ -60,6 +61,11 @@ const running = computed(() => {
 });
 /** The chat's id and clock, for a command's and a subagent's part (ChatView gives them). */
 const row = inject(CHAT_ROW, null);
+/** The canvas this call put up, while the user hasn't answered it: a button at the row's end. */
+const canvas = computed(() => {
+  if (!props.tool.name.endsWith("__canvas_show") || !row || !props.tool.result || props.tool.result.error || !canvasOfTab(row.id.value)) return null;
+  return openCanvases.value.find((each) => each.tab === row.id.value && each.title === String(props.tool.input.title ?? "").trim()) ?? null;
+});
 const opens = computed(() => !!picture.value || !!props.command || !!props.change || !!props.task || expandable.value);
 
 const expandable = computed(() => {
@@ -104,7 +110,7 @@ const inputs = computed(() => inputLines(props.tool.input));
 </script>
 
 <template>
-  <div ref="rowEl" :class="['tool-row', { open, failed: look.tone === 'error', waiting }]" :data-plan-row="plan ? tool.id : undefined">
+  <div ref="rowEl" :class="['tool-row', { open, failed: look.tone === 'error', waiting, canvased: canvas }]" :data-plan-row="plan ? tool.id : undefined">
     <button type="button" :data-h="opens ? 'row' : undefined" class="line" :aria-expanded="opens ? open : undefined" :disabled="!opens" @click="click">
       <!-- At work, its own icon breathes instead of a spinner (the user's word, 15 Nov). -->
       <span :class="['icon', { breath: running }]" :data-shot="picture ? pictureKey : undefined">
@@ -119,6 +125,7 @@ const inputs = computed(() => inputLines(props.tool.input));
       <span v-else-if="picture && pictureSize" class="meta">{{ pictureSize }}</span>
       <span v-if="opens" :class="['chev', { down: open && !picture }]"><Icon name="chevron" :size="12" /></span>
     </button>
+    <button v-if="canvas" type="button" data-h="btn" class="canvas" :title="canvasTip(canvas)" @click="showCanvas(canvas.id)">{{ t("canvas.open") }}</button>
     <Collapse :show="open && !picture">
       <div v-if="tool.unchecked" class="why selectable" data-find>
         <ChatIcon name="shield" :size="13" />
@@ -190,6 +197,31 @@ const inputs = computed(() => inputLines(props.tool.input));
   font-size: 13px;
   text-align: left;
   cursor: default;
+}
+
+/* The canvas's button over the line's end, before its chevron; the line's words keep clear of it. */
+.tool-row.canvased {
+  position: relative;
+}
+
+.canvased .line .grow {
+  min-width: 130px;
+}
+
+.canvased .line .meta {
+  display: none;
+}
+
+.canvas {
+  position: absolute;
+  top: 4px;
+  right: 30px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  color: var(--claude-text);
 }
 
 .line:not(:disabled):hover {

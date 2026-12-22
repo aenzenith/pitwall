@@ -27,7 +27,7 @@ const ENTER_AFTER: Duration = Duration::from_millis(200);
 /// How many times more Codex's processes are read when its hook told of something meanwhile.
 const HEARD_AGAIN: usize = 3;
 /// The most of a message that is sent, as of the empty box's first prompt.
-const SEND_BYTES: usize = 100_000;
+pub(super) const SEND_BYTES: usize = 100_000;
 
 /// Why a tab was given nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -70,6 +70,10 @@ pub struct SendResult {
     pub id: u64,
     /// Why it was given nothing; none: it was written to.
     pub skipped: Option<SendSkip>,
+    /// Its text stands in the agent's input without its Return (a dialog opened in between): it is
+    /// never written a second time (`canvas.rs`).
+    #[serde(skip)]
+    pub pasted: bool,
 }
 
 /// How a tab takes the message.
@@ -134,6 +138,14 @@ impl Core {
         Ok(self.send_with(ids, &text, || self.reads_now()))
     }
 
+    /// `text` into tab `id` for the agent that runs in it, and for nothing else: a tab whose agent
+    /// ended, whatever it was opened as, is told as `Ended`, its shell given no line of it. None
+    /// when there is nothing to write. Off the main thread, as `send_to_tabs`.
+    pub(super) fn send_to_agent(self: &Arc<Self>, id: u64, text: &str) -> Option<SendResult> {
+        let text = message(text)?;
+        self.send_as(&[id], &text, false, || self.reads_now()).pop()
+    }
+
     /// The running sessions now, read afresh (`running_afresh`), and again once what Codex's hook
     /// just wrote was heard, which the watcher takes in only a moment later.
     /// Codex runs its hook before it shows a permission's dialog, so one on screen is heard here,
@@ -155,6 +167,11 @@ impl Core {
     /// `send_to_tabs` with the readings `read` gives: once before the tabs are written to, and once
     /// more before the agents' Return.
     pub(super) fn send_with(self: &Arc<Self>, ids: &[u64], text: &str, read: impl Fn() -> Reads) -> Vec<SendResult> {
+        self.send_as(ids, text, true, read)
+    }
+
+    /// `send_with`, a shell given its lines only while `shells`.
+    fn send_as(self: &Arc<Self>, ids: &[u64], text: &str, shells: bool, read: impl Fn() -> Reads) -> Vec<SendResult> {
         let mut seen = HashSet::new();
         let ids: Vec<u64> = ids.iter().copied().filter(|id| seen.insert(*id)).collect();
         let mut results = Vec::with_capacity(ids.len());
@@ -168,6 +185,7 @@ impl Core {
                     waiting.push(id);
                     None
                 }
+                Ok(Way::Lines) if !shells => Some(SendSkip::Ended),
                 Ok(Way::Lines) => {
                     self.write_terminal(id, &lines(text));
                     None
@@ -178,7 +196,7 @@ impl Core {
                 }
                 Err(skip) => Some(skip),
             };
-            results.push(SendResult { id, skipped });
+            results.push(SendResult { id, skipped, pasted: false });
         }
 
         // The agents' Return, once the paste was read apart; judged again, so that a dialog that
@@ -191,6 +209,7 @@ impl Core {
                     Ok(Way::Paste) => self.write_terminal(id, "\r"),
                     other => {
                         if let Some(result) = results.iter_mut().find(|result| result.id == id) {
+                            result.pasted = true;
                             result.skipped = Some(other.err().unwrap_or(SendSkip::Unknown));
                         }
                     }

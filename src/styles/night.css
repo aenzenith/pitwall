@@ -1,6 +1,6 @@
 /* The night ground (Gece dili): the main window in the dark theme stands on the road
    (window/night/NightGround), and what lies over it is glass, hairlines and faint fills, rather
-   than grey boxes. Only the dark set, and only the main window and the terminals' window, whose
+   than grey boxes. Only the dark set, and only the main window, the terminals' window and the canvases', whose
    panel is the main window's own, standing on the HUD kit's plain night (lib/hud/bare) rather than
    the road: the light theme keeps its own grounds, and the other windows (the popover, the
    switcher, the mini tower) take only the softer lines at the end of this file.
@@ -16,7 +16,7 @@
    `.night` (a picture shown large, a badge on a picture) keeps tokens.css's values: it is not
    selected here. */
 
-:root:is([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] {
+:root:is([data-surface="main"], [data-surface="terminals"], [data-surface="canvas"])[data-theme="dark"] {
   /* Grounds. */
   --bg-app: #07090d;
   --bg-solid: #0e1117;
@@ -154,11 +154,11 @@
    placed on the window (`position: fixed`: InfoPopover, ProjectPicker, GivePanel…), and those
    would open in the wrong place. The element is positioned already (a dialog, a fixed menu); one
    that blurs less says so with `--night-glass-blur`. */
-:root:is([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] .night-glass {
+:root:is([data-surface="main"], [data-surface="terminals"], [data-surface="canvas"])[data-theme="dark"] .night-glass {
   isolation: isolate;
 }
 
-:root:is([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] .night-glass::before {
+:root:is([data-surface="main"], [data-surface="terminals"], [data-surface="canvas"])[data-theme="dark"] .night-glass::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -178,19 +178,19 @@
 /* The chat stands on the terminals' solid ground (`--bg-log`), and its cards are raised on it as
    they were: a question's, a dialog's, the plan's, the list of tasks and the details card that lies
    over the conversation, which must hide what it covers. */
-:root:is([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] .chat-view {
+:root:is([data-surface="main"], [data-surface="terminals"], [data-surface="canvas"])[data-theme="dark"] .chat-view {
   --bg-panel: #16181d;
 }
 
 /* The window's own ground is the road (NightGround, behind everything); with the ground plain or
    no WebGL 2, NightGround draws a still night instead. The terminals' window's is the kit's plain
    night (lib/hud/bare: #hud-ground); this is what shows before it stands. */
-html:is([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] body {
+html:is([data-surface="main"], [data-surface="terminals"], [data-surface="canvas"])[data-theme="dark"] body {
   background: #05070b;
 }
 
 /* The other windows in the dark set: the same faint white lines; their grounds stay as they are. */
-:root:not([data-surface="main"], [data-surface="terminals"])[data-theme="dark"] {
+:root:not([data-surface="main"], [data-surface="terminals"], [data-surface="canvas"])[data-theme="dark"] {
   --line-soft: rgba(255, 255, 255, 0.05);
   --line: rgba(255, 255, 255, 0.075);
   --line-card: rgba(255, 255, 255, 0.085);

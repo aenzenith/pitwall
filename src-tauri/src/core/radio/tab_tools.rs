@@ -646,6 +646,12 @@ impl Core {
     /// terminal's with `claude --resume` (`codex resume`) at its shell's prompt, a chat whose
     /// process ended as its Restart does. Never a session that runs elsewhere, nor into a shell
     /// that runs a program. With `text`, that message once the agent is up.
+    /// `tab_wake` for the core itself (an answer that waits for the session, `canvas.rs`): whether
+    /// the session of tab `id` is starting again in it.
+    pub(in crate::core) fn radio_wake_tab(self: &Arc<Self>, project: &str, id: u64) -> bool {
+        self.radio_project(project).is_some_and(|project| !self.radio_tab_wake(&project, &serde_json::json!({ "tab": id })).0.error)
+    }
+
     fn radio_tab_wake(self: &Arc<Self>, project: &ProjectView, args: &Value) -> Outcome {
         let Some(id) = args.get("tab").and_then(Value::as_u64) else {
             return refused("`tab` is the tab's id, as tab_list gives it.");

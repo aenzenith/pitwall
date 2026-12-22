@@ -3202,3 +3202,113 @@ pub async fn mail_agent_draft(app: AppHandle, id: String, path: Option<String>, 
 pub fn mail_agent_cancel(state: State<'_, AppState>) {
     state.core.mail_agent_cancel();
 }
+
+/* ---------- the canvases' window (`canvas.rs`, `core/canvas.rs`) ---------- */
+
+/// Brings the canvases' window up, on canvas `id` when there is one: the sidebar's row, "Open the
+/// canvas" in a chat or a pane's head. The main window's and the terminals' alone.
+#[tauri::command]
+pub fn canvas_window(app: AppHandle, id: Option<String>) {
+    crate::canvas::open(&app, id.as_deref());
+}
+
+/// ⇧⌘L.
+#[tauri::command]
+pub fn canvas_toggle(app: AppHandle) {
+    crate::canvas::toggle(&app);
+}
+
+/// The word the canvases' window shows with every other command of its (`canvas::pass`).
+#[tauri::command]
+pub fn canvas_pass() -> Result<String, String> {
+    crate::canvas::pass().ok_or_else(|| "not this window's".to_string())
+}
+
+async fn canvas_off_thread<T: Send + 'static>(app: AppHandle, act: impl FnOnce(std::sync::Arc<crate::core::Core>) -> T + Send + 'static) -> Result<T, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || act(core)).await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn canvas_open(app: AppHandle, id: String) -> Result<Option<crate::core::Canvas>, String> {
+    canvas_off_thread(app, move |core| core.canvas_open(&id)).await
+}
+
+/// A file of the Downloads folder, by its name as `canvas_files` gave it.
+#[tauri::command]
+pub async fn canvas_open_file(app: AppHandle, name: String) -> Result<crate::core::Canvas, String> {
+    canvas_off_thread(app, move |core| core.canvas_open_file(&name)).await
+}
+
+#[tauri::command]
+pub async fn canvas_files(app: AppHandle) -> Result<Vec<crate::core::CanvasFile>, String> {
+    canvas_off_thread(app, |core| core.canvas_files()).await
+}
+
+/// When the file of each page open was last written; one that is gone gives 0.
+#[tauri::command]
+pub async fn canvas_stamps(app: AppHandle, pages: Vec<String>) -> Result<std::collections::HashMap<String, u64>, String> {
+    canvas_off_thread(app, move |_| crate::canvas::stamps(&pages)).await
+}
+
+#[tauri::command]
+pub fn canvas_page_close(page: String) {
+    crate::canvas::close_page(&page);
+}
+
+/// The user's decision, to the session that asked. Where it stands then is in the snapshot.
+#[tauri::command]
+pub async fn canvas_send(app: AppHandle, id: String, decision: crate::core::Decision) -> Result<(), String> {
+    canvas_off_thread(app, move |core| core.canvas_send(&id, &decision)).await?
+}
+
+/// Takes a held answer back; false when it went meanwhile.
+#[tauri::command]
+pub fn canvas_let_go(state: State<'_, AppState>, id: String) -> bool {
+    state.core.canvas_let_go(&id)
+}
+
+#[tauri::command]
+pub async fn canvas_resume(app: AppHandle, id: String) -> Result<(), String> {
+    canvas_off_thread(app, move |core| core.canvas_resume(&id)).await?
+}
+
+/// The answer's text on the clipboard; false when there is nothing to copy.
+#[tauri::command]
+pub fn canvas_copy(app: AppHandle, state: State<'_, AppState>, id: String, decision: crate::core::Decision) -> bool {
+    let text = state.core.canvas_text(&id, &decision);
+    let some = text.is_some();
+    if let Some(text) = text {
+        crate::copy_text(&app, text);
+    }
+    some
+}
+
+#[tauri::command]
+pub fn canvas_dismiss(state: State<'_, AppState>, id: String) {
+    state.core.canvas_dismiss(&id);
+}
+
+/// A link of a canvas, in the browser: only at the user's click on Pitwall's own button.
+#[tauri::command]
+pub fn canvas_link(state: State<'_, AppState>, url: String) -> Result<(), String> {
+    // The page names it, so only a web address: no file, no app's own scheme.
+    if !tauri::Url::parse(&url).is_ok_and(|url| matches!(url.scheme(), "http" | "https")) {
+        return Err(t!("canvas.error.link"));
+    }
+    state.core.open_url(&url)
+}
+
+/// The page itself in the browser: the file of a page open in the window, and no other.
+#[tauri::command]
+pub fn canvas_browser(app: AppHandle, page: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+
+    let file = crate::canvas::file_of(&page).and_then(|file| tauri::Url::from_file_path(file).ok()).ok_or_else(|| t!("canvas.error.gone"))?;
+    app.opener().open_url(file.as_str(), None::<&str>).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn canvas_hide(app: AppHandle) {
+    crate::canvas::hide(&app);
+}

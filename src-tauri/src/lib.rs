@@ -58,6 +58,7 @@ mod calendar;
 mod hosts;
 mod handover;
 mod mail;
+mod canvas;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -83,6 +84,8 @@ pub const MAIN: &str = "main";
 pub const SWITCHER: &str = "switcher";
 /// The terminal panel's own window, while it stands there (`terminals.rs`).
 pub const TERMINALS: &str = "terminals";
+/// The canvases' window (`canvas.rs`).
+pub const CANVAS: &str = "canvas";
 
 pub struct AppState {
     pub core: Arc<Core>,
@@ -246,6 +249,8 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
             tray::show_main(app);
             let _ = app.emit("reveal-mail", serde_json::json!({ "id": id }));
         }
+        // A click on a canvas's banner: its own window, on that canvas.
+        CoreEvent::RevealCanvas(id) => canvas::open(app, id.as_deref()),
     }
 }
 
@@ -327,6 +332,20 @@ fn open_link(app: &AppHandle, url: &str) {
     }
 }
 
+/// Every window's commands, past the gate the canvases' window has: one it may not call
+/// (`canvas::lets`), or that comes without its page's word (`canvas::proven`), is refused before it runs.
+fn gated<R: tauri::Runtime>(handler: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        let (label, command) = (invoke.message.webview_ref().label(), invoke.message.command());
+        let word = invoke.message.headers().get(canvas::PASS_HEADER).and_then(|word| word.to_str().ok());
+        if canvas::lets(label, command) && canvas::proven(label, command, word) {
+            return handler(invoke);
+        }
+        invoke.resolver.reject("not this window's");
+        true
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// Passed by the login item, so a launch at login stays in the menu bar.
 const AUTOSTART_ARG: &str = "--autostart";
@@ -360,6 +379,11 @@ pub fn run() {
                 })
                 .build(),
         )
+        // The canvases' frames load from an address of their own (`canvas.rs`), read off the main thread.
+        .register_asynchronous_uri_scheme_protocol(canvas::SCHEME, |context, request, responder| {
+            let label = context.webview_label().to_string();
+            thread::spawn(move || responder.respond(canvas::serve(&label, request.uri().path())));
+        })
         .setup(|app| {
             // Menu bar app: no Dock icon until the window is opened.
             #[cfg(target_os = "macos")]
@@ -550,7 +574,7 @@ pub fn run() {
                 api.prevent_close();
                 let _ = window.hide();
                 windows::tell(window.app_handle(), MAIN, false);
-                if !terminals::up(window.app_handle()) {
+                if !terminals::up(window.app_handle()) && !canvas::up(window.app_handle()) {
                     tray::set_dock_visible(window.app_handle(), false);
                 }
             }
@@ -565,6 +589,13 @@ pub fn run() {
             }
             // Where it is left is where it comes back.
             WindowEvent::Moved(_) | WindowEvent::Resized(_) if window.label() == TERMINALS => terminals::frame_changed(window.app_handle()),
+            // The canvases' window is put away: what is picked in it and not sent stays in its page.
+            WindowEvent::CloseRequested { api, .. } if window.label() == CANVAS => {
+                api.prevent_close();
+                canvas::hide(window.app_handle());
+            }
+            WindowEvent::Destroyed if window.label() == CANVAS => windows::forget(CANVAS),
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) if window.label() == CANVAS => canvas::frame_changed(window.app_handle()),
             // Where the mini tower is left is where it comes back (`tower.rs`).
             WindowEvent::Moved(_) | WindowEvent::Resized(_) if window.label() == tower::LABEL => tower::frame_changed(window.app_handle()),
             // Folders dropped on the window become projects. On the window only: the mini tower
@@ -578,7 +609,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(gated(tauri::generate_handler![
             commands::get_state,
             commands::get_output,
             commands::pick_folder,
@@ -981,7 +1012,23 @@ pub fn run() {
             commands::mail_card_open,
             commands::mail_agent_draft,
             commands::mail_agent_cancel,
-        ])
+            commands::canvas_window,
+            commands::canvas_toggle,
+            commands::canvas_pass,
+            commands::canvas_open,
+            commands::canvas_open_file,
+            commands::canvas_files,
+            commands::canvas_stamps,
+            commands::canvas_page_close,
+            commands::canvas_send,
+            commands::canvas_let_go,
+            commands::canvas_resume,
+            commands::canvas_copy,
+            commands::canvas_dismiss,
+            commands::canvas_link,
+            commands::canvas_browser,
+            commands::canvas_hide,
+        ]))
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
@@ -992,6 +1039,7 @@ pub fn run() {
                 // written yet.
                 tower::flush(&state.core);
                 terminals::flush(&state.core);
+                canvas::flush(&state.core);
                 // What is open, for the next start; then every server goes.
                 state.core.save_last_session();
                 state.core.dispose();

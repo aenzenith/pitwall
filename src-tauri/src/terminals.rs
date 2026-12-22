@@ -37,10 +37,27 @@ const STILL: Duration = Duration::from_millis(400);
 static PANEL: Mutex<Option<String>> = Mutex::new(None);
 /// The window's next coming up gives it the keyboard.
 static KEYBOARD: AtomicBool = AtomicBool::new(false);
-/// Where the window was last seen standing, and when: written down once it has stood still.
-static LEFT: Mutex<Option<([i32; 4], Instant)>> = Mutex::new(None);
-/// A thread is waiting for it to stand still.
-static WRITING: AtomicBool = AtomicBool::new(false);
+/// Its place, watched until it stands still.
+static STILL_AT: Still = Still::new();
+
+/// Where a window was last seen standing, and when: written down once it has stood still. This
+/// window's, and the canvases' (`canvas.rs`).
+pub(crate) struct Still {
+    left: Mutex<Option<([i32; 4], Instant)>>,
+    /// A thread is waiting for it to stand still.
+    writing: AtomicBool,
+}
+
+impl Still {
+    pub(crate) const fn new() -> Self {
+        Self { left: Mutex::new(None), writing: AtomicBool::new(false) }
+    }
+
+    /// The place not written down yet, taken.
+    pub(crate) fn take(&self) -> Option<[i32; 4]> {
+        lock(&self.left).take().map(|(frame, _)| frame)
+    }
+}
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -159,7 +176,8 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, keyboard: bool, at: Option<[i32; 2]>
     };
     let _ = window.set_title(&t!("core.window.terminals"));
     if made || at.is_some() {
-        place(&window, at);
+        let left = app.try_state::<AppState>().and_then(|state| state.core.settings().terminal_place.window);
+        place(&window, at, left, false, Some(crate::core::Core::set_terminals_frame));
     }
     if let Some(state) = app.try_state::<AppState>() {
         let _ = window.set_always_on_top(state.core.settings().terminal_place.on_top);
@@ -228,7 +246,7 @@ pub fn closing<R: Runtime>(app: &AppHandle<R>) {
         }
     }
     let main = app.get_webview_window(MAIN).is_some_and(|main| main.is_visible().unwrap_or(false) || main.is_minimized().unwrap_or(false));
-    if !main {
+    if !main && !crate::canvas::up(app) {
         tray::set_dock_visible(app, false);
     }
 }
@@ -274,10 +292,20 @@ fn settle(left: Option<Rect>, at: Option<(f64, f64)>, over: Option<Rect>, screen
     })
 }
 
-/// Puts the window where it stands as it is made (`settle`); one let go at a point is left there
-/// from now on.
+/// What a window let go at a point is told of where it was put.
+pub(crate) type Put = fn(&crate::core::Core, [i32; 4]);
+
+/// The main window's frame a little smaller, all round: where the canvases' window comes up first.
+fn within_main(over: Rect, scale: f64) -> Rect {
+    let (x, y) = (28.0 * scale, 32.0 * scale);
+    Rect { x: over.x + x, y: over.y + y, w: over.w - 2.0 * x, h: over.h - 2.0 * y }
+}
+
+/// Puts the window where it stands as it is made (`settle`): where it was `left`, else over the
+/// main window (`inside`: as large as that one, a little in); one let go at a point is left there
+/// from now on, which `put` writes down.
 #[cfg(target_os = "macos")]
-fn place<R: Runtime>(window: &WebviewWindow<R>, at: Option<[i32; 2]>) {
+pub(crate) fn place<R: Runtime>(window: &WebviewWindow<R>, at: Option<[i32; 2]>, left: Option<[i32; 4]>, inside: bool, put: Option<Put>) {
     let Ok(ns_window) = window.ns_window() else {
         return;
     };
@@ -294,21 +322,21 @@ fn place<R: Runtime>(window: &WebviewWindow<R>, at: Option<[i32; 2]>) {
         let (screens, top) = tower::mac::screens(mtm);
         // SAFETY: as in `tray::focus_alone`: the main window's NSWindow, on the main thread.
         let over = main.map(|main| tower::mac::frame(unsafe { &*(main as *const NSWindow) }, top));
-        let left = state.core.settings().terminal_place.window.map(Rect::of);
+        let left = left.map(Rect::of).or_else(|| over.filter(|_| inside).map(|over| within_main(over, 1.0)));
         let at = at.map(|[x, y]| (f64::from(x), f64::from(y)));
         let Some(to) = settle(left, at, over, &screens, 1.0) else {
             return;
         };
         // SAFETY: as above, this window's.
         tower::mac::set_frame(unsafe { &*(ns_window as *const NSWindow) }, to, top);
-        if at.is_some() {
-            state.core.set_terminals_frame(to.rounded());
+        if let Some(put) = put.filter(|_| at.is_some()) {
+            put(&state.core, to.rounded());
         }
     });
 }
 
 #[cfg(not(target_os = "macos"))]
-fn place<R: Runtime>(window: &WebviewWindow<R>, at: Option<[i32; 2]>) {
+pub(crate) fn place<R: Runtime>(window: &WebviewWindow<R>, at: Option<[i32; 2]>, left: Option<[i32; 4]>, inside: bool, put: Option<Put>) {
     use tauri::{PhysicalPosition, PhysicalSize};
 
     let app = window.app_handle();
@@ -320,7 +348,7 @@ fn place<R: Runtime>(window: &WebviewWindow<R>, at: Option<[i32; 2]>) {
     // The page's point is in its CSS pixels.
     let page = main.as_ref().and_then(|main| main.scale_factor().ok()).unwrap_or(1.0);
     let at = at.map(|[x, y]| (f64::from(x) * page, f64::from(y) * page));
-    let left = state.core.settings().terminal_place.window.map(Rect::of);
+    let left = left.map(Rect::of).or_else(|| over.filter(|_| inside).map(|over| within_main(over, page)));
     let scale = window.scale_factor().unwrap_or(1.0);
     let Some(to) = settle(left, at, over, &tower::screens(app), scale) else {
         return;
@@ -332,8 +360,8 @@ fn place<R: Runtime>(window: &WebviewWindow<R>, at: Option<[i32; 2]>) {
     let (w, h) = ((to.w.round() as u32).saturating_sub(edge_w), (to.h.round() as u32).saturating_sub(edge_h));
     let _ = window.set_size(PhysicalSize::new(w.max(1), h.max(1)));
     let _ = window.set_position(PhysicalPosition::new(to.x.round() as i32, to.y.round() as i32));
-    if at.is_some() {
-        state.core.set_terminals_frame(to.rounded());
+    if let Some(put) = put.filter(|_| at.is_some()) {
+        put(&state.core, to.rounded());
     }
 }
 
@@ -341,7 +369,12 @@ fn place<R: Runtime>(window: &WebviewWindow<R>, at: Option<[i32; 2]>) {
 /// close and after a restart. Only while it shows as a window: not minimised, nor full screen (nor
 /// maximised, off macOS).
 pub fn frame_changed<R: Runtime>(app: &AppHandle<R>) {
-    let Some(window) = app.get_webview_window(TERMINALS) else {
+    follow_frame(app, TERMINALS, &STILL_AT, crate::core::Core::set_terminals_frame);
+}
+
+/// `frame_changed` of the window `label`: its place, watched in `still`, is written by `put`.
+pub(crate) fn follow_frame<R: Runtime>(app: &AppHandle<R>, label: &str, still: &'static Still, put: Put) {
+    let Some(window) = app.get_webview_window(label) else {
         return;
     };
     let maximized = cfg!(not(target_os = "macos")) && window.is_maximized().unwrap_or(false);
@@ -352,27 +385,27 @@ pub fn frame_changed<R: Runtime>(app: &AppHandle<R>) {
         return;
     };
 
-    *lock(&LEFT) = Some((frame, Instant::now()));
-    if WRITING.swap(true, Ordering::SeqCst) {
+    *lock(&still.left) = Some((frame, Instant::now()));
+    if still.writing.swap(true, Ordering::SeqCst) {
         return;
     }
 
     let app = app.clone();
     thread::spawn(move || loop {
         thread::sleep(STILL);
-        let mut left = lock(&LEFT);
+        let mut left = lock(&still.left);
         match *left {
             Some((_, at)) if at.elapsed() < STILL => {}
             Some((frame, _)) => {
                 *left = None;
                 drop(left);
                 if let Some(state) = app.try_state::<AppState>() {
-                    state.core.set_terminals_frame(frame);
+                    put(&state.core, frame);
                 }
             }
             // Under the lock: a move after this starts a thread of its own.
             None => {
-                WRITING.store(false, Ordering::SeqCst);
+                still.writing.store(false, Ordering::SeqCst);
                 return;
             }
         }
@@ -381,7 +414,7 @@ pub fn frame_changed<R: Runtime>(app: &AppHandle<R>) {
 
 /// The app is on its way out: a place still waiting to stand still is written now.
 pub fn flush(core: &crate::core::Core) {
-    if let Some((frame, _)) = lock(&LEFT).take() {
+    if let Some(frame) = STILL_AT.take() {
         core.set_terminals_frame(frame);
     }
 }

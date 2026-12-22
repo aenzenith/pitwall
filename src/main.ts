@@ -82,12 +82,13 @@ const surfaces = {
   switcher: () => import("./switcher/Switcher.vue"),
   tower: () => import("./tower/Tower.vue"),
   terminals: () => import("./terminals/TerminalsApp.vue"),
+  canvas: () => import("./canvas/CanvasApp.vue"),
 } as const;
 const surface = surfaces[label as keyof typeof surfaces] ?? (() => import("./window/WindowApp.vue"));
 
-// The popover, the quick switcher and the terminals' window draw the HUD kit on a canvas of their own
+// The popover, the quick switcher, the terminals' window and the canvases' draw the HUD kit on a canvas of their own
 // (no road): made before their page mounts, so its first show finds the light ready (lib/hud/bare).
-if (label === "popover" || label === "switcher" || label === "terminals") mountBare(label === "terminals");
+if (label === "popover" || label === "switcher" || label === "terminals" || label === "canvas") mountBare(label === "terminals" || label === "canvas");
 
 // The state is asked for while the surface's code comes in, and the page mounts once both are in
 // and the language the state names is read, so its first frame speaks it. A state that is slow

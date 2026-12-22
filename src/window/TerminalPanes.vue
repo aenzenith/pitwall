@@ -41,6 +41,7 @@ import { attach, fitView, lent, tabAccountLabel, terminalTip } from "../lib/term
 import type { EmptyStart } from "../lib/terminalEmpty";
 import type { AgentStartChoice, Project, Shell, ShellChoice, TerminalView } from "../lib/types";
 
+import CanvasButton from "./CanvasButton.vue";
 import ChatView from "./chat/ChatView.vue";
 import TerminalEmpty from "./TerminalEmpty.vue";
 import TerminalFind from "./TerminalFind.vue";
@@ -565,6 +566,7 @@ defineExpose({ placed, shown, seen, rectOf, dropAt, focusEmpty });
           <ClaudeDot v-if="live.has(pane.leaf.terminal) && !views.get(pane.leaf.terminal)?.rest" :live="live.get(pane.leaf.terminal)" />
           <span v-if="live.get(pane.leaf.terminal)?.phase === 'waiting'" class="wait">{{ live.get(pane.leaf.terminal)?.text }}</span>
           <span class="grow"></span>
+          <CanvasButton :tab="pane.leaf.terminal" />
           <span class="tools">
             <button
               type="button"

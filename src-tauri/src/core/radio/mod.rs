@@ -31,6 +31,7 @@ use super::*;
 use crate::mcp::{self, receive, same_secret, send, Call, Endpoint, Hello, Reply, Timed, Welcome, TOOLS};
 
 mod board_tools;
+mod canvas_tools;
 mod lap_tools;
 mod pilot_tools;
 mod tab_tools;
@@ -202,6 +203,9 @@ pub enum CallResult {
     TabPinned { name: String, pinned: bool },
     /// A chat kept awake, or let sleep again (`awake` false), by its name.
     TabAwake { name: String, awake: bool },
+    /// A canvas put up for the user, by its title; the answers read, how many.
+    CanvasShown { title: String },
+    CanvasAnswers { count: usize },
     Refused,
 }
 
@@ -252,7 +256,7 @@ fn answers(inner: &Inner, agent: Agent) -> bool {
 /// The tools there are (`mcp::TOOLS`), for their rows in Settings. Nothing is asked for it: the
 /// rows stand before Claude Code's CLI has said how the radio stands (`Core::radio_state`).
 pub fn radio_tools() -> Vec<RadioTool> {
-    TOOLS.iter().map(|tool| RadioTool { name: tool.name, acts: tool.acts }).collect()
+    TOOLS.iter().filter(|tool| mcp::offered(tool.name)).map(|tool| RadioTool { name: tool.name, acts: tool.acts }).collect()
 }
 
 /// One caller being answered; counted while it is.

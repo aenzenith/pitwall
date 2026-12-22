@@ -6,6 +6,7 @@
 
 :root[data-surface="main"],
 :root[data-surface="terminals"],
+:root[data-surface="canvas"],
 :root[data-hud] {
   --ink: #e6e8eb; --strong: #f2f3f5; --lit: #fff; --soft: #c7ccd3; --muted: #8a919c; --faint: #7f8794; --dim: #6a717c; --off: #4c525c;
   --line: rgba(255, 255, 255, 0.075); --fill: rgba(255, 255, 255, 0.05); --shade: rgba(7, 10, 15, 0.94);
@@ -19,6 +20,7 @@
 
 :root[data-surface="main"][data-theme="light"],
 :root[data-surface="terminals"][data-theme="light"],
+:root[data-surface="canvas"][data-theme="light"],
 :root[data-hud][data-theme="light"] {
   --ink: #1b1e24; --strong: #0f1114; --lit: #0f1114; --soft: #343a43; --muted: #4f5661; --faint: #626974; --dim: #747b86; --off: #a3a9b2;
   --line: rgba(20, 24, 32, 0.1); --fill: rgba(20, 24, 32, 0.05); --shade: rgba(246, 247, 249, 0.96);
@@ -44,8 +46,8 @@
 :root[data-hud][data-platform="linux"] #hud-gl, :root[data-hud][data-platform="linux"] #hud-ground { clip-path: none; border-radius: 0; }
 /* The terminals' window is a window of the system's, opaque, its corners and edges the system's: its
    ground fills it square, under the kit's light and under the CSS glass alike. */
-:root[data-hud][data-surface="terminals"] { --hud-cut: 0px; }
-:root[data-hud][data-surface="terminals"]:not(.h-gl) #hud-ground { border-radius: 0; }
+:root[data-hud]:is([data-surface="terminals"], [data-surface="canvas"]) { --hud-cut: 0px; }
+:root[data-hud]:is([data-surface="terminals"], [data-surface="canvas"]):not(.h-gl) #hud-ground { border-radius: 0; }
 :root[data-hud]:not(.h-gl) #hud-gl { display: none; }
 :root[data-hud] #app { position: relative; z-index: 1; }
 

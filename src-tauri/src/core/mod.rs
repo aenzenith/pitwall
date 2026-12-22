@@ -87,6 +87,8 @@ mod chat;
 mod plugins;
 mod clickup;
 mod calendar;
+mod canvas;
+pub use canvas::{Canvas, CanvasFile, CanvasView, Decision};
 mod hosts;
 mod phone;
 pub use phone::{PhoneMark, PhoneStatus};
@@ -202,6 +204,8 @@ pub enum CoreEvent {
     MailOutbox(Vec<mail::OutboxView>),
     /// Show the Posta page, with this mail open when there is one (a click on its banner).
     RevealMail(Option<String>),
+    /// Bring the canvases' window up, on this canvas when there is one (a click on its banner).
+    RevealCanvas(Option<String>),
     /// Show the Turlar page with this run's dialog open, its terminal there (a click on the banner
     /// of what a lap's session waits on, `lap_waits`).
     RevealLap(String),
@@ -393,6 +397,8 @@ struct Inner {
     mail: mail::MailSummary,
     /// The tabs a phone watches or writes in (`phone/`), for the window's marks. Memory only.
     phone_marks: Vec<phone::PhoneMark>,
+    /// The canvases the agents put up and what became of their answers (`canvas.rs`).
+    canvases: canvas::Canvases,
 }
 
 pub struct Core {
@@ -431,6 +437,8 @@ pub struct Core {
     /// A round of `fetch_remotes` goes.
     fetch_busy: AtomicBool,
     /// The calendars are being read (`calendar.rs`).
+    /// Answers to the canvases are being tried again (`canvas.rs`).
+    canvas_busy: AtomicBool,
     calendar_busy: AtomicBool,
     /// Held while the pids file is built and written, so it is never stale or torn.
     pids_lock: Mutex<()>,
@@ -538,6 +546,7 @@ impl Core {
         let bitbucket_token = hosts.summary();
         let holds = hold::Holds::new(cfg.settings_file.parent().unwrap_or(Path::new(".")));
         let mail = mail::Mail::load(&cfg.settings_file);
+        let canvases = canvas::Canvases::load(&cfg.settings_file, now_ms());
         let cfg_dir = cfg.settings_file.parent().unwrap_or(Path::new(".")).to_path_buf();
         // Every event goes past the phone app's door first, whichever clone of the sink sends it
         // (a chat's reader and the outputs' flush hold their own).
@@ -554,6 +563,7 @@ impl Core {
                 hooks: HashMap::from([(Agent::Claude, agents::HookSeen::of_claude(hook_status.installed, hook_status.outdated))]),
                 board_unsaved: board.read_only(),
                 clickup: clickup_summary,
+                canvases,
                 bitbucket_token,
                 whats_new,
                 found,
@@ -576,6 +586,7 @@ impl Core {
             git_busy: AtomicBool::new(false),
             fetch_busy: AtomicBool::new(false),
             calendar_busy: AtomicBool::new(false),
+            canvas_busy: AtomicBool::new(false),
             pids_lock: Mutex::new(()),
             published: Mutex::new(Vec::new()),
             published_apart: Mutex::new(None),
@@ -710,6 +721,8 @@ impl Core {
         self.hosts_tick(tick);
         // Posta: its watchers as the settings say, the outbox's due mail, the bonds (`mail/`).
         self.mail_tick(tick);
+        // An answer held for its session is tried again, off this thread (`canvas.rs`).
+        self.canvas_tick(tick);
 
         // A lap whose moment came runs (`laps/`), and the laps' tabs no one needs close.
         self.laps_due();

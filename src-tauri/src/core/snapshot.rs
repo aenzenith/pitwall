@@ -155,6 +155,10 @@ pub struct Snapshot {
     pub assistant: super::AssistantView,
     /// The tabs a phone watches or writes in, for their marks (`phone/`).
     pub phone_tabs: Vec<super::PhoneMark>,
+    /// The canvases the agents put up, the newest last (`canvas.rs`): never a question or an answer.
+    pub canvases: Vec<super::CanvasView>,
+    /// The canvases' window is there on this system (`crate::canvas::supported`).
+    pub canvas_window: bool,
 }
 
 /// The last `Snapshot::seq` given.
@@ -323,6 +327,8 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         mail: inner.settings.integrations.mail.on.then(|| inner.mail.clone()),
         assistant: super::assistant::assistant_view(inner),
         phone_tabs: inner.phone_marks.clone(),
+        canvases: super::canvas::views(inner),
+        canvas_window: crate::canvas::supported(),
     }
 }
 

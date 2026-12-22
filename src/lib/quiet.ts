@@ -17,6 +17,7 @@ const DEFAULTS: NotificationSettings = {
   longTurn: true,
   longTurnMinutes: 20,
   deps: false,
+  canvas: true,
   muted: [],
   quietHours: { on: false, from: "22:00", to: "08:00" },
   questionsThrough: true,
@@ -32,7 +33,7 @@ export const quiet = computed<Quiet | null>(() => snapshot.value?.quiet ?? null)
 export const missed = computed<Missed[]>(() => snapshot.value?.missed ?? []);
 
 /** The events a notification can be switched on and off for, in the order Settings lists them. */
-export type NotifyEvent = "claude" | "serverCrashed" | "command" | "longTurn" | "deps" | "fuel";
+export type NotifyEvent = "claude" | "serverCrashed" | "command" | "longTurn" | "deps" | "fuel" | "canvas";
 
 export const EVENTS: Array<{ id: NotifyEvent; label: Key }> = [
   { id: "claude", label: "notifications.claude" },
@@ -41,6 +42,7 @@ export const EVENTS: Array<{ id: NotifyEvent; label: Key }> = [
   { id: "longTurn", label: "notifications.longTurn" },
   { id: "deps", label: "notifications.deps" },
   { id: "fuel", label: "notifications.fuel" },
+  { id: "canvas", label: "notifications.canvas" },
 ];
 
 /** The lengths of a turn Settings offers to be told of, in minutes (`LONG_TURN_MINUTES` in the
@@ -59,6 +61,7 @@ export const longTurnMinutes = computed(() => {
 export function eventOn(event: NotifyEvent): boolean {
   if (event === "claude") return snapshot.value?.settings.notify ?? true;
   if (event === "fuel") return snapshot.value?.settings.fuelAlert ?? true;
+  if (event === "canvas") return notifications.value.canvas ?? true;
   return notifications.value[event];
 }
 
@@ -109,6 +112,7 @@ const LINES: Record<SignalKind, Key | AgentKey> = {
   "review-asked": "missed.reviewAsked",
   "pr-done": "missed.prDone",
   "mail-new": "missed.mailNew",
+  "canvas-ready": "missed.canvasReady",
   update: "missed.update",
 };
 
@@ -143,7 +147,7 @@ export function missedName(entry: Missed): string {
 
 /** What a missed line's dot says: Claude's, something that broke, something that waits, or a thing done. */
 export function missedTone(kind: SignalKind): "claude" | "crash" | "warn" | "run" {
-  if (kind.startsWith("claude-") || kind === "card-review") return "claude";
+  if (kind.startsWith("claude-") || kind === "card-review" || kind === "canvas-ready") return "claude";
   if (kind === "server-crashed" || kind === "command-failed" || kind === "lap-failed") return "crash";
   return kind === "command-done" || kind === "lap-done" ? "run" : "warn";
 }

@@ -12,7 +12,7 @@ use std::time::Duration;
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Listener, Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
 
-use crate::{tray, MAIN, SWITCHER, TERMINALS};
+use crate::{tray, CANVAS, MAIN, SWITCHER, TERMINALS};
 
 /// Should a page never say it is ready, its window comes up after this anyway.
 const FALLBACK: Duration = Duration::from_secs(3);
@@ -62,8 +62,12 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
 
 /// Whether a window may go to `url`: only to Pitwall's own pages. Nothing a window shows (a
 /// project's Markdown in the Files window, say) takes it to another site or file; a web address
-/// opens in the browser through `open_url`, never in a window.
-fn own_page(url: &tauri::Url, dev: Option<&tauri::Url>) -> bool {
+/// opens in the browser through `open_url`, never in a window. The canvases' window alone
+/// (`canvases`) has frames that go to a canvas's own address (`canvas.rs`).
+fn own_page(url: &tauri::Url, dev: Option<&tauri::Url>, canvases: bool) -> bool {
+    if crate::canvas::is_canvas(url) {
+        return canvases;
+    }
     match url.scheme() {
         "tauri" => true,
         // Windows and Android serve the app from here; a dev build's pages come from its dev
@@ -87,11 +91,11 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
     // the switcher is opaque there and its page paints the whole window.
     #[cfg(target_os = "linux")]
     let config = tauri::utils::config::WindowConfig { transparent: false, ..config };
-    // Windows: the main window and the terminals' window draw their own title bar (window/TitleBar),
+    // Windows: the main window, the terminals' window and the canvases' draw their own title bar (window/TitleBar),
     // the system's is off. Their edges, shadow, corners and resizing stay the system's (the shadow
     // is on by default).
     #[cfg(windows)]
-    let config = if label == MAIN || label == TERMINALS { tauri::utils::config::WindowConfig { decorations: false, ..config } } else { config };
+    let config = if label == MAIN || label == TERMINALS || label == CANVAS { tauri::utils::config::WindowConfig { decorations: false, ..config } } else { config };
     // No window opens the Web Inspector, a dev build's neither: no "Inspect Element" in the
     // browser menu of a text field or selectable text, no F12 or Ctrl+Shift+I on Windows, nothing
     // for Safari's Develop menu. Tauri's own ⌥⌘I goes through `internal_toggle_devtools`, which
@@ -107,14 +111,19 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
         let dev = dev.clone();
         let opener = app.clone();
         let main = label == MAIN;
+        let canvases = label == CANVAS;
         WebviewWindowBuilder::from_config(app, &config).and_then(|builder| {
             #[cfg(target_os = "macos")]
             let builder = match frames {
                 Some(frames) => builder.with_webview_configuration(frames),
                 None => builder,
             };
+            // A canvas may make frames of its own, where what its page's script takes out is back
+            // (canvas/inject.js): every frame of its window starts with what
+            // closes the ways to the network that no policy does.
+            let builder = if canvases { builder.initialization_script_for_all_frames(crate::canvas::IN_FRAMES) } else { builder };
             builder
-                .on_navigation(move |url| own_page(url, dev.as_ref()))
+                .on_navigation(move |url| own_page(url, dev.as_ref(), canvases))
                 // No page makes a window. A link in a mail's body asks for one (its frame runs no
                 // script, so only a click on it does): the main window's goes to the browser
                 // through `open_url`, as any web address does.
@@ -130,6 +139,9 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
                 .on_page_load(|window, load| {
                     if load.event() == PageLoadEvent::Started {
                         pages().ready.retain(|l| l != window.label());
+                        if window.label() == CANVAS {
+                            crate::canvas::page_started();
+                        }
                     }
                 })
                 .build()
@@ -158,6 +170,10 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
         }
     };
 
+    #[cfg(windows)]
+    if label == CANVAS {
+        crate::canvas::seal(&window);
+    }
     #[cfg(target_os = "macos")]
     if panel {
         tray::make_panel(&window);
@@ -343,6 +359,7 @@ fn present<R: Runtime>(app: &AppHandle<R>, label: &str) {
         MAIN => tray::present_main(app),
         SWITCHER => tray::present_switcher(app),
         TERMINALS => crate::terminals::present(app),
+        CANVAS => crate::canvas::present(app),
         _ => {}
     }
 }
@@ -403,8 +420,8 @@ mod tests {
         let url = |text: &str| tauri::Url::parse(text).unwrap();
         let dev = url("http://localhost:1420/");
         for own in ["tauri://localhost/", "tauri://localhost/window.html", "http://tauri.localhost/", "https://tauri.localhost/index.html", "about:blank", "about:srcdoc"] {
-            assert!(own_page(&url(own), None), "{own} is Pitwall's");
-            assert!(own_page(&url(own), Some(&dev)), "{own} is Pitwall's");
+            assert!(own_page(&url(own), None, false), "{own} is Pitwall's");
+            assert!(own_page(&url(own), Some(&dev), false), "{own} is Pitwall's");
         }
         for away in [
             "https://evil.test/",
@@ -421,10 +438,13 @@ mod tests {
             "http://127.0.0.1:1420/",
             "https://localhost:1420/",
         ] {
-            assert!(!own_page(&url(away), Some(&dev)), "{away} must not be opened in a window");
+            assert!(!own_page(&url(away), Some(&dev), false), "{away} must not be opened in a window");
         }
         // The dev server, in a dev build only, and only when there is one.
-        assert_eq!(own_page(&url("http://localhost:1420/window.html"), Some(&dev)), cfg!(debug_assertions));
-        assert!(!own_page(&url("http://localhost:1420/"), None));
+        assert_eq!(own_page(&url("http://localhost:1420/window.html"), Some(&dev), false), cfg!(debug_assertions));
+        assert!(!own_page(&url("http://localhost:1420/"), None, false));
+        // A canvas's page, in the canvases' window alone.
+        assert!(own_page(&url("pitwall-canvas://localhost/ab12/"), None, true));
+        assert!(!own_page(&url("pitwall-canvas://localhost/ab12/"), None, false));
     }
 }

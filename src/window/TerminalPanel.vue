@@ -142,6 +142,7 @@ import { isAgent } from "../lib/types";
 import type { Agent, AgentStartChoice, ChatStartChoice, Project, SessionRow, Shell, ShellChoice, TerminalView } from "../lib/types";
 import { foldInto, growFrom, letKitGo, swapBox } from "../lib/winMotion";
 import AddMenu from "./AddMenu.vue";
+import CanvasButton from "./CanvasButton.vue";
 import ChatView from "./chat/ChatView.vue";
 import OutputLog from "./detail/OutputLog.vue";
 import OutputSearch from "./detail/OutputSearch.vue";
@@ -3405,6 +3406,8 @@ defineExpose({ openTerminal, closeShown });
       <!-- ⌃⇥: the tabs last looked at, every project's. -->
       <MruSwitcher v-if="hosting" :path="project.path" :current="active?.id ?? null" @pick="pickRecent" />
       <span class="grow"></span>
+      <!-- With no panes the tab shown has no head of its own: its canvas's button is here. -->
+      <CanvasButton v-if="!panesOn && !showsOutput && active" :tab="active.id" />
       <!-- The outputs, always at the right end, as one button with Pitwall's menu of them: the
            dev server's, then the commands' that ran. -->
       <OutputsMenu v-if="outputs.length" :items="outputs" :shown="showsOutput ? job : undefined" @pick="openOutput" />

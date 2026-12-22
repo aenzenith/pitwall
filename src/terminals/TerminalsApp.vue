@@ -4,11 +4,12 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import Icon from "../components/Icon.vue";
 import { connectAccounts } from "../lib/accounts";
+import { canvasKey } from "../lib/canvas";
 import { chatAsks } from "../lib/chat/open";
 import { t } from "../lib/i18n";
 import { focusPanel, panelPath, revealTab, terminalCollapsed } from "../lib/panel";
 import { followStand, keepPanelState, listenPanelAsks, standPanel, takePanelState } from "../lib/panelStand";
-import { closeChord, dragRegion, isWindows, terminalChord } from "../lib/platform";
+import { closeChord, dragRegion, isMac, isWindows, terminalChord } from "../lib/platform";
 import { api, connectDeps, connectSessions, panelPlace, snapshot } from "../lib/store";
 import StartChatDialog from "../window/chat/StartChatDialog.vue";
 import TerminalPanel from "../window/TerminalPanel.vue";
@@ -72,6 +73,7 @@ function onKey(event: KeyboardEvent): void {
     if (!event.repeat && !document.querySelector("dialog[open]")) focusPanel();
     return;
   }
+  if (canvasKey(event, isMac)) return;
   if (!closeChord(event) || event.defaultPrevented || document.querySelector("dialog[open]")) return;
   event.preventDefault();
   if (event.repeat) return;

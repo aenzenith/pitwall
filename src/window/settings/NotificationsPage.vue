@@ -24,6 +24,9 @@ async function flip(event: Event, send: (on: boolean) => Promise<unknown>, store
   }
 }
 
+/** The events listed: a canvas's only where its window is. */
+const events = computed(() => EVENTS.filter((event) => event.id !== "canvas" || snapshot.value?.canvasWindow));
+
 /** A switch's words: Claude's alone as they always were; once the places name agents, the switches
  * that cover every agent say so. */
 function labelOf(label: Key): Key {
@@ -103,7 +106,7 @@ function pickProject(event: MouseEvent): void {
 <template>
   <div class="notif">
     <div class="rows">
-      <template v-for="event in EVENTS" :key="event.id">
+      <template v-for="event in events" :key="event.id">
         <!-- A long turn's row holds its minutes too, picked beside the switch: the switch has a
              label of its own, so a press on a length is never a press on the switch. -->
         <div v-if="event.id === 'longTurn'" class="row">

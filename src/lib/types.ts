@@ -463,6 +463,10 @@ export type Folder = { name: string; path: string };
 
 export type Snapshot = {
   phoneTabs: Array<{ tab: number; writing: boolean; device: string }>;
+  /** The canvases agents put up (core/canvas.rs), the oldest first; answered ones stay a while. */
+  canvases: CanvasView[];
+  /** The canvases' window is there on this system. */
+  canvasWindow: boolean;
   /** Its place among the snapshots the core took: a window keeps the latest it has seen. */
   seq: number;
   projects: Project[];
@@ -1227,7 +1231,9 @@ export type SignalKind =
   | "pr-done"
   /** Posta's (core/mail): a new mail Settings › Integrations › Posta says to tell of; `detail` is
    * its sender's name. */
-  | "mail-new";
+  | "mail-new"
+  /** An agent put a canvas up (core/canvas.rs); `detail` is its title. */
+  | "canvas-ready";
 
 /** Something the user wasn't told while it was quiet. `path` and `name` are empty for what is
  * about no project (the fuel alert); a lap's may be a folder no listed project holds, named by
@@ -1442,6 +1448,8 @@ export type NotificationSettings = {
   /** After how many minutes one turn is told of; one of `LONG_TURN_MINUTES` (lib/quiet). */
   longTurnMinutes: number;
   deps: boolean;
+  /** An agent put a canvas up; none from an older core. */
+  canvas?: boolean;
   /** The muted projects' paths. */
   muted?: string[];
   /** Every day from `from` to `to` (`HH:MM`), when `on`. */
@@ -1502,10 +1510,54 @@ export type RadioResult =
   | { kind: "tabRenamed"; name: string }
   | { kind: "tabPinned"; name: string; pinned: boolean }
   | { kind: "tabAwake"; name: string; awake: boolean }
+  | { kind: "canvasShown"; title: string }
+  | { kind: "canvasAnswers"; count: number }
   | { kind: "refused" };
 
 /** One call a session made over the radio. */
 export type RadioCall = { at: number; tool: string; result: RadioResult };
+
+/* ---------- The canvases: pages agents show, and the decisions they ask for (core/canvas.rs) ---------- */
+
+/** Where a canvas's answer stands: for the user; held until a dialog closes or its session is up;
+ * its session ended, or runs outside Pitwall; typed but not sent; not given; sent. */
+export type CanvasStand = "waiting" | "dialog" | "starting" | "ended" | "away" | "unheard" | "typed" | "failed" | "sent";
+
+export type CanvasView = {
+  id: string;
+  title: string;
+  project: string;
+  projectName: string;
+  agent: Agent;
+  /** Its session's tab of the terminal panel, while there is one. */
+  tab?: number;
+  stand: CanvasStand;
+  /** How many decisions it asks for. */
+  questions: number;
+  /** When it was last put up (ms). */
+  at: number;
+};
+
+export type CanvasOption = { id: string; label: string; anchor?: string };
+export type CanvasPick = string | string[] | boolean | number;
+export type CanvasQuestion = {
+  id: string;
+  type: "single" | "yesno" | "multi" | "number" | "text";
+  question: string;
+  options?: CanvasOption[];
+  recommended?: CanvasPick;
+  unit?: string;
+  min?: number;
+  max?: number;
+};
+
+/** A canvas's page as its frame loads it, and when its file was last written (ms). */
+export type CanvasPage = { id: string; url: string; stamp: number };
+export type CanvasRefusal = "gone" | "notHtml" | "tooBig" | "unguarded";
+export type CanvasOpened = { title: string; file: string; questions: CanvasQuestion[]; page: CanvasPage | null; refusal: CanvasRefusal | null };
+/** An HTML file of the Downloads folder: its name and date alone. */
+export type CanvasFile = { name: string; at: number };
+export type CanvasDecision = { picks: Record<string, CanvasPick>; notes: Record<string, string>; free: string };
 
 /* ---------- The chequered flag: what is still open (flag_state) ---------- */
 

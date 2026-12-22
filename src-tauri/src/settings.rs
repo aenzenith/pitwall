@@ -670,6 +670,8 @@ pub struct Notifications {
     pub long_turn_minutes: u32,
     /// … when the Garage page finds something to install, or a migration that waits.
     pub deps: bool,
+    /// … when an agent put a canvas up that waits for decisions (`core/canvas.rs`).
+    pub canvas: bool,
     /// Projects nothing is told about, by path.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub muted: Vec<String>,
@@ -691,6 +693,7 @@ impl Default for Notifications {
             long_turn: true,
             long_turn_minutes: LONG_TURN_DEFAULT,
             deps: false,
+            canvas: true,
             muted: Vec::new(),
             quiet_hours: QuietHours::default(),
             questions_through: true,
@@ -748,7 +751,7 @@ impl Default for RadioSettings {
 
 impl RadioSettings {
     pub fn allows(&self, tool: &str) -> bool {
-        self.tools.get(tool).copied().unwrap_or(false)
+        crate::mcp::offered(tool) && self.tools.get(tool).copied().unwrap_or(false)
     }
 }
 
@@ -1123,6 +1126,10 @@ pub struct Settings {
     /// Where the terminal panel stands: docked, floating or in a window of its own.
     #[serde(default)]
     pub terminal_place: TerminalPlace,
+    /// Where the canvases' window was left (`canvas.rs`): x, y, width and height as the system
+    /// measures them. This Mac's own, in no backup.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub canvas_frame: Option<[i32; 4]>,
     /// What the empty terminal panel's box opened last (`is_terminal_start`: a shell, a chat or
     /// an agent), picked again at the next start; none until one is picked, and for a word
     /// that isn't one of them. This Mac's own, in no backup.
@@ -1718,6 +1725,7 @@ impl Default for Settings {
             files_fold_outside: true,
             panes_height: None,
             terminal_place: TerminalPlace::default(),
+            canvas_frame: None,
             terminal_start: None,
             rest_above: REST_ABOVE_DEFAULT,
             theme: "dark".into(),

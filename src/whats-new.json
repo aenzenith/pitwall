@@ -4,6 +4,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Canvases: agents show, you decide",
+        "tr": "Tuvaller: ajan gösterir, sen karar verirsin",
+        "de": "Canvases: Der Agent zeigt, du entscheidest",
+        "es": "Lienzos: el agente te enseña, tú decides",
+        "ru": "Холсты: агент показывает, вы решаете",
+        "ja": "キャンバス：エージェントが見せて、あなたが決める",
+        "zh-Hans": "画布：智能体展示，你来决定"
+      },
+      "body": {
+        "en": "When an agent makes a page to ask what you prefer, it opens in Pitwall instead of the browser. Pick beside it, press send, and your answer goes straight to the session.",
+        "tr": "Bir ajan fikrini sormak için sayfa hazırladığında artık tarayıcıda değil, Pitwall'da açılır. Yanında seçimini yapıp gönderirsin, yanıtın doğruca o oturuma gider.",
+        "de": "Baut ein Agent eine Seite, um dich nach deiner Meinung zu fragen, öffnet sie sich jetzt in Pitwall statt im Browser. Du wählst daneben aus, sendest, und die Antwort landet direkt in der Sitzung.",
+        "es": "Si un agente prepara una página para preguntarte qué prefieres, ahora se abre en Pitwall y no en el navegador. Eliges al lado, envías y la respuesta llega directa a la sesión.",
+        "ru": "Если агент сделал страницу, чтобы спросить ваше мнение, она откроется в Pitwall, а не в браузере. Выберите рядом, отправьте, и ответ сразу придёт в ту самую сессию.",
+        "ja": "エージェントがあなたの好みを聞くために作ったページが、ブラウザではなく Pitwall で開くようになりました。横で選んで送れば、答えはそのままセッションに届きます。",
+        "zh-Hans": "智能体做了页面想问你的意见时，现在会在 Pitwall 里打开，而不是浏览器。在旁边选好、点发送，回答就直接送到那个会话。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Pick whose fuel the Overview shows",
         "tr": "Genel bakışta kimin yakıtı görünsün, sen seç",
         "de": "Wähle, wessen Tank die Übersicht zeigt",

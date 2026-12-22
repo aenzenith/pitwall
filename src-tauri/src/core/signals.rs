@@ -83,6 +83,9 @@ pub enum SignalKind {
     /// sender's name (else address), `path` the project it is bound to (empty when none) and
     /// `name` that project's name, else "Posta". Its banner names the sender and the subject.
     MailNew,
+    /// An agent put a canvas up for the user's decisions (`canvas.rs`); `detail` is its title. Never
+    /// to the phone, which can't show it.
+    CanvasReady,
     /// A paired phone acted through the phone app's door (`phone/`): a signed act, or a write
     /// grant opened. Always a banner, whatever Settings, quiet or the project's mute say, and never
     /// to the phone's channel; `detail` is the phone's name.
@@ -274,6 +277,7 @@ fn decide(settings: &Settings, signal: &Signal, quiet: bool, again: bool) -> Ver
         RunGreen | PrDone => (true, None),
         // Posta's notify setting decided it before it came (`mail/watch.rs`).
         MailNew => (true, Some(&sounds.mail_new)),
+        CanvasReady => (own.canvas, None),
         PhoneActed => (true, None),
     };
     let sound = sound.filter(|id| !id.is_empty());
@@ -337,6 +341,8 @@ fn banner(signal: &Signal, paused: bool) -> Option<Banner> {
         FuelHigh | CardReview | Update => return None,
         // Worded by the checkpoint itself (`signal_with`), and by Posta (`signal_mail`).
         RunFailed | RunGreen | ReviewAsked | PrDone | MailNew => return None,
+        // Worded with its canvas's own id (`signal_canvas`).
+        CanvasReady => return None,
         // Worded by the phone's door (`signal_phone`).
         PhoneActed => return None,
         // The job's name; the project's (or the folder's) is the title.
@@ -359,7 +365,7 @@ fn miss(list: &mut Vec<Missed>, entry: Missed) {
     let same = |known: &Missed| {
         known.kind == entry.kind
             && (known.kind != SignalKind::FuelHigh || known.agent == entry.agent)
-            && (!known.kind.is_laps() || known.detail == entry.detail)
+            && (!(known.kind.is_laps() || known.kind == SignalKind::CanvasReady) || known.detail == entry.detail)
     };
     list.retain(|known| !(same_path(&known.path, &entry.path) && (same(known) || (known.kind.waits() && entry.kind.waits()))));
     list.insert(0, entry);
@@ -551,6 +557,14 @@ impl Core {
     pub(super) fn signal_mail(&self, signal: Signal, item: &str, title: String, body: String) {
         let id = format!("{BANNER}{}:{}{DETAIL}{item}", signal.kind.id(), signal.path);
         self.tell(vec![(Some(Banner { id, title, body }), signal)], true);
+    }
+
+    /// An agent put a canvas up (`canvas.rs`): its banner's body the title it gave, its id the
+    /// canvas's own, so that a click opens it.
+    pub(super) fn signal_canvas(&self, signal: Signal, canvas: &str) {
+        let id = format!("{BANNER}{}:{}{DETAIL}{canvas}", signal.kind.id(), signal.path);
+        let body = t!("core.signal.canvas", title = signal.detail.as_deref().unwrap_or_default());
+        self.tell(vec![(Some(Banner { id, title: signal.name.clone(), body }), signal)], false);
     }
 
     /// What a paired phone did (`phone/`): its banner's words given by the door, never to the
@@ -815,6 +829,7 @@ impl Core {
                 "command" => settings.notifications.command = on,
                 "longTurn" => settings.notifications.long_turn = on,
                 "deps" => settings.notifications.deps = on,
+                "canvas" => settings.notifications.canvas = on,
                 "fuel" => settings.fuel_alert = on,
                 _ => return Err(format!("unknown event: {event}")),
             }
@@ -926,6 +941,8 @@ impl Core {
             RunFailed | RunGreen | ReviewAsked | PrDone => self.emit(CoreEvent::RevealCheckpoint(path.to_string())),
             // Its banner's detail is the mail's id.
             MailNew => self.emit(CoreEvent::RevealMail(detail.map(str::to_string))),
+            // Its banner's detail is the canvas's id; a missed line's, its title, which finds none.
+            CanvasReady => self.emit(CoreEvent::RevealCanvas(detail.and_then(|detail| self.canvas_named(path, detail)))),
             // Settings › Telefon, where the phone is seen and cut off.
             PhoneActed => self.emit(CoreEvent::RevealPage("phone")),
         }
@@ -936,7 +953,8 @@ impl Core {
 mod tests {
     use super::*;
 
-    const KINDS: [SignalKind; 18] = [
+    const KINDS: [SignalKind; 19] = [
+        SignalKind::CanvasReady,
         SignalKind::ClaudeAsking,
         SignalKind::ClaudePermission,
         SignalKind::ClaudeFinished,

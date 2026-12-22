@@ -6,6 +6,8 @@
   <key>NSAppleEventsUsageDescription</key>
   <string>Pitwall brings forward the browser tab that already shows your project instead of opening another one.</string>
   <!-- Asked once, at the chat's first voice message: the take is written down on this Mac and never sent. -->
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Pitwall shows the pages agents write for you, and lists the HTML pages in your Downloads folder when you open its list of canvases. They are read on this Mac only and nothing is sent anywhere.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Pitwall listens while you record a voice message in the chat and writes it down on this Mac. Your voice is never sent anywhere.</string>
   <!-- Asked once, when the calendar is turned on in Settings › Integrations: the meetings on the

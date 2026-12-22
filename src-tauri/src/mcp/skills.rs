@@ -32,6 +32,7 @@ pub(super) const SKILLS: &[Skill] = &[
     Skill { name: "server", text: include_str!("skills/server/SKILL.md"), needs: &["server_status", "server_output", "server_restart"] },
     Skill { name: "lap", text: include_str!("skills/lap/SKILL.md"), needs: &["lap_list", "lap_add"] },
     Skill { name: "team", text: include_str!("skills/team/SKILL.md"), needs: &["tab_open", "tab_wait", "tab_result"] },
+    Skill { name: "canvas", text: include_str!("skills/canvas/SKILL.md"), needs: &["canvas_show", "canvas_answers"] },
 ];
 
 /// A skill's file never changes but with the app.

@@ -307,7 +307,8 @@ fn a_card_the_file_says_waits_is_not_taken_while_the_board_cant_be_written() {
 
 /// A session in one of the laps' own tabs (`apart`) that no run holds yet (a Codex lap's before
 /// its run has tied it, a session started again in a lap's tab) is the laps' layer
-/// (`radio_lap_layer`): the lap tools refuse it, and it takes no card either.
+/// (`radio_lap_layer`): the lap tools refuse it, it takes no card, and it puts no canvas up (no user
+/// is there to answer it).
 #[cfg(unix)]
 #[test]
 fn a_session_in_a_laps_tab_takes_no_card() {
@@ -349,11 +350,16 @@ fn a_session_in_a_laps_tab_takes_no_card() {
     let reply = pad.core.radio_call(&caller, "lap_add", &job);
     assert!(reply.error && reply.text.contains("one of Pitwall's laps"), "the lap tools call it a lap's: {}", reply.text);
 
+    let page = pad.tmp.path().join("page.html");
+    fs::write(&page, "<p>board</p>").unwrap();
+    let shown = pad.core.radio_call(&caller, "canvas_show", &json!({ "path": page, "title": "Nightly" }));
+
     let reply = pad.core.radio_call(&caller, "board_take", &json!({}));
     let taken = pad.core.board_state().into_iter().find(|known| known.id == card).unwrap();
     pad.core.close_terminal(tab);
     let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
     assert!(reply.error && taken.column == Column::Queued, "a session of the laps' layer took the card: {} ({:?}, {:?})", reply.text, taken.column, taken.session);
+    assert!(shown.error && pad.core.snapshot().canvases.is_empty(), "a lap put a canvas up: {}", shown.text);
 }
 
 /// Opening a ClickUp task puts work where everyone who sees the list sees it: over the radio its

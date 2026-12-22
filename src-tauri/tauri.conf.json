@@ -87,10 +87,23 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "acceptFirstMouse": true
+      },
+      {
+        "label": "canvas",
+        "create": false,
+        "title": "Pitwall",
+        "width": 1200,
+        "height": 760,
+        "minWidth": 760,
+        "minHeight": 460,
+        "visible": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "acceptFirstMouse": true
       }
     ],
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:"
+      "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-src 'self' pitwall-canvas: http://pitwall-canvas.localhost"
     }
   },
   "plugins": {

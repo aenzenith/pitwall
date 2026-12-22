@@ -570,11 +570,77 @@ pub const TOOLS: &[Tool] = &[
         },
         required: &[],
     },
+    Tool {
+        name: "canvas_show",
+        description: "Puts an HTML page you wrote (a design canvas, a comparison, a set of mockups) up for the user in Pitwall's Canvases \
+                      window, with the decisions you need asked beside it. Use this instead of opening the file in a browser whenever a \
+                      page you made needs the user's eye or their choice. The user is told, and opens it when they like: the call comes \
+                      back at once. Their decisions come as your next message, so end your turn after it; never wait or poll. Give each \
+                      choice a stable id, and the `id` of the element that shows it on the page as its `anchor`: picking it brings that \
+                      element into view, and a click on the element picks it. Show the same file again after changing it: the page is read \
+                      again and the picks stay.",
+        acts: false,
+        default_on: true,
+        arguments: || {
+            json!({
+                "path": { "type": "string", "description": "The page's file, absolute or from ~/: .html or .htm, wherever it is." },
+                "title": { "type": "string", "description": "What it is about, in a few words of the user's language: 80 characters at most." },
+                "questions": {
+                    "type": "array",
+                    "description": "What the user should decide: 20 at most. Leave it out for a page to look at; the user can still write back.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": { "type": "string", "description": "Short and yours: the answer names it. Letters, digits, - and _." },
+                            "type": { "type": "string", "enum": ["single", "yesno", "multi", "number", "text"] },
+                            "question": { "type": "string", "description": "300 characters at most, in the user's language." },
+                            "options": {
+                                "type": "array",
+                                "description": "For single and multi: 12 at most.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": { "type": "string" },
+                                        "label": { "type": "string", "description": "160 characters at most." },
+                                        "anchor": { "type": "string", "description": "The `id` of the element of the page that shows it." },
+                                    },
+                                    "required": ["id", "label"],
+                                },
+                            },
+                            "recommended": { "description": "What you would pick: an option's id, a list of ids for multi, true or false for yesno, a number, a text." },
+                            "unit": { "type": "string", "description": "For number: what it counts." },
+                            "min": { "type": "number" },
+                            "max": { "type": "number" },
+                        },
+                        "required": ["id", "type", "question"],
+                    },
+                },
+            })
+        },
+        required: &["path", "title"],
+    },
+    Tool {
+        name: "canvas_answers",
+        description: "The decisions the user sent for the canvases this session put up, each given once. Only for a session that runs outside \
+                      Pitwall's tabs (canvas_show says so): everywhere else they come as a message by themselves. Call it when the user \
+                      says they answered.",
+        acts: false,
+        default_on: true,
+        arguments: || json!({}),
+        required: &[],
+    },
 ];
 
+/// Whether tool `name` is there on this system: the canvases' tools only where their window is
+/// (`canvas::supported`). One that isn't is listed nowhere and answers nothing.
+pub fn offered(name: &str) -> bool {
+    !name.starts_with("canvas_") || crate::canvas::supported()
+}
+
 /// The radio's tools Delta isn't given: they write on the card of the calling session, and Delta
-/// is given no card; `clickup_create` is Delta's own (`PILOT_TOOLS`), on any card of a project.
-const PILOT_LEFT_OUT: [&str; 3] = ["board_note", "board_take", "clickup_create"];
+/// is given no card; the canvases' put one up for the calling session, and Delta has none yet;
+/// `clickup_create` is Delta's own (`PILOT_TOOLS`), on any card of a project.
+const PILOT_LEFT_OUT: [&str; 5] = ["board_note", "board_take", "clickup_create", "canvas_show", "canvas_answers"];
 
 /// The tools Delta has beside the radio's.
 pub const PILOT_TOOLS: &[Tool] = &[

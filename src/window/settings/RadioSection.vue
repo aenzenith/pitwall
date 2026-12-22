@@ -76,6 +76,8 @@ const TEXT: Record<string, Key> = {
   tab_rename: "radio.tool.tab_rename",
   tab_pin: "radio.tool.tab_pin",
   tab_keep_awake: "radio.tool.tab_keep_awake",
+  canvas_show: "radio.tool.canvas_show",
+  canvas_answers: "radio.tool.canvas_answers",
 };
 
 /** `stacked`: in Settings › Agents' part, under its own name there: no margin of its own. */

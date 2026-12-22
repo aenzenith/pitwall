@@ -188,7 +188,7 @@ impl General {
             // This Mac's own as well: where its small window stands, the command installed here,
             // how tall its terminal panel is for panes, where that panel stands and what its
             // empty box opened last, and how much memory its idle sessions may hold.
-            tower: _, cli: _, panes_height: _, terminal_place: _, terminal_start: _, rest_above: _,
+            tower: _, cli: _, panes_height: _, terminal_place: _, canvas_frame: _, terminal_start: _, rest_above: _,
             // This Mac's own: how its windows are drawn and when their road moves go with its
             // graphics, and whether its terminal tabs run on after a quit goes with its processes.
             look: _, motion: _, sessions_at_quit: _,
