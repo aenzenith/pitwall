@@ -106,6 +106,9 @@ apple-native-keyring-store = { version = "1", features = ["keychain"] }
 
 # Pitwall's sounds elsewhere: WAV only. On Linux cpal links ALSA (`libasound2-dev` to build).
 [target.'cfg(not(target_os = "macos"))'.dependencies]
+# A project's name with its letters composed, as macOS's own does it (`core/cli`): `ü` typed whole
+# or in two parts is one name.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 rodio = { version = "0.22.2", default-features = false, features = ["playback", "wav"] }
 
 # Job objects (a server's whole tree), process times and console-less children; ^C at the

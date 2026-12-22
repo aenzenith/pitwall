@@ -3132,6 +3132,8 @@
   "core.cli.install.taken": "{path} 属于其他程序。请先将其移除，再重新安装。",
   "core.cli.install.noFolder": "你的 shell 的 PATH 中没有无需管理员密码即可写入的文件夹。请将 ~/.local/bin 加入 PATH，然后重新安装。",
   "core.cli.install.kept": "无法移除 {path}。",
+  "core.cli.links.taken": "这台电脑上的 pitwall:// 链接已由其他程序打开。Pitwall 没有改动它。",
+  "core.cli.links.failed": "无法开启链接：{error}",
   "core.cli.insideClaude": "不能在 Claude Code 会话中使用：Claude 通过车队无线电询问 Pitwall。",
   "flag.title": "方格旗",
   "flag.day": "结束今天",

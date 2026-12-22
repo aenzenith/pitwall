@@ -228,7 +228,7 @@ fn a_settings_form_leaves_what_has_a_command_of_its_own() {
     core.set_tower_option("on", true).unwrap();
     core.set_tower_shortcut_keys("Ctrl+Alt+KeyJ".into());
     core.set_tower_place([300, 382, 248, 184]);
-    core.cli_links(true);
+    core.cli_links(true).unwrap();
     let held = core.settings();
     assert_eq!((held.flag.at_quit, held.tower.place, held.cli.links), (false, Some([300, 382, 248, 184]), true));
     assert_eq!((held.notify, held.fuel_alert, held.notifications.muted.len(), held.notifications.quiet.is_some()), (false, false, 1, true));

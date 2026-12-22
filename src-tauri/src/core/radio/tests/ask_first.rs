@@ -75,7 +75,7 @@ fn no_start_runs_a_companion_marked_ask_first() {
 
     // (who starts it, how, whether the server is stopped after, whether the plain one runs, what
     // the window shows of the one that asks first)
-    let mut rows: Vec<(&str, Start, bool, bool, Option<Origin>)> = vec![
+    let rows: Vec<(&str, Start, bool, bool, Option<Origin>)> = vec![
         ("click", quiet(|| pad.core.act(&alpha, Action::Start, Origin::User)), false, true, Some(Origin::User)),
         ("click on restart", quiet(|| pad.core.act(&alpha, Action::Restart, Origin::User)), false, true, Some(Origin::User)),
         (
@@ -116,11 +116,8 @@ fn no_start_runs_a_companion_marked_ask_first() {
         ("claude on restart", quiet(|| assert!(!pad.call(&alpha, "server_restart", json!({ "action": "restart" })).error)), true, true, Some(Origin::Radio(Agent::Claude))),
         ("terminal", Box::new(|| cli(Ask::Act { action: "start".into(), terminal: true })), true, true, None),
         ("no terminal", Box::new(|| cli(Ask::Act { action: "start".into(), terminal: false })), true, true, Some(Origin::NoTerminal)),
+        ("link", quiet(|| assert!(!pad.core.open_link("pitwall://start?project=alpha"))), true, true, Some(Origin::Link)),
     ];
-    // Links are answered on macOS only (`cli::SUPPORTED`).
-    if crate::cli::SUPPORTED {
-        rows.push(("link", quiet(|| assert!(!pad.core.open_link("pitwall://start?project=alpha"))), true, true, Some(Origin::Link)));
-    }
 
     let mut seen = Vec::new();
     let mut want = Vec::new();

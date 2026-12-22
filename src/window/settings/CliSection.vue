@@ -17,7 +17,6 @@ import { computed, onBeforeUnmount, onMounted } from "vue";
 import InfoPopover from "../../components/InfoPopover.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t, type Key } from "../../lib/i18n";
-import { isMac } from "../../lib/platform";
 import { api, snapshot } from "../../lib/store";
 
 /**
@@ -36,15 +35,16 @@ const where = computed(() => asked.value?.path ?? null);
 /** That path in two: its folders, which give way when it is long, and its end (the last folder and the command), which stays. */
 const parts = computed(() => {
   const path = where.value ?? "";
-  const cut = path.lastIndexOf("/", path.lastIndexOf("/") - 1);
+  const ends = [...path.matchAll(/[\\/]/g)].map((end) => end.index);
+  const cut = ends[ends.length - 2] ?? 0;
   return cut > 0 ? { head: path.slice(0, cut), tail: path.slice(cut) } : { head: "", tail: path };
 });
 /** Being installed or taken out. */
 const busy = ref(false);
 const error = ref("");
 
-/** On macOS only so far: nothing of it is drawn elsewhere. */
-const hidden = computed(() => !isMac || asked.value?.status === "unsupported");
+/** The links alone, where there is no command to install. */
+const commandless = computed(() => asked.value?.status === "unsupported");
 
 /**
  * The commands behind the label's (i), as `pitwall --help` gives them (cli.rs: `synopsis`, `help`)
@@ -104,11 +104,13 @@ async function turn(): Promise<void> {
 
 async function setLinks(event: Event): Promise<void> {
   const box = event.target as HTMLInputElement;
+  error.value = "";
   try {
     await api.cliLinks(box.checked);
-  } catch {
-    // Not taken: the switch shows what is stored again.
+  } catch (reason) {
+    // Not taken: the switch shows what is stored again, and why.
     box.checked = links.value;
+    error.value = String(reason);
   }
 }
 
@@ -131,10 +133,10 @@ onBeforeUnmount(() => watcher?.disconnect());
 </script>
 
 <template>
-  <div v-if="!hidden" ref="root" class="section part cli">
+  <div ref="root" class="section part cli">
     <div class="label-line">
       <div id="cli-section" class="section-label">{{ t("cli.section") }}</div>
-      <InfoPopover :label="t('cli.commands')">
+      <InfoPopover v-if="!commandless" :label="t('cli.commands')">
         <table class="commands">
           <thead>
             <tr>
@@ -156,7 +158,7 @@ onBeforeUnmount(() => watcher?.disconnect());
       </InfoPopover>
     </div>
     <div class="rows" role="group" aria-labelledby="cli-section">
-      <div class="row">
+      <div v-if="!commandless" class="row">
         <span class="name fixed">{{ t("cli.command") }}</span>
         <!-- Where it is, or that it isn't; nothing until the core has said. A long path is cut
              in its middle (its end, …/bin/pitwall, stays); the whole of it is the title. -->

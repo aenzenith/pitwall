@@ -1988,8 +1988,9 @@ pub async fn cli_remove(app: AppHandle) -> Result<crate::core::CliState, String>
 
 /// Whether `pitwall://` links are answered.
 #[tauri::command]
-pub fn cli_links(state: State<'_, AppState>, on: bool) {
-    state.core.cli_links(on);
+pub async fn cli_links(app: AppHandle, on: bool) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.cli_links(on)).await.map_err(|error| error.to_string())?
 }
 
 /// Puts the link that does `action` (`start` | `stop` | `restart` | `show`) to the listed

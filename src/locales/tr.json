@@ -3225,6 +3225,8 @@
   "core.cli.install.taken": "{path} başka bir programın. Onu kaldır, sonra yeniden kur.",
   "core.cli.install.noFolder": "Kabuğunun PATH'inde yönetici parolası olmadan yazılabilen klasör yok. ~/.local/bin'i PATH'ine ekle, sonra yeniden kur.",
   "core.cli.install.kept": "{path} kaldırılamadı.",
+  "core.cli.links.taken": "Bu bilgisayarda pitwall:// bağlantılarını başka bir program açıyor. Pitwall ona dokunmadı.",
+  "core.cli.links.failed": "Bağlantılar açılamadı: {error}",
   "core.cli.insideClaude": "Claude Code oturumunun içinden çalışmaz: Claude, Pitwall'a takım radyosundan sorar.",
   "flag.title": "Damalı bayrak",
   "flag.day": "Günü kapat",

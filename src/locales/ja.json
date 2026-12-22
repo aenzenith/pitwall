@@ -3132,6 +3132,8 @@
   "core.cli.install.taken": "{path} は別のプログラムのものです。それを削除してから、もう一度インストールしてください。",
   "core.cli.install.noFolder": "シェルの PATH に、管理者パスワードなしで書き込めるフォルダがありません。~/.local/bin を PATH に追加してから、もう一度インストールしてください。",
   "core.cli.install.kept": "{path} を削除できませんでした。",
+  "core.cli.links.taken": "このコンピューターでは、別のプログラムが pitwall:// リンクを開いています。Pitwall は何も変更していません。",
+  "core.cli.links.failed": "リンクをオンにできませんでした: {error}",
   "core.cli.insideClaude": "Claude Code のセッション内からは使えません。Claude はチーム無線で Pitwall に尋ねます。",
   "flag.title": "チェッカーフラッグ",
   "flag.day": "今日を締める",

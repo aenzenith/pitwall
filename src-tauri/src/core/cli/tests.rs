@@ -10,8 +10,6 @@ struct Paddock {
     tmp: tempfile::TempDir,
     core: Arc<Core>,
     /// What the core announced, in order: `state`, and `reveal <path>` for a project to show.
-    /// Asked for by the links' tests only, which are macOS's.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     heard: Arc<Mutex<Vec<String>>>,
 }
 
@@ -55,7 +53,6 @@ impl Paddock {
     }
 
     /// What the core announced since this was last asked.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn heard(&self) -> Vec<String> {
         std::mem::take(&mut *self.heard.lock().unwrap())
     }
@@ -200,7 +197,6 @@ fn run_takes_a_name_and_asks_first() {
 /// A link does one of its four things to a listed project, only while links are on (they start
 /// off), and nothing at all otherwise: no card, no command, no start of a project it doesn't
 /// name whole.
-#[cfg(target_os = "macos")]
 #[test]
 fn a_link_acts_only_while_links_are_on_and_only_on_a_listed_project() {
     let pad = paddock();
@@ -218,7 +214,7 @@ fn a_link_acts_only_while_links_are_on_and_only_on_a_listed_project() {
     }
     assert_eq!(pad.heard(), nothing, "links are off");
 
-    pad.core.cli_links(true);
+    pad.core.cli_links(true).unwrap();
     pad.heard();
     for url in ["pitwall://start?project=alp", "pitwall://start?project=ALPHA", "pitwall://start?project=beta", "pitwall://start", "pitwall://run?project=alpha", "pitwall://card?project=alpha"] {
         assert!(!pad.core.open_link(url), "{url}");
@@ -326,7 +322,6 @@ fn a_caller_that_leaves_stops_only_the_run_it_started() {
 }
 
 /// A name two listed projects share is nobody's: a link on it does nothing.
-#[cfg(target_os = "macos")]
 #[test]
 fn a_link_on_a_name_two_projects_share_does_nothing() {
     let pad = paddock();
@@ -336,7 +331,7 @@ fn a_link_on_a_name_two_projects_share_does_nothing() {
     assert_eq!(names, ["dup", "dup"]);
     let nothing: [&str; 0] = [];
 
-    pad.core.cli_links(true);
+    pad.core.cli_links(true).unwrap();
     pad.heard();
     for url in ["pitwall://start?project=dup", "pitwall://show?project=dup", "pitwall://restart?project=dup"] {
         assert!(!pad.core.open_link(url), "{url}");
@@ -346,13 +341,12 @@ fn a_link_on_a_name_two_projects_share_does_nothing() {
 
 /// A link opened again at once (a page that loops, a key held down) does nothing the second
 /// time: the same thing to the same project is answered again only after two seconds without it.
-#[cfg(target_os = "macos")]
 #[test]
 fn a_link_opened_again_at_once_is_dropped() {
     let pad = paddock();
     let alpha = pad.project("alpha");
     let beta = pad.project("beta");
-    pad.core.cli_links(true);
+    pad.core.cli_links(true).unwrap();
     pad.heard();
     let show = |name: &str, at: u64| pad.core.open_link_at(&format!("pitwall://show?project={name}"), at);
     let at = 1_000_000;

@@ -142,7 +142,8 @@
     },
     "linux": {
       "deb": {
-        "section": "devel"
+        "section": "devel",
+        "desktopTemplate": "linux/pitwall.desktop"
       },
       "appimage": {
         "bundleMediaFramework": false

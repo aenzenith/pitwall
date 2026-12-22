@@ -3252,6 +3252,8 @@
   "core.cli.install.taken": "{path} gehört zu einem anderen Programm. Entferne es und installiere dann erneut.",
   "core.cli.install.noFolder": "Kein Ordner im PATH deiner Shell lässt sich ohne Administratorpasswort beschreiben. Füge ~/.local/bin zu deinem PATH hinzu und installiere dann erneut.",
   "core.cli.install.kept": "{path} konnte nicht entfernt werden.",
+  "core.cli.links.taken": "pitwall://-Links öffnet auf diesem Computer schon ein anderes Programm. Pitwall hat daran nichts geändert.",
+  "core.cli.links.failed": "Links konnten nicht aktiviert werden: {error}",
   "core.cli.insideClaude": "Nicht aus einer Claude-Code-Sitzung heraus: Claude fragt Pitwall über den Teamfunk.",
   "flag.title": "Zielflagge",
   "flag.day": "Tag abschließen",

@@ -26,6 +26,7 @@ use crate::claude::{SessionPhase, SessionState, Turn, TurnKind};
 use crate::cli::{line_file, Agreed, Ask, Call, ClaudeAt, Companion, LineFile, Row, Said, Tone, LINE_VERSION, SUPPORTED};
 use crate::mcp::{receive, same_secret, send, Hello, Timed, Welcome};
 
+mod handler;
 mod install;
 mod scheme;
 
@@ -327,10 +328,9 @@ fn composed(name: &str) -> String {
     objc2::rc::autoreleasepool(|_| objc2_foundation::NSString::from_str(name).precomposedStringWithCanonicalMapping().to_string())
 }
 
-/// Elsewhere there is neither the command line nor a link yet (`SUPPORTED`).
 #[cfg(not(target_os = "macos"))]
 fn composed(name: &str) -> String {
-    name.to_string()
+    icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(name).into_owned()
 }
 
 /// `name` in any letter case, Turkish's too: `İstanbul` is `istanbul`, and `ILIK` is `ılık`.
@@ -1089,11 +1089,45 @@ impl Core {
 
     /* ---------- pitwall:// links ---------- */
 
-    /// Whether `pitwall://` links are answered.
-    pub fn cli_links(&self, on: bool) {
+    /// Whether `pitwall://` links are answered. Turned on in the installed app, the system is told
+    /// who takes them where it doesn't know yet (`handler.rs`); refused, and off as before, when
+    /// another program does already.
+    pub fn cli_links(&self, on: bool) -> Result<(), String> {
+        if crate::is_bundled() {
+            if on {
+                handler::register().map_err(|refused| match refused {
+                    handler::Refused::Theirs => t!("core.cli.links.taken"),
+                    handler::Refused::Failed(error) => t!("core.cli.links.failed", error = error),
+                })?;
+            } else {
+                handler::unregister();
+            }
+        }
         self.lock().settings.cli.links = on;
         self.save_settings();
         self.notify();
+        Ok(())
+    }
+
+    /// At start: who takes the links is put right as the switch stands (the app was moved, or
+    /// the switch turned by a dev build, which writes nothing).
+    pub fn cli_links_start(&self) {
+        if !crate::is_bundled() {
+            return;
+        }
+        let on = self.lock().settings.cli.links;
+        thread::spawn(move || {
+            if on {
+                let _ = handler::register();
+            } else {
+                handler::unregister();
+            }
+        });
+    }
+
+    /// What an uninstall takes out of the system for the links (`core/uninstall.rs`).
+    pub(crate) fn cli_uninstall() {
+        handler::unregister();
     }
 
     /// A `pitwall://` link the system handed over. Any app or web page can open one, so it does
@@ -1107,7 +1141,7 @@ impl Core {
 
     /// `open_link`, at the moment `now` (ms).
     fn open_link_at(self: &Arc<Self>, url: &str, now: u64) -> bool {
-        if !SUPPORTED || !self.lock().settings.cli.links {
+        if !self.lock().settings.cli.links {
             return false;
         }
         let Some(link) = scheme::parse(url) else {

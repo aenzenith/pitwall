@@ -334,6 +334,46 @@ fn open_link(app: &AppHandle, url: &str) {
     }
 }
 
+/// The link among `args`, a start's words with the program first: Windows and Linux hand one over
+/// by starting the app with it, and nothing beside it. Windows writes a slash after an address's
+/// first word (`pitwall://show/`): taken off, so that it is read as it was opened.
+#[cfg(any(not(target_os = "macos"), test))]
+fn link_in(args: &[String]) -> Option<String> {
+    let [_, link] = args else {
+        return None;
+    };
+    let rest = link.strip_prefix("pitwall:")?;
+    let word = rest.trim_start_matches('/').split(['/', '?']).next().unwrap_or_default();
+    let slashed = format!("pitwall://{word}/");
+    Some(match link.strip_prefix(&slashed) {
+        Some(rest) if !word.is_empty() && (rest.is_empty() || rest.starts_with('?')) => format!("pitwall://{word}{rest}"),
+        _ => link.clone(),
+    })
+}
+
+/// The link this process was started with, if it was by one.
+#[cfg(not(target_os = "macos"))]
+fn own_link() -> Option<String> {
+    link_in(&std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>())
+}
+
+/// On macOS a link comes as an event (`RunEvent::Opened`), never as a word of the start's.
+#[cfg(target_os = "macos")]
+fn own_link() -> Option<String> {
+    None
+}
+
+/// Pitwall was started while it runs: with a link, that is the core's to answer or not and nothing
+/// more comes of it; else its window comes up.
+fn started_again(app: &AppHandle, args: &[String]) {
+    #[cfg(not(target_os = "macos"))]
+    if let Some(link) = link_in(args) {
+        return open_link(app, &link);
+    }
+    let _ = args;
+    tray::show_main(app);
+}
+
 /// Every window's commands, past the gate the canvases' window has: one it may not call
 /// (`canvas::lets`), or that comes without its page's word (`canvas::proven`), is refused before it runs.
 fn gated<R: tauri::Runtime>(handler: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
@@ -357,12 +397,13 @@ pub fn run() {
     process::leave_claude_session();
     // The installed app while a dev build runs, or the other way round: the one running hands
     // its sessions over and goes, before the single-instance check would send this one to it.
-    if let Some(config) = handover::config_dir() {
+    // Not for a link, which any web page can open: that one goes to the Pitwall that runs.
+    if let Some(config) = handover::config_dir().filter(|_| own_link().is_none()) {
         handover::ask(&config);
     }
 
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| started_again(app, &args)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_dialog::init())
@@ -454,6 +495,7 @@ pub fn run() {
             core.radio_start();
             // The command line's line, when the `pitwall` command is installed.
             core.cli_start();
+            core.cli_links_start();
             // The phone app's door, when Settings › Telefon has it on; it reads the fuel as the
             // Fuel page has it, and a phone's voice take is written down by the chat's whisper.
             {
@@ -524,7 +566,11 @@ pub fn run() {
             if let Some(restored) = &restored {
                 update::restored(app.handle(), restored);
             }
-            // A link that started the app came before there was anything to answer it.
+            // A link that started the app came before there was anything to answer it. A restart for
+            // an update starts the app with the same words: its link was answered before it.
+            if let Some(link) = own_link().filter(|_| restored.is_none()) {
+                open_link(app.handle(), &link);
+            }
             for url in std::mem::take(&mut *early_links()) {
                 open_link(app.handle(), &url);
             }
@@ -1079,4 +1125,29 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::link_in;
+
+    /// Any page can have the app started with a link: it is the one word beside the program, or
+    /// nothing of it is read, so no flag of the app's ever comes in with one.
+    #[test]
+    fn a_link_is_a_starts_only_word() {
+        let read = |words: &[&str]| link_in(&std::iter::once("pitwall").chain(words.iter().copied()).map(str::to_string).collect::<Vec<_>>());
+        let is = |link: &str| Some(link.to_string());
+
+        assert_eq!(read(&["pitwall://start?project=web"]), is("pitwall://start?project=web"));
+        // As Windows writes the address.
+        assert_eq!(read(&["pitwall://show/"]), is("pitwall://show"));
+        assert_eq!(read(&["pitwall://start/?project=my%20web"]), is("pitwall://start?project=my%20web"));
+        // Only that slash: the rest stays what is no link (`scheme::parse`).
+        for link in ["pitwall://start/web", "pitwall://show//", "pitwall:///", "pitwall:show/", "pitwall://start?project=a/"] {
+            assert_eq!(read(&[link]), is(link));
+        }
+        for words in [&[][..], &["--autostart"], &["status"], &["pitwall://show", "--uninstall-cleanup"], &["--mcp", "pitwall://show"], &["https://show"]] {
+            assert_eq!(read(words), None, "{words:?}");
+        }
+    }
 }

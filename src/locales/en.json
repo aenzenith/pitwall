@@ -3252,6 +3252,8 @@
   "core.cli.install.taken": "{path} is another program's. Remove it, then install again.",
   "core.cli.install.noFolder": "No folder on your shell's PATH can be written to without an administrator's password. Add ~/.local/bin to your PATH, then install again.",
   "core.cli.install.kept": "{path} couldn't be removed.",
+  "core.cli.links.taken": "Another program opens pitwall:// links on this computer. Pitwall left it as it is.",
+  "core.cli.links.failed": "Links couldn't be turned on: {error}",
   "core.cli.insideClaude": "Not from inside a Claude Code session: Claude asks Pitwall over the team radio.",
   "flag.title": "Chequered flag",
   "flag.day": "Close the day",

@@ -788,6 +788,17 @@ pub fn installed_app(exe: &Path, appimage: bool) -> bool {
     !cargo_build(exe)
 }
 
+/// The AppImage this process runs from, the file itself; none when it is no AppImage's. An image's
+/// `$APPIMAGE` is handed on to everything started from it (a terminal in one, which starts a dev
+/// build), so it counts only for a program inside that image's own mount (`$APPDIR`).
+#[cfg(target_os = "linux")]
+pub fn appimage() -> Option<std::path::PathBuf> {
+    let set = |name: &str| std::env::var_os(name).map(std::path::PathBuf::from).filter(|path| path.is_absolute());
+    let (image, mount) = (set("APPIMAGE")?, set("APPDIR")?);
+    let exe = std::env::current_exe().ok()?;
+    (exe.starts_with(std::fs::canonicalize(mount).ok()?) && image.is_file()).then_some(image)
+}
+
 /// `exe` lies in a cargo `target` folder: `target/debug`, `target/release`, or the same under a
 /// target triple.
 fn cargo_build(exe: &Path) -> bool {

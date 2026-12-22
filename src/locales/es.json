@@ -3321,6 +3321,8 @@
   "core.cli.install.taken": "{path} es de otro programa. Quítalo y vuelve a instalar.",
   "core.cli.install.noFolder": "Ninguna carpeta del PATH de tu shell admite escritura sin contraseña de administrador. Agrega ~/.local/bin a tu PATH y vuelve a instalar.",
   "core.cli.install.kept": "No se pudo quitar {path}.",
+  "core.cli.links.taken": "Otro programa abre los enlaces pitwall:// en este equipo. Pitwall no lo ha tocado.",
+  "core.cli.links.failed": "No se pudieron activar los enlaces: {error}",
   "core.cli.insideClaude": "No desde una sesión de Claude Code: Claude le pregunta a Pitwall por la radio del equipo.",
   "flag.title": "Bandera a cuadros",
   "flag.day": "Cerrar el día",

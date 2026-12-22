@@ -3492,6 +3492,8 @@
   "core.cli.install.taken": "{path} принадлежит другой программе. Удалите его и установите снова.",
   "core.cli.install.noFolder": "Ни в одну папку из PATH вашей оболочки нельзя записать без пароля администратора. Добавьте ~/.local/bin в PATH и установите снова.",
   "core.cli.install.kept": "Не удалось удалить {path}.",
+  "core.cli.links.taken": "Ссылки pitwall:// на этом компьютере открывает другая программа. Pitwall ничего не изменил.",
+  "core.cli.links.failed": "Не удалось включить ссылки: {error}",
   "core.cli.insideClaude": "Не из сессии Claude Code: Claude обращается к Pitwall по командному радио.",
   "flag.title": "Клетчатый флаг",
   "flag.day": "Закрыть день",
