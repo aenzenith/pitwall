@@ -1724,8 +1724,8 @@ pub async fn explorer_trash(app: AppHandle, path: String, file: String) -> Resul
 
 /// How many files the Files window holds changed and not saved: a quit asks about them first.
 #[tauri::command]
-pub fn files_unsaved(count: usize) {
-    crate::unsaved::set_count(count);
+pub fn files_unsaved(app: AppHandle, count: usize) {
+    crate::unsaved::set_count(&app, count);
 }
 
 /// The unsaved files' dialog is up for the quit that was held.

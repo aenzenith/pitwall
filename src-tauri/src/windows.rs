@@ -142,6 +142,10 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
                         if window.label() == CANVAS {
                             crate::canvas::page_started();
                         }
+                        // What the page before it held unsaved went with it.
+                        if window.label() == MAIN {
+                            crate::unsaved::set_count(window.app_handle(), 0);
+                        }
                     }
                 })
                 .build()

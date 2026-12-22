@@ -3558,6 +3558,7 @@
   "core.laps.prompt.summary": "Cuando termines, cierra con un resumen breve, en texto plano y en pocas frases, de lo que has encontrado.",
   "core.laps.cut": "(Recortado: aquí solo está la última parte de la salida.)",
   "core.laps.awake": "Pitwall está dando una vuelta",
+  "core.unsaved.hold": "Hay cambios que aún no se han guardado.",
   "core.laps.error.name": "Ponle un nombre a la tarea, de hasta 200 caracteres.",
   "core.laps.error.place": "Elige un proyecto de la lista o una carpeta que exista.",
   "core.laps.error.placeRefused": "Una tarea no puede ejecutarse en las carpetas de Claude, Codex o Pitwall.",

@@ -193,6 +193,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Unsaved files are safer when you log out",
+        "tr": "Oturumu kapatırken kaydedilmemiş dosyalar daha güvende",
+        "de": "Ungesicherte Dateien sind beim Abmelden sicherer",
+        "es": "Los archivos sin guardar, más seguros al cerrar sesión",
+        "ru": "Несохранённые файлы в безопасности при выходе из системы",
+        "ja": "ログアウトしても、保存していないファイルを失いにくく",
+        "zh-Hans": "注销时，未保存的文件更安全"
+      },
+      "body": {
+        "en": "If you shut down Windows or log out of GNOME with changes you haven't saved in Pitwall, the system now stops and tells you first.",
+        "tr": "Pitwall'da kaydetmediğin değişiklikler varken Windows'u kapatırsan ya da GNOME oturumunu sonlandırırsan sistem artık önce durup sana haber verir.",
+        "de": "Fährst du Windows herunter oder meldest dich bei GNOME ab, während in Pitwall noch etwas ungesichert ist, hält das System jetzt an und sagt es dir zuerst.",
+        "es": "Si apagas Windows o cierras sesión en GNOME con cambios sin guardar en Pitwall, ahora el sistema se detiene y te avisa antes.",
+        "ru": "Если выключить Windows или выйти из GNOME, не сохранив изменения в Pitwall, система теперь сначала остановится и предупредит вас.",
+        "ja": "Pitwall に保存していない変更があるまま Windows をシャットダウンしたり GNOME からログアウトしたりすると、先にシステムが止まって知らせます。",
+        "zh-Hans": "如果 Pitwall 里还有未保存的更改，关闭 Windows 或注销 GNOME 时，系统现在会先停下来提醒你。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Setup shows if Windows notifications are on",
         "tr": "İlk açılış, Windows bildirimlerinin açık olup olmadığını gösterir",
         "de": "Die Einrichtung zeigt, ob Windows-Benachrichtigungen an sind",

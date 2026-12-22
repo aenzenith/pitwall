@@ -3337,6 +3337,7 @@
   "core.laps.prompt.summary": "終わったら、最後に分かったことをプレーンテキストの数文で短くまとめてください。",
   "core.laps.cut": "（省略: ここにあるのは出力の最後の部分だけです。）",
   "core.laps.awake": "Pitwall がラップを実行中",
+  "core.unsaved.hold": "まだ保存していない変更があります。",
   "core.laps.error.name": "タスクに 200 文字以内の名前を付けてください。",
   "core.laps.error.place": "一覧にあるプロジェクトか、存在するフォルダを選んでください。",
   "core.laps.error.placeRefused": "Claude、Codex、Pitwall 自身のフォルダではタスクを実行できません。",

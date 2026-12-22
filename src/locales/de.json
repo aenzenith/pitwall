@@ -3473,6 +3473,7 @@
   "core.laps.prompt.summary": "Wenn du fertig bist, fasse am Ende in wenigen Sätzen als reinen Text zusammen, was du gefunden hast.",
   "core.laps.cut": "(Gekürzt: Hier steht nur der letzte Teil der Ausgabe.)",
   "core.laps.awake": "Pitwall fährt eine Runde",
+  "core.unsaved.hold": "Einige Änderungen sind noch nicht gesichert.",
   "core.laps.error.name": "Gib der Aufgabe einen Namen, höchstens 200 Zeichen.",
   "core.laps.error.place": "Wähle ein gelistetes Projekt oder einen vorhandenen Ordner.",
   "core.laps.error.placeRefused": "Eine Aufgabe kann nicht in den Ordnern von Claude, Codex oder Pitwall laufen.",

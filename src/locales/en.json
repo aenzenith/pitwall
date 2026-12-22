@@ -3473,6 +3473,7 @@
   "core.laps.prompt.summary": "When you are done, end with a short plain-text summary of what you found, in a few sentences.",
   "core.laps.cut": "(Cut: only the last part of the output is here.)",
   "core.laps.awake": "Pitwall is running a lap",
+  "core.unsaved.hold": "Some changes aren't saved yet.",
   "core.laps.error.name": "Give the lap a name, up to 200 characters.",
   "core.laps.error.place": "Pick a listed project, or a folder that exists.",
   "core.laps.error.placeRefused": "A lap can't run in Claude's, Codex's or Pitwall's own folders.",

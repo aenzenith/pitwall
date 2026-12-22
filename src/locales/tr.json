@@ -3446,6 +3446,7 @@
   "core.laps.prompt.summary": "Bitirdiğinde, bulduklarını son mesajında birkaç cümleyle, düz metin olarak özetle.",
   "core.laps.cut": "(Kısaltıldı: burada çıktının yalnızca son kısmı var.)",
   "core.laps.awake": "Pitwall bir tur çalıştırıyor",
+  "core.unsaved.hold": "Henüz kaydedilmemiş değişiklikler var.",
   "core.laps.error.name": "Tura bir ad ver; en fazla 200 karakter.",
   "core.laps.error.place": "Listedeki bir projeyi ya da var olan bir klasörü seç.",
   "core.laps.error.placeRefused": "Bir tur Claude'un, Codex'in ya da Pitwall'un kendi klasörlerinde çalışamaz.",

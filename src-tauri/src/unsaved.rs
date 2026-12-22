@@ -7,7 +7,9 @@
 //! and, on macOS, AppKit's own `terminate:` too (the Dock's Quit, the system logging out,
 //! restarting or shutting down), which is turned down and asked about in the window, so that the
 //! user quits again from there; the system's logout then stops, as it does for an editor with
-//! unsaved work. A restart for an update asks in the page before it starts (`UpdateDialog.vue`).
+//! unsaved work. On Windows, Windows signing out, restarting or shutting down is held the same way
+//! (`windows_end`); on Linux the desktop is told not to end the session meanwhile, and says so in
+//! its own dialog (`linux_end`). Both only while something is unsaved. A restart for an update asks in the page before it starts (`UpdateDialog.vue`).
 //! A hand-over to another Pitwall starting (`handover.rs`) asks as a quit does, and the one that
 //! asked is told the answer.
 //!
@@ -44,8 +46,9 @@ static CLEARED: Mutex<Option<Instant>> = Mutex::new(None);
 enum Waiting {
     /// One of Pitwall's own menus or buttons: on a yes the quit goes on to the chequered flag.
     Own,
-    /// AppKit's `terminate:`: on a yes Pitwall quits, as that quit always did.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    /// AppKit's `terminate:`, or Windows ending the session: on a yes Pitwall quits, as that quit
+    /// always did.
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
     System,
     /// Another Pitwall asked for the sessions (`handover.rs`): on a yes they are handed over.
     #[cfg_attr(not(unix), allow(dead_code))]
@@ -56,9 +59,19 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The page's count of changed files.
-pub fn set_count(count: usize) {
-    COUNT.store(count, Ordering::SeqCst);
+/// The page's count of changed files. The system's end of the session is held back from the first
+/// of them until the last is saved or let go, and never otherwise.
+pub fn set_count<R: Runtime>(app: &AppHandle<R>, count: usize) {
+    let before = COUNT.swap(count, Ordering::SeqCst);
+    if (before == 0) == (count == 0) {
+        return;
+    }
+    #[cfg(windows)]
+    windows_end::follow(app);
+    #[cfg(target_os = "linux")]
+    linux_end::follow();
+    #[cfg(not(windows))]
+    let _ = app;
 }
 
 /// Whether a quit of Pitwall's own is held for the unsaved files: true once the window is on its
@@ -111,8 +124,13 @@ fn ask<R: Runtime>(app: &AppHandle<R>, waiting: Waiting) -> bool {
                 None
             }
         };
-        if let Some(waiting) = waiting {
-            go_on(&app, waiting);
+        match waiting {
+            // Windows asks its user itself whether to end the session all the same, so nothing is
+            // trapped by staying: a page too slow to hear over Windows' own screen loses nothing.
+            #[cfg(windows)]
+            Some(Waiting::System) => {}
+            Some(waiting) => go_on(&app, waiting),
+            None => {}
         }
     });
     true
@@ -202,5 +220,134 @@ pub fn hold_terminate(app: &AppHandle) {
     if !added.as_bool() {
         #[cfg(debug_assertions)]
         eprintln!("[pitwall] unsaved: the app's delegate answers applicationShouldTerminate: already");
+    }
+}
+
+/// Windows signing the user out, restarting or shutting down while something is unsaved. A window
+/// of its own, never shown, stands only that long: Windows asks every window whether the session
+/// may end (`WM_QUERYENDSESSION`), and this one says no with a reason, which Windows shows with its
+/// "anyway" button, while Pitwall's window asks what to do with the changes. With nothing unsaved
+/// there is no such window, so nothing of Pitwall's answers and nothing is held up. A session that
+/// must end (`ENDSESSION_CRITICAL`) isn't held.
+#[cfg(windows)]
+mod windows_end {
+    use std::ptr;
+    use std::sync::atomic::{AtomicIsize, Ordering};
+    use std::sync::OnceLock;
+    use std::thread;
+
+    use tauri::{AppHandle, Runtime};
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, SetWindowPos, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, WM_QUERYENDSESSION, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    };
+
+    use super::{ask, Waiting, COUNT};
+
+    /// `ENDSESSION_CRITICAL`, of the message's `lParam`: the session ends whatever is answered.
+    const CRITICAL: u32 = 0x4000_0000;
+
+    /// The window, while there is one; touched on the main thread alone.
+    static WINDOW: AtomicIsize = AtomicIsize::new(0);
+    /// Asks in Pitwall's window; the message names no app.
+    static ASK: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(Some(0)).collect()
+    }
+
+    /// Puts the window up or takes it away, as the count then stands: on the main thread, whose
+    /// loop hands it its messages.
+    pub fn follow<R: Runtime>(app: &AppHandle<R>) {
+        let handle = app.clone();
+        let _ = ASK.set(Box::new(move || {
+            ask(&handle, Waiting::System);
+        }));
+        let _ = app.run_on_main_thread(|| {
+            let held = WINDOW.load(Ordering::SeqCst) as HWND;
+            if COUNT.load(Ordering::SeqCst) > 0 {
+                if held.is_null() {
+                    WINDOW.store(put_up() as isize, Ordering::SeqCst);
+                }
+            } else if !held.is_null() {
+                WINDOW.store(0, Ordering::SeqCst);
+                // SAFETY: a window of ours, made on this thread and destroyed once.
+                unsafe {
+                    ShutdownBlockReasonDestroy(held);
+                    DestroyWindow(held);
+                }
+            }
+        });
+    }
+
+    /// Windows ends an app with no visible window whatever it answers, and Pitwall's own may be
+    /// closed to the tray: so this one counts as visible, of no size and in no taskbar.
+    /// The window with its reason; null when Windows made none, and then nothing is held.
+    fn put_up() -> HWND {
+        let class = wide("PitwallUnsaved");
+        let title = wide("Pitwall");
+        let reason = wide(&crate::i18n::t!("core.unsaved.hold"));
+        // SAFETY: every string outlives the calls and ends in a null. A class registered before
+        // is refused and stays as it was, the same one.
+        unsafe {
+            let module = GetModuleHandleW(ptr::null());
+            let class_made = WNDCLASSW { lpfnWndProc: Some(answer), hInstance: module, lpszClassName: class.as_ptr(), ..Default::default() };
+            RegisterClassW(&class_made);
+            let window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, class.as_ptr(), title.as_ptr(), WS_POPUP, 0, 0, 0, 0, ptr::null_mut(), ptr::null_mut(), module, ptr::null());
+            if !window.is_null() {
+                // Shown by a call that activates nothing: the keyboard stays where the user types.
+                SetWindowPos(window, ptr::null_mut(), 0, 0, 0, 0, SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
+                ShutdownBlockReasonCreate(window, reason.as_ptr());
+            }
+            window
+        }
+    }
+
+    unsafe extern "system" fn answer(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        if message == WM_QUERYENDSESSION && lparam as u32 & CRITICAL == 0 && COUNT.load(Ordering::SeqCst) > 0 {
+            // Windows waits for this answer: the question goes up from another thread.
+            thread::spawn(|| {
+                if let Some(ask) = ASK.get() {
+                    ask();
+                }
+            });
+            return 0;
+        }
+        // SAFETY: the message as it came.
+        unsafe { DefWindowProcW(window, message, wparam, lparam) }
+    }
+}
+
+/// A Linux desktop ending the session while something is unsaved: it is asked not to, with a
+/// reason its own dialog shows beside its "anyway". Held only that long, by a connection of ours
+/// to the user's bus, so a Pitwall that ends or crashes holds nothing. A desktop that has no such
+/// call ends the session as it always did. Nothing listens for the user's asking, so the question
+/// isn't put up by itself: the changes wait in Pitwall's window. Not logind's: that would hold the
+/// whole machine, for every user.
+#[cfg(target_os = "linux")]
+mod linux_end {
+    use std::sync::atomic::Ordering;
+    use std::sync::Mutex;
+    use std::thread;
+
+    use super::{lock, COUNT};
+    use crate::desktop_bus::{hold_session, within, Hold, LOGOUT};
+
+    static HELD: Mutex<Option<Hold>> = Mutex::new(None);
+
+    /// Takes the hold or lets it go, as the count then stands: each turn on a thread of its own,
+    /// one after the other, the last one seeing the last count.
+    pub fn follow() {
+        thread::spawn(|| {
+            let mut held = lock(&HELD);
+            if COUNT.load(Ordering::SeqCst) == 0 {
+                *held = None;
+            } else if held.is_none() {
+                let reason = crate::i18n::t!("core.unsaved.hold");
+                *held = within(move || hold_session(LOGOUT, &reason));
+            }
+        });
     }
 }

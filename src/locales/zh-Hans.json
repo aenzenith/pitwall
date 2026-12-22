@@ -3337,6 +3337,7 @@
   "core.laps.prompt.summary": "完成后，请在最后用几句纯文本简要概括你发现了什么。",
   "core.laps.cut": "（已截断：这里只有输出的最后一部分。）",
   "core.laps.awake": "Pitwall 正在运行定时任务",
+  "core.unsaved.hold": "还有未保存的更改。",
   "core.laps.error.name": "请给任务起个名字，最多 200 个字符。",
   "core.laps.error.place": "请选择列表中的项目，或一个存在的文件夹。",
   "core.laps.error.placeRefused": "任务不能在 Claude、Codex 或 Pitwall 自己的文件夹中运行。",
