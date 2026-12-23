@@ -407,10 +407,19 @@ async function pick(item: MailItem): Promise<void> {
 
 /** The list's copy of a mail, as the core last told it. */
 function patch(next: MailItem): void {
-  if (body.value?.item.id === next.id && body.value.item !== next) body.value = { ...body.value, item: next };
+  patchAll([next]);
+}
+
+/** Several at once, the list gone through once for all of them. */
+function patchAll(changed: MailItem[]): void {
+  if (!changed.length) return;
+  const byId = new Map(changed.map((item) => [item.id, item]));
+  const shownNow = body.value && byId.get(body.value.item.id);
+  if (body.value && shownNow && body.value.item !== shownNow) body.value = { ...body.value, item: shownNow };
   if (!list.value) return;
-  list.value = { ...list.value, items: list.value.items.map((item) => (item.id === next.id ? next : item)) };
-  if (next.project && !seenProjects.value.has(next.project)) seenProjects.value = new Set([...seenProjects.value, next.project]);
+  list.value = { ...list.value, items: list.value.items.map((item) => byId.get(item.id) ?? item) };
+  const projects = changed.flatMap((item) => (item.project && !seenProjects.value.has(item.project) ? [item.project] : []));
+  if (projects.length) seenProjects.value = new Set([...seenProjects.value, ...projects]);
 }
 
 /** Gone from the list (archived, in the trash, moved): the next mail is picked, else the one
@@ -514,11 +523,11 @@ async function markMany(picked: MailItem[], what: "seen" | "flagged", on: boolea
   if (!picked.length) return;
   actionError.value = "";
   const leaving: string[] = [];
-  for (const item of picked) {
-    const next = what === "seen" ? { ...item, seen: on } : { ...item, flagged: on };
-    if (leavesAfter(item, next)) leaving.push(item.id);
-    patch(next);
-  }
+  const changed = picked.map((item) => (what === "seen" ? { ...item, seen: on } : { ...item, flagged: on }));
+  picked.forEach((item, at) => {
+    if (leavesAfter(item, changed[at])) leaving.push(item.id);
+  });
+  patchAll(changed);
   closeOut(leaving, scope.value.kind === "flagged" && what === "flagged");
   try {
     await api.mailMark(
@@ -528,7 +537,7 @@ async function markMany(picked: MailItem[], what: "seen" | "flagged", on: boolea
     );
   } catch (reason) {
     actionError.value = problemText(reason);
-    for (const item of picked) patch(item);
+    patchAll(picked);
   }
 }
 
@@ -551,7 +560,7 @@ async function markAllRead(places?: { account: string; path: string }[]): Promis
   try {
     if (own) {
       const touched = new Set(own.map((each) => `${each.account}:${each.path}`));
-      for (const item of items.value) if (!item.seen && touched.has(`${item.account}:${item.folder}`)) patch({ ...item, seen: true });
+      patchAll(items.value.filter((item) => !item.seen && touched.has(`${item.account}:${item.folder}`)).map((item) => ({ ...item, seen: true })));
       await api.mailMarkAll(own);
       void loadFolders();
     } else await markMany(unread, "seen", true);

@@ -371,20 +371,22 @@ function myers(a: string[], b: string[]): Array<"=" | "-" | "+"> {
   const m = b.length;
   const max = n + m;
   if (!n || !m || max > 40_000) return [...Array<"-">(n).fill("-"), ...Array<"+">(m).fill("+")];
-  const v = new Int32Array(2 * max + 2);
+  const mid = max + 1;
+  const v = new Int32Array(2 * mid + 1);
   const trace: Int32Array[] = [];
   let found = false;
   for (let d = 0; d <= max && !found; d++) {
-    trace.push(v.slice());
+    // Only what this step can read: the whole array each time was tens of megabytes on a long file.
+    trace.push(v.slice(mid - d - 1, mid + d + 2));
     if (d > 2000) return [...Array<"-">(n).fill("-"), ...Array<"+">(m).fill("+")];
     for (let k = -d; k <= d; k += 2) {
-      let x = k === -d || (k !== d && v[max + k - 1] < v[max + k + 1]) ? v[max + k + 1] : v[max + k - 1] + 1;
+      let x = k === -d || (k !== d && v[mid + k - 1] < v[mid + k + 1]) ? v[mid + k + 1] : v[mid + k - 1] + 1;
       let y = x - k;
       while (x < n && y < m && a[x] === b[y]) {
         x++;
         y++;
       }
-      v[max + k] = x;
+      v[mid + k] = x;
       if (x >= n && y >= m) {
         found = true;
         break;
@@ -395,11 +397,11 @@ function myers(a: string[], b: string[]): Array<"=" | "-" | "+"> {
   let x = n;
   let y = m;
   for (let d = trace.length - 1; d >= 0 && (x > 0 || y > 0); d--) {
-    const vd = trace[d];
+    const vd = trace[d]; // diagonal k at k + d + 1
     const k = x - y;
-    const down = k === -d || (k !== d && vd[max + k - 1] < vd[max + k + 1]);
+    const down = k === -d || (k !== d && vd[k + d] < vd[k + d + 2]);
     const prevK = down ? k + 1 : k - 1;
-    const prevX = vd[max + prevK];
+    const prevX = vd[prevK + d + 1];
     const prevY = prevX - prevK;
     while (x > prevX && y > prevY) {
       ops.push("=");

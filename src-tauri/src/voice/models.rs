@@ -188,14 +188,10 @@ fn hex(bytes: &[u8]) -> String {
 /// Fetches a file of the catalog into `dir`: Pitwall's own copy first, else the pinned Hugging
 /// Face revision. Nothing of the user's is sent: a plain GET of a fixed address.
 pub fn download(dir: &Path, file: &File, cancel: &AtomicBool, progress: &mut dyn FnMut(u64)) -> Fetch {
-    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-
     if fs::create_dir_all(dir).is_err() {
         return Fetch::Failed("write");
     }
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(tls)
+    let agent: ureq::Agent = crate::net::base()
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .timeout_recv_body(Some(Duration::from_secs(60 * 60)))

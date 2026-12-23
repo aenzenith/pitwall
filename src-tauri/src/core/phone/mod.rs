@@ -396,12 +396,27 @@ fn reach(lan: bool, tailscale: bool) -> Vec<String> {
     found
 }
 
+/// One of the names macOS holds, kept for a minute: each view of a phone asks for both.
+#[cfg(target_os = "macos")]
+fn told_name(which: &'static str) -> Option<String> {
+    static TOLD: Mutex<Vec<(&'static str, Instant, String)>> = Mutex::new(Vec::new());
+    let known = |told: &[(&str, Instant, String)]| told.iter().find(|(name, at, _)| *name == which && at.elapsed() < Duration::from_secs(60)).map(|(_, _, name)| name.clone());
+    if let Some(name) = known(&TOLD.lock().unwrap_or_else(|poisoned| poisoned.into_inner())) {
+        return Some(name);
+    }
+    let out = std::process::Command::new("/usr/sbin/scutil").args(["--get", which]).output().ok()?;
+    let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let mut told = TOLD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    told.retain(|(name, _, _)| *name != which);
+    told.push((which, Instant::now(), name.clone()));
+    Some(name)
+}
+
 /// The Mac's Bonjour name, as another device on its network looks it up.
 fn local_name() -> Option<String> {
     #[cfg(target_os = "macos")]
     {
-        let out = std::process::Command::new("/usr/sbin/scutil").args(["--get", "LocalHostName"]).output().ok()?;
-        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let name = told_name("LocalHostName")?;
         let plain = !name.is_empty() && name.len() <= 63 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
         plain.then(|| format!("{name}.local"))
     }
@@ -413,11 +428,8 @@ fn local_name() -> Option<String> {
 fn mac_name() -> String {
     #[cfg(target_os = "macos")]
     {
-        if let Ok(out) = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output() {
-            let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !name.is_empty() {
-                return name;
-            }
+        if let Some(name) = told_name("ComputerName").filter(|name| !name.is_empty()) {
+            return name;
         }
     }
     sysinfo::System::host_name().unwrap_or_else(|| "Mac".into())

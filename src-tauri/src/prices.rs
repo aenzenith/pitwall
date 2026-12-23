@@ -122,11 +122,7 @@ fn refresh(file: &Path) {
 }
 
 fn download(url: &str) -> Option<String> {
-    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(tls)
+    let agent: ureq::Agent = crate::net::base()
         .https_only(true)
         .timeout_global(Some(Duration::from_secs(30)))
         .user_agent(concat!("Pitwall/", env!("CARGO_PKG_VERSION")))

@@ -228,25 +228,6 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_millis() as u64).unwrap_or(0)
 }
 
-/// An HTTP agent's settings on the system's TLS and trust store (as `core/clickup.rs` makes its
-/// own): no cookie store, no referrer, no redirect followed, statuses read rather than turned
-/// into errors.
-fn agent_config(timeout: std::time::Duration, user_agent: &str) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
-    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    ureq::Agent::config_builder()
-        .tls_config(tls)
-        .timeout_global(Some(timeout))
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .user_agent(user_agent)
-}
-
-fn agent(timeout: std::time::Duration, user_agent: &str) -> ureq::Agent {
-    agent_config(timeout, user_agent).build().into()
-}
-
 /// A failed HTTP request as a reason: its time ran out, or the network failed it.
 fn http_problem(error: &ureq::Error) -> Problem {
     match error {

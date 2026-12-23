@@ -174,19 +174,11 @@ impl Auth<'_> {
     }
 }
 
-fn agent(timeout: Duration) -> ureq::Agent {
-    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-    // The system's TLS and trust store, as for Claude's limits (`usage.rs`).
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    ureq::Agent::config_builder()
-        .tls_config(tls)
-        .timeout_global(Some(timeout))
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .user_agent(USER_AGENT)
-        .build()
-        .into()
+/// One client for every request to the hosts: a round asks each of them many times, and a client of
+/// its own for each made a new connection, and its TLS, every time.
+fn agent() -> ureq::Agent {
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT.get_or_init(|| crate::net::agent(TIMEOUT, USER_AGENT)).clone()
 }
 
 /// One answer: its JSON, or none for a 304 (what was read with `etag` still holds), and its
@@ -199,7 +191,7 @@ pub struct Reply {
 /// A GET of `url`, waited for and never made again; with `etag`, a conditional one (GitHub's
 /// 304 costs nothing of its limit). A redirect isn't followed.
 pub fn get(url: &str, auth: Auth<'_>, etag: Option<&str>) -> Result<Reply, Problem> {
-    let mut request = agent(TIMEOUT).get(url).header("authorization", auth.header()?).header("accept", accept(url));
+    let mut request = agent().get(url).header("authorization", auth.header()?).header("accept", accept(url));
     if let Some(etag) = etag {
         request = request.header("if-none-match", etag);
     }
@@ -251,7 +243,7 @@ fn refusal(status: u16, headers: &ureq::http::HeaderMap) -> Problem {
 /// end. A redirect is followed once, to a place that gets no token (where the host keeps its logs).
 /// Colours and GitHub's timestamps are taken off; at most `TAIL_LINES` lines.
 pub fn log_tail(url: &str, auth: Auth<'_>) -> Result<Vec<String>, Problem> {
-    let agent = agent(LOG_TIMEOUT);
+    let agent = crate::net::agent(LOG_TIMEOUT, USER_AGENT);
     let range = format!("bytes=-{TAIL_BYTES}");
     let call = |request: ureq::RequestBuilder<ureq::typestate::WithoutBody>| match request.call() {
         Ok(answer) => Ok(answer),

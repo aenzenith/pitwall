@@ -60,6 +60,7 @@ mod codex_spend;
 mod voice;
 mod calendar;
 mod hosts;
+mod net;
 mod handover;
 mod line;
 mod mail;

@@ -651,23 +651,12 @@ fn plan_name(subscription: Option<&str>, tier: Option<&str>) -> Option<String> {
 /// (expired early or signed out), which only Claude Code can mend.
 fn request(token: &str) -> Result<Usage, Problem> {
     use ureq::http::HeaderValue;
-    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-
     let Ok(mut authorization) = HeaderValue::from_str(&format!("Bearer {token}")) else {
         return Err(Problem::Failed("credentials"));
     };
     authorization.set_sensitive(true);
 
-    // The system's TLS and trust store, so a company proxy's root installed on the Mac is honoured.
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(tls)
-        .timeout_global(Some(REQUEST_TIMEOUT))
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .user_agent(USER_AGENT)
-        .build()
-        .into();
+    let agent = crate::net::agent(REQUEST_TIMEOUT, USER_AGENT);
     let response = agent.get(USAGE_URL).header("authorization", authorization).header("anthropic-beta", BETA).header("accept", "application/json").call();
 
     let mut response = match response {

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use ureq::unversioned::transport::DefaultConnector;
 
 use super::images::{checked, follow, Checked, Pinned};
-use super::{agent_config, http_problem, Problem};
+use super::{http_problem, Problem};
 
 /// The request, its redirects included, takes this long at most.
 const TIME_MOST: Duration = Duration::from_secs(10);
@@ -164,7 +164,7 @@ pub fn post(url: &str) -> Result<(), Problem> {
         if left.is_zero() {
             return Err(Problem::Timeout);
         }
-        let config = agent_config(left, USER_AGENT).proxy(None).build();
+        let config = crate::net::config(left, USER_AGENT).proxy(None).build();
         let agent = ureq::Agent::with_parts(config, DefaultConnector::new(), Pinned { host, port, addresses });
         let mut answer = if posting {
             agent.post(&url).header("content-type", "application/x-www-form-urlencoded").send(ONE_CLICK).map_err(|error| http_problem(&error))?

@@ -11,7 +11,7 @@ use regex::Regex;
 use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
-use super::{agent_config, bare_id, http_problem, unescape, Inline, Problem};
+use super::{bare_id, http_problem, unescape, Inline, Problem};
 
 /// The most pictures one message gets fetched.
 const MOST: usize = 30;
@@ -240,7 +240,7 @@ pub fn fetch(url: &str) -> Result<String, Problem> {
             return Err(Problem::Timeout);
         }
         // Straight to the checked addresses: no proxy (one would resolve the name itself).
-        let config = agent_config(left, USER_AGENT).proxy(None).build();
+        let config = crate::net::config(left, USER_AGENT).proxy(None).build();
         let agent = ureq::Agent::with_parts(config, DefaultConnector::new(), Pinned { host, port, addresses });
         let mut answer = agent.get(&url).header("accept", "image/*").call().map_err(|error| http_problem(&error))?;
         let status = answer.status().as_u16();

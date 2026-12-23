@@ -13,7 +13,7 @@ use base64::Engine;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::{agent, http_problem, now_ms, presets, random_bytes, Problem, Security, Server};
+use super::{http_problem, now_ms, presets, random_bytes, Problem, Security, Server};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -378,7 +378,7 @@ fn token(provider: Provider, form: &[(&str, &str)], refreshing: bool) -> Result<
         Provider::Google => GOOGLE_TOKEN,
         Provider::Microsoft => MICROSOFT_TOKEN,
     };
-    let mut answer = agent(TOKEN_TIMEOUT, USER_AGENT).post(endpoint).header("accept", "application/json").send_form(form.iter().copied()).map_err(|error| http_problem(&error))?;
+    let mut answer = crate::net::agent(TOKEN_TIMEOUT, USER_AGENT).post(endpoint).header("accept", "application/json").send_form(form.iter().copied()).map_err(|error| http_problem(&error))?;
     let status = answer.status().as_u16();
     let body = answer.body_mut().with_config().limit(ANSWER_BYTES).read_to_string().map_err(|error| http_problem(&error))?;
     let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);

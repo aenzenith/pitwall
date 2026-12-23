@@ -451,21 +451,9 @@ fn multipart(name: &str, mime: &str, bytes: &[u8]) -> (String, Vec<u8>) {
 /// with its query. The token is the header ClickUp asks a personal token in (no "Bearer"), marked
 /// sensitive. A redirect isn't followed.
 fn call(api: &str, token: &str, path: &str, method: Method) -> Result<Value, Problem> {
-    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-
     let mut authorization = HeaderValue::from_str(token).map_err(|_| Problem::Token)?;
     authorization.set_sensitive(true);
-    // The system's TLS and trust store, as for Claude's limits (`usage.rs`).
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(tls)
-        .timeout_global(Some(if matches!(method, Method::Upload { .. }) { UPLOAD_TIMEOUT } else { TIMEOUT }))
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .user_agent(USER_AGENT)
-        .build()
-        .into();
+    let agent = crate::net::agent(if matches!(method, Method::Upload { .. }) { UPLOAD_TIMEOUT } else { TIMEOUT }, USER_AGENT);
 
     let url = format!("{api}{path}");
     let answer = match method {

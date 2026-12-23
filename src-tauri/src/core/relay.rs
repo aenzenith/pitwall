@@ -398,21 +398,9 @@ fn header(title: &str) -> HeaderValue {
 /// One request to the channel, waited for and never made again. ntfy gets the project's name as
 /// its title and what happened as its text; Telegram the one line; a webhook each part by name.
 fn send(target: &Target, message: &Message) -> Result<(), Failure> {
-    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-
-    // The system's TLS and trust store, as for Claude's limits (`usage.rs`). A redirect isn't
-    // followed, it is an answer like any other: the message goes to the address the user gave
-    // or nowhere.
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(tls)
-        .timeout_global(Some(TIMEOUT))
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .user_agent(USER_AGENT)
-        .build()
-        .into();
+    // A redirect isn't followed, it is an answer like any other: the message goes to the address
+    // the user gave or nowhere.
+    let agent = crate::net::agent(TIMEOUT, USER_AGENT);
 
     let answer = match target {
         Target::Ntfy(url) => {

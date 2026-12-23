@@ -179,21 +179,11 @@ pub(super) fn address_ok(url: &str) -> bool {
 /// One empty `POST`, at high urgency (Android's Doze holds a normal one back). The answer's body is
 /// never read.
 fn post(endpoint: &str) -> Answer {
-    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-
     if !sendable(endpoint) {
         return Answer::Failed;
     }
-    // The system's TLS and trust store, as the phone's channel's (`relay.rs`). A redirect isn't
-    // followed: the wake goes to the address the phone gave or nowhere.
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    let config = ureq::Agent::config_builder()
-        .tls_config(tls)
-        .timeout_global(Some(TIMEOUT))
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .user_agent("Pitwall");
+    // A redirect isn't followed: the wake goes to the address the phone gave or nowhere.
+    let config = crate::net::config(TIMEOUT, "Pitwall");
     let agent: ureq::Agent = if cfg!(test) && endpoint.starts_with("http://127.0.0.1:") {
         config.build().into()
     } else {

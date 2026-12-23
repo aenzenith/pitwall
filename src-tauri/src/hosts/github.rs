@@ -80,6 +80,22 @@ pub fn gh_status() -> Gh {
     Gh { found: true, version, login, repo }
 }
 
+/// The fields read of GitHub's answers, at any depth. Of 50 runs or pull requests the rest (whole
+/// repositories, authors, a page of addresses each) is megabytes, held for as long as the answer is.
+const FIELDS: [&str; 29] = [
+    "base", "completed_at", "conclusion", "created_at", "draft", "event", "head", "head_branch", "head_sha", "id", "items", "jobs", "login", "name", "number", "ref", "repository_url",
+    "run_attempt", "run_number", "run_started_at", "started_at", "state", "status", "steps", "title", "updated_at", "user", "workflow_id", "workflow_runs",
+];
+
+/// An answer cut to `FIELDS`.
+fn slim(value: Value) -> Value {
+    match value {
+        Value::Array(list) => Value::Array(list.into_iter().map(slim).collect()),
+        Value::Object(map) => Value::Object(map.into_iter().filter(|(key, _)| FIELDS.contains(&key.as_str())).map(|(key, value)| (key, slim(value))).collect()),
+        plain => plain,
+    }
+}
+
 impl Client<'_> {
     /// A GET of `path`, asked again with what was last answered there: a 304 is that answer.
     fn json(&mut self, path: &str) -> Result<Value, Problem> {
@@ -88,6 +104,7 @@ impl Client<'_> {
         let reply = get(&url, Auth::Bearer(self.token), known.as_deref())?;
         match reply.value {
             Some(value) => {
+                let value = slim(value);
                 if let Some(etag) = reply.etag {
                     if self.cache.etags.len() > ETAGS_MAX {
                         self.cache.etags.clear();
