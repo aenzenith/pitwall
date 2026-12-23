@@ -22,7 +22,7 @@ import type { LapView } from "../../lib/laps";
 import { messageState, useLastMessageRead } from "../../lib/lastMessage";
 import { lanes, type LaneAgent } from "../../lib/overview";
 import { panelMeasure, revealTab } from "../../lib/panel";
-import { closeChord, isMac, keys, terminalChord } from "../../lib/platform";
+import { closeChord, composing, isMac, keys, terminalChord } from "../../lib/platform";
 import { originView } from "../../lib/sessions";
 import { api, board, now, panelPlace, sessions, snapshot } from "../../lib/store";
 import { teleportTarget } from "../../lib/teleport";
@@ -551,7 +551,7 @@ function onKey(event: KeyboardEvent): void {
 /** ← → (A, D) go to the call before and after, where the keys aren't a field's or a menu's: the
  * prompt's own arrows (a form's questions) are taken before they come here. */
 function walks(event: KeyboardEvent): boolean {
-  if (place.value.count < 2 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.isComposing) return false;
+  if (place.value.count < 2 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || composing(event)) return false;
   if (event.target instanceof Element && event.target.closest("input, textarea, [role='menu']")) return false;
   return event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "a" || event.key === "d" || event.key === "A" || event.key === "D";
 }
@@ -643,7 +643,7 @@ function openReply(): void {
 }
 
 function replyKeys(event: KeyboardEvent): void {
-  if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+  if (event.key !== "Enter" || composing(event)) return;
   const mod = isMac ? event.metaKey : event.ctrlKey;
   const sends = sendsWithMod.value ? mod && !event.shiftKey && !event.altKey : !event.shiftKey && !event.altKey;
   if (!sends) return;

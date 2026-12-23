@@ -1,3 +1,4 @@
+import { composing } from "./platform";
 import { onUnmounted } from "vue";
 
 /**
@@ -39,7 +40,7 @@ export function openUnfocused(dialog: HTMLDialogElement | null, answer?: () => H
       return;
     }
     // A Return still held from before the dialog opened (it repeats) answers nothing.
-    if (event.key !== "Enter" || event.repeat || event.isComposing || event.defaultPrevented) return;
+    if (event.key !== "Enter" || event.repeat || composing(event) || event.defaultPrevented) return;
 
     // A control with the keyboard takes its own Return; so does a dialog opened over this one.
     const active = document.activeElement;

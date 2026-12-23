@@ -15,7 +15,7 @@ import { language, t } from "../../lib/i18n";
 import { mailOn, mailPick } from "../../lib/mail";
 import { createNoteEditor, type NoteBlock, type NoteEditor, type SlashAt } from "../../lib/noteEditor";
 import { stamp } from "../../lib/period";
-import { keys, primary } from "../../lib/platform";
+import { composing, keys, primary } from "../../lib/platform";
 import { partOf } from "../../lib/agentParts";
 import { agentKey } from "../../lib/format";
 import { choiceFor, modeLabel, modelLabel, projectAgent } from "../../lib/start";
@@ -188,7 +188,7 @@ watch(
 );
 
 function cuKey(event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (composing(event)) return;
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     const count = cuResults.value.length;
@@ -261,7 +261,7 @@ function onTitleInput(): void {
 
 /** Return saves, as the title field always did; ↓ at its end goes on to the note. */
 function onTitleKey(event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (composing(event)) return;
   if (event.key === "Enter" && !event.shiftKey && !primary(event)) {
     event.preventDefault();
     void submit();
@@ -488,7 +488,7 @@ function cancel(): void {
 /** ⌘↵ saves from anywhere; Esc leaves. What the note's editor took (its menu's Esc, its own ⌘↵)
  * comes here already handled. */
 function onKey(event: KeyboardEvent): void {
-  if (event.defaultPrevented || event.isComposing) return;
+  if (event.defaultPrevented || composing(event)) return;
   if (event.key === "Enter" && primary(event)) {
     event.preventDefault();
     void submit();

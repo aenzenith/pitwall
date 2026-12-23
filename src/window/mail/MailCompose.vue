@@ -33,7 +33,7 @@ import {
   type Line,
 } from "../../lib/mail";
 import { lift, liftAttr } from "../../lib/hud/lift";
-import { isMac } from "../../lib/platform";
+import { composing, isMac } from "../../lib/platform";
 import { api, snapshot } from "../../lib/store";
 import type { MailAddr, MailContact } from "../../lib/types";
 import MailAsk, { type AskButton } from "./MailAsk.vue";
@@ -88,7 +88,7 @@ function take(line: Line): boolean {
 }
 
 function lineKey(line: Line, event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (composing(event)) return;
   // The addresses offered under the line: ↑/↓ walk them, ↵ or Tab takes one, Esc lets them go.
   if (hits.value.length && hitsLine.value === line) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -330,7 +330,7 @@ function dropAgent(): void {
 }
 
 function keys(event: KeyboardEvent): void {
-  if (event.defaultPrevented) return;
+  if (event.defaultPrevented || composing(event)) return;
   if (event.key === "Enter" && (isMac ? event.metaKey : event.ctrlKey)) {
     event.preventDefault();
     void send(event.shiftKey);

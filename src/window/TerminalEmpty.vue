@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
+import { composing } from "../lib/platform";
 import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
 import Spinner from "../components/Spinner.vue";
@@ -471,7 +472,7 @@ function submit(): void {
 
 /** Return opens; ⇧Return a new line; a key that composes (an input method) is its own. */
 function fieldKeys(event: KeyboardEvent): void {
-  if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  if (event.key !== "Enter" || event.shiftKey || composing(event)) return;
   event.preventDefault();
   submit();
 }

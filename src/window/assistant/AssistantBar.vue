@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 
+import { composing } from "../../lib/platform";
 import Icon from "../../components/Icon.vue";
 import Markdown from "../../components/Markdown.vue";
 import Spinner from "../../components/Spinner.vue";
 import { accountByIdOf, accountName } from "../../lib/accounts";
 import { agentName } from "../../lib/agents";
 import { assistantSettings, assistantView, closeDelta, delta, deltaOn, type DeltaMood } from "../../lib/assistant";
-import { composing } from "../../lib/capture";
 import type { Shot } from "../../lib/cardImages";
 import type { Attachment } from "../../lib/chat/composer";
 import { chatModel, forgetChat, keepHearing, loadChat, type ChatEntry, type ToolEntry } from "../../lib/chat/store";

@@ -5,7 +5,7 @@ import Icon from "../components/Icon.vue";
 import { follow } from "../lib/hud/follow";
 import { lift, liftAttr } from "../lib/hud/lift";
 import { t } from "../lib/i18n";
-import { isMac, keys } from "../lib/platform";
+import { composing, isMac, keys } from "../lib/platform";
 import { closeFind, FIND_LIMIT, findKey, findOptions, findQuery, finds, findStep, toggleFindOption } from "../lib/terminals";
 
 /**
@@ -48,7 +48,7 @@ const count = computed(() => {
 });
 
 function onKey(event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (composing(event)) return;
   const option = optionOf(event);
   const act = findKey(event);
   if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) findStep(props.id, event.shiftKey ? "next" : "previous");

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useId } from "vue";
 
+import { composing } from "../lib/platform";
 import Icon from "./Icon.vue";
 import { lift, liftAttr } from "../lib/hud/lift";
 import { t } from "../lib/i18n";
@@ -129,7 +130,7 @@ function onOutside(event: PointerEvent): void {
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (event.key !== "Escape" || event.isComposing) return;
+  if (event.key !== "Escape" || composing(event)) return;
   escapedAt = performance.now();
   event.preventDefault();
   event.stopPropagation();

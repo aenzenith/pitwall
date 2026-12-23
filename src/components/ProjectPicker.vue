@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 
+import { composing } from "../lib/platform";
 import ClaudeDot from "./ClaudeDot.vue";
 import Highlight from "./Highlight.vue";
 import Icon from "./Icon.vue";
@@ -273,7 +274,7 @@ function pick(line: Line, keyed = false): void {
 /** In the search: ↑/↓ move along the list, ↵ picks, Esc empties the search and then closes, Tab
  * closes; anything else is typed (⌘A, ⌘V… included). */
 function onKey(event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (composing(event)) return;
   const last = listed.value.length - 1;
 
   switch (event.key) {

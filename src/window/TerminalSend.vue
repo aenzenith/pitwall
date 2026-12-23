@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { composing } from "../lib/platform";
 import { chatAgent } from "../lib/chat/agent";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
@@ -95,6 +96,7 @@ function stateOf(row: SendRow): string {
 }
 
 function keys(event: KeyboardEvent): void {
+  if (composing(event)) return;
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopPropagation();
@@ -120,7 +122,7 @@ function trap(event: KeyboardEvent): void {
 }
 
 function fieldKeys(event: KeyboardEvent): void {
-  if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  if (event.key !== "Enter" || event.shiftKey || composing(event)) return;
   event.preventDefault();
   void send();
 }

@@ -170,6 +170,15 @@ export function keys(combo: string, macKeys: Record<string, string> = {}): strin
   return all.join(isMac ? "" : "+");
 }
 
+/**
+ * The key belongs to an input method: a composition is under way, or this is the Return (or Esc,
+ * or an arrow) that ends one. WebKit ends the composition before it sends that key, so
+ * `isComposing` is already false there; the key still carries the code input methods use (229).
+ */
+export function composing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 /** The modifiers a global shortcut needs one of, as `keys()` writes them: ⌘, ⌃, ⌥ or Ctrl, Alt, Win. */
 export function shortcutModifiers(): { mod1: string; mod2: string; mod3: string } {
   const [mod1, mod2, mod3] = (isMac ? (["meta", "ctrl", "alt"] as const) : (["ctrl", "alt", "meta"] as const)).map(modLabel);

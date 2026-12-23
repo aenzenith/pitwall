@@ -11,7 +11,7 @@ import { bufferOf, dirtyFiles, openBuffer, saveAll, saveBuffer, setState, type B
 import { highlight } from "../../lib/highlight";
 import { t } from "../../lib/i18n";
 import { languageOf } from "../../lib/languages";
-import { isMac } from "../../lib/platform";
+import { composing, isMac } from "../../lib/platform";
 import { resolvedTheme } from "../../lib/theme";
 import type { GutterMark } from "../../lib/unifiedDiff";
 
@@ -260,6 +260,7 @@ function step(by: 1 | -1): void {
 }
 
 function onFindKey(event: KeyboardEvent): void {
+  if (composing(event)) return;
   const mod = isMac ? event.metaKey : event.ctrlKey;
   if (event.key === "Enter" && mod && event.altKey) replaceEvery();
   else if (event.key === "Enter") step(event.shiftKey ? -1 : 1);
@@ -270,6 +271,7 @@ function onFindKey(event: KeyboardEvent): void {
 }
 
 function onReplaceKey(event: KeyboardEvent): void {
+  if (composing(event)) return;
   const mod = isMac ? event.metaKey : event.ctrlKey;
   if (event.key === "Enter" && mod && event.altKey) replaceEvery();
   else if (event.key === "Enter") replaceOne();

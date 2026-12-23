@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
+import { composing } from "../lib/platform";
 import Highlight from "../components/Highlight.vue";
 import Icon from "../components/Icon.vue";
 import ServerDot from "../components/ServerDot.vue";
@@ -257,7 +258,7 @@ function move(by: number): void {
 /** In the search: ↑/↓ go along the lines, ↵ picks one (the first when none is), Esc empties the
  * search, then goes back to the terminal. */
 function onKey(event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (composing(event)) return;
   switch (event.key) {
     case "ArrowDown":
       move(1);

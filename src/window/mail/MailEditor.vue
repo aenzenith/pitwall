@@ -11,7 +11,7 @@ import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import Icon from "../../components/Icon.vue";
 import { t } from "../../lib/i18n";
 import { editorHtml, pastedHtml, plainHtml, toMarkdown } from "../../lib/mailMarkdown";
-import { isMac } from "../../lib/platform";
+import { composing, isMac } from "../../lib/platform";
 
 const props = defineProps<{ modelValue: string; placeholder: string; label: string }>();
 const emit = defineEmits<{ "update:modelValue": [markdown: string] }>();
@@ -340,7 +340,7 @@ function leaveLink(): void {
 }
 
 function linkKey(event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (composing(event)) return;
   if (event.key === "Enter") {
     event.preventDefault();
     applyLink();
@@ -355,7 +355,7 @@ function linkKey(event: KeyboardEvent): void {
 /* ---------- keys, a paste, a drop ---------- */
 
 function keydown(event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (composing(event)) return;
   const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (mod && !event.altKey) {
     const tool = TOOLS.find((each) => each.code === event.code && each.shift === event.shiftKey);

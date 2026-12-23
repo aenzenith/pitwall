@@ -62,7 +62,7 @@ import { sizeText } from "../../lib/explorer";
 import { modelName, percentText } from "../../lib/fuel";
 import { fuzzy } from "../../lib/fuzzy";
 import { language, t, type Key } from "../../lib/i18n";
-import { isLinux, isMac, keys } from "../../lib/platform";
+import { composing as inComposition, isLinux, isMac, keys } from "../../lib/platform";
 import { api } from "../../lib/store";
 import ImageLightbox from "../board/ImageLightbox.vue";
 import AttachMenu from "./AttachMenu.vue";
@@ -754,7 +754,7 @@ function stashToggle(): void {
 
 function onKey(event: KeyboardEvent): void {
   const el = field.value;
-  if (!el || event.isComposing || event.keyCode === 229) return;
+  if (!el || inComposition(event)) return;
   const plain = !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey;
 
   if (menuOpen.value) {
@@ -1152,7 +1152,7 @@ function ours(): boolean {
 // On the window and before anyone else: the shortcut works from anywhere in the chat, and Esc
 // ends a take before it would stop Claude's turn.
 function onWindowKey(event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (inComposition(event)) return;
   if (isVoiceKey(event, isMac)) {
     if (!ours()) return;
     stop(event);
@@ -1453,7 +1453,7 @@ function releaseQueued(each: QueuedMessage, asIs: boolean): void {
 /** Its editor's keys, as an edited message's (ChatTurn): ⌘↩ (Ctrl+Enter) saves, Esc leaves it as it
  * was, Enter is a new line. */
 function heldKey(each: QueuedMessage, event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (inComposition(event)) return;
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopPropagation();

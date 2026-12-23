@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 
+import { composing } from "../../lib/platform";
 import Spinner from "../../components/Spinner.vue";
 import { accountName, askLoginEnds, listenRenew } from "../../lib/accounts";
 import { useBackdropClose } from "../../lib/dialog";
@@ -126,7 +127,7 @@ function onBackdrop(event: MouseEvent): void {
 
 /** Return on the dialog itself tries again. */
 function onKey(event: KeyboardEvent): void {
-  if (event.key !== "Enter" || event.repeat || event.isComposing || event.target !== dialog.value) return;
+  if (event.key !== "Enter" || event.repeat || composing(event) || event.target !== dialog.value) return;
   if (step.value === "failed") {
     event.preventDefault();
     void renew();

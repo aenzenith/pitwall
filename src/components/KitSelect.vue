@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 
+import { composing } from "../lib/platform";
 import Icon from "./Icon.vue";
 import Spinner from "./Spinner.vue";
 import { fold } from "../lib/fuzzy";
@@ -193,7 +194,7 @@ function pick(option: KitOption, keyed = false): void {
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (composing(event)) return;
   const last = listed.value.length - 1;
   switch (event.key) {
     case "ArrowDown":

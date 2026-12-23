@@ -19,7 +19,7 @@ import type { ChangeEntry, ChatEntry, CommandEntry, ResultEntry, TaskEntry, Tool
 import { compactNumber, exitMeta, QUIET_TOOLS, VERBS } from "../../lib/chat/tools";
 import { CHAT_ROW } from "../../lib/chat/ui";
 import { language, t, type Key } from "../../lib/i18n";
-import { isMac } from "../../lib/platform";
+import { composing, isMac } from "../../lib/platform";
 import ChatIcon from "./ChatIcon.vue";
 import ChatMarkdown from "./ChatMarkdown.vue";
 import CommandRow from "./CommandRow.vue";
@@ -369,6 +369,7 @@ function sendEdit(): void {
 }
 
 function onEditKey(event: KeyboardEvent): void {
+  if (composing(event)) return;
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopPropagation();

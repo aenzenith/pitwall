@@ -8,7 +8,7 @@ import { accountByIdOf, accountName, listenLogin, switchAccount } from "../../li
 import { useBackdropClose } from "../../lib/dialog";
 import { useReturnFocus } from "../../lib/dialogFocus";
 import { t } from "../../lib/i18n";
-import { isMac } from "../../lib/platform";
+import { composing, isMac } from "../../lib/platform";
 import { api } from "../../lib/store";
 import { partOf } from "../../lib/agentParts";
 import type { Agent, AgentAccountLogin } from "../../lib/types";
@@ -316,7 +316,7 @@ function onBackdrop(event: MouseEvent): void {
 
 /** Return on the dialog itself gives the step's answer: OK, or Try again. */
 function onKey(event: KeyboardEvent): void {
-  if (event.key !== "Enter" || event.repeat || event.isComposing || event.target !== dialog.value) return;
+  if (event.key !== "Enter" || event.repeat || composing(event) || event.target !== dialog.value) return;
   if (step.value === "done") {
     event.preventDefault();
     void finish();

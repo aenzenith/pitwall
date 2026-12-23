@@ -4,7 +4,7 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t } from "../../lib/i18n";
-import { keys } from "../../lib/platform";
+import { composing, keys } from "../../lib/platform";
 import type { Agent } from "../../lib/types";
 import type { Ask, AskRow } from "./askCall";
 
@@ -121,7 +121,7 @@ function goTab(to: number): void {
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || composing(event)) return;
   const target = event.target;
   const field = target instanceof HTMLInputElement ? target : null;
   const row = props.ask.rows[at.value];
@@ -130,7 +130,7 @@ function onKey(event: KeyboardEvent): void {
     goTab(props.ask.tab + (event.key === "ArrowLeft" || (event.key === "Tab" && event.shiftKey) ? -1 : 1));
   } else if (field) {
     const own = props.ask.rows.find((each) => each.key === field.dataset.row);
-    if (event.key === "Enter" && !event.isComposing && own) send(own);
+    if (event.key === "Enter" && own) send(own);
     else if (event.key === "Escape") {
       telling.value = null;
       focusRoot();

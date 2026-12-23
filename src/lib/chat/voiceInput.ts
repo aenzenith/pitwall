@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 
 import { language, t, type Key } from "../i18n";
-import { isLinux, isMac, keys } from "../platform";
+import { composing, isLinux, isMac, keys } from "../platform";
 import { api } from "../store";
 import {
   cancelDownload,
@@ -279,7 +279,7 @@ export function useVoiceInput(host: VoiceHost) {
   // On the window and before anyone else: the shortcut works from anywhere in the surface, and Esc
   // ends a take before it would do anything else there (stop Claude's turn, put Delta's talk away).
   function onWindowKey(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (composing(event)) return;
     if (isVoiceKey(event, isMac)) {
       if (!host.ours()) return;
       stop(event);

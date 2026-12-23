@@ -5,6 +5,7 @@
  */
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from "vue";
 
+import { composing } from "../../../lib/platform";
 import { dayName } from "../../../lib/day";
 import { language, t, type Key } from "../../../lib/i18n";
 import { dayShort, shiftDay } from "../../../lib/period";
@@ -152,7 +153,7 @@ export function useListNav(count: () => number, pick: (index: number) => void, r
    * control of a row (its button, its switch), is left alone; a search field's ↑/↓/Return move
    * and pick in the list under it. */
   function onKey(event: KeyboardEvent): boolean {
-    if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return false;
+    if (event.defaultPrevented || composing(event) || event.metaKey || event.ctrlKey || event.altKey) return false;
     const target = event.target;
     if (target instanceof HTMLTextAreaElement || target instanceof HTMLButtonElement || target instanceof HTMLSelectElement) return false;
     if (target instanceof HTMLInputElement && target.type !== "text" && target.type !== "search") return false;

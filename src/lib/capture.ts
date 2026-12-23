@@ -53,15 +53,6 @@ export function queuedCounts(cards: Card[]): Map<string, number> {
   return counts;
 }
 
-/**
- * The key belongs to an input method: a composition is under way, or this is the Return (or Esc,
- * or an arrow) that ends one. WebKit ends the composition before it sends that key, so
- * `isComposing` is already false there; the key still carries the code input methods use (229).
- */
-export function composing(event: KeyboardEvent): boolean {
-  return event.isComposing || event.keyCode === 229;
-}
-
 /** What `useAdd` needs of its surroundings. */
 export type AddPort = {
   /** The listed project the card goes to; null when there is none. */

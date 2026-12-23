@@ -23,7 +23,7 @@ import {
 import { commitTreeEdit, endTreeEdit, treeEdits, type Refusal } from "../../lib/fileEdit";
 import { fuzzy, segments } from "../../lib/fuzzy";
 import { t } from "../../lib/i18n";
-import { isMac, keys } from "../../lib/platform";
+import { composing, isMac, keys } from "../../lib/platform";
 import { api } from "../../lib/store";
 
 const props = defineProps<{ files: ProjectFiles }>();
@@ -226,7 +226,7 @@ function cancelEdit(): void {
 function onEditKey(event: KeyboardEvent): void {
   // The tree's own keys stay out of the box.
   event.stopPropagation();
-  if (event.isComposing) return;
+  if (composing(event)) return;
   if (event.key === "Enter") {
     event.preventDefault();
     void commitEdit();
@@ -414,6 +414,7 @@ function keepInView(): void {
 }
 
 function onSearchKey(event: KeyboardEvent): void {
+  if (composing(event)) return;
   const option = OPTION_KEYS[event.code];
   if (option && event.altKey && (isMac ? event.metaKey : !event.ctrlKey && !event.metaKey)) toggleOption(option);
   else if (event.key === "ArrowDown") move(1);

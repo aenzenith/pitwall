@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from "vue";
 
+import { composing } from "../../lib/platform";
 import Spinner from "../../components/Spinner.vue";
 import type { CanUseToolRequest, ChatAnswer } from "../../lib/chat/wire";
 import { t } from "../../lib/i18n";
@@ -143,14 +144,14 @@ const hasPreview = computed(() => current.value?.options.some((each) => !!each.p
 /* ---------- keys ---------- */
 
 function key(event: KeyboardEvent): boolean {
-  if (sent.value) return false;
+  if (sent.value || composing(event)) return false;
   const target = event.target;
   if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
     if (event.key === "Escape") {
       emit("refocus");
       return true;
     }
-    if (event.key === "Enter" && !event.isComposing) {
+    if (event.key === "Enter") {
       if (complete.value) emit("refocus");
       else nextOpen();
       return true;

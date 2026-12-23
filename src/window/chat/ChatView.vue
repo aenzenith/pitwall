@@ -55,6 +55,7 @@ import type { ChatAnswer, ChatControl, ChatOutgoing, ChatPending } from "../../l
 import { language, t } from "../../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../../lib/nativeMenu";
 import { PANEL_FOLDED, PANEL_HELD, revealTab } from "../../lib/panel";
+import { composing } from "../../lib/platform";
 import { api, snapshot, visible } from "../../lib/store";
 import { KIT } from "../../lib/hud/kit";
 import { canLift } from "../../lib/hud/lift";
@@ -1270,7 +1271,7 @@ function cardLeave(el: Element, done: () => void): void {
 /** Esc shuts the card first, wherever the keyboard is in this view (the composer too), unless a
  * dialog over it has the key. */
 function escCard(event: KeyboardEvent): void {
-  if (event.key !== "Escape" || event.isComposing || !ui.value.card) return;
+  if (event.key !== "Escape" || composing(event) || !ui.value.card) return;
   if (long.value || dialog.value || lightStart.value !== null) return;
   const target = event.target;
   if (!(target instanceof Node) || !root.value?.contains(target)) return;
@@ -1681,7 +1682,7 @@ function saveExample(): void {
 }
 
 function onExampleKey(event: KeyboardEvent): void {
-  if (event.isComposing) return;
+  if (composing(event)) return;
   if (event.key === "Enter") saveExample();
   else if (event.key === "Escape") editing.value = null;
   else return;

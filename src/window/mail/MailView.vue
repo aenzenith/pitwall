@@ -53,6 +53,7 @@ import {
   undoSend,
   who,
 } from "../../lib/mail";
+import { composing } from "../../lib/platform";
 import { api, now, snapshot } from "../../lib/store";
 import type { Agent, MailBody, MailDigest, MailFolder, MailItem, MailList, MailMoveTarget, MailProvider, MailScope } from "../../lib/types";
 import MailAddDialog from "./MailAddDialog.vue";
@@ -197,6 +198,7 @@ function searchNow(): void {
 }
 
 function onSearchKey(event: KeyboardEvent): void {
+  if (composing(event)) return;
   if (event.key === "Enter") searchNow();
   else if (event.key === "Escape" && typed.value) {
     event.preventDefault();
@@ -1075,7 +1077,7 @@ function inField(el: Element | null): boolean {
 }
 
 function onKey(event: KeyboardEvent): void {
-  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || composing(event)) return;
   if (document.querySelector("dialog[open]") || inField(document.activeElement) || inDelta(event)) return;
   const item = pickedItem.value;
   const picked = targets();

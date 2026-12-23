@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from "vue";
 
+import { composing } from "../../lib/platform";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import type { ChatAnswer, ElicitationRequest } from "../../lib/chat/wire";
@@ -75,13 +76,13 @@ function openAddress(): void {
 }
 
 function key(event: KeyboardEvent): boolean {
-  if (sent.value) return false;
+  if (sent.value || composing(event)) return false;
   if (event.key === "Escape") {
     send("cancel");
     return true;
   }
   const target = event.target;
-  if (event.key === "Enter" && !event.isComposing && target instanceof HTMLInputElement && target.type !== "checkbox") {
+  if (event.key === "Enter" && target instanceof HTMLInputElement && target.type !== "checkbox") {
     send("accept");
     return true;
   }

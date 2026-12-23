@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
+import { composing } from "../../lib/platform";
 import Icon from "../../components/Icon.vue";
 import { BOLD, ITALIC, UNDERLINE } from "../../lib/highlight";
 import { t } from "../../lib/i18n";
@@ -197,6 +198,7 @@ function step(by: number): void {
 }
 
 function onFindKey(event: KeyboardEvent): void {
+  if (composing(event)) return;
   if (event.key === "Enter") step(event.shiftKey ? -1 : 1);
   else if (event.key === "Escape") {
     closeFind();

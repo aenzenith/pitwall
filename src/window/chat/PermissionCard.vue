@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 
+import { composing } from "../../lib/platform";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { alwaysOffer, changeFields, field, inputText, lineDiff, mcpArguments, mcpOf, patchChanges, placeKey } from "../../lib/chat/cards";
@@ -173,7 +174,7 @@ function openAddress(): void {
 
 /** The card's keys (the frame passes them on); true when one was used. */
 function key(event: KeyboardEvent): boolean {
-  if (sent.value) return false;
+  if (sent.value || composing(event)) return false;
   const target = event.target;
   const writing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
   if (writing) {
@@ -183,7 +184,7 @@ function key(event: KeyboardEvent): boolean {
       emit("refocus");
       return true;
     }
-    if (event.key === "Enter" && target === tellField.value && !event.shiftKey && !event.isComposing) {
+    if (event.key === "Enter" && target === tellField.value && !event.shiftKey) {
       sendNo();
       return true;
     }

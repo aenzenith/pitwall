@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
+import { composing } from "../../../lib/platform";
 import Icon from "../../../components/Icon.vue";
 import Markdown from "../../../components/Markdown.vue";
 import Spinner from "../../../components/Spinner.vue";
@@ -108,7 +109,7 @@ function fit(still = false): void {
 
 /** Return asks, Shift+Return breaks the line, as in the composer; nothing while a word is composed. */
 function onFieldKey(event: KeyboardEvent): void {
-  if (event.key !== "Enter" || event.isComposing || event.shiftKey || event.altKey) return;
+  if (event.key !== "Enter" || composing(event) || event.shiftKey || event.altKey) return;
   event.preventDefault();
   void ask();
 }
@@ -116,7 +117,7 @@ function onFieldKey(event: KeyboardEvent): void {
 /** Esc anywhere in the panel folds it away, as a press outside it does, before the chat or the
  * panel hear it; after a press on its words too, which leaves the keyboard on the panel itself. */
 function onKey(event: KeyboardEvent): void {
-  if (event.key !== "Escape" || event.isComposing) return;
+  if (event.key !== "Escape" || composing(event)) return;
   event.preventDefault();
   event.stopPropagation();
   fold();

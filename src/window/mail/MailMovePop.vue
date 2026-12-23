@@ -5,6 +5,7 @@
 // but the last folder, in the page's memory.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
+import { composing } from "../../lib/platform";
 import Icon from "../../components/Icon.vue";
 import { lift, liftAttr } from "../../lib/hud/lift";
 import { t } from "../../lib/i18n";
@@ -54,6 +55,7 @@ function iconOf(folder: MailFolder): "inbox" | "archive" | "trash" | "shield" | 
 }
 
 function onFieldKey(event: KeyboardEvent): void {
+  if (composing(event)) return;
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     at.value = Math.max(0, Math.min(rows.value.length - 1, at.value + (event.key === "ArrowDown" ? 1 : -1)));
@@ -70,6 +72,7 @@ function onDown(event: PointerEvent): void {
 }
 
 function onKey(event: KeyboardEvent): void {
+  if (composing(event)) return;
   if (event.key === "Escape" && !event.defaultPrevented) {
     event.preventDefault();
     emit("close");

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
+import { composing } from "../../lib/platform";
 import Icon from "../../components/Icon.vue";
 import { t } from "../../lib/i18n";
 
@@ -16,7 +17,7 @@ const emit = defineEmits<{ "update:query": [text: string]; step: [by: 1 | -1]; c
 const field = ref<HTMLInputElement | null>(null);
 
 function onKey(event: KeyboardEvent): void {
-  if (event.key === "Enter" && !event.isComposing) {
+  if (event.key === "Enter" && !composing(event)) {
     event.preventDefault();
     emit("step", event.shiftKey ? -1 : 1);
   } else if (event.key === "Escape") {
