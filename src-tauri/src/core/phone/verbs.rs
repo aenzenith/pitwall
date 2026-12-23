@@ -821,7 +821,8 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             }
             let (tab, row) = core.phone_tab(args)?;
             let agent = Agent::of_tab(&row.kind).ok_or_else(|| fail("bad"))?;
-            if !conn.rate_keys(16 * 1024) {
+            // Half the second's keys, so that the Return typed right after them still goes.
+            if !conn.rate_keys(8 * 1024) {
                 return Err(fail("limit"));
             }
             let (idle, max) = core.phone_grant_limits();
