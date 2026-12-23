@@ -866,7 +866,9 @@ pub(super) fn serve(core: Weak<Core>, stream: TcpStream, peer: IpAddr, generatio
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(HANDSHAKE));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(20)));
-    let (Ok(reader), Ok(writer)) = (stream.try_clone(), stream.try_clone()) else {
+    #[cfg(windows)]
+    keep_to_ourselves(&stream);
+    let (Ok(reader), Ok(writer), Ok(line)) = (stream.try_clone(), stream.try_clone(), stream.try_clone()) else {
         return;
     };
     let mut input = BufReader::new(reader);
@@ -877,6 +879,19 @@ pub(super) fn serve(core: Weak<Core>, stream: TcpStream, peer: IpAddr, generatio
         Ok(MODE_NEWS) => super::notice::serve(core, input, writer, peer, generation),
         _ => {}
     }
+    // However it ended, a handshake that never came whole too: said to the other end, not left to
+    // the last handle's close.
+    let _ = line.shutdown(Shutdown::Both);
+}
+
+/// Windows hands an accepted socket on to every process started meanwhile (a dev server, a tab's
+/// shell), and std leaves it so: the phone's line would stay open for as long as that one runs.
+#[cfg(windows)]
+fn keep_to_ourselves(stream: &TcpStream) {
+    use std::os::windows::io::AsRawSocket;
+    use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT};
+    // SAFETY: the socket is open for as long as the stream is borrowed.
+    unsafe { SetHandleInformation(stream.as_raw_socket() as _, HANDLE_FLAG_INHERIT, 0) };
 }
 
 /// A phone pairing: it shows the QR's secret, the user compares six digits and says yes.
