@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 
@@ -47,7 +47,8 @@ use serde_json::Value;
 /// (`Holds::apart`): `<sha16> passed`, or `failed`.
 const TRIAL: &str = "trial";
 const PASSED: &str = "passed";
-/// How long a tab that opens waits for a trial under way; past it the tab ends with Pitwall.
+/// How long after its start a trial under way is waited for by the tabs that open; past it they end
+/// with Pitwall.
 const TRIAL_PATIENCE: Duration = Duration::from_secs(10);
 /// Where the trial's holder keeps its meta.
 const TRIAL_DIR: &str = "trial-run";
@@ -189,8 +190,8 @@ pub(super) struct Shown {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Trial {
     Unknown,
-    /// Being found out by the start's own thread (`Core::try_holders`).
-    Running,
+    /// Being found out by the start's own thread (`Core::try_holders`), since then.
+    Running(Instant),
     Known(bool),
 }
 
@@ -269,10 +270,16 @@ impl Holds {
         }
         let (lock, told) = &self.trial;
         let trial = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let (trial, _) = told.wait_timeout_while(trial, TRIAL_PATIENCE, |trial| *trial == Trial::Running).unwrap_or_else(|poisoned| poisoned.into_inner());
+        // Counted from the trial's start: the tabs a start puts back wait one after another, and
+        // the window with them.
+        let left = match *trial {
+            Trial::Running(since) => TRIAL_PATIENCE.saturating_sub(since.elapsed()),
+            _ => Duration::ZERO,
+        };
+        let (trial, _) = told.wait_timeout_while(trial, left, |trial| matches!(trial, Trial::Running(_))).unwrap_or_else(|poisoned| poisoned.into_inner());
         match *trial {
             Trial::Known(known) => return known,
-            Trial::Running => return false,
+            Trial::Running(_) => return false,
             Trial::Unknown => {}
         }
         drop(trial);
@@ -1097,7 +1104,7 @@ impl super::Core {
     /// this thread and told to the windows, whose quit choices show only then.
     pub fn try_holders(self: &std::sync::Arc<Self>) {
         // From here on: a tab the start puts back waits for this rather than try it itself.
-        *self.holds.trial.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Trial::Running;
+        *self.holds.trial.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Trial::Running(Instant::now());
         let core = std::sync::Arc::clone(self);
         thread::spawn(move || {
             if core.holds.found_out() {

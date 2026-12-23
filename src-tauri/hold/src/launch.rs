@@ -616,7 +616,12 @@ pub fn sweep_bins(data: &Path, named: &[String]) {
         if named.contains(&name) || !old(&entry.path()) {
             continue;
         }
-        let _ = fs::remove_dir_all(entry.path());
+        // Whole or not at all: Windows moves no folder a program in it still runs from, where a
+        // delete would take the files beside that program and leave a copy that looks complete.
+        let gone = entry.path().with_file_name(format!(".old-{}", auth::hex(&auth::random(4))));
+        if fs::rename(entry.path(), &gone).is_ok() {
+            let _ = fs::remove_dir_all(gone);
+        }
     }
 }
 

@@ -275,8 +275,42 @@ pub fn life(meta: &Meta) -> Life {
     match stamp(meta.pid) {
         Ok(Some(stamp)) if stamp == meta.stamp => Life::Alive,
         Ok(_) => Life::Dead,
+        Err(_) if taken_by_another(meta.pid) => Life::Dead,
         Err(_) => Life::Unknown,
     }
+}
+
+/// Whether the process that has `pid`, and says nothing of itself to the user, is told by its name
+/// to be no holder: after a restart of the computer a holder's pid is often a service's.
+#[cfg(windows)]
+fn taken_by_another(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    // SAFETY: a snapshot of the process table, walked with a struct of the size it says.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return false;
+        }
+        let snapshot = crate::link_win::Owned(snapshot);
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot.0, &mut entry);
+        while more != 0 {
+            if entry.th32ProcessID == pid {
+                let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+                // `pitwall-hold.exe`, or a Pitwall that holds on its own threads.
+                return !String::from_utf16_lossy(&entry.szExeFile[..len]).to_ascii_lowercase().starts_with("pitwall");
+            }
+            more = Process32NextW(snapshot.0, &mut entry);
+        }
+        false
+    }
+}
+
+#[cfg(not(windows))]
+fn taken_by_another(_pid: u32) -> bool {
+    false
 }
 
 /// A process's identity as the OS gives it, so that a pid used again is told apart: `None` when
@@ -388,6 +422,12 @@ mod tests {
         assert_eq!(life(&meta), Life::Dead);
         meta.pid = 0x7fff_fff0;
         assert_eq!(life(&meta), Life::Dead);
+        // Windows' own System process, which tells a user nothing of itself.
+        #[cfg(windows)]
+        {
+            meta.pid = 4;
+            assert_eq!(life(&meta), Life::Dead);
+        }
         remove(&hold, "abc-1");
         assert!(list(&hold).is_empty());
     }
