@@ -1162,8 +1162,8 @@ pub struct Settings {
     /// When the main window's road moves (Settings › Appearance › Road motion), while it moves at
     /// all: the quality look on the scene ground. This Mac's own (its graphics), in no backup.
     pub motion: RoadMotion,
-    /// What a quit does to the terminal tabs (Settings › General › Quitting, macOS and Linux;
-    /// `SESSIONS_AT_QUIT`): `end`, they end with Pitwall; `keep`, they run on in their holders
+    /// What a quit does to the terminal tabs (Settings › General › Quitting, where they
+    /// can outlive it, `Core::try_holders`; `SESSIONS_AT_QUIT`): `end`, they end with Pitwall; `keep`, they run on in their holders
     /// (`core/hold.rs`) and the next start takes them back. The chequered flag's buttons answer a
     /// quit it holds whatever this says, and an update's restart keeps them always. A file before
     /// it, or a word that isn't one of them, reads as `end`. This Mac's own (its processes), in no

@@ -500,6 +500,8 @@ export type Snapshot = {
   canvases: CanvasView[];
   /** The canvases' window is there on this system. */
   canvasWindow: boolean;
+  /** Tabs and chats can run on after Pitwall here; false: a quit ends them, and nothing offers more. */
+  sessionsApart?: boolean;
   /** The sessions of the panel's tabs their usage limit cut (core/continues.rs). */
   cuts?: CutView[];
   /** Its place among the snapshots the core took: a window keeps the latest it has seen. */

@@ -5,12 +5,14 @@
 //! held the same way through its pipes (`Kind::Pipe`): what the core writes goes as one line per
 //! input, what it writes comes as the holder's lines, and its end is the holder's too.
 //!
-//! An ordinary terminal tab's holder is a process of its own on macOS and Linux (the bundled
-//! `pitwall-hold`, copied into `<config>/hold/bin/<sha16>/` and run from there, CONTRACT.md §2),
+//! An ordinary terminal tab's holder is a process of its own (the bundled `pitwall-hold`, on
+//! Windows with its ConPTY, copied into `<config>/hold/bin/<sha16>/` and run from there,
+//! CONTRACT.md §2),
 //! so the tab outlives Pitwall: an update's restart and a switch between the installed app and a
 //! dev build hand it over, a quit keeps it when Settings › General or the chequered flag says
-//! so, and a crash leaves it ten minutes for the next start (`Core::reattach_holders`). An
-//! administrator's tab, the laps' own and everything on Windows keep their holder on threads of
+//! so, and a crash leaves it ten minutes for the next start (`Core::reattach_holders`). On Windows
+//! only once a holder of this very build was seen to outlive its connection there
+//! (`Holds::apart`). An administrator's tab and the laps' own keep their holder on threads of
 //! Pitwall's own (`Host::InProcess`) and end with it, as does a tab whose holder couldn't be
 //! started apart (no bundled binary, as under `cargo test`, or a launch that failed): such a tab
 //! is never counted as one that runs on. Where Pitwall's build aborts on a panic (a release), an
@@ -21,7 +23,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -41,6 +43,17 @@ use pitwall_hold::server::{Handle, Host};
 use portable_pty::CommandBuilder;
 use serde_json::Value;
 
+/// The file in `<config>/hold` that says which build's trial was run and what came of it
+/// (`Holds::apart`): `<sha16> passed`, or `failed`.
+const TRIAL: &str = "trial";
+const PASSED: &str = "passed";
+/// How long a tab that opens waits for a trial under way; past it the tab ends with Pitwall.
+const TRIAL_PATIENCE: Duration = Duration::from_secs(10);
+/// Where the trial's holder keeps its meta.
+const TRIAL_DIR: &str = "trial-run";
+/// How long the trial's shell has to write, and an ended holder's process to be gone.
+const TRIAL_WAIT: Duration = Duration::from_secs(8);
+const GONE_WAIT: Duration = Duration::from_secs(8);
 const START_WAIT: Duration = Duration::from_secs(10);
 /// What is typed goes in pieces of at most this, each waited for.
 const INPUT_PIECE: usize = 1 << 20;
@@ -117,12 +130,17 @@ pub(super) struct Holds {
     asked: AtomicU8,
     /// A terminal model is kept where a panic unwinds: Pitwall's release aborts on one.
     model: bool,
-    /// The bundled holder beside the app's executable, where there is one (unix).
+    /// The bundled holder beside the app's executable, where there is one.
     sidecar: Option<PathBuf>,
     /// Its copy in `<config>/hold/bin/<sha16>/` and that folder's name, made the first time one
     /// is needed and again when it is gone (another Pitwall's sweep took an old folder no holder
     /// ran from); none: holders run in-process.
     bin: Mutex<Option<(PathBuf, String)>>,
+    /// Whether holders of their own work on this computer (`Holds::apart`), and what tells those
+    /// that wait for it.
+    trial: (Mutex<Trial>, Condvar),
+    /// Whether a holder of its own holds, or held, a session of this Pitwall.
+    kept_apart: AtomicBool,
     /// The holders this start found, by id (`Found`).
     pub(super) found: Mutex<HashMap<String, Found>>,
     /// The discovery ran whole: a holder it doesn't name is gone. Until then, or when it couldn't
@@ -167,10 +185,22 @@ pub(super) struct Shown {
     pub seq: u64,
 }
 
+/// What is known of holders of their own on this computer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Trial {
+    Unknown,
+    /// Being found out by the start's own thread (`Core::try_holders`).
+    Running,
+    Known(bool),
+}
+
 /// Why a detached holder didn't take a session.
 enum Refused {
     /// Before its child could start: nothing runs, and an in-process holder may take it instead.
     Before(String),
+    /// As `Before`, and by the holder's own fault, not its child's: it didn't start, didn't answer
+    /// or couldn't leave Pitwall.
+    Holder(String),
     /// Its child may have started and couldn't be made sure of: the session fails, so that it
     /// never runs twice.
     Lost(String),
@@ -186,6 +216,8 @@ impl Holds {
             model: cfg!(panic = "unwind"),
             sidecar: sidecar(),
             bin: Mutex::new(None),
+            trial: (Mutex::new(Trial::Unknown), Condvar::new()),
+            kept_apart: AtomicBool::new(false),
             found: Mutex::new(HashMap::new()),
             discovered: AtomicBool::new(false),
             discovery: Mutex::new(None),
@@ -194,9 +226,10 @@ impl Holds {
 
     /// Tabs from now on in holders of their own, run from the holder `build.rs` built (tests,
     /// which run from cargo's folder with no sidecar beside them).
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     pub(super) fn detach_in_tests(&self) {
-        let installed = launch::install(Path::new(env!("PITWALL_HOLD_SIDECAR")), &[], &self.config).expect("the holder is copied");
+        let conpty = Path::new(env!("CARGO_MANIFEST_DIR")).join("windows").join("conpty");
+        let installed = launch::install(Path::new(env!("PITWALL_HOLD_SIDECAR")), &beside(&conpty), &self.config).expect("the holder is copied");
         let mut bin = self.bin.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         assert!(bin.is_none(), "the holder's copy was made already");
         *bin = Some(installed);
@@ -210,7 +243,7 @@ impl Holds {
             return bin.clone();
         }
         let sidecar = self.sidecar.as_ref()?;
-        match launch::install(sidecar, &[], &self.config) {
+        match launch::install(sidecar, &beside(sidecar.parent()?), &self.config) {
             Ok(installed) => {
                 *bin = Some(installed.clone());
                 Some(installed)
@@ -222,15 +255,142 @@ impl Holds {
         }
     }
 
+    /// Whether a tab's holder can be a process of its own here. On macOS and Linux it can. On
+    /// Windows it is tried rather than believed: a job Pitwall was started in, a policy or a virus
+    /// scanner may hold such a process back, and then every tab ends with Pitwall as it always did
+    /// and no setting promises more. A tab that opens while the start's trial runs waits for it,
+    /// `TRIAL_PATIENCE` at most.
+    pub(super) fn apart(&self) -> bool {
+        if cfg!(unix) {
+            return true;
+        }
+        if !launch::can_leave() {
+            return false;
+        }
+        let (lock, told) = &self.trial;
+        let trial = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (trial, _) = told.wait_timeout_while(trial, TRIAL_PATIENCE, |trial| *trial == Trial::Running).unwrap_or_else(|poisoned| poisoned.into_inner());
+        match *trial {
+            Trial::Known(known) => return known,
+            Trial::Running => return false,
+            Trial::Unknown => {}
+        }
+        drop(trial);
+        self.found_out()
+    }
+
+    /// Finds out whether holders of their own work here and tells those that wait: a holder of
+    /// this build that passed before is not tried again (`TRIAL`), one that failed is, and so is
+    /// any while Pitwall sits in a job, which that word says nothing of.
+    fn found_out(&self) -> bool {
+        // A trial a crash cut short left its holder, which nothing else looks for.
+        end_trials(&self.dir);
+        let known = cfg!(unix)
+            || launch::can_leave()
+                && self.binary().is_some_and(|(bin, sha)| {
+                    let kept = std::fs::read_to_string(self.dir.join(TRIAL)).unwrap_or_default();
+                    !launch::in_job() && kept.trim().split_once(' ') == Some((sha.as_str(), PASSED)) || self.tried(&bin, &sha)
+                });
+        self.know(known);
+        known
+    }
+
+    fn know(&self, apart: bool) {
+        let (lock, told) = &self.trial;
+        *lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Trial::Known(apart);
+        told.notify_all();
+    }
+
+    /// Whether tabs are known to outlive Pitwall here, asked of nothing and waiting for nothing:
+    /// what the windows show (`Snapshot::sessions_apart`).
+    pub(super) fn known_apart(&self) -> bool {
+        cfg!(unix) || *self.trial.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) == Trial::Known(true)
+    }
+
+    /// A holder that passed its trial failed since (a policy, a virus scanner): from here on tabs
+    /// end with Pitwall, nothing promises more, and the next start tries again.
+    fn failed_since(&self) {
+        if cfg!(windows) {
+            let _ = std::fs::remove_file(self.dir.join(TRIAL));
+            self.know(false);
+        }
+    }
+
+    /// Runs the trial and keeps what came of it for this build.
+    fn tried(&self, bin: &Path, sha: &str) -> bool {
+        let outcome = self.trial(bin, sha);
+        if let Err(error) = &outcome {
+            eprintln!("[pitwall] hold: a holder of its own doesn't work here ({error}); tabs end with Pitwall");
+        }
+        let _ = std::fs::write(self.dir.join(TRIAL), format!("{sha} {}", if outcome.is_ok() { PASSED } else { "failed" }));
+        outcome.is_ok()
+    }
+
+    /// One round with a short-lived holder, in a folder of its own that no Pitwall looks for tabs
+    /// in: a shell started in it writes to its screen, the connection is let go as at a quit, and
+    /// a new one finds the holder and that screen; then the shell and the holder end.
+    fn trial(&self, bin: &Path, sha: &str) -> Result<(), String> {
+        let dir = self.dir.join(TRIAL_DIR);
+        meta::ensure_dir(&dir).map_err(|error| error.to_string())?;
+        // What the trial shows is worked out by the shell, so that its command alone never passes.
+        let argv: &[&str] = if cfg!(windows) { &["cmd.exe", "/d", "/k", "set /a 123456+1"] } else { &["/bin/sh", "-c", "echo $((123456+1)); exec cat"] };
+        let spawn = Spawn {
+            argv: argv.iter().map(|arg| arg.to_string()).collect(),
+            env: std::env::vars_os().filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?))).collect(),
+            cwd: None,
+            cols: 80,
+            rows: 24,
+            login: false,
+        };
+        let shows = |held: &Held| crate::process::wait_until(TRIAL_WAIT, || held.screen().is_some_and(|shown| shown.text.contains("123457")));
+        let outcome = (|| {
+            let (held, events) = self.open_detached(&dir, bin, sha, Kind::Pty, &spawn, &Value::Null).map_err(|refused| match refused {
+                Refused::Before(error) | Refused::Holder(error) | Refused::Lost(error) => error,
+            })?;
+            if !shows(&held) {
+                return Err("nothing on its screen".into());
+            }
+            if !held.leave(Leave::Handover) {
+                return Err("it couldn't be let go".into());
+            }
+            let id = held.id.clone();
+            drop((held, events));
+            let meta = meta::list(&dir).into_iter().find(|meta| meta.id == id).ok_or("no meta")?;
+            if meta::life(&meta) != Life::Alive {
+                return Err("it went with its connection".into());
+            }
+            let (held, _events) = self.attach(&meta).map_err(|error| format!("{error:?}"))?;
+            if !shows(&held) {
+                return Err("its screen didn't come back".into());
+            }
+            let ended = held.leave(Leave::End);
+            // A holder stays a few seconds for the one connected to it to go first.
+            held.client.close();
+            if !ended || !crate::process::wait_until(GONE_WAIT, || meta::life(&meta) == Life::Dead) {
+                return Err("it didn't end".into());
+            }
+            Ok(())
+        })();
+        end_trials(&self.dir);
+        outcome
+    }
+
     /// Starts `spawn` in a holder of its own and attaches to it; what it sends comes on the
     /// receiver (`Event`). `detach`: a process of its own, which can outlive Pitwall, where this
     /// system has one; else, or when it can't start, on Pitwall's threads.
     pub(super) fn open(&self, kind: Kind, spawn: Spawn, tab: Value, detach: bool) -> Result<(Held, Receiver<Event>), String> {
-        if detach && cfg!(unix) {
+        if detach && self.apart() {
             if let Some((bin, sha)) = self.binary() {
-                match self.open_detached(&bin, &sha, kind, &spawn, &tab) {
-                    Ok(opened) => return Ok(opened),
+                match self.open_detached(&self.dir, &bin, &sha, kind, &spawn, &tab) {
+                    Ok(opened) => {
+                        self.kept_apart.store(true, Ordering::SeqCst);
+                        return Ok(opened);
+                    }
                     Err(Refused::Lost(error)) => return Err(format!("hold: {error}")),
+                    Err(Refused::Holder(error)) => {
+                        eprintln!("[pitwall] hold: a holder of its own didn't start ({error}); this tab ends with Pitwall");
+                        self.failed_since();
+                    }
                     Err(Refused::Before(error)) => eprintln!("[pitwall] hold: a holder of its own didn't start ({error}); this tab ends with Pitwall"),
                 }
             }
@@ -286,13 +446,13 @@ impl Holds {
     }
 
     /// A holder of its own (CONTRACT.md §3): launched from its copy, handed its boot on its stdin,
-    /// connected to, and asked to start the child.
-    fn open_detached(&self, bin: &Path, sha: &str, kind: Kind, spawn: &Spawn, tab: &Value) -> Result<(Held, Receiver<Event>), Refused> {
+    /// connected to, and asked to start the child. `dir`: where its meta goes.
+    fn open_detached(&self, dir: &Path, bin: &Path, sha: &str, kind: Kind, spawn: &Spawn, tab: &Value) -> Result<(Held, Receiver<Event>), Refused> {
         let token = auth::random(32);
         let boot = Boot {
             v: 1,
             id: crate::start::new_uuid(),
-            dir: self.dir.clone(),
+            dir: dir.to_path_buf(),
             token: auth::hex(&token),
             kind,
             spawn: spawn.clone(),
@@ -302,21 +462,23 @@ impl Holds {
             tied: false,
             model: true,
         };
-        let ready = launch::launch(bin, &boot).map_err(|error| Refused::Before(error.to_string()))?;
+        let ready = launch::launch(bin, &boot).map_err(|error| Refused::Holder(error.to_string()))?;
         if !ready.ok {
-            return Err(Refused::Before(ready.error.unwrap_or_else(|| "ready".into())));
+            return Err(Refused::Holder(ready.error.unwrap_or_else(|| "ready".into())));
         }
-        // A holder that couldn't leave Pitwall (Windows' job) would end with it: not one of its own.
-        let endpoint = ready.endpoint.ok_or_else(|| Refused::Before("endpoint".into()))?;
+        // Unconnected, the holder starts no child and ends itself (§3): so does one that couldn't
+        // leave Pitwall (Windows' job) and would end with it, not one of its own.
+        if ready.tied {
+            return Err(Refused::Holder("tied".into()));
+        }
+        let endpoint = ready.endpoint.ok_or_else(|| Refused::Holder("endpoint".into()))?;
         let hello = Hello { id: &boot.id, token: &token, cid: self.cid, take: false, intent: Intent::End };
-        // Unconnected, the holder starts no child and ends itself (§3).
-        let (client, events) = client::connect(&endpoint, &hello).map_err(|error| Refused::Before(format!("{error:?}")))?;
+        let (client, events) = client::connect(&endpoint, &hello).map_err(|error| Refused::Holder(format!("{error:?}")))?;
         let answers = client.welcome.features.iter().any(|f| f == "replies-xterm6");
         match client.call(|op| Ctl::Start { op }, START_WAIT) {
             Ok(started) => {
                 let child = started.get("child").and_then(Value::as_u64).and_then(|pid| u32::try_from(pid).ok());
-                let detached = !ready.tied;
-                Ok((Held { client, child, answers: AtomicBool::new(answers), id: boot.id, detached, letting_go: AtomicBool::new(false), queued: AtomicUsize::new(0), host: None, meta_lock: Mutex::new(()) }, events))
+                Ok((Held { client, child, answers: AtomicBool::new(answers), id: boot.id, detached: true, letting_go: AtomicBool::new(false), queued: AtomicUsize::new(0), host: None, meta_lock: Mutex::new(()) }, events))
             }
             Err(CallError::Failed(code)) => {
                 // No child: the holder goes once let go.
@@ -326,7 +488,7 @@ impl Holds {
             Err(error) => {
                 // The child may have started: it is ended before anything else is tried.
                 drop(events);
-                if self.end_lost(&boot.id, &token, &endpoint, &client) {
+                if self.end_lost(dir, &boot.id, &token, &endpoint, &client) {
                     Err(Refused::Before(format!("{error:?}")))
                 } else {
                     Err(Refused::Lost(format!("{error:?}")))
@@ -338,7 +500,7 @@ impl Holds {
     /// Ends a detached holder whose start went unanswered: over its connection, else over a new
     /// one that takes it, else its own process by the number its meta gives, while that number
     /// is still the holder's (its stamp). Whether it is known to be ended.
-    fn end_lost(&self, id: &str, token: &[u8], endpoint: &str, client: &Client) -> bool {
+    fn end_lost(&self, dir: &Path, id: &str, token: &[u8], endpoint: &str, client: &Client) -> bool {
         if client.call(|op| Ctl::Kill { op, grace_ms: 0 }, KILL_WAIT).is_ok() {
             return true;
         }
@@ -349,7 +511,7 @@ impl Holds {
                 return true;
             }
         }
-        let Some(meta) = meta::list(&self.dir).into_iter().find(|meta| meta.id == id) else {
+        let Some(meta) = meta::list(dir).into_iter().find(|meta| meta.id == id) else {
             // No meta: it never got far enough to start anything, or it is gone.
             return true;
         };
@@ -364,6 +526,7 @@ impl Holds {
         let (client, events) = client::connect(&meta.endpoint, &hello)?;
         let answers = client.welcome.features.iter().any(|f| f == "replies-xterm6");
         let child = client.welcome.child;
+        self.kept_apart.store(true, Ordering::SeqCst);
         let held = Held { client, child, answers: AtomicBool::new(answers), id: meta.id.clone(), detached: true, letting_go: AtomicBool::new(false), queued: AtomicUsize::new(0), host: None, meta_lock: Mutex::new(()) };
         Ok((held, events))
     }
@@ -387,44 +550,77 @@ pub(super) fn end_every_holder(config: &Path) {
     }
     {
         let _lock = meta::lock_discovery(&dir).ok();
-        // All at once, so that every holder is ended within the uninstall's minute however many
-        // there are and however slowly their children go.
-        let ends: Vec<_> = meta::list(&dir)
-            .into_iter()
-            .filter(|meta| meta::life(meta) == Life::Alive)
-            .map(|meta| {
-                thread::spawn(move || {
-                    let token = auth::unhex(&meta.token).filter(|token| token.len() == 32);
-                    let hello = token.as_deref().map(|token| Hello { id: &meta.id, token, cid: auth::random_u64() >> 1, take: true, intent: Intent::End });
-                    let ended = hello.and_then(|hello| client::connect(&meta.endpoint, &hello).ok()).is_some_and(|(client, _events)| client.call(|op| Ctl::Kill { op, grace_ms: QUIT_KILL_MS }, KILL_WAIT).is_ok());
-                    if !ended {
-                        kill_holder(&meta);
-                    }
-                })
-            })
-            .collect();
-        for end in ends {
-            let _ = end.join();
-        }
-        let left = meta::list(&dir).into_iter().filter(|meta| meta::life(meta) != Life::Dead).count();
-        if left > 0 {
+        // A trial cut short may have left its holder (`Holds::trial`).
+        end_trials(&dir);
+        if !end_all_in(&dir) {
             for meta in meta::list(&dir).into_iter().filter(|meta| meta::life(meta) == Life::Dead) {
                 meta::remove(&dir, &meta.id);
             }
             return;
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    // Windows deletes no program that runs, nor one a virus scanner still reads.
+    crate::process::wait_until(REMOVE_WAIT, || std::fs::remove_dir_all(&dir).is_ok() || !dir.exists());
+}
+
+/// How long the holders' folder is tried to be deleted at an uninstall.
+const REMOVE_WAIT: Duration = Duration::from_secs(3);
+
+/// Ends what a trial left in `dir`, the holders' folder; its own folder stays while one of its
+/// holders does, for the next look to find it.
+fn end_trials(dir: &Path) {
+    let dir = dir.join(TRIAL_DIR);
+    if dir.is_dir() && end_all_in(&dir) {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Ends every holder whose meta is in `dir`, all at once, so that however many there are and
+/// however slowly their children go it takes no longer than one; whether none is left, their
+/// processes gone too. One that can't be looked at counts as left.
+fn end_all_in(dir: &Path) -> bool {
+    let ends: Vec<_> = meta::list(dir)
+        .into_iter()
+        .filter(|meta| meta::life(meta) == Life::Alive)
+        .map(|meta| {
+            thread::spawn(move || {
+                let token = auth::unhex(&meta.token).filter(|token| token.len() == 32);
+                let hello = token.as_deref().map(|token| Hello { id: &meta.id, token, cid: auth::random_u64() >> 1, take: true, intent: Intent::End });
+                let ended = hello.and_then(|hello| client::connect(&meta.endpoint, &hello).ok()).is_some_and(|(client, _events)| client.call(|op| Ctl::Kill { op, grace_ms: QUIT_KILL_MS }, KILL_WAIT).is_ok());
+                // A holder on a Pitwall's own threads (it has no binary): that process is Pitwall
+                // itself, never ended for one tab of it.
+                if meta.bin.is_empty() {
+                    return;
+                }
+                // It answers once its child's session is gone, and goes itself a moment later.
+                if !ended || !crate::process::wait_until(GONE_WAIT, || meta::life(&meta) != Life::Alive) {
+                    kill_holder(&meta);
+                }
+            })
+        })
+        .collect();
+    for end in ends {
+        let _ = end.join();
+    }
+    meta::look(dir).is_ok_and(|(metas, unread)| unread.is_empty() && metas.iter().all(|meta| meta::life(meta) == Life::Dead))
 }
 
 /// The bundled holder beside the app's executable (`bundle.externalBin`; `tauri dev` puts it
-/// beside the dev build too). None on Windows, where every holder stays in-process for now.
+/// beside the dev build too).
 fn sidecar() -> Option<PathBuf> {
-    if !cfg!(unix) {
-        return None;
-    }
-    let path = std::env::current_exe().ok()?.parent()?.join("pitwall-hold");
+    let name = if cfg!(windows) { "pitwall-hold.exe" } else { "pitwall-hold" };
+    let path = std::env::current_exe().ok()?.parent()?.join(name);
     path.is_file().then_some(path)
+}
+
+/// What the holder's copy needs beside it, from `dir`: on Windows the ConPTY Pitwall ships
+/// (`tauri.windows.conf.json`), where it is there; without it the holder takes Windows' own.
+fn beside(dir: &Path) -> Vec<PathBuf> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    let files = ["conpty.dll", "OpenConsole.exe"].map(|name| dir.join(name));
+    if files.iter().all(|file| file.is_file()) { files.to_vec() } else { Vec::new() }
 }
 
 /// Ends a holder that can't be reached, by its process: a `SIGTERM`, on which it ends its child's
@@ -515,9 +711,27 @@ impl Pinned {
     }
 }
 
-#[cfg(not(unix))]
-fn kill_holder(_meta: &Meta) -> bool {
-    false
+/// Ends a holder that can't be reached, by its process, and waits for it. Its child and all that
+/// started go with it: they are in a job only the holder holds (`child.rs`). Only while its number
+/// is still the holder's: the handle keeps the number from being used again while its stamp is
+/// looked at. Whether it is known to be ended.
+#[cfg(windows)]
+fn kill_holder(meta: &Meta) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE};
+    // SAFETY: a handle to one process, checked to be the holder's while it is held, and closed here.
+    unsafe {
+        let process = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, meta.pid);
+        if process.is_null() {
+            return meta::life(meta) == Life::Dead;
+        }
+        let ended = match meta::life(meta) {
+            Life::Alive => TerminateProcess(process, 1) != 0 && WaitForSingleObject(process, KILL_WAIT.as_millis() as u32) == WAIT_OBJECT_0,
+            life => life == Life::Dead,
+        };
+        CloseHandle(process);
+        ended
+    }
 }
 
 impl Held {
@@ -681,6 +895,12 @@ impl Held {
     /// is let go and the next one goes.
     pub(super) fn write_line(&self, line: &[u8]) -> bool {
         self.write_noted(line, None)
+    }
+
+    /// A last line at a quit: given `LEAVE_WAIT` and no more, for a child that reads nothing would
+    /// hold the quit for good. One the holder already took still reaches the child when it reads.
+    pub(super) fn write_last(&self, line: &[u8]) {
+        let _ = self.client.input_op(self.client.op(), line, None, LEAVE_WAIT);
     }
 
     /// `write_line`, with the note the holder keeps beside the line in its log (CONTRACT.md §11):
@@ -850,7 +1070,9 @@ impl super::Core {
             ASKED_END => Leave::End,
             ASKED_KEEP => Leave::Keep,
             ASKED_HANDOVER => Leave::Handover,
-            _ if self.lock().settings.sessions_at_quit == "keep" => Leave::Keep,
+            // Where tabs end with Pitwall the setting doesn't show, and a word it still holds says
+            // nothing, unless some do run apart.
+            _ if (self.holds.known_apart() || self.holds.kept_apart.load(Ordering::SeqCst)) && self.lock().settings.sessions_at_quit == "keep" => Leave::Keep,
             _ => Leave::End,
         }
     }
@@ -871,6 +1093,19 @@ impl super::Core {
         self.leaving() != Leave::End
     }
 
+    /// At a start: whether tabs and chats can outlive Pitwall here (`Holds::apart`), found out off
+    /// this thread and told to the windows, whose quit choices show only then.
+    pub fn try_holders(self: &std::sync::Arc<Self>) {
+        // From here on: a tab the start puts back waits for this rather than try it itself.
+        *self.holds.trial.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Trial::Running;
+        let core = std::sync::Arc::clone(self);
+        thread::spawn(move || {
+            if core.holds.found_out() {
+                core.notify();
+            }
+        });
+    }
+
     /// At a start, before anything else of the terminals and before any cleanup of processes
     /// (CONTRACT.md §5): every holder a Pitwall before this one left running is taken back, under
     /// the discovery lock, so that the installed app and a dev build never both take one. A
@@ -889,7 +1124,14 @@ impl super::Core {
             eprintln!("[pitwall] hold: the discovery lock couldn't be taken; no held tab is opened again");
             return 0;
         };
-        let mut metas = meta::list(&dir);
+        let Ok((mut metas, unread)) = meta::look(&dir) else {
+            eprintln!("[pitwall] hold: the holders' folder couldn't be read; no held tab is opened again");
+            return 0;
+        };
+        // One whose meta can't be read may run: its session is opened by nothing.
+        for id in &unread {
+            self.found_as(id, Found::Elsewhere);
+        }
         // In the order their holders started, the order the tabs were opened in: after a crash
         // no record says how they stood, and the folder's own order is none.
         metas.sort_by_key(|meta| started(&meta.stamp));
@@ -911,9 +1153,11 @@ impl super::Core {
                 }
                 Life::Alive => {}
             }
-            // A pending one ends itself without a child (§3); one in-process was a Pitwall's own
-            // threads, gone with it, unless that Pitwall still runs.
+            // A pending one ends itself without a child (§3), unless it is one that couldn't write
+            // down that its child runs; one in-process was a Pitwall's own threads, gone with it,
+            // unless that Pitwall still runs. Neither is opened a second time.
             if meta.state == State::Pending || meta.tied {
+                self.found_as(&meta.id, Found::Elsewhere);
                 continue;
             }
             let (held, events) = match self.holds.attach(&meta) {
@@ -961,7 +1205,9 @@ impl super::Core {
                 back += 1;
             }
         }
-        launch::sweep_bins(&self.holds.config, &named);
+        if unread.is_empty() {
+            launch::sweep_bins(&self.holds.config, &named);
+        }
         self.holds.discovered.store(true, Ordering::SeqCst);
         *self.holds.discovery.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(lock);
         if back > 0 {
@@ -977,6 +1223,67 @@ impl super::Core {
 
     fn found_as(&self, id: &str, found: Found) {
         self.holds.found.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(id.to_string(), found);
+    }
+}
+
+/// On every system, Windows' CI among them.
+#[cfg(test)]
+mod apart_tests {
+    use super::*;
+
+    /// The trial that decides on Windows whether tabs outlive Pitwall passes with the real holder
+    /// and leaves nothing; a session kept past its connection runs on, and an uninstall ends it
+    /// and takes the folder with it. A holder left behind would run on unseen with no Pitwall to
+    /// end it.
+    #[test]
+    fn a_holder_passes_the_trial_and_an_uninstall_leaves_none() {
+        if !launch::can_leave() {
+            eprintln!("left out: this test runs in a job no process leaves");
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let holds = Holds::new(tmp.path());
+        holds.detach_in_tests();
+        let (bin, sha) = holds.binary().unwrap();
+        assert_eq!(holds.trial(&bin, &sha), Ok(()));
+        assert!(!holds.dir.join(TRIAL_DIR).exists());
+
+        let argv: &[&str] = if cfg!(windows) { &["cmd.exe", "/d"] } else { &["/bin/cat"] };
+        let spawn = Spawn { argv: argv.iter().map(|arg| arg.to_string()).collect(), env: std::env::vars().collect(), cwd: None, cols: 80, rows: 24, login: false };
+        let (held, events) = holds.open(Kind::Pty, spawn, Value::Null, true).unwrap();
+        assert!(held.detached && held.leave(Leave::Keep));
+        let id = held.id.clone();
+        drop((held, events));
+        let meta = meta::list(&holds.dir).into_iter().find(|meta| meta.id == id).unwrap();
+        let child = meta.child.and_then(|child| Some((child, meta::stamp(child).ok()??))).unwrap();
+        assert_eq!(meta::life(&meta), Life::Alive);
+
+        end_every_holder(tmp.path());
+        assert_eq!(meta::life(&meta), Life::Dead);
+        assert_ne!(meta::stamp(child.0).ok().flatten(), Some(child.1));
+        assert!(!holds.dir.exists());
+    }
+
+    /// A trial that passed is kept for its build; one of another build, or that failed, says
+    /// nothing, and the holder is tried.
+    #[test]
+    #[cfg(windows)]
+    fn a_trial_is_kept_for_its_own_build() {
+        // In a job a trial kept is never taken at its word.
+        if launch::in_job() {
+            return;
+        }
+        for (kept, tried) in [("of-this passed", false), ("of-this failed", true), ("0000000000000000 passed", true)] {
+            let tmp = tempfile::tempdir().unwrap();
+            let holds = Holds::new(tmp.path());
+            holds.detach_in_tests();
+            let (bin, sha) = holds.binary().unwrap();
+            let kept = kept.replace("of-this", &sha);
+            std::fs::write(holds.dir.join(TRIAL), &kept).unwrap();
+            // A binary that starts nothing: only a trial would notice.
+            std::fs::write(&bin, "").unwrap();
+            assert_eq!(holds.apart(), !tried, "{kept}");
+        }
     }
 }
 

@@ -107,8 +107,12 @@ pub fn holder(mode: Mode) -> ! {
     if mode == Mode::Launch {
         leave_session();
     }
-    #[cfg(not(unix))]
-    let _ = mode;
+    #[cfg(windows)]
+    let boot = {
+        let _ = mode;
+        leave_pitwall();
+        Boot { tied: boot.tied || in_job(), ..boot }
+    };
     // Before any thread starts, so that every one of them leaves `SIGTERM` to its own.
     #[cfg(unix)]
     let terms = block_term();
@@ -223,6 +227,84 @@ fn leave_session() {
             libc::dup2(null, 2);
             libc::close(null);
         }
+    }
+}
+
+/// Nothing of how Pitwall started the holder reaches its child, and nothing of Pitwall's is held.
+#[cfg(windows)]
+fn leave_pitwall() {
+    // `CREATE_NEW_PROCESS_GROUP` starts a process that ignores Ctrl+C, and its children would
+    // ignore it too: no Ctrl+C typed in the terminal would stop anything.
+    // SAFETY: sets this process's own, inheritable, Ctrl+C attribute.
+    unsafe { windows_sys::Win32::System::Console::SetConsoleCtrlHandler(None, 0) };
+    // A process keeps its working folder from being renamed or deleted: the holder's is its own,
+    // never the one Pitwall ran in (its install folder, a project).
+    if let Some(own) = std::env::current_exe().ok().as_deref().and_then(Path::parent) {
+        let _ = std::env::set_current_dir(own);
+    }
+}
+
+/// The limits of the job this process sits in, the innermost one; none: it is in no job. An error:
+/// it can't be told.
+#[cfg(windows)]
+fn job_limits() -> io::Result<Option<u32>> {
+    use windows_sys::Win32::System::JobObjects::{
+        IsProcessInJob, JobObjectExtendedLimitInformation, QueryInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    };
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let mut inside = 0;
+    // SAFETY: asks whether this process is in any job.
+    if unsafe { IsProcessInJob(GetCurrentProcess(), std::ptr::null_mut(), &mut inside) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if inside == 0 {
+        return Ok(None);
+    }
+    // SAFETY: plain data; all zeroes is its start.
+    let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: reads the limits of this process's own job (no handle) into a struct of the size given.
+    let read = unsafe {
+        QueryInformationJobObject(
+            std::ptr::null_mut(),
+            JobObjectExtendedLimitInformation,
+            (&mut limits as *mut JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            std::ptr::null_mut(),
+        )
+    };
+    if read == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(Some(limits.BasicLimitInformation.LimitFlags))
+}
+
+/// Whether the holder still sits in a job: whoever holds it may end the holder with it. Only the
+/// innermost job's limits can be read, never those of one around it, so any job counts, and so does
+/// one that can't be told.
+#[cfg(windows)]
+pub fn in_job() -> bool {
+    job_limits().map_or(true, |job| job.is_some())
+}
+
+/// No job on unix.
+#[cfg(unix)]
+pub fn in_job() -> bool {
+    false
+}
+
+/// Whether a holder started from this process may outlive it, as far as the job it sits in tells:
+/// one that lets no process leave keeps the holder too. Always so on unix.
+pub fn can_leave() -> bool {
+    #[cfg(unix)]
+    return true;
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::JobObjects::{
+            JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
+        };
+        let leaves = JOB_OBJECT_LIMIT_BREAKAWAY_OK | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
+        job_limits().is_ok_and(|job| job.is_none_or(|flags| flags & leaves != 0))
     }
 }
 
@@ -387,12 +469,11 @@ pub fn launch(bin: &Path, boot: &Boot) -> io::Result<Ready> {
         command.arg("serve").creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB);
         match start(command, boot, false) {
             Ok(Some(ready)) => Ok(ready),
-            // Pitwall's job refused the breakaway: the holder stays in it and says so.
+            // Pitwall's job refused the breakaway: the holder stays in it, and says so (`in_job`).
             Err(error) if error.raw_os_error() == Some(5) => {
                 let mut command = Command::new(bin);
                 command.arg("serve").creation_flags(flags);
-                let boot = Boot { tied: true, ..boot.clone() };
-                start(command, &boot, false)?.ok_or_else(|| io::Error::other("no ready"))
+                start(command, boot, false)?.ok_or_else(|| io::Error::other("no ready"))
             }
             Ok(None) => Err(io::Error::other("no ready")),
             Err(error) => Err(error),
@@ -447,31 +528,52 @@ fn start(mut command: Command, boot: &Boot, reap: bool) -> io::Result<Option<Rea
     }
 }
 
+/// The first 16 hex digits of the SHA-256 of these files, one after the other.
+fn sha16<'a>(files: impl Iterator<Item = &'a Path>) -> io::Result<String> {
+    let mut digest = Sha256::new();
+    for file in files {
+        io::copy(&mut fs::File::open(file)?, &mut digest)?;
+    }
+    Ok(auth::hex(&digest.finalize()[..8]))
+}
+
+/// Opens a folder so that its time can be set.
+fn open_folder(dir: &Path) -> io::Result<fs::File> {
+    #[cfg(unix)]
+    return fs::File::open(dir);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_WRITE_ATTRIBUTES};
+        fs::OpenOptions::new().access_mode(FILE_WRITE_ATTRIBUTES).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(dir)
+    }
+}
+
 /// Copies the bundled holder (and on Windows its ConPTY files) into
 /// `<app data>/hold/bin/<sha16>/`, unless it is there already; the binary's path and its folder's
 /// name (CONTRACT.md §2).
 pub fn install(binary: &Path, beside: &[PathBuf], data: &Path) -> io::Result<(PathBuf, String)> {
-    let mut digest = Sha256::new();
-    io::copy(&mut fs::File::open(binary)?, &mut digest)?;
-    let sha16 = auth::hex(&digest.finalize()[..8]);
+    let files = || std::iter::once(binary).chain(beside.iter().map(PathBuf::as_path));
+    let sha = sha16(files())?;
     let hold = data.join("hold");
     meta::ensure_dir(&hold)?;
     let bins = hold.join("bin");
     meta::ensure_dir(&bins)?;
     let name = binary.file_name().ok_or_else(|| io::Error::other("name"))?;
-    let dest = bins.join(&sha16);
+    let dest = bins.join(&sha);
     if dest.join(name).is_file() {
         // Its time is its last use: a sweep (`sweep_bins`) takes only old folders no holder runs
         // from, never one a Pitwall just picked.
-        if let Ok(folder) = fs::File::open(&dest) {
+        if let Ok(folder) = open_folder(&dest) {
             let _ = folder.set_modified(SystemTime::now());
         }
-        return Ok((dest.join(name), sha16));
+        return Ok((dest.join(name), sha));
     }
     let temp = bins.join(format!(".tmp-{}", auth::hex(&auth::random(4))));
     fs::create_dir(&temp)?;
     let copied = (|| -> io::Result<()> {
-        for file in std::iter::once(binary).chain(beside.iter().map(PathBuf::as_path)) {
+        let mut copies = Vec::new();
+        for file in files() {
             let to = temp.join(file.file_name().ok_or_else(|| io::Error::other("name"))?);
             fs::copy(file, &to)?;
             #[cfg(unix)]
@@ -479,15 +581,14 @@ pub fn install(binary: &Path, beside: &[PathBuf], data: &Path) -> io::Result<(Pa
                 use std::os::unix::fs::PermissionsExt;
                 fs::set_permissions(&to, fs::Permissions::from_mode(0o700))?;
             }
+            copies.push(to);
         }
         // The copy is the one named: a binary replaced between the hash and the copy (an update
         // on disk) never runs under another's name.
-        let mut copied = Sha256::new();
-        io::copy(&mut fs::File::open(temp.join(name))?, &mut copied)?;
-        if auth::hex(&copied.finalize()[..8]) != sha16 {
+        if sha16(copies.iter().map(PathBuf::as_path))? != sha {
             return Err(io::Error::other("the holder changed while it was copied"));
         }
-        fs::rename(&temp, &dest)
+        meta::rename(&temp, &dest, Duration::from_secs(3))
     })();
     if let Err(error) = copied {
         let _ = fs::remove_dir_all(&temp);
@@ -495,7 +596,7 @@ pub fn install(binary: &Path, beside: &[PathBuf], data: &Path) -> io::Result<(Pa
             return Err(error);
         }
     }
-    Ok((dest.join(name), sha16))
+    Ok((dest.join(name), sha))
 }
 
 /// Removes the copies no meta names that are older than a minute; under the discovery lock.

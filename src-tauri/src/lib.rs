@@ -496,6 +496,7 @@ pub fn run() {
             // The tabs whose holders a Pitwall before this one left running come back first, so
             // that the cleanup of processes after it leaves their sessions alone.
             core.reattach_holders();
+            core.try_holders();
             core.reap_orphans();
             core.record_app("start");
             // The team radio's endpoint, when it is on.

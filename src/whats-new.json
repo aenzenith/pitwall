@@ -46,6 +46,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Terminals and chats outlive Pitwall on Windows",
+        "tr": "Windows'ta terminaller ve sohbetler Pitwall kapanınca da sürüyor",
+        "de": "Terminals und Chats laufen unter Windows ohne Pitwall weiter",
+        "es": "En Windows, terminales y chats siguen sin Pitwall",
+        "ru": "В Windows терминалы и чаты работают и без Pitwall",
+        "ja": "Windows でも Pitwall を閉じてもターミナルとチャットが続く",
+        "zh-Hans": "在 Windows 上，关掉 Pitwall 后终端和对话也继续运行"
+      },
+      "body": {
+        "en": "Quit Pitwall and let your agents keep working, then find everything where it stands when you come back. An update no longer cuts them off either.",
+        "tr": "Pitwall'ı kapatırken ajanlarını çalışır bırakabilirsin; döndüğünde her şeyi yerli yerinde bulursun. Güncelleme de artık işlerini yarıda kesmez.",
+        "de": "Beende Pitwall und lass deine Agenten weiterarbeiten. Wenn du zurückkommst, ist alles noch da. Auch ein Update unterbricht sie nicht mehr.",
+        "es": "Cierra Pitwall y deja que tus agentes sigan trabajando; al volver, todo está en su sitio. Las actualizaciones tampoco los interrumpen ya.",
+        "ru": "Закройте Pitwall, а агенты пусть работают дальше: когда вернётесь, всё будет на месте. Обновление их тоже больше не прерывает.",
+        "ja": "Pitwall を終了しても、エージェントに作業を続けさせられます。戻ってくれば、すべてそのままです。アップデートで中断されることもなくなりました。",
+        "zh-Hans": "退出 Pitwall 时可以让智能体继续干活，回来时一切都还在原处。更新也不会再打断它们。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Start a Codex chat from more menus",
         "tr": "Codex sohbeti artık daha çok menüden açılıyor",
         "de": "Codex-Chat aus mehr Menüs starten",

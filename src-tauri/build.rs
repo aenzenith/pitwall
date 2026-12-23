@@ -39,7 +39,9 @@ fn build_holder() {
         // (set, even empty, this one is the only flags Cargo reads): a `-C panic=abort` there
         // would turn a caught panic of the model into a session lost. `main.rs` refuses to build
         // without unwinding all the same.
-        .env("CARGO_ENCODED_RUSTFLAGS", "")
+        // On Windows it brings the C runtime inside it: it runs from a folder of its own, on
+        // machines that may have no `VCRUNTIME140.dll`.
+        .env("CARGO_ENCODED_RUSTFLAGS", if target.contains("windows") { "-Ctarget-feature=+crt-static" } else { "" })
         .env_remove("RUSTFLAGS")
         .env_remove("CARGO_BUILD_RUSTFLAGS")
         .env_remove("CARGO_BUILD_TARGET_DIR")

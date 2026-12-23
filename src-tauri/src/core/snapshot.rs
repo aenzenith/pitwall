@@ -159,6 +159,9 @@ pub struct Snapshot {
     pub canvases: Vec<super::CanvasView>,
     /// The canvases' window is there on this system (`crate::canvas::supported`).
     pub canvas_window: bool,
+    /// Tabs and chats can run on after Pitwall here (`Core::try_holders`): a quit offers it only
+    /// then.
+    pub sessions_apart: bool,
     /// The sessions of the panel's tabs their usage limit cut (`continues.rs`).
     pub cuts: Vec<super::CutView>,
 }
@@ -168,7 +171,8 @@ static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl Core {
     pub fn snapshot(&self) -> Snapshot {
-        let inner = self.lock();
+        let mut inner = self.lock();
+        inner.sessions_apart = self.holds.known_apart();
         // Under the lock: a later number is a later state.
         let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         Snapshot { seq, ..build_snapshot(&inner) }
@@ -179,6 +183,7 @@ impl Core {
         let (changed, turned) = {
             let mut inner = self.lock();
             prune_pending(&mut inner);
+            inner.sessions_apart = self.holds.known_apart();
             let snapshot = build_snapshot(&inner);
             let turned = server_turns(&mut inner, &snapshot.projects);
             let json = serde_json::to_string(&snapshot).unwrap_or_default();
@@ -331,6 +336,7 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
         phone_tabs: inner.phone_marks.clone(),
         canvases: super::canvas::views(inner),
         canvas_window: crate::canvas::supported(),
+        sessions_apart: inner.sessions_apart,
         cuts: super::continues::views(inner),
     }
 }

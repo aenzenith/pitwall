@@ -336,6 +336,11 @@ impl Core {
         self.first_jobs().get(&id).is_some_and(|job| job.stand == FirstStand::Waiting)
     }
 
+    /// Tab `id` holds nothing but a first job not given yet: no one typed there.
+    pub(super) fn first_untouched(&self, id: u64) -> bool {
+        self.first_jobs().get(&id).is_some_and(|job| job.stand == FirstStand::Waiting && job.keys == 0)
+    }
+
     /// No agent came for tab `id`'s first job: only its text is left there.
     pub(super) fn first_over(&self, id: u64) -> bool {
         self.first_jobs().get(&id).is_some_and(|job| job.over)

@@ -4,7 +4,7 @@
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::ptr::{null, null_mut};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -62,17 +62,27 @@ fn event() -> io::Result<Owned> {
 }
 
 struct Pipe {
-    handle: Owned,
-    closed: AtomicBool,
-    /// The read timeout in ms; `INFINITE` for none.
-    timeout: AtomicU32,
+    /// The pipe's end, taken away by `close`: it closes, and the other end hears of it, once the
+    /// I/O under way (each holding it) was cancelled, whoever still keeps this `Pipe`.
+    handle: Mutex<Option<Arc<Owned>>>,
+    /// The timeouts in ms; `INFINITE` for none.
+    read_timeout: AtomicU32,
+    write_timeout: AtomicU32,
+}
+
+fn millis(timeout: Option<Duration>) -> u32 {
+    timeout.map_or(INFINITE, |t| t.as_millis().clamp(1, (INFINITE - 1) as u128) as u32)
 }
 
 impl Pipe {
+    fn handle(&self) -> Option<Arc<Owned>> {
+        self.handle.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
     fn io(&self, event: &Owned, read: bool, buf: *mut u8, len: usize) -> io::Result<usize> {
-        if self.closed.load(Ordering::Acquire) {
+        let Some(handle) = self.handle() else {
             return Err(io::ErrorKind::ConnectionAborted.into());
-        }
+        };
         let len = len.min(u32::MAX as usize) as u32;
         // SAFETY: an OVERLAPPED is plain data; all zeroes is its start.
         let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
@@ -81,9 +91,9 @@ impl Pipe {
         // waits for before it returns.
         let ok = unsafe {
             if read {
-                ReadFile(self.handle.0, buf, len, null_mut(), &mut overlapped)
+                ReadFile(handle.0, buf, len, null_mut(), &mut overlapped)
             } else {
-                WriteFile(self.handle.0, buf, len, null_mut(), &mut overlapped)
+                WriteFile(handle.0, buf, len, null_mut(), &mut overlapped)
             }
         };
         if ok == 0 {
@@ -97,22 +107,22 @@ impl Pipe {
             }
         }
         // A close that came while the I/O was being issued.
-        if self.closed.load(Ordering::Acquire) {
-            // SAFETY: cancels this handle's I/O.
-            unsafe { CancelIoEx(self.handle.0, &overlapped) };
+        if self.handle().is_none() {
+            // SAFETY: cancels this I/O; the handle is held open by our own reference.
+            unsafe { CancelIoEx(handle.0, &overlapped) };
         }
-        let timeout = if read { self.timeout.load(Ordering::Relaxed) } else { INFINITE };
+        let timeout = if read { &self.read_timeout } else { &self.write_timeout }.load(Ordering::Relaxed);
         // SAFETY: waits on our event.
         if unsafe { WaitForSingleObject(event.0, timeout) } == WAIT_TIMEOUT {
             // SAFETY: cancels this I/O, then waits for it to end before `overlapped` goes.
-            unsafe { CancelIoEx(self.handle.0, &overlapped) };
+            unsafe { CancelIoEx(handle.0, &overlapped) };
             let mut done = 0u32;
-            unsafe { GetOverlappedResult(self.handle.0, &overlapped, &mut done, 1) };
+            unsafe { GetOverlappedResult(handle.0, &overlapped, &mut done, 1) };
             return Err(io::ErrorKind::TimedOut.into());
         }
         let mut done = 0u32;
         // SAFETY: the I/O has ended; reads its result.
-        if unsafe { GetOverlappedResult(self.handle.0, &overlapped, &mut done, 1) } == 0 {
+        if unsafe { GetOverlappedResult(handle.0, &overlapped, &mut done, 1) } == 0 {
             // SAFETY: reads the thread's last error.
             let error = unsafe { GetLastError() };
             if error == ERROR_BROKEN_PIPE && read {
@@ -126,14 +136,20 @@ impl Pipe {
 
 impl Wire for Pipe {
     fn close(&self) {
-        self.closed.store(true, Ordering::Release);
-        // SAFETY: cancels every I/O pending on the handle, from any thread.
-        unsafe { CancelIoEx(self.handle.0, null()) };
+        let handle = self.handle.lock().unwrap_or_else(|p| p.into_inner()).take();
+        if let Some(handle) = handle {
+            // SAFETY: cancels every I/O pending on the handle, from any thread.
+            unsafe { CancelIoEx(handle.0, null()) };
+        }
     }
 
     fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
-        let ms = timeout.map_or(INFINITE, |t| t.as_millis().clamp(1, (INFINITE - 1) as u128) as u32);
-        self.timeout.store(ms, Ordering::Relaxed);
+        self.read_timeout.store(millis(timeout), Ordering::Relaxed);
+        Ok(())
+    }
+
+    fn set_write_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
+        self.write_timeout.store(millis(timeout), Ordering::Relaxed);
         Ok(())
     }
 }
@@ -164,7 +180,11 @@ impl Write for PipeWriter {
 }
 
 fn link(handle: Owned) -> io::Result<Link> {
-    let pipe = Arc::new(Pipe { handle, closed: AtomicBool::new(false), timeout: AtomicU32::new(INFINITE) });
+    let pipe = Arc::new(Pipe {
+        handle: Mutex::new(Some(Arc::new(handle))),
+        read_timeout: AtomicU32::new(INFINITE),
+        write_timeout: AtomicU32::new(INFINITE),
+    });
     Ok(Link {
         read: Box::new(PipeReader { pipe: pipe.clone(), event: event()? }),
         write: Box::new(PipeWriter { pipe: pipe.clone(), event: event()? }),
@@ -192,7 +212,7 @@ fn token_user() -> io::Result<Vec<u64>> {
 }
 
 /// The SDDL string of the current user's SID.
-fn user_sid() -> io::Result<String> {
+pub fn user_sid() -> io::Result<String> {
     let buf = token_user()?;
     // SAFETY: the buffer holds a TOKEN_USER.
     let user = unsafe { &*(buf.as_ptr() as *const TOKEN_USER) };

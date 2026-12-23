@@ -2,7 +2,6 @@
 import { computed } from "vue";
 
 import { t, type Key } from "../../lib/i18n";
-import { isWindows } from "../../lib/platform";
 import { api, snapshot } from "../../lib/store";
 import type { SessionsAtQuit } from "../../lib/types";
 
@@ -16,11 +15,14 @@ import type { SessionsAtQuit } from "../../lib/types";
 const props = defineProps<{ sessions: SessionsAtQuit }>();
 const emit = defineEmits<{ sessions: [choice: SessionsAtQuit] }>();
 
-/** The terminal tabs at a quit: they end with Pitwall, as before, or run on (macOS and Linux). */
+/** The terminal tabs at a quit: they end with Pitwall, as before, or run on. */
 const SESSIONS: Array<{ id: SessionsAtQuit; label: Key }> = [
   { id: "end", label: "flag.settings.sessionsEnd" },
   { id: "keep", label: "flag.settings.sessionsKeep" },
 ];
+
+/** Where a tab can't outlive Pitwall (core/hold.rs tries it on Windows) there is nothing to choose. */
+const apart = computed(() => snapshot.value?.sessionsApart !== false);
 
 const atQuit = computed(() => snapshot.value?.settings.flag?.atQuit ?? true);
 
@@ -44,8 +46,7 @@ function pick(choice: SessionsAtQuit): void {
         <span class="name">{{ t("flag.settings.atQuit") }}</span>
         <input type="checkbox" role="switch" data-h="switch" :checked="atQuit" @change="set" />
       </label>
-      <!-- On Windows every tab ends with Pitwall for now: there is nothing to choose. -->
-      <div v-if="!isWindows" class="row boxed">
+      <div v-if="apart" class="row boxed">
         <span class="name">
           <span id="flag-sessions">{{ t("flag.settings.sessions") }}</span>
           <small>{{ t("flag.settings.sessionsHint") }}</small>

@@ -4,6 +4,7 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -101,6 +102,31 @@ pub fn path_of(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.json"))
 }
 
+/// Renames; on Windows, where a virus scanner or an indexer holding a file just written open for a
+/// moment refuses it, it is tried again for as long as `patience`.
+pub(crate) fn rename(from: &Path, to: &Path, patience: Duration) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        let _ = patience;
+        fs::rename(from, to)
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION};
+        let until = std::time::Instant::now() + patience;
+        loop {
+            let result = fs::rename(from, to);
+            let held = result.as_ref().is_err_and(|error| {
+                matches!(error.raw_os_error().map(|code| code as u32), Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION))
+            });
+            if !held || std::time::Instant::now() >= until {
+                return result;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
 /// Writes the meta file whole or not at all: a temporary file beside it, readable by the user
 /// alone, renamed over it.
 pub fn write(dir: &Path, meta: &Meta) -> io::Result<()> {
@@ -121,7 +147,7 @@ pub fn write(dir: &Path, meta: &Meta) -> io::Result<()> {
         let mut file = options.open(&temp)?;
         file.write_all(&bytes)?;
         file.sync_all()?;
-        fs::rename(&temp, path_of(dir, &meta.id))
+        rename(&temp, &path_of(dir, &meta.id), Duration::from_millis(500))
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temp);
@@ -151,11 +177,29 @@ pub fn remove_own(dir: &Path, id: &str, pid: u32, stamp: &str) {
 /// Every meta in the folder that parses, with its file's name checked against its id; the rest
 /// are skipped (an unfinished write, another schema).
 pub fn list(dir: &Path) -> Vec<Meta> {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
+    look(dir).map(|(metas, _)| metas).unwrap_or_default()
+}
+
+/// Reads a meta; on Windows, where another program may hold it for a moment, it is tried again.
+fn read(path: &Path) -> io::Result<Vec<u8>> {
+    let until = std::time::Instant::now() + Duration::from_millis(500);
+    loop {
+        match fs::read(path) {
+            Err(error) if cfg!(windows) && error.kind() != io::ErrorKind::NotFound && std::time::Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            result => return result,
+        }
+    }
+}
+
+/// `list`, and the ids whose files are there but couldn't be read: their holders may run. An error:
+/// the folder itself couldn't be.
+pub fn look(dir: &Path) -> io::Result<(Vec<Meta>, Vec<String>)> {
     let mut out = Vec::new();
-    for entry in entries.flatten() {
+    let mut unread = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
         let name = entry.file_name();
         let Some(id) = name.to_str().and_then(|n| n.strip_suffix(".json")) else {
             continue;
@@ -163,8 +207,14 @@ pub fn list(dir: &Path) -> Vec<Meta> {
         if !valid_id(id) || !entry.file_type().is_ok_and(|t| t.is_file()) {
             continue;
         }
-        let Ok(bytes) = fs::read(entry.path()) else {
-            continue;
+        let bytes = match read(&entry.path()) {
+            Ok(bytes) => bytes,
+            // Its holder ended since the folder was read.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                unread.push(id.to_string());
+                continue;
+            }
         };
         if let Ok(meta) = serde_json::from_slice::<Meta>(&bytes) {
             if meta.id == id {
@@ -172,7 +222,7 @@ pub fn list(dir: &Path) -> Vec<Meta> {
             }
         }
     }
-    out
+    Ok((out, unread))
 }
 
 /// The discovery lock (CONTRACT.md §5): held from a core's first look at the metas until each

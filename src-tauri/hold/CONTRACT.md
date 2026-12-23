@@ -43,8 +43,8 @@ asked to be detached. A session that asked to be detached and could not be is re
 The holder never runs from the app bundle, the AppImage's mount or cargo's target folder, which an
 update, the end of the app or a rebuild replace under it. Before a launch the core copies the bundled
 `pitwall-hold` (and on Windows `conpty.dll` and `OpenConsole.exe`) into
-`<app data>/hold/bin/<first 16 hex digits of the binary's SHA-256>/`, through a temporary folder
-renamed into place, and launches it from there; the holder loads its ConPTY files by full path from
+`<app data>/hold/bin/<first 16 hex digits of the SHA-256 of those files, one after the other>/`,
+through a temporary folder renamed into place, and launches it from there; the holder loads its ConPTY files by full path from
 its own folder. Each meta names its folder (`bin`); at a start, under the discovery lock (§5), a
 folder that no meta names (alive, unknown or pending) and that is older than a minute is removed.
 
@@ -58,7 +58,9 @@ command line, and the child is never started without a controller that asked for
    `systemd-run --user --scope --collect --quiet` when `systemd-run` exists and the user manager
    answers. Windows: the core starts `<bin> serve` itself with `DETACHED_PROCESS |
    CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB`, retried without
-   breakaway when Pitwall's job refuses it.
+   breakaway when Pitwall's job refuses it. The holder undoes what that start hands down: it takes
+   Ctrl+C again (a new process group ignores it, and so would every child), and makes its own
+   folder its working folder, so that it keeps none of Pitwall's or the project's locked.
 2. The core writes one JSON line, the **boot**, and closes stdin: `{ "v": 1, "id": "<uuid>",
    "dir": "<hold dir>", "token": "<64 hex>", "kind": "pty"|"pipe", "spawn": { "argv": [...],
    "env": [[k, v], ...], "cwd", "cols", "rows" }, "intent", "tab": {...} }`. `env` is the child's
@@ -309,8 +311,15 @@ first, then `CreateProcessW` with the pseudoconsole attribute and `CREATE_SUSPEN
 `AssignProcessToJobObject`, then `ResumeThread`); a failed assignment ends the child and fails the
 start. The job's handle is the holder's alone, so the holder's death ends the tree. A pipe child
 inherits its three pipe ends alone (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`), never another child's
-started at the same moment. A holder that sits in a job of Pitwall's that kills on close (breakaway
-refused) reports `tied: true`.
+started at the same moment. A holder that still sits in a job (breakaway was refused, or a job around
+the one it left keeps it), or that can't tell, reports `tied: true`: only the innermost job's limits
+can be read, so any job may end it with what started Pitwall.
+
+The core believes none of this of a Windows computer until it saw it (`Holds::apart`,
+`src-tauri/src/core/hold.rs`): once per copy of the binary (§2) it runs a holder with a shell in
+`<config>/hold/trial-run/`, lets it go as a quit does, takes it back with its screen and ends it.
+What came of it is in `<config>/hold/trial` (`<sha16> passed` or `failed`; a failed one is tried
+again at the next start). Until it passes every session is in-process, and nothing offers more.
 
 ## 10. Terminal (kind `pty`)
 
@@ -496,10 +505,11 @@ program's OSC 7501 report the holder keeps its state, kind and name alone, in me
   held child after Pitwall quits (signed installed app; `launchctl procinfo` shows the responsible
   pid). Phase 4 gate; if access is lost, the holder disclaims responsibility at spawn and becomes
   its own identity, and the guide says so.
-- Windows: Defender's view of `pitwall-hold.exe`, breakaway under Windows Terminal and VS Code,
-  ConPTY spawn through the suspended path. Linux: `systemd-run --scope` placement, logind states.
-  These need CI runners or the user's machines; until then they are cross-compiled
-  (`cargo check --target x86_64-pc-windows-msvc`) and reviewed, not run.
+- Windows: `tests/hold_win.rs` runs the whole of it on CI's Windows (ConPTY through the suspended
+  path, the access lists, a crash, jobs with and without breakaway). Defender's view of
+  `pitwall-hold.exe` and breakaway under Windows Terminal and VS Code need the user's machines;
+  where either holds a holder back, the trial (§9) fails and tabs stay in-process. Linux:
+  `systemd-run --scope` placement, logind states, on CI runners or the user's machines.
 
 ## 15. Crash windows
 

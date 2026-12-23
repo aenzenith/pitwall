@@ -1662,10 +1662,13 @@ impl Core {
     /// (`Held::leave`), so that a kept one is let go before Pitwall's end and an ended one's child
     /// is gone.
     pub(super) fn let_go_terminals(&self, leave: hold::Leave) {
-        let held: Vec<Arc<Held>> = self.terminal_sessions().values().map(|session| Arc::clone(&session.pane.held)).collect();
+        let held: Vec<(u64, Arc<Held>)> = self.terminal_sessions().iter().map(|(id, session)| (*id, Arc::clone(&session.pane.held))).collect();
         let waits: Vec<_> = held
             .into_iter()
-            .map(|held| {
+            .map(|(id, held)| {
+                // A first job not given yet is in Pitwall's memory alone: its agent, left at an
+                // empty prompt for good, isn't kept. One the user typed in is.
+                let leave = if self.first_untouched(id) { hold::Leave::End } else { leave };
                 thread::spawn(move || {
                     // One to end that didn't answer is ended by its process (`end_unreached`).
                     let unreached = !held.leave(leave) && leave == hold::Leave::End && held.detached;
@@ -2057,6 +2060,84 @@ fn trim_scrollback(scrollback: &mut String) -> usize {
     let cut = scrollback[cut..].find('\n').map_or(cut, |at| cut + at + 1);
     scrollback.drain(..cut);
     cut
+}
+
+#[cfg(all(test, windows))]
+mod kept_tests {
+    use super::*;
+    use crate::core::{CoreConfig, CoreEvent};
+
+    /// Ends the holders a test that failed leaves.
+    struct Ended(PathBuf);
+
+    impl Drop for Ended {
+        fn drop(&mut self) {
+            hold::end_every_holder(&self.0);
+        }
+    }
+
+    fn core_in(tmp: &Path) -> (Arc<Core>, String) {
+        let core = Core::new(
+            CoreConfig {
+                registry_dir: tmp.join("registry"),
+                claude_dir: tmp.join("claude").join("projects"),
+                codex_home: tmp.join("codex"),
+                antigravity_home: tmp.join("antigravity"),
+                settings_file: tmp.join("config").join("settings.json"),
+                claude_settings: tmp.join("claude").join("settings.json"),
+                legacy_registries: Vec::new(),
+                title: "Pitwall".into(),
+            },
+            Arc::new(|_: CoreEvent| {}),
+        );
+        let project = tmp.join("paddock");
+        fs::create_dir_all(&project).unwrap();
+        (core, project.to_string_lossy().into_owned())
+    }
+
+    /// Unix's `a_kept_tab_comes_back_as_itself_and_an_ended_one_never`, on Windows: a tab a quit
+    /// keeps runs on with no Pitwall there, the next one takes it back with what it showed and
+    /// types into it, and a quit that ends it leaves no process.
+    #[test]
+    fn a_kept_tab_comes_back_as_itself_and_an_ended_one_never() {
+        use pitwall_hold::meta::{self, Life};
+        if !pitwall_hold::launch::can_leave() {
+            eprintln!("left out: this test runs in a job no process leaves");
+            return;
+        }
+        let limit = Duration::from_secs(60);
+        let tmp = tempfile::tempdir().unwrap();
+        let holders = tmp.path().join("config").join("hold");
+        let running = || meta::list(&holders).iter().filter(|meta| meta::life(meta) == Life::Alive).count();
+
+        let (first, project) = core_in(tmp.path());
+        first.add_project(&project).unwrap();
+        first.holds.detach_in_tests();
+        // As at a start: a tab opened at once waits for the trial.
+        first.try_holders();
+        let _ended = Ended(tmp.path().join("config"));
+        let id = first.open_terminal(&project, false, Some((80, 24))).unwrap().id;
+        assert!(first.terminal_sessions().get(&id).is_some_and(|session| session.pane.held.detached));
+        first.write_terminal(id, "set /a 123456+1\r");
+        assert!(process::wait_until(limit, || first.terminal_buffer(id).data.contains("123457")));
+        let shell = first.terminal_sessions()[&id].pid;
+        first.keep_sessions_at_quit();
+        first.dispose();
+        assert_eq!(running(), 1, "the kept tab's holder didn't run on");
+        drop(first);
+
+        let (second, _) = core_in(tmp.path());
+        assert_eq!(second.reattach_holders(), 1);
+        let id = second.terminal_tabs()[0].id;
+        assert!(second.terminal_buffer(id).data.contains("123457"), "the tab came back without what it showed");
+        // The phone's guard looks for the agent under this pid: the shell's own, not the holder's.
+        assert!(shell.is_some() && second.terminal_sessions()[&id].pid == shell);
+        second.write_terminal(id, "set /a 222221+1\r");
+        assert!(process::wait_until(limit, || second.terminal_buffer(id).data.contains("222222")));
+        second.end_sessions_at_quit();
+        second.dispose();
+        assert!(process::wait_until(limit, || running() == 0), "the tab ended at the quit runs on");
+    }
 }
 
 #[cfg(all(test, unix))]

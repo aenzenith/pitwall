@@ -3252,7 +3252,7 @@ impl Core {
         // Remote Control goes off with this Pitwall: the address isn't kept for the next one, which
         // shows the chat without it, so its bridge mustn't stay up unseen.
         if remote {
-            hold.write_line(control::request_line(&control::request_id(), json!({ "subtype": "remote_control", "enabled": false })).to_string().as_bytes());
+            hold.write_last(control::request_line(&control::request_id(), json!({ "subtype": "remote_control", "enabled": false })).to_string().as_bytes());
         }
         if let Some(codex) = codex {
             // The shim makes a Codex chat's checkpoint, which reaches the tab after the frames

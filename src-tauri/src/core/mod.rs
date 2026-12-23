@@ -402,6 +402,8 @@ struct Inner {
     phone_marks: Vec<phone::PhoneMark>,
     /// The canvases the agents put up and what became of their answers (`canvas.rs`).
     canvases: canvas::Canvases,
+    /// Tabs and chats can outlive Pitwall on this computer (`Core::try_holders`).
+    sessions_apart: bool,
     /// The sessions their usage limit cut, and those told to go on (`continues.rs`).
     continues: continues::Continues,
     /// How long each project's changes and commits have waited, as `flag_refresh` last read it.
@@ -574,6 +576,7 @@ impl Core {
             registry,
             cfg,
             inner: Mutex::new(Inner {
+                sessions_apart: cfg!(unix),
                 settings,
                 favourites,
                 peers,

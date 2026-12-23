@@ -429,7 +429,8 @@ mod imp {
     use windows_sys::Win32::System::Pipes::CreatePipe;
     use windows_sys::Win32::System::Threading::{
         CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess, InitializeProcThreadAttributeList,
-        ResumeThread, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject, CREATE_NEW_PROCESS_GROUP,
+        ResumeThread, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject,
+        CREATE_DEFAULT_ERROR_MODE, CREATE_NEW_PROCESS_GROUP,
         CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT, INFINITE,
         LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
         STARTF_USESTDHANDLES, STARTUPINFOEXW,
@@ -694,7 +695,8 @@ mod imp {
                 null(),
                 null(),
                 inherit,
-                flags | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
+                // The holder's own error mode (no fault box, `launch.rs`) is not its child's.
+                flags | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_DEFAULT_ERROR_MODE,
                 env.as_ptr().cast(),
                 cwd.as_ref().map_or(null(), |c| c.as_ptr()),
                 &info.StartupInfo,

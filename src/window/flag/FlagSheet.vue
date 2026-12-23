@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { enterKey, isWindows } from "../../lib/platform";
+import { enterKey } from "../../lib/platform";
 import { clock, duration } from "../../lib/day";
 import { AGENT_ORDER, agentKey, agentsKey } from "../../lib/format";
 import { useBackdropClose } from "../../lib/dialog";
@@ -355,9 +355,10 @@ function setAtQuit(event: Event): void {
 }
 
 /** Which of a quit's two answers Settings › General › Quitting picks, the one Return gives and the
- * one drawn as the dialog's own: the terminal tabs run on, or they end with Pitwall. On Windows
- * every tab ends with Pitwall for now: there is no answer to pick. */
-const keeps = computed(() => !isWindows && snapshot.value?.settings.sessionsAtQuit === "keep");
+ * one drawn as the dialog's own: the terminal tabs run on, or they end with Pitwall. Where
+ * no tab can outlive Pitwall (core/hold.rs tries it on Windows) there is no answer to pick. */
+const apart = computed(() => snapshot.value?.sessionsApart !== false);
+const keeps = computed(() => apart.value && snapshot.value?.settings.sessionsAtQuit === "keep");
 
 /** "Keep the agents running and quit" or "Close everything": the app goes away under the dialog,
  * so only a failure ever comes back. Until then the dialog has had its answer: its rows and
@@ -545,7 +546,7 @@ onBeforeUnmount(() => {
         <button type="button" data-h="btn" class="control" :disabled="quitting" @click="dialog?.close()">{{ t("common.cancel") }}</button>
         <!-- The setting's answer is the dialog's own: drawn as such, and given by Return. -->
         <button
-          v-if="!isWindows"
+          v-if="apart"
           ref="keepButton"
           type="button"
           data-h="btn"
