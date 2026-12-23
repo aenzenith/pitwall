@@ -27,7 +27,9 @@ jobs:
           # runs on newer distributions too.
           - name: Linux
             os: ubuntu-22.04
-    runs-on: ${{ matrix.os }}
+    # GitHub is short of macOS arm64 machines (rerun.yml): once an attempt found none, the next ones
+    # run the macOS checks on an Intel machine, so that a release never waits hours for its CI.
+    runs-on: ${{ matrix.name == 'macOS' && github.run_attempt > 1 && 'macos-26-intel' || matrix.os }}
     steps:
       - uses: actions/checkout@v5
 
