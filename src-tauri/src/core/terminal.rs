@@ -673,6 +673,9 @@ impl Core {
                 None => command.env_remove(name),
             }
         }
+        if matches!(launch, Launch::Resume { agent: Agent::Claude, .. }) {
+            command.env(crate::accounts::ASKED.0, crate::accounts::ASKED.1);
+        }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         command.env("TERM_PROGRAM", "Pitwall");

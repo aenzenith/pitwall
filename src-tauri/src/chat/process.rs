@@ -28,10 +28,11 @@ pub struct Spawn {
 
 /// The variables a chat's Claude is given (the plan's Process section): the session's state as
 /// frames, file checkpoints for rewinds, a typed reason for a start that failed.
-pub const CHAT_VARS: [(&str, &str); 3] = [
+pub const CHAT_VARS: [(&str, &str); 4] = [
     ("CLAUDE_CODE_SDK_READS_SESSION_STATE", "1"),
     ("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING", "true"),
     ("CLAUDE_CODE_STARTUP_FAILURE_RESULTS", "1"),
+    crate::accounts::ASKED,
 ];
 /// Set while Settings › Claude says a cut-off turn goes on; taken out otherwise.
 pub const RESUME_INTERRUPTED: &str = "CLAUDE_CODE_RESUME_INTERRUPTED_TURN";

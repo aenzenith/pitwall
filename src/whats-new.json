@@ -25,6 +25,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "Fixed: Codex taken for done too early",
+        "tr": "Codex'in erkenden bitti sayılması düzeltildi",
+        "de": "Behoben: Codex galt zu früh als fertig",
+        "es": "Corregido: Codex se daba por terminado antes de tiempo",
+        "ru": "Исправлено: Codex считался закончившим слишком рано",
+        "ja": "Codex が早く完了扱いになる問題を修正",
+        "zh-Hans": "修复 Codex 被过早当作已完成的问题"
+      },
+      "body": {
+        "en": "When Codex goes quiet for a while or sends a helper off, its card stays with it and its chat keeps waiting for your answer.",
+        "tr": "Codex bir süre sessiz kalsa ya da işi bir yardımcıya verse de kartı onda kalır, sohbeti de senin yanıtını beklemeyi sürdürür.",
+        "de": "Auch wenn Codex eine Weile still ist oder einen Helfer losschickt, bleibt die Karte bei ihm, und der Chat wartet weiter auf deine Antwort.",
+        "es": "Aunque Codex pase un rato en silencio o mande a un ayudante, su tarjeta se queda con él y el chat sigue esperando tu respuesta.",
+        "ru": "Даже если Codex надолго замолчал или отправил помощника, карточка остаётся у него, а чат по-прежнему ждёт вашего ответа.",
+        "ja": "Codex がしばらく静かでも、ヘルパーに任せていても、カードはそのまま残り、チャットはあなたの返事を待ち続けます。",
+        "zh-Hans": "Codex 安静一阵子，或者派出帮手时，卡片仍留在它那里，对话也会继续等你回答。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Fixed: Mac words on Windows and Linux",
         "tr": "Windows ve Linux'ta kalan Mac ifadeleri düzeltildi",
         "de": "Behoben: Mac-Begriffe unter Windows und Linux",

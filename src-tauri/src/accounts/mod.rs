@@ -460,6 +460,11 @@ pub fn shares_sessions(projects: &Path, dir: Option<&Path>) -> bool {
     }
 }
 
+/// Tells Claude Code not to ask, before a session goes on with another account than the one it ran
+/// with, whether it should (2.1.339): the user picked the account in Pitwall already. Unanswered,
+/// that question ends a chat's process, and a terminal's "copy" goes on under an id no tab knows.
+pub const ASKED: (&str, &str) = ("CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG", "1");
+
 /// The variable Claude Code reads for the folder its auto memory is kept under
 /// (`<it>/projects/<project>/memory`), in place of its configuration folder.
 pub const MEMORY_ENV: &str = "CLAUDE_CODE_REMOTE_MEMORY_DIR";

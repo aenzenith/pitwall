@@ -993,6 +993,9 @@ pub(super) fn stand(id: &str, scanned: Option<&SessionState>, running: Option<&H
         Some((RowPhase::Waiting, Some(turn))) if turn.kind == TurnKind::Finished => Stand::Over(Some(turn.at)),
         Some((RowPhase::Waiting, _)) => Stand::Busy,
         Some((RowPhase::Idle, _)) if scanned.is_some_and(|s| s.interrupted) => Stand::Interrupted,
+        // Quiet inside a turn (Codex asleep in Persistent mode, for hours): still at work, not done.
+        // Work a finished turn left in the background doesn't hold it.
+        Some((RowPhase::Idle, _)) if scanned.is_some_and(|s| s.turn_open && s.background.is_none()) => Stand::Busy,
         Some((RowPhase::Idle, _)) => Stand::Over(None),
         Some((RowPhase::Ended, _)) => Stand::Ended,
         None => Stand::Unknown,
@@ -2299,6 +2302,20 @@ mod tests {
         let theirs = cards.iter().find(|card| card["id"] == "f").unwrap();
         assert_eq!((&theirs["start"], theirs.get("foreignAgent")), (&start, None));
         assert_eq!(cards.iter().find(|card| card["id"] == "k").unwrap()["start"]["agentStarts"], starts);
+    }
+
+    /// A Codex turn that went quiet (asleep in Persistent mode) reads as idle, yet it is under way:
+    /// taken for over, its card would go to review and a lap's tab be closed in the middle of it.
+    #[test]
+    fn a_quiet_turn_under_way_is_not_over() {
+        let at = |turn_open: bool, ended: bool, background: Option<crate::claude::Background>| {
+            let state = SessionState { id: "s".into(), agent: Agent::Codex, path: String::new(), folder: None, title: None, phase: SessionPhase::Idle, turn: None, since: Some(1), hooked: true, ended, tool: None, subagents: 0, helping: 0, interrupted: false, background, turn_open };
+            stand("s", Some(&state), None, true)
+        };
+        assert_eq!(at(true, false, None), Stand::Busy);
+        assert_eq!(at(false, false, None), Stand::Over(None));
+        assert_eq!(at(false, true, None), Stand::Ended);
+        assert_eq!(at(true, false, Some(crate::claude::Background::Agents { since: 1, count: 1 })), Stand::Over(None), "its turn is over, only what it left runs on");
     }
 
     /// The board is the only copy of what the user wrote: it comes back whole after a restart,

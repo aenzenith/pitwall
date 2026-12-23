@@ -295,7 +295,7 @@ fn opened(mode: CodexChatMode, opening: Opening, name: Option<&str>) -> Shim {
     let id = started["id"].as_u64().unwrap();
     shim.heard_codex(json!({ "id": 2, "result": { "data": [{ "id": "gpt-6-luna", "displayName": "GPT-6 Luna", "hidden": false, "supportedReasoningEfforts": [{ "reasoningEffort": "low" }, { "reasoningEffort": "ultra" }] }] } }));
     shim.heard_codex(json!({ "id": id, "result": {
-        "thread": { "id": "01a2464b-4c96-70e1-add1-e0ac7c1228b6", "name": name },
+        "thread": { "id": "t", "name": name },
         "model": "gpt-6.1-sol", "reasoningEffort": "medium", "approvalPolicy": started["params"]["approvalPolicy"],
         "sandbox": if mode.writes() { json!({ "type": "workspaceWrite", "writableRoots": [], "networkAccess": true, "excludeTmpdirEnvVar": false, "excludeSlashTmp": false }) } else { json!({ "type": "readOnly", "networkAccess": false }) },
     } }));
@@ -339,6 +339,7 @@ fn a_codex_chat_never_runs_with_full_access() {
         let out = shim.heard_core(json!({ "type": "user", "uuid": "0f8fad5b-d9cb-469f-a165-70867728950e", "message": { "role": "user", "content": [{ "type": "text", "text": "go" }] }, "priority": "next" }));
         let turn = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
         for line in [&started, &turn] {
+            assert_eq!(line["params"]["approvalsReviewer"], "user", "{mode:?}: {line}");
             let text = line.to_string();
             for word in ["never", "danger-full-access", "dangerFullAccess", "granular"] {
                 assert!(!text.contains(word), "{mode:?} sent {word}: {text}");
@@ -359,6 +360,39 @@ fn a_codex_chat_never_runs_with_full_access() {
     let turn = to_codex(&out).into_iter().find(|line| line["method"] == "turn/start").unwrap();
     assert_eq!(turn["params"]["sandboxPolicy"]["type"], "readOnly");
     assert_eq!(turn["params"]["approvalPolicy"], "on-request");
+}
+
+/// A helper Codex starts runs in a thread of its own under the same process. Its turns end nothing
+/// of the chat's: taken for the chat's own, its end closed the cards still open and started what
+/// was queued in the middle of a turn. What it asks is a card all the same, which the chat's
+/// turn's end doesn't close, and its answer goes to its own request.
+#[test]
+fn a_codex_helpers_turn_moves_nothing_of_the_chat() {
+    let mut shim = ready(CodexChatMode::Default);
+    let own = shim.thread.clone().unwrap();
+    turning(&mut shim, "turn-1");
+    let ask = |thread: &str, id: u64| json!({ "id": id, "method": "item/commandExecution/requestApproval", "params": { "threadId": thread, "turnId": "x", "itemId": format!("item-{id}"), "command": "rm -r dist" } });
+    shim.heard_codex(ask(&own, 71));
+
+    let mut out = shim.heard_codex(json!({ "method": "turn/started", "params": { "threadId": "child", "turn": { "id": "child-turn" } } }));
+    out.extend(shim.heard_codex(json!({ "method": "item/completed", "params": { "threadId": "child", "turnId": "child-turn", "item": { "type": "agentMessage", "id": "m", "text": "done" } } })));
+    out.extend(shim.heard_codex(json!({ "method": "turn/completed", "params": { "threadId": "child", "turn": { "id": "child-turn", "status": "completed" } } })));
+    assert!(out.is_empty(), "{} lines came of a helper's turn", out.len());
+    assert_eq!((shim.turn.as_deref(), shim.state, shim.cards.len()), (Some("turn-1"), "requires_action", 1));
+
+    // Its own request is a card, and outlives the chat's turn.
+    let out = shim.heard_codex(ask("child", 72));
+    let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request").expect("the helper asks")["request_id"].as_str().unwrap().to_string();
+    shim.heard_codex(json!({ "method": "turn/completed", "params": { "threadId": own, "turn": { "id": "turn-1", "status": "completed" } } }));
+    assert_eq!((shim.turn.as_deref(), shim.state, shim.cards.len()), (None, "requires_action", 1));
+    assert_eq!(decided(&mut shim, &card, json!({ "behavior": "deny", "message": "" }))["decision"], "decline");
+    assert_eq!((shim.state, shim.helpers.len()), ("idle", 0));
+
+    // One nobody answered goes with its helper's turn.
+    shim.heard_codex(ask("child", 73));
+    let out = shim.heard_codex(json!({ "method": "turn/completed", "params": { "threadId": "child", "turn": { "id": "child-turn", "status": "interrupted" } } }));
+    assert!(to_core(&out).iter().any(|frame| frame["type"] == "control_cancel_request"));
+    assert_eq!((shim.state, shim.cards.len(), shim.helpers.len()), ("idle", 0, 0));
 }
 
 /// A card's answer goes to Codex as the user gave it, and as nothing more: a no is a decline
@@ -713,7 +747,7 @@ fn a_codex_requests_echo_changes_nothing() {
 /// next, then what was made meanwhile, in order, the checkpoint marked among it.
 #[test]
 fn a_codex_chat_brought_back_shows_its_past_up_to_where_the_window_was() {
-    let mut shim = opened(CodexChatMode::Default, Opening::Resume("01a2464b-4c96-70e1-add1-e0ac7c1228b6".into()), None);
+    let mut shim = opened(CodexChatMode::Default, Opening::Resume("t".into()), None);
     turning(&mut shim, "turn-2");
     shim.heard_codex(json!({ "method": "item/completed", "params": { "turnId": "turn-2", "item": { "type": "agentMessage", "id": "m1", "text": "Looking." } } }));
     let command = json!({ "type": "commandExecution", "id": "c1", "command": "ls", "commandActions": [], "status": "inProgress" });

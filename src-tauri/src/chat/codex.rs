@@ -39,6 +39,9 @@ use crate::start::{new_uuid, CodexChatMode};
 const HISTORY_TURNS: u32 = 40;
 /// The most of a command's output a tool row is given.
 const OUTPUT_MAX: usize = 64 * 1024;
+/// Who answers what Codex asks: the user, on the chat's cards. Left out, a Codex from 0.180.0 on
+/// has a model of its own answer in the user's place.
+const REVIEWER: &str = "user";
 /// What a plan the user approved is carried on with: Codex's own words for it.
 const IMPLEMENT: &str = "Implement the plan.";
 /// The efforts the window knows (`ChatEffort` in `src/lib/chat/wire.ts`) of Codex's own.
@@ -414,6 +417,10 @@ pub struct Shim {
     /// Messages for after the turn (`later`).
     later: VecDeque<Message>,
     cards: HashMap<String, Card>,
+    /// The cards of Codex's own helpers (threads the chat's thread started), each with its thread:
+    /// the chat's turn ending closes none of them (`helper_heard`).
+    #[serde(default)]
+    helpers: HashMap<String, String>,
     /// A file change's changes, by item, for its card.
     changes: HashMap<String, Value>,
     streams: HashMap<String, (Stream, usize)>,
@@ -472,6 +479,7 @@ impl Shim {
             waiting: Vec::new(),
             later: VecDeque::new(),
             cards: HashMap::new(),
+            helpers: HashMap::new(),
             changes: HashMap::new(),
             streams: HashMap::new(),
             plan: None,
@@ -901,6 +909,7 @@ impl Shim {
         let mut params = Map::new();
         params.insert("threadId".into(), json!(thread));
         params.insert("input".into(), Value::Array(input));
+        params.insert("approvalsReviewer".into(), json!(REVIEWER));
         params.extend(overrides);
         self.plan_set_aside(out);
         self.starting = true;
@@ -937,6 +946,7 @@ impl Shim {
         let updates = body.get("updatedPermissions").and_then(Value::as_array).cloned().unwrap_or_default();
         let place = updates.iter().find(|update| update.get("type").and_then(Value::as_str) == Some("addRules")).and_then(|update| update.get("destination")).and_then(Value::as_str).map(str::to_string);
         let refused = if stop { "cancel" } else { "decline" };
+        self.helpers.remove(&id);
         let mut out = Vec::new();
         match card {
             Card::Command { rpc, amendment, session } => {
@@ -1057,12 +1067,26 @@ impl Shim {
         let method = line.get("method").and_then(Value::as_str).map(str::to_string);
         let params = line.get("params").cloned().unwrap_or(Value::Null);
         // The title's thread is no part of the chat: its turn, items and words go nowhere.
-        let apart = params.get("threadId").and_then(Value::as_str).is_some_and(|thread| self.apart.contains(thread));
+        let thread = params.get("threadId").and_then(Value::as_str);
+        let apart = thread.is_some_and(|thread| self.apart.contains(thread));
+        // A helper Codex started in a thread of its own: its turns and words aren't the chat's, and
+        // what it asks is still the user's to answer.
+        let helper = thread.filter(|thread| !apart && self.thread.as_deref().is_some_and(|own| own != *thread)).map(str::to_string);
         match (method, line.get("id").cloned()) {
             (Some(_), Some(id)) if apart => vec![Out::Codex(json!({ "id": id, "error": { "code": -32601, "message": "Pitwall serves no such request" } }))],
             (Some(method), None) if apart => self.title_heard(&method, &params),
-            (Some(method), Some(id)) => self.request(&method, id, params),
-            (Some(method), None) => self.notification(&method, params),
+            (Some(method), Some(id)) => {
+                if let Some(thread) = helper {
+                    self.helpers.insert(card_of(&id), thread);
+                }
+                let out = self.request(&method, id, params);
+                self.helpers.retain(|card, _| self.cards.contains_key(card));
+                out
+            }
+            (Some(method), None) => match helper {
+                Some(thread) => self.helper_heard(&method, &thread, params),
+                None => self.notification(&method, params),
+            },
             (None, Some(id)) => {
                 let call = id.as_u64().and_then(|id| self.calls.remove(&id));
                 match (call, line.get("error")) {
@@ -1080,7 +1104,7 @@ impl Shim {
     /// no app or plugin.
     fn open_thread(&mut self, others: Option<Map<String, Value>>) -> Out {
         let opening = self.setup.opening.clone();
-        let mut params = json!({ "cwd": self.setup.cwd, "approvalPolicy": self.approval(), "sandbox": if self.writes() { "workspace-write" } else { "read-only" } });
+        let mut params = json!({ "cwd": self.setup.cwd, "approvalPolicy": self.approval(), "approvalsReviewer": REVIEWER, "sandbox": if self.writes() { "workspace-write" } else { "read-only" } });
         if let Some(pilot) = &self.setup.pilot {
             let mut servers = others.unwrap_or_default();
             servers.insert(crate::mcp::SERVER_NAME.to_string(), pilot.server.clone());
@@ -1660,13 +1684,47 @@ impl Shim {
         out
     }
 
+    /// What a helper's thread tells: only what its own cards need (a file change's changes, a
+    /// request settled elsewhere, its turn's end, which closes them). Nothing else of it reaches the
+    /// chat, whose own turn runs on.
+    fn helper_heard(&mut self, method: &str, thread: &str, params: Value) -> Vec<Out> {
+        match method {
+            "item/started" if params.pointer("/item/type").and_then(Value::as_str) == Some("fileChange") => {
+                if let (Some(item), Some(changes)) = (params.pointer("/item/id").and_then(Value::as_str), params.pointer("/item/changes")) {
+                    self.changes.insert(item.to_string(), changes.clone());
+                }
+                Vec::new()
+            }
+            "item/completed" => {
+                if let Some(item) = params.pointer("/item/id").and_then(Value::as_str) {
+                    self.changes.remove(item);
+                }
+                Vec::new()
+            }
+            "item/fileChange/patchUpdated" | "serverRequest/resolved" => self.notification(method, params),
+            "turn/completed" | "thread/closed" => {
+                let gone: Vec<String> = self.helpers.iter().filter(|(_, of)| *of == thread).map(|(card, _)| card.clone()).collect();
+                let mut out = Vec::new();
+                for card in gone {
+                    self.helpers.remove(&card);
+                    if self.cards.remove(&card).is_some() {
+                        out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": card })));
+                        self.cards_settled(&mut out);
+                    }
+                }
+                out
+            }
+            _ => Vec::new(),
+        }
+    }
+
     fn notification(&mut self, method: &str, params: Value) -> Vec<Out> {
         let mut out = Vec::new();
         match method {
             "turn/started" => {
                 self.starting = false;
                 self.turn = params.pointer("/turn/id").and_then(Value::as_str).map(str::to_string);
-                self.set_state("running", &mut out);
+                self.set_state(if self.cards.is_empty() { "running" } else { "requires_action" }, &mut out);
                 if !self.stop_due(&mut out) {
                     self.flush(&mut out);
                 }
@@ -1794,7 +1852,10 @@ impl Shim {
             out.push(stream(json!({ "type": "content_block_stop", "index": 0 })));
             out.push(stream(json!({ "type": "message_stop" })));
         }
-        for (card, was) in std::mem::take(&mut self.cards) {
+        // A helper's card stays: its thread runs on, and waits for the answer.
+        let (kept, gone): (HashMap<_, _>, HashMap<_, _>) = std::mem::take(&mut self.cards).into_iter().partition(|(card, _)| self.helpers.contains_key(card));
+        self.cards = kept;
+        for (card, was) in gone {
             out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": card })));
             // A plan set aside for another turn: its row no longer waits, nor says it was approved.
             if let Card::Plan { turn } = was {
@@ -1840,7 +1901,7 @@ impl Shim {
             result["modelUsage"] = json!({ model: { "contextWindow": window } });
         }
         out.push(Out::Core(result));
-        self.set_state("idle", out);
+        self.set_state(if self.cards.is_empty() { "idle" } else { "requires_action" }, out);
         match plan {
             Some((card, plan)) if status == "completed" && self.mode == CodexChatMode::Plan && self.later.is_empty() => {
                 self.cards.insert(card.clone(), Card::Plan { turn: turn_id });
