@@ -761,7 +761,8 @@ impl Core {
     /// goes. Those that don't fit are read as it goes, as before.
     pub fn mail_forward_take(&self, id: &str) -> Result<(), Problem> {
         if self.mail_forward_held(id).is_some() {
-            self.mail_attach_keep(&[id.to_string()]);
+            let mut picked = locked(&self.mail.picked);
+            picked.iter_mut().filter(|(token, _)| forward_of(token) == Some(id)).for_each(|(_, file)| file.at = Instant::now());
             return Ok(());
         }
         let files = self.mail_forwarded_files(id)?;
@@ -827,15 +828,21 @@ impl Core {
         Ok(taken)
     }
 
-    /// The files the open composers still hold (the page's word every few minutes): held on, so
-    /// that the hour's sweep never takes a file from a composer that is still open.
+    /// The files the open composers still hold (the page's word every few minutes, and as a forward's
+    /// composer goes): held on, so that the hour's sweep never takes a file from a composer that is
+    /// still open. A forward's that no composer and no waiting mail names go at once: they take of
+    /// the room every picked file shares.
     pub fn mail_attach_keep(&self, tokens: &[String]) {
+        let named = locked(&self.mail.outbox).tokens();
         let mut picked = locked(&self.mail.picked);
-        for (token, file) in picked.iter_mut() {
-            if tokens.iter().any(|kept| kept == token || forward_of(token) == Some(kept)) {
+        picked.retain(|token, file| {
+            let forwarded = forward_of(token);
+            if tokens.iter().any(|kept| kept == token || forwarded == Some(kept)) {
                 file.at = Instant::now();
+                return true;
             }
-        }
+            forwarded.is_none_or(|id| named.contains(id))
+        });
     }
 
     /* ---------- flags and moves ---------- */

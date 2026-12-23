@@ -365,6 +365,14 @@ fn a_forwards_files_outlive_the_mail_they_came_from() {
     locked(&core.mail.picked).retain(|_, held| held.name != "a.txt");
     assert_eq!(names(&core), None);
 
+    // Its composer closed: its files leave the room to others; a picked file isn't let go this way.
+    core.mail_forward_hold(&id, vec![file("b.txt"), file("a.txt")]);
+    locked(&core.mail.picked).insert("own".into(), Picked { name: "own".into(), mime: String::new(), data: Vec::new(), at: Instant::now() });
+    core.mail_attach_keep(std::slice::from_ref(&id));
+    assert_eq!(names(&core).map(|held| held.len()), Some(2));
+    core.mail_attach_keep(&[]);
+    assert_eq!((names(&core), locked(&core.mail.picked).remove("own").is_some()), (None, true));
+
     core.mail_forward_hold(&id, Vec::new());
     core.mail_drop_picked(&MailDraft { forward: Some(id.clone()), ..draft("n") });
     assert_eq!((names(&core), locked(&core.mail.picked).len()), (None, 0));

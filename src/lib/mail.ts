@@ -270,7 +270,7 @@ export function openForward(body: MailBody, quote: string): void {
   const item = body.item;
   // Held by the core from here on: the mail may be archived before the forward goes. A read that
   // fails now is tried again as it goes.
-  void api.mailForwardTake(item.id).catch(() => undefined);
+  void api.mailForwardTake(item.id).then(tellHeld, () => undefined);
   show(
     fresh(
       {
@@ -445,6 +445,15 @@ function composers(): (Composer | null)[] {
 }
 watch(unsavedCount, (count) => (beside.count.value = count), { immediate: true });
 
+/** Which files the composers hold, told to the core, which lets go of a forward's no longer among
+ * them. */
+function tellHeld(): void {
+  const tokens = [...composers(), ...sentFrom.values()].flatMap((box) => (box ? [...box.draft.attachments.map((file) => file.token), ...(box.draft.forward ? [box.draft.forward] : [])] : []));
+  void api.mailAttachKeep(tokens).catch(() => undefined);
+}
+// At once when a forward's composer goes: its files take of the room every attachment shares.
+watch(() => composers().map((box) => box?.draft.forward ?? "").join("\n"), tellHeld);
+
 /** Before a quit or an update's restart: the outbox's mails that haven't gone are put into their
  * Drafts (one on its way is waited for by the core, and parked when it fails) and every composer
  * with words that are nowhere else is saved as a draft on its server, again while one changed or
@@ -516,10 +525,7 @@ export async function listenMail(): Promise<void> {
   await win.listen("mail-changed", () => (mailChanged.value += 1));
   await win.listen<MailOutbox[]>("mail-outbox", (event) => takeOutbox(event.payload));
   // The files the composers hold, told to the core now and then: its hourly sweep keeps them.
-  setInterval(() => {
-    const tokens = [...composers(), ...sentFrom.values()].flatMap((box) => (box ? [...box.draft.attachments.map((file) => file.token), ...(box.draft.forward ? [box.draft.forward] : [])] : []));
-    if (tokens.length) void api.mailAttachKeep(tokens).catch(() => undefined);
-  }, KEEP_FILES_MS);
+  setInterval(tellHeld, KEEP_FILES_MS);
   await listen<{ id?: string } | null>("reveal-mail", (event) => {
     mailPick.value = event.payload?.id ?? null;
     pageAsked.value = "mail";
