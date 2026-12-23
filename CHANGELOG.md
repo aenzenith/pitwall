@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.48.2](https://github.com/aenzenith/pitwall/compare/v1.48.1...v1.48.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **canvas:** a canvas leaves the sidebar when its tab is closed ([778954c](https://github.com/aenzenith/pitwall/commit/778954c068cfadfeafb1cbbf88e417797914e1ef))
+
 ## [1.48.1](https://github.com/aenzenith/pitwall/compare/v1.48.0...v1.48.1) (2026-12-23)
 
 
