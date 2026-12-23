@@ -319,18 +319,18 @@ onBeforeUnmount(() => {
 
     <!-- Who waits on you: the kit's card in the agent's tone, its dot breathing. -->
     <section v-if="waiting.length" class="claude" data-h="card" :data-tone="waitTone" data-cut="6" data-scrolls :aria-label="waitingLabel">
-      <div :class="['claude-label', { 'is-codex': waitTone === 'codex' }]"><span data-h="dot" :data-tone="waitTone" data-pulse aria-hidden="true"></span>{{ waitingLabel }}</div>
+      <div :class="['claude-label', waitTone !== 'claude' && `is-${waitTone}`]"><span data-h="dot" :data-tone="waitTone" data-pulse aria-hidden="true"></span>{{ waitingLabel }}</div>
       <div class="claude-rows" data-h="list">
         <button v-for="project in waiting" :key="project.path" type="button" class="claude-row" data-h="row" @click="api.openClaude(project.path)">
-          <span :class="['claude-mark', { 'is-codex': rowAgent(project) === 'codex' }]" aria-hidden="true"><AgentMark :agent="rowAgent(project) ?? 'claude'" :size="13" /></span>
+          <span :class="['claude-mark', rowAgent(project) !== 'claude' && `is-${rowAgent(project)}`]" aria-hidden="true"><AgentMark :agent="rowAgent(project) ?? 'claude'" :size="13" /></span>
           <span class="claude-text">
             <span class="claude-name">{{ project.name }}</span>
-            <span :class="['claude-what', { 'is-codex': rowAgent(project) === 'codex' }]">
+            <span :class="['claude-what', rowAgent(project) !== 'claude' && `is-${rowAgent(project)}`]">
               <template v-if="waitParts(project)">{{ waitParts(project)?.before }}<span class="tool">{{ waitParts(project)?.tool }}</span>{{ waitParts(project)?.after }}</template>
               <template v-else>{{ claudeLine(project, now) }}</template>
             </span>
           </span>
-          <span :class="['claude-open', { 'is-codex': rowAgent(project) === 'codex' }]">{{ t("common.open") }} <Icon name="chevron" :size="12" /></span>
+          <span :class="['claude-open', rowAgent(project) !== 'claude' && `is-${rowAgent(project)}`]">{{ t("common.open") }} <Icon name="chevron" :size="12" /></span>
         </button>
       </div>
     </section>
@@ -382,7 +382,7 @@ onBeforeUnmount(() => {
           <div class="text" role="gridcell">
             <div class="name">
               <span class="name-text">{{ project.name }}</span>
-              <span v-if="rowAgent(project)" :class="['name-agent', { 'is-codex': rowAgent(project) === 'codex' }]" aria-hidden="true"><AgentMark :agent="rowAgent(project) ?? 'claude'" :size="11" /></span>
+              <span v-if="rowAgent(project)" :class="['name-agent', rowAgent(project) !== 'claude' && `is-${rowAgent(project)}`]" aria-hidden="true"><AgentMark :agent="rowAgent(project) ?? 'claude'" :size="11" /></span>
               <MutedMark v-if="project.muted" class="name-mark" />
             </div>
             <div :class="['meta', { bad: project.status === 'crashed' }]">
@@ -626,6 +626,12 @@ onBeforeUnmount(() => {
   color: var(--codex-text);
 }
 
+.claude-label.is-antigravity,
+.claude-what.is-antigravity,
+.claude-open.is-antigravity {
+  color: var(--antigravity-text);
+}
+
 .claude-mark,
 .name-agent {
   color: var(--claude-mark);
@@ -634,6 +640,11 @@ onBeforeUnmount(() => {
 .claude-mark.is-codex,
 .name-agent.is-codex {
   color: var(--codex);
+}
+
+.claude-mark.is-antigravity,
+.name-agent.is-antigravity {
+  color: var(--antigravity);
 }
 
 .label {
