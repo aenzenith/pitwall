@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Pitwall's part of Tauri's MSI installer (`bundle.windows.wix.fragmentPaths` in tauri.conf.json):
+  what `hooks.nsh` does for the NSIS one. On Windows, Claude Code and Codex run pitwall.exe itself
+  as Pitwall's hook, so an uninstall first runs it with its `uninstall-cleanup` flag
+  (src-tauri/src/core/uninstall.rs), which takes the hooks and the team radio's entry out while the
+  app is still there to do it. It prints nothing, always ends well and gives up after a minute.
+  (No flag is spelled out here: XML allows no two hyphens in a comment.)
+
+  - Only for an uninstall the user asked for: a newer .msi removes the version before it as a part
+    of its own install, and the version removed then has UPGRADINGPRODUCTCODE set.
+  - Deferred, so it runs after Windows Installer asked for a running Pitwall to be closed, and right
+    before the files go.
+  - Impersonated: it runs as the user who started the uninstall, whose home holds what it takes
+    out, not as SYSTEM, which does the rest of a per-machine uninstall. Its environment may still
+    be the installer service's: the `from-msi` flag has the app take the user's own first.
+  - Whatever comes of it, the uninstall goes on (Return="ignore").
+
+  Known gap: the .msi installs for every user of the computer, and only the home of the user who
+  uninstalls is cleaned. One run by SYSTEM (a management tool) cleans no user's.
+
+  WiX links a fragment only when something refers to it: the empty component group is there for
+  that alone, named in `componentGroupRefs`. It installs nothing.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <ComponentGroup Id="PitwallUninstallCleanup" />
+
+    <!-- "Path" is the id Tauri's template gives the app's own executable. -->
+    <CustomAction
+      Id="PitwallTakeOut"
+      FileKey="Path"
+      ExeCommand="--uninstall-cleanup --from-msi"
+      Execute="deferred"
+      Impersonate="yes"
+      Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="PitwallTakeOut" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

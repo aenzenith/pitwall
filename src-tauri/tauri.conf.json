@@ -138,6 +138,10 @@
         "installerIcon": "icons/icon.ico",
         "installMode": "currentUser",
         "installerHooks": "windows/hooks.nsh"
+      },
+      "wix": {
+        "fragmentPaths": ["windows/uninstall.wxs"],
+        "componentGroupRefs": ["PitwallUninstallCleanup"]
       }
     },
     "linux": {

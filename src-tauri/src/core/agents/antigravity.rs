@@ -103,6 +103,10 @@ impl AgentCore for Antigravity {
         Some(core.lock().hook(Agent::Antigravity).state)
     }
 
+    fn hook_by_cli(&self) -> bool {
+        true
+    }
+
     fn take_hook(&self, dir: &Path, registry: &Path, _main: bool) {
         let hook = AntigravityHook::new(dir, registry);
         if hook.status().state != HookState::Missing && register::agy(&format!("agy plugin uninstall {}", crate::antigravity_hooks::PLUGIN)).is_some_and(|(code, _)| code == Some(0)) {

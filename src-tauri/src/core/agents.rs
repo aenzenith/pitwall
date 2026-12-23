@@ -176,6 +176,12 @@ pub trait AgentCore: Sync {
         None
     }
 
+    /// Its hook goes in and out through its own command line, which may take a while, rather than
+    /// by a file of its settings.
+    fn hook_by_cli(&self) -> bool {
+        false
+    }
+
     /// Takes Pitwall's hook out of the account whose folder is `dir`, the main one's (`main`) with
     /// what only it has (its script): an uninstall (`uninstall.rs`).
     fn take_hook(&self, _dir: &Path, _registry: &Path, _main: bool) {}

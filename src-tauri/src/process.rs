@@ -186,6 +186,25 @@ fn windows_path() -> OsString {
     std::env::join_paths(dirs).unwrap_or(own)
 }
 
+/// Gives this process the environment of the user it runs as, in place of the one it was started with:
+/// Windows Installer may start the `.msi`'s cleanup (`core/uninstall.rs`) as the user but with its
+/// service's variables, where `CODEX_HOME` is missing and `USERPROFILE` is the system's. Where
+/// Windows doesn't say, everything stays as it was. Called before the process starts a thread.
+#[cfg(windows)]
+pub fn take_users_environment() {
+    let users = win::users_environment();
+    if users.is_empty() {
+        return;
+    }
+    // One only the service has (a `CODEX_HOME` of its own) would send the cleanup elsewhere.
+    for (name, _) in std::env::vars_os().filter(|(name, _)| !name.to_string_lossy().starts_with('=')) {
+        std::env::remove_var(name);
+    }
+    for (name, value) in users {
+        std::env::set_var(name, value);
+    }
+}
+
 /// The folders of the terminal's `PATH`, in its order (`shell_path`); the app's own `PATH`
 /// where the shell gave none. Where the `pitwall` command goes (`core/cli`).
 pub fn terminal_path() -> Vec<std::path::PathBuf> {
@@ -944,7 +963,9 @@ mod win {
 
     use windows_sys::core::BOOL;
     use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, FILETIME, HANDLE, INVALID_HANDLE_VALUE, WAIT_TIMEOUT};
+    use windows_sys::Win32::Security::{TOKEN_DUPLICATE, TOKEN_IMPERSONATE, TOKEN_QUERY};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32};
+    use windows_sys::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation,
         QueryInformationJobObject, SetInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
@@ -952,12 +973,54 @@ mod win {
     };
     use windows_sys::Win32::System::SystemInformation::GetTickCount64;
     use windows_sys::Win32::System::Threading::{
-        GetProcessTimes, OpenProcess, OpenThread, QueryFullProcessImageNameW, ResumeThread, WaitForSingleObject, PROCESS_ACCESS_RIGHTS,
+        GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken, OpenThread, QueryFullProcessImageNameW, ResumeThread, WaitForSingleObject, PROCESS_ACCESS_RIGHTS,
         PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
         THREAD_SUSPEND_RESUME,
     };
 
     pub use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
+
+    /// The variables Windows gives the user this process runs as when they sign in (the system's,
+    /// the user's own and their profile's); none when it doesn't say.
+    pub fn users_environment() -> Vec<(OsString, OsString)> {
+        let mut token: HANDLE = std::ptr::null_mut();
+        // SAFETY: this process's own handle, and a place for the token's.
+        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE, &mut token) } == 0 {
+            return Vec::new();
+        }
+        // SAFETY: a fresh handle that nothing else owns.
+        let token = unsafe { OwnedHandle::from_raw_handle(token) };
+
+        let mut block = std::ptr::null_mut();
+        // SAFETY: the token is open and `block` takes the address; nothing of this process's own
+        // environment goes in (`FALSE`).
+        if unsafe { CreateEnvironmentBlock(&mut block, token.as_raw_handle(), 0) } == 0 {
+            return Vec::new();
+        }
+
+        let mut variables = Vec::new();
+        let mut at = block.cast::<u16>().cast_const();
+        loop {
+            // SAFETY: the block is `name=value` strings, each ended by a zero, and an empty one
+            // ends it: `at` never goes past that one.
+            let entry = unsafe {
+                let length = (0..).take_while(|&index| *at.add(index) != 0).count();
+                std::slice::from_raw_parts(at, length)
+            };
+            if entry.is_empty() {
+                break;
+            }
+            // One that begins with `=` is a drive's folder (`=C:`), no variable.
+            if let Some(equals) = entry.iter().position(|&unit| unit == u16::from(b'=')).filter(|&equals| equals > 0) {
+                variables.push((OsString::from_wide(&entry[..equals]), OsString::from_wide(&entry[equals + 1..])));
+            }
+            // SAFETY: past this string and its zero, still inside the block.
+            at = unsafe { at.add(entry.len() + 1) };
+        }
+        // SAFETY: the block CreateEnvironmentBlock made, let go once; `variables` holds copies.
+        unsafe { DestroyEnvironmentBlock(block) };
+        variables
+    }
 
     /// 1601-01-01 (where `FILETIME` counts from) to the Unix epoch, in 100 ns units.
     const EPOCH_GAP: u64 = 116_444_736_000_000_000;
@@ -1213,6 +1276,19 @@ mod tests {
         for other in [r"C:\Program Files\nodejs\node.exe", r"C:\tools\notcmd.exe", r"C:\cmd.exe\node.exe", ""] {
             assert!(!is_cmd_image(other), "{other}");
         }
+    }
+
+    /// The `.msi`'s cleanup may be started with the installer service's environment: what it takes
+    /// instead has to be this user's, or the hooks stay behind in the home it never looked in.
+    #[cfg(windows)]
+    #[test]
+    fn the_users_environment_names_the_users_own_home() {
+        let variables = win::users_environment();
+        let of = |name: &str| variables.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.clone());
+
+        assert_eq!(of("USERPROFILE").map(std::path::PathBuf::from), dirs::home_dir());
+        assert!(of("PATH").is_some_and(|path| !path.is_empty()));
+        assert!(variables.iter().all(|(name, _)| !name.is_empty() && !name.to_string_lossy().contains('=')));
     }
 
     /// The pid-reuse guard on Linux reads start and boot times from `/proc`; a command name with

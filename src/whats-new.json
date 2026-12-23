@@ -2,6 +2,27 @@
   "since": "1.47.0",
   "notes": [
     {
+      "kind": "fix",
+      "title": {
+        "en": "Fixed: the .msi left its hooks behind",
+        "tr": ".msi kaldırılınca geride kalan hook'lar düzeltildi",
+        "de": "Behoben: Die .msi ließ ihre Hooks zurück",
+        "es": "Corregido: el .msi dejaba sus hooks atrás",
+        "ru": "Исправлено: после удаления .msi оставались хуки",
+        "ja": ".msi 版を削除してもフックが残る問題を修正",
+        "zh-Hans": "修复 .msi 版卸载后残留 Hook 的问题"
+      },
+      "body": {
+        "en": "Uninstall a Pitwall you set up with the .msi on Windows, and it now takes its hooks and the team radio out of Claude and Codex as it goes.",
+        "tr": "Windows'ta .msi ile kurduğun Pitwall'ı kaldırdığında, Claude'a ve Codex'e eklediği hook'lar ve takım radyosu da artık onunla birlikte gider.",
+        "de": "Deinstallierst du unter Windows ein Pitwall aus der .msi, nimmt es jetzt auch seine Hooks und den Teamfunk aus Claude und Codex mit.",
+        "es": "Si desinstalas en Windows un Pitwall que instalaste con el .msi, ahora se lleva también sus hooks y la radio del equipo de Claude y Codex.",
+        "ru": "Если удалить в Windows Pitwall, установленный из .msi, он теперь заодно уберёт свои хуки и командное радио из Claude и Codex.",
+        "ja": "Windows で .msi から入れた Pitwall をアンインストールすると、Claude と Codex に追加したフックとチーム無線も一緒に外れるようになりました。",
+        "zh-Hans": "在 Windows 上卸载用 .msi 安装的 Pitwall 时，它添加到 Claude 和 Codex 的 Hook 和车队无线电现在也会一并移除。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "Start a Codex chat from more menus",
