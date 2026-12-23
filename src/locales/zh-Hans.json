@@ -5441,6 +5441,8 @@
   "canvas.onItsWay": "{title} · 你的回答还没有送出",
   "canvas.browser": "在浏览器中打开",
   "canvas.closeTab": "关闭 {title}",
+  "canvas.closeAnyway": "仍要关闭",
+  "canvas.unsent": "你还没有发送对这个画布的决定。关闭后它们会丢失。",
   "canvas.updated": "已更新",
   "canvas.decisions": "决定",
   "canvas.note": "备注",

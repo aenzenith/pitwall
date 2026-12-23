@@ -5441,6 +5441,8 @@
   "canvas.onItsWay": "{title} · 回答はまだ届いていません",
   "canvas.browser": "ブラウザで開く",
   "canvas.closeTab": "{title} を閉じる",
+  "canvas.closeAnyway": "それでも閉じる",
+  "canvas.unsent": "このキャンバスの決定はまだ送信されていません。閉じると消えます。",
   "canvas.updated": "更新されました",
   "canvas.decisions": "決めること",
   "canvas.note": "メモ",

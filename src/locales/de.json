@@ -5661,6 +5661,8 @@
   "canvas.onItsWay": "{title} · deine Antwort ist noch nicht raus",
   "canvas.browser": "Im Browser öffnen",
   "canvas.closeTab": "{title} schließen",
+  "canvas.closeAnyway": "Trotzdem schließen",
+  "canvas.unsent": "Du hast deine Entscheidungen zu diesem Canvas noch nicht gesendet. Beim Schließen gehen sie verloren.",
   "canvas.updated": "Aktualisiert",
   "canvas.decisions": "Entscheidungen",
   "canvas.note": "Notiz",

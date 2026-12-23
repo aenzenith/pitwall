@@ -6104,6 +6104,8 @@
   "canvas.onItsWay": "{title} · ответ ещё не отправлен",
   "canvas.browser": "Открыть в браузере",
   "canvas.closeTab": "Закрыть «{title}»",
+  "canvas.closeAnyway": "Всё равно закрыть",
+  "canvas.unsent": "Вы не отправили решения по этому холсту. Если закрыть его, они пропадут.",
   "canvas.updated": "Обновлено",
   "canvas.decisions": "Решения",
   "canvas.note": "Заметка",

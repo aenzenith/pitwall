@@ -5662,6 +5662,8 @@
   "canvas.onItsWay": "{title} · your answer hasn't gone yet",
   "canvas.browser": "Open in browser",
   "canvas.closeTab": "Close {title}",
+  "canvas.closeAnyway": "Close anyway",
+  "canvas.unsent": "You haven't sent your decisions on this canvas. Closing it discards them.",
   "canvas.updated": "Updated",
   "canvas.decisions": "Decisions",
   "canvas.note": "Note",

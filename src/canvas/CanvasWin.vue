@@ -10,7 +10,7 @@ import { COLLAPSED_HEIGHT } from "../lib/panel";
 import { followKit, IN_EASE, letKitGo, stillMotion } from "../lib/winMotion";
 import CanvasBar from "./CanvasBar.vue";
 import CanvasDesk from "./CanvasDesk.vue";
-import { close, current, failed, first, link, listing, shell, show } from "./desk";
+import { asking, current, failed, first, link, listing, shell, show, shut } from "./desk";
 
 /**
  * The canvases inside Pitwall's window: they float over its pages as a Files window does, among
@@ -52,7 +52,7 @@ function up(id: string | null): void {
 function takeKeys(): void {
   root.value?.focus({ preventScroll: true });
 }
-watch([listing, current, link, failed], () => {
+watch([asking, listing, current, link, failed], () => {
   if (!win.open || !root.value?.contains(document.activeElement)) return;
   void nextTick(() => win.open && document.activeElement === document.body && takeKeys());
 });
@@ -85,7 +85,7 @@ onMounted(() => {
     show: up,
     toggle: () => (win.open ? away() : up(null)),
     place: () => (win.open ? win.z : null),
-    close: () => (current.value !== null ? close(current.value) : away()),
+    close: () => (current.value !== null ? shut(current.value) : away()),
   });
 });
 

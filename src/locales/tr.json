@@ -5612,6 +5612,8 @@
   "canvas.onItsWay": "{title} · yanıtın henüz gitmedi",
   "canvas.browser": "Tarayıcıda aç",
   "canvas.closeTab": "{title} sekmesini kapat",
+  "canvas.closeAnyway": "Yine de kapat",
+  "canvas.unsent": "Bu tuvaldeki kararlarını göndermedin. Kapatırsan silinirler.",
   "canvas.updated": "Güncellendi",
   "canvas.decisions": "Kararlar",
   "canvas.note": "Not",

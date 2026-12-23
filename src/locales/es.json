@@ -5764,6 +5764,8 @@
   "canvas.onItsWay": "{title} · tu respuesta aún no ha salido",
   "canvas.browser": "Abrir en el navegador",
   "canvas.closeTab": "Cerrar {title}",
+  "canvas.closeAnyway": "Cerrar de todos modos",
+  "canvas.unsent": "No has enviado tus decisiones sobre este lienzo. Si lo cierras, se pierden.",
   "canvas.updated": "Actualizado",
   "canvas.decisions": "Decisiones",
   "canvas.note": "Nota",

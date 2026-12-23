@@ -8,7 +8,7 @@ import { closeChord, isMac, keys } from "../lib/platform";
 import { api, snapshot } from "../lib/store";
 import CanvasDecisions from "./CanvasDecisions.vue";
 import CanvasList from "./CanvasList.vue";
-import { atFrame, close, current, drawn, failed, goTo, heard, holdFrame, link, listing, pickTab, shell, show, tab, tabs, viewOf, type FrameKey, type Tab } from "./desk";
+import { asking, atFrame, current, drawn, drop, failed, goTo, heard, holdFrame, link, listing, pickTab, shell, show, shut, tab, tabs, viewOf, type FrameKey, type Tab } from "./desk";
 
 /**
  * The canvases themselves, in their floating window (CanvasWin) or their own (CanvasApp): a page an
@@ -47,7 +47,8 @@ function openLink(): void {
 /* ---------- the keys, pressed here or in a canvas ---------- */
 
 function escape(inside: boolean): void {
-  if (link.value) link.value = null;
+  if (asking.value !== null) asking.value = null;
+  else if (link.value) link.value = null;
   else if (failed.value) failed.value = "";
   else if (listing.value) listing.value = false;
   else if (!inside && document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -60,7 +61,7 @@ function onFrameKey(key: FrameKey): void {
   // keys send. On the button itself, the Space of a word being typed would press it.
   else if (key === "send") decisions.value?.take();
   else if (key === "toggle") shell.hide();
-  else if (current.value !== null) close(current.value);
+  else if (current.value !== null) shut(current.value);
 }
 
 function onMessage(event: MessageEvent): void {
@@ -87,7 +88,7 @@ function onKey(event: KeyboardEvent): void {
   } else if (closeChord(event)) {
     event.preventDefault();
     if (event.repeat) return;
-    if (current.value !== null) close(current.value);
+    if (current.value !== null) shut(current.value);
     else shell.hide();
   }
 }
@@ -114,11 +115,11 @@ onBeforeUnmount(() => window.removeEventListener("message", onMessage));
           @click="pickTab(each.key)"
           @keydown.enter.prevent="pickTab(each.key)"
           @mousedown.middle.prevent
-          @mouseup.middle="close(each.key)"
+          @mouseup.middle="shut(each.key)"
         >
           <span v-if="waits(each)" class="ring" aria-hidden="true"></span>
           <span class="tab-name">{{ each.title }}</span>
-          <button type="button" class="x" tabindex="-1" :aria-label="t('canvas.closeTab', { title: each.title })" :title="`${t('common.close')} (${keys('mod+W')})`" @click.stop="close(each.key)">×</button>
+          <button type="button" class="x" tabindex="-1" :aria-label="t('canvas.closeTab', { title: each.title })" :title="`${t('common.close')} (${keys('mod+W')})`" @click.stop="shut(each.key)">×</button>
         </div>
       </div>
 
@@ -147,8 +148,14 @@ onBeforeUnmount(() => window.removeEventListener("message", onMessage));
         <button v-if="!listing && snapshot?.canvases?.length" type="button" data-h="btn" @click="listing = true">{{ t("canvas.title") }}</button>
       </div>
 
+      <!-- Decided and not sent: closing it would lose that. -->
+      <div v-if="tab && asking === tab.key" class="strip" role="alert">
+        <span class="strip-text wrap">{{ t("canvas.unsent") }}</span>
+        <button type="button" data-h="btn" @click="asking = null">{{ t("common.cancel") }}</button>
+        <button type="button" data-h="btn" @click="drop(tab.key)">{{ t("canvas.closeAnyway") }}</button>
+      </div>
       <!-- A web link of the canvas's opens nowhere by itself: its address, and the user's word. -->
-      <div v-if="link" class="strip" role="status">
+      <div v-else-if="link" class="strip" role="status">
         <Icon name="link" :size="13" />
         <span class="strip-text" :title="link">{{ link }}</span>
         <button type="button" data-h="btn" @click="openLink">{{ t("canvas.browser") }}</button>
@@ -332,6 +339,10 @@ iframe.ready {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.strip-text.wrap {
+  white-space: normal;
 }
 
 .strip.bad {

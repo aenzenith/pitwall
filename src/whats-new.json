@@ -1,46 +1,25 @@
 {
-  "since": "1.48.0",
+  "since": "1.48.1",
   "notes": [
     {
-      "kind": "new",
+      "kind": "fix",
       "title": {
-        "en": "Canvases open inside Pitwall",
-        "tr": "Tuvaller artık Pitwall'un içinde açılıyor",
-        "de": "Canvases öffnen sich direkt in Pitwall",
-        "es": "Los lienzos se abren dentro de Pitwall",
-        "ru": "Холсты открываются прямо в Pitwall",
-        "ja": "キャンバスが Pitwall の中で開きます",
-        "zh-Hans": "画布直接在 Pitwall 里打开"
+        "en": "Closed canvases no longer linger in the sidebar",
+        "tr": "Kapatılan tuvalin kenar çubuğunda kalması düzeltildi",
+        "de": "Geschlossene Canvases bleiben nicht mehr in der Seitenleiste",
+        "es": "Los lienzos cerrados ya no se quedan en la barra lateral",
+        "ru": "Закрытые холсты больше не остаются в боковой панели",
+        "ja": "閉じたキャンバスがサイドバーに残る問題を修正しました",
+        "zh-Hans": "修复了关掉的画布仍留在侧边栏的问题"
       },
       "body": {
-        "en": "The page floats over your work like a Files window, so you decide without leaving Pitwall. On Windows it still has a window of its own.",
-        "tr": "Sayfa, Dosyalar penceresi gibi işinin üstünde yüzer; Pitwall'dan çıkmadan karar verirsin. Windows'ta hâlâ kendi penceresinde açılır.",
-        "de": "Die Seite schwebt wie ein Dateien-Fenster über deiner Arbeit, und du entscheidest, ohne Pitwall zu verlassen. Unter Windows hat sie weiterhin ein eigenes Fenster.",
-        "es": "La página flota sobre tu trabajo como una ventana de Archivos, así que decides sin salir de Pitwall. En Windows sigue teniendo su propia ventana.",
-        "ru": "Страница висит поверх работы, как окно файлов, и решать можно, не выходя из Pitwall. В Windows у неё по-прежнему отдельное окно.",
-        "ja": "ページはファイルのウィンドウと同じように作業の上に浮かび、Pitwall を離れずに決められます。Windows ではこれまでどおり別のウィンドウで開きます。",
-        "zh-Hans": "页面像文件窗口一样浮在工作之上，不离开 Pitwall 就能做决定。在 Windows 上仍是单独的窗口。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Canvas questions you can read at a glance",
-        "tr": "Tuval soruları artık rahat okunuyor",
-        "de": "Canvas-Fragen auf einen Blick lesbar",
-        "es": "Preguntas de los lienzos, más fáciles de leer",
-        "ru": "Вопросы на холстах читаются легче",
-        "ja": "キャンバスの質問が読みやすく",
-        "zh-Hans": "画布的问题更好读了"
-      },
-      "body": {
-        "en": "Questions are numbered, choices show in full and nothing overlaps. Send your answer and the tab closes itself, and the list keeps to what your agents showed you.",
-        "tr": "Sorular numaralı, seçenekler tam görünüyor ve yazılar üst üste binmiyor. Yanıtını gönderince sekme kendiliğinden kapanır, listede de yalnızca ajanlarının gösterdikleri durur.",
-        "de": "Die Fragen sind nummeriert, Antworten stehen ganz da und nichts überlappt mehr. Nach dem Senden schließt sich der Tab von selbst, und die Liste zeigt nur, was deine Agenten dir gezeigt haben.",
-        "es": "Las preguntas van numeradas, las opciones se leen enteras y nada se superpone. Al enviar tu respuesta la pestaña se cierra sola, y la lista muestra solo lo que te enseñaron tus agentes.",
-        "ru": "Вопросы пронумерованы, варианты видны целиком, и ничего не накладывается. После отправки вкладка закрывается сама, а в списке остаётся только то, что показали агенты.",
-        "ja": "質問に番号が付き、選択肢は最後まで読めて、文字も重なりません。回答を送るとタブは自動で閉じ、一覧にはエージェントが見せたものだけが並びます。",
-        "zh-Hans": "问题有了编号，选项完整显示，文字不再重叠。发送回答后标签页会自动关闭，列表里也只留下智能体给你看的页面。"
+        "en": "Close its tab and it leaves the sidebar too. To come back to it later, just hide the window with its own ×.",
+        "tr": "Sekmesini kapatınca kenar çubuğundan da kalkar. Sonra bakacaksan pencereyi sağ üstteki × ile gizlemen yeterli.",
+        "de": "Schließt du seinen Tab, verschwindet er auch aus der Seitenleiste. Willst du später weitermachen, blende einfach das Fenster mit seinem eigenen × aus.",
+        "es": "Cierra su pestaña y también se va de la barra lateral. Si quieres volver más tarde, basta con ocultar la ventana con su propia ×.",
+        "ru": "Закройте вкладку, и холст уйдёт из боковой панели. Если хотите вернуться к нему позже, просто скройте окно его собственным крестиком.",
+        "ja": "タブを閉じると、サイドバーからもなくなります。あとで見るなら、ウィンドウの × で隠すだけにしておきましょう。",
+        "zh-Hans": "关闭标签页，它也会离开侧边栏。想稍后再看，用窗口自己的 × 把它藏起来就行。"
       }
     }
   ]

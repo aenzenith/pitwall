@@ -51,7 +51,12 @@ export const tab = computed(() => tabs.find((each) => each.key === current.value
 const drafts = reactive(new Map<string, Draft>());
 /** The link pressed in the canvas shown, waiting for the user's word; another canvas has none of it. */
 export const link = ref<string | null>(null);
-watch(current, () => (link.value = null));
+/** The tab whose closing would lose what was decided in it and not sent: the user is asked first. */
+export const asking = ref<number | null>(null);
+watch(current, (key) => {
+  link.value = null;
+  if (asking.value !== key) asking.value = null;
+});
 
 let keys = 0;
 
@@ -117,9 +122,37 @@ export function closeTab(key: number): boolean {
 /** Puts what the canvases stand in away: their own window, else the floating one (CanvasWin). */
 export const shell = { hide: (): void => void api.canvasHide() };
 
-/** ⌘W, a tab's × and an answer that went: the last one closed puts the window away. */
+/** Closes a tab and leaves its canvas (an answer that went, or is on its way): the last one closed
+ * puts the window away. */
 export function close(key: number): void {
   if (tabs.some((each) => each.key === key) && closeTab(key)) shell.hide();
+}
+
+/** ⌘W and a tab's ×: a canvas that still waits on the user goes with its tab, from the sidebar too;
+ * one with decisions not sent asks first. An answer on its way or gone keeps its canvas. */
+export function shut(key: number): void {
+  const each = tabs.find((one) => one.key === key);
+  if (!each) return;
+  const stand = viewOf(each)?.stand;
+  const draft = draftOf(each.canvas);
+  if (draft.busy || (stand !== "waiting" && stand !== "failed" && stand !== "ended")) close(key);
+  else if (decided(draft)) {
+    current.value = key;
+    asking.value = key;
+  } else drop(key);
+}
+
+/** Closes a tab and takes its canvas off the list, whatever was decided in it. */
+export function drop(key: number): void {
+  const each = tabs.find((one) => one.key === key);
+  if (!each) return;
+  asking.value = null;
+  void api.canvasDismiss(each.canvas);
+  close(key);
+}
+
+function decided(draft: Draft): boolean {
+  return Object.keys(draft.picks).length > 0 || [draft.free, ...Object.values(draft.notes)].some((text) => text.trim() !== "");
 }
 
 /* ---------- which is shown ---------- */
