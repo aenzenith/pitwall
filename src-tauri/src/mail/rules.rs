@@ -121,7 +121,8 @@ fn domain_of(address: &str) -> Option<String> {
     address.rsplit_once('@').map(|(_, domain)| domain.trim().trim_end_matches('.').to_lowercase())
 }
 
-fn matches(header: &Header, rule: &Rule) -> bool {
+/// Whether `rule` binds `header`: the one word on it, for a bond made and one taken away.
+pub(crate) fn matches(header: &Header, rule: &Rule) -> bool {
     let value = rule.value.trim().to_lowercase();
     if value.is_empty() {
         return false;

@@ -135,6 +135,28 @@ pub(super) fn append_once(imap: &mut Imap, connect: impl FnOnce() -> Result<Imap
     }
 }
 
+/// What the user did while `read` was on its way stands over it: a mail moved or deleted meanwhile
+/// doesn't come back, and a flag changed meanwhile (`before`: the page as the read began) stays as
+/// it was put.
+pub(super) fn keep_acts(run: &Run, before: Option<&Page>, read: &mut Page) {
+    read.headers.retain(|header| !run.gone.iter().any(|(folder, validity, uid)| *folder == read.path && *validity == read.validity && *uid == header.uid));
+    let (Some(before), Some(now)) = (before, run.inbox.as_ref()) else {
+        return;
+    };
+    if before.validity != read.validity || now.validity != read.validity {
+        return;
+    }
+    let flags = |page: &Page| -> HashMap<u32, (bool, bool, bool)> { page.headers.iter().map(|header| (header.uid, (header.seen, header.flagged, header.answered))).collect() };
+    let (before, now) = (flags(before), flags(now));
+    for header in &mut read.headers {
+        if let (Some(was), Some(is)) = (before.get(&header.uid), now.get(&header.uid)) {
+            if was != is {
+                (header.seen, header.flagged, header.answered) = *is;
+            }
+        }
+    }
+}
+
 impl Core {
     /* ---------- logins and connections ---------- */
 
@@ -394,7 +416,7 @@ impl Core {
 
     /// One connection's life: the first read, then IDLE and what comes. Ok when told to stop.
     fn mail_follow(self: &Arc<Self>, account: &MailAccount, imap: &mut Imap, stop: &AtomicBool) -> Result<(), Problem> {
-        let inbox = self.mail_read_all(account, imap, false, stop)?;
+        let inbox = self.mail_read_all(account, imap, stop)?;
         loop {
             if stop.load(Ordering::SeqCst) {
                 return Ok(());
@@ -407,17 +429,18 @@ impl Core {
                 // A full read now and then: flags changed elsewhere, what Sent answers; and, as a
                 // `since` would, the mail above the baseline told of.
                 Change::Timeout => {
-                    self.mail_read_all(account, imap, true, stop)?;
+                    self.mail_read_all(account, imap, stop)?;
                 }
             }
         }
     }
 
-    /// The folders, the INBOX's newest messages and the unseen counts. `tell`:
-    /// new mail since the baseline is told of; after a connect it isn't, and the baseline is set.
+    /// The folders, the INBOX's newest messages and the unseen counts. New mail
+    /// since the baseline is told of, what came while the connection was down (the computer asleep)
+    /// too; an account's first read sets the baseline and tells of nothing.
     /// The INBOX's path comes back. A watcher told to stop asks nothing more and keeps nothing of
     /// what it read (`Refused`).
-    fn mail_read_all(&self, account: &MailAccount, imap: &mut Imap, tell: bool, stop: &AtomicBool) -> Result<String, Problem> {
+    fn mail_read_all(&self, account: &MailAccount, imap: &mut Imap, stop: &AtomicBool) -> Result<String, Problem> {
         let go_on = || if stop.load(Ordering::SeqCst) { Err(Problem::Refused) } else { Ok(()) };
         go_on()?;
         let folders = imap.folders()?;
@@ -425,6 +448,7 @@ impl Core {
         let probe = Run { folders: folders.clone(), gmail, ..Run::default() };
         let inbox = probe.inbox_path();
         go_on()?;
+        let before = locked(&self.mail.runs).get(&account.id).and_then(|run| run.inbox.clone());
         let page = imap.page(&inbox, PAGE)?;
         go_on()?;
         let mut counts = HashMap::new();
@@ -440,19 +464,20 @@ impl Core {
         let unread = page.unseen.unwrap_or_else(|| page.headers.iter().filter(|header| !header.seen).count() as u32);
         counts.insert(inbox.clone(), unread);
 
-        let read = Page { path: inbox.clone(), validity: page.uid_validity, next: page.uid_next, exists: Some(page.exists), headers: page.headers };
+        let mut read = Page { path: inbox.clone(), validity: page.uid_validity, next: page.uid_next, exists: Some(page.exists), headers: page.headers };
         let fresh = {
             let mut runs = locked(&self.mail.runs);
             // Checked under the lock that `mail_forget_read` takes after the flag is set.
             go_on()?;
             let run = runs.entry(account.id.clone()).or_default();
+            keep_acts(run, before.as_ref(), &mut read);
             let same = run.inbox.as_ref().is_some_and(|known| known.validity == read.validity);
             let (fresh, baseline) = match run.baseline {
-                Some(baseline) if tell && same => {
+                Some(baseline) if same => {
                     let fresh: Vec<Header> = read.headers.iter().filter(|header| header.uid > baseline && !header.seen).cloned().collect();
                     (fresh, baseline.max(read.newest_uid()))
                 }
-                // After a connect, or in a mailbox made anew: the baseline, nothing told.
+                // The account's first read, or a mailbox made anew: the baseline, nothing told.
                 _ => (Vec::new(), read.newest_uid()),
             };
             // What was read below a list's page outlives a reconnect: a validity changed meanwhile drops it.
@@ -500,6 +525,7 @@ impl Core {
             go_on()?;
             let run = runs.entry(account.id.clone()).or_default();
             let mut read = Page { path: inbox.clone(), validity, next, exists, headers };
+            keep_acts(run, Some(&known), &mut read);
             read.headers.sort_by_key(|header| std::cmp::Reverse(header.uid));
             read.headers.truncate(PAGE);
             let fresh: Vec<Header> = match run.baseline {

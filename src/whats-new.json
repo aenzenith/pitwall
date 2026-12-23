@@ -67,6 +67,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "Fixed: attachments and alerts lost in Mail",
+        "tr": "Posta'da kaybolan ekler ve bildirimler düzeltildi",
+        "de": "Behoben: fehlende Anhänge und Hinweise in der Post",
+        "es": "Corregido: adjuntos y avisos que se perdían en Correo",
+        "ru": "Исправлено: в почте терялись вложения и уведомления",
+        "ja": "メールの添付と通知が抜け落ちる問題を修正",
+        "zh-Hans": "修复邮件附件和通知丢失的问题"
+      },
+      "body": {
+        "en": "A forward keeps its attachments even if you archive the original first. Mail that came in while your computer slept is now announced too.",
+        "tr": "Asıl postayı arşivlesen bile ilettiğin postanın ekleri yerinde kalır. Bilgisayarın uykudayken gelen postalar da artık bildirilir.",
+        "de": "Beim Weiterleiten bleiben die Anhänge erhalten, auch wenn du das Original vorher archivierst. Mails, die im Ruhezustand ankamen, werden jetzt ebenfalls gemeldet.",
+        "es": "Al reenviar, los adjuntos se conservan aunque archives antes el original. También se avisa del correo que llegó mientras el ordenador dormía.",
+        "ru": "Пересылаемое письмо сохраняет вложения, даже если вы уже убрали оригинал в архив. О письмах, пришедших, пока компьютер спал, Pitwall теперь тоже сообщает.",
+        "ja": "元のメールをアーカイブしても、転送メールの添付は残ります。スリープ中に届いたメールも知らせるようになりました。",
+        "zh-Hans": "就算先归档了原邮件，转发的附件也会保留。电脑休眠时收到的邮件，现在也会通知你。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Fixed: Mac words on Windows and Linux",
         "tr": "Windows ve Linux'ta kalan Mac ifadeleri düzeltildi",
         "de": "Behoben: Mac-Begriffe unter Windows und Linux",

@@ -16,6 +16,17 @@ const NOTE_MOST: usize = 20_000;
 const PICKED_MOST: usize = 25 * 1024 * 1024;
 /// A draft opened again carries this many of its References at most, the latest.
 const THREAD_MOST: usize = 50;
+/// Parts a forward's file's token: the forwarded mail's id, its place and how many there are.
+const FORWARD_MARK: char = '\u{1f}';
+
+fn forward_key(id: &str, at: usize, count: usize) -> String {
+    format!("{id}{FORWARD_MARK}{at}{FORWARD_MARK}{count}")
+}
+
+/// The mail a held file was taken from for its forward; none for one the user picked.
+pub(super) fn forward_of(token: &str) -> Option<&str> {
+    token.split_once(FORWARD_MARK).map(|(id, _)| id)
+}
 /// Pictures fetched for one message at most.
 pub(super) const IMAGES_MOST: usize = 30;
 
@@ -87,6 +98,11 @@ pub struct Suggest {
 pub struct MailBody {
     pub item: MailItem,
     pub reply_to: Vec<Addr>,
+    /// The thread a reply to it carries (`outbox::threading`), given to the reply as it opens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_reply_to: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub html: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -610,7 +626,9 @@ impl Core {
             board.cards.iter().find(|card| card.mail.as_ref().is_some_and(|bond| bond.account == item.account && bare(&bond.message_id) == bare(message))).map(|card| card.id.clone())
         });
         let html = body.html.as_deref().map(|html| engine::images::inline_cids(html, &body.inline));
-        Ok(MailBody { item: view, reply_to: header.reply_to.clone(), html, text: body.text.clone(), attachments: body.attachments.clone(), conversation, suggest, card })
+        let (in_reply_to, references) = outbox::threading(&header);
+        let references = references.into_iter().rev().take(THREAD_MOST).rev().collect();
+        Ok(MailBody { item: view, reply_to: header.reply_to.clone(), in_reply_to, references, html, text: body.text.clone(), attachments: body.attachments.clone(), conversation, suggest, card })
     }
 
     /// The listed project whose Git history has the sender among its authors, when exactly one
@@ -730,9 +748,49 @@ impl Core {
 
     /// The attachments of the mail forwarded, to go with the new one (one fetch of the message).
     pub(super) fn mail_forwarded_files(&self, id: &str) -> Result<Vec<engine::compose::Attachment>, Problem> {
+        if let Some(held) = self.mail_forward_held(id) {
+            return Ok(held);
+        }
         let item = ItemId::parse(id).ok_or(Problem::NotFound)?;
         let files = self.mail_work(&item.account, |imap| imap.attachments(&item.folder, item.validity, item.uid))?;
         Ok(files.into_iter().map(|(part, data)| engine::compose::Attachment { name: engine::names::safe_file_name(&part.name), mime: part.mime, data }).collect())
+    }
+
+    /// A forward's attachments, taken into memory as its composer opens (`mail_attach_keep` and the
+    /// hour's sweep hold them as picked files): the mail may leave its folder before the forward
+    /// goes. Those that don't fit are read as it goes, as before.
+    pub fn mail_forward_take(&self, id: &str) -> Result<(), Problem> {
+        if self.mail_forward_held(id).is_some() {
+            self.mail_attach_keep(&[id.to_string()]);
+            return Ok(());
+        }
+        let files = self.mail_forwarded_files(id)?;
+        self.mail_forward_hold(id, files);
+        Ok(())
+    }
+
+    /// The files held for the forward of `id`, all or (too big together with what is held) none.
+    pub(super) fn mail_forward_hold(&self, id: &str, files: Vec<engine::compose::Attachment>) {
+        let mut picked = locked(&self.mail.picked);
+        let held: usize = picked.values().map(|file| file.data.len()).sum();
+        let size: usize = files.iter().map(|file| file.data.len()).sum();
+        if held.saturating_add(size) > PICKED_MOST {
+            return;
+        }
+        let count = files.len();
+        for (at, file) in files.into_iter().enumerate() {
+            picked.insert(forward_key(id, at, count), Picked { name: file.name, mime: file.mime, data: file.data, at: Instant::now() });
+        }
+        // Says they are held whole, a mail's with no file too.
+        picked.insert(forward_key(id, count, count), Picked { name: String::new(), mime: String::new(), data: Vec::new(), at: Instant::now() });
+    }
+
+    /// The files `mail_forward_take` holds of `id`, in their order; none while they aren't held.
+    pub(super) fn mail_forward_held(&self, id: &str) -> Option<Vec<engine::compose::Attachment>> {
+        let picked = locked(&self.mail.picked);
+        let count = picked.keys().find_map(|token| (forward_of(token) == Some(id)).then(|| token.rsplit(FORWARD_MARK).next()?.parse::<usize>().ok()).flatten())?;
+        picked.get(&forward_key(id, count, count))?;
+        (0..count).map(|at| picked.get(&forward_key(id, at, count)).map(|file| engine::compose::Attachment { name: file.name.clone(), mime: file.mime.clone(), data: file.data.clone() })).collect()
     }
 
     /// Files picked to go with a message: read into memory under tokens of their own, 25 MB at
@@ -773,8 +831,8 @@ impl Core {
     /// that the hour's sweep never takes a file from a composer that is still open.
     pub fn mail_attach_keep(&self, tokens: &[String]) {
         let mut picked = locked(&self.mail.picked);
-        for token in tokens {
-            if let Some(file) = picked.get_mut(token) {
+        for (token, file) in picked.iter_mut() {
+            if tokens.iter().any(|kept| kept == token || forward_of(token) == Some(kept)) {
                 file.at = Instant::now();
             }
         }
@@ -941,7 +999,7 @@ impl Core {
             }
             Bind::One { path, .. } => {
                 let rules = self.lock().settings.project(&path).mail;
-                for rule in rules.iter().filter(|rule| rule_matches(rule, &header)) {
+                for rule in rules.iter().filter(|rule| engine::rules::matches(&header, rule)) {
                     self.mail_rule_change(&path, rule, false)?;
                 }
             }
@@ -1040,19 +1098,5 @@ pub(super) fn body_text(body: &engine::Body) -> String {
         (Some(text), _) if !text.trim().is_empty() => text.clone(),
         (_, Some(html)) => html_text(html),
         _ => String::new(),
-    }
-}
-
-/// Whether `rule` is one that binds `header` (to take it out with "Bağı kaldır").
-fn rule_matches(rule: &Rule, header: &Header) -> bool {
-    let value = rule.value.trim().to_ascii_lowercase();
-    let from = header.from.address.trim().to_ascii_lowercase();
-    match rule.kind {
-        RuleKind::From => from == value,
-        RuleKind::Domain => from.rsplit_once('@').is_some_and(|(_, domain)| domain == value || domain.ends_with(&format!(".{value}"))),
-        RuleKind::To => {
-            header.to.iter().chain(&header.cc).any(|addr| addr.address.trim().eq_ignore_ascii_case(&value)) || header.list_id.as_deref().is_some_and(|list| list.to_ascii_lowercase().contains(&value))
-        }
-        RuleKind::Subject => header.subject.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|word| word == value),
     }
 }

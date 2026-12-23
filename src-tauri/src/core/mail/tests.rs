@@ -346,6 +346,30 @@ fn a_park_never_leaves_an_attached_file_out() {
     assert_eq!(state_of(&core, "n-10"), Some(OutState::Failed));
 }
 
+/// A forward's files, held since its composer opened, go though the mail left its folder: nothing is
+/// asked of a server for them, whole or not at all, and they go once the forward does.
+#[test]
+fn a_forwards_files_outlive_the_mail_they_came_from() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = core_in(tmp.path());
+    let id = ItemId::new("gone", "INBOX", 7, 42).text();
+    let file = |name: &str| engine::compose::Attachment { name: name.into(), mime: "text/plain".into(), data: name.as_bytes().to_vec() };
+    let names = |core: &Core| core.mail_forward_held(&id).map(|files| files.into_iter().map(|file| file.name).collect::<Vec<_>>());
+
+    assert!(core.mail_forwarded_files(&id).is_err(), "no such account to read it from");
+    core.mail_forward_hold(&id, vec![file("b.txt"), file("a.txt")]);
+    assert_eq!(core.mail_forwarded_files(&id).unwrap().len(), 2);
+    assert_eq!(names(&core), Some(vec!["b.txt".to_string(), "a.txt".to_string()]));
+
+    // One of them lost: none is offered, so that the forward never goes with a part of them.
+    locked(&core.mail.picked).retain(|_, held| held.name != "a.txt");
+    assert_eq!(names(&core), None);
+
+    core.mail_forward_hold(&id, Vec::new());
+    core.mail_drop_picked(&MailDraft { forward: Some(id.clone()), ..draft("n") });
+    assert_eq!((names(&core), locked(&core.mail.picked).len()), (None, 0));
+}
+
 /// A send that failed where the server may have taken it goes again, by the user's word, as the
 /// same message (one Message-ID, which the recipient's mail joins), and the message built for the
 /// wire carries it. A Message-ID already sent is never given to another message.

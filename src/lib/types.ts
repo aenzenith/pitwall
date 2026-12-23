@@ -1400,6 +1400,9 @@ export type MailAttachment = { index: number; name: string; mime: string; size: 
 export type MailBody = {
   item: MailItem;
   replyTo: MailAddr[];
+  /** The thread a reply to it carries. */
+  inReplyTo?: string;
+  references?: string[];
   /** Raw HTML (lib/mailHtml cleans it); cid: parts already data URLs. */
   html?: string;
   text?: string;

@@ -3189,6 +3189,12 @@ pub async fn mail_attach_pick(app: AppHandle) -> Result<Vec<crate::core::PickedV
     .await
 }
 
+/// A forward's composer opened: its attachments held, so that it goes though the mail moves on.
+#[tauri::command]
+pub async fn mail_forward_take(app: AppHandle, id: String) -> Result<(), Problem> {
+    mail_off_thread(app, move |core| core.mail_forward_take(&id)).await
+}
+
 /// "Gönder": it waits 10 s (the undo strip), then goes.
 #[tauri::command]
 pub fn mail_send(state: State<'_, AppState>, draft: MailDraft) -> Result<crate::core::OutboxView, Problem> {

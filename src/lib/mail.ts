@@ -256,7 +256,7 @@ export function openReply(body: MailBody, all: boolean, quote: string, markdown 
   show(
     fresh(
       {
-        draft: { ...emptyDraft(item.account), to: to.length ? to : back, cc, subject: replySubject(item.subject), markdown, reply: { id: item.id, all } },
+        draft: { ...emptyDraft(item.account), to: to.length ? to : back, cc, subject: replySubject(item.subject), markdown, reply: { id: item.id, all }, inReplyTo: body.inReplyTo, references: body.references },
         quote: { from: item.from.name || item.from.address, date: item.date, text: quote },
         agent,
       },
@@ -268,6 +268,9 @@ export function openReply(body: MailBody, all: boolean, quote: string, markdown 
 /** The mail shown, forwarded with its attachments, from the account it came to. */
 export function openForward(body: MailBody, quote: string): void {
   const item = body.item;
+  // Held by the core from here on: the mail may be archived before the forward goes. A read that
+  // fails now is tried again as it goes.
+  void api.mailForwardTake(item.id).catch(() => undefined);
   show(
     fresh(
       {
@@ -514,7 +517,7 @@ export async function listenMail(): Promise<void> {
   await win.listen<MailOutbox[]>("mail-outbox", (event) => takeOutbox(event.payload));
   // The files the composers hold, told to the core now and then: its hourly sweep keeps them.
   setInterval(() => {
-    const tokens = [...composers(), ...sentFrom.values()].flatMap((box) => box?.draft.attachments.map((file) => file.token) ?? []);
+    const tokens = [...composers(), ...sentFrom.values()].flatMap((box) => (box ? [...box.draft.attachments.map((file) => file.token), ...(box.draft.forward ? [box.draft.forward] : [])] : []));
     if (tokens.length) void api.mailAttachKeep(tokens).catch(() => undefined);
   }, KEEP_FILES_MS);
   await listen<{ id?: string } | null>("reveal-mail", (event) => {

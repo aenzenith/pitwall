@@ -284,9 +284,10 @@ impl Outbox {
         self.parks.get(nonce).copied()
     }
 
-    /// The picked files the entries still name (a sent one's no longer): kept while they wait.
+    /// The picked files the entries still name (a sent one's no longer), and the mail a forward's
+    /// were taken from (`forward_key`): kept while they wait.
     pub(super) fn tokens(&self) -> HashSet<String> {
-        self.items.iter().filter(|item| item.state != OutState::Sent).flat_map(|item| item.draft.attachments.iter().map(|file| file.token.clone())).collect()
+        self.items.iter().filter(|item| item.state != OutState::Sent).flat_map(|item| item.draft.attachments.iter().map(|file| file.token.clone()).chain(item.draft.forward.clone())).collect()
     }
 
     /// How a park ended: in the Drafts, the entry goes; else it stays, failed with its reason,
@@ -646,6 +647,9 @@ impl Core {
                     for file in &draft.attachments {
                         picked.remove(&file.token);
                     }
+                    if let Some(forwarded) = &draft.forward {
+                        picked.retain(|token, _| super::read::forward_of(token) != Some(forwarded));
+                    }
                 }
                 sink(CoreEvent::MailOutbox(locked(&outbox).view()));
             });
@@ -664,16 +668,18 @@ impl Core {
     /// (`NotFound`): a draft never goes without a file the user attached.
     fn mail_parked(&self, draft: MailDraft) -> Result<Parked, Problem> {
         let account = self.mail_account(&draft.account).ok_or(Problem::NotFound)?;
-        let attachments = self.mail_picked_files(&draft)?;
+        let mut attachments = self.mail_picked_files(&draft)?;
+        let taken = draft.forward.as_deref().and_then(|forwarded| self.mail_forward_held(forwarded));
         let source = |id: ItemId| {
             let account = self.mail_account(&id.account)?;
             let cached = locked(&self.mail.tokens).get(&account.id).cloned();
             Some(Source { account, cached, id })
         };
-        let forward = match draft.forward.as_deref() {
+        let forward = match draft.forward.as_deref().filter(|_| taken.is_none()) {
             Some(forwarded) => Some(source(ItemId::parse(forwarded).ok_or(Problem::NotFound)?).ok_or(Problem::NotFound)?),
             None => None,
         };
+        attachments.extend(taken.into_iter().flatten());
         let old = draft.draft_id.as_deref().and_then(ItemId::parse).filter(|old| old.account != account.id).and_then(source);
         let answered = draft.reply.as_ref().and_then(|reply| self.mail_header_known(&reply.id));
         let (in_reply_to, references) = thread_of(&draft, answered.as_ref());
@@ -706,6 +712,9 @@ impl Core {
         for file in &draft.attachments {
             picked.remove(&file.token);
         }
+        if let Some(forwarded) = &draft.forward {
+            picked.retain(|token, _| super::read::forward_of(token) != Some(forwarded));
+        }
     }
 
     /// The message sent: built under its own Message-ID, handed to SMTP, kept in Sent (an `imap`
@@ -718,8 +727,15 @@ impl Core {
         let account = self.mail_account_on(&draft.account)?;
         let auth = self.mail_login(&account).map_err(before)?;
         let smtp = watch::smtp_server(&account)?;
+        // A reply carries its thread from when it was opened; the mail it answers may have left its
+        // folder since (archived, moved elsewhere), which keeps no reply from going.
         let answered = match &draft.reply {
-            Some(reply) => Some(self.mail_header(&reply.id).map_err(before)?),
+            Some(reply) if draft.in_reply_to.is_none() => match self.mail_header(&reply.id) {
+                Ok(header) => Some(header),
+                Err(Problem::NotFound) => None,
+                Err(problem) => return Err(before(problem)),
+            },
+            Some(reply) => self.mail_header_known(&reply.id),
             None => None,
         };
         let (in_reply_to, references) = thread_of(draft, answered.as_ref());

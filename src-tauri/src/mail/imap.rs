@@ -14,7 +14,7 @@ use std::io::{self, ErrorKind};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use async_imap::imap_proto::rfc4315::UidSetMember;
 use async_imap::imap_proto::{BodyStructure, ContentEncoding, MailboxDatum, RequestId, Response, ResponseCode, SectionPath, Status};
@@ -68,8 +68,12 @@ const QUERY_CHARS: usize = 300;
 const QUERY_WORDS: usize = 10;
 /// How often a waiting `idle` looks at `stop`.
 const TICK: Duration = Duration::from_millis(250);
-/// One IDLE command at most this long (RFC 2177: a server may end one after 30 minutes).
-const IDLE_ROUND: Duration = Duration::from_secs(25 * 60);
+/// How long one IDLE stands before it is asked for anew: a connection the network dropped without a
+/// word (another Wi-Fi, a router's own limit) is found out then, not half an hour later.
+const IDLE_ROUND: Duration = Duration::from_secs(5 * 60);
+/// A tick that took this long by the wall clock: the computer slept through it, and the connection
+/// with it. It is let go for a new one at once.
+const SLEPT: Duration = Duration::from_secs(60);
 /// Without IDLE, a NOOP this often.
 const POLL_EVERY: Duration = Duration::from_secs(60);
 /// What a STARTTLS greeting and answer may take before the line is given up.
@@ -424,7 +428,7 @@ fn html_text(html: &str) -> String {
             skip_to("</style>")
         } else if rest.starts_with("<script") {
             skip_to("</script>")
-        } else if rest.starts_with("<head") {
+        } else if rest.starts_with("<head>") || rest.starts_with("<head ") {
             skip_to("</head>")
         } else {
             rest.find('>').map(|end| open + end + 1)
@@ -1193,7 +1197,13 @@ async fn idle_on(session: &mut Session, path: &str, most: Duration, stop: &Atomi
             }
         }
         session.get_mut().wait(true);
+        let mut ticked = SystemTime::now();
         let round = loop {
+            let now = SystemTime::now();
+            if now.duration_since(ticked).is_ok_and(|gap| gap >= SLEPT) {
+                return Err(Problem::Offline);
+            }
+            ticked = now;
             if moved {
                 break Round::Ended(Change::Changed);
             }

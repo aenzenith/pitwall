@@ -16,8 +16,8 @@ const TIME_MOST: Duration = Duration::from_secs(10);
 const HOPS_MOST: usize = 3;
 /// An address longer than this is no list's.
 const URL_MOST: usize = 2048;
-/// A mailto's subject or body is cut to this.
-const FIELD_MOST: usize = 200;
+/// A mailto's subject or body is cut to this: a list's token may be long, and one cut leaves nothing.
+const FIELD_MOST: usize = 2000;
 /// What its answer is read of at most, then dropped.
 const ANSWER_MOST: u64 = 64 * 1024;
 /// What the request says it is.
@@ -102,7 +102,8 @@ fn mailto(link: &str) -> Option<Way> {
     let mut body = String::new();
     for pair in query.split('&') {
         let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let value = one_line(&percent_decoded(&value.replace('+', " ")));
+        // A `+` is a plus here (RFC 6068), a part of a token more often than not.
+        let value = one_line(&percent_decoded(value));
         match key.to_ascii_lowercase().as_str() {
             "subject" => subject = value,
             "body" => body = value,

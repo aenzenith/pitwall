@@ -859,6 +859,8 @@ export const api = {
   mailSendNow: (nonce: string) => invoke<MailOutbox>("mail_send_now", { nonce }),
   /** The waiting mail back, for the composer. */
   mailSendUndo: (nonce: string) => invoke<MailDraft>("mail_send_undo", { nonce }),
+  /** A forward's attachments held by the core while its composer is open. */
+  mailForwardTake: (id: string) => invoke<void>("mail_forward_take", { id }),
   mailAttachKeep: (tokens: string[]) => invoke<void>("mail_attach_keep", { tokens }),
   mailOutbox: () => invoke<MailOutbox[]>("mail_outbox"),
   /** Every waiting mail put into its server's Drafts at once (a quit, an update's restart): those

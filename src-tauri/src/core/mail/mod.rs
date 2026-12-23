@@ -658,7 +658,7 @@ impl Core {
             // A file a mail of the outbox names stays with it (one that couldn't be parked goes
             // back to its composer whole).
             let named = locked(&self.mail.outbox).tokens();
-            locked(&self.mail.picked).retain(|token, _| named.contains(token));
+            locked(&self.mail.picked).retain(|token, _| named.contains(token) || read::forward_of(token).is_some_and(|id| named.contains(id)));
         }
     }
 
@@ -738,7 +738,7 @@ impl Core {
         }
         // A file an outbox entry names stays while the entry does: it never goes without it.
         let named = locked(&self.mail.outbox).tokens();
-        locked(&self.mail.picked).retain(|token, picked| named.contains(token) || picked.at.elapsed() < Duration::from_secs(60 * 60));
+        locked(&self.mail.picked).retain(|token, picked| named.contains(token) || read::forward_of(token).is_some_and(|id| named.contains(id)) || picked.at.elapsed() < Duration::from_secs(60 * 60));
         locked(&self.mail.authors).retain(|_, (at, _)| at.elapsed() < read::AUTHORS_FOR);
     }
 }

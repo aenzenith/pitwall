@@ -1062,6 +1062,7 @@ pub fn run() {
             commands::mail_contacts,
             commands::mail_agent_digest,
             commands::mail_attach_pick,
+            commands::mail_forward_take,
             commands::mail_send,
             commands::mail_send_now,
             commands::mail_send_undo,
