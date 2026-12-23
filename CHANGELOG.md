@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.48.1](https://github.com/aenzenith/pitwall/compare/v1.48.0...v1.48.1) (2026-12-23)
+
+
+### Improvements
+
+* **canvas:** canvases open inside Pitwall and their questions are easy to read ([02ef5d9](https://github.com/aenzenith/pitwall/commit/02ef5d9e4e33c286fc1c16eaed641afe76914fbf))
+
 ## [1.48.0](https://github.com/aenzenith/pitwall/compare/v1.47.0...v1.48.0) (2026-12-23)
 
 
