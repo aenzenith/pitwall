@@ -160,6 +160,10 @@ pub struct CodeView {
 pub(super) struct CodeRead {
     pub view: CodeView,
     pub repo: Repo,
+    /// The branch's runs and pull request, and the reviews asked, were each read well once: what
+    /// the first good read finds after a failed one is no news.
+    pub runs_read: bool,
+    pub asks_read: bool,
 }
 
 /// The snapshot's part: whether each host is there to read.
@@ -526,6 +530,9 @@ impl Core {
             let mut inner = self.lock();
             let before = inner.code.get(&target.path).cloned();
             let same_branch = before.as_ref().is_some_and(|before| before.view.branch == target.branch && before.repo == target.repo);
+            let kept = |read: fn(&CodeRead) -> bool| before.as_ref().filter(|_| same_branch).is_some_and(read);
+            let runs_read = result.is_ok() || kept(|before| before.runs_read);
+            let asks_read = (result.is_ok() && !target.run_only && (target.repo.host != Host::Github || asked_github)) || kept(|before| before.asks_read);
             let view = match result {
                 Ok(found) => {
                     let kept = before.as_ref().filter(|_| same_branch);
@@ -540,7 +547,7 @@ impl Core {
                 },
             };
             if let Some(before) = before.as_ref().filter(|_| same_branch) {
-                told.extend(self.hosts_changes(&inner, &target, &before.view, &view, last_end));
+                told.extend(self.hosts_changes(&inner, &target, before, &view, last_end));
                 // The user's pull request is gone from the branch: merged, or declined.
                 if let (Some(pr), None, false) = (&before.view.pr, &view.pr, target.run_only) {
                     if view.problem.is_none() {
@@ -549,7 +556,7 @@ impl Core {
                 }
             }
             let ended = view.run.as_ref().filter(|run| run.state != RunState::Running).map(|run| run.state);
-            inner.code.insert(target.path.clone(), CodeRead { view, repo: target.repo.clone() });
+            inner.code.insert(target.path.clone(), CodeRead { view, repo: target.repo.clone(), runs_read, asks_read });
             ended
         };
         if let Some(state) = ended {
@@ -568,7 +575,8 @@ impl Core {
     }
 
     /// What changed in a project between two reads, as signals with their banners.
-    fn hosts_changes(&self, inner: &Inner, target: &Target, before: &CodeView, now: &CodeView, last_end: Option<RunState>) -> Vec<(Signal, String)> {
+    fn hosts_changes(&self, inner: &Inner, target: &Target, read: &CodeRead, now: &CodeView, last_end: Option<RunState>) -> Vec<(Signal, String)> {
+        let before = &read.view;
         let own = match target.repo.host {
             Host::Bitbucket => &inner.settings.integrations.bitbucket,
             Host::Github => &inner.settings.integrations.github,
@@ -576,7 +584,7 @@ impl Core {
         let mut told = Vec::new();
         let hidden = own.hidden.iter().any(|hidden| same_path(hidden, &target.path));
         let signal = |kind: SignalKind, detail: String, body: String| (Signal { kind, path: target.path.clone(), name: target.name.clone(), detail: Some(detail), agent: Agent::default() }, body);
-        if let Some(run) = &now.run {
+        if let Some(run) = now.run.as_ref().filter(|_| read.runs_read) {
             let was = before.run.as_ref().filter(|old| old.id == run.id).map(|old| old.state);
             let changed = was != Some(run.state);
             match run.state {
@@ -593,7 +601,7 @@ impl Core {
                 _ => {}
             }
         }
-        if own.reviews && own.notify.review {
+        if read.asks_read && own.reviews && own.notify.review {
             for ask in now.asks.iter().filter(|ask| !before.asks.iter().any(|old| old.id == ask.id)) {
                 told.push(signal(SignalKind::ReviewAsked, format!("#{}", ask.id), t!("core.hosts.signal.review", who = ask.author, id = ask.id, title = ask.title)));
             }
