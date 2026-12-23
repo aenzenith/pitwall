@@ -893,7 +893,6 @@ pub fn run() {
             commands::team_delete,
             commands::team_projects,
             commands::team_order,
-            commands::team_collapse,
             commands::team_launch,
             commands::team_clickup,
             commands::team_start,

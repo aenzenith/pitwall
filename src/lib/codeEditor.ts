@@ -156,11 +156,6 @@ const gitField = StateField.define<RangeSet<GutterMarker>>({
   },
 });
 
-/** Git's marks as the file was read, put on a state's lines. */
-export function withGit(state: EditorState, git: Map<number, GutterMark>): Transaction {
-  return state.update({ effects: setGit.of(git), annotations: Transaction.addToHistory.of(false) });
-}
-
 /* ---------- what is written: comments by the file's kind ---------- */
 
 type Comments = { line?: string; block?: { open: string; close: string } };

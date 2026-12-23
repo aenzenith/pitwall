@@ -132,14 +132,6 @@ impl Core {
         });
     }
 
-    pub fn team_collapse(&self, id: &str, collapsed: bool) {
-        self.change_teams(|teams| {
-            if let Some(team) = teams.iter_mut().find(|team| team.id == id) {
-                team.collapsed = collapsed;
-            }
-        });
-    }
-
     /// The ClickUp list its projects that have none of their own work with, or none (Settings ›
     /// Integrations › ClickUp). One that names a list or a workspace by anything but letters and
     /// digits binds nothing.

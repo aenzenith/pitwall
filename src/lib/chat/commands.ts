@@ -425,11 +425,3 @@ export function nextMode(mode: string | null, model: ChatModelInfo | null, own: 
   const at = cycle.indexOf((mode ?? "default") as ChatPermissionMode);
   return cycle[(at + 1) % cycle.length];
 }
-
-/** The effort level after `effort` among the model's own (a click on the chip). */
-export function nextEffort(effort: string | null, model: ChatModelInfo | null): ChatEffort | null {
-  const levels = model?.supportedEffortLevels ?? [];
-  if (!levels.length) return null;
-  const at = levels.indexOf((effort ?? "") as ChatEffort);
-  return levels[(at + 1) % levels.length];
-}

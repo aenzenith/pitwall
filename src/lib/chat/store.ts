@@ -2020,11 +2020,6 @@ function shell(model: ChatModel, inner: Inner, frame: Record<string, unknown>): 
 /** How much of a `!` run's output the page keeps (the core keeps its own bound too). */
 const SHELL_KEEP = 512 * 1024;
 
-/** The `!` run of a conversation row. */
-export function shellRun(model: ChatModel, run: string): CommandEntry | undefined {
-  return model.commands.find((command) => command.run === run);
-}
-
 /** The uuid of the conversation's last entry before user message `uuid`, for a fork that keeps
  * what came before it; undefined when the message isn't known, null when nothing came before. */
 export function chainBefore(id: number, uuid: string): string | null | undefined {
@@ -2071,10 +2066,6 @@ export function registerComposer(id: number, composer: ComposerApi | null, was?:
   }
   for (const each of attaches.get(id) ?? []) composer.attach(absolute(each.project, each.path), each.startLine, each.endLine);
   attaches.delete(id);
-}
-
-export function composerOf(id: number): ComposerApi | null {
-  return composers.get(id) ?? null;
 }
 
 /** Puts `text` into the composer of chat `id`, now or when it comes up. */

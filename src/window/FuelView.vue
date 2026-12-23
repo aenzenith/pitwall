@@ -268,20 +268,18 @@ const FOLD = { duration: 320, easing: "cubic-bezier(0.2, 0, 0, 1)" };
 const root = ref<HTMLElement | null>(null);
 
 /** Where the agent picked stands in the picker: its dials as far along the ground, a page's width
- * for each agent before it (`data-pan`, FuelBackdrop). */
+ * for each agent before it (`data-pan`). */
 const agentIndex = computed(() => Math.max(0, fuelAgents.value.indexOf(agent.value)));
 
 /** How stiff the spring is that carries the view from one agent's dials to another's, per second:
  * off at once, settled in under half a second, never past its mark. */
 const SPRING = 16;
 
-/** The smoke the light theme once drew under the dials; the road is the ground of both themes now. */
-const backdrop = ref<{ step(at: number): void; lead(on: boolean): void } | null>(null);
 const pages = ref<HTMLElement | null>(null);
 
 /** Where along the strip of the agents' dials the view stands, in pages (0: the first agent's),
  * and how fast it goes there, in pages a second. Each page stands at its own place on the strip
- * (`data-pan`), the ground under them all: a switch made while one slides goes on from where the
+ * (`data-pan`): a switch made while one slides goes on from where the
  * view is, at the speed it has. */
 let view = agentIndex.value;
 let speed = 0;
@@ -300,8 +298,7 @@ function place(): void {
   }
 }
 
-/** One frame of the slide: the view a step on, the pages placed, and the ground drawn under them
- * in the same frame (FuelBackdrop's `step`), so the two never part. */
+/** One frame of the slide: the view a step on, and the pages placed. */
 function slide(at: number): void {
   const seconds = Math.min(0.05, Math.max(0, (at - movedAt) / 1000));
   movedAt = at;
@@ -315,7 +312,6 @@ function slide(at: number): void {
   const done = Math.abs(view - agentIndex.value) < 0.0008 && Math.abs(speed) < 0.02;
   if (done) view = agentIndex.value;
   place();
-  backdrop.value?.step(at);
   if (done) arrive();
   else sliding = requestAnimationFrame(slide);
 }
@@ -332,7 +328,6 @@ function arrive(): void {
     page.style.transform = "";
     page.style.willChange = "";
   }
-  backdrop.value?.lead(false);
 }
 
 // Another agent picked: the view slides to its dials, the ground along.
@@ -340,7 +335,6 @@ watch(agentIndex, () => {
   if (stillMotion()) return arrive();
   if (sliding) return;
   movedAt = performance.now();
-  backdrop.value?.lead(true);
   sliding = requestAnimationFrame(slide);
 });
 
@@ -455,8 +449,8 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
           <AccountNote />
 
           <!-- What is drawn of the agent picked above the trip computer, as a page of its own: at a
-               switch the other agent's slides in whole from its side while this one slides out,
-               the ground with them (`data-pan`: where along it the page stands). -->
+               switch the other agent's slides in whole from its side while this one slides out
+               (`data-pan`: where along the strip the page stands). -->
           <div ref="pages" class="pages">
             <Transition :css="false" @enter="pageIn" @leave="pageOut">
               <div :key="agent" class="page" :data-pan="agentIndex">

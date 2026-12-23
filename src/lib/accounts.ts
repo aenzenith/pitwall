@@ -55,13 +55,6 @@ export function accountByIdOf(agent: Agent, id: string | null | undefined): Clau
   return id ? (accountsOf(agent).find((account) => account.id === id) ?? null) : null;
 }
 
-/** The name a terminal tab shows beside its own: the account it runs with (`TerminalView.account`,
- * a shell tab's too), when it is another than the main one and still listed. */
-export function accountLabel(id: string | null | undefined): string | null {
-  const account = accountById(id);
-  return account && !account.main ? accountName(account) : null;
-}
-
 /* ---------- the note under the Fuel page's bar ---------- */
 
 /** How long a note that only tells (switched, synced) stays. */

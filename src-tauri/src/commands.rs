@@ -987,11 +987,6 @@ pub fn team_order(state: State<'_, AppState>, ids: Vec<String>) {
     state.core.team_order(ids);
 }
 
-#[tauri::command]
-pub fn team_collapse(state: State<'_, AppState>, id: String, collapsed: bool) {
-    state.core.team_collapse(&id, collapsed);
-}
-
 /// The ClickUp list the team's projects that have none of their own work with, or none.
 #[tauri::command]
 pub fn team_clickup(state: State<'_, AppState>, id: String, clickup: Option<crate::settings::ProjectClickUp>) {

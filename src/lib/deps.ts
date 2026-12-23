@@ -451,11 +451,6 @@ export function depJobName(path: string, job: string): string | null {
   return check?.installCommand ?? managerName(check?.manager ?? ecosystem);
 }
 
-/** `PHP ^8.4`, `Node >=22`: what it asks, else what is active. */
-export function runtimeText(runtime: DepRuntime): string {
-  return `${runtimeName(runtime.name)} ${runtime.required ?? runtime.active ?? t("deps.runtime.unknown")}`;
-}
-
 const SCAN_ERRORS: Record<NonNullable<DepScan["error"]>, { short: Key; long: Key }> = {
   offline: { short: "deps.scan.offline", long: "deps.scan.offlineBody" },
   timeout: { short: "deps.scan.timeout", long: "deps.scan.timeoutBody" },

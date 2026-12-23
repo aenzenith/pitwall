@@ -13,7 +13,7 @@ import { isLinux, isMac, isWindows, keys, primary, terminalChord, windowsBuild }
 import { api, panelPlaces } from "./store";
 import { resolvedTheme, themeAt, type ResolvedTheme } from "./theme";
 import { tabAgent } from "./chat/agent";
-import type { ClaudeAccount, TerminalView } from "./types";
+import type { TerminalView } from "./types";
 import { agentKey } from "./format";
 
 /**
@@ -1023,14 +1023,6 @@ export function toggleFindOption(option: keyof typeof findOptions): void {
  * Codex is on), the main one first, then each added in the order added, the one new Codex
  * sessions use marked; none sent yet is the main account alone. */
 export { codexAccounts };
-
-/** More than Codex's main account: "+"'s Codex account section and a Codex tab's badge show only
- * then. */
-export const severalCodexAccounts = computed(() => codexAccounts.value.length > 1);
-
-export function codexAccountName(account: ClaudeAccount): string {
-  return accountName(account);
-}
 
 /** The name a tab shows beside its own: the account its agent runs with (a Codex tab's or a Codex
  * chat's a Codex account, any other's a Claude account), when it is another than the main one and still listed. */

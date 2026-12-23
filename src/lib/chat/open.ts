@@ -62,17 +62,6 @@ export function opensChat(): boolean {
   return chatSettings.value.open === "chat";
 }
 
-/** "Codex açılınca": Sohbet. A project's Codex button then opens a Codex chat, and an ended Codex
- * session clicked opens again in one. */
-export function opensCodexChat(): boolean {
-  return chatSettings.value.codexOpen === "chat";
-}
-
-/** Whether `agent`'s button opens a chat. */
-export function opensChatOf(agent: ChatAgent): boolean {
-  return partOf(agent).opensChat(chatSettings.value);
-}
-
 /* ---------- what is asked or told ---------- */
 
 /** The question or the notice a start waits on: the trust question (`done` takes the answer; the

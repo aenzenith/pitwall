@@ -6,7 +6,7 @@ import { useTabReorder, type Elsewhere } from "./tabReorder";
 
 // Only the parser is used below; no holder connection, store or terminal DOM renderer is opened.
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
-vi.mock("./accounts", async () => ({ accountLabel: vi.fn(), accountName: vi.fn(), codexAccounts: (await import("vue")).ref([]) }));
+vi.mock("./accounts", async () => ({ accountName: vi.fn(), codexAccounts: (await import("vue")).ref([]) }));
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
 vi.mock("./platform", () => ({ isLinux: false, isMac: true, isWindows: false, keys: {}, primary: "Meta", terminalChord: vi.fn(), windowsBuild: vi.fn() }));
 vi.mock("./store", async () => ({ api: {}, panelPlaces: (await import("vue")).ref([]) }));

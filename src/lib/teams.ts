@@ -87,13 +87,6 @@ export function teamState(team: Team): TeamState {
   };
 }
 
-/** "3 projects · 2 running": the line beside a team's name; the running part only when one runs. */
-export function teamLine(total: number, running: number): string {
-  const parts = [t("team.projects", { count: total })];
-  if (running > 0) parts.push(t("team.running", { count: running }));
-  return parts.join(" · ");
-}
-
 /* ---------- changes, shown at once ---------- */
 
 /**

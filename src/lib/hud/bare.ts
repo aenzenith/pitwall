@@ -204,5 +204,3 @@ export function useHudWindow(root: Ref<HTMLElement | null>, options: { windowFad
   });
   watch(visible, shown);
 }
-
-export const bareScene = (): HudScene | null => scene;

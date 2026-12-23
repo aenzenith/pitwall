@@ -658,29 +658,3 @@ export function fileSize(bytes: number): string {
   if (kb < 1024) return new Intl.NumberFormat(language.value, { style: "unit", unit: "kilobyte", maximumFractionDigits: 0 }).format(Math.max(1, Math.round(kb)));
   return new Intl.NumberFormat(language.value, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 }).format(kb / 1024);
 }
-
-/** The domains anyone can have an address at: a rule never binds one to a project (docs/MAIL.md §1). */
-export const PUBLIC_DOMAINS = new Set([
-  "gmail.com",
-  "googlemail.com",
-  "outlook.com",
-  "hotmail.com",
-  "hotmail.com.tr",
-  "live.com",
-  "msn.com",
-  "icloud.com",
-  "me.com",
-  "mac.com",
-  "yahoo.com",
-  "ymail.com",
-  "yandex.com",
-  "yandex.ru",
-  "proton.me",
-  "protonmail.com",
-  "aol.com",
-  "gmx.com",
-  "gmx.de",
-  "gmx.net",
-  "mail.com",
-  "zoho.com",
-]);

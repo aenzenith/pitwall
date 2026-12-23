@@ -257,11 +257,6 @@ export function toggleFolder(files: ProjectFiles, dir: string, open = !files.exp
   if (files.folders.get(dir)?.state !== "ready") void loadFolder(files, dir);
 }
 
-export function collapseAll(files: ProjectFiles): void {
-  files.expanded.clear();
-  files.expanded.add("");
-}
-
 /** Every folder above `file` opened, so its row shows. */
 export function revealInTree(files: ProjectFiles, file: string): void {
   const parts = file.split("/");
