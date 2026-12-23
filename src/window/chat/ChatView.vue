@@ -55,7 +55,7 @@ import type { ChatAnswer, ChatControl, ChatOutgoing, ChatPending } from "../../l
 import { language, t } from "../../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../../lib/nativeMenu";
 import { PANEL_FOLDED, PANEL_HELD, revealTab } from "../../lib/panel";
-import { composing } from "../../lib/platform";
+import { composing, enterKey } from "../../lib/platform";
 import { api, snapshot, visible } from "../../lib/store";
 import { KIT } from "../../lib/hud/kit";
 import { canLift } from "../../lib/hud/lift";
@@ -1900,8 +1900,8 @@ const retryText = computed(() => {
                     class="example-input"
                     type="text"
                     maxlength="1000"
-                    :placeholder="t('chat.empty.addPlaceholder')"
-                    :aria-label="t('chat.empty.addPlaceholder')"
+                    :placeholder="t('chat.empty.addPlaceholder', { enter: enterKey() })"
+                    :aria-label="t('chat.empty.addPlaceholder', { enter: enterKey() })"
                     @keydown="onExampleKey"
                     @blur="saveExample"
                   />

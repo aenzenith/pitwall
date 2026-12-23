@@ -7,7 +7,7 @@ description: Set up a Pitwall lap, a job this project runs on a schedule while P
 
 1. Call `lap_list` to see this project's jobs, so that the same job isn't added twice. Name one by its id to read its prompt, script and last result.
 2. Settle the job with the user when their words leave it open: what runs (`kind`: `agent`, `script` or `script_agent`), what the agent is told or which script runs, and when.
-3. Call `lap_add`. Its `when` is one of these, on this Mac's clock:
+3. Call `lap_add`. Its `when` is one of these, on this computer's clock:
    - `{"kind":"daily","at":"09:00","days":[1,2,3,4,5]}`, days 1 (Monday) to 7, none for every day;
    - `{"kind":"every","minutes":30,"from":"09:00","to":"18:00"}`;
    - `{"kind":"once","at":"2026-11-20 14:00"}`;

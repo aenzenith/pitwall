@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { isWindows } from "../../lib/platform";
+import { enterKey, isWindows } from "../../lib/platform";
 import { clock, duration } from "../../lib/day";
 import { AGENT_ORDER, agentKey, agentsKey } from "../../lib/format";
 import { useBackdropClose } from "../../lib/dialog";
@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
 
     <!-- Many rows scroll in here: the dialog never outgrows the window. -->
     <template v-if="parts.length">
-      <span id="flag-keys" class="sr-only">{{ t("flag.keys") }}</span>
+      <span id="flag-keys" class="sr-only">{{ t("flag.keys", { enter: enterKey() }) }}</span>
       <div class="parts" role="grid" :aria-label="t('flag.title')" aria-describedby="flag-keys" :inert="quitting">
         <div ref="list" class="rows" data-h="list" role="rowgroup" @keydown="onKey">
           <template v-for="part in parts" :key="part.key ?? part.id">

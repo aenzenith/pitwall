@@ -179,6 +179,11 @@ export function composing(event: KeyboardEvent): boolean {
   return event.isComposing || event.keyCode === 229;
 }
 
+/** The Enter key's name inside a sentence, a screen reader's too: `keys("Enter")` is a glyph on macOS. */
+export function enterKey(): string {
+  return t(isMac ? "keys.return" : "keys.enter");
+}
+
 /** The modifiers a global shortcut needs one of, as `keys()` writes them: ⌘, ⌃, ⌥ or Ctrl, Alt, Win. */
 export function shortcutModifiers(): { mod1: string; mod2: string; mod3: string } {
   const [mod1, mod2, mod3] = (isMac ? (["meta", "ctrl", "alt"] as const) : (["ctrl", "alt", "meta"] as const)).map(modLabel);

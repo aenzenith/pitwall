@@ -18,7 +18,8 @@ import { agentKey, agentsKey, agentsTab, ago, agoDays, editorName, guideUrl, meg
 import { LANGUAGES, languageName, t, type Key } from "../lib/i18n";
 import { OPEN_LABELS, OPEN_TARGETS, type OpenFrom } from "../lib/open";
 import { desk, deskGivesKeys, shortcutShown, useDesk } from "../lib/desk";
-import { isMac, keys, shortcutModifiers } from "../lib/platform";
+import { isLinux, isMac, isWindows, keys, shortcutModifiers } from "../lib/platform";
+import { FUEL_IN_BAR } from "../lib/barWords";
 import { recordingEnded, recordingStarts } from "../lib/shortcutRecording";
 import { api, now, snapshot, update } from "../lib/store";
 import { tabKey } from "../lib/tabs";
@@ -667,7 +668,7 @@ async function setAntigravityOpen(choice: "terminal" | "chat"): Promise<void> {
 const OPEN_FROM: Array<{ from: OpenFrom; label: Key; hint: Key }> = [
   { from: "list", label: "open.from.list", hint: "open.listHint" },
   { from: "pages", label: "open.from.pages", hint: "open.pagesHint" },
-  { from: "outside", label: "open.from.outside", hint: "open.outsideHint" },
+  { from: "outside", label: isMac ? "open.from.outside" : "open.from.outside.tray", hint: isMac ? "open.outsideHint" : "open.outsideHint.tray" },
 ];
 
 /** The form's choice for `from`, read as lib/open reads it. */
@@ -1314,10 +1315,11 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
             <input v-model="form.suggestProjects" type="checkbox" role="switch" data-h="switch" :disabled="!snapshot?.settings.projectsDir" />
             <span>{{ t("settings.suggestProjects") }}</span>
           </label>
-          <div class="hook">
+          <!-- Linux has a menu there, no window to list projects in. -->
+          <div v-if="!isLinux" class="hook">
             <div class="hook-text">
-              <span id="bar-projects">{{ t("settings.barProjects") }}</span>
-              <small>{{ t("settings.barProjectsHint") }}</small>
+              <span id="bar-projects">{{ t(isMac ? "settings.barProjects" : "settings.barProjects.tray") }}</span>
+              <small>{{ t(isMac ? "settings.barProjectsHint" : "settings.barProjectsHint.tray") }}</small>
             </div>
             <span data-h="seg" class="seg" role="group" aria-labelledby="bar-projects">
               <button v-for="choice in BAR_PROJECTS" :key="choice.id" type="button" :aria-pressed="barProjects === choice.id" @click="setBarProjects(choice.id)">
@@ -1372,9 +1374,9 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
             <input v-model="form.openUrlOnStart" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.openUrlOnStart") }}</span>
           </label>
-          <label data-h="row" class="check">
+          <label v-if="!isWindows" data-h="row" class="check">
             <input v-model="form.serversInBar" type="checkbox" role="switch" data-h="switch" />
-            <span>{{ t("settings.serversInBar") }}</span>
+            <span>{{ t(isMac ? 'settings.serversInBar' : 'settings.serversInBar.tray') }}</span>
           </label>
         </fieldset>
 
@@ -1411,18 +1413,19 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
             <p v-if="hookError" class="error" role="alert">{{ hookError }}</p>
           </template>
           <template v-else>
-          <!-- As Agents, the menu bar's count is every agent's: it is in General. -->
-          <label v-if="!agentsTab" data-h="row" class="check">
+          <!-- As Agents, the menu bar's count is every agent's: it is in General. Windows shows no text
+               beside a tray icon, so none of the counts has a switch there. -->
+          <label v-if="!agentsTab && !isWindows" data-h="row" class="check">
             <input v-model="form.claudesInBar" type="checkbox" role="switch" data-h="switch" />
-            <span>{{ t("settings.claudesInBar") }}</span>
+            <span>{{ t(isMac ? 'settings.claudesInBar' : 'settings.claudesInBar.tray') }}</span>
           </label>
           <label data-h="row" class="check">
             <input v-model="form.fuelInBar" type="checkbox" role="switch" data-h="switch" />
-            <span>{{ t("settings.fuelInBar") }}</span>
+            <span>{{ t(FUEL_IN_BAR) }}</span>
           </label>
-          <label data-h="row" class="check">
+          <label v-if="!isLinux" data-h="row" class="check">
             <input v-model="form.fuelInPopover" type="checkbox" role="switch" data-h="switch" />
-            <span>{{ t("settings.fuelInPopover") }}</span>
+            <span>{{ t(isMac ? 'settings.fuelInPopover' : 'settings.fuelInPopover.tray') }}</span>
           </label>
           <label data-h="row" class="check">
             <input v-model="form.fuelInOverview" type="checkbox" role="switch" data-h="switch" />
@@ -1831,9 +1834,9 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
             <span>{{ t("settings.launchAtLogin") }}</span>
           </label>
           <!-- With the agents, the menu bar counts every one's sessions: the count is General's. -->
-          <label v-if="agentsTab" data-h="row" class="check">
+          <label v-if="agentsTab && !isWindows" data-h="row" class="check">
             <input v-model="form.claudesInBar" type="checkbox" role="switch" data-h="switch" />
-            <span>{{ t("settings.sessionsInBar") }}</span>
+            <span>{{ t(isMac ? 'settings.sessionsInBar' : 'settings.sessionsInBar.tray') }}</span>
           </label>
           <label data-h="row" class="check">
             <input v-model="form.shortcut" type="checkbox" role="switch" data-h="switch" />
@@ -1940,7 +1943,7 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
             <button v-else-if="update?.status === 'available'" type="button" data-h="btn" class="control about-button" @click="api.openLink('releases')">{{ t("update.openPage") }}</button>
             <button v-else-if="update?.status === 'failed'" type="button" data-h="btn" class="control about-button" @click="checkUpdate">{{ t("about.update.retry") }}</button>
           </div>
-          <p class="about-text">{{ t("about.blurb") }}</p>
+          <p class="about-text">{{ t(isMac ? "about.blurb" : "about.blurb.tray") }}</p>
 
           <div class="about-block">
             <div class="about-block-text">

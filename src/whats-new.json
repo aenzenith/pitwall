@@ -4,6 +4,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "Fixed: Mac words on Windows and Linux",
+        "tr": "Windows ve Linux'ta kalan Mac ifadeleri düzeltildi",
+        "de": "Behoben: Mac-Begriffe unter Windows und Linux",
+        "es": "Corregido: términos de Mac en Windows y Linux",
+        "ru": "Исправлено: слова про Mac в Windows и Linux",
+        "ja": "Windows と Linux に残っていた Mac 向けの表現を修正",
+        "zh-Hans": "修复 Windows 和 Linux 上残留的 Mac 用语"
+      },
+      "body": {
+        "en": "Settings now talks about your computer and the tray, and the switches that did nothing there are gone.",
+        "tr": "Ayarlar artık bilgisayarından ve sistem tepsisinden söz ediyor. Orada işe yaramayan anahtarlar da kalktı.",
+        "de": "Die Einstellungen sprechen jetzt von deinem Computer und dem Infobereich. Schalter, die dort nichts bewirkten, sind weg.",
+        "es": "Ajustes habla ahora de tu ordenador y de la bandeja del sistema. Los interruptores que allí no hacían nada ya no están.",
+        "ru": "В настройках теперь говорится о компьютере и системном трее, а переключатели, которые там ничего не делали, убраны.",
+        "ja": "設定の説明が「コンピューター」や「システムトレイ」になり、効果のなかったスイッチは消えました。",
+        "zh-Hans": "设置里现在说的是你的电脑和系统托盘，那些在这里不起作用的开关也去掉了。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Fixed: Enter sent words you were still composing",
         "tr": "Yazımı bitmeyen kelimenin Enter'la gitmesi düzeltildi",
         "de": "Behoben: Enter schickte halbfertige Eingaben ab",

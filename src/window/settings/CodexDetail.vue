@@ -6,7 +6,9 @@ import Rich from "../../components/Rich.vue";
 import Spinner from "../../components/Spinner.vue";
 import { clock } from "../../lib/day";
 import { agoDays } from "../../lib/format";
+import { FUEL_IN_BAR } from "../../lib/barWords";
 import { t } from "../../lib/i18n";
+import { isLinux, isMac } from "../../lib/platform";
 import { api, now, snapshot } from "../../lib/store";
 import type { AgentDetail, AgentInfo } from "../../lib/types";
 import AccountsSection from "./AccountsSection.vue";
@@ -128,11 +130,11 @@ const checkHook = () =>
            and where Claude's has it, a title and what to know, with nothing to set. -->
       <label data-h="row" class="check">
         <input type="checkbox" role="switch" data-h="switch" :checked="fuelInBar" @change="setFuel({ bar: ($event.target as HTMLInputElement).checked })" />
-        <span>{{ t("settings.fuelInBar") }}</span>
+        <span>{{ t(FUEL_IN_BAR) }}</span>
       </label>
-      <label data-h="row" class="check">
+      <label v-if="!isLinux" data-h="row" class="check">
         <input type="checkbox" role="switch" data-h="switch" :checked="fuelInPopover" @change="setFuel({ popover: ($event.target as HTMLInputElement).checked })" />
-        <span>{{ t("settings.fuelInPopover") }}</span>
+        <span>{{ t(isMac ? "settings.fuelInPopover" : "settings.fuelInPopover.tray") }}</span>
       </label>
       <label data-h="row" class="check">
         <input type="checkbox" role="switch" data-h="switch" :checked="fuelInOverview" @change="setFuel({ overview: ($event.target as HTMLInputElement).checked })" />

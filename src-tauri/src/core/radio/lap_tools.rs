@@ -53,7 +53,7 @@ const SCRIPT_HELP: &str = "`script` is {\"command\": \"<a saved command's name>\
 fn barred(barred: Barred, deleting: bool) -> String {
     match barred {
         Barred::NotFound => NO_SUCH_JOB,
-        Barred::Elsewhere => "Another Pitwall on this Mac runs the laps, so nothing about them changes from here. Ask the user to change it there.",
+        Barred::Elsewhere => "Another Pitwall on this computer runs the laps, so nothing about them changes from here. Ask the user to change it there.",
         Barred::Unsaved => "Pitwall couldn't write its laps file, so nothing changed.",
         Barred::Check(key) => return checked(key),
         Barred::Users if deleting => USERS_DELETE,
@@ -71,13 +71,13 @@ fn barred(barred: Barred, deleting: bool) -> String {
 /// Pitwall's own language.
 fn checked(key: &str) -> String {
     let said = match key {
-        "laps.when.error.time" => "Times are HH:MM on this Mac's clock, as 09:30.",
+        "laps.when.error.time" => "Times are HH:MM on this computer's clock, as 09:30.",
         "laps.when.error.interval" => "With an agent, a job runs every 15 minutes at the most.",
         "laps.when.error.interval.script" => "The shortest interval is 1 minute.",
         "laps.when.error.long" => "The longest interval is 24 hours (1440 minutes).",
         "laps.when.error.window" => "`from` can't be after `to`.",
         "laps.when.error.days" => DAYS,
-        "laps.when.error.past" => "That moment has passed. Give one still to come, on this Mac's clock.",
+        "laps.when.error.past" => "That moment has passed. Give one still to come, on this computer's clock.",
         "laps.when.error.cron" => "That isn't a cron expression Pitwall reads: five fields, minute hour day-of-month month day-of-week.",
         "laps.when.error.often" => "With an agent, a job's runs are at least 15 minutes apart.",
         "laps.when.error.never" => "This schedule never runs.",
@@ -107,7 +107,7 @@ fn block(label: &str, text: &str) -> Vec<String> {
     std::iter::once(format!("  {label}:")).chain(cut(text, SHOWN_MAX).lines().map(|line| format!("    {line}"))).collect()
 }
 
-/// A moment on this Mac's clock, as `Thu 20 Nov 09:00` (with its year when it isn't this one's).
+/// A moment on this computer's clock, as `Thu 20 Nov 09:00` (with its year when it isn't this one's).
 fn moment(at: u64) -> String {
     let Some(time) = i64::try_from(at).ok().and_then(|at| Local.timestamp_millis_opt(at).single()) else {
         return "an unknown moment".into();
@@ -119,7 +119,7 @@ fn moment(at: u64) -> String {
     }
 }
 
-/// `YYYY-MM-DD HH:MM` (or with a `T`) on this Mac's clock; none for what isn't one or a time the
+/// `YYYY-MM-DD HH:MM` (or with a `T`) on this computer's clock; none for what isn't one or a time the
 /// clocks skip.
 fn local_moment(text: &str) -> Option<u64> {
     let naive = NaiveDateTime::parse_from_str(&text.trim().replacen('T', " ", 1), "%Y-%m-%d %H:%M").ok()?;
@@ -227,7 +227,7 @@ fn reason_text(reason: Reason) -> &'static str {
         Reason::Fuel => "the fuel guard",
         Reason::NoReading => "no usage reading of the agent's account yet",
         Reason::AgentOff => "its agent is off in Pitwall",
-        Reason::Missed => "missed: Pitwall was closed or the Mac asleep",
+        Reason::Missed => "missed: Pitwall was closed or the computer asleep",
         Reason::Overlap => "the run before still went",
         Reason::DayOff => "a day off",
         Reason::UserSkip => "the user skipped it",
@@ -411,7 +411,7 @@ fn when_of(value: &Value) -> Result<When, String> {
             Ok(When::Every { minutes, from: words("from"), to: words("to"), days: days()? })
         }
         Some("once") => {
-            let at = words("at").and_then(|at| local_moment(&at)).ok_or("A one-time job needs `at` as YYYY-MM-DD HH:MM, a time that is on this Mac's clock.")?;
+            let at = words("at").and_then(|at| local_moment(&at)).ok_or("A one-time job needs `at` as YYYY-MM-DD HH:MM, a time that is on this computer's clock.")?;
             Ok(When::Once { at })
         }
         Some("refill") => Ok(When::Refill),
@@ -469,7 +469,7 @@ impl Core {
     /// its last runs and what its last finished run left, read now.
     fn radio_lap_list(&self, project: &ProjectView, args: &Value) -> Outcome {
         let state = self.laps_of(&project.path);
-        let behind = state.elsewhere.then(|| "Another Pitwall on this Mac runs these laps: what this one knows of them may be behind.".to_string());
+        let behind = state.elsewhere.then(|| "Another Pitwall on this computer runs these laps: what this one knows of them may be behind.".to_string());
 
         if let Some(id) = text(args, "lap") {
             let Some(view) = state.laps.iter().find(|view| view.lap.id == id) else {

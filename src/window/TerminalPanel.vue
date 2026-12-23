@@ -120,7 +120,7 @@ import {
   type Side,
   type SplitDir,
 } from "../lib/panes";
-import { keys, primary } from "../lib/platform";
+import { enterKey, keys, primary } from "../lib/platform";
 import type { ProjectAct } from "../lib/projectMenu";
 import { sessionWaits } from "../lib/sessions";
 import { lapNewIn } from "../lib/laps";
@@ -3278,7 +3278,7 @@ defineExpose({ openTerminal, closeShown });
         </div>
         <span v-else class="head-name" :title="project.name">{{ project.name }}</span>
       </div>
-      <span id="terminal-tab-keys" class="sr-only">{{ t("terminal.tabKeys") }}</span>
+      <span id="terminal-tab-keys" class="sr-only">{{ t("terminal.tabKeys", { enter: enterKey() }) }}</span>
       <!-- Each tab and its close button side by side, never one inside the other; the list holds
            tabs only, so the close button is the mouse's (the keyboard closes with Delete). One Tab
            stop: the shown tab; ←/→ move. Double-click (or F2) renames; a middle click closes; a drag

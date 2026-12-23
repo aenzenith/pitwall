@@ -4,7 +4,7 @@ import { computed } from "vue";
 import AgentMark from "../../components/AgentMark.vue";
 import { namesAgent } from "../../lib/format";
 import { language, t } from "../../lib/i18n";
-import { keys, primary } from "../../lib/platform";
+import { enterKey, keys, primary } from "../../lib/platform";
 import { rowKeys } from "../../lib/rows";
 import { SECTION_LABELS, sectionKey, sectionOf, sessionTitle, spendText, statusLine, type Layout } from "../../lib/sessions";
 import { waitTick } from "../../lib/hud/tick";
@@ -113,7 +113,7 @@ function onMenu(event: MouseEvent, id: string): void {
   emit("menu", event, id);
 }
 
-const keyHint = (): string => t("sessions.rowKeys", { open: keys("mod+Enter"), copy: keys("mod+KeyC") });
+const keyHint = (): string => t("sessions.rowKeys", { enter: enterKey(), open: keys("mod+Enter"), copy: keys("mod+KeyC") });
 </script>
 
 <template>

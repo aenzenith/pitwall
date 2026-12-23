@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from "vue";
 import { useBackdropClose } from "../lib/dialog";
 import { useReturnFocus } from "../lib/dialogFocus";
 import { t } from "../lib/i18n";
+import { isWindows } from "../lib/platform";
 import type { CustomCommand } from "../lib/types";
 
 /** `running`: the command being edited runs right now; changes reach it on its next run. */
@@ -57,7 +58,7 @@ function cancel(): void {
       </div>
       <p v-if="error" class="error">{{ error }}</p>
       <p v-if="running" class="note">{{ t("command.runningNote") }}</p>
-      <p class="hint">{{ t("command.hint") }}</p>
+      <p class="hint">{{ t(isWindows ? "command.hint.windows" : "command.hint") }}</p>
       <div class="actions">
         <button type="button" data-h="btn" class="control" @click="cancel">{{ t("common.cancel") }}</button>
         <button type="submit" data-h="btn" data-primary class="control primary">{{ t(command ? "common.save" : "command.add") }}</button>

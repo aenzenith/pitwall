@@ -53,7 +53,7 @@ import {
   undoSend,
   who,
 } from "../../lib/mail";
-import { composing } from "../../lib/platform";
+import { composing, keys } from "../../lib/platform";
 import { api, now, snapshot } from "../../lib/store";
 import type { Agent, MailBody, MailDigest, MailFolder, MailItem, MailList, MailMoveTarget, MailProvider, MailScope } from "../../lib/types";
 import MailAddDialog from "./MailAddDialog.vue";
@@ -732,7 +732,7 @@ function rowMenu(item: MailItem, event: MouseEvent): void {
   entries.push({ kind: "item", key: "move", label: t("mail.move.menu"), icon: "folder", enabled: oneAccount(picked), sub: oneAccount(picked) ? moveSub(picked) : undefined, run: () => {} });
   const junk = inJunk(picked);
   entries.push({ kind: "item", key: "spam", label: t(junk ? "mail.spam.not" : "mail.spam.report"), icon: "shield", enabled: junk || canMoveAll(picked, "junk"), run: () => spam(picked) });
-  entries.push({ kind: "item", key: "trash", label: t("mail.read.trash"), icon: "trash", keys: one ? "⌫" : undefined, enabled: canMoveAll(picked, "trash"), run: () => void trash(ids) });
+  entries.push({ kind: "item", key: "trash", label: t("mail.read.trash"), icon: "trash", keys: one ? keys("Backspace") : undefined, enabled: canMoveAll(picked, "trash"), run: () => void trash(ids) });
   if (one && !item.draft) {
     entries.push({ kind: "sep", key: "s2" });
     entries.push({ kind: "item", key: "bind", label: t("mail.menu.bind"), icon: "link", run: () => askRead(item, "bind") });

@@ -21,6 +21,7 @@ import { openFromOutside, openTarget } from "../lib/open";
 import { atWork } from "../lib/pages";
 import { missed, notifications, quiet, quietLine, waits } from "../lib/quiet";
 import { rowKeys } from "../lib/rows";
+import { enterKey } from "../lib/platform";
 import { api, connectFuel, connectUpdate, fuel, now, snapshot, update, visible } from "../lib/store";
 import { applyDrop, teamOf, teams } from "../lib/teams";
 import type { Project } from "../lib/types";
@@ -272,7 +273,7 @@ onBeforeUnmount(() => {
         <div class="title">Pitwall</div>
         <div class="summary">{{ summary }}</div>
         <!-- The list's keys, read with it; here rather than a child of the panel, which would count in its height. -->
-        <span id="rows-keys" class="sr-only">{{ t("common.rowKeys") }}</span>
+        <span id="rows-keys" class="sr-only">{{ t("common.rowKeys", { enter: enterKey() }) }}</span>
       </div>
       <button
         type="button"

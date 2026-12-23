@@ -5,6 +5,7 @@ import Icon from "../../components/Icon.vue";
 import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t } from "../../lib/i18n";
+import { isMac, isWindows } from "../../lib/platform";
 import { loadMailView, mailSettings, mailView, needsUser, problemText, providerMark, stateText } from "../../lib/mail";
 import { api } from "../../lib/store";
 import type { MailAccountView, MailRule, MailSettings } from "../../lib/types";
@@ -259,8 +260,8 @@ onBeforeUnmount(() => window.removeEventListener("focus", load));
         <span class="name">{{ t("mail.settings.overview") }}</span>
         <input type="checkbox" role="switch" data-h="switch" :checked="own.overview" @change="option('overview', $event)" />
       </label>
-      <label data-h="row" class="row">
-        <span class="name">{{ t("mail.settings.bar") }}</span>
+      <label v-if="!isWindows" data-h="row" class="row">
+        <span class="name">{{ t(isMac ? "mail.settings.bar" : "mail.settings.bar.tray") }}</span>
         <input type="checkbox" role="switch" data-h="switch" :checked="own.bar" @change="option('bar', $event)" />
       </label>
       <label data-h="row" class="row">

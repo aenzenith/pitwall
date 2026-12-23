@@ -25,7 +25,7 @@ import { useNativeMenu, type MenuPoint } from "../lib/nativeMenu";
 import { askAway, cardRequest, COLLAPSED_HEIGHT, focusPanel, foldPanel, followProject, openAsPlus, openInPanel, panelAway, panelPath, panelStand, panelTyping, revealTab, showOutput, terminalCollapsed } from "../lib/panel";
 import { followStand, listenPanelState, standPanel } from "../lib/panelStand";
 import { shellRequest } from "../lib/flag";
-import { closeChord, dragRegion, isMac, isWindows, keys, terminalChord } from "../lib/platform";
+import { closeChord, dragRegion, enterKey, isMac, isWindows, keys, terminalChord } from "../lib/platform";
 import { closeFiles, closeShownTab, filesWindows, frontFiles, minimizeFiles, openFile, openLine, projectFiles, raiseFiles, revealInTree, showFiles, toggleFiles, type FilesWin } from "../lib/explorer";
 import { dirtyFiles } from "../lib/fileEdit";
 import { canvasKey, canvasTip, openCanvases, showCanvas, waitsOnUser } from "../lib/canvas";
@@ -1327,7 +1327,7 @@ function server(project: Project): string {
         <AgentFound :hidden="setupOpen" />
 
         <span id="rows-keys" class="sr-only">
-          {{ t("common.rowKeys") }}
+          {{ t("common.rowKeys", { enter: enterKey() }) }}
           <template v-if="grouped">{{ t("team.headKeys", { up: keys("Alt+ArrowUp"), down: keys("Alt+ArrowDown") }) }}</template>
         </span>
         <!-- The list is one Tab stop: the selected row (or team's head) takes the focus; ↑/↓ move

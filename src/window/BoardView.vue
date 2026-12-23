@@ -26,7 +26,7 @@ import { t, type Key } from "../lib/i18n";
 import { useNativeMenu, type MenuPoint } from "../lib/nativeMenu";
 import { cardRequest, panelMeasure, panelPath, panelTyping, revealTab, usePanelFollow } from "../lib/panel";
 import { ALL as EVERY_DAY, type Period } from "../lib/period";
-import { dragRegion, keys, primary } from "../lib/platform";
+import { dragRegion, enterKey, keys, primary } from "../lib/platform";
 import { messageState, useLastMessage } from "../lib/lastMessage";
 import { finishedWaits, originView, othersWaiting, sessionTerminal } from "../lib/sessions";
 import { agentName, agentOf, agentOn, agentsOn, multiAgent } from "../lib/agents";
@@ -1074,7 +1074,7 @@ const ghostStyle = computed(() =>
 
         <div v-else ref="boardBody" class="board-body" data-hclip role="region" :aria-label="t('board.title')" aria-describedby="board-keys" @keydown="onBoardKey">
           <span id="board-keys" class="sr-only">{{
-            t(boardAgent === null ? "board.cardKeys.agents" : agentKey("board.cardKeys", boardAgent), { give: keys("mod+Enter") })
+            t(boardAgent === null ? "board.cardKeys.agents" : agentKey("board.cardKeys", boardAgent), { enter: enterKey(), give: keys("mod+Enter") })
           }}</span>
           <BoardColumns
             v-if="project"

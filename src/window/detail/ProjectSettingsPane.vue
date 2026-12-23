@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import { t, type Key } from "../../lib/i18n";
+import { isMac, isWindows } from "../../lib/platform";
 import { OPEN_LABELS, OPEN_TARGETS, type OpenFrom } from "../../lib/open";
 import { projectSettings, updateProjectSettings } from "../../lib/projectSettings";
 import { agentName, agentOf, agentsFor, multiAgent } from "../../lib/agents";
@@ -166,7 +167,7 @@ function saveCode(): void {
 const OPEN_FROM: Array<{ from: OpenFrom; label: Key }> = [
   { from: "list", label: "open.from.list" },
   { from: "pages", label: "open.from.pages" },
-  { from: "outside", label: "open.from.outside" },
+  { from: "outside", label: isMac ? "open.from.outside" : "open.from.outside.tray" },
 ];
 
 /** Its own choice for `from`, "" for Pitwall's. */
@@ -318,7 +319,7 @@ function setOpen(from: OpenFrom, value: string): void {
 
       <button type="button" class="k-btn k-add add" data-h="btn" data-ghostbtn data-cut="3" @click="emit('edit', null)">{{ t("detail.addCommand") }}</button>
 
-      <p class="hint">{{ t("detail.commandsHint") }}</p>
+      <p class="hint">{{ t(isWindows ? "detail.commandsHint.windows" : "detail.commandsHint") }}</p>
     </section>
   </div>
 </template>
