@@ -93,7 +93,7 @@ pub const MAIN: &str = "main";
 pub const SWITCHER: &str = "switcher";
 /// The terminal panel's own window, while it stands there (`terminals.rs`).
 pub const TERMINALS: &str = "terminals";
-/// The canvases' window (`canvas.rs`).
+/// The canvases' own window, on Windows alone (`canvas.rs`).
 pub const CANVAS: &str = "canvas";
 
 pub struct AppState {
@@ -258,7 +258,7 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
             tray::show_main(app);
             let _ = app.emit("reveal-mail", serde_json::json!({ "id": id }));
         }
-        // A click on a canvas's banner: its own window, on that canvas.
+        // A click on a canvas's banner: that canvas, up.
         CoreEvent::RevealCanvas(id) => canvas::open(app, id.as_deref()),
     }
 }
@@ -381,7 +381,7 @@ fn started_again(app: &AppHandle, args: &[String]) {
     tray::show_main(app);
 }
 
-/// Every window's commands, past the gate the canvases' window has: one it may not call
+/// Every window's commands, past the gate of the window the canvases stand in: one it may not call
 /// (`canvas::lets`), or that comes without its page's word (`canvas::proven`), is refused before it runs.
 fn gated<R: tauri::Runtime>(handler: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
     move |invoke| {
@@ -1086,8 +1086,6 @@ pub fn run() {
             commands::canvas_toggle,
             commands::canvas_pass,
             commands::canvas_open,
-            commands::canvas_open_file,
-            commands::canvas_files,
             commands::canvas_stamps,
             commands::canvas_page_close,
             commands::canvas_send,

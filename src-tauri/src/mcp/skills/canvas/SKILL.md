@@ -8,6 +8,8 @@ description: Show the user a design canvas or a comparison you wrote as an HTML 
 1. Write the page as one HTML file that stands on its own: styles and scripts inside it, pictures inside it or in the folder beside it. It opens in a closed frame: nothing of it can fetch data, open another page or keep anything, and libraries load only from unpkg.com and cdn.jsdelivr.net, fonts also from Google Fonts. Give the element that shows each choice an `id` (`<section id="L1">`).
 2. Call `canvas_show` with the file's `path`, a short `title` and the `questions`:
    - `single` for one choice, `multi` for several, `yesno`, `number` (with `unit`, `min`, `max`) or `text`;
+   - each question's `title` names what is decided in two to four words, and `question` asks it in a sentence below;
+   - the user sees no `id`: each option's `label` says the choice in plain words, beginning with the code the page shows for it, if any (`L1 · Under the table`);
    - each option's `anchor` is the `id` of its element on the page, so that the page and the choices follow each other;
    - `recommended` is what you would pick; say on the page why.
    Ask only what you can't settle yourself, in the user's language, and keep each question to one decision.

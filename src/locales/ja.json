@@ -5486,9 +5486,7 @@
   "canvas.refusal.tooBig": "このページは大きすぎて、ここでは開けません。",
   "canvas.refusal.unguarded": "このコンピューターではページを隔離できなかったため、表示していません。ファイルをブラウザで開いてください。",
   "canvas.search": "キャンバスを探す…",
-  "canvas.shownGroup": "エージェントが見せたもの",
-  "canvas.filesGroup": "ダウンロードにあるページ",
   "canvas.noneFound": "その名前のキャンバスはありません。",
   "canvas.empty": "開いているキャンバスはありません",
-  "canvas.emptyHint": "エージェントがページを見せたら、ここで読んで、その横で決められます。ダウンロードにある HTML ページも開けます。"
+  "canvas.emptyHint": "エージェントがページを見せたら、ここで読んで、その横で決められます。"
 }

@@ -5615,8 +5615,8 @@
   "canvas.updated": "Güncellendi",
   "canvas.decisions": "Kararlar",
   "canvas.note": "Not",
-  "canvas.recommended": "öneri",
-  "canvas.recommendedIs": "öneri: {value}",
+  "canvas.recommended": "Önerilen",
+  "canvas.recommendedIs": "Önerilen: {value}",
   "canvas.pickRecommended": "Önerilenleri seç",
   "canvas.addNote": "Not ekle",
   "canvas.notePlaceholder": "Bu karar için not…",
@@ -5657,9 +5657,7 @@
   "canvas.refusal.tooBig": "Bu sayfa burada açılamayacak kadar büyük.",
   "canvas.refusal.unguarded": "Pitwall bu bilgisayarda sayfayı yalıtamadığı için göstermiyor. Dosyayı tarayıcında açabilirsin.",
   "canvas.search": "Tuval ara…",
-  "canvas.shownGroup": "Ajanların gösterdikleri",
-  "canvas.filesGroup": "İndirilenler'deki sayfalar",
   "canvas.noneFound": "Bu adla bir tuval bulunamadı.",
   "canvas.empty": "Açık tuval yok",
-  "canvas.emptyHint": "Bir ajan sana sayfa gösterince onu burada okur, kararını yanında verirsin. İndirilenler'deki HTML sayfalarını da açabilirsin."
+  "canvas.emptyHint": "Bir ajan sana sayfa gösterince onu burada okur, kararını yanında verirsin."
 }

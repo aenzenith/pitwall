@@ -2,7 +2,7 @@
 // (`src-tauri/src/core/plugins.rs`): Claude Code's own CLI, run as the chat's account in its
 // project. Nothing here is kept beyond the dialog: what the marketplaces offer is the core's,
 // dropped when the dialog closes (`pluginsForget`).
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../invoke";
 
 /** Where a plugin is installed or switched. `managed` is the organisation's: listed, never changed. */
 export type PluginScope = "user" | "project" | "local";

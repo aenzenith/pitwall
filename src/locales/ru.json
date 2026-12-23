@@ -6107,8 +6107,8 @@
   "canvas.updated": "Обновлено",
   "canvas.decisions": "Решения",
   "canvas.note": "Заметка",
-  "canvas.recommended": "рекомендуется",
-  "canvas.recommendedIs": "рекомендуется: {value}",
+  "canvas.recommended": "Рекомендуется",
+  "canvas.recommendedIs": "Рекомендуется: {value}",
   "canvas.pickRecommended": "Выбрать рекомендованное",
   "canvas.addNote": "Добавить заметку",
   "canvas.notePlaceholder": "Заметка к этому решению…",
@@ -6149,9 +6149,7 @@
   "canvas.refusal.tooBig": "Эта страница слишком большая, чтобы открыть её здесь.",
   "canvas.refusal.unguarded": "Pitwall не смог изолировать эту страницу на этом компьютере, поэтому не показывает её. Откройте файл в браузере.",
   "canvas.search": "Найти холст…",
-  "canvas.shownGroup": "Показали агенты",
-  "canvas.filesGroup": "Страницы в «Загрузках»",
   "canvas.noneFound": "Холста с таким названием нет.",
   "canvas.empty": "Нет открытых холстов",
-  "canvas.emptyHint": "Когда агент покажет вам страницу, вы прочитаете её здесь и тут же примете решение. Можно открыть и HTML-страницы из «Загрузок»."
+  "canvas.emptyHint": "Когда агент покажет вам страницу, вы прочитаете её здесь и тут же примете решение."
 }

@@ -44,6 +44,7 @@ const STARTS: Duration = Duration::from_secs(60);
 const QUESTIONS_MAX: usize = 20;
 const OPTIONS_MAX: usize = 12;
 const TITLE_MAX: usize = 80;
+const HEADING_MAX: usize = 60;
 const QUESTION_MAX: usize = 300;
 const LABEL_MAX: usize = 160;
 const ID_MAX: usize = 40;
@@ -51,8 +52,6 @@ const UNIT_MAX: usize = 20;
 /// The bounds of what the user writes with it.
 const NOTE_MAX: usize = 4_000;
 const FREE_MAX: usize = 8_000;
-/// HTML files of the Downloads folder listed at most, the newest.
-const FILES_MAX: usize = 300;
 
 /// What a question takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +78,9 @@ pub struct Question {
     pub id: String,
     #[serde(rename = "type")]
     pub kind: Kind,
+    /// Its name in a few words, over the question; none from an agent that gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub question: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<Choice>,
@@ -243,19 +245,6 @@ pub struct Canvas {
     pub refusal: Option<Refusal>,
 }
 
-/// An HTML file of the Downloads folder.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct CanvasFile {
-    pub name: String,
-    pub at: u64,
-}
-
-/// The Downloads folder: as the system has it, else (a Linux without `user-dirs.dirs`) the home
-/// folder's own.
-fn downloads() -> Option<PathBuf> {
-    dirs::download_dir().or_else(|| dirs::home_dir().map(|home| home.join("Downloads")))
-}
-
 /* ---------- what an agent asks with ---------- */
 
 /// One line of an agent's words: no control character, trimmed.
@@ -317,6 +306,10 @@ pub(super) fn questions_of(args: &Value) -> Result<Vec<Question>, String> {
             Some("text") => Kind::Text,
             _ => return Err(format!("{whose}: `type` is one of single, yesno, multi, number and text.")),
         };
+        let title = match value.get("title") {
+            None | Some(Value::Null) => None,
+            Some(_) => Some(named(value, "title", HEADING_MAX, &whose)?),
+        };
         let question = named(value, "question", QUESTION_MAX, &whose)?;
 
         let mut options: Vec<Choice> = Vec::new();
@@ -349,7 +342,7 @@ pub(super) fn questions_of(args: &Value) -> Result<Vec<Question>, String> {
         if unit.as_deref().is_some_and(|unit| unit.chars().count() > UNIT_MAX) {
             return Err(format!("{whose}: `unit` is {UNIT_MAX} characters at most."));
         }
-        let mut made = Question { id, kind, question, options, recommended: None, unit, min, max };
+        let mut made = Question { id, kind, title, question, options, recommended: None, unit, min, max };
         if let Some(recommended) = value.get("recommended").filter(|value| !value.is_null()) {
             // Written down and drawn: a text one has the bounds of a label.
             let sound = decided(&made, recommended).is_some() && recommended.as_str().is_none_or(|text| text.chars().count() <= QUESTION_MAX);
@@ -567,32 +560,6 @@ impl Core {
         Some(Canvas { title: saved.title, file, questions: saved.questions, refusal: page.as_ref().err().copied(), page: page.ok() })
     }
 
-    /// The HTML files of the Downloads folder, the newest first: their names and dates alone.
-    pub fn canvas_files(&self) -> Vec<CanvasFile> {
-        let Some(entries) = downloads().and_then(|dir| fs::read_dir(dir).ok()) else {
-            return Vec::new();
-        };
-        let mut files: Vec<CanvasFile> = entries
-            .flatten()
-            .filter_map(|entry| {
-                let name = entry.file_name().into_string().ok()?;
-                let page = !name.starts_with('.') && Path::new(&name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"));
-                page.then(|| CanvasFile { at: crate::canvas::stamp(&entry.path()), name })
-            })
-            .collect();
-        files.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.name.cmp(&b.name)));
-        files.truncate(FILES_MAX);
-        files
-    }
-
-    /// A file of `canvas_files` opened in the window: by its name alone, nothing asked with it.
-    pub fn canvas_open_file(&self, name: &str) -> Canvas {
-        let plain = Path::new(name).file_name().is_some_and(|file| file == name) && !name.contains(['/', '\\']);
-        let page = downloads().filter(|_| plain).ok_or(Refusal::Gone).and_then(|dir| crate::canvas::open_page(&dir.join(name)));
-        let title = Path::new(name).file_stem().unwrap_or_default().to_string_lossy().into_owned();
-        Canvas { title, file: name.into(), questions: Vec::new(), refusal: page.as_ref().err().copied(), page: page.ok() }
-    }
-
     /// The canvas goes from the list, whatever it waited for (× in the sidebar and the window).
     pub fn canvas_dismiss(&self, id: &str) {
         self.lock().canvases.records.retain(|record| record.saved.id != id);
@@ -608,8 +575,9 @@ impl Core {
     }
 
     /// The user's decision goes to the session that asked: at once when it can take it, else as its
-    /// stand says. Off the main thread.
-    pub fn canvas_send(self: &Arc<Self>, id: &str, decision: &Decision) -> Result<(), String> {
+    /// stand says, which is given back: the window closes the tab of one that needs nothing more.
+    /// Off the main thread.
+    pub fn canvas_send(self: &Arc<Self>, id: &str, decision: &Decision) -> Result<Stand, String> {
         let text = self.canvas_text(id, decision).ok_or_else(|| t!("canvas.error.nothing"))?;
         // What a tab is given is cut there (`send.rs`): never without a word.
         if text.len() > super::send::SEND_BYTES {
@@ -620,7 +588,7 @@ impl Core {
             let record = inner.canvases.of_mut(id).ok_or_else(|| t!("canvas.error.gone"))?;
             // Two presses are one answer, and one typed waits for its Return in the tab.
             if record.flying || record.answer.is_some() || record.stand == Stand::Typed {
-                return Ok(());
+                return Ok(record.stand);
             }
             record.answer = Some(text);
             record.answered_at = now_ms();
@@ -628,7 +596,7 @@ impl Core {
         }
         self.canvases_save();
         self.canvas_give(id);
-        Ok(())
+        self.lock().canvases.of(id).map(|record| record.stand).ok_or_else(|| t!("canvas.error.gone"))
     }
 
     /// Takes an answer that didn't go yet back, to be changed. False when it went meanwhile.

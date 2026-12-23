@@ -3,12 +3,12 @@
 // ClickUp" and a card's ClickUp row. The token never comes back here:
 // Settings sees its head only. Nothing of ClickUp is asked from here but through these commands.
 
-import { invoke } from "@tauri-apps/api/core";
 import { ref, shallowReactive } from "vue";
 
 import { dayName } from "./day";
 import { t, type Key } from "./i18n";
 import { dayShort, shiftDay } from "./period";
+import { invoke } from "./invoke";
 import { projectSettings } from "./projectSettings";
 import { snapshot } from "./store";
 import type { BoardColumn, Card, ColumnStatuses, NewImage, Project, ProjectClickUp, Snapshot, Team } from "./types";

@@ -1,4 +1,4 @@
-// The canvases' window's state: the canvases open as tabs, what was picked and written for each
+// The state of the canvases shown: the canvases open as tabs, what was picked and written for each
 // (this page's memory alone, until the core takes it), and what passes between a canvas's frame and
 // the window. A frame holds a page nobody read: what it says is only ever a board clicked, a link
 // pressed, a key meant for the window or how far it scrolled, each checked here, and none of it
@@ -6,6 +6,7 @@
 
 import { computed, reactive, ref, watch } from "vue";
 
+import { openCanvases, waitsOnUser } from "../lib/canvas";
 import { api, snapshot, visible } from "../lib/store";
 import type { CanvasDecision, CanvasOption, CanvasPage, CanvasPick, CanvasQuestion, CanvasRefusal, CanvasView } from "../lib/types";
 
@@ -25,8 +26,8 @@ export type Draft = {
 
 export type Tab = {
   key: number;
-  /** The canvas an agent put up; null: a file opened from the list, with nothing asked. */
-  canvas: string | null;
+  /** The canvas an agent put up. */
+  canvas: string;
   file: string;
   title: string;
   questions: CanvasQuestion[];
@@ -57,7 +58,7 @@ let keys = 0;
 const views = computed(() => snapshot.value?.canvases ?? []);
 
 export function viewOf(each: Tab | null): CanvasView | null {
-  return each?.canvas ? (views.value.find((view) => view.id === each.canvas) ?? null) : null;
+  return each ? (views.value.find((view) => view.id === each.canvas) ?? null) : null;
 }
 
 export function draftOf(id: string): Draft {
@@ -96,21 +97,6 @@ export async function showCanvas(id: string): Promise<void> {
   add({ ...opened, canvas: id, at });
 }
 
-export async function showFile(name: string): Promise<void> {
-  const known = tabs.find((each) => !each.canvas && each.file === name);
-  if (known) {
-    current.value = known.key;
-    return;
-  }
-  const opened = await api.canvasOpenFile(name);
-  add({ ...opened, title: titleOf(name), canvas: null, at: 0 });
-}
-
-/** A file's name as a title: `ornek-tuval.html` as `ornek tuval`. */
-export function titleOf(name: string): string {
-  return name.replace(/\.html?$/i, "").replace(/[-_]+/g, " ").trim() || name;
-}
-
 function add(made: Pick<Tab, "canvas" | "file" | "title" | "questions" | "page" | "refusal" | "at">): void {
   const key = ++keys;
   tabs.push({ key, canvas: made.canvas, file: made.file, title: made.title, questions: made.questions, page: made.page, refusal: made.refusal, at: made.at, src: made.page?.url ?? "", ready: false, fresh: false, y: 0 });
@@ -128,6 +114,38 @@ export function closeTab(key: number): boolean {
   return !tabs.length;
 }
 
+/** Puts what the canvases stand in away: their own window, else the floating one (CanvasWin). */
+export const shell = { hide: (): void => void api.canvasHide() };
+
+/** ⌘W, a tab's × and an answer that went: the last one closed puts the window away. */
+export function close(key: number): void {
+  if (tabs.some((each) => each.key === key) && closeTab(key)) shell.hide();
+}
+
+/* ---------- which is shown ---------- */
+
+/** The side shows the list of canvases in place of the decisions. */
+export const listing = ref(false);
+export const failed = ref("");
+/** Canvases on their way up: the one asked for is what the window comes up with. */
+let coming = 0;
+
+export async function show(id: string): Promise<void> {
+  listing.value = false;
+  failed.value = "";
+  coming++;
+  await showCanvas(id)
+    .catch((reason) => (failed.value = String(reason)))
+    .finally(() => coming--);
+}
+
+/** Nothing open as the window comes up: the canvas that waits longest at the top of the list. */
+export function first(): void {
+  if (tabs.length || coming) return;
+  const waiting = openCanvases.value.find(waitsOnUser) ?? openCanvases.value[0];
+  if (waiting) void show(waiting.id);
+}
+
 export function pickTab(key: number): void {
   current.value = key;
 }
@@ -136,7 +154,6 @@ export function pickTab(key: number): void {
  * questions read anew, the picks that still answer one kept. */
 watch(views, (now) => {
   for (const each of [...tabs]) {
-    if (!each.canvas) continue;
     const view = now.find((one) => one.id === each.canvas);
     if (!view) closeTab(each.key);
     else {
@@ -149,7 +166,7 @@ watch(views, (now) => {
 
 async function again(each: Tab, at: number): Promise<void> {
   each.at = at;
-  const id = each.canvas!;
+  const id = each.canvas;
   const opened = await api.canvasOpen(id).catch(() => null);
   if (!opened) return;
   // A page that shows stays the one it is: its file's time says when to read it again.
@@ -276,7 +293,7 @@ export function goTo(anchor: string | undefined): void {
 const marks = computed(() => {
   const each = tab.value;
   const view = viewOf(each);
-  if (!each?.canvas || !view) return [];
+  if (!each || !view) return [];
   const draft = draftOf(each.canvas);
   const pick = open(view, draft);
   return each.questions.flatMap((question) => (question.options ?? []).filter((option) => option.anchor).map((option) => ({ q: question.id, o: option.id, id: option.anchor!, pick, on: picked(question, option, draft) })));
@@ -320,8 +337,8 @@ export function heard(event: MessageEvent): { key: FrameKey } | { question: stri
   const view = viewOf(each);
   const question = each.questions.find((one) => one.id === said.q);
   const option = question?.options?.find((one) => one.id === said.o);
-  if (!view || !question || !option || !open(view, draftOf(each.canvas!))) return null;
-  press(question, option, draftOf(each.canvas!));
+  if (!view || !question || !option || !open(view, draftOf(each.canvas))) return null;
+  press(question, option, draftOf(each.canvas));
   return { question: question.id };
 }
 

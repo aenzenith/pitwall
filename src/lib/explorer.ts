@@ -121,6 +121,24 @@ export type FilesWin = {
 export const filesWindows = reactive<FilesWin[]>([]);
 let raised = 0;
 
+/** What else floats among them: the canvases' window (src/canvas/CanvasWin). */
+export const floating = reactive<{ z: number }[]>([]);
+
+/** The next place in the stack: in front of all that floats. */
+export function inFront(): number {
+  return ++raised;
+}
+
+/** Whether place `z` is that one already. */
+export function isInFront(z: number): boolean {
+  return z === raised;
+}
+
+/** How many of the floating windows lie under place `z`. */
+export function under(z: number): number {
+  return [...filesWindows, ...floating].filter((other) => other.z < z).length;
+}
+
 /** `path`'s window, while it is open. */
 export function filesWindowOf(path: string): FilesWin | null {
   return filesWindows.find((win) => win.path === path && win.open) ?? null;
@@ -140,7 +158,7 @@ export function filesShown(path: string): boolean {
 }
 
 export function raiseFiles(win: FilesWin): void {
-  if (frontFiles() !== win) win.z = ++raised;
+  if (!isInFront(win.z)) win.z = inFront();
 }
 
 const projects = reactive(new Map<string, ProjectFiles>());

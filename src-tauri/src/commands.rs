@@ -3298,10 +3298,10 @@ pub fn mail_agent_cancel(state: State<'_, AppState>) {
     state.core.mail_agent_cancel();
 }
 
-/* ---------- the canvases' window (`canvas.rs`, `core/canvas.rs`) ---------- */
+/* ---------- the canvases (`canvas.rs`, `core/canvas.rs`) ---------- */
 
-/// Brings the canvases' window up, on canvas `id` when there is one: the sidebar's row, "Open the
-/// canvas" in a chat or a pane's head. The main window's and the terminals' alone.
+/// Brings the canvases up, on canvas `id` when there is one, from a window they aren't in ("Open the
+/// canvas" in the terminals' own window; on Windows the main one's too).
 #[tauri::command]
 pub fn canvas_window(app: AppHandle, id: Option<String>) {
     crate::canvas::open(&app, id.as_deref());
@@ -3313,7 +3313,7 @@ pub fn canvas_toggle(app: AppHandle) {
     crate::canvas::toggle(&app);
 }
 
-/// The word the canvases' window shows with every other command of its (`canvas::pass`).
+/// The word the window the canvases stand in shows with every other command of its (`canvas::pass`).
 #[tauri::command]
 pub fn canvas_pass() -> Result<String, String> {
     crate::canvas::pass().ok_or_else(|| "not this window's".to_string())
@@ -3329,17 +3329,6 @@ pub async fn canvas_open(app: AppHandle, id: String) -> Result<Option<crate::cor
     canvas_off_thread(app, move |core| core.canvas_open(&id)).await
 }
 
-/// A file of the Downloads folder, by its name as `canvas_files` gave it.
-#[tauri::command]
-pub async fn canvas_open_file(app: AppHandle, name: String) -> Result<crate::core::Canvas, String> {
-    canvas_off_thread(app, move |core| core.canvas_open_file(&name)).await
-}
-
-#[tauri::command]
-pub async fn canvas_files(app: AppHandle) -> Result<Vec<crate::core::CanvasFile>, String> {
-    canvas_off_thread(app, |core| core.canvas_files()).await
-}
-
 /// When the file of each page open was last written; one that is gone gives 0.
 #[tauri::command]
 pub async fn canvas_stamps(app: AppHandle, pages: Vec<String>) -> Result<std::collections::HashMap<String, u64>, String> {
@@ -3353,7 +3342,7 @@ pub fn canvas_page_close(page: String) {
 
 /// The user's decision, to the session that asked. Where it stands then is in the snapshot.
 #[tauri::command]
-pub async fn canvas_send(app: AppHandle, id: String, decision: crate::core::Decision) -> Result<(), String> {
+pub async fn canvas_send(app: AppHandle, id: String, decision: crate::core::Decision) -> Result<crate::core::Stand, String> {
     canvas_off_thread(app, move |core| core.canvas_send(&id, &decision)).await?
 }
 

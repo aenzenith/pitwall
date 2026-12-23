@@ -5486,9 +5486,7 @@
   "canvas.refusal.tooBig": "这个页面太大，无法在这里打开。",
   "canvas.refusal.unguarded": "Pitwall 无法在这台电脑上隔离此页面，因此没有显示。请在浏览器中打开该文件。",
   "canvas.search": "查找画布…",
-  "canvas.shownGroup": "智能体展示的",
-  "canvas.filesGroup": "“下载”中的页面",
   "canvas.noneFound": "没有叫这个名字的画布。",
   "canvas.empty": "没有打开的画布",
-  "canvas.emptyHint": "智能体向你展示页面时，你可以在这里阅读并在旁边做决定。也可以打开“下载”中的 HTML 页面。"
+  "canvas.emptyHint": "智能体向你展示页面时，你可以在这里阅读并在旁边做决定。"
 }

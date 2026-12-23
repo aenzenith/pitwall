@@ -1583,6 +1583,8 @@ export type CanvasPick = string | string[] | boolean | number;
 export type CanvasQuestion = {
   id: string;
   type: "single" | "yesno" | "multi" | "number" | "text";
+  /** Its name in a few words; none from an agent that gave none. */
+  title?: string;
   question: string;
   options?: CanvasOption[];
   recommended?: CanvasPick;
@@ -1595,8 +1597,6 @@ export type CanvasQuestion = {
 export type CanvasPage = { id: string; url: string; stamp: number };
 export type CanvasRefusal = "gone" | "notHtml" | "tooBig" | "unguarded";
 export type CanvasOpened = { title: string; file: string; questions: CanvasQuestion[]; page: CanvasPage | null; refusal: CanvasRefusal | null };
-/** An HTML file of the Downloads folder: its name and date alone. */
-export type CanvasFile = { name: string; at: number };
 export type CanvasDecision = { picks: Record<string, CanvasPick>; notes: Record<string, string>; free: string };
 
 /* ---------- The chequered flag: what is still open (flag_state) ---------- */

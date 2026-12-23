@@ -21,7 +21,7 @@ const FALLBACK: Duration = Duration::from_secs(3);
 /// session in one of Pitwall's terminals) send the main window just before opening it. If the
 /// window's page isn't listening yet they would be lost, so the last one waits here and is sent
 /// again once it is.
-const FOR_MAIN: [&str; 10] = ["reveal-project", "reveal-files", "reveal-output", "reveal-fuel", "reveal-terminal", "focus-terminal", "reveal-page", "reveal-mail", "delta-asked", "reveal-waiting"];
+const FOR_MAIN: [&str; 11] = ["reveal-project", "reveal-files", "reveal-output", "reveal-fuel", "reveal-terminal", "focus-terminal", "reveal-page", "reveal-mail", "delta-asked", "reveal-waiting", "show-canvas"];
 
 /// The most events kept for another window's page (`wait_for`): past it, the oldest go.
 const MAX_KEPT: usize = 32;
@@ -62,8 +62,8 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
 
 /// Whether a window may go to `url`: only to Pitwall's own pages. Nothing a window shows (a
 /// project's Markdown in the Files window, say) takes it to another site or file; a web address
-/// opens in the browser through `open_url`, never in a window. The canvases' window alone
-/// (`canvases`) has frames that go to a canvas's own address (`canvas.rs`).
+/// opens in the browser through `open_url`, never in a window. The window the canvases
+/// stand in alone (`canvases`) has frames that go to a canvas's own address (`canvas.rs`).
 fn own_page(url: &tauri::Url, dev: Option<&tauri::Url>, canvases: bool) -> bool {
     if crate::canvas::is_canvas(url) {
         return canvases;
@@ -112,7 +112,7 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
         let dev = dev.clone();
         let opener = app.clone();
         let main = label == MAIN;
-        let canvases = label == CANVAS;
+        let canvases = label == crate::canvas::HOST;
         WebviewWindowBuilder::from_config(app, &config).and_then(|builder| {
             #[cfg(target_os = "macos")]
             let builder = match frames {
@@ -120,7 +120,7 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
                 None => builder,
             };
             // A canvas may make frames of its own, where what its page's script takes out is back
-            // (canvas/inject.js): every frame of its window starts with what
+            // (canvas/inject.js): every frame of that window starts with what
             // closes the ways to the network that no policy does.
             let builder = if canvases { builder.initialization_script_for_all_frames(crate::canvas::IN_FRAMES) } else { builder };
             #[cfg(target_os = "linux")]
@@ -142,7 +142,7 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
                 .on_page_load(|window, load| {
                     if load.event() == PageLoadEvent::Started {
                         pages().ready.retain(|l| l != window.label());
-                        if window.label() == CANVAS {
+                        if window.label() == crate::canvas::HOST {
                             crate::canvas::page_started();
                         }
                         // What the page before it held unsaved went with it.

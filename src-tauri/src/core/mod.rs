@@ -91,7 +91,7 @@ mod calendar;
 mod canvas;
 mod continues;
 pub use continues::CutView;
-pub use canvas::{Canvas, CanvasFile, CanvasView, Decision};
+pub use canvas::{Canvas, CanvasView, Decision, Stand};
 mod hosts;
 mod phone;
 pub use phone::{PhoneMark, PhoneStatus};
@@ -207,7 +207,7 @@ pub enum CoreEvent {
     MailOutbox(Vec<mail::OutboxView>),
     /// Show the Posta page, with this mail open when there is one (a click on its banner).
     RevealMail(Option<String>),
-    /// Bring the canvases' window up, on this canvas when there is one (a click on its banner).
+    /// Bring the canvases up, on this canvas when there is one (a click on its banner).
     RevealCanvas(Option<String>),
     /// Show the Turlar page with this run's dialog open, its terminal there (a click on the banner
     /// of what a lap's session waits on, `lap_waits`).

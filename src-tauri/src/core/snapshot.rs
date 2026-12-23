@@ -157,7 +157,7 @@ pub struct Snapshot {
     pub phone_tabs: Vec<super::PhoneMark>,
     /// The canvases the agents put up, the newest last (`canvas.rs`): never a question or an answer.
     pub canvases: Vec<super::CanvasView>,
-    /// The canvases' window is there on this system (`crate::canvas::supported`).
+    /// Canvases can be shown on this system (`crate::canvas::supported`).
     pub canvas_window: bool,
     /// Tabs and chats can run on after Pitwall here (`Core::try_holders`): a quit offers it only
     /// then.

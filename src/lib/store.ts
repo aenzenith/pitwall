@@ -60,8 +60,8 @@ import type {
   MailAccountView,
   MailBody,
   CanvasDecision,
-  CanvasFile,
   CanvasOpened,
+  CanvasView,
   MailContact,
   MailDigest,
   MailMoveDone,
@@ -905,13 +905,11 @@ export const api = {
   canvasToggle: () => invoke("canvas_toggle"),
   /** The canvas's page and questions; null when it is no longer kept. */
   canvasOpen: (id: string) => invoke<CanvasOpened | null>("canvas_open", { id }),
-  canvasOpenFile: (name: string) => invoke<CanvasOpened>("canvas_open_file", { name }),
-  canvasFiles: () => invoke<CanvasFile[]>("canvas_files"),
   /** When each page's file was last written; 0: it is gone. */
   canvasStamps: (pages: string[]) => invoke<Record<string, number>>("canvas_stamps", { pages }),
   canvasPageClose: (page: string) => invoke("canvas_page_close", { page }),
   /** The answer goes to the session that asked, or is held: the snapshot says which. */
-  canvasSend: (id: string, decision: CanvasDecision) => invoke("canvas_send", { id, decision }),
+  canvasSend: (id: string, decision: CanvasDecision) => invoke<CanvasView["stand"]>("canvas_send", { id, decision }),
   /** A held answer back into the page's hands; false when it went meanwhile. */
   canvasLetGo: (id: string) => invoke<boolean>("canvas_let_go", { id }),
   /** The session that ended goes on, and takes the answer. */

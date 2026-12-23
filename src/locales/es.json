@@ -5767,8 +5767,8 @@
   "canvas.updated": "Actualizado",
   "canvas.decisions": "Decisiones",
   "canvas.note": "Nota",
-  "canvas.recommended": "sugerido",
-  "canvas.recommendedIs": "sugerido: {value}",
+  "canvas.recommended": "Sugerido",
+  "canvas.recommendedIs": "Sugerido: {value}",
   "canvas.pickRecommended": "Elegir lo sugerido",
   "canvas.addNote": "Añadir una nota",
   "canvas.notePlaceholder": "Una nota sobre esta decisión…",
@@ -5809,9 +5809,7 @@
   "canvas.refusal.tooBig": "Esta página es demasiado grande para abrirla aquí.",
   "canvas.refusal.unguarded": "Pitwall no ha podido aislar esta página en este equipo, así que no la muestra. Abre el archivo en el navegador.",
   "canvas.search": "Buscar un lienzo…",
-  "canvas.shownGroup": "Mostrados por agentes",
-  "canvas.filesGroup": "Páginas en Descargas",
   "canvas.noneFound": "Ningún lienzo tiene ese nombre.",
   "canvas.empty": "No hay ningún lienzo abierto",
-  "canvas.emptyHint": "Cuando un agente te muestre una página, la leerás aquí y decidirás al lado. También puedes abrir páginas HTML de Descargas."
+  "canvas.emptyHint": "Cuando un agente te muestre una página, la leerás aquí y decidirás al lado."
 }

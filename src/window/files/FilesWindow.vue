@@ -1,19 +1,20 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import StatusIcon from "../../components/StatusIcon.vue";
 import { agentOn } from "../../lib/agents";
 import { attachToChat, useChatLink } from "../../lib/chat/filesLink";
-import { absolutePath, changesOf, closeFiles, closeShownTab, COMMIT_TAB, filesWindows, followGit, forgetFiles, minimizeFiles, openFile, peekFiles, raiseFiles, refreshFiles, toggleFolder, type FilesWin, type Rect } from "../../lib/explorer";
+import { absolutePath, changesOf, closeFiles, closeShownTab, COMMIT_TAB, followGit, forgetFiles, minimizeFiles, openFile, peekFiles, raiseFiles, refreshFiles, toggleFolder, under, type FilesWin, type Rect } from "../../lib/explorer";
 import { dirtyFiles, duplicate, followDisk, parentOf, startTreeEdit, type Buffer } from "../../lib/fileEdit";
 import { KIT } from "../../lib/hud/kit";
-import { holding, moving } from "../../lib/holding";
+import { EDGES, SIDE, useFloat } from "../../lib/floatWin";
+import { holding } from "../../lib/holding";
 import { t } from "../../lib/i18n";
 import { useNativeMenu, type MenuEntry, type MenuPoint } from "../../lib/nativeMenu";
-import { closeChord, isMac, isWindows, TITLE_BAR } from "../../lib/platform";
+import { closeChord, isMac, isWindows } from "../../lib/platform";
 import { api, snapshot, visible } from "../../lib/store";
-import { followKit, foldInto, growFrom, IN_EASE, stillMotion, swapBox } from "../../lib/winMotion";
+import { followKit, foldInto, growFrom, IN_EASE, stillMotion } from "../../lib/winMotion";
 import FileTree from "./FileTree.vue";
 import FileViewer from "./FileViewer.vue";
 import SourceControl from "./SourceControl.vue";
@@ -55,8 +56,6 @@ const revealLabel = computed(() => t(isMac ? "files.reveal.mac" : isWindows ? "f
 
 const MIN_W = 520;
 const MIN_H = 320;
-/** Where the app's sidebar ends: the window first opens beside it. */
-const SIDE = 232;
 
 /** Where it first opens: beside the sidebar, centred, each window a step from the one before. */
 function fallback(): Rect {
@@ -68,82 +67,8 @@ function fallback(): Rect {
   return { x: Math.min(x + step, Math.max(x, innerWidth - w - 8)), y: Math.min(y + step, Math.max(y, innerHeight - h - 8)), w, h };
 }
 
-/** Kept on screen: its bar always within reach, never under Windows' title bar (TitleBar). */
-function clamp(rect: Rect): Rect {
-  const w = Math.min(Math.max(rect.w, MIN_W), innerWidth - 16);
-  const h = Math.min(Math.max(rect.h, MIN_H), innerHeight - 16);
-  return { w, h, x: Math.min(Math.max(rect.x, 120 - w), innerWidth - 120), y: Math.min(Math.max(rect.y, TITLE_BAR), innerHeight - 44) };
-}
-
-const rect = computed(() => win.rect ?? fallback());
-/** The app's window, for the frame that fills it. */
-const viewport = reactive({ w: innerWidth, h: innerHeight });
-/** Filled or not, always the same four sides. */
-const frame = computed<Rect>(() => (win.maximized ? { x: SIDE + 8, y: 8, w: viewport.w - SIDE - 16, h: viewport.h - 16 } : rect.value));
-const style = computed(() => ({ left: `${frame.value.x}px`, top: `${frame.value.y}px`, width: `${frame.value.w}px`, height: `${frame.value.h}px` }));
-
-/** The bar's double click: the window fills the app beside the sidebar, or goes back. It is laid out
- * at its new size at once, hidden, and comes in there as its line arrives from the old box
- * (lib/winMotion: never resized frame by frame). */
-function toggleMax(): void {
-  const from = root.value?.getBoundingClientRect();
-  win.maximized = !win.maximized;
-  KIT.touch(300);
-  if (!from) return;
-  void nextTick(() => {
-    const el = root.value;
-    if (el) swapBox(el, from, el.getBoundingClientRect(), { cut: "10 10 10 10" });
-  });
-}
-
-type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
-const EDGES: Edge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
-let drag: { kind: "move" | Edge; x: number; y: number; from: Rect } | null = null;
-
-function begin(event: PointerEvent, kind: "move" | Edge): void {
-  if (event.button !== 0 || win.maximized) return;
-  if (kind === "move" && (event.target as HTMLElement).closest("button")) return;
-  drag = { kind, x: event.clientX, y: event.clientY, from: { ...rect.value } };
-  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-  event.preventDefault();
-  holding(true);
-  if (kind === "move") moving(true);
-}
-
-function move(event: PointerEvent): void {
-  if (!drag) return;
-  const dx = event.clientX - drag.x;
-  const dy = event.clientY - drag.y;
-  const r = { ...drag.from };
-  if (drag.kind === "move") {
-    r.x += dx;
-    r.y += dy;
-  } else {
-    if (drag.kind.includes("e")) r.w = Math.max(MIN_W, drag.from.w + dx);
-    if (drag.kind.includes("s")) r.h = Math.max(MIN_H, drag.from.h + dy);
-    if (drag.kind.includes("w")) {
-      r.w = Math.max(MIN_W, drag.from.w - dx);
-      r.x = drag.from.x + drag.from.w - r.w;
-    }
-    if (drag.kind.includes("n")) {
-      r.h = Math.max(MIN_H, drag.from.h - dy);
-      r.y = drag.from.y + drag.from.h - r.h;
-    }
-  }
-  win.rect = clamp(r);
-}
-
-function end(): void {
-  drag = null;
-  holding(false);
-  moving(false);
-}
-
-const onResize = () => {
-  viewport.w = innerWidth;
-  viewport.h = innerHeight;
-  if (win.rect) win.rect = clamp(win.rect);
-};
+const root = ref<HTMLElement | null>(null);
+const { rect, style, toggleMax, begin, move, end } = useFloat(win, root, { w: MIN_W, h: MIN_H }, fallback);
 
 /* ---------- the tree's width ---------- */
 
@@ -232,12 +157,10 @@ function followDiskLater(): void {
 watch(following, (on) => (on ? followDiskLater() : clearTimeout(diskTimer)), { immediate: true });
 
 onMounted(() => {
-  addEventListener("resize", onResize);
   addEventListener("focus", refreshSoon);
 });
 onBeforeUnmount(() => {
   alive = false;
-  removeEventListener("resize", onResize);
   removeEventListener("focus", refreshSoon);
   clearTimeout(timer);
   clearTimeout(follow);
@@ -307,12 +230,11 @@ const tree = ref<InstanceType<typeof FileTree> | null>(null);
 const viewer = ref<InstanceType<typeof FileViewer> | null>(null);
 
 /** The window's link to the chat (lib/chat/filesLink): its file and lines, "Sohbete ekle", ⌥K. */
-const root = ref<HTMLElement | null>(null);
 const chat = useChatLink(win, root);
 
 /** The kit's order of roots: a window's layer (60, under dialogs and menus), the one raised last
  * on top of the others by its rank among them. */
-const kitZ = computed(() => 60 + filesWindows.filter((other) => other.z < win.z).length / 100);
+const kitZ = computed(() => 60 + under(win.z) / 100);
 
 /* ---------- the window's own light (the kit's painter) ---------- */
 

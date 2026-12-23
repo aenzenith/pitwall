@@ -1,235 +1,46 @@
 {
-  "since": "1.47.0",
+  "since": "1.48.0",
   "notes": [
     {
       "kind": "new",
       "title": {
-        "en": "The phone app works with Windows",
-        "tr": "Telefon uygulaması Windows'a da bağlanıyor",
-        "de": "Die Handy-App läuft jetzt mit Windows",
-        "es": "La app móvil ya funciona con Windows",
-        "ru": "Мобильное приложение теперь работает с Windows",
-        "ja": "モバイルアプリが Windows に対応",
-        "zh-Hans": "手机应用现在支持 Windows"
+        "en": "Canvases open inside Pitwall",
+        "tr": "Tuvaller artık Pitwall'un içinde açılıyor",
+        "de": "Canvases öffnen sich direkt in Pitwall",
+        "es": "Los lienzos se abren dentro de Pitwall",
+        "ru": "Холсты открываются прямо в Pitwall",
+        "ja": "キャンバスが Pitwall の中で開きます",
+        "zh-Hans": "画布直接在 Pitwall 里打开"
       },
       "body": {
-        "en": "Pair your Android phone with Pitwall on your Windows PC in Settings › Phone. See what your agents are up to and answer them from the couch.",
-        "tr": "Android telefonunu Ayarlar › Telefon'dan Windows bilgisayarındaki Pitwall'la eşleştir. Ajanların ne yaptığını görür, sorularını koltuktan yanıtlarsın.",
-        "de": "Kopple dein Android-Telefon unter Einstellungen › Telefon mit Pitwall auf deinem Windows-PC. So siehst du vom Sofa aus, was deine Agenten machen, und antwortest ihnen.",
-        "es": "Vincula tu teléfono Android con Pitwall en tu PC con Windows desde Ajustes › Teléfono. Verás qué hacen tus agentes y les responderás desde el sofá.",
-        "ru": "Подключите Android-телефон к Pitwall на компьютере с Windows в разделе «Настройки › Телефон». Можно следить за агентами и отвечать им прямо с дивана.",
-        "ja": "設定 › 電話 で、Android スマホを Windows PC の Pitwall とペアリングできます。ソファにいながらエージェントの様子を見て、返事もできます。",
-        "zh-Hans": "在“设置 › 手机”里，把 Android 手机和 Windows 电脑上的 Pitwall 配对。窝在沙发上也能看智能体在做什么，并回答它们。"
+        "en": "The page floats over your work like a Files window, so you decide without leaving Pitwall. On Windows it still has a window of its own.",
+        "tr": "Sayfa, Dosyalar penceresi gibi işinin üstünde yüzer; Pitwall'dan çıkmadan karar verirsin. Windows'ta hâlâ kendi penceresinde açılır.",
+        "de": "Die Seite schwebt wie ein Dateien-Fenster über deiner Arbeit, und du entscheidest, ohne Pitwall zu verlassen. Unter Windows hat sie weiterhin ein eigenes Fenster.",
+        "es": "La página flota sobre tu trabajo como una ventana de Archivos, así que decides sin salir de Pitwall. En Windows sigue teniendo su propia ventana.",
+        "ru": "Страница висит поверх работы, как окно файлов, и решать можно, не выходя из Pitwall. В Windows у неё по-прежнему отдельное окно.",
+        "ja": "ページはファイルのウィンドウと同じように作業の上に浮かび、Pitwall を離れずに決められます。Windows ではこれまでどおり別のウィンドウで開きます。",
+        "zh-Hans": "页面像文件窗口一样浮在工作之上，不离开 Pitwall 就能做决定。在 Windows 上仍是单独的窗口。"
       }
     },
     {
       "kind": "new",
       "title": {
-        "en": "Send photos from your phone",
-        "tr": "Telefondan fotoğraf gönder",
-        "de": "Fotos vom Handy senden",
-        "es": "Envía fotos desde el teléfono",
-        "ru": "Отправляйте фото с телефона",
-        "ja": "スマホから写真を送れます",
-        "zh-Hans": "从手机发送照片"
+        "en": "Canvas questions you can read at a glance",
+        "tr": "Tuval soruları artık rahat okunuyor",
+        "de": "Canvas-Fragen auf einen Blick lesbar",
+        "es": "Preguntas de los lienzos, más fáciles de leer",
+        "ru": "Вопросы на холстах читаются легче",
+        "ja": "キャンバスの質問が読みやすく",
+        "zh-Hans": "画布的问题更好读了"
       },
       "body": {
-        "en": "Pick a few images in the phone app and send them straight into a chat, or drop them into the box of an agent in a terminal.",
-        "tr": "Telefon uygulamasında birkaç görsel seç; sohbete mesajınla birlikte gönder ya da terminaldeki ajanın kutusuna bırak.",
-        "de": "Such in der Handy-App ein paar Bilder aus und schick sie direkt in einen Chat oder leg sie einem Agenten im Terminal ins Eingabefeld.",
-        "es": "Elige unas cuantas imágenes en la app móvil y mándalas a un chat, o déjalas en el cuadro de un agente en la terminal.",
-        "ru": "Выберите несколько картинок в мобильном приложении и отправьте их прямо в чат или вставьте в поле агента в терминале.",
-        "ja": "モバイルアプリで画像を選んで、そのままチャットに送れます。ターミナルで動くエージェントの入力欄にも入れられます。",
-        "zh-Hans": "在手机应用里选几张图片，直接发到对话里，或者放进终端中智能体的输入框。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Fixed: the .msi left its hooks behind",
-        "tr": ".msi kaldırılınca geride kalan hook'lar düzeltildi",
-        "de": "Behoben: Die .msi ließ ihre Hooks zurück",
-        "es": "Corregido: el .msi dejaba sus hooks atrás",
-        "ru": "Исправлено: после удаления .msi оставались хуки",
-        "ja": ".msi 版を削除してもフックが残る問題を修正",
-        "zh-Hans": "修复 .msi 版卸载后残留 Hook 的问题"
-      },
-      "body": {
-        "en": "Uninstall a Pitwall you set up with the .msi on Windows, and it now takes its hooks and the team radio out of Claude and Codex as it goes.",
-        "tr": "Windows'ta .msi ile kurduğun Pitwall'ı kaldırdığında, Claude'a ve Codex'e eklediği hook'lar ve takım radyosu da artık onunla birlikte gider.",
-        "de": "Deinstallierst du unter Windows ein Pitwall aus der .msi, nimmt es jetzt auch seine Hooks und den Teamfunk aus Claude und Codex mit.",
-        "es": "Si desinstalas en Windows un Pitwall que instalaste con el .msi, ahora se lleva también sus hooks y la radio del equipo de Claude y Codex.",
-        "ru": "Если удалить в Windows Pitwall, установленный из .msi, он теперь заодно уберёт свои хуки и командное радио из Claude и Codex.",
-        "ja": "Windows で .msi から入れた Pitwall をアンインストールすると、Claude と Codex に追加したフックとチーム無線も一緒に外れるようになりました。",
-        "zh-Hans": "在 Windows 上卸载用 .msi 安装的 Pitwall 时，它添加到 Claude 和 Codex 的 Hook 和车队无线电现在也会一并移除。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Terminals and chats outlive Pitwall on Windows",
-        "tr": "Windows'ta terminaller ve sohbetler Pitwall kapanınca da sürüyor",
-        "de": "Terminals und Chats laufen unter Windows ohne Pitwall weiter",
-        "es": "En Windows, terminales y chats siguen sin Pitwall",
-        "ru": "В Windows терминалы и чаты работают и без Pitwall",
-        "ja": "Windows でも Pitwall を閉じてもターミナルとチャットが続く",
-        "zh-Hans": "在 Windows 上，关掉 Pitwall 后终端和对话也继续运行"
-      },
-      "body": {
-        "en": "Quit Pitwall and let your agents keep working, then find everything where it stands when you come back. An update no longer cuts them off either.",
-        "tr": "Pitwall'ı kapatırken ajanlarını çalışır bırakabilirsin; döndüğünde her şeyi yerli yerinde bulursun. Güncelleme de artık işlerini yarıda kesmez.",
-        "de": "Beende Pitwall und lass deine Agenten weiterarbeiten. Wenn du zurückkommst, ist alles noch da. Auch ein Update unterbricht sie nicht mehr.",
-        "es": "Cierra Pitwall y deja que tus agentes sigan trabajando; al volver, todo está en su sitio. Las actualizaciones tampoco los interrumpen ya.",
-        "ru": "Закройте Pitwall, а агенты пусть работают дальше: когда вернётесь, всё будет на месте. Обновление их тоже больше не прерывает.",
-        "ja": "Pitwall を終了しても、エージェントに作業を続けさせられます。戻ってくれば、すべてそのままです。アップデートで中断されることもなくなりました。",
-        "zh-Hans": "退出 Pitwall 时可以让智能体继续干活，回来时一切都还在原处。更新也不会再打断它们。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Start a Codex chat from more menus",
-        "tr": "Codex sohbeti artık daha çok menüden açılıyor",
-        "de": "Codex-Chat aus mehr Menüs starten",
-        "es": "Abre un chat de Codex desde más menús",
-        "ru": "Чат с Codex теперь в других меню",
-        "ja": "Codex のチャットをほかのメニューからも",
-        "zh-Hans": "更多菜单里可以开始 Codex 对话"
-      },
-      "body": {
-        "en": "A project's right-click menu and the Overview's new session menu now offer a Codex chat beside a Claude one.",
-        "tr": "Projenin sağ tık menüsünde ve Genel bakış'ın yeni oturum menüsünde, Claude sohbetinin yanında Codex sohbeti de var.",
-        "de": "Das Kontextmenü eines Projekts und das Menü für neue Sitzungen in der Übersicht bieten jetzt neben Claude auch einen Codex-Chat an.",
-        "es": "El menú contextual de un proyecto y el de nueva sesión de la Vista general ofrecen ahora un chat de Codex junto al de Claude.",
-        "ru": "В контекстном меню проекта и в меню новой сессии на обзоре рядом с чатом Claude появился чат Codex.",
-        "ja": "プロジェクトの右クリックメニューと概要の新しいセッションメニューで、Claude と並んで Codex のチャットも選べます。",
-        "zh-Hans": "项目的右键菜单和总览的新会话菜单里，除了 Claude 对话，现在也能选 Codex 对话。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Fixed: Codex taken for done too early",
-        "tr": "Codex'in erkenden bitti sayılması düzeltildi",
-        "de": "Behoben: Codex galt zu früh als fertig",
-        "es": "Corregido: Codex se daba por terminado antes de tiempo",
-        "ru": "Исправлено: Codex считался закончившим слишком рано",
-        "ja": "Codex が早く完了扱いになる問題を修正",
-        "zh-Hans": "修复 Codex 被过早当作已完成的问题"
-      },
-      "body": {
-        "en": "When Codex goes quiet for a while or sends a helper off, its card stays with it and its chat keeps waiting for your answer.",
-        "tr": "Codex bir süre sessiz kalsa ya da işi bir yardımcıya verse de kartı onda kalır, sohbeti de senin yanıtını beklemeyi sürdürür.",
-        "de": "Auch wenn Codex eine Weile still ist oder einen Helfer losschickt, bleibt die Karte bei ihm, und der Chat wartet weiter auf deine Antwort.",
-        "es": "Aunque Codex pase un rato en silencio o mande a un ayudante, su tarjeta se queda con él y el chat sigue esperando tu respuesta.",
-        "ru": "Даже если Codex надолго замолчал или отправил помощника, карточка остаётся у него, а чат по-прежнему ждёт вашего ответа.",
-        "ja": "Codex がしばらく静かでも、ヘルパーに任せていても、カードはそのまま残り、チャットはあなたの返事を待ち続けます。",
-        "zh-Hans": "Codex 安静一阵子，或者派出帮手时，卡片仍留在它那里，对话也会继续等你回答。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Fixed: chat messages and answers that got lost",
-        "tr": "Sohbette kaybolan mesaj ve yanıtlar düzeltildi",
-        "de": "Behoben: verlorene Nachrichten und Antworten im Chat",
-        "es": "Corregido: mensajes y respuestas que se perdían en el chat",
-        "ru": "Исправлено: в чате терялись сообщения и ответы",
-        "ja": "チャットのメッセージや回答が消える問題を修正",
-        "zh-Hans": "修复对话中消息和回答丢失的问题"
-      },
-      "body": {
-        "en": "A message the chat can't take comes back to the box, and a card whose answer didn't go through can be answered again.",
-        "tr": "Sohbetin alamadığı mesaj kutuya geri döner. Yanıtı ulaşmayan kartı da yeniden yanıtlayabilirsin.",
-        "de": "Eine Nachricht, die der Chat nicht annimmt, landet wieder im Eingabefeld. Kam eine Antwort nicht an, kannst du die Karte noch einmal beantworten.",
-        "es": "Si el chat no acepta un mensaje, vuelve al cuadro de texto. Y si una respuesta no llegó, puedes responder de nuevo a la tarjeta.",
-        "ru": "Сообщение, которое чат не принял, возвращается в поле ввода. А на карточку, до которой ответ не дошёл, можно ответить ещё раз.",
-        "ja": "送れなかったメッセージは入力欄に戻ります。回答が届かなかったカードには、もう一度答えられます。",
-        "zh-Hans": "对话没收下的消息会回到输入框；回答没有送达的卡片，也可以再答一次。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Fixed: attachments and alerts lost in Mail",
-        "tr": "Posta'da kaybolan ekler ve bildirimler düzeltildi",
-        "de": "Behoben: fehlende Anhänge und Hinweise in der Post",
-        "es": "Corregido: adjuntos y avisos que se perdían en Correo",
-        "ru": "Исправлено: в почте терялись вложения и уведомления",
-        "ja": "メールの添付と通知が抜け落ちる問題を修正",
-        "zh-Hans": "修复邮件附件和通知丢失的问题"
-      },
-      "body": {
-        "en": "A forward keeps its attachments even if you archive the original first. Mail that came in while your computer slept is now announced too.",
-        "tr": "Asıl postayı arşivlesen bile ilettiğin postanın ekleri yerinde kalır. Bilgisayarın uykudayken gelen postalar da artık bildirilir.",
-        "de": "Beim Weiterleiten bleiben die Anhänge erhalten, auch wenn du das Original vorher archivierst. Mails, die im Ruhezustand ankamen, werden jetzt ebenfalls gemeldet.",
-        "es": "Al reenviar, los adjuntos se conservan aunque archives antes el original. También se avisa del correo que llegó mientras el ordenador dormía.",
-        "ru": "Пересылаемое письмо сохраняет вложения, даже если вы уже убрали оригинал в архив. О письмах, пришедших, пока компьютер спал, Pitwall теперь тоже сообщает.",
-        "ja": "元のメールをアーカイブしても、転送メールの添付は残ります。スリープ中に届いたメールも知らせるようになりました。",
-        "zh-Hans": "就算先归档了原邮件，转发的附件也会保留。电脑休眠时收到的邮件，现在也会通知你。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Fixed: Mac words on Windows and Linux",
-        "tr": "Windows ve Linux'ta kalan Mac ifadeleri düzeltildi",
-        "de": "Behoben: Mac-Begriffe unter Windows und Linux",
-        "es": "Corregido: términos de Mac en Windows y Linux",
-        "ru": "Исправлено: слова про Mac в Windows и Linux",
-        "ja": "Windows と Linux に残っていた Mac 向けの表現を修正",
-        "zh-Hans": "修复 Windows 和 Linux 上残留的 Mac 用语"
-      },
-      "body": {
-        "en": "Settings now talks about your computer and the tray, and the switches that did nothing there are gone.",
-        "tr": "Ayarlar artık bilgisayarından ve sistem tepsisinden söz ediyor. Orada işe yaramayan anahtarlar da kalktı.",
-        "de": "Die Einstellungen sprechen jetzt von deinem Computer und dem Infobereich. Schalter, die dort nichts bewirkten, sind weg.",
-        "es": "Ajustes habla ahora de tu ordenador y de la bandeja del sistema. Los interruptores que allí no hacían nada ya no están.",
-        "ru": "В настройках теперь говорится о компьютере и системном трее, а переключатели, которые там ничего не делали, убраны.",
-        "ja": "設定の説明が「コンピューター」や「システムトレイ」になり、効果のなかったスイッチは消えました。",
-        "zh-Hans": "设置里现在说的是你的电脑和系统托盘，那些在这里不起作用的开关也去掉了。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Fixed: Enter sent words you were still composing",
-        "tr": "Yazımı bitmeyen kelimenin Enter'la gitmesi düzeltildi",
-        "de": "Behoben: Enter schickte halbfertige Eingaben ab",
-        "es": "Corregido: Intro enviaba texto a medio componer",
-        "ru": "Исправлено: Enter отправлял недописанный ввод",
-        "ja": "変換中の Enter で送信される問題を修正",
-        "zh-Hans": "修复输入法选字时按 Enter 就发送的问题"
-      },
-      "body": {
-        "en": "If you type Japanese, Chinese or Korean, the Enter that picks a word no longer answers a card, saves or sends.",
-        "tr": "Japonca, Çince ya da Korece yazarken kelimeyi seçen Enter artık kart yanıtlamaz, kaydetmez, göndermez.",
-        "de": "Wenn du Japanisch, Chinesisch oder Koreanisch tippst, beantwortet, speichert oder sendet das Enter zur Wortauswahl nichts mehr.",
-        "es": "Si escribes en japonés, chino o coreano, el Intro que elige una palabra ya no responde tarjetas, guarda ni envía.",
-        "ru": "Когда вы печатаете по-японски, по-китайски или по-корейски, Enter для выбора слова больше ничего не отправляет и не сохраняет.",
-        "ja": "日本語の変換を確定する Enter で、カードへの回答や保存、送信がされなくなりました。",
-        "zh-Hans": "用中文、日文或韩文输入法时，选字的 Enter 不会再回答卡片、保存或发送了。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Fixed: laps that waited for the wrong refill",
-        "tr": "Turların yanlış dolumu beklemesi düzeltildi",
-        "de": "Behoben: Runden warteten auf das falsche Auffüllen",
-        "es": "Corregido: vueltas que esperaban la recarga equivocada",
-        "ru": "Исправлено: круги ждали не того пополнения",
-        "ja": "ラップが別の回復を待つ問題を修正",
-        "zh-Hans": "修复圈次等错恢复时间的问题"
-      },
-      "body": {
-        "en": "When your week is nearly used up, a lap set to wait now waits for the week to refill, not the 5-hour session.",
-        "tr": "Haftalık yakıtın bitmek üzereyken beklemesi istenen tur artık 5 saatlik oturumun değil, haftanın dolmasını bekler.",
-        "de": "Ist deine Woche fast aufgebraucht, wartet eine Runde jetzt darauf, dass die Woche wieder voll ist, nicht die 5-Stunden-Sitzung.",
-        "es": "Si la semana está casi agotada, la vuelta espera ahora a que se rellene la semana, no la sesión de 5 horas.",
-        "ru": "Если недельный лимит почти исчерпан, круг теперь ждёт пополнения недели, а не 5-часовой сессии.",
-        "ja": "週間の残りが少ないとき、待つように設定したラップは5時間のセッションではなく週間の回復を待ちます。",
-        "zh-Hans": "本周用量快用完时，设为等待的圈次现在会等本周恢复，而不是 5 小时会话。"
+        "en": "Questions are numbered, choices show in full and nothing overlaps. Send your answer and the tab closes itself, and the list keeps to what your agents showed you.",
+        "tr": "Sorular numaralı, seçenekler tam görünüyor ve yazılar üst üste binmiyor. Yanıtını gönderince sekme kendiliğinden kapanır, listede de yalnızca ajanlarının gösterdikleri durur.",
+        "de": "Die Fragen sind nummeriert, Antworten stehen ganz da und nichts überlappt mehr. Nach dem Senden schließt sich der Tab von selbst, und die Liste zeigt nur, was deine Agenten dir gezeigt haben.",
+        "es": "Las preguntas van numeradas, las opciones se leen enteras y nada se superpone. Al enviar tu respuesta la pestaña se cierra sola, y la lista muestra solo lo que te enseñaron tus agentes.",
+        "ru": "Вопросы пронумерованы, варианты видны целиком, и ничего не накладывается. После отправки вкладка закрывается сама, а в списке остаётся только то, что показали агенты.",
+        "ja": "質問に番号が付き、選択肢は最後まで読めて、文字も重なりません。回答を送るとタブは自動で閉じ、一覧にはエージェントが見せたものだけが並びます。",
+        "zh-Hans": "问题有了编号，选项完整显示，文字不再重叠。发送回答后标签页会自动关闭，列表里也只留下智能体给你看的页面。"
       }
     }
   ]

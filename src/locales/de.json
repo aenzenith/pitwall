@@ -5706,9 +5706,7 @@
   "canvas.refusal.tooBig": "Diese Seite ist zu groß, um sie hier zu öffnen.",
   "canvas.refusal.unguarded": "Pitwall konnte diese Seite auf diesem Computer nicht abschotten und zeigt sie deshalb nicht. Öffne die Datei im Browser.",
   "canvas.search": "Canvas suchen…",
-  "canvas.shownGroup": "Von Agenten gezeigt",
-  "canvas.filesGroup": "Seiten in Downloads",
   "canvas.noneFound": "Kein Canvas heißt so.",
   "canvas.empty": "Kein Canvas geöffnet",
-  "canvas.emptyHint": "Zeigt dir ein Agent eine Seite, liest du sie hier und entscheidest gleich daneben. Auch HTML-Seiten aus Downloads kannst du öffnen."
+  "canvas.emptyHint": "Zeigt dir ein Agent eine Seite, liest du sie hier und entscheidest gleich daneben."
 }

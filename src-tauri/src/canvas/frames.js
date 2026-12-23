@@ -1,5 +1,5 @@
-// Runs in every frame of the canvases' window before anything of the frame's own (canvas.rs), a frame
-// a canvas makes itself too, where what inject.js takes out of the canvas is back.
+// Runs in every frame of the window the canvases stand in before anything of the frame's own
+// (canvas.rs), a frame a canvas makes itself too, where what inject.js takes out of the canvas is back.
 (() => {
   // WebRTC goes past `connect-src`.
   for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection"]) {
@@ -10,6 +10,8 @@
   }
   // The window's own page has an origin.
   if (self.origin !== "null") return;
+  // Nor is a mail's body, a frame of Pitwall's page too, a canvas; a frame inside one is.
+  if (parent === top && location.protocol !== "pitwall-canvas:" && location.hostname !== "pitwall-canvas.localhost") return;
 
   // The browser's menu offers a reload, which would let go of what is picked and not sent. A
   // selection and a text field keep theirs, to copy and paste.

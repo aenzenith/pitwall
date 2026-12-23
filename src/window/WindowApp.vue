@@ -28,7 +28,7 @@ import { shellRequest } from "../lib/flag";
 import { closeChord, dragRegion, enterKey, isMac, isWindows, keys, terminalChord } from "../lib/platform";
 import { closeFiles, closeShownTab, filesWindows, frontFiles, minimizeFiles, openFile, openLine, projectFiles, raiseFiles, revealInTree, showFiles, toggleFiles, type FilesWin } from "../lib/explorer";
 import { dirtyFiles } from "../lib/fileEdit";
-import { canvasKey, canvasTip, openCanvases, showCanvas, waitsOnUser } from "../lib/canvas";
+import { canvasesUp, canvasKey, canvasTip, openCanvases, showCanvas, waitsOnUser } from "../lib/canvas";
 import { focusTerminal, listRequest, openInWindow, openTarget, pickOnPage, pickRequest } from "../lib/open";
 import { settingsAsked } from "../lib/projectSettings";
 import { menuSep, registerProjectMenu, type ProjectAct, type ProjectMenuActs, type ProjectMenuEntry, type ProjectMenuSubEntry } from "../lib/projectMenu";
@@ -815,7 +815,8 @@ function onKey(event: KeyboardEvent): void {
  * ⌘W (lib/platform: closeChord) closes one thing at a time, what is in front: in a Files window the
  * tab shown, with none left the window (one with the keyboard in it takes the key itself,
  * files/FilesWindow); in the terminal panel, open, the tab shown, with none left the panel, folded.
- * The panel goes first when the keyboard is in it, else the Files window in front. With neither up
+ * The panel goes first when the keyboard is in it, else the Files window or the canvases, whichever
+ * is in front. With neither up
  * the key is left to the Window menu's Close Window (macOS): the window closes, Pitwall stays in the
  * menu bar. So it is while a dialog is up, as before. A held key closes nothing more.
  */
@@ -824,10 +825,12 @@ function closeFront(event: KeyboardEvent): void {
   const terminals = terminalPanel.value;
   const panel = terminals && !terminalCollapsed.value ? terminals : null;
   const files = frontFiles();
-  if (!event.repeat && !panel && !files) return;
+  const canvases = canvasesUp();
+  if (!event.repeat && !panel && !files && !canvases) return;
   event.preventDefault();
   if (event.repeat) return;
-  if (panel && (panelTyping.value || !files)) panel.closeShown();
+  if (panel && (panelTyping.value || !(files || canvases))) panel.closeShown();
+  else if (canvases && canvases.place()! > (files?.z ?? 0)) canvases.close();
   else if (files) closeShownTab(files);
 }
 
@@ -839,6 +842,7 @@ let unlistenTerminal: UnlistenFn | null = null;
 let unlistenFocus: UnlistenFn | null = null;
 let unlistenWaiting: UnlistenFn | null = null;
 let unlistenPage: UnlistenFn | null = null;
+let unlistenCanvas: UnlistenFn | null = null;
 let unlistenProjectAct: UnlistenFn | null = null;
 let unlistenDeltaAsked: UnlistenFn | null = null;
 
@@ -1031,6 +1035,12 @@ onMounted(async () => {
     view.value = "overview";
     void nextTick(openFirst);
   });
+  // A canvas's notification, or its button in the terminals' own window (canvas.rs, `open`).
+  unlistenCanvas = await listen<{ id: string | null }>("show-canvas", (event) => {
+    settingsOpen.value = false;
+    setupOpen.value = false;
+    showCanvas(event.payload.id);
+  });
   unlistenFocus = await listen<{ path: string }>("focus-terminal", (event) => {
     settingsOpen.value = false;
     focusTerminal(event.payload.path);
@@ -1080,6 +1090,7 @@ onBeforeUnmount(() => {
   unlistenFocus?.();
   unlistenWaiting?.();
   unlistenPage?.();
+  unlistenCanvas?.();
   unlistenProjectAct?.();
   unlistenDeltaAsked?.();
   registerProjectMenu(null);
@@ -1259,8 +1270,8 @@ function server(project: Project): string {
             <Icon name="arrow-right" :size="13" :class="['files-go', { up: !entry.win.minimized }]" />
           </button>
         </nav>
-        <!-- The canvases agents put up and the user hasn't answered: a click opens one in its own
-             window (src/canvas); its ring, while it waits on the user. -->
+        <!-- The canvases agents put up and the user hasn't answered: a click opens one (src/canvas),
+             floating as a Files window does; its ring, while it waits on the user. -->
         <nav v-if="openCanvases.length" :aria-label="t('canvas.title')" class="nav files-nav">
           <div v-for="canvas in openCanvases" :key="canvas.id" data-h="row" class="canvas-entry">
             <button type="button" :aria-label="canvasTip(canvas)" :title="canvasTip(canvas)" @click="showCanvas(canvas.id)" @contextmenu.prevent="canvasMenu($event, canvas)">

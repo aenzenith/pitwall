@@ -11,7 +11,7 @@ import { language, t } from "../lib/i18n";
 import { keys } from "../lib/platform";
 import { api } from "../lib/store";
 import type { CanvasOption, CanvasPick, CanvasQuestion, CanvasView } from "../lib/types";
-import { answers, decision, draftOf, open, picked, pickRecommended, press, type Tab } from "./desk";
+import { answers, close, decision, draftOf, open, picked, pickRecommended, press, type Tab } from "./desk";
 
 const props = defineProps<{ tab: Tab; view: CanvasView }>();
 /** The canvas goes to an option's element. */
@@ -99,14 +99,21 @@ async function act(run: () => Promise<unknown>): Promise<void> {
 }
 
 function send(): void {
-  if (props.view.stand === "ended") void act(() => api.canvasResume(props.view.id));
+  const key = props.tab.key;
+  if (props.view.stand === "ended")
+    void act(async () => {
+      await api.canvasResume(props.view.id);
+      close(key);
+    });
   else if (asking.value) {
     const own = draft.value;
     // Pressed from a field: a number half typed is taken in first (its change comes with the blur).
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     void act(async () => {
-      await api.canvasSend(props.view.id, decision(own));
+      const stand = await api.canvasSend(props.view.id, decision(own));
       own.editing = false;
+      // It went, or goes by itself: its tab has nothing left to ask. Any other stand needs the user.
+      if (stand === "sent" || stand === "dialog" || stand === "starting") close(key);
     });
   }
 }
@@ -171,31 +178,28 @@ defineExpose({
         <span v-if="questions.length" class="count">{{ done }} / {{ questions.length }}</span>
       </div>
       <div class="questions">
-        <section v-for="question in questions" :key="question.id" class="question" :data-question="question.id">
-          <div :id="`q-${question.id}`" class="ask"><code>{{ question.id }}</code><span>{{ question.question }}</span></div>
-          <div v-if="question.type === 'single'" data-h="list" role="radiogroup" :aria-labelledby="`q-${question.id}`">
+        <section v-for="(question, at) in questions" :key="question.id" class="question" :data-question="question.id">
+          <span v-if="at" class="between" data-h="rule" aria-hidden="true"></span>
+          <span class="no" aria-hidden="true">{{ at + 1 }}</span>
+          <div :id="`q-${question.id}`" class="ask">
+            <strong>{{ question.title ?? question.question }}</strong>
+            <p v-if="question.title">{{ question.question }}</p>
+          </div>
+          <!-- One choice lies in a list, whose lock goes to the row picked; several are rows of their own. -->
+          <div v-if="question.type === 'single' || question.type === 'multi'" class="options" :data-h="question.type === 'single' ? 'list' : undefined" :role="question.type === 'single' ? 'radiogroup' : 'group'" :aria-labelledby="`q-${question.id}`">
             <button
               v-for="option in question.options"
               :key="option.id"
               type="button"
               data-h="row"
-              role="radio"
+              :role="question.type === 'single' ? 'radio' : 'checkbox'"
               :class="['option', { on: picked(question, option, draft) }]"
               :aria-checked="picked(question, option, draft)"
               @click="pick(question, option)"
             >
-              <code>{{ option.id }}</code>
-              <span class="label">{{ option.label }}</span>
-              <em v-if="recommends(question, option)">{{ t("canvas.recommended") }}</em>
+              <span class="box" data-h="check" aria-hidden="true"></span>
+              <span class="label">{{ option.label }}<em v-if="recommends(question, option)">{{ t("canvas.recommended") }}</em></span>
             </button>
-          </div>
-          <div v-else-if="question.type === 'multi'" role="group" :aria-labelledby="`q-${question.id}`">
-            <label v-for="option in question.options" :key="option.id" class="option box">
-              <input type="checkbox" data-h="check" :checked="picked(question, option, draft)" @change="pick(question, option)" />
-              <code>{{ option.id }}</code>
-              <span class="label">{{ option.label }}</span>
-              <em v-if="recommends(question, option)">{{ t("canvas.recommended") }}</em>
-            </label>
           </div>
           <div v-else-if="question.type === 'yesno'" class="line">
             <span data-h="seg" role="group" :aria-labelledby="`q-${question.id}`">
@@ -249,11 +253,11 @@ defineExpose({
       <p class="stands" role="status">{{ stands }}</p>
       <div class="questions told">
         <template v-if="told">
-          <div v-for="question in questions" :key="question.id" class="answer">
-            <code>{{ question.id }}</code>
-            <span :class="{ open: said(question) === null }">{{ said(question) ?? t("canvas.answer.undecided") }}<small v-if="draft.notes[question.id]?.trim()">{{ draft.notes[question.id].trim() }}</small></span>
+          <div v-for="(question, at) in questions" :key="question.id" class="answer">
+            <span class="no" aria-hidden="true">{{ at + 1 }}</span>
+            <span :class="['said', { open: said(question) === null }]"><small>{{ question.title ?? question.question }}</small>{{ said(question) ?? t("canvas.answer.undecided") }}<small v-if="draft.notes[question.id]?.trim()">{{ draft.notes[question.id].trim() }}</small></span>
           </div>
-          <div v-if="draft.free.trim()" class="answer"><code>+</code><span>{{ draft.free.trim() }}</span></div>
+          <div v-if="draft.free.trim()" class="answer"><span class="no" aria-hidden="true">+</span><span class="said">{{ draft.free.trim() }}</span></div>
         </template>
       </div>
       <div class="foot">
@@ -299,71 +303,106 @@ defineExpose({
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 2px 16px 14px;
+  padding: 2px 16px 16px;
 }
 
+/* The question's number has a column of its own; everything else of it stands beside that. */
 .question {
+  position: relative;
+  padding-left: 24px;
+}
+
+.question + .question {
+  margin-top: 16px;
+  padding-top: 16px;
+}
+
+.between {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+.no {
   flex-shrink: 0;
+  width: 24px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-subtle);
+}
+
+.question > .no {
+  position: absolute;
+  left: 0;
 }
 
 .ask {
-  display: flex;
-  margin-bottom: 7px;
-  font-weight: 550;
+  margin-bottom: 10px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.ask strong {
+  font-size: 13.5px;
+  font-weight: 600;
   color: var(--text-strong);
 }
 
-code {
-  flex-shrink: 0;
-  margin-right: 9px;
-  font: 600 11px/20px var(--font-mono);
-  color: var(--text-subtle);
+.ask p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
 }
 
 em {
-  flex-shrink: 0;
   font-style: normal;
-  font-size: 11.5px;
-  color: var(--text-subtle);
+  font-size: 12px;
+  color: var(--claude-text);
 }
 
+.options {
+  margin: 0 -10px;
+}
+
+/* Each of several picked has corners of its own. */
+.options[role="group"] {
+  display: grid;
+  gap: 4px;
+}
+
+/* A long choice goes on in the next line: a button's words stay in one unless told. */
 .option {
   width: 100%;
-  min-height: 30px;
   height: auto;
-  padding: 5px 10px;
-  border: 0;
-  background: transparent;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 10px;
   font: inherit;
-  color: var(--text-muted);
+  line-height: 19px;
+  color: var(--text);
   text-align: left;
+  white-space: normal;
 }
 
-.option.on,
-.option.on code {
+.option.on {
   color: var(--text-strong);
 }
 
-.option .label {
+.box {
+  margin-top: 2px;
+}
+
+.label {
   flex: 1 1 auto;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.option em {
-  margin-left: 10px;
-}
-
-.box {
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-}
-
-.box input {
-  margin: 0 9px 0 0;
+.label em {
+  margin-left: 8px;
+  white-space: nowrap;
 }
 
 .line {
@@ -403,7 +442,7 @@ em {
 }
 
 .add {
-  margin-top: 6px;
+  margin-top: 8px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -460,31 +499,23 @@ em {
   color: var(--text-muted);
 }
 
-.told {
-  gap: 0;
-}
-
 .answer {
   display: flex;
   padding: 9px 0;
   border-bottom: 1px solid var(--line);
 }
 
-.answer code {
-  min-width: 18px;
-}
-
-.answer span {
+.said {
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.answer .open {
+.said.open {
   color: var(--text-faint);
 }
 
-.answer small {
+.said small {
   display: block;
   font-size: 12px;
   color: var(--text-subtle);

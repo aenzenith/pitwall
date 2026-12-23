@@ -1,7 +1,10 @@
-//! The canvases' own window (`CANVAS`, "Tuvaller"): a page an agent wrote (`canvas_show`) in a frame
-//! on its left, the decisions asked with it on its right. This file has what of it isn't the
-//! core's (`core/canvas.rs` keeps the canvases and takes the answers to their sessions): the window
-//! itself, the address its frames load from, and the gate its page's commands go through.
+//! The canvases ("Tuvaller"): a page an agent wrote (`canvas_show`) in a frame on the left, the
+//! decisions asked with it on the right. They float inside Pitwall's own window, as a Files window
+//! does (`src/canvas/CanvasWin.vue`; the user's word, 2026-12-23); on Windows, where Tauri's key is
+//! in every frame, they keep a window of their own (`CANVAS`), whose page may call almost nothing.
+//! `HOST` names the one or the other. This file has what of it isn't the core's (`core/canvas.rs`
+//! keeps the canvases and takes the answers to their sessions): how they are brought up, the address
+//! their frames load from, and the gate the host's commands go through.
 //!
 //! A canvas is a page with scripts nobody read, so nothing it holds is trusted:
 //! - it is drawn in a frame with no origin (`sandbox="allow-scripts"`, and the same said by the
@@ -13,13 +16,16 @@
 //!   made rare, not impossible: a page set on it could still have a name of its choosing looked up;
 //! - what of the app a page could reach is taken out of it before its first script runs
 //!   (`canvas/inject.js`);
-//! - the window's page may call the commands in `COMMANDS` and no other (`lets`), so that a frame
-//!   that broke out would find no terminal, no file and no project's command behind it;
-//! - and each of those only with the word that page was given before it had a frame (`pass`), which
-//!   no frame can come by. On Windows Tauri's scripts run in frames too, its invoke key among them,
-//!   so the key proves nothing there; the web's messages to the app are off in that window besides
-//!   (`seal`), and what a frame asks over the web's own requests comes from the origin `null`,
-//!   which Tauri turns down.
+//! - each of the host's commands runs only with the word its page was given before it had a frame
+//!   (`pass`), which no frame can come by. On macOS and Linux Tauri's key is in no frame either;
+//! - on Windows Tauri's scripts run in frames too, its invoke key among them, so the key proves
+//!   nothing there: the window's page may call the commands in `COMMANDS` and no other (`lets`), so
+//!   that a frame that broke out would find no terminal, no file and no project's command behind it.
+//!   The web's messages to the app are off in that window besides (`seal`), and what a frame asks
+//!   over the web's own requests comes from the origin `null`, which Tauri turns down.
+//!
+//! Inside Pitwall's window a canvas shares its page's thread: one whose script never ends holds
+//! the whole window up, where on Windows it holds up its own alone.
 //!
 //! The file is read when the frame asks for it and held by nothing here.
 
@@ -36,6 +42,11 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use crate::i18n::t;
 use crate::{terminals, tray, windows, AppState, CANVAS, MAIN};
 
+/// The window the canvases are shown in: Pitwall's own, but on Windows one of theirs.
+pub const HOST: &str = if cfg!(windows) { CANVAS } else { MAIN };
+/// Tells the main window's page to bring a canvas up in it.
+const SHOW: &str = "show-canvas";
+
 /// The address the frames load from. Told apart from the app's own (`tauri:`).
 pub const SCHEME: &str = "pitwall-canvas";
 /// The largest file shown.
@@ -44,25 +55,23 @@ pub const PAGE_MAX: u64 = 25 << 20;
 const ASSET_MAX: u64 = 60 << 20;
 /// The pages open at once: past it the oldest goes.
 const PAGES_MAX: usize = 64;
-/// Run in every frame of the window before anything else: what goes out past the policy, and the menu.
+/// Run in every frame of `HOST` before anything else: what goes out past the policy, and the menu.
 pub const IN_FRAMES: &str = include_str!("canvas/frames.js");
 /// What runs in the frame before the canvas does.
 const INJECT: &str = include_str!("canvas/inject.js");
 /// Where a canvas's libraries come from.
 const LIBRARIES: &str = "https://unpkg.com https://cdn.jsdelivr.net";
 
-/// The header the window's page shows its word in (`pass`), and the command that gives it.
+/// The header the host's page shows its word in (`pass`), and the command that gives it.
 pub const PASS_HEADER: &str = "pitwall-pass";
 const PASS_COMMAND: &str = "canvas_pass";
 
-/// The commands the window's page may call. Every other is refused before it runs.
-const COMMANDS: [&str; 16] = [
+/// The commands the canvases' own window's page may call. Every other is refused before it runs.
+const COMMANDS: [&str; 14] = [
     PASS_COMMAND,
     "get_state",
     "window_ready",
     "canvas_open",
-    "canvas_open_file",
-    "canvas_files",
     "canvas_stamps",
     "canvas_page_close",
     "canvas_send",
@@ -87,7 +96,7 @@ pub fn lets(label: &str, command: &str) -> bool {
     label != CANVAS || COMMANDS.contains(&command)
 }
 
-/// The word the window's page shows with its commands, and whether a page of a canvas was opened
+/// The word the host's page shows with its commands, and whether a page of a canvas was opened
 /// since: from then on a stranger's script may run behind the same window, and it is given no more.
 struct Pass {
     word: Option<String>,
@@ -112,9 +121,9 @@ pub fn pass() -> Option<String> {
     held.word.clone()
 }
 
-/// Whether `shown` is the word `command` needs from the canvases' window.
+/// Whether `shown` is the word `command` needs from the window the canvases stand in.
 pub fn proven(label: &str, command: &str, shown: Option<&str>) -> bool {
-    label != CANVAS || command == PASS_COMMAND || (shown.is_some() && pass_held().word.as_deref() == shown)
+    label != HOST || command == PASS_COMMAND || (shown.is_some() && pass_held().word.as_deref() == shown)
 }
 
 /// The window loads its page anew (a reload, a crashed page back): the canvases' frames went with
@@ -347,7 +356,7 @@ pub fn serve(label: &str, path: &str) -> Response<Vec<u8>> {
             .unwrap_or_default()
     };
     let none = || answer(404, "text/plain", Vec::new());
-    if label != CANVAS {
+    if label != HOST {
         return none();
     }
     let (id, rest) = path.trim_start_matches('/').split_once('/').unwrap_or((path.trim_start_matches('/'), ""));
@@ -400,10 +409,16 @@ pub fn seal<R: Runtime>(window: &tauri::WebviewWindow<R>) {
 /// Its place, watched as the terminals' window's is.
 static STILL: terminals::Still = terminals::Still::new();
 
-/// Brings the window up with the keyboard, on canvas `id` when there is one. Only ever at the
-/// user's click or key.
+/// Brings the canvases up with the keyboard, on canvas `id` when there is one: Pitwall's window with
+/// them in it, or their own. Only ever at the user's click or key.
 pub fn open<R: Runtime>(app: &AppHandle<R>, id: Option<&str>) {
     if !supported() {
+        return;
+    }
+    if HOST == MAIN {
+        tray::show_main(app);
+        // Held for a page that isn't listening yet (`windows::FOR_MAIN`).
+        let _ = app.emit(SHOW, serde_json::json!({ "id": id }));
         return;
     }
     let made = app.get_webview_window(CANVAS).is_none();
@@ -433,7 +448,7 @@ pub fn present<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// ⇧⌘L: up, or away while it is the one in front.
+/// ⇧⌘L from a window the canvases aren't in: up, or their own window away while it is in front.
 pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
     let front = app.get_webview_window(CANVAS).is_some_and(|window| window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false));
     if front {
@@ -499,14 +514,17 @@ mod tests {
         page_started();
         let word = pass().unwrap();
         assert_eq!(pass().as_ref(), Some(&word), "asked twice before a canvas is open");
-        assert!(proven(CANVAS, "canvas_send", Some(&word)) && proven(MAIN, "terminal_write", None));
-        assert!(!proven(CANVAS, "canvas_send", None) && !proven(CANVAS, "canvas_send", Some("")) && !proven(CANVAS, "get_state", Some("0123")));
+        assert!(proven(HOST, "canvas_send", Some(&word)) && proven("terminals", "terminal_write", None));
+        assert!(!proven(HOST, "canvas_send", None) && !proven(HOST, "canvas_send", Some("")) && !proven(HOST, "get_state", Some("0123")));
         pass_held().spent = true;
         assert_eq!(pass(), None, "a canvas may be the one asking");
-        assert!(proven(CANVAS, "canvas_send", Some(&word)));
+        assert!(proven(HOST, "canvas_send", Some(&word)));
         page_started();
-        assert!(!proven(CANVAS, "canvas_send", Some(&word)), "the last page's word");
+        assert!(!proven(HOST, "canvas_send", Some(&word)), "the last page's word");
         assert_ne!(pass(), Some(word));
+
+        // Pitwall's own page with a canvas in it is held to the same word for whatever it asks.
+        assert!(!proven(HOST, "terminal_write", None));
 
         assert!(!lets(CANVAS, "terminal_write") && !lets(CANVAS, "explorer_read") && !lets(CANVAS, "plugin:shell|open"));
     }
@@ -538,9 +556,9 @@ mod tests {
             (answer.status().as_u16(), String::from_utf8_lossy(answer.body()).into_owned())
         };
 
-        let (status, html) = body(CANVAS, &format!("/{}/", page.id));
+        let (status, html) = body(HOST, &format!("/{}/", page.id));
         assert!(status == 200 && html.ends_with("<p>board</p>") && html.starts_with("<!doctype html><script>"));
-        assert_eq!(body(CANVAS, &format!("/{}/img/a.png", page.id)), (200, "PICTURE".into()));
+        assert_eq!(body(HOST, &format!("/{}/img/a.png", page.id)), (200, "PICTURE".into()));
 
         let outside = tmp.path().join("out.png").to_string_lossy().into_owned();
         #[cfg(unix)]
@@ -549,13 +567,13 @@ mod tests {
         let spoilt = br#"<LINK rel="stylesheet" href="xreconnect.css"><link href=x rel=xreConnect><p>preconnect<link rel='xns-prefetch"#.to_vec();
         assert_eq!(without_hints(hints), spoilt, "a link that connects by itself reaches the frame");
         for rest in ["//127.0.0.1/share/a.png", "%5c%5c127.0.0.1%5cshare%5ca.png", "C:/out.png", "img/a.png:b.png", "../out.png", "%2e%2e/out.png", "img/../../out.png", "%2e%2e%2fout.png", &outside, &format!("/{outside}"), "link.png", ".git/b.png", "notes.txt", "data.json", "other.html", "img", "gone.png"] {
-            let (status, text) = body(CANVAS, &format!("/{}/{rest}", page.id));
+            let (status, text) = body(HOST, &format!("/{}/{rest}", page.id));
             assert!(status == 404 && text.is_empty(), "{rest} came back");
         }
-        for label in [MAIN, "terminals", "popover"] {
+        for label in [if HOST == MAIN { CANVAS } else { MAIN }, "terminals", "popover"] {
             assert_eq!(body(label, &format!("/{}/", page.id)).0, 404, "{label} was served");
         }
-        assert_eq!(body(CANVAS, "/0123/").0, 404);
+        assert_eq!(body(HOST, "/0123/").0, 404);
 
         for name in ["canvas/notes.txt", "canvas", "canvas/gone.html"] {
             assert!(open_page(&tmp.path().join(name)).is_err(), "{name} was opened");
@@ -567,6 +585,6 @@ mod tests {
             assert_eq!(open_page(&folder.join("trick.html")), Err(Refusal::NotHtml));
         }
         close_page(&page.id);
-        assert_eq!(body(CANVAS, &format!("/{}/", page.id)).0, 404);
+        assert_eq!(body(HOST, &format!("/{}/", page.id)).0, 404);
     }
 }

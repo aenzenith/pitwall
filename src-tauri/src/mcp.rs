@@ -586,9 +586,10 @@ pub const TOOLS: &[Tool] = &[
                     "items": {
                         "type": "object",
                         "properties": {
-                            "id": { "type": "string", "description": "Short and yours: the answer names it. Letters, digits, - and _." },
+                            "id": { "type": "string", "description": "Short and yours: the answer names it, the user never sees it. Letters, digits, - and _." },
                             "type": { "type": "string", "enum": ["single", "yesno", "multi", "number", "text"] },
-                            "question": { "type": "string", "description": "300 characters at most, in the user's language." },
+                            "title": { "type": "string", "description": "What is decided, in two to four words of the user's language, shown as the question's heading: 60 characters at most." },
+                            "question": { "type": "string", "description": "The question itself, shown under the title: 300 characters at most, in the user's language." },
                             "options": {
                                 "type": "array",
                                 "description": "For single and multi: 12 at most.",
@@ -596,7 +597,7 @@ pub const TOOLS: &[Tool] = &[
                                     "type": "object",
                                     "properties": {
                                         "id": { "type": "string" },
-                                        "label": { "type": "string", "description": "160 characters at most." },
+                                        "label": { "type": "string", "description": "The choice in plain words, all the user sees of it: 160 characters at most. When the page names it by a code (L1), begin with that." },
                                         "anchor": { "type": "string", "description": "The `id` of the element of the page that shows it." },
                                     },
                                     "required": ["id", "label"],
@@ -607,7 +608,7 @@ pub const TOOLS: &[Tool] = &[
                             "min": { "type": "number" },
                             "max": { "type": "number" },
                         },
-                        "required": ["id", "type", "question"],
+                        "required": ["id", "type", "title", "question"],
                     },
                 },
             })

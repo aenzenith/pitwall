@@ -5665,8 +5665,8 @@
   "canvas.updated": "Updated",
   "canvas.decisions": "Decisions",
   "canvas.note": "Note",
-  "canvas.recommended": "suggested",
-  "canvas.recommendedIs": "suggested: {value}",
+  "canvas.recommended": "Suggested",
+  "canvas.recommendedIs": "Suggested: {value}",
   "canvas.pickRecommended": "Pick the suggested",
   "canvas.addNote": "Add a note",
   "canvas.notePlaceholder": "A note on this decision…",
@@ -5707,9 +5707,7 @@
   "canvas.refusal.tooBig": "This page is too big to open here.",
   "canvas.refusal.unguarded": "Pitwall couldn't close this page off on this computer, so it isn't shown. Open its file in your browser.",
   "canvas.search": "Find a canvas…",
-  "canvas.shownGroup": "Shown by agents",
-  "canvas.filesGroup": "Pages in Downloads",
   "canvas.noneFound": "No canvas has that name.",
   "canvas.empty": "No canvas is open",
-  "canvas.emptyHint": "When an agent shows you a page, you read it here and decide beside it. You can also open an HTML page from Downloads."
+  "canvas.emptyHint": "When an agent shows you a page, you read it here and decide beside it."
 }
