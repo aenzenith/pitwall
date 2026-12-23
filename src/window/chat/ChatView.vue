@@ -2007,7 +2007,8 @@ const retryText = computed(() => {
               <span class="faint">{{ elapsed }}</span>
               <button v-if="phase.stuck" type="button" data-h="btn" data-ghostbtn class="control small" @click="interrupt">{{ t("chat.status.stop") }}</button>
             </div>
-            <CommitButton v-if="commits" :path="path" :session="session" :busy="committing" above @say="commitSay" @draft="commitDraft" />
+            <!-- In the words' place, never beside them (the user's word, 23 Dec). -->
+            <CommitButton v-else-if="commits" :path="path" :session="session" :busy="committing" above quiet @say="commitSay" @draft="commitDraft" />
             <span class="grow"></span>
             <div class="ghosts" role="group" :aria-label="t('chat.side.title')">
               <!-- The side questions, until their panel is closed: it opens again as it was left;
@@ -2796,12 +2797,11 @@ const retryText = computed(() => {
   }
 }
 
-/* Always at the right end; the last one's words end where the composer does. */
+/* Always at the right end; the last one's frame, lit under the pointer, ends where the composer does. */
 .ghosts {
   display: flex;
   align-items: center;
   flex: none;
-  margin-right: -7px;
 }
 
 /* No ground, hovered or pressed (the user's word, 16 Nov): only the words brighten. */

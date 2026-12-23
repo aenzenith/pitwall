@@ -26,6 +26,8 @@ const props = defineProps<{
   busy?: boolean;
   /** The menu opens over the button (a foot's). */
   above?: boolean;
+  /** With no frame, as the buttons across from it on a chat's status line. */
+  quiet?: boolean;
 }>();
 const emit = defineEmits<{ say: [text: string]; draft: [text: string]; close: [] }>();
 
@@ -75,10 +77,10 @@ function more(): void {
 </script>
 
 <template>
-  <span v-if="mode" ref="box" class="commit" data-h="btn" :data-tone="mode === 'commit' ? 'run' : undefined">
-    <button type="button" :class="['main', mode]" :disabled="busy" :aria-busy="busy" @click="main"><Spinner v-if="busy" :size="11" />{{ t(mode === "commit" ? "commit.commit" : "commit.closeTab") }}</button>
-    <i class="line" aria-hidden="true"></i>
-    <button type="button" :class="['arrow', mode]" :disabled="busy" :aria-label="t('commit.more')" :title="t('commit.more')" aria-haspopup="menu" @click="more"><Icon name="chevron-down" :size="10" /></button>
+  <span v-if="mode" ref="box" :class="['commit', { quiet }]" :data-h="quiet ? undefined : 'btn'" :data-tone="mode === 'commit' && !quiet ? 'run' : undefined">
+    <button type="button" :data-h="quiet ? 'btn' : undefined" :data-quiet="quiet ? '' : undefined" :class="['main', mode]" :disabled="busy" :aria-busy="busy" @click="main"><Spinner v-if="busy" :size="11" /><Icon v-else-if="quiet" class="lead" name="commit" :size="13" />{{ t(mode === "commit" ? "commit.commit" : "commit.closeTab") }}</button>
+    <i v-if="!quiet" class="line" aria-hidden="true"></i>
+    <button type="button" :data-h="quiet ? 'btn' : undefined" :data-quiet="quiet ? '' : undefined" :class="['arrow', mode]" :disabled="busy" :aria-label="t('commit.more')" :title="t('commit.more')" aria-haspopup="menu" @click="more"><Icon name="chevron-down" :size="10" /></button>
   </span>
   <ContextMenu ref="menu" />
 </template>
@@ -142,6 +144,55 @@ function more(): void {
 /* The HUD kit draws the one frame round both (lib/hud). */
 :root.h-gl .commit {
   border-color: transparent;
+  border-radius: 0;
+}
+
+/* On a chat's status line: words and an icon alone, as the line's other buttons (ChatView's
+   `.ghost`), its frame, lit under the pointer, beginning where the composer does. */
+.commit.quiet {
+  height: 26px;
+  border: 0;
+}
+
+.quiet .main,
+.quiet .arrow {
+  width: auto;
+  height: 26px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  transition: color 0.18s ease;
+}
+
+.quiet .main {
+  gap: 6px;
+  padding: 0 7px;
+}
+
+.quiet .arrow {
+  padding: 0 5px;
+}
+
+.quiet .lead {
+  color: var(--text-faint);
+  transition: color 0.18s ease;
+}
+
+.quiet .main:hover:not(:disabled),
+.quiet .arrow:hover:not(:disabled) {
+  color: var(--text-strong);
+  filter: none;
+}
+
+.quiet .main:hover:not(:disabled) .lead {
+  color: var(--text-soft);
+}
+
+.quiet :is(.main, .arrow):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+:root.h-gl .quiet :is(.main, .arrow) {
   border-radius: 0;
 }
 </style>
