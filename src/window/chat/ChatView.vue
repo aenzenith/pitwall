@@ -50,7 +50,7 @@ import { noteInfo, takeHandOff } from "../../lib/chat/draft";
 import { outgoing, scrub } from "../../lib/chat/composer";
 import { EXAMPLES_MOST, chatExamples, keepFirstExamples, setExamples } from "../../lib/chat/examples";
 import { planTitle, startsIn } from "../../lib/chat/plan";
-import { CHAT_PLAN, CHAT_ROW, type ChatDialogOpen, type ChatMessageRef, type ComposerApi, type PlanMode, type TerminalRef } from "../../lib/chat/ui";
+import { CHAT_PLAN, CHAT_ROW, refusedAnswer, type ChatDialogOpen, type ChatMessageRef, type ComposerApi, type PlanMode, type TerminalRef } from "../../lib/chat/ui";
 import type { ChatAnswer, ChatControl, ChatOutgoing, ChatPending } from "../../lib/chat/wire";
 import { language, t } from "../../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../../lib/nativeMenu";
@@ -1421,6 +1421,11 @@ async function send(message: ChatOutgoing): Promise<boolean> {
   }
 }
 
+/** The composer's message: one that was refused goes back into its box. */
+async function sendTyped(message: ChatOutgoing, putBack: () => void): Promise<void> {
+  if (!(await send(message))) putBack();
+}
+
 function shell(line: string): void {
   markUsed(path.value, id.value);
   if (settings.value.scrollOnSend) followSent();
@@ -1504,6 +1509,7 @@ async function answer(pending: ChatPending, given: ChatAnswer): Promise<void> {
     // Refused (an answer the core won't build), or no longer waiting (withdrawn, the CLI gone):
     // the core's list of what still waits decides whether the card stays.
     fail(error);
+    refusedAnswer.value = { requestId: pending.requestId };
     void loadChat(id.value, true);
   } finally {
     answering.delete(pending.requestId);
@@ -2127,7 +2133,7 @@ const retryText = computed(() => {
           :agent="agent"
           :disabled="exited"
           :still="still"
-          @send="send"
+          @send="sendTyped"
           @shell="shell"
           @interrupt="interrupt"
           @dialog="openDialog"

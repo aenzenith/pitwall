@@ -29,6 +29,7 @@ import {
   suggestionHit,
   takenFiles,
   TEXT_MAX,
+  type Draft,
   type FileHit,
 } from "../../lib/chat/composer";
 import {
@@ -424,6 +425,11 @@ const IMAGES_MAX = 20;
 
 async function addFile(file: File): Promise<void> {
   if (file.type === "application/pdf") {
+    const pdfRefused = partOf(agentOf(props.agent)).pdfRefused;
+    if (pdfRefused) {
+      say(t(pdfRefused, { name: file.name || "document.pdf" }));
+      return;
+    }
     reading.value++;
     try {
       const data = await readPdf(file);
@@ -668,9 +674,19 @@ function submit(priority: "next" | "now"): void {
     say(t("chatInput.notice.tooLong", { max: TEXT_MAX.toLocaleString(language.value) }));
     return;
   }
-  emit("send", outgoing(text, kept.attachments, running.value ? priority : "next"));
+  const held = { text: typed, mentions: [...kept.mentions], attachments: [...kept.attachments] };
+  emit("send", outgoing(text, kept.attachments, running.value ? priority : "next"), () => putBack(kept, held));
   remember(typed);
   clearAfterSend(false);
+}
+
+/** A message that didn't go comes back whole, files too, over what was typed meanwhile, into the
+ * chat it was written in (`into`), whichever is on screen by now. */
+function putBack(into: Draft, held: Pick<Draft, "text" | "mentions" | "attachments">): void {
+  into.text = into.text.trim() ? `${held.text}\n\n${into.text}` : held.text;
+  into.mentions = [...held.mentions, ...into.mentions];
+  const here = new Set(into.attachments.map((each) => each.key));
+  into.attachments = [...held.attachments.filter((each) => !here.has(each.key)), ...into.attachments];
 }
 
 function onSendButton(): void {

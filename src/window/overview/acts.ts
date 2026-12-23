@@ -254,10 +254,21 @@ export function answer(item: RadioItem): void {
 /** The cards being given or told to wait: off the tray until the board says where they went. */
 export const sending = ref<ReadonlySet<string>>(new Set());
 
+/** Why a card's last give or wait didn't go, by card: said on its row until the next try. */
+export const refused = ref<ReadonlyMap<string, string>>(new Map());
+
+function refuse(id: string, why: string | null): void {
+  const next = new Map(refused.value);
+  if (why) next.set(id, why);
+  else next.delete(id);
+  refused.value = next;
+}
+
 function send(id: string, call: () => Promise<unknown>): void {
   sending.value = new Set([...sending.value, id]);
+  refuse(id, null);
   void call()
-    .catch(() => undefined)
+    .catch((error) => refuse(id, String(error)))
     .finally(() => {
       const left = new Set(sending.value);
       left.delete(id);

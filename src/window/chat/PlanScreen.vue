@@ -6,7 +6,7 @@ import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { planIsCodex, planTitle, startsIn as startsInKey } from "../../lib/chat/plan";
 import { peekChat } from "../../lib/chat/store";
-import type { PlanMode } from "../../lib/chat/ui";
+import { refusedAnswer, type PlanMode } from "../../lib/chat/ui";
 import type { ChatAnswer } from "../../lib/chat/wire";
 import { t } from "../../lib/i18n";
 import { api } from "../../lib/store";
@@ -411,6 +411,9 @@ const written = computed(() => comments.value.filter((each) => each.text.trim())
 const startsIn = computed(() => t(startsInKey(props.id, props.mode)));
 const codex = computed(() => planIsCodex(props.id));
 const sent = ref<"start" | "keep" | null>(null);
+watch(refusedAnswer, (refused) => {
+  if (refused?.requestId === props.request) sent.value = null;
+});
 const keeping = ref(false);
 const feedback = ref("");
 const feedbackField = ref<HTMLTextAreaElement | null>(null);

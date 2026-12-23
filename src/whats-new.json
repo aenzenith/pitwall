@@ -46,6 +46,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "Fixed: chat messages and answers that got lost",
+        "tr": "Sohbette kaybolan mesaj ve yanıtlar düzeltildi",
+        "de": "Behoben: verlorene Nachrichten und Antworten im Chat",
+        "es": "Corregido: mensajes y respuestas que se perdían en el chat",
+        "ru": "Исправлено: в чате терялись сообщения и ответы",
+        "ja": "チャットのメッセージや回答が消える問題を修正",
+        "zh-Hans": "修复对话中消息和回答丢失的问题"
+      },
+      "body": {
+        "en": "A message the chat can't take comes back to the box, and a card whose answer didn't go through can be answered again.",
+        "tr": "Sohbetin alamadığı mesaj kutuya geri döner. Yanıtı ulaşmayan kartı da yeniden yanıtlayabilirsin.",
+        "de": "Eine Nachricht, die der Chat nicht annimmt, landet wieder im Eingabefeld. Kam eine Antwort nicht an, kannst du die Karte noch einmal beantworten.",
+        "es": "Si el chat no acepta un mensaje, vuelve al cuadro de texto. Y si una respuesta no llegó, puedes responder de nuevo a la tarjeta.",
+        "ru": "Сообщение, которое чат не принял, возвращается в поле ввода. А на карточку, до которой ответ не дошёл, можно ответить ещё раз.",
+        "ja": "送れなかったメッセージは入力欄に戻ります。回答が届かなかったカードには、もう一度答えられます。",
+        "zh-Hans": "对话没收下的消息会回到输入框；回答没有送达的卡片，也可以再答一次。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Fixed: Mac words on Windows and Linux",
         "tr": "Windows ve Linux'ta kalan Mac ifadeleri düzeltildi",
         "de": "Behoben: Mac-Begriffe unter Windows und Linux",

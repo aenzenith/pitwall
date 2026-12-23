@@ -21,7 +21,7 @@ import { projectAgent } from "../../lib/start";
 import { api, now, sessions, snapshot } from "../../lib/store";
 import type { Card } from "../../lib/types";
 import AddressLine from "../detail/AddressLine.vue";
-import { answersHere, bring, editCard, fly, focusLane, giveAtRefill, giveNow, giveWaiting, lapOpen, openProject, review, runHeld, sending, showCrash, skipHeld, unschedule } from "./acts";
+import { answersHere, bring, editCard, fly, focusLane, giveAtRefill, giveNow, giveWaiting, lapOpen, openProject, refused, review, runHeld, sending, showCrash, skipHeld, unschedule } from "./acts";
 import { length, moment, stateOf } from "./words";
 
 /**
@@ -255,13 +255,13 @@ const laps = computed(() =>
         </div>
         <div v-for="card in next" :key="card.id" class="prow card" :data-strip="trayAgent(card)" @dblclick="editCard($event, card)">
           <AgentMark :agent="trayAgent(card)" :size="12" />
-          <span class="pt" :title="t('board.cardTitle')"><b>{{ card.title }}</b><small>{{ t("board.column.queued") }}</small></span>
+          <span class="pt" :title="t('board.cardTitle')"><b>{{ card.title }}</b><small :class="{ bad: refused.has(card.id) }" :title="refused.get(card.id)">{{ refused.get(card.id) ?? t("board.column.queued") }}</small></span>
           <button type="button" data-h="btn" class="mb cl" :data-tone="trayAgent(card)" data-hold @hfire="give($event, card)">{{ t("overview.lane.give") }}</button>
           <button v-if="refillOf(card) !== null" type="button" data-h="btn" class="mb only" :aria-label="refillLabel(card)" :title="refillLabel(card)" @click="giveAtRefill(card)"><Icon name="fuel" :size="12" /></button>
         </div>
         <div v-for="card in parked" :key="card.id" class="prow card" :data-strip="agentOf(card.schedule?.start.agent)" @dblclick="editCard($event, card)">
           <AgentMark :agent="agentOf(card.schedule?.start.agent)" :size="12" />
-          <span class="pt" :title="t('board.cardTitle')"><b>{{ card.title }}</b><small>{{ parkedLine(card) }}</small></span>
+          <span class="pt" :title="t('board.cardTitle')"><b>{{ card.title }}</b><small :class="{ bad: refused.has(card.id) }" :title="refused.get(card.id)">{{ refused.get(card.id) ?? parkedLine(card) }}</small></span>
           <button type="button" data-h="btn" class="mb cl" :data-tone="agentOf(card.schedule?.start.agent)" :title="t('start.giveNow')" @click="giveWaiting(card)">{{ t("overview.lane.give") }}</button>
           <button type="button" data-h="btn" class="mb only" :aria-label="t('common.cancel')" :title="t('common.cancel')" @click="unschedule(card)"><Icon name="close" :size="11" /></button>
         </div>

@@ -4,7 +4,7 @@
  * (`Composer.vue`, `ChatCard.vue`), the dialogs (`dialogs/ChatDialogHost.vue`) and the surfaces
  * around them (Settings, Sessions, the Files window). Each side keeps to these shapes.
  */
-import type { InjectionKey, Ref } from "vue";
+import { shallowRef, type InjectionKey, type Ref } from "vue";
 
 import type { ChatInfo, ChatPending, ChatSettings, ChatState } from "./wire";
 
@@ -108,7 +108,8 @@ export type ComposerProps = {
  * terminal has ("Terminalde sürdür"); `settings` opens Settings › Claude › Sohbet.
  */
 export type ComposerEmits = {
-  send: [message: import("./wire").ChatOutgoing];
+  /** A message, and what puts it back in the box should it not go. */
+  send: [message: import("./wire").ChatOutgoing, putBack: () => void];
   shell: [line: string];
   interrupt: [];
   dialog: [open: ChatDialogOpen];
@@ -142,6 +143,9 @@ export type ComposerApi = {
 };
 
 /** Props of `ChatCard.vue`: one pending CLI request, drawn as its card. */
+/** The request whose answer wasn't taken last: its card, still there, can be answered again. */
+export const refusedAnswer = shallowRef<{ requestId: string } | null>(null);
+
 export type ChatCardProps = {
   id: number;
   path: string;

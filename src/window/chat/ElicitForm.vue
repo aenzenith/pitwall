@@ -89,7 +89,12 @@ function key(event: KeyboardEvent): boolean {
   return false;
 }
 
-defineExpose({ key });
+/** The answer wasn't taken: the card can be answered again. */
+function again(): void {
+  sent.value = null;
+}
+
+defineExpose({ key, again });
 </script>
 
 <template>

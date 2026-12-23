@@ -9,6 +9,7 @@ import { accountByIdOf, accountName } from "../../lib/accounts";
 import { agentName } from "../../lib/agents";
 import { assistantSettings, assistantView, closeDelta, delta, deltaOn, type DeltaMood } from "../../lib/assistant";
 import type { Shot } from "../../lib/cardImages";
+import { refusedAnswer } from "../../lib/chat/ui";
 import type { Attachment } from "../../lib/chat/composer";
 import { chatModel, forgetChat, keepHearing, loadChat, type ChatEntry, type ToolEntry } from "../../lib/chat/store";
 import { cancelTake, DELTA_TAKE, voiceUsable } from "../../lib/chat/voice";
@@ -1007,6 +1008,7 @@ async function answerPending(given: ChatAnswer): Promise<void> {
     if (model.value) model.value.pending = model.value.pending.filter((each) => each.requestId !== card.requestId);
   } catch (error) {
     failed.value = String(error);
+    refusedAnswer.value = { requestId: card.requestId };
     void loadChat(id, true);
   }
 }

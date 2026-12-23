@@ -4,7 +4,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import { mcpOf } from "../../lib/chat/cards";
-import type { ChatCardEmits, ChatCardProps } from "../../lib/chat/ui";
+import { refusedAnswer, type ChatCardEmits, type ChatCardProps } from "../../lib/chat/ui";
 import type { CanUseToolRequest, ChatAnswer, ElicitationRequest } from "../../lib/chat/wire";
 import { agentKey } from "../../lib/format";
 import { t } from "../../lib/i18n";
@@ -64,7 +64,13 @@ const icon = computed(() => (kind.value === "permission" ? "shield" : kind.value
 
 const folded = ref(false);
 const root = ref<HTMLElement | null>(null);
-const inner = ref<{ key: (event: KeyboardEvent) => boolean } | null>(null);
+const inner = ref<{ key: (event: KeyboardEvent) => boolean; again: () => void } | null>(null);
+watch(
+  refusedAnswer,
+  (refused) => {
+    if (refused?.requestId === props.pending.requestId) inner.value?.again();
+  },
+);
 
 /** The keyboard comes to a new card only from nowhere (the page itself) or from this chat's own
  * view, and not while a field of it holds words being written (the composer). A key meant for

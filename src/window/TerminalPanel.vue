@@ -1260,6 +1260,7 @@ async function openTerminal(
 ): Promise<boolean> {
   if (opening.value) return false;
   opening.value = true;
+  openError.value = null;
   try {
     // A new terminal is meant to be seen, and its shell starts at the open panel's size.
     if (collapsed.value) {
@@ -1281,6 +1282,9 @@ async function openTerminal(
     chooseTab(props.project.path, { kind: "terminal", id: view.id });
     if (prompt && !claude) void api.writeTerminal(view.id, `${prompt.replace(/\r?\n/g, "\r")}\r`).catch(() => undefined);
     return true;
+  } catch (error) {
+    openError.value = String(error);
+    return false;
   } finally {
     opening.value = false;
   }
@@ -2533,9 +2537,11 @@ function tabSession(term: TerminalView): { agent: Agent; id: string } | null {
 /** Why the last move of a tab's session to another account didn't go: under the terminals until
  * it is closed, the next move or the panel turning to another project. */
 const moveError = ref<string | null>(null);
+/** Why the last new tab didn't open (an agent turned off, a folder that is gone), the same way. */
+const openError = ref<string | null>(null);
 watch(
   () => props.project.path,
-  () => (moveError.value = null),
+  () => (moveError.value = openError.value = null),
 );
 
 /** The tab's menu's "Account ›" row (lib/accountMove): the account it runs with beside it, greyed
@@ -3667,6 +3673,14 @@ defineExpose({ openTerminal, closeShown });
         <Icon name="user" :size="13" />
         <span class="notice-text">{{ moveError }}</span>
         <button type="button" class="notice-x" :aria-label="t('common.close')" :title="t('common.close')" @click="moveError = null">×</button>
+      </div>
+    </Transition>
+    <!-- Why a new tab didn't open, until it is closed. -->
+    <Transition name="fade">
+      <div v-if="openError && !collapsed" class="notice" role="status">
+        <Icon name="terminal" :size="13" />
+        <span class="notice-text">{{ openError }}</span>
+        <button type="button" class="notice-x" :aria-label="t('common.close')" :title="t('common.close')" @click="openError = null">×</button>
       </div>
     </Transition>
     <!-- What the last send came to, once its window is gone: each tab left out by its name and
