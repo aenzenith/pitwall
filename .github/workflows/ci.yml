@@ -75,8 +75,9 @@ jobs:
       - name: Holder tests
         run: cargo test --manifest-path src-tauri/hold/Cargo.toml --locked
 
-      # On Windows cargo keeps what it runs in a job that ends with it, where no holder outlives
-      # anything: the tests of sessions that do are run again as programs of their own. One left
+      # On Windows cargo keeps what it runs in a job that ends with it, and the runner its steps in
+      # one that no process leaves: there no holder outlives anything. The tests of sessions that do
+      # are run again as programs of their own, outside both (`tools/ci/outside-job.ps1`). One left
       # out here fails: nothing else shows that a session outlives Pitwall on Windows.
       - name: Sessions outlive what started them
         if: runner.os == 'Windows'
@@ -84,13 +85,14 @@ jobs:
         working-directory: src-tauri
         run: |
           tests() { cargo test --no-run --message-format=json "$@" | jq -r 'select(.executable != null and .profile.test) | .executable' | tr -d '\r'; }
+          outside() { pwsh -NoProfile -File ../tools/ci/outside-job.ps1 "$@"; }
           hold=$(tests --manifest-path hold/Cargo.toml --locked --test hold_win)
           core=$(tests --lib)
-          "$hold" 2>&1 | tee hold.log
-          "$core" apart_tests kept_tests --nocapture 2>&1 | tee core.log
+          outside -Exe "$hold" -Log hold.log
+          outside -Exe "$core" -Log core.log -Arguments 'apart_tests kept_tests --nocapture'
           grep -q 'test result: ok. [1-9]' core.log
           if grep -iq 'left out' hold.log core.log; then
-            echo '::error::the tests of sessions that outlive Pitwall were left out: this runner keeps its steps in a job'
+            echo '::error::the tests of sessions that outlive Pitwall were left out: they ran in a job'
             exit 1
           fi
 
