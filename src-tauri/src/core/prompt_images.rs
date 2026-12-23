@@ -7,7 +7,8 @@
 //! `terminal.rs`). Only the bytes of an image are written
 //! (`board::decode_image`: by how they start), under names the core makes. Nothing else of them
 //! is kept: a folder goes once it is a day old, swept at a start and whenever another is written;
-//! the agent read its files at its first turn.
+//! the agent read its files at its first turn. The images a paired phone puts into a tab
+//! (`tab.image`, `core/phone/verbs.rs`) are written and swept the same way.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,6 +16,7 @@ use std::time::{Duration, SystemTime};
 
 use super::board::{decode_image, IMAGES_MAX};
 use super::Core;
+use crate::agent::Agent;
 use crate::i18n::t;
 use crate::start::{is_uuid, new_uuid};
 
@@ -35,8 +37,19 @@ impl Core {
         if images.len() > IMAGES_MAX {
             return Err(format!("at most {IMAGES_MAX} images"));
         }
-        let decoded = images.iter().map(|data| decode_image(data)).collect::<Result<Vec<_>, _>>()?;
+        let (dir, files) = self.save_images(images)?;
+        let mut text = prompt.map(|text| format!("{}\n\n", text.trim_end())).unwrap_or_default();
+        text.push_str(&t!("board.imagesPrompt"));
+        for (at, file) in files.iter().enumerate() {
+            text.push_str(&format!("\n[Image #{}] {}", at + 1, file.display()));
+        }
+        Ok((Some(text), Some(dir)))
+    }
 
+    /// `images` (`data:` URLs) written into a folder of their own, and the files in their order.
+    /// Refused whole, with nothing written, when one isn't an image.
+    pub(super) fn save_images(&self, images: &[String]) -> Result<(PathBuf, Vec<PathBuf>), String> {
+        let decoded = images.iter().map(|data| decode_image(data)).collect::<Result<Vec<_>, _>>()?;
         let root = self.cfg.settings_file.with_file_name(DIR);
         sweep(&root, SystemTime::now());
         let dir = root.join(new_uuid());
@@ -44,19 +57,50 @@ impl Core {
         private(&root);
         private(&dir);
 
-        let mut text = prompt.map(|text| format!("{}\n\n", text.trim_end())).unwrap_or_default();
-        text.push_str(&t!("board.imagesPrompt"));
+        let mut files = Vec::with_capacity(decoded.len());
         for (at, (kind, bytes)) in decoded.iter().enumerate() {
-            let n = at + 1;
-            let file = dir.join(format!("{n}.{}", kind.ext()));
+            let file = dir.join(format!("{}.{}", at + 1, kind.ext()));
             if let Err(error) = fs::write(&file, bytes) {
                 let _ = fs::remove_dir_all(&dir);
                 return Err(error.to_string());
             }
-            text.push_str(&format!("\n[Image #{n}] {}", file.display()));
+            files.push(file);
         }
-        Ok((Some(text), Some(dir)))
+        Ok((dir, files))
     }
+}
+
+/// The images in `files` as a phone's are pasted into a tab of `agent`'s (`tab.image`), with no
+/// Return: Claude Code and Codex take a pasted path of a picture for the picture itself, each in a
+/// paste of its own and its spaces guarded as a dropped file's are; Antigravity is told where they
+/// are, as in a first prompt.
+pub(super) fn pasted(agent: Agent, files: &[PathBuf]) -> String {
+    let paste = |text: String| format!("\x1b[200~{text}\x1b[201~");
+    files
+        .iter()
+        .enumerate()
+        .map(|(at, file)| {
+            let path = file.display().to_string();
+            match agent {
+                Agent::Antigravity => paste(format!("[Image #{}] {path} ", at + 1)),
+                _ => paste(guarded(&path)),
+            }
+        })
+        .collect()
+}
+
+/// A path as a terminal writes a file dropped on it.
+fn guarded(path: &str) -> String {
+    if cfg!(windows) {
+        return if path.contains(' ') { format!("\"{path}\"") } else { path.to_string() };
+    }
+    path.chars().fold(String::with_capacity(path.len()), |mut out, c| {
+        if c.is_ascii() && !c.is_ascii_alphanumeric() && !matches!(c, '/' | '.' | '_' | '-') {
+            out.push('\\');
+        }
+        out.push(c);
+        out
+    })
 }
 
 /// Deletes the start folders under `root` (named as the core names them) last written a day or
@@ -141,5 +185,15 @@ mod tests {
         sweep(&root, day);
         assert!(!dir.exists());
         assert!(stray.exists());
+    }
+
+    #[test]
+    fn a_phones_images_are_pasted_by_their_paths_with_no_return() {
+        let files = [PathBuf::from("/a/App Support/x$(id)/1.jpg"), PathBuf::from("/a/2.png")];
+        // A paste each, nothing of a path left bare to a shell, and never a Return.
+        assert_eq!(pasted(Agent::Claude, &files), "\x1b[200~/a/App\\ Support/x\\$\\(id\\)/1.jpg\x1b[201~\x1b[200~/a/2.png\x1b[201~");
+        for agent in Agent::ALL {
+            assert!(!pasted(agent, &files).contains(['\r', '\n']));
+        }
     }
 }

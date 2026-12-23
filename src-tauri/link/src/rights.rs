@@ -134,6 +134,7 @@ pub const VERBS: &[Verb] = &[
     verb("tab.write", T(Terminal::Write), true),
     verb("tab.input", Grant, false),
     verb("tab.paste", Grant, false),
+    verb("tab.image", Grant, false),
     verb("tab.fit", Grant, false),
     verb("chat.send", Grant, false),
     verb("chat.stop", Grant, false),

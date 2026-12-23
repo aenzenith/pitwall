@@ -12,10 +12,11 @@ use serde_json::{json, Value};
 use super::conn::Conn;
 use super::{project_key, screen};
 use crate::agent::Agent;
-use crate::chat::wire::ChatOutgoing;
-use crate::core::board::{Card, Column, Give};
+use crate::chat::wire::{ChatOutgoing, OutImage};
+use crate::core::board::{decode_image, Card, Column, Give};
 use crate::core::laps::Place;
 use crate::core::output::MARKER;
+use crate::core::prompt_images;
 use crate::core::routing::Origin;
 use crate::core::Core;
 
@@ -66,6 +67,35 @@ fn u64_arg(args: &Value, name: &str) -> Result<u64, (&'static str, String)> {
 
 fn bool_arg(args: &Value, name: &str) -> Result<bool, (&'static str, String)> {
     args.get(name).and_then(Value::as_bool).ok_or_else(|| fail("bad"))
+}
+
+/// Images one message or one paste of a phone's carries at most.
+const IMAGES_MAX: usize = 4;
+/// What they weigh together at most, as base64: well under a message of the line
+/// (`pitwall_link::wire::MAX_MESSAGE`). The phone scales them before it sends them.
+const IMAGES_BYTES: usize = 6 << 20;
+
+/// The images (`data:` URLs) a phone gave under `images`; none without the word.
+fn images_arg(args: &Value) -> Result<Vec<String>, (&'static str, String)> {
+    let Some(given) = args.get("images") else {
+        return Ok(Vec::new());
+    };
+    let given = given.as_array().ok_or_else(|| fail("bad"))?;
+    if given.len() > IMAGES_MAX {
+        return Err(fail("limit"));
+    }
+    let images = given.iter().map(|each| each.as_str().map(str::to_string).ok_or_else(|| fail("bad"))).collect::<Result<Vec<_>, _>>()?;
+    if images.iter().map(String::len).sum::<usize>() > IMAGES_BYTES {
+        return Err(fail("limit"));
+    }
+    Ok(images)
+}
+
+/// An image as a chat's message carries it: what its bytes say it is, never what the phone said.
+fn chat_image(data: &str) -> Result<OutImage, (&'static str, String)> {
+    let (kind, _) = decode_image(data).map_err(|_| fail("bad"))?;
+    let (_, encoded) = data.split_once(";base64,").ok_or_else(|| fail("bad"))?;
+    Ok(OutImage { media_type: kind.mime().into(), data: encoded.to_string() })
 }
 
 /// A line of text a phone gave: no control character, `max` characters at most.
@@ -246,6 +276,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 // What it takes of the phone's answers: 1, every answer the window's own gives
                 // (a chat card's whole, a terminal dialog's every seen choice and free words).
                 "asks": 1,
+                // It takes images with a chat's message and into an agent's terminal
+                // (`chat.send`'s `images`, `tab.image`).
+                "images": 1,
             }))
         }
         "ping" => Ok(json!({})),
@@ -779,6 +812,35 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             }
             Ok(json!({}))
         }
+        // Pictures for the agent in a terminal, which sees one only as a file: written beside the
+        // settings for a day (`prompt_images`), their paths pasted into its box with no Return.
+        "tab.image" => {
+            let images = images_arg(args)?;
+            if images.is_empty() {
+                return Err(fail("bad"));
+            }
+            let (tab, row) = core.phone_tab(args)?;
+            let agent = Agent::of_tab(&row.kind).ok_or_else(|| fail("bad"))?;
+            if !conn.rate_keys(16 * 1024) {
+                return Err(fail("limit"));
+            }
+            let (idle, max) = core.phone_grant_limits();
+            conn.live_grant(tab, idle, max).map_err(fail)?;
+            phone_unrest(core, tab)?;
+            let (dir, files) = core.save_images(&images).map_err(|_| fail("bad"))?;
+            // Judged after the files are written, right before the paste.
+            let put = conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail).and_then(|()| phone_agent_reads(core, conn, tab)).and_then(|()| {
+                if core.phone_write(tab, &prompt_images::pasted(agent, &files)) {
+                    Ok(json!({}))
+                } else {
+                    Err(fail("busy"))
+                }
+            });
+            if put.is_err() {
+                let _ = std::fs::remove_dir_all(&dir);
+            }
+            put
+        }
         "tab.fit" => {
             let tab = u64_arg(args, "tab")?;
             // The user's fit turned off: the Mac's own size again.
@@ -809,7 +871,8 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         "chat.send" => {
             let tab = u64_arg(args, "tab")?;
             let text = str_arg(args, "text")?;
-            if text.trim().is_empty() || text.chars().count() > 16_000 {
+            let images = images_arg(args)?;
+            if (text.trim().is_empty() && images.is_empty()) || text.chars().count() > 16_000 {
                 return Err(fail("bad"));
             }
             // A chat's own way: its tab must be a chat, and nothing of it is kept as a terminal's
@@ -818,12 +881,13 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             if Agent::of_chat(&row.kind).is_none() {
                 return Err(fail("bad"));
             }
-            if !conn.rate_keys(text.len().min(16 * 1024)) {
+            if !conn.rate_keys(if images.is_empty() { text.len().min(16 * 1024) } else { 16 * 1024 }) {
                 return Err(fail("limit"));
             }
             let (idle, max) = core.phone_grant_limits();
             conn.live_grant(tab, idle, max).map_err(fail)?;
-            let message = ChatOutgoing { text: text.to_string(), images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false };
+            let images = images.iter().map(|data| chat_image(data)).collect::<Result<Vec<_>, _>>()?;
+            let message = ChatOutgoing { text: text.to_string(), images, documents: Vec::new(), priority: "next".into(), pasted: false };
             core.chat_send(tab, message).map_err(|error| failed("refused", error))?;
             // Only a message the chat took counts against the grant's idle minutes.
             let _ = conn.grant_holds(tab, idle, max);
@@ -1120,5 +1184,21 @@ mod tests {
         for batch in [&lines[1..2], &lines[2..3], &lines[1..4]] {
             assert!(phone_lines(batch, &launch).iter().all(|line| !line.contains("secret") && !line.contains("/Users/")));
         }
+    }
+
+    /// A phone's file is taken only for a picture by its own bytes, few and light enough for the
+    /// line, whatever type the phone gives it.
+    #[test]
+    fn only_a_few_real_pictures_come_from_a_phone() {
+        let code = |args: Value| images_arg(&args).map(|images| images.len()).map_err(|(code, _)| code);
+        assert_eq!(code(json!({})), Ok(0));
+        assert_eq!(code(json!({ "images": ["a", "b", "c", "d"] })), Ok(4));
+        assert_eq!(code(json!({ "images": ["a", "b", "c", "d", "e"] })), Err("limit"));
+        assert_eq!(code(json!({ "images": ["x".repeat(IMAGES_BYTES + 1)] })), Err("limit"));
+        assert_eq!(code(json!({ "images": [1] })), Err("bad"));
+        // A script that says it is a picture.
+        assert_eq!(chat_image("data:image/png;base64,IyEvYmluL3NoCg==").unwrap_err().0, "bad");
+        let jpeg = chat_image("data:image/png;base64,/9j/4AAQSkZJRg==").unwrap();
+        assert_eq!((jpeg.media_type.as_str(), jpeg.data.as_str()), ("image/jpeg", "/9j/4AAQSkZJRg=="));
     }
 }

@@ -23,6 +23,27 @@
       }
     },
     {
+      "kind": "new",
+      "title": {
+        "en": "Send photos from your phone",
+        "tr": "Telefondan fotoğraf gönder",
+        "de": "Fotos vom Handy senden",
+        "es": "Envía fotos desde el teléfono",
+        "ru": "Отправляйте фото с телефона",
+        "ja": "スマホから写真を送れます",
+        "zh-Hans": "从手机发送照片"
+      },
+      "body": {
+        "en": "Pick a few images in the phone app and send them straight into a chat, or drop them into the box of an agent in a terminal.",
+        "tr": "Telefon uygulamasında birkaç görsel seç; sohbete mesajınla birlikte gönder ya da terminaldeki ajanın kutusuna bırak.",
+        "de": "Such in der Handy-App ein paar Bilder aus und schick sie direkt in einen Chat oder leg sie einem Agenten im Terminal ins Eingabefeld.",
+        "es": "Elige unas cuantas imágenes en la app móvil y mándalas a un chat, o déjalas en el cuadro de un agente en la terminal.",
+        "ru": "Выберите несколько картинок в мобильном приложении и отправьте их прямо в чат или вставьте в поле агента в терминале.",
+        "ja": "モバイルアプリで画像を選んで、そのままチャットに送れます。ターミナルで動くエージェントの入力欄にも入れられます。",
+        "zh-Hans": "在手机应用里选几张图片，直接发到对话里，或者放进终端中智能体的输入框。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Fixed: the .msi left its hooks behind",

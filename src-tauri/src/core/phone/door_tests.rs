@@ -239,6 +239,7 @@ fn only_a_paired_key_comes_in_and_acts_are_signed_and_ranked() {
     assert_eq!(err(&line.act(&phone, &phone.act, "server.start", json!({ "project": "x" }))).as_deref(), Some("gone"));
     // Keys without a grant: refused.
     assert_eq!(err(&line.call("tab.input", json!({ "tab": 1, "data": "x" }))).as_deref(), Some("grant"));
+    assert_eq!(err(&line.call("tab.image", json!({ "tab": 1, "images": ["data:image/png;base64,iVBORw0KGgo="] }))).as_deref(), Some("grant"));
     // A second connection of the same phone takes the first one's place.
     let mut second = daily(&core, port, &phone.noise, &phone.device).unwrap();
     assert_eq!(second.call("hello", json!({})).unwrap()["ok"], true);

@@ -340,6 +340,13 @@ impl Conn {
         let Some(watch) = state.chats.get_mut(&id) else {
             return;
         };
+        let light: Vec<Value>;
+        let frames = if frames.iter().any(has_pictures) {
+            light = frames.iter().cloned().map(without_pictures).collect();
+            &light[..]
+        } else {
+            frames
+        };
         match watch.floor {
             None => {
                 watch.pending.push((seq, frames.to_vec()));
@@ -1177,6 +1184,22 @@ fn handle(core: &Arc<Core>, conn: &Arc<Conn>, bytes: &[u8]) {
     conn.reply(id, result);
 }
 
+/// Whether `frame` echoes a message with its images' data in it.
+fn has_pictures(frame: &Value) -> bool {
+    frame.get("kind").and_then(Value::as_str) == Some("sent") && frame.pointer("/message/images").and_then(Value::as_array).is_some_and(|images| !images.is_empty())
+}
+
+/// Such a frame as a phone gets it: how many images the message had, never their data, which would
+/// fill the phone's queue (`QUEUE_MAX`) and cut its line.
+fn without_pictures(mut frame: Value) -> Value {
+    if has_pictures(&frame) {
+        for image in frame.pointer_mut("/message/images").and_then(Value::as_array_mut).into_iter().flatten() {
+            *image = json!({ "mediaType": image.get("mediaType"), "data": null, "omitted": true });
+        }
+    }
+    frame
+}
+
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
@@ -1357,5 +1380,15 @@ pub(super) mod tests {
         // Another tab's keys never ride on this grant.
         assert!(conn.open_grant(5));
         assert_eq!(conn.keys_ok(6, None, None, yes), Err("grant"));
+    }
+
+    /// The echo of a message with pictures reaches a phone without their data, which would fill
+    /// its queue and cut its line.
+    #[test]
+    fn a_phone_is_never_sent_a_messages_pictures() {
+        let sent = json!({ "type": "pitwall", "kind": "sent", "message": { "text": "look", "images": [{ "mediaType": "image/jpeg", "data": "AAAA" }] } });
+        assert!(has_pictures(&sent));
+        let light = without_pictures(sent);
+        assert_eq!(light["message"], json!({ "text": "look", "images": [{ "mediaType": "image/jpeg", "data": null, "omitted": true }] }));
     }
 }
