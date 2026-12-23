@@ -2,7 +2,7 @@ import { ref, watch, type InjectionKey, type Ref } from "vue";
 
 import { holding } from "./holding";
 import { api } from "./store";
-import type { Agent } from "./types";
+import { isAgent, type Agent } from "./types";
 
 /**
  * The panel along the window's bottom (window/TerminalPanel), under every page: one project's
@@ -75,7 +75,7 @@ export type PanelAsk =
   | { kind: "reveal"; path: string; id: number }
   | { kind: "new"; path: string; claude: boolean; account: string | null; agent: Agent }
   | { kind: "shell"; path: string }
-  | { kind: "plus"; path: string; what: "chat" | Agent }
+  | { kind: "plus"; path: string; what: PlusKind }
   /** ⌘T in the main window: the keyboard into the panel there (`focusPanel`). */
   | { kind: "focus" };
 
@@ -273,12 +273,20 @@ export function openInPanel(path: string, claude: boolean, account: string | nul
   openRequest.value = { path, claude, account, agent, at: Date.now() };
 }
 
+/** What "+" opens beside a shell: a chat with the agent named (none: Claude), or an agent's
+ * terminal. */
+export type PlusKind = "chat" | `chat:${Agent}` | Agent;
+
+export function isPlusKind(what: string): what is PlusKind {
+  return what === "chat" || isAgent(what) || (what.startsWith("chat:") && isAgent(what.slice(5)));
+}
+
 /** A new session asked for from a lane of the Overview (its "Yeni oturum"): the panel's project
  * becomes `path` and opens it as its "+" menu would, a Claude or Codex terminal or a chat. Whoever
  * opens it clears it. */
-export const plusRequest = ref<{ path: string; what: "chat" | Agent; at: number } | null>(null);
+export const plusRequest = ref<{ path: string; what: PlusKind; at: number } | null>(null);
 
-export function openAsPlus(path: string, what: "chat" | Agent): void {
+export function openAsPlus(path: string, what: PlusKind): void {
   if (panelAway()) return askAway({ kind: "plus", path, what }, true);
   panelAsks.value++;
   panelPath.value = path;

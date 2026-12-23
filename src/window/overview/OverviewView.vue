@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 
 import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
-import { agentOn, agentsFor } from "../../lib/agents";
+import { agentsFor } from "../../lib/agents";
 import { inDelta } from "../../lib/assistant";
 import { clock } from "../../lib/day";
 import { showFiles, toggleFiles } from "../../lib/explorer";
@@ -23,7 +23,7 @@ import { HOURS_LEAST, HOURS_MOST, road } from "../../lib/night/road";
 import { pickRequest } from "../../lib/open";
 import { agentTitle, ahead, fuels, isWait, lanes, lapList, lapOn, radio, tower, trayAgent, type Lane, type Serving } from "../../lib/overview";
 import type { View } from "../../lib/pages";
-import { openAsPlus, openPanelOn, panelOver, panelPicked, panelTyping, terminalRequest, usePanelFollow } from "../../lib/panel";
+import { isPlusKind, openAsPlus, openPanelOn, panelOver, panelPicked, panelTyping, terminalRequest, usePanelFollow, type PlusKind } from "../../lib/panel";
 import { dragRegion, isMac, isWindows, keys } from "../../lib/platform";
 import { projectAgent, projectForeign } from "../../lib/start";
 import { api, board, laps as lapState, now, sessions, snapshot } from "../../lib/store";
@@ -575,7 +575,7 @@ type RowId = "new" | "terminal" | "files" | "editor" | "server" | "card" | "lap"
 type RowIcon = "plus" | "terminal" | "folder" | "editor" | "server" | "play" | "board" | "laps";
 type StackRow = { id: RowId; icon: RowIcon; label: string; key: string; menu: "new" | "server" | null; run: boolean; inert: boolean };
 /** What a row or a menu's item does. */
-type StackAct = Agent | "chat" | "terminal" | "files" | "editor" | "start" | "stop" | "restart" | "card" | "lap" | "reveal";
+type StackAct = PlusKind | "terminal" | "files" | "editor" | "start" | "stop" | "restart" | "card" | "lap" | "reveal";
 
 /** The icons the road draws in points of light, sampled from the app's own (`sampleGlyphs`). */
 const GLYPH_ICONS: RowIcon[] = ["plus", "terminal", "folder", "editor", "server", "play", "board", "laps"];
@@ -656,14 +656,15 @@ const chipRow = computed(() => (menu.value ? -1 : hotRow.value >= 0 ? hotRow.val
 const chipOf = computed(() => stackRows.value[chipRow.value] ?? null);
 
 /** The items of the new-session menu, as the panel's "+" offers them: the agents that are on, and a
- * chat while Claude is; the project's own agent marked with N. */
+ * chat with each that has one; the project's own agent marked with N. */
 const newItems = computed(() => {
   const lane = stackLane.value;
   if (!lane) return [];
   const own = projectForeign(lane.project) ? null : projectAgent(lane.project);
-  const out: Array<{ act: Agent | "chat"; label: string; key: string }> = [];
+  const out: Array<{ act: PlusKind; label: string; key: string }> = [];
   for (const agent of agentsFor("tab")) out.push({ act: agent, label: t(partOf(agent).newTab), key: own === agent ? "N" : "" });
-  if (agentOn("claude")) out.push({ act: "chat", label: t("chat.new"), key: "" });
+  const chats = agentsFor("chat");
+  for (const agent of chats) out.push({ act: `chat:${agent}`, label: chats.length > 1 ? `${t("chat.new")} · ${t(partOf(agent).newChat)}` : t("chat.new"), key: "" });
   return out;
 });
 
@@ -678,7 +679,7 @@ function cardAdded(card: Card): void {
 function runAct(act: StackAct, path: string): void {
   const lane = lanes.value.find((each) => each.path === path);
   if (!lane) return;
-  if (act === "chat" || isAgent(act)) return openAsPlus(path, act);
+  if (isPlusKind(act)) return openAsPlus(path, act);
   if (act === "terminal") return openPanelOn(path);
   if (act === "files") return showFiles(path);
   if (act === "editor") return void api.openEditor(path).catch(() => undefined);
@@ -1354,7 +1355,7 @@ onBeforeUnmount(() => {
     <div v-if="menu" ref="menuEl" class="smenu" data-hroot="menu" data-h="pane" data-cut="6 6 6 6" role="menu" style="visibility: hidden">
       <template v-if="menu.kind === 'new'">
         <button v-for="item in newItems" :key="item.act" type="button" class="mi" data-h="row" role="menuitem" tabindex="-1" @focus="litRow($event, true)" @blur="litRow($event, false)" @click="pickItem(item.act, $event)">
-          <AgentMark v-if="item.act !== 'chat'" :agent="item.act" :size="13" />
+          <AgentMark v-if="isAgent(item.act)" :agent="item.act" :size="13" />
           <Icon v-else name="chat" :size="14" />
           <span class="ml">{{ item.label }}</span>
           <span class="kb">{{ item.key }}</span>

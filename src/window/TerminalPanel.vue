@@ -78,6 +78,7 @@ import {
   PANEL_MIN,
   PANEL_OPEN,
   type PanelStand,
+  type PlusKind,
 } from "../lib/panel";
 import { keepCard, standPanel } from "../lib/panelStand";
 import {
@@ -138,7 +139,7 @@ import { firstPick, SEND_KEY, sendBox, sendCounts, sendKey, sendLocks, type Skip
 import { doubleClickAgent, terminalSettings } from "../lib/terminalSettings";
 import { attach, findKey, finds, findStep, fitView, focusView, lent, measure, openFind, paneKeys, showTabs, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
-import { isAgent } from "../lib/types";
+import { agentOf, isAgent } from "../lib/types";
 import type { Agent, AgentStartChoice, ChatStartChoice, Project, SessionRow, ShellChoice, TerminalShells, TerminalView } from "../lib/types";
 import { foldInto, growFrom, letKitGo, swapBox } from "../lib/winMotion";
 import AddMenu from "./AddMenu.vue";
@@ -1047,11 +1048,12 @@ async function turnTo(path: string): Promise<boolean> {
 }
 
 /** The menu's "New tab", "New chat", "New Claude", "New Codex": opened as "+" opens them. */
-async function openFromMenu(path: string, kind: "shell" | "chat" | Agent): Promise<void> {
+async function openFromMenu(path: string, kind: "shell" | PlusKind): Promise<void> {
   if (!(await turnTo(path))) return;
   if (kind === "shell") void openTerminal(false);
   else if (kind === "chat") void openChat();
-  else void openTerminal(true, ownStart(kind));
+  else if (isAgent(kind)) void openTerminal(true, ownStart(kind));
+  else void openChat(null, null, null, null, false, agentOf(kind.slice(5)));
 }
 
 /** The dev server's output, in the panel; shown already, it stays. */

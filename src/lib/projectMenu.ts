@@ -1,7 +1,8 @@
 import { emitTo } from "@tauri-apps/api/event";
 
 import type Icon from "../components/Icon.vue";
-import { agentOn } from "./agents";
+import { partOf } from "./agentParts";
+import { agentsFor } from "./agents";
 import { deltaIsOn } from "./deltaAsk";
 import { phase } from "./format";
 import { t } from "./i18n";
@@ -56,12 +57,15 @@ export type ProjectMenuItem = {
 };
 export type ProjectMenuEntry = { kind: "head"; key: string; label: string; dot: MenuDot; meta?: string } | { kind: "sep"; key: string } | ProjectMenuItem;
 
+/** A new tab's kind: a shell, a chat with the agent named, or an agent's terminal. */
+export type OpenKind = "shell" | `chat:${Agent}` | Agent;
+
 /** What a row does that the window it is in does its own way. */
 export type ProjectMenuActs = {
   /** The dev server's output, in the panel. */
   output: (path: string) => void;
   /** A new tab of the project's: a shell, a chat or an agent's session, as "+" opens them. */
-  open: (path: string, kind: "shell" | "chat" | Agent) => void;
+  open: (path: string, kind: OpenKind) => void;
   files: (path: string) => void;
   settings: (path: string) => void;
   newCommand: (path: string) => void;
@@ -120,14 +124,16 @@ function linksSub(p: Project): ProjectMenuSubEntry[] {
   }));
 }
 
-/** A new tab: a shell, then a chat and each agent that is on, as "+" lists them. */
+/** A new tab: a shell, then a chat with each agent that has one and each agent's terminal, as "+"
+ * lists them. */
 function terminalSub(path: string, acts: ProjectMenuActs): ProjectMenuSubItem[] {
   const made: ProjectMenuSubItem[] = [{ kind: "item", key: "shell", label: t("terminal.newTab"), icon: "terminal", enabled: true, run: () => acts.open(path, "shell") }];
-  if (agentOn("claude")) {
-    made.push({ kind: "item", key: "chat", label: t("chat.new"), icon: "chat", enabled: true, run: () => acts.open(path, "chat") });
-    made.push({ kind: "item", key: "claude", label: t("terminal.newClaude"), agent: "claude", enabled: true, run: () => acts.open(path, "claude") });
+  const chats = agentsFor("chat");
+  for (const agent of chats) {
+    const label = chats.length > 1 ? `${t("chat.new")} · ${t(partOf(agent).newChat)}` : t("chat.new");
+    made.push({ kind: "item", key: `chat-${agent}`, label, icon: "chat", enabled: true, run: () => acts.open(path, `chat:${agent}`) });
   }
-  if (agentOn("codex")) made.push({ kind: "item", key: "codex", label: t("terminal.newCodex"), agent: "codex", enabled: true, run: () => acts.open(path, "codex") });
+  for (const agent of agentsFor("tab")) made.push({ kind: "item", key: agent, label: t(partOf(agent).newTab), agent, enabled: true, run: () => acts.open(path, agent) });
   return made;
 }
 
@@ -244,7 +250,7 @@ export function projectMenuEntries(target: ProjectMenuTarget, project: Project |
 
 /** What a window other than Pitwall's own asks of it from a project's menu (`project-act`): done
  * there (WindowApp), its window brought up. */
-export type ProjectAct = { path: string; act: "output" | "files" | "settings" | "newCommand" | "lap" | "delta" | "shell" | "chat" | Agent };
+export type ProjectAct = { path: string; act: "output" | "files" | "settings" | "newCommand" | "lap" | "delta" | OpenKind };
 
 function inMain(ask: ProjectAct): void {
   void emitTo("main", "project-act", ask);

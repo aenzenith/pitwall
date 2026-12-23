@@ -2,6 +2,27 @@
   "since": "1.47.0",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Start a Codex chat from more menus",
+        "tr": "Codex sohbeti artık daha çok menüden açılıyor",
+        "de": "Codex-Chat aus mehr Menüs starten",
+        "es": "Abre un chat de Codex desde más menús",
+        "ru": "Чат с Codex теперь в других меню",
+        "ja": "Codex のチャットをほかのメニューからも",
+        "zh-Hans": "更多菜单里可以开始 Codex 对话"
+      },
+      "body": {
+        "en": "A project's right-click menu and the Overview's new session menu now offer a Codex chat beside a Claude one.",
+        "tr": "Projenin sağ tık menüsünde ve Genel bakış'ın yeni oturum menüsünde, Claude sohbetinin yanında Codex sohbeti de var.",
+        "de": "Das Kontextmenü eines Projekts und das Menü für neue Sitzungen in der Übersicht bieten jetzt neben Claude auch einen Codex-Chat an.",
+        "es": "El menú contextual de un proyecto y el de nueva sesión de la Vista general ofrecen ahora un chat de Codex junto al de Claude.",
+        "ru": "В контекстном меню проекта и в меню новой сессии на обзоре рядом с чатом Claude появился чат Codex.",
+        "ja": "プロジェクトの右クリックメニューと概要の新しいセッションメニューで、Claude と並んで Codex のチャットも選べます。",
+        "zh-Hans": "项目的右键菜单和总览的新会话菜单里，除了 Claude 对话，现在也能选 Codex 对话。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Fixed: Mac words on Windows and Linux",
