@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.48.0](https://github.com/aenzenith/pitwall/compare/v1.47.0...v1.48.0) (2026-12-23)
+
+
+### Features
+
+* **chat:** a Codex chat can be started from a project's menu and the Overview ([c2b0dbd](https://github.com/aenzenith/pitwall/commit/c2b0dbd30523de05b0e5c76adca5e634e0ffa21c))
+* **phone:** images can be sent from the phone into a chat or an agent's terminal ([cb63f75](https://github.com/aenzenith/pitwall/commit/cb63f7579d5df83a5471d529c67c23910e765ea9))
+* **phone:** the phone app pairs with Pitwall on Windows ([742d6d6](https://github.com/aenzenith/pitwall/commit/742d6d6d07f3f46bdde9efd0c3d7a32fd983f03a))
+* **windows:** terminals and chats outlive Pitwall on Windows ([40b1801](https://github.com/aenzenith/pitwall/commit/40b1801018bd025d96cb71b39ade1aff22eb4ceb))
+
+
+### Bug Fixes
+
+* **agents:** Codex is no longer taken for done in the middle of its turn ([d440200](https://github.com/aenzenith/pitwall/commit/d440200ce481b5976ba559abe99a48b8f71a606f))
+* **chat:** a message, an answer or a tab that didn't go is no longer lost without a word ([1b31233](https://github.com/aenzenith/pitwall/commit/1b312331af652f4d817cd2e23165286991bb0ab1))
+* **checkpoint:** old runs and reviews are no longer told as news after a failed read ([09bdb6b](https://github.com/aenzenith/pitwall/commit/09bdb6b6b0e1123280c84675f9d76abf8f1646de))
+* **input:** the Enter that ends a composition no longer sends, saves or answers ([46ed865](https://github.com/aenzenith/pitwall/commit/46ed865f39e4ff124d10f06455ccaec590127d7b))
+* **laps:** a lap held for the week's fuel waits for the week's refill ([164463f](https://github.com/aenzenith/pitwall/commit/164463ff1a08b026b0f7aa621571a0bb787ac51d))
+* **mail:** files of a forward that was closed no longer take up the room of new attachments ([8be34ed](https://github.com/aenzenith/pitwall/commit/8be34ed3b33cb6baeba332dad62af1aed76a3eb7))
+* **mail:** forwards keep their attachments and mail that came while away is announced ([cf2dd09](https://github.com/aenzenith/pitwall/commit/cf2dd09dba5e1895d27cac668c9a0a7808f130c1))
+* **phone:** a key pressed right after sending images is no longer refused ([3be0b16](https://github.com/aenzenith/pitwall/commit/3be0b16eda533b37067bb7f31a61facdc27087a1))
+* **phone:** a phone's connection ends on time on Windows too ([4f806e4](https://github.com/aenzenith/pitwall/commit/4f806e4cc60636cb3dd3d0e16f949354788f2a60))
+* **platform:** Windows and Linux no longer read Mac words or offer switches that do nothing ([778d84b](https://github.com/aenzenith/pitwall/commit/778d84b4e128715d18ffd85812cb07192fa95a97))
+* **windows:** a kept tab whose holder is gone is opened again after a restart ([e794a0c](https://github.com/aenzenith/pitwall/commit/e794a0cdf3ef27e9f9c5aa7dae235a479b369394))
+* **windows:** uninstalling the .msi takes Pitwall's hooks and radio out of the agents ([3b47417](https://github.com/aenzenith/pitwall/commit/3b474178b547d8c25e99bde45e4f6360d5cdab6d))
+
+
+### Performance
+
+* the checkpoint, Mail, file comparison and the phone's door do less work ([bcdd273](https://github.com/aenzenith/pitwall/commit/bcdd273df9faaafc8921ec70a28c9341db9eeec5))
+
 ## [1.47.0](https://github.com/aenzenith/pitwall/compare/v1.46.1...v1.47.0) (2026-12-22)
 
 
