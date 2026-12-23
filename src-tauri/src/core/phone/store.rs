@@ -92,6 +92,21 @@ pub(super) struct Store {
     devices: Vec<Device>,
     /// The key is in its file (a new one is written once the door is on, `keep`).
     saved: bool,
+    /// The files were written by this run, so they are known to be the user's alone (Windows,
+    /// where one put there otherwise takes its folder's access list; `keep`).
+    guarded: bool,
+    /// A file is there and couldn't be read: nothing is written over it and the door stays shut
+    /// until it can (`keep` reads it again).
+    unread: bool,
+}
+
+/// What file `path` holds, none when there is no such file.
+fn read(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Writes `bytes` to `path` readable by the user alone, through a file beside it.
@@ -108,14 +123,20 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// `write_private`'s file: made new at `temp`, readable by the user alone, then put in `path`'s place.
 fn write_new(temp: &Path, path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(temp).map_err(|error| error.to_string())?;
+    // On Windows a file takes its folder's access list, so this one is made with its own.
+    #[cfg(windows)]
+    let mut file = super::private_win::create_private(temp).map_err(|error| error.to_string())?;
+    #[cfg(not(windows))]
+    let mut file = {
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        options.open(temp).map_err(|error| error.to_string())?
+    };
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -123,6 +144,7 @@ fn write_new(temp: &Path, path: &Path, bytes: &[u8]) -> Result<(), String> {
     }
     file.write_all(bytes).map_err(|error| error.to_string())?;
     file.sync_all().map_err(|error| error.to_string())?;
+    drop(file);
     fs::rename(temp, path).map_err(|error| error.to_string())
 }
 
@@ -135,7 +157,11 @@ fn set_aside(path: &Path) {
 impl Store {
     pub fn load(dir: &Path) -> Store {
         let key_path = dir.join(KEY_FILE);
-        let key = match fs::read(&key_path).ok().map(|bytes| serde_json::from_slice::<KeyFile>(&bytes)) {
+        let devices_path = dir.join(DEVICES_FILE);
+        let (Ok(key_file), Ok(devices_file)) = (read(&key_path), read(&devices_path)) else {
+            return Store { dir: dir.to_path_buf(), key: keypair().expect("a key pair"), devices: Vec::new(), saved: false, guarded: false, unread: true };
+        };
+        let key = match key_file.map(|bytes| serde_json::from_slice::<KeyFile>(&bytes)) {
             Some(Ok(file)) => {
                 let private = pitwall_link::unb64(&file.private).and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
                 let public = pitwall_link::unb64(&file.public).and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
@@ -153,8 +179,7 @@ impl Store {
             }
             None => None,
         };
-        let devices_path = dir.join(DEVICES_FILE);
-        let devices = match fs::read(&devices_path).ok().map(|bytes| serde_json::from_slice::<DevicesFile>(&bytes)) {
+        let devices = match devices_file.map(|bytes| serde_json::from_slice::<DevicesFile>(&bytes)) {
             Some(Ok(file)) => file.devices,
             Some(Err(_)) => {
                 set_aside(&devices_path);
@@ -162,7 +187,7 @@ impl Store {
             }
             None => Vec::new(),
         };
-        let mut store = Store { dir: dir.to_path_buf(), key: key.clone().unwrap_or_else(|| keypair().expect("a key pair")), devices, saved: key.is_some() };
+        let mut store = Store { dir: dir.to_path_buf(), key: key.clone().unwrap_or_else(|| keypair().expect("a key pair")), devices, saved: key.is_some(), guarded: false, unread: false };
         if key.is_none() && !store.devices.is_empty() {
             // A new key: phones paired with an old one can't come in any more.
             store.devices.clear();
@@ -172,13 +197,36 @@ impl Store {
     }
 
     /// Writes a new key into its file, once: nothing is written while the door was never on.
-    pub fn keep(&mut self) {
+    /// Whether the door may open: never while a file of its can't be read, and on Windows only
+    /// once both were written anew since the door was last shut (`shut`) with an access list of
+    /// their own, since one that came there otherwise (a copy put back) may be read by others.
+    pub fn keep(&mut self) -> bool {
+        if self.unread {
+            *self = Store::load(&self.dir);
+            if self.unread {
+                return false;
+            }
+        }
+        if cfg!(windows) && !self.guarded {
+            self.guarded = self.save_key().is_ok() && self.save_devices().is_ok();
+            self.saved |= self.guarded;
+            return self.guarded;
+        }
         if !self.saved && self.save_key().is_ok() {
             self.saved = true;
         }
+        true
+    }
+
+    /// The door shut: its files are looked after anew before it opens again.
+    pub fn shut(&mut self) {
+        self.guarded = false;
     }
 
     fn save_key(&self) -> Result<(), String> {
+        if self.unread {
+            return Err("unread".into());
+        }
         let _ = fs::create_dir_all(&self.dir);
         let file = KeyFile { private: pitwall_link::b64(&self.key.private), public: pitwall_link::b64(&self.key.public) };
         write_private(&self.dir.join(KEY_FILE), &serde_json::to_vec(&file).map_err(|error| error.to_string())?)
@@ -189,6 +237,9 @@ impl Store {
     }
 
     fn write_devices(&self, devices: &[Device]) -> Result<(), String> {
+        if self.unread {
+            return Err("unread".into());
+        }
         let _ = fs::create_dir_all(&self.dir);
         let file = DevicesFile { devices: devices.to_vec() };
         write_private(&self.dir.join(DEVICES_FILE), &serde_json::to_vec_pretty(&file).map_err(|error| error.to_string())?)
@@ -225,8 +276,7 @@ impl Store {
             return Err("full".into());
         }
         // No phone is paired with a key that isn't in its file.
-        self.keep();
-        if !self.saved {
+        if !self.keep() || !self.saved {
             return Err("key".into());
         }
         // The same phone paired again takes its old place. The list is written first and held
@@ -360,6 +410,7 @@ impl Store {
         self.save_devices()?;
         self.key = key;
         self.saved = false;
+        self.guarded = false;
         self.save_key()?;
         self.saved = true;
         Ok(())
@@ -448,5 +499,29 @@ mod tests {
         let broken = Store::load(dir.path());
         assert!(broken.by_noise(&[3u8; 32]).is_none());
         assert!(fs::read_dir(dir.path()).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().contains("bad-")));
+    }
+
+    /// A file that is there and can't be read (locked by another program, on Windows) is no missing
+    /// one: nothing is written over it and the door stays shut, until it can be read again.
+    #[test]
+    fn a_file_that_cant_be_read_is_never_written_over() {
+        for name in [KEY_FILE, DEVICES_FILE] {
+            let tmp = tempfile::tempdir().unwrap();
+            let mut store = Store::load(tmp.path());
+            assert!(store.keep());
+            store.add("Phone", &[7; 32], b"act", Level::Watch, Terminal::Off).unwrap();
+            let public = store.key().public;
+            // A folder in its place: there, and no read of it works.
+            let (path, away) = (tmp.path().join(name), tmp.path().join("away"));
+            fs::rename(&path, &away).unwrap();
+            fs::create_dir(&path).unwrap();
+            let mut store = Store::load(tmp.path());
+            assert!(!store.keep(), "the door opened without its {name}");
+            assert!(store.add("Other", &[8; 32], b"act", Level::Watch, Terminal::Off).is_err());
+            fs::remove_dir(&path).unwrap();
+            fs::rename(&away, &path).unwrap();
+            assert!(store.keep());
+            assert_eq!((store.key().public, store.by_noise(&[7; 32]).is_some()), (public, true));
+        }
     }
 }

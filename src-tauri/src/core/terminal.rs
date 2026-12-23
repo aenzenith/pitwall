@@ -331,6 +331,12 @@ pub(super) struct Session {
     wake: mpsc::Sender<Pty>,
     /// When the tab was opened (`agent_may_run_in`, `refused`).
     opened: Instant,
+    /// When Pitwall last typed its agent's line at its prompt (`wake_terminal`), ms: on Windows
+    /// what tells an agent it started there from one started by hand (`phone/mod.rs`).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    woken: Option<u64>,
+    /// Where in `scrollback` that line went in: what is before it may be its shell's.
+    woken_from: usize,
     /// An administrator's shell, through sudo.
     elevated: bool,
     /// The model and the mode its Claude was started with (`Launch::kept`); none for a session
@@ -724,7 +730,7 @@ impl Core {
         };
 
         let (start, codex) = launch.kept();
-        let session = Session { pane, input, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output, opened, elevated, start, codex, report_token, kept: None, agy, shifted: false };
+        let session = Session { pane, input, pid, path: path.to_string(), scrollback: String::new(), seq: 0, held: 0, wake: output, opened, woken: None, woken_from: 0, elevated, start, codex, report_token, kept: None, agy, shifted: false };
         self.terminal_sessions().insert(view.id, session);
         self.held_meta(view.id);
         self.record_pids();
@@ -813,7 +819,7 @@ impl Core {
         };
         let codex = super::restore::codex_mode(tab.read_only);
         let report_token = tab.report_token.clone().filter(|token| super::codex_report::is_token(token));
-        let session = Session { pane: Pane { held, size: (cols, rows) }, input, pid, path: tab.path.clone(), scrollback, seq: 0, held: 0, wake: output, opened: Instant::now(), elevated: false, start: tab.start, codex, report_token, kept, agy: None, shifted: false };
+        let session = Session { pane: Pane { held, size: (cols, rows) }, input, pid, path: tab.path.clone(), scrollback, seq: 0, held: 0, wake: output, opened: Instant::now(), woken: None, woken_from: 0, elevated: false, start: tab.start, codex, report_token, kept, agy: None, shifted: false };
         self.terminal_sessions().insert(view.id, session);
         self.held_meta(view.id);
         let session = tab.session.filter(|session| is_session_id(session));
@@ -1066,7 +1072,7 @@ impl Core {
     fn keep_terminal(&self, id: u64, data: &str) {
         if let Some(session) = self.terminal_sessions().get_mut(&id) {
             session.scrollback.push_str(data);
-            trim_scrollback(&mut session.scrollback);
+            session.woken_from = session.woken_from.saturating_sub(trim_scrollback(&mut session.scrollback));
             // What the trim cut is the window's all the same: it is sent the whole of it.
             session.held = (session.held + data.len()).min(session.scrollback.len());
         }
@@ -1364,6 +1370,8 @@ impl Core {
             _ => wake_line(agent, session, tab.codex),
         };
         tab.opened = Instant::now();
+        tab.woken = Some(crate::registry::now_ms());
+        tab.woken_from = tab.scrollback.len();
         tab.input.send(format!("{clear}{line}\r")).is_ok()
     }
 
@@ -1436,6 +1444,17 @@ impl Core {
                 answers: session.pane.answers(),
             })
             .unwrap_or(TerminalBuffer { data: String::new(), seq: 0, answers: false })
+    }
+
+    /// `terminal_buffer`, for a phone that may see no shell: from where the tab's agent was last
+    /// started again at its prompt, since its shell may have been used before that.
+    pub(super) fn terminal_agent_buffer(&self, id: u64) -> TerminalBuffer {
+        let sessions = self.terminal_sessions();
+        let Some(session) = sessions.get(&id) else {
+            return TerminalBuffer { data: String::new(), seq: 0, answers: false };
+        };
+        let end = session.scrollback.len() - session.held;
+        TerminalBuffer { data: session.scrollback[session.woken_from.min(end)..end].to_string(), seq: session.seq, answers: session.pane.answers() }
     }
 
     /// How far tab `id` has drawn, for telling when it goes quiet; none once it is gone.
@@ -1595,10 +1614,16 @@ impl Core {
         Some(TabFacts { shell: session.pid, size: session.pane.size(), start: session.start })
     }
 
-    /// When tab `id` was opened (a phone's watch of an agent's tab waits so long for its agent).
-    #[cfg(unix)]
+    /// When tab `id` was opened, or its agent last started again in it (a phone's watch of an
+    /// agent's tab waits so long for its agent).
     pub(super) fn terminal_opened(&self, id: u64) -> Option<Instant> {
         self.terminal_sessions().get(&id).map(|session| session.opened)
+    }
+
+    /// When Pitwall last started tab `id`'s agent again at its prompt (ms), if it did.
+    #[cfg(windows)]
+    pub(super) fn terminal_woken(&self, id: u64) -> Option<u64> {
+        self.terminal_sessions().get(&id).and_then(|session| session.woken)
     }
 
     /// For a test: tab `id` as if it was opened `by` earlier.
@@ -1694,7 +1719,7 @@ impl Core {
     pub(super) fn seed_terminal(&self, id: u64, text: &str) {
         if let Some(session) = self.terminal_sessions().get_mut(&id) {
             session.scrollback.insert_str(0, text);
-            trim_scrollback(&mut session.scrollback);
+            session.woken_from = (session.woken_from + text.len()).saturating_sub(trim_scrollback(&mut session.scrollback));
             session.held = session.held.min(session.scrollback.len());
         }
     }
@@ -2020,9 +2045,9 @@ pub fn conpty_bundled() -> bool {
 
 /// Keeps the scrollback under its limit, cutting at a line start. It grows to half as long again
 /// before it is cut back to the limit: cut back on every chunk, the whole of it moved each time.
-fn trim_scrollback(scrollback: &mut String) {
+fn trim_scrollback(scrollback: &mut String) -> usize {
     if scrollback.len() <= SCROLLBACK_BYTES + SCROLLBACK_BYTES / 2 {
-        return;
+        return 0;
     }
 
     let mut cut = scrollback.len() - SCROLLBACK_BYTES;
@@ -2031,6 +2056,7 @@ fn trim_scrollback(scrollback: &mut String) {
     }
     let cut = scrollback[cut..].find('\n').map_or(cut, |at| cut + at + 1);
     scrollback.drain(..cut);
+    cut
 }
 
 #[cfg(all(test, unix))]

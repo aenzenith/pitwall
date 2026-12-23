@@ -240,6 +240,11 @@ impl Core {
         }
     }
 
+    /// Whether the agent that runs in tab `id` now, read afresh, shows a dialog.
+    pub(super) fn shows_dialog(self: &Arc<Self>, id: u64) -> bool {
+        self.judge(id, &mut self.reads_now()) == Err(SendSkip::Dialog)
+    }
+
     /// How tab `id` takes a message now, or why it takes none.
     fn judge(&self, id: u64, reads: &mut Reads) -> Result<Way, SendSkip> {
         self.judge_in(id, reads, false)

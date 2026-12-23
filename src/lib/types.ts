@@ -215,7 +215,7 @@ export type PhoneDoor = {
   grantIdle: number | null; grantMax: number | null;
 };
 export type PhoneStatus = {
-  on: boolean; listening: boolean; port: number; problem: "port" | "listen" | null;
+  on: boolean; listening: boolean; port: number; problem: "port" | "listen" | "files" | null;
   hosts: Array<{ address: string; path: "lan" | "tailscale" }>;
   pairing: null | { qr: string | null; until: number; stage: "waiting" | "confirm" | "paired" | "refused" | "expired" | "failed"; sas: string | null; name: string | null };
   devices: Array<{

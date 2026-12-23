@@ -50,7 +50,7 @@ impl Wakes {
         *self.window.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     pub fn set_window(&self, window: Duration) {
         *self.window.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = window;
     }

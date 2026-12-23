@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import KitSelect from "../../components/KitSelect.vue";
 import { siteUrl } from "../../lib/format";
 import { t } from "../../lib/i18n";
+import { isWindows } from "../../lib/platform";
 import { api, snapshot, visible } from "../../lib/store";
 import type { PhoneDoor, PhoneStatus } from "../../lib/types";
 import PhonePairDialog from "./PhonePairDialog.vue";
@@ -99,7 +100,7 @@ function seen(at: number | null): string {
 <template>
   <div class="phone-door" @change.stop>
     <label data-h="row" class="row">
-      <span class="name"><span>{{ t("phoneDoor.enable") }}</span><small>{{ t("phoneDoor.explain") }}</small><button type="button" class="link" @click.prevent="api.openUrl(siteUrl('mobile'))">{{ t("phoneDoor.getApp") }}</button></span>
+      <span class="name"><span>{{ t("phoneDoor.enable") }}</span><small>{{ t("phoneDoor.explain") }}</small><small v-if="isWindows">{{ t("phoneDoor.firewall") }}</small><button type="button" class="link" @click.prevent="api.openUrl(siteUrl('mobile'))">{{ t("phoneDoor.getApp") }}</button></span>
       <input type="checkbox" role="switch" data-h="switch" :checked="door.on" :disabled="busy" @change="check('on', $event)" />
     </label>
 

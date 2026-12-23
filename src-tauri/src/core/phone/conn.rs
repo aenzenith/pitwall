@@ -78,6 +78,8 @@ struct Watch<T> {
     size: Option<(u16, u16)>,
     /// An agent's tab a phone that may see no shell watches (`Guard`).
     guard: Option<Guard>,
+    /// The `seq` of what was held as shown already (`hold_shown`): a chunk of before it is in there.
+    shown: Option<u64>,
 }
 
 /// How a phone that may see no shell follows an agent's tab (`Core::phone_agent_guard`): its shell
@@ -86,31 +88,51 @@ struct Watch<T> {
 /// once, not at the view's next look (Codex's final review, H4). A tab whose agent isn't up yet
 /// (a session resting, one just opened) has no group until the view's look finds it (`pin_guard`),
 /// and waits for it until `until` at most; none for a rest, whose keys wake its agent and never
-/// reach the shell.
+/// reach the shell. What such a tab says meanwhile is held, and goes only once its agent is found:
+/// one that never came up leaves the tab to its shell. Windows has no foreground group: there `group` is the process the shell started
+/// for the agent and waits for (`super::started_agent`), and the agent holds the terminal while
+/// that very process, which began at `began`, runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Guard {
     pub(super) shell: u32,
     pub(super) group: Option<u32>,
+    /// When `group`'s process began (ms), on Windows, which hands pids out again quickly.
+    pub(super) began: Option<u64>,
     pub(super) until: Option<Instant>,
+}
+
+impl Guard {
+    /// The agent found no longer holds its terminal: what comes now is its shell's.
+    pub(super) fn lost(&self) -> bool {
+        self.group.is_some_and(|group| !agent_holds(self.shell, group, self.began))
+    }
+
+    /// Its agent isn't found yet.
+    pub(super) fn waits(&self) -> bool {
+        self.group.is_none()
+    }
 }
 
 impl<T> Watch<T> {
     fn new() -> Self {
-        Watch { floor: None, ready: None, pending: Vec::new(), size: None, guard: None }
+        Watch { floor: None, ready: None, pending: Vec::new(), size: None, guard: None, shown: None }
     }
 }
 
 /// Whether the agent of a guarded tab still holds its terminal (`Watch::guard`): the foreground
-/// is still its process group. Can't be told: not.
-pub(super) fn agent_holds(shell: u32, group: u32) -> bool {
+/// is still its process group; on Windows, the process its shell waits for still runs. The shell
+/// says nothing before that process ended, so output looked at after it was read is never the
+/// shell's. Can't be told: not.
+fn agent_holds(shell: u32, group: u32, began: Option<u64>) -> bool {
     #[cfg(unix)]
     {
+        let _ = began;
         crate::process::terminal_group(shell) == Some(group)
     }
     #[cfg(not(unix))]
     {
-        let _ = (shell, group);
-        false
+        let _ = shell;
+        began.is_some_and(|began| crate::process::runs_since(group, began))
     }
 }
 
@@ -228,11 +250,9 @@ impl Conn {
                 let mut state = self.state();
                 state.tabs.remove(&tab);
                 state.chats.remove(&tab);
-                let granted = state.grant.as_ref().is_some_and(|grant| grant.tab == tab);
+                let grant = take_grant_of(&mut state, tab);
                 drop(state);
-                if granted {
-                    self.end_grant("gone");
-                }
+                self.grant_gone(grant);
                 self.wake.notify_all();
                 return;
             }
@@ -269,15 +289,16 @@ impl Conn {
         let Some(watch) = state.tabs.get_mut(&id) else {
             return false;
         };
-        if let Some(Guard { shell, group: Some(group), .. }) = watch.guard {
-            if !agent_holds(shell, group) {
-                // Its agent ended: what its shell says now is not this phone's to see.
-                drop(state);
-                self.tab_exit(id);
-                return true;
-            }
+        if watch.guard.is_some_and(|guard| guard.lost()) {
+            // Its agent ended: what its shell says now is not this phone's to see.
+            drop(state);
+            self.tab_exit(id);
+            return true;
         }
-        match watch.floor {
+        if watch.shown.is_some_and(|shown| seq <= shown) {
+            return false;
+        }
+        match watch.floor.filter(|_| !watch.guard.is_some_and(|guard| guard.waits())) {
             None => {
                 watch.pending.push((seq, data.to_string()));
                 if watch.pending.iter().map(|(_, data)| data.len()).sum::<usize>() > TAB_QUEUE_MAX {
@@ -585,19 +606,81 @@ impl Conn {
         self.state().tabs.insert(tab, watch);
     }
 
-    /// The watched tabs whose agent wasn't found yet (`Guard::group`), for the view's look.
-    pub(super) fn waiting_guards(&self) -> Vec<u64> {
-        self.state().tabs.iter().filter(|(_, watch)| watch.guard.is_some_and(|guard| guard.group.is_none())).map(|(tab, _)| *tab).collect()
+    /// Whether a key may go into tab `tab` right now: this phone still watches it under its grant,
+    /// and, where a guard stands, the agent found holds it at this very moment. `busy` while that
+    /// agent isn't found yet, `refused` for anything else, a watch or a grant that ended meanwhile
+    /// too.
+    pub(super) fn agent_reads(&self, tab: u64) -> Result<(), &'static str> {
+        // A line cut on the Mac (a path turned off, the phone let go) keeps nothing it was granted.
+        if self.is_closed() {
+            return Err("refused");
+        }
+        let state = self.state();
+        let watch = state.tabs.get(&tab).filter(|_| state.grant.as_ref().is_some_and(|grant| grant.tab == tab)).ok_or("refused")?;
+        match watch.guard {
+            Some(guard) if guard.waits() => Err("busy"),
+            Some(guard) if guard.lost() => Err("refused"),
+            _ => Ok(()),
+        }
     }
 
-    /// The agent found holding tab `tab`: its output goes on only while that group holds it. A
-    /// watch that ended or was found meanwhile is left as it is.
-    pub(super) fn pin_guard(&self, tab: u64, guard: Guard) {
-        if let Some(watch) = self.state().tabs.get_mut(&tab) {
-            if watch.guard.is_some_and(|old| old.group.is_none()) {
-                watch.guard = Some(guard);
-            }
+    /// What a tab whose agent isn't found yet showed before it was watched: held with what comes
+    /// after it, and sent first once the agent is there (`pin_guard`). False when that agent was
+    /// found meanwhile, so it may be shown at once; none when the watch ended.
+    pub(super) fn hold_shown(&self, tab: u64, seq: u64, data: &str) -> Option<bool> {
+        let mut state = self.state();
+        let watch = state.tabs.get_mut(&tab)?;
+        if !watch.guard?.waits() {
+            return Some(false);
         }
+        watch.shown = Some(seq);
+        watch.pending.retain(|(at, _)| *at > seq);
+        watch.pending.insert(0, (seq, data.to_string()));
+        Some(true)
+    }
+
+    /// The watched tabs whose agent wasn't found yet (`Guard::group`), for the view's look.
+    pub(super) fn waiting_guards(&self) -> Vec<u64> {
+        self.state().tabs.iter().filter(|(_, watch)| watch.guard.is_some_and(|guard| guard.waits())).map(|(tab, _)| *tab).collect()
+    }
+
+    /// The agent found holding tab `tab`: what was held goes, and its output goes on only while
+    /// that group holds it. A watch that ended or was found meanwhile is left as it is, and so is
+    /// one whose agent just ended: the next look sees that.
+    pub(super) fn pin_guard(&self, tab: u64, guard: Guard) {
+        let mut state = self.state();
+        let Some(watch) = state.tabs.get_mut(&tab).filter(|watch| watch.guard.is_some_and(|old| old.waits())) else {
+            return;
+        };
+        // Looked at with what is held already in hand: none of it is what the shell said after.
+        if guard.lost() {
+            return;
+        }
+        watch.guard = Some(guard);
+        // Its opening reply still goes: `settle` sends what is held after it.
+        let Some(floor) = watch.floor else {
+            return;
+        };
+        let held = watch.pending.drain(..).filter(|(seq, _)| *seq > floor).map(|(seq, data)| (tab, event("tab", json!({ "tab": tab, "seq": seq, "data": data })))).collect();
+        self.push_held(&state, held);
+    }
+
+    /// What a watch held goes, queued before the state's lock does, so nothing newer gets ahead of
+    /// it, and here rather than by `push`, which takes that lock when a phone falls behind. What is
+    /// held is bounded as it comes; a phone that all of it is too much for is let go.
+    fn push_held(&self, _state: &MutexGuard<'_, State>, held: Vec<(u64, Vec<u8>)>) {
+        let mut queue = self.queue();
+        for (tab, bytes) in held {
+            queue.bytes += bytes.len();
+            *queue.tab_bytes.entry(tab).or_default() += bytes.len();
+            queue.items.push_back(Item::Tab { tab, bytes });
+        }
+        let over = queue.bytes > QUEUE_MAX;
+        drop(queue);
+        if over {
+            self.close();
+        }
+        self.wake.notify_all();
     }
 
     /// Drops what of tab or chat `tab` waits in the queue.
@@ -645,8 +728,11 @@ impl Conn {
         for (tab, watch) in state.tabs.iter_mut() {
             if let (None, Some(ready)) = (watch.floor, watch.ready) {
                 watch.floor = Some(ready);
+                if watch.guard.is_some_and(|guard| guard.waits()) {
+                    continue;
+                }
                 for (seq, data) in watch.pending.drain(..).filter(|(seq, _)| *seq > ready) {
-                    out.push(Item::Tab { tab: *tab, bytes: event("tab", json!({ "tab": tab, "seq": seq, "data": data })) });
+                    out.push((*tab, event("tab", json!({ "tab": tab, "seq": seq, "data": data }))));
                 }
             }
         }
@@ -657,14 +743,11 @@ impl Conn {
                     let first = seq + 1 - frames.len() as u64;
                     let skip = ready.saturating_add(1).saturating_sub(first) as usize;
                     let fresh: Vec<Value> = frames.into_iter().skip(skip).collect();
-                    out.push(Item::Tab { tab: *tab, bytes: event("chat", json!({ "tab": tab, "seq": seq, "frames": fresh })) });
+                    out.push((*tab, event("chat", json!({ "tab": tab, "seq": seq, "frames": fresh }))));
                 }
             }
         }
-        drop(state);
-        for item in out {
-            self.push(item);
-        }
+        self.push_held(&state, out);
     }
 
     /// The sizes of the watched tabs, told when the Mac changed one.
@@ -1095,7 +1178,7 @@ fn handle(core: &Arc<Core>, conn: &Arc<Conn>, bytes: &[u8]) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use std::cell::Cell;
     use std::net::TcpListener;
@@ -1139,17 +1222,74 @@ mod tests {
         let (conn, _other) = conn();
         // A guarded tab whose agent's group no longer holds the terminal: its output goes nowhere,
         // its watch and its grant end, and the caller hears so for the Mac's marks.
-        conn.watch_tab(5, Some(Guard { shell: std::process::id(), group: Some(999_999), until: None }));
+        conn.watch_tab(5, Some(Guard { shell: std::process::id(), group: Some(999_999), began: Some(1), until: None }));
         assert!(conn.open_grant(5));
+        assert_eq!(conn.agent_reads(5), Err("refused"), "its keys would reach the shell");
         assert!(conn.tab_output(5, 1, "$ "));
         assert!(!conn.watches(5));
         assert_eq!(conn.grant_tab(), None);
+        assert_eq!(conn.agent_reads(5), Err("refused"), "a watch that ended let its keys through");
         // A chat whose pending frames overflow before its reply settled: its grant goes with it.
         conn.watch_chat(7);
         assert!(conn.open_grant(7));
         conn.chat_frames(7, 5000, &vec![json!({}); CHAT_PENDING_MAX + 1]);
         assert!(!conn.watches(7));
         assert_eq!(conn.grant_tab(), None);
+    }
+
+    /// A tab whose agent isn't found yet says nothing to the phone and takes no key of it; what was
+    /// held goes, in order, once the agent is there.
+    #[test]
+    fn a_tab_that_waits_for_its_agent_is_neither_shown_nor_typed_into() {
+        let queued = |conn: &Conn| conn.queue().items.iter().filter(|item| matches!(item, Item::Tab { .. })).count();
+        let (conn, _other) = conn();
+        let waits = Guard { shell: std::process::id(), group: None, began: None, until: None };
+        conn.watch_tab(5, Some(waits));
+        conn.tab_output(5, 3, "in the buffer already");
+        assert_eq!(conn.hold_shown(5, 3, "C:\\> "), Some(true));
+        // A chunk of before, told late: it is in what was held already.
+        conn.tab_output(5, 2, "late");
+        conn.tab_ready(5, 0, (80, 24));
+        conn.settle();
+        assert!(conn.open_grant(5));
+        conn.tab_output(5, 4, "said while it waits");
+        assert_eq!(queued(&conn), 0, "a shell was shown");
+        assert_eq!(conn.agent_reads(5), Err("busy"));
+        // An agent that ended before it was pinned sends nothing.
+        conn.pin_guard(5, Guard { group: Some(999_999), began: Some(1), ..waits });
+        assert_eq!(queued(&conn), 0);
+        // No guard at all, for a phone that sees shells: its output goes as it comes.
+        conn.watch_tab(6, None);
+        conn.tab_ready(6, 0, (80, 24));
+        conn.settle();
+        conn.tab_output(6, 1, "x");
+        assert_eq!(queued(&conn), 1);
+        assert_eq!(conn.hold_shown(7, 1, "x"), None);
+        #[cfg(windows)]
+        {
+            let me = std::process::id();
+            conn.pin_guard(5, Guard { shell: me, group: Some(me), began: crate::process::started_at(me), until: None });
+            assert_eq!(queued(&conn), 3, "what was held never went");
+            assert_eq!(conn.agent_reads(5), Ok(()));
+        }
+    }
+
+    /// What a watch held while it waited, before and after `found` is pinned to it, and whether a
+    /// key may go in then: for a test that has a real agent in a real terminal.
+    #[cfg(unix)]
+    pub(in crate::core::phone) fn held_until_pinned(found: Guard) -> (usize, usize, bool) {
+        let queued = |conn: &Conn| conn.queue().items.len();
+        let (conn, _other) = conn();
+        conn.watch_tab(5, Some(Guard { group: None, ..found }));
+        assert_eq!(conn.hold_shown(5, 3, "before"), Some(true));
+        conn.tab_output(5, 2, "late");
+        conn.tab_ready(5, 0, (80, 24));
+        conn.settle();
+        conn.tab_output(5, 4, "while it waits");
+        assert!(conn.open_grant(5));
+        let before = queued(&conn);
+        conn.pin_guard(5, found);
+        (before, queued(&conn), conn.agent_reads(5).is_ok())
     }
 
     /// An overflow ends its own tab's grant, never the one another tab holds since (Codex's fifth

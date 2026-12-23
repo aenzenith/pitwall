@@ -612,6 +612,13 @@ pub fn started_at(_pid: u32) -> Option<u64> {
     None
 }
 
+/// Process `pid` still runs and is the very one that began at `at` (`started_at`): one that can't
+/// be opened isn't.
+#[cfg(windows)]
+pub fn runs_since(pid: u32, at: u64) -> bool {
+    win::runs_since(pid, at)
+}
+
 /// When the system last booted, in ms since the epoch.
 #[cfg(target_os = "macos")]
 pub fn booted_at() -> Option<u64> {
@@ -1203,7 +1210,11 @@ mod win {
     }
 
     pub fn started_at(pid: u32) -> Option<u64> {
-        let process = open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
+        began(&open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?)
+    }
+
+    /// When the process an open handle leads to began, in ms since the epoch.
+    fn began(process: &OwnedHandle) -> Option<u64> {
         let mut times = [FILETIME::default(); 4];
         let [created, exited, kernel, user] = &mut times;
         // SAFETY: four FILETIMEs to fill, on an open process handle.
@@ -1213,6 +1224,15 @@ mod win {
         }
         let since_1601 = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
         since_1601.checked_sub(EPOCH_GAP).map(|since_epoch| since_epoch / 10_000)
+    }
+
+    /// Both looked at through one handle, so the number can't go to another process in between.
+    pub fn runs_since(pid: u32, at: u64) -> bool {
+        let Some(process) = open(pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE) else {
+            return false;
+        };
+        // SAFETY: waits zero ms on an open process handle.
+        began(&process) == Some(at) && unsafe { WaitForSingleObject(process.as_raw_handle(), 0) == WAIT_TIMEOUT }
     }
 
     /// Now less the time since boot (which counts sleep too).

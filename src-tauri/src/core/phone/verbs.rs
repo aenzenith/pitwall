@@ -196,6 +196,21 @@ impl Core {
     }
 }
 
+/// Whether tab `tab` may be written to at this very moment (`Conn::agent_reads`), looked at right
+/// before each key: a yes of a moment ago (`keys_ok`) may be older than its agent's end.
+fn phone_agent_reads(core: &Arc<Core>, conn: &Conn, tab: u64) -> Result<(), (&'static str, String)> {
+    match conn.agent_reads(tab) {
+        Ok(()) => Ok(()),
+        Err("busy") => Err(fail("busy")),
+        Err(code) => {
+            conn.tab_exit(tab);
+            core.phone_shown();
+            core.phone_marks();
+            Err(fail(code))
+        }
+    }
+}
+
 /// A tab whose session rests is woken by a phone's keys, which are dropped: the Mac would hold
 /// them for the agent until it is up (`rest_typed`), past a grant that may end meanwhile, so the
 /// phone types again once the agent is there, under its grant then.
@@ -487,8 +502,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 return Err(fail("bad"));
             }
             let (tab, _) = core.phone_session_tab(agent, &session).ok_or_else(|| fail("refused"))?;
-            let results = core.send_to_tabs(&[tab], text).map_err(|error| failed("bad", error))?;
-            match results.first().and_then(|result| result.skipped) {
+            // To the agent alone: one that ended meanwhile leaves its shell with no line of it.
+            let sent = core.send_to_agent(tab, text).ok_or_else(|| fail("bad"))?;
+            match sent.skipped {
                 None => Ok(json!({ "tab": tab })),
                 Some(skip) => Err(failed("refused", format!("{skip:?}"))),
             }
@@ -597,16 +613,20 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             // An agent's tab, to a phone that may see no shell: only while its agent holds the
             // terminal, and its output stops the moment anything else does.
             let shells = core.lock().settings.phone_door.shells;
-            let guard = if row.kind != "shell" && !shells { core.phone_agent_guard(tab, &row.kind).map_err(|()| fail("refused"))? } else { None };
+            let guard = if row.kind != "shell" && !shells { Some(core.phone_agent_guard(tab, &row.kind).map_err(|()| fail("refused"))?) } else { None };
             conn.watch_tab(tab, guard);
-            let buffer = core.terminal_buffer(tab);
+            let mut buffer = if guard.is_some() { core.terminal_agent_buffer(tab) } else { core.terminal_buffer(tab) };
             // The agent found may have ended before its screen was read: what it holds then is its
             // shell's (Codex's fifth review).
-            if let Some(super::conn::Guard { shell, group: Some(group), .. }) = guard {
-                if !super::conn::agent_holds(shell, group) {
-                    conn.unwatch_tab(tab);
-                    return Err(fail("refused"));
-                }
+            if guard.is_some_and(|guard| guard.lost()) {
+                conn.unwatch_tab(tab);
+                return Err(fail("refused"));
+            }
+            // A tab just opened, its agent not up yet: nothing of it is shown until it is, since one
+            // that never comes leaves the tab to its shell. A rest shows what its agent left.
+            if guard.is_some_and(|guard| guard.waits() && guard.until.is_some()) && conn.hold_shown(tab, buffer.seq, &buffer.data).ok_or_else(|| fail("refused"))? {
+                buffer.data.clear();
+                buffer.seq = 0;
             }
             conn.tab_ready(tab, buffer.seq, size);
             core.phone_shown();
@@ -729,6 +749,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             conn.live_grant(tab, idle, max).map_err(fail)?;
             phone_unrest(core, tab)?;
             conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail)?;
+            phone_agent_reads(core, conn, tab)?;
             if !core.phone_write(tab, data) {
                 return Err(fail("busy"));
             }
@@ -751,7 +772,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail)?;
             // In brackets, with nothing in it that could end them early.
             let clean: String = text.replace("\r\n", "\n").chars().filter(|c| *c == '\n' || *c == '\t' || !c.is_control()).collect();
-            if !core.phone_write(tab, &format!("\x1b[200~{}\x1b[201~", clean.replace('\n', "\r"))) {
+            let pasted = format!("\x1b[200~{}\x1b[201~", clean.replace('\n', "\r"));
+            phone_agent_reads(core, conn, tab)?;
+            if !core.phone_write(tab, &pasted) {
                 return Err(fail("busy"));
             }
             Ok(json!({}))
@@ -938,6 +961,12 @@ fn wait_answer(core: &Arc<Core>, conn: &Arc<Conn>, args: &Value) -> Answer {
     let bytes = screen::answer_bytes(&dialog, &keys).map_err(fail)?;
     // One answer to a dialog: a second one to the same print, from any phone, is stale.
     if !core.door.shared.answer_once(tab, &dialog.print) {
+        return Err(fail("stale"));
+    }
+    // Its agent, read afresh, still shows that very dialog right before the keys go: the shell of
+    // one that ended meanwhile gets none, nor does a dialog that came after it.
+    if !core.shows_dialog(tab) || core.phone_dialog(tab, !question).is_none_or(|now| now.print != dialog.print) {
+        core.door.shared.answered_gone(tab, &dialog.print);
         return Err(fail("stale"));
     }
     core.write_terminal(tab, &bytes);

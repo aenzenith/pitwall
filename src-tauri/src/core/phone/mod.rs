@@ -13,6 +13,8 @@
 
 mod conn;
 mod notice;
+#[cfg(windows)]
+mod private_win;
 mod push;
 mod screen;
 mod store;
@@ -42,7 +44,6 @@ const PAIR_SECS: u64 = pitwall_link::qr::VALID_SECS;
 const VIEW_EVERY: Duration = Duration::from_millis(250);
 /// How long an agent's tab just opened may take to start its agent, for a phone that may see no
 /// shell (`phone_agent_guard`).
-#[cfg(unix)]
 const AGENT_GRACE: Duration = Duration::from_secs(30);
 /// Connections served at once, handshakes and phones together.
 const SERVING_MAX: usize = 16;
@@ -106,6 +107,8 @@ pub(super) struct Shared {
     /// A watch ended as its output came (its agent ended under a guard): the marks follow at the
     /// next tick, since the tap takes no lock but the door's own.
     marks_stale: AtomicBool,
+    /// The view's loop runs (`phone_loop_once`).
+    looping: AtomicBool,
     /// The lines a run's start writes into an output (its command line and folder), by the
     /// output's key: a phone is never shown them, live or in a tail (`verbs::phone_lines`).
     launch: Mutex<HashMap<String, Vec<String>>>,
@@ -214,6 +217,7 @@ impl Door {
                 serving: std::sync::atomic::AtomicUsize::new(0),
                 voice_writing: AtomicBool::new(false),
                 marks_stale: AtomicBool::new(false),
+                looping: AtomicBool::new(false),
                 launch: Mutex::new(HashMap::new()),
                 ear: Mutex::new(None),
                 wakes: push::Wakes::new(),
@@ -356,9 +360,12 @@ fn let_in(ip: IpAddr, lan: bool, tailscale: bool) -> bool {
 /// The Mac's own addresses on the paths that are on, IPv4 only (what a phone's QR carries).
 fn hosts(lan: bool, tailscale: bool) -> Vec<HostView> {
     let mut found: Vec<HostView> = Vec::new();
-    // The door is macOS's and Linux's: elsewhere the Mac has no address to show.
-    #[cfg(not(unix))]
-    let _ = (lan, tailscale);
+    #[cfg(windows)]
+    for ip in windows_hosts() {
+        if let Some(path) = path_of(IpAddr::V4(ip)).filter(|path| (*path == "lan" && lan && !ip.is_link_local()) || (*path == "tailscale" && tailscale)) {
+            found.push(HostView { address: ip.to_string(), path });
+        }
+    }
     #[cfg(unix)]
     unsafe {
         let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
@@ -387,8 +394,66 @@ fn hosts(lan: bool, tailscale: bool) -> Vec<HostView> {
     found
 }
 
+/// This computer's IPv4 addresses on Windows, on the adapters that are up. On the local network only
+/// those of an adapter with a gateway, while one has any: WSL, Hyper-V and other virtual machines
+/// add adapters with private addresses of their own, which no phone reaches.
+#[cfg(windows)]
+fn windows_hosts() -> Vec<std::net::Ipv4Addr> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetAdaptersAddresses, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IF_TYPE_SOFTWARE_LOOPBACK, IP_ADAPTER_ADDRESSES_LH,
+    };
+    use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
+
+    let flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    let mut size = 32 * 1024u32;
+    let mut buffer: Vec<u64> = Vec::new();
+    // The list may grow between the two asks: three tries at most.
+    let read = (0..3).any(|_| {
+        buffer = vec![0; (size as usize).div_ceil(8)];
+        // SAFETY: `buffer` holds `size` bytes, aligned for the structure written into it.
+        unsafe { GetAdaptersAddresses(u32::from(AF_INET), flags, std::ptr::null(), buffer.as_mut_ptr().cast(), &mut size) == 0 }
+    });
+    if !read {
+        return Vec::new();
+    }
+    let mut found: Vec<(std::net::Ipv4Addr, bool)> = Vec::new();
+    let mut at = buffer.as_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+    // SAFETY: walks the lists the call wrote, whose pointers lead into `buffer`, which outlives it.
+    unsafe {
+        while !at.is_null() {
+            let adapter = &*at;
+            if adapter.OperStatus == IfOperStatusUp && adapter.IfType != IF_TYPE_SOFTWARE_LOOPBACK {
+                let routed = !adapter.FirstGatewayAddress.is_null();
+                let mut unicast = adapter.FirstUnicastAddress;
+                while !unicast.is_null() {
+                    let socket = (*unicast).Address.lpSockaddr;
+                    if !socket.is_null() && (*socket).sa_family == AF_INET {
+                        let ip = std::net::Ipv4Addr::from(u32::from_be((*socket.cast::<SOCKADDR_IN>()).sin_addr.S_un.S_addr));
+                        if !found.iter().any(|(had, _)| *had == ip) {
+                            found.push((ip, routed));
+                        }
+                    }
+                    unicast = (*unicast).Next;
+                }
+            }
+            at = adapter.Next;
+        }
+    }
+    reachable(found)
+}
+
+/// Of a computer's addresses, each with whether its adapter has a gateway: the local network's
+/// without one go while another has one; Tailscale's stay as they are.
+#[cfg(any(windows, test))]
+fn reachable(found: Vec<(std::net::Ipv4Addr, bool)>) -> Vec<std::net::Ipv4Addr> {
+    let lan = |ip: std::net::Ipv4Addr| path_of(IpAddr::V4(ip)) == Some("lan");
+    let routed = found.iter().any(|(ip, routed)| *routed && lan(*ip));
+    found.into_iter().filter(|(ip, has)| *has || !routed || !lan(*ip)).map(|(ip, _)| ip).collect()
+}
+
 /// The addresses a phone is told, the ones on now first, then the Mac's own name on the local
-/// network (`….local`, which macOS answers to by itself): it still finds the Mac once the router
+/// network (`….local`, which macOS and Windows answer to by themselves): it still finds the Mac once the router
 /// gave it another address. Eight at most, as a QR holds.
 fn reach(lan: bool, tailscale: bool) -> Vec<String> {
     let mut found: Vec<String> = hosts(lan, tailscale).into_iter().map(|host| host.address).take(7).collect();
@@ -420,7 +485,13 @@ fn local_name() -> Option<String> {
         let plain = !name.is_empty() && name.len() <= 63 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
         plain.then(|| format!("{name}.local"))
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        let name = sysinfo::System::host_name()?;
+        let plain = !name.is_empty() && name.len() <= 63 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        plain.then(|| format!("{name}.local"))
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     None
 }
 
@@ -435,6 +506,40 @@ fn mac_name() -> String {
     sysinfo::System::host_name().unwrap_or_else(|| "Mac".into())
 }
 
+/// The port is another's. Windows also keeps ranges of ports for itself (Hyper-V's), and says no
+/// permission for one of those.
+fn port_taken(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::AddrInUse || (cfg!(windows) && error.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
+/// The process Windows' shell waits for while its tab's agent runs, and when that began: of the
+/// processes `shell` started itself, the first that began as Pitwall started an agent there (within
+/// `AGENT_GRACE` of one of `starts`, ms: the shell's own beginning, or the agent's line typed again)
+/// and is the agent (`own`) or runs it (npm's `node`). Both are told by the system's own times, so a
+/// tab its holder kept while Pitwall was closed is judged as before.
+///
+/// Pitwall starts an agent by `cmd /K <agent>`, or by that line typed at the prompt, and `cmd` says
+/// and reads nothing until that process ended, so it stands for the foreground group Windows
+/// hasn't. One the user started there by hand later is never taken for it: `start /b` would give it
+/// the same tree with the shell at its prompt.
+#[cfg(any(windows, test))]
+fn started_agent(
+    table: &HashMap<u32, crate::process::ProcessInfo>,
+    shell: u32,
+    starts: &[u64],
+    own: impl Fn(&crate::process::ProcessInfo) -> bool,
+    began: impl Fn(u32) -> Option<u64>,
+) -> Option<(u32, u64)> {
+    // Our clock and the system's times are read a moment apart.
+    let as_started = |at: u64| starts.iter().any(|start| (start.saturating_sub(1000)..=start + AGENT_GRACE.as_millis() as u64).contains(&at));
+    table
+        .iter()
+        .filter(|(pid, process)| process.parent == shell && **pid != shell)
+        .filter_map(|(pid, _)| Some((*pid, began(*pid)?)))
+        .filter(|(pid, at)| as_started(*at) && table.iter().any(|(under, process)| own(process) && super::sessions::lineage(table, *under).contains(pid) && (under == pid || began(*under).is_some_and(|under| under >= *at))))
+        .min_by_key(|(pid, at)| (*at, *pid))
+}
+
 impl Core {
     /// How the door reads the fuel as the Fuel page has it (`fuel.rs` lives beside the core).
     pub fn phone_set_fuel(&self, fuel: FuelFn) {
@@ -447,11 +552,12 @@ impl Core {
         let settings = self.lock().settings.phone_door.clone();
         let shared = Arc::clone(&self.door.shared);
         let mut listening = shared.listening.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !settings.on || cfg!(windows) {
+        if !settings.on {
             if listening.take().is_some() {
                 shared.generation.fetch_add(1, Ordering::SeqCst);
             }
             *shared.problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+            shared.store().shut();
             drop(listening);
             self.phone_cut_all("off");
             // A closed door keeps nothing a lock screen could read once it opens again.
@@ -459,7 +565,16 @@ impl Core {
             return;
         }
         // The key is written once the door is first on, never while it stays off.
-        shared.store().keep();
+        if !shared.store().keep() {
+            // Its files can't be made the user's alone: no phone is let in.
+            if listening.take().is_some() {
+                shared.generation.fetch_add(1, Ordering::SeqCst);
+            }
+            *shared.problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some("files".into());
+            drop(listening);
+            self.phone_cut_all("off");
+            return;
+        }
         // Connections from a path just turned off are cut.
         for conn in shared.conns().iter() {
             if !let_in(conn.peer, settings.lan, settings.tailscale) {
@@ -479,34 +594,37 @@ impl Core {
                 Ok(listener) => break listener,
                 Err(error) if tries > 0 && error.kind() == std::io::ErrorKind::AddrInUse => thread::sleep(Duration::from_millis(100)),
                 Err(error) => {
-                    *shared.problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(if error.kind() == std::io::ErrorKind::AddrInUse { "port".into() } else { "listen".into() });
+                    *shared.problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(if port_taken(&error) { "port".into() } else { "listen".into() });
                     return;
                 }
             }
         };
-        *listening = Some(settings.port);
-        drop(listening);
-        *shared.problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
-        let _ = listener.set_nonblocking(true);
+        // One that blocked would hold its socket after the door is shut: it isn't listened on then.
         let core = Arc::downgrade(self);
-        let _ = thread::Builder::new().name("phone-door".into()).spawn(move || accept(core, listener, generation));
+        let listens = listener.set_nonblocking(true).and_then(|()| thread::Builder::new().name("phone-door".into()).spawn(move || accept(core, listener, generation)));
+        *listening = listens.is_ok().then_some(settings.port);
+        drop(listening);
+        *shared.problem.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = listens.is_err().then(|| "listen".into());
         self.phone_loop_once();
     }
 
     /// The view's and the grants' loop, started once.
     fn phone_loop_once(self: &Arc<Self>) {
-        static STARTED: AtomicBool = AtomicBool::new(false);
-        if STARTED.swap(true, Ordering::SeqCst) {
+        if self.door.shared.looping.swap(true, Ordering::SeqCst) {
             return;
         }
         let core = Arc::downgrade(self);
-        let _ = thread::Builder::new().name("phone-view".into()).spawn(move || loop {
+        let looping = thread::Builder::new().name("phone-view".into()).spawn(move || loop {
             thread::sleep(VIEW_EVERY);
             let Some(core) = core.upgrade() else {
                 return;
             };
             core.phone_tick();
         });
+        if looping.is_err() {
+            // Tried again the next time the door is followed.
+            self.door.shared.looping.store(false, Ordering::SeqCst);
+        }
     }
 
     /// Every quarter second: the grants that ran out end, the views that changed go out.
@@ -532,7 +650,7 @@ impl Core {
             for tab in conn.waiting_guards() {
                 let kind = self.lock().terminal_list.iter().find(|view| view.id == tab).map(|view| view.kind.clone());
                 match kind.map(|kind| self.phone_agent_guard(tab, &kind)) {
-                    Some(Ok(Some(guard))) if guard.group.is_some() => conn.pin_guard(tab, guard),
+                    Some(Ok(guard)) if guard.group.is_some() => conn.pin_guard(tab, guard),
                     Some(Ok(_)) => {}
                     _ => {
                         conn.tab_exit(tab);
@@ -888,35 +1006,41 @@ impl Core {
     /// and the process group of its agent, which must hold the terminal's foreground now, or, while
     /// its agent isn't up (a session resting, a tab opened in the last `AGENT_GRACE`), none yet.
     /// `Err` when neither holds (its agent ended, a command the shell runs holds the terminal):
-    /// the tab is a shell's, not this phone's to see. Where the terminal's foreground can't be
-    /// told (Windows) there is no guard.
-    fn phone_agent_guard(&self, tab: u64, kind: &str) -> Result<Option<conn::Guard>, ()> {
+    /// the tab is a shell's, not this phone's to see. Windows has no foreground group: there the
+    /// process its shell started for the agent stands for it (`started_agent`), so an agent the user
+    /// started again by hand in that tab isn't seen.
+    fn phone_agent_guard(&self, tab: u64, kind: &str) -> Result<conn::Guard, ()> {
+        let agent = crate::agent::Agent::of_tab(kind).ok_or(())?;
+        let shells = self.terminal_shells();
+        let shell = shells.iter().find(|(_, id, _)| *id == tab).map(|(shell, _, _)| *shell).ok_or(())?;
+        let opened = self.terminal_opened(tab).ok_or(())?;
         #[cfg(unix)]
-        {
-            let agent = crate::agent::Agent::of_tab(kind).ok_or(())?;
-            let shells = self.terminal_shells();
-            let shell = shells.iter().find(|(_, id, _)| *id == tab).map(|(shell, _, _)| *shell).ok_or(())?;
-            if let Some(group) = crate::process::terminal_group(shell).filter(|group| *group > 1 && *group != shell) {
-                if self.phone_agent_owns(agent, tab, shell, &shells, group) {
-                    return Ok(Some(conn::Guard { shell, group: Some(group), until: None }));
-                }
+        if let Some(group) = crate::process::terminal_group(shell).filter(|group| *group > 1 && *group != shell) {
+            if self.phone_agent_owns(agent, tab, shell, &shells, group) {
+                return Ok(conn::Guard { shell, group: Some(group), began: None, until: None });
             }
-            // Its agent isn't up: a session resting (whose keys wake it and never reach the shell)
-            // or one just opened, still starting, waits for it; one that ended doesn't.
-            if self.lock().terminal_list.iter().any(|view| view.id == tab && view.rest.is_some()) {
-                return Ok(Some(conn::Guard { shell, group: None, until: None }));
-            }
-            let until = self.terminal_opened(tab).ok_or(())? + AGENT_GRACE;
-            if Instant::now() < until {
-                return Ok(Some(conn::Guard { shell, group: None, until: Some(until) }));
-            }
-            Err(())
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
         {
-            let _ = (tab, kind);
-            Ok(None)
+            let starts: Vec<u64> = crate::process::started_at(shell).into_iter().chain(self.terminal_woken(tab)).collect();
+            // One that began after the table was asked for has the number of one in it, not its place.
+            let asked = now_ms();
+            let table = crate::process::process_table().ok_or(())?;
+            let began = |pid| crate::process::started_at(pid).filter(|at| *at <= asked);
+            if let Some((pid, began)) = started_agent(&table, shell, &starts, |process| agent.module().is_own(process), began) {
+                return Ok(conn::Guard { shell, group: Some(pid), began: Some(began), until: None });
+            }
         }
+        // Its agent isn't up: a session resting (whose keys wake it and never reach the shell)
+        // or one just opened, still starting, waits for it; one that ended doesn't.
+        if self.lock().terminal_list.iter().any(|view| view.id == tab && view.rest.is_some()) {
+            return Ok(conn::Guard { shell, group: None, began: None, until: None });
+        }
+        let until = opened + AGENT_GRACE;
+        if Instant::now() < until {
+            return Ok(conn::Guard { shell, group: None, began: None, until: Some(until) });
+        }
+        Err(())
     }
 
     /// Whether process group `group`, which holds tab `tab`'s terminal, is its agent's: its
@@ -994,14 +1118,23 @@ impl Core {
             return Err("bad".into());
         }
         let before = std::mem::replace(&mut self.lock().settings.phone_door, door.clone());
-        self.save_settings();
-        self.notify();
-        self.phone_door_follow();
         // Shells or a grant's limits changed: every phone is let go and comes back to a hello that
         // says so (none keeps watching a shell hidden now, none offers one or a grant it can't have).
         if before.shells != door.shells || before.grant_idle != door.grant_idle || before.grant_max != door.grant_max {
             self.phone_cut_as(None, "rules");
         }
+        // Before the settings are written: nothing goes on under the old ones meanwhile.
+        if !door.on {
+            self.phone_cut_all("off");
+        }
+        for conn in self.door.shared.conns().iter() {
+            if !let_in(conn.peer, door.lan, door.tailscale) {
+                conn.close();
+            }
+        }
+        self.save_settings();
+        self.notify();
+        self.phone_door_follow();
         Ok(())
     }
 }
@@ -1100,7 +1233,7 @@ fn accept(core: Weak<Core>, listener: TcpListener, generation: u64) {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod door_tests;
 
 #[cfg(test)]
@@ -1134,6 +1267,56 @@ mod tests {
         assert!(!let_in("192.168.1.4".parse().unwrap(), false, true));
         assert!(let_in("100.101.1.2".parse().unwrap(), false, true));
         assert!(!let_in("100.101.1.2".parse().unwrap(), true, false));
+    }
+
+    /// Windows: the process the shell waits for stands for the agent, and nothing started there
+    /// later does, though the tree looks the same (`start /b claude` at the prompt).
+    #[test]
+    fn on_windows_only_what_pitwall_started_stands_for_the_agent() {
+        let process = |parent: u32, line: &str| crate::process::ProcessInfo { parent, line: line.into(), name: String::new(), program: String::new() };
+        let own = |process: &crate::process::ProcessInfo| process.line.contains("codex.exe");
+        let opened = 1_000_000;
+        // npm's shim: `cmd /K codex` waits for `node`, which runs Codex.
+        let mut table = HashMap::from([(10, process(1, "cmd.exe /K codex")), (11, process(10, "node codex.js")), (12, process(11, "codex.exe"))]);
+        let began = |pid: u32| Some(if pid == 30 { opened + 600_000 } else { opened + 400 });
+        assert_eq!(started_agent(&table, 10, &[opened], own, began), Some((11, opened + 400)));
+        // Only started by its launcher so far, or its launcher gone: not found.
+        table.remove(&12);
+        assert_eq!(started_agent(&table, 10, &[opened], own, began), None);
+        table.remove(&11);
+        table.insert(12, process(11, "codex.exe"));
+        assert_eq!(started_agent(&table, 10, &[opened], own, began), None);
+        // Started by hand after the first one ended: the shell may be at its prompt.
+        table.insert(30, process(10, "codex.exe"));
+        assert_eq!(started_agent(&table, 10, &[opened], own, began), None);
+        // Started again there by Pitwall, its line typed at the prompt.
+        assert_eq!(started_agent(&table, 10, &[opened, opened + 599_800], own, began), Some((30, opened + 600_000)));
+        // One whose start can't be told is none; nor is one of another tab.
+        assert_eq!(started_agent(&table, 10, &[opened, opened + 599_800], own, |_| None), None);
+        assert_eq!(started_agent(&table, 99, &[opened, opened + 599_800], own, began), None);
+    }
+
+    /// The guard's own look on Windows: the agent's process, by when it began, until it ends.
+    #[cfg(windows)]
+    #[test]
+    fn a_guard_is_lost_with_its_process() {
+        let mut child = crate::process::command("ping").args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let began = crate::process::started_at(child.id());
+        assert!(began.is_some());
+        let guard = conn::Guard { shell: 1, group: Some(child.id()), began, until: None };
+        assert!(!guard.lost());
+        assert!(conn::Guard { began: Some(1), ..guard }.lost(), "another process with its pid stood for it");
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(guard.lost());
+    }
+
+    #[test]
+    fn a_virtual_adapters_address_is_told_only_without_a_routed_one() {
+        let ip = |text: &str| text.parse::<std::net::Ipv4Addr>().unwrap();
+        let (home, wsl, tail) = (ip("192.168.1.4"), ip("172.24.0.1"), ip("100.101.1.2"));
+        assert_eq!(reachable(vec![(wsl, false), (home, true), (tail, false)]), vec![home, tail]);
+        assert_eq!(reachable(vec![(wsl, false), (tail, false)]), vec![wsl, tail]);
     }
 
     /// A phone that may see no shell watches an agent's tab while its agent is up, or about to
@@ -1176,7 +1359,7 @@ mod tests {
         assert!(wait_for(Box::new(|| !core.terminal_buffer(tab).data.is_empty() && !core.terminal_busy(tab, &mut None))), "the shell never came up");
         let shell = core.terminal_shells().into_iter().find(|(_, id, _)| *id == tab).map(|(shell, ..)| shell).unwrap();
 
-        let guard = core.phone_agent_guard(tab, "claude").expect("a tab just opened was refused").unwrap();
+        let guard = core.phone_agent_guard(tab, "claude").expect("a tab just opened was refused");
         assert_eq!((guard.shell, guard.group), (shell, None));
         assert!(guard.until.is_some());
 
@@ -1192,7 +1375,8 @@ mod tests {
         let agent = agent.unwrap();
         // SAFETY: getpgid only reads the process table.
         let group = u32::try_from(unsafe { libc::getpgid(agent as libc::pid_t) }).unwrap();
-        assert!(wait_for(Box::new(|| core.phone_agent_guard(tab, "claude").ok().flatten().is_some_and(|guard| guard.group == Some(group)))), "its agent was never found");
+        assert!(wait_for(Box::new(|| core.phone_agent_guard(tab, "claude").is_ok_and(|guard| guard.group == Some(group)))), "its agent was never found");
+        assert_eq!(conn::tests::held_until_pinned(core.phone_agent_guard(tab, "claude").unwrap()), (0, 2, true));
 
         // SAFETY: a signal to the stand-in this test started.
         unsafe { libc::kill(agent as libc::pid_t, libc::SIGKILL) };
@@ -1201,7 +1385,7 @@ mod tests {
         assert!(core.phone_agent_guard(tab, "claude").is_err(), "a tab whose agent ended was watched");
 
         core.lock().terminal_list.iter_mut().find(|view| view.id == tab).unwrap().rest = Some(crate::core::RestState::Resting);
-        let resting = core.phone_agent_guard(tab, "claude").expect("a resting session was refused").unwrap();
+        let resting = core.phone_agent_guard(tab, "claude").expect("a resting session was refused");
         assert_eq!((resting.group, resting.until), (None, None));
         core.close_terminal(tab);
     }

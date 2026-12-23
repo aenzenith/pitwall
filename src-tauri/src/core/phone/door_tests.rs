@@ -7,6 +7,7 @@
 use std::io::Write;
 use std::net::TcpStream;
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -80,6 +81,20 @@ impl Line {
     fn recv(&mut self) -> Option<Value> {
         let bytes = self.rx.recv(&mut self.stream).ok()?;
         serde_json::from_slice(&bytes).ok()
+    }
+
+    /// The Mac ends this line: read to its end, which a mere silence isn't.
+    fn ends(&mut self) {
+        loop {
+            match self.rx.recv(&mut self.stream) {
+                Ok(_) => {}
+                Err(pitwall_link::LinkError::Io(error)) => {
+                    assert!(!matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut), "the line is still open");
+                    return;
+                }
+                Err(_) => return,
+            }
+        }
     }
 
     /// The reply to request `id`, past the events before it.
@@ -217,7 +232,7 @@ fn only_a_paired_key_comes_in_and_acts_are_signed_and_ranked() {
     // Raised to Yönetir in Settings: the connection is cut, whatever it watched with it, and the
     // phone comes back with its new right in its hello.
     core.phone_device_set(&phone.device, Some("manage"), Some("write"), None).unwrap();
-    while line.recv().is_some() {}
+    line.ends();
     let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
     let hello = line.call("hello", json!({ "app": "0.1.0", "proto": 1 })).unwrap();
     assert_eq!((hello["data"]["level"].as_str(), hello["data"]["terminal"].as_str()), (Some("manage"), Some("write")));
@@ -227,12 +242,12 @@ fn only_a_paired_key_comes_in_and_acts_are_signed_and_ranked() {
     // A second connection of the same phone takes the first one's place.
     let mut second = daily(&core, port, &phone.noise, &phone.device).unwrap();
     assert_eq!(second.call("hello", json!({})).unwrap()["ok"], true);
-    assert!(line.recv().is_none());
+    line.ends();
     let mut line = second;
 
     // An id that doesn't rise ends the connection.
     line.send(&json!({ "id": 1, "verb": "hello", "args": {} }));
-    assert!(line.recv().is_none());
+    line.ends();
 
     // Removed: its key comes in no more.
     let mut again = daily(&core, port, &phone.noise, &phone.device).unwrap();
@@ -381,7 +396,7 @@ fn a_phones_voice_needs_its_level_and_its_switch() {
 
     // Yanıtlar: the phone may speak, and a take is written down.
     core.phone_device_set(&phone.device, Some("answer"), None, None).unwrap();
-    while line.recv().is_some() {}
+    line.ends();
     let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
     assert_eq!(line.call("hello", json!({})).unwrap()["data"]["voice"], true);
     let take = line.call("voice.begin", json!({ "lang": "tr" })).unwrap()["data"]["take"].as_str().unwrap().to_string();
@@ -398,7 +413,7 @@ fn a_phones_voice_needs_its_level_and_its_switch() {
     let take = line.call("voice.begin", json!({})).unwrap()["data"]["take"].as_str().unwrap().to_string();
     assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
     core.phone_device_voice(&phone.device, false).unwrap();
-    while line.recv().is_some() {}
+    line.ends();
     assert!(!core.phone_status().devices[0].voice);
     let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
     assert_eq!(line.call("hello", json!({})).unwrap()["data"]["voice"], false);
@@ -734,7 +749,8 @@ fn a_news_line_that_drips_ends_on_time() {
     let started = Instant::now();
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream.write_all(&[pitwall_link::noise::MODE_NEWS, 0xff, 0xff]).unwrap();
-    stream.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+    // Asked now and then, never by a read that times out: Windows leaves such a socket undefined.
+    stream.set_nonblocking(true).unwrap();
     let mut closed = None;
     while started.elapsed() < Duration::from_secs(22) {
         let mut byte = [0u8; 1];
@@ -743,18 +759,20 @@ fn a_news_line_that_drips_ends_on_time() {
                 closed = Some(started.elapsed());
                 break;
             }
-            Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
-            _ => {
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(400)),
+            // Reset or aborted: the door let go with our last byte unread.
+            Err(_) => {
                 closed = Some(started.elapsed());
                 break;
             }
+            Ok(_) => panic!("the door answered a handshake it never had"),
         }
         if stream.write_all(&[0]).is_err() {
             closed = Some(started.elapsed());
             break;
         }
     }
-    assert!(closed.is_some_and(|after| after <= Duration::from_secs(16)), "still open after {:?}", closed.unwrap_or(started.elapsed()));
+    assert!(closed.is_some_and(|after| (Duration::from_secs(14)..=Duration::from_secs(16)).contains(&after)), "not its 15 seconds: {:?}", closed.unwrap_or(started.elapsed()));
 }
 
 /// A malformed piece drops its take, and one take at a time waits for whisper, whichever line it
@@ -787,7 +805,7 @@ fn a_bad_piece_drops_its_take_and_whisper_takes_one_at_a_time() {
     line.send(&json!({ "id": line.next, "verb": "voice.end", "args": { "take": take } }));
     assert!(wait_for(|| ear.takes() == 1));
     core.phone_cut(Some(&phone.device));
-    while line.recv().is_some() {}
+    line.ends();
     let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
     let take = begin(&mut line);
     assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
@@ -797,6 +815,6 @@ fn a_bad_piece_drops_its_take_and_whisper_takes_one_at_a_time() {
     // Once whisper is free, the next take is written down.
     let take = begin(&mut line);
     assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
-    std::thread::sleep(Duration::from_millis(300));
+    assert!(wait_for(|| !core.door.shared.voice_writing.load(Ordering::SeqCst)));
     assert_eq!(line.call("voice.end", json!({ "take": take })).unwrap()["data"]["text"], "merhaba");
 }

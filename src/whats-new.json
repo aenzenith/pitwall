@@ -2,6 +2,27 @@
   "since": "1.47.0",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "The phone app works with Windows",
+        "tr": "Telefon uygulaması Windows'a da bağlanıyor",
+        "de": "Die Handy-App läuft jetzt mit Windows",
+        "es": "La app móvil ya funciona con Windows",
+        "ru": "Мобильное приложение теперь работает с Windows",
+        "ja": "モバイルアプリが Windows に対応",
+        "zh-Hans": "手机应用现在支持 Windows"
+      },
+      "body": {
+        "en": "Pair your Android phone with Pitwall on your Windows PC in Settings › Phone. See what your agents are up to and answer them from the couch.",
+        "tr": "Android telefonunu Ayarlar › Telefon'dan Windows bilgisayarındaki Pitwall'la eşleştir. Ajanların ne yaptığını görür, sorularını koltuktan yanıtlarsın.",
+        "de": "Kopple dein Android-Telefon unter Einstellungen › Telefon mit Pitwall auf deinem Windows-PC. So siehst du vom Sofa aus, was deine Agenten machen, und antwortest ihnen.",
+        "es": "Vincula tu teléfono Android con Pitwall en tu PC con Windows desde Ajustes › Teléfono. Verás qué hacen tus agentes y les responderás desde el sofá.",
+        "ru": "Подключите Android-телефон к Pitwall на компьютере с Windows в разделе «Настройки › Телефон». Можно следить за агентами и отвечать им прямо с дивана.",
+        "ja": "設定 › 電話 で、Android スマホを Windows PC の Pitwall とペアリングできます。ソファにいながらエージェントの様子を見て、返事もできます。",
+        "zh-Hans": "在“设置 › 手机”里，把 Android 手机和 Windows 电脑上的 Pitwall 配对。窝在沙发上也能看智能体在做什么，并回答它们。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Fixed: the .msi left its hooks behind",
