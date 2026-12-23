@@ -96,9 +96,9 @@ fn account(core: &Core, root: &Path, id: &str) -> String {
     id.to_string()
 }
 
-/// A usage reading as `fuel.rs` hands it: the week's share used and the refills (ms).
+/// A usage reading as `fuel.rs` hands it: the week's share used and the refills (ms), the last the week's.
 fn read(week: f64, refills: &[u64]) -> Option<FuelReading> {
-    Some((Some(week), refills.to_vec()))
+    Some((Some((week, refills.last().copied())), refills.to_vec()))
 }
 
 /// Claude's readings as `fuel.rs` hands them: each account's by its id, and the one in use.
@@ -293,6 +293,8 @@ fn no_agent_is_called_past_a_gate_a_guard_or_a_switch() {
         // didn't, on CI's Linux: the refill was past and the run was skipped).
         (fueled("l-fuel-wait", FuelThen::Wait), over(2_000), None),
         (fueled("l-fuel-late", FuelThen::Wait), over(5 * 3_600_000), Some(Reason::Fuel)),
+        // The session's refill gives nothing of the week back.
+        (fueled("l-fuel-session", FuelThen::Wait), Box::new(|| vec![(MAIN, read(80.0, &[now_ms() + 2_000, now_ms() + 5 * 3_600_000]))]), Some(Reason::Fuel)),
         // A job with its own account goes by that account's reading, not the one in use's…
         (own("l-fuel-own", FuelThen::Skip), over(300), None),
         // …and with none of it, it is never run blind.

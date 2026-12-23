@@ -72,13 +72,14 @@ struct Held {
 /// An account's fuel as its last usage reading had it (`laps_fuel`).
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Fuel {
-    week: Option<f64>,
+    /// The week's share used, and when the week refills.
+    week: Option<(f64, Option<u64>)>,
     refills: Vec<u64>,
 }
 
-/// What `fuel.rs` reads of an account's usage for the laps: the week's share used (none on a plan
-/// without one) and the refills still ahead, the 5-hour session's first.
-pub type FuelReading = (Option<f64>, Vec<u64>);
+/// What `fuel.rs` reads of an account's usage for the laps: the week's share used and when the week
+/// refills (none on a plan without one), and the refills still ahead, the 5-hour session's first.
+pub type FuelReading = (Option<(f64, Option<u64>)>, Vec<u64>);
 
 /// An agent's accounts as its last usage readings had them (`laps_fuel`).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -989,6 +990,10 @@ impl Core {
             self.lap_fits(id)?;
         }
         self.lap_change(id, |lap| {
+            // One that ran as often as it was to starts its count anew: on again, it would never run.
+            if on && !lap.on && lap.ends.after.is_some_and(|after| lap.runs_done >= after) {
+                lap.runs_done = 0;
+            }
             lap.on = on;
             Ok::<(), String>(())
         })

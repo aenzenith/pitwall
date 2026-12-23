@@ -126,6 +126,27 @@
         "ja": "日本語の変換を確定する Enter で、カードへの回答や保存、送信がされなくなりました。",
         "zh-Hans": "用中文、日文或韩文输入法时，选字的 Enter 不会再回答卡片、保存或发送了。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Fixed: laps that waited for the wrong refill",
+        "tr": "Turların yanlış dolumu beklemesi düzeltildi",
+        "de": "Behoben: Runden warteten auf das falsche Auffüllen",
+        "es": "Corregido: vueltas que esperaban la recarga equivocada",
+        "ru": "Исправлено: круги ждали не того пополнения",
+        "ja": "ラップが別の回復を待つ問題を修正",
+        "zh-Hans": "修复圈次等错恢复时间的问题"
+      },
+      "body": {
+        "en": "When your week is nearly used up, a lap set to wait now waits for the week to refill, not the 5-hour session.",
+        "tr": "Haftalık yakıtın bitmek üzereyken beklemesi istenen tur artık 5 saatlik oturumun değil, haftanın dolmasını bekler.",
+        "de": "Ist deine Woche fast aufgebraucht, wartet eine Runde jetzt darauf, dass die Woche wieder voll ist, nicht die 5-Stunden-Sitzung.",
+        "es": "Si la semana está casi agotada, la vuelta espera ahora a que se rellene la semana, no la sesión de 5 horas.",
+        "ru": "Если недельный лимит почти исчерпан, круг теперь ждёт пополнения недели, а не 5-часовой сессии.",
+        "ja": "週間の残りが少ないとき、待つように設定したラップは5時間のセッションではなく週間の回復を待ちます。",
+        "zh-Hans": "本周用量快用完时，设为等待的圈次现在会等本周恢复，而不是 5 小时会话。"
+      }
     }
   ]
 }

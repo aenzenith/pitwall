@@ -443,8 +443,8 @@ impl Core {
     }
 
     /// The fuel guard, on the reading of the account the job runs with (`fuel_of`): past its
-    /// share, the run is skipped, or waits (`waiting`) for that account's next refill when that
-    /// comes within the grace; with no reading of it, skipped, never run blind. The run's end when
+    /// share of the week, the run is skipped, or waits (`waiting`) for that account's week to refill
+    /// when that comes within the grace (the session's refill gives nothing of the week back); with no reading of it, skipped, never run blind. The run's end when
     /// it doesn't go on.
     fn lap_fuel(&self, planned: &Planned, lap: &Lap, guard: FuelGuard, due: u64, stop: &StopFlag) -> Option<End> {
         let now = now_ms();
@@ -452,12 +452,13 @@ impl Core {
             return Some(End::skipped(Reason::NoReading));
         };
         // A plan without a week's limit: nothing holds the run.
-        let week = fuel.week?;
-        if week <= f64::from(guard.over) {
+        let (week, refill) = fuel.week?;
+        // A week that refilled since the reading is full.
+        if week <= f64::from(guard.over) || refill.is_some_and(|at| at <= now) {
             return None;
         }
         let grace = if lap.missed.catch_up { u64::from(lap.missed.grace_min) * 60_000 } else { 90_000 };
-        let refill = fuel.refills.iter().copied().filter(|&at| at > now).min().filter(|&at| at <= due.max(now) + grace);
+        let refill = refill.filter(|&at| at <= due.max(now) + grace);
         let (FuelThen::Wait, Some(refill)) = (guard.then, refill) else {
             return Some(End::skipped(Reason::Fuel));
         };

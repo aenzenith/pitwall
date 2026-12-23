@@ -891,7 +891,7 @@ fn refill_after_cut(state: &UsageState, cut: u64, now: u64) -> Option<u64> {
 }
 
 /// What the laps take of a reading (`Core::laps_fuel`): the week's share used as the page shows
-/// it (a week whose refill has passed is full again; none on a plan without one), and the
+/// it and its refill (a week whose refill has passed is full again; none on a plan without one), and the
 /// refills still ahead, the 5-hour session's first, then the week's. Antigravity's one refill is
 /// its session's, else its week's (`Agent::refill`), so a job set to its refill runs once for it.
 /// None before a reading.
@@ -901,8 +901,8 @@ fn laps_reading(agent: Agent, state: &UsageState) -> Option<FuelReading> {
     let window = |id: &str| usage.windows.iter().find(|window| window.id == id);
     let ahead = |window: &Window| window.resets_at.and_then(|at| u64::try_from(at).ok()).filter(|at| *at > now);
     let week = window("seven_day").map(|week| match week.resets_at.and_then(|at| u64::try_from(at).ok()) {
-        Some(at) if at <= now => 0.0,
-        _ => week.used.clamp(0.0, 100.0),
+        Some(at) if at <= now => (0.0, None),
+        at => (week.used.clamp(0.0, 100.0), at),
     });
     let refills = match agent {
         Agent::Antigravity => agent.module().refill(state).into_iter().collect(),
