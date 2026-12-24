@@ -582,7 +582,7 @@ const WATCHED = "[Pitwall/watch] ";
 const UNDONE = "[Pitwall/undo] ";
 type Row =
   /** The user's words, the pictures sent from this page, the text files inside the message and how
-   * many pictures and PDFs a message read back from the log carried (its data never comes back). */
+   * many pictures and PDFs of a message read back aren't had. */
   | { kind: "me"; key: string; text: string; images: { mediaType: string; data: string }[]; files: { name: string; lines: number }[]; attached: number }
   | { kind: "brief"; key: string; at: string }
   | { kind: "pitwall"; key: string; text: string; icon: "check" | "eye" | "back"; card: boolean }
@@ -1169,8 +1169,8 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
       <div v-show="!pastShown && (rows.length || busy || failed)" ref="body" class="tb selectable">
         <template v-for="(row, at) in rows" :key="row.key">
           <template v-if="row.kind === 'me'">
-            <!-- What went with the words: its pictures (from this page; a log read back keeps none), its
-                 text files, and how many pictures and PDFs a message read back carried. -->
+            <!-- What went with the words: its pictures, its text files, and how
+                 many PDFs, and pictures that couldn't be had, a message read back carried. -->
             <div v-if="row.images.length || row.files.length || row.attached" class="sent">
               <button
                 v-for="(image, n) in row.images"

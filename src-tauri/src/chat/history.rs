@@ -6,16 +6,17 @@
 //! assistant line without its thinking. The turns before those are given a page at a time as the
 //! window asks for them (`Older::page`), read again from the log where the first read found them:
 //! the tab keeps only where each such line is, never what it holds. What is read is held in the
-//! tab's memory only, as the stream is.
+//! tab's memory only, as the stream is. A message's pictures are read from the log as the window
+//! draws it (`pictures`), and kept nowhere here.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use super::wire::{drop_media, trim_tool_result};
+use super::wire::{drop_media, images_in, trim_tool_result, OutImage};
 
 /// The most frames a page holds, its latest.
 pub const FRAMES_MAX: usize = 2_000;
@@ -183,6 +184,61 @@ pub fn read(file: &Path, at: Option<&str>) -> Past {
     spots.truncate(start);
     let older = (!spots.is_empty()).then(|| Older { file: file.to_path_buf(), size: read, spots });
     Past { frames, older }
+}
+
+/// The pictures of the messages `uuids` as the log at `file` holds them: a message's own line, or
+/// the one of a message the CLI took into a turn under way (`attachment`, by its `source_uuid`).
+/// Only the lines that name one of them are parsed, and `most` bytes of base64 are given back at
+/// most, the messages named first coming first.
+pub fn pictures(file: &Path, uuids: &[String], most: usize) -> HashMap<String, Vec<OutImage>> {
+    let mut found: HashMap<String, Vec<OutImage>> = HashMap::new();
+    let Ok(opened) = File::open(file) else {
+        return found;
+    };
+    let mut reader = BufReader::new(opened);
+    let (mut line, mut read) = (Vec::new(), 0u64);
+    while found.len() < uuids.len() {
+        line.clear();
+        match read_line(&mut reader, &mut line, &mut read) {
+            Ok(false) => break,
+            Ok(true) => {}
+            Err(()) => continue,
+        }
+        if line.starts_with(b"{\"type\":\"api-request") {
+            continue;
+        }
+        let Ok(text) = std::str::from_utf8(&line) else {
+            continue;
+        };
+        if !text.contains("\"image\"") || !uuids.iter().any(|uuid| text.contains(uuid.as_str())) {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(text) else {
+            continue;
+        };
+        let (uuid, content) = match value.get("type").and_then(Value::as_str) {
+            Some("user") => (value.get("uuid"), value.pointer("/message/content")),
+            Some("attachment") => (value.pointer("/attachment/source_uuid"), value.pointer("/attachment/prompt")),
+            _ => continue,
+        };
+        let Some(uuid) = uuid.and_then(Value::as_str).filter(|uuid| uuids.iter().any(|asked| asked == uuid)) else {
+            continue;
+        };
+        let images = content.map(images_in).unwrap_or_default();
+        if !images.is_empty() {
+            found.insert(uuid.to_string(), images);
+        }
+    }
+    let mut left = most;
+    for uuid in uuids {
+        let weight = found.get(uuid).map_or(0, |images| images.iter().map(|image| image.data.len()).sum());
+        if weight > left {
+            found.remove(uuid);
+        } else {
+            left -= weight;
+        }
+    }
+    found
 }
 
 /// What a frame weighs as the window is given it: its JSON's length.

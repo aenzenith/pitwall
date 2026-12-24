@@ -56,6 +56,10 @@ impl ChatAgent for Claude {
         history::read(log, at)
     }
 
+    fn pictures(&self, log: &Path, uuids: &[String], most: usize) -> HashMap<String, Vec<wire::OutImage>> {
+        history::pictures(log, uuids, most)
+    }
+
     /// Read again from the session's log where the first read found them (`history::Older`).
     fn older(&self, _core: &Arc<Core>, tab: &Arc<ChatTab>, cursor: &Value) -> Result<ChatOlder, String> {
         let before = cursor.as_u64().and_then(|before| usize::try_from(before).ok()).ok_or_else(refused)?;

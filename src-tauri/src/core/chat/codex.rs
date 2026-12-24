@@ -67,7 +67,8 @@ impl ChatAgent for Codex {
             };
             core.chat_request(tab, generation, json!({ "subtype": "pitwall_older", "cursor": cursor }))
         })?;
-        let frames = reply.get("frames").and_then(Value::as_array).cloned().unwrap_or_default();
+        let mut frames = reply.get("frames").and_then(Value::as_array).cloned().unwrap_or_default();
+        keep_pictures(&mut tab.lock().pictures, &mut frames);
         let older = reply.get("older").filter(|older| !older.is_null()).cloned();
         Ok(ChatOlder { frames, older })
     }

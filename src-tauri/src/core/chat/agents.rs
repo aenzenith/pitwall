@@ -51,6 +51,12 @@ pub trait ChatAgent: Sync {
         history::Past::default()
     }
 
+    /// The pictures of the messages `uuids` as the session's file `log` holds them
+    /// (`Core::chat_pictures`); none for an agent whose process gives them with its turns.
+    fn pictures(&self, _log: &Path, _uuids: &[String], _most: usize) -> HashMap<String, Vec<wire::OutImage>> {
+        HashMap::new()
+    }
+
     /// Its process is asked for those earlier turns: a chat that sleeps is woken for them.
     fn asks_for_older(&self) -> bool {
         false

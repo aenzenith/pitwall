@@ -80,7 +80,7 @@ import type {
 } from "./types";
 import type { CalendarDay, DayRow, Lap, LapKind, LapResult, LapRun, LapsState, LapTerminal, LapWhen } from "./laps";
 import type { Found } from "./explorer";
-import type { ChatAnswer, ChatBuffer, ChatControl, ChatInterruptReceipt, ChatOlder, ChatOutgoing, ChatSettings, SessionsMeta, SessionsMetaPatch } from "./chat/wire";
+import type { ChatAnswer, ChatBuffer, ChatControl, ChatInterruptReceipt, ChatOlder, ChatOutgoing, ChatPictures, ChatSettings, SessionsMeta, SessionsMetaPatch } from "./chat/wire";
 import type { VoiceModel, VoiceStatus } from "./chat/voice";
 import type { SendResult } from "./terminalSend";
 
@@ -510,6 +510,7 @@ export const api = {
   chatInterrupt: (id: number, cancelQueued = false) => invoke<ChatInterruptReceipt>("chat_interrupt", { id, cancelQueued }),
   chatControl: <T = unknown>(id: number, control: ChatControl) => invoke<T>("chat_control", { id, control }),
   chatBuffer: (id: number, since = 0) => invoke<ChatBuffer>("chat_buffer", { id, since }),
+  chatPictures: (id: number, uuids: string[]) => invoke<ChatPictures>("chat_pictures", { id, uuids }),
   chatOlder: (id: number, cursor: string | number) => invoke<ChatOlder>("chat_older", { id, cursor }),
   chatToTerminal: (id: number) => invoke<TerminalOpened>("chat_to_terminal", { id }),
   chatRestart: (id: number) => invoke("chat_restart", { id }),

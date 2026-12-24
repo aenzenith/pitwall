@@ -2620,6 +2620,14 @@ pub async fn chat_older(app: AppHandle, id: u64, cursor: serde_json::Value) -> R
     tauri::async_runtime::spawn_blocking(move || core.chat_older(id, &cursor)).await.map_err(|error| error.to_string())?
 }
 
+/// The pictures of a chat's messages the window drew without: held by the core, or read from the
+/// session's log, off the main thread.
+#[tauri::command]
+pub async fn chat_pictures(app: AppHandle, id: u64, uuids: Vec<String>) -> Result<std::collections::HashMap<String, Vec<crate::chat::wire::OutImage>>, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.chat_pictures(id, &uuids)).await.map_err(|error| error.to_string())?
+}
+
 /// Ends the chat (up to its close ladder) and opens its session in the terminal: off the main
 /// thread.
 #[tauri::command]

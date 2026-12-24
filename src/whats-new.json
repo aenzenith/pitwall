@@ -1,27 +1,6 @@
 {
-  "since": "1.48.4",
+  "since": "1.48.5",
   "notes": [
-    {
-      "kind": "new",
-      "title": {
-        "en": "Canvases have a history",
-        "tr": "Tuvallerin artık bir geçmişi var",
-        "de": "Canvases haben jetzt einen Verlauf",
-        "es": "Los lienzos ya tienen historial",
-        "ru": "У холстов появилась история",
-        "ja": "キャンバスに履歴ができました",
-        "zh-Hans": "画布有了历史记录"
-      },
-      "body": {
-        "en": "Canvases you answered or closed now stay in the list, under Past, even after Pitwall restarts. Click one to look at it again.",
-        "tr": "Yanıtladığın ya da kapattığın tuvaller artık listedeki Geçmiş bölümünde durur, Pitwall yeniden açılsa da kaybolmaz. Tekrar bakmak için tıklaman yeter.",
-        "de": "Canvases, die du beantwortet oder geschlossen hast, bleiben jetzt in der Liste unter „Verlauf“, auch nach einem Neustart. Ein Klick, und du siehst sie wieder.",
-        "es": "Los lienzos que respondes o cierras se quedan ahora en la lista, en Historial, aunque Pitwall se reinicie. Haz clic en uno para volver a verlo.",
-        "ru": "Холсты, на которые вы ответили или которые закрыли, теперь остаются в списке, в разделе «История», даже после перезапуска. Щёлкните, чтобы посмотреть снова.",
-        "ja": "答えたり閉じたりしたキャンバスは、一覧の「履歴」に残るようになりました。Pitwall を再起動しても消えません。クリックすれば、もう一度見られます。",
-        "zh-Hans": "回答过或关闭的画布现在会留在列表的“历史”里，重启 Pitwall 后也还在。点一下就能再看。"
-      }
-    },
     {
       "kind": "fix",
       "title": {
@@ -32,6 +11,27 @@
         "ru": "Папка проектов спрашивает о чате только один раз",
         "ja": "プロジェクトフォルダでのチャットの確認が一度だけになりました",
         "zh-Hans": "在项目文件夹中打开对话只会问一次"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Pictures you send in a chat always show",
+        "tr": "Sohbette bazen görünmeyen görseller düzeltildi",
+        "de": "Gesendete Bilder sind im Chat immer zu sehen",
+        "es": "Las imágenes que envías en un chat se ven siempre",
+        "ru": "Отправленные в чат картинки теперь видны всегда",
+        "ja": "チャットで送った画像が表示されないことがある問題を直しました",
+        "zh-Hans": "修复了对话中发送的图片有时不显示的问题"
+      },
+      "body": {
+        "en": "Some messages only said “1 attachment”. Now you see the picture itself, in older conversations too.",
+        "tr": "Bazı mesajlarda görselin yerinde yalnızca “1 ek” yazıyordu. Artık görselin kendisini görürsün, eski konuşmalarda da.",
+        "de": "Bei manchen Nachrichten stand nur „1 Anhang“. Jetzt siehst du das Bild selbst, auch in älteren Unterhaltungen.",
+        "es": "Algunos mensajes solo decían «1 adjunto». Ahora ves la imagen, también en conversaciones anteriores.",
+        "ru": "В некоторых сообщениях вместо картинки было только «1 вложение». Теперь видна сама картинка, и в старых беседах тоже.",
+        "ja": "「添付 1 件」とだけ表示されるメッセージがありました。これからは画像そのものが見えます。以前の会話でも同じです。",
+        "zh-Hans": "有些消息只显示“1 个附件”。现在能直接看到图片，以前的对话也一样。"
       }
     }
   ]

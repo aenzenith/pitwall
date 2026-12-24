@@ -2214,7 +2214,7 @@ fn said(item: &Value, turn: &Value) -> Option<Value> {
 }
 
 /// A turn of the thread's past as the frames of a log (`history.rs`'s shapes): the user's words
-/// (pictures counted, not carried), what the agent said and the calls it made, its thinking left
+/// (a picture's data with them where Codex gives it), what the agent said and the calls it made, its thinking left
 /// out.
 /// Where the turns before a page of `thread/turns/list` begin; none once it reached the first.
 fn next_cursor(result: &Value) -> Option<String> {
@@ -2240,7 +2240,15 @@ fn past_turn(turn: &Value) -> Vec<Value> {
                     .flatten()
                     .filter_map(|input| match input.get("type").and_then(Value::as_str) {
                         Some("text") => Some(json!({ "type": "text", "text": input.get("text") })),
-                        Some("image" | "localImage") => Some(json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": null }, "omitted": true })),
+                        // Its data goes with it as far as the core, which keeps it apart from the
+                        // frames (`keep_pictures`); a picture named by its path is only counted.
+                        Some(kind @ ("image" | "localImage")) => {
+                            let url = input.get("url").and_then(Value::as_str).filter(|_| kind == "image");
+                            Some(match url.and_then(|url| url.strip_prefix("data:")?.split_once(";base64,")) {
+                                Some((kind, data)) => json!({ "type": "image", "source": { "type": "base64", "media_type": kind, "data": data } }),
+                                None => json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": null }, "omitted": true }),
+                            })
+                        }
                         _ => None,
                     })
                     .collect();

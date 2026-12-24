@@ -196,6 +196,20 @@ pub fn strip_ansi(text: &str) -> String {
     out
 }
 
+/// The pictures a user message's `content` carries, their data with them: none when one of its
+/// images came without its data or is of a kind a message can't carry, so that what is drawn is
+/// never a part of what was sent.
+pub fn images_in(content: &Value) -> Vec<OutImage> {
+    let blocks = content.as_array().map(Vec::as_slice).unwrap_or_default();
+    let images = blocks.iter().filter(|block| block.get("type").and_then(Value::as_str) == Some("image"));
+    let read = images.map(|block| {
+        let part = |key: &str| block.pointer(&format!("/source/{key}")).and_then(Value::as_str);
+        let (media_type, data) = (part("media_type")?, part("data")?);
+        (IMAGE_TYPES.contains(&media_type) && is_base64(data)).then(|| OutImage { media_type: media_type.into(), data: data.into() })
+    });
+    read.collect::<Option<Vec<_>>>().unwrap_or_default()
+}
+
 /// The base64 of every image and document in `content` (and in the tool results it holds) taken
 /// out: `"data": null` and `"omitted": true` instead. The window has what it sent; a replay or a
 /// log would only carry it again.

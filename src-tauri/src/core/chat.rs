@@ -236,6 +236,7 @@ struct Waiting {
 
 pub struct Shared {
     seq: u64,
+    pictures: Pictures,
     frames: VecDeque<Held>,
     weight: usize,
     state: ChatState,
@@ -343,6 +344,7 @@ impl Shared {
     fn new(session: String, sent: bool) -> Self {
         Self {
             seq: 0,
+            pictures: Pictures::default(),
             frames: VecDeque::new(),
             weight: 0,
             state: ChatState::Starting,
@@ -729,10 +731,6 @@ fn own(kind: &str, fields: Value) -> Value {
     frame
 }
 
-/// The `sent` frame that echoes message `uuid`: what goes to the window now, all of it but its
-/// documents' data (a PDF may be larger than the whole buffer; their names and kinds stay), and
-/// what the buffer holds of it, its images' data out too (`"data": null, "omitted": true`, as a
-/// log's are), so that one message's pictures can't push the conversation out of the buffer.
 /// The window's first frame of a chat opened on a session with a past: its latest turns (moved
 /// in, not copied by `json!`: a long session's turns are many MB of values), and what is still
 /// before them, asked for a page at a time (`Core::chat_older`).
@@ -745,6 +743,60 @@ fn history_frame(frames: Vec<Value>, older: Option<&history::Older>) -> Value {
     frame
 }
 
+/// The pictures of a chat's messages, by the message's uuid, held apart from its frames so that
+/// they push no turn out of the buffer: what was sent here, and what Codex gave with its thread's
+/// turns. In memory only, `PICTURES_BYTES` at most, the oldest let go first.
+#[derive(Default)]
+struct Pictures {
+    held: VecDeque<(String, Vec<wire::OutImage>)>,
+    weight: usize,
+}
+
+/// The most base64 a chat's pictures take in the core's memory, and in one answer to the window.
+const PICTURES_BYTES: usize = 32 * 1024 * 1024;
+/// The most messages one ask for pictures names.
+const PICTURES_ASKED: usize = 200;
+
+impl Pictures {
+    fn keep(&mut self, uuid: &str, images: Vec<wire::OutImage>) {
+        if images.is_empty() || self.held.iter().any(|(held, _)| held == uuid) {
+            return;
+        }
+        let weigh = |images: &[wire::OutImage]| images.iter().map(|image| image.data.len()).sum::<usize>();
+        self.weight += weigh(&images);
+        self.held.push_back((uuid.to_string(), images));
+        while self.weight > PICTURES_BYTES {
+            let Some((_, images)) = self.held.pop_front() else {
+                break;
+            };
+            self.weight -= weigh(&images);
+        }
+    }
+
+    fn of(&self, uuid: &str) -> Option<&Vec<wire::OutImage>> {
+        self.held.iter().find(|(held, _)| held == uuid).map(|(_, images)| images)
+    }
+}
+
+/// The pictures of earlier turns' `frames` moved into `pictures`, the frames left without their
+/// data, as a log's are.
+fn keep_pictures(pictures: &mut Pictures, frames: &mut [Value]) {
+    for frame in frames.iter_mut().filter(|frame| frame.get("type").and_then(Value::as_str) == Some("user")) {
+        let images = frame.pointer("/message/content").map(wire::images_in).unwrap_or_default();
+        if let Some(uuid) = frame.get("uuid").and_then(Value::as_str) {
+            pictures.keep(uuid, images);
+        }
+        if let Some(content) = frame.pointer_mut("/message/content") {
+            wire::drop_media(content);
+        }
+    }
+}
+
+/// The `sent` frame that echoes message `uuid`: what goes to the window now, all of it but its
+/// documents' data (a PDF may be larger than the whole buffer; their names and kinds stay), and
+/// what the buffer holds of it, its images' data out too (`"data": null, "omitted": true`, as a
+/// log's are), so that one message's pictures can't push the conversation out of the buffer. A
+/// window that reads the buffer asks for them (`Core::chat_pictures`).
 fn echoed(uuid: &str, message: &ChatOutgoing) -> (Value, Value) {
     let mut echo = message.clone();
     for document in &mut echo.documents {
@@ -1413,6 +1465,7 @@ impl Core {
                 let uuid = new_uuid();
                 let line = wire::user_message(prompt, &uuid, &[]).to_string();
                 let (live, held) = echoed(&uuid, prompt);
+                shared.pictures.keep(&uuid, prompt.images.clone());
                 shared.held.push(Waiting { uuid, line, text: prompt.text.clone(), carry: Vec::new() });
                 shared.title_from = title_source(&prompt.text);
                 tab.push_as(&mut shared, live, Some(held));
@@ -1873,6 +1926,12 @@ impl Core {
                     shared.title = None;
                     shared.naming = false;
                     state = true;
+                }
+            }
+            // A Codex thread's earlier turns: their pictures are held apart (`Pictures`).
+            if frame.get("type").and_then(Value::as_str) == Some("pitwall") && frame.get("kind").and_then(Value::as_str) == Some("history") {
+                if let Some(frames) = frame.get_mut("frames").and_then(Value::as_array_mut) {
+                    keep_pictures(&mut shared.pictures, frames);
                 }
             }
             let kind = frame.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
@@ -2420,6 +2479,7 @@ impl Core {
         // The turn it starts may change the files a dry run listed: it is asked again.
         shared.dry_runs.clear();
         let (live, held) = echoed(&uuid, &message);
+        shared.pictures.keep(&uuid, message.images);
         // Behind a turn under way it waits in the CLI's queue (a shim has its own): kept for a chat
         // taken back, with a checkpoint now, so that a crash before the next one finds it too.
         if !tab.chat().has_shim() && matches!(shared.state, ChatState::Running | ChatState::RequiresAction) {
@@ -2605,6 +2665,44 @@ impl Core {
     pub fn chat_older(self: &Arc<Self>, id: u64, cursor: &Value) -> Result<ChatOlder, String> {
         let tab = self.chat(id).ok_or_else(gone)?;
         tab.chat().older(self, &tab, cursor)
+    }
+
+    /// The pictures of the messages `uuids` of chat `id`, for a window that drew them without
+    /// (the buffer and the earlier turns carry none): the ones held here, else as the session's log
+    /// has them, read as asked and kept nowhere. The latest message named first, `PICTURES_BYTES` at
+    /// most; a message whose pictures can't be had is left out.
+    pub fn chat_pictures(&self, id: u64, uuids: &[String]) -> Result<HashMap<String, Vec<wire::OutImage>>, String> {
+        let tab = self.chat(id).ok_or_else(gone)?;
+        let (mut found, mut left) = (HashMap::new(), PICTURES_BYTES);
+        let mut missing = Vec::new();
+        let session = {
+            let shared = tab.lock();
+            for uuid in uuids.iter().take(PICTURES_ASKED).filter(|uuid| is_uuid(uuid)) {
+                match shared.pictures.of(uuid) {
+                    Some(images) => {
+                        let weight = images.iter().map(|image| image.data.len()).sum::<usize>();
+                        if weight <= left {
+                            left -= weight;
+                            found.insert(uuid.clone(), images.clone());
+                        }
+                    }
+                    None => missing.push(uuid.clone()),
+                }
+            }
+            shared.session.clone()
+        };
+        if !missing.is_empty() {
+            let account = tab.account().map(|(id, _)| id);
+            // A fork that has no log of its own yet: its turns are the session's it was cut from.
+            let log = tab.chat().written(self, account.as_deref(), &tab.path, &session, tab.pilot).or_else(|| match &tab.origin {
+                ChatSession::Fork { from, .. } => tab.chat().written(self, account.as_deref(), &tab.path, from, tab.pilot),
+                _ => None,
+            });
+            if let Some((log, _)) = log {
+                found.extend(tab.chat().pictures(&log, &missing, left));
+            }
+        }
+        Ok(found)
     }
 
     /// Whether chat `id`'s process runs now (none: no such chat): a phone's look at its past never

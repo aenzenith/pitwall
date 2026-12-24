@@ -50,10 +50,14 @@ export type UserEntry = {
   key: string;
   uuid: string | null;
   text: string;
-  /** Pictures sent from this page's memory (`sent`), drawn small; none for the log's (omitted). */
+  /** Its pictures, drawn small: sent from this page (`sent`), or asked of the core for a message
+   * that came without them (`fetchPictures`). */
   images: { mediaType: string; data: string }[];
-  /** Pictures and documents named only (their data never comes back). */
+  /** Pictures and documents named only: a document's data never comes back, a picture's may
+   * (`omitted` of them). */
   attached: number;
+  /** How many of `attached` are pictures whose data was left out. */
+  omitted: number;
   time: number | null;
   history: boolean;
 };
@@ -346,7 +350,7 @@ type Inner = {
   /** The ids TaskCreate gave, for TaskUpdate (the Task* to-do tools). */
   taskList: Map<string, TodoItem>;
   /** Pictures of queued messages, until they come out of the queue (page memory only). */
-  pendingUsers: Map<string, { images: { mediaType: string; data: string }[]; documents: number }>;
+  pendingUsers: Map<string, { images: { mediaType: string; data: string }[]; documents: number; omitted: number }>;
   /** The queued messages this page asked the CLI to give back to be edited, until it answered
    * (`askBack`): the core's word that it did (`withdrawn`), which may come first, leaves their rows
    * to be held. */
@@ -783,9 +787,10 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
       const text = str(message.text) ?? "";
       const all = Array.isArray(message.images) ? (message.images as { mediaType: string; data: string | null }[]) : [];
       const images = all.filter((each): each is { mediaType: string; data: string } => !!each && typeof each.data === "string");
-      // Read again from the buffer, a picture comes without its data (the core keeps none of it
-      // there): it is counted with the attachments instead of drawn.
-      const documents = (Array.isArray(message.documents) ? message.documents.length : 0) + all.length - images.length;
+      // Read again from the buffer, a picture comes without its data (the core holds it apart): it
+      // is counted with the attachments until it is had (`fetchPictures`).
+      const omitted = all.length - images.length;
+      const documents = (Array.isArray(message.documents) ? message.documents.length : 0) + omitted;
       const priority = (str(message.priority) ?? "next") as QueuedMessage["priority"];
       model.suggestion = null;
       const carried = inner.carried;
@@ -794,10 +799,10 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
       // CLI's queue until its lifecycle says it began.
       if ((model.state === "running" || model.state === "requires_action") && priority !== "now" && !inner.users.has(uuid)) {
         if (!model.queued.some((each) => each.uuid === uuid)) model.queued.push({ uuid, text, priority, editable: !documents && !carried });
-        inner.pendingUsers.set(uuid, { images, documents });
+        inner.pendingUsers.set(uuid, { images, documents, omitted });
         return;
       }
-      addUser(model, inner, { uuid, text, images, attached: documents, time: live ? Date.now() : null });
+      addUser(model, inner, { uuid, text, images, attached: documents, omitted, time: live ? Date.now() : null });
       if (live && model.turnStarted === null) model.turnStarted = Date.now();
       return;
     }
@@ -877,7 +882,7 @@ function unqueue(model: ChatModel, inner: Inner, uuid: string, time: number | nu
   const [queued] = model.queued.splice(at, 1);
   const extra = inner.pendingUsers.get(uuid);
   inner.pendingUsers.delete(uuid);
-  addUser(model, inner, { uuid, text: queued.text, images: extra?.images ?? [], attached: extra?.documents ?? 0, time });
+  addUser(model, inner, { uuid, text: queued.text, images: extra?.images ?? [], attached: extra?.documents ?? 0, omitted: extra?.omitted ?? 0, time });
 }
 
 /** Messages the core says it took out of the queue (an interrupt that cancelled them, a cancel). */
@@ -940,7 +945,7 @@ export function keepInDraft(id: number, text: string): void {
   draft.text = draft.text.trim() ? `${text}\n\n${draft.text}` : text;
 }
 
-function addUser(model: ChatModel, inner: Inner, from: { uuid: string | null; text: string; images: UserEntry["images"]; attached: number; time: number | null }): UserEntry | null {
+function addUser(model: ChatModel, inner: Inner, from: { uuid: string | null; text: string; images: UserEntry["images"]; attached: number; omitted?: number; time: number | null }): UserEntry | null {
   if (from.uuid) {
     const known = inner.users.get(from.uuid);
     if (known) {
@@ -956,14 +961,45 @@ function addUser(model: ChatModel, inner: Inner, from: { uuid: string | null; te
     text: from.text,
     images: from.images,
     attached: from.attached,
+    omitted: from.omitted ?? 0,
     time: from.time,
     history: inner.inHistory,
   } as UserEntry);
   if (from.uuid) {
     inner.users.set(from.uuid, entry);
     inner.before.set(from.uuid, inner.chain);
+    if (entry.omitted) fetchPictures(model.id, entry);
   }
   return entry;
+}
+
+/** The messages of each chat whose pictures are asked for next, together: a log is read once for
+ * all the messages a page of turns brought. */
+const unpictured = new Map<number, UserEntry[]>();
+
+function fetchPictures(id: number, entry: UserEntry): void {
+  const waiting = unpictured.get(id);
+  if (waiting) {
+    waiting.push(entry);
+    return;
+  }
+  const asked = [entry];
+  unpictured.set(id, asked);
+  queueMicrotask(async () => {
+    unpictured.delete(id);
+    // The latest first: they are the ones drawn, should the core not give them all.
+    const uuids = asked.map((each) => each.uuid!).reverse();
+    const found = await api.chatPictures(id, uuids).catch(() => null);
+    if (!found) return;
+    for (const each of asked) {
+      const images = found[each.uuid!];
+      // All of the message's pictures or none: the count stays right either way.
+      if (!images || images.length !== each.omitted) continue;
+      each.images = images.map((image) => markRaw(image));
+      each.attached -= each.omitted;
+      each.omitted = 0;
+    }
+  });
 }
 
 // ---- the assistant's words, streamed then settled
@@ -1332,6 +1368,7 @@ function user(model: ChatModel, inner: Inner, frame: UserFrame): void {
   }
   const text = blocks ? blocks.map((block) => (block.type === "text" ? (block as { text: string }).text : "")).join("\n") : typeof content === "string" ? content : "";
   const attached = blocks ? blocks.filter((block) => block.type === "image" || block.type === "document").length : 0;
+  const omitted = blocks ? blocks.filter((block) => block.type === "image").length : 0;
   const time = timeOf(frame.timestamp);
   // The echo of a message a window sent: its time, and it out of the queue.
   if (frame.isReplay) {
@@ -1344,24 +1381,24 @@ function user(model: ChatModel, inner: Inner, frame: UserFrame): void {
     // What the CLI made itself comes back as a replay too (since 2.1.314): a local command's
     // output (`/context`, `set_model`'s "Set model to …"), its caveat, a slash command's own
     // line. Read as the log's lines are; never drawn as the user's words.
-    if (cliLine(model, inner, text, frame.uuid ?? null, time ?? Date.now(), false, attached)) return;
+    if (cliLine(model, inner, text, frame.uuid ?? null, time ?? Date.now(), false, attached, omitted)) return;
     const words = cleanText(text);
-    if (words || attached) addUser(model, inner, { uuid: frame.uuid ?? null, text: words, images: [], attached, time: time ?? Date.now() });
+    if (words || attached) addUser(model, inner, { uuid: frame.uuid ?? null, text: words, images: [], attached, omitted, time: time ?? Date.now() });
     return;
   }
   if (frame.isSynthetic) return;
-  if (cliLine(model, inner, text, frame.uuid ?? null, time, inner.inHistory, attached)) return;
+  if (cliLine(model, inner, text, frame.uuid ?? null, time, inner.inHistory, attached, omitted)) return;
   // Anything else the CLI adds as a user line while it runs (a task's notification, a hook's
   // words) is no message of the user's.
   if (!inner.inHistory) return;
   const words = cleanText(text);
-  if (words || attached) addUser(model, inner, { uuid: frame.uuid ?? null, text: words, images: [], attached, time });
+  if (words || attached) addUser(model, inner, { uuid: frame.uuid ?? null, text: words, images: [], attached, omitted, time });
 }
 
 /** A user line the CLI wrote rather than the user, handled here (drawn as what it is, or
  * skipped); false for the user's own words. `typed`: a slash command's line is drawn as it was
  * typed (the log's; a live one came as the sent echo). */
-function cliLine(model: ChatModel, inner: Inner, text: string, uuid: string | null, time: number | null, typed: boolean, attached = 0): boolean {
+function cliLine(model: ChatModel, inner: Inner, text: string, uuid: string | null, time: number | null, typed: boolean, attached = 0, omitted = 0): boolean {
   const trimmed = text.trim();
   // No words: the CLI's empty line, unless the user sent a picture or a file alone.
   if (!trimmed) return attached === 0;
@@ -1403,7 +1440,7 @@ function cliLine(model: ChatModel, inner: Inner, text: string, uuid: string | nu
       const printed = tagged(part[2], ["bash-stdout", "bash-stderr"]);
       if (printed?.trim()) push(target(model, inner), { kind: "notice", key: nextKey(inner, "n"), level: "output", text: printed } as NoticeEntry);
     }
-    if (words || attached) addUser(model, inner, { uuid, text: words, images: [], attached, time });
+    if (words || attached) addUser(model, inner, { uuid, text: words, images: [], attached, omitted, time });
     return true;
   }
   // A line wholly in one of the CLI's tags (a caveat, a task's notification, a hook's words, a
