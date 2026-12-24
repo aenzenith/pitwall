@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.49.0](https://github.com/aenzenith/pitwall/compare/v1.48.5...v1.49.0) (2026-12-24)
+
+
+### Features
+
+* **phone:** canvases open on a paired phone and take their answer there ([23a64f1](https://github.com/aenzenith/pitwall/commit/23a64f1d587bba50c2d0e0bb7ab298b87577f3ef))
+
+
+### Bug Fixes
+
+* **chat:** a message's picture sometimes showed as "1 attachment" ([a3f9af0](https://github.com/aenzenith/pitwall/commit/a3f9af059dc7c616b963fcbdc12d3bdf1c48582c))
+* **chat:** the projects folder asked for permission before every chat ([3e22680](https://github.com/aenzenith/pitwall/commit/3e22680aa3b5d6cb6778ae03dabea0465694216a))
+
 ## [1.48.5](https://github.com/aenzenith/pitwall/compare/v1.48.4...v1.48.5) (2026-12-24)
 
 
