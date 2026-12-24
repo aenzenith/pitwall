@@ -86,7 +86,7 @@ function names(id: string, event: Event): void {
 }
 // The phone channel's boxes and the canvases', a phone's alone, in the words its `push.set` names
 // them (`relay::is_box`).
-const BOXES = ["asked", "permission", "finished", "crashed", "fuel", "card", "lapDone", "lapFailed", "code", "mail", "canvas"] as const;
+const BOXES = ["asked", "permission", "finished", "crashed", "fuel", "card", "lapDone", "lapFailed", "night", "code", "mail", "canvas"] as const;
 type Box = (typeof BOXES)[number];
 function wakeLine(device: PhoneStatus["devices"][number]): string {
   if (!device.wake) return t("phoneDoor.wakeNone");

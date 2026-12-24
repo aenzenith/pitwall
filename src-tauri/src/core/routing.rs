@@ -114,6 +114,11 @@ impl Core {
     /// starts it. Whether anything came of it: not of a start of what runs already or that was
     /// refused (no such script), nor of a stop of what doesn't run.
     pub(super) fn route(self: &Arc<Self>, path: &str, action: Action, open_url: bool, by: Origin) -> bool {
+        // Nothing of a project starts while one of its folders is deleted, in a VS Code window either.
+        if action != Action::Stop && self.disk_refuses(path) {
+            return false;
+        }
+
         // A participant is sent the folder as it writes it (`WindowRecord::spelling`).
         let (running_here, stoppable, runner, root_owner) = {
             let inner = self.lock();

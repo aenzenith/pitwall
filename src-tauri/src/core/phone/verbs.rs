@@ -14,7 +14,7 @@ use super::{project_key, screen};
 use crate::agent::Agent;
 use crate::chat::wire::{ChatOutgoing, OutImage};
 use crate::core::board::{decode_image, Card, Column, Give};
-use crate::core::laps::Place;
+use crate::core::laps::{Place, When};
 use crate::core::output::MARKER;
 use crate::core::prompt_images;
 use crate::core::routing::Origin;
@@ -282,6 +282,8 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 // It shows the canvases, takes their answers (`canvas.*`) and wakes the phone for a
                 // new one (the box `canvas`).
                 "canvases": 1,
+                // It wakes the phone once a night shift is over (the box `night`).
+                "night": 1,
             }))
         }
         "ping" => Ok(json!({})),
@@ -388,7 +390,8 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                         "projectName": lap.project,
                         "kind": lap.lap.kind,
                         "agent": lap.lap.start.agent,
-                        "when": lap.lap.when,
+                        // The project whose event it waits for is kept by its folder, which no phone is told.
+                        "when": match &lap.lap.when { When::Event { event, .. } => json!({ "kind": "event", "event": event }), when => json!(when) },
                         "paused": lap.lap.paused.is_some(),
                         "held": lap.lap.review,
                         "off": !lap.lap.on,

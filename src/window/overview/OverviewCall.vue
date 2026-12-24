@@ -11,6 +11,7 @@ import { agentOf } from "../../lib/agents";
 import { chatSettings } from "../../lib/chat/open";
 import { chatModel, loadChat } from "../../lib/chat/store";
 import { decidingSessions, showCanvas } from "../../lib/canvas";
+import { captures, connectCaptures, type CaptureView, type Mark } from "../../lib/beforeAfter";
 import type { ChatAnswer, ChatPending } from "../../lib/chat/wire";
 import { useBackdropClose } from "../../lib/dialog";
 import { KIT } from "../../lib/hud/kit";
@@ -25,6 +26,7 @@ import { panelMeasure, revealTab } from "../../lib/panel";
 import { closeChord, composing, isMac, keys, terminalChord } from "../../lib/platform";
 import { originView } from "../../lib/sessions";
 import { api, board, now, panelPlace, sessions, snapshot } from "../../lib/store";
+import { GROW, stillMotion } from "../../lib/slide";
 import { teleportTarget } from "../../lib/teleport";
 import { skipWhy } from "../../lib/terminalSend";
 import { attach, fitView, giveBack, lend, lent, measure } from "../../lib/terminals";
@@ -33,10 +35,14 @@ import type { Agent, Card, SessionRow } from "../../lib/types";
 import { asks, reveal, reviewOnBoard, sessionTab, type Call } from "./acts";
 import { useChatAsk, useScreenAsk } from "./askCall";
 import { offerTab, useBlockedOffer } from "./blocked";
+import BeforeAfter from "./BeforeAfter.vue";
 import BlockedOffer from "./BlockedOffer.vue";
 import CallAsk from "./CallAsk.vue";
+import { useEye } from "./eye";
+import EyeFindings from "./EyeFindings.vue";
+import SecondEye from "./SecondEye.vue";
 import { useLapCall } from "./lapCall";
-import { drafts, keyOf, nameBy, place, step, stepped } from "./walk";
+import { drafts, drawings, keyOf, nameBy, place, step, stepped } from "./walk";
 
 /**
  * The call (GB, "terminali açmaya gerek kalmadan"): what a click on the Overview opens to be
@@ -62,7 +68,10 @@ import { drafts, keyOf, nameBy, place, step, stepped } from "./walk";
  * - a card in review: what its agent last said, the files Git sees changed in its project (the
  *   Files window's own `explorer_status`), and Move to Done, Give again (the Board's move into the
  *   agent's column), Show changes (the Files window on Source control) and the card on the Board.
- *   Opened, its session's finished turn is seen, as a finished session's is;
+ *   Opened, its session's finished turn is seen, as a finished session's is. Another agent can read
+ *   what the card changed (SecondEye); what it found takes the place of the rest (EyeFindings).
+ *   While its project's pages were taken before and after its work, the call is wide and shows them
+ *   (BeforeAfter), what was said and the files folded under them;
  * - a lap's run: how it went and what it left (lapCall); while it goes, its state, and when its
  *   agent waits in its tab on a permission or a question, that wait under it, answered as a
  *   session's terminal dialog is (its tab, the laps' own, shown here when its screen can't be read,
@@ -89,6 +98,12 @@ stepped.value = false;
 /* ---------- where it stands: the top of the page, centred over it ---------- */
 
 const WIDTH = 620;
+/** What a card's second look found (EyeFindings) takes more. */
+const EYE_WIDTH = 760;
+/** That shows in place of what was said. */
+const eyeShown = ref(false);
+/** With a card's pages from before and after its work: two pictures side by side. */
+const WIDE = 980;
 const TOP = 84;
 /** The room kept free round it, at the window's edges. */
 const EDGE = 16;
@@ -98,10 +113,36 @@ const TERM = 380;
 
 const at = ref({ left: 0, top: TOP, width: WIDTH });
 
+/** A card in review's pages as they were taken before and after its work (BeforeAfter), kept as
+ * last seen while the call is up: they go with the card once it is done. */
+const pictures = ref<CaptureView | null>(null);
+/** The marks drawn on them, while the calls are up. */
+const drawnOf = keyOf(props.call);
+const drawn = reactive(drawings.get(drawnOf) ?? new Map<string, Mark[]>());
+drawings.set(drawnOf, drawn);
+connectCaptures();
+watch(
+  () => (props.call.kind === "review" ? captures.value.find((each) => props.call.kind === "review" && each.card === props.call.card) : undefined),
+  (found) => {
+    if (found) pictures.value = found;
+    // Let go before the later ones came (the project takes none any more).
+    else if (pictures.value?.taking || pictures.value?.waiting) pictures.value = null;
+  },
+  { immediate: true },
+);
+/** What its agent said and the files changed, folded under the pictures. */
+const more = ref(false);
+/** The user folds it: it eases. Folded by the pictures' coming, it goes with the call's own ease. */
+const folding = ref(false);
+function fold(): void {
+  folding.value = true;
+  more.value = !more.value;
+}
+
 /** Its place, from the page's own box (right of the sidebar, under the window's top). */
 function locate(): void {
   const box = props.page?.getBoundingClientRect() ?? { left: 0, top: 0, width: window.innerWidth };
-  const width = Math.min(WIDTH, window.innerWidth - 2 * EDGE);
+  const width = Math.min(eyeShown.value ? EYE_WIDTH : pictures.value ? WIDE : WIDTH, window.innerWidth - 2 * EDGE);
   const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, EDGE), window.innerWidth - EDGE - width);
   at.value = { left: Math.round(left), top: Math.round(box.top + TOP), width };
 }
@@ -112,6 +153,12 @@ const placeStyle = computed(() => ({ left: `${at.value.left}px`, top: `${at.valu
 const termHeight = (): number => Math.max(120, Math.min(TERM, window.innerHeight - at.value.top - BOTTOM - 2 - 36));
 
 const pageObserver = new ResizeObserver(locate);
+watch(
+  pictures,
+  (found, before) => {
+    if (!found !== !before) locate();
+  },
+);
 watch(
   () => props.page,
   (el, old) => {
@@ -534,7 +581,8 @@ function onKey(event: KeyboardEvent): void {
     step(event.key === "ArrowLeft" || event.key.toLowerCase() === "a" ? -1 : 1);
   } else if ((props.call.kind === "finished" || blocked.value) && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && !(event.target instanceof Element && event.target.closest("input, textarea"))) {
     const key = event.key.toLowerCase();
-    if (blocked.value && (key === "1" || key === "2")) {
+    // Never while a second look's findings show in its place: what isn't on screen isn't allowed.
+    if (blocked.value && !(eyeShown.value && eye.answered) && (key === "1" || key === "2")) {
       event.preventDefault();
       allow(key === "1" ? "once" : "always");
     } else if (props.call.kind !== "finished") return;
@@ -581,6 +629,11 @@ function onCancel(event: Event): void {
   if (active && dialog.value?.querySelector(".screen, .ask")?.contains(active)) return;
   if (replying.value && active && replyField.value === active) {
     replying.value = false;
+    dialog.value?.focus({ preventScroll: true });
+    return;
+  }
+  // A mark's note: Esc leaves the field, not the marks with the call.
+  if (active?.matches(".ba .note input")) {
     dialog.value?.focus({ preventScroll: true });
     return;
   }
@@ -791,6 +844,98 @@ function onBoard(): void {
 
 const inReview = computed(() => liveCard.value?.column === "review");
 const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((each) => each.path === path.value));
+
+/* ---------- a card's second look ("İkinci göz") ---------- */
+
+const eye = useEye(
+  () => (props.call.kind === "review" ? (liveCard.value ?? card.value) : null),
+  () => agent.value,
+);
+/** It can be read: its card is in review and an agent that reads is on. */
+const eyeReads = computed(() => props.call.kind === "review" && inReview.value && listed.value && eye.readers.length > 0);
+
+// What was found and not dealt with yet is what the call opens on; so is a look that ends while it
+// is up.
+watch(
+  () => (eye.known ? (eye.answered?.at ?? 0) : null),
+  (found, before) => {
+    if (found === null) return;
+    if (!found) eyeShown.value = false;
+    // Not over marks being drawn on the pages' pictures: its line says that there are findings.
+    else if ([...drawn.values()].some((marks) => marks.length)) return;
+    else if (typeof before === "number" || (!eye.answered?.sent && !eye.stale)) eyeShown.value = true;
+  },
+  { immediate: true },
+);
+watch(eyeShown, locate, { flush: "sync" });
+
+/* ---------- its size, as what it shows changes ---------- */
+
+/** What a card's call shows, as far as its size goes: another view of it (its last word, the
+ * pictures, the findings), a look that begins or ends, a line more. */
+const shape = computed(() => {
+  if (props.call.kind !== "review") return "";
+  const { answered, record, view } = eye;
+  return JSON.stringify([
+    [eyeShown.value && !!answered, !!pictures.value, read.value, said.value.length, filesShown.value.length, inReview.value, error.value],
+    [eye.known, eyeReads.value, !!eye.going, eye.reader, eye.base, eye.lowWeek, eye.told, eye.error, eye.stale, eye.ended],
+    [answered?.at, answered?.sent?.at, record?.failed?.at, view?.skipped, view?.held, view?.unsent],
+  ]);
+});
+/** What fills it right after it opened just stands there. */
+const FILLED_MS = 300;
+const opened = performance.now();
+
+type Box = { left: string; width: string; height: string };
+let was: Box | null = null;
+let growing: Animation | null = null;
+function box(el: HTMLElement): Box {
+  const { left, width, height } = getComputedStyle(el);
+  return { left, width, height };
+}
+watch(
+  shape,
+  () => {
+    const el = dialog.value;
+    was = el?.open && !leaving.value && !stillMotion() && performance.now() - opened > FILLED_MS ? box(el) : null;
+  },
+  { flush: "pre" },
+);
+// It eases from the size it had to the new one, what it shows laid out for the new one from the
+// first frame, so that no line breaks anew on the way.
+watch(
+  shape,
+  () => {
+    const el = dialog.value;
+    const from = was;
+    was = null;
+    if (!el?.open) return;
+    growing?.cancel();
+    growing = null;
+    delete el.dataset.growing;
+    // What had the keyboard went with the view: the call's own keys go on.
+    if (document.activeElement === document.body) el.focus({ preventScroll: true });
+    const body = el.querySelector<HTMLElement>(":scope > .fbody");
+    const to = box(el);
+    if (!from || !body || (["left", "width", "height"] as const).every((side) => Math.abs(parseFloat(from[side]) - parseFloat(to[side])) < 0.5)) return;
+    const { width, height } = getComputedStyle(body);
+    el.style.setProperty("--body-width", width);
+    el.style.setProperty("--body-height", height);
+    const mine = el.animate([from, to], GROW);
+    // Another view of it: it comes in as the edges open.
+    if (from.width !== to.width) body.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: GROW.duration, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    const rest = (): void => {
+      if (growing !== mine) return;
+      growing = null;
+      delete el.dataset.growing;
+    };
+    mine.onfinish = rest;
+    mine.oncancel = rest;
+    growing = mine;
+    el.dataset.growing = "";
+  },
+  { flush: "post" },
+);
 </script>
 
 <template>
@@ -813,7 +958,8 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   >
     <div class="fhd">
       <AgentMark v-if="call.kind === 'session' || call.kind === 'finished'" :agent="agent" :size="12" />
-      <Icon v-else :name="call.kind === 'review' ? 'board' : 'laps'" :size="12" class="fic" />
+      <Icon v-else :name="eyeShown ? 'eye' : call.kind === 'review' ? 'board' : 'laps'" :size="12" class="fic" />
+      <span v-if="eyeShown" class="feye">{{ t("secondEye.title") }}</span>
       <span class="fnm">{{ title }}</span>
       <span v-if="projectName && projectName !== title" class="fpj">{{ projectName }}</span>
       <span class="sp"></span>
@@ -978,35 +1124,67 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
 
     <!-- A card in review: what its agent last said (read when the call opens and as its state
          moves, held here only), the files changed, and what to do with it. -->
-    <div v-else class="fbody">
+    <EyeFindings
+      v-else-if="eyeShown && eye.answered"
+      :eye="eye"
+      :record="eye.answered"
+      :path="listed ? path : null"
+      :can-done="inReview && busy === null"
+      :done-busy="busy === 'done'"
+      :can-send="!!sessionId && inReview"
+      :has-session="!!sessionId"
+      :error="error"
+      @back="eyeShown = false"
+      @done="toDone"
+      @changes="showChanges"
+      @leave="dismiss"
+    />
+    <div v-else :class="['fbody', 'review', { wide: pictures }]" data-hfade>
+      <template v-if="pictures">
+        <BeforeAfter :view="pictures" :drawn="drawn" :agent="agent" :finished-at="card?.movedAt ?? pictures.beforeAt" :busy="busy === 'done'" :can-finish="inReview" :can-show-changes="listed" @sent="dismiss" @changes="showChanges" @finish="toDone" />
+        <button type="button" class="fold" data-h="btn" data-ghostbtn :aria-expanded="more" @click="fold">
+          <Icon name="chevron" :size="10" :class="['turn', { open: more }]" />{{ t(agentKey("overview.call.saidHead", agent)) }}
+        </button>
+      </template>
+      <Collapse :show="!pictures || more" :fit="!pictures" :instant="!folding" class="rest">
       <p v-if="!sessionId" class="hint">{{ t("overview.call.noSession") }}</p>
       <template v-else>
-        <div class="said-h">{{ t(agentKey("overview.call.saidHead", agent)) }}</div>
+        <div v-if="!pictures" class="said-h">{{ t(agentKey("overview.call.saidHead", agent)) }}</div>
         <p v-if="!read && !said" class="loading"><Spinner :size="13" /></p>
         <div v-else-if="said" class="said selectable"><Markdown :text="said" /></div>
         <p v-else class="hint">{{ t(agentKey("overview.call.saidNone", agent)) }}</p>
       </template>
+      </Collapse>
 
       <Collapse :show="!!blocked"><BlockedOffer v-if="blocked" :offer="blocked" :sent="allowing" @allow="allow" /></Collapse>
 
-      <div v-if="filesShown.length" class="files">
-        <div v-for="file in filesShown" :key="file.path" class="fr" :title="file.path">
-          <span :class="['fk', TONE[file.mark]]">{{ file.mark }}</span><span class="fp">{{ file.path }}</span>
+      <Collapse :show="filesShown.length > 0 && (!pictures || more)" :instant="!folding">
+        <div class="files">
+          <div v-for="file in filesShown" :key="file.path" class="fr" :title="file.path">
+            <span :class="['fk', TONE[file.mark]]">{{ file.mark }}</span><span class="fp">{{ file.path }}</span>
+          </div>
+          <div v-if="filesMore" class="fr more">{{ t("overview.call.moreFiles", { count: filesMore }) }}</div>
         </div>
-        <div v-if="filesMore" class="fr more">{{ t("overview.call.moreFiles", { count: filesMore }) }}</div>
-      </div>
+      </Collapse>
+
+      <SecondEye v-if="eyeReads" :eye="eye" @show="eyeShown = true" />
 
       <div class="facts">
-        <button type="button" class="mb rn" data-h="btn" data-tone="run" :disabled="!inReview || busy !== null" :aria-busy="busy === 'done'" @click="toDone">
-          <Spinner v-if="busy === 'done'" :size="11" />
-          <Icon v-else name="check" :size="11" />{{ t("overview.call.toDone") }}
+        <button v-if="eyeReads && !eye.going" type="button" class="mb" data-h="btn" data-primary :disabled="eye.busy" :aria-busy="eye.busy" @click="eye.read">
+          <Spinner v-if="eye.busy" :size="11" />
+          <Icon v-else name="eye" :size="12" />{{ t(eye.answered ? "secondEye.readOnceMore" : "secondEye.read") }}
         </button>
+        <button v-if="!pictures" type="button" class="mb" data-h="btn" :disabled="!listed" @click="showChanges"><Icon name="source-control" :size="11" />{{ t("overview.call.changes") }}</button>
         <button type="button" class="mb cl" data-h="btn" data-tone="claude" :disabled="!inReview || !listed || busy !== null" :aria-busy="busy === 'again'" @click="giveAgain">
           <Spinner v-if="busy === 'again'" :size="11" />{{ t("board.giveAgain") }}
         </button>
-        <button type="button" class="mb" data-h="btn" :disabled="!listed" @click="showChanges"><Icon name="source-control" :size="11" />{{ t("overview.call.changes") }}</button>
-        <span class="sp"></span>
-        <button type="button" class="flink" data-h="btn" data-ghostbtn :disabled="!card" @click="onBoard">{{ t("overview.call.onBoard") }}</button>
+        <span class="ends">
+          <button type="button" class="flink" data-h="btn" data-ghostbtn :disabled="!card" @click="onBoard">{{ t("overview.call.onBoard") }}</button>
+          <button v-if="!pictures" type="button" class="mb rn" data-h="btn" data-tone="run" :disabled="!inReview || busy !== null" :aria-busy="busy === 'done'" @click="toDone">
+            <Spinner v-if="busy === 'done'" :size="11" />
+            <Icon v-else name="check" :size="11" />{{ t("overview.call.toDone") }}
+          </button>
+        </span>
       </div>
       <p v-if="error" class="ferr" role="alert">{{ error }}</p>
     </div>
@@ -1246,6 +1424,17 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   text-overflow: ellipsis;
 }
 
+/* The second look's head: what it is, then the card's title, fainter. */
+.feye {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.feye + .fnm {
+  font-weight: 400;
+  color: var(--fl-project);
+}
+
 .fpj {
   min-width: 0;
   flex-shrink: 1;
@@ -1410,8 +1599,42 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   color: var(--fl-files);
 }
 
-.fbody > .hint:first-child {
+.fbody > .hint:first-child,
+.rest .hint:first-child {
   margin-top: 0;
+}
+
+/* A card's pages from before and after: taller than the window at times, the whole scrolls. */
+.fbody.wide {
+  overflow-y: auto;
+}
+
+.fold {
+  align-self: flex-start;
+  flex-shrink: 0;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--fl-label);
+  font: inherit;
+  font-size: 12px;
+}
+
+.fold:hover {
+  color: var(--fl-ink);
+}
+
+.fold .turn {
+  transition: transform 0.2s ease;
+}
+
+.fold .turn.open {
+  transform: rotate(90deg);
 }
 
 .loading {
@@ -1511,6 +1734,18 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
   align-items: center;
   gap: 6px;
   margin-top: 14px;
+}
+
+/* A card's: where a language leaves them no room beside the others, the last two go under them. */
+.facts:has(> .ends) {
+  flex-wrap: wrap;
+}
+
+.ends {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .mb {
@@ -1632,6 +1867,29 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
    while it eases it clips, and a flex item that clips would be shrunk with it. */
 .fbody > :deep(.collapse) {
   flex-shrink: 0;
+}
+/* But what a card's agent said, which is squeezed itself and scrolls; in a low window, where that
+   would leave it a line or two, it keeps a few and the whole body scrolls too. */
+.fbody > :deep(.collapse.fit) {
+  flex-shrink: 1;
+}
+@media (max-height: 760px) {
+  .fbody.review {
+    overflow-y: auto;
+  }
+  .fbody.review > :deep(.collapse.fit) {
+    flex-shrink: 0;
+  }
+  .collapse.fit .said {
+    max-height: 170px;
+  }
+}
+/* On its way to a new size (`shape`): what it shows stands as it will, the edges open round it. */
+.call-float[data-growing] > .fbody {
+  flex: none;
+  align-self: center;
+  width: var(--body-width);
+  height: var(--body-height);
 }
 /* A kit field: its height is its lines', not the kit's one row (hud.css), and without the kit it
    keeps its own frame, no ring of the kit's within it. */

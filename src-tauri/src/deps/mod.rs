@@ -102,6 +102,7 @@ mod go;
 mod java;
 mod laravel;
 mod node;
+pub use node::LOCKS as NODE_LOCKS;
 mod node_exec;
 mod prisma;
 mod python;

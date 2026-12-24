@@ -150,7 +150,7 @@ const why = computed(() => {
   const r = run.value;
   if (!r || gated.value || r.result === "ok" || r.result === null) return null;
   if (r.reason === "exit" && scriptOnly.value) return null;
-  return reasonText(r, props.lap?.gate.script ?? "none");
+  return reasonText(r, props.lap?.gate.script ?? "none", undefined, props.lap?.when);
 });
 
 /** A script's exit code as the pill says it, for a run that had one. */

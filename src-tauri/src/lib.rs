@@ -5,6 +5,7 @@ mod clock;
 mod commands;
 mod core;
 mod deps;
+mod disk;
 mod extension;
 mod fuel;
 mod git;
@@ -65,6 +66,7 @@ mod handover;
 mod line;
 mod mail;
 mod canvas;
+mod capture;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -203,6 +205,14 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
         CoreEvent::Board(cards) => {
             let _ = app.emit_to(MAIN, "board", cards);
         }
+        // Only the window shows the second eye.
+        CoreEvent::SecondEyes(eyes) => {
+            let _ = app.emit_to(MAIN, "second-eyes", eyes);
+        }
+        // Nor the pictures of a card's pages from before and after its work.
+        CoreEvent::Captures(sets) => {
+            let _ = app.emit_to(MAIN, "captures", sets);
+        }
         // Only the window shows the laps.
         CoreEvent::Laps(state) => {
             let _ = app.emit_to(MAIN, "laps", state);
@@ -213,6 +223,10 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
                 let _ = app.emit_to(TERMINALS, "deps", &reports);
             }
             let _ = app.emit_to(MAIN, "deps", reports);
+        }
+        // Only the window's Garage shows the folders' sizes.
+        CoreEvent::Disk(state) => {
+            let _ = app.emit_to(MAIN, "disk", state);
         }
         // From a notification or the popover's list of what was missed: held for the main
         // window's page until it listens, as a terminal's is.
@@ -226,6 +240,9 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
         // A click on a notification, or on the popover's or the switcher's project, with no
         // session to bring up where it runs: the project as Settings › Projects says.
         CoreEvent::OpenOutside { path, target } => tray::reveal_outside(app, &path, target),
+        CoreEvent::Night(night) => {
+            let _ = app.emit_to(MAIN, "night", night);
+        }
         CoreEvent::RevealPage(page) => {
             tray::show_main(app);
             let _ = app.emit("reveal-page", serde_json::json!({ "page": page }));
@@ -491,6 +508,13 @@ pub fn run() {
             sessions::Sessions::start(app.handle());
             update::Update::start(app.handle());
             prices::start(app.handle());
+            let views = app.handle().clone();
+            core.captures_lens(Arc::new(capture::Eye {
+                main: Arc::new(move |step| {
+                    let _ = views.run_on_main_thread(step);
+                }),
+                own: app.config().build.dev_url.clone().filter(|_| tauri::is_dev()),
+            }));
             // What the phone's channel may go by here: on Linux the desktop says.
             thread::spawn(presence::learn);
 
@@ -829,6 +853,15 @@ pub fn run() {
             commands::board_rehome,
             commands::board_give,
             commands::board_link,
+            commands::captures,
+            commands::capture_picture,
+            commands::capture_again,
+            commands::capture_open,
+            commands::capture_send,
+            commands::capture_means,
+            commands::capture_try,
+            commands::capture_sign_in,
+            commands::capture_forget,
             commands::set_favourite,
             commands::remove_project,
             commands::act,
@@ -884,6 +917,9 @@ pub fn run() {
             commands::deps_migrate,
             commands::deps_scan,
             commands::deps_scan_details,
+            commands::disk_state,
+            commands::disk_measure,
+            commands::disk_clean,
             commands::install_claude_hook,
             commands::uninstall_claude_hook,
             commands::update_state,
@@ -1014,8 +1050,21 @@ pub fn run() {
             commands::cli_copy_link,
             commands::last_looked,
             commands::board_schedule,
+            commands::second_eyes,
+            commands::second_eye_read,
+            commands::second_eye_stop,
+            commands::second_eye_send,
+            commands::second_eye_again,
+            commands::second_eye_told,
             commands::board_unschedule,
             commands::board_give_now,
+            commands::night_state,
+            commands::night_estimates,
+            commands::night_start,
+            commands::night_stopping,
+            commands::night_end,
+            commands::night_drop,
+            commands::night_seen,
             commands::install_codex_hook,
             commands::uninstall_codex_hook,
             commands::install_antigravity_hook,

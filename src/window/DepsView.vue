@@ -1,7 +1,7 @@
 <script lang="ts">
 import { ref } from "vue";
 
-type Tab = "all" | "install" | "mismatch" | "migration" | "ok";
+type Tab = "all" | "install" | "mismatch" | "migration" | "ok" | "disk";
 
 /** The tab, the languages turned off and the selected project: kept while the app runs, never stored. */
 const tab = ref<Tab>("all");
@@ -10,7 +10,7 @@ const selectedPath = ref<string | null>(null);
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, watch } from "vue";
 
 import Icon from "../components/Icon.vue";
 import Spinner from "../components/Spinner.vue";
@@ -36,6 +36,7 @@ import {
   shownChecks,
   type DepState,
 } from "../lib/deps";
+import { clean, connectDisk, disk, diskSize, diskSubtitle, diskSums, loadDisk, measure, picked } from "../lib/disk";
 import { useNativeMenu } from "../lib/nativeMenu";
 import { showProjectMenu, type ProjectMenuEntry } from "../lib/projectMenu";
 import { pickRequest } from "../lib/open";
@@ -43,9 +44,11 @@ import { dragRegion } from "../lib/platform";
 import { rowKeys } from "../lib/rows";
 import { api, deps, loadDeps, now, snapshot, visible } from "../lib/store";
 import { tabKey } from "../lib/tabs";
-import type { DepReport, Project } from "../lib/types";
+import type { DepReport, DiskFolder, Project } from "../lib/types";
 import DepDetails from "./deps/DepDetails.vue";
 import DepRow from "./deps/DepRow.vue";
+import DiskCleanDialog from "./deps/DiskCleanDialog.vue";
+import DiskList from "./deps/DiskList.vue";
 
 /** Every listed project's dependencies, whatever its languages, against their lock files: the
  * projects in a list, the selected one's topics beside it. Installs and migrations run from
@@ -61,6 +64,7 @@ const TABS: Array<{ id: Tab; label: Key }> = [
   { id: "mismatch", label: "deps.tab.mismatch" },
   { id: "migration", label: "deps.tab.migration" },
   { id: "ok", label: "deps.tab.ok" },
+  { id: "disk", label: "deps.tab.disk" },
 ];
 
 const projects = computed(() => snapshot.value?.projects ?? []);
@@ -147,6 +151,12 @@ const pool = computed(() => {
   return entries.value.filter((entry) => found.has(entry.project.path) || searchTerms(entry.report).some((term) => term.includes(q.value)));
 });
 
+/** What a tab's name has beside it: how many projects, the Disk tab's what its list takes. */
+function countText(id: Tab): string {
+  if (id !== "disk") return deps.value ? String(counts.value[id]) : "";
+  return diskSums.value.listed ? diskSize(diskSums.value.listed) : "";
+}
+
 /** "To install" and "Version mismatch" are the project's state (an install comes first);
  * "Migration": migrations pending in its database, whatever else; "Compatible": nothing to do
  * at all. */
@@ -164,7 +174,7 @@ function inTab(entry: Entry, id: Tab): boolean {
 }
 
 const counts = computed(() => {
-  const found: Record<Tab, number> = { all: 0, install: 0, mismatch: 0, migration: 0, ok: 0 };
+  const found: Record<Tab, number> = { all: 0, install: 0, mismatch: 0, migration: 0, ok: 0, disk: 0 };
   for (const entry of pool.value) for (const { id } of TABS) if (inTab(entry, id)) found[id]++;
   return found;
 });
@@ -235,6 +245,24 @@ async function recheck(): Promise<void> {
   const rest = MIN_SPIN_MS - (Date.now() - started);
   if (rest > 0) await new Promise((resolve) => window.setTimeout(resolve, rest));
   checking.value = false;
+}
+
+/* ---------- the Disk tab ---------- */
+
+/** The folders the dialog asks about, as they stood when it opened. */
+const asking = ref<DiskFolder[] | null>(null);
+/** Why the last clean-up didn't start. */
+const cleanError = ref<string | null>(null);
+
+/** What runs is looked at once more first: a folder locked since is not asked about. */
+async function askClean(): Promise<void> {
+  cleanError.value = null;
+  await loadDisk();
+  if (picked.value.length && !disk.value?.cleaning) asking.value = picked.value;
+}
+
+async function cleanNow(folders: DiskFolder[]): Promise<void> {
+  cleanError.value = await clean(folders);
 }
 
 /* ---------- keys and menus ---------- */
@@ -313,7 +341,12 @@ const noneText = computed(() => {
 /* ---------- life ---------- */
 
 // The core pushes every change (`deps`); on opening, and back on screen, a fresh look.
-onMounted(() => void loadDeps());
+let diskLink: Promise<() => void> | null = null;
+onMounted(() => {
+  void loadDeps();
+  diskLink = connectDisk();
+});
+onUnmounted(() => void diskLink?.then((unlisten) => unlisten()));
 watch(visible, (on) => {
   if (on) void loadDeps();
 });
@@ -325,8 +358,20 @@ watch(visible, (on) => {
     <header class="deps-bar" :data-tauri-drag-region="dragRegion">
       <div class="deps-heading">
         <span class="deps-title">{{ t("deps.title") }}</span>
-        <span class="deps-subtitle">{{ deps ? subtitle : "" }}</span>
+        <span class="deps-subtitle">{{ tab === "disk" ? (cleanError ?? diskSubtitle) : deps ? subtitle : "" }}</span>
       </div>
+      <template v-if="tab === 'disk'">
+        <button type="button" class="deps-control" data-h="btn" :aria-busy="!!disk?.measuring" :disabled="!disk || disk.measuring || !!disk.cleaning" @click="measure">
+          <Spinner v-if="disk?.measuring" />
+          {{ t("deps.disk.measureAgain") }}
+        </button>
+        <button type="button" class="deps-control" data-h="btn" data-primary :aria-busy="!!disk?.cleaning" :disabled="!picked.length || !!disk?.cleaning" @click="askClean">
+          <Spinner v-if="disk?.cleaning" />
+          <Icon v-else name="trash" :size="12" />
+          {{ disk?.cleaning ? t("deps.disk.cleaning") : picked.length ? t("deps.disk.cleanSize", { size: diskSize(diskSums.picked) }) : t("deps.disk.clean") }}
+        </button>
+      </template>
+      <template v-else>
       <label class="sr-only" for="deps-search">{{ t("common.searchProjects") }}</label>
       <span class="deps-search" data-h="field">
         <Icon name="search" :size="13" />
@@ -340,6 +385,7 @@ watch(visible, (on) => {
         <Spinner v-if="installingAll" />
         {{ needed.length ? t("deps.installAllCount", { count: needed.length }) : t("deps.installAll") }}
       </button>
+      </template>
     </header>
 
     <!-- The tabs and the language menu. -->
@@ -358,12 +404,12 @@ watch(visible, (on) => {
           @keydown="onTabKey($event, i)"
         >
           <span class="deps-tab-label">{{ t(item.label) }}</span>
-          <span v-if="deps" class="deps-tab-count">{{ counts[item.id] }}</span>
+          <span v-if="countText(item.id)" class="deps-tab-count">{{ countText(item.id) }}</span>
         </button>
       </div>
       <!-- Which languages are shown: a native menu of check items, so only with more than one. -->
       <button
-        v-if="present.length > 1"
+        v-if="present.length > 1 && tab !== 'disk'"
         type="button"
         class="deps-languages"
         data-h="btn"
@@ -379,7 +425,9 @@ watch(visible, (on) => {
 
     <span id="deps-keys" class="sr-only">{{ t("deps.rowKeys") }}</span>
 
-    <div v-if="!deps" class="deps-loading" role="status">
+    <DiskList v-if="tab === 'disk'" />
+
+    <div v-else-if="!deps" class="deps-loading" role="status">
       <Spinner />
       <span>{{ t("deps.loading") }}</span>
     </div>
@@ -424,6 +472,8 @@ watch(visible, (on) => {
         @open-output="(job: string) => emit('openOutput', selected!.project.path, job)"
       />
     </div>
+
+    <DiskCleanDialog v-if="asking" :folders="asking" @clean="cleanNow" @close="asking = null" />
   </main>
 </template>
 

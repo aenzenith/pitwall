@@ -973,3 +973,268 @@ fn a_newer_agents_lap_never_runs_and_keeps_its_start() {
     assert_eq!(written("l-theirs")["start"]["agent"], "codex");
     assert!(core.laps().laps.iter().find(|lap| lap.id == "l-theirs").unwrap().foreign_agent.is_none());
 }
+
+/// A script job that waits for `event` in `project` (none: every one).
+fn waiting(id: &str, folder: &Path, event: EventKind, project: Option<&str>) -> Lap {
+    Lap { when: When::Event { event, project: project.map(str::to_string), gap_min: 10, per_day: Some(10) }, next_at: None, ..job(id, folder, LapKind::Script) }
+}
+
+/// The loop's second at `now`, each run it starts run here: the jobs it started, by name.
+fn second_at(core: &Arc<Core>, now: u64) -> Vec<String> {
+    let mut started = Vec::new();
+    core.laps_due_at(now, &mut |core, planned| {
+        started.push(planned.lap.clone());
+        core.run_lap(planned);
+    });
+    started.sort();
+    started
+}
+
+/// The same jobs held by a Pitwall started anew.
+fn restarted(core: Arc<Core>, root: &Path, now: u64) -> Arc<Core> {
+    core.laps().lock.take();
+    drop(core);
+    let core = core_at(root);
+    assert!(lock(&mut core.laps()));
+    assert_eq!(second_at(&core, now), Vec::<String>::new());
+    core
+}
+
+const MINUTE: u64 = 60_000;
+
+fn listed(core: &Core, dir: &Path) -> String {
+    fs::create_dir_all(dir).unwrap();
+    fs::write(dir.join("package.json"), r#"{"name":"paddock","scripts":{"dev":"vite"}}"#).unwrap();
+    core.add_project(&dir.to_string_lossy()).unwrap();
+    core.listed_paths().into_iter().next_back().expect("listed")
+}
+
+/// What a lap does starts no lap: its commit, the CI run that commit breaks, the server it takes
+/// down; in the project it works in, and in the one its event came from.
+#[test]
+fn a_laps_own_work_starts_no_lap() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let core = core_at(root);
+    let path = listed(&core, &root.join("paddock"));
+    let elsewhere = root.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    const AS: &str = "-c user.name=Lap -c user.email=lap@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null";
+    let git = |at: Option<u64>, args: &[&str]| {
+        let mut command = Command::new("git");
+        command.arg("-C").arg(&path).args(AS.split(' ')).args(args);
+        if let Some(at) = at {
+            let date = format!("@{} +0000", at / 1000);
+            command.env("GIT_COMMITTER_DATE", &date).env("GIT_AUTHOR_DATE", date);
+        }
+        let done = command.output().unwrap();
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+        String::from_utf8_lossy(&done.stdout).trim().to_string()
+    };
+    git(None, &["init", "-q", "-b", "main"]);
+    git(None, &["commit", "-q", "--allow-empty", "-m", "one"]);
+
+    // It runs elsewhere and commits in the project its event came from.
+    let commits = script(&format!("git -C \"{path}\" {AS} commit -q --allow-empty -m lap"));
+    put(&core, Lap { script: commits, ..waiting("l-commit", &elsewhere, EventKind::Commit, None) });
+    put(&core, waiting("l-ci", &elsewhere, EventKind::Ci, None));
+    put(&core, waiting("l-server", &elsewhere, EventKind::Server, None));
+    let now = now_ms();
+    assert!(second_at(&core, now).is_empty());
+    core.lap_events_work(now, false);
+    assert!(second_at(&core, now).is_empty(), "the branch as it was found");
+
+    // The user's commit starts it; its own doesn't, nor what that one breaks.
+    git(None, &["commit", "-q", "--allow-empty", "-m", "two"]);
+    core.lap_events_work(now + MINUTE / 2, false);
+    assert_eq!(second_at(&core, now_ms()), ["l-commit"]);
+    let own = git(None, &["rev-parse", "HEAD"]);
+    core.lap_server_crashed(&path, Some(1));
+    core.lap_ci_failed(&path, "run-1".into(), Some("tests".into()), Some(own[..12].into()));
+    core.lap_events_work(now + MINUTE, false);
+    assert!(second_at(&core, now_ms()).is_empty());
+    for id in ["l-commit", "l-ci", "l-server"] {
+        assert_eq!(records(&core, id).last().and_then(|run| run.reason), Some(Reason::OwnWork), "{id}");
+    }
+
+    // Later its commit's CI is red again: still its own. The user's commit after it isn't.
+    let later = now + 20 * MINUTE;
+    core.lap_ci_failed(&path, "run-2".into(), None, Some(own));
+    core.lap_events_work(later, false);
+    assert!(second_at(&core, later).is_empty());
+    git(Some(later), &["commit", "-q", "--allow-empty", "-m", "three"]);
+    let users = git(None, &["rev-parse", "HEAD"]);
+    core.lap_server_crashed(&path, Some(2));
+    core.lap_ci_failed(&path, "run-3".into(), None, Some(users));
+    core.lap_events_work(later + MINUTE, false);
+    // Two start in a second; the third the next.
+    let mut started = second_at(&core, later + MINUTE);
+    started.extend(second_at(&core, later + MINUTE + 1_000));
+    started.sort();
+    assert_eq!(started, ["l-ci", "l-commit", "l-server"]);
+}
+
+/// Git isn't asked for the main branch while its refs' stamps stand still: they move with every way
+/// it can move, seen from a worktree and from a folder inside the repository too.
+#[test]
+fn the_main_branchs_stamps_move_with_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (repo, tree) = (tmp.path().join("repo"), tmp.path().join("tree"));
+    fs::create_dir_all(repo.join("web")).unwrap();
+    let git = |args: &[&str]| {
+        let done = Command::new("git").arg("-C").arg(&repo).args(["-c", "user.name=Lap", "-c", "user.email=lap@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]).args(args).output().unwrap();
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "one"]);
+    git(&["worktree", "add", "-q", "-b", "side", &tree.to_string_lossy()]);
+    let places = [repo.clone(), repo.join("web"), tree];
+    let later = std::time::SystemTime::now() + Duration::from_secs(600);
+    let stamps = || {
+        let all = places.iter().map(|place| events::ref_stamps(&place.to_string_lossy(), "main", later).expect("told")).collect::<Vec<_>>();
+        assert!(all.iter().all(|one| *one == all[0]));
+        all[0].clone()
+    };
+    let mut before = stamps();
+    assert_eq!(stamps(), before);
+    let moves: [&[&str]; 4] = [&["commit", "-q", "--allow-empty", "-m", "two"], &["pack-refs", "--all"], &["update-ref", "refs/remotes/origin/main", "HEAD"], &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]];
+    for step in moves {
+        git(step);
+        let now = stamps();
+        assert_ne!(now, before, "{step:?}");
+        before = now;
+    }
+    // One just written may change again under the same stamp: Git is asked.
+    assert_eq!(events::ref_stamps(&repo.to_string_lossy(), "main", std::time::SystemTime::now()), None);
+    assert_eq!(events::ref_stamps(&tmp.path().join("none").to_string_lossy(), "main", later), None);
+}
+
+/// A card a lap's session added starts none, and one the user wrote does only once it has stood in
+/// To review as long as its agent may still take it back (`CUT_LATE_MS`).
+#[test]
+fn a_card_starts_a_lap_once_it_stays_in_review_and_never_a_laps_own() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let core = core_at(root);
+    let path = listed(&core, &root.join("paddock"));
+    put(&core, waiting("l-card", root, EventKind::Card, None));
+    assert!(second_at(&core, now_ms()).is_empty());
+    let look = |after: u64| {
+        core.lap_look(now_ms() + after);
+        second_at(&core, now_ms() + after)
+    };
+    let id = |title: &str| core.board_add(&path, title, "", &[]).unwrap().id;
+
+    let back = id("Taken back");
+    core.board_move(&back, "review", 0).unwrap();
+    assert!(look(50_000).is_empty());
+    core.board_move(&back, "queued", 0).unwrap();
+    assert!(look(2 * MINUTE).is_empty());
+
+    let own = id("A lap's");
+    core.lap_card_added(&own);
+    core.board_move(&own, "review", 0).unwrap();
+    assert!(look(2 * MINUTE).is_empty());
+    assert_eq!(records(&core, "l-card").last().and_then(|run| run.reason), Some(Reason::OwnWork));
+
+    core.board_move(&id("The user's"), "review", 0).unwrap();
+    assert_eq!(look(2 * MINUTE), ["l-card"]);
+}
+
+#[test]
+fn an_event_starts_a_lap_once_and_no_more_often_than_its_brakes_let_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let mut core = core_at(root);
+    let path = listed(&core, &root.join("paddock"));
+    let work = root.join("work");
+    fs::create_dir_all(&work).unwrap();
+    // Tomorrow's noon: no midnight comes between the events below.
+    let noon = {
+        use chrono::TimeZone;
+        let day = chrono::Local::now().date_naive() + chrono::Days::new(1);
+        chrono::Local.from_local_datetime(&day.and_hms_opt(12, 0, 0).unwrap()).earliest().unwrap().timestamp_millis() as u64
+    };
+    put(&core, Lap { when: When::Event { event: EventKind::Server, project: Some(path.clone()), gap_min: 10, per_day: Some(3) }, ..waiting("l-server", &work, EventKind::Server, None) });
+    let last = |core: &Core| records(core, "l-server").last().and_then(|run| run.reason);
+
+    // Nobody listened yet: it is lost, not kept for later.
+    core.lap_server_crashed(&path, Some(1));
+    assert!(second_at(&core, noon).is_empty());
+
+    core.lap_server_crashed(&path, Some(2));
+    assert_eq!(second_at(&core, noon), ["l-server"]);
+    // The same one again, long after, and by a Pitwall started since: never.
+    core.lap_server_crashed(&path, Some(2));
+    assert!(second_at(&core, noon + 30 * MINUTE).is_empty());
+    core = restarted(core, root, noon + 31 * MINUTE);
+    core.lap_server_crashed(&path, Some(2));
+    assert!(second_at(&core, noon + 32 * MINUTE).is_empty());
+
+    core.lap_server_crashed(&path, Some(3));
+    assert_eq!(second_at(&core, noon + 33 * MINUTE), ["l-server"]);
+    core = restarted(core, root, noon + 34 * MINUTE);
+    core.lap_server_crashed(&path, Some(4));
+    assert!(second_at(&core, noon + 42 * MINUTE).is_empty());
+    assert_eq!(last(&core), Some(Reason::Gap));
+    core.lap_server_crashed(&path, Some(5));
+    assert_eq!(second_at(&core, noon + 43 * MINUTE), ["l-server"]);
+
+    // The third of three: no more today, said once; tomorrow it runs again.
+    core = restarted(core, root, noon + 44 * MINUTE);
+    for (key, at) in [(6, 60), (7, 90)] {
+        core.lap_server_crashed(&path, Some(key));
+        assert!(second_at(&core, noon + at * MINUTE).is_empty());
+    }
+    assert_eq!(records(&core, "l-server").iter().filter(|run| run.reason == Some(Reason::DayFull)).count(), 1);
+    core.lap_server_crashed(&path, Some(8));
+    assert_eq!(second_at(&core, noon + 24 * 60 * MINUTE), ["l-server"]);
+}
+
+#[test]
+fn an_event_runs_no_command_that_asks_first_and_starts_no_held_job() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let core = core_at(root);
+    let path = listed(&core, &root.join("paddock"));
+    let marker = |name: &str| root.join(format!("{name}.ran"));
+    let touch = |name: &str| format!("echo ran > \"{}\"", marker(name).display());
+    let migrate = CustomCommand { id: "c-migrate".into(), name: "migrate".into(), command: touch("asks"), confirm: true, ..Default::default() };
+    core.set_project_settings(&path, ProjectSettings { commands: vec![migrate], ..Default::default() });
+    let on = |id: &str| waiting(id, root, EventKind::Server, Some(&path));
+
+    put(&core, Lap { place: Place::Project { path: path.clone() }, script: Some(Script::Command { id: "c-migrate".into() }), ..on("l-asks") });
+    put(&core, Lap { script: script(&touch("held")), review: true, paused: Some(PausedBy::User), ..on("l-held") });
+    put(&core, Lap { script: script(&touch("off")), on: false, ..on("l-off") });
+    put(&core, Lap { script: script(&touch("plain")), ..on("l-plain") });
+    assert!(second_at(&core, now_ms()).is_empty());
+    core.lap_server_crashed(&path, Some(1));
+    assert_eq!(second_at(&core, now_ms()), ["l-asks", "l-plain"]);
+    assert_eq!(records(&core, "l-asks").last().and_then(|run| run.reason), Some(Reason::AskFirst));
+    let ran = ["asks", "held", "off", "plain"].map(|name| marker(name).exists());
+    assert_eq!(ran, [false, false, false, true]);
+}
+
+/// The event jobs have a file of their own: `laps.json`, which an older Pitwall reads and writes,
+/// is the same with them and without, and both are one list again when they are read.
+#[test]
+fn event_jobs_leave_the_laps_file_as_it_was() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let config = root.join("config");
+    let core = core_at(root);
+    put(&core, job("l-first", root, LapKind::Script));
+    put(&core, job("l-last", root, LapKind::Script));
+    let before = fs::read_to_string(config.join("laps.json")).unwrap();
+    let keys: serde_json::Value = serde_json::from_str(&before).unwrap();
+    assert_eq!(keys.as_object().unwrap().keys().collect::<Vec<_>>(), ["v", "laps"]);
+    assert!(!config.join("lap-events.json").exists());
+
+    put(&core, waiting("l-event", root, EventKind::Ci, None));
+    assert_eq!(fs::read_to_string(config.join("laps.json")).unwrap(), before);
+    let ids = |laps: &Laps| laps.laps.iter().map(|lap| lap.id.clone()).collect::<Vec<_>>();
+    let order: Vec<String> = ["l-first", "l-event", "l-last"].map(str::to_string).into();
+    core.lap_reorder(&order).unwrap();
+    assert_eq!(fs::read_to_string(config.join("laps.json")).unwrap(), before);
+    assert_eq!(ids(&Laps::load(&config.join("settings.json"), now_ms())), order);
+}

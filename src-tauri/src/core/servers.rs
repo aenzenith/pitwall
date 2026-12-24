@@ -118,6 +118,9 @@ impl Core {
     }
 
     pub(super) fn launch(self: &Arc<Self>, path: &str, open_url: bool, extra_args: Vec<String>) {
+        if self.disk_refuses(path) {
+            return;
+        }
         // Claimed before the slow part, so a second start meanwhile does nothing.
         let Some(start) = self.begin_start(&Unit::Server(path.to_string())) else {
             return;

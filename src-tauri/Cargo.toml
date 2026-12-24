@@ -73,6 +73,8 @@ lettre = { version = "0.11", default-features = false, features = ["smtp-transpo
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 keyring-core = "1"
 getrandom = "0.3"
+# The pictures of a page before and after a card, read to tell what changed (`capture/diff.rs`): as Tauri's own.
+png = "0.18"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -94,13 +96,17 @@ auto-launch = "0.6.0"
 mac-notification-sys = "0.6.15"
 objc2 = "0.6.4"
 block2 = "0.6.2"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSArray", "NSError", "NSData", "NSAttributedString", "NSGeometry", "NSRange", "NSFileManager"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSArray", "NSError", "NSData", "NSAttributedString", "NSGeometry", "NSRange", "NSFileManager", "NSDictionary", "NSNotification", "NSUUID", "NSURLAuthenticationChallenge", "NSURLCredential", "NSURLProtectionSpace", "NSURLRequest", "NSURLResponse", "NSURLSession", "NSValue"] }
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "bitflags", "UNUserNotificationCenter", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationAttachment", "UNNotificationTrigger", "UNNotificationSettings"] }
-# The main window's web view made with WebKit's 60 frames a second off (`windows.rs`).
-objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "WKPreferences", "WKWebViewConfiguration"] }
+# A picture as WebKit gives it (`capture/macos.rs`): already in the tree by way of Tauri.
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGImage"] }
+# The main window's web view made with WebKit's 60 frames a second off (`windows.rs`), and the view
+# a project's pages are taken in (`capture/macos.rs`).
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKPreferences", "WKWebViewConfiguration", "WKFrameInfo", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKNavigationResponse", "WKSecurityOrigin", "WKSnapshotConfiguration", "WKUIDelegate", "WKUserContentController", "WKUserScript", "WKWebView", "WKWebsiteDataStore", "WKWindowFeatures"] }
 # whisper.cpp on the GPU (Metal) on a Mac.
 whisper-rs = { version = "0.16", features = ["metal"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication", "NSApplication", "NSResponder", "NSWindow", "NSPanel", "NSScreen", "NSEvent", "NSSound", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSImage", "NSFont", "NSColor", "NSAppearance", "NSAttributedString", "objc2-core-foundation", "block2", "libc"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication", "NSApplication", "NSResponder", "NSWindow", "NSPanel", "NSScreen", "NSEvent", "NSSound", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSImage", "NSFont", "NSColor", "NSAppearance", "NSAttributedString", "NSBitmapImageRep", "NSGraphics", "NSGraphicsContext", "NSImageRep", "objc2-core-foundation", "objc2-core-graphics", "block2", "libc"] }
 # Posta's secrets in the login keychain (the classic one: no access group to sign for).
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
 
@@ -117,7 +123,9 @@ rodio = { version = "0.22.2", default-features = false, features = ["playback", 
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Environment", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_Shutdown", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 tauri-winrt-notification = "0.8.1"
 # Whether Windows shows Pitwall's toasts (`notify_windows.rs`); the crate the toasts are made with.
-windows = { version = "0.62", features = ["UI_Notifications"] }
+windows = { version = "0.62", features = ["UI_Notifications", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+# The view a project's pages are taken in (`capture/windows.rs`): Tauri's own WebView2 bindings.
+webview2-com = "0.39"
 windows-registry = "0.6.1"
 # Posta's secrets in the Credential Manager.
 windows-native-keyring-store = "1"
@@ -135,6 +143,8 @@ zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-cr
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 # Which display the windows are on and whether it composites them (`desk.rs`): Tauri's own GTK.
 gtk = "0.18"
+# The view a project's pages are taken in (`capture/linux.rs`): Tauri's own WebKitGTK.
+webkit2gtk = { version = "2.0", features = ["v2_40"] }
 # The time since the last input in an X11 session (`presence.rs`); its panels, beside which the
 # mini tower may stand (`desk.rs`).
 x11rb = { version = "0.13", default-features = false, features = ["screensaver"] }

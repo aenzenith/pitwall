@@ -41,6 +41,7 @@ mod board;
 pub mod laps;
 mod claude_state;
 mod dependencies;
+mod disk;
 mod discover;
 mod history;
 mod hold;
@@ -88,9 +89,17 @@ mod chat;
 mod plugins;
 mod clickup;
 mod calendar;
+mod captures;
 mod canvas;
 mod continues;
+mod once;
+mod second_eye;
+pub use second_eye::{Came, EyesView, Scope, Why};
 pub use continues::CutView;
+mod card_costs;
+pub use card_costs::CardEstimate;
+mod night;
+pub use night::{NightState, Planned, Rules as NightRules};
 pub use canvas::{Canvas, CanvasView, Decision, Stand};
 mod hosts;
 mod phone;
@@ -99,6 +108,7 @@ mod mail;
 pub use mail::{AccountPatch, Contact, Digest, ImapForm, MailAccountView, MailBody, MailDraft, MailFolderView, MailItem, MailList, MailPlace, MailPresetView, MailScope, MailSummary, MailView, MoveDone, MoveTarget, OutboxView, ParkFailure, PickedView, SavedAll, Unsubscribed};
 pub use hosts::{CodeView, HostsSummary, HostsView, RunLog};
 pub use calendar::CalendarView;
+pub use captures::{CaptureMeans, CaptureSent, CaptureTry, CaptureView, Which as CaptureWhich};
 pub use clickup::{ClickUpCheck, ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskDetails, TaskPicked, TaskRow};
 pub use chat::{ChatBuffer, ChatInterruptReceipt, ChatOlder, ChatOpen};
 pub use assistant::{AccountUses, AssistantCost, AssistantPast, AssistantView, CardEdit};
@@ -119,6 +129,7 @@ pub use export::{export_file_name, ExportPreview};
 pub use day_tokens::{week_share, DayFuel, DaySpend, ProjectSpend};
 pub use backup::{BackupInfo, BackupParts, ImportReport, MissingProject};
 pub use board::{Card, Give, NewImage};
+pub use disk::DiskState;
 pub use discover::{Candidate, Discovery};
 pub use resume::ResumeOffer;
 pub use terminal::{conpty_bundled, TerminalBuffer, TerminalView};
@@ -181,8 +192,16 @@ pub enum CoreEvent {
     RevealTerminal { path: String, id: u64 },
     /// The board changed: every card, for the main window.
     Board(Vec<Card>),
+    /// The second eye's looks changed: every card's, for the main window (`second_eye/`).
+    SecondEyes(EyesView),
+    /// The night shift moved, or its cards did (`night.rs`): for the main window.
+    Night(night::NightState),
+    /// A card's pictures of before and after moved: every card's, for the main window (`captures.rs`).
+    Captures(Vec<CaptureView>),
     /// The Dependencies page's reports changed; every listed project's.
     Deps(Vec<crate::deps::DepReport>),
+    /// The Garage's Disk tab changed: a size came, a folder went.
+    Disk(DiskState),
     /// Show this project in the main window, with its command `job`'s output when there is one:
     /// a click on a server's or a command's notification (`signals.rs`).
     RevealProject { path: String, job: Option<String> },
@@ -260,6 +279,8 @@ struct Inner {
     /// that stays busy can't move one on and on.
     retried: HashSet<String>,
     busy: HashSet<String>,
+    /// The project a folder is being deleted from (`disk.rs`): nothing of it starts meanwhile.
+    cleaning: Option<disk::Claim>,
     /// Servers and commands being stopped, by `Unit::key`: their exit is no crash.
     stopping: HashSet<String>,
     supervisor: Supervisor,
@@ -470,16 +491,29 @@ pub struct Core {
     git_queue: Mutex<HashSet<String>>,
     /// The board's cards (`board.rs`); never held together with `inner`.
     board: Mutex<board::Board>,
+    /// The second eye's looks and what they found (`second_eye/`).
+    eyes: second_eye::Eyes,
     /// Held while the board follows its sessions, one pass at a time.
     board_follow: Mutex<()>,
+    /// The night shift (`night.rs`), and one look at it at a time; never held with `inner` or
+    /// `board`.
+    night: Mutex<night::Night>,
+    night_looking: Mutex<()>,
+    night_busy: AtomicBool,
+    /// What the cards took of their agents (`card_costs.rs`); a leaf.
+    card_costs: Mutex<card_costs::CardCosts>,
     /// Held while Delta's chat is opened (`assistant_open`), so two messages never open two.
     assistant_opening: Mutex<()>,
     /// Held while Delta's record is read, checked and written (`assistant_note`, `assistant_clear`).
     assistant_writing: Mutex<()>,
     /// The laps (`laps/`); never held together with `inner` or `board`.
     laps: Mutex<laps::Laps>,
+    /// What the laps' events' sources tell (`laps/events.rs`); nothing is locked under it.
+    lap_door: Mutex<laps::events::Door>,
     /// The Dependencies page's checks.
     deps: dependencies::Dependencies,
+    /// The Disk tab's sizes, and the clean-up under way (`disk.rs`).
+    disk: disk::Disk,
     /// Held while the settings are taken and written, so the file never ends up older than
     /// what the core holds (`save_settings`).
     settings_lock: Mutex<()>,
@@ -506,6 +540,8 @@ pub struct Core {
     /// Posta (`mail/`): its watchers, what is read, the outbox and the bonds; never held together
     /// with `inner`.
     mail: mail::Mail,
+    /// The pictures of before and after a card's work (`captures.rs`).
+    captures: captures::Captures,
 }
 
 fn folder_name(path: &str) -> String {
@@ -561,14 +597,18 @@ impl Core {
         // The sounds the user added, played from where they are kept (`custom_sounds.rs`).
         crate::sound::set_custom_dir(cfg.settings_file.with_file_name(custom_sounds::DIR));
         let laps = laps::Laps::load(&cfg.settings_file, now_ms());
+        let night = Mutex::new(night::Night::load(&cfg.settings_file));
+        let card_costs = Mutex::new(card_costs::CardCosts::load(&cfg.settings_file));
         let clickup = clickup::ClickUp::load(&cfg.settings_file);
         let clickup_summary = clickup.summary();
         let hosts = hosts::Hosts::load(&cfg.settings_file);
         let bitbucket_token = hosts.summary();
         let holds = hold::Holds::new(cfg.settings_file.parent().unwrap_or(Path::new(".")));
         let mail = mail::Mail::load(&cfg.settings_file);
+        let captures = captures::Captures::load(&cfg.settings_file);
         let canvases = canvas::Canvases::load(&cfg.settings_file, now_ms());
         let continues = continues::Continues::load(&cfg.settings_file, now_ms());
+        let eyes = second_eye::Eyes::load(&cfg.settings_file, &board.cards);
         let cfg_dir = cfg.settings_file.parent().unwrap_or(Path::new(".")).to_path_buf();
         // Every event goes past the phone app's door first, whichever clone of the sink sends it
         // (a chat's reader and the outputs' flush hold their own).
@@ -621,11 +661,18 @@ impl Core {
             outbox: Arc::new(Mutex::new(Outbox::default())),
             git_queue: Mutex::new(HashSet::new()),
             board: Mutex::new(board),
+            eyes,
             laps: Mutex::new(laps),
+            lap_door: Mutex::default(),
             board_follow: Mutex::new(()),
+            night,
+            night_looking: Mutex::new(()),
+            night_busy: AtomicBool::new(false),
+            card_costs,
             assistant_opening: Mutex::new(()),
             assistant_writing: Mutex::new(()),
             deps: dependencies::Dependencies::default(),
+            disk: disk::Disk::default(),
             settings_lock: Mutex::new(()),
             discover_busy: AtomicBool::new(false),
             sink,
@@ -637,6 +684,7 @@ impl Core {
             hosts,
             codex_hook: std::sync::OnceLock::new(),
             mail,
+            captures,
         })
     }
 
@@ -659,6 +707,7 @@ impl Core {
         self.flush_day_tokens();
         self.record_app("stop");
         self.board_quit();
+        self.night_quit();
         // What a lap runs is let go of here, its records cut, before the processes go.
         self.laps_quit();
         // The chats end their turns and write their transcripts, a moment at most.
@@ -670,6 +719,7 @@ impl Core {
             let lingering: Vec<u32> = inner.supervisor.lingering_groups().into_iter().map(|(pgid, _)| pgid).collect();
             inner.runs.values().map(|run| run.pid).chain(inner.jobs.values().map(|job| job.pid())).chain(lingering).collect()
         };
+        pids.extend(self.eyes_quit());
         pids.extend(self.terminal_pids());
         pids.extend(self.chat_groups().into_iter().map(|entry| entry.pid));
         pids.sort_unstable();
@@ -746,6 +796,10 @@ impl Core {
 
         // A board card told to wait for its moment is given when it comes (`board.rs`).
         self.board_due();
+        // The night shift gives its cards between its hours (`night.rs`).
+        self.night_tick(tick);
+        // The pages of a card whose work is over are taken again, off this thread (`captures.rs`).
+        self.captures_tick();
         // The ClickUp statuses of the cards that moved are written, off this thread (`clickup.rs`).
         self.clickup_tick();
         // The calendar's meetings are read again, off this thread (`calendar.rs`).
@@ -758,6 +812,8 @@ impl Core {
         self.canvas_tick(tick);
         // A session its limit cut goes on once it refilled, when it was told to (`continues.rs`).
         self.continues_tick(tick);
+        // A card that reached review is read by another agent where that was asked for (`second_eye/`).
+        self.eyes_tick(tick);
 
         // A lap whose moment came runs (`laps/`), and the laps' tabs no one needs close.
         self.laps_due();

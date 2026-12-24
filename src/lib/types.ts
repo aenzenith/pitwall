@@ -67,6 +67,8 @@ export type ProjectSettings = {
   /** The later agents' starts (Antigravity's model and mode), by agent; an agent this version
    * doesn't know keeps its part as it came. */
   agentStarts?: Record<string, { model?: string; mode?: string }>;
+  /** Another agent reads what a card changed once it reached review; unset: only at a click. */
+  secondEye?: boolean;
   /** The three letters the mini tower writes for it; unset: told from its name. */
   code?: string;
   /** Where it opens from each place, in place of Pitwall's choice (`Settings.open`); a place
@@ -76,6 +78,19 @@ export type ProjectSettings = {
   clickup?: ProjectClickUp;
   /** The rules that bind a mail to it (Settings › Integrations › Posta, lib/mail); unset: none. */
   mail?: MailRule[];
+  /** The pages taken as a card is given and once it is done (lib/beforeAfter); unset: none. */
+  capture?: ProjectCapture;
+};
+
+/** What a project's captures take (`ProjectCapture` in `settings.rs`). */
+export type ProjectCapture = {
+  on: boolean;
+  /** Paths of the project's address. */
+  pages: string[];
+  /** 1280, 390 or both. */
+  widths: number[];
+  /** The seconds a page is left to settle: 1 or 3. */
+  wait: number;
 };
 
 /** A project's ClickUp list: where it is by the names it had when picked, the status each column
@@ -908,6 +923,53 @@ export type AccountRenew =
  * account in use's; `accounts`: the main one first, then the added ones in the order added. */
 export type Fuel = { limits: UsageState; today: SpendToday | null; accounts: ClaudeAccount[] };
 
+/* ---------- The Garage's Disk tab (disk_state, event `disk`) ---------- */
+
+/** How a folder comes back: with the next build, by its packages' `command` (`garage`: the Garage
+ * runs that one for the project), by itself, or from the project's build script. */
+export type DiskWay = { kind: "build" } | { kind: "install"; command: string; ecosystem: string; garage: boolean } | { kind: "itself" } | { kind: "script" };
+
+/** Why a folder isn't deleted. `name`: another project's, or a program's. */
+export type DiskLock =
+  | { why: "link" | "noLockFile" | "notCargo" | "tracked" | "notIgnored" | "gitUnknown" | "repository" | "mounted" | "unreadable" | "gone" }
+  | { why: "linkedFrom" | "holds" | "process"; name: string }
+  | { why: "server" | "command" | "editor" | "processUnknown"; name: string | null };
+
+/** One folder that can be made again. `id`: what tells this very folder and its
+ * `path`, what a clean-up is asked with; `folder`:
+ * where it is in the project; `size` null until measured; `leftover`: what an interrupted clean-up
+ * left. */
+export type DiskFolder = {
+  id: string;
+  path: string;
+  project: string;
+  name: string;
+  folder: string;
+  kind: "target" | "nodeModules" | "vendor" | "cache" | "output";
+  way: DiskWay;
+  size: number | null;
+  changed: number;
+  leftover: boolean;
+  lock: DiskLock | null;
+};
+
+/** What is only shown; `recent`: how much of an agent's session logs is from the last 28 days. */
+export type DiskShown = { kind: "claude" | "codex" | "logs" | "venv" | "shared"; name: string | null; path: string; size: number | null; recent: number };
+
+export type DiskEnd = DiskFolder & { end: "cleaned" | "partly" | "failed" | "kept" };
+
+/** `cleaning`: the folders still to go while a clean-up runs; `done`: the last one, `freed` what
+ * the disk really gained. */
+export type DiskState = {
+  measuring: boolean;
+  cleaning: string[] | null;
+  measuredAt: number | null;
+  volume: { free: number; total: number } | null;
+  folders: DiskFolder[];
+  shown: DiskShown[];
+  done: { ends: DiskEnd[]; before: number; freed: number; at: number } | null;
+};
+
 /* ---------- Dependencies: lock files against what is installed (deps_state, event `deps`) ---------- */
 
 /** A package whose installed version isn't the locked one; `installed` null: missing, `locked`
@@ -1218,7 +1280,7 @@ export type PhoneChannel = "ntfy" | "telegram" | "webhook";
 export type PhoneWhen = "locked" | "idle" | "always";
 
 /** The events offered, each with its box. */
-export type PhoneEvents = { asked: boolean; permission: boolean; finished: boolean; crashed: boolean; fuel: boolean; card: boolean; lapDone: boolean; lapFailed: boolean; code?: boolean; mail?: boolean };
+export type PhoneEvents = { asked: boolean; permission: boolean; finished: boolean; crashed: boolean; fuel: boolean; card: boolean; lapDone: boolean; lapFailed: boolean; code?: boolean; mail?: boolean; night?: boolean };
 
 /** The channel as Settings sends it. Each channel keeps its address while another is picked. */
 export type PhoneConfig = {
@@ -1262,6 +1324,9 @@ export type SignalKind =
   | "card-review"
   | "lap-done"
   | "lap-failed"
+  /** A night shift is over (core/night.rs). */
+  | "night-done"
+  | "lap-full"
   /** A new version of Pitwall waits for the user; `detail` is its version. */
   | "update"
   /** The checkpoint's (core/hosts.rs): a run red or that couldn't start, back to green (`detail`:
@@ -1632,7 +1697,10 @@ export type FlagContinue = { path: string; name: string; sessions: number; at: n
 export type FlagRunning = { servers: Array<{ path: string; name: string }>; commands: Array<{ path: string; project: string; id: string; name: string }>; stopping: boolean };
 
 /** What is still open, part by part; a part with nothing in it is empty. */
-export type Flag = { commit: FlagGit[]; push: FlagGit[]; claude: FlagWait[]; review: FlagReview[]; scheduled: FlagScheduled[]; continues?: FlagContinue[]; running: FlagRunning };
+export type Flag = { commit: FlagGit[]; push: FlagGit[]; claude: FlagWait[]; review: FlagReview[]; scheduled: FlagScheduled[]; continues?: FlagContinue[]; running: FlagRunning; night?: FlagNight | null };
+
+/** A night shift set or under way: the cards not finished, and the hour it gives until. */
+export type FlagNight = { cards: number; ends: number };
 
 /** The core's answer: what is open, and whether a quit was held and waits on the dialog. */
 export type FlagState = { open: Flag; asked: boolean };

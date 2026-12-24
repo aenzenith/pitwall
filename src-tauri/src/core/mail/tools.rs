@@ -150,7 +150,7 @@ struct SummedLine {
 const DIGEST_INSTRUCTION: &str = "Sum up the unread emails below for the user, who reads this instead of opening each of them. Put each email into one of two groups: \"asks\", the emails that ask the user for something (an answer, a decision, a review, a payment, a meeting), and \"info\", all the others. For each email write one short line, at most 120 characters, that says what it is about and, for an ask, what is asked. Answer with JSON alone, nothing before or after it, in this shape: {\"asks\":[{\"n\":1,\"line\":\"...\"}],\"info\":[{\"n\":2,\"line\":\"...\"}]}, where n is the email's number below. Leave none out. Below each email are only its sender, its subject and the first words of its text.";
 
 /// The app's language by its English name, for the summary's lines.
-fn language() -> &'static str {
+pub(in crate::core) fn language() -> &'static str {
     match crate::i18n::current() {
         "tr" => "Turkish",
         "de" => "German",

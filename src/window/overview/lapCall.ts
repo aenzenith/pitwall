@@ -183,7 +183,7 @@ export function useLapCall(asked: Asked) {
     const r = run.value;
     if (!r || gated.value || r.result === "ok" || r.result === null) return null;
     if (r.reason === "exit" && !saidShown.value) return null;
-    return reasonText(r, asked.lap()?.gate.script ?? "none");
+    return reasonText(r, asked.lap()?.gate.script ?? "none", undefined, asked.lap()?.when);
   });
 
   /* ---------- the buttons ---------- */

@@ -119,6 +119,8 @@ export type AgentPart = {
   /** Where a session of it runs is known outside Pitwall's own tabs and chats too (Claude Code's
    * running sessions file): another agent's seen elsewhere is "elsewhere". */
   seenElsewhere: boolean;
+  /** Nothing but Pitwall's hook tells where a session of it stands (`told_by_hook_alone`). */
+  toldByHookAlone: boolean;
   /** It says where it stands before its first turn, so a first job typed into its tab is sent by
    * itself (Windows; `Profile::tells_early`). */
   tellsEarly: boolean;
@@ -305,6 +307,7 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
     opensChat: (chat) => chat.open === "chat",
     resumeLine: (id) => `claude --resume ${id}`,
     seenElsewhere: true,
+    toldByHookAlone: false,
     tellsEarly: true,
     rewinds: true,
     shimChat: false,
@@ -398,6 +401,7 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
     opensChat: (chat) => chat.codexOpen === "chat",
     resumeLine: (id) => `codex resume ${id}`,
     seenElsewhere: false,
+    toldByHookAlone: false,
     tellsEarly: false,
     rewinds: false,
     shimChat: true,
@@ -479,6 +483,7 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
     // Its mode is given again at every reopening (the core's), so the line names none.
     resumeLine: (id) => `agy --conversation ${id}`,
     seenElsewhere: false,
+    toldByHookAlone: true,
     tellsEarly: false,
     rewinds: false,
     // Its ACP server, behind the core's shim (`chat/acp.rs`), in the modes of its terminal.

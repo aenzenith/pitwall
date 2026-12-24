@@ -18,12 +18,21 @@ fn grace_ms(missed: &super::types::Missed) -> u64 {
 
 /// What a second did.
 #[derive(Default)]
-struct Second {
-    planned: Vec<Planned>,
+pub(super) struct Second {
+    pub planned: Vec<Planned>,
     /// Jobs whose runs file changed.
-    records: Vec<String>,
-    /// `laps.json` changed.
-    jobs: bool,
+    pub records: Vec<String>,
+    /// `laps.json` or `lap-events.json` changed.
+    pub jobs: bool,
+    /// Event jobs whose day's runs were just used up, to be told of.
+    pub day_full: Vec<Lap>,
+}
+
+impl Second {
+    /// No more runs begin in it.
+    pub fn full(&self) -> bool {
+        self.planned.len() >= MAX_STARTS
+    }
 }
 
 impl Laps {
@@ -63,6 +72,7 @@ impl Laps {
         let (laps, write_back) = store.load_laps(true);
         self.laps = laps;
         self.runs = store.load_runs(&self.laps);
+        self.kept = store.load_kept();
         self.store = store;
         self.going.clear();
         self.held.clear();
@@ -114,8 +124,8 @@ impl Laps {
         self.runs.entry(lap.id.clone()).or_default().push(record);
         let phase = if lap.kind.has_script() { "script" } else { "agent" };
         let stop: StopFlag = Arc::new(Mutex::new(None));
-        let undo = (!by_hand).then_some(Undo { on: lap.on, next_at: lap.next_at, runs_done: lap.runs_done, held: None });
-        self.going.insert(lap.id.clone(), Going { run: run.clone(), phase, started_at: now, pgid: None, tab: None, session: None, agent: None, awake: None, stop, undo });
+        let undo = (!by_hand).then_some(Undo { on: lap.on, next_at: lap.next_at, runs_done: lap.runs_done, held: None, count: None });
+        self.going.insert(lap.id.clone(), Going { run: run.clone(), phase, started_at: now, pgid: None, tab: None, session: None, agent: None, awake: None, stop, undo, event: None });
         if !by_hand {
             self.laps[index].runs_done += 1;
             let next = self.next_moment(&self.laps[index], now);
@@ -149,7 +159,7 @@ impl Laps {
     }
 
     /// The second's work on the state alone: nothing starts here and nothing is told.
-    fn second(&mut self, now: u64) -> Second {
+    fn second(&mut self, heard: Vec<super::events::Event>, now: u64) -> Second {
         let mut second = Second::default();
         // Asleep, suspended, closed or the laps held elsewhere: with catch-up off, a moment that
         // came meanwhile is missed, however little late.
@@ -198,7 +208,7 @@ impl Laps {
         // A moment held for the run before it: it starts once that one has ended, within the
         // grace; past it, it is skipped as overlapping. A job paused or switched off meanwhile
         // lets it go.
-        let held: Vec<(String, Held)> = self.held.iter().map(|(lap, held)| (lap.clone(), *held)).collect();
+        let held: Vec<(String, Held)> = self.held.iter().map(|(lap, held)| (lap.clone(), held.clone())).collect();
         for (id, held) in held {
             let Some(index) = self.laps.iter().position(|lap| lap.id == id && lap.on && lap.paused.is_none()) else {
                 self.held.remove(&id);
@@ -209,12 +219,21 @@ impl Laps {
                 continue;
             }
             self.held.remove(&id);
-            if late {
+            if let Some(event) = held.event {
+                if late {
+                    self.held_back(&id, &event, Reason::Overlap, &mut second, now);
+                } else if self.day_full(&self.laps[index], now) {
+                    self.day_over(index, &event, &mut second, now);
+                } else {
+                    let planned = self.begin_event(index, event, held.at, now);
+                    second.planned.push(planned);
+                }
+            } else if late {
                 self.skipped(&id, held.at, Reason::Overlap, now);
             } else {
                 let planned = self.begin(index, held.at, false, now);
                 if let Some(undo) = self.going.get_mut(&id).and_then(|going| going.undo.as_mut()) {
-                    undo.held = Some(held);
+                    undo.held = Some(Held { at: held.at, event: None });
                 }
                 second.planned.push(planned);
             }
@@ -259,10 +278,10 @@ impl Laps {
                     match self.laps[index].overlap {
                         Overlap::Skip => self.skipped(&id, moment, Reason::Overlap, now),
                         Overlap::Wait => {
-                            self.held.insert(id.clone(), Held { at: moment });
+                            self.held.insert(id.clone(), Held { at: moment, event: None });
                         }
                         Overlap::Stop => {
-                            self.held.insert(id.clone(), Held { at: moment });
+                            self.held.insert(id.clone(), Held { at: moment, event: None });
                             if let Some(going) = self.going.get(&id) {
                                 *going.stop.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Reason::Stopped);
                             }
@@ -273,6 +292,8 @@ impl Laps {
                 Some(moment) => second.planned.push(self.begin(index, moment, false, now)),
             }
         }
+
+        self.judge(heard, &mut second, now);
         second
     }
 
@@ -361,6 +382,9 @@ impl Laps {
             lap.next_at = undo.next_at;
             lap.runs_done = undo.runs_done;
         }
+        if let Some(count) = undo.count {
+            self.kept.brakes.entry(planned.lap.clone()).or_default().count = count;
+        }
         if let Some(held) = undo.held {
             self.held.insert(planned.lap.clone(), held);
         }
@@ -371,7 +395,8 @@ impl Core {
     /// `laps_due` at `now`, each run that may start handed to `start` once its record and
     /// `laps.json` are written. Nothing while another Pitwall holds the laps.
     pub(super) fn laps_due_at(self: &Arc<Self>, now: u64, start: &mut dyn FnMut(&Arc<Core>, Planned)) {
-        let (planned, changed) = {
+        let heard = self.lap_events_taken();
+        let (planned, changed, full) = {
             let mut laps = self.laps();
             if laps.quit {
                 return;
@@ -381,17 +406,18 @@ impl Core {
                 // Another Pitwall took the laps: the page says so at once, not at its next load.
                 let told = laps.elsewhere != elsewhere;
                 drop(laps);
+                self.lap_events_follow(None);
                 if told {
                     self.laps_changed();
                 }
                 return;
             };
-            let second = laps.second(now);
+            let mut second = laps.second(heard, now);
+            let full = std::mem::take(&mut second.day_full);
             let changed = taken || second.jobs || !second.records.is_empty();
-            if !changed {
-                return;
-            }
-            (laps.write_second(second, now), changed)
+            let planned = if changed { laps.write_second(second, now) } else { Vec::new() };
+            self.lap_events_follow(Some(laps.waited()));
+            (planned, changed, full)
         };
         if changed {
             self.laps_changed();
@@ -399,5 +425,6 @@ impl Core {
         for planned in planned {
             start(self, planned);
         }
+        self.laps_told_full(full);
     }
 }

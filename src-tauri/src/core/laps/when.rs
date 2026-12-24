@@ -32,6 +32,10 @@ const PAST: &str = "laps.when.error.past";
 const OFTEN: &str = "laps.when.error.often";
 const NEVER: &str = "laps.when.error.never";
 const REFILL: &str = "laps.when.error.refill";
+const BRAKES: &str = "laps.when.error.brakes";
+
+/// The gaps an event job may keep between its runs (minutes).
+const GAPS: [u32; 3] = [10, 60, 1440];
 
 /// Why `when` is refused for a job of `kind`, as a catalog key (`laps.when.error.*`); none: fine.
 ///
@@ -87,7 +91,7 @@ pub fn without_weekday(when: &When, day: u8) -> Option<When> {
             days: without(days, day)?,
         }),
         When::Cron { expr } => Some(When::Cron { expr: Cron::parse(expr).ok()?.without_weekday(expr, day)? }),
-        When::Once { .. } | When::Refill => None,
+        When::Once { .. } | When::Refill | When::Event { .. } => None,
     }
 }
 
@@ -109,7 +113,7 @@ pub fn with_weekday(when: &When, day: u8) -> When {
             Ok(cron) => When::Cron { expr: cron.with_weekday(expr, day) },
             Err(_) => when.clone(),
         },
-        When::Once { .. } | When::Refill => when.clone(),
+        When::Once { .. } | When::Refill | When::Event { .. } => when.clone(),
     }
 }
 
@@ -122,7 +126,7 @@ pub fn has_weekday(when: &When, day: u8) -> bool {
     match when {
         When::Daily { days, .. } | When::Every { days, .. } => on_weekday(days, day),
         When::Cron { expr } => Cron::parse(expr).is_ok_and(|cron| cron.has_weekday(day)),
-        When::Once { .. } | When::Refill => true,
+        When::Once { .. } | When::Refill | When::Event { .. } => true,
     }
 }
 
@@ -162,7 +166,7 @@ impl Plan {
                 let cron = Cron::parse(expr).ok()?;
                 Some(Self { minutes: cron.minutes_of_day(), days: Days::Cron(cron) })
             }
-            When::Once { .. } | When::Refill => None,
+            When::Once { .. } | When::Refill | When::Event { .. } => None,
         }
     }
 
@@ -254,6 +258,7 @@ fn refused_in<Z: TimeZone>(zone: &Z, when: &When, kind: LapKind, now: u64) -> Op
         }
         When::Once { at } => return (*at <= now).then_some(PAST),
         When::Refill => return (!kind.has_agent()).then_some(REFILL),
+        When::Event { gap_min, per_day, .. } => return (!GAPS.contains(gap_min) || per_day.is_some_and(|most| !(1..=100).contains(&most))).then_some(BRAKES),
         When::Cron { expr } => {
             if let Err(key) = Cron::parse(expr) {
                 return Some(key);

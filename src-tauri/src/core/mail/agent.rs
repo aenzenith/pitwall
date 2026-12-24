@@ -10,9 +10,6 @@
 //! apart as the laps' are (`Core::lap_sessions`), so it shows as no session of the project
 //! anywhere. Nothing of the mail, the note or the answer is logged or kept.
 
-use std::io::{BufRead, BufReader};
-use std::process::Stdio;
-
 use super::*;
 use crate::agent::{Heard, SessionId};
 
@@ -109,94 +106,49 @@ impl Core {
         let session = (agent.profile().session_id == SessionId::Given).then(crate::start::new_uuid);
         let args = agent.module().once_args(self.start_listed(start, None), session.as_deref(), project.is_some()).ok_or(Problem::Agent)?;
         let program = crate::process::terminal_program(agent.profile().program).ok_or(Problem::Agent)?;
-        let mut command = crate::process::terminal_command(&program, &[]);
-        command.args(&args).current_dir(&dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-        crate::process::without_session_vars(&mut command);
-        // The main account: none of another's folders.
-        crate::accounts::give(&mut command, agent, None);
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
-
         let cancel = Arc::new(AtomicBool::new(false));
-        let mut child = {
+        {
             let mut running = locked(&self.mail.agent);
             if running.is_some() {
                 return Err(Problem::Busy);
             }
-            let child = command.spawn().map_err(|_| Problem::Agent)?;
             *running = Some(Running { cancel: Arc::clone(&cancel) });
-            child
-        };
-        let pid = child.id();
-        #[cfg(windows)]
-        crate::process::contain(pid);
-        if let Some(session) = &session {
-            locked(&self.mail.agent_sessions).insert(session.clone());
         }
-
-        if let Some(mut stdin) = child.stdin.take() {
-            let given = given.to_string();
-            std::thread::spawn(move || {
-                use std::io::Write;
-                let _ = stdin.write_all(given.as_bytes());
-            });
-        }
-
         // Its answer, read as it comes (`AgentModule::heard`); the session it names itself kept
         // apart as soon as it is named.
-        let (done, read) = std::sync::mpsc::channel::<String>();
-        if let Some(stdout) = child.stdout.take() {
-            let apart = Arc::clone(&self.mail.agent_sessions);
-            std::thread::spawn(move || {
-                let mut answer = String::new();
-                for line in BufReader::new(stdout).lines() {
-                    let Ok(line) = line else {
-                        break;
-                    };
-                    match agent.module().heard(&line) {
-                        Heard::Text if answer.len() < ANSWER_MOST => {
-                            answer.push_str(&line);
-                            answer.push('\n');
-                        }
-                        Heard::Session(session) if super::super::reveal::is_session_id(&session) => {
-                            locked(&apart).insert(session);
-                        }
-                        Heard::Answer(text) => answer = text.chars().take(ANSWER_MOST).collect(),
-                        Heard::Text | Heard::Session(_) | Heard::Nothing => {}
+        let apart = Arc::clone(&self.mail.agent_sessions);
+        let read = move |lines: &mut dyn Iterator<Item = String>| {
+            let mut answer = String::new();
+            for line in lines {
+                match agent.module().heard(&line) {
+                    Heard::Text if answer.len() < ANSWER_MOST => {
+                        answer.push_str(&line);
+                        answer.push('\n');
                     }
+                    Heard::Session(session) if super::super::reveal::is_session_id(&session) => {
+                        locked(&apart).insert(session);
+                    }
+                    Heard::Answer(text) => answer = text.chars().take(ANSWER_MOST).collect(),
+                    Heard::Text | Heard::Session(_) | Heard::Nothing => {}
                 }
-                let _ = done.send(answer);
-            });
-        }
-
-        let deadline = Instant::now() + DRAFT_MOST;
-        let ended = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break Ok(status.success()),
-                Ok(None) => {}
-                Err(_) => break Err(Problem::Agent),
             }
-            if cancel.load(Ordering::SeqCst) {
-                break Err(Problem::Cancelled);
-            }
-            if Instant::now() >= deadline {
-                break Err(Problem::Timeout);
-            }
-            std::thread::sleep(Duration::from_millis(100));
+            answer
         };
-        if ended.is_err() {
-            // Its whole group (on Windows, its job) goes, as a lap's run is stopped.
-            crate::process::stop_groups(&[pid], Duration::from_millis(500), Duration::from_secs(1));
-            let _ = child.wait();
-        }
-        let answer = read.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
+        // The main account: none of another's folders.
+        let job = once::Job { agent, program, args, dir: &dir, account: None, given: given.to_string(), limit: DRAFT_MOST };
+        let ended = once::run(job, &cancel, |_| locked(&self.mail.agent_sessions).extend(session), read);
         *locked(&self.mail.agent) = None;
         locked(&self.mail.agent_sessions).clear();
 
-        if !ended? {
+        let (well, answer) = ended.map_err(|cut| match cut {
+            once::Cut::Failed => Problem::Agent,
+            once::Cut::Cancelled => Problem::Cancelled,
+            once::Cut::Timeout => Problem::Timeout,
+        })?;
+        if !well {
             return Err(Problem::Agent);
         }
-        let answer = answer.trim().to_string();
+        let answer = answer.unwrap_or_default().trim().to_string();
         if answer.is_empty() {
             return Err(Problem::Agent);
         }

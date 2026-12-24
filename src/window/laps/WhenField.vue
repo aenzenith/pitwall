@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
-import { agentKey } from "../../lib/format";
+import Icon from "../../components/Icon.vue";
+import { agentKey, readTime } from "../../lib/format";
 import { clockText } from "../../lib/fuel";
 import { language, t, type Key } from "../../lib/i18n";
 import { isWeekdays, momentsText, refusalText, weekdayShort, type LapKind, type LapWhen } from "../../lib/laps";
 import { api } from "../../lib/store";
 import type { Agent } from "../../lib/types";
+import WhenEvent from "./WhenEvent.vue";
 
 /**
- * Ne zaman, in the edit dialog: Her gün, Hafta içi, Aralık, Tek sefer, Dolunca, Cron, each with
- * its fields, and under them the next four moments as the core works them out, or why it refuses
+ * Ne zaman, in the edit dialog: Her gün, Hafta içi, Aralık, Tek sefer, Dolunca, Cron, Bir olay olunca
+ * (WhenEvent, which has no next moments), each with its fields, and under them the next four moments as the core works them out, or why it refuses
  * them: asked a moment after the last change to a field, at once when another of these, a kind,
  * an agent or an account is picked; a line of the form left is hidden until the new one comes, and
  * an empty Cron is asked nothing (the user's word, 2026-11-06). The days' chips say the job's weekdays off as
@@ -20,7 +22,7 @@ import type { Agent } from "../../lib/types";
 const props = defineProps<{ when: LapWhen; weekdaysOff: number[]; kind: LapKind; agent: Agent; account: string | null }>();
 const emit = defineEmits<{ "update:when": [when: LapWhen]; "update:weekdaysOff": [days: number[]] }>();
 
-type Preset = "daily" | "weekdays" | "every" | "once" | "refill" | "cron";
+type Preset = "daily" | "weekdays" | "every" | "once" | "refill" | "cron" | "event";
 
 const PRESETS: Array<{ id: Preset; label: Key }> = [
   { id: "daily", label: "laps.when.daily" },
@@ -29,6 +31,7 @@ const PRESETS: Array<{ id: Preset; label: Key }> = [
   { id: "once", label: "laps.when.once" },
   { id: "refill", label: "laps.when.refill" },
   { id: "cron", label: "laps.when.cron" },
+  { id: "event", label: "laps.when.event" },
 ];
 
 const preset = computed<Preset>(() => {
@@ -83,6 +86,9 @@ function pick(id: Preset): void {
     case "cron":
       next = { kind: "cron", expr: "" };
       break;
+    case "event":
+      next = { kind: "event", event: null, project: null, gapMin: 10, perDay: 10 };
+      break;
   }
   emit("update:when", next);
 }
@@ -115,25 +121,6 @@ function toggleDay(day: number): void {
 }
 
 /* ---------- times and figures, as typed ---------- */
-
-/** `9` → `09:00`, `930` → `09:30`, `9:5` → `09:05`; null when it isn't a time. */
-function readTime(text: string): string | null {
-  const clean = text.trim();
-  if (!clean) return null;
-  let h: number;
-  let m: number;
-  const colon = /^(\d{1,2})[:.](\d{1,2})$/.exec(clean);
-  if (colon) {
-    h = Number(colon[1]);
-    m = Number(colon[2]);
-  } else if (/^\d{1,4}$/.test(clean)) {
-    const digits = clean.length <= 2 ? clean.padEnd(clean.length + 2, "0") : clean.padStart(4, "0");
-    h = Number(digits.slice(0, -2));
-    m = Number(digits.slice(-2));
-  } else return null;
-  if (h > 23 || m > 59) return null;
-  return `${pad(h)}:${pad(m)}`;
-}
 
 const timeError = ref(false);
 
@@ -228,7 +215,7 @@ watch(
       moments.value = [];
       refused.value = "";
     }
-    if (props.when.kind === "cron" && !props.when.expr) {
+    if (props.when.kind === "event" || (props.when.kind === "cron" && !props.when.expr)) {
       moments.value = [];
       refused.value = "";
       return;
@@ -263,11 +250,13 @@ const next = computed(() => (moments.value.length ? t("laps.when.next", { moment
   <div class="when-field">
     <div data-h="seg" class="seg small" role="radiogroup" :aria-label="t('laps.fact.when')">
       <button v-for="one in PRESETS" :key="one.id" type="button" role="radio" :aria-checked="preset === one.id" :class="{ on: preset === one.id }" @click="pick(one.id)">
-        {{ t(one.label) }}
+        <Icon v-if="one.id === 'event'" name="zap" :size="11" />{{ t(one.label) }}
       </button>
     </div>
 
-    <div class="line">
+    <WhenEvent v-if="when.kind === 'event'" :when="when" @update:when="emit('update:when', $event)" />
+
+    <div v-else class="line">
       <template v-if="when.kind === 'daily'">
         <input data-h="field" class="input num time" maxlength="5" :value="when.at" :aria-label="t('laps.when.time')" @change="setTime('at', $event)" />
       </template>

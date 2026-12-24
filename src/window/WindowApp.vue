@@ -35,6 +35,8 @@ import { menuSep, registerProjectMenu, type ProjectAct, type ProjectMenuActs, ty
 import { rowKeys } from "../lib/rows";
 import { needsAttention } from "../lib/deps";
 import { canvasHost } from "../lib/invoke";
+import { cardOf, connectNight, going, nightOpen, over, reviewing, reviewNext, summaryAsked } from "../lib/nightShift";
+import { connectCaptures } from "../lib/beforeAfter";
 import { api, board, connectBoard, connectDeps, connectFuel, connectLaps, connectSessions, connectUpdate, deps, fuel, laps, loadBoard, loadSessions, now, panelPlace, sessions, snapshot, update, visible } from "../lib/store";
 import { lapAsked, lapNewIn } from "../lib/laps";
 import { radio } from "../lib/overview";
@@ -84,6 +86,7 @@ const TeamsDialog = lazy(() => import("./team/TeamsDialog.vue"));
 const TeamNameDialog = lazy(() => import("./team/TeamNameDialog.vue"));
 const TeamDeleteDialog = lazy(() => import("./team/TeamDeleteDialog.vue"));
 const StartChatDialog = lazy(() => import("./chat/StartChatDialog.vue"));
+const NightSummary = lazy(() => import("./NightSummary.vue"));
 const RunCall = lazy(() => import("./checkpoint/RunCall.vue"));
 
 const filter = ref<Filter>("all");
@@ -213,6 +216,7 @@ watch(
       else if (shown !== "sessions") void loadSessions();
     }
     if (shown === "board" || shown === "overview") {
+      connectCaptures();
       if (!boardLink) boardLink = connectBoard();
       else void loadBoard();
     }
@@ -263,6 +267,49 @@ function openSettings(tab?: SettingsTab, part?: SettingsPart, agent?: Agent): vo
  * themselves, there at once, when the app starts with no project and they were never finished or
  * put off, and again, fading in, when Settings asks for them. */
 const setupOpen = ref(false);
+
+/* ---------- the night shift (lib/nightShift) ---------- */
+
+const nightLink = connectNight();
+onBeforeUnmount(() => void nightLink.then((unlisten) => unlisten(), () => undefined));
+
+/** Its summary comes up by itself once: with the window in sight, after a shift ended. */
+const nightShown = ref(false);
+watch(
+  () => [visible.value && !setupOpen.value && !!over.value && !over.value.seen, summaryAsked.value] as const,
+  ([due, asked], before) => {
+    // Only as it falls due or is asked for: closed, it stays closed while the core notes that it was seen.
+    if (!(due && !before?.[0]) && !(asked && !before?.[1])) return;
+    // It reads the board's cards, which the page shown may not have asked for.
+    if (!boardLink) boardLink = connectBoard();
+    void boardLink.finally(() => (nightShown.value = !!over.value));
+  },
+  { immediate: true },
+);
+
+/** Its notice was clicked: the summary, or the shift itself while it still runs. */
+function showNight(): void {
+  if (over.value) summaryAsked.value = true;
+  else showNightBoard();
+}
+
+function showNightBoard(): void {
+  settingsOpen.value = false;
+  if (going.value) nightOpen.value = true;
+  else nightOpen.value = false;
+  view.value = "board";
+}
+
+function closeNight(): void {
+  [nightShown.value, summaryAsked.value] = [false, false];
+  void api.nightSeen().catch(() => undefined);
+}
+
+// "Review one by one": the next card is picked as the one before it leaves review.
+watch(board, () => {
+  if (reviewing.value.length && view.value === "board" && cardOf(reviewing.value[0])?.column !== "review") reviewNext();
+});
+
 /** Whether the first run shows its welcome or a step: the road's camera stands on the road for the
  * welcome and rises to the horizon for the steps. */
 const setupStage = ref<"welcome" | "steps">("welcome");
@@ -1047,9 +1094,10 @@ onMounted(async () => {
   // lap's session waits on, the Turlar page with that run's dialog open (lib/laps: `lapAsked`).
   // A new version that waits (its notification, the popover's line, the tray's menu): its dialog.
   // A chat's settings button in the terminals' own window: Settings › Claude.
-  unlistenPage = await listen<{ page: Page | "update" | "phone"; tab?: SettingsTab; agent?: Agent; run?: string; lap?: string; path?: string }>("reveal-page", (event) => {
+  unlistenPage = await listen<{ page: Page | "update" | "phone" | "night"; tab?: SettingsTab; agent?: Agent; run?: string; lap?: string; path?: string }>("reveal-page", (event) => {
     if (event.payload.page === "phone") return openSettings("phone");
     if (event.payload.page === "update") return void (updateAsked.value = true);
+    if (event.payload.page === "night") return showNight();
     if (event.payload.page === "checkpoint" && event.payload.path) checkpointPick.value = event.payload.path;
     if (event.payload.agent) fuelPicked.value = agentOf(event.payload.agent);
     if (event.payload.run) lapAsked.value = event.payload.run;
@@ -1566,6 +1614,8 @@ function server(project: Project): string {
          (lib/chat/open: chatAsks), one at a time. -->
     <StartChatDialog v-if="chatAsks.length" :key="chatAsks[0].id" :ask="chatAsks[0]" />
     <!-- A CI run's details, over whichever page asked for it (the Overview, a project's details). -->
+    <!-- What came of a night shift: once the window is up after it, and when it is asked for again. -->
+    <NightSummary v-if="over && nightShown" :shift="over" @board="showNightBoard" @close="closeNight" />
     <RunCall v-if="runCall" :key="runCall" :path="runCall" @close="runCall = null" />
   </div>
 </template>

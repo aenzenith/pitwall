@@ -58,7 +58,7 @@ use super::reveal::{is_session_id, Liveness, Opened};
 use super::sessions::{row_phase, status_phase, RowPhase, Running};
 use super::terminal::{Launch, TAB_NAME_MAX};
 use super::*;
-use crate::claude::TurnKind;
+use crate::claude::{LimitCut, TurnKind};
 use crate::registry::{base36, write_durable};
 use crate::settings::set_aside;
 use crate::start::{Mode, Start};
@@ -87,6 +87,13 @@ const REFILL_REACH_MS: u64 = 4 * 60 * 60 * 1000;
 /// idle, or nothing tells) holds the line no more: the next one goes, and the card stays. A lap's
 /// run in a tab didn't start (`laps/run.rs`).
 pub(super) const UNSEEN_MS: u64 = 10 * 60 * 1000;
+/// A card sent to review whose session's log tells, this soon after, that its limit cut it (the
+/// hook spoke before the line was written) comes back to its agent.
+pub(super) const CUT_LATE_MS: u64 = 60_000;
+/// How long after its refill a cut card that didn't go on holds its line no more.
+const CUT_HELD_MS: u64 = 5 * 60 * 1000;
+/// The same after a cut whose refill nobody told: one session of a limit's.
+const CUT_UNKNOWN_MS: u64 = 5 * 60 * 60 * 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -509,6 +516,15 @@ impl Card {
         self.start.map(|start| start.agent).unwrap_or_default()
     }
 
+    /// Whether it still is what `decided` was when its give was: the same project, words and
+    /// start, up next or with its agent as then (the core itself moves a card between its agent's
+    /// column and review).
+    fn same_give(&self, decided: &Card) -> bool {
+        let with_agent = |card: &Card| matches!(card.column, Column::Claude | Column::Review);
+        let stands = self.column == decided.column || with_agent(self) && with_agent(decided);
+        stands && self.path == decided.path && self.title == decided.title && self.note == decided.note && self.images == decided.images && self.start == decided.start
+    }
+
     /// A card as the board's file or a backup has it (`serde_json`'s refusal for one that doesn't
     /// fit). One that a newer Pitwall gave to an agent this version doesn't know (its start's or its
     /// schedule's `agent`, `agent::foreign`) has its start, its schedule and its session set aside
@@ -599,6 +615,11 @@ pub(super) struct Board {
     /// hand), while Claude may still be at work on them: the next in that agent's line waits for
     /// them all (`line_held`). This run's own: the Claude a card was given to ends with the run.
     line: HashMap<String, Lined>,
+    /// The cards in an agent's column whose session stands where its usage limit cut it
+    /// (`follow_board`): their work isn't done, and they stay there until it goes on.
+    cut: HashMap<String, LimitCut>,
+    /// The cards `follow_board` itself sent to review a moment ago (`CUT_LATE_MS`).
+    just_over: HashMap<String, u64>,
     /// Pitwall quits (`board_quit`): no card is given at its moment from then on, while the
     /// loop that looks at them still runs.
     quit: bool,
@@ -607,6 +628,11 @@ pub(super) struct Board {
     /// is let go (`board_told`). A card the board's file or a backup puts in a column moves
     /// nothing here.
     pub(super) clickup_moved: Vec<super::clickup::Write>,
+    /// The cards that reached review since the board was last told (`Core::card_reached_review`).
+    pub(super) reviewed: Vec<String>,
+    /// Those of them whose limit had cut their session as it was closed: there to be looked at, their
+    /// work not done.
+    unfinished: Vec<String>,
     /// Each card's ClickUp stamp, this run's own: a new one, under this lock, whenever what a
     /// write of it belongs to changes (its task linked or unlinked, the card brought back by a
     /// backup). A write carries the stamp of its move, and the thread that makes it neither asks
@@ -642,7 +668,7 @@ impl Board {
         let (cards, writable, changed, dropped) = read_cards(&file, now);
         let images = file.with_file_name(IMAGES_DIR);
         let filed_waiting = waiting_ids(&cards);
-        let mut board = Self { file, images, cards, writable, resumed: HashMap::new(), pids: HashMap::new(), linked_busy: HashSet::new(), followed: false, giving: HashSet::new(), filed_waiting, line: HashMap::new(), quit: false, clickup_moved: Vec::new(), clickup_stamps: HashMap::new(), clickup_stamped: 0 };
+        let mut board = Self { file, images, cards, writable, resumed: HashMap::new(), pids: HashMap::new(), linked_busy: HashSet::new(), followed: false, giving: HashSet::new(), filed_waiting, line: HashMap::new(), cut: HashMap::new(), just_over: HashMap::new(), quit: false, clickup_moved: Vec::new(), clickup_stamps: HashMap::new(), clickup_stamped: 0, reviewed: Vec::new(), unfinished: Vec::new() };
         if changed && board.save() {
             // Gone from the board's file for good: their images go with them.
             for card in &dropped {
@@ -804,6 +830,10 @@ impl Board {
             if column == Column::Claude {
                 card.taken = false;
             }
+            self.reviewed.retain(|id| *id != card.id);
+            if column == Column::Review {
+                self.reviewed.push(card.id.clone());
+            }
             if let Some(task) = &card.clickup {
                 let stamp = self.clickup_stamp(&card.id);
                 self.clickup_moved.retain(|moved| moved.card != card.id);
@@ -835,6 +865,16 @@ impl Board {
                 self.place(id, *column, *index, now);
             }
         }
+        // Put back, not come there.
+        self.reviewed.retain(|id| !cards.iter().any(|(card, ..)| card == id));
+    }
+
+    /// Whether a card's moment came at `now`, or one waits in a line that nothing holds. Never
+    /// while Pitwall quits.
+    pub(super) fn gives_now(&mut self, now: u64) -> bool {
+        let new = self.cards.iter().any(|card| card.schedule.is_some_and(|schedule| schedule.at <= now && !schedule.line));
+        let lined: HashSet<Agent> = self.cards.iter().filter_map(|card| card.schedule.filter(|schedule| schedule.line)).map(|schedule| schedule.start.agent).collect();
+        !self.quit && (new || lined.into_iter().any(|agent| !self.line_held(now, agent)))
     }
 
     /// Claude may still be at work on a card given from the line: the next in line waits. A card
@@ -846,9 +886,10 @@ impl Board {
     /// holds nothing. Nor does one whose Claude wasn't seen at work within `UNSEEN_MS` of the
     /// give (`Lined::worked`): it stays in `claude`, and the next goes. The cards that no longer
     /// hold the line are let go. Each agent has a line of its own: `agent`'s is held by the cards
-    /// given to it alone.
+    /// given to it alone. One its limit cut holds it until a little after the refill: the next
+    /// would only be cut too.
     fn line_held(&mut self, now: u64, agent: Agent) -> bool {
-        let Self { cards, giving, line, .. } = self;
+        let Self { cards, giving, line, cut, .. } = self;
         line.retain(|id, lined| {
             giving.contains(id)
                 || cards.iter().any(|card| {
@@ -856,6 +897,7 @@ impl Board {
                         && card.column == Column::Claude
                         && (card.session.is_some() || card.starting || now.saturating_sub(card.given_at.unwrap_or(card.moved_at)) <= ADOPT_MS)
                         && (lined.worked || now.saturating_sub(lined.at) <= UNSEEN_MS)
+                        && cut.get(id).is_none_or(|cut| now < cut.resets.map_or(cut.at.saturating_add(CUT_UNKNOWN_MS), |at| at.saturating_add(CUT_HELD_MS)))
                 })
         });
         line.values().any(|lined| lined.agent == agent)
@@ -1133,7 +1175,13 @@ impl Core {
         // The ClickUp tasks of the cards that moved: their status is written in the background,
         // once every lock is let go (`clickup_moved`).
         let moved = std::mem::take(&mut board.clickup_moved);
+        let reviewed = std::mem::take(&mut board.reviewed);
+        let unfinished = std::mem::take(&mut board.unfinished);
         drop(board);
+        self.eyes_follow(&cards);
+        if saved {
+            self.captures_sweep(&cards, now_ms());
+        }
         self.emit(CoreEvent::Board(cards));
 
         let turned = {
@@ -1147,6 +1195,20 @@ impl Core {
         }
         if !moved.is_empty() {
             self.clickup_moved(moved);
+        }
+        for id in reviewed {
+            self.card_reached_review(&id, !unfinished.contains(&id));
+        }
+    }
+
+    /// Card `id` just reached review: told by `board_told`, once every lock is let go. Another agent
+    /// may read it by itself (`second_eye/`), its project's pages are taken again (`captures.rs`), and
+    /// a lap may wait for it (`laps/events.rs`): both only of one whose work is over (`done`).
+    fn card_reached_review(&self, id: &str, done: bool) {
+        self.captures_after(id);
+        if done {
+            self.eye_reached(id);
+            self.lap_card_reviewed(id);
         }
     }
 
@@ -1294,7 +1356,7 @@ impl Core {
     /// Moves a card to `index` among `column`'s cards (the card itself left out; clamped). Only
     /// its column and place change: it keeps its session wherever it goes. Moved into `claude` it
     /// waits for its session to work again before an idle one sends it on.
-    pub fn board_move(&self, id: &str, column: &str, index: usize) -> Result<(), String> {
+    pub fn board_move(self: &Arc<Self>, id: &str, column: &str, index: usize) -> Result<(), String> {
         let column = Column::parse(column).ok_or_else(|| format!("unknown column: {column}"))?;
         let now = now_ms();
         let mut board = self.board();
@@ -1304,7 +1366,12 @@ impl Core {
         if column == Column::Claude && from != Column::Claude {
             card.worked = false;
         }
+        // Its work begins now: nothing did any for it before.
+        let begins = (column == Column::Claude && card.session.is_none() && card.terminal.is_none()).then(|| card.path.clone());
         self.board_changed(board);
+        if let Some(path) = begins {
+            self.eye_base(id, &path);
+        }
         Ok(())
     }
 
@@ -1601,6 +1668,13 @@ impl Core {
     /// the front. Runs every second (`tick`), and costs a look at the cards while none is due
     /// and while the line waits on a card given from it.
     pub(super) fn board_due(self: &Arc<Self>) {
+        if self.captures_hold_due() {
+            return;
+        }
+        self.board_give_due();
+    }
+
+    pub(super) fn board_give_due(self: &Arc<Self>) {
         self.board_due_at(now_ms(), &mut |card, start| self.launch_card(card, Give::New, start, None, true).map(|_| ()));
     }
 
@@ -1623,13 +1697,8 @@ impl Core {
     /// agent's refill has its own line (the card's `start`): Claude's cards and Codex's are given
     /// side by side, each one at a time.
     fn board_due_at(&self, now: u64, give: &mut dyn FnMut(&Card, Start) -> Result<(), String>) {
-        {
-            let mut board = self.board();
-            let new = board.cards.iter().any(|card| card.schedule.is_some_and(|schedule| schedule.at <= now && !schedule.line));
-            let lined: HashSet<Agent> = board.cards.iter().filter_map(|card| card.schedule.filter(|schedule| schedule.line)).map(|schedule| schedule.start.agent).collect();
-            if !new && !lined.into_iter().any(|agent| !board.line_held(now, agent)) {
-                return;
-            }
+        if !self.board().gives_now(now) {
+            return;
         }
         // Before the board is locked: it takes the core's own lock.
         let listed = self.listed_paths();
@@ -1642,7 +1711,7 @@ impl Core {
         }
         let mut free: HashSet<Agent> = Agent::ALL.into_iter().filter(|&agent| !board.line_held(now, agent)).collect();
         let mut changed = false;
-        let mut due: Vec<(Card, Start)> = Vec::new();
+        let mut due: Vec<(Card, Schedule)> = Vec::new();
         let Board { cards, giving, line, .. } = &mut *board;
 
         // Each at its own moment.
@@ -1654,7 +1723,7 @@ impl Core {
             changed = true;
             let on_time = now - schedule.at <= LATE_MS;
             if on_time && card.column == Column::Queued && listed.contains(&card.path) && giving.insert(card.id.clone()) {
-                due.push((card.clone(), schedule.start));
+                due.push((card.clone(), schedule));
             }
         }
 
@@ -1679,7 +1748,7 @@ impl Core {
                 line.insert(card.id.clone(), Lined::given(now, agent));
                 // On its way already, by hand: that give is its own.
                 if giving.insert(card.id.clone()) {
-                    due.push((card.clone(), schedule.start));
+                    due.push((card.clone(), Schedule { at: now, line: true, ..schedule }));
                 }
             } else if !schedule.line {
                 schedule.line = true;
@@ -1698,14 +1767,76 @@ impl Core {
         }
         let written = self.board_written(board);
 
-        for (card, start) in due {
+        for (card, schedule) in due {
+            let mut went = false;
             if written {
-                if let Err(error) = give(&card, start) {
-                    eprintln!("[pitwall] a card could not be given at its moment: {error}");
+                match give(&card, schedule.start) {
+                    Ok(()) => went = true,
+                    Err(error) => eprintln!("[pitwall] a card could not be given at its moment: {error}"),
                 }
             }
-            self.board().giving.remove(&card.id);
+            let mut board = self.board();
+            board.giving.remove(&card.id);
+            // Nothing was started, for Pitwall quit or its words were changed meanwhile: it waits on,
+            // for the next start, or to go with those words at once. One moved is the user's.
+            let quit = board.quit;
+            let waits = |still: &&mut Card| still.column == Column::Queued && still.schedule.is_none() && still.moved_at == card.moved_at && still.path == card.path && (quit || !still.same_give(&card));
+            if went {
+                if let Some(still) = board.find_mut(&card.id).filter(waits) {
+                    still.schedule = Some(schedule);
+                    self.board_written(board);
+                }
+            }
         }
+    }
+
+    /// The night shift's give (`night.rs`): card `id` as its plan has it, with `start` and nothing
+    /// else, while it is up next, waits for nothing and holds the words it was planned with
+    /// (`still`), and while `go` says so right before its agent starts. None when it isn't given:
+    /// one of those no longer holds, it is on its way already, or Pitwall quits.
+    pub(super) fn board_give_night(self: &Arc<Self>, id: &str, start: Start, still: impl Fn(&Card) -> bool, go: &dyn Fn() -> bool) -> Option<Result<(), String>> {
+        let card = {
+            let mut board = self.board();
+            if board.quit || board.giving.contains(id) || board.waits_on_file(id) {
+                return None;
+            }
+            let card = board.find(id).filter(|card| card.column == Column::Queued && card.schedule.is_none() && card.foreign_agent.is_none() && still(card))?.clone();
+            board.giving.insert(id.to_string());
+            card
+        };
+        let given = self.launch_card_while(&card, Give::New, start, None, true, go);
+        self.board().giving.remove(id);
+        given.map(|view| view.map(|_| ())).transpose()
+    }
+
+    /// A card whose agent never opened goes back to the top of "Up next", and the tab it was given
+    /// closes, so that nothing takes its text later (`night.rs`). False, and nothing is touched,
+    /// while an agent may run in that tab; none when the card stands otherwise by now.
+    pub(super) fn board_give_back(&self, id: &str) -> Option<bool> {
+        let lost = |card: &Card| card.column == Column::Claude && !card.worked && card.session.is_none();
+        let terminal = self.board().find(id).filter(|card| lost(card))?.terminal;
+        if terminal.is_some_and(|tab| self.agent_may_run_in(tab)) {
+            return Some(false);
+        }
+        let mut board = self.board();
+        board.find(id).filter(|card| lost(card) && card.terminal == terminal)?;
+        let terminal = board.place(id, Column::Queued, 0, now_ms()).and_then(|card| card.terminal.take());
+        self.board_changed(board);
+        if let Some(terminal) = terminal {
+            self.close_terminal(terminal);
+        }
+        Some(true)
+    }
+
+    /// The night shift lines `ids` up itself: none of them waits for a moment of its own any more.
+    /// False when the board couldn't be written.
+    pub(super) fn board_unschedule_all(&self, ids: &[String]) -> bool {
+        let mut board = self.board();
+        let mut changed = false;
+        for card in board.cards.iter_mut().filter(|card| ids.contains(&card.id)) {
+            changed |= card.schedule.take().is_some();
+        }
+        !changed || self.board_written(board)
     }
 
     /// Starts `card`'s work as `give` says (`board_give`), a new session with `start` (of its
@@ -1713,6 +1844,12 @@ impl Core {
     /// `unasked`: given at its moment by the core (`board_due`), not by the user: its tab says so
     /// (`TerminalView::unasked`). Nothing is started for an agent that is off.
     fn launch_card(self: &Arc<Self>, card: &Card, give: Give, start: Start, size: Option<(u16, u16)>, unasked: bool) -> Result<Option<TerminalView>, String> {
+        self.launch_card_while(card, give, start, size, unasked, &|| true)
+    }
+
+    /// `launch_card`, given only while `go` still says so once the waits before the agent are over.
+    /// None too when the card was changed or moved during them: it stays as it is then.
+    fn launch_card_while(self: &Arc<Self>, card: &Card, give: Give, start: Start, size: Option<(u16, u16)>, unasked: bool, go: &dyn Fn() -> bool) -> Result<Option<TerminalView>, String> {
         let id = card.id.as_str();
 
         let carry = match give {
@@ -1757,12 +1894,38 @@ impl Core {
             Launch::Resume { session, .. } => Some(session.clone()),
             _ => None,
         };
+        // How its project's pages look before the work, when the project asks for it.
+        if fresh && self.captures_before(card) {
+            let board = self.board();
+            // Pitwall is quitting: the card stays where it is.
+            if board.quit {
+                return Ok(None);
+            }
+            if board.find(id).is_none() {
+                return Err(no_card(id));
+            }
+        }
 
         // It goes on with the account its agent keeps it under, where that can only be one.
         let account = match &launch {
             Launch::Resume { agent, session, .. } => agent.module().kept_by(self, session),
             _ => None,
         };
+        // The project's Git state before the agent changes anything (`second_eye/`).
+        let taking = fresh.then(|| self.eye_taking(card));
+        if let Some(taking) = &taking {
+            taking.wait();
+        }
+        if !go() {
+            return Ok(None);
+        }
+        {
+            let board = self.board();
+            let still = board.find(id).ok_or_else(|| no_card(id))?;
+            if board.quit || !still.same_give(card) {
+                return Ok(None);
+            }
+        }
         let new_tab = || if chat { self.card_chat(card, start, unasked) } else { self.open_terminal_with(&card.path, &launch, Some(tab_name(&card.title)), false, size, unasked, account.as_deref()) };
         // `held`: its session goes on in a tab opened for it a moment ago (a click in the
         // terminals' history, before Claude Code lists its process): the card follows it there.
@@ -1818,6 +1981,9 @@ impl Core {
             board.place(id, Column::Review, usize::MAX, now);
         }
         self.board_changed(board);
+        if let Some(taking) = taking {
+            taking.keep();
+        }
         if held {
             self.reveal_terminal(view.path.clone(), view.id);
         }
@@ -1837,7 +2003,7 @@ impl Core {
 
     /// How `card`, moved back into `claude`, goes on (`carry`), from what its agent knows of its
     /// session now (`AgentCore::carry`).
-    fn carry_of(&self, card: &Card) -> Carry {
+    pub(super) fn carry_of(&self, card: &Card) -> Carry {
         let Some(session) = card.session.as_deref() else {
             let starting = card.terminal.is_some_and(|terminal| self.tab_open(terminal));
             return carry(false, starting, &Liveness::Unknown, false, false);
@@ -1849,7 +2015,7 @@ impl Core {
 
     /// Hands a card to a session that already runs (a Claude Code tab in VS Code, a Codex session
     /// started elsewhere…). The card takes that session's agent.
-    pub fn board_link(&self, id: &str, session: &str) -> Result<(), String> {
+    pub fn board_link(self: &Arc<Self>, id: &str, session: &str) -> Result<(), String> {
         if !is_session_id(session) {
             return Err(format!("not a session id: {session}"));
         }
@@ -1881,6 +2047,7 @@ impl Core {
             board.linked_busy.remove(id);
         }
         self.board_changed(board);
+        self.eye_base(id, &path);
         Ok(())
     }
 
@@ -1953,7 +2120,7 @@ impl Core {
     /// of its agent that starts in it, a card whose session took a new id in its process (`/clear`) takes that
     /// one, and a card goes to `review` once its session's turn is over (after it was seen at
     /// work) or the session ended; one whose turn the user interrupted goes there without a
-    /// word. A card in `review` goes back to `claude` when its session,
+    /// word. One whose usage limit cut it stays: its work isn't done. A card in `review` goes back to `claude` when its session,
     /// seen at rest since the card got there, is at work again; a session several cards hold
     /// works for the one given last, and only that one follows it back, unless that session took it
     /// for itself (`Card::taken`): it stays in review. A card's session is looked
@@ -1970,7 +2137,7 @@ impl Core {
         // and the process each was last seen running in. The first pass after launch only takes
         // note, as the first scan of Claude's turns does: a session that ended while the app was
         // closed sends its card to `review` without a word.
-        let (unlinked, linked, processes, first) = {
+        let (unlinked, linked, cuttable, processes, first) = {
             let mut board = self.board();
             let first = !std::mem::replace(&mut board.followed, true);
             let unlinked: Vec<(u64, u64, Agent)> = board
@@ -1981,7 +2148,8 @@ impl Core {
                 .collect();
             let linked: Vec<(String, Agent)> =
                 board.cards.iter().filter(|card| matches!(card.column, Column::Claude | Column::Review)).filter_map(|card| Some((card.session.clone()?, card.agent()))).collect();
-            (unlinked, linked, board.pids.clone(), first)
+            let cuttable: HashSet<String> = board.cards.iter().filter(|card| card.column == Column::Claude || board.just_over.contains_key(&card.id)).filter_map(|card| card.session.clone()).collect();
+            (unlinked, linked, cuttable, board.pids.clone(), first)
         };
         if unlinked.is_empty() && linked.is_empty() {
             return;
@@ -2039,9 +2207,21 @@ impl Core {
         let scanned: HashMap<String, SessionState> = self.lock().scanned.iter().filter(|s| ids.contains(&s.id)).map(|s| (s.id.clone(), s.clone())).collect();
 
         let now = now_ms();
+        // Which of them stand where their limit cut them: read before the board is locked, and only
+        // where it tells anything (`cuttable`).
+        let cuts: HashMap<String, LimitCut> = linked
+            .iter()
+            .filter(|(session, _)| cuttable.contains(session))
+            .map(|(session, agent)| (renamed.get(session).unwrap_or(session), *agent))
+            .filter(|(session, agent)| stand(session, scanned.get(*session), running.get(agent), false) != Stand::Busy)
+            .filter_map(|(session, agent)| Some((session.clone(), self.cut_now(agent, session, now)?)))
+            .collect();
+
         let mut board = self.board();
         let mut changed = false;
-        let Board { cards, resumed, pids, linked_busy, line, .. } = &mut *board;
+        let Board { cards, resumed, pids, linked_busy, line, cut, just_over, .. } = &mut *board;
+        just_over.retain(|_, at| now.saturating_sub(*at) < CUT_LATE_MS);
+        let mut cut_now: HashMap<String, LimitCut> = HashMap::new();
 
         for running in running.values() {
             pids.extend(ids.iter().filter_map(|id| Some((id.clone(), running.get(id)?.pid))));
@@ -2066,6 +2246,7 @@ impl Core {
         // Its turn interrupted by the user (Esc): to `review` as well, with nothing to tell.
         let mut hushed: Vec<String> = Vec::new();
         let mut again: Vec<String> = Vec::new();
+        let mut unfinished: Vec<String> = Vec::new();
         for card in cards.iter_mut().filter(|card| matches!(card.column, Column::Claude | Column::Review)) {
             if let Some(next) = card.session.as_ref().and_then(|session| renamed.get(session)) {
                 card.session = Some(next.clone());
@@ -2094,6 +2275,12 @@ impl Core {
             let ran = card.ran && tied.get(&card.agent()).is_none_or(|tied| tied.contains(session));
             let state = stand(session, scanned.get(session), running, ran);
             if card.column == Column::Review {
+                // Once: one the user moves here after that is theirs.
+                if let Some(late) = cuts.get(session).filter(|_| just_over.remove(&card.id).is_some()) {
+                    again.push(card.id.clone());
+                    cut_now.insert(card.id.clone(), *late);
+                    continue;
+                }
                 match state {
                     // At work again after the rest that left the card here: its session went on. Not
                     // so for a card a session took for itself: that session works on other things.
@@ -2120,6 +2307,13 @@ impl Core {
                 }
             }
 
+            // Cut by its usage limit: not done. It stays with its agent until it goes on, or the
+            // user moves it.
+            if let Some(cut) = cuts.get(session).filter(|_| matches!(state, Stand::Over(_) | Stand::Interrupted)) {
+                cut_now.insert(card.id.clone(), *cut);
+                continue;
+            }
+
             // Given from the line and seen at work: it holds the line for as long as its turn runs.
             if let (Stand::Busy, Some(lined)) = (state, line.get_mut(&card.id)) {
                 lined.worked = true;
@@ -2141,25 +2335,36 @@ impl Core {
                 Stand::Interrupted => {}
                 // Opened again a moment ago: its old end says nothing until it is seen running.
                 Stand::Ended if resumed.contains_key(session) => {}
-                Stand::Ended => over.push(card.id.clone()),
+                Stand::Ended => {
+                    // Closed where its limit had cut it.
+                    if cuts.contains_key(session) {
+                        unfinished.push(card.id.clone());
+                    }
+                    over.push(card.id.clone());
+                }
             }
         }
 
+        *cut = cut_now;
         // Kept while a card holds the session or still follows it.
         pids.retain(|id, _| cards.iter().any(|card| card.session.as_ref() == Some(id)));
         linked_busy.retain(|id| cards.iter().any(|card| card.id == *id && card.column == Column::Claude));
 
         // Its turn was over, or its session had ended: at rest, as far as `review` goes.
-        let mut reviewed: Vec<String> = Vec::new();
+        let mut reviewed: Vec<(String, String)> = Vec::new();
         for (id, told) in over.iter().map(|id| (id, true)).chain(hushed.iter().map(|id| (id, false))) {
+            if !unfinished.contains(id) {
+                board.just_over.insert(id.clone(), now);
+            }
             if let Some(card) = board.place(id, Column::Review, usize::MAX, now) {
                 card.rested = true;
                 if told {
-                    reviewed.push(card.path.clone());
+                    reviewed.push((id.clone(), card.path.clone()));
                 }
             }
             changed = true;
         }
+        board.unfinished = unfinished;
         // Seen at work already: the end of this turn sends it to `review` again.
         for id in &again {
             if let Some(card) = board.place(id, Column::Claude, usize::MAX, now) {
@@ -2168,11 +2373,15 @@ impl Core {
             changed = true;
         }
 
+        // What the launch's first pass moves came to rest while Pitwall was closed.
+        if first {
+            board.reviewed.clear();
+        }
         if changed {
             self.board_changed(board);
         }
         // Told of once the board's lock is let go: a card is there to be looked at (`signals.rs`).
-        for path in reviewed.into_iter().filter(|_| !first) {
+        for (_, path) in reviewed.into_iter().filter(|(id, _)| !first && !self.night_holds_card(id)) {
             let name = self.project_name(&path);
             self.signal(super::signals::Signal { kind: SignalKind::CardReview, path, name, detail: None, agent: Agent::default() });
         }
@@ -2714,6 +2923,52 @@ mod tests {
         core.remove_project(&project);
         assert_eq!(look(&core, at), []);
         assert_eq!(schedule_of(&core, &unlisted), None);
+    }
+
+    /// A give waits for its project's pictures and Git state: what the user changes meanwhile (the
+    /// card's words, its column, the night they ended) starts nothing with the old words.
+    #[test]
+    fn a_card_changed_while_its_give_waits_is_not_started() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = core_at(tmp.path());
+        let project = listed_without_a_folder(&core, tmp.path());
+        let while_it_waits = |change: &dyn Fn(&str) -> bool| {
+            let id = core.board_add(&project, "Card", "", &[]).unwrap().id;
+            let card = core.board().find(&id).unwrap().clone();
+            got(core.launch_card_while(&card, Give::New, CHOSEN, None, true, &|| change(&id)), &project)
+        };
+        assert_eq!(while_it_waits(&|_| true), "terminal");
+        assert_eq!(while_it_waits(&|_| false), "nothing");
+        assert_eq!(while_it_waits(&|id| core.board_edit(id, "Other words", "", &[]).is_ok()), "nothing");
+        assert_eq!(while_it_waits(&|id| core.board_move(id, "done", 0).is_ok()), "nothing");
+        let deleted = while_it_waits(&|id| {
+            core.board_delete(id);
+            true
+        });
+        assert_eq!(deleted, "refused");
+
+        // Pitwall quits while one given at its moment waits: it waits on, for the next start.
+        let at = now_ms() + 60_000;
+        let waits = waiting(&core, &project, "Waits", at);
+        core.board_due_at(at, &mut |_, _| {
+            core.board().quit = true;
+            Ok(())
+        });
+        assert_eq!(schedule_of(&core, &waits).map(|schedule| schedule.at), Some(at));
+        core.board().quit = false;
+
+        // Its words changed: it goes with the new ones at the next look, once.
+        let mut gone: Vec<String> = Vec::new();
+        for _ in 0..3 {
+            core.board_due_at(at, &mut |card, _| {
+                gone.push(card.title.clone());
+                if card.title == "Waits" {
+                    core.board_edit(&waits, "Waits, reworded", "", &[]).unwrap();
+                }
+                Ok(())
+            });
+        }
+        assert_eq!(gone, ["Waits", "Waits, reworded"]);
     }
 
     /// A listed project whose folder isn't there. A card of it can be told to wait, and a give

@@ -107,6 +107,8 @@ const LINES: Record<SignalKind, Key | AgentKey> = {
   "card-review": "missed.cardReview",
   "lap-done": "missed.lapDone",
   "lap-failed": "missed.lapFailed",
+  "night-done": "missed.nightDone",
+  "lap-full": "missed.lapFull",
   "run-failed": "missed.runFailed",
   "run-green": "missed.runGreen",
   "review-asked": "missed.reviewAsked",
@@ -142,12 +144,13 @@ export function missedLine(entry: Missed): string {
 export function missedName(entry: Missed): string {
   if (entry.name) return entry.name;
   if (entry.kind === "mail-new") return t("mail.nav");
-  return t(entry.kind === "lap-done" || entry.kind === "lap-failed" ? "laps.nav" : "fuel.nav");
+  if (entry.kind === "night-done") return t("night.title");
+  return t(entry.kind.startsWith("lap-") ? "laps.nav" : "fuel.nav");
 }
 
 /** What a missed line's dot says: Claude's, something that broke, something that waits, or a thing done. */
 export function missedTone(kind: SignalKind): "claude" | "crash" | "warn" | "run" {
   if (kind.startsWith("claude-") || kind === "card-review" || kind === "canvas-ready") return "claude";
   if (kind === "server-crashed" || kind === "command-failed" || kind === "lap-failed") return "crash";
-  return kind === "command-done" || kind === "lap-done" ? "run" : "warn";
+  return kind === "command-done" || kind === "lap-done" || kind === "night-done" ? "run" : "warn";
 }

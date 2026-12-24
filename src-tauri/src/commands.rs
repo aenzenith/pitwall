@@ -534,6 +534,67 @@ pub async fn board_link(app: AppHandle, id: String, session: String) -> Result<(
     tauri::async_runtime::spawn_blocking(move || core.board_link(&id, &session)).await.map_err(|error| error.to_string())?
 }
 
+/// The pictures of the cards' pages from before and after their work ("Önce / Sonra").
+#[tauri::command]
+pub fn captures(state: State<'_, AppState>) -> Vec<crate::core::CaptureView> {
+    state.core.captures()
+}
+
+/// One of them, as a `data:` address.
+#[tauri::command]
+pub async fn capture_picture(app: AppHandle, card: String, at: usize, which: crate::core::CaptureWhich) -> Result<Option<String>, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.capture_picture(&card, at, which)).await.map_err(|error| error.to_string())
+}
+
+/// Takes a card's later pictures once more.
+#[tauri::command]
+pub fn capture_again(state: State<'_, AppState>, card: String) {
+    state.core.capture_again(&card);
+}
+
+/// Opens a card's page in the browser; else why not.
+#[tauri::command]
+pub async fn capture_open(app: AppHandle, card: String, at: usize) -> Result<Option<crate::capture::Why>, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.capture_open(&card, at).err()).await.map_err(|error| error.to_string())
+}
+
+/// Gives the card's session the marked picture and the note.
+#[tauri::command]
+pub async fn capture_send(app: AppHandle, card: String, at: usize, image: String, note: String) -> Result<crate::core::CaptureSent, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.capture_send(&card, at, &image, &note)).await.map_err(|error| error.to_string())?
+}
+
+/// What a project's dialog may offer on this computer.
+#[tauri::command]
+pub fn capture_means(state: State<'_, AppState>, path: String) -> crate::core::CaptureMeans {
+    state.core.capture_means(&path)
+}
+
+/// Opens each page once, keeping nothing: what it gave.
+#[tauri::command]
+pub async fn capture_try(app: AppHandle, path: String, wanted: crate::settings::ProjectCapture) -> Result<Vec<crate::core::CaptureTry>, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.capture_try(&path, wanted)).await.map_err(|error| error.to_string())
+}
+
+/// The window the user signs in at for the project's captures, until they close it; else why it
+/// couldn't be opened.
+#[tauri::command]
+pub async fn capture_sign_in(app: AppHandle, path: String, page: String) -> Result<Option<crate::capture::Why>, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.capture_sign_in(&path, &page).err()).await.map_err(|error| error.to_string())
+}
+
+/// Deletes that sign-in; false when something of it is still there.
+#[tauri::command]
+pub async fn capture_forget(app: AppHandle, path: String) -> Result<bool, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.capture_forget(&path)).await.map_err(|error| error.to_string())
+}
+
 /// A folder of the projects folder added from the quick switcher: listed, not starred.
 #[tauri::command]
 pub fn add_project(state: State<'_, AppState>, path: String) -> Result<(), String> {
@@ -956,6 +1017,32 @@ pub async fn deps_scan_details(state: State<'_, AppState>, path: String, ecosyst
     tauri::async_runtime::spawn_blocking(move || core.deps_scan_details(&path, &ecosystem)).await.map_err(|error| error.to_string())
 }
 
+/* ---------- disk ---------- */
+
+/// The Garage's Disk tab: each folder of the listed projects that can be made again, what it takes
+/// as last measured, and why one can't be deleted, what runs looked at now. The main window also
+/// gets `disk` (the same) as it changes.
+#[tauri::command]
+pub async fn disk_state(state: State<'_, AppState>) -> Result<crate::core::DiskState, String> {
+    let core = std::sync::Arc::clone(&state.core);
+    tauri::async_runtime::spawn_blocking(move || core.disk_state()).await.map_err(|error| error.to_string())
+}
+
+/// Measures everything again, on a thread of its own; each size comes as `disk`.
+#[tauri::command]
+pub async fn disk_measure(state: State<'_, AppState>) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&state.core);
+    tauri::async_runtime::spawn_blocking(move || core.disk_measure(None)).await.map_err(|error| error.to_string())
+}
+
+/// Deletes the folders `ids` for good, each only once every check said yes to it again: only from
+/// the user's confirm. Resolves once it is over; what came of each is in `disk`'s `done`.
+#[tauri::command]
+pub async fn disk_clean(state: State<'_, AppState>, ids: Vec<String>) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&state.core);
+    tauri::async_runtime::spawn_blocking(move || core.disk_clean(&ids)).await.map_err(|error| error.to_string())?
+}
+
 /* ---------- teams ---------- */
 
 /// A new team, last in the list, with these projects (each leaves the team it was in).
@@ -1215,6 +1302,7 @@ pub async fn rehome_project(app: AppHandle, from: String) -> Result<Option<Strin
         };
         let to = to.to_string_lossy().into_owned();
         state.core.rehome_project(&from, &to)?;
+        state.core.capture_let_go(&from);
         Ok(Some(to))
     })
     .await
@@ -1224,7 +1312,12 @@ pub async fn rehome_project(app: AppHandle, from: String) -> Result<Option<Strin
 /// Drops what is kept for a project whose folder is gone (its cards stay on the board).
 #[tauri::command]
 pub fn forget_project(state: State<'_, AppState>, path: String) -> Result<(), String> {
-    state.core.forget_project(&path)
+    state.core.forget_project(&path)?;
+    // Nothing was dropped of one whose folder is there.
+    if !std::path::Path::new(&path).is_dir() {
+        state.core.capture_let_go(&path);
+    }
+    Ok(())
 }
 
 /// Esc in the popover: close it and go back to the app from before.
@@ -2089,6 +2182,57 @@ pub fn board_unschedule(state: State<'_, AppState>, id: String) {
 pub async fn board_give_now(app: AppHandle, id: String, cols: Option<u16>, rows: Option<u16>) -> Result<Option<crate::core::TerminalView>, String> {
     let core = std::sync::Arc::clone(&app.state::<AppState>().core);
     tauri::async_runtime::spawn_blocking(move || core.board_give_now(&id, cols.zip(rows))).await.map_err(|error| error.to_string())?
+}
+
+/* ---------- the night shift ---------- */
+
+/// A card of the shift as the plan has it (`core/night.rs`): with the start it showed.
+#[derive(serde::Deserialize)]
+pub struct NightCard {
+    card: String,
+    start: StartChoice,
+    second: bool,
+}
+
+#[tauri::command]
+pub fn night_state(state: State<'_, AppState>) -> crate::core::NightState {
+    state.core.night_state()
+}
+
+#[tauri::command]
+pub fn night_estimates(state: State<'_, AppState>) -> Vec<crate::core::CardEstimate> {
+    state.core.night_estimates()
+}
+
+/// Off the main thread, as what follows: a look may give a card, which starts a shell.
+#[tauri::command]
+pub async fn night_start(app: AppHandle, rules: crate::core::NightRules, cards: Vec<NightCard>) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    let cards = cards.into_iter().map(|card| crate::core::Planned { card: card.card, start: card.start.gated(), second: card.second }).collect();
+    tauri::async_runtime::spawn_blocking(move || core.night_start(rules, cards)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn night_stopping(app: AppHandle, stopping: bool) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.night_stopping(stopping)).await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn night_end(app: AppHandle) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.night_end()).await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn night_drop(app: AppHandle, card: String) -> Result<(), String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.night_drop(&card)).await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn night_seen(state: State<'_, AppState>) {
+    state.core.night_seen();
 }
 
 /* ---------- Codex ---------- */
@@ -3304,6 +3448,46 @@ pub async fn mail_agent_draft(app: AppHandle, id: String, path: Option<String>, 
 #[tauri::command]
 pub fn mail_agent_cancel(state: State<'_, AppState>) {
     state.core.mail_agent_cancel();
+}
+
+/* ---------- the second eye (`core/second_eye/`) ---------- */
+
+/// Every card's look and what it found, as the `second-eyes` event carries them.
+#[tauri::command]
+pub fn second_eyes(state: State<'_, AppState>) -> crate::core::EyesView {
+    state.core.second_eyes()
+}
+
+/// "Okut": `reader` reads what the card changed (`scope`), `focus` being what the user wants it to
+/// look at. It goes on in the background.
+#[tauri::command]
+pub fn second_eye_read(state: State<'_, AppState>, id: String, reader: crate::agent::Agent, scope: crate::core::Scope, focus: String) -> Result<(), crate::core::Why> {
+    state.core.second_eye_read(&id, reader, scope, &focus)
+}
+
+#[tauri::command]
+pub fn second_eye_stop(state: State<'_, AppState>, id: String) {
+    state.core.second_eye_stop(&id);
+}
+
+/// The findings `ids` and the user's note go to the card's own session; `resume`: one that ended is
+/// continued first.
+#[tauri::command]
+pub async fn second_eye_send(app: AppHandle, id: String, ids: Vec<u32>, note: String, resume: bool) -> Result<crate::core::Came, String> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || core.second_eye_send(&id, &ids, &note, resume)).await.map_err(|error| error.to_string())
+}
+
+/// Whether the card is read again once its session is done with what was sent.
+#[tauri::command]
+pub fn second_eye_again(state: State<'_, AppState>, id: String, on: bool) {
+    state.core.second_eye_again(&id, on);
+}
+
+/// The user read that the change goes to the reader's provider.
+#[tauri::command]
+pub fn second_eye_told(state: State<'_, AppState>) {
+    state.core.second_eye_told();
 }
 
 /* ---------- the canvases (`canvas.rs`, `core/canvas.rs`) ---------- */

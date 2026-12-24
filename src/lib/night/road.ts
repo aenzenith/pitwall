@@ -11,6 +11,7 @@ import { clock, codeOf, failedStep, hostSettings, greenGone, isHidden, runEnd } 
 import { t } from "../i18n";
 import { lapAgent } from "../laps";
 import { meetings, SERVICE_NAMES } from "../meetings";
+import { cardOf, coming } from "../nightShift";
 import { fuels, lanes, lapAhead, lapList, lapOn, today, unreadRun, waiting } from "../overview";
 import { terminalOrder } from "../panel";
 import { paneLayouts } from "../panes";
@@ -137,6 +138,13 @@ export const road = computed<Road>(() => {
     const agent = agentOf(card.schedule.start.agent);
     if (card.schedule.line) line.push({ id: card.id, lane, agent, at: null });
     else parked.push({ id: card.id, lane, agent, at: minutes(card.schedule.at) });
+  }
+
+  // The night shift's cards not given yet, each where it is expected (lib/nightShift).
+  for (const slot of coming.value) {
+    const card = cardOf(slot.id);
+    const lane = card && index.get(card.path);
+    if (typeof lane === "number" && slot.start !== null) parked.push({ id: slot.id, lane, agent: slot.agent, at: minutes(slot.start) });
   }
 
   const meets: RoadMeet[] = meetings.value.map((meeting) => ({

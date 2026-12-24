@@ -51,6 +51,8 @@ import ClickUpMark from "./settings/ClickUpMark.vue";
 import { canOpenTask, clickup, clickupOf, clickupReady } from "../lib/clickup";
 import { boardGiveFor } from "../lib/checkpoint";
 import GivePanel from "./board/GivePanel.vue";
+import NightView from "./board/NightView.vue";
+import { going, nightOpen } from "../lib/nightShift";
 import SessionDetail from "./sessions/SessionDetail.vue";
 import SessionNotice from "./sessions/SessionNotice.vue";
 
@@ -291,6 +293,7 @@ function takeRequest(): void {
   const request = cardRequest.value;
   if (!request) return;
   cardRequest.value = null;
+  nightOpen.value = false;
   if (scope.value !== request.path) show(request.path);
   // After the board's own pick of a card.
   void nextTick(() => {
@@ -749,6 +752,7 @@ watch(
   ([asked]) => {
     if (!asked || !byId.value.has(asked.id)) return;
     boardGiveFor.value = null;
+    nightOpen.value = false;
     if (scope.value !== asked.path) scope.value = asked.path;
     selectedId.value = asked.id;
     void nextTick(() => giveMenu({ clientX: 0, clientY: 0 }, asked.id));
@@ -853,6 +857,7 @@ function givable(card: Card): boolean {
 /** ⌘N writes a card, ⌘↵ gives the selected one, ⇧⌘↵ opens the ways to give it (its arrow's
  * panel); not while a dialog is open. */
 function onWindowKey(event: KeyboardEvent): void {
+  if (nightOpen.value) return;
   if (event.defaultPrevented || dragging.value || document.querySelector("dialog[open]")) return;
   if (!primary(event) || event.altKey) return;
   // ⌘↵ in Delta's field is Delta's: the card selected under it is never given.
@@ -983,7 +988,8 @@ const ghostStyle = computed(() =>
 </script>
 
 <template>
-  <div class="board-page">
+  <NightView v-if="nightOpen" />
+  <div v-else class="board-page">
     <!-- Two rows, as the Garage's head: the title with what adds cards, then what picks the cards
          shown. Their headings and free space drag the window; the controls stay clickable. -->
     <header class="board-bar" :data-tauri-drag-region="dragRegion">
@@ -994,6 +1000,10 @@ const ghostStyle = computed(() =>
       <button v-if="clickupProject" type="button" class="board-add cu-open" :title="t('clickup.take')" data-h="btn" @click="picking = true">
         <ClickUpMark :size="13" />
         <span class="board-add-text">{{ t("clickup.take") }}</span>
+      </button>
+      <button type="button" class="board-add" :title="t('night.open')" :disabled="!projects.length" data-h="btn" :data-tone="going ? 'claude' : undefined" @click="nightOpen = true">
+        <Icon name="moon" :size="13" />
+        <span class="board-add-text">{{ t(going?.begun ? "night.live.title" : "night.open") }}</span>
       </button>
       <button type="button" class="board-add" :title="t('board.addCard')" :disabled="!projects.length" data-h="btn" data-primary @click="openAdd">
         <Icon name="plus" :size="13" />

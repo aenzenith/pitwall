@@ -241,3 +241,22 @@ const EDITOR_NAMES: Record<string, string> = { vscode: "VS Code", "vscode-inside
 export function editorName(editor: string | undefined): string {
   return EDITOR_NAMES[editor ?? "vscode"] ?? t("editor.fallback");
 }
+
+/** `9` → `09:00`, `930` → `09:30`, `9:5` → `09:05`; null when it isn't a time. */
+export function readTime(text: string): string | null {
+  const clean = text.trim();
+  if (!clean) return null;
+  let h: number;
+  let m: number;
+  const colon = /^(\d{1,2})[:.](\d{1,2})$/.exec(clean);
+  if (colon) {
+    h = Number(colon[1]);
+    m = Number(colon[2]);
+  } else if (/^\d{1,4}$/.test(clean)) {
+    const digits = clean.length <= 2 ? clean.padEnd(clean.length + 2, "0") : clean.padStart(4, "0");
+    h = Number(digits.slice(0, -2));
+    m = Number(digits.slice(-2));
+  } else return null;
+  if (h > 23 || m > 59) return null;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}

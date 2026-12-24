@@ -16,9 +16,12 @@
 
 use std::thread;
 
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
+
 use super::sessions::Running;
 use super::*;
-use crate::chat::wire::ChatOutgoing;
+use crate::chat::wire::{ChatOutgoing, OutImage};
 use crate::claude::TurnKind;
 
 /// How long after its paste an agent is given its Return: in the same read as the paste it would
@@ -151,6 +154,65 @@ impl Core {
     pub(super) fn send_to_agent(self: &Arc<Self>, id: u64, text: &str) -> Option<SendResult> {
         let text = message(text)?;
         self.send_as(&[id], &text, false, || self.reads_now()).pop()
+    }
+
+    /// `text` and the picture `image` (a `data:` address) into tab `id` for the agent that runs in
+    /// it (`captures.rs`): in a chat inside its message, in a terminal as a file whose path is
+    /// pasted before the text, as a phone's images are (`prompt_images::pasted`). Never into a
+    /// shell, nor to any session but `wanted`, which must run there both before the paste and before
+    /// the Return: another agent may have been started in the tab since. A tab that takes nothing now
+    /// is given nothing and no file is left; judged again before the Return as `send_as` does. Off
+    /// the main thread.
+    pub(super) fn send_picture(self: &Arc<Self>, id: u64, wanted: (Agent, &str), text: &str, image: &str, read: impl Fn() -> Reads) -> Result<SendResult, String> {
+        let text = message(text).unwrap_or_default();
+        let (kind, bytes) = board::decode_image(image)?;
+        let result = |skipped, typed| Ok(SendResult { id, skipped, pasted: typed });
+        let judged = |mut reads: Reads| match self.judge(id, &mut reads) {
+            Ok(Way::Paste | Way::Chat) if !self.runs_only(id, wanted, &reads) => Err(SendSkip::Ended),
+            way => way,
+        };
+        match judged(read()) {
+            Err(skip) => return result(Some(skip), false),
+            Ok(Way::Lines) => return result(Some(SendSkip::Ended), false),
+            Ok(Way::Chat) => {
+                let images = vec![OutImage { media_type: kind.mime().into(), data: BASE64.encode(bytes) }];
+                let message = ChatOutgoing { text, images, documents: Vec::new(), priority: "next".into(), pasted: false };
+                return result(self.chat_send(id, message).err().map(|_| SendSkip::Failed), false);
+            }
+            Ok(Way::Paste) => {}
+        }
+        let (_, files) = self.save_images(&[image.to_string()])?;
+        self.write_terminal(id, &format!("{}{}", prompt_images::pasted(wanted.0, &files), pasted(&text)));
+        thread::sleep(ENTER_AFTER);
+        match judged(read()) {
+            Ok(Way::Paste) => {
+                self.write_terminal(id, "\r");
+                result(None, false)
+            }
+            // What was pasted waits in its input, its file with it.
+            other => result(Some(other.err().unwrap_or(SendSkip::Unknown)), true),
+        }
+    }
+
+    /// Whether tab `id` runs the session `wanted` and no other, as `reads` says.
+    fn runs_only(&self, id: u64, (agent, session): (Agent, &str), reads: &Reads) -> bool {
+        let chat = self.lock().terminal_list.iter().find(|view| view.id == id).and_then(|view| view.chat.clone());
+        if let Some(chat) = chat {
+            return chat.agent == agent && chat.session.as_deref() == Some(session);
+        }
+        let Some(shell) = self.terminal_shells().into_iter().find(|(_, tab, _)| *tab == id).map(|(shell, ..)| shell) else {
+            return false;
+        };
+        let mut runs = false;
+        for (theirs, running) in &reads.running {
+            for (held, _) in running.iter().filter(|(_, run)| run.lineage.contains(&shell)) {
+                if *theirs != agent || held != session {
+                    return false;
+                }
+                runs = true;
+            }
+        }
+        runs
     }
 
     /// The running sessions now, read afresh (`running_afresh`), and again once what Codex's hook
@@ -487,6 +549,26 @@ mod tests {
                 assert!(!core.terminal_buffer(*id).data.contains("cg-"), "{case}: written to");
             }
         }
+
+        // Nor does a marked picture (`captures.rs`) reach any of them, or a shell at its prompt,
+        // and no file of one is left behind; an agent at its prompt takes it.
+        let picture = "data:image/png;base64,iVBORw0KGgo=";
+        let folder = tmp.path().join("config").join("prompt-images");
+        let files = || fs::read_dir(&folder).map(|entries| entries.count()).unwrap_or(0);
+        let session = |id: u64| tabs.iter().find(|(_, tab, _)| *tab == id).map(|(_, _, pid)| format!("00000000-0000-4000-8000-{pid:012}")).unwrap_or_default();
+        let give_to = |id: u64, agent, session: &str| core.send_picture(id, (agent, session), "picture-mark", picture, read).unwrap();
+        let give = |id: u64| give_to(id, Agent::Claude, &session(id));
+        for ((case, .., want), (_, id, _)) in cases.iter().zip(&tabs).filter(|((.., want), _)| want.is_some()) {
+            assert_eq!((give(*id).skipped, core.terminal_buffer(*id).data.contains("mark")), (*want, false), "{case}: the picture");
+        }
+        assert_eq!((give(shell).skipped, core.terminal_buffer(shell).data.contains("mark")), (Some(SendSkip::Ended), false), "a shell takes no picture");
+        assert_eq!(files(), 0);
+        let idle = cases.iter().zip(&tabs).find(|(case, _)| case.0 == "claude idle").unwrap().1 .1;
+        // Nor an agent at its prompt that isn't the one it is for.
+        for (agent, theirs) in [(Agent::Claude, session(shell)), (Agent::Codex, session(idle))] {
+            assert_eq!((give_to(idle, agent, &theirs).skipped, core.terminal_buffer(idle).data.contains("mark"), files()), (Some(SendSkip::Ended), false, 0));
+        }
+        assert_eq!((give(idle).skipped, files()), (None, 1));
 
         core.dispose();
     }

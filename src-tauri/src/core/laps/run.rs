@@ -136,7 +136,7 @@ fn tail_of(text: &str, max: usize) -> (bool, &str) {
     (true, &text[from..])
 }
 
-fn sha256_hex(text: &str) -> String {
+pub(super) fn sha256_hex(text: &str) -> String {
     Sha256::digest(text.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -261,6 +261,9 @@ impl Core {
             let mut laps = self.laps();
             let stop = laps.going_of(&planned).map(|going| Arc::clone(&going.stop));
             let due = laps.record_mut(&planned.lap, &planned.run).map(|record| record.due);
+            if laps.work_began(&planned) {
+                laps.save();
+            }
             stop.zip(due)
         };
         let Some((stop, due)) = begun else {
@@ -395,13 +398,16 @@ impl Core {
                 }
             }
         }
-        let minute = self.laps().minute();
+        let (minute, event) = {
+            let laps = self.laps();
+            (laps.minute(), laps.going.get(&planned.lap).filter(|going| going.run == planned.run).and_then(|going| going.event.clone()))
+        };
         let deadline = lap.timeout_min.map(|minutes| Instant::now() + Duration::from_millis(u64::from(minutes) * minute));
 
         // The script.
         let mut script: Option<(Option<i32>, Vec<String>)> = None;
         if lap.kind.has_script() {
-            let (code, lines) = match self.lap_script(planned, &line, &script_dir, deadline, stop) {
+            let (code, lines) = match self.lap_script(planned, &line, &script_dir, event.as_ref(), deadline, stop) {
                 Ran::Ended { code, lines } => (code, lines),
                 Ran::Stopped(reason) => return End { script: true, head, ..End::halted(reason) },
                 Ran::NotStarted => return End { head, ..End::new(RunResult::Failed, Some(Reason::NotStarted)) },
@@ -435,7 +441,7 @@ impl Core {
             let code = script.as_ref().and_then(|(code, _)| *code);
             return End { script: script.is_some(), code, head, ..End::skipped(Reason::AgentOff) };
         }
-        let prompt = self.lap_prompt(lap, &planned.run, script.as_ref());
+        let prompt = self.lap_prompt(lap, &planned.run, event.as_ref(), script.as_ref());
         self.lap_phase(planned, "agent");
         let (end, said) = self.lap_agent(planned, lap, &prompt, deadline, stop);
         let end = End { script: script.is_some(), code: end.code.or(script.as_ref().and_then(|(code, _)| *code)), head, ..end };
@@ -453,8 +459,7 @@ impl Core {
         };
         // A plan without a week's limit: nothing holds the run.
         let (week, refill) = fuel.week?;
-        // A week that refilled since the reading is full.
-        if week <= f64::from(guard.over) || refill.is_some_and(|at| at <= now) {
+        if crate::core::night::week_left((week, refill), now) >= 100.0 - f64::from(guard.over) {
             return None;
         }
         let grace = if lap.missed.catch_up { u64::from(lap.missed.grace_min) * 60_000 } else { 90_000 };
@@ -474,8 +479,18 @@ impl Core {
 
     /// The script in the user's shell, its own process group, in `cwd`: its exit code and its
     /// last lines (ANSI taken out).
-    fn lap_script(&self, planned: &Planned, line: &str, cwd: &Path, deadline: Option<Instant>, stop: &StopFlag) -> Ran {
-        let Ok(mut child) = process::spawn_shell(line, &cwd.to_string_lossy()) else {
+    fn lap_script(&self, planned: &Planned, line: &str, cwd: &Path, event: Option<&events::Event>, deadline: Option<Instant>, stop: &StopFlag) -> Ran {
+        // A folder of the project is being deleted (`disk.rs`): the script waits for its end.
+        while self.disk_holds(&cwd.to_string_lossy()) {
+            if let Some(reason) = stopped(stop) {
+                return Ran::Stopped(reason);
+            }
+            thread::sleep(POLL);
+        }
+        // Beside the line, never in it.
+        let env = event.map(|event| self.lap_event_env(event)).unwrap_or_default();
+        let env: Vec<(&str, &str)> = env.iter().map(|(name, value)| (*name, value.as_str())).collect();
+        let Ok(mut child) = process::spawn_shell_with(line, &cwd.to_string_lossy(), &env) else {
             return Ran::NotStarted;
         };
         let pid = child.id();
@@ -507,8 +522,11 @@ impl Core {
     /// The prompt: the job's own, the script's output (its end, 32 KB at most), the previous
     /// run's result with "Süreklilik", and the line asking for a summary, as a card's (a
     /// one-word prompt is never alone).
-    fn lap_prompt(&self, lap: &Lap, run: &str, script: Option<&(Option<i32>, Vec<String>)>) -> String {
+    fn lap_prompt(&self, lap: &Lap, run: &str, event: Option<&events::Event>, script: Option<&(Option<i32>, Vec<String>)>) -> String {
         let mut text = lap.prompt.trim().to_string();
+        if let Some(event) = event {
+            text.push_str(&format!("\n\n{}", self.lap_event_lines(lap, event)));
+        }
         if let Some((code, lines)) = script {
             let code = code.map_or_else(|| "-".to_string(), |code| code.to_string());
             text.push_str(&format!("\n\n{}\n", t!("core.laps.prompt.script", code = code)));
@@ -898,6 +916,7 @@ impl Core {
             if laps.quit || laps.going_of(planned).is_none() {
                 return;
             }
+            laps.work_ended(&planned.lap, &planned.run, now);
             let going = laps.going.remove(&planned.lap);
             let Some(record) = laps.record_mut(&planned.lap, &planned.run) else {
                 return;

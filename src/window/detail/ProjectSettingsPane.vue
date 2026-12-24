@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 
 import Icon from "../../components/Icon.vue";
+import type { CaptureMeans } from "../../lib/beforeAfter";
 import { t, type Key } from "../../lib/i18n";
 import { isMac, isWindows } from "../../lib/platform";
 import { OPEN_LABELS, OPEN_TARGETS, type OpenFrom } from "../../lib/open";
@@ -13,6 +14,7 @@ import { api, snapshot } from "../../lib/store";
 import { codes } from "../../lib/tower";
 import type { Agent, Project } from "../../lib/types";
 import { isAgent } from "../../lib/types";
+import CapturePages from "./CapturePages.vue";
 
 const props = defineProps<{ project: Project }>();
 /** `edit`: the command dialog (`null` for a new command); `close`: saved, back to the details. */
@@ -20,6 +22,14 @@ const emit = defineEmits<{ edit: [id: string | null]; remove: [id: string]; clos
 
 /** The project's own settings, with a change not in the snapshot yet on top (lib/projectSettings). */
 const settings = computed(() => projectSettings(props.project));
+
+/** What "Önce / Sonra" can do here; its part shows once that is known. */
+const means = ref<CaptureMeans | null>(null);
+const picking = ref(false);
+api.captureMeans(props.project.path).then(
+  (now) => (means.value = now),
+  () => undefined,
+);
 
 // Dev server fields, as the settings were when the pane opened.
 const folder = ref(settings.value.folder ?? "");
@@ -127,6 +137,10 @@ function setMode(value: string): void {
   const which = shown.value;
   const mode = modesOf(which).find((known) => known === value && known !== "normal");
   void updateProjectSettings(props.project.path, (s) => partOf(which).withProjectStart(s, { ...partOf(which).projectStart(s), mode }));
+}
+
+function setSecondEye(on: boolean): void {
+  void updateProjectSettings(props.project.path, (s) => ({ ...s, secondEye: on || undefined }));
 }
 
 /** The three letters the mini tower writes for the project when none is set: told from its name,
@@ -262,6 +276,16 @@ function setOpen(from: OpenFrom, value: string): void {
       <p v-if="foreign" class="hint">{{ t("detail.agentForeign", { agent: foreign }) }}</p>
     </section>
 
+    <!-- Another agent reads what a card changed ("İkinci göz"). -->
+    <section v-if="agentsFor('background').length" class="group" :aria-label="t('secondEye.title')">
+      <div class="section-label">{{ t("secondEye.title") }}</div>
+      <label class="eye-auto">
+        <span>{{ t("secondEye.auto") }}</span>
+        <input type="checkbox" role="switch" data-h="switch" :checked="projectSettings(project).secondEye === true" @change="setSecondEye(($event.target as HTMLInputElement).checked)" />
+      </label>
+      <p class="hint">{{ t("secondEye.autoHint") }}</p>
+    </section>
+
     <section class="group" :aria-label="t('detail.codeHeading')">
       <div class="section-label">{{ t("detail.codeHeading") }}</div>
       <div class="picks">
@@ -298,6 +322,17 @@ function setOpen(from: OpenFrom, value: string): void {
       </div>
     </section>
 
+    <!-- The pages taken as a card is given and once it is done (CapturePages). -->
+    <section v-if="means?.supported" class="group" :aria-label="t('beforeAfter.title')">
+      <div class="section-label">{{ t("beforeAfter.title") }}</div>
+      <div class="pick">
+        <span class="pick-name">{{ settings.capture?.on ? t("beforeAfter.count", { count: settings.capture.pages.length }) : t("beforeAfter.off") }}</span>
+        <button type="button" class="k-btn" data-h="btn" @click="picking = true">{{ t("beforeAfter.pick") }}</button>
+      </div>
+      <p class="hint">{{ t("beforeAfter.about") }}</p>
+      <CapturePages v-if="picking" :project="project" :means="means" @signed-in="means = { ...means, signedIn: $event }" @close="picking = false" />
+    </section>
+
     <section class="group" :aria-label="t('common.commands')">
       <div class="section-label">{{ t("common.commands") }}</div>
 
@@ -324,7 +359,14 @@ function setOpen(from: OpenFrom, value: string): void {
   </div>
 </template>
 
-<style scoped src="./detail.css"></style>
+<style scoped src="./detail.css">
+.eye-auto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+</style>
 <style scoped>
 .settings-pane {
   flex: 1 1 auto;
@@ -556,5 +598,12 @@ function setOpen(from: OpenFrom, value: string): void {
   margin: 0;
   font-size: 12px;
   color: var(--crash-text);
+}
+
+.eye-auto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 </style>

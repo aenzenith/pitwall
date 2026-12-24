@@ -13,6 +13,7 @@ import {
   hasAgent,
   KIND_LABELS,
   lapAgent,
+  onEvent,
   phaseText,
   reasonText,
   refusalText,
@@ -83,7 +84,9 @@ const ring = computed<{ big: string; small: string; arc: number }>(() => {
             ? t("laps.off")
             : lap.when.kind === "refill" && lap.noReading
               ? t("laps.reason.noReading")
-              : "";
+              : onEvent(lap)
+                ? t("laps.event.waiting")
+                : "";
     return { big: "—", small, arc: 0 };
   }
   const left = lap.nextAt - props.now;
@@ -118,15 +121,30 @@ const heldScript = computed(() => {
     .join("\n");
 });
 
-type Fact = { label: string; text: string; script?: boolean };
+/** When it runs; an event with the project it is waited for in. */
+const whenLine = computed(() => {
+  const when = props.lap.when;
+  const text = whenText(when, agent.value);
+  if (when.kind !== "event" || when.event === "meeting") return text;
+  const from = when.project ? (snapshot.value?.projects.find((p) => p.path === when.project)?.name ?? t("laps.event.goneProject")) : t("laps.event.anyProject");
+  return `${text} · ${from}`;
+});
+
+type Fact = { label: string; text: string; script?: boolean; wrap?: boolean };
 
 const facts = computed<Fact[]>(() => {
   const lap = props.lap;
   const list: Fact[] = [
     { label: t("laps.fact.kind"), text: t(KIND_LABELS[lap.kind]) },
     { label: t("laps.fact.where"), text: place.value },
-    { label: t("laps.fact.when"), text: whenText(lap.when, agent.value) },
+    { label: t("laps.fact.when"), text: whenLine.value, wrap: onEvent(lap) },
   ];
+  if (lap.when.kind === "event") {
+    const { gapMin, perDay } = lap.when;
+    const gap = t("laps.event.gap", { gap: t(gapMin === 1440 ? "laps.event.gap.1440" : gapMin === 60 ? "laps.event.gap.60" : "laps.event.gap.10") });
+    const most = t("laps.event.perDay", { count: perDay === null ? t("laps.event.perDay.none") : t("laps.event.perDay.most", { count: perDay }) });
+    list.push({ label: t("laps.event.brake"), text: `${gap} ${most}`, wrap: true });
+  }
   const gates: string[] = [];
   if (lap.kind === "scriptAgent" && lap.gate.script === "onFailure") gates.push(t("laps.gate.sum.onFailure"));
   if (lap.kind === "scriptAgent" && lap.gate.script === "onOutput") gates.push(t("laps.gate.sum.onOutput"));
@@ -188,7 +206,7 @@ const rows = computed<RunRow[]>(() =>
     const ran = run.result !== "skipped" || end - run.startedAt >= 1000;
     let text = "";
     if (run.result === null) text = props.lap.running?.run === run.id ? phaseText(props.lap.running, props.lap) : t("laps.phase.running");
-    else text = summaries.value[run.id] ?? reasonText(run, props.lap.gate.script) ?? resultLabel(run.result);
+    else text = summaries.value[run.id] ?? reasonText(run, props.lap.gate.script, undefined, props.lap.when) ?? (run.event ? t(`laps.event.${run.event.kind}.past`) : resultLabel(run.result));
     return { run, when: runMoment(run.due), length: ran ? runLength(end - run.startedAt) : "", text };
   }),
 );
@@ -237,7 +255,7 @@ function more(event: MouseEvent): void {
   const id = lap.id;
   const fail = (reason: unknown): void => void (error.value = refusalText(reason));
   void menu.popup({ clientX: box.left, clientY: box.bottom + 4 }, [
-    { text: t("laps.skipNext"), enabled: scheduled(lap) && lap.nextAt !== null && !props.elsewhere, action: () => void api.lapSkipNext(id).catch(fail) },
+    ...(onEvent(lap) ? [] : [{ text: t("laps.skipNext"), enabled: scheduled(lap) && lap.nextAt !== null && !props.elsewhere, action: () => void api.lapSkipNext(id).catch(fail) }]),
     lap.paused !== null
       ? { text: t("laps.resume"), action: () => void api.lapPause(id, false).catch(fail) }
       : !lap.on
@@ -298,9 +316,9 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
 
     <div class="facts">
       <span class="section-label part">{{ t("laps.fact.title") }}</span>
-      <div v-for="fact in facts" :key="fact.label" class="fact">
+      <div v-for="fact in facts" :key="fact.label" :class="['fact', { tall: fact.wrap }]">
         <span class="fact-label">{{ fact.label }}</span>
-        <span class="fact-text">
+        <span :class="['fact-text', { wrap: fact.wrap }]">
           <Rich v-if="fact.script" :text="fact.text">
             <template #script><code class="mono">{{ scriptName }}</code></template>
           </Rich>
@@ -327,7 +345,7 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
         <LapMark :result="row.run.result" />
         <span class="run-when">{{ row.when }}</span>
         <span class="run-length">{{ row.length }}</span>
-        <span class="run-text">{{ row.text }}</span>
+        <span class="run-text" :title="row.text">{{ row.text }}</span>
         <span v-if="row.run.unread" class="run-unread" :title="t('laps.runs.unread')" aria-hidden="true"></span>
         <!-- The run that goes opens on its terminal. -->
         <span class="run-go"><span class="run-see">{{ t(row.run.result === null ? "laps.runs.terminal" : "laps.runs.see") }}</span><Icon name="chevron" :size="12" /></span>
@@ -515,6 +533,13 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
   font-size: 12.5px;
 }
 
+/* Words on more than one line: the label beside the first. */
+.fact.tall {
+  align-items: baseline;
+  padding: 5px 0;
+  line-height: 1.45;
+}
+
 .fact-label {
   width: 92px;
   flex-shrink: 0;
@@ -527,6 +552,10 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.fact-text.wrap {
+  white-space: normal;
 }
 
 .fact-text code {

@@ -212,7 +212,13 @@ impl Core {
             "server_output" => self.radio_output(agent, project, args, reader),
             "server_restart" => self.radio_act(agent, project, args),
             "run_command" => self.radio_run(project, args),
-            "board_add" => self.radio_card(agent, project, args),
+            "board_add" => {
+                let added = self.radio_card(agent, project, args);
+                if let CallResult::Card { id, .. } = &added.1 {
+                    self.radio_lap_card(agent, project, session, id);
+                }
+                added
+            }
             "board_note" => self.radio_card_note(agent, project, session, args),
             // [seam A board dispatch]
             "board_list" => self.radio_board_list(project, session, args),
@@ -323,6 +329,14 @@ impl Core {
         }
         let lineage = self.running_of(agent).and_then(|running| running.get(session).map(|run| run.lineage.clone()));
         lineage.is_some_and(|lineage| self.pitwall_terminal(&lineage).is_some_and(|(tab, _)| self.terminal_apart(tab)))
+    }
+
+    /// A session added the card `id`: one of the laps', or one Pitwall can't tell while a lap runs in
+    /// the project, makes it the laps' own work (`Core::lap_card_added`).
+    pub(super) fn radio_lap_card(&self, agent: Agent, project: &ProjectView, session: Option<&str>, id: &str) {
+        if self.radio_lap_layer(agent, session) && (session.is_some() || self.lap_works_in(&project.path)) {
+            self.lap_card_added(id);
+        }
     }
 
     /// The listed project that holds `cwd`: the longest match, each folder taken as the file
@@ -546,7 +560,7 @@ impl Core {
         let title = card.title.clone();
         self.board_changed(board);
         // Once, where it got there; the board's own pass tells only of the cards it moves.
-        if moved {
+        if moved && !self.night_holds_card(&id) {
             self.signal(Signal { kind: SignalKind::CardReview, path: project.path.clone(), name: project.name.clone(), detail: None, agent });
         }
 

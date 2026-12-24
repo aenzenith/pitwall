@@ -3,6 +3,7 @@
 //! the Claude Code hook itself.
 
 use super::*;
+use super::night::NightHeld;
 use super::signals::{long_turns, name_of, turn_seen, turns_seen, Signal};
 use super::snapshot::build_snapshot;
 use crate::claude::TurnKind;
@@ -163,6 +164,7 @@ impl Core {
         let shell = self.shell_sessions();
         let turns = self.turns_under_way();
         let waiting = self.waiting_sessions();
+        let night = self.night_held();
         // Taken before the watch is locked: the laps take their lock alone.
         let apart = self.lap_sessions();
         self.publish_apart();
@@ -214,8 +216,8 @@ impl Core {
                 looked_at(&mut scan, &mut inner.looked, now_ms());
                 let first = !inner.claude_scanned;
                 let fresh = first_scans(&mut inner, &merged, &scan);
-                let mut announce = due_notifications(&mut inner, &scan.waiting, &scan.sessions);
-                announce.extend(long_turns(&mut inner, &scan.sessions, first, &fresh));
+                let mut announce = due_notifications(&mut inner, &scan.waiting, &scan.sessions, &night);
+                announce.extend(long_turns(&mut inner, &scan.sessions, first, &fresh, &night));
                 turns_seen(&mut inner, &scan.waiting);
                 inner.waiting = scan.waiting;
                 inner.working = scan.working;
@@ -423,8 +425,8 @@ fn first_scans(inner: &mut Inner, merged: &[Agent], scan: &crate::claude::ScanRe
 
 /// Waiting turns to announce now, a permission's with the tool the hook named (`sessions`: the
 /// scan's). The first scan after launch only takes note, so turns that were already waiting
-/// don't arrive as a burst.
-fn due_notifications(inner: &mut Inner, waiting: &HashMap<String, Turn>, sessions: &[SessionState]) -> Vec<Signal> {
+/// don't arrive as a burst. Nor is a night card's told of but in the morning (`night`).
+fn due_notifications(inner: &mut Inner, waiting: &HashMap<String, Turn>, sessions: &[SessionState], night: &NightHeld) -> Vec<Signal> {
     let first = !inner.claude_scanned;
     inner.claude_scanned = true;
     inner.candidates.retain(|path, _| waiting.contains_key(path));
@@ -459,7 +461,9 @@ fn due_notifications(inner: &mut Inner, waiting: &HashMap<String, Turn>, session
                     TurnKind::Asking => (SignalKind::ClaudeAsking, None),
                     TurnKind::Permission => (SignalKind::ClaudePermission, asker.and_then(|session| session.tool.clone())),
                 };
-                due.push(Signal { kind, path: path.clone(), name, detail, agent });
+                if !asker.is_some_and(|session| night.holds(kind, &session.id)) {
+                    due.push(Signal { kind, path: path.clone(), name, detail, agent });
+                }
             }
             Some((at, _)) if *at == turn.at => {}
             _ => {

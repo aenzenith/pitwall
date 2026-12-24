@@ -103,6 +103,10 @@ impl AgentCore for Antigravity {
         Some(core.lock().hook(Agent::Antigravity).state)
     }
 
+    fn told_by_hook_alone(&self) -> bool {
+        true
+    }
+
     fn hook_by_cli(&self) -> bool {
         true
     }

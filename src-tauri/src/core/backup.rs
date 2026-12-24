@@ -34,7 +34,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::board::{taken, CardImage, Column, ImageKind, IMAGES_MAX};
-use super::laps::{Lap, PausedBy, Place};
+use super::laps::{Lap, PausedBy, Place, When};
 use super::reveal::is_session_id;
 use super::*;
 use crate::chat::meta::{self, SessionsMeta};
@@ -342,6 +342,10 @@ struct Document {
     /// The laps' jobs, as `for_backup` leaves them, in their file's form (`Lap::to_file`).
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "laps_to_file", deserialize_with = "laps_of_file")]
     laps: Option<Vec<Lap>>,
+    /// The jobs that wait for an event, apart as they are in the laps' own files: an older Pitwall
+    /// would refuse the whole file for one. None when there is none.
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "laps_to_file", deserialize_with = "laps_of_file")]
+    lap_events: Option<Vec<Lap>>,
     /// The Sessions page's archive, groups and unread marks (`chat/meta.rs`: session ids and the
     /// groups' names), with the days, whose sessions they mark.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -424,6 +428,9 @@ impl Backup {
         for lap in self.laps.iter_mut().flatten() {
             match &mut lap.place {
                 Place::Project { path } | Place::Folder { path } => *path = homes.here(path),
+            }
+            if let Some(path) = event_project(lap) {
+                *path = homes.here(path);
             }
             if let Some(file) = &mut lap.file {
                 *file = homes.here(file);
@@ -518,10 +525,21 @@ fn as_given(mut lap: Lap, home: &str) -> Lap {
     match &mut lap.place {
         Place::Project { path } | Place::Folder { path } => mend(path),
     }
+    if let Some(path) = event_project(&mut lap) {
+        mend(path);
+    }
     if let Some(file) = &mut lap.file {
         mend(file);
     }
     lap
+}
+
+/// The project a job waits for an event in.
+fn event_project(lap: &mut Lap) -> Option<&mut String> {
+    match &mut lap.when {
+        When::Event { project, .. } => project.as_mut(),
+        _ => None,
+    }
 }
 
 /// A lap's id as the laps give one (`l-<base36>`): lower-case letters, digits and dashes, so it
@@ -553,6 +571,11 @@ fn laps_here(laps: Vec<Lap>, listed: &[String]) -> Vec<Lap> {
                     Some(known) => Place::Project { path: known.clone() },
                     None => Place::Folder { path: path.clone() },
                 };
+            }
+            if let Some(path) = event_project(&mut lap) {
+                if let Some(known) = listed.iter().find(|known| same_path(known, path)) {
+                    *path = known.clone();
+                }
             }
             lap
         })
@@ -617,6 +640,8 @@ fn move_project(settings: &mut Settings, from: &str, to: &str) {
         ours.codex_model = ours.codex_model.or(theirs.codex_model);
         ours.code = ours.code.or(theirs.code);
         ours.open = ours.open.or(theirs.open);
+        ours.second_eye |= theirs.second_eye;
+        ours.capture = ours.capture.or(theirs.capture);
         if ours.claude_mode.is_normal() {
             ours.claude_mode = theirs.claude_mode;
         }
@@ -714,6 +739,8 @@ impl Core {
     /// `backup_write` on a machine whose home folder is `home`.
     fn backup_write_as(&self, file: &Path, parts: BackupParts, home: &str) -> Result<(), String> {
         let settings = self.settings();
+        // As the laps hand them over, and made sure of here: nothing of this Mac's own.
+        let (lap_events, laps): (Vec<Lap>, Vec<Lap>) = if parts.laps { self.laps_export() } else { Vec::new() }.into_iter().map(|lap| as_given(for_backup(lap), home)).partition(Lap::is_event);
         let document = Document {
             format: FORMAT.into(),
             v: VERSION,
@@ -731,8 +758,8 @@ impl Core {
             }),
             board: parts.board.then(|| self.backup_board()),
             activity: parts.activity.then(|| self.backup_days()),
-            // As the laps hand them over, and made sure of here: nothing of this Mac's own.
-            laps: parts.laps.then(|| self.laps_export().into_iter().map(|lap| as_given(for_backup(lap), home)).collect()),
+            laps: parts.laps.then_some(laps),
+            lap_events: (!lap_events.is_empty()).then_some(lap_events),
             sessions_meta: parts.activity.then(|| meta::sessions_meta(&self.sessions_meta_file())).filter(|marks| *marks != SessionsMeta::default()),
         };
 
@@ -855,7 +882,7 @@ impl Core {
             projects,
             cards: document.board.map(|part| self.backup_cards(part)),
             days: document.activity.map(|days| days.into_iter().filter(|(day, _)| is_day(day)).collect()),
-            laps: document.laps.map(laps_taken),
+            laps: document.laps.map(|laps| laps_taken(laps.into_iter().chain(document.lap_events.unwrap_or_default()).collect())),
             sessions_meta: document.sessions_meta.map(SessionsMeta::checked),
         })
     }
@@ -1013,7 +1040,7 @@ impl Core {
             self.cfg.registry_dir.join("favorites.json"),
             settings.with_file_name(meta::SESSIONS_META),
         ];
-        for file in own.into_iter().chain(self.laps_file()) {
+        for file in own.into_iter().chain(self.laps_files()) {
             let Some(name) = file.file_name() else {
                 continue;
             };
@@ -1638,7 +1665,7 @@ mod tests {
     /// or outputs, and arrive paused, with no moment, under the other home.
     #[test]
     fn the_laps_part_goes_and_comes_back_paused() {
-        use super::super::laps::{LapKind, Script, When};
+        use super::super::laps::{EventKind, LapKind, Script};
         let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let (home_a, home_b) = (a.path().join("home"), b.path().join("home"));
         let under = |home: &Path, rest: &str| home.join(rest).to_string_lossy().into_owned();
@@ -1658,6 +1685,8 @@ mod tests {
         };
         let nightly = from.lap_save(job("Nightly", Place::Project { path: project.clone() })).unwrap();
         let sweep = from.lap_save(job("Sweep", Place::Folder { path: folder.clone() })).unwrap();
+        let red = When::Event { event: EventKind::Ci, project: Some(project.clone()), gap_min: 60, per_day: Some(3) };
+        let explain = from.lap_save(Lap { when: red, ..job("Explain", Place::Project { path: project.clone() }) }).unwrap();
         // A run's output where the laps keep it, beside the settings.
         let runs = a.path().join("config").join("lap-runs").join(&nightly.id);
         fs::create_dir_all(&runs).unwrap();
@@ -1671,18 +1700,19 @@ mod tests {
         assert!(!text.contains("OUTPUT-OF-A-RUN") && !text.contains("\"r-1\"") && !text.contains("r-1.log"), "{text}");
 
         let to = core_in(b.path());
-        assert_eq!(to.backup_read(&file).unwrap().laps, 2);
+        assert_eq!(to.backup_read(&file).unwrap().laps, 3);
         let only_laps = BackupParts { settings: false, projects: false, board: false, activity: false, laps: true };
-        assert_eq!(to.backup_import_as(&file, only_laps, &home_b.to_string_lossy()).unwrap().laps, 2);
+        assert_eq!(to.backup_import_as(&file, only_laps, &home_b.to_string_lossy()).unwrap().laps, 3);
 
         let mut arrived: Vec<Lap> = to.laps_state().laps.into_iter().map(|view| view.lap).collect();
         arrived.sort_by(|x, y| x.name.cmp(&y.name));
         // The project isn't listed there: its lap is that folder's.
-        let expected = [(nightly.id.as_str(), Place::Folder { path: under(&home_b, "projects/paddock") }), (sweep.id.as_str(), Place::Folder { path: under(&home_b, "scratch") })];
+        let expected = [(explain.id.as_str(), Place::Folder { path: under(&home_b, "projects/paddock") }), (nightly.id.as_str(), Place::Folder { path: under(&home_b, "projects/paddock") }), (sweep.id.as_str(), Place::Folder { path: under(&home_b, "scratch") })];
         assert_eq!(arrived.iter().map(|lap| (lap.id.as_str(), lap.place.clone())).collect::<Vec<_>>(), expected);
         for lap in &arrived {
             assert_eq!((lap.paused, lap.next_at, lap.streak, lap.runs_done), (Some(PausedBy::User), None, 0, 0), "{}", lap.name);
-            assert_eq!((&lap.prompt, &lap.script, &lap.when), (&nightly.prompt, &nightly.script, &nightly.when), "{}", lap.name);
+            let when = if lap.id == explain.id { When::Event { event: EventKind::Ci, project: Some(under(&home_b, "projects/paddock")), gap_min: 60, per_day: Some(3) } } else { nightly.when.clone() };
+            assert_eq!((&lap.prompt, &lap.script, &lap.when), (&nightly.prompt, &nightly.script, &when), "{}", lap.name);
         }
     }
 
@@ -1730,7 +1760,9 @@ mod tests {
             open: crate::settings::ProjectOpen { list: Some("editor".into()), outside: Some("list".into()), pages: None },
             double_click: None,
             chat_trusted: false,
+            second_eye: true,
             clickup: None,
+            capture: Some(crate::settings::ProjectCapture { on: true, pages: vec!["/laps".into()], ..Default::default() }.checked()),
             mail: Vec::new(),
         };
         core.set_project_settings(&old, kept.clone());

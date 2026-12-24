@@ -278,4 +278,14 @@ fn a_laps_own_session_acts_on_no_job() {
         assert!(!reply.error, "{tool}: {}", reply.text);
     }
     assert_eq!(jobs(&pad).into_iter().map(|lap| lap.name).collect::<Vec<_>>(), ["bred"]);
+
+    // It may add a card, which is known as the laps' own: a card job never starts on it.
+    let project = pad.core.radio_project(&alpha).unwrap();
+    pad.core.lap_test_session(&job(&pad, "bred").id, LAP_SESSION);
+    for session in [LAP_SESSION, SESSION] {
+        let reply = pad.core.radio_dispatch(Agent::Claude, &project, "board_add", Some(session), &json!({ "title": session }), None).0;
+        assert!(!reply.error, "{}", reply.text);
+    }
+    let own = pad.core.board_state().into_iter().filter(|card| card.title == LAP_SESSION).map(|card| card.id).collect::<Vec<_>>();
+    assert_eq!(pad.core.lap_test_own_cards(), own);
 }

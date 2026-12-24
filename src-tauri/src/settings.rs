@@ -102,6 +102,9 @@ pub struct ProjectSettings {
     /// once, before its first chat (`Core::chat_trust`). This Mac's own: never in a backup.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub chat_trusted: bool,
+    /// A card that reaches To review is read by another agent by itself (`core/second_eye/`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub second_eye: bool,
     /// The ClickUp list its board takes tasks from, and what a card's move writes there
     /// (Settings › Integrations › ClickUp, `core/clickup.rs`); none: bound to no list. In a backup like
     /// the rest of the project's settings.
@@ -114,6 +117,62 @@ pub struct ProjectSettings {
     /// added or used. Changed through Posta's own commands only.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "mail_rules")]
     pub mail: Vec<crate::mail::rules::Rule>,
+    /// The pages of it taken as a card is given and once it is done (Önce / Sonra,
+    /// `core/captures.rs`); none: never set. In a backup like the rest of the project's settings;
+    /// the sign-in its captures use is not here.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "capture_or_none")]
+    pub capture: Option<ProjectCapture>,
+}
+
+/// What a project's captures take, and whether they do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProjectCapture {
+    pub on: bool,
+    /// Paths of its own address, each from `/` on.
+    pub pages: Vec<String>,
+    /// Of `CAPTURE_WIDTHS`, in that order.
+    pub widths: Vec<u32>,
+    /// The seconds a page is left to settle: 1 or 3.
+    pub wait: u8,
+}
+
+/// The widths a page is taken at: a computer's and a phone's.
+pub const CAPTURE_WIDTHS: [u32; 2] = [1280, 390];
+/// The most pages of a project.
+pub const CAPTURE_PAGES: usize = 6;
+
+impl Default for ProjectCapture {
+    fn default() -> Self {
+        Self { on: false, pages: Vec::new(), widths: CAPTURE_WIDTHS.to_vec(), wait: 1 }
+    }
+}
+
+impl ProjectCapture {
+    /// Itself, held to what a capture takes, whoever wrote it: paths that stay on the project's
+    /// address, each once, and the two widths and waits there are.
+    pub fn checked(mut self) -> Self {
+        let mut kept: Vec<String> = Vec::new();
+        for page in self.pages {
+            let page = page.trim();
+            let fits = page.starts_with('/') && !page.starts_with("//") && !page.contains('\\') && page.len() <= 300 && !page.chars().any(char::is_control);
+            if fits && kept.len() < CAPTURE_PAGES && !kept.iter().any(|kept| kept == page) {
+                kept.push(page.to_string());
+            }
+        }
+        self.pages = kept;
+        self.widths = CAPTURE_WIDTHS.into_iter().filter(|width| self.widths.contains(width)).collect();
+        if self.widths.is_empty() {
+            self.widths = CAPTURE_WIDTHS.to_vec();
+        }
+        self.wait = if self.wait == 3 { 3 } else { 1 };
+        self
+    }
+}
+
+fn capture_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<ProjectCapture>, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value::<ProjectCapture>(value).ok().map(ProjectCapture::checked))
 }
 
 /// A part a newer Pitwall writes and this one only keeps (`agentStarts`): an object as it came,

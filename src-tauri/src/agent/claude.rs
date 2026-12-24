@@ -8,7 +8,7 @@ use std::path::Path;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use super::{AgentModule, Caps, Profile, SessionId};
+use super::{AgentModule, Caps, Judged, Profile, Schema, SessionId};
 use crate::settings::{AccountSettings, Settings};
 use crate::start::{is_uuid, Start};
 
@@ -152,15 +152,57 @@ impl AgentModule for Claude {
 
     /// As `background_args`, its session written down nowhere and its answer as plain text; without
     /// a folder to read it has no tool at all (`--tools ""`): nothing to read but what it is given.
+    /// `--setting-sources user`: the settings of the project it reads, whose hooks and helpers would
+    /// run unasked in print mode, are none of its.
     fn once_args(&self, start: Start, session: Option<&str>, files: bool) -> Option<Vec<String>> {
         let mut args = self.background_args(start, session)?;
         if !files {
             let at = args.iter().position(|arg| arg == "--tools")?;
             args.get_mut(at + 1)?.clear();
         }
-        args.extend(["--no-session-persistence", "--output-format", "text"].map(str::to_string));
+        args.extend(["--setting-sources", "user", "--no-session-persistence", "--output-format", "text"].map(str::to_string));
         Some(args)
     }
+
+    /// As `once_args`, its answer one line of JSON at the end. What is `closed` to it is denied by
+    /// rule: Claude Code then refuses to read it, and leaves it out of a search too (2.1.358).
+    fn judge_args(&self, start: Start, session: Option<&str>, schema: &Schema) -> Option<Vec<String>> {
+        let mut args = self.background_args(start, session)?;
+        if !schema.closed.is_empty() {
+            args.push("--disallowedTools".to_string());
+            args.extend(schema.closed.iter().map(|pattern| format!("Read({pattern})")));
+        }
+        args.extend(["--setting-sources", "user", "--no-session-persistence", "--output-format", "json"].map(str::to_string));
+        if schema.inline {
+            args.extend(["--json-schema".to_string(), schema.text.to_string()]);
+        }
+        Some(args)
+    }
+
+    /// Its last line alone says anything: the answer by the schema, else as it wrote it.
+    fn judged(&self, line: &str, so_far: &mut Judged) {
+        let Ok(line) = serde_json::from_str::<PrintLine>(line) else {
+            return;
+        };
+        so_far.limit |= line.api_error_status == Some(429);
+        so_far.whole = line.subtype.as_deref() == Some("success") && !line.is_error;
+        so_far.answer = line.structured_output.map(|value| value.to_string()).or(line.result);
+    }
+}
+
+/// The line `claude -p --output-format json` ends with.
+#[derive(Deserialize)]
+struct PrintLine {
+    #[serde(default)]
+    subtype: Option<String>,
+    #[serde(default)]
+    is_error: bool,
+    #[serde(default)]
+    api_error_status: Option<u16>,
+    #[serde(default)]
+    result: Option<String>,
+    #[serde(default)]
+    structured_output: Option<serde_json::Value>,
 }
 
 /// Claude's arguments for `start`, each a constant of this file: `--model sonnet`,

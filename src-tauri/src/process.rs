@@ -700,6 +700,65 @@ pub fn process_table() -> Option<HashMap<u32, ProcessInfo>> {
     (!table.is_empty()).then_some(table)
 }
 
+/// One process of `open_table`: what tells whether a folder is in use. Its command line is only
+/// tested.
+#[derive(Debug, Clone)]
+pub struct OpenProcess {
+    pub info: ProcessInfo,
+    /// The folder it works in and the program's own file; `None` when the system doesn't say.
+    pub cwd: Option<std::path::PathBuf>,
+    pub exe: Option<std::path::PathBuf>,
+}
+
+/// Every process that still runs, with the folder it works in and its program's file; `None` when
+/// the table can't be read, or doesn't even tell where this process works.
+pub fn open_table() -> Option<Vec<OpenProcess>> {
+    use sysinfo::{ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind};
+
+    let mut system = System::new();
+    let what = ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always).with_cwd(UpdateKind::Always).with_exe(UpdateKind::Always).without_tasks();
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, what);
+
+    let own = system.process(sysinfo::Pid::from_u32(std::process::id()))?;
+    own.cwd()?;
+    let said = |path: Option<&Path>| path.filter(|path| !path.as_os_str().is_empty()).map(Path::to_path_buf);
+    let table = system.processes().values().filter(|process| !matches!(process.status(), ProcessStatus::Zombie | ProcessStatus::Dead)).map(|process| {
+        let args: Vec<String> = process.cmd().iter().map(|arg| arg.to_string_lossy().into_owned()).collect();
+        let info = ProcessInfo {
+            parent: process.parent().map_or(0, |parent| parent.as_u32()),
+            line: args.join(" "),
+            name: process.name().to_string_lossy().into_owned(),
+            program: args.into_iter().next().unwrap_or_default(),
+        };
+        OpenProcess { info, cwd: said(process.cwd()), exe: said(process.exe()) }
+    });
+    Some(table.collect())
+}
+
+/// The folder process `pid` works in; none when the system doesn't say.
+pub fn folder_of(pid: u32) -> Option<std::path::PathBuf> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+    let (pid, mut system) = (Pid::from_u32(pid), System::new());
+    system.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing().with_cwd(UpdateKind::Always).without_tasks());
+    system.process(pid)?.cwd().filter(|path| !path.as_os_str().is_empty()).map(Path::to_path_buf)
+}
+
+/// `process` is one of `programs`', by its name or its program's (`.exe` or not, in any case).
+pub fn runs_one_of(process: &ProcessInfo, programs: &[&str]) -> bool {
+    programs.iter().any(|program| runs_program(process, program))
+}
+
+/// What the user's terminal has in the variable `name` (`terminal_env`; on Windows the app's own).
+pub fn terminal_var(name: &str) -> Option<String> {
+    #[cfg(unix)]
+    let value = terminal_env(false).iter().find(|(own, _)| own == name).map(|(_, value)| value.clone());
+    #[cfg(windows)]
+    let value = std::env::var_os(name);
+
+    value?.into_string().ok().filter(|value| !value.is_empty())
+}
+
 /// `process_table` for one pass (a sweep of tabs, a look at the board's cards), read the first
 /// time the pass needs it and never again: `None` until then. Every decision of the pass looks at
 /// that one moment, and nothing keeps it past the pass, so the next one reads afresh.

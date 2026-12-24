@@ -5,6 +5,7 @@
 //! - `when.rs`, `cron.rs`: when a job's moments are, on this Mac's clock.
 //! - `store.rs`: `laps.json`, `lap-runs/` (records and script output) beside the settings.
 //! - `due.rs`: the loop's second: due moments, missed ones, overlap, the lock.
+//! - `events.rs`: the jobs that wait for an event, their brakes, and where the sources tell them.
 //! - `run.rs`: one run: checks, script, gate, prompt, agent (a tab or the background), its end.
 //!
 //! Nothing of an agent's words is kept: they are read from the session's own log when asked
@@ -13,6 +14,7 @@
 
 mod cron;
 mod due;
+pub(in crate::core) mod events;
 mod run;
 mod store;
 mod types;
@@ -50,23 +52,27 @@ struct Going {
     stop: StopFlag,
     /// What the schedule's `begin` moved, put back should the run not start (`due.rs`).
     undo: Option<Undo>,
+    /// What it runs for: an event job's.
+    event: Option<events::Event>,
 }
 
 /// A job as it was before the tick began a run of it: its switch, next moment, runs done and the
-/// moment held for it.
-#[derive(Debug, Clone, Copy)]
+/// moment held for it; an event job's count too.
+#[derive(Debug, Clone)]
 struct Undo {
     on: bool,
     next_at: Option<u64>,
     runs_done: u32,
     held: Option<Held>,
+    count: Option<events::Count>,
 }
 
 /// A moment that came while the job's previous run still went (`Overlap::Wait`, `Stop`): it
 /// starts once that run has ended, if still within the grace.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Held {
     at: u64,
+    event: Option<events::Event>,
 }
 
 /// An account's fuel as its last usage reading had it (`laps_fuel`).
@@ -140,6 +146,10 @@ pub struct Laps {
     pub(super) runs: HashMap<String, Vec<LapRun>>,
     /// The file couldn't be written as it is now.
     pub(super) unsaved: bool,
+    /// The event jobs' brakes and what they are told apart by (`events.rs`).
+    kept: events::Kept,
+    /// The folders a run ended in lately, and when.
+    worked: Vec<(String, u64)>,
     store: Store,
     going: HashMap<String, Going>,
     held: HashMap<String, Held>,
@@ -185,7 +195,8 @@ impl Laps {
         let mut store = Store::beside(settings_file);
         let (laps, _) = store.load_laps(false);
         let runs = store.load_runs(&laps);
-        Self { laps, runs, store, last_tick: now, ..Default::default() }
+        let kept = store.load_kept();
+        Self { laps, runs, kept, store, last_tick: now, ..Default::default() }
     }
 
     fn minute(&self) -> u64 {
@@ -210,6 +221,11 @@ impl Laps {
     /// The sessions its runs hold, going or kept.
     fn sessions(&self) -> HashSet<String> {
         self.going.values().filter_map(|going| going.session.clone()).chain(self.runs.values().flatten().filter_map(|run| run.session.clone())).collect()
+    }
+
+    /// The folders a run goes in now.
+    fn going_in(&self) -> Vec<String> {
+        self.going.keys().filter_map(|id| Some(self.lap(id)?.place.path().to_string())).collect()
     }
 
     /// Where the job runs whose run holds `session`, going or kept.
@@ -270,9 +286,10 @@ impl Laps {
         known.accounts.get(id)?.as_ref()
     }
 
-    /// Writes `laps.json`; whether it could be.
+    /// Writes `laps.json`, and `lap-events.json` when what it holds changed; whether both could be.
     fn save(&mut self) -> bool {
-        let saved = self.store.save_laps(&self.laps);
+        self.sweep_kept();
+        let saved = self.store.save_all(&self.laps, &self.kept);
         self.unsaved = !saved;
         saved
     }
@@ -411,6 +428,8 @@ fn radio_may_save(lap: &Lap, stored: Option<&Lap>, radio: &RadioSave, going: boo
         return Err(Barred::NotFound);
     }
     match stored {
+        // What starts by itself on an event is the user's to set, in the window alone.
+        _ if lap.is_event() => Err(Barred::Users),
         Some(stored) if !radio_made(stored) => Err(Barred::Users),
         Some(_) if radio.held && going => Err(Barred::Going),
         _ => Ok(()),
@@ -506,6 +525,11 @@ fn climbs(path: &Path) -> bool {
 }
 
 impl Core {
+    /// The folders a lap's run goes in now (`night.rs` gives no card there).
+    pub(super) fn laps_going_in(&self) -> Vec<String> {
+        self.laps().going_in()
+    }
+
     fn laps(&self) -> MutexGuard<'_, Laps> {
         self.laps.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -726,6 +750,21 @@ impl Core {
         if let Some(key) = when::refused(&lap.when, lap.kind, now).filter(|key| check == Check::Save || !when::about_time(key)) {
             return unfit(key);
         }
+        if let When::Event { event, project, .. } = &mut lap.when {
+            if *event == EventKind::Meeting {
+                *project = None;
+                if check == Check::Save && !cfg!(target_os = "macos") {
+                    return unfit("core.laps.error.eventMeeting");
+                }
+            } else if let Some(path) = project {
+                match known.listed.iter().find(|listed| same_path(listed, path)) {
+                    Some(listed) => *path = listed.clone(),
+                    // An import keeps it as written: it comes in paused, and waits for nothing.
+                    None if check == Check::Import => {}
+                    None => return Err(("core.laps.error.eventProject", Reason::NotListed)),
+                }
+            }
+        }
         if !(1..=100).contains(&lap.keep) {
             return unfit("core.laps.error.keep");
         }
@@ -832,6 +871,11 @@ impl Core {
                     lap.created_at = now;
                 }
             }
+            // An event comes on no day of its own: none is off.
+            if lap.is_event() {
+                lap.days_off.clear();
+                lap.weekdays_off.clear();
+            }
             // A line an agent just wrote runs on no moment until the user has read it.
             if held {
                 lap.paused = Some(PausedBy::User);
@@ -843,8 +887,18 @@ impl Core {
                 None => laps.laps.push(lap.clone()),
             }
             laps.held.remove(&lap.id);
+            // Another event than it waited for: what it saw of the last one says nothing of it.
+            let brakes = laps.kept.brakes.clone();
+            let waited = |lap: &Lap| match &lap.when {
+                When::Event { event, project, .. } => Some((*event, project.clone())),
+                _ => None,
+            };
+            if stored.as_ref().is_some_and(|stored| waited(stored) != waited(&lap)) {
+                laps.kept.brakes.remove(&lap.id);
+            }
             if !laps.save() {
                 laps.laps = before;
+                laps.kept.brakes = brakes;
                 return Err(Barred::Unsaved);
             }
             lap
@@ -902,9 +956,14 @@ impl Core {
             laps.open(now)?;
             let index = laps.laps.iter().position(|lap| lap.id == id).ok_or(Barred::NotFound)?;
             allowed(&laps.laps[index])?;
+            if let Some(run) = laps.going.get(id).map(|going| going.run.clone()) {
+                laps.work_ended(id, &run, now);
+            }
+            let brake = laps.kept.brakes.get(id).cloned();
             let lap = laps.laps.remove(index);
             if !laps.save() {
                 laps.laps.insert(index, lap);
+                laps.kept.brakes.extend(brake.map(|brake| (id.to_string(), brake)));
                 return Err(Barred::Unsaved);
             }
             if let Some(going) = laps.going.remove(id) {
@@ -1124,6 +1183,14 @@ impl Core {
                 return Err(t!("core.laps.error.running"));
             }
             let planned = laps.begin(index, now, true, now);
+            if let Some(event) = events::Event::sample(&laps.laps[index], now) {
+                if let Some(record) = laps.record_mut(id, &planned.run) {
+                    record.event = Some(event.on_run());
+                }
+                if let Some(going) = laps.going.get_mut(id) {
+                    going.event = Some(event);
+                }
+            }
             if !laps.save_runs(id) {
                 laps.going.remove(id);
                 if let Some(runs) = laps.runs.get_mut(id) {
@@ -1575,11 +1642,22 @@ impl Core {
         let mut apart = self.laps().sessions();
         // Posta's agent drafting a reply is no project's session either (`mail/agent.rs`).
         apart.extend(self.mail_agent_sessions());
+        // Nor is the second eye's reader (`second_eye/`).
+        apart.extend(self.eye_sessions());
         // Nor are Delta's, which run in the projects folder (`assistant.rs`), its earlier ones too:
         // they light no row and count nowhere. Its calls over the radio are its own
         // (`radio_lap_layer`).
         apart.extend(self.assistant_sessions());
         apart
+    }
+
+    /// What is left of the week of the account of `agent` in use (0–100), as its last reading had
+    /// it; none before one was read, or on a plan without a week.
+    pub(super) fn laps_week_left(&self, agent: Agent, now: u64) -> Option<f64> {
+        let laps = self.laps();
+        let known = laps.fuel.get(&agent)?;
+        let (used, refill) = known.accounts.get(&known.in_use)?.as_ref()?.week?;
+        Some(if refill.is_some_and(|at| at <= now) { 100.0 } else { (100.0 - used).max(0.0) })
     }
 
     /// Whether this Pitwall runs the laps (`laps.lock`): one that doesn't has their runs as it read
@@ -1705,15 +1783,17 @@ impl Core {
         Ok(count)
     }
 
-    /// `laps.json` as it is now, for the copy an import makes first; none when there is none.
-    pub(crate) fn laps_file(&self) -> Option<PathBuf> {
-        Some(self.laps().store.laps_file()).filter(|file| file.is_file())
+    /// `laps.json` and `lap-events.json` as they are now, for the copy an import makes first; those
+    /// that are there.
+    pub(crate) fn laps_files(&self) -> Vec<PathBuf> {
+        let laps = self.laps();
+        [laps.store.laps_file(), laps.store.events_file()].into_iter().filter(|file| file.is_file()).collect()
     }
 
     /// A project's folder moved (`rehome_project`): its jobs, and those of folders inside it,
     /// go with it.
     pub(crate) fn laps_rehome(&self, from: &str, to: &str) {
-        self.laps_move(|place| match place {
+        self.laps_move((from, Some(to)), |place| match place {
             Place::Project { path } if same_path(path, from) => Some(Place::Project { path: to.to_string() }),
             Place::Folder { path } => {
                 let rest = Path::new(path.as_str()).strip_prefix(from).ok()?;
@@ -1725,13 +1805,15 @@ impl Core {
 
     /// A project forgotten (`forget_project`): its jobs stay, paused, as jobs of its folder.
     pub(crate) fn laps_forget(&self, path: &str) {
-        self.laps_move(|place| match place {
+        self.laps_move((path, None), |place| match place {
             Place::Project { path: of } if same_path(of, path) => Some(Place::Folder { path: of.clone() }),
             _ => None,
         });
     }
 
-    fn laps_move(&self, moved: impl Fn(&Place) -> Option<Place>) {
+    /// `project`: the listed one an event job may wait on, and where it is now; none: nowhere, and
+    /// such a job is paused, never left to wait on every project.
+    fn laps_move(&self, project: (&str, Option<&str>), moved: impl Fn(&Place) -> Option<Place>) {
         let now = now_ms();
         let changed = {
             let mut laps = self.laps();
@@ -1748,6 +1830,15 @@ impl Core {
                     lap.place = place;
                     changed = true;
                 }
+                if let When::Event { project: Some(waited), .. } = &mut lap.when {
+                    if same_path(waited, project.0) {
+                        match project.1 {
+                            Some(to) => *waited = to.to_string(),
+                            None => lap.paused = Some(PausedBy::User),
+                        }
+                        changed = true;
+                    }
+                }
             }
             if changed {
                 laps.save();
@@ -1761,6 +1852,7 @@ impl Core {
 
     /// The loop's second (`Core::tick`): what is due starts, each run on a thread of its own.
     pub(super) fn laps_due(self: &Arc<Self>) {
+        self.lap_look(now_ms());
         self.laps_due_at(now_ms(), &mut |core, planned| {
             let core = Arc::clone(core);
             thread::spawn(move || core.run_lap(planned));
@@ -1780,6 +1872,7 @@ impl Core {
             let going: Vec<(String, Going)> = laps.going.drain().collect();
             let mut groups = Vec::new();
             for (lap, going) in going {
+                laps.work_ended(&lap, &going.run, now);
                 *going.stop.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Reason::Quit);
                 groups.extend(going.pgid);
                 if let Some(record) = laps.record_mut(&lap, &going.run) {
@@ -1793,6 +1886,10 @@ impl Core {
                 }
             }
             laps.held.clear();
+            // When its runs ended: the commits they made are told by it.
+            if laps.lock.is_some() && laps.kept.open.iter().any(|open| open.ended == Some(now)) {
+                laps.save();
+            }
             laps.lock = None;
             groups
         };
@@ -1838,6 +1935,10 @@ impl Core {
         let run = laps.new_id("r", now);
         let record = LapRun { id: run, lap: lap.to_string(), due: now, started_at: now, ended_at: Some(now), result: Some(RunResult::Ok), session: Some(session.to_string()), agent: Some(Agent::Claude.into()), ..Default::default() };
         laps.runs.entry(lap.to_string()).or_default().push(record);
+    }
+
+    pub(in crate::core) fn lap_test_own_cards(&self) -> Vec<String> {
+        self.laps().kept.cards.clone()
     }
 
     /// The loop's second at `now`: the jobs whose runs it began (none of them is run).

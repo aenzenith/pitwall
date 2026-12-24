@@ -388,6 +388,13 @@ impl Core {
         self.lock().radio.team.fuel = Some(read);
     }
 
+    /// `agent`'s limits as last read for its account in use, for the night shift (`night.rs`).
+    /// Never called with a lock of the core's held: the app's side asks the core for the accounts.
+    pub(in crate::core) fn fuel_in_use(&self, agent: Agent) -> Option<UsageState> {
+        let read = self.lock().radio.team.fuel.clone()?;
+        read(agent)?.into_iter().find(|account| account.in_use)?.state
+    }
+
     /// The output under `key` (`path`'s server's, or one of its commands') as it is now and, with
     /// a `reader`, that reader's mark moved after its last line and what was new to it. In one hold
     /// of the core's lock, which a line is kept under: one that comes meanwhile is handed now or

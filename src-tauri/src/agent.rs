@@ -478,11 +478,47 @@ pub trait AgentModule: crate::core::AgentCore {
     fn heard(&self, _line: &str) -> Heard {
         Heard::Text
     }
+    /// As `once_args`, for a run that reads the folder it runs in and answers in the JSON of
+    /// `schema` (`core/second_eye/`). None where it has no such run.
+    fn judge_args(&self, _start: Start, _session: Option<&str>, _schema: &Schema) -> Option<Vec<String>> {
+        None
+    }
+    /// Takes in a line of such a run's output.
+    fn judged(&self, _line: &str, _so_far: &mut Judged) {}
     /// What comes before a first prompt on its command line: `--` for most (the prompt is then
     /// one argument that no option can be read in), `agy`'s `-i`.
     fn prompt_flag(&self) -> &'static str {
         "--"
     }
+}
+
+/// The JSON schema an answer is held to, and what its run goes without (`AgentModule::judge_args`).
+pub struct Schema<'a> {
+    pub text: &'a str,
+    /// The file that holds it, by its whole path.
+    pub file: &'a Path,
+    /// Its text may go on the command line: not to an npm install's `.cmd`, whose shell reads the
+    /// quotes in it. What it is asked says the same shape in words.
+    pub inline: bool,
+    /// The files the run may not open, as patterns of an ignore file: for an agent that can be held
+    /// to it (Claude).
+    pub closed: &'a [String],
+    /// The MCP servers its configuration gives it, which this run goes without: for an agent with no
+    /// flag that leaves them all out (Codex).
+    pub servers: &'a [String],
+}
+
+/// What a run held to a schema said so far.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Judged {
+    /// The session it made for the run, unchecked.
+    pub session: Option<String>,
+    /// Its answer as it stands now, meant to be JSON.
+    pub answer: Option<String>,
+    /// The agent itself said that the run ended well: an answer without this was cut short.
+    pub whole: bool,
+    /// Its usage limit stopped it.
+    pub limit: bool,
 }
 
 /// A line of what an agent says in a run of one answer (`AgentModule::once_args`).

@@ -622,7 +622,7 @@ shell [-l] (environment 8)
 # A reply drafted for a mail
 
 ## in a project
-claude [-p] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--strict-mcp-config] [--no-session-persistence] [--output-format] [text] (environment 23)
+claude [-p] [--session-id] [<new id 1>] [--tools] [Read,Grep,Glob] [--strict-mcp-config] [--setting-sources] [user] [--no-session-persistence] [--output-format] [text] (environment 23)
   < --yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit
 
 ## in a Codex project
@@ -630,7 +630,7 @@ codex [--no-daemon] [exec] [--ephemeral] [-s] [read-only] [-c] [approval_policy=
   < --yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit
 
 ## in none
-claude [-p] [--session-id] [<new id 1>] [--tools] [] [--strict-mcp-config] [--no-session-persistence] [--output-format] [text] in <root>/config/mail-draft (environment 23)
+claude [-p] [--session-id] [<new id 1>] [--tools] [] [--strict-mcp-config] [--setting-sources] [user] [--no-session-persistence] [--output-format] [text] in <root>/config/mail-draft (environment 23)
   < --yolo $(touch pwned) `id` "quoted" it's\nand a second line; exit
 
 ## in none, Claude off

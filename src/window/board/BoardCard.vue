@@ -17,6 +17,7 @@ import { stamp } from "../../lib/period";
 import { keys } from "../../lib/platform";
 import { useGrow } from "../../lib/slide";
 import { partOf } from "../../lib/agentParts";
+import { eyeOf, followEyes, openFindings } from "../../lib/secondEye";
 import { agentChoiceOf, choiceAgent, modeLabel, modelLabel } from "../../lib/start";
 import type { Agent, Card, SessionRow } from "../../lib/types";
 import OriginLabel from "../sessions/OriginLabel.vue";
@@ -114,6 +115,16 @@ const waiting = computed(() => {
   };
 });
 
+/** A card in review's second look (`core/second_eye`): read now, in line, or what it left open. */
+followEyes();
+const eye = computed(() => {
+  const view = props.card.column === "review" ? eyeOf(props.card.id) : null;
+  if (!view) return null;
+  if (view.going) return { reads: true, spins: view.going.since !== null, text: t(agentKey(view.going.since === null ? "secondEye.queued" : "secondEye.reading", view.going.reader)) };
+  const open = view.record?.outcome?.kind === "findings" ? openFindings(view.record).length : 0;
+  return open ? { reads: false, spins: false, text: t("secondEye.tag", { count: open }) } : null;
+});
+
 /** Its session's agent, at the head of its state while more than one agent is on. */
 const statusAgent = computed(() => (namesAgent.value ? cardAgent(props.card) : null));
 
@@ -148,7 +159,7 @@ const root = ref<HTMLElement | null>(null);
 
 // Its buttons come and go with the selection, an error with what they did: the card grows to hold
 // them and shrinks back, rather than jumping there, and the cards under it follow.
-useGrow(root, () => `${buttons.value} ${waiting.value !== null} ${props.error}`);
+useGrow(root, () => `${buttons.value} ${waiting.value !== null} ${eye.value !== null} ${props.error}`);
 
 function onClick(): void {
   if (actions.isClick()) actions.select(props.card.id);
@@ -224,7 +235,8 @@ function giveMenu(event: Event): void {
 
       <!-- Told to wait: when it is given (or that it waits its turn), and the model and the mode
            chosen for it. -->
-      <div v-if="waiting || cu || opening" class="bcard-tags">
+      <div v-if="waiting || cu || opening || eye" class="bcard-tags">
+        <span v-if="eye" class="btag" :title="t('secondEye.title')"><Spinner v-if="eye.spins" :size="10" /><Icon v-else :name="eye.reads ? 'clock' : 'eye'" :size="11" /><span class="btag-text">{{ eye.text }}</span></span>
         <span v-if="opening" :class="['btag', 'cu', 'opening', { failed: opening.state !== 'waiting' && opening.state !== 'sending' }]" :title="openingTip || undefined">
           <Spinner v-if="opening.state === 'waiting' || opening.state === 'sending'" :size="10" />
           <Icon v-else name="info" :size="11" />

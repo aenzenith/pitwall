@@ -176,6 +176,12 @@ pub trait AgentCore: Sync {
         None
     }
 
+    /// Nothing but its hook tells where a session of it stands: without it, a card given to it can't
+    /// be followed.
+    fn told_by_hook_alone(&self) -> bool {
+        false
+    }
+
     /// Its hook goes in and out through its own command line, which may take a while, rather than
     /// by a file of its settings.
     fn hook_by_cli(&self) -> bool {

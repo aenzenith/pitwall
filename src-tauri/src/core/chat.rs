@@ -3088,6 +3088,9 @@ impl Core {
         if line.is_empty() || line.chars().count() > SHELL_LINE_MAX || line.contains('\0') {
             return Err(refused());
         }
+        if self.disk_holds(&tab.path) {
+            return Err(t!("core.disk.cleaning"));
+        }
         let mut child = process::spawn_shell(&line, &tab.path).map_err(|error| t!("chatCore.error.shell", error = error))?;
         let pid = child.id();
         let run = format!("sh_{}", &new_uuid()[..8]);

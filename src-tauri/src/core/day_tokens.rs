@@ -139,6 +139,19 @@ impl Core {
         }
     }
 
+    /// The day as last looked at, what `session` used of it, and the share of the week that is
+    /// (`split`'s way); none for a session the look doesn't have.
+    pub(super) fn day_of_session(&self, agent: Agent, session: &str) -> Option<(String, u64, Option<f64>)> {
+        let held = self.day_tokens(agent);
+        let (_, fuel) = held.latest.as_ref()?;
+        let own = fuel.sessions.get(session)?;
+        let priced = fuel.sessions.values().any(|session| session.cost_usd > 0.0);
+        let weight = |session: &SessionSpend| if priced { session.cost_usd } else { session.tokens.total as f64 };
+        let whole: f64 = fuel.sessions.values().map(weight).sum();
+        let week = fuel.week.filter(|_| !fuel.undivided).map(|week| if whole > 0.0 { week * weight(own) / whole } else { 0.0 });
+        Some((fuel.date.clone(), own.tokens.total, week))
+    }
+
     /// Whether another account of `agent` was already met at work in the day `date`: at the look
     /// before, else, at the first one since a start, in the day's file. An account taken off the
     /// list since has its tokens in the day's count all the same, so the day stays unsplit.

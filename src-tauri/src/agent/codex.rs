@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use super::antigravity::Slug;
-use super::{Agent, AgentModule, Caps, Heard, Profile, SessionId};
+use super::{Agent, AgentModule, Caps, Heard, Judged, Profile, Schema, SessionId};
 use crate::settings::Settings;
 use crate::start::Start;
 
@@ -145,6 +145,67 @@ impl AgentModule for Codex {
         };
         heard.unwrap_or(Heard::Nothing)
     }
+
+    /// As `once_args`, without the user's apps, plugins and MCP servers, each turned off by its name
+    /// for this run alone (one table: a second `-c` of it would take the first one's place).
+    fn judge_args(&self, start: Start, session: Option<&str>, schema: &Schema) -> Option<Vec<String>> {
+        let mut args = self.once_args(start, session, true)?;
+        let at = args.iter().position(|arg| arg == "-")?;
+        let mut off = ["-c", "features.apps=false", "-c", "features.plugins=false"].map(str::to_string).to_vec();
+        if !schema.servers.is_empty() {
+            let servers: Vec<String> = schema.servers.iter().map(|name| format!("'{name}'={{enabled=false}}")).collect();
+            off.extend(["-c".to_string(), format!("mcp_servers={{{}}}", servers.join(","))]);
+        }
+        args.splice(at..at, off);
+        let at = args.iter().position(|arg| arg == "-")?;
+        args.splice(at..at, ["--output-schema".to_string(), schema.file.to_str()?.to_string()]);
+        Some(args)
+    }
+
+    /// Its answer is its last message, whole once its turn completed. A warning comes as an item of
+    /// kind `error`: no failure.
+    fn judged(&self, line: &str, so_far: &mut Judged) {
+        let Ok(line) = serde_json::from_str::<ExecLine>(line) else {
+            return;
+        };
+        match line.kind.as_str() {
+            "thread.started" => so_far.session = line.thread_id,
+            "item.completed" => {
+                if let Some(text) = line.item.filter(|item| item.kind == "agent_message").and_then(|item| item.text) {
+                    so_far.answer = Some(text);
+                }
+            }
+            "turn.completed" => so_far.whole = true,
+            "turn.failed" | "error" => {
+                so_far.whole = false;
+                let said = line.error.and_then(|error| error.message).or(line.message).unwrap_or_default();
+                so_far.limit |= said.contains("usage limit");
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The names of the MCP servers in the app server's answer to `config/read`, nothing else of it kept.
+/// None when it isn't one, or when a name can't be written back as a TOML literal: that server
+/// couldn't be turned off.
+pub fn servers_in(answer: &str) -> Option<Vec<String>> {
+    #[derive(Deserialize)]
+    struct Answer {
+        result: Read,
+    }
+    #[derive(Deserialize)]
+    struct Read {
+        config: Config,
+    }
+    #[derive(Deserialize)]
+    struct Config {
+        #[serde(default)]
+        mcp_servers: Option<std::collections::BTreeMap<String, serde::de::IgnoredAny>>,
+    }
+    let answer: Answer = serde_json::from_str(answer).ok()?;
+    let names: Vec<String> = answer.result.config.mcp_servers.unwrap_or_default().into_keys().collect();
+    names.iter().all(|name| !name.contains('\'') && !name.chars().any(char::is_control)).then_some(names)
 }
 
 /// One line of `codex exec --json`: its type, a thread's id, an item's type and text. Nothing else
@@ -157,6 +218,17 @@ struct ExecLine {
     thread_id: Option<String>,
     #[serde(default)]
     item: Option<ExecItem>,
+    /// A failure's words, only looked through for the usage limit's.
+    #[serde(default)]
+    error: Option<ExecError>,
+    #[serde(default)]
+    message: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ExecError {
+    #[serde(default)]
+    message: Option<String>,
 }
 
 #[derive(Deserialize)]

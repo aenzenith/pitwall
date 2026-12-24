@@ -6,7 +6,7 @@ import Rich from "../../components/Rich.vue";
 import { partOf } from "../../lib/agentParts";
 import { agentKey } from "../../lib/format";
 import { language, t } from "../../lib/i18n";
-import { hasAgent, lapAgent, noonOf, shareText, type Lap } from "../../lib/laps";
+import { hasAgent, lapAgent, noonOf, onEvent, shareText, type Lap } from "../../lib/laps";
 import { isMac, isWindows } from "../../lib/platform";
 import type { Agent } from "../../lib/types";
 
@@ -102,7 +102,9 @@ const groups = computed<Row[]>(() => {
     list.push({ id: "fuel", label: "laps.adv.fuel", icon: "fuel" });
     if (!isWindows || partOf(lapAgent(props.lap)).tellsEarly) list.push({ id: "where", label: "laps.adv.where", icon: "terminal" });
   }
-  list.push({ id: "missed", label: "laps.adv.missed", icon: "moon" }, { id: "overlap", label: "laps.adv.overlap", icon: "clock" });
+  // An event missed is never made up for.
+  if (!onEvent(props.lap)) list.push({ id: "missed", label: "laps.adv.missed", icon: "moon" });
+  list.push({ id: "overlap", label: "laps.adv.overlap", icon: "clock" });
   if (withAgent.value) list.push({ id: "carry", label: "laps.adv.carry", icon: "restart" });
   list.push(
     { id: "error", label: "laps.adv.error", icon: "close" },

@@ -164,6 +164,10 @@ impl Core {
     /// the day's timeline) or one of the app's own (`dependencies.rs`). False when it never got
     /// going (another start of it, a stop, quitting); otherwise its end reaches `finish_job`.
     pub(super) fn spawn_job_line(self: &Arc<Self>, path: &str, id: &str, name: Option<&str>, command_line: &str) -> bool {
+        if self.disk_holds(path) {
+            self.push_job_line(path, id, format!("[pitwall] {}", t!("core.disk.cleaning")));
+            return false;
+        }
         let unit = Unit::Command(path.to_string(), id.to_string());
         let Some(start) = self.begin_start(&unit) else {
             return false;

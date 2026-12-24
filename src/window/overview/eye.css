@@ -1,0 +1,66 @@
+/* The second look's buttons and picks in the Overview's call (SecondEye, EyeGoing, EyeFindings): the
+   kit draws their plates, as it does the call's own. */
+.eb {
+  height: 24px;
+  flex-shrink: 0;
+  gap: 5px;
+  padding: 0 9px;
+  border: 0;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+:root.h-gl .eb,
+:root.h-gl .seg button {
+  background: transparent;
+}
+
+.eb:hover:not(:disabled) {
+  color: var(--lit);
+}
+
+.eb[data-primary] {
+  color: var(--strong);
+  font-weight: 500;
+}
+
+.eb[data-tone="run"] {
+  color: var(--run-text);
+}
+
+.eb[data-tone="claude"] {
+  color: var(--claude-text);
+}
+
+.eb[data-tone="codex"] {
+  color: var(--codex-text);
+}
+
+.eb[data-tone="antigravity"] {
+  color: var(--antigravity-text);
+}
+
+.eb[data-ghostbtn] {
+  color: var(--fl-label);
+}
+
+.seg button {
+  border: 0;
+  color: var(--muted);
+}
+
+.seg button:not(.on) {
+  background: transparent;
+}
+
+.seg button:hover {
+  color: var(--ink);
+}
+
+.seg button.on {
+  color: var(--strong);
+}
+
+.field {
+  flex-shrink: 0;
+}

@@ -26,7 +26,20 @@ export type LapWhen =
   | { kind: "every"; minutes: number; from: string | null; to: string | null; days: number[] }
   | { kind: "once"; at: number }
   | { kind: "refill" }
-  | { kind: "cron"; expr: string };
+  | { kind: "cron"; expr: string }
+  | {
+      kind: "event";
+      /** Null in the edit dialog alone, until one is picked: the core never sees it so. */
+      event: LapEvent | null;
+      /** The project it is waited for in; null: every project (a meeting has none). */
+      project: string | null;
+      /** The least time between two runs for the same event: 10, 60 or 1440 minutes. */
+      gapMin: number;
+      /** The most runs in a day; null: no limit. */
+      perDay: number | null;
+    };
+
+export type LapEvent = "card" | "server" | "ci" | "commit" | "vulnerability" | "meeting";
 
 export type ScriptGate = "none" | "onFailure" | "onOutput";
 export type LapGate = { script: ScriptGate; git: boolean; sameSilent: boolean };
@@ -104,7 +117,10 @@ export type RunReason =
   | "notListed"
   | "stopped"
   | "quit"
-  | "notStarted";
+  | "notStarted"
+  | "gap"
+  | "dayFull"
+  | "ownWork";
 
 export type LapRun = {
   id: string;
@@ -126,6 +142,8 @@ export type LapRun = {
   head: string | null;
   tries: number;
   script: boolean;
+  /** The event that started it, or that it was skipped for: absent in a run by the clock. */
+  event?: { kind: LapEvent; project: string | null } | null;
   /** Done or failed, and its result not opened since (`lap_read`). */
   unread: boolean;
 };
@@ -190,6 +208,20 @@ export const KIND_LABELS: Record<LapKind, Key> = { agent: "laps.kind.agent", scr
 
 /** What a kind is, said over its button in the edit dialog. */
 export const KIND_HINTS: Record<LapKind, Key> = { agent: "laps.kind.agent.hint", scriptAgent: "laps.kind.scriptAgent.hint", script: "laps.kind.script.hint" };
+
+export const EVENT_LABELS: Record<LapEvent, Key> = {
+  card: "laps.event.card",
+  server: "laps.event.server",
+  ci: "laps.event.ci",
+  commit: "laps.event.commit",
+  vulnerability: "laps.event.vulnerability",
+  meeting: "laps.event.meeting",
+};
+
+/** The job waits for an event, not for a time: it has no next moment. */
+export function onEvent(lap: Pick<Lap, "when">): boolean {
+  return lap.when.kind === "event";
+}
 
 export function hasAgent(kind: LapKind): boolean {
   return kind !== "script";
@@ -389,6 +421,8 @@ export function whenText(when: LapWhen, agent: Agent): string {
       return t(agentKey("laps.when.sum.refill", agent));
     case "cron":
       return t("laps.when.sum.cron", { expr: when.expr });
+    case "event":
+      return when.event ? t(EVENT_LABELS[when.event]) : t("laps.when.event");
   }
 }
 
@@ -435,7 +469,7 @@ export function resultLabel(result: RunResult | null): string {
   return t(result === null ? "laps.phase.running" : RESULT_LABELS[result]);
 }
 
-const REASONS: Record<Exclude<RunReason, "gate">, Key> = {
+const REASONS: Record<Exclude<RunReason, "gate" | "gap">, Key> = {
   git: "laps.reason.git",
   fuel: "laps.reason.fuel",
   noReading: "laps.reason.noReading",
@@ -452,15 +486,22 @@ const REASONS: Record<Exclude<RunReason, "gate">, Key> = {
   stopped: "laps.reason.stopped",
   quit: "laps.reason.quit",
   notStarted: "laps.reason.notStarted",
+  dayFull: "laps.reason.dayFull",
+  ownWork: "laps.reason.ownWork",
 };
 
 /** Why a run ended as it did, in Pitwall's words; the script gate by what the script did. `gate`:
- * the job's own gate, for a gated run whose output isn't at hand. */
-export function reasonText(run: Pick<LapRun, "reason" | "code" | "result">, gate: ScriptGate, empty?: boolean): string | null {
+ * the job's own gate, for a gated run whose output isn't at hand. `when`: the job's, whose gap a
+ * skipped event's line names. */
+export function reasonText(run: Pick<LapRun, "reason" | "code" | "result">, gate: ScriptGate, empty?: boolean, when?: LapWhen): string | null {
   if (run.result === "silent") return t("laps.reason.silent");
   if (!run.reason) return null;
   if (run.reason === "gate") return t(empty === true || (empty === undefined && gate === "onOutput") ? "laps.reason.gate.empty" : "laps.reason.gate.passed");
   if (run.reason === "exit" && run.code !== null) return t("laps.reason.exitCode", { code: run.code });
+  if (run.reason === "gap") {
+    const gap = when?.kind === "event" ? when.gapMin : 10;
+    return t(gap === 1440 ? "laps.reason.gap1440" : gap === 60 ? "laps.reason.gap60" : "laps.reason.gap10");
+  }
   return t(REASONS[run.reason]);
 }
 

@@ -130,12 +130,14 @@ pub struct Flag {
     /// Projects with sessions that go on at their refill, the first moment first.
     pub continues: Vec<FlagContinue>,
     pub running: FlagRunning,
+    /// The night shift that runs, or waits for its hour: a quit stops it (`night.rs`).
+    pub night: Option<super::night::FlagNight>,
 }
 
 impl Flag {
     /// Nothing is open: a quit goes on at once, and the dialog says so in one line.
     pub fn is_empty(&self) -> bool {
-        self.commit.is_empty() && self.push.is_empty() && self.claude.is_empty() && self.review.is_empty() && self.scheduled.is_empty() && self.continues.is_empty() && self.running.servers.is_empty() && self.running.commands.is_empty()
+        self.commit.is_empty() && self.push.is_empty() && self.claude.is_empty() && self.review.is_empty() && self.scheduled.is_empty() && self.continues.is_empty() && self.night.is_none() && self.running.servers.is_empty() && self.running.commands.is_empty()
     }
 }
 
@@ -239,6 +241,7 @@ pub(super) fn gather(projects: &[ProjectView], sessions: &[SessionState], cards:
         scheduled,
         continues: going,
         running: FlagRunning { servers: servers.map(|project| FlagServer { path: project.path.clone(), name: project.name.clone() }).collect(), commands: commands.collect(), stopping },
+        night: None,
     }
 }
 
@@ -265,7 +268,7 @@ impl Core {
         let continues = self.continues_waiting();
         // The board's lock is never held together with the core's.
         let cards = self.board().cards.clone();
-        gather(&projects, &sessions, &cards, &ages, &continues)
+        Flag { night: self.night_flag(), ..gather(&projects, &sessions, &cards, &ages, &continues) }
     }
 
     /// The same, with whether a quit waits on the dialog.

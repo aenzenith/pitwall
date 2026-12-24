@@ -17,6 +17,14 @@
   <string>Pitwall shows your upcoming meetings on the Overview and can keep quiet while one is under way. Your calendars are read on this Mac only and nothing is sent anywhere.</string>
   <key>NSCalendarsUsageDescription</key>
   <string>Pitwall shows your upcoming meetings on the Overview and can keep quiet while one is under way. Your calendars are read on this Mac only and nothing is sent anywhere.</string>
+  <!-- "Önce / Sonra" opens a project's own pages in a web view: a local address is often plain http,
+       or https with a certificate made on this Mac. Web views alone; every request of Pitwall's own
+       keeps the system's rules. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoadsInWebContent</key>
+    <true/>
+  </dict>
   <!-- The languages Pitwall speaks (src/locales); macOS's own dialogs follow the system's one of these. -->
   <key>CFBundleLocalizations</key>
   <array>

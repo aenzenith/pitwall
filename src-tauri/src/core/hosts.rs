@@ -526,6 +526,7 @@ impl Core {
         let last_end = self.hosts.state().ended.get(&target.path).copied();
         let mut told: Vec<(Signal, String)> = Vec::new();
         let mut merged: Option<u64> = None;
+        let mut red: Option<hosts::Run> = None;
         let ended = {
             let mut inner = self.lock();
             let before = inner.code.get(&target.path).cloned();
@@ -548,6 +549,9 @@ impl Core {
             };
             if let Some(before) = before.as_ref().filter(|_| same_branch) {
                 told.extend(self.hosts_changes(&inner, &target, before, &view, last_end));
+                // For the laps that wait for it, whatever Settings tells of it.
+                let was = before.view.run.as_ref();
+                red = view.run.as_ref().filter(|run| before.runs_read && run.state == RunState::Failed && !was.is_some_and(|old| old.id == run.id && old.state == run.state)).cloned();
                 // The user's pull request is gone from the branch: merged, or declined.
                 if let (Some(pr), None, false) = (&before.view.pr, &view.pr, target.run_only) {
                     if view.problem.is_none() {
@@ -563,6 +567,10 @@ impl Core {
             self.hosts.state().ended.insert(target.path.clone(), state);
         }
         self.notify();
+        if let Some(run) = red {
+            let step = run.failed_step().map(|step| step.name.clone());
+            self.lap_ci_failed(&target.path, run.id.to_string(), step, Some(run.commit));
+        }
         for (signal, body) in told {
             self.signal_with(signal, body);
         }

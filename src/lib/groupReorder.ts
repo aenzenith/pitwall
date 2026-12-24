@@ -58,6 +58,12 @@ type Layout = {
   padBottom: number;
 };
 
+/** The part of `list` its scroller shows, in the list's own pixels. */
+function inside(list: HTMLElement, scroller: HTMLElement): { top: number; bottom: number } {
+  const [own, view] = [list.getBoundingClientRect(), scroller.getBoundingClientRect()];
+  return { top: Math.max(0, view.top - own.top), bottom: Math.min(own.height, view.bottom - own.top) };
+}
+
 function keyOf(line: HTMLElement): string {
   if (line.dataset.path !== undefined) return rowKey(line.dataset.path);
   if (line.dataset.group !== undefined) return headKey(line.dataset.group);
@@ -78,9 +84,11 @@ function keyOf(line: HTMLElement): string {
  * each begins where the one before ends. Controls marked `data-no-drag` (and inputs) keep their
  * own clicks and never start a drag.
  *
+ * `scroller` is the box the list scrolls in, when that isn't the list itself.
+ *
  * Bind `listClass()` on the list, `lineClass(key)` and `lineStyle(key)` on each line.
  */
-export function useGroupReorder(list: Ref<HTMLElement | null>, drop: (change: Drop) => void) {
+export function useGroupReorder(list: Ref<HTMLElement | null>, drop: (change: Drop) => void, scroller: Ref<HTMLElement | null> = list) {
   const dragging = ref<string | null>(null);
   /** The lines that travel with the pointer: the dragged one, and for a head its group's. */
   const carried = ref<string[]>([]);
@@ -104,7 +112,7 @@ export function useGroupReorder(list: Ref<HTMLElement | null>, drop: (change: Dr
   function down(event: PointerEvent, key: string): void {
     if (event.button !== 0 || settling.value || (event.target as HTMLElement).closest("[data-no-drag], input, textarea")) return;
 
-    press = { key, y: event.clientY, scroll: list.value?.scrollTop ?? 0 };
+    press = { key, y: event.clientY, scroll: scroller.value?.scrollTop ?? 0 };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up, { once: true });
     window.addEventListener("pointercancel", abort);
@@ -202,7 +210,7 @@ export function useGroupReorder(list: Ref<HTMLElement | null>, drop: (change: Dr
 
   /** Held near an edge of a list taller than its box, the list scrolls and the line stays put. */
   function autoScroll(stamp: number): void {
-    const root = list.value;
+    const root = scroller.value;
     if (!root || !dragging.value || settling.value) return;
     const n = frames(stamp);
 
@@ -224,16 +232,18 @@ export function useGroupReorder(list: Ref<HTMLElement | null>, drop: (change: Dr
   /** Puts the dragged lines under the pointer and slides the others to make room. */
   function place(): void {
     const root = list.value;
-    if (!press || !layout || !root) return;
+    const view = scroller.value;
+    if (!press || !layout || !root || !view) return;
 
     const { run, units, from, lo, hi, free, height, padTop, padBottom } = layout;
 
     // Under the pointer, the list's scrolling included. It may go anywhere in the visible list
     // (a free one in the empty space under the last line too), keeping the list's padding from
     // its edges, and no further than the first and last place it may take.
-    const wanted = layout.top + pointerY - press.y + root.scrollTop - press.scroll;
-    const visibleTop = root.scrollTop + padTop;
-    const visibleBottom = root.scrollTop + root.clientHeight - padBottom - height;
+    const wanted = layout.top + pointerY - press.y + view.scrollTop - press.scroll;
+    const seen = view === root ? { top: root.scrollTop, bottom: root.scrollTop + root.clientHeight } : inside(root, view);
+    const visibleTop = seen.top + padTop;
+    const visibleBottom = seen.bottom - padBottom - height;
     const floor = free ? Infinity : restingTop(layout, hi);
     const highest = Math.min(Math.max(restingTop(layout, lo), visibleTop), floor);
     const lowest = Math.max(highest, Math.min(visibleBottom, floor));

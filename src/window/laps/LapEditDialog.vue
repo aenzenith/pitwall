@@ -12,6 +12,7 @@ import { language, t } from "../../lib/i18n";
 import { isWindows } from "../../lib/platform";
 import { blankLap, hasAgent, hasScript, KIND_HINTS, KIND_LABELS, KINDS, lapAgent, lapOf, refusalText, type Lap, type LapKind, type LapPlace, type LapView } from "../../lib/laps";
 import { partOf } from "../../lib/agentParts";
+import { clockText } from "../../lib/fuel";
 import { modeLabel, modelLabel, modelsOf, modesOf } from "../../lib/start";
 import { homePath } from "../../lib/format";
 import { api, rootPlace, snapshot } from "../../lib/store";
@@ -197,6 +198,23 @@ const scriptText = computed({
   set: (text: string) => (draft.script = { kind: "text", text }),
 });
 
+/* ---------- what an event brings ---------- */
+
+/** A made-up event's lines as the core writes them under the prompt (core/laps/events.rs), or the
+ * variables a script job finds instead. */
+const eventLines = computed(() => {
+  const when = draft.when;
+  if (when.kind !== "event" || !when.event) return null;
+  if (!hasAgent(draft.kind)) return ["PITWALL_EVENT", ...(when.event === "meeting" ? [] : ["PITWALL_EVENT_PROJECT"]), "PITWALL_EVENT_TIME"];
+  const lines = [`${t("core.laps.prompt.event.name")}: ${t(`laps.event.${when.event}.past`)}`];
+  const from = projects.value.find((p) => p.path === when.project) ?? project.value ?? projects.value[0];
+  if (when.event !== "meeting" && from) lines.push(`${t("core.laps.prompt.event.project")}: ${from.name}`);
+  lines.push(`${t("core.laps.prompt.event.time")}: ${clockText(Date.now(), language.value)}`);
+  if (when.event === "card") lines.push(`${t("core.laps.prompt.event.card")}: ${t("core.laps.sample.card")}`);
+  if (when.event === "ci") lines.push(`${t("core.laps.prompt.event.step")}: ${t("core.laps.sample.step")}`);
+  return lines;
+});
+
 /* ---------- saving ---------- */
 
 const busy = ref<"save" | "try" | null>(null);
@@ -218,6 +236,10 @@ function built(): Lap {
   else if (!lap.script) lap.script = { kind: "text", text: "" };
   if (lap.kind !== "scriptAgent") lap.gate.script = "none";
   if (lap.file !== null && !lap.file.trim()) lap.file = null;
+  if (lap.when.kind === "event") {
+    lap.daysOff = [];
+    lap.weekdaysOff = [];
+  }
   return lap;
 }
 
@@ -226,6 +248,10 @@ async function save(run: boolean): Promise<void> {
   if (!draft.name.trim()) {
     error.value = t("laps.edit.needName");
     void nextTick(() => nameInput.value?.focus());
+    return;
+  }
+  if (draft.when.kind === "event" && !draft.when.event) {
+    error.value = t("laps.edit.needEvent");
     return;
   }
   busy.value = run ? "try" : "save";
@@ -356,6 +382,11 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
           <textarea data-h="field" v-model="draft.prompt" class="textarea" rows="3" :placeholder="t('laps.edit.promptPlaceholder')"></textarea>
         </label>
 
+        <div v-if="eventLines" class="adds">
+          <span class="adds-label">{{ t(hasAgent(draft.kind) ? "laps.event.adds" : "laps.event.adds.script") }}</span>
+          <span v-for="line in eventLines" :key="line" class="mono">{{ line }}</span>
+        </div>
+
         <div class="field">
           <span class="label">{{ t("laps.fact.when") }}</span>
           <WhenField v-model:when="draft.when" v-model:weekdays-off="draft.weekdaysOff" :kind="draft.kind" :agent="agent" :account="draft.account" />
@@ -422,7 +453,7 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
   /* It scrolls, so it cuts what is drawn outside it: a field's focus ring (the system's, about
      3 px out) at its edges. Room for the ring inside it, taken back outside, leaves the fields
      where they were. */
-  flex: 0 1 528px;
+  flex: 0 1 584px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -465,6 +496,19 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
   white-space: nowrap;
   color: var(--text-soft);
   font-size: 11.5px;
+}
+
+.adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  margin-top: -4px;
+  font-size: 11.5px;
+  color: var(--text-soft);
+}
+
+.adds-label {
+  color: var(--text-muted);
 }
 
 .textarea.mono {

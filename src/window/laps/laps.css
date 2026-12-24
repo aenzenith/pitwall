@@ -60,7 +60,6 @@
 /* "İşi sil": red words with no box. */
 .control.danger {
   color: var(--crash-text);
-  padding-left: 4px;
 }
 
 /* A square button with an icon alone (⋯, ✕). */

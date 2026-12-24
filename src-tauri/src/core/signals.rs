@@ -14,6 +14,7 @@
 
 use chrono::{DateTime, Days, Local, NaiveDate, NaiveTime, TimeDelta, TimeZone, Timelike};
 
+use super::night::NightHeld;
 use super::*;
 use crate::deps::{CheckState, DepReport, ToolState};
 use crate::settings::{Notifications, QuietPeriod, Sounds, LONG_TURN_MINUTES};
@@ -66,6 +67,9 @@ pub enum SignalKind {
     LapDone,
     /// A lap's run failed, or the job paused itself after failures; `detail` is the job's name.
     LapFailed,
+    /// A job that waits for an event ran as often today as it may; `detail` is the job's name. Told
+    /// once a day, never to the phone.
+    LapFull,
     /// A new version of Pitwall waits for the user where it isn't installed at a quit
     /// (`Core::update_waits`); `detail` is the version. About no project: `path` is empty, and it
     /// never leaves for the phone.
@@ -90,6 +94,9 @@ pub enum SignalKind {
     /// grant opened. Always a banner, whatever Settings, quiet or the project's mute say, and never
     /// to the phone's channel; `detail` is the phone's name.
     PhoneActed,
+    /// The night shift is over (`night.rs`): one notice in the morning, its numbers its banner's.
+    /// About no project: `path` is empty.
+    NightDone,
 }
 
 /// One thing worth telling the user, as its source saw it.
@@ -144,7 +151,7 @@ impl SignalKind {
     /// A lap's run ended (`laps/`): its `detail` is the job's name, and its `path` may be a folder
     /// no listed project holds.
     pub fn is_laps(self) -> bool {
-        matches!(self, Self::LapDone | Self::LapFailed)
+        matches!(self, Self::LapDone | Self::LapFailed | Self::LapFull)
     }
 
     /// As serde writes it: `server-crashed`.
@@ -267,7 +274,7 @@ fn decide(settings: &Settings, signal: &Signal, quiet: bool, again: bool) -> Ver
         CardReview => (false, None),
         // Sent only when the job's own switches want a banner (`Lap::notify`); its sound is the
         // job's too, played by the laps through `sound`, so quiet holds it with the rest.
-        LapDone | LapFailed => (true, None),
+        LapDone | LapFailed | LapFull => (true, None),
         // Told once a version (`Core::update_waits`), with no switch of its own.
         Update => (true, None),
         // Each host's own boxes decided it before it came (`hosts.rs`); a red run and a review asked
@@ -279,6 +286,8 @@ fn decide(settings: &Settings, signal: &Signal, quiet: bool, again: bool) -> Ver
         MailNew => (true, Some(&sounds.mail_new)),
         CanvasReady => (own.canvas, None),
         PhoneActed => (true, None),
+        // The user started the shift: its one notice has no switch of its own.
+        NightDone => (true, None),
     };
     let sound = sound.filter(|id| !id.is_empty());
 
@@ -345,10 +354,13 @@ fn banner(signal: &Signal, paused: bool) -> Option<Banner> {
         CanvasReady => return None,
         // Worded by the phone's door (`signal_phone`).
         PhoneActed => return None,
+        // Worded by the shift (`night_tell`).
+        NightDone => return None,
         // The job's name; the project's (or the folder's) is the title.
         LapDone => t!("core.signal.lapDone", name = detail),
         LapFailed if paused => t!("core.signal.lapPaused", name = detail),
         LapFailed => t!("core.signal.lapFailed", name = detail),
+        LapFull => t!("core.signal.lapFull", name = detail),
     };
     Some(Banner { id: banner_id(signal), title: signal.name.clone(), body })
 }
@@ -417,7 +429,7 @@ fn clock_on(day: NaiveDate, minutes: u32) -> Option<u64> {
 }
 
 /// The next moment after `now` at which the local clock reads `minutes` into the day.
-fn next_at(now: u64, minutes: u32) -> Option<u64> {
+pub(super) fn next_at(now: u64, minutes: u32) -> Option<u64> {
     let today = local(now)?.date_naive();
     (0..=1).find_map(|days| clock_on(today.checked_add_days(Days::new(days))?, minutes).filter(|at| *at > now))
 }
@@ -493,8 +505,9 @@ pub(super) fn name_of(inner: &Inner, path: &str) -> String {
 /// for that turn, with those minutes as its `detail`. Only the hook tells when a turn began (a prompt sent, a question answered); a
 /// session known from its log alone is never told of. The first scan after launch only takes
 /// note, as it does of waiting turns.
-/// So does the first scan of an agent that just came on (`fresh`).
-pub(super) fn long_turns(inner: &mut Inner, sessions: &[SessionState], first: bool, fresh: &[Agent]) -> Vec<Signal> {
+/// So does the first scan of an agent that just came on (`fresh`), and what the night shift tells
+/// of in the morning (`night`).
+pub(super) fn long_turns(inner: &mut Inner, sessions: &[SessionState], first: bool, fresh: &[Agent], night: &NightHeld) -> Vec<Signal> {
     let now = now_ms();
     let minutes = inner.settings.notifications.turn_minutes();
     let after = u64::from(minutes) * 60 * 1000;
@@ -517,7 +530,7 @@ pub(super) fn long_turns(inner: &mut Inner, sessions: &[SessionState], first: bo
             continue;
         }
         inner.long_turns.insert(session.id.clone(), since);
-        if first || fresh.contains(&session.agent) {
+        if first || fresh.contains(&session.agent) || night.holds(SignalKind::ClaudeLongTurn, &session.id) {
             continue;
         }
         found.push(Signal { kind: SignalKind::ClaudeLongTurn, path: session.path.clone(), name: name_of(inner, &session.path), detail: Some(minutes.to_string()), agent: session.agent });
@@ -957,7 +970,7 @@ impl Core {
             // On the page's part of the agent whose fuel it is.
             FuelHigh => self.emit(CoreEvent::RevealFuel(agent)),
             CardReview => self.emit(CoreEvent::RevealPage("board")),
-            LapDone | LapFailed => self.emit(CoreEvent::RevealPage("laps")),
+            LapDone | LapFailed | LapFull => self.emit(CoreEvent::RevealPage("laps")),
             // The window, with the update's dialog over it.
             Update => self.emit(CoreEvent::RevealPage("update")),
             RunFailed | RunGreen | ReviewAsked | PrDone => self.emit(CoreEvent::RevealCheckpoint(path.to_string())),
@@ -967,6 +980,8 @@ impl Core {
             CanvasReady => self.emit(CoreEvent::RevealCanvas(detail.and_then(|detail| self.canvas_named(path, detail)))),
             // Settings › Telefon, where the phone is seen and cut off.
             PhoneActed => self.emit(CoreEvent::RevealPage("phone")),
+            // The window, with the shift's summary over it.
+            NightDone => self.emit(CoreEvent::RevealPage("night")),
         }
     }
 }
@@ -975,7 +990,8 @@ impl Core {
 mod tests {
     use super::*;
 
-    const KINDS: [SignalKind; 19] = [
+    const KINDS: [SignalKind; 21] = [
+        SignalKind::NightDone,
         SignalKind::CanvasReady,
         SignalKind::ClaudeAsking,
         SignalKind::ClaudePermission,
@@ -989,6 +1005,7 @@ mod tests {
         SignalKind::CardReview,
         SignalKind::LapDone,
         SignalKind::LapFailed,
+        SignalKind::LapFull,
         SignalKind::Update,
         SignalKind::RunFailed,
         SignalKind::RunGreen,

@@ -15,7 +15,7 @@ use crate::resolve::{detect_package_manager, PackageManager};
 
 pub struct Node;
 
-const LOCKS: [&str; 5] = ["pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock", "package-lock.json"];
+pub const LOCKS: [&str; 5] = ["pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock", "package-lock.json"];
 
 static RUNTIMES: [Runtime; 1] = [Runtime { name: "node", probe: "node -v", version: version_line, required: node_required, local: None, flavor: Flavor::Npm }];
 

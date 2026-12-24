@@ -327,6 +327,16 @@ impl Core {
         Ok(models)
     }
 
+    /// The MCP servers a Codex run in `path` would start with the account whose folder is `home`, the
+    /// project's own too, by their names (`config/read`); none when Codex doesn't say.
+    pub(super) fn codex_servers(&self, home: Option<&Path>, path: &str) -> Option<Vec<String>> {
+        let codex = crate::accounts::codex_sync::codex_program()?;
+        let folder = home.map(|home| home.to_string_lossy().into_owned());
+        let env: Vec<(&str, &str)> = folder.as_deref().map(|folder| (Agent::Codex.profile().account_var, folder)).into_iter().collect();
+        let asked = serde_json::json!({ "includeLayers": false, "cwd": path });
+        crate::agent::codex::servers_in(&crate::codex_hooks::ask_server(&codex, &env, home.unwrap_or(&self.cfg.codex_home), "config/read", asked)?)
+    }
+
     fn codex_models_held(&self, home: Option<&Path>) -> Option<super::sessions::ModelsRead> {
         self.sessions_cache().codex_models.get(&home.map(Path::to_path_buf)).cloned()
     }

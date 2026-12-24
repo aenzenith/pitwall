@@ -48,7 +48,7 @@ type Print = Vec<Option<(u128, u64)>>;
 
 /// Projects waiting for one thread to work through them, and whether that thread runs.
 #[derive(Default)]
-struct Queue {
+pub(super) struct Queue {
     paths: Mutex<HashSet<String>>,
     busy: AtomicBool,
 }
@@ -59,13 +59,13 @@ impl Queue {
     }
 
     /// Adds `paths`; true when the caller is to start the thread that works through them.
-    fn push(&self, paths: Vec<String>) -> bool {
+    pub(super) fn push(&self, paths: Vec<String>) -> bool {
         self.paths().extend(paths);
         !self.busy.swap(true, Ordering::SeqCst)
     }
 
     /// The working thread's next paths; `None` when there are none left, and the thread ends.
-    fn next(&self) -> Option<Vec<String>> {
+    pub(super) fn next(&self) -> Option<Vec<String>> {
         loop {
             let paths: Vec<String> = self.paths().drain().collect();
             if !paths.is_empty() {
@@ -324,11 +324,20 @@ impl Core {
         thread::spawn(move || {
             // `at` is when this attempt began.
             let scan = DepScan { at: started, ..deps::scan(ecosystem, &dir) };
+            core.lap_deps_scanned(&path, ecosystem.id(), &scan);
             core.deps_lock().scans.entry(path).or_default().insert(ecosystem.id().to_string(), scan);
             core.save_scans();
             core.deps_send();
         });
         Ok(())
+    }
+
+    /// When the last scan of `ecosystem` that listed the advisories began.
+    pub(super) fn deps_scanned_at(&self, path: &str, ecosystem: &str) -> Option<u64> {
+        let mut state = self.deps_lock();
+        self.load_scans(&mut state);
+        let scan = state.scans.get(path)?.get(ecosystem)?;
+        scan.details.as_ref()?.advisories.as_ref().map(|_| scan.at)
     }
 
     /// What the last scan of `ecosystem` listed: the outdated packages and the advisories its
@@ -371,6 +380,9 @@ impl Core {
         let key = job_key(path, id);
         {
             let mut inner = self.lock();
+            if inner.cleaned_now(path) {
+                return Err(t!("core.disk.cleaning"));
+            }
             if inner.jobs.contains_key(&key) || inner.supervisor.pending(&key) {
                 return Err(t!("core.error.depsRunning"));
             }
@@ -417,6 +429,9 @@ impl Core {
             });
         }
         self.deps_send();
+        if installed.is_some() {
+            self.disk_follow(path);
+        }
         let depends = installed.is_some_and(|ecosystem| {
             let state = self.deps_lock();
             let found = state.checked.get(path).into_iter().flat_map(|inspection| &inspection.migrations);
@@ -709,6 +724,12 @@ impl Core {
     }
 
     /* ---------- reports ---------- */
+
+    /// Some of the project's installed packages were deleted (`disk.rs`).
+    pub(super) fn deps_look_again(&self, path: &str) {
+        self.deps_inspect(path);
+        self.deps_send();
+    }
 
     fn deps_inspect(&self, path: &str) {
         self.deps_inspect_then(path, |_| {});

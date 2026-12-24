@@ -317,13 +317,21 @@ impl Core {
         if tabs.is_empty() {
             return Vec::new();
         }
+        // A card the night shift finished waits for the morning, and its session needn't hold its
+        // memory till then: it may rest, its finished turn not looked at too.
+        let night = self.night_done_cards();
+        let mut night_sessions: HashSet<String> = HashSet::new();
         let (carded_sessions, carded_tabs): (HashSet<String>, HashSet<u64>) = {
             let board = self.board();
-            let at_work = || board.cards.iter().filter(|card| matches!(card.column, board::Column::Claude | board::Column::Review));
+            let nights = |card: &&board::Card| card.column == board::Column::Review && night.contains(&card.id);
+            night_sessions.extend(board.cards.iter().filter(nights).filter_map(|card| card.session.clone()));
+            let at_work = || board.cards.iter().filter(|card| matches!(card.column, board::Column::Claude | board::Column::Review)).filter(|card| !nights(card));
             (at_work().filter_map(|card| card.session.clone()).collect(), at_work().filter_map(|card| card.terminal).collect())
         };
+        let over = |state: &SessionState| night_sessions.contains(&state.id) && state.phase == SessionPhase::Waiting && state.turn.is_some_and(|turn| turn.kind == crate::claude::TurnKind::Finished);
+        let phase = |state: &SessionState| if over(state) { SessionPhase::Idle } else { state.phase };
         let scanned: HashMap<String, (SessionPhase, u32, Option<u64>, bool, bool)> =
-            self.lock().scanned.iter().map(|state| (state.id.clone(), (state.phase, state.helping, state.since, state.hooked, state.turn_open))).collect();
+            self.lock().scanned.iter().map(|state| (state.id.clone(), (phase(state), state.helping, state.since, state.hooked, state.turn_open))).collect();
         let Some(table) = process::process_table() else {
             return Vec::new();
         };

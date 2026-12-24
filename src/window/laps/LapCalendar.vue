@@ -152,8 +152,8 @@ const resultRows = computed<ResultRow[]>(() => {
       const first = [...marks].sort((a, b) => a.due - b.due)[0];
       const kept = runs.value[row.lap]?.find((run) => run.id === first.id) ?? null;
       const lap = byId.value.get(row.lap);
-      let text = kept ? (summaries.value[kept.id] ?? reasonText(kept, lap?.gate.script ?? "none") ?? (kept.endedAt !== null ? runLength(kept.endedAt - kept.startedAt) : "")) : resultLabel(first.result);
-      if (marks.length > 1) text = t("laps.cal.together", { text: kept ? (reasonText(kept, lap?.gate.script ?? "none") ?? resultLabel(first.result)) : resultLabel(first.result), count: marks.length });
+      let text = kept ? (summaries.value[kept.id] ?? reasonText(kept, lap?.gate.script ?? "none", undefined, lap?.when) ?? (kept.endedAt !== null ? runLength(kept.endedAt - kept.startedAt) : "")) : resultLabel(first.result);
+      if (marks.length > 1) text = t("laps.cal.together", { text: kept ? (reasonText(kept, lap?.gate.script ?? "none", undefined, lap?.when) ?? resultLabel(first.result)) : resultLabel(first.result), count: marks.length });
       list.push({ key: `${row.lap}:${key}`, lap: row.lap, name: row.name, run: first.id, at: first.due, result: first.result, text });
     }
   }
@@ -182,7 +182,7 @@ const switchRows = computed<SwitchRow[]>(() => {
     else times = "";
     let sub: string | null = null;
     if (!row.off && left > 1 && (when?.kind === "every" || left > 3)) sub = isToday.value ? t("laps.cal.left", { count: left }) : t("laps.cal.runs", { count: left });
-    const weekly = !!when && when.kind !== "once" && when.kind !== "refill";
+    const weekly = !!when && when.kind !== "once" && when.kind !== "refill" && when.kind !== "event";
     list.push({ lap: row.lap, name: row.name, on: row.off === null, off: row.off, at: coming[0] ?? null, times, sub, weekly });
   }
   return list.sort((a, b) => (a.at ?? Number.MAX_SAFE_INTEGER) - (b.at ?? Number.MAX_SAFE_INTEGER));

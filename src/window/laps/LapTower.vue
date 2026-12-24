@@ -3,15 +3,19 @@ import { computed, nextTick, ref } from "vue";
 
 import ClaudeDot from "../../components/ClaudeDot.vue";
 import Icon from "../../components/Icon.vue";
+import { clockText } from "../../lib/fuel";
 import { parseKey, rowKey, useGroupReorder, type Drop } from "../../lib/groupReorder";
-import { t } from "../../lib/i18n";
-import { countdown, dayOffTag, lapAgent, markTone, phaseShort, phaseText, phaseTone, resultLabel, runMoment, scheduled, towerPart, type LapView, type RunMark } from "../../lib/laps";
+import { language, t } from "../../lib/i18n";
+import { countdown, dayOffTag, lapAgent, markTone, onEvent, phaseShort, phaseText, phaseTone, resultLabel, runMoment, scheduled, towerPart, whenText, type LapView, type RunMark } from "../../lib/laps";
+import { homePath } from "../../lib/format";
 import type { MenuPoint } from "../../lib/nativeMenu";
+import { snapshot } from "../../lib/store";
 
 /**
  * The tower (TN1): the jobs on the schedule in the user's order, numbered; Kalan counting down
  * each second (a run in progress says what it is at instead; the next moment of all in the laps'
- * orange within the hour); "Son 10" the last ten results as squares, the newest at the right,
+ * orange within the hour; a job that waits for an event, which has none, the time it last ran);
+ * under each name where and when it runs. "Son 10" the last ten results as squares, the newest at the right,
  * each opening that run's result; a run in progress opens its dialog on its terminal from its
  * words. The paused jobs and those that are off at the foot, dimmed. A row is picked whole; the
  * arrows move the pick. A row dragged moves among the rows of its own part (`move`), as the
@@ -27,9 +31,11 @@ type Row = {
   /** Its place in the order, for a job on the schedule; null for one paused or off. */
   place: number | null;
   tag: string | null;
+  /** Under its name: where it runs, or whose event it waits for, and when. */
+  sub: string;
   /** Kalan: the countdown, or what the run in progress is at (a short word for it: the column is
    * narrow; `full`, its whole words, as the tooltip); `why`, a longer word for a missing one. */
-  left: { text: string; live: "waiting" | "working" | null; soon: boolean; why?: string; full?: string };
+  left: { text: string; live: "waiting" | "working" | null; soon: boolean; why?: string; full?: string; past?: boolean };
   /** What stands in Son 10's place for a job off the schedule. */
   state: string | null;
   /** The kit's tick on the row's left, as every list's bar is the agent's alone (lib/hud/tick): a
@@ -45,6 +51,25 @@ type Row = {
  * laps' orange within the hour. */
 const soonest = computed(() => Math.min(...props.laps.filter((lap) => scheduled(lap) && !lap.running && lap.nextAt !== null).map((lap) => lap.nextAt as number)));
 
+/** `telemetry-api · CI kırmızıya dönünce`, `Her proje · Kart İncelenecek'e geçince`. */
+function subOf(lap: LapView): string {
+  const when = lap.when;
+  const text = whenText(when, lapAgent(lap));
+  if (when.kind !== "event") return `${lap.project ?? homePath(lap.folder)} · ${text}`;
+  if (when.event === "meeting") return text;
+  const from = when.project ? (snapshot.value?.projects.find((p) => p.path === when.project)?.name ?? t("laps.event.goneProject")) : t("laps.event.anyProject");
+  return `${from} · ${text}`;
+}
+
+/** When a job last ran, for one with no next moment: the time today, else the day. */
+function lastRun(lap: LapView): Row["left"] {
+  const ran = [...lap.last].reverse().find((mark) => mark.result !== "skipped");
+  if (!ran) return { text: "—", live: null, soon: false, full: t("laps.event.waiting") };
+  const at = runMoment(ran.due);
+  const today = new Date(ran.due).toDateString() === new Date(props.now).toDateString();
+  return { text: today ? clockText(ran.due, language.value) : at, live: null, soon: false, past: true, full: t("laps.event.last", { time: at }) };
+}
+
 const rows = computed<Row[]>(() => {
   let place = 0;
   return props.laps.map((lap) => {
@@ -58,13 +83,14 @@ const rows = computed<Row[]>(() => {
       const ms = lap.nextAt - props.now;
       left = { text: countdown(ms), live: null, soon: lap.nextAt === soonest.value && ms < 3_600_000 };
     } else if (on && lap.when.kind === "refill" && lap.noReading) left = { text: t("popover.fuel.unread"), live: null, soon: false, why: t("laps.reason.noReading") };
+    else if (on && onEvent(lap)) left = lastRun(lap);
     let state: string | null = null;
     if (lap.paused === "failures") state = t("laps.paused.failures", { count: Math.max(lap.streak, lap.pauseAfter ?? 0) });
     else if (lap.paused === "user") state = t("laps.paused.user");
     else if (!lap.on) state = t("laps.off");
     const tick = lap.running ? (phaseTone(lap.running) === "waiting" ? "wait" : "lap") : lap.review ? "wait" : null;
     const agent = tick !== "wait" ? undefined : lap.running ? lapAgent(lap) : (lap.by ?? "claude");
-    return { lap, place: on ? place : null, tag: dayOffTag(lap, props.today), left, state, tick, agent, squares };
+    return { lap, place: on ? place : null, tag: onEvent(lap) ? null : dayOffTag(lap, props.today), sub: subOf(lap), left, state, tick, agent, squares };
   });
 });
 
@@ -147,9 +173,12 @@ function squareLabel(mark: RunMark): string {
         <span v-else class="place idle"><Icon :name="row.lap.paused ? 'pause' : 'minus'" :size="11" /></span>
 
         <span class="job">
-          <span class="name" :title="row.lap.name">{{ row.lap.name }}</span>
-          <span v-if="row.lap.unread" class="unread" role="img" :aria-label="t('laps.unread', { count: row.lap.unread })" :title="t('laps.unread', { count: row.lap.unread })"></span>
-          <span v-if="row.tag" class="pill tag">{{ row.tag }}</span>
+          <span class="job-head">
+            <span class="name" :title="row.lap.name">{{ row.lap.name }}</span>
+            <span v-if="row.lap.unread" class="unread" role="img" :aria-label="t('laps.unread', { count: row.lap.unread })" :title="t('laps.unread', { count: row.lap.unread })"></span>
+            <span v-if="row.tag" class="pill tag">{{ row.tag }}</span>
+          </span>
+          <span class="sub" :title="row.sub"><Icon :name="onEvent(row.lap) ? 'zap' : 'clock'" :size="11" class="sub-icon" /><span class="sub-text">{{ row.sub }}</span></span>
         </span>
 
         <!-- A run in progress: its words open its dialog, on its terminal; the row still picks. -->
@@ -164,7 +193,7 @@ function squareLabel(mark: RunMark): string {
           <ClaudeDot :live="{ phase: row.left.live ?? 'working', text: row.left.text }" />
           <span class="left-text">{{ row.left.text }}</span>
         </span>
-        <span v-else :class="['left', { soon: row.left.soon, live: row.left.live, said: row.left.why }]" :title="row.left.why ?? row.left.full">
+        <span v-else :class="['left', { soon: row.left.soon, live: row.left.live, said: row.left.why, past: row.left.past }]" :title="row.left.why ?? row.left.full">
           <ClaudeDot v-if="row.left.live" :live="{ phase: row.left.live, text: row.left.text }" />
           <span class="left-text">{{ row.left.text }}</span>
         </span>
@@ -324,9 +353,36 @@ function squareLabel(mark: RunMark): string {
 
 .job {
   display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.job-head {
+  display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+.sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.sub-icon {
+  flex-shrink: 0;
+}
+
+.sub-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .name {
@@ -414,6 +470,11 @@ function squareLabel(mark: RunMark): string {
 }
 
 /* Why there is no countdown, in words. */
+/* When it last ran, where the others count down: quieter than a time that is still to come. */
+.left.past {
+  color: var(--text-subtle);
+}
+
 .left.said {
   font-family: var(--font);
   font-size: 12px;

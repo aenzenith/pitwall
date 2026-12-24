@@ -880,7 +880,7 @@ pub fn refill_in(state: &UsageState, windows: &[&str]) -> Option<u64> {
 }
 
 /// `Fuel::refill_after` of one reading.
-fn refill_after_cut(state: &UsageState, cut: u64, now: u64) -> Option<u64> {
+pub(crate) fn refill_after_cut(state: &UsageState, cut: u64, now: u64) -> Option<u64> {
     let windows = &state.usage.as_ref()?.windows;
     let ahead = |window: &Window| window.resets_at.and_then(|at| u64::try_from(at).ok()).filter(|at| *at > now);
     let out = windows.iter().filter(|window| matches!(window.id.as_str(), "five_hour" | "seven_day") && window.used >= 99.5);

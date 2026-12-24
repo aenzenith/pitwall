@@ -1401,6 +1401,12 @@ void main(){
           if (ce.scrollTop + ce.clientHeight >= ce.scrollHeight - 1) it.clip[3] += 12;
         }
       } else it.clip = null;
+      // A dialog on its way to a new size (data-growing: lib/slide's useGrow, the Overview's call)
+      // has what it will hold laid out past its edges already: nothing of it is drawn out there.
+      if (it.root && it.root !== it.el && it.root.dataset.growing !== undefined && it.root.dataset.hroot === "dialog") {
+        const g = it.root.getBoundingClientRect(), c = it.clip;
+        it.clip = c ? [Math.max(c[0], g.left), Math.max(c[1], g.top), Math.min(c[2], g.right), Math.min(c[3], g.bottom)] : [g.left, g.top, g.right, g.bottom];
+      }
       // A list's own data-hclip clips its selection light along the way it scrolls (a row of tabs
       // across, a long list down); one that doesn't scroll keeps its light whole.
       it.lockClip = it.clip;

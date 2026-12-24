@@ -71,7 +71,7 @@ impl Core {
 
     /// "Remove from Pitwall": the project is no added one and no favourite any more. A VS Code
     /// window that has it open, or a server of it that runs, still shows it, as for any project.
-    pub fn remove_project(&self, path: &str) {
+    pub fn remove_project(self: &Arc<Self>, path: &str) {
         self.registry.set_favourite(Favourite { path: path.to_string(), name: folder_name(path) }, false);
         self.reload_favourites();
         {
@@ -82,6 +82,7 @@ impl Core {
         }
         self.save_settings();
         self.notify();
+        self.capture_let_go(path);
     }
 
     /// The favourites read again after a write of Pitwall's own, each kept among the added
@@ -346,6 +347,7 @@ impl Core {
             project.chat_trusted = inner.settings.project(path).chat_trusted;
             // Nor its mail rules, which are Posta's commands' alone (`core/mail/`).
             project.mail = inner.settings.project(path).mail;
+            project.capture = project.capture.map(crate::settings::ProjectCapture::checked);
             // Nor what a newer Pitwall keeps there for its later agents (`agentStarts`): the form
             // says the known agents' parts alone.
             project.agent_starts = crate::agent::antigravity::merge_project_starts(project.agent_starts.as_ref(), inner.settings.project(path).agent_starts.as_ref());

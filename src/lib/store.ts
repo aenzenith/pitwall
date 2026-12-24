@@ -20,12 +20,14 @@ import type {
   WhatsNew,
   DepReport,
   DepScanDetails,
+  DiskState,
   ExtensionStatus,
   Folder,
   Fuel,
   LinkSuggestion,
   NewImage,
   Project,
+  ProjectCapture,
   ProjectSettings,
   RadioCall,
   RootPlace,
@@ -79,6 +81,7 @@ import type {
   MailView,
 } from "./types";
 import type { CalendarDay, DayRow, Lap, LapKind, LapResult, LapRun, LapsState, LapTerminal, LapWhen } from "./laps";
+import type { CaptureMeans, CaptureSent, CaptureTry, CaptureView, CaptureWhy } from "./beforeAfter";
 import type { Found } from "./explorer";
 import type { ChatAnswer, ChatBuffer, ChatControl, ChatInterruptReceipt, ChatOlder, ChatOutgoing, ChatPictures, ChatSettings, SessionsMeta, SessionsMetaPatch } from "./chat/wire";
 import type { VoiceModel, VoiceStatus } from "./chat/voice";
@@ -579,6 +582,11 @@ export const api = {
   depsScan: (path: string, ecosystem: string) => invoke("deps_scan", { path, ecosystem }),
   /** What the last scan of one ecosystem listed; null for one kept from before it was listed. */
   depsScanDetails: (path: string, ecosystem: string) => invoke<DepScanDetails | null>("deps_scan_details", { path, ecosystem }),
+  /** The Garage's Disk tab: the folders that can be made again and what they take. */
+  diskState: () => invoke<DiskState>("disk_state"),
+  diskMeasure: () => invoke("disk_measure"),
+  /** Deletes the folders for good, each once every check passed again; ends with the last one. */
+  diskClean: (ids: string[]) => invoke("disk_clean", { ids }),
   markSeen: (path: string) => invoke("mark_seen", { path }),
   /** One session's tab looked at: its finished turn is seen, though a prompt elsewhere in its project holds the project's look back. */
   markSessionSeen: (id: string) => invoke("mark_session_seen", { id }),
@@ -683,6 +691,20 @@ export const api = {
   /** `index`: its place among the project's cards in `column`, counted without it. */
   boardMove: (id: string, column: BoardColumn, index: number) => invoke("board_move", { id, column, index }),
   boardDelete: (id: string) => invoke("board_delete", { id }),
+  /** The cards' pages from before and after their work (lib/beforeAfter). */
+  captures: () => invoke<CaptureView[]>("captures"),
+  /** One of a card's pictures, as a `data:` URL; null: it isn't there. */
+  capturePicture: (card: string, at: number, which: "before" | "after") => invoke<string | null>("capture_picture", { card, at, which }),
+  captureAgain: (card: string) => invoke("capture_again", { card }),
+  /** Opens the page in the browser; else why not. */
+  captureOpen: (card: string, at: number) => invoke<CaptureWhy | null>("capture_open", { card, at }),
+  captureSend: (card: string, at: number, image: string, note: string) => invoke<CaptureSent>("capture_send", { card, at, image, note }),
+  captureMeans: (path: string) => invoke<CaptureMeans>("capture_means", { path }),
+  /** Opens each of the pages once, keeping nothing. */
+  captureTry: (path: string, wanted: ProjectCapture) => invoke<CaptureTry[]>("capture_try", { path, wanted }),
+  /** Answers once the sign-in window is closed; else why it couldn't be opened. */
+  captureSignIn: (path: string, page: string) => invoke<CaptureWhy | null>("capture_sign_in", { path, page }),
+  captureForget: (path: string) => invoke<boolean>("capture_forget", { path }),
   /** Starts a Claude session in a new Pitwall terminal with the card's text (`plan`: in plan mode).
    * `continue`: the session the card holds goes on instead; one that still runs opens no terminal (null).
    * `start`: the model and the mode chosen for a new session; without it, the project's own. */
@@ -1041,6 +1063,16 @@ export const api = {
   /** "Give now" on a card that waits: given at once with what was chosen for it; null when it
    * no longer waits (the core gave it a moment ago). */
   boardGiveNow: (id: string, size: { cols: number; rows: number } | null = null) => invoke<TerminalView | null>("board_give_now", { id, cols: size?.cols, rows: size?.rows }),
+  /** The night shift (core/night.rs, lib/nightShift). */
+  nightState: () => invoke<import("./nightShift").NightState>("night_state"),
+  /** What a card of each project up next may take with each agent that is on. */
+  nightEstimates: () => invoke<import("./nightShift").CardEstimate[]>("night_estimates"),
+  nightStart: (rules: import("./nightShift").NightRules, cards: Array<{ card: string; start: AgentStartChoice; second: boolean }>) => invoke("night_start", { rules, cards }),
+  nightStopping: (stopping: boolean) => invoke("night_stopping", { stopping }),
+  nightEnd: () => invoke("night_end"),
+  nightDrop: (card: string) => invoke("night_drop", { card }),
+  /** Its summary was looked at: it doesn't come up again by itself. */
+  nightSeen: () => invoke("night_seen"),
   /** Pitwall's hook in Codex's `hooks.json`; Codex runs it once the user trusted it in `/hooks`. */
   installCodexHook: () => invoke("install_codex_hook"),
   uninstallCodexHook: () => invoke("uninstall_codex_hook"),

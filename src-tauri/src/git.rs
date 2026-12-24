@@ -75,6 +75,80 @@ pub fn read_command(path: &str) -> Command {
     command
 }
 
+/// What Git knows of a folder that is about to be deleted (`core/disk.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// It ignores the folder whole and tracks nothing in it.
+    Ignored,
+    /// It tracks something in it.
+    Tracked,
+    /// It neither tracks nor ignores it: what is in it may be the user's own, not committed yet.
+    Unignored,
+    /// No repository holds the folder.
+    NoGit,
+    /// One does, and couldn't be asked.
+    Unknown,
+}
+
+/// How Git stands to the folder `name` in `parent`, asked of every repository above it (a worktree
+/// or a submodule, whose `.git` is a file, is one). What it tracks is told by what its paths lead to
+/// on this disk, never by how they are written: on a disk that doesn't tell letter cases apart an
+/// index that says `Vendor/` holds the files of `vendor/`.
+pub fn standing(parent: &Path, name: &str) -> Standing {
+    let folder = parent.join(name);
+    let Some(id) = crate::disk::id_of(&folder) else {
+        return Standing::Unknown;
+    };
+    let ask = |top: &Path, args: &[&std::ffi::OsStr]| {
+        let mut command = read_command(top.to_str()?);
+        for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX"] {
+            command.env_remove(name);
+        }
+        crate::process::output_within(command.args(args), STATUS_LIMIT).ok()
+    };
+
+    let mut ignored = None;
+    for top in parent.ancestors() {
+        match std::fs::symlink_metadata(top.join(".git")) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return Standing::Unknown,
+            Ok(_) => {}
+        }
+        let Some(listed) = ask(top, &["ls-files".as_ref(), "--cached".as_ref(), "-z".as_ref()]).filter(|output| output.status.success()) else {
+            return Standing::Unknown;
+        };
+        let mut looked = std::collections::HashSet::new();
+        for path in listed.stdout.split(|byte| *byte == 0) {
+            let path = String::from_utf8_lossy(path);
+            let mut end = 0;
+            for part in path.split('/') {
+                end += part.len();
+                if part.eq_ignore_ascii_case(name) && looked.insert(path[..end].to_string()) && crate::disk::id_of(&top.join(&path[..end])) == Some(id) {
+                    return Standing::Tracked;
+                }
+                end += 1;
+            }
+        }
+        // Whether it is ignored is the innermost repository's word.
+        if ignored.is_none() {
+            let Ok(within) = folder.strip_prefix(top) else {
+                return Standing::Unknown;
+            };
+            let said = ask(top, &["check-ignore".as_ref(), "-q".as_ref(), "--".as_ref(), within.as_os_str()]).and_then(|output| output.status.code());
+            ignored = Some(match said {
+                Some(0) => true,
+                Some(1) => false,
+                _ => return Standing::Unknown,
+            });
+        }
+    }
+    match ignored {
+        Some(true) => Standing::Ignored,
+        Some(false) => Standing::Unignored,
+        None => Standing::NoGit,
+    }
+}
+
 /// `git fetch` in the repository at `path`, from its branch's remote, for the commits coming in.
 /// It moves the remote-tracking branches alone: no local branch, the index or the work tree.
 /// Nothing asks for anything: git's own prompt is off, a credential manager shows no window, and

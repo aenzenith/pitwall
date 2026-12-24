@@ -421,7 +421,7 @@ impl Core {
     /// the session ends or it calls `board_note`, as a card given from the board does. Never for
     /// a session that can't be told or one of the laps' layer (`radio_lap_layer`), nor while the
     /// session holds a card with it already, nor a card the board's file says waits.
-    pub(super) fn radio_board_take(&self, agent: Agent, project: &ProjectView, session: Option<&str>, args: &Value) -> Outcome {
+    pub(super) fn radio_board_take(self: &Arc<Self>, agent: Agent, project: &ProjectView, session: Option<&str>, args: &Value) -> Outcome {
         let Some(session) = session else {
             return refused(NO_SESSION);
         };
@@ -476,6 +476,7 @@ impl Core {
 
         board.take(&id, session, start, busy, ran, now);
         self.board_changed(board);
+        self.eye_base(&id, &project.path);
         let column = column_name(Column::Claude, agent);
         let reply = format!("You took the card \"{title}\": it is in \"{column}\" now, and goes to \"To review\" when this turn ends. Say what you did with board_note.");
         (Reply::ok(reply), CallResult::Taken { title, agent })
@@ -558,7 +559,12 @@ impl Core {
                     return refused(why);
                 }
                 match self.board_add_by(&project.path, &title, note, &[], Some(agent)) {
-                    Ok(card) => card,
+                    Ok(card) => {
+                        if !delta {
+                            self.radio_lap_card(agent, project, session, &card.id);
+                        }
+                        card
+                    }
                     Err(error) => return refused(error),
                 }
             }

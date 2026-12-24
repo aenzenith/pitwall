@@ -125,11 +125,13 @@ struct Events {
     code: bool,
     /// New mail in Posta (`mail/`): the project's name, or "Posta", alone.
     mail: bool,
+    /// The night shift is over (`night.rs`): that alone, no project and no card.
+    night: bool,
 }
 
 impl Default for Events {
     fn default() -> Self {
-        Self { asked: true, permission: true, finished: false, crashed: true, fuel: true, card: false, lap_done: false, lap_failed: false, code: false, mail: false }
+        Self { asked: true, permission: true, finished: false, crashed: true, fuel: true, card: false, lap_done: false, lap_failed: false, code: false, mail: false, night: false }
     }
 }
 
@@ -147,6 +149,7 @@ impl Events {
             "lapFailed" => self.lap_failed,
             "code" => self.code,
             "mail" => self.mail,
+            "night" => self.night,
             _ => false,
         }
     }
@@ -162,7 +165,7 @@ pub(super) fn is_box(word: &str) -> bool {
 }
 
 /// The boxes' words, as `Events` writes them and a phone's `push.set` names them.
-const BOXES: &[&str] = &["asked", "permission", "finished", "crashed", "fuel", "card", "lapDone", "lapFailed", "code", "mail"];
+const BOXES: &[&str] = &["asked", "permission", "finished", "crashed", "fuel", "card", "lapDone", "lapFailed", "code", "mail", "night"];
 
 /// One of the events offered: what a webhook is told it is, the key of its text, its box and
 /// whether that is ticked.
@@ -195,6 +198,7 @@ fn offer(signal: &Signal, events: &Events) -> Option<Offer> {
         SignalKind::PrDone => ("pr-done", "phone.event.prDone", "code"),
         // The bound project's name, or "Posta": never a sender, a subject or an address.
         SignalKind::MailNew => ("mail-new", "phone.event.mailNew", "mail"),
+        SignalKind::NightDone => ("night-done", "phone.event.nightDone", "night"),
         _ => return None,
     };
     let ticked = events.ticked(word);
@@ -966,7 +970,7 @@ mod tests {
         let core = core_in(tmp.path());
         let (address, requests) = listener(200, "");
 
-        let all = Events { asked: true, permission: true, finished: true, crashed: true, fuel: true, card: true, lap_done: true, lap_failed: true, code: true, mail: true };
+        let all = Events { asked: true, permission: true, finished: true, crashed: true, fuel: true, card: true, lap_done: true, lap_failed: true, code: true, mail: true, night: true };
         // Set as it is, whatever moments this system offers: the gate is the same on each.
         let set = |on: bool, when: When, events: Events| {
             let config = PhoneConfig { on, channel: Channel::Webhook, webhook_url: address.clone(), when, events, ..PhoneConfig::default() };

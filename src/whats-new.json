@@ -4,6 +4,111 @@
     {
       "kind": "new",
       "title": {
+        "en": "Night shift",
+        "tr": "Gece vardiyası",
+        "de": "Nachtschicht",
+        "es": "Turno de noche",
+        "ru": "Ночная смена",
+        "ja": "夜勤",
+        "zh-Hans": "夜班"
+      },
+      "body": {
+        "en": "Line up your cards before bed and Pitwall hands them out one by one through the night. In the morning you see what's ready to review and what's waiting for you.",
+        "tr": "Yatmadan kartlarını sıraya diz, Pitwall gece boyunca teker teker ajanlara versin. Sabah neyin incelemeye hazır olduğunu, neyin seni beklediğini görürsün.",
+        "de": "Reih abends deine Karten auf, und Pitwall vergibt sie nachts eine nach der anderen. Morgens siehst du, was fertig zum Prüfen ist und was auf dich wartet.",
+        "es": "Deja tus tarjetas en fila antes de dormir y Pitwall las irá entregando durante la noche. Por la mañana ves qué está listo para revisar y qué te espera.",
+        "ru": "Выстройте карточки перед сном, и Pitwall ночью раздаст их агентам одну за другой. Утром вы увидите, что готово к проверке, а что ждёт вас.",
+        "ja": "寝る前にカードを並べておくと、Pitwall が夜のあいだに 1 枚ずつエージェントへ渡します。朝には、確認できるものと返事を待っているものがひと目でわかります。",
+        "zh-Hans": "睡前把卡片排好，Pitwall 会在夜里一张一张交给智能体。早上起来就能看到哪些可以检查了，哪些在等你。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Before and after, side by side",
+        "tr": "İşin öncesi ve sonrası yan yana",
+        "de": "Vorher und nachher nebeneinander",
+        "es": "El antes y el después, lado a lado",
+        "ru": "До и после — рядом",
+        "ja": "作業の前と後を並べて比較",
+        "zh-Hans": "改动前后，并排对比"
+      },
+      "body": {
+        "en": "Pick a few pages of a project and Pitwall captures them when you give a card and when it's done. Compare the two in the card's review, circle what's off and send it back to the agent.",
+        "tr": "Projenin birkaç sayfasını seç, Pitwall kartı verirken ve iş bitince görüntülerini çeksin. İkisini kartın incelemesinde karşılaştırır, beğenmediğin yeri işaretleyip ajana gönderirsin.",
+        "de": "Wähl ein paar Seiten eines Projekts, und Pitwall nimmt sie auf, wenn du eine Karte vergibst und wenn sie fertig ist. Vergleich beide beim Prüfen, kreis ein, was nicht passt, und schick es dem Agenten zurück.",
+        "es": "Elige unas páginas del proyecto y Pitwall las captura cuando asignas una tarjeta y cuando está lista. Compáralas al revisarla, rodea lo que no te convence y envíaselo al agente.",
+        "ru": "Выберите несколько страниц проекта, и Pitwall снимет их, когда вы отдаёте карточку и когда работа готова. Сравните их при проверке, обведите, что не так, и отправьте агенту.",
+        "ja": "プロジェクトのページを選んでおくと、カードを渡すときと完了したときに Pitwall が撮影します。レビューで見比べて、気になる所を囲んでエージェントに送れます。",
+        "zh-Hans": "选好项目的几个页面，Pitwall 会在交出卡片时和完成后各截一次图。在审查时对比两张图，圈出不满意的地方，直接发回给智能体。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "A second look at a finished card",
+        "tr": "Biten karta ikinci göz",
+        "de": "Ein zweiter Blick auf fertige Karten",
+        "es": "Una segunda mirada a cada tarjeta",
+        "ru": "Второй взгляд на готовую карточку",
+        "ja": "終わったカードにセカンドルック",
+        "zh-Hans": "给完成的卡片多一双眼睛"
+      },
+      "body": {
+        "en": "Let the other agent read what a card changed before you call it done. Tick the findings that matter and send them back to be fixed.",
+        "tr": "Bir kartı bitirmeden önce değişikliğini öteki ajana okutabilirsin. Önemli bulduklarını işaretler, düzeltilmesi için geri gönderirsin.",
+        "de": "Lass den anderen Agenten lesen, was eine Karte geändert hat, bevor du sie abhakst. Was dir wichtig ist, schickst du zum Korrigieren zurück.",
+        "es": "Antes de dar una tarjeta por hecha, deja que el otro agente lea lo que cambió. Marca lo que importa y envíalo para que se corrija.",
+        "ru": "Прежде чем закрыть карточку, дайте другому агенту прочитать её изменения. Отметьте важное и отправьте на исправление.",
+        "ja": "完了にする前に、カードの変更をもう一方のエージェントに読んでもらえます。気になる指摘を選んで、直してもらいましょう。",
+        "zh-Hans": "在把卡片标为完成之前，可以让另一个智能体看看它改了什么。勾选重要的发现，发回去修改。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Laps that wait for an event",
+        "tr": "Olay bekleyen turlar",
+        "de": "Runden, die auf ein Ereignis warten",
+        "es": "Vueltas que esperan un evento",
+        "ru": "Круги, которые ждут события",
+        "ja": "イベントを待つラップ",
+        "zh-Hans": "等待事件的定时任务"
+      },
+      "body": {
+        "en": "A lap can now start when CI turns red, a server crashes or a card reaches To review. You choose how often it may run.",
+        "tr": "Turlar artık CI kırmızıya dönünce, sunucu çökünce ya da bir kart İncelenecek'e geçince de başlayabiliyor. Ne sıklıkta çalışacağını sen seçiyorsun.",
+        "de": "Eine Runde kann jetzt starten, wenn die CI rot wird, ein Server abstürzt oder eine Karte zu prüfen ist. Wie oft sie laufen darf, bestimmst du.",
+        "es": "Una vuelta ya puede empezar cuando la CI se pone en rojo, un servidor se cae o una tarjeta pasa a Por revisar. Tú decides cada cuánto.",
+        "ru": "Теперь круг может начаться, когда CI стал красным, упал сервер или карточка ушла на проверку. Как часто он запускается, решаете вы.",
+        "ja": "CI が失敗したとき、サーバーが落ちたとき、カードがレビュー待ちに移ったときにもラップを始められます。実行の頻度は自分で決められます。",
+        "zh-Hans": "CI 变红、服务器崩溃或卡片进入待审查时，定时任务现在也能自动开始。多久运行一次由你决定。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Free up disk space in the Garage",
+        "tr": "Garaj'dan diskte yer aç",
+        "de": "Speicherplatz in der Garage freigeben",
+        "es": "Libera espacio desde el Garaje",
+        "ru": "Освободите место на диске в Гараже",
+        "ja": "ガレージでディスクの空きを増やせます",
+        "zh-Hans": "在车库中释放磁盘空间"
+      },
+      "body": {
+        "en": "The new Disk tab shows how much your projects' build folders and packages take. Pick the ones you don't need and Pitwall deletes them, skipping anything in use.",
+        "tr": "Yeni Disk sekmesi, projelerinin derleme klasörleriyle paketlerinin ne kadar yer tuttuğunu gösterir. Gerekmeyenleri seçersin, Pitwall siler; kullanımda olana dokunmaz.",
+        "de": "Der neue Tab „Speicher“ zeigt, wie viel Platz Build-Ordner und Pakete deiner Projekte belegen. Wähle aus, was du nicht brauchst, und Pitwall löscht es. Was gerade benutzt wird, bleibt.",
+        "es": "La nueva pestaña Disco muestra cuánto ocupan las carpetas de compilación y los paquetes de tus proyectos. Elige lo que no necesitas y Pitwall lo borra, sin tocar lo que esté en uso.",
+        "ru": "Новая вкладка «Диск» показывает, сколько занимают папки сборки и пакеты ваших проектов. Выберите лишнее, и Pitwall удалит его, не трогая то, что используется.",
+        "ja": "新しい「ディスク」タブで、プロジェクトのビルドフォルダやパッケージの容量がわかります。不要なものを選ぶと Pitwall が削除し、使用中のものには触れません。",
+        "zh-Hans": "新的“磁盘”标签页会显示各项目的构建文件夹和依赖包占用多少空间。选出不需要的，Pitwall 会将其删除，正在使用的不会动。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Closing a canvas asks in plain sight",
         "tr": "Tuval kapanırken soru artık ortada",
         "de": "Beim Schließen eines Canvas fragt Pitwall gut sichtbar nach",

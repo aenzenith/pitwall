@@ -25,10 +25,10 @@ const FILE: &str = "continues.json";
 /// Every how many ticks the logs are looked at and what is due goes, one session at a time.
 const LOOK: u64 = 5;
 /// How long after a refill a session goes on: the agent's own servers have it by then.
-const AFTER_REFILL_MS: u64 = 60_000;
+pub(super) const AFTER_REFILL_MS: u64 = 60_000;
 /// How long after its moment one is still given; past it (the Mac slept, Pitwall was closed, a
 /// dialog stayed up) it is let go, and the session shows as cut again.
-const LATE_MS: u64 = 30 * 60_000;
+pub(super) const LATE_MS: u64 = 30 * 60_000;
 /// How long a cut stands: this long after its refill, or after the cut where no refill is known.
 const STANDS_AFTER_MS: u64 = 12 * 3_600_000;
 const STANDS_MS: u64 = 24 * 3_600_000;
@@ -38,6 +38,9 @@ const JUST_GONE: Duration = Duration::from_secs(60);
 const WAKES: Duration = Duration::from_secs(90);
 /// A session whose log isn't found is looked for again after this.
 const NO_LOG: Duration = Duration::from_secs(30);
+/// What was read of a session outside the panel's tabs (a board card's) is kept this long after it
+/// was last asked for.
+const READ_KEPT: Duration = Duration::from_secs(120);
 /// How long after its refill an agent that goes on by itself is left to it.
 const OWN_LATE_MS: u64 = 5 * 60_000;
 
@@ -206,7 +209,7 @@ impl Core {
         let moved = {
             let mut inner = self.lock();
             let held = &mut inner.continues;
-            held.reads.retain(|(agent, session), _| sessions.iter().any(|(known, id, _)| known == agent && id == session));
+            held.reads.retain(|(agent, session), read| read.looked.elapsed() < READ_KEPT || sessions.iter().any(|(known, id, _)| known == agent && id == session));
             held.gone.retain(|_, (_, when)| when.elapsed() < JUST_GONE);
             let moved = held.cuts != cuts;
             held.cuts = cuts;
@@ -217,6 +220,12 @@ impl Core {
         }
     }
 
+    /// Where `session` stands cut by its limit, while that cut stands at `now`. Takes the core's
+    /// lock, and may read the end of its log.
+    pub(super) fn cut_now(&self, agent: Agent, session: &str, now: u64) -> Option<LimitCut> {
+        self.cut_of(agent, session).filter(|cut| stands(cut, now))
+    }
+
     /// Whether `session` stands where its limit cut it: from what was last read while its log
     /// didn't change.
     fn cut_of(&self, agent: Agent, session: &str) -> Option<LimitCut> {
@@ -225,7 +234,12 @@ impl Core {
         let changed = |log: &Path| fs::metadata(log).and_then(|meta| meta.modified()).ok();
         let log = match known {
             Some((Some(log), before, _, cut)) => match changed(&log) {
-                Some(now) if Some(now) == before => return cut,
+                Some(now) if Some(now) == before => {
+                    if let Some(read) = self.lock().continues.reads.get_mut(&key) {
+                        read.looked = Instant::now();
+                    }
+                    return cut;
+                }
                 Some(_) => Some(log),
                 None => agent.module().log(self, session),
             },

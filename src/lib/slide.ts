@@ -24,8 +24,12 @@ export function stillMotion(): boolean {
  * The box they sit in, as tall as they are (`[data-slide-box]`), grows or shrinks along with them
  * rather than at once, and shows no scrollbar meanwhile: a card on its way would otherwise stick
  * out of a box already shrunk, or be cut off by it.
+ *
+ * `by` "top": moved by `top` and `left` (each `position: relative`) rather than by a transform. A
+ * transform is drawn ahead of the page, and the kit's plates on it (a field, a button) then trail
+ * its words by a frame.
  */
-export function useSlide(root: Ref<HTMLElement | null>, order: WatchSource<unknown>): void {
+export function useSlide(root: Ref<HTMLElement | null>, order: WatchSource<unknown>, by: "transform" | "top" = "transform"): void {
   let places = new Map<string, DOMRect>();
   let heights = new Map<HTMLElement, number>();
   const sliding = new WeakMap<HTMLElement, Animation>();
@@ -80,7 +84,8 @@ export function useSlide(root: Ref<HTMLElement | null>, order: WatchSource<unkno
         const dx = from.left - to.left;
         const dy = from.top - to.top;
         if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
-        sliding.set(el, el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], SLIDE));
+        const way = by === "top" ? [{ top: `${dy}px`, left: `${dx}px` }, { top: "0px", left: "0px" }] : [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }];
+        sliding.set(el, el.animate(way, SLIDE));
       });
 
       boxes.forEach((box, i) => {

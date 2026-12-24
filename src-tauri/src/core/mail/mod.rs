@@ -41,6 +41,7 @@ pub use accounts::ImapForm;
 pub use outbox::{MailDraft, OutboxView, ParkFailure};
 pub(super) use pilot::LIST_MOST as PILOT_MAILS;
 pub use read::{MailBody, MailItem, MailList, MailScope};
+pub(super) use tools::language;
 pub use tools::{Contact, Digest, MailPlace, MoveDone, MoveTarget, SavedAll, Unsubscribed};
 
 /// The newest messages of an INBOX (and of a folder shown) kept in memory.

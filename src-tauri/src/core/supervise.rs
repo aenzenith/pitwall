@@ -71,6 +71,16 @@ impl Supervisor {
         self.starting.contains_key(key) || self.restarts.contains_key(key)
     }
 
+    /// `key` starts, waits to come back, or has something of an earlier run left.
+    pub(super) fn holds(&self, key: &str) -> bool {
+        self.pending(key) || self.lingering.values().any(|(held, _)| held == key)
+    }
+
+    /// `holds`, of any key that begins with `start` (a project's commands).
+    pub(super) fn holds_under(&self, start: &str) -> bool {
+        self.starting.keys().chain(self.restarts.keys()).chain(self.lingering.values().map(|(held, _)| held)).any(|held| held.starts_with(start))
+    }
+
     /// Paths of dev servers with a start under way or a restart waiting.
     pub(super) fn pending_servers(&self) -> Vec<String> {
         let keys = self.starting.keys().chain(self.restarts.keys());
@@ -174,6 +184,11 @@ impl Core {
     pub(super) fn begin_start(&self, unit: &Unit) -> Option<Start<'_>> {
         let mut inner = self.lock();
         if inner.disposed || current(&inner, unit).is_some() {
+            return None;
+        }
+        // One of the project's folders is being deleted (`disk.rs`).
+        let (Unit::Server(path) | Unit::Command(path, _)) = unit;
+        if inner.cleaned_now(path) {
             return None;
         }
 

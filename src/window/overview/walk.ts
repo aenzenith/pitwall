@@ -6,6 +6,7 @@
 import { computed, ref, watch } from "vue";
 
 import { lanes, lapList, radio } from "../../lib/overview";
+import type { Mark } from "../../lib/beforeAfter";
 import { board, panelPlace, sessions } from "../../lib/store";
 import { answer, asks, call, callFor, type Call } from "./acts";
 
@@ -56,6 +57,9 @@ export const stepped = ref(false);
  * back finds it. Emptied as they close. */
 export const drafts = new Map<string, string>();
 
+/** The marks drawn on a card's pictures (BeforeAfter), by its call, as long. */
+export const drawings = new Map<string, Map<string, Mark[]>>();
+
 watch(
   [call, waiting],
   () => {
@@ -63,6 +67,7 @@ watch(
     if (!open) {
       order.value = [];
       drafts.clear();
+      drawings.clear();
       return;
     }
     const here = keyOf(open);

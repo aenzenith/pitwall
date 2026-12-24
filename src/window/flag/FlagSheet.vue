@@ -12,6 +12,7 @@ import { useBackdropClose } from "../../lib/dialog";
 import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
 import { shellRequest } from "../../lib/flag";
 import { language, t } from "../../lib/i18n";
+import { nightOpen } from "../../lib/nightShift";
 import { cardRequest } from "../../lib/panel";
 import { dayMonth } from "../../lib/period";
 import { rowKeys } from "../../lib/rows";
@@ -81,7 +82,7 @@ type Age = { text: string; old: boolean };
 type Row =
   | { key: string; part: "commit" | "push"; path: string; name: string; branch: string; age: Age | null; count: string; label: string }
   | { key: string; part: "claude"; path: string; name: string; session: string; status: string; tool: { before: string; name: string; after: string } | null; label: string }
-  | { key: string; part: "review" | "scheduled" | "continues"; path: string; name: string; count: string; label: string }
+  | { key: string; part: "review" | "scheduled" | "continues" | "night"; path: string; name: string; count: string; label: string }
   | { key: string; part: "running"; name: string; sub: string };
 
 /** `key`: told apart where one part comes once an agent (Claude's, Codex's sessions). */
@@ -174,6 +175,12 @@ const parts = computed<Part[]>(() => {
       count: t("flag.cards", { count: open.scheduled.reduce((sum, row) => sum + row.cards, 0) }),
       rows: open.scheduled.map((row) => ({ key: `scheduled\u001f${row.path}`, part: "scheduled", path: row.path, name: row.name, count: count(row), label: t("flag.openBoard", { name: row.name }) })),
     });
+  }
+
+  // A night shift gives its cards only while Pitwall runs.
+  if (open.night) {
+    const cards = t("flag.cards", { count: open.night.cards });
+    list.push({ id: "night", label: t("flag.night"), count: cards, rows: [{ key: "night", part: "night", path: "", name: t("flag.night.row", { time: clock(open.night.ends) }), count: cards, label: t("flag.night.open") }] });
   }
 
   // Sessions told to go on once their limit refills: Pitwall tells them, so a quit loses them.
@@ -313,6 +320,12 @@ async function run(row: Row): Promise<void> {
       else if (cardRequest.value?.id === "" && cardRequest.value.path === row.path) cardRequest.value = null;
       return;
     }
+    case "night":
+      if (await spun(row.key, () => api.flagBoard())) {
+        nightOpen.value = true;
+        close();
+      }
+      return;
     // Where they stand: the project's terminals.
     case "continues":
       close();
@@ -480,6 +493,7 @@ onBeforeUnmount(() => {
                 </svg>
                 <Icon v-else-if="row.part === 'review'" name="board" :size="13" />
                 <Icon v-else-if="row.part === 'scheduled' || row.part === 'continues'" name="clock" :size="13" />
+                <Icon v-else-if="row.part === 'night'" name="moon" :size="13" />
                 <span v-else :class="['dot', row.part]"></span>
               </span>
               <span class="name" role="gridcell" :title="row.name">{{ row.name }}</span>
@@ -512,7 +526,7 @@ onBeforeUnmount(() => {
                 </button>
               </template>
 
-              <template v-else-if="row.part === 'review' || row.part === 'scheduled' || row.part === 'continues'">
+              <template v-else-if="row.part === 'review' || row.part === 'scheduled' || row.part === 'continues' || row.part === 'night'">
                 <span class="grow"></span>
                 <span class="count" role="gridcell">{{ row.count }}</span>
                 <button type="button" data-h="btn" data-quiet class="icon" tabindex="-1" :aria-label="row.label" :title="row.label" :disabled="busy === row.key" :aria-busy="busy === row.key" @click.stop="run(row)">

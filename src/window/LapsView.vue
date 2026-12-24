@@ -6,7 +6,7 @@ import Spinner from "../components/Spinner.vue";
 import { dayName } from "../lib/day";
 import { showFiles } from "../lib/explorer";
 import { t } from "../lib/i18n";
-import { lapAsked, lapNewIn, scheduled, towerOrder, towerPart, type LapPlace, type LapView } from "../lib/laps";
+import { lapAsked, lapNewIn, onEvent, scheduled, towerOrder, towerPart, type LapPlace, type LapView } from "../lib/laps";
 import { useNativeMenu, type MenuEntry, type MenuPoint } from "../lib/nativeMenu";
 import { panelPath, usePanelFollow } from "../lib/panel";
 import { dayLong } from "../lib/period";
@@ -37,6 +37,12 @@ onMounted(() => void loadLaps());
 const state = laps;
 const elsewhere = computed(() => state.value?.elsewhere ?? false);
 const ordered = computed(() => towerOrder(state.value?.laps ?? []));
+/** The head's line: how many jobs, and how many of them wait for an event, once any does. */
+const subtitle = computed(() => {
+  const jobs = state.value?.laps ?? [];
+  const waiting = jobs.filter((lap) => scheduled(lap) && onEvent(lap)).length;
+  return waiting ? `${t("laps.subtitle.jobs", { count: jobs.length })} · ${t("laps.subtitle.events", { count: waiting })}` : t("laps.subtitle");
+});
 const byId = computed(() => new Map((state.value?.laps ?? []).map((lap) => [lap.id, lap])));
 
 /* ---------- the clock: each second, while the window shows ---------- */
@@ -233,7 +239,7 @@ async function towerMenu(id: string, at: MenuPoint): Promise<void> {
   const part = ordered.value.filter((other) => towerPart(other) === towerPart(lap));
   const top = part[0];
   const bottom = part[part.length - 1];
-  const weekly = lap.when.kind !== "once" && lap.when.kind !== "refill";
+  const weekly = lap.when.kind !== "once" && lap.when.kind !== "refill" && !onEvent(lap);
   const running = lap.running;
 
   const entries: MenuEntry[] = [
@@ -242,14 +248,17 @@ async function towerMenu(id: string, at: MenuPoint): Promise<void> {
   if (running) entries.push({ text: t("laps.runs.terminal"), action: () => openRun(id, running.run) });
   entries.push({ text: t("laps.menu.lastResult"), enabled: done !== undefined, action: () => done && openRun(id, done.id) });
 
+  entries.push("separator");
+  if (!onEvent(lap)) entries.push({ text: t("laps.skipNext"), enabled: scheduled(lap) && lap.nextAt !== null && !off, action: () => void api.lapSkipNext(id).catch(fail) });
   entries.push(
-    "separator",
-    { text: t("laps.skipNext"), enabled: scheduled(lap) && lap.nextAt !== null && !off, action: () => void api.lapSkipNext(id).catch(fail) },
     lap.paused !== null
       ? { text: t("laps.resume"), enabled: !off, action: () => void api.lapPause(id, false).catch(fail) }
       : !lap.on
         ? { text: t("laps.switchOn"), enabled: !off, action: () => void api.lapSwitch(id, true).catch(fail) }
         : { text: t("laps.pause"), enabled: !off, action: () => void api.lapPause(id, true).catch(fail) },
+  );
+  // An event has no day to come, so none is taken off.
+  if (!onEvent(lap)) entries.push(
     days.length && !off
       ? {
           text: t("laps.menu.dayOff"),
@@ -306,7 +315,7 @@ function move(moved: string, beside: string, after: boolean): void {
     <header class="laps-bar" :data-tauri-drag-region="dragRegion">
       <div class="heading">
         <span class="title">{{ t("laps.title") }}</span>
-        <span class="subtitle">{{ t("laps.subtitle") }}</span>
+        <span class="subtitle">{{ subtitle }}</span>
       </div>
       <span v-if="elsewhere" class="elsewhere" :title="t('laps.elsewhere')"><Icon name="info" :size="12" />{{ t("laps.elsewhere") }}</span>
       <span class="grow"></span>

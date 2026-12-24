@@ -186,6 +186,8 @@ impl Core {
             inner.sessions_apart = self.holds.known_apart();
             let snapshot = build_snapshot(&inner);
             let turned = server_turns(&mut inner, &snapshot.projects);
+            let started: Vec<Option<u64>> = turned.iter().map(|(path, ..)| snapshot.projects.iter().find(|project| project.path == *path).and_then(|project| project.started_at)).collect();
+            let turned: Vec<_> = turned.into_iter().zip(started).collect();
             let json = serde_json::to_string(&snapshot).unwrap_or_default();
 
             if json == inner.last_state {
@@ -198,7 +200,12 @@ impl Core {
 
         // Crashes are told, servers that came up are heard (`signals.rs`), the lock let go first:
         // however many turned at once, each sound once.
-        let (crashed, up): (Vec<_>, Vec<_>) = turned.into_iter().partition(|(_, _, crashed)| *crashed);
+        for ((path, _, crashed), started) in &turned {
+            if *crashed {
+                self.lap_server_crashed(path, *started);
+            }
+        }
+        let (crashed, up): (Vec<_>, Vec<_>) = turned.into_iter().map(|(turn, _)| turn).partition(|(_, _, crashed)| *crashed);
         self.signals(crashed.into_iter().map(|(path, name, _)| Signal { kind: SignalKind::ServerCrashed, path, name, detail: None, agent: Agent::default() }).collect());
         if !up.is_empty() {
             let up: Vec<&str> = up.iter().map(|(path, ..)| path.as_str()).collect();

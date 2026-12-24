@@ -12,7 +12,7 @@
 use chrono::{Datelike, Local, NaiveDateTime, TimeZone};
 use serde_json::Value;
 
-use super::super::laps::{radio_made, Barred, Lap, LapKind, LapRun, LapView, PausedBy, Place, RadioSave, Reason, RunResult, Script, ScriptGate, When, Where};
+use super::super::laps::{radio_made, Barred, EventKind, Lap, LapKind, LapRun, LapView, PausedBy, Place, RadioSave, Reason, RunResult, Script, ScriptGate, When, Where};
 use super::tools::{fitted, refused, text};
 use super::*;
 use crate::start::Start;
@@ -159,6 +159,23 @@ fn when_text(when: &When, agent: Agent) -> String {
         When::Once { at } => format!("once on {}", moment(*at)),
         When::Refill => format!("at {}'s next refill", agent.name()),
         When::Cron { expr } => format!("cron {expr}"),
+        When::Event { event, project, gap_min, per_day } => {
+            let what = match event {
+                EventKind::Card => "a board card reaches To review",
+                EventKind::Server => "a dev server crashes",
+                EventKind::Ci => "a CI run turns red",
+                EventKind::Commit => "a commit comes to the main branch",
+                EventKind::Vulnerability => "a new vulnerability is found",
+                EventKind::Meeting => "a meeting ends",
+            };
+            let place = match project {
+                _ if *event == EventKind::Meeting => String::new(),
+                Some(path) => format!(" in {}", Path::new(path).file_name().map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned())),
+                None => " in any listed project".into(),
+            };
+            let day = per_day.map(|most| format!(", {most} times a day at most")).unwrap_or_default();
+            format!("when {what}{place} (once in {gap_min} min at most{day})")
+        }
     }
 }
 
@@ -204,6 +221,7 @@ fn state_text(view: &LapView) -> String {
         None if lap.on && lap.paused.is_none() && lap.when == When::Refill && view.no_reading => {
             text.push_str(&format!(", no next moment until Pitwall has read {}'s usage", lap.start.agent.name()));
         }
+        None if lap.on && lap.paused.is_none() && lap.is_event() => text.push_str(", waiting for its event"),
         None if lap.on && lap.paused.is_none() => text.push_str(", no moment to come"),
         None => {}
     }
@@ -239,6 +257,9 @@ fn reason_text(reason: Reason) -> &'static str {
         Reason::Stopped => "the user stopped it",
         Reason::Quit => "Pitwall quit while it ran",
         Reason::NotStarted => "it couldn't be started",
+        Reason::Gap => "the same event came again too soon",
+        Reason::DayFull => "it ran as often that day as it may",
+        Reason::OwnWork => "a lap's own work brought the event about",
     }
 }
 

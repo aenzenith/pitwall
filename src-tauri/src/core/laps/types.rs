@@ -87,6 +87,59 @@ pub enum When {
     Refill,
     /// A five-field cron expression (minute hour day-of-month month day-of-week).
     Cron { expr: String },
+    /// When something happens (`events.rs`), at no moment that could be told before.
+    Event {
+        event: EventKind,
+        /// The listed project it is waited for in; none: every one (a meeting is no project's).
+        #[serde(default)]
+        project: Option<String>,
+        /// At most one run in this many minutes: 10, 60 or 1440.
+        #[serde(default = "gap_default", rename = "gapMin")]
+        gap_min: u32,
+        /// At most this many runs a day; none: as many as come.
+        #[serde(default = "per_day_default", rename = "perDay")]
+        per_day: Option<u32>,
+    },
+}
+
+fn gap_default() -> u32 {
+    10
+}
+
+fn per_day_default() -> Option<u32> {
+    Some(10)
+}
+
+/// What an event job waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EventKind {
+    /// A card reached To review, its session at rest.
+    Card,
+    /// A project's dev server crashed.
+    Server,
+    /// The branch's CI run ended red.
+    Ci,
+    /// A commit came to the main branch.
+    Commit,
+    /// A scan found a vulnerable package the last one didn't.
+    Vulnerability,
+    /// A calendar's meeting ended (macOS).
+    Meeting,
+}
+
+impl EventKind {
+    /// What happened, as the catalogs say it.
+    pub fn happened(self) -> &'static str {
+        match self {
+            Self::Card => "laps.event.card.past",
+            Self::Server => "laps.event.server.past",
+            Self::Ci => "laps.event.ci.past",
+            Self::Commit => "laps.event.commit.past",
+            Self::Vulnerability => "laps.event.vulnerability.past",
+            Self::Meeting => "laps.event.meeting.past",
+        }
+    }
 }
 
 impl Default for When {
@@ -292,6 +345,11 @@ pub struct LapKept {
 }
 
 impl Lap {
+    /// It waits for an event: kept in `lap-events.json`, which an older Pitwall leaves alone.
+    pub fn is_event(&self) -> bool {
+        matches!(self.when, When::Event { .. })
+    }
+
     /// A job as `laps.json` or a backup has it (`serde_json`'s refusal for one that doesn't fit).
     /// One a newer Pitwall gave to an agent this version doesn't know (its start's `agent`,
     /// `agent::foreign`) keeps that start as it came and Claude's default here, has no moment and
@@ -442,6 +500,21 @@ pub enum Reason {
     Quit,
     /// The script or the agent couldn't be started (`laps.json` unwritable, no shell, no CLI).
     NotStarted,
+    /// The same event, sooner after the last run than the job's gap.
+    Gap,
+    /// The day's runs of an event job are used up.
+    DayFull,
+    /// The laps' own work brought the event about.
+    OwnWork,
+}
+
+/// The event a run was started by, or that started none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunEvent {
+    pub kind: EventKind,
+    #[serde(default)]
+    pub project: Option<String>,
 }
 
 /// One run, as `lap-runs/<lap>.json` keeps it: no text of anyone's.
@@ -482,6 +555,9 @@ pub struct LapRun {
     /// It ended done or failed, and its result wasn't opened since (`lap_read`): the page's orange
     /// dot. A run of a file written before there was this reads as read.
     pub unread: bool,
+    /// None for a run of the clock, and in a file of an older Pitwall.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event: Option<RunEvent>,
 }
 
 /* ---------- what the window gets ---------- */
