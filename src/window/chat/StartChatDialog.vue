@@ -8,7 +8,7 @@ import { useBackdropClose } from "../../lib/dialog";
 import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
 import { t } from "../../lib/i18n";
 import { originView } from "../../lib/sessions";
-import { api, loadSessions, sessions, snapshot } from "../../lib/store";
+import { api, loadSessions, rootPlace, sessions, snapshot } from "../../lib/store";
 import { agentKey } from "../../lib/format";
 
 /**
@@ -36,6 +36,9 @@ const projectName = computed(() => {
   const path = props.ask.path;
   return snapshot.value?.projects.find((p) => p.path === path)?.name ?? path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 });
+
+/** The chat asked for runs in the projects folder, which is no project: the question says so. */
+const atRoot = computed(() => rootPlace.value?.path === props.ask.path);
 
 /** Where the session runs, as the Sessions page names it; null while that isn't known. */
 const where = computed(() => {
@@ -92,7 +95,7 @@ function onBackdrop(event: MouseEvent): void {
 const title = computed(() => {
   switch (props.ask.kind) {
     case "trust":
-      return t("chatSurface.trust.title", { project: projectName.value });
+      return atRoot.value ? t("chatSurface.trust.root.title") : t("chatSurface.trust.title", { project: projectName.value });
     case "elsewhere":
       return t("chatSurface.elsewhere.title");
     default:
@@ -107,8 +110,8 @@ const title = computed(() => {
       <div class="title">{{ title }}</div>
 
       <template v-if="ask.kind === 'trust'">
-        <p class="text">{{ t(agentKey("chatSurface.trust.body", ask.agent)) }}</p>
-        <p class="note">{{ t("chatSurface.trust.once") }}</p>
+        <p class="text">{{ t(agentKey(atRoot ? "chatSurface.trust.root.body" : "chatSurface.trust.body", ask.agent)) }}</p>
+        <p class="note">{{ t(atRoot ? "chatSurface.trust.root.once" : "chatSurface.trust.once") }}</p>
       </template>
 
       <template v-else-if="ask.kind === 'elsewhere'">

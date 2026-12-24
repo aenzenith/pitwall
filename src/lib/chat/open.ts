@@ -16,7 +16,7 @@ import { computed, shallowRef } from "vue";
 
 import { revealTab } from "../panel";
 import { projectSettings } from "../projectSettings";
-import { api, snapshot } from "../store";
+import { api, panelPlace, snapshot } from "../store";
 import { partOf } from "../agentParts";
 import { agentOf } from "../types";
 import type { AgentStartChoice, ChatStartChoice, CodexChatStartChoice, TerminalOpened } from "../types";
@@ -108,9 +108,9 @@ function askTrust(path: string, agent: ChatAgent): Promise<boolean> {
   return answer;
 }
 
-/** The project's settings say its first chat was allowed. */
+/** The settings say the first chat there was allowed: a listed project's, or the projects folder's. */
 function trusted(path: string): boolean {
-  const project = snapshot.value?.projects.find((p) => p.path === path);
+  const project = panelPlace(path);
   return !!project && projectSettings(project).chatTrusted === true;
 }
 

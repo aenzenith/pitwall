@@ -21,6 +21,18 @@
         "ja": "答えたり閉じたりしたキャンバスは、一覧の「履歴」に残るようになりました。Pitwall を再起動しても消えません。クリックすれば、もう一度見られます。",
         "zh-Hans": "回答过或关闭的画布现在会留在列表的“历史”里，重启 Pitwall 后也还在。点一下就能再看。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "The projects folder asks only once before a chat",
+        "tr": "Projeler klasöründe her sohbette izin sorulması düzeltildi",
+        "de": "Der Projektordner fragt vor einem Chat nur noch einmal",
+        "es": "La carpeta de proyectos ya solo pregunta una vez antes de un chat",
+        "ru": "Папка проектов спрашивает о чате только один раз",
+        "ja": "プロジェクトフォルダでのチャットの確認が一度だけになりました",
+        "zh-Hans": "在项目文件夹中打开对话只会问一次"
+      }
     }
   ]
 }
