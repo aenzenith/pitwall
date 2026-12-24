@@ -96,6 +96,10 @@ pub const VERBS: &[Verb] = &[
     verb("day.get", L(Level::Watch), false),
     verb("checkpoint.get", L(Level::Watch), false),
     verb("delta.get", L(Level::Watch), false),
+    // A canvas an agent put up: what it asks, and its page's bytes a piece at a time.
+    verb("canvas.get", L(Level::Watch), false),
+    verb("canvas.read", L(Level::Watch), false),
+    verb("canvas.close", L(Level::Watch), false),
     verb("push.set", L(Level::Watch), true),
     verb("news.set", L(Level::Watch), true),
     verb("unpair", L(Level::Watch), true),
@@ -103,6 +107,8 @@ pub const VERBS: &[Verb] = &[
     verb("question.answer", L(Level::Answer), true),
     verb("session.reply", L(Level::Answer), true),
     verb("card.done", L(Level::Answer), true),
+    verb("canvas.send", L(Level::Answer), true),
+    verb("canvas.takeBack", L(Level::Answer), true),
     // Speech the phone recorded, written down by the Mac's whisper and handed back as text: it
     // changes nothing on the Mac (the text goes into the phone's own box, sent only as one of the
     // signed acts above), so it carries no signature, as `output.tail` doesn't. A phone's own
@@ -121,6 +127,8 @@ pub const VERBS: &[Verb] = &[
     verb("lap.pause", L(Level::Manage), true),
     verb("lap.resume", L(Level::Manage), true),
     verb("lap.run", L(Level::Manage), true),
+    // It starts an ended session again, so it needs what starting anything needs.
+    verb("canvas.resume", L(Level::Manage), true),
     verb("quiet.set", L(Level::Manage), true),
     verb("delta.send", L(Level::Manage), true),
     verb("delta.answer", L(Level::Manage), true),

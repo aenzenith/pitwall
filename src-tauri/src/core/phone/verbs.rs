@@ -279,6 +279,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 // It takes images with a chat's message and into an agent's terminal
                 // (`chat.send`'s `images`, `tab.image`).
                 "images": 1,
+                // It shows the canvases, takes their answers (`canvas.*`) and wakes the phone for a
+                // new one (the box `canvas`).
+                "canvases": 1,
             }))
         }
         "ping" => Ok(json!({})),
@@ -490,15 +493,21 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             core.assistant_answer(card, picked).map_err(|error| failed("refused", error))?;
             Ok(json!({}))
         }
+        "canvas.get" => super::canvas::get(core, conn, args),
+        "canvas.read" => super::canvas::read(conn, args),
+        "canvas.close" => super::canvas::close(conn, args),
+        "canvas.send" => super::canvas::send(core, args),
+        "canvas.takeBack" => super::canvas::take_back(core, args),
+        "canvas.resume" => super::canvas::resume(core, args),
         "push.set" => {
             let endpoint = args.get("endpoint").and_then(Value::as_str).map(str::to_string);
             if endpoint.as_deref().is_some_and(|url| !super::push::address_ok(url)) {
                 return Err(fail("bad"));
             }
-            // The phone channel's boxes alone (`relay::BOXES`), each once: the wakes go by them.
+            // The boxes a phone may tick alone (`relay::is_box`), each once: the wakes go by them.
             let mut events: Vec<String> = Vec::new();
             for event in args.get("events").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-                if crate::core::relay::BOXES.contains(&event) && !events.iter().any(|kept| kept == event) {
+                if crate::core::relay::is_box(event) && !events.iter().any(|kept| kept == event) {
                     events.push(event.to_string());
                 }
             }

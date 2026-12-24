@@ -84,8 +84,9 @@ function names(id: string, event: Event): void {
   const next = input.checked; input.checked = !next;
   void run(() => api.phoneDeviceNames(id, next));
 }
-// The phone channel's boxes, in the words a phone's `push.set` names them (`relay::BOXES`).
-const BOXES = ["asked", "permission", "finished", "crashed", "fuel", "card", "lapDone", "lapFailed", "code", "mail"] as const;
+// The phone channel's boxes and the canvases', a phone's alone, in the words its `push.set` names
+// them (`relay::is_box`).
+const BOXES = ["asked", "permission", "finished", "crashed", "fuel", "card", "lapDone", "lapFailed", "code", "mail", "canvas"] as const;
 type Box = (typeof BOXES)[number];
 function wakeLine(device: PhoneStatus["devices"][number]): string {
   if (!device.wake) return t("phoneDoor.wakeNone");

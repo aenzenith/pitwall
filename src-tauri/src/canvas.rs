@@ -54,7 +54,7 @@ pub const SCHEME: &str = "pitwall-canvas";
 /// The largest file shown.
 pub const PAGE_MAX: u64 = 25 << 20;
 /// The largest picture, script or video beside it.
-const ASSET_MAX: u64 = 60 << 20;
+pub const ASSET_MAX: u64 = 60 << 20;
 /// The pages open at once: past it the oldest goes.
 const PAGES_MAX: usize = 64;
 /// Run in every frame of `HOST` before anything else: what goes out past the policy, and the menu.
@@ -258,7 +258,7 @@ fn policy() -> String {
 
 /// The canvas's file with the `rel` of its `preconnect` and `dns-prefetch` links spoilt: no policy
 /// holds those back, and the parser acts on them before any script could (`canvas/frames.js`).
-fn without_hints(mut page: Vec<u8>) -> Vec<u8> {
+pub fn without_hints(mut page: Vec<u8>) -> Vec<u8> {
     let mut at = 0;
     while at + 5 <= page.len() {
         if !page[at..at + 5].eq_ignore_ascii_case(b"<link") {
@@ -323,7 +323,7 @@ fn kind_of(path: &Path) -> Option<&'static str> {
 
 /// The file `rest` names in the folder of the canvas `file`: links and `..` followed, it must end
 /// inside that folder, under no hidden name, and be of a kind a page uses.
-fn beside(file: &Path, rest: &str) -> Option<(PathBuf, &'static str)> {
+pub fn beside(file: &Path, rest: &str) -> Option<(PathBuf, &'static str)> {
     let folder = file.parent()?;
     let rest = unescaped(rest);
     // Before the disk is asked: on Windows `//host/share/a.png` alone would have the system sign in

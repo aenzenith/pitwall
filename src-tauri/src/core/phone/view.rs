@@ -321,6 +321,7 @@ impl Core {
             tabs: Vec::new(),
             runs,
             delta,
+            canvases: super::canvas::rows(&snapshot),
             notices: Default::default(),
             seq: 0,
         };

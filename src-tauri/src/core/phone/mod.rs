@@ -11,6 +11,7 @@
 //! voice switch and when it was paired and last seen). Neither is in a backup. Nothing a phone
 //! sees, types or says is written down or logged.
 
+mod canvas;
 mod conn;
 mod notice;
 #[cfg(windows)]
@@ -1159,6 +1160,9 @@ impl Core {
             "lap.resume" => "lapResume",
             "lap.run" => "lapRun",
             "quiet.set" => "quiet",
+            "canvas.send" => "canvasSend",
+            "canvas.takeBack" => "canvasBack",
+            "canvas.resume" => "canvasResume",
             "delta.send" => "delta",
             "delta.answer" => "deltaAnswer",
             "tab.write" => "write",
@@ -1171,7 +1175,8 @@ impl Core {
             "unpair" => "unpair",
             _ => "other",
         };
-        let path = args.get("project").and_then(serde_json::Value::as_str).and_then(|key| self.phone_project(key)).unwrap_or_default();
+        let path = args.get("project").and_then(serde_json::Value::as_str).and_then(|key| self.phone_project(key));
+        let path = path.or_else(|| args.get("id").and_then(serde_json::Value::as_str).filter(|_| verb.starts_with("canvas.")).and_then(|id| self.phone_canvas_project(id))).unwrap_or_default();
         let name = if path.is_empty() { "Pitwall".to_string() } else { signals_name(self, &path) };
         let body = crate::i18n::t!(&format!("core.phone.acted.{what}"), device = conn.name.as_str(), project = name.as_str());
         let signal = super::signals::Signal { kind: super::signals::SignalKind::PhoneActed, path, name: name.clone(), detail: Some(conn.name.clone()), agent: crate::agent::Agent::default() };

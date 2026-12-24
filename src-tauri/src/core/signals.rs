@@ -560,11 +560,16 @@ impl Core {
     }
 
     /// An agent put a canvas up (`canvas.rs`): its banner's body the title it gave, its id the
-    /// canvas's own, so that a click opens it.
+    /// canvas's own, so that a click opens it. Never called with a lock of the core's held.
     pub(super) fn signal_canvas(&self, signal: Signal, canvas: &str) {
         let id = format!("{BANNER}{}:{}{DETAIL}{canvas}", signal.kind.id(), signal.path);
         let body = t!("core.signal.canvas", title = signal.detail.as_deref().unwrap_or_default());
-        self.tell(vec![(Some(Banner { id, title: signal.name.clone(), body }), signal)], false);
+        let told = self.tell(vec![(Some(Banner { id, title: signal.name.clone(), body }), signal.clone())], false);
+        // A paired phone may open it, so it may be woken for it as for what the channel tells
+        // (no muted project's, nothing quiet holds). The channel never hears of it.
+        if told.iter().any(|verdict| verdict.relay) {
+            self.phone_wake(&signal);
+        }
     }
 
     /// What a paired phone did (`phone/`): its banner's words given by the door, never to the

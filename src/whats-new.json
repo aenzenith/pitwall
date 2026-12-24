@@ -2,6 +2,27 @@
   "since": "1.48.5",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Canvases on your phone",
+        "tr": "Tuvaller artık telefonunda",
+        "de": "Canvases auf dem Handy",
+        "es": "Los lienzos, en tu teléfono",
+        "ru": "Холсты теперь и в телефоне",
+        "ja": "キャンバスがスマホで見られるように",
+        "zh-Hans": "在手机上查看画布"
+      },
+      "body": {
+        "en": "Open the page an agent made for you on your phone, pick what you want and send your answer from there. It needs the latest phone app.",
+        "tr": "Ajanın sana hazırladığı sayfayı telefonunda açar, kararlarını orada verip gönderirsin. Bunun için telefon uygulamasının son sürümü gerekir.",
+        "de": "Öffne die Seite, die ein Agent für dich gemacht hat, auf dem Handy, entscheide dort und schick die Antwort gleich ab. Du brauchst dafür die neueste Handy-App.",
+        "es": "Abre en el teléfono la página que un agente te ha preparado, decide allí mismo y envía tu respuesta. Necesitas la última versión de la app del teléfono.",
+        "ru": "Откройте на телефоне страницу, которую подготовил агент, выберите нужное и сразу отправьте ответ. Для этого нужна последняя версия приложения на телефоне.",
+        "ja": "エージェントが作ったページをスマホで開き、そのまま選んで回答を送れます。スマホアプリを最新版にしてお使いください。",
+        "zh-Hans": "在手机上打开智能体为你做的页面，直接选好并发送回答。需要最新版的手机应用。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "The projects folder asks only once before a chat",

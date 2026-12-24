@@ -97,6 +97,33 @@ pub struct Question {
     pub max: Option<f64>,
 }
 
+/// Why the user's decision wasn't taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Untaken {
+    /// Nothing was decided and nothing written.
+    Nothing,
+    Long,
+    Gone,
+    /// It was put up again since it was looked at, or an answer to it went or is on its way.
+    Stale,
+}
+
+impl Untaken {
+    fn text(self) -> String {
+        match self {
+            Self::Nothing => t!("canvas.error.nothing"),
+            Self::Long => t!("canvas.error.long"),
+            Self::Gone | Self::Stale => t!("canvas.error.gone"),
+        }
+    }
+}
+
+/// What a paired phone is shown of a canvas it opens (`phone/canvas.rs`): its file stays here.
+pub(super) struct Shows {
+    pub file: PathBuf,
+    pub questions: Vec<Question>,
+}
+
 /// What the user decided, as the page sends it: a pick and a note by the question's id, and what
 /// they wrote under them all.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -667,17 +694,31 @@ impl Core {
     /// stand says, which is given back: the window closes the tab of one that needs nothing more.
     /// Off the main thread.
     pub fn canvas_send(self: &Arc<Self>, id: &str, decision: &Decision) -> Result<Stand, String> {
-        let text = self.canvas_text(id, decision).ok_or_else(|| t!("canvas.error.nothing"))?;
-        // What a tab is given is cut there (`send.rs`): never without a word.
-        if text.len() > super::send::SEND_BYTES {
-            return Err(t!("canvas.error.long"));
-        }
+        self.canvas_take(id, None, decision).map_err(Untaken::text)
+    }
+
+    /// `canvas_send`, of an answer to the asking of `seen` alone (`CanvasView::at`): a paired phone
+    /// may still show the questions of an earlier one, and gives one answer to each (`phone/`).
+    pub(super) fn canvas_send_seen(self: &Arc<Self>, id: &str, seen: u64, decision: &Decision) -> Result<Stand, Untaken> {
+        self.canvas_take(id, Some(seen), decision)
+    }
+
+    fn canvas_take(self: &Arc<Self>, id: &str, seen: Option<u64>, decision: &Decision) -> Result<Stand, Untaken> {
         {
             let mut inner = self.lock();
             // A past one of an earlier run has no session to answer.
-            let record = inner.canvases.of_mut(id).filter(|record| record.stand != Stand::Past).ok_or_else(|| t!("canvas.error.gone"))?;
+            let record = inner.canvases.of_mut(id).filter(|record| record.stand != Stand::Past).ok_or(Untaken::Gone)?;
             // Two presses are one answer, and one typed waits for its Return in the tab.
-            if record.flying || record.answer.is_some() || record.stand == Stand::Typed {
+            let given = record.flying || record.answer.is_some() || record.stand == Stand::Typed;
+            if seen.is_some_and(|seen| seen != record.saved.at || given || record.answered()) {
+                return Err(Untaken::Stale);
+            }
+            let text = message(&record.saved.title, &record.saved.questions, decision, record.sent).ok_or(Untaken::Nothing)?;
+            // What a tab is given is cut there (`send.rs`): never without a word.
+            if text.len() > super::send::SEND_BYTES {
+                return Err(Untaken::Long);
+            }
+            if given {
                 return Ok(record.stand);
             }
             record.answer = Some(text);
@@ -686,7 +727,12 @@ impl Core {
         }
         self.canvases_save();
         self.canvas_give(id);
-        self.lock().canvases.of(id).map(|record| record.stand).ok_or_else(|| t!("canvas.error.gone"))
+        self.lock().canvases.of(id).map(|record| record.stand).ok_or(Untaken::Gone)
+    }
+
+    /// Canvas `id` for a paired phone: its file, for the door alone, and what it asks.
+    pub(super) fn canvas_shows(&self, id: &str) -> Option<Shows> {
+        self.lock().canvases.of(id).map(|record| Shows { file: record.saved.file.clone(), questions: record.saved.questions.clone() })
     }
 
     /// Takes an answer that didn't go yet back, to be changed. False when it went meanwhile.

@@ -191,6 +191,8 @@ struct State {
     judge_epoch: u64,
     /// The voice take under way, in memory only (`voice.rs`).
     voice: Option<super::voice::Slot>,
+    /// The canvases' pages this phone has open, in memory only (`canvas.rs`).
+    pages: super::canvas::Pages,
 }
 
 pub(super) struct Conn {
@@ -540,6 +542,10 @@ impl Conn {
     /// The connection's voice take, under its state's lock.
     pub(super) fn voice_slot<R>(&self, f: impl FnOnce(&mut Option<super::voice::Slot>) -> R) -> R {
         f(&mut self.state().voice)
+    }
+
+    pub(super) fn pages<R>(&self, f: impl FnOnce(&mut super::canvas::Pages) -> R) -> R {
+        f(&mut self.state().pages)
     }
 
     pub fn is_closed(&self) -> bool {

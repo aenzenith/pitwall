@@ -6,6 +6,7 @@
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
+use std::time::SystemTime;
 
 /// A `.env` larger than this isn't one a person wrote.
 pub const ENV_BYTES: u64 = 1024 * 1024;
@@ -32,6 +33,27 @@ pub fn read_regular(path: &Path, max: u64) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     file.take(max + 1).read_to_end(&mut bytes).ok()?;
     (bytes.len() as u64 <= max).then_some(bytes)
+}
+
+/// `max` bytes at most of the file at `path` from `from` on, with the whole file's length and when it
+/// was last written: only of a regular file of at most `bound` bytes, opened as `read_regular`
+/// opens one.
+pub fn read_piece(path: &Path, bound: u64, from: u64, max: u64) -> Option<(Vec<u8>, u64, Option<SystemTime>)> {
+    use std::io::{Seek, SeekFrom};
+
+    let regular = |metadata: &fs::Metadata| metadata.is_file() && metadata.len() <= bound;
+    if !regular(&fs::metadata(path).ok()?) {
+        return None;
+    }
+    let mut file = open(path).ok()?;
+    let metadata = file.metadata().ok()?;
+    if !regular(&metadata) || from > metadata.len() {
+        return None;
+    }
+    file.seek(SeekFrom::Start(from)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(max.min(metadata.len() - from)).read_to_end(&mut bytes).ok()?;
+    Some((bytes, metadata.len(), metadata.modified().ok()))
 }
 
 /// `read_regular`, when the file is UTF-8 text.

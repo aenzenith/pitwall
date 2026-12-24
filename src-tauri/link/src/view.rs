@@ -1,6 +1,6 @@
 //! What the phone is shown of the Mac (`view.sub`), made by the door from what the windows are
 //! shown already, and cut to what the phone may see: no path, no command line, no session's id,
-//! nothing an agent or the user wrote but a card's title and a session's name. A project is named
+//! nothing an agent or the user wrote but a card's, a canvas's and a session's name. A project is named
 //! by its `key` (a hash of its folder the door maps back), a session by a handle of the door's own.
 
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,9 @@ pub struct PhoneView {
     pub runs: Vec<RunRow>,
     /// Delta is on and runs on Claude: the phone has its own conversation.
     pub delta: bool,
+    /// The canvases the agents put up, newest first: every one that waits, and the latest past ones.
+    #[serde(default)]
+    pub canvases: Vec<CanvasRow>,
     /// What the Mac holds of this phone's wakes and news (`push.set`, `news.set`, Settings ›
     /// Telefon's switch): never the address itself.
     #[serde(default)]
@@ -184,4 +187,25 @@ pub struct RunRow {
     /// `open` | `draft` | `approved` | `changes` | `none`
     pub pull: String,
     pub hidden: bool,
+}
+
+/// A canvas an agent put up for the user, by its title: never its file, nor what it asks.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasRow {
+    pub id: String,
+    pub title: String,
+    pub project: String,
+    pub project_name: String,
+    /// `claude` | `codex` | `antigravity`
+    pub agent: String,
+    /// `waiting` | `dialog` | `starting` | `ended` | `away` | `unheard` | `typed` | `failed` |
+    /// `sent` | `closed` | `past`
+    pub stand: String,
+    /// The user answered it.
+    pub answered: bool,
+    /// How many questions it asks.
+    pub questions: u32,
+    /// When it was last put up.
+    pub at: u64,
 }

@@ -318,6 +318,18 @@ fn serves_a_real_phone() {
                 core.phone_device_names(&device.id, true).unwrap();
             }
         }
+        // `<name>.canvas.json` (`file` beside it, `title`, `questions`): a canvas put up by a session
+        // that runs nowhere, so that its answer waits; `touch take` has it read them (`answers.json`).
+        for ask in std::fs::read_dir(&dir).unwrap().flatten().map(|each| each.path()).filter(|path| path.to_string_lossy().ends_with(".canvas.json")) {
+            let put: Value = serde_json::from_slice(&std::fs::read(&ask).unwrap()).unwrap();
+            std::fs::remove_file(&ask).unwrap();
+            let file = std::fs::canonicalize(dir.join(put["file"].as_str().unwrap())).unwrap();
+            let questions = serde_json::from_value(put["questions"].clone()).unwrap();
+            core.canvas_put_up(crate::agent::Agent::Claude, CANVAS_SESSION, &core.snapshot().projects[0].path, file, put["title"].as_str().unwrap().into(), questions).map(|_| ()).unwrap();
+        }
+        if std::fs::remove_file(dir.join("take")).is_ok() {
+            std::fs::write(dir.join("answers.json"), serde_json::to_vec(&core.canvas_take_answers(crate::agent::Agent::Claude, CANVAS_SESSION)).unwrap()).unwrap();
+        }
         std::fs::write(dir.join("voice.json"), serde_json::to_vec(&ear.heard.lock().unwrap().iter().map(Vec::len).collect::<Vec<_>>()).unwrap()).unwrap();
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -325,6 +337,8 @@ fn serves_a_real_phone() {
     std::fs::write(dir.join("board.json"), serde_json::to_vec(&cards).unwrap()).unwrap();
     std::fs::write(dir.join("devices.json"), serde_json::to_vec(&core.phone_status().devices.iter().map(|device| json!({ "name": device.name, "level": device.level })).collect::<Vec<_>>()).unwrap()).unwrap();
 }
+
+const CANVAS_SESSION: &str = "0b5f3a52-6c1e-4b0e-9f0a-2f6f0f5f8a11";
 
 /// A stand-in for the Mac's whisper: what it was given, and a gate a test holds it at.
 #[derive(Default)]
@@ -818,4 +832,165 @@ fn a_bad_piece_drops_its_take_and_whisper_takes_one_at_a_time() {
     assert_eq!(line.call("voice.chunk", json!({ "take": take, "seq": 0, "pcm": pcm(1600) })).unwrap()["ok"], true);
     assert!(wait_for(|| !core.door.shared.voice_writing.load(Ordering::SeqCst)));
     assert_eq!(line.call("voice.end", json!({ "take": take })).unwrap()["data"]["text"], "merhaba");
+}
+
+/// A canvas's page is a file of the user's: a phone is given that page and what stands beside it
+/// alone, by a word of its own connection's, never a path of the Mac's, and nothing of a project
+/// that isn't listed.
+#[test]
+fn a_phone_reads_a_canvas_page_and_nothing_else_of_the_disk() {
+    use crate::agent::Agent;
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let core = core_in(tmp.path(), port);
+    let project = std::fs::canonicalize(tmp.path()).unwrap().join("paddock");
+    let folder = project.join("boards");
+    std::fs::create_dir_all(folder.join(".git")).unwrap();
+    std::fs::write(project.join("package.json"), "{}").unwrap();
+    std::fs::write(project.join("above.png"), "above").unwrap();
+    std::fs::write(folder.join(".env"), "SECRET").unwrap();
+    std::fs::write(folder.join(".git").join("a.png"), "SECRET").unwrap();
+    std::fs::write(folder.join("notes.txt"), "SECRET").unwrap();
+    std::fs::write(folder.join("a b.png"), "a picture").unwrap();
+    let long = format!("<link rel=preconnect href=https://example.com><p>{}</p>", "x".repeat(700 << 10));
+    std::fs::write(folder.join("page.html"), &long).unwrap();
+    core.add_project(project.to_str().unwrap()).unwrap();
+    let listed = core.snapshot().projects[0].path.clone();
+    let ask = |at: &str, session: &str| core.canvas_put_up(Agent::Claude, session, at, folder.join("page.html"), "Boards".into(), Vec::new()).map(|_| ()).unwrap();
+    ask(&listed, "0b5f3a52-6c1e-4b0e-9f0a-2f6f0f5f8a11");
+    ask("/elsewhere/unlisted", "11111111-2222-4333-8444-555555555555");
+    let ids: Vec<(String, String)> = core.snapshot().canvases.iter().map(|canvas| (canvas.id.clone(), canvas.project.clone())).collect();
+    let id_of = |at: &str| ids.iter().find(|(_, project)| project == at).unwrap().0.clone();
+
+    let phone = pair(&core, port, "watch", true, true).unwrap();
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    assert_eq!(line.call("hello", json!({ "app": "1", "proto": 1 })).unwrap()["data"]["canvases"], 1);
+    let view = line.call("view.sub", json!({})).unwrap();
+    let shown = view["data"]["canvases"].as_array().unwrap();
+    assert_eq!((shown.len(), &shown[0]["title"], &shown[0]["stand"]), (1, &json!("Boards"), &json!("waiting")));
+    assert_eq!(err(&line.call("canvas.get", json!({ "id": id_of("/elsewhere/unlisted") }))).as_deref(), Some("gone"));
+
+    let opened = line.call("canvas.get", json!({ "id": id_of(&listed) })).unwrap();
+    for text in [&view, &opened] {
+        assert!(!text.to_string().contains("page.html") && !text.to_string().contains(project.to_str().unwrap()), "{text}");
+    }
+    let word = opened["data"]["page"].as_str().unwrap().to_string();
+    let read = |line: &mut Line, word: &str, path: &str, from: u64| line.call("canvas.read", json!({ "page": word, "path": path, "from": from }));
+
+    // The page whole, though its file is written over between two pieces.
+    let first = read(&mut line, &word, "", 0).unwrap()["data"].clone();
+    std::fs::write(folder.join("page.html"), "<p>another</p>").unwrap();
+    let mut bytes = pitwall_link::unb64(first["data"].as_str().unwrap()).unwrap();
+    let rest = read(&mut line, &word, "", bytes.len() as u64).unwrap();
+    bytes.extend(pitwall_link::unb64(rest["data"]["data"].as_str().unwrap()).unwrap());
+    assert_eq!((bytes.len(), first["size"].as_u64()), (long.len(), Some(long.len() as u64)));
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(text.ends_with("x</p>") && !text.contains("preconnect"));
+    // Its last piece went: nothing of it is held to read on from.
+    assert_eq!(err(&read(&mut line, &word, "", 10)).as_deref(), Some("gone"));
+
+    let beside = read(&mut line, &word, "a%20b.png", 2).unwrap()["data"].clone();
+    assert_eq!((pitwall_link::unb64(beside["data"].as_str().unwrap()).unwrap(), beside["size"].as_u64(), &beside["kind"]), (b"picture".to_vec(), Some(9), &json!("image/png")));
+    for path in ["../above.png", "%2e%2e/above.png", ".env", ".git/a.png", "notes.txt", "page.html", "/etc/hosts", "gone.png"] {
+        assert_eq!(err(&read(&mut line, &word, path, 0)).as_deref(), Some("gone"), "{path}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(project.join("above.png"), folder.join("out.png")).unwrap();
+        assert_eq!(err(&read(&mut line, &word, "out.png", 0)).as_deref(), Some("gone"));
+        // The page swapped for a link elsewhere since it was opened.
+        std::fs::write(project.join("other.html"), "other").unwrap();
+        std::fs::remove_file(folder.join("page.html")).unwrap();
+        std::os::unix::fs::symlink(project.join("other.html"), folder.join("page.html")).unwrap();
+        assert_eq!(err(&read(&mut line, &word, "", 0)).as_deref(), Some("gone"));
+    }
+
+    // The word is this connection's, until it is closed.
+    let other = pair(&core, port, "watch", true, true).unwrap();
+    let mut second = daily(&core, port, &other.noise, &other.device).unwrap();
+    assert_eq!(err(&read(&mut second, &word, "a%20b.png", 0)).as_deref(), Some("gone"));
+    line.call("canvas.close", json!({ "page": word })).unwrap();
+    assert_eq!(err(&read(&mut line, &word, "a%20b.png", 0)).as_deref(), Some("gone"));
+}
+
+/// An answer from a phone goes to the very asking it showed, signed, and once: a canvas put up again
+/// since takes none of it, nor does one that was answered meanwhile.
+#[test]
+fn a_phones_answer_goes_to_the_asking_it_showed_once() {
+    use crate::agent::Agent;
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let core = core_in(tmp.path(), port);
+    let project = std::fs::canonicalize(tmp.path()).unwrap().join("paddock");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("package.json"), "{}").unwrap();
+    std::fs::write(project.join("page.html"), "<p>hi</p>").unwrap();
+    core.add_project(project.to_str().unwrap()).unwrap();
+    let listed = core.snapshot().projects[0].path.clone();
+    let session = "0b5f3a52-6c1e-4b0e-9f0a-2f6f0f5f8a11";
+    let ask = || core.canvas_put_up(Agent::Claude, session, &listed, project.join("page.html"), "Boards".into(), Vec::new()).map(|_| ()).unwrap();
+    ask();
+    let now = || core.snapshot().canvases[0].clone();
+    let first = now();
+    std::thread::sleep(Duration::from_millis(5));
+    ask();
+    assert_eq!(now().id, first.id);
+
+    let watcher = pair(&core, port, "watch", true, true).unwrap();
+    let mut line = daily(&core, port, &watcher.noise, &watcher.device).unwrap();
+    let words = |at: u64| json!({ "id": first.id, "at": at, "decision": { "picks": {}, "notes": {}, "free": "go on" } });
+    assert_eq!(err(&line.act(&watcher, &watcher.act, "canvas.send", words(now().at))).as_deref(), Some("level"));
+
+    let phone = pair(&core, port, "answer", true, true).unwrap();
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    assert_eq!(err(&line.call("canvas.send", words(now().at))).as_deref(), Some("sig"));
+    assert_eq!(err(&line.act(&phone, &phone.act, "canvas.send", words(first.at))).as_deref(), Some("stale"));
+    assert_eq!(now().stand, crate::core::Stand::Waiting);
+    let empty = json!({ "id": first.id, "at": now().at, "decision": {} });
+    assert_eq!(err(&line.act(&phone, &phone.act, "canvas.send", empty)).as_deref(), Some("bad"));
+
+    // Its session runs nowhere: the answer is held, taken back and given again, and never twice.
+    let sent = line.act(&phone, &phone.act, "canvas.send", words(now().at)).unwrap();
+    assert_eq!(sent["ok"], true, "{sent}");
+    assert_eq!(err(&line.act(&phone, &phone.act, "canvas.send", words(now().at))).as_deref(), Some("stale"));
+    assert_eq!(err(&line.act(&phone, &phone.act, "canvas.resume", json!({ "id": first.id }))).as_deref(), Some("level"));
+    assert_eq!(line.act(&phone, &phone.act, "canvas.takeBack", json!({ "id": first.id })).unwrap()["ok"], true);
+    assert_eq!(now().stand, crate::core::Stand::Waiting);
+    assert_eq!(line.act(&phone, &phone.act, "canvas.send", words(now().at)).unwrap()["ok"], true);
+    // One that reads its answers itself took it: it went, and no phone takes it back.
+    assert_eq!(core.canvas_take_answers(Agent::Claude, session).len(), 1);
+    assert_eq!(err(&line.act(&phone, &phone.act, "canvas.takeBack", json!({ "id": first.id }))).as_deref(), Some("stale"));
+    assert_eq!(err(&line.act(&phone, &phone.act, "canvas.send", words(now().at))).as_deref(), Some("stale"));
+}
+
+/// A new canvas wakes the phones that ticked its box, as any event does: nothing of it is said, and
+/// a muted project's wakes none. The phone channel is never told of one (`relay::offer`).
+#[test]
+fn a_canvas_wakes_a_phone_that_asked_and_names_nothing() {
+    use crate::agent::Agent;
+    let tmp = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let core = core_in(tmp.path(), port);
+    core.door.shared.wakes.set_window(Duration::from_millis(50));
+    let phone = pair(&core, port, "watch", true, true).unwrap();
+    let (address, requests) = wake_listener(201);
+    let mut line = daily(&core, port, &phone.noise, &phone.device).unwrap();
+    line.call("hello", json!({ "app": "1", "proto": 1 })).unwrap();
+    line.act(&phone, &phone.act, "push.set", json!({ "endpoint": null, "events": ["canvas", "nonsense"] })).unwrap();
+    let boxes = core.door.shared.store().devices()[0].push_events.clone();
+    assert_eq!(boxes, ["canvas"]);
+    core.door.shared.store().set_push(&phone.device, Some(address), boxes).unwrap();
+    let project = tmp.path().join("clients").join("paddock").to_string_lossy().into_owned();
+    std::fs::write(tmp.path().join("page.html"), "<p>hi</p>").unwrap();
+    let ask = || core.canvas_put_up(Agent::Claude, "0b5f3a52-6c1e-4b0e-9f0a-2f6f0f5f8a11", &project, tmp.path().join("page.html"), "Secret boards".into(), Vec::new()).map(|_| ()).unwrap();
+    ask();
+    let request = requests.recv_timeout(Duration::from_secs(10)).unwrap();
+    for word in ["paddock", "Secret", "canvas"] {
+        assert!(!request.contains(word), "{word} in {request}");
+    }
+    let mut settings = core.settings();
+    settings.notifications.muted = vec![project.clone()];
+    core.set_settings(settings);
+    ask();
+    assert!(requests.recv_timeout(QUIET).is_err());
 }

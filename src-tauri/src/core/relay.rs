@@ -152,8 +152,17 @@ impl Events {
     }
 }
 
+/// The box of a canvas an agent put up: a paired phone's alone, which can open it. The channel has
+/// none for it and is never told.
+const CANVAS: &str = "canvas";
+
+/// Whether `word` names a box a paired phone's `push.set` may tick.
+pub(super) fn is_box(word: &str) -> bool {
+    word == CANVAS || BOXES.contains(&word)
+}
+
 /// The boxes' words, as `Events` writes them and a phone's `push.set` names them.
-pub(super) const BOXES: &[&str] = &["asked", "permission", "finished", "crashed", "fuel", "card", "lapDone", "lapFailed", "code", "mail"];
+const BOXES: &[&str] = &["asked", "permission", "finished", "crashed", "fuel", "card", "lapDone", "lapFailed", "code", "mail"];
 
 /// One of the events offered: what a webhook is told it is, the key of its text, its box and
 /// whether that is ticked.
@@ -200,6 +209,9 @@ fn offer(signal: &Signal, events: &Events) -> Option<Offer> {
 /// What a paired phone's wake is about (`phone/push.rs`): the box it is under, in the words its
 /// `push.set` names them, and the event as the channel names it. None for a kind that has no box.
 pub(super) fn box_of(signal: &Signal) -> Option<(&'static str, String)> {
+    if signal.kind == SignalKind::CanvasReady {
+        return Some((CANVAS, "canvas-ready".into()));
+    }
     offer(signal, &Events::default()).map(|offer| (offer.word, offer.event))
 }
 
@@ -934,6 +946,15 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A canvas has a box for a paired phone alone: the channel has no event for one.
+    #[test]
+    fn a_canvas_never_leaves_through_the_channel() {
+        let canvas = Signal { kind: SignalKind::CanvasReady, path: "/p".into(), name: "paddock".into(), detail: Some("Boards".into()), agent: Agent::Claude };
+        assert!(offer(&canvas, &Events::default()).is_none());
+        assert_eq!(box_of(&canvas), Some(("canvas", "canvas-ready".to_string())));
+        assert!(!BOXES.contains(&"canvas"));
     }
 
     /// The gate: nothing goes while the channel is off, at another moment than the one chosen,
