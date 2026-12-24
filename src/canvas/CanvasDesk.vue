@@ -275,6 +275,13 @@ iframe {
   clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
 }
 
+/* The canvas draws its own scroll bar (inject.js). WebKit gives a frame whose page hides its bar the
+   one its element has, and tokens.css gives every element one: the canvas stood 10 px short of the
+   right edge, the frame's white beside it. */
+iframe::-webkit-scrollbar {
+  display: none;
+}
+
 /* While something is dragged over it, it takes none of the pointer. Never `:global(body.holding) iframe`:
    Vue drops what follows `:global()`, the whole page went dead to a press on the window's bar and
    its double click no longer filled the screen. */
