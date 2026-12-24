@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.50.0](https://github.com/aenzenith/pitwall/compare/v1.49.0...v1.50.0) (2026-12-24)
+
+
+### Features
+
+* **board:** a night shift gives the cards you lined up while you are away ([4bcb015](https://github.com/aenzenith/pitwall/commit/4bcb015262d4ad7294fbe5fe24bc3da1af0326a4))
+* **board:** another agent takes a second look at a finished card ([4bcb015](https://github.com/aenzenith/pitwall/commit/4bcb015262d4ad7294fbe5fe24bc3da1af0326a4))
+* **garage:** the Disk tab clears the folders a project can make again ([4bcb015](https://github.com/aenzenith/pitwall/commit/4bcb015262d4ad7294fbe5fe24bc3da1af0326a4))
+* **laps:** a job can wait for an event instead of a time ([4bcb015](https://github.com/aenzenith/pitwall/commit/4bcb015262d4ad7294fbe5fe24bc3da1af0326a4))
+* **overview:** a project's pages are shown before and after a card's work ([4bcb015](https://github.com/aenzenith/pitwall/commit/4bcb015262d4ad7294fbe5fe24bc3da1af0326a4))
+
+
+### Improvements
+
+* **canvas:** closing with unsent decisions asks in a dialog ([7871682](https://github.com/aenzenith/pitwall/commit/78716820018a8813a6eeadcc3316ca245b2a0521))
+
 ## [1.49.0](https://github.com/aenzenith/pitwall/compare/v1.48.5...v1.49.0) (2026-12-24)
 
 
