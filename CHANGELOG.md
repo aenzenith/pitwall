@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.48.3](https://github.com/aenzenith/pitwall/compare/v1.48.2...v1.48.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **window:** a double click on the window's bar fills the screen again ([6ed5477](https://github.com/aenzenith/pitwall/commit/6ed54776b5f066afb1d907522982efbd89488c13))
+
 ## [1.48.2](https://github.com/aenzenith/pitwall/compare/v1.48.1...v1.48.2) (2026-12-23)
 
 
