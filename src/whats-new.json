@@ -1,25 +1,25 @@
 {
-  "since": "1.48.1",
+  "since": "1.48.2",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "Closed canvases no longer linger in the sidebar",
-        "tr": "Kapatılan tuvalin kenar çubuğunda kalması düzeltildi",
-        "de": "Geschlossene Canvases bleiben nicht mehr in der Seitenleiste",
-        "es": "Los lienzos cerrados ya no se quedan en la barra lateral",
-        "ru": "Закрытые холсты больше не остаются в боковой панели",
-        "ja": "閉じたキャンバスがサイドバーに残る問題を修正しました",
-        "zh-Hans": "修复了关掉的画布仍留在侧边栏的问题"
+        "en": "Double-clicking the top of the window fills the screen again",
+        "tr": "Üst kısma çift tıklayınca pencerenin büyümemesi düzeltildi",
+        "de": "Ein Doppelklick oben im Fenster füllt wieder den Bildschirm",
+        "es": "El doble clic en la parte superior vuelve a ampliar la ventana",
+        "ru": "Двойной щелчок по верху окна снова разворачивает его",
+        "ja": "ウィンドウ上部のダブルクリックで広がらない問題を修正しました",
+        "zh-Hans": "修复了双击窗口顶部无法放大的问题"
       },
       "body": {
-        "en": "Close its tab and it leaves the sidebar too. To come back to it later, just hide the window with its own ×.",
-        "tr": "Sekmesini kapatınca kenar çubuğundan da kalkar. Sonra bakacaksan pencereyi sağ üstteki × ile gizlemen yeterli.",
-        "de": "Schließt du seinen Tab, verschwindet er auch aus der Seitenleiste. Willst du später weitermachen, blende einfach das Fenster mit seinem eigenen × aus.",
-        "es": "Cierra su pestaña y también se va de la barra lateral. Si quieres volver más tarde, basta con ocultar la ventana con su propia ×.",
-        "ru": "Закройте вкладку, и холст уйдёт из боковой панели. Если хотите вернуться к нему позже, просто скройте окно его собственным крестиком.",
-        "ja": "タブを閉じると、サイドバーからもなくなります。あとで見るなら、ウィンドウの × で隠すだけにしておきましょう。",
-        "zh-Hans": "关闭标签页，它也会离开侧边栏。想稍后再看，用窗口自己的 × 把它藏起来就行。"
+        "en": "On a Mac, double-click there once more and the window goes back to its old size.",
+        "tr": "Mac'te bir daha çift tıklarsan pencere eski boyutuna döner.",
+        "de": "Auf dem Mac bringt ein weiterer Doppelklick das Fenster auf seine alte Größe zurück.",
+        "es": "En el Mac, otro doble clic devuelve la ventana a su tamaño anterior.",
+        "ru": "На Mac ещё один двойной щелчок вернёт окну прежний размер.",
+        "ja": "Mac では、もう一度ダブルクリックすると元の大きさに戻ります。",
+        "zh-Hans": "在 Mac 上，再双击一次，窗口就会恢复原来的大小。"
       }
     }
   ]

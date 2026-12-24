@@ -275,8 +275,10 @@ iframe {
   clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
 }
 
-/* While something is dragged over it, it takes none of the pointer. */
-:global(body.holding) iframe {
+/* While something is dragged over it, it takes none of the pointer. Never `:global(body.holding) iframe`:
+   Vue drops what follows `:global()`, the whole page went dead to a press on the window's bar and
+   its double click no longer filled the screen. */
+body.holding iframe {
   pointer-events: none;
 }
 
