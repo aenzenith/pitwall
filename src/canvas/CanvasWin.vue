@@ -102,6 +102,8 @@ function away(): void {
   // The keyboard goes back to the page under it.
   if (root.value?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   letKeysGo();
+  // Hidden with its question up, that modal would hold the page under it.
+  asking.value = null;
   win.open = false;
 }
 

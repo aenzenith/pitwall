@@ -133,14 +133,15 @@ export function close(key: number): void {
 }
 
 /** ⌘W and a tab's ×: a canvas that still waits on the user waits no more and goes into the past ones;
- * one with decisions not sent asks first. An answer on its way or gone keeps its canvas as it is. */
+ * one with decisions not sent asks first, and closes once told so again (a second ⌘W). An
+ * answer on its way or gone keeps its canvas as it is. */
 export function shut(key: number): void {
   const each = tabs.find((one) => one.key === key);
   if (!each) return;
   const stand = viewOf(each)?.stand;
   const draft = draftOf(each.canvas);
   if (draft.busy || (stand !== "waiting" && stand !== "failed" && stand !== "ended")) close(key);
-  else if (decided(draft)) {
+  else if (asking.value !== key && decided(draft)) {
     current.value = key;
     asking.value = key;
   } else drop(key);

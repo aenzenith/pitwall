@@ -6,6 +6,7 @@ import { waitsOnUser } from "../lib/canvas";
 import { t } from "../lib/i18n";
 import { closeChord, isMac, keys } from "../lib/platform";
 import { api, snapshot } from "../lib/store";
+import MailAsk from "../window/mail/MailAsk.vue";
 import CanvasDecisions from "./CanvasDecisions.vue";
 import CanvasList from "./CanvasList.vue";
 import { asking, atFrame, current, drawn, drop, failed, goTo, heard, holdFrame, link, listing, pickTab, shell, show, shut, tab, tabs, viewOf, type FrameKey, type Tab } from "./desk";
@@ -42,6 +43,11 @@ function openLink(): void {
   const url = link.value;
   link.value = null;
   if (url) void api.canvasLink(url).catch((reason) => (failed.value = String(reason)));
+}
+
+function answerUnsent(id: string): void {
+  if (id === "close" && asking.value !== null) drop(asking.value);
+  else asking.value = null;
 }
 
 /* ---------- the keys, pressed here or in a canvas ---------- */
@@ -81,10 +87,12 @@ function onKey(event: KeyboardEvent): void {
     escape(false);
   } else if (command && event.key === "Enter" && !event.altKey && !event.shiftKey) {
     event.preventDefault();
-    if (!event.repeat && !listing.value) decisions.value?.send();
+    if (!event.repeat && !listing.value && asking.value === null) decisions.value?.send();
   } else if (command && event.shiftKey && !event.altKey && event.code === "KeyL") {
     event.preventDefault();
-    if (!event.repeat) shell.hide();
+    if (event.repeat) return;
+    asking.value = null;
+    shell.hide();
   } else if (closeChord(event)) {
     event.preventDefault();
     if (event.repeat) return;
@@ -148,14 +156,8 @@ onBeforeUnmount(() => window.removeEventListener("message", onMessage));
         <button v-if="!listing && snapshot?.canvases?.length" type="button" data-h="btn" @click="listing = true">{{ t("canvas.title") }}</button>
       </div>
 
-      <!-- Decided and not sent: its agent would wait for nothing. -->
-      <div v-if="tab && asking === tab.key" class="strip" role="alert">
-        <span class="strip-text wrap">{{ t("canvas.unsent") }}</span>
-        <button type="button" data-h="btn" @click="asking = null">{{ t("common.cancel") }}</button>
-        <button type="button" data-h="btn" @click="drop(tab.key)">{{ t("canvas.closeAnyway") }}</button>
-      </div>
       <!-- A web link of the canvas's opens nowhere by itself: its address, and the user's word. -->
-      <div v-else-if="link" class="strip" role="status">
+      <div v-if="link" class="strip" role="status">
         <Icon name="link" :size="13" />
         <span class="strip-text" :title="link">{{ link }}</span>
         <button type="button" data-h="btn" @click="openLink">{{ t("canvas.browser") }}</button>
@@ -172,6 +174,19 @@ onBeforeUnmount(() => window.removeEventListener("message", onMessage));
       <CanvasList v-if="listing" class="side" @canvas="(id) => show(id)" />
       <CanvasDecisions v-else-if="tab && shown" ref="decisions" :key="tab.key" class="side" :tab="tab" :view="shown" @go="goTo" />
     </template>
+
+    <!-- Decided and not sent: its agent would wait for nothing. A second ⌘W is the yes. -->
+    <MailAsk
+      v-if="tab && asking === tab.key"
+      :title="t('canvas.unsent')"
+      :text="t('canvas.unsentHint')"
+      :buttons="[
+        { id: 'keep', label: t('common.cancel') },
+        { id: 'close', label: `${t('canvas.closeAnyway')} ${keys('mod+W')}`, tone: 'primary' },
+      ]"
+      safe="keep"
+      @answer="answerUnsent"
+    />
   </main>
 </template>
 
@@ -348,10 +363,6 @@ iframe.ready {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.strip-text.wrap {
-  white-space: normal;
 }
 
 .strip.bad {

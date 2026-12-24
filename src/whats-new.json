@@ -1,58 +1,25 @@
 {
-  "since": "1.48.5",
+  "since": "1.49.0",
   "notes": [
     {
       "kind": "new",
       "title": {
-        "en": "Canvases on your phone",
-        "tr": "Tuvaller artık telefonunda",
-        "de": "Canvases auf dem Handy",
-        "es": "Los lienzos, en tu teléfono",
-        "ru": "Холсты теперь и в телефоне",
-        "ja": "キャンバスがスマホで見られるように",
-        "zh-Hans": "在手机上查看画布"
+        "en": "Closing a canvas asks in plain sight",
+        "tr": "Tuval kapanırken soru artık ortada",
+        "de": "Beim Schließen eines Canvas fragt Pitwall gut sichtbar nach",
+        "es": "Al cerrar un lienzo, la pregunta queda bien a la vista",
+        "ru": "Вопрос при закрытии холста теперь на виду",
+        "ja": "キャンバスを閉じるときの確認が見やすくなりました",
+        "zh-Hans": "关闭画布时的提醒更醒目"
       },
       "body": {
-        "en": "Open the page an agent made for you on your phone, pick what you want and send your answer from there. It needs the latest phone app.",
-        "tr": "Ajanın sana hazırladığı sayfayı telefonunda açar, kararlarını orada verip gönderirsin. Bunun için telefon uygulamasının son sürümü gerekir.",
-        "de": "Öffne die Seite, die ein Agent für dich gemacht hat, auf dem Handy, entscheide dort und schick die Antwort gleich ab. Du brauchst dafür die neueste Handy-App.",
-        "es": "Abre en el teléfono la página que un agente te ha preparado, decide allí mismo y envía tu respuesta. Necesitas la última versión de la app del teléfono.",
-        "ru": "Откройте на телефоне страницу, которую подготовил агент, выберите нужное и сразу отправьте ответ. Для этого нужна последняя версия приложения на телефоне.",
-        "ja": "エージェントが作ったページをスマホで開き、そのまま選んで回答を送れます。スマホアプリを最新版にしてお使いください。",
-        "zh-Hans": "在手机上打开智能体为你做的页面，直接选好并发送回答。需要最新版的手机应用。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "The projects folder asks only once before a chat",
-        "tr": "Projeler klasöründe her sohbette izin sorulması düzeltildi",
-        "de": "Der Projektordner fragt vor einem Chat nur noch einmal",
-        "es": "La carpeta de proyectos ya solo pregunta una vez antes de un chat",
-        "ru": "Папка проектов спрашивает о чате только один раз",
-        "ja": "プロジェクトフォルダでのチャットの確認が一度だけになりました",
-        "zh-Hans": "在项目文件夹中打开对话只会问一次"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Pictures you send in a chat always show",
-        "tr": "Sohbette bazen görünmeyen görseller düzeltildi",
-        "de": "Gesendete Bilder sind im Chat immer zu sehen",
-        "es": "Las imágenes que envías en un chat se ven siempre",
-        "ru": "Отправленные в чат картинки теперь видны всегда",
-        "ja": "チャットで送った画像が表示されないことがある問題を直しました",
-        "zh-Hans": "修复了对话中发送的图片有时不显示的问题"
-      },
-      "body": {
-        "en": "Some messages only said “1 attachment”. Now you see the picture itself, in older conversations too.",
-        "tr": "Bazı mesajlarda görselin yerinde yalnızca “1 ek” yazıyordu. Artık görselin kendisini görürsün, eski konuşmalarda da.",
-        "de": "Bei manchen Nachrichten stand nur „1 Anhang“. Jetzt siehst du das Bild selbst, auch in älteren Unterhaltungen.",
-        "es": "Algunos mensajes solo decían «1 adjunto». Ahora ves la imagen, también en conversaciones anteriores.",
-        "ru": "В некоторых сообщениях вместо картинки было только «1 вложение». Теперь видна сама картинка, и в старых беседах тоже.",
-        "ja": "「添付 1 件」とだけ表示されるメッセージがありました。これからは画像そのものが見えます。以前の会話でも同じです。",
-        "zh-Hans": "有些消息只显示“1 个附件”。现在能直接看到图片，以前的对话也一样。"
+        "en": "If you close a canvas with decisions you haven't sent, the question now pops up in the middle. Sure about it? Press the same shortcut again and it closes.",
+        "tr": "Göndermediğin kararlar varken tuvali kapatırsan soru ekranın ortasında çıkar. Eminsen aynı kısayola bir kez daha bas, tuval kapanır.",
+        "de": "Schließt du einen Canvas mit noch nicht gesendeten Entscheidungen, erscheint die Frage jetzt mitten im Fenster. Drück dasselbe Kürzel noch einmal, und er geht zu.",
+        "es": "Si cierras un lienzo con decisiones sin enviar, la pregunta aparece ahora en el centro. ¿Lo tienes claro? Repite el mismo atajo y se cierra.",
+        "ru": "Если закрыть холст с неотправленными решениями, вопрос появится прямо посередине. Уверены? Нажмите то же сочетание ещё раз, и холст закроется.",
+        "ja": "送信していない決定があるキャンバスを閉じると、確認が画面の中央に出ます。そのまま閉じるなら、同じショートカットをもう一度押してください。",
+        "zh-Hans": "关闭还有决定没发送的画布时，提醒会直接出现在中间。确定要关的话，再按一次同样的快捷键就行。"
       }
     }
   ]
