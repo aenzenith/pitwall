@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.48.4](https://github.com/aenzenith/pitwall/compare/v1.48.3...v1.48.4) (2026-12-24)
+
+
+### Improvements
+
+* **canvas:** canvases open by themselves, from one row in the sidebar ([7003d16](https://github.com/aenzenith/pitwall/commit/7003d16bd8f0d653a7a73886ba2e37c3e86cc3cf))
+
 ## [1.48.3](https://github.com/aenzenith/pitwall/compare/v1.48.2...v1.48.3) (2026-12-24)
 
 
