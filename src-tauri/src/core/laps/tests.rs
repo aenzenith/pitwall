@@ -1048,6 +1048,8 @@ fn a_laps_own_work_starts_no_lap() {
     git(None, &["commit", "-q", "--allow-empty", "-m", "two"]);
     core.lap_events_work(now + MINUTE / 2, false);
     assert_eq!(second_at(&core, now_ms()), ["l-commit"]);
+    let made = records(&core, "l-commit").last().cloned().unwrap();
+    assert_eq!(made.reason, None, "{:?}", core.lap_result(&made.id).unwrap().script);
     let own = git(None, &["rev-parse", "HEAD"]);
     core.lap_server_crashed(&path, Some(1));
     core.lap_ci_failed(&path, "run-1".into(), Some("tests".into()), Some(own[..12].into()));
