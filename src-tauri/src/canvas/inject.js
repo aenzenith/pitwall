@@ -55,9 +55,15 @@
     }
     return held;
   };
+  // The glow stays inside the mark's own box: WebKit repaints an element's box alone as it goes, and
+  // what a filter drew past it stayed on the page once a board was let go.
+  const GLOW = 12;
   const corner = (x, y) => {
     const mark = document.createElement("i");
-    mark.style.cssText = `position:absolute;${x}:0;${y}:0;width:16px;height:16px;border:0 solid #fff;border-${x}-width:2px;border-${y}-width:2px;filter:drop-shadow(0 0 1px rgba(10,16,28,.8)) drop-shadow(0 0 3px rgba(150,190,255,.8))`;
+    mark.style.cssText = `position:absolute;${x}:${-GLOW}px;${y}:${-GLOW}px;padding:${GLOW}px;filter:drop-shadow(0 0 1px rgba(10,16,28,.8)) drop-shadow(0 0 3px rgba(150,190,255,.8))`;
+    const lines = document.createElement("i");
+    lines.style.cssText = `display:block;width:16px;height:16px;border:0 solid #fff;border-${x}-width:2px;border-${y}-width:2px`;
+    mark.append(lines);
     return mark;
   };
   const frame = (key, board, opacity) => {
