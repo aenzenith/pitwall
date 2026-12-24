@@ -2101,8 +2101,9 @@ mod kept_tests {
     #[test]
     fn a_kept_tab_comes_back_as_itself_and_an_ended_one_never() {
         use pitwall_hold::meta::{self, Life};
-        if !pitwall_hold::launch::can_leave() {
-            eprintln!("left out: this test runs in a job no process leaves");
+        // Cargo's own job lets a process leave (1.101 on), the one around it may not and can't be read.
+        if pitwall_hold::launch::in_job() {
+            eprintln!("left out: this test runs in a job");
             return;
         }
         let limit = Duration::from_secs(60);

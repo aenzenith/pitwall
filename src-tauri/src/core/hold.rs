@@ -1244,8 +1244,9 @@ mod apart_tests {
     /// end it.
     #[test]
     fn a_holder_passes_the_trial_and_an_uninstall_leaves_none() {
-        if !launch::can_leave() {
-            eprintln!("left out: this test runs in a job no process leaves");
+        // Cargo's own job lets a process leave (1.101 on), the one around it may not and can't be read.
+        if launch::in_job() {
+            eprintln!("left out: this test runs in a job");
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
