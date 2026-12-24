@@ -3368,6 +3368,18 @@ pub fn canvas_copy(app: AppHandle, state: State<'_, AppState>, id: String, decis
     some
 }
 
+/// Its tab closed unanswered: it stays among the past ones.
+#[tauri::command]
+pub fn canvas_put_away(state: State<'_, AppState>, id: String) {
+    state.core.canvas_put_away(&id);
+}
+
+/// The canvases whose file is no longer there, for the list.
+#[tauri::command]
+pub async fn canvas_gone(app: AppHandle) -> Result<Vec<String>, String> {
+    canvas_off_thread(app, |core| core.canvas_gone()).await
+}
+
 #[tauri::command]
 pub fn canvas_dismiss(state: State<'_, AppState>, id: String) {
     state.core.canvas_dismiss(&id);

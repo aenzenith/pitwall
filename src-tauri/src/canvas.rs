@@ -69,7 +69,7 @@ pub const PASS_HEADER: &str = "pitwall-pass";
 const PASS_COMMAND: &str = "canvas_pass";
 
 /// The commands the canvases' own window's page may call. Every other is refused before it runs.
-const COMMANDS: [&str; 14] = [
+const COMMANDS: [&str; 16] = [
     PASS_COMMAND,
     "get_state",
     "window_ready",
@@ -80,6 +80,8 @@ const COMMANDS: [&str; 14] = [
     "canvas_let_go",
     "canvas_resume",
     "canvas_copy",
+    "canvas_put_away",
+    "canvas_gone",
     "canvas_dismiss",
     "canvas_link",
     "canvas_browser",

@@ -1093,6 +1093,8 @@ pub fn run() {
             commands::canvas_let_go,
             commands::canvas_resume,
             commands::canvas_copy,
+            commands::canvas_put_away,
+            commands::canvas_gone,
             commands::canvas_dismiss,
             commands::canvas_link,
             commands::canvas_browser,

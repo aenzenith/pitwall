@@ -915,6 +915,10 @@ export const api = {
   /** The session that ended goes on, and takes the answer. */
   canvasResume: (id: string) => invoke("canvas_resume", { id }),
   canvasCopy: (id: string, decision: CanvasDecision) => invoke<boolean>("canvas_copy", { id, decision }),
+  /** Its tab closed unanswered: it stays among the past ones. */
+  canvasPutAway: (id: string) => invoke("canvas_put_away", { id }),
+  /** The canvases whose file is no longer there. */
+  canvasGone: () => invoke<string[]>("canvas_gone"),
   canvasDismiss: (id: string) => invoke("canvas_dismiss", { id }),
   canvasLink: (url: string) => invoke("canvas_link", { url }),
   canvasBrowser: (page: string) => invoke("canvas_browser", { page }),

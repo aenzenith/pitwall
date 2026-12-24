@@ -25,15 +25,17 @@ use crate::canvas::{Page, Refusal};
 use crate::i18n::t;
 
 const FILE: &str = "canvases.json";
-/// A canvas nobody answered goes after this long.
+/// A canvas nobody answered waits this long, then goes into the past ones.
 const KEEP_MS: u64 = 14 * 24 * 60 * 60 * 1000;
+/// Any canvas leaves the list this long after it was put up.
+const PAST_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 /// An answer no session came for goes after this long; its canvas waits again.
 const AWAY_MS: u64 = 24 * 60 * 60 * 1000;
 /// Canvases waiting at once: one session's, and all.
 const OF_SESSION: usize = 5;
 const OF_ALL: usize = 20;
-/// Answered ones kept for "Change the decision", in memory.
-const SENT_KEPT: usize = 20;
+/// Past ones kept: answered, or put away unanswered.
+const PAST_KEPT: usize = 100;
 /// Every how many seconds a held answer is tried again, and an old canvas looked for.
 const RETRY: u64 = 3;
 const SWEEP: u64 = 600;
@@ -128,6 +130,11 @@ pub enum Stand {
     /// It couldn't be given.
     Failed,
     Sent,
+    /// Put away unanswered (its tab closed, or nobody came to it): it waits for nothing, and can
+    /// still be answered while this Pitwall runs.
+    Closed,
+    /// A past one of an earlier run: its page alone, nothing it asked.
+    Past,
 }
 
 impl Stand {
@@ -137,7 +144,8 @@ impl Stand {
     }
 }
 
-/// One canvas, as it is written down while it waits.
+/// One canvas, as it is written down: whole while it waits, once it is past its page, title,
+/// project, agent and time alone (`Record::written`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Saved {
@@ -160,6 +168,19 @@ struct Saved {
     /// An answer to it was held when this was written: read back, it didn't go.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     held: bool,
+    /// It waits for nothing any more. It has no session, so that an older Pitwall lets it go.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    past: bool,
+    /// A past one that was answered.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    answered: bool,
+}
+
+impl Saved {
+    /// What is kept of it once it is past: nothing it asked, and no session.
+    fn over(&self, answered: bool) -> Self {
+        Self { questions: Vec::new(), session: String::new(), chat: false, account: None, held: false, past: true, answered, ..self.clone() }
+    }
 }
 
 struct Record {
@@ -182,13 +203,29 @@ struct Record {
 
 impl Record {
     fn new(saved: Saved) -> Self {
-        let stand = if saved.held { Stand::Failed } else { Stand::Waiting };
+        let stand = match (saved.past, saved.held) {
+            (true, _) => Stand::Past,
+            (false, true) => Stand::Failed,
+            (false, false) => Stand::Waiting,
+        };
         Self { saved, stand, answer: None, answered_at: 0, flying: false, asked: 0, rested: false, sent: false, woken: None }
     }
 
     /// Nothing of it is the user's to do in its window any more.
     fn over(&self) -> bool {
-        matches!(self.stand, Stand::Sent | Stand::Typed)
+        matches!(self.stand, Stand::Sent | Stand::Typed | Stand::Closed | Stand::Past)
+    }
+
+    /// The user's answer went: to its last asking, or to the one before it was put away.
+    fn answered(&self) -> bool {
+        self.saved.answered || self.sent || matches!(self.stand, Stand::Sent | Stand::Typed)
+    }
+
+    fn written(&self) -> Saved {
+        if self.over() && !self.flying {
+            return self.saved.over(self.answered());
+        }
+        Saved { held: self.flying || self.answer.is_some() || self.stand == Stand::Failed, ..self.saved.clone() }
     }
 }
 
@@ -201,10 +238,35 @@ impl Canvases {
     pub(super) fn load(settings: &Path, now: u64) -> Self {
         let read = fs::read_to_string(settings.with_file_name(FILE)).ok().and_then(|text| serde_json::from_str::<Vec<Saved>>(&text).ok());
         let mut kept = read.unwrap_or_default();
-        kept.retain(|saved| now.saturating_sub(saved.at) < KEEP_MS && is_session_id(&saved.session));
-        let over = kept.len().saturating_sub(OF_ALL);
-        kept.drain(..over);
-        Self { records: kept.into_iter().map(Record::new).collect() }
+        kept.retain(|saved| now.saturating_sub(saved.at) < PAST_MS && (saved.past || is_session_id(&saved.session)));
+        let mut over = kept.iter().filter(|saved| !saved.past).count().saturating_sub(OF_ALL);
+        for saved in kept.iter_mut().filter(|saved| !saved.past) {
+            if over > 0 || now.saturating_sub(saved.at) >= KEEP_MS {
+                *saved = saved.over(false);
+            }
+            over = over.saturating_sub(1);
+        }
+        let mut found = Self { records: kept.into_iter().map(Record::new).collect() };
+        found.trim();
+        found
+    }
+
+    /// The oldest of the past ones go, over `PAST_KEPT`.
+    fn trim(&mut self) {
+        let gone = |record: &Record| record.over() && !record.flying;
+        let mut at: Vec<u64> = self.records.iter().filter(|record| gone(record)).map(|record| record.saved.at).collect();
+        let over = at.len().saturating_sub(PAST_KEPT);
+        if over == 0 {
+            return;
+        }
+        at.sort_unstable();
+        let last = at[over - 1];
+        let mut left = over;
+        self.records.retain(|record| {
+            let goes = left > 0 && gone(record) && record.saved.at <= last;
+            left -= usize::from(goes);
+            !goes
+        });
     }
 
     fn of(&self, id: &str) -> Option<&Record> {
@@ -229,6 +291,8 @@ pub struct CanvasView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tab: Option<u64>,
     pub stand: Stand,
+    /// The user answered it.
+    pub answered: bool,
     pub questions: usize,
     /// When it was last put up.
     pub at: u64,
@@ -459,6 +523,7 @@ pub(super) fn views(inner: &Inner) -> Vec<CanvasView> {
             agent: saved.agent,
             tab: tab_of(inner, saved.agent, &saved.session),
             stand: record.stand,
+            answered: record.answered(),
             questions: saved.questions.len(),
             at: saved.at,
         }
@@ -473,12 +538,12 @@ pub(super) struct Shown {
 }
 
 impl Core {
-    /// Writes down the canvases still waiting for an answer. The lock on the file is taken first
+    /// Writes down the canvases, those that wait and the past ones. The lock on the file is taken first
     /// and the list read under it, so that a later list is never written over by an earlier one.
     fn canvases_save(&self) {
         static WRITING: Mutex<()> = Mutex::new(());
         let _writing = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let kept: Vec<Saved> = self.lock().canvases.records.iter().filter(|record| !record.over()).map(|record| Saved { held: record.flying || record.answer.is_some() || record.stand == Stand::Failed, ..record.saved.clone() }).collect();
+        let kept: Vec<Saved> = self.lock().canvases.records.iter().map(Record::written).collect();
         let file = self.cfg.settings_file.with_file_name(FILE);
         if kept.is_empty() {
             let _ = fs::remove_file(file);
@@ -524,14 +589,11 @@ impl Core {
                     return Err(format!("{OF_ALL} canvases wait for the user already, of every session together."));
                 }
                 let id: String = crate::canvas::random_id().ok_or("Pitwall couldn't make an id for it.")?.chars().take(16).collect();
-                let saved = Saved { id: id.clone(), file, title: title.clone(), questions, project: project.into(), session: session.into(), agent, chat, account, at: now, held: false };
+                let saved = Saved { id: id.clone(), file, title: title.clone(), questions, project: project.into(), session: session.into(), agent, chat, account, at: now, held: false, past: false, answered: false };
+                // The page is one row of the list: a past asking of the same file gives way to this one.
+                records.retain(|record| record.flying || !record.over() || record.saved.file != saved.file || !same_path(&record.saved.project, project));
                 records.push(Record::new(saved));
-                let mut sent = records.iter().filter(|record| record.stand == Stand::Sent).count();
-                records.retain(|record| {
-                    let goes = record.stand == Stand::Sent && sent > SENT_KEPT;
-                    sent -= usize::from(goes);
-                    !goes
-                });
+                inner.canvases.trim();
                 id
             }
         };
@@ -564,7 +626,30 @@ impl Core {
         Some(Canvas { title: saved.title, file, questions: saved.questions, refusal: page.as_ref().err().copied(), page: page.ok() })
     }
 
-    /// The canvas goes from the list, whatever it waited for (× in the sidebar and the window).
+    /// The canvas waits for the user no more, unanswered (its tab closed): it stays among the past
+    /// ones. One whose answer is on its way or went is left as it is.
+    pub fn canvas_put_away(&self, id: &str) {
+        {
+            let mut inner = self.lock();
+            let Some(record) = inner.canvases.of_mut(id).filter(|record| !record.flying && matches!(record.stand, Stand::Waiting | Stand::Failed | Stand::Ended)) else {
+                return;
+            };
+            record.stand = Stand::Closed;
+            record.answer = None;
+            record.woken = None;
+            inner.canvases.trim();
+        }
+        self.canvases_save();
+        self.notify();
+    }
+
+    /// The canvases whose file is no longer there. Off the main thread.
+    pub fn canvas_gone(&self) -> Vec<String> {
+        let files: Vec<(String, PathBuf)> = self.lock().canvases.records.iter().map(|record| (record.saved.id.clone(), record.saved.file.clone())).collect();
+        files.into_iter().filter(|(_, file)| !file.is_file()).map(|(id, _)| id).collect()
+    }
+
+    /// The canvas goes from the list for good, whatever it waited for (× in the list).
     pub fn canvas_dismiss(&self, id: &str) {
         self.lock().canvases.records.retain(|record| record.saved.id != id);
         self.canvases_save();
@@ -589,7 +674,8 @@ impl Core {
         }
         {
             let mut inner = self.lock();
-            let record = inner.canvases.of_mut(id).ok_or_else(|| t!("canvas.error.gone"))?;
+            // A past one of an earlier run has no session to answer.
+            let record = inner.canvases.of_mut(id).filter(|record| record.stand != Stand::Past).ok_or_else(|| t!("canvas.error.gone"))?;
             // Two presses are one answer, and one typed waits for its Return in the tab.
             if record.flying || record.answer.is_some() || record.stand == Stand::Typed {
                 return Ok(record.stand);
@@ -836,8 +922,14 @@ impl Core {
             let mut inner = self.lock();
             let records = &mut inner.canvases.records;
             let before = records.len();
-            records.retain(|record| record.flying || now.saturating_sub(record.saved.at) < KEEP_MS);
+            records.retain(|record| record.flying || now.saturating_sub(record.saved.at) < PAST_MS);
             let mut changed = records.len() != before;
+            for record in records.iter_mut().filter(|record| !record.over() && !record.flying && now.saturating_sub(record.saved.at) >= KEEP_MS) {
+                record.stand = Stand::Closed;
+                record.answer = None;
+                record.woken = None;
+                changed = true;
+            }
             for record in records.iter_mut().filter(|record| matches!(record.stand, Stand::Away | Stand::Unheard) && !record.flying && now.saturating_sub(record.answered_at) >= AWAY_MS) {
                 record.answer = None;
                 record.stand = Stand::Waiting;
@@ -1026,8 +1118,38 @@ mod tests {
         let again = Canvases::load(&tmp.path().join("config").join("settings.json"), now_ms());
         let found = again.of(&id).unwrap();
         assert_eq!((found.stand, found.saved.questions.len(), found.saved.session.as_str()), (Stand::Failed, 2, SESSION));
-        assert!(Canvases::load(&tmp.path().join("config").join("settings.json"), now_ms() + KEEP_MS).records.is_empty());
         core.canvas_dismiss(&id);
         assert!(!file.exists());
+    }
+
+    /// An answered canvas and one whose tab was closed come back after a restart as past ones, with
+    /// nothing they asked and no session on the disk; the list alone lets one go for good.
+    #[test]
+    fn past_canvases_outlive_a_restart_without_what_they_asked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let settings = tmp.path().join("config").join("settings.json");
+        let core = core_in(tmp.path());
+        let answered = put_up(&core, tmp.path(), SESSION, "a.html");
+        let closed = put_up(&core, tmp.path(), SESSION, "b.html");
+        let waits = put_up(&core, tmp.path(), SESSION, "c.html");
+        core.lock().canvases.of_mut(&answered).unwrap().answer = Some("SECRET".into());
+        core.canvas_give_with(&answered, |_, _| Place::Tab(1), |_, _| (None, false), |_| true);
+        core.canvas_put_away(&closed);
+        core.canvas_put_away(&answered);
+        assert_eq!((core.canvas_waiting(Agent::Claude, SESSION), core.lock().canvases.of(&answered).unwrap().stand), (1, Stand::Sent));
+
+        let read = |now: u64| Canvases::load(&settings, now);
+        let again = read(now_ms());
+        let at = |id: &str| again.of(id).map(|record| (record.stand, record.answered(), record.saved.questions.len(), record.saved.session.is_empty())).unwrap();
+        assert_eq!(at(&answered), (Stand::Past, true, 0, true));
+        assert_eq!(at(&closed), (Stand::Past, false, 0, true));
+        assert_eq!(at(&waits), (Stand::Waiting, false, 2, false));
+
+        // Nobody came to the one that waits: it is past too, and all of them go in the end.
+        let later = read(now_ms() + KEEP_MS);
+        assert_eq!(later.of(&waits).map(|record| (record.stand, record.saved.questions.len())), Some((Stand::Past, 0)));
+        assert!(read(now_ms() + PAST_MS).records.is_empty());
+        core.canvas_dismiss(&closed);
+        assert!(read(now_ms()).of(&closed).is_none());
     }
 }

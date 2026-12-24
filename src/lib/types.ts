@@ -500,7 +500,7 @@ export type CutView = {
 
 export type Snapshot = {
   phoneTabs: Array<{ tab: number; writing: boolean; device: string }>;
-  /** The canvases agents put up (core/canvas.rs), the oldest first; answered ones stay a while. */
+  /** The canvases agents put up (core/canvas.rs), the oldest first; past ones stay 30 days. */
   canvases: CanvasView[];
   /** The canvases' window is there on this system. */
   canvasWindow: boolean;
@@ -1564,8 +1564,10 @@ export type RadioCall = { at: number; tool: string; result: RadioResult };
 /* ---------- The canvases: pages agents show, and the decisions they ask for (core/canvas.rs) ---------- */
 
 /** Where a canvas's answer stands: for the user; held until a dialog closes or its session is up;
- * its session ended, or runs outside Pitwall; typed but not sent; not given; sent. */
-export type CanvasStand = "waiting" | "dialog" | "starting" | "ended" | "away" | "unheard" | "typed" | "failed" | "sent";
+ * its session ended, or runs outside Pitwall; typed but not sent; not given; sent; put away
+ * unanswered, still to be answered if the user comes back to it; a past one of an earlier run, its
+ * page alone. */
+export type CanvasStand = "waiting" | "dialog" | "starting" | "ended" | "away" | "unheard" | "typed" | "failed" | "sent" | "closed" | "past";
 
 export type CanvasView = {
   id: string;
@@ -1576,6 +1578,8 @@ export type CanvasView = {
   /** Its session's tab of the terminal panel, while there is one. */
   tab?: number;
   stand: CanvasStand;
+  /** The user answered it. */
+  answered: boolean;
   /** How many decisions it asks for. */
   questions: number;
   /** When it was last put up (ms). */

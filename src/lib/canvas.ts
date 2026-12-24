@@ -9,8 +9,13 @@ import { canvasHost } from "./invoke";
 import { api, sessions, snapshot } from "./store";
 import type { CanvasView } from "./types";
 
+/** It waits for nothing any more: answered, or put away. */
+export function pastCanvas(canvas: CanvasView): boolean {
+  return canvas.stand === "sent" || canvas.stand === "closed" || canvas.stand === "past";
+}
+
 /** Every canvas not answered yet, the newest first. */
-export const openCanvases = computed<CanvasView[]>(() => (snapshot.value?.canvases ?? []).filter((canvas) => canvas.stand !== "sent").reverse());
+export const openCanvases = computed<CanvasView[]>(() => (snapshot.value?.canvases ?? []).filter((canvas) => !pastCanvas(canvas)).reverse());
 
 /** It waits on the user: for a decision, or for the way its answer may go. */
 export function waitsOnUser(canvas: CanvasView): boolean {

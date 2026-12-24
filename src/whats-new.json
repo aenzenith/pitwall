@@ -1,25 +1,25 @@
 {
-  "since": "1.48.3",
+  "since": "1.48.4",
   "notes": [
     {
       "kind": "new",
       "title": {
-        "en": "Canvases open by themselves",
-        "tr": "Tuvaller kendiliğinden açılıyor",
-        "de": "Canvases öffnen sich von selbst",
-        "es": "Los lienzos se abren solos",
-        "ru": "Холсты открываются сами",
-        "ja": "キャンバスが自動で開きます",
-        "zh-Hans": "画布会自动打开"
+        "en": "Canvases have a history",
+        "tr": "Tuvallerin artık bir geçmişi var",
+        "de": "Canvases haben jetzt einen Verlauf",
+        "es": "Los lienzos ya tienen historial",
+        "ru": "У холстов появилась история",
+        "ja": "キャンバスに履歴ができました",
+        "zh-Hans": "画布有了历史记录"
       },
       "body": {
-        "en": "When an agent has a page to show you, it opens right away and you keep typing where you were. All of them now live behind one Canvases row in the sidebar.",
-        "tr": "Ajan sana bir sayfa hazırlayınca sayfa hemen açılır, sen de yazmaya kaldığın yerden devam edersin. Hepsi artık kenar çubuğundaki tek Tuvaller satırında durur.",
-        "de": "Wenn ein Agent dir eine Seite zeigen will, ist sie sofort offen, und du tippst einfach weiter. Alle liegen jetzt hinter einer einzigen Zeile „Canvases“ in der Seitenleiste.",
-        "es": "Cuando un agente tiene una página para ti, se abre al momento y tú sigues escribiendo donde estabas. Ahora todas están en una sola fila, Lienzos, en la barra lateral.",
-        "ru": "Когда агент готовит для вас страницу, она сразу открывается, а вы продолжаете печатать там же. Все холсты теперь живут в одной строке «Холсты» на боковой панели.",
-        "ja": "エージェントが見せたいページは、すぐに開きます。入力中の手は止まりません。どのキャンバスも、サイドバーの「キャンバス」ひとつにまとまりました。",
-        "zh-Hans": "智能体有页面要给你看时，会马上打开，你正在输入的内容不受影响。所有画布现在都收在侧边栏的“画布”一行里。"
+        "en": "Canvases you answered or closed now stay in the list, under Past, even after Pitwall restarts. Click one to look at it again.",
+        "tr": "Yanıtladığın ya da kapattığın tuvaller artık listedeki Geçmiş bölümünde durur, Pitwall yeniden açılsa da kaybolmaz. Tekrar bakmak için tıklaman yeter.",
+        "de": "Canvases, die du beantwortet oder geschlossen hast, bleiben jetzt in der Liste unter „Verlauf“, auch nach einem Neustart. Ein Klick, und du siehst sie wieder.",
+        "es": "Los lienzos que respondes o cierras se quedan ahora en la lista, en Historial, aunque Pitwall se reinicie. Haz clic en uno para volver a verlo.",
+        "ru": "Холсты, на которые вы ответили или которые закрыли, теперь остаются в списке, в разделе «История», даже после перезапуска. Щёлкните, чтобы посмотреть снова.",
+        "ja": "答えたり閉じたりしたキャンバスは、一覧の「履歴」に残るようになりました。Pitwall を再起動しても消えません。クリックすれば、もう一度見られます。",
+        "zh-Hans": "回答过或关闭的画布现在会留在列表的“历史”里，重启 Pitwall 后也还在。点一下就能再看。"
       }
     }
   ]

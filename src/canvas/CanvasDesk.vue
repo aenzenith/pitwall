@@ -148,7 +148,7 @@ onBeforeUnmount(() => window.removeEventListener("message", onMessage));
         <button v-if="!listing && snapshot?.canvases?.length" type="button" data-h="btn" @click="listing = true">{{ t("canvas.title") }}</button>
       </div>
 
-      <!-- Decided and not sent: closing it would lose that. -->
+      <!-- Decided and not sent: its agent would wait for nothing. -->
       <div v-if="tab && asking === tab.key" class="strip" role="alert">
         <span class="strip-text wrap">{{ t("canvas.unsent") }}</span>
         <button type="button" data-h="btn" @click="asking = null">{{ t("common.cancel") }}</button>

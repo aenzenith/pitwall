@@ -51,7 +51,7 @@ export const tab = computed(() => tabs.find((each) => each.key === current.value
 const drafts = reactive(new Map<string, Draft>());
 /** The link pressed in the canvas shown, waiting for the user's word; another canvas has none of it. */
 export const link = ref<string | null>(null);
-/** The tab whose closing would lose what was decided in it and not sent: the user is asked first. */
+/** The tab closed with something decided in it and not sent: the user is asked first. */
 export const asking = ref<number | null>(null);
 watch(current, (key) => {
   link.value = null;
@@ -77,7 +77,7 @@ export function draftOf(id: string): Draft {
 
 /** Its decisions can be made or changed now: nothing of it is on its way. */
 export function open(view: CanvasView, draft: Draft): boolean {
-  return view.stand === "waiting" || view.stand === "failed" || (draft.editing && view.stand === "sent");
+  return view.stand === "waiting" || view.stand === "failed" || view.stand === "closed" || (draft.editing && view.stand === "sent");
 }
 
 /* ---------- the tabs ---------- */
@@ -132,8 +132,8 @@ export function close(key: number): void {
   if (tabs.some((each) => each.key === key) && closeTab(key)) shell.hide();
 }
 
-/** ⌘W and a tab's ×: a canvas that still waits on the user goes with its tab, from the sidebar too;
- * one with decisions not sent asks first. An answer on its way or gone keeps its canvas. */
+/** ⌘W and a tab's ×: a canvas that still waits on the user waits no more and goes into the past ones;
+ * one with decisions not sent asks first. An answer on its way or gone keeps its canvas as it is. */
 export function shut(key: number): void {
   const each = tabs.find((one) => one.key === key);
   if (!each) return;
@@ -146,12 +146,12 @@ export function shut(key: number): void {
   } else drop(key);
 }
 
-/** Closes a tab and takes its canvas off the list, whatever was decided in it. */
+/** Closes a tab and puts its canvas away, whatever was decided in it: the picks stay in this page. */
 export function drop(key: number): void {
   const each = tabs.find((one) => one.key === key);
   if (!each) return;
   asking.value = null;
-  void api.canvasDismiss(each.canvas);
+  void api.canvasPutAway(each.canvas);
   close(key);
 }
 

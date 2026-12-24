@@ -153,6 +153,8 @@ const stands = computed(() => {
       return t(agentKey("canvas.stand.typed", agent.value));
     case "sent":
       return t(agentKey("canvas.sentHint", agent.value));
+    case "past":
+      return t("canvas.pastHint");
     default:
       return "";
   }
@@ -248,7 +250,7 @@ defineExpose({
 
     <template v-else>
       <div class="head">
-        <strong>{{ t(view.stand === "sent" ? "canvas.sent" : "canvas.held") }}</strong>
+        <strong>{{ t(view.stand === "past" ? (view.answered ? "canvas.answered" : "canvas.notAnswered") : view.stand === "sent" ? "canvas.sent" : "canvas.held") }}</strong>
       </div>
       <p class="stands" role="status">{{ stands }}</p>
       <div class="questions told">
@@ -264,7 +266,7 @@ defineExpose({
         <p v-if="draft.error" class="wrong" role="alert">{{ draft.error }}</p>
         <div class="acts">
           <!-- One that stands in the terminal's input is sent there, or cleared there. -->
-          <button v-if="view.stand !== 'typed'" type="button" data-h="btn" data-ghostbtn :disabled="draft.busy" @click="change">{{ t(view.stand === "sent" ? "canvas.change" : "canvas.takeBack") }}</button>
+          <button v-if="view.stand !== 'typed' && view.stand !== 'past'" type="button" data-h="btn" data-ghostbtn :disabled="draft.busy" @click="change">{{ t(view.stand === "sent" ? "canvas.change" : "canvas.takeBack") }}</button>
           <button v-if="view.stand === 'away' || view.stand === 'unheard'" type="button" data-h="btn" data-primary :data-tone="agent" :disabled="draft.busy" @click="copy">{{ t(copied ? "canvas.copied" : "canvas.copy") }}</button>
           <button v-else-if="view.stand === 'ended'" type="button" data-h="btn" data-primary :data-tone="agent" :disabled="draft.busy" @click="send">{{ t("canvas.resume") }}</button>
         </div>
