@@ -169,7 +169,7 @@ onBeforeUnmount(() => window.removeEventListener("message", onMessage));
 
     <template v-if="side">
       <span class="split" data-h="rule" data-k="1.67" aria-hidden="true"></span>
-      <CanvasList v-if="listing" class="side" @canvas="show" />
+      <CanvasList v-if="listing" class="side" @canvas="(id) => show(id)" />
       <CanvasDecisions v-else-if="tab && shown" ref="decisions" :key="tab.key" class="side" :tab="tab" :view="shown" @go="goTo" />
     </template>
   </main>

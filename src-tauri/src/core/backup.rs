@@ -145,6 +145,8 @@ struct General {
     favourites_only: bool,
     panel_fold_outside: bool,
     files_fold_outside: bool,
+    canvas_fold_outside: bool,
+    canvas_auto_open: bool,
     theme: String,
     /// A backup of a version before the night ground has none: the ground here stays. A word
     /// that isn't one of `GROUNDS` is the scene, as in the settings' file.
@@ -167,7 +169,7 @@ impl General {
         // backups or kept out of them on purpose.
         let Settings {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside, canvas_fold_outside, canvas_auto_open,
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
             // This Mac's own: its registration with the system, and what it has shown so far.
             launch_at_login: _, seen_version: _, update_told: _, onboarded: _, seen_folders: _, board_scope: _,
@@ -210,7 +212,7 @@ impl General {
 
         Self {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside, canvas_fold_outside, canvas_auto_open,
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
         }
     }
@@ -235,7 +237,7 @@ impl General {
 
         let Self {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside, canvas_fold_outside, canvas_auto_open,
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
         } = serde_json::from_value(Value::Object(fields))?;
         let chat = ChatSettings { remote_asked: settings.chat.remote_asked, codex_mode: settings.chat.codex_mode.clone(), ..chat };
@@ -250,7 +252,7 @@ impl General {
 
         Ok(Settings {
             language, script, package_manager, editor, open_url_on_start, sounds, shortcut, shortcut_keys, projects_dir,
-            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside,
+            fuel_in_bar, fuel_in_popover, fuel_in_overview, bar_projects, terminal_projects, fuel_every, servers_in_bar, claudes_in_bar, auto_update, board_view, files_preview, projects_column, favourites_only, panel_fold_outside, files_fold_outside, canvas_fold_outside, canvas_auto_open,
             theme, ground, resume, suggest_projects, git_fetch, flag, open, chat, terminal,
             ..settings.clone()
         })

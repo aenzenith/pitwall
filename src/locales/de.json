@@ -610,8 +610,10 @@
   "settings.release.downloading": "{version} wird geladen",
   "settings.release.size": "{done} / {total}",
   "settings.panelFoldOutside": "Terminalbereich bei einem Klick außerhalb zuklappen",
-  "settings.files": "Dateien",
+  "settings.files": "Dateien und Canvases",
   "settings.filesFoldOutside": "Dateien-Fenster bei einem Klick außerhalb minimieren",
+  "settings.canvasFoldOutside": "Canvases-Fenster bei einem Klick außerhalb schließen",
+  "settings.canvasAutoOpen": "Fenster von selbst öffnen, wenn ein Agent einen Canvas zeigt",
   "settings.scriptHint": "npm-Skript, das ausgeführt wird, wenn ein Projekt kein eigenes festlegt.",
   "settings.packageManager": "Paketmanager",
   "settings.packageManagerAuto": "Automatisch (aus der Lock-Datei)",
@@ -5654,6 +5656,10 @@
   "canvas.error.resume.codex": "Die Sitzung von Codex ließ sich nicht fortsetzen.",
   "canvas.error.resume.antigravity": "Die Sitzung von Antigravity ließ sich nicht fortsetzen.",
   "canvas.title": "Canvases",
+  "canvas.waiting": {
+    "one": "{count} Canvas wartet auf dich",
+    "other": "{count} Canvases warten auf dich"
+  },
   "canvas.open": "Canvas öffnen",
   "canvas.dismiss": "Aus der Liste entfernen",
   "canvas.waitsFor": "{title} · wartet auf deine Entscheidungen",

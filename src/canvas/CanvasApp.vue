@@ -25,11 +25,16 @@ watch(visible, (on) => on && first());
 const up = ref(false);
 watch(up, (on) => document.documentElement.classList.toggle("canvas-shown", on), { immediate: true });
 
-let unlisten: Promise<UnlistenFn> | null = null;
+let unlisten: Promise<UnlistenFn[]> | null = null;
 
 onMounted(async () => {
   window.addEventListener("keydown", onKey);
-  unlisten = getCurrentWindow().listen<{ id: string }>("reveal-canvas", (event) => void show(event.payload.id));
+  const own = getCurrentWindow();
+  unlisten = Promise.all([
+    own.listen<{ id: string }>("reveal-canvas", (event) => void show(event.payload.id)),
+    // One an agent put up while the window is up already: beside the one shown.
+    own.listen<{ id: string }>("canvas-up", (event) => void show(event.payload.id, true)),
+  ]);
   await unlisten.catch(() => undefined);
   void api.windowReady().finally(() => {
     window.setTimeout(first, 60);
@@ -39,7 +44,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
-  void unlisten?.then((stop) => stop(), () => undefined);
+  void unlisten?.then((stops) => stops.forEach((stop) => stop()), () => undefined);
 });
 </script>
 

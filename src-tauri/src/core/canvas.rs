@@ -489,7 +489,7 @@ impl Core {
 
     /// Puts a canvas up for `session` of `agent`, which works in `project`: `file` a page that may
     /// be shown (`crate::canvas::allowed`). The same session's canvas of the same file is put up
-    /// anew under the id it had. The user is told; no window opens.
+    /// anew under the id it had. The user is told, and it opens by itself unless they turned that off.
     pub(super) fn canvas_put_up(&self, agent: Agent, session: &str, project: &str, file: PathBuf, title: String, questions: Vec<Question>) -> Result<Shown, String> {
         let now = now_ms();
         let place = self.canvas_place(agent, session);
@@ -539,6 +539,10 @@ impl Core {
         let name = self.project_name(project);
         self.signal_canvas(Signal { kind: SignalKind::CanvasReady, path: project.into(), name, detail: Some(title), agent }, &id);
         self.notify();
+        let opens = self.lock().settings.canvas_auto_open;
+        if opens {
+            self.emit(CoreEvent::CanvasUp(id));
+        }
         let module = agent.module();
         unheard &= module.untold() == SendSkip::Unhooked && module.hook_word(self, session).is_none();
         Ok(Shown { comes: place != Place::Away && !unheard })

@@ -28,17 +28,18 @@ import { shellRequest } from "../lib/flag";
 import { closeChord, dragRegion, enterKey, isMac, isWindows, keys, terminalChord } from "../lib/platform";
 import { closeFiles, closeShownTab, filesWindows, frontFiles, minimizeFiles, openFile, openLine, projectFiles, raiseFiles, revealInTree, showFiles, toggleFiles, type FilesWin } from "../lib/explorer";
 import { dirtyFiles } from "../lib/fileEdit";
-import { canvasesUp, canvasKey, canvasTip, openCanvases, showCanvas, waitsOnUser } from "../lib/canvas";
+import { canvasCame, canvasesOpen, canvasesUp, canvasesWaiting, canvasKey, showCanvas, toggleCanvases } from "../lib/canvas";
 import { focusTerminal, listRequest, openInWindow, openTarget, pickOnPage, pickRequest } from "../lib/open";
 import { settingsAsked } from "../lib/projectSettings";
 import { menuSep, registerProjectMenu, type ProjectAct, type ProjectMenuActs, type ProjectMenuEntry, type ProjectMenuSubEntry } from "../lib/projectMenu";
 import { rowKeys } from "../lib/rows";
 import { needsAttention } from "../lib/deps";
+import { canvasHost } from "../lib/invoke";
 import { api, board, connectBoard, connectDeps, connectFuel, connectLaps, connectSessions, connectUpdate, deps, fuel, laps, loadBoard, loadSessions, now, panelPlace, sessions, snapshot, update, visible } from "../lib/store";
 import { lapAsked, lapNewIn } from "../lib/laps";
 import { radio } from "../lib/overview";
 import { applyDrop, createTeam, deleteTeam, leaveTeam, looseProjects, membersOf, moveToTeam, nudgeTeam, renameTeam, startTeam, stopTeam, teamAsk, teamOf, teams, teamState } from "../lib/teams";
-import type { Agent, CanvasView, Card, Project, Team } from "../lib/types";
+import type { Agent, Card, Project, Team } from "../lib/types";
 import NightGround from "./night/NightGround.vue";
 import OverviewView from "./overview/OverviewView.vue";
 import AssistantBar from "./assistant/AssistantBar.vue";
@@ -735,14 +736,6 @@ function filesMenu(at: MenuPoint, win: FilesWin): void {
   ]);
 }
 
-/** Right-click on a canvas's entry: open it, or take it off the list. */
-function canvasMenu(at: MenuPoint, canvas: CanvasView): void {
-  void menu.popup(at, [
-    { text: t("canvas.open"), action: () => showCanvas(canvas.id) },
-    { text: t("canvas.dismiss"), action: () => void api.canvasDismiss(canvas.id) },
-  ]);
-}
-
 /** Right-click on a team, on its head in the list or its entry in the sidebar. */
 function teamMenu(at: MenuPoint, team: Team): void {
   const state = teamState(team);
@@ -843,6 +836,7 @@ let unlistenFocus: UnlistenFn | null = null;
 let unlistenWaiting: UnlistenFn | null = null;
 let unlistenPage: UnlistenFn | null = null;
 let unlistenCanvas: UnlistenFn | null = null;
+let unlistenCanvasUp: UnlistenFn | null = null;
 let unlistenProjectAct: UnlistenFn | null = null;
 let unlistenDeltaAsked: UnlistenFn | null = null;
 
@@ -1041,6 +1035,8 @@ onMounted(async () => {
     setupOpen.value = false;
     showCanvas(event.payload.id);
   });
+  // An agent put a canvas up: it opens over what is shown, which stays as it is.
+  unlistenCanvasUp = await listen<{ id: string }>("canvas-up", (event) => canvasCame(event.payload.id));
   unlistenFocus = await listen<{ path: string }>("focus-terminal", (event) => {
     settingsOpen.value = false;
     focusTerminal(event.payload.path);
@@ -1091,6 +1087,7 @@ onBeforeUnmount(() => {
   unlistenWaiting?.();
   unlistenPage?.();
   unlistenCanvas?.();
+  unlistenCanvasUp?.();
   unlistenProjectAct?.();
   unlistenDeltaAsked?.();
   registerProjectMenu(null);
@@ -1235,6 +1232,13 @@ function server(project: Project): string {
             <Icon name="tools" /> <span class="nav-label">{{ t("deps.nav") }}</span>
             <span v-if="depsBadge" class="deps-badge" :aria-label="t('deps.group.attention', { count: depsBadge })">{{ depsBadge }}</span>
           </button>
+          <!-- The canvases agents put up, all in one window that floats as a Files window does
+               (src/canvas; Windows' own window tells nothing of whether it is up, so no arrow). -->
+          <button v-if="snapshot?.canvasWindow" data-h="row" type="button" data-canvases class="canvases-row" @click="toggleCanvases">
+            <Icon name="layout" /> <span class="nav-label">{{ t("canvas.title") }}</span>
+            <span v-if="canvasesWaiting" class="deps-badge" :aria-label="t('canvas.waiting', { count: canvasesWaiting })">{{ canvasesWaiting }}</span>
+            <Icon v-if="canvasHost() === 'main'" name="arrow-right" :size="13" :class="['files-go', { up: canvasesOpen }]" />
+          </button>
         </div>
         <!-- The Files windows open, under Garage: a click brings a folded one up and in front, and
              folds one that is up back into its entry (files/FilesWindow); closed, it leaves the list. -->
@@ -1269,17 +1273,6 @@ function server(project: Project): string {
             <!-- → folded away (a click brings it up), ← up (a click folds it here). -->
             <Icon name="arrow-right" :size="13" :class="['files-go', { up: !entry.win.minimized }]" />
           </button>
-        </nav>
-        <!-- The canvases agents put up and the user hasn't answered: a click opens one (src/canvas),
-             floating as a Files window does; its ring, while it waits on the user. -->
-        <nav v-if="openCanvases.length" :aria-label="t('canvas.title')" class="nav files-nav">
-          <div v-for="canvas in openCanvases" :key="canvas.id" data-h="row" class="canvas-entry">
-            <button type="button" :aria-label="canvasTip(canvas)" :title="canvasTip(canvas)" @click="showCanvas(canvas.id)" @contextmenu.prevent="canvasMenu($event, canvas)">
-              <Icon name="layout" /> <span class="nav-label">{{ canvas.title }}</span>
-              <span v-if="waitsOnUser(canvas)" class="canvas-ring" aria-hidden="true"></span>
-            </button>
-            <button type="button" class="canvas-x" :aria-label="t('canvas.dismiss')" :title="t('canvas.dismiss')" @click="api.canvasDismiss(canvas.id)">×</button>
-          </div>
         </nav>
       </div>
       <div class="nav foot">
@@ -1842,7 +1835,7 @@ function server(project: Project): string {
   margin-top: 12px;
 }
 
-/* The card's entry, the Files windows' and the canvases' read as one list. */
+/* The card's entry and the Files windows' read as one list. */
 .files-nav + .files-nav {
   margin-top: 0;
 }
@@ -1864,7 +1857,12 @@ function server(project: Project): string {
   }
 }
 
-.files-nav button:hover .files-go {
+.canvases-row .deps-badge + .files-go {
+  margin-left: 8px;
+}
+
+.files-nav button:hover .files-go,
+.canvases-row:hover .files-go {
   color: var(--text-strong);
 }
 
@@ -1880,57 +1878,6 @@ function server(project: Project): string {
 
 .files-unsaved + .files-go {
   margin-left: 8px;
-}
-
-/* A canvas's entry: its row the kit's, and in it the way to it and its ×, side by side. */
-.canvas-ring {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  box-sizing: border-box;
-  margin-left: auto;
-  border: 1.5px solid var(--claude);
-  border-radius: 50%;
-}
-
-.canvas-entry button,
-.canvas-entry button:hover {
-  background: transparent;
-}
-
-.canvas-entry > button:first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.canvas-entry:hover > button {
-  color: var(--text-strong);
-}
-
-.canvas-entry .canvas-x {
-  position: absolute;
-  right: 4px;
-  top: 0;
-  bottom: 0;
-  width: 22px;
-  justify-content: center;
-  padding: 0;
-  font-size: 14px;
-  color: var(--text-subtle);
-  opacity: 0;
-}
-
-.canvas-entry:hover .canvas-x,
-.canvas-entry .canvas-x:focus-visible {
-  opacity: 1;
-}
-
-.canvas-entry .canvas-x:hover {
-  color: var(--text-strong);
-}
-
-.canvas-entry:hover .canvas-ring {
-  opacity: 0;
 }
 
 /* A long name gives way; the badge beside it never does. */

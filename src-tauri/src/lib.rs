@@ -260,6 +260,7 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
         }
         // A click on a canvas's banner: that canvas, up.
         CoreEvent::RevealCanvas(id) => canvas::open(app, id.as_deref()),
+        CoreEvent::CanvasUp(id) => canvas::come_up(app, &id),
     }
 }
 

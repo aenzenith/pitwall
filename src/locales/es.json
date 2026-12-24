@@ -617,8 +617,10 @@
   "settings.release.downloading": "Descargando {version}",
   "settings.release.size": "{done} / {total}",
   "settings.panelFoldOutside": "Plegar el panel de terminales al hacer clic fuera de él",
-  "settings.files": "Archivos",
+  "settings.files": "Archivos y lienzos",
   "settings.filesFoldOutside": "Minimizar la ventana de archivos al hacer clic fuera de ella",
+  "settings.canvasFoldOutside": "Cerrar la ventana de lienzos al hacer clic fuera de ella",
+  "settings.canvasAutoOpen": "Abrir la ventana sola cuando un agente muestra un lienzo",
   "settings.scriptHint": "Script de npm que se ejecuta salvo que el proyecto defina el suyo.",
   "settings.packageManager": "Gestor de paquetes",
   "settings.packageManagerAuto": "Automático (según el lockfile)",
@@ -5757,6 +5759,10 @@
   "canvas.error.resume.codex": "No se pudo continuar la sesión de Codex.",
   "canvas.error.resume.antigravity": "No se pudo continuar la sesión de Antigravity.",
   "canvas.title": "Lienzos",
+  "canvas.waiting": {
+    "one": "{count} lienzo te espera",
+    "other": "{count} lienzos te esperan"
+  },
   "canvas.open": "Abrir lienzo",
   "canvas.dismiss": "Quitar de la lista",
   "canvas.waitsFor": "{title} · espera tus decisiones",

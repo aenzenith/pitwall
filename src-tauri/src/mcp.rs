@@ -569,8 +569,8 @@ pub const TOOLS: &[Tool] = &[
         name: "canvas_show",
         description: "Puts an HTML page you wrote (a design canvas, a comparison, a set of mockups) up for the user in Pitwall's Canvases \
                       window, with the decisions you need asked beside it. Use this instead of opening the file in a browser whenever a \
-                      page you made needs the user's eye or their choice. The user is told, and opens it when they like: the call comes \
-                      back at once. Their decisions come as your next message, so end your turn after it; never wait or poll. Give each \
+                      page you made needs the user's eye or their choice. It opens by itself in front of the user, unless they turned that \
+                      off, and they are told: the call comes back at once. Their decisions come as your next message, so end your turn after it; never wait or poll. Give each \
                       choice a stable id, and the `id` of the element that shows it on the page as its `anchor`: picking it brings that \
                       element into view, and a click on the element picks it. Show the same file again after changing it: the page is read \
                       again and the picks stay.",

@@ -21,6 +21,7 @@ import { desk, deskGivesKeys, shortcutShown, useDesk } from "../lib/desk";
 import { isLinux, isMac, isWindows, keys, shortcutModifiers } from "../lib/platform";
 import { FUEL_IN_BAR } from "../lib/barWords";
 import { recordingEnded, recordingStarts } from "../lib/shortcutRecording";
+import { canvasHost } from "../lib/invoke";
 import { api, now, snapshot, update } from "../lib/store";
 import { tabKey } from "../lib/tabs";
 import { IDLES, motionIn } from "../lib/night/rest";
@@ -1747,6 +1748,16 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
           <label data-h="row" class="check">
             <input type="checkbox" role="switch" data-h="switch" :checked="form.filesFoldOutside !== false" @change="form.filesFoldOutside = ($event.target as HTMLInputElement).checked" />
             <span>{{ t("settings.filesFoldOutside") }}</span>
+          </label>
+          <!-- The canvases' window floats beside them (the user's word, 2026-12-24); Windows' own
+               window is left alone by a click outside it. -->
+          <label v-if="snapshot?.canvasWindow && canvasHost() === 'main'" data-h="row" class="check">
+            <input type="checkbox" role="switch" data-h="switch" :checked="form.canvasFoldOutside !== false" @change="form.canvasFoldOutside = ($event.target as HTMLInputElement).checked" />
+            <span>{{ t("settings.canvasFoldOutside") }}</span>
+          </label>
+          <label v-if="snapshot?.canvasWindow" data-h="row" class="check">
+            <input type="checkbox" role="switch" data-h="switch" :checked="form.canvasAutoOpen !== false" @change="form.canvasAutoOpen = ($event.target as HTMLInputElement).checked" />
+            <span>{{ t("settings.canvasAutoOpen") }}</span>
           </label>
         </fieldset>
 

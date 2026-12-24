@@ -11,7 +11,7 @@ const canvas = computed(() => canvasOfTab(props.tab));
 </script>
 
 <template>
-  <button v-if="canvas" type="button" data-h="btn" data-quiet class="canvas-button" :title="canvasTip(canvas)" @pointerdown.stop @dblclick.stop @click.stop="showCanvas(canvas.id)">
+  <button v-if="canvas" type="button" data-h="btn" data-quiet data-canvases class="canvas-button" :title="canvasTip(canvas)" @pointerdown.stop @dblclick.stop @click.stop="showCanvas(canvas.id)">
     <Icon name="layout" :size="12" />
     <span>{{ t("canvas.open") }}</span>
   </button>

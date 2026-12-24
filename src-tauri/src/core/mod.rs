@@ -209,6 +209,9 @@ pub enum CoreEvent {
     RevealMail(Option<String>),
     /// Bring the canvases up, on this canvas when there is one (a click on its banner).
     RevealCanvas(Option<String>),
+    /// An agent put this canvas up: it opens by itself, the keyboard and Pitwall's place among the
+    /// other apps left as they are (`Settings::canvas_auto_open`).
+    CanvasUp(String),
     /// Show the Turlar page with this run's dialog open, its terminal there (a click on the banner
     /// of what a lap's session waits on, `lap_waits`).
     RevealLap(String),

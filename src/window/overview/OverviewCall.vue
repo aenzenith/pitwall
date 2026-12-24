@@ -885,7 +885,7 @@ const listed = computed(() => !!path.value && !!snapshot.value?.projects.some((e
       <div v-if="canvas" class="canvas-strip">
         <Icon name="layout" :size="12" />
         <span>{{ t(canvas.questions ? "overview.call.canvas" : "overview.call.canvasNote", { count: canvas.questions }) }}</span>
-        <button type="button" class="mb" data-h="btn" :data-tone="agent" @click="openCanvas">{{ t("canvas.open") }}</button>
+        <button type="button" class="mb" data-h="btn" :data-tone="agent" data-canvases @click="openCanvas">{{ t("canvas.open") }}</button>
       </div>
 
       <!-- The box eases open and shut, never jumping in (the user's word, 6 Dec). -->

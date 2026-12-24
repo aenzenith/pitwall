@@ -596,8 +596,10 @@
   "settings.release.downloading": "正在下载 {version}",
   "settings.release.size": "{done} / {total}",
   "settings.panelFoldOutside": "在终端面板外点击时收起面板",
-  "settings.files": "文件",
+  "settings.files": "文件和画布",
   "settings.filesFoldOutside": "在文件窗口外点击时将其最小化",
+  "settings.canvasFoldOutside": "在画布窗口外点击时将其关闭",
+  "settings.canvasAutoOpen": "智能体展示画布时自动打开窗口",
   "settings.scriptHint": "项目未单独指定时要运行的 npm 脚本。",
   "settings.packageManager": "包管理器",
   "settings.packageManagerAuto": "自动（根据 lock 文件）",
@@ -5434,6 +5436,9 @@
   "canvas.error.resume.codex": "无法继续 Codex 的会话。",
   "canvas.error.resume.antigravity": "无法继续 Antigravity 的会话。",
   "canvas.title": "画布",
+  "canvas.waiting": {
+    "other": "有 {count} 个画布在等你"
+  },
   "canvas.open": "打开画布",
   "canvas.dismiss": "从列表中移除",
   "canvas.waitsFor": "{title} · 等待你的决定",

@@ -2,7 +2,7 @@
 // on the user, and the way to where they are shown (src/canvas): a window that floats in Pitwall's
 // own, or on Windows one of theirs. What is picked in them is desk.ts's.
 
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 
 import { t } from "./i18n";
 import { canvasHost } from "./invoke";
@@ -42,9 +42,17 @@ export function canvasTip(canvas: CanvasView): string {
   return t(!waiting ? "canvas.onItsWay" : canvas.questions ? "canvas.waitsFor" : "canvas.waitsNote", { title: canvas.title });
 }
 
+/** How many canvases wait on the user: the count on the sidebar's row. */
+export const canvasesWaiting = computed(() => openCanvases.value.filter(waitsOnUser).length);
+
+/** The canvases' floating window is up in this page. */
+export const canvasesOpen = ref(false);
+
 /** The canvases' floating window in this page, once it is there (CanvasWin). */
 type Here = {
-  show(id: string | null): void;
+  /** Up, on this canvas when there is one. `unasked`: an agent put it up, so the keyboard stays
+   * where it is, and so does the canvas being looked at. */
+  show(id: string | null, unasked?: boolean): void;
   toggle(): void;
   /** Its place among the floating windows, while it is up. */
   place(): number | null;
@@ -53,21 +61,39 @@ type Here = {
 };
 let here: Here | null = null;
 /** Asked for before it was there. */
-let asked: { id: string | null } | null = null;
+let asked: { id: string | null; unasked: boolean } | null = null;
 
 export function canvasesHere(win: Here | null): void {
   here = win;
-  if (here && asked) here.show(asked.id);
+  if (here && asked) here.show(asked.id, asked.unasked);
   if (here) asked = null;
 }
 
 export const canvasesUp = (): Here | null => (here?.place() != null ? here : null);
 
-export function showCanvas(id: string | null = null): void {
-  if (here) here.show(id);
-  else if (canvasHost() === "main" && document.documentElement.dataset.surface === "main") asked = { id };
+export function showCanvas(id: string | null = null, unasked = false): void {
+  if (here) here.show(id, unasked);
+  else if (canvasHost() === "main" && document.documentElement.dataset.surface === "main") asked = { id, unasked };
   else void api.canvasWindow(id);
 }
+
+/** The sidebar's row: the window up, or put away. Windows' own window is only brought up. */
+export function toggleCanvases(): void {
+  if (here) here.toggle();
+  else showCanvas();
+}
+
+/** Put up by an agent and not in the snapshot yet, which comes a moment apart. */
+const coming = new Set<string>();
+
+/** An agent put canvas `id` up: it opens by itself (canvas.rs, `come_up`). */
+export function canvasCame(id: string): void {
+  if (openCanvases.value.some((canvas) => canvas.id === id)) showCanvas(id, true);
+  else coming.add(id);
+}
+watch(openCanvases, (now) => {
+  for (const canvas of now) if (coming.delete(canvas.id)) showCanvas(canvas.id, true);
+});
 
 /** ⇧⌘L (Ctrl+Shift+L): the canvases up, or away (as ⇧⌘E is read, WindowApp). True when the
  * key was this one. */

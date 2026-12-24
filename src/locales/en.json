@@ -610,8 +610,10 @@
   "settings.release.downloading": "Downloading {version}",
   "settings.release.size": "{done} / {total}",
   "settings.panelFoldOutside": "Fold the terminal panel on a click outside it",
-  "settings.files": "Files",
+  "settings.files": "Files and canvases",
   "settings.filesFoldOutside": "Minimize the Files window on a click outside it",
+  "settings.canvasFoldOutside": "Close the Canvases window on a click outside it",
+  "settings.canvasAutoOpen": "Open the window by itself when an agent puts up a canvas",
   "settings.scriptHint": "npm script to run unless a project sets its own.",
   "settings.packageManager": "Package manager",
   "settings.packageManagerAuto": "Auto (from the lock file)",
@@ -5655,6 +5657,10 @@
   "canvas.error.resume.codex": "Codex's session couldn't be continued.",
   "canvas.error.resume.antigravity": "Antigravity's session couldn't be continued.",
   "canvas.title": "Canvases",
+  "canvas.waiting": {
+    "one": "{count} canvas waits on you",
+    "other": "{count} canvases wait on you"
+  },
   "canvas.open": "Open canvas",
   "canvas.dismiss": "Remove from the list",
   "canvas.waitsFor": "{title} · waiting for your decisions",

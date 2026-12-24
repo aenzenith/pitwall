@@ -82,11 +82,11 @@ export function open(view: CanvasView, draft: Draft): boolean {
 
 /* ---------- the tabs ---------- */
 
-/** Shows canvas `id`, in its tab or a new one. */
-export async function showCanvas(id: string): Promise<void> {
+/** Shows canvas `id`, in its tab or a new one; `behind` the one shown, when there is one. */
+export async function showCanvas(id: string, behind = false): Promise<void> {
   const known = tabs.find((each) => each.canvas === id);
   if (known) {
-    current.value = known.key;
+    front(known.key, behind);
     return;
   }
   const at = views.value.find((view) => view.id === id)?.at ?? 0;
@@ -96,16 +96,20 @@ export async function showCanvas(id: string): Promise<void> {
   const twin = tabs.find((each) => each.canvas === id);
   if (twin) {
     if (opened.page) void api.canvasPageClose(opened.page.id);
-    current.value = twin.key;
+    front(twin.key, behind);
     return;
   }
-  add({ ...opened, canvas: id, at });
+  add({ ...opened, canvas: id, at }, behind);
 }
 
-function add(made: Pick<Tab, "canvas" | "file" | "title" | "questions" | "page" | "refusal" | "at">): void {
+function front(key: number, behind: boolean): void {
+  if (!behind || current.value === null) current.value = key;
+}
+
+function add(made: Pick<Tab, "canvas" | "file" | "title" | "questions" | "page" | "refusal" | "at">, behind: boolean): void {
   const key = ++keys;
   tabs.push({ key, canvas: made.canvas, file: made.file, title: made.title, questions: made.questions, page: made.page, refusal: made.refusal, at: made.at, src: made.page?.url ?? "", ready: false, fresh: false, y: 0 });
-  current.value = key;
+  front(key, behind);
 }
 
 /** Closes a tab; what was picked for its canvas stays, and so does the canvas. True when none is left. */
@@ -163,11 +167,15 @@ export const failed = ref("");
 /** Canvases on their way up: the one asked for is what the window comes up with. */
 let coming = 0;
 
-export async function show(id: string): Promise<void> {
-  listing.value = false;
-  failed.value = "";
+/** Shows canvas `id`; `behind`: an agent put it up while the user looks at another, so that one, the
+ * list and what the window says stay as they are. */
+export async function show(id: string, behind = false): Promise<void> {
+  if (!behind) {
+    listing.value = false;
+    failed.value = "";
+  }
   coming++;
-  await showCanvas(id)
+  await showCanvas(id, behind)
     .catch((reason) => (failed.value = String(reason)))
     .finally(() => coming--);
 }
@@ -337,6 +345,9 @@ function mark(): void {
   if (current.value !== null) tell(current.value, { t: "anchors", list: marks.value.map((each) => ({ ...each })) });
 }
 
+/** Presses in the canvas shown, as its frame tells them: the user is at it, not only its page's script. */
+export const pressed = ref(0);
+
 export type FrameKey = "escape" | "send" | "toggle" | "close";
 
 /** The keyboard is in the canvas shown: a key it tells of was pressed there, not made up while the
@@ -361,6 +372,10 @@ export function heard(event: MessageEvent): { key: FrameKey } | { question: stri
   }
   // A canvas behind another has nobody at it.
   if (each !== tab.value) return null;
+  if (said.t === "press") {
+    pressed.value++;
+    return null;
+  }
   if (said.t === "link") {
     if (typeof said.url === "string" && /^https?:\/\//i.test(said.url)) link.value = said.url.slice(0, 2000);
     return null;

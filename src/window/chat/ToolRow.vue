@@ -125,7 +125,7 @@ const inputs = computed(() => inputLines(props.tool.input));
       <span v-else-if="picture && pictureSize" class="meta">{{ pictureSize }}</span>
       <span v-if="opens" :class="['chev', { down: open && !picture }]"><Icon name="chevron" :size="12" /></span>
     </button>
-    <button v-if="canvas" type="button" data-h="btn" class="canvas" :title="canvasTip(canvas)" @click="showCanvas(canvas.id)">{{ t("canvas.open") }}</button>
+    <button v-if="canvas" type="button" data-h="btn" data-canvases class="canvas" :title="canvasTip(canvas)" @click="showCanvas(canvas.id)">{{ t("canvas.open") }}</button>
     <Collapse :show="open && !picture">
       <div v-if="tool.unchecked" class="why selectable" data-find>
         <ChatIcon name="shield" :size="13" />

@@ -2,23 +2,29 @@
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
 import Icon from "../components/Icon.vue";
-import { canvasesHere } from "../lib/canvas";
-import { floating, inFront, isInFront, under, type Rect } from "../lib/explorer";
-import { EDGES, SIDE, useFloat } from "../lib/floatWin";
+import { canvasesHere, canvasesOpen } from "../lib/canvas";
+import { floating, frontFiles, inFront, isInFront, under, type Rect } from "../lib/explorer";
+import { EDGES, outsidePress, SIDE, useFloat } from "../lib/floatWin";
 import { t } from "../lib/i18n";
 import { COLLAPSED_HEIGHT } from "../lib/panel";
-import { followKit, IN_EASE, letKitGo, stillMotion } from "../lib/winMotion";
+import { snapshot } from "../lib/store";
+import { foldInto, growFrom, letKitGo, stillMotion } from "../lib/winMotion";
 import CanvasBar from "./CanvasBar.vue";
 import CanvasDesk from "./CanvasDesk.vue";
-import { asking, current, failed, first, link, listing, shell, show, shut } from "./desk";
+import { asking, current, failed, first, link, listing, pressed, shell, show, shut } from "./desk";
 
 /**
  * The canvases inside Pitwall's window: they float over its pages as a Files window does, among
- * those windows (files/FilesWindows). Put away it keeps its canvases, and what is picked and not
- * sent, as they stand. Windows shows them in a window of their own (CanvasApp; canvas.rs says why).
+ * those windows (files/FilesWindows), and folds into its row in the sidebar as they do. Put away it
+ * keeps its canvases, and what is picked and not sent, as they stand. Windows shows them in a window
+ * of their own (CanvasApp; canvas.rs says why).
  */
 
 const win = reactive({ open: false, maximized: false, rect: null as Rect | null, z: 0 });
+watch(
+  () => win.open,
+  (on) => (canvasesOpen.value = on),
+);
 const root = ref<HTMLElement | null>(null);
 const desk = ref<InstanceType<typeof CanvasDesk> | null>(null);
 
@@ -40,12 +46,47 @@ function raise(): void {
   if (win.open && !isInFront(win.z)) win.z = inFront();
 }
 
-function up(id: string | null): void {
+function up(id: string | null, unasked = false): void {
+  const behind = unasked && win.open && current.value !== null;
+  if (unasked && !win.open) holdKeys();
+  if (!unasked) letKeysGo();
+  // The one being looked at stays where it is among the windows; it only gets a tab more.
+  if (!behind) win.z = inFront();
   win.open = true;
-  win.z = inFront();
-  if (id) void show(id);
+  if (id) void show(id, behind);
   else first();
-  void nextTick(takeKeys);
+  if (!unasked) void nextTick(takeKeys);
+}
+
+/* A canvas that opened by itself takes no keyboard: should its page reach for it (a field that
+   focuses itself), what the user was typing in has it back, until they come to the window. */
+let typing: Element | null = null;
+let held = false;
+/** A press in the page is told a moment after the keyboard went into it. */
+const TOLD_MS = 60;
+
+function holdKeys(): void {
+  typing = document.activeElement;
+  held = true;
+}
+
+function letKeysGo(): void {
+  held = false;
+  typing = null;
+}
+
+function press(): void {
+  letKeysGo();
+  raise();
+}
+watch(pressed, press);
+
+/** The page took the keyboard and nobody pressed anything in it. */
+function giveBack(frame: HTMLElement): void {
+  if (!held || document.activeElement !== frame) return;
+  frame.blur();
+  window.focus();
+  if (typing instanceof HTMLElement && typing.isConnected) typing.focus({ preventScroll: true });
 }
 
 /** Its keys (⌘↵, ⌘W, Esc) work from the start, and still do once what held the keyboard in it went. */
@@ -60,7 +101,13 @@ watch([asking, listing, current, link, failed], () => {
 function away(): void {
   // The keyboard goes back to the page under it.
   if (root.value?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  letKeysGo();
   win.open = false;
+}
+
+/** A click anywhere else in Pitwall puts it away, unless Settings › Files and canvases turns that off. */
+function outside(event: PointerEvent): void {
+  if (win.open && snapshot.value?.settings.canvasFoldOutside !== false && outsidePress(event)) away();
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -74,16 +121,21 @@ function onKey(event: KeyboardEvent): void {
 
 /** A press in a canvas is heard by its frame alone: the keyboard going into it tells of it. */
 function onBlur(): void {
-  if (document.activeElement instanceof HTMLIFrameElement && root.value?.contains(document.activeElement)) raise();
+  const frame = document.activeElement;
+  if (!(frame instanceof HTMLIFrameElement) || !root.value?.contains(frame)) return;
+  if (held) window.setTimeout(giveBack, TOLD_MS, frame);
+  else raise();
 }
 
 onMounted(() => {
   floating.push(win);
   shell.hide = away;
   addEventListener("blur", onBlur);
+  document.addEventListener("pointerdown", outside, true);
   canvasesHere({
     show: up,
-    toggle: () => (win.open ? away() : up(null)),
+    // Under a Files window it comes in front first, as their own entries do.
+    toggle: () => (!win.open ? up(null) : (frontFiles()?.z ?? 0) > win.z ? raise() : away()),
     place: () => (win.open ? win.z : null),
     close: () => (current.value !== null ? shut(current.value) : away()),
   });
@@ -92,34 +144,32 @@ onMounted(() => {
 onBeforeUnmount(() => {
   canvasesHere(null);
   removeEventListener("blur", onBlur);
+  document.removeEventListener("pointerdown", outside, true);
+  canvasesOpen.value = false;
   floating.splice(floating.indexOf(win), 1);
 });
 
-/* ---------- motion: it opens and closes in place, as a Files window ---------- */
+/* ---------- motion: out of its row in the sidebar and back into it, as a Files window ---------- */
+
+/** The row, and its box. */
+function entry(): { el: HTMLElement | null; box: DOMRect } {
+  const drawn = document.querySelector<HTMLElement>(".sidebar [data-canvases]");
+  return drawn?.offsetWidth ? { el: drawn, box: drawn.getBoundingClientRect() } : { el: null, box: new DOMRect(16, innerHeight / 2, SIDE - 32, 32) };
+}
+
+const cut = (): string => (win.maximized ? "0" : "10 10 10 10");
 
 function enter(el: Element, done: () => void): void {
   if (stillMotion()) return done();
-  const motion = el.animate(
-    [
-      { transform: "translateY(6px)", opacity: 0 },
-      { transform: "none", opacity: 1 },
-    ],
-    { duration: 150, easing: IN_EASE },
-  );
-  followKit(el, motion, false);
+  const at = entry();
+  const motion = growFrom(el as HTMLElement, at.el, at.box, { cut: cut() });
   motion.onfinish = motion.oncancel = done;
 }
 
 function leave(el: Element, done: () => void): void {
   if (stillMotion()) return done();
-  const motion = el.animate(
-    [
-      { transform: "none", opacity: 1 },
-      { transform: "translateY(4px)", opacity: 0 },
-    ],
-    { duration: 110, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
-  );
-  followKit(el, motion, true);
+  const at = entry();
+  const motion = foldInto(el as HTMLElement, at.el, at.box, { cut: cut() });
   motion.onfinish = motion.oncancel = done;
 }
 
@@ -131,7 +181,7 @@ function left(el: Element): void {
 </script>
 
 <template>
-  <Transition :css="false" @enter="enter" @leave="leave" @after-leave="left">
+  <Transition :css="false" @enter="enter" @leave="leave" @after-leave="left" @leave-cancelled="left">
     <!-- Hidden, never taken down: a canvas's frame would start its page over. -->
     <section
       v-show="win.open"
@@ -145,7 +195,7 @@ function left(el: Element): void {
       :data-z="60 + under(win.z) / 100"
       :aria-label="t('canvas.title')"
       @keydown="onKey"
-      @pointerdown.capture="raise"
+      @pointerdown.capture="press"
       @focusin="raise"
     >
       <header class="bar" @pointerdown="begin($event, 'move')" @pointermove="move" @pointerup="end" @pointercancel="end" @dblclick="toggleMax">

@@ -608,8 +608,10 @@
   "settings.release.downloading": "{version} iniyor",
   "settings.release.size": "{done} / {total}",
   "settings.panelFoldOutside": "Dışarı tıklayınca terminal paneli daralsın",
-  "settings.files": "Dosyalar",
+  "settings.files": "Dosyalar ve tuvaller",
   "settings.filesFoldOutside": "Dışarı tıklayınca Dosyalar penceresi küçülsün",
+  "settings.canvasFoldOutside": "Dışarı tıklayınca Tuvaller penceresi kapansın",
+  "settings.canvasAutoOpen": "Ajan tuval hazırlayınca pencere kendiliğinden açılsın",
   "settings.scriptHint": "Bir projeye kendi script'i verilmediyse bu npm script'i çalışır.",
   "settings.packageManager": "Paket yöneticisi",
   "settings.packageManagerAuto": "Otomatik (lock dosyasından)",
@@ -5605,6 +5607,9 @@
   "canvas.error.resume.codex": "Codex oturumu sürdürülemedi.",
   "canvas.error.resume.antigravity": "Antigravity oturumu sürdürülemedi.",
   "canvas.title": "Tuvaller",
+  "canvas.waiting": {
+    "other": "{count} tuval seni bekliyor"
+  },
   "canvas.open": "Tuvali aç",
   "canvas.dismiss": "Listeden kaldır",
   "canvas.waitsFor": "{title} · kararlarını bekliyor",

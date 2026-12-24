@@ -1121,8 +1121,13 @@ pub struct Settings {
     /// A press on the page folds the open terminal panel to its tab row (Settings › General).
     pub panel_fold_outside: bool,
     /// A press anywhere else in Pitwall folds the Files windows into their sidebar entries
-    /// (Settings › Files).
+    /// (Settings › Files and canvases).
     pub files_fold_outside: bool,
+    /// The same press puts the canvases' window away, into its row in the sidebar.
+    /// Not on Windows, where that window is one of its own.
+    pub canvas_fold_outside: bool,
+    /// A canvas an agent puts up opens by itself, the keyboard left where it is.
+    pub canvas_auto_open: bool,
     /// The terminal panel's height while it shows panes (`src/lib/panes.ts`), as it was last
     /// dragged or grown to; none until it first changes. This Mac's own: it goes with its screens.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1729,6 +1734,8 @@ impl Default for Settings {
             favourites_only: false,
             panel_fold_outside: true,
             files_fold_outside: true,
+            canvas_fold_outside: true,
+            canvas_auto_open: true,
             panes_height: None,
             terminal_place: TerminalPlace::default(),
             canvas_frame: None,

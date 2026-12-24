@@ -46,6 +46,8 @@ use crate::{terminals, tray, windows, AppState, CANVAS, MAIN};
 pub const HOST: &str = if cfg!(windows) { CANVAS } else { MAIN };
 /// Tells the main window's page to bring a canvas up in it.
 const SHOW: &str = "show-canvas";
+/// Tells the page the canvases stand in of one an agent put up, which opens by itself.
+const UP: &str = "canvas-up";
 
 /// The address the frames load from. Told apart from the app's own (`tauri:`).
 pub const SCHEME: &str = "pitwall-canvas";
@@ -410,7 +412,7 @@ pub fn seal<R: Runtime>(window: &tauri::WebviewWindow<R>) {
 static STILL: terminals::Still = terminals::Still::new();
 
 /// Brings the canvases up with the keyboard, on canvas `id` when there is one: Pitwall's window with
-/// them in it, or their own. Only ever at the user's click or key.
+/// them in it, or their own. Only ever at the user's click or key; what comes by itself is `come_up`.
 pub fn open<R: Runtime>(app: &AppHandle<R>, id: Option<&str>) {
     if !supported() {
         return;
@@ -421,27 +423,102 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, id: Option<&str>) {
         let _ = app.emit(SHOW, serde_json::json!({ "id": id }));
         return;
     }
+    if ready(app) {
+        if let Some(id) = id {
+            say(app, CANVAS, "reveal-canvas", id);
+        }
+        UNASKED.store(false, Ordering::SeqCst);
+        tray::set_dock_visible(app, true);
+        windows::open(app, CANVAS);
+    }
+}
+
+/// A canvas an agent just put up, opened by itself: in Pitwall's window as it stands, never brought
+/// up or in front for it, or in a window of their own that takes no keyboard. The page adds it
+/// behind the canvas the user looks at (`desk.ts`, `show`).
+pub fn come_up<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    if !supported() {
+        return;
+    }
+    if HOST == MAIN {
+        say(app, MAIN, UP, id);
+        return;
+    }
+    let shown = app.get_webview_window(CANVAS).is_some_and(|window| window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false));
+    if !ready(app) {
+        return;
+    }
+    say(app, CANVAS, if shown { UP } else { "reveal-canvas" }, id);
+    if !shown {
+        UNASKED.store(true, Ordering::SeqCst);
+        tray::set_dock_visible(app, true);
+        windows::open(app, CANVAS);
+    }
+}
+
+/// Tells the page of the window `label` of canvas `id`, now or once it listens.
+fn say<R: Runtime>(app: &AppHandle<R>, label: &str, event: &'static str, id: &str) {
+    let payload = serde_json::json!({ "id": id });
+    if !windows::wait_for(label, event, &payload.to_string()) {
+        let _ = app.emit_to(label, event, payload);
+    }
+}
+
+/// The canvases' own window is there, made where it was left when it wasn't.
+fn ready<R: Runtime>(app: &AppHandle<R>) -> bool {
     let made = app.get_webview_window(CANVAS).is_none();
     let Some(window) = windows::get_or_create(app, CANVAS) else {
-        return;
+        return false;
     };
     let _ = window.set_title(&t!("core.window.canvas"));
     if made {
         let left = app.try_state::<AppState>().and_then(|state| state.core.settings().canvas_frame);
         terminals::place(&window, None, left, true, None);
     }
-    if let Some(id) = id {
-        let payload = serde_json::json!({ "id": id });
-        if !windows::wait_for(CANVAS, "reveal-canvas", &payload.to_string()) {
-            let _ = app.emit_to(CANVAS, "reveal-canvas", payload);
+    true
+}
+
+/// Their own window comes up next for a canvas nobody asked for: without the keyboard.
+static UNASKED: AtomicBool = AtomicBool::new(false);
+
+/// Shows the window without the keyboard: over Pitwall's own windows, or right behind the window
+/// of another app the user works in. Shown through Tauri, which would else hold it for hidden and
+/// hide it at the next change of its size; that takes the keyboard, so the window that had it has
+/// it back, and this one goes over it again.
+#[cfg(windows)]
+fn show_quietly<R: Runtime>(window: &tauri::WebviewWindow<R>) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetWindowPos, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+
+    let quiet = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        // SAFETY: only asks which window is in front.
+        let front = unsafe { GetForegroundWindow() };
+        let ours = quiet.app_handle().webview_windows().into_values().find(|each| each.is_focused().unwrap_or(false));
+        if quiet.is_minimized().unwrap_or(false) {
+            let _ = quiet.unminimize();
         }
-    }
-    tray::set_dock_visible(app, true);
-    windows::open(app, CANVAS);
+        let _ = windows::show(&quiet);
+        if let Some(ours) = &ours {
+            let _ = ours.set_focus();
+        }
+        let after = if ours.is_some() || front.is_null() { HWND_TOP } else { front };
+        if let Ok(hwnd) = quiet.hwnd() {
+            // SAFETY: this window's own handle, on the thread that made it; the other is only named.
+            unsafe { SetWindowPos(hwnd.0, after, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) };
+        }
+    });
 }
 
 pub fn present<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window(CANVAS) {
+        let quiet = UNASKED.swap(false, Ordering::SeqCst);
+        #[cfg(windows)]
+        if quiet {
+            show_quietly(&window);
+            return;
+        }
+        // Only Windows has this window.
+        let _ = quiet;
         let _ = windows::show(&window);
         let _ = window.unminimize();
         let _ = window.set_focus();

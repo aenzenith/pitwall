@@ -1,7 +1,8 @@
 // Runs in a canvas's frame before anything of the canvas's own (canvas.rs). It takes the ways to the
 // app out of the page, stands in for the storage a frame with no origin lacks, marks the picked
 // boards and draws the page's thin scroll bar. It speaks to the window's page alone, and says only
-// that a board was clicked, a link pressed, a key meant for the window pressed, or how far it scrolled.
+// that a board was clicked, a link or the page pressed, a key meant for the window pressed, or how far
+// it scrolled.
 (() => {
   const own = document.currentScript;
   for (const name of ["__TAURI_INTERNALS__", "__TAURI__", "__TAURI_EVENT_PLUGIN_INTERNALS__", "__TAURI_INVOKE_KEY__", "ipc", "webkit", "RTCPeerConnection", "webkitRTCPeerConnection"]) {
@@ -150,6 +151,8 @@
     if (key !== "escape") event.preventDefault();
     if (!event.repeat) say({ t: "key", key });
   });
+  // The user is at it: a window that opened by itself lets the page have the keyboard from here on.
+  addEventListener("pointerdown", (event) => event.isTrusted && say({ t: "press" }), { capture: true, passive: true });
   addEventListener("scroll", () => say({ t: "scroll", y: scrollY }), { passive: true });
 
   /* ---------- its scroll bar: a dark canvas's own is painted white ---------- */

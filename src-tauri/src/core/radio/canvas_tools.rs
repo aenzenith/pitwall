@@ -1,7 +1,7 @@
 //! The canvases' tools (`core/canvas.rs`): a page a session wrote, put up for the user with the
 //! decisions it asks for, and the answers of a session that can't be written to. The one call of
 //! the radio's that takes a path: the file is only looked at here (that it is an HTML file of a
-//! size that opens), and read by the window's frame when the user opens it.
+//! size that opens), and read by the window's frame as it opens, by itself or at the user's click.
 
 use serde_json::Value;
 

@@ -596,8 +596,10 @@
   "settings.release.downloading": "{version} をダウンロード中",
   "settings.release.size": "{done} / {total}",
   "settings.panelFoldOutside": "パネルの外をクリックしたらターミナルパネルを折りたたむ",
-  "settings.files": "ファイル",
+  "settings.files": "ファイルとキャンバス",
   "settings.filesFoldOutside": "外をクリックしたらファイルウィンドウを最小化する",
+  "settings.canvasFoldOutside": "外をクリックしたらキャンバスのウィンドウを閉じる",
+  "settings.canvasAutoOpen": "エージェントがキャンバスを見せたら、ウィンドウを自動で開く",
   "settings.scriptHint": "プロジェクト側で指定がない場合に実行するnpmスクリプトです。",
   "settings.packageManager": "パッケージマネージャー",
   "settings.packageManagerAuto": "自動（ロックファイルから判定）",
@@ -5434,6 +5436,9 @@
   "canvas.error.resume.codex": "Codex のセッションを続けられませんでした。",
   "canvas.error.resume.antigravity": "Antigravity のセッションを続けられませんでした。",
   "canvas.title": "キャンバス",
+  "canvas.waiting": {
+    "other": "{count} 件のキャンバスがあなたを待っています"
+  },
   "canvas.open": "キャンバスを開く",
   "canvas.dismiss": "リストから外す",
   "canvas.waitsFor": "{title} · 判断待ち",

@@ -307,8 +307,12 @@ export type Settings = {
   /** A press on the page folds the open terminal panel (Settings › Terminal); on unless turned off. */
   panelFoldOutside?: boolean;
   /** A press anywhere else in Pitwall folds the Files windows into their sidebar entries
-   * (Settings › Files); on unless turned off. */
+   * (Settings › Files and canvases); on unless turned off. */
   filesFoldOutside?: boolean;
+  /** The same press puts the canvases' window away; on unless turned off. */
+  canvasFoldOutside?: boolean;
+  /** A canvas an agent puts up opens by itself (Settings › Files and canvases); on unless turned off. */
+  canvasAutoOpen?: boolean;
   /** Settings › Terminal's own choices (lib/terminalSettings), read leniently. */
   terminal?: { doubleClick?: string; unfold?: string; finished?: string };
   /** The terminal panel's height while it shows panes, as last left (lib/panes). */

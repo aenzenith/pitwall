@@ -2,6 +2,7 @@
 import { defineAsyncComponent, onBeforeUnmount, onMounted } from "vue";
 
 import { filesWindows, minimizeFiles } from "../../lib/explorer";
+import { outsidePress } from "../../lib/floatWin";
 import { canvasHost } from "../../lib/invoke";
 import { snapshot } from "../../lib/store";
 import FilesWindow from "./FilesWindow.vue";
@@ -14,15 +15,9 @@ const CanvasWin = canvasHost() === "main" ? defineAsyncComponent(() => import(".
    app's dialogs. The layer itself lets every click through to what lies under it. */
 
 /** A click anywhere else in Pitwall folds every window up into its sidebar entry, unless Settings ›
- * Files turns it off (then a window stays up until it is minimized or closed). Not one in a window, on the sidebar's entries (they bring a window up), on what
- * opens and closes a window by itself (`data-files-toggle`: the details' folder button) or where
- * the app's own window is dragged. */
+ * Files turns it off (then a window stays up until it is minimized or closed). */
 function away(event: PointerEvent): void {
-  if (event.button !== 0 || snapshot.value?.settings.filesFoldOutside === false) return;
-  const target = event.target instanceof Element ? event.target : null;
-  if (!target || target.closest(".files-win, .canvas-win, .files-nav, [data-files-toggle]")) return;
-  // A press that drags the app's window (a region's bare ground, not a control in it).
-  if (target.closest("[data-tauri-drag-region]") && !target.closest("button, input, select, textarea, a, [role='button'], [role='link']")) return;
+  if (snapshot.value?.settings.filesFoldOutside === false || !outsidePress(event)) return;
   for (const win of filesWindows) if (win.open && !win.minimized) minimizeFiles(win);
 }
 
