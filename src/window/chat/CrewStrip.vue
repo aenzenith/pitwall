@@ -335,7 +335,7 @@ onBeforeUnmount(() => {
 .crew-line {
   position: relative;
   display: grid;
-  grid-template-columns: 14px minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  grid-template-columns: 14px minmax(0, auto) minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 9px;
   width: 100%;
@@ -404,7 +404,8 @@ onBeforeUnmount(() => {
   grid-column: 2 / 4;
 }
 
-/* The name keeps its words longest: the tag gives way first. */
+/* The name keeps its words: what the task is at takes only the room it leaves (the user's word,
+   24 Dec), and the tag gives way before it. */
 .name {
   flex: 0 1 auto;
   min-width: 0;
@@ -444,6 +445,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  overflow: hidden;
   font-size: 11.5px;
   color: var(--text-subtle);
 }
@@ -455,6 +457,7 @@ onBeforeUnmount(() => {
 }
 
 .arg {
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
