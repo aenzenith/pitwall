@@ -853,7 +853,7 @@ fn writer(shared: Arc<Shared>, out: Arc<Outbox>, mut write: Box<dyn Write + Send
                                 break;
                             }
                             waiting.push_back(Item::Ctl { json, after: Some(after) });
-                            waiting.extend(items.drain(..));
+                            waiting.append(&mut items);
                             break;
                         }
                     }
