@@ -1035,7 +1035,14 @@ fn a_laps_own_work_starts_no_lap() {
     git(None, &["commit", "-q", "--allow-empty", "-m", "one"]);
 
     // It runs elsewhere and commits in the project its event came from.
-    let commits = script(&format!("git -C \"{path}\" {AS} commit -q --allow-empty -m lap"));
+    // By its whole path on Windows: the shell of CI's runner doesn't find `git` by its name.
+    let program = if cfg!(windows) {
+        let found = Command::new("where").arg("git").output().unwrap();
+        String::from_utf8_lossy(&found.stdout).lines().next().expect("git").trim().to_string()
+    } else {
+        "git".to_string()
+    };
+    let commits = script(&format!("\"{program}\" -C \"{path}\" {AS} commit -q --allow-empty -m lap"));
     put(&core, Lap { script: commits, ..waiting("l-commit", &elsewhere, EventKind::Commit, None) });
     put(&core, waiting("l-ci", &elsewhere, EventKind::Ci, None));
     put(&core, waiting("l-server", &elsewhere, EventKind::Server, None));
