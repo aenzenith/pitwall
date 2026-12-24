@@ -302,15 +302,13 @@ fn file_name(n: usize, which: Which) -> String {
 /// A folder only the user can open; on Windows it is in the user's own `AppData`, whose access it
 /// takes over.
 fn private_dir(dir: &Path) -> bool {
-    if fs::create_dir_all(dir).is_err() {
-        return false;
-    }
+    let made = fs::create_dir_all(dir);
     #[cfg(unix)]
-    {
+    if made.is_ok() {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
     }
-    true
+    made.is_ok()
 }
 
 fn write_bytes(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
