@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.48.5](https://github.com/aenzenith/pitwall/compare/v1.48.4...v1.48.5) (2026-12-24)
+
+
+### Improvements
+
+* **canvas:** answered and closed canvases stay in the list as its past ([028c3ae](https://github.com/aenzenith/pitwall/commit/028c3aeb65eca9da83af0e12a638ef822102efcc))
+
 ## [1.48.4](https://github.com/aenzenith/pitwall/compare/v1.48.3...v1.48.4) (2026-12-24)
 
 
