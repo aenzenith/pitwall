@@ -737,6 +737,64 @@ fn a_failing_lap_is_tried_again_in_its_own_run_and_pauses_after_too_many() {
 }
 
 #[test]
+fn a_run_its_usage_limit_cut_is_no_failure_of_the_job() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("work");
+    fs::create_dir_all(&folder).unwrap();
+    let core = core_at(tmp.path());
+    put(&core, Lap { pause_after: Some(2), ..job("l-cut", &folder, LapKind::Agent) });
+    let ends = |reason| {
+        let planned = core.lap_begin_now("l-cut", now_ms()).unwrap();
+        core.lap_finish(&planned, run::End::new(RunResult::Failed, Some(reason)));
+        let lap = core.laps().lap("l-cut").cloned().unwrap();
+        (lap.streak, lap.paused)
+    };
+
+    assert_eq!(ends(Reason::Exit), (1, None));
+    for _ in 0..3 {
+        assert_eq!(ends(Reason::Limit), (1, None), "neither counted nor cleared");
+    }
+    let run = records(&core, "l-cut").last().cloned().unwrap();
+    assert_eq!((run.result, run.reason), (Some(RunResult::Failed), Some(Reason::Limit)), "the run itself still shows as cut");
+    assert_eq!(ends(Reason::Exit), (2, Some(PausedBy::Failures)));
+}
+
+#[test]
+fn a_background_run_its_usage_limit_cut_is_told_by_its_sessions_log() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("work");
+    let logs = tmp.path().join("claude").join("projects").join("-work");
+    fs::create_dir_all(&folder).unwrap();
+    fs::create_dir_all(&logs).unwrap();
+    let core = core_at(tmp.path());
+    put(&core, Lap { place_run: Where::Background, ..job("l-limit", &folder, LapKind::Agent) });
+    // Claude Code in print mode at its limit: its log ends in the refusal, `at` ms from now.
+    let ends = |code: i32, refused: bool, at: i64| {
+        let logs = logs.clone();
+        core.laps().agent_hook = Some(Arc::new(move |asked: &Asked| {
+            assert!(asked.background);
+            let time = chrono::DateTime::from_timestamp_millis(now_ms() as i64 + at).unwrap().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+            let mut line = serde_json::json!({ "type": "assistant", "isSidechain": false, "timestamp": time });
+            if refused {
+                line["isApiErrorMessage"] = true.into();
+                line["error"] = "rate_limit".into();
+                line["quotaLimits"] = serde_json::json!({ "status": "rejected", "resetsAt": now_ms() / 1000 + 7_200 });
+            }
+            fs::write(logs.join(format!("{}.jsonl", asked.session.as_deref().unwrap())), format!("{line}\n{{\"type\":\"cost-state\"}}\n")).unwrap();
+            Said { code, session: None, message: None }
+        }));
+        let run = run_here(&core, "l-limit");
+        assert!(run.session.is_some());
+        (run.result, run.reason, core.laps().lap("l-limit").unwrap().streak)
+    };
+
+    assert_eq!(ends(1, true, 0), (Some(RunResult::Failed), Some(Reason::Limit), 0));
+    assert_eq!(ends(1, false, 0), (Some(RunResult::Failed), Some(Reason::Exit), 1), "any other error still counts");
+    assert_eq!(ends(1, true, -60_000), (Some(RunResult::Failed), Some(Reason::Exit), 2), "a cut from before this try isn't its end");
+    assert_eq!(ends(0, true, 0), (Some(RunResult::Ok), None, 0), "a run that ended well stays so");
+}
+
+#[test]
 fn a_result_file_is_never_written_over_nor_outside_the_home_folder() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().join("home");

@@ -260,6 +260,7 @@ fn reason_text(reason: Reason) -> &'static str {
         Reason::Gap => "the same event came again too soon",
         Reason::DayFull => "it ran as often that day as it may",
         Reason::OwnWork => "a lap's own work brought the event about",
+        Reason::Limit => "its agent's usage limit ran out before it was done",
     }
 }
 

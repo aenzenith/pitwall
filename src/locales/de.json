@@ -3776,6 +3776,7 @@
   "laps.reason.gap1440": "Dasselbe Ereignis, ein Tag noch nicht um",
   "laps.reason.dayFull": "Das Tageslimit war erreicht",
   "laps.reason.ownWork": "Eine Runde hat das Ereignis ausgelöst",
+  "laps.reason.limit": "Das Nutzungslimit war erreicht",
   "laps.phase.running": "Läuft",
   "laps.phase.permission": "Wartet auf Erlaubnis: {tool}",
   "laps.phase.refill": "Wartet auf vollen Tank",

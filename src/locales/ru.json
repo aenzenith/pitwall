@@ -4060,6 +4060,7 @@
   "laps.reason.gap1440": "То же событие, день ещё не прошёл",
   "laps.reason.dayFull": "Дневной лимит исчерпан",
   "laps.reason.ownWork": "Событие вызвал круг",
+  "laps.reason.limit": "Лимит использования исчерпан",
   "laps.phase.running": "Выполняется",
   "laps.phase.permission": "Ждёт разрешения: {tool}",
   "laps.phase.refill": "Ждёт пополнения",

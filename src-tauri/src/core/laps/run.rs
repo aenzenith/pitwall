@@ -32,7 +32,7 @@ const KILL_WAIT: Duration = Duration::from_millis(300);
 
 /// How one try of a run ended.
 #[derive(Debug, Clone)]
-struct End {
+pub(super) struct End {
     result: RunResult,
     reason: Option<Reason>,
     code: Option<i32>,
@@ -45,7 +45,7 @@ struct End {
 }
 
 impl End {
-    fn new(result: RunResult, reason: Option<Reason>) -> Self {
+    pub(super) fn new(result: RunResult, reason: Option<Reason>) -> Self {
         Self { result, reason, code: None, session: None, head: None, hash: None, file: None, script: false, account: None }
     }
 
@@ -593,7 +593,8 @@ impl Core {
         let args = if background { self.start_listed(lap.start, dir.as_deref()).background_args(session.as_deref()) } else { None };
 
         let hook = self.laps().agent_hook.clone();
-        let (end, said) = if let Some(hook) = hook {
+        let given = now_ms();
+        let (mut end, said) = if let Some(hook) = hook {
             let said = hook(&Asked { lap: lap.id.clone(), agent, prompt: prompt.to_string(), background, args, session: session.clone() });
             let session = said.session.clone().or(session);
             self.lap_session(planned, session.clone(), None, agent);
@@ -603,6 +604,10 @@ impl Core {
         } else {
             (self.lap_tab(planned, lap, prompt, session, account.as_deref(), deadline, stop), None)
         };
+        // In the background a usage limit is an exit code like any other: the session's log tells it.
+        if end.reason == Some(Reason::Exit) && end.session.as_deref().is_some_and(|id| self.cut_now(agent, id, now_ms()).is_some_and(|cut| cut.at >= given)) {
+            end = End { session: end.session, ..End::new(RunResult::Failed, Some(Reason::Limit)) };
+        }
         (End { account, ..end }, said)
     }
 
@@ -684,7 +689,8 @@ impl Core {
     fn lap_tab(self: &Arc<Self>, planned: &Planned, lap: &Lap, prompt: &str, session: Option<String>, account: Option<&str>, deadline: Option<Instant>, stop: &StopFlag) -> End {
         let end = self.lap_in_tab(planned, lap, prompt, session, account, deadline, stop);
         // A prompt still held for the tab's agent never goes once the run is over.
-        if let Some(tab) = self.laps().tabs.get(&lap.id).map(|last| last.tab) {
+        let tab = self.laps().tabs.get(&lap.id).map(|last| last.tab);
+        if let Some(tab) = tab {
             self.first_let_go(tab);
         }
         end
@@ -764,7 +770,13 @@ impl Core {
                 permission = waits;
                 self.laps_changed();
             }
-            match stand(&id, scanned.as_ref(), running.as_ref(), ran) {
+            let stands = stand(&id, scanned.as_ref(), running.as_ref(), ran);
+            // A turn its usage limit cut stands as one that is over, or that the user cut: its work
+            // isn't done.
+            if matches!(stands, Stand::Over(_) | Stand::Interrupted) && self.cut_now(agent, &id, now_ms()).is_some_and(|cut| cut.at >= given) {
+                return End { session, ..End::new(RunResult::Failed, Some(Reason::Limit)) };
+            }
+            match stands {
                 Stand::Busy => worked = true,
                 // A finished turn after the give is the run's work done, though it went unseen.
                 Stand::Over(at) if worked || at.is_some_and(|at| at > given) => return End { session, ..End::new(RunResult::Ok, None) },
@@ -909,7 +921,7 @@ impl Core {
 
     /// The run's end: its record, the job's failures in a row (and its pause after too many),
     /// both files written; then, with no guard held, what the job wants told.
-    fn lap_finish(self: &Arc<Self>, planned: &Planned, end: End) {
+    pub(super) fn lap_finish(self: &Arc<Self>, planned: &Planned, end: End) {
         let now = now_ms();
         let told = {
             let mut laps = self.laps();
@@ -941,12 +953,15 @@ impl Core {
             let Some(lap) = laps.lap_mut(&planned.lap) else {
                 return;
             };
+            // A run its usage limit cut says nothing of the job: it neither counts nor clears.
+            let limit = end.reason == Some(Reason::Limit);
             match end.result {
+                RunResult::Failed if limit => {}
                 RunResult::Failed => lap.streak += 1,
                 RunResult::Ok | RunResult::Silent => lap.streak = 0,
                 RunResult::Skipped | RunResult::Cut => {}
             }
-            let paused = end.result == RunResult::Failed && lap.paused.is_none() && lap.pause_after.is_some_and(|after| lap.streak >= after);
+            let paused = end.result == RunResult::Failed && !limit && lap.paused.is_none() && lap.pause_after.is_some_and(|after| lap.streak >= after);
             if paused {
                 lap.paused = Some(PausedBy::Failures);
                 lap.next_at = None;

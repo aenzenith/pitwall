@@ -184,7 +184,7 @@ pub struct Cut {
     /// is told once more.
     #[serde(default)]
     anew: bool,
-    /// When it was last told, or woke to be.
+    /// When it was last told, or woke to be; before that, when it was first seen.
     #[serde(default)]
     told_at: u64,
 }
@@ -720,7 +720,10 @@ impl Shift {
                 return;
             }
         }
-        item.ran_ms += step;
+        // Waiting for its limit's refill is no work: the hours of it make no card a long one.
+        if !matches!(card.now, Now::Cut { .. }) {
+            item.ran_ms += step;
+        }
         let mut events = Vec::new();
 
         if card.column == Column::Queued {
@@ -760,7 +763,7 @@ impl Shift {
             Now::Cut { at, resets, goes } => {
                 (item.rest_ms, item.asked_ms) = (0, 0);
                 if item.cut.is_none_or(|known| known.at != *at) {
-                    item.cut = Some(Cut { at: *at, resets: *resets, told: false, anew: false, told_at: 0 });
+                    item.cut = Some(Cut { at: *at, resets: *resets, told: false, anew: false, told_at: now });
                     events.push(Event { until: *resets, ..Event::card(now, Happened::Cut, item) });
                 }
                 if let Some(cut) = item.cut.as_mut() {
@@ -770,7 +773,8 @@ impl Shift {
                     if !cut.told && soon || cut.anew && now < self.ends {
                         acts.push(Act::GoOn { card: item.card.clone() });
                     }
-                    if !goes && cut.told && cut.resets.is_some_and(|at| now >= at.max(cut.told_at).saturating_add(STUCK_MS)) && item.ask.is_none() {
+                    // Told and stood still, or never told: its tab is closed, so nothing can go on there.
+                    if !goes && cut.resets.is_some_and(|at| now >= at.max(cut.told_at).saturating_add(STUCK_MS)) && item.ask.is_none() {
                         (item.ask, item.asked_at, item.held) = (Some(Ask::Cut), Some(now), true);
                         events.push(Event { ask: Some(Ask::Cut), ..Event::card(now, Happened::Asked, item) });
                     }

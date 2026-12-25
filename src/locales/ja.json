@@ -3634,6 +3634,7 @@
   "laps.reason.gap1440": "同じイベント、1 日経っていない",
   "laps.reason.dayFull": "1 日の上限に達した",
   "laps.reason.ownWork": "ラップが起こしたイベント",
+  "laps.reason.limit": "使用量の上限に達しました",
   "laps.phase.running": "実行中",
   "laps.phase.permission": "許可待ち: {tool}",
   "laps.phase.refill": "燃料の回復待ち",

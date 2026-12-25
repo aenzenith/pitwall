@@ -44,6 +44,27 @@
       }
     },
     {
+      "kind": "fix",
+      "title": {
+        "en": "Work cut by a usage limit is told right",
+        "tr": "Limitin kestiği işlerin yanlış gösterilmesi düzeltildi",
+        "de": "Vom Limit unterbrochene Arbeit wird richtig angezeigt",
+        "es": "El trabajo cortado por el límite ya se muestra bien",
+        "ru": "Работа, прерванная лимитом, теперь показана верно",
+        "ja": "上限で止まった作業の表示を修正",
+        "zh-Hans": "修复因限额中断的工作显示不正确"
+      },
+      "body": {
+        "en": "A lap that hits the usage limit no longer says it's done, and the limit alone no longer pauses the job. A card waiting for the refill no longer holds up the rest of the night shift.",
+        "tr": "Kullanım limitine takılan tur artık bitmiş görünmez, limit yüzünden iş de duraklamaz. Yenilenmeyi bekleyen kart gece vardiyasının kalanını bekletmez.",
+        "de": "Eine Runde, die ans Nutzungslimit stößt, gilt nicht mehr als fertig, und das Limit allein pausiert die Aufgabe nicht mehr. Eine Karte, die aufs Auffüllen wartet, hält die Nachtschicht nicht mehr auf.",
+        "es": "Una vuelta que choca con el límite de uso ya no aparece como terminada, y el límite por sí solo ya no pausa la tarea. Una tarjeta que espera la recarga ya no frena el resto del turno de noche.",
+        "ru": "Круг, упёршийся в лимит, больше не считается готовым, и из-за одного лимита задача не встаёт на паузу. Карточка, которая ждёт пополнения, не задерживает остальную ночную смену.",
+        "ja": "使用量の上限に達したラップが完了と表示されなくなり、上限だけが理由でタスクが一時停止することもなくなりました。回復を待つカードが、夜勤の残りを止めることもありません。",
+        "zh-Hans": "碰到用量上限的圈次不再显示为完成，任务也不会只因为上限而暂停。等待恢复的卡片不再拖住夜班里其余的卡片。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "Before / After without typing addresses",

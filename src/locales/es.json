@@ -3858,6 +3858,7 @@
   "laps.reason.gap1440": "Mismo evento, aún no pasó un día",
   "laps.reason.dayFull": "Se alcanzó el límite del día",
   "laps.reason.ownWork": "Una vuelta provocó el evento",
+  "laps.reason.limit": "Se agotó el límite de uso",
   "laps.phase.running": "En marcha",
   "laps.phase.permission": "Esperando permiso: {tool}",
   "laps.phase.refill": "Esperando a que se rellene",

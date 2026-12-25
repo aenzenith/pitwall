@@ -310,7 +310,7 @@ pub struct Lap {
     /* ---------- the core's own ---------- */
     /// The next moment (ms), none while off, paused or ended.
     pub next_at: Option<u64>,
-    /// Failures in a row.
+    /// Failures in a row; a run its usage limit cut neither counts nor clears them.
     pub streak: u32,
     /// Runs started on schedule so far (for `ends.after`).
     pub runs_done: u32,
@@ -506,6 +506,8 @@ pub enum Reason {
     DayFull,
     /// The laps' own work brought the event about.
     OwnWork,
+    /// Its agent's usage limit ran out and cut the turn.
+    Limit,
 }
 
 /// The event a run was started by, or that started none.

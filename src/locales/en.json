@@ -3776,6 +3776,7 @@
   "laps.reason.gap1440": "Same event, a day wasn't up",
   "laps.reason.dayFull": "The day's limit was reached",
   "laps.reason.ownWork": "A lap set the event off",
+  "laps.reason.limit": "The usage limit ran out",
   "laps.phase.running": "Running",
   "laps.phase.permission": "Waiting for permission: {tool}",
   "laps.phase.refill": "Waiting for the refill",

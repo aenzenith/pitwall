@@ -279,8 +279,10 @@ impl Core {
             waiting.push(Waiting { agent: cut.agent, session: cut.session, path: cut.path, due, cut: cut.at, flying: false, woken: None });
             told += 1;
         }
-        self.continues_save();
-        self.notify();
+        if told > 0 {
+            self.continues_save();
+            self.notify();
+        }
         told
     }
 
@@ -355,8 +357,9 @@ impl Core {
             now,
             |agent, session| if self.agent_on(agent) { self.canvas_place(agent, session) } else { Place::Ended(None) },
             |agent, session| agent.module().log(self, session).and_then(|log| agent.module().limit_cut(&log)).map(|cut| cut.at),
-            // Claude Code's own menu of what to do at the limit is told by no status: a Return would
-            // pick from it.
+            // A list of choices on the tab's own screen, as Claude Code's menu of what to do at the
+            // limit is: a Return would pick from it. Claude Code says `waiting` while that menu
+            // stands, which `send_to_agent` heeds; this look needs no word of the agent's.
             |tab, text| if self.shows_choices(tab) { (Some(SendSkip::Dialog), false) } else { self.send_to_agent(tab, text).map_or((Some(SendSkip::Failed), false), |result| (result.skipped, result.pasted)) },
             |path, place| match place {
                 Place::Resting(tab) => self.wake_rest(tab),

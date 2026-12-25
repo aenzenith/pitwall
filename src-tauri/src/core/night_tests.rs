@@ -312,3 +312,23 @@ fn the_hours_follow_the_clock() {
     }
     assert!(!Rules { from: 60, to: 60, ..rules }.fits());
 }
+
+/// The hours a card waits for its limit's refill are no work of its: counted, they made it a long
+/// one, and its agent was given a second card beside it at the refill. One whose tab is gone can't
+/// go on: it waits on the user, and its agent goes on with the next.
+#[test]
+fn a_cut_cards_wait_is_no_work_and_one_without_a_tab_frees_its_agent() {
+    for (goes, next) in [(true, Vec::<String>::new()), (false, vec!["b".to_string()])] {
+        let mut night = shift(vec![item("a", "/a", Agent::Claude), item("b", "/b", Agent::Claude)], Rules::default());
+        let mut seen = world(&night);
+        assert_eq!(pass(&mut night, &mut seen, T, T + 30 * MINUTE_MS), ["a"]);
+        let resets = T + 30 * MINUTE_MS + if goes { 4 * HOUR } else { 10 * MINUTE_MS };
+        put(&mut seen, "a", Column::Claude, Now::Cut { at: T + 30 * MINUTE_MS, resets: Some(resets), goes }, T);
+        assert_eq!(pass(&mut night, &mut seen, T + 30 * MINUTE_MS, T + 2 * HOUR), next, "{goes}");
+        assert!(!night.items[0].long);
+        if goes {
+            assert_eq!(pass(&mut night, &mut seen, T + 2 * HOUR, resets - 5_000), next);
+            assert!(!night.items[0].long && night.items[0].takes_agent());
+        }
+    }
+}

@@ -3634,6 +3634,7 @@
   "laps.reason.gap1440": "同一事件，未满一天",
   "laps.reason.dayFull": "已达到当天上限",
   "laps.reason.ownWork": "事件由圈次引发",
+  "laps.reason.limit": "用量已达上限",
   "laps.phase.running": "运行中",
   "laps.phase.permission": "等待授权：{tool}",
   "laps.phase.refill": "等待燃料恢复",

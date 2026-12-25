@@ -120,7 +120,8 @@ export type RunReason =
   | "notStarted"
   | "gap"
   | "dayFull"
-  | "ownWork";
+  | "ownWork"
+  | "limit";
 
 export type LapRun = {
   id: string;
@@ -488,6 +489,7 @@ const REASONS: Record<Exclude<RunReason, "gate" | "gap">, Key> = {
   notStarted: "laps.reason.notStarted",
   dayFull: "laps.reason.dayFull",
   ownWork: "laps.reason.ownWork",
+  limit: "laps.reason.limit",
 };
 
 /** Why a run ended as it did, in Pitwall's words; the script gate by what the script did. `gate`:

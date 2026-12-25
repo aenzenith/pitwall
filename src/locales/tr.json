@@ -3748,6 +3748,7 @@
   "laps.reason.gap1440": "Aynı olay, bir gün dolmadı",
   "laps.reason.dayFull": "Günlük sınır doldu",
   "laps.reason.ownWork": "Olayı bir tur başlattı",
+  "laps.reason.limit": "Kullanım limiti doldu",
   "laps.phase.running": "Koşuyor",
   "laps.phase.permission": "İzin bekliyor: {tool}",
   "laps.phase.refill": "Dolumu bekliyor",
