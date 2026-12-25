@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.51.0](https://github.com/aenzenith/pitwall/compare/v1.50.1...v1.51.0) (2026-12-25)
+
+
+### Features
+
+* **clickup:** a card's task opens and is worked on inside Pitwall ([11f0bce](https://github.com/aenzenith/pitwall/commit/11f0bce069025aa259fa1bfdaab53c8f7c4b5c18))
+
+
+### Bug Fixes
+
+* **mail:** a link clicked in a mail opens in the browser on macOS ([8f2be99](https://github.com/aenzenith/pitwall/commit/8f2be992dc8174b57e13dd9a6b767af9a567f303))
+
+
+### Improvements
+
+* **canvas:** ⌘R reads the canvas shown again ([042e373](https://github.com/aenzenith/pitwall/commit/042e373c8a60258b01b077134b04f98979f20ccd))
+
 ## [1.50.1](https://github.com/aenzenith/pitwall/compare/v1.50.0...v1.50.1) (2026-12-25)
 
 
