@@ -46,12 +46,19 @@ fn clickup_turning(list: &'static str, later: &'static str, task: &'static str) 
             let mut reader = BufReader::new(stream);
             let mut first = String::new();
             let _ = reader.read_line(&mut first);
+            let mut length = 0;
             loop {
                 let mut line = String::new();
                 if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
                     break;
                 }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap_or(0);
+                }
             }
+            // Read whole: Windows resets a connection closed over a body left unread, and the answer
+            // is lost with it.
+            let _ = reader.read_exact(&mut vec![0; length]);
             let body = if first.starts_with("GET /task/") {
                 task
             } else {
