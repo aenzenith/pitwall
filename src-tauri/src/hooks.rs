@@ -392,7 +392,7 @@ impl ClaudeHook {
     fn is_our_hook(&self, hook: &Value) -> bool {
         let ours = [self.script_file.to_string_lossy(), self.legacy_script.to_string_lossy()];
         let command = hook.get("command").and_then(Value::as_str).unwrap_or_default();
-        ours.iter().any(|script| command.contains(script.as_ref())) || runs_app(hook)
+        ours.iter().any(|script| runs_script(command, script)) || runs_app(hook)
     }
 
     /// An entry that runs Pitwall: one of its hooks is ours.
@@ -464,7 +464,7 @@ impl ClaudeHook {
     pub fn install(&self) -> Result<(), String> {
         // A dev build's binary moves with the build folder: only the installed app adds the hook.
         let wanted = self.wanted().ok_or_else(|| t!("core.error.hookDev"))?;
-        let mut settings = self.read_settings()?;
+        self.read_settings()?;
 
         // The hook script first: settings must never point at a missing script.
         if self.runner == Runner::Script {
@@ -476,6 +476,20 @@ impl ClaudeHook {
         }
         let _ = fs::create_dir_all(&self.events_dir);
 
+        for _ in 0..EDIT_TRIES {
+            if self.add_entries(wanted.clone())? {
+                let _ = fs::remove_file(&self.legacy_script);
+                return Ok(());
+            }
+        }
+        Err(moved_on(&self.settings_file))
+    }
+
+    /// `install`'s edit of the settings file; false, nothing written, when another program wrote
+    /// the file meanwhile.
+    fn add_entries(&self, wanted: Vec<(&'static str, Value)>) -> Result<bool, String> {
+        let read = fs::read(&self.settings_file).ok();
+        let mut settings = self.read_settings()?;
         let root = settings.as_object_mut().ok_or("settings is not an object")?;
         let hooks = root.entry("hooks").or_insert_with(|| Value::Object(Map::new()));
         let hooks = hooks.as_object_mut().ok_or("\"hooks\" in Claude settings is not an object")?;
@@ -511,11 +525,12 @@ impl ClaudeHook {
 
         if changed {
             self.backup_once()?;
+            if fs::read(&self.settings_file).ok() != read {
+                return Ok(false);
+            }
             self.write_settings(&settings)?;
         }
-
-        let _ = fs::remove_file(&self.legacy_script);
-        Ok(())
+        Ok(true)
     }
 
     /// Removes every Pitwall hook from every event, and nothing else.
@@ -529,6 +544,17 @@ impl ClaudeHook {
     /// Takes Pitwall's hooks out of this settings file only, the script left where it is: other
     /// settings files (another Claude account's, the main one's) may still run it.
     pub fn take_out(&self) -> Result<(), String> {
+        for _ in 0..EDIT_TRIES {
+            if self.take_entries()? {
+                return Ok(());
+            }
+        }
+        Err(moved_on(&self.settings_file))
+    }
+
+    /// `take_out`'s edit; false, nothing written, when another program wrote the file meanwhile.
+    fn take_entries(&self) -> Result<bool, String> {
+        let read = fs::read(&self.settings_file).ok();
         let mut settings = self.read_settings()?;
         let mut changed = false;
 
@@ -556,9 +582,12 @@ impl ClaudeHook {
         }
 
         if changed {
+            if fs::read(&self.settings_file).ok() != read {
+                return Ok(false);
+            }
             self.write_settings(&settings)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     /// The file as it was before Pitwall first touched it.
@@ -591,6 +620,21 @@ impl ClaudeHook {
         let json = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
         write_durable(&file, &format!("{json}\n")).map_err(|e| e.to_string())
     }
+}
+
+/// How often an edit of an agent's settings is made anew when another program (the agent itself, an
+/// editor) wrote the file while it was being made: that program's words are never written over.
+pub(crate) const EDIT_TRIES: usize = 5;
+
+/// What an edit says that found `file` written by another program each time.
+pub(crate) fn moved_on(file: &Path) -> String {
+    format!("{} keeps changing", file.display())
+}
+
+/// Whether `command` runs the script at `script`, and not a file of the user's whose name begins as
+/// its does (`claude-hook.sh.custom`).
+pub(crate) fn runs_script(command: &str, script: &str) -> bool {
+    command.match_indices(script).any(|(at, _)| !command[at + script.len()..].starts_with(|next: char| next.is_alphanumeric() || matches!(next, '.' | '-' | '_')))
 }
 
 #[cfg(unix)]
@@ -1097,5 +1141,38 @@ mod tests {
         fs::write(&transcript, "{}\n{}\n").unwrap();
 
         assert!(watch.scan(&paths).waiting.is_empty());
+    }
+
+    /// A save of the settings by another program while Pitwall's edit is being made is never written over,
+    /// and a command of the user's own whose script's name begins as Pitwall's does is never taken
+    /// for Pitwall's: either would be gone from the user's file without a word.
+    #[test]
+    fn an_edit_never_takes_away_what_others_wrote() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        let mut hook = ClaudeHook::new(path.clone(), &tmp.path().join("registry"));
+        hook.runner = Runner::Script;
+        let own = format!("{}.custom", hook.script_file.display());
+        let mut held = json!({ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "before" }] }] }, "padding": "x".repeat(1_000_000) });
+        fs::write(&path, held.to_string()).unwrap();
+        held["hooks"]["Stop"][0]["hooks"][0]["command"] = json!(own);
+        let saved = tmp.path().join("editor.tmp");
+        fs::write(&saved, held.to_string()).unwrap();
+        // The other program's save lands once the script is written, before the file is.
+        let (script, target) = (hook.script_file.clone(), path.clone());
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while !script.exists() && std::time::Instant::now() < end {
+                    std::thread::yield_now();
+                }
+                fs::rename(saved, target).unwrap();
+            });
+            hook.install().unwrap();
+        });
+        let stands = || serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap()["hooks"]["Stop"][0]["hooks"][0]["command"].clone();
+        assert_eq!(stands(), json!(own));
+        hook.take_out().unwrap();
+        assert_eq!(stands(), json!(own));
     }
 }

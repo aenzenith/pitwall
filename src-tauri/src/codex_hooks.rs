@@ -527,7 +527,7 @@ impl CodexHook {
 
     /// A handler's command that runs Pitwall: only tested.
     fn is_our_command(&self, command: &str) -> bool {
-        command.contains(self.script_file.to_string_lossy().as_ref()) || runs_app(command)
+        crate::hooks::runs_script(command, &self.script_file.to_string_lossy()) || runs_app(command)
     }
 
     /// Of what Codex listed, how many of the entries Pitwall wants under each event are in this
@@ -657,7 +657,7 @@ impl CodexHook {
     pub fn install(&self) -> Result<(), String> {
         // A dev build's binary moves with the build folder: only the installed app adds the hook.
         let wanted = self.wanted().ok_or_else(|| t!("core.error.hookDev"))?;
-        let mut file = self.read_hooks()?;
+        self.read_hooks()?;
 
         // The script first: `hooks.json` must never point at a missing script.
         if self.runner == Runner::Script {
@@ -671,6 +671,19 @@ impl CodexHook {
         }
         let _ = fs::create_dir_all(&self.events_dir);
 
+        for _ in 0..crate::hooks::EDIT_TRIES {
+            if self.add_entries(wanted.clone())? {
+                return Ok(());
+            }
+        }
+        Err(crate::hooks::moved_on(&self.hooks_file))
+    }
+
+    /// `install`'s edit of `hooks.json`; false, nothing written, when another program wrote the
+    /// file meanwhile.
+    fn add_entries(&self, wanted: Vec<(&'static str, Value)>) -> Result<bool, String> {
+        let read = fs::read(&self.hooks_file).ok();
+        let mut file = self.read_hooks()?;
         let shape = || t!("core.codex.hooksShape", file = self.hooks_file.display());
         let root = file.as_object_mut().ok_or_else(shape)?;
         let hooks = root.entry("hooks").or_insert_with(|| Value::Object(Map::new()));
@@ -715,9 +728,12 @@ impl CodexHook {
 
         if changed {
             self.backup_once()?;
+            if fs::read(&self.hooks_file).ok() != read {
+                return Ok(false);
+            }
             self.write_hooks(&file)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Takes Pitwall's entries out, and the script once no other home could still run it.
@@ -730,6 +746,17 @@ impl CodexHook {
     /// Takes Pitwall's entries out of this `hooks.json` only, nothing else of it; the script stays
     /// for the other homes'.
     pub fn take_out(&self) -> Result<(), String> {
+        for _ in 0..crate::hooks::EDIT_TRIES {
+            if self.take_entries()? {
+                return Ok(());
+            }
+        }
+        Err(crate::hooks::moved_on(&self.hooks_file))
+    }
+
+    /// `take_out`'s edit; false, nothing written, when another program wrote the file meanwhile.
+    fn take_entries(&self) -> Result<bool, String> {
+        let read = fs::read(&self.hooks_file).ok();
         let mut file = self.read_hooks()?;
         let mut changed = false;
 
@@ -754,14 +781,17 @@ impl CodexHook {
         }
 
         if changed {
+            if fs::read(&self.hooks_file).ok() != read {
+                return Ok(false);
+            }
             // A file Pitwall made (no copy of the user's was kept) that holds nothing more goes.
             let made = !self.hooks_file.with_extension("json.pitwall-backup").exists();
             if made && file.as_object().is_some_and(Map::is_empty) && fs::symlink_metadata(&self.hooks_file).is_ok_and(|meta| meta.is_file()) {
-                return fs::remove_file(&self.hooks_file).map_err(|e| e.to_string());
+                return fs::remove_file(&self.hooks_file).map(|()| true).map_err(|e| e.to_string());
             }
             self.write_hooks(&file)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     /// The file as it was before Pitwall first touched it.
@@ -993,5 +1023,38 @@ mod tests {
             let ppid = std::process::id();
             assert_eq!(text, event_text(event, std::io::Cursor::new(raw.into_bytes()), Some(ppid)).unwrap(), "{event}");
         }
+    }
+
+    /// A save of `hooks.json` by another program while Pitwall's edit is being made is never written over,
+    /// and a command of the user's own whose script's name begins as Pitwall's does is never taken
+    /// for Pitwall's: either would be gone from the user's file without a word.
+    #[test]
+    fn an_edit_never_takes_away_what_others_wrote() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("hooks.json");
+        let mut hook = CodexHook::new(tmp.path(), &tmp.path().join("registry"));
+        hook.runner = Runner::Script;
+        let own = format!("{}.custom", hook.script_file.display());
+        let mut held = json!({ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "before" }] }] }, "padding": "x".repeat(1_000_000) });
+        fs::write(&path, held.to_string()).unwrap();
+        held["hooks"]["Stop"][0]["hooks"][0]["command"] = json!(own);
+        let saved = tmp.path().join("editor.tmp");
+        fs::write(&saved, held.to_string()).unwrap();
+        // The other program's save lands once the script is written, before the file is.
+        let (script, target) = (hook.script_file.clone(), path.clone());
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while !script.exists() && std::time::Instant::now() < end {
+                    std::thread::yield_now();
+                }
+                fs::rename(saved, target).unwrap();
+            });
+            hook.install().unwrap();
+        });
+        let stands = || serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap()["hooks"]["Stop"][0]["hooks"][0]["command"].clone();
+        assert_eq!(stands(), json!(own));
+        hook.take_out().unwrap();
+        assert_eq!(stands(), json!(own));
     }
 }
