@@ -6444,6 +6444,7 @@
   "phoneDoor.eject": "Desconectar teléfonos",
   "core.phone.acted.answer": "{device} respondió una pregunta.",
   "core.phone.acted.reply": "{device} envió una respuesta.",
+  "core.phone.acted.seen": "{device} marcó como visto un turno terminado.",
   "core.phone.acted.serverStart": "{device} inició el servidor de desarrollo.",
   "core.phone.acted.serverStop": "{device} detuvo el servidor de desarrollo.",
   "core.phone.acted.serverRestart": "{device} reinició el servidor de desarrollo.",

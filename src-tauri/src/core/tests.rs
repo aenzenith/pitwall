@@ -1007,6 +1007,20 @@ fn a_session_looked_at_leaves_the_projects_other_sessions_waiting() {
     assert_eq!(paddock.waiting_after_a_restart(), [] as [&str; 0], "nothing else waits: the look is written down");
 }
 
+/// A paired phone's "Seen" is a look at the turn it showed: one that ended later isn't it.
+#[test]
+fn a_phones_look_is_at_the_turn_it_showed() {
+    let paddock = Paddock::new();
+    paddock.finished(SESSION_A, "2026-09-24T17:33:00.000Z");
+    paddock.read();
+    let at = chrono::DateTime::parse_from_rfc3339("2026-09-24T17:33:00.000Z").unwrap().timestamp_millis() as u64;
+    assert!(paddock.core.finished_by(SESSION_A, at));
+    assert!(!paddock.core.finished_by(SESSION_A, at - 1), "a turn that ended after the one shown");
+    assert!(!paddock.core.finished_by(SESSION_B, at));
+    paddock.core.mark_session_seen(SESSION_A);
+    assert!(!paddock.core.finished_by(SESSION_A, at), "looked at once");
+}
+
 /// A session's turn that ended just before another session was looked at, while the watch hadn't
 /// read it yet (it hears of a file's change a moment late), still waits once it is read: one
 /// session looked at writes the seen book no further than that session's own finished turn.

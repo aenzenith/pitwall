@@ -6343,6 +6343,7 @@
   "phoneDoor.eject": "Disconnect phones",
   "core.phone.acted.answer": "{device} answered a question.",
   "core.phone.acted.reply": "{device} sent a reply.",
+  "core.phone.acted.seen": "{device} marked a finished turn as seen.",
   "core.phone.acted.serverStart": "{device} started the dev server.",
   "core.phone.acted.serverStop": "{device} stopped the dev server.",
   "core.phone.acted.serverRestart": "{device} restarted the dev server.",

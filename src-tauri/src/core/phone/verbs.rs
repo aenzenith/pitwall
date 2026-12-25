@@ -284,6 +284,8 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 "canvases": 1,
                 // It wakes the phone once a night shift is over (the box `night`).
                 "night": 1,
+                // It takes "Seen" on a finished turn (`session.seen`).
+                "seen": 1,
             }))
         }
         "ping" => Ok(json!({})),
@@ -556,6 +558,16 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         }
         "voice.begin" | "voice.chunk" => super::voice::run(core, conn, verb, args),
         "card.done" => {
+        "session.seen" => {
+            let (_, session) = conn.session_of(str_arg(args, "handle")?).ok_or_else(|| fail("gone"))?;
+            let since = args.get("since").and_then(Value::as_u64).ok_or_else(|| fail("bad"))?;
+            // The turn the phone showed alone: one that ended after it wasn't looked at.
+            if !core.finished_by(&session, since) {
+                return Err(fail("stale"));
+            }
+            core.mark_session_seen(&session);
+            Ok(json!({}))
+        }
             let card = core.phone_card(str_arg(args, "id")?)?;
             if card.column != Column::Review {
                 return Err(fail("refused"));

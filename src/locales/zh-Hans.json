@@ -6091,6 +6091,7 @@
   "phoneDoor.eject": "断开手机",
   "core.phone.acted.answer": "{device} 回答了一个问题。",
   "core.phone.acted.reply": "{device} 发送了回复。",
+  "core.phone.acted.seen": "{device} 把一个已结束的回合标为已看。",
   "core.phone.acted.serverStart": "{device} 启动了开发服务器。",
   "core.phone.acted.serverStop": "{device} 停止了开发服务器。",
   "core.phone.acted.serverRestart": "{device} 重启了开发服务器。",

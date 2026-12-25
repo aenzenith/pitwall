@@ -61,6 +61,12 @@ impl Core {
         self.notify();
     }
 
+    /// Whether the session waits with a finished turn that ended no later than `at`: the one a
+    /// paired phone showed, before its "Seen" counts as a look.
+    pub(super) fn finished_by(&self, id: &str, at: u64) -> bool {
+        self.lock().scanned.iter().any(|session| session.id == id && session.phase == SessionPhase::Waiting && session.turn.is_some_and(|turn| turn.kind == TurnKind::Finished && turn.at <= at))
+    }
+
     /// One session looked at, its tab picked or the session brought up (`reveal_claude`): its
     /// finished turn counts as seen, and the project's other sessions keep waiting on you until
     /// they are looked at too. Only a finished turn no later than the look goes (`looked_at`); a

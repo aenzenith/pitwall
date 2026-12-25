@@ -1147,6 +1147,7 @@ impl Core {
         let what = match verb {
             "wait.answer" | "question.answer" | "chat.answer" => "answer",
             "session.reply" => "reply",
+            "session.seen" => "seen",
             "server.start" => "serverStart",
             "server.stop" => "serverStop",
             "server.restart" => "serverRestart",

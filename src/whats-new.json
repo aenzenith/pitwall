@@ -1,46 +1,25 @@
 {
-  "since": "1.51.0",
+  "since": "1.51.1",
   "notes": [
     {
-      "kind": "new",
+      "kind": "fix",
       "title": {
-        "en": "ClickUp tasks are one click away",
-        "tr": "ClickUp görevi tek tıkla açılıyor",
-        "de": "ClickUp-Aufgaben mit einem Klick",
-        "es": "Tareas de ClickUp a un clic",
-        "ru": "Задача ClickUp открывается одним щелчком",
-        "ja": "ClickUpのタスクがワンクリックで開きます",
-        "zh-Hans": "一键打开 ClickUp 任务"
+        "en": "\"Seen\" on your phone counts here too",
+        "tr": "Telefonda görülen işin bilgisayarda beklemesi düzeltildi",
+        "de": "„Gesehen“ am Handy zählt jetzt auch hier",
+        "es": "Lo que marcas como visto en el móvil también cuenta aquí",
+        "ru": "«Просмотрено» на телефоне теперь учитывается и здесь",
+        "ja": "スマホの「確認済み」がこちらにも反映されます",
+        "zh-Hans": "手机上标为已读，电脑上也会同步"
       },
       "body": {
-        "en": "Click the CU tag on a card and its task opens in Pitwall, not in the browser. There is a button for it in the card's own dialog too.",
-        "tr": "Karttaki CU etiketine tıklayınca görev artık tarayıcıda değil, Pitwall'da açılıyor. Kartı düzenlerken de görevi açan bir düğme var.",
-        "de": "Klick auf das CU-Label einer Karte, und die Aufgabe öffnet sich in Pitwall statt im Browser. Auch beim Bearbeiten der Karte gibt es dafür einen Knopf.",
-        "es": "Haz clic en la etiqueta CU de una tarjeta y la tarea se abre en Pitwall, no en el navegador. Al editar la tarjeta también tienes un botón para abrirla.",
-        "ru": "Щёлкните метку CU на карточке, и задача откроется в Pitwall, а не в браузере. Кнопка для этого есть и в окне правки карточки.",
-        "ja": "カードのCUタグをクリックすると、ブラウザではなくPitwallでタスクが開きます。カードの編集画面にも、タスクを開くボタンがあります。",
-        "zh-Hans": "点击卡片上的 CU 标签，任务会直接在 Pitwall 里打开，不再跳到浏览器。编辑卡片时也有按钮可以打开它。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Queued messages wait while you edit them",
-        "tr": "Sıradaki mesaj düzenlenirken bekliyor",
-        "de": "Wartende Nachrichten bleiben beim Bearbeiten stehen",
-        "es": "Los mensajes en cola esperan mientras los editas",
-        "ru": "Сообщение в очереди ждёт, пока вы его правите",
-        "ja": "待機中のメッセージは編集が終わるまで待ちます",
-        "zh-Hans": "编辑排队消息时，它会等你改完"
-      },
-      "body": {
-        "en": "In a chat, a queued message you're editing goes only once you're done with it. Its pictures now show too, in the queue and while you edit.",
-        "tr": "Sohbette sıradaki bir mesajı düzenlerken mesaj sen bitirene kadar gitmiyor. Eklediğin görseller de artık hem sırada hem düzenlerken görünüyor.",
-        "de": "Bearbeitest du im Chat eine wartende Nachricht, geht sie erst raus, wenn du fertig bist. Auch ihre Bilder siehst du jetzt, in der Warteschlange und beim Bearbeiten.",
-        "es": "En un chat, el mensaje en cola que estás editando no sale hasta que terminas. Ahora también ves sus imágenes, en la cola y mientras lo editas.",
-        "ru": "В чате сообщение из очереди не уйдёт, пока вы не закончите его править. Его картинки теперь тоже видны: и в очереди, и во время правки.",
-        "ja": "チャットで待機中のメッセージを編集している間は、書き終えるまで送信されません。添付した画像も、待機中と編集中の両方で見えるようになりました。",
-        "zh-Hans": "在聊天里编辑排队中的消息时，改完之前它不会发出。消息里的图片现在也看得到了，排队时和编辑时都会显示。"
+        "en": "Mark a finished turn as seen on your phone and it stops waiting for you on the computer as well.",
+        "tr": "Telefonda biten bir işe Gördüm deyince o iş artık bilgisayarda da seni beklemiyor.",
+        "de": "Markierst du am Handy einen fertigen Zug als gesehen, wartet er auch am Computer nicht mehr auf dich.",
+        "es": "Marca en el móvil un turno terminado como visto y dejará de esperarte también en el ordenador.",
+        "ru": "Отметьте на телефоне завершённый ход как просмотренный, и он перестанет ждать вас и на компьютере.",
+        "ja": "終わったターンをスマホで確認済みにすると、パソコンでも待ち状態が消えます。",
+        "zh-Hans": "在手机上把完成的回合标为已读后，电脑上也不会再提示它在等你。"
       }
     }
   ]

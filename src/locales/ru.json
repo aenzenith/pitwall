@@ -6847,6 +6847,7 @@
   "phoneDoor.eject": "Отключить телефоны",
   "core.phone.acted.answer": "{device} ответил на вопрос.",
   "core.phone.acted.reply": "{device} отправил ответ.",
+  "core.phone.acted.seen": "{device} отметил завершённый ход как просмотренный.",
   "core.phone.acted.serverStart": "{device} запустил dev-сервер.",
   "core.phone.acted.serverStop": "{device} остановил dev-сервер.",
   "core.phone.acted.serverRestart": "{device} перезапустил dev-сервер.",

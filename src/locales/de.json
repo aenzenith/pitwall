@@ -6342,6 +6342,7 @@
   "phoneDoor.eject": "Telefone trennen",
   "core.phone.acted.answer": "{device} hat eine Frage beantwortet.",
   "core.phone.acted.reply": "{device} hat eine Antwort gesendet.",
+  "core.phone.acted.seen": "{device} hat einen fertigen Zug als gesehen markiert.",
   "core.phone.acted.serverStart": "{device} hat den Dev-Server gestartet.",
   "core.phone.acted.serverStop": "{device} hat den Dev-Server gestoppt.",
   "core.phone.acted.serverRestart": "{device} hat den Dev-Server neu gestartet.",

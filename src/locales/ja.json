@@ -6091,6 +6091,7 @@
   "phoneDoor.eject": "電話を切断",
   "core.phone.acted.answer": "{device} が質問に答えました。",
   "core.phone.acted.reply": "{device} が返信を送りました。",
+  "core.phone.acted.seen": "{device} が終わったターンを確認済みにしました。",
   "core.phone.acted.serverStart": "{device} が開発サーバーを起動しました。",
   "core.phone.acted.serverStop": "{device} が開発サーバーを停止しました。",
   "core.phone.acted.serverRestart": "{device} が開発サーバーを再起動しました。",

@@ -6290,6 +6290,7 @@
   "phoneDoor.eject": "Telefonu çıkar",
   "core.phone.acted.answer": "{device} bir soruyu yanıtladı.",
   "core.phone.acted.reply": "{device} bir yanıt gönderdi.",
+  "core.phone.acted.seen": "{device} biten bir turu görüldü saydı.",
   "core.phone.acted.serverStart": "{device} geliştirme sunucusunu başlattı.",
   "core.phone.acted.serverStop": "{device} geliştirme sunucusunu durdurdu.",
   "core.phone.acted.serverRestart": "{device} geliştirme sunucusunu yeniden başlattı.",

@@ -106,6 +106,7 @@ pub const VERBS: &[Verb] = &[
     verb("wait.answer", L(Level::Answer), true),
     verb("question.answer", L(Level::Answer), true),
     verb("session.reply", L(Level::Answer), true),
+    verb("session.seen", L(Level::Answer), true),
     verb("card.done", L(Level::Answer), true),
     verb("canvas.send", L(Level::Answer), true),
     verb("canvas.takeBack", L(Level::Answer), true),
