@@ -8,17 +8,19 @@ import { agentName } from "../../lib/agents";
 import { clock } from "../../lib/day";
 import { agentKey, namesAgent } from "../../lib/format";
 import { cardAgent, type CardStatus } from "../../lib/board";
-import { clickup, dueText, failureText, openingFailed, priorityKey } from "../../lib/clickup";
+import { clickup, clickupReady, dueText, failureText, openingFailed, priorityKey } from "../../lib/clickup";
+import { taskAsked } from "../../lib/clickupTask";
 import { moneyText } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
 import { places, waitText } from "../../lib/line";
 import { notePreview } from "../../lib/markdown";
 import { stamp } from "../../lib/period";
-import { keys } from "../../lib/platform";
+import { keys, primary } from "../../lib/platform";
 import { useGrow } from "../../lib/slide";
 import { partOf } from "../../lib/agentParts";
 import { eyeOf, followEyes, openFindings } from "../../lib/secondEye";
 import { agentChoiceOf, choiceAgent, modeLabel, modelLabel } from "../../lib/start";
+import { snapshot } from "../../lib/store";
 import type { Agent, Card, SessionRow } from "../../lib/types";
 import OriginLabel from "../sessions/OriginLabel.vue";
 import ClickUpMark from "../settings/ClickUpMark.vue";
@@ -175,11 +177,15 @@ function onPress(event: PointerEvent): void {
   if (props.draggable) actions.press(event, props.card.id);
 }
 
-/** The ClickUp tag opens its task in the browser, and stays out of the card's own click and
- * double-click. */
+/** The ClickUp tag opens its task in Pitwall, with ⌘ (Ctrl) in the browser, where it always goes
+ * while ClickUp is off; it stays out of the card's own click and double-click. */
+const tagInside = computed(() => clickupReady(snapshot.value));
+const tagTip = computed(() => (tagInside.value ? `${t("clickup.openTask")} (${t("clickup.tagHint", { key: keys("mod") })})` : t("clickup.openSite")));
 function onTag(event: MouseEvent): void {
   event.stopPropagation();
-  if (event.type === "click" && cu.value) void clickup.open(cu.value.id);
+  if (event.type !== "click" || !cu.value) return;
+  if (tagInside.value && !primary(event)) taskAsked.value = { task: cu.value.id, card: props.card.id };
+  else void clickup.open(cu.value.id);
 }
 
 /** A status that can bring its session up does, and stays out of the card's own click and
@@ -248,7 +254,7 @@ function giveMenu(event: Event): void {
           v-if="cu"
           type="button"
           :class="['btag', 'mono', 'cu', { failed: !!cu.failed }]"
-          :title="[cuFailed || cu.status, t('clickup.openSite')].filter(Boolean).join(' · ')"
+          :title="[cuFailed || cu.status, tagTip].filter(Boolean).join(' · ')"
           @click="onTag"
           @dblclick="onTag"
         >

@@ -1794,6 +1794,7 @@
   "clickup.create.newTaskRow": "Mit dieser Karte eine neue Aufgabe anlegen",
   "clickup.create.onSave": "Beim Speichern wird die Aufgabe in ClickUp angelegt.",
   "clickup.openTask": "Aufgabe öffnen",
+  "clickup.tagHint": "{key}-Klick öffnet sie in ClickUp",
   "clickup.writeComment": "Kommentieren",
   "clickup.progress": "{done} von {of} erledigt",
   "clickup.changed.title": "Die Aufgabe wurde in ClickUp geändert",

@@ -1746,6 +1746,7 @@
   "clickup.create.newTaskRow": "このカードで新しいタスクを作成",
   "clickup.create.onSave": "保存すると ClickUp にタスクが作成されます。",
   "clickup.openTask": "タスクを開く",
+  "clickup.tagHint": "{key} を押しながらクリックすると ClickUp で開きます",
   "clickup.writeComment": "コメントする",
   "clickup.progress": "{of} 件中 {done} 件完了",
   "clickup.changed.title": "ClickUp でタスクが変更されました",

@@ -9,6 +9,7 @@ import { cardAgent, columnLabel } from "../../lib/board";
 import { useCardImages, useNoteImages } from "../../lib/cardImages";
 import { pageAsked } from "../../lib/checkpoint";
 import { canOpenTask, clickup, clickupOf, clickupReady, failureText, isTaskLink, matches, type TaskRow } from "../../lib/clickup";
+import { taskAsked } from "../../lib/clickupTask";
 import { useBackdropClose } from "../../lib/dialog";
 import { useReturnFocus } from "../../lib/dialogFocus";
 import { language, t } from "../../lib/i18n";
@@ -588,6 +589,8 @@ function onNoteArea(event: MouseEvent): void {
                 <template v-if="task">
                   <span class="cu-id">CU-{{ task.id }}</span>
                   <span v-if="task.status || task.listName" class="cd-meta">· {{ [task.status, task.listName].filter(Boolean).join(" · ") }}</span>
+                  <!-- Over this dialog: what is written here stays as it is. -->
+                  <button type="button" class="cd-mail" data-h="btn" data-quiet @click="taskAsked = { task: task.id, card: props.card?.id ?? null }"><Icon name="maximize" :size="11" />{{ t("clickup.openTask") }}</button>
                   <button type="button" class="cu-unlink" data-h="btn" data-quiet :title="t('clickup.unlinkShort')" :aria-label="t('clickup.unlinkShort')" @click="task = null"><Icon name="close" :size="11" /></button>
                 </template>
                 <template v-else-if="newOn">

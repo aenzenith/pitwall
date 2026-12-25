@@ -1,67 +1,25 @@
 {
-  "since": "1.50.1",
+  "since": "1.51.0",
   "notes": [
     {
       "kind": "new",
       "title": {
-        "en": "ClickUp tasks open inside Pitwall",
-        "tr": "ClickUp görevleri Pitwall'da açılıyor",
-        "de": "ClickUp-Aufgaben öffnen sich in Pitwall",
-        "es": "Las tareas de ClickUp se abren en Pitwall",
-        "ru": "Задачи ClickUp открываются прямо в Pitwall",
-        "ja": "ClickUpのタスクをPitwallで開けます",
-        "zh-Hans": "在 Pitwall 里直接打开 ClickUp 任务"
+        "en": "ClickUp tasks are one click away",
+        "tr": "ClickUp görevi tek tıkla açılıyor",
+        "de": "ClickUp-Aufgaben mit einem Klick",
+        "es": "Tareas de ClickUp a un clic",
+        "ru": "Задача ClickUp открывается одним щелчком",
+        "ja": "ClickUpのタスクがワンクリックで開きます",
+        "zh-Hans": "一键打开 ClickUp 任务"
       },
       "body": {
-        "en": "Click a card's task to read it whole, answer comments, add subtasks and tick checklists. You no longer have to go to the browser for it.",
-        "tr": "Kartın görevine tıkla, içi olduğu gibi açılsın. Yorumlara cevap yaz, alt görev ekle, listeleri işaretle; bunun için tarayıcıya gitmen gerekmez.",
-        "de": "Klick auf die Aufgabe einer Karte und lies sie ganz. Du beantwortest Kommentare, legst Unteraufgaben an und hakst Listen ab, ohne in den Browser zu wechseln.",
-        "es": "Haz clic en la tarea de una tarjeta para verla entera. Responde comentarios, añade subtareas y marca listas sin pasar por el navegador.",
-        "ru": "Нажмите на задачу карточки, и она откроется целиком. Отвечайте на комментарии, добавляйте подзадачи и отмечайте пункты, не заходя в браузер.",
-        "ja": "カードのタスクをクリックすると、中身をそのまま見られます。コメントへの返信、サブタスクの追加、チェックリストの操作も、ブラウザを開かずにできます。",
-        "zh-Hans": "点击卡片上的任务就能查看全部内容，还可以回复评论、添加子任务、勾选清单，不用再打开浏览器。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Refresh a canvas with ⌘R",
-        "tr": "Tuvali ⌘R ile yenile",
-        "de": "Canvas mit ⌘R neu laden",
-        "es": "Actualiza un lienzo con ⌘R",
-        "ru": "Обновляйте холст по ⌘R",
-        "ja": "⌘Rでキャンバスを再読み込み",
-        "zh-Hans": "按 ⌘R 刷新画布"
-      },
-      "body": {
-        "en": "Press ⌘R (Ctrl+R on Windows and Linux) to load the page again. Your picks and notes stay as they are.",
-        "tr": "⌘R'ye (Windows ve Linux'ta Ctrl+R) basınca sayfa baştan yüklenir. Seçimlerin ve notların yerinde kalır.",
-        "de": "Mit ⌘R (Strg+R unter Windows und Linux) lädst du die Seite neu. Deine Auswahl und Notizen bleiben.",
-        "es": "Pulsa ⌘R (Ctrl+R en Windows y Linux) para volver a cargar la página. Lo que elegiste y tus notas se quedan.",
-        "ru": "Нажмите ⌘R (Ctrl+R в Windows и Linux), и страница загрузится заново. Ваш выбор и заметки останутся.",
-        "ja": "⌘R（WindowsとLinuxではCtrl+R）でページを読み込み直せます。選んだ内容とメモはそのまま残ります。",
-        "zh-Hans": "按 ⌘R（Windows 和 Linux 上为 Ctrl+R）即可重新加载页面，你的选择和备注都会保留。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Links in mails open in the browser again",
-        "tr": "Maildeki linklerin tarayıcıda açılmaması düzeltildi",
-        "de": "Links in Mails öffnen sich wieder im Browser",
-        "es": "Los enlaces de los correos vuelven a abrirse en el navegador",
-        "ru": "Ссылки из писем снова открываются в браузере",
-        "ja": "メール内のリンクがブラウザで開かない問題を修正",
-        "zh-Hans": "修复邮件中的链接无法在浏览器中打开的问题"
-      },
-      "body": {
-        "en": "On a Mac, clicking a link in a mail did nothing. Now it opens in your browser.",
-        "tr": "Mac'te maildeki bir linke tıklayınca hiçbir şey olmuyordu. Artık tarayıcında açılıyor.",
-        "de": "Auf dem Mac passierte beim Klick auf einen Link in einer Mail nichts. Jetzt öffnet er sich in deinem Browser.",
-        "es": "En el Mac, al hacer clic en un enlace de un correo no pasaba nada. Ahora se abre en tu navegador.",
-        "ru": "На Mac щелчок по ссылке в письме ничего не делал. Теперь она открывается в браузере.",
-        "ja": "Macでは、メール内のリンクをクリックしても何も起きませんでした。これからはブラウザで開きます。",
-        "zh-Hans": "在 Mac 上点击邮件里的链接没有任何反应，现在会在浏览器中打开。"
+        "en": "Click the CU tag on a card and its task opens in Pitwall, not in the browser. There is a button for it in the card's own dialog too.",
+        "tr": "Karttaki CU etiketine tıklayınca görev artık tarayıcıda değil, Pitwall'da açılıyor. Kartı düzenlerken de görevi açan bir düğme var.",
+        "de": "Klick auf das CU-Label einer Karte, und die Aufgabe öffnet sich in Pitwall statt im Browser. Auch beim Bearbeiten der Karte gibt es dafür einen Knopf.",
+        "es": "Haz clic en la etiqueta CU de una tarjeta y la tarea se abre en Pitwall, no en el navegador. Al editar la tarjeta también tienes un botón para abrirla.",
+        "ru": "Щёлкните метку CU на карточке, и задача откроется в Pitwall, а не в браузере. Кнопка для этого есть и в окне правки карточки.",
+        "ja": "カードのCUタグをクリックすると、ブラウザではなくPitwallでタスクが開きます。カードの編集画面にも、タスクを開くボタンがあります。",
+        "zh-Hans": "点击卡片上的 CU 标签，任务会直接在 Pitwall 里打开，不再跳到浏览器。编辑卡片时也有按钮可以打开它。"
       }
     }
   ]

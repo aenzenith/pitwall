@@ -1746,6 +1746,7 @@
   "clickup.create.newTaskRow": "用这张卡片新建任务",
   "clickup.create.onSave": "保存时会在 ClickUp 中新建任务。",
   "clickup.openTask": "打开任务",
+  "clickup.tagHint": "按住 {key} 点击会在 ClickUp 中打开",
   "clickup.writeComment": "写评论",
   "clickup.progress": "已完成 {done}/{of}",
   "clickup.changed.title": "任务在 ClickUp 中有改动",

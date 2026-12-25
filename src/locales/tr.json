@@ -1769,6 +1769,7 @@
   "clickup.create.newTaskRow": "Bu kartla yeni görev aç",
   "clickup.create.onSave": "Kaydedince ClickUp'ta görev açılır.",
   "clickup.openTask": "Görevi aç",
+  "clickup.tagHint": "{key} ile tıklayınca ClickUp'ta açılır",
   "clickup.writeComment": "Yorum yaz",
   "clickup.progress": "{done} / {of} tamam",
   "clickup.changed.title": "Görev ClickUp'ta değişti",

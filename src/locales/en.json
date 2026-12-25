@@ -1794,6 +1794,7 @@
   "clickup.create.newTaskRow": "Open a new task with this card",
   "clickup.create.onSave": "Saving opens the task in ClickUp.",
   "clickup.openTask": "Open the task",
+  "clickup.tagHint": "{key}-click opens it in ClickUp",
   "clickup.writeComment": "Comment",
   "clickup.progress": "{done} of {of} done",
   "clickup.changed.title": "The task changed in ClickUp",

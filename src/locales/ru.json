@@ -1890,6 +1890,7 @@
   "clickup.create.newTaskRow": "Создать новую задачу с этой карточкой",
   "clickup.create.onSave": "При сохранении задача будет создана в ClickUp.",
   "clickup.openTask": "Открыть задачу",
+  "clickup.tagHint": "{key} и щелчок откроют её в ClickUp",
   "clickup.writeComment": "Комментировать",
   "clickup.progress": "готово {done} из {of}",
   "clickup.changed.title": "Задача изменилась в ClickUp",

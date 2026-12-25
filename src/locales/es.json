@@ -1811,6 +1811,7 @@
   "clickup.create.newTaskRow": "Abrir una tarea nueva con esta tarjeta",
   "clickup.create.onSave": "Al guardar, la tarea se abre en ClickUp.",
   "clickup.openTask": "Abrir la tarea",
+  "clickup.tagHint": "{key} y clic la abre en ClickUp",
   "clickup.writeComment": "Comentar",
   "clickup.progress": "{done} de {of} hechas",
   "clickup.changed.title": "La tarea cambió en ClickUp",
