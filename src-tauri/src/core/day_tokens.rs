@@ -87,19 +87,26 @@ struct Written {
     tokens: u64,
     week: Option<f64>,
     undivided: bool,
+    cost: i64,
 }
 
 impl Written {
     fn of(fuel: &DayFuel, at: u64) -> Self {
-        Self { date: fuel.date.clone(), at, tokens: fuel.tokens, week: fuel.week, undivided: fuel.undivided }
+        Self { date: fuel.date.clone(), at, tokens: fuel.tokens, week: fuel.week, undivided: fuel.undivided, cost: cost_of(fuel) }
     }
+}
+
+/// What the day's sessions cost together, in hundredths of a cent: a model whose price came or
+/// changed since (`prices.rs`) costs more or less without a token more.
+fn cost_of(fuel: &DayFuel) -> i64 {
+    (fuel.sessions.values().map(|session| session.cost_usd).sum::<f64>() * 10_000.0).round() as i64
 }
 
 impl DayTokens {
     fn wrote(&self, fuel: &DayFuel) -> bool {
         self.written
             .as_ref()
-            .is_some_and(|written| written.date == fuel.date && written.tokens == fuel.tokens && written.week == fuel.week && written.undivided == fuel.undivided)
+            .is_some_and(|written| written.date == fuel.date && written.tokens == fuel.tokens && written.week == fuel.week && written.undivided == fuel.undivided && written.cost == cost_of(fuel))
     }
 }
 

@@ -35,6 +35,7 @@ use crate::claude::{
 };
 use crate::registry::now_ms;
 
+#[cfg(test)]
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 /// A rollout's first line is read this far at most; its `base_instructions` alone run to tens of
 /// KB, skipped as they pass.
@@ -48,9 +49,6 @@ const HOOK_GRACE_MS: u64 = 15_000;
 /// A rollout that grew by no more than this is read from where it ended; one that grew by more is
 /// read from its end, as a new one is.
 const GROWN_MAX: u64 = 4 << 20;
-/// How far before where a grown rollout ended its new part is read from: the line being written
-/// then.
-const GROWN_OVERLAP: u64 = 64 * 1024;
 
 /// Every look into a Codex folder (a file opened, a folder listed, a file's times asked), for the
 /// tests that hold that an agent that is off is read for nothing.
@@ -560,6 +558,31 @@ fn read_turn(lines: &[&str]) -> Option<TurnLine> {
 }
 
 /// The last turn line in `file`'s bytes from `from` to `to` (a line cut at `from` left out).
+/// Where the last whole line of a rollout of `size` bytes ends: what is after it is a line being
+/// written, read again once more of it is there, however long it is. 0 when no line ends in its
+/// last `GROWN_MAX` bytes.
+fn whole_lines(file: &Path, size: u64) -> u64 {
+    use std::io::{Seek, SeekFrom};
+
+    let Ok(mut handle) = File::open(file) else {
+        return 0;
+    };
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut end = size;
+    while end > 0 && size - end < GROWN_MAX {
+        let from = end.saturating_sub(buffer.len() as u64);
+        let part = &mut buffer[..(end - from) as usize];
+        if handle.seek(SeekFrom::Start(from)).and_then(|_| handle.read_exact(part)).is_err() {
+            return 0;
+        }
+        if let Some(at) = part.iter().rposition(|byte| *byte == b'\n') {
+            return from + at as u64 + 1;
+        }
+        end = from;
+    }
+    0
+}
+
 fn scan_from(file: &Path, from: u64, to: u64) -> Option<TurnLine> {
     use std::io::{Seek, SeekFrom};
 
@@ -631,6 +654,13 @@ pub(crate) fn read_last_message(lines: &[&str]) -> Option<String> {
 fn day_folder(home: &Path, ms: u64) -> PathBuf {
     let (year, month, day) = crate::clock::local_date(ms);
     home.join("sessions").join(year.to_string()).join(format!("{month:02}")).join(format!("{day:02}"))
+}
+
+/// The day folders of today and yesterday at `now`: yesterday's is the one of the moment before
+/// midnight, a day of 23 or 25 hours too.
+fn last_folders(home: &Path, now: u64) -> [PathBuf; 2] {
+    let (midnight, _, _) = crate::clock::local_day(now);
+    [day_folder(home, now), day_folder(home, midnight.saturating_sub(1))]
 }
 
 /// A rollout's file name (`rollout-<time>-<thread>.jsonl`); a compressed one, a week idle at
@@ -710,6 +740,24 @@ pub fn rollouts_since(home: &Path, since_ms: u64) -> Vec<PathBuf> {
     }
     found.sort_by(|a, b| b.cmp(a));
     found.into_iter().map(|(_, file)| file).collect()
+}
+
+/// `rollouts_since`, and those the user archived, which Codex moves flat into
+/// `archived_sessions`: what was used today was used, and the newest limits may be in one.
+pub fn rollouts_used_since(home: &Path, since_ms: u64) -> Vec<PathBuf> {
+    let mut files = rollouts_since(home, since_ms);
+    for entry in list(&home.join("archived_sessions")).into_iter().flatten().flatten() {
+        if !entry.file_name().to_str().is_some_and(is_rollout) {
+            continue;
+        }
+        let file = entry.path();
+        if stat(&file).ok().filter(fs::Metadata::is_file).and_then(|meta| meta.modified().ok()).is_some_and(|at| system_ms(at) >= since_ms) {
+            files.push(file);
+        }
+    }
+    let written = |file: &PathBuf| stat(file).ok().and_then(|meta| meta.modified().ok()).map(system_ms);
+    files.sort_by_cached_key(|file| std::cmp::Reverse((written(file), file.clone())));
+    files
 }
 
 /// What Codex last said in session `id` (`read_last_message`): read from the end of its rollout
@@ -807,6 +855,8 @@ struct Rollout {
     modified: SystemTime,
     modified_ms: u64,
     size: u64,
+    /// Where its last whole line ended then (`whole_lines`).
+    whole: u64,
     meta: Option<Meta>,
     /// Its last turn line; none when its last lines hold none.
     turn: Option<TurnLine>,
@@ -1231,13 +1281,7 @@ impl CodexWatch {
     /// The folders whose rollouts are followed: each home's today's and yesterday's, and those
     /// of the hooked sessions' older rollouts.
     pub fn folders(&self) -> Vec<PathBuf> {
-        let now = now_ms();
-        let mut folders: Vec<PathBuf> = Vec::new();
-        for home in &self.homes {
-            for at in [now, now.saturating_sub(DAY_MS)] {
-                folders.push(day_folder(home, at));
-            }
-        }
+        let mut folders: Vec<PathBuf> = self.homes.iter().flat_map(|home| last_folders(home, now_ms())).collect();
         folders.extend(self.located.values().filter_map(|(file, _)| file.as_deref()?.parent().map(Path::to_path_buf)));
         folders.sort();
         folders.dedup();
@@ -1265,9 +1309,7 @@ impl CodexWatch {
         let mut present: HashSet<PathBuf> = HashSet::new();
 
         for home in self.homes.clone() {
-            let mut days = vec![day_folder(&home, now), day_folder(&home, now.saturating_sub(DAY_MS))];
-            days.dedup();
-            for day in days {
+            for day in last_folders(&home, now) {
                 for entry in list(&day).into_iter().flatten().flatten() {
                     if !entry.file_name().to_str().is_some_and(is_rollout) {
                         continue;
@@ -1339,14 +1381,16 @@ impl CodexWatch {
 
         let head = self.rollouts.get(&file).and_then(|rollout| rollout.meta.clone()).or_else(|| read_meta(&file));
         look(&file);
-        // Rollouts only grow: what was added is enough, the last turn line before it standing
-        // until a later one comes.
-        let grown = self.rollouts.get(&file).filter(|rollout| meta.len() > rollout.size).map(|rollout| (rollout.size, rollout.turn));
+        // Rollouts only grow: what was added is enough, from the line being written then on, the
+        // last turn line before it standing until a later one comes. The line end before it is
+        // read with it, since `scan_from` drops the piece it begins in.
+        let grown = self.rollouts.get(&file).filter(|rollout| meta.len() > rollout.size).map(|rollout| (rollout.whole.saturating_sub(1), rollout.turn));
         let turn = match grown {
-            Some((before, turn)) if meta.len() - before <= GROWN_MAX => scan_from(&file, before.saturating_sub(GROWN_OVERLAP), meta.len()).or(turn),
+            Some((from, turn)) if meta.len() - from <= GROWN_MAX => scan_from(&file, from, meta.len()).or(turn),
             _ => scan_tail(&file, meta.len(), read_turn),
         };
-        self.rollouts.insert(file, Rollout { modified, modified_ms: system_ms(modified), size: meta.len(), meta: head, turn });
+        let whole = whole_lines(&file, meta.len());
+        self.rollouts.insert(file, Rollout { modified, modified_ms: system_ms(modified), size: meta.len(), whole, meta: head, turn });
     }
 
     /// One rollout changed (a file-system event in a followed folder).

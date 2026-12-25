@@ -86,6 +86,27 @@
       }
     },
     {
+      "kind": "fix",
+      "title": {
+        "en": "Codex usage that went uncounted, fixed",
+        "tr": "Codex kullanımının eksik sayılması düzeltildi",
+        "de": "Fehlende Codex-Nutzung wird jetzt mitgezählt",
+        "es": "Corregido el uso de Codex que no se contaba",
+        "ru": "Исправлен неполный подсчёт расхода Codex",
+        "ja": "Codex の使用量が数え漏れる問題を修正",
+        "zh-Hans": "修复 Codex 用量漏计"
+      },
+      "body": {
+        "en": "Sessions you archive in Codex the same day still count towards that day's tokens and your limits.",
+        "tr": "Codex'te aynı gün arşivlediğin oturumlar da artık o günün token'larına ve limitlerine sayılır.",
+        "de": "Sitzungen, die du am selben Tag in Codex archivierst, zählen jetzt weiter zu den Tokens und Limits.",
+        "es": "Las sesiones que archivas en Codex ese mismo día siguen contando en los tokens del día y en tus límites.",
+        "ru": "Сессии, которые вы в тот же день отправили в архив Codex, теперь учитываются в токенах и лимитах.",
+        "ja": "その日のうちに Codex でアーカイブしたセッションも、当日のトークンと上限に数えられるようになりました。",
+        "zh-Hans": "当天在 Codex 中归档的会话，现在也会计入当天的 token 和限额。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "Before / After without typing addresses",

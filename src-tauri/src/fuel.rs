@@ -482,7 +482,7 @@ impl Fuel {
         let listed: Vec<(String, PathBuf, Vec<PathBuf>)> = homes
             .into_iter()
             .map(|(id, home)| {
-                let files = crate::codex::rollouts_since(&home, now.saturating_sub(codex_usage::SINCE_MS));
+                let files = crate::codex::rollouts_used_since(&home, now.saturating_sub(codex_usage::SINCE_MS));
                 (id, home, files)
             })
             .collect();
