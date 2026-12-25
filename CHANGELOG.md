@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.50.1](https://github.com/aenzenith/pitwall/compare/v1.50.0...v1.50.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **board,chat:** pictures, files and an agent's note are no longer lost ([1869b76](https://github.com/aenzenith/pitwall/commit/1869b76d5661e03debfb14dcf565bd1673d43042))
+* **chat:** resting chats come back resting after a restart ([52dbf54](https://github.com/aenzenith/pitwall/commit/52dbf54ef4078257bd2f1e160445215093a91cb4))
+* **checkpoint:** approvals stay when a host can't be read ([2c82841](https://github.com/aenzenith/pitwall/commit/2c828415c7710bfd5d781255f451a866a85066e7))
+* **codex:** each account tells of its own hook and its own sync ([047431e](https://github.com/aenzenith/pitwall/commit/047431e2f6fba3055eecdec29769940c100c5a2f))
+* **codex:** sessions archived the same day count towards the usage ([1bfe41d](https://github.com/aenzenith/pitwall/commit/1bfe41d372b44286627559afb548880c984c4300))
+* **files:** files with mixed line endings no longer show as changed ([d66b426](https://github.com/aenzenith/pitwall/commit/d66b42650e2ec678e85605272f522e68c02f3f20))
+* **hooks:** an edit by another program is never written over ([a823d08](https://github.com/aenzenith/pitwall/commit/a823d08f87dd1df0e762cc855fd16cd23ab18387))
+* **laps:** work a usage limit cut is told as cut ([c07a4af](https://github.com/aenzenith/pitwall/commit/c07a4afc759cb7f8462cabf9fd88ae6cae0deb25))
+* **mail:** a draft opened again keeps its signature in place ([e2f018d](https://github.com/aenzenith/pitwall/commit/e2f018dccaefd406382299fe42033dbc14bc271a))
+* **shortcuts:** a shortcut being recorded lets go of the keys ([c924000](https://github.com/aenzenith/pitwall/commit/c9240004990346ec9aedc53f9e54c8c8c6655445))
+* **terminal:** what is typed while a session wakes keeps its order ([bdf8ecd](https://github.com/aenzenith/pitwall/commit/bdf8ecd819b8270f16ff6f38771444017f5546c1))
+
+
+### Improvements
+
+* **captures:** the card's agent picks the pages of Before / After ([bbf201c](https://github.com/aenzenith/pitwall/commit/bbf201cddedaecd6dd718a13b56cb5b63de41bf9))
+
+
+### Performance
+
+* **git:** a fetch no longer reads every project again ([7e41408](https://github.com/aenzenith/pitwall/commit/7e41408e304e6da917ed779fc7f6ce484dfc34a2))
+
 ## [1.50.0](https://github.com/aenzenith/pitwall/compare/v1.49.0...v1.50.0) (2026-12-24)
 
 
