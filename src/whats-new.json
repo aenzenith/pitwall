@@ -65,6 +65,27 @@
       }
     },
     {
+      "kind": "fix",
+      "title": {
+        "en": "Files shown as changed when they weren't, fixed",
+        "tr": "Değişmeyen dosyaların değişmiş görünmesi düzeltildi",
+        "de": "Unveränderte Dateien gelten nicht mehr als geändert",
+        "es": "Corregidos los archivos que aparecían como modificados sin estarlo",
+        "ru": "Исправлены файлы, которые казались изменёнными",
+        "ja": "変更していないファイルが変更済みと表示される問題を修正",
+        "zh-Hans": "修复未改动的文件显示为已改动"
+      },
+      "body": {
+        "en": "Some files made on Windows looked unsaved as soon as you opened them. The colours also stay right when something else changes the file you're looking at.",
+        "tr": "Windows'ta hazırlanmış bazı dosyalar açılır açılmaz kaydedilmemiş görünüyordu. Baktığın dosyayı başka bir şey değiştirdiğinde renkler de artık doğru kalır.",
+        "de": "Manche unter Windows erstellten Dateien wirkten gleich nach dem Öffnen ungespeichert. Auch die Farben stimmen weiter, wenn etwas anderes die offene Datei ändert.",
+        "es": "Algunos archivos creados en Windows parecían sin guardar nada más abrirlos. Los colores también siguen bien cuando otro programa cambia el archivo que miras.",
+        "ru": "Некоторые файлы из Windows сразу после открытия выглядели несохранёнными. И подсветка больше не сбивается, когда открытый файл меняет кто-то другой.",
+        "ja": "Windows で作られた一部のファイルが、開いただけで未保存と表示されていました。見ているファイルがほかから変更されても、色分けが崩れなくなりました。",
+        "zh-Hans": "一些在 Windows 上创建的文件一打开就显示未保存，现在不会了。正在看的文件被其他程序改动时，颜色也会保持正确。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "Before / After without typing addresses",

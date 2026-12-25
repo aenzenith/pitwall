@@ -5,7 +5,7 @@ import { EditorView } from "@codemirror/view";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 
 import Icon from "../../components/Icon.vue";
-import { DISK, editorKeys, setGit, setTokens, tokensOf } from "../../lib/codeEditor";
+import { DISK, editorKeys, plainText, setGit, setTokens, tokensOf } from "../../lib/codeEditor";
 import { keepTab, type FileView, type ProjectFiles, type SearchOptions } from "../../lib/explorer";
 import { bufferOf, dirtyFiles, openBuffer, saveAll, saveBuffer, setState, type Buffer } from "../../lib/fileEdit";
 import { highlight } from "../../lib/highlight";
@@ -76,7 +76,7 @@ function dropPlace(): void {
   mapSoon();
 }
 
-const sameText = () => !!buffer && !!props.view && buffer.state.doc.toString() === props.view.text.replace(/\r\n/g, "\n");
+const sameText = () => !!buffer && !!props.view && buffer.state.doc.toString() === plainText(props.view.text);
 
 function onTransactions(trs: readonly Transaction[], target: EditorView): void {
   target.update(trs);
@@ -146,15 +146,22 @@ watch(
   },
 );
 
-/** The buffer's state replaced outside the view (an indentation picked in the status bar): the
- * view takes it, where it stands. */
+/** The buffer's state replaced outside the view (an indentation picked in the status bar, the file
+ * read again): the view takes it, where it stands. No transaction tells of a text that came so, so
+ * the preview beside it and the colours are asked for here. */
 watch(
   () => shownBuffer.value?.state,
   (state) => {
     if (view && state && view.state !== state) {
       const top = view.scrollDOM.scrollTop;
+      const moved = !view.state.doc.eq(state.doc);
       view.setState(state);
       view.scrollDOM.scrollTop = top;
+      if (moved) {
+        colourSoon(0);
+        mapSoon();
+        textSoon();
+      }
     }
   },
 );

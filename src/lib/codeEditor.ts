@@ -215,6 +215,13 @@ export function eolOf(text: string): Eol {
   return at > 0 && text[at - 1] === "\r" ? "\r\n" : "\n";
 }
 
+/** A file's text as the editor holds it: every line ending a "\n", the odd one of a file that
+ * mixes them too. CodeMirror breaks a line at a lone "\r" as well, so one left in would come out as
+ * an empty line of its own. */
+export function plainText(text: string): string {
+  return text.replace(/\r\n?/g, "\n");
+}
+
 /** The editor's text as the file holds it: its line endings put back. */
 export function textOf(doc: Text, eol: Eol): string {
   return doc.toJSON().join(eol);

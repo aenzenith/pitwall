@@ -7,7 +7,7 @@
 import { Transaction, type EditorState, type Text } from "@codemirror/state";
 import { markRaw, reactive, ref, shallowReactive, watch } from "vue";
 
-import { editorState, eolOf, fromDisk, guessIndent, indentExtension, indentation, textOf, type Eol } from "./codeEditor";
+import { editorState, eolOf, fromDisk, guessIndent, indentExtension, indentation, plainText, textOf, type Eol } from "./codeEditor";
 import { closeFilesNow, dropTab, loadFolder, loadMarks, peekFiles, readFile, type FileView, type ProjectFiles } from "./explorer";
 import { api, snapshot } from "./store";
 import type { DiffLine } from "./unifiedDiff";
@@ -81,7 +81,7 @@ export function openBuffer(project: string, file: string, view: TextView): Buffe
   const had = buffers.get(key(project, file));
   if (had) return had;
   const eol = eolOf(view.text);
-  const text = eol === "\r\n" ? view.text.replace(/\r\n/g, "\n") : view.text;
+  const text = plainText(view.text);
   const indent = guessIndent(text);
   const state = editorState(file, text, indent);
   const buffer: Buffer = shallowReactive({
@@ -173,7 +173,7 @@ function loadText(buffer: Buffer, text: string, undoable: boolean): void {
 /** What the disk holds, taken in: the text, the version a save writes over, the marks. */
 function adopt(buffer: Buffer, view: TextView, undoable = false): void {
   const eol = eolOf(view.text);
-  const text = eol === "\r\n" ? view.text.replace(/\r\n/g, "\n") : view.text;
+  const text = plainText(view.text);
   if (buffer.state.doc.toString() !== text) loadText(buffer, text, undoable);
   buffer.saved = markRaw(buffer.state.doc);
   buffer.savedEol = eol;
@@ -217,7 +217,7 @@ export function syncBuffer(project: string, file: string, view: FileView | null)
     if (buffer.disk) clearDisk(buffer);
     return;
   }
-  const text = view.text.replace(/\r\n/g, "\n");
+  const text = plainText(view.text);
   if (!buffer.dirty || buffer.state.doc.toString() === text) return adopt(buffer, view);
   if (buffer.disk && !("gone" in buffer.disk) && buffer.disk.version === view.version) return;
   buffer.disk = { version: view.version, stamp: view.stamp, text: view.text, bom: view.bom };
@@ -314,7 +314,7 @@ export function discard(buffer: Buffer): void {
 /** The lines of the disk's text (removed) against the editor's (added), as the diff view draws
  * Git's: Myers' walk over the lines both differ in, a few lines of context round each change. */
 export function compareLines(before: string, after: string): DiffLine[] {
-  const a = before.replace(/\r\n/g, "\n").split("\n");
+  const a = plainText(before).split("\n");
   const b = after.split("\n");
   let head = 0;
   while (head < a.length && head < b.length && a[head] === b[head]) head++;

@@ -531,15 +531,20 @@ export function openDiff(files: ProjectFiles, file: string, keep = false): void 
   openFile(files, file, keep);
 }
 
-/** The history's first page again, or (`more`) the next one under what is shown. */
+/** The history read again, as far down as it is shown, or (`more`) the next page under it. */
 export async function loadHistory(files: ProjectFiles, more = false): Promise<void> {
   const shown = files.history;
   if (shown?.loading) return;
-  const skip = more && shown ? shown.commits.length : 0;
+  const before = shown?.commits ?? [];
   if (shown) shown.loading = true;
   else files.history = { commits: [], head: null, more: false, remote: null, loading: true };
-  const page = await api.explorerLog(files.path, skip, LOG_PAGE).catch(() => null);
-  const commits = more && shown ? [...shown.commits, ...(page?.commits ?? [])] : (page?.commits ?? []);
+  const commits = more ? [...before] : [];
+  let page = await api.explorerLog(files.path, commits.length, LOG_PAGE).catch(() => null);
+  commits.push(...(page?.commits ?? []));
+  while (!more && page?.more && page.commits.length && commits.length < before.length) {
+    page = await api.explorerLog(files.path, commits.length, LOG_PAGE).catch(() => null);
+    commits.push(...(page?.commits ?? []));
+  }
   files.history = { commits, head: page?.head ?? null, more: page?.more ?? false, remote: page?.remote ?? null, loading: false };
 }
 
