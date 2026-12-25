@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.51.1](https://github.com/aenzenith/pitwall/compare/v1.51.0...v1.51.1) (2026-12-25)
+
+
+### Improvements
+
+* **chat:** a queued message waits while it is edited and shows its pictures ([48ee1e1](https://github.com/aenzenith/pitwall/commit/48ee1e1cc881946dd22936ed1cd7520db6b9ba7a))
+* **clickup:** a card's tag and its dialog open the task in Pitwall ([8e43b0a](https://github.com/aenzenith/pitwall/commit/8e43b0a5573d270172527fb24ba86a80257887ba))
+
 ## [1.51.0](https://github.com/aenzenith/pitwall/compare/v1.50.1...v1.51.0) (2026-12-25)
 
 
