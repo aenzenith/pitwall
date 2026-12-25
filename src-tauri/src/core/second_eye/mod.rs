@@ -592,6 +592,19 @@ impl Core {
         });
     }
 
+    /// Whether the project at `path` was changed since card `id` was given: by its files' and its
+    /// commit's names and hashes. Not known: no.
+    pub(super) fn eye_moved(&self, id: &str, path: &str) -> bool {
+        if !own_id(id) {
+            return false;
+        }
+        let base = crate::files::read_regular_string(&self.eyes.base_file(id), FILE_MOST * 4).and_then(|text| serde_json::from_str::<Base>(&text).ok());
+        let Some(base) = base else {
+            return false;
+        };
+        take_base(path, now_ms()).is_some_and(|now| now.head != base.head || now.dirty != base.dirty)
+    }
+
     /// `base` is card `id`'s. `anew`: a new session begins on it, so a record from before and what was
     /// found then are over, though nothing could be taken now.
     fn eye_based(&self, id: &str, base: Option<Base>, anew: bool) {

@@ -132,6 +132,12 @@ impl AgentModule for Claude {
         })
     }
 
+    /// In its asking modes Claude asks before a server's tool too, one that says it only reads as
+    /// well (2.1.358).
+    fn pages_words(&self) -> &'static [&'static str] {
+        &["--allowedTools", "mcp__pitwall__page_shots"]
+    }
+
     /// `--allowedTools Read(//c/Users/…/**)`, the way Claude Code writes a Windows path in a rule
     /// (its permissions page), for a folder `windows_rule` can write so; any other gets no rule, and
     /// Claude asks before it reads the images.

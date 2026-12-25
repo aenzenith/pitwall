@@ -133,6 +133,8 @@ pub enum CallResult {
     },
     /// A note on the session's card, which went to review.
     Noted,
+    /// Pages of the project taken before the session's card changes them: how many.
+    Pages { count: usize },
     /// A saved command run, by the name the user gave it.
     Ran { name: String },
     // [seam A board results]
@@ -416,14 +418,16 @@ impl Core {
 
     /// Writes the endpoint's file as things are now: where the app listens, and the tools that
     /// are on. For the user alone, and whole: the other end never reads half of it.
-    fn radio_publish(&self) -> std::io::Result<()> {
+    pub(super) fn radio_publish(&self) -> std::io::Result<()> {
         let _file = FILE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let endpoint = {
             let inner = self.lock();
             let Some(listening) = &inner.radio.listening else {
                 return Ok(());
             };
-            let tools = TOOLS.iter().filter(|tool| inner.settings.radio.allows(tool.name)).map(|tool| tool.name.to_string()).collect();
+            // `page_shots` is told of only while some project compares its pages.
+            let pages = inner.settings.projects.values().any(|project| project.capture.as_ref().is_some_and(|capture| capture.on));
+            let tools = TOOLS.iter().filter(|tool| inner.settings.radio.allows(tool.name) && (pages || tool.name != "page_shots")).map(|tool| tool.name.to_string()).collect();
             Endpoint { v: mcp::ENDPOINT_VERSION, port: listening.port, key: listening.key.clone(), answer: listening.answer.clone(), tools }
         };
 
@@ -643,6 +647,12 @@ impl Core {
             }
             listed => RadioState::on(agent, listed == Listed::Missing),
         }
+    }
+
+    /// Whether `agent`'s sessions can call `tool` over the radio now.
+    pub(super) fn radio_lets(&self, agent: Agent, tool: &str) -> bool {
+        let inner = self.lock();
+        answers(&inner, agent) && inner.settings.radio.allows(tool)
     }
 
     /// Whether Codex's radio answers now: its switch on, and Codex on.

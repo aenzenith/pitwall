@@ -7,8 +7,8 @@ import type { SendSkip } from "./terminalSend";
 import type { ProjectCapture } from "./types";
 
 /**
- * "Önce / Sonra" (`core/captures.rs`): the pages a project lists, taken as a card of it is given
- * and once its work is done. The core takes, keeps and compares them; here is what the window shows
+ * "Önce / Sonra" (`core/captures.rs`): the pages a card's agent names before it changes them, and
+ * the ones a project lists for every card, taken before the work and once it is done. The core takes, keeps and compares them; here is what the window shows
  * of it, and the marked picture made from one of them.
  */
 
@@ -24,11 +24,13 @@ export type CaptureWhy =
 export type CaptureSide = { size?: [number, number]; missed?: CaptureWhy };
 /** A region of a picture, in its pixels. */
 export type CaptureRegion = { x: number; y: number; w: number; h: number };
-export type CapturePair = { page: string; width: number; before: CaptureSide; after: CaptureSide | null; changed: CaptureRegion[] | null };
+/** `named`: the card's agent picked it, its earlier picture taken at `beforeAt`; `late`: the agent had
+ * changed something by then. */
+export type CapturePair = { page: string; width: number; named?: boolean; beforeAt?: number; late?: boolean; before: CaptureSide; after: CaptureSide | null; changed: CaptureRegion[] | null };
 
 /** A card's pictures. `taking`: which are being taken now; `waiting`: the later ones wait for the
  * turn's end; `others`: another card of the project was worked on meanwhile. */
-export type CaptureView = { card: string; beforeAt: number; afterAt: number | null; others: boolean; pairs: CapturePair[]; taking: "before" | "after" | null; waiting: boolean };
+export type CaptureView = { card: string; path: string; beforeAt: number; afterAt: number | null; others: boolean; pairs: CapturePair[]; taking: "before" | "after" | null; waiting: boolean };
 
 export type CaptureTry = { page: string; status: number | null; missed: CaptureWhy | null };
 export type CaptureMeans = { supported: boolean; signsIn: boolean; signedIn: boolean };
@@ -58,9 +60,9 @@ export function connectCaptures(): void {
   });
 }
 
-/** What a project's captures take, before the user set any: its first page, at both widths. */
+/** What a project's captures take, before the user set any: the pages its cards' agents name, at both widths. */
 export function captureOf(kept: ProjectCapture | undefined): ProjectCapture {
-  return kept ? { on: kept.on, pages: [...kept.pages], widths: [...kept.widths], wait: kept.wait } : { on: false, pages: ["/"], widths: [1280, 390], wait: 1 };
+  return kept ? { on: kept.on, pages: [...kept.pages], widths: [...kept.widths], wait: kept.wait } : { on: false, pages: [], widths: [1280, 390], wait: 1 };
 }
 
 /** The page typed as the core keeps it, a whole address pasted from its path on (an app may keep its

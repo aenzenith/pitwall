@@ -220,6 +220,7 @@ impl Core {
                 added
             }
             "board_note" => self.radio_card_note(agent, project, session, args),
+            "page_shots" => self.radio_page_shots(agent, project, session, args),
             // [seam A board dispatch]
             "board_list" => self.radio_board_list(project, session, args),
             "board_edit" => self.radio_board_edit(agent, project, session, args),
@@ -515,6 +516,42 @@ impl Core {
         match self.board_add_by(&project.path, &title, note, &[], Some(agent)) {
             Ok(card) => (Reply::ok(format!("Added to the board's first column: {}", card.title)), CallResult::Card { title: card.title, id: card.id }),
             Err(error) => refused(error),
+        }
+    }
+
+    /// `page_shots`: the pages the caller's card is about to change, taken as they are now for the
+    /// before and after in its review (`captures_named`). For the session's own card alone; a
+    /// session no card names yet (Codex's, before it is tied) has the one card its agent works on in
+    /// the project, when that is the only one. A page is a path of the project's own address.
+    fn radio_page_shots(self: &Arc<Self>, agent: Agent, project: &ProjectView, session: Option<&str>, args: &Value) -> Outcome {
+        let asked: Vec<String> = args.get("pages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+        let pages = crate::settings::ProjectCapture { pages: asked, ..Default::default() }.checked().pages;
+        if pages.is_empty() || pages.len() > super::super::captures::NAMED_ONCE {
+            return refused(format!("`pages` are 1 to {} paths of this project's site, each from / on, such as /laps.", super::super::captures::NAMED_ONCE));
+        }
+        let card = {
+            let board = self.board();
+            let here: Vec<&Card> = board.cards.iter().filter(|card| card.path == project.path && matches!(card.column, Column::Claude | Column::Review)).collect();
+            let own = session.and_then(|session| here.iter().filter(|card| card.session.as_deref() == Some(session)).max_by_key(|card| card.given_at.unwrap_or(card.moved_at)));
+            let only = || {
+                let mut untied = here.iter().filter(|card| card.column == Column::Claude && card.agent() == agent && card.session.is_none());
+                untied.next().filter(|_| untied.next().is_none())
+            };
+            own.or_else(only).map(|card| (*card).clone())
+        };
+        let Some(card) = card else {
+            return refused("This session was given no card, so there is no before and after to take pictures for. Go on with the work.");
+        };
+        match self.captures_named(&card, pages) {
+            Ok(gave) => {
+                let count = gave.iter().filter(|page| page.missed.is_none()).count();
+                let missed: Vec<&str> = gave.iter().filter(|page| page.missed.is_some()).map(|page| page.page.as_str()).collect();
+                let rest = if missed.is_empty() { String::new() } else { format!(" No picture could be taken of {}; the user is told why, there is nothing for you to do about it.", missed.join(", ")) };
+                (Reply::ok(format!("Done: the pages are kept as they were before your change.{rest} Go on with the work.")), CallResult::Pages { count })
+            }
+            Err(super::super::captures::Unnamed::Off) => refused("This project takes no pictures of its pages. Go on with the work."),
+            Err(super::super::captures::Unnamed::Full) => refused("This card has as many pages as it can hold. Go on with the work."),
+            Err(super::super::captures::Unnamed::Busy) => refused("The pages couldn't be taken just now. Go on with the work without them."),
         }
     }
 

@@ -695,7 +695,7 @@ impl Core {
         let agent = lap.start.agent;
         let folder = lap.place.path().to_string();
         self.lap_close_last_tab(&lap.id);
-        let launch = Launch::Agent { prompt: Some(prompt.to_string()), start: lap.start, images: None, session: session.clone() };
+        let launch = Launch::Agent { prompt: Some(prompt.to_string()), start: lap.start, images: None, pages: false, session: session.clone() };
         let account = account.unwrap_or(crate::accounts::MAIN);
         let given = now_ms();
         let Ok(view) = self.open_terminal_apart(&folder, &launch, tab_name(&lap.name), None, Some(account)) else {

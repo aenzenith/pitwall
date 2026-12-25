@@ -109,6 +109,8 @@ function result(call: RadioCall): string {
       return t(came.pinned ? "radio.result.tabPinned" : "radio.result.tabUnpinned", { name: came.name });
     case "tabAwake":
       return t(came.awake ? "radio.result.tabAwake" : "radio.result.tabMaySleep", { name: came.name });
+    case "pages":
+      return t("radio.result.pages", { count: came.count });
     case "canvasShown":
       return t("radio.result.canvasShown", { title: came.title });
     case "canvasAnswers":

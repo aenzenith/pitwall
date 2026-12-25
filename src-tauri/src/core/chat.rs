@@ -2872,7 +2872,7 @@ impl Core {
             // did here, under its id where the agent takes one.
             ChatSession::New(session) => {
                 let named = tab.agent.profile().session_id == SessionId::Given;
-                Launch::Agent { prompt: None, start: tab.chat().in_terminal(&tab, read_only), images: None, session: named.then_some(session) }
+                Launch::Agent { prompt: None, start: tab.chat().in_terminal(&tab, read_only), images: None, pages: false, session: named.then_some(session) }
             }
             // Its message went but left no log: a restart makes the fork again.
             ChatSession::Fork { .. } => return Err(t!("chatCore.error.noLog")),

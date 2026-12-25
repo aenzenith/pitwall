@@ -462,6 +462,12 @@ pub trait AgentModule: crate::core::AgentCore {
     fn images_words(&self, _folder: &str) -> Vec<String> {
         Vec::new()
     }
+    /// The fixed words that let it call the radio's `page_shots` unasked, for a start whose prompt
+    /// asks for it: the tool only looks, and a card given while nobody is there would wait on its
+    /// permission. None: it asks for no tool that only reads.
+    fn pages_words(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// What it runs with in the background, after its program's name (`Start::background_args`).
     fn background_args(&self, start: Start, session: Option<&str>) -> Option<Vec<String>>;
     /// The session a run in the background told on the first line it said (`SessionId::Told`),

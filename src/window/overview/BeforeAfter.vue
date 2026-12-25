@@ -40,6 +40,8 @@ const widths = computed(() => [...new Set(props.view.pairs.map((pair) => pair.wi
 const taken = computed(() => props.view.pairs.some((each) => each.before?.size && each.after?.size));
 const pages = computed(() => [...new Set(props.view.pairs.map((pair) => pair.page))]);
 const width = ref(widths.value[0]);
+/** The agent picked the pages itself. */
+const own = computed(() => props.view.pairs.some((each) => each.named));
 /** The first page that changed, else the first. */
 const page = ref(props.view.pairs.find((pair) => pair.changed?.length)?.page ?? pages.value[0]);
 // One taken off the project's list is gone.
@@ -68,7 +70,7 @@ function word(of: string): string {
 const pictures = reactive(new Map<string, string>());
 /** A picture's name, by its page (a page taken off the list moves the others up): a new one after
  * each capture. */
-const nameOf = (index: number, which: "before" | "after"): string => `${props.view.pairs[index].page} ${props.view.pairs[index].width} ${which} ${which === "before" ? props.view.beforeAt : props.view.afterAt}`;
+const nameOf = (index: number, which: "before" | "after"): string => `${props.view.pairs[index].page} ${props.view.pairs[index].width} ${which} ${which === "before" ? (props.view.pairs[index].beforeAt ?? props.view.beforeAt) : props.view.afterAt}`;
 const picture = (which: "before" | "after"): string | undefined => pictures.get(nameOf(at.value, which));
 
 watch(
@@ -203,7 +205,7 @@ const error = ref("");
 
 /** Another page, view or width, a note more: its room eases to what it now holds. */
 const root = ref<HTMLElement | null>(null);
-const holds = computed(() => `${shown.value} ${at.value} ${props.view.taking} ${props.view.waiting} ${props.view.others} ${!!pair.value.after?.size} ${marks.value.length} ${error.value}`);
+const holds = computed(() => `${shown.value} ${at.value} ${props.view.taking} ${props.view.waiting} ${props.view.others} ${pair.value.late} ${!!pair.value.after?.size} ${marks.value.length} ${error.value}`);
 useGrow(root, holds);
 // What had the keyboard went with it: the call's own keys go on.
 watch(holds, () => document.activeElement === document.body && root.value?.closest("dialog")?.focus({ preventScroll: true }), { flush: "post" });
@@ -238,6 +240,24 @@ async function openPage(): Promise<void> {
   if (missed) error.value = typeof missed === "string" ? missed : whyText(missed);
 }
 
+/** A page that asked to sign in: the user signs in here, in a window of its own, and the pages are
+ * taken again once it is closed. */
+const signsIn = ref(false);
+void api.captureMeans(props.view.path).then(
+  (means) => (signsIn.value = means.signsIn),
+  () => undefined,
+);
+const signing = ref(false);
+async function signIn(): Promise<void> {
+  if (signing.value) return;
+  signing.value = true;
+  error.value = "";
+  const missed = await api.captureSignIn(props.view.path, pair.value.page).catch((failure) => String(failure));
+  signing.value = false;
+  if (missed) error.value = typeof missed === "string" ? missed : whyText(missed);
+  else again();
+}
+
 function again(): void {
   // Shown at once: the core's word follows within a second.
   captures.value = captures.value.map((view) => (view.card === props.view.card ? { ...view, waiting: true } : view));
@@ -247,8 +267,9 @@ function again(): void {
 
 <template>
   <div ref="root" class="ba">
-    <p v-if="taken" class="line"><AgentMark :agent="agent" :size="13" />{{ t(agentKey("beforeAfter.line", agent), { ago: ago(finishedAt, now) }) }}</p>
+    <p v-if="taken" class="line"><AgentMark :agent="agent" :size="13" />{{ t(agentKey(own ? "beforeAfter.own" : "beforeAfter.line", agent), { ago: ago(finishedAt, now) }) }}</p>
     <p v-if="view.others" class="others">{{ t("beforeAfter.others") }}</p>
+    <p v-if="pair.late" class="others">{{ t("beforeAfter.late") }}</p>
 
     <div class="bar">
       <div data-h="seg" class="seg" role="radiogroup" :aria-label="t('beforeAfter.views')">
@@ -271,7 +292,7 @@ function again(): void {
       <section v-for="pane in panes" :key="pane.which" class="pane">
         <div class="ph">
           <b>{{ t(`beforeAfter.${pane.which}`) }}</b>
-          <span v-if="pane.which === 'before'">{{ clock(view.beforeAt) }} · {{ t("beforeAfter.atStart") }}</span>
+          <span v-if="pane.which === 'before'">{{ clock(pair.beforeAt ?? view.beforeAt) }} · {{ t(pair.named ? "beforeAfter.named" : "beforeAfter.atStart") }}</span>
           <span v-else-if="view.afterAt && pane.side">{{ clock(view.afterAt) }} · {{ t("beforeAfter.atEnd") }}</span>
         </div>
         <div ref="frames" class="frame" @scroll.passive="follow">
@@ -292,6 +313,10 @@ function again(): void {
             <template v-if="pane.side?.missed">
               <Icon name="info" :size="14" />
               <p>{{ whyText(pane.side.missed) }}</p>
+              <button v-if="pane.which === 'after' && pane.side.missed.why === 'signIn' && signsIn" type="button" class="mb" data-h="btn" :disabled="signing" :aria-busy="signing" @click="signIn">
+                <Spinner v-if="signing" :size="11" />
+                <Icon v-else name="lock" :size="11" />{{ t("beforeAfter.signIn") }}
+              </button>
             </template>
             <template v-else-if="view.taking === 'after'">
               <Spinner :size="13" />

@@ -4,17 +4,20 @@ import { computed, onMounted, reactive, ref } from "vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { captureOf, pageOf, PAGES_MAX, whyText, type CaptureMeans, type CaptureTry } from "../../lib/beforeAfter";
+import { partOf } from "../../lib/agentParts";
 import { useBackdropClose } from "../../lib/dialog";
 import { useReturnFocus } from "../../lib/dialogFocus";
+import { agentKey } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { projectSettings, updateProjectSettings } from "../../lib/projectSettings";
 import { useGrow } from "../../lib/slide";
-import { api } from "../../lib/store";
-import type { Project } from "../../lib/types";
+import { api, snapshot } from "../../lib/store";
+import { agentOf, type Project } from "../../lib/types";
 
 /**
- * A project's "Önce / Sonra" pages: whether they are taken as a card is given and once it is done,
- * which ones, at which widths and how long each is left to settle. Kept by Save alone, with the
+ * A project's "Önce / Sonra": whether pages are taken before and after a card's work, at which widths
+ * and how long each is left to settle. Which ones is the card's agent's to pick (`page_shots`); the
+ * list here is for the ones wanted with every card besides, and may stay empty. Kept by Save alone, with the
  * project's settings (lib/projectSettings). "Try now" opens each page once as the dialog has them
  * and says what it gave; a page that asks to sign in is signed in to in a window of its own
  * (`capture_sign_in`), whose session only this project's captures use, until it is forgotten here.
@@ -29,6 +32,10 @@ onMounted(() => dialog.value?.showModal());
 
 const draft = reactive(captureOf(projectSettings(props.project).capture));
 const error = ref("");
+
+/** The project's agent can't be asked for the pages: its radio, or the tool, is off. */
+const agent = computed(() => agentOf(projectSettings(props.project).agent));
+const mute = computed(() => !partOf(agent.value).radioOn(snapshot.value?.settings) || snapshot.value?.settings.radio?.tools.page_shots === false);
 
 /* ---------- the pages ---------- */
 
@@ -46,7 +53,6 @@ function add(): void {
 }
 function remove(page: string): void {
   draft.pages = draft.pages.filter((each) => each !== page);
-  if (!draft.pages.length) draft.on = false;
   error.value = "";
 }
 
@@ -108,7 +114,7 @@ async function forget(): Promise<void> {
 const tooOld = computed(() => !props.means.signsIn && [...tried.values()].some((each) => each.missed?.why === "signIn"));
 
 /** Pages that come and go and what they gave: the dialog eases to its new height. */
-useGrow(dialog, () => `${draft.pages.join("\n")} ${[...tried.keys()].join("\n")} ${signsIn.value} ${tooOld.value} ${error.value}`);
+useGrow(dialog, () => `${draft.pages.join("\n")} ${[...tried.keys()].join("\n")} ${signsIn.value} ${tooOld.value} ${error.value} ${draft.on && mute.value}`);
 
 /* ---------- the choices ---------- */
 
@@ -125,7 +131,7 @@ function save(): void {
     add();
     if (error.value) return;
   }
-  const kept = { ...draft, on: draft.on && draft.pages.length > 0 };
+  const kept = { ...draft };
   void updateProjectSettings(props.project.path, (settings) => ({ ...settings, capture: kept.on || kept.pages.length ? kept : undefined }));
   dialog.value?.close();
 }
@@ -139,14 +145,14 @@ function save(): void {
     data-hroot="dialog"
     data-modal
     data-z="84"
-    :aria-label="`${project.name} · ${t('beforeAfter.pagesTitle')}`"
+    :aria-label="`${project.name} · ${t('beforeAfter.title')}`"
     @close="emit('close')"
     @pointerdown="backdrop.down"
     @click="backdrop.click"
   >
     <div class="head">
       <Icon name="image" :size="13" />
-      <span class="title">{{ t("beforeAfter.pagesTitle") }}</span>
+      <span class="title">{{ t("beforeAfter.title") }}</span>
       <span class="of">{{ project.name }}</span>
       <button type="button" class="x" data-h="btn" data-quiet :aria-label="t('common.close')" @click="dialog?.close()"><Icon name="close" :size="12" /></button>
     </div>
@@ -156,10 +162,11 @@ function save(): void {
         {{ t("beforeAfter.switch") }}
         <small>{{ t("beforeAfter.switchNote") }}</small>
       </span>
-      <input v-model="draft.on" type="checkbox" role="switch" data-h="switch" :disabled="!draft.pages.length" />
+      <input v-model="draft.on" type="checkbox" role="switch" data-h="switch" />
     </label>
+    <p v-if="draft.on && mute" class="hint warn">{{ t(agentKey("beforeAfter.radioOff", agent)) }}</p>
 
-    <div class="label">{{ t("beforeAfter.pages") }}</div>
+    <div class="label">{{ t("beforeAfter.always") }}</div>
     <p v-if="!draft.pages.length" class="hint">{{ t("beforeAfter.none") }}</p>
     <div v-for="page in draft.pages" :key="page" class="page" data-h="row" data-tick="0">
       <span class="path" :title="page">{{ page }}</span>
@@ -376,6 +383,10 @@ function save(): void {
   font-size: 12px;
   line-height: 1.5;
   color: var(--muted);
+}
+
+.hint.warn {
+  color: var(--warn-text);
 }
 
 .label + .hint {

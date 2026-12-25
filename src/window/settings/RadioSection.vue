@@ -76,6 +76,7 @@ const TEXT: Record<string, Key> = {
   tab_rename: "radio.tool.tab_rename",
   tab_pin: "radio.tool.tab_pin",
   tab_keep_awake: "radio.tool.tab_keep_awake",
+  page_shots: "radio.tool.page_shots",
   canvas_show: "radio.tool.canvas_show",
   canvas_answers: "radio.tool.canvas_answers",
 };

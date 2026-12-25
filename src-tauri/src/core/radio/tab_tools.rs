@@ -519,7 +519,7 @@ impl Core {
                 return refused(format!("{}'s `mode` is one of: {}.", profile.name, profile.modes.join(", ")));
             }
             let prompt = first_prompt(prompt);
-            let launch = Launch::Agent { prompt, start, images: None, session: None };
+            let launch = Launch::Agent { prompt, start, images: None, pages: false, session: None };
             self.open_terminal_with(path, &launch, name, renamed, None, true, account.as_deref())
         };
 

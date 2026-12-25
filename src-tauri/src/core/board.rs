@@ -1878,13 +1878,18 @@ impl Core {
                         text.push_str(&format!("\n[Image #{n}] {}", file.display()));
                     }
                 }
+                // Its project's pages are compared before and after: the agent says which.
+                let pages = self.captures_ask(&card.path) && self.radio_lets(card.agent(), "page_shots");
+                if pages {
+                    text.push_str(&format!("\n\n{}", t!("board.pagesPrompt")));
+                }
                 // A one-word card alone would be read as one of Claude's subcommands (`update`,
                 // `doctor`, `mcp`…) even after `--`; with the line under it, it never is one word.
                 let prompt = format!("{text}\n\n{}", t!("board.summaryPrompt"));
                 // Typed into the agent's input, a card that begins with `/` would run as a command.
                 let prompt = if self.types_first() && prompt.trim_start().starts_with('/') { super::first_job::led(&prompt) } else { prompt };
                 let images = images.map(|(dir, _)| dir);
-                Launch::Agent { prompt: Some(prompt), start, images, session: None }
+                Launch::Agent { prompt: Some(prompt), start, images, pages, session: None }
             }
         };
         if let Some(agent) = launch.agent().filter(|&agent| !self.agent_on(agent)) {

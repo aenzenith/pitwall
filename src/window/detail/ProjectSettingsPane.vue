@@ -322,11 +322,11 @@ function setOpen(from: OpenFrom, value: string): void {
       </div>
     </section>
 
-    <!-- The pages taken as a card is given and once it is done (CapturePages). -->
+    <!-- The pages a card changes, taken before and after its work (CapturePages). -->
     <section v-if="means?.supported" class="group" :aria-label="t('beforeAfter.title')">
       <div class="section-label">{{ t("beforeAfter.title") }}</div>
       <div class="pick">
-        <span class="pick-name">{{ settings.capture?.on ? t("beforeAfter.count", { count: settings.capture.pages.length }) : t("beforeAfter.off") }}</span>
+        <span class="pick-name">{{ t(settings.capture?.on ? "beforeAfter.on" : "beforeAfter.off") }}</span>
         <button type="button" class="k-btn" data-h="btn" @click="picking = true">{{ t("beforeAfter.pick") }}</button>
       </div>
       <p class="hint">{{ t("beforeAfter.about") }}</p>

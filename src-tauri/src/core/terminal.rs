@@ -170,10 +170,11 @@ pub(super) enum Launch {
     Shell { shell: Option<Shell>, elevated: bool },
     /// A new session of `start`'s agent, then the shell: with a first prompt (a board card's
     /// text), with the model and in the mode of `start`, and with the folder of that card's images
-    /// for the agent to read. `session`: the id the new session takes where the agent can be given
-    /// one (Claude's `--session-id`), one Pitwall made for a lap's run (`start::new_uuid`), so the
-    /// run knows its session before it starts.
-    Agent { prompt: Option<String>, start: Start, images: Option<PathBuf>, session: Option<String> },
+    /// for the agent to read. `pages`: that text asks for the project's pages (`page_shots`), which
+    /// the agent may then take unasked (`AgentModule::pages_words`). `session`: the id the new
+    /// session takes where the agent can be given one (Claude's `--session-id`), one Pitwall made
+    /// for a lap's run (`start::new_uuid`), so the run knows its session before it starts.
+    Agent { prompt: Option<String>, start: Start, images: Option<PathBuf>, pages: bool, session: Option<String> },
     /// `agent`'s session that has ended opened again (`claude --resume`, `codex resume`), then the
     /// shell. `start`: what it is given of a start, nothing for most (`Launch::resume`); the whole
     /// of one for a session moved to another account in a tab of its own (`terminal_move`), started
@@ -546,7 +547,7 @@ impl Core {
     ) -> Result<TerminalView, String> {
         let start = start.map(|start| Start { agent, ..start }).unwrap_or_else(|| self.lock().settings.project(path).start_with(agent));
         let (prompt, images) = self.with_images(first_prompt(prompt), images)?;
-        self.open_terminal_with(path, &Launch::Agent { prompt, start, images, session: None }, None, false, size, false, account)
+        self.open_terminal_with(path, &Launch::Agent { prompt, start, images, pages: false, session: None }, None, false, size, false, account)
     }
 
 
@@ -656,7 +657,7 @@ impl Core {
         // Where a command line can't hold it, the agent's first job is typed once it is up.
         let typed = self.types_first();
         let mut command = match launch {
-            Launch::Agent { prompt, start, images, session } => start_command(&shell_path, prompt.as_deref().filter(|_| !typed), self.start_listed(*start, account.as_ref().map(|(_, dir)| dir.as_path())), images.as_deref(), session.as_deref()),
+            Launch::Agent { prompt, start, images, pages, session } => start_command(&shell_path, prompt.as_deref().filter(|_| !typed), self.start_listed(*start, account.as_ref().map(|(_, dir)| dir.as_path())), images.as_deref(), *pages, session.as_deref()),
             Launch::Resume { agent: Agent::Antigravity, session, .. } => resume_command(&shell_path, Agent::Antigravity, session, agy)?,
             Launch::Resume { agent, session, start } => resume_command(&shell_path, *agent, session, *start)?,
             Launch::Shell { .. } => shells::command(shell, elevated)?,
@@ -1783,10 +1784,12 @@ const IMAGES_VAR: &str = "PITWALL_IMAGES";
 /// `session`, the id a lap's run gives its new session, is written into the line of an agent that
 /// takes one: only a session id (a UUID, `is_session_id`) gets there, anything else is left out.
 #[cfg(unix)]
-pub(super) fn start_command(shell: &str, prompt: Option<&str>, start: Start, images: Option<&Path>, session: Option<&str>) -> CommandBuilder {
+pub(super) fn start_command(shell: &str, prompt: Option<&str>, start: Start, images: Option<&Path>, pages: bool, session: Option<&str>) -> CommandBuilder {
     let module = start.agent.module();
     let quoted = shell.replace('\'', "'\\''");
-    let line = module.start_words(start, session.filter(|session| is_session_id(session))).join(" ");
+    let mut words = module.start_words(start, session.filter(|session| is_session_id(session)));
+    words.extend(module.pages_words().iter().filter(|_| pages).map(|word| word.to_string()));
+    let line = words.join(" ");
     let images = images.filter(|_| prompt.is_some()).and_then(|folder| Some((folder, module.images_flag(folder, IMAGES_VAR)?)));
     let script = match (prompt, &images) {
         (Some(_), Some((_, flag))) => format!("{line} {flag} {} \"${PROMPT_VAR}\"; exec env -u {PROMPT_VAR} -u {IMAGES_VAR} '{quoted}' -l", module.prompt_flag()),
@@ -1809,9 +1812,10 @@ pub(super) fn start_command(shell: &str, prompt: Option<&str>, start: Start, ima
 /// quotes, `&` or `|` in a card would end the argument and run as commands. The agent starts
 /// without it, and it is typed into its input once it is up (`first_job.rs`).
 #[cfg(windows)]
-pub(super) fn start_command(_shell: &str, _prompt: Option<&str>, start: Start, images: Option<&Path>, session: Option<&str>) -> CommandBuilder {
+pub(super) fn start_command(_shell: &str, _prompt: Option<&str>, start: Start, images: Option<&Path>, pages: bool, session: Option<&str>) -> CommandBuilder {
     let module = start.agent.module();
     let mut words = module.start_words(start, session.filter(|session| is_session_id(session)));
+    words.extend(module.pages_words().iter().filter(|_| pages).map(|word| word.to_string()));
     words.extend(images.and_then(Path::to_str).map(|folder| module.images_words(folder)).unwrap_or_default());
     let mut command = CommandBuilder::new("cmd.exe");
     command.args(windows_args(words));
@@ -2218,7 +2222,7 @@ mod tests {
 
     /// The tab's command for `start`, as `open_terminal_with` makes it for its agent.
     fn command(start: Start, prompt: Option<&str>, images: Option<&Path>) -> CommandBuilder {
-        start_command("/bin/zsh", prompt, start, images, None)
+        start_command("/bin/zsh", prompt, start, images, false, None)
     }
 
     fn windows(start: Start) -> Vec<String> {

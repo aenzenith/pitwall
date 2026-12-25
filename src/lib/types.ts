@@ -1619,6 +1619,7 @@ export type RadioResult =
   | { kind: "tabRenamed"; name: string }
   | { kind: "tabPinned"; name: string; pinned: boolean }
   | { kind: "tabAwake"; name: string; awake: boolean }
+  | { kind: "pages"; count: number }
   | { kind: "canvasShown"; title: string }
   | { kind: "canvasAnswers"; count: number }
   | { kind: "refused" };

@@ -1,5 +1,7 @@
-//! "Önce / Sonra": the pages a project lists, taken as a card of it is given and once its work is
-//! done, and compared (`crate::capture` takes them).
+//! "Önce / Sonra": a project's pages as they were before a card's work and once it is done, compared
+//! (`crate::capture` takes them). Which ones is the card's own agent's to say, over the radio right
+//! before its first edit (`page_shots`, `captures_named`); the user may list some to be taken with
+//! every card too.
 //!
 //! The first pictures are taken before the agent starts (`captures_before`, from `launch_card`),
 //! never for more than `BEFORE_WITHIN`, and only while the project's switch is on; the second ones
@@ -48,6 +50,12 @@ const PAGE_WITHIN: Duration = Duration::from_secs(30);
 const KEPT_MS: u64 = 14 * 24 * 60 * 60 * 1000;
 /// How often the ones that stood too long are looked for.
 const SWEEP_MS: u64 = 60 * 60 * 1000;
+/// The most an agent waits for the pages it named, and when the last of them must be on its way.
+const NAMED_WITHIN: Duration = Duration::from_secs(20);
+const NAMED_LAST: Duration = Duration::from_millis(19_000);
+/// The most pages an agent names at once, and for one card.
+pub(super) const NAMED_ONCE: usize = 4;
+const NAMED_MOST: usize = 8;
 /// How long a session that rests is waited for before a picture is sent to it.
 const WAKE_WITHIN: Duration = Duration::from_secs(20);
 
@@ -68,6 +76,15 @@ pub struct Pair {
     pub n: usize,
     pub page: String,
     pub width: u32,
+    /// The card's agent named it: taken whatever the project lists.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
+    /// When its earlier picture was taken, as the card's others were not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_at: Option<u64>,
+    /// The project had changes since the card was given when that was.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub late: bool,
     pub before: Side,
     #[serde(default)]
     pub after: Option<Side>,
@@ -159,7 +176,20 @@ struct Run {
     card: String,
     path: String,
     which: Which,
+    /// Earlier pictures of pages the agent named, put beside those the card has.
+    adds: bool,
     folder: PathBuf,
+}
+
+/// Why an agent's pages weren't taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Unnamed {
+    /// The project's switch is off, or this system takes no pictures.
+    Off,
+    /// The card has as many as it can hold.
+    Full,
+    /// Others of the card were being taken all the while, or it left meanwhile.
+    Busy,
 }
 
 pub(super) struct Captures {
@@ -236,7 +266,7 @@ impl Captures {
         let id = self.runs.fetch_add(1, Ordering::SeqCst) + 1;
         held.runs.insert(card.id.clone(), id);
         held.taking.insert(card.id.clone(), if which == Which::Before { "before" } else { "after" });
-        Run { id, card: card.id.clone(), path: card.path.clone(), which, folder: self.dir.join(format!("{RUN}{}-{id}", std::process::id())) }
+        Run { id, card: card.id.clone(), path: card.path.clone(), which, adds: false, folder: self.dir.join(format!("{RUN}{}-{id}", std::process::id())) }
     }
 
     /// Nothing took `run`'s place, and its card's pictures weren't let go.
@@ -263,6 +293,12 @@ impl Captures {
         let Ok(index) = serde_json::to_string(set) else {
             return false;
         };
+        if run.adds {
+            let taken = |pair: &&Pair| pair.before.size.is_some() && run.folder.join(file_name(pair.n, Which::Before)).exists();
+            return private_dir(&folder)
+                && set.pairs.iter().filter(taken).map(|pair| file_name(pair.n, Which::Before)).all(|name| fs::rename(run.folder.join(&name), folder.join(&name)).is_ok())
+                && write_private(&folder.join(INDEX), &index).is_ok();
+        }
         if run.which == Which::Before {
             let whole = private_dir(&run.folder) && write_private(&run.folder.join(INDEX), &index).is_ok();
             let _ = fs::remove_dir_all(&folder);
@@ -377,7 +413,11 @@ impl Book {
 
 impl Sink for Book {
     fn wants(&self, page: &str) -> bool {
-        self.set().is_some() && self.core.capture_goes_on(&self.run) && self.core.capture_wanted(&self.run.path).is_some_and(|wanted| wanted.pages.iter().any(|own| own == page))
+        let named = self.set().as_ref().map(|set| set.pairs.iter().any(|pair| pair.named && pair.page == page));
+        let Some(named) = named else {
+            return false;
+        };
+        self.core.capture_goes_on(&self.run) && self.core.capture_wanted(&self.run.path).is_some_and(|wanted| named || wanted.pages.iter().any(|own| own == page))
     }
 
     fn took(&self, Shot { page, width, taken }: Shot) {
@@ -473,12 +513,12 @@ impl Core {
         self.emit(CoreEvent::Captures(self.captures()));
     }
 
-    /// What the project at `path` has taken, while its switch is on.
+    /// What the project at `path` has taken, while its switch is on; the pages it lists, none too.
     fn capture_wanted(&self, path: &str) -> Option<ProjectCapture> {
         if !capture::supported() || self.captures.lens.get().is_none() {
             return None;
         }
-        self.lock().settings.project(path).capture.filter(|capture| capture.on && !capture.pages.is_empty()).map(ProjectCapture::checked)
+        self.lock().settings.project(path).capture.filter(|capture| capture.on).map(ProjectCapture::checked)
     }
 
     /// Whether `run` is still for its card as it stands: nothing took its place, the card is there,
@@ -487,13 +527,18 @@ impl Core {
         self.captures.current(run) && self.board().cards.iter().any(|card| card.id == run.card && card.path == run.path && (run.which == Which::Before || card.column == Column::Review))
     }
 
-    /// Takes the pages of `card`'s project before its agent starts. False, at once, when the
-    /// project asks for none. Its dev server not running, that is told in place of the pictures and
+    /// Whether the cards of the project at `path` ask their agent for the pages (`page_shots`).
+    pub(super) fn captures_ask(&self, path: &str) -> bool {
+        self.capture_wanted(path).is_some()
+    }
+
+    /// Takes the pages the project of `card` lists before its agent starts. False, at once, when it
+    /// lists none. Its dev server not running, that is told in place of the pictures and
     /// nothing is waited for. With no lock held; `BEFORE_WITHIN` at most, all of it: what isn't
     /// there by then is told as too slow, what is there stays.
     pub(super) fn captures_before(self: &Arc<Self>, card: &Card) -> bool {
         let started = Instant::now();
-        let Some(wanted) = self.capture_wanted(&card.path) else {
+        let Some(wanted) = self.capture_wanted(&card.path).filter(|wanted| !wanted.pages.is_empty()) else {
             // What a give before this one took is no longer from before this work.
             self.captures_drop(&card.id);
             return false;
@@ -509,7 +554,7 @@ impl Core {
             before_at: now_ms(),
             after_at: None,
             others: false,
-            pairs: pairs.map(|(n, (page, width))| Pair { n, page: page.clone(), width: *width, before: slow(), after: None, changed: None }).collect(),
+            pairs: pairs.map(|(n, (page, width))| Pair { n, page: page.clone(), width: *width, named: false, before_at: None, late: false, before: slow(), after: None, changed: None }).collect(),
         };
         let run = {
             let mut held = self.captures.held();
@@ -547,17 +592,97 @@ impl Core {
         true
     }
 
+    /// The agent of `card` is about to change `pages`: they are taken as they are now, beside the ones
+    /// the card has. What each gave, the ones the card had already left out; it waits until they
+    /// are taken, `NAMED_WITHIN` at most, since the agent edits next. With no lock held.
+    pub(super) fn captures_named(self: &Arc<Self>, card: &Card, pages: Vec<String>) -> Result<Vec<CaptureTry>, Unnamed> {
+        let started = Instant::now();
+        let mut wanted = self.capture_wanted(&card.path).filter(|_| is_card(&card.id)).ok_or(Unnamed::Off)?;
+        // The ones taken as it was given may still be put away.
+        while self.captures.held().runs.contains_key(&card.id) {
+            if started.elapsed() > BEFORE_WITHIN {
+                return Err(Unnamed::Busy);
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        let had = self.captures.held().sets.get(&card.id).filter(|set| set.path == card.path).map(|set| set.pairs.clone()).unwrap_or_default();
+        wanted.pages = pages.into_iter().filter(|page| !had.iter().any(|pair| pair.page == *page)).collect();
+        if wanted.pages.is_empty() {
+            return Ok(Vec::new());
+        }
+        let named: HashSet<&str> = had.iter().filter(|pair| pair.named).map(|pair| pair.page.as_str()).collect();
+        if named.len() + wanted.pages.len() > NAMED_MOST {
+            return Err(Unnamed::Full);
+        }
+        // Asked of Git first: what the agent changes from here on isn't in the pictures.
+        let late = self.eye_moved(&card.id, &card.path);
+        let now = now_ms();
+        let first = had.iter().map(|pair| pair.n + 1).max().unwrap_or(0);
+        let pairs = wanted.pages.iter().flat_map(|page| wanted.widths.iter().map(move |width| (page, width))).enumerate();
+        let pairs = pairs.map(|(n, (page, width))| Pair {
+            n: first + n,
+            page: page.clone(),
+            width: *width,
+            named: true,
+            before_at: Some(now),
+            late,
+            before: Side { size: None, missed: Some(Why::Slow) },
+            after: None,
+            changed: None,
+        });
+        let set = CaptureSet { card: card.id.clone(), path: card.path.clone(), before_at: now, after_at: None, others: false, pairs: pairs.collect() };
+        let run = {
+            let mut held = self.captures.held();
+            if held.runs.contains_key(&card.id) {
+                return Err(Unnamed::Busy);
+            }
+            Run { adds: true, ..self.captures.begin(&mut held, card, Which::Before) }
+        };
+
+        self.captures.hurry.fetch_add(1, Ordering::SeqCst);
+        let book = Arc::new(Book::new(self, run, set));
+        let (tell, told) = std::sync::mpsc::channel();
+        {
+            let (core, book, wanted) = (Arc::clone(self), Arc::clone(&book), wanted.clone());
+            thread::spawn(move || {
+                book.folder();
+                match core.capture_job(&book.run.path, &wanted, started + NAMED_LAST).and_then(|job| Ok((core.captures.lens.get().ok_or(Why::Failed)?, job))) {
+                    Ok((lens, job)) => lens.take(&job, &*book),
+                    Err(why) => book.write(|pair| pair.before.missed = Some(why.clone())),
+                }
+                let _ = tell.send(());
+            });
+        }
+        let _ = told.recv_timeout(NAMED_WITHIN.saturating_sub(started.elapsed()));
+        self.captures.hurry.fetch_sub(1, Ordering::SeqCst);
+        let set = book.close().ok_or(Unnamed::Busy)?;
+        let gave = wanted.pages.iter().filter_map(|page| {
+            let pair = set.pairs.iter().find(|pair| pair.page == *page)?;
+            Some(CaptureTry { page: page.clone(), status: None, missed: pair.before.missed.clone() })
+        });
+        let gave = gave.collect();
+        self.capture_publish(&book.run, set);
+        Ok(gave)
+    }
+
     /// Gives `run`'s card what it took, `set`, in the window and on the disk: only while the run is
     /// the card's latest and stands (`capture_goes_on`), and of it only the pages the project still
     /// lists. Its switch turned off meanwhile, a card whose later pictures were never taken loses the
     /// earlier ones too. Not with the core or the board locked.
     fn capture_publish(&self, run: &Run, mut set: CaptureSet) {
         let wanted = self.capture_wanted(&run.path);
-        set.pairs.retain(|pair| wanted.as_ref().is_some_and(|wanted| wanted.pages.contains(&pair.page)));
+        set.pairs.retain(|pair| wanted.as_ref().is_some_and(|wanted| pair.named || wanted.pages.contains(&pair.page)));
         let over = set.pairs.is_empty();
         let goes_on = !over && self.capture_goes_on(run);
         {
             let _files = self.captures.files.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            // Beside what the card has by now.
+            if run.adds {
+                if let Some(mut own) = self.captures.held().sets.get(&run.card).filter(|own| own.path == run.path).cloned() {
+                    own.pairs.append(&mut set.pairs);
+                    set = own;
+                }
+            }
             let settled = goes_on && self.captures.current(run) && self.captures.settle(run, &set);
             let gone = {
                 let mut held = self.captures.held();
@@ -569,7 +694,7 @@ impl Core {
                 if current && settled {
                     held.sets.insert(run.card.clone(), set);
                 }
-                let lost = run.which == Which::Before || (over && held.sets.get(&run.card).is_some_and(|set| set.after_at.is_none()));
+                let lost = (run.which == Which::Before && !run.adds) || (over && held.sets.get(&run.card).is_some_and(|set| set.after_at.is_none()));
                 current && !settled && lost && held.sets.remove(&run.card).is_some()
             };
             if gone {
@@ -646,7 +771,7 @@ impl Core {
         }
         let due: Vec<String> = board.cards.iter().filter(|card| card.schedule.is_some_and(|schedule| schedule.at <= now)).map(|card| card.path.clone()).collect();
         drop(board);
-        if !due.iter().any(|path| self.capture_wanted(path).is_some()) || self.captures.due_busy.swap(true, Ordering::SeqCst) {
+        if !due.iter().any(|path| self.capture_wanted(path).is_some_and(|wanted| !wanted.pages.is_empty())) || self.captures.due_busy.swap(true, Ordering::SeqCst) {
             return false;
         }
         let core = Arc::clone(self);
@@ -1099,6 +1224,57 @@ mod tests {
         core.board_move(&card.id, "review", 0).unwrap();
         core.captures_tick();
         assert!(wait_for(|| core.captures().is_empty() && left() == 0), "they stayed");
+        assert_eq!(lens.jobs.lock().unwrap().len(), asked);
+        core.dispose();
+    }
+
+    /// The pages a card's agent names join that card's set alone, and never over a picture it has:
+    /// an earlier picture written over shows the work as it was before it, unseen. Off, none is taken.
+    #[test]
+    fn named_pages_join_their_own_card_and_replace_nothing() {
+        if !capture::supported() {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let (core, lens) = core_in(tmp.path());
+        let path = project(&core, tmp.path(), "paddock", 5996);
+        let [one, two] = ["one", "two"].map(|title| core.board_add(&path, title, "", &[]).unwrap());
+        assert!(core.captures_before(&one) && core.captures_before(&two));
+        let file = |card: &Card, n: usize| tmp.path().join("config").join(DIR).join(&card.id).join(format!("{n}-before.png"));
+        let first = fs::read(file(&one, 0)).unwrap();
+
+        // The page looks otherwise by now: `/`, taken as the card was given, stays as it was.
+        lens.shade.store(200, Ordering::SeqCst);
+        let gave = core.captures_named(&one, vec!["/".into(), "/laps".into()]).unwrap();
+        assert_eq!(gave.iter().map(|page| (page.page.as_str(), page.missed.is_none())).collect::<Vec<_>>(), [("/laps", true)]);
+        assert_eq!(fs::read(file(&one, 0)).unwrap(), first);
+        assert!(file(&one, 1).exists() && !file(&two, 1).exists());
+        let pages = |card: &Card| core.captures().into_iter().find(|view| view.set.card == card.id).unwrap().set.pairs.into_iter().map(|pair| (pair.page, pair.named)).collect::<Vec<_>>();
+        assert_eq!(pages(&one), [("/".to_string(), false), ("/laps".to_string(), true)]);
+        assert_eq!(pages(&two), [("/".to_string(), false)]);
+
+        // Named again, once its work changed it: the earlier picture stays.
+        let kept = fs::read(file(&one, 1)).unwrap();
+        lens.shade.store(90, Ordering::SeqCst);
+        assert_eq!(core.captures_named(&one, vec!["/laps".into()]).unwrap().len(), 0);
+        assert_eq!(fs::read(file(&one, 1)).unwrap(), kept);
+
+        // Both are taken again once it is done, the project listing only one.
+        core.board_move(&one.id, "review", 0).unwrap();
+        core.captures_tick();
+        let after = || core.captures().into_iter().find(|view| view.set.card == one.id).unwrap().set.pairs.iter().filter(|pair| pair.after.as_ref().is_some_and(|side| side.size.is_some())).count();
+        assert!(wait_for(|| after() == 2), "{} taken", after());
+
+        // A project that lists none still takes the ones its agents name; one that is off, none.
+        let settings = |on: bool| crate::settings::ProjectSettings { capture: Some(ProjectCapture { on, pages: Vec::new(), widths: vec![1280], wait: 1 }), ..Default::default() };
+        core.set_project_settings(&path, settings(true));
+        let three = core.board_add(&path, "three", "", &[]).unwrap();
+        assert!(!core.captures_before(&three));
+        assert_eq!(core.captures_named(&three, vec!["/laps".into()]).unwrap().len(), 1);
+        assert_eq!(pages(&three), [("/laps".to_string(), true)]);
+        core.set_project_settings(&path, settings(false));
+        let asked = lens.jobs.lock().unwrap().len();
+        assert_eq!(core.captures_named(&three, vec!["/".into()]).err(), Some(Unnamed::Off));
         assert_eq!(lens.jobs.lock().unwrap().len(), asked);
         core.dispose();
     }

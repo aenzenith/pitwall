@@ -566,6 +566,21 @@ pub const TOOLS: &[Tool] = &[
         required: &[],
     },
     Tool {
+        name: "page_shots",
+        description: "Takes pictures of pages of this project's site as they are now, for the before and after the user compares when your \
+                      card is reviewed. Call it once, right before your first edit, with the pages your change will be seen on: paths as in \
+                      the browser, such as /laps. For a page with a parameter give a real address if you know one, else leave it out. Don't \
+                      call it when nothing on screen will change. It answers once the pictures are taken, in a few seconds: edit after that.",
+        acts: false,
+        default_on: true,
+        arguments: || {
+            json!({
+                "pages": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 4, "description": "The pages' paths, each from / on." }
+            })
+        },
+        required: &["pages"],
+    },
+    Tool {
         name: "canvas_show",
         description: "Puts an HTML page you wrote (a design canvas, a comparison, a set of mockups) up for the user in Pitwall's Canvases \
                       window, with the decisions you need asked beside it. Use this instead of opening the file in a browser whenever a \
@@ -633,10 +648,10 @@ pub fn offered(name: &str) -> bool {
     !name.starts_with("canvas_") || crate::canvas::supported()
 }
 
-/// The radio's tools Delta isn't given: they write on the card of the calling session, and Delta
+/// The radio's tools Delta isn't given: they are about the card of the calling session, and Delta
 /// is given no card; the canvases' put one up for the calling session, and Delta has none yet;
 /// `clickup_create` is Delta's own (`PILOT_TOOLS`), on any card of a project.
-const PILOT_LEFT_OUT: [&str; 5] = ["board_note", "board_take", "clickup_create", "canvas_show", "canvas_answers"];
+const PILOT_LEFT_OUT: [&str; 6] = ["page_shots", "board_note", "board_take", "clickup_create", "canvas_show", "canvas_answers"];
 
 /// The tools Delta has beside the radio's.
 pub const PILOT_TOOLS: &[Tool] = &[

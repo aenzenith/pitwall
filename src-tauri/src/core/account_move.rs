@@ -166,7 +166,7 @@ impl Core {
         let start = start.unwrap_or_default();
         let launch = match self.session_log(&session) {
             Some(_) => Launch::Resume { agent: Agent::Claude, session: session.clone(), start: Some(start) },
-            None => Launch::Agent { prompt: None, start, images: None, session: Some(session.clone()) },
+            None => Launch::Agent { prompt: None, start, images: None, pages: false, session: Some(session.clone()) },
         };
         let word = account_word(&to);
         let open = || self.open_terminal_with(&view.path, &launch, Some(view.name.clone()), view.renamed, size, false, Some(&word));

@@ -341,8 +341,10 @@ impl Core {
     }
 
     pub fn set_project_settings(self: &Arc<Self>, path: &str, mut project: ProjectSettings) {
-        let moved = {
+        let (moved, asks) = {
             let mut inner = self.lock();
+            let on = |project: &ProjectSettings| project.capture.as_ref().is_some_and(|capture| capture.on);
+            let asks = on(&inner.settings.project(path)) != on(&project);
             // Whether its chats were allowed is `chat_trust`'s alone: a form never takes it away.
             project.chat_trusted = inner.settings.project(path).chat_trusted;
             // Nor its mail rules, which are Posta's commands' alone (`core/mail/`).
@@ -361,10 +363,14 @@ impl Core {
             } else {
                 inner.settings.projects.insert(path.to_string(), project);
             }
-            moved
+            (moved, asks)
         };
 
         self.save_settings();
+        if asks {
+            // The radio's `page_shots` is told of only while some project asks for it.
+            let _ = self.radio_publish();
+        }
         self.notify();
         if moved {
             self.refresh_git(vec![path.to_string()]);
