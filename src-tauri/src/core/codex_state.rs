@@ -429,13 +429,18 @@ impl Core {
         if status.state != HookState::Missing {
             let changed = hook.changed_at();
             let heard_before = hook.heard_since_changed();
+            let mut heard = false;
             status.state = if hook.trusted_since_changed() {
                 // Codex itself said it runs every entry, whatever sessions began before that.
                 HookState::Working
             } else {
-                self.codex.lock().map(|codex| codex.hook_state(changed, heard_before)).unwrap_or(status.state)
+                self.codex.lock().map_or(status.state, |codex| {
+                    heard = codex.heard_at_home(changed);
+                    codex.hook_state(changed, heard_before)
+                })
             };
-            if status.state == HookState::Working && !heard_before {
+            // Written down only on an event known to be this home's, never an account's.
+            if status.state == HookState::Working && heard && !heard_before {
                 hook.note_heard();
             }
         }
@@ -535,6 +540,52 @@ mod tests {
         // Claude's start is left as it is.
         let claude = Start::chosen(None, Some("opus"), None);
         assert_eq!(core.start_listed(claude, None), claude);
+    }
+
+    /// What is written down of the hook outlives a restart: an account's event, or one whose home
+    /// isn't known yet, never says there that the main home's hook runs.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn only_an_event_of_the_main_home_is_written_down_as_heard() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (home, side) = (tmp.path().join("codex"), tmp.path().join("codex-side"));
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(&side).unwrap();
+        let core = Core::new(
+            CoreConfig {
+                registry_dir: tmp.path().join("registry"),
+                claude_dir: tmp.path().join("claude").join("projects"),
+                codex_home: home.clone(),
+                antigravity_home: tmp.path().join("antigravity"),
+                settings_file: tmp.path().join("config").join("settings.json"),
+                claude_settings: tmp.path().join("claude").join("settings.json"),
+                legacy_registries: Vec::new(),
+                title: "Pitwall".into(),
+            },
+            Arc::new(|_| {}),
+        );
+        {
+            let mut inner = core.lock();
+            let codex = inner.settings.agents.of_mut(Agent::Codex);
+            codex.on = Some(true);
+            codex.accounts.others = vec![crate::settings::ClaudeAccount { id: "side".into(), name: "Side".into(), dir: side.to_string_lossy().into_owned(), shared: false, sync: false }];
+        }
+        core.install_codex_hook().unwrap();
+        core.follow_agents();
+        let heard = tmp.path().join("registry").join("codex-hook-heard.json");
+        let told = |id: &str, home: &Path, rollout: &str| {
+            // After `hooks.json` was written, whose time is a millisecond's.
+            thread::sleep(Duration::from_millis(20));
+            crate::hooks::write_event(&tmp.path().join("registry").join("codex-events"), &format!("event=SessionStart\nsession_id={id}\ncwd={PROJECT}\nppid=4242\n")).unwrap();
+            core.follow_agents();
+            let before = heard.exists();
+            write_rollouts(home, &[(id, rollout)]);
+            core.follow_agents();
+            (before, heard.exists(), core.codex_hook_in(&tmp.path().join("codex")), core.codex_hook_in(&side))
+        };
+
+        assert_eq!(told(CLI_ID, &side, CLI), (false, false, HookState::Waiting, HookState::Working));
+        assert_eq!(told(LATEST_ID, &home, LATEST), (false, true, HookState::Working, HookState::Working));
     }
 
     /// A user who turned Codex off has said Pitwall is not to read it: its rollouts, its names,

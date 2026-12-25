@@ -1002,6 +1002,9 @@ struct HookSession {
     /// Tied without the hook's word in this run: by its tab's holder (`tie_back`) or by Codex's
     /// report (`tie_reported`). The hook's first event of it makes it the hook's.
     untold: bool,
+    /// The home its rollout was found in (`note_homes`): it stays that home's once the home is no
+    /// longer followed, and its rollouts with it.
+    home: Option<PathBuf>,
 }
 
 impl HookSession {
@@ -1019,6 +1022,7 @@ impl HookSession {
             asker: None,
             tool: None,
             untold: false,
+            home: None,
         }
     }
 
@@ -1199,6 +1203,9 @@ pub struct CodexWatch {
     since: u64,
     /// When the latest hook event happened.
     heard: u64,
+    /// When the latest hook event of each home's sessions happened, told by where their rollouts
+    /// are: one home's hook says nothing of another's.
+    heard_in: HashMap<PathBuf, u64>,
     /// A session started or ended, or one was heard of anew, since `take_moved`.
     moved: bool,
     /// A full read ran; nothing is known before.
@@ -1222,6 +1229,7 @@ impl CodexWatch {
             running: None,
             since: 0,
             heard: 0,
+            heard_in: HashMap::new(),
             moved: false,
             ready: false,
         }
@@ -1261,6 +1269,8 @@ impl CodexWatch {
             self.running = None;
             self.ready = false;
         } else {
+            // While the rollouts of a home let go still tell whose its sessions are.
+            self.note_homes();
             self.rollouts.retain(|file, _| homes.iter().any(|home| file.starts_with(home)));
             self.names.retain(|home, _| homes.contains(home));
         }
@@ -1479,6 +1489,7 @@ impl CodexWatch {
         let now = now_ms();
         let recent = now.saturating_sub(WORKING_WINDOW_MS);
         let (midnight, _, _) = crate::clock::local_day(now);
+        self.note_homes();
         self.hooked.retain(|_, session| now.saturating_sub(session.last) < EVENT_MAX_AGE_MS);
         let names = self.names();
         let Self { rollouts, hooked, listed, alone, running, .. } = self;
@@ -1692,12 +1703,14 @@ impl CodexWatch {
             // Tied before on no word of the hook's, by this process: as it was.
             Some(session) if session.phase != HookPhase::Ended && session.ppid == Some(pid) => {}
             // Ended, never tied, or tied to another process that ran it before (`codex resume` in
-            // a new one): tied to this one afresh, nothing of the old process's kept but the folder.
+            // a new one): tied to this one afresh, nothing of the old process's kept but the folder
+            // and the home.
             other => {
-                let cwd = other.and_then(|session| session.cwd.take());
+                let (cwd, home) = other.map(|session| (session.cwd.take(), session.home.take())).unwrap_or_default();
                 let mut session = HookSession::new(now_ms());
                 session.ppid = Some(pid);
                 session.cwd = cwd;
+                session.home = home;
                 session.untold = true;
                 self.hooked.insert(id.to_string(), session);
                 changed = true;
@@ -1795,16 +1808,63 @@ impl CodexWatch {
     /// Where Pitwall's hook in `home` stands, given it is in that home's `hooks.json` (last
     /// changed at `changed`): waiting for the user's trust in Codex (`/hooks`) while a session of
     /// that home begun since that change shows in the rollouts with no event from it, or while
-    /// nothing was heard since that change (in this run: what an earlier one heard isn't kept);
-    /// at work once an event came.
+    /// nothing was heard of that home since that change (in this run: what an earlier one heard
+    /// isn't kept); at work once an event of its sessions came.
     pub fn hook_state_in(&self, home: &Path, changed: Option<u64>) -> HookState {
         if self.unheard_in(home, changed) {
             HookState::Waiting
-        } else if self.heard > changed.unwrap_or(0) {
+        } else if self.heard_in.get(home).copied().max(self.unplaced(home)) > Some(changed.unwrap_or(0)) {
             HookState::Working
         } else {
             HookState::Waiting
         }
+    }
+
+    /// Whether an event known to be of a session of Codex's own home came since `changed`: what may
+    /// be written down of its hook. A session's first events come before its rollout, which tells
+    /// its home; until then they only show.
+    pub fn heard_at_home(&self, changed: Option<u64>) -> bool {
+        self.heard_in.get(&self.home).is_some_and(|at| *at > changed.unwrap_or(0))
+    }
+
+    /// The hook's latest event of each home, from the sessions it told of whose home is known.
+    fn note_homes(&mut self) {
+        let found: Vec<(String, PathBuf)> = self.hooked.iter().filter(|(_, session)| session.home.is_none()).filter_map(|(id, _)| Some((id.clone(), self.rollout_home(id)?.to_path_buf()))).collect();
+        for (id, home) in found {
+            if let Some(session) = self.hooked.get_mut(&id) {
+                session.home = Some(home);
+            }
+        }
+        let placed: Vec<(PathBuf, u64)> = self.hooked.iter().filter(|(_, session)| !session.untold).filter_map(|(id, session)| Some((self.home_of(id)?.to_path_buf(), session.last))).collect();
+        for (home, last) in placed {
+            let heard = self.heard_in.entry(home).or_default();
+            *heard = (*heard).max(last);
+        }
+    }
+
+    /// The hook's latest event of the sessions whose home can't be told: they count for Codex's own
+    /// home alone.
+    fn unplaced(&self, home: &Path) -> Option<u64> {
+        if home != self.home {
+            return None;
+        }
+        self.hooked.iter().filter(|(id, session)| !session.untold && self.home_of(id).is_none()).map(|(_, session)| session.last).max()
+    }
+
+    /// The home session `id` belongs to: the one its rollout was found in, else the only one
+    /// followed.
+    fn home_of(&self, id: &str) -> Option<&Path> {
+        let known = self.hooked.get(id).and_then(|session| session.home.as_deref()).or_else(|| self.rollout_home(id));
+        known.or(match self.homes.as_slice() {
+            [only] => Some(only),
+            _ => None,
+        })
+    }
+
+    /// The home followed that session `id`'s rollout is in.
+    fn rollout_home(&self, id: &str) -> Option<&Path> {
+        let (file, _) = self.rollouts.iter().find(|(_, rollout)| rollout.meta.as_ref().is_some_and(|meta| meta.id == id || meta.session_id.as_deref() == Some(id)))?;
+        self.homes.iter().find(|home| file.starts_with(home)).map(PathBuf::as_path)
     }
 
     /// Where the hook's latest word leaves session `id` (a thread's id, as the scan has it), read
@@ -2188,6 +2248,46 @@ pub(crate) mod tests {
             assert_eq!(word(&mut watch), None, "{days} days old");
             told("task_complete", "completed_at", stopped + 20_000);
             assert_eq!(word(&mut watch), Some(HookWord::Idle), "{days} days old");
+        }
+    }
+
+    /// Each home's hook is trusted on its own: an event of one home's session says nothing of
+    /// another's. One whose rollout isn't there yet, so whose home can't be told, shows for Codex's
+    /// own home alone, and isn't known to be its.
+    #[test]
+    fn a_homes_hook_is_heard_by_its_own_sessions_alone() {
+        for (own, stands) in [(true, (HookState::Working, HookState::Waiting)), (false, (HookState::Waiting, HookState::Working))] {
+            let tmp = tempfile::tempdir().unwrap();
+            let (home, side, registry) = (tmp.path().join("codex"), tmp.path().join("codex-side"), tmp.path().join("registry"));
+            fs::create_dir_all(&side).unwrap();
+            let mut watch = CodexWatch::new(home.clone(), &registry);
+            watch.set_homes(vec![home.clone(), side.clone()]);
+            let listed = [PROJECT.to_string()];
+            let state = |watch: &CodexWatch| (watch.hook_state(None, false), watch.hook_state_in(&side, None));
+            watch.scan(&listed);
+            assert_eq!(state(&watch), (HookState::Waiting, HookState::Waiting));
+
+            event(&registry.join("codex-events"), &["event=SessionStart", &format!("session_id={CLI_ID}"), "source=startup", &format!("cwd={PROJECT}"), "ppid=4242"]);
+            watch.scan(&listed);
+            assert_eq!((state(&watch), watch.heard_at_home(None)), ((HookState::Working, HookState::Waiting), false), "its home isn't known yet");
+
+            write_rollouts(if own { &home } else { &side }, &[(CLI_ID, CLI)]);
+            watch.scan(&listed);
+            assert_eq!((state(&watch), watch.heard_at_home(None)), (stands, own));
+
+            // The account removed: its session never becomes the main home's, whatever it says next.
+            watch.set_homes(vec![home.clone()]);
+            for _ in 0..2 {
+                watch.scan(&listed);
+                assert_eq!((watch.hook_state(None, false), watch.heard_at_home(None)), (stands.0, own));
+                event(&registry.join("codex-events"), &["event=UserPromptSubmit", &format!("session_id={CLI_ID}"), &format!("cwd={PROJECT}"), "ppid=4242"]);
+            }
+            watch.set_homes(vec![home.clone(), side.clone()]);
+
+            // What was heard stays once the session is let go of.
+            watch.hooked.clear();
+            watch.scan(&listed);
+            assert_eq!(state(&watch), stands);
         }
     }
 }

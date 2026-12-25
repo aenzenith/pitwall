@@ -125,10 +125,11 @@ fn how(listed: &Listed) -> How {
     }
 }
 
-/// The servers of a home as `codex mcp list --json` printed them, Pitwall's own left out.
-fn servers_of(listed: &[u8]) -> Vec<Server> {
-    let listed: Vec<Listed> = serde_json::from_slice(listed).unwrap_or_default();
-    listed
+/// The servers of a home as `codex mcp list --json` printed them, Pitwall's own left out. `None`
+/// when that doesn't read as a list, which isn't a home without servers.
+fn servers_of(listed: &[u8]) -> Option<Vec<Server>> {
+    let listed: Vec<Listed> = serde_json::from_slice(listed).ok()?;
+    let servers = listed
         .into_iter()
         .filter(|server| server.name != crate::mcp::SERVER_NAME)
         .map(|server| {
@@ -143,7 +144,8 @@ fn servers_of(listed: &[u8]) -> Vec<Server> {
             });
             Server { name: server.name, shape, how }
         })
-        .collect()
+        .collect();
+    Some(servers)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,7 +158,7 @@ enum Step {
 }
 
 /// What a sync would do: each of the main account's servers, and the other account's own.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Plan {
     steps: Vec<(Server, Step)>,
     only_here: Vec<Server>,
@@ -178,14 +180,12 @@ fn plan_of(main: Vec<Server>, other: Vec<Server>) -> Plan {
     Plan { steps, only_here }
 }
 
-/// The plan for the account whose home is `dir`: both homes listed through Codex's CLI. Empty
-/// when Codex isn't there (or can't list).
-pub fn plan(home: &Path, dir: &str) -> Plan {
-    let Some(codex) = codex_program() else {
-        return Plan::default();
-    };
-    let list = |dir: Option<&str>| list_cli(&codex, dir, home).map(|listed| servers_of(&listed)).unwrap_or_default();
-    plan_of(list(None), list(Some(dir)))
+/// The plan for the account whose home is `dir`: both homes listed through Codex's CLI. `None`
+/// when Codex isn't there or can't list one of them: what is missing isn't known.
+pub fn plan(home: &Path, dir: &str) -> Option<Plan> {
+    let codex = codex_program()?;
+    let list = |dir: Option<&str>| servers_of(&list_cli(&codex, dir, home)?);
+    Some(plan_of(list(None)?, list(Some(dir))?))
 }
 
 impl Plan {
@@ -251,12 +251,12 @@ impl Plan {
     }
 }
 
-/// Syncs the account whose home is `dir` (another than the main one). `None` when Codex isn't
-/// there.
+/// Syncs the account whose home is `dir` (another than the main one). `None`, nothing written, when
+/// Codex isn't there or can't list a home's servers.
 pub fn sync(home: &Path, dir: &str) -> Option<SyncReport> {
     let _one = SYNCING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let codex = codex_program()?;
-    let plan = plan(home, dir);
+    let plan = plan(home, dir)?;
     Some(plan.carry_out(|args| run_cli(&codex, dir, home, args)))
 }
 
@@ -315,7 +315,7 @@ mod tests {
             stdio("pitwall", "/Applications/Pitwall.app/Contents/MacOS/pitwall", &["--mcp"], Value::Null),
         ]);
         let theirs = json!([stdio("notes", "old-notes", &[], Value::Null), stdio("same", "same", &["--flag"], Value::Null), stdio("mine", "mine", &[], Value::Null), stdio("pitwall", "/old", &["--mcp"], Value::Null)]);
-        let plan = plan_of(servers_of(main.to_string().as_bytes()), servers_of(theirs.to_string().as_bytes()));
+        let plan = plan_of(servers_of(main.to_string().as_bytes()).unwrap(), servers_of(theirs.to_string().as_bytes()).unwrap());
         let before = plan.report();
 
         let mut calls: Vec<Vec<String>> = Vec::new();
@@ -346,5 +346,18 @@ mod tests {
         );
         let sent = serde_json::to_string(&report).unwrap();
         assert!(!sent.contains("ghp_secret") && !sent.contains("hdr_secret"), "names only reach the window");
+    }
+
+    /// A home whose servers couldn't be listed isn't one without servers: taken for one, a sync
+    /// that did nothing would say that everything matches.
+    #[test]
+    fn a_list_that_cannot_be_read_is_not_an_empty_one() {
+        assert_eq!(servers_of(b"[]").map(|servers| servers.len()), Some(0));
+        for listed in ["", "Error: failed to load configuration", r#"{"error":"config"}"#] {
+            assert!(servers_of(listed.as_bytes()).is_none(), "{listed:?}");
+        }
+        // No Codex is found in the tests.
+        let home = Path::new("/");
+        assert!(plan(home, "/side").is_none() && sync(home, "/side").is_none());
     }
 }

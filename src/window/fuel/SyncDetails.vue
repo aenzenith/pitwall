@@ -25,6 +25,8 @@ const closeButton = ref<HTMLButtonElement | null>(null);
 
 const plan = ref<AgentSyncReport | null>(props.report);
 const asking = ref(true);
+/** The servers couldn't be compared: never said to be none. */
+const failed = ref(false);
 const agent: Agent = props.agent ?? "claude";
 
 const LABELS: Record<AgentSyncServer["state"], Key> = {
@@ -44,7 +46,7 @@ onMounted(() => {
   partOf(agent)
     .calls.accountSyncPlan(props.id)
     .then((report) => (plan.value = report))
-    .catch(() => undefined)
+    .catch(() => (failed.value = true))
     .finally(() => (asking.value = false));
 });
 </script>
@@ -63,7 +65,7 @@ onMounted(() => {
           <span v-else :class="['state', 'tag', server.state]">{{ t(LABELS[server.state] ?? LABELS.same) }}</span>
         </div>
       </div>
-      <p v-else-if="!asking" class="none">{{ t("accounts.details.none") }}</p>
+      <p v-else-if="!asking" class="none">{{ t(failed ? "accounts.note.failedAll" : "accounts.details.none") }}</p>
       <div class="actions">
         <button ref="closeButton" type="button" class="control" data-h="btn" @click="dialog?.close()">{{ t("common.close") }}</button>
       </div>

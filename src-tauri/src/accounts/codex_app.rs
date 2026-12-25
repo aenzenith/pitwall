@@ -68,10 +68,12 @@ pub fn use_account(app: &AppHandle, id: &str) -> Result<(), String> {
         let app = app.clone();
         thread::spawn(move || {
             if account.sync {
-                run_sync(&app, &account);
+                // The window was told.
+                let _ = run_sync(&app, &account);
             } else if let Ok(home) = home() {
-                let report = codex_sync::plan(&home, &account.dir).report();
-                if report.differs() {
+                // Lists that couldn't be read: no sync was asked for, so nothing is told.
+                let report = codex_sync::plan(&home, &account.dir).map(|plan| plan.report());
+                if let Some(report) = report.filter(SyncReport::differs) {
                     tell_sync(&app, &account.id, "differs", Some(report));
                 }
             }
@@ -80,27 +82,31 @@ pub fn use_account(app: &AppHandle, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Syncs `account` now, telling the window as it goes.
-fn run_sync(app: &AppHandle, account: &ClaudeAccount) -> SyncReport {
+/// Syncs `account` now, telling the window as it goes. An error when nothing could be synced.
+fn run_sync(app: &AppHandle, account: &ClaudeAccount) -> Result<SyncReport, String> {
     tell_sync(app, &account.id, "syncing", None);
     let home = home().unwrap_or_default();
-    // No Codex to write with (nor to list with): whatever was to be brought over wasn't.
-    let report = codex_sync::sync(&home, &account.dir).unwrap_or_default();
+    // No Codex to write with, or a home it can't list: whatever was to be brought over wasn't, and
+    // no server of it can be named.
+    let Some(report) = codex_sync::sync(&home, &account.dir) else {
+        tell_sync(app, &account.id, "failed", None);
+        return Err(t!("accounts.note.failedAll"));
+    };
     let report = SyncReport { servers: report.servers.into_iter().map(|server| SyncServer { state: if server.state == "missing" { "failed" } else { server.state }, ..server }).collect() };
     tell_sync(app, &account.id, if report.failed() { "failed" } else { "done" }, Some(report.clone()));
-    report
+    Ok(report)
 }
 
 /// "Sync" and "Try again": now, whatever its switch says.
 pub fn sync_now(app: &AppHandle, id: &str) -> Result<SyncReport, String> {
     let account = other(app, id)?;
-    Ok(run_sync(app, &account))
+    run_sync(app, &account)
 }
 
-/// What a sync would do, writing nothing.
+/// What a sync would do, writing nothing. An error when that can't be told.
 pub fn sync_plan(app: &AppHandle, id: &str) -> Result<SyncReport, String> {
     let account = other(app, id)?;
-    Ok(codex_sync::plan(&home()?, &account.dir).report())
+    codex_sync::plan(&home()?, &account.dir).map(|plan| plan.report()).ok_or_else(|| t!("accounts.note.failedAll"))
 }
 
 /// A new name; the main account's goes back to the catalog's when it is emptied.
@@ -295,6 +301,6 @@ fn finish(app: &AppHandle, mut account: ClaudeAccount, prepared: &Prepared) {
         true if core.radio_account(Agent::Codex, &account.dir, true).is_ok() => "added",
         true => "failed",
     };
-    let mcp = Some(codex_sync::plan(&home, &account.dir).report());
+    let mcp = codex_sync::plan(&home, &account.dir).map(|plan| plan.report());
     tell_login(app, LoginEvent::Done { id: account.id.clone(), hooks, radio, mcp });
 }

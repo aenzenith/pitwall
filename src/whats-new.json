@@ -149,6 +149,27 @@
       }
     },
     {
+      "kind": "fix",
+      "title": {
+        "en": "Codex accounts shown as ready when they weren't, fixed",
+        "tr": "Hazır olmayan Codex hesaplarının hazır görünmesi düzeltildi",
+        "de": "Codex-Konten, die zu Unrecht als bereit galten, behoben",
+        "es": "Corregidas las cuentas de Codex que parecían listas sin estarlo",
+        "ru": "Исправлено: аккаунты Codex казались готовыми раньше времени",
+        "ja": "準備できていない Codex アカウントが準備済みに見える問題を修正",
+        "zh-Hans": "修复未就绪的 Codex 账户显示为已就绪"
+      },
+      "body": {
+        "en": "With more than one Codex account, each now tells you about its own hook. And if its MCP servers couldn't be synced, Pitwall says so.",
+        "tr": "Birden çok Codex hesabın varsa her biri artık kendi hook'unun durumunu gösterir. MCP sunucuları eşitlenemediğinde Pitwall bunu söyler.",
+        "de": "Hast du mehrere Codex-Konten, zeigt jetzt jedes den Stand seines eigenen Hooks. Und wenn sich seine MCP-Server nicht abgleichen ließen, sagt Pitwall es dir.",
+        "es": "Si tienes más de una cuenta de Codex, cada una muestra ahora el estado de su propio hook. Y si no se pudieron sincronizar sus servidores MCP, Pitwall te lo dice.",
+        "ru": "Если аккаунтов Codex несколько, каждый теперь показывает состояние своего хука. А если его MCP-серверы не удалось синхронизировать, Pitwall об этом скажет.",
+        "ja": "Codex アカウントが複数あるとき、それぞれが自分のフックの状態を示すようになりました。MCP サーバーを同期できなかったときは、Pitwall がそう伝えます。",
+        "zh-Hans": "有多个 Codex 账户时，每个账户现在都显示自己的 Hook 状态。如果 MCP 服务器没能同步，Pitwall 会告诉你。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "Before / After without typing addresses",
