@@ -456,7 +456,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         "delta.get" => {
             let snapshot = core.snapshot();
             if !core.phone_view_base().view.delta {
-                return Ok(json!({ "messages": [], "cards": [] }));
+                return Ok(json!({ "messages": [], "cards": [], "working": false }));
             }
             let messages = match snapshot.assistant.tab.and_then(|tab| core.chat_buffer(tab, 0).ok()) {
                 Some(buffer) => delta_messages(&buffer.frames),
@@ -470,7 +470,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 // Delta gave it: the phone shows both, as the Mac's card does.
                 .map(|proposal| json!({ "id": proposal.id.to_string(), "title": proposal.title, "acts": proposal.items.iter().enumerate().map(|(n, item)| json!({ "n": n, "text": item.label, "tool": item.tool, "project": item.project, "detail": item.detail })).collect::<Vec<_>>() }))
                 .collect();
-            Ok(json!({ "messages": messages, "cards": cards }))
+            // Whether it is at work, for the phone's waiting line: never on what, as its tools aren't told.
+            let working = snapshot.assistant.tab.and_then(|tab| core.chat_pilot_state(tab)).is_some_and(|state| state.working);
+            Ok(json!({ "messages": messages, "cards": cards, "working": working }))
         }
         "delta.send" => {
             if !core.phone_view_base().view.delta {
@@ -556,8 +558,6 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 Some(skip) => Err(failed("refused", format!("{skip:?}"))),
             }
         }
-        "voice.begin" | "voice.chunk" => super::voice::run(core, conn, verb, args),
-        "card.done" => {
         "session.seen" => {
             let (_, session) = conn.session_of(str_arg(args, "handle")?).ok_or_else(|| fail("gone"))?;
             let since = args.get("since").and_then(Value::as_u64).ok_or_else(|| fail("bad"))?;
@@ -568,6 +568,8 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             core.mark_session_seen(&session);
             Ok(json!({}))
         }
+        "voice.begin" | "voice.chunk" => super::voice::run(core, conn, verb, args),
+        "card.done" => {
             let card = core.phone_card(str_arg(args, "id")?)?;
             if card.column != Column::Review {
                 return Err(fail("refused"));

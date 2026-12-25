@@ -3787,6 +3787,7 @@ impl Core {
             pid: shared.pid,
             ended: shared.gone || (shared.state == ChatState::Exited && !shared.resting()),
             busy: matches!(shared.state, ChatState::Running | ChatState::RequiresAction) || !shared.pending.is_empty(),
+            working: matches!(shared.state, ChatState::Starting | ChatState::Running) && shared.pending.is_empty(),
             path: tab.path.clone(),
         })
     }
@@ -3800,12 +3801,14 @@ impl Core {
 /// Delta's chat as it stands (`Core::chat_pilot_state`): its session; its process's pid while one
 /// runs (none while it sleeps or after its end: no call is believed of a process that isn't
 /// its own now); whether it ended for good (its process gone and not asleep); whether a turn of
-/// it goes or a card of it waits; and the folder it runs in.
+/// it goes or a card of it waits; whether it is at work with nothing of it waiting on the user; and
+/// the folder it runs in.
 pub(super) struct PilotState {
     pub(super) session: String,
     pub(super) pid: Option<u32>,
     pub(super) ended: bool,
     pub(super) busy: bool,
+    pub(super) working: bool,
     pub(super) path: String,
 }
 

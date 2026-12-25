@@ -21,6 +21,27 @@
         "ja": "終わったターンをスマホで確認済みにすると、パソコンでも待ち状態が消えます。",
         "zh-Hans": "在手机上把完成的回合标为已读后，电脑上也不会再提示它在等你。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Your phone shows when Delta is at work",
+        "tr": "Delta'nın çalıştığı telefonda da görünüyor",
+        "de": "Dein Handy zeigt, wenn Delta arbeitet",
+        "es": "El móvil muestra cuándo Delta está trabajando",
+        "ru": "На телефоне видно, что Delta работает",
+        "ja": "Deltaの作業中がスマホにも表示されます",
+        "zh-Hans": "手机上能看到 Delta 正在工作"
+      },
+      "body": {
+        "en": "Ask Delta something from your phone and you see that it's on it until the answer comes. Update the phone app to get it.",
+        "tr": "Telefondan Delta'ya bir şey sorunca yanıt gelene kadar üzerinde çalıştığını görüyorsun. Bunun için telefon uygulamasını güncellemen gerekiyor.",
+        "de": "Fragst du Delta vom Handy aus etwas, siehst du bis zur Antwort, dass es daran arbeitet. Dafür musst du die Handy-App aktualisieren.",
+        "es": "Pregúntale algo a Delta desde el móvil y verás que está en ello hasta que llegue la respuesta. Para eso tienes que actualizar la app del móvil.",
+        "ru": "Спросите Delta с телефона, и до самого ответа будет видно, что он над этим работает. Для этого обновите приложение на телефоне.",
+        "ja": "スマホからDeltaに質問すると、答えが届くまで作業中だとわかります。使うにはスマホのアプリを更新してください。",
+        "zh-Hans": "在手机上问 Delta，回答到来之前都能看到它正在处理。请先更新手机应用。"
+      }
     }
   ]
 }
