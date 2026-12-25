@@ -25,7 +25,7 @@ import { useNativeMenu, type MenuPoint } from "../lib/nativeMenu";
 import { askAway, cardRequest, COLLAPSED_HEIGHT, focusPanel, foldPanel, followProject, openAsPlus, openInPanel, panelAway, panelPath, panelStand, panelTyping, revealTab, showOutput, terminalCollapsed } from "../lib/panel";
 import { followStand, listenPanelState, standPanel } from "../lib/panelStand";
 import { shellRequest } from "../lib/flag";
-import { closeChord, dragRegion, enterKey, isMac, isWindows, keys, terminalChord } from "../lib/platform";
+import { closeChord, dragRegion, enterKey, isMac, isWindows, keys, reloadChord, terminalChord } from "../lib/platform";
 import { closeFiles, closeShownTab, filesWindows, frontFiles, minimizeFiles, openFile, openLine, projectFiles, raiseFiles, revealInTree, showFiles, toggleFiles, type FilesWin } from "../lib/explorer";
 import { dirtyFiles } from "../lib/fileEdit";
 import { canvasCame, canvasesOpen, canvasesUp, canvasesWaiting, canvasKey, showCanvas, toggleCanvases } from "../lib/canvas";
@@ -844,6 +844,8 @@ function onKey(event: KeyboardEvent): void {
     if (!event.repeat && !document.querySelector("dialog[open]")) callDelta(view.value === "overview");
   } else if (closeChord(event)) {
     closeFront(event);
+  } else if (reloadChord(event)) {
+    reloadCanvas(event);
   } else if ((isMac ? event.metaKey : event.ctrlKey) && event.shiftKey && !event.altKey && event.code === "KeyE" && shown.value) {
     // ⇧⌘E: the selected project's files, in their floating window (files/FilesWindow).
     event.preventDefault();
@@ -872,6 +874,15 @@ function closeFront(event: KeyboardEvent): void {
   if (panel && (panelTyping.value || !(files || canvases))) panel.closeShown();
   else if (canvases && canvases.place()! > (files?.z ?? 0)) canvases.close();
   else if (files) closeShownTab(files);
+}
+
+/** ⌘R with the keyboard outside the canvases, as when one opened by itself: the canvas in front is
+ * read again. Ctrl+R in a terminal is the shell's own. */
+function reloadCanvas(event: KeyboardEvent): void {
+  const canvases = canvasesUp();
+  if (event.defaultPrevented || !canvases || (!isMac && panelTyping.value) || canvases.place()! < (frontFiles()?.z ?? 0) || document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  if (!event.repeat) canvases.reload();
 }
 
 let unlistenReveal: UnlistenFn | null = null;

@@ -11,7 +11,7 @@ import { snapshot } from "../lib/store";
 import { foldInto, growFrom, letKitGo, stillMotion } from "../lib/winMotion";
 import CanvasBar from "./CanvasBar.vue";
 import CanvasDesk from "./CanvasDesk.vue";
-import { asking, current, failed, first, link, listing, pressed, shell, show, shut } from "./desk";
+import { asking, current, failed, first, link, listing, pressed, reload, shell, show, shut } from "./desk";
 
 /**
  * The canvases inside Pitwall's window: they float over its pages as a Files window does, among
@@ -140,6 +140,7 @@ onMounted(() => {
     toggle: () => (!win.open ? up(null) : (frontFiles()?.z ?? 0) > win.z ? raise() : away()),
     place: () => (win.open ? win.z : null),
     close: () => (current.value !== null ? shut(current.value) : away()),
+    reload,
   });
 });
 

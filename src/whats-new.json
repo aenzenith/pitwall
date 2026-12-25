@@ -1,214 +1,25 @@
 {
-  "since": "1.50.0",
+  "since": "1.50.1",
   "notes": [
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Restarting Pitwall no longer wakes every chat",
-        "tr": "Yeniden başlatınca bütün sohbetlerin uyanması düzeltildi",
-        "de": "Ein Neustart weckt nicht mehr alle Chats",
-        "es": "Al reiniciar ya no se despiertan todos los chats",
-        "ru": "Перезапуск больше не будит все чаты",
-        "ja": "再起動ですべてのチャットが目を覚ます問題を修正",
-        "zh-Hans": "修复重启后所有对话都被唤醒的问题"
-      },
-      "body": {
-        "en": "Chats that were resting come back resting after an update or a quit, and wake when you open them. With many chats open, your computer stays fast and keeps its memory.",
-        "tr": "Dinlenen sohbetler güncellemeden ya da çıkıştan sonra dinlenerek geri gelir, sekmesini açınca uyanır. Çok sohbetin varsa bilgisayarın yavaşlamaz, belleği de dolmaz.",
-        "de": "Ruhende Chats ruhen nach einem Update oder dem Beenden weiter und wachen auf, wenn du sie öffnest. Auch mit vielen Chats bleibt dein Rechner schnell und der Speicher frei.",
-        "es": "Los chats en reposo siguen en reposo tras una actualización o al volver a abrir Pitwall, y despiertan cuando los abres. Aunque tengas muchos, el ordenador va igual de rápido.",
-        "ru": "Чаты, которые спали, после обновления или выхода так и спят и просыпаются, когда вы их открываете. Даже если чатов много, компьютер не тормозит и память не забивается.",
-        "ja": "休んでいたチャットは、アップデートや終了のあとも休んだまま戻り、開いたときに目を覚まします。チャットがたくさんあっても、パソコンが重くなりません。",
-        "zh-Hans": "休息中的对话在更新或退出之后依然休息，打开时才会醒来。对话再多，电脑也不会变慢，内存也不会被占满。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Mixed-up words while a session wakes, fixed",
-        "tr": "Uyanan oturuma yazılanların karışması düzeltildi",
-        "de": "Durcheinandergeratener Text beim Aufwachen behoben",
-        "es": "Corregido el texto desordenado al despertar una sesión",
-        "ru": "Исправлена путаница в тексте, пока сессия просыпается",
-        "ja": "セッションの復帰中に入力した文字が入れ替わる問題を修正",
-        "zh-Hans": "修复会话醒来时输入的文字错乱"
-      },
-      "body": {
-        "en": "Keep typing while a resting terminal wakes: your words arrive in the order you typed them.",
-        "tr": "Dinlenen bir terminal uyanırken yazmayı sürdürebilirsin, yazdıkların sırasını bozmadan gider.",
-        "de": "Tipp ruhig weiter, während ein ruhendes Terminal aufwacht: Dein Text kommt in der richtigen Reihenfolge an.",
-        "es": "Sigue escribiendo mientras despierta un terminal en reposo: tus palabras llegan en el orden en que las escribiste.",
-        "ru": "Можно печатать дальше, пока спящий терминал просыпается: слова дойдут в том порядке, в каком вы их набрали.",
-        "ja": "休んでいたターミナルが目を覚ますあいだも、そのまま入力を続けられます。文字は打った順に届きます。",
-        "zh-Hans": "休息中的终端醒来时你可以继续输入，文字会按你输入的顺序送达。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Work cut by a usage limit is told right",
-        "tr": "Limitin kestiği işlerin yanlış gösterilmesi düzeltildi",
-        "de": "Vom Limit unterbrochene Arbeit wird richtig angezeigt",
-        "es": "El trabajo cortado por el límite ya se muestra bien",
-        "ru": "Работа, прерванная лимитом, теперь показана верно",
-        "ja": "上限で止まった作業の表示を修正",
-        "zh-Hans": "修复因限额中断的工作显示不正确"
-      },
-      "body": {
-        "en": "A lap that hits the usage limit no longer says it's done, and the limit alone no longer pauses the job. A card waiting for the refill no longer holds up the rest of the night shift.",
-        "tr": "Kullanım limitine takılan tur artık bitmiş görünmez, limit yüzünden iş de duraklamaz. Yenilenmeyi bekleyen kart gece vardiyasının kalanını bekletmez.",
-        "de": "Eine Runde, die ans Nutzungslimit stößt, gilt nicht mehr als fertig, und das Limit allein pausiert die Aufgabe nicht mehr. Eine Karte, die aufs Auffüllen wartet, hält die Nachtschicht nicht mehr auf.",
-        "es": "Una vuelta que choca con el límite de uso ya no aparece como terminada, y el límite por sí solo ya no pausa la tarea. Una tarjeta que espera la recarga ya no frena el resto del turno de noche.",
-        "ru": "Круг, упёршийся в лимит, больше не считается готовым, и из-за одного лимита задача не встаёт на паузу. Карточка, которая ждёт пополнения, не задерживает остальную ночную смену.",
-        "ja": "使用量の上限に達したラップが完了と表示されなくなり、上限だけが理由でタスクが一時停止することもなくなりました。回復を待つカードが、夜勤の残りを止めることもありません。",
-        "zh-Hans": "碰到用量上限的圈次不再显示为完成，任务也不会只因为上限而暂停。等待恢复的卡片不再拖住夜班里其余的卡片。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Files shown as changed when they weren't, fixed",
-        "tr": "Değişmeyen dosyaların değişmiş görünmesi düzeltildi",
-        "de": "Unveränderte Dateien gelten nicht mehr als geändert",
-        "es": "Corregidos los archivos que aparecían como modificados sin estarlo",
-        "ru": "Исправлены файлы, которые казались изменёнными",
-        "ja": "変更していないファイルが変更済みと表示される問題を修正",
-        "zh-Hans": "修复未改动的文件显示为已改动"
-      },
-      "body": {
-        "en": "Some files made on Windows looked unsaved as soon as you opened them. The colours also stay right when something else changes the file you're looking at.",
-        "tr": "Windows'ta hazırlanmış bazı dosyalar açılır açılmaz kaydedilmemiş görünüyordu. Baktığın dosyayı başka bir şey değiştirdiğinde renkler de artık doğru kalır.",
-        "de": "Manche unter Windows erstellten Dateien wirkten gleich nach dem Öffnen ungespeichert. Auch die Farben stimmen weiter, wenn etwas anderes die offene Datei ändert.",
-        "es": "Algunos archivos creados en Windows parecían sin guardar nada más abrirlos. Los colores también siguen bien cuando otro programa cambia el archivo que miras.",
-        "ru": "Некоторые файлы из Windows сразу после открытия выглядели несохранёнными. И подсветка больше не сбивается, когда открытый файл меняет кто-то другой.",
-        "ja": "Windows で作られた一部のファイルが、開いただけで未保存と表示されていました。見ているファイルがほかから変更されても、色分けが崩れなくなりました。",
-        "zh-Hans": "一些在 Windows 上创建的文件一打开就显示未保存，现在不会了。正在看的文件被其他程序改动时，颜色也会保持正确。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Codex usage that went uncounted, fixed",
-        "tr": "Codex kullanımının eksik sayılması düzeltildi",
-        "de": "Fehlende Codex-Nutzung wird jetzt mitgezählt",
-        "es": "Corregido el uso de Codex que no se contaba",
-        "ru": "Исправлен неполный подсчёт расхода Codex",
-        "ja": "Codex の使用量が数え漏れる問題を修正",
-        "zh-Hans": "修复 Codex 用量漏计"
-      },
-      "body": {
-        "en": "Sessions you archive in Codex the same day still count towards that day's tokens and your limits.",
-        "tr": "Codex'te aynı gün arşivlediğin oturumlar da artık o günün token'larına ve limitlerine sayılır.",
-        "de": "Sitzungen, die du am selben Tag in Codex archivierst, zählen jetzt weiter zu den Tokens und Limits.",
-        "es": "Las sesiones que archivas en Codex ese mismo día siguen contando en los tokens del día y en tus límites.",
-        "ru": "Сессии, которые вы в тот же день отправили в архив Codex, теперь учитываются в токенах и лимитах.",
-        "ja": "その日のうちに Codex でアーカイブしたセッションも、当日のトークンと上限に数えられるようになりました。",
-        "zh-Hans": "当天在 Codex 中归档的会话，现在也会计入当天的 token 和限额。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Lost pictures, files and notes, fixed",
-        "tr": "Kaybolan görseller, dosyalar ve notlar düzeltildi",
-        "de": "Verlorene Bilder, Dateien und Notizen behoben",
-        "es": "Corregidas las imágenes, archivos y notas que se perdían",
-        "ru": "Исправлена потеря картинок, файлов и заметок",
-        "ja": "画像、ファイル、メモが失われる問題を修正",
-        "zh-Hans": "修复图片、文件和备注丢失"
-      },
-      "body": {
-        "en": "Trying a chat message again sends its pictures too. If you edit one that had a PDF, it waits for you to add the file again. What an agent writes on a card while you edit it is kept.",
-        "tr": "Sohbette bir mesajı yeniden denediğinde görselleri de gider. PDF'li bir mesajı düzenlersen, dosyayı yeniden eklemen için bekler. Kartı düzenlerken ajanın eklediği not da silinmez.",
-        "de": "Eine wiederholte Chat-Nachricht nimmt ihre Bilder mit. Bearbeitest du eine mit PDF, wartet sie, bis du die Datei wieder anhängst. Was ein Agent auf eine Karte schreibt, während du sie bearbeitest, bleibt erhalten.",
-        "es": "Al reintentar un mensaje del chat también van sus imágenes. Si editas uno que llevaba un PDF, espera a que vuelvas a añadir el archivo. Y se conserva lo que un agente escribe en una tarjeta mientras la editas.",
-        "ru": "При повторной отправке сообщения в чате уходят и картинки. Если изменить сообщение с PDF, оно подождёт, пока вы снова добавите файл. А то, что агент дописал в карточку, пока вы её правите, не пропадает.",
-        "ja": "チャットのメッセージを再試行すると画像も送られます。PDF 付きのメッセージを編集したときは、ファイルを付け直すまで送られずに待ちます。カードの編集中にエージェントが書き足したメモも残ります。",
-        "zh-Hans": "重试对话消息时会带上图片。编辑带有 PDF 的消息时，它会等你重新添加文件后再发送。你编辑卡片时智能体写下的备注也会保留。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Misplaced signatures in mail drafts, fixed",
-        "tr": "Posta taslaklarında imzanın yanlış yere gelmesi düzeltildi",
-        "de": "Falsch platzierte Signatur in Mail-Entwürfen behoben",
-        "es": "Corregida la firma fuera de sitio en los borradores",
-        "ru": "Исправлено место подписи в черновиках писем",
-        "ja": "メールの下書きで署名の位置がずれる問題を修正",
-        "zh-Hans": "修复邮件草稿中签名位置不对"
-      },
-      "body": {
-        "en": "Open a draft again and send it: your signature now stands above the mail you're answering, not under it. A sent mail no longer shows up twice in Sent.",
-        "tr": "Bir taslağı yeniden açıp gönderdiğinde imzan yanıtladığın postanın altında değil, üstünde durur. Gönderdiğin posta da Gönderilenler'de iki kez görünmez.",
-        "de": "Öffnest du einen Entwurf wieder und sendest ihn, steht deine Signatur jetzt über der Mail, auf die du antwortest, nicht darunter. Gesendete Mails stehen nicht mehr doppelt unter Gesendet.",
-        "es": "Si abres de nuevo un borrador y lo envías, tu firma queda encima del correo que respondes, no debajo. Un correo enviado ya no sale dos veces en Enviados.",
-        "ru": "Откройте черновик снова и отправьте: подпись теперь стоит над письмом, на которое вы отвечаете, а не под ним. Письма больше не двоятся в «Отправленных».",
-        "ja": "下書きを開き直して送ると、署名は返信元のメールの下ではなく上に入ります。送ったメールが送信済みに二重に並ぶこともなくなりました。",
-        "zh-Hans": "重新打开草稿并发送时，签名会放在你回复的邮件上方，而不是下方。发出的邮件不再在“已发送”里出现两次。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Codex accounts shown as ready when they weren't, fixed",
-        "tr": "Hazır olmayan Codex hesaplarının hazır görünmesi düzeltildi",
-        "de": "Codex-Konten, die zu Unrecht als bereit galten, behoben",
-        "es": "Corregidas las cuentas de Codex que parecían listas sin estarlo",
-        "ru": "Исправлено: аккаунты Codex казались готовыми раньше времени",
-        "ja": "準備できていない Codex アカウントが準備済みに見える問題を修正",
-        "zh-Hans": "修复未就绪的 Codex 账户显示为已就绪"
-      },
-      "body": {
-        "en": "With more than one Codex account, each now tells you about its own hook. And if its MCP servers couldn't be synced, Pitwall says so.",
-        "tr": "Birden çok Codex hesabın varsa her biri artık kendi hook'unun durumunu gösterir. MCP sunucuları eşitlenemediğinde Pitwall bunu söyler.",
-        "de": "Hast du mehrere Codex-Konten, zeigt jetzt jedes den Stand seines eigenen Hooks. Und wenn sich seine MCP-Server nicht abgleichen ließen, sagt Pitwall es dir.",
-        "es": "Si tienes más de una cuenta de Codex, cada una muestra ahora el estado de su propio hook. Y si no se pudieron sincronizar sus servidores MCP, Pitwall te lo dice.",
-        "ru": "Если аккаунтов Codex несколько, каждый теперь показывает состояние своего хука. А если его MCP-серверы не удалось синхронизировать, Pitwall об этом скажет.",
-        "ja": "Codex アカウントが複数あるとき、それぞれが自分のフックの状態を示すようになりました。MCP サーバーを同期できなかったときは、Pitwall がそう伝えます。",
-        "zh-Hans": "有多个 Codex 账户时，每个账户现在都显示自己的 Hook 状态。如果 MCP 服务器没能同步，Pitwall 会告诉你。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Approvals that vanished from the checkpoint, fixed",
-        "tr": "Kontrol noktasında kaybolan onaylar düzeltildi",
-        "de": "Verschwundene Freigaben am Checkpoint behoben",
-        "es": "Corregidas las aprobaciones que desaparecían del punto de control",
-        "ru": "Исправлено исчезновение одобрений на контрольной точке",
-        "ja": "チェックポイントから承認が消える問題を修正",
-        "zh-Hans": "修复检查点里的批准消失"
-      },
-      "body": {
-        "en": "When GitHub or Bitbucket can't be reached for a moment, your pull request keeps its approvals, and you aren't told about them a second time.",
-        "tr": "GitHub ya da Bitbucket'a kısa süre ulaşılamadığında pull request'inin onayları yerinde kalır, aynı onay sana ikinci kez bildirilmez.",
-        "de": "Sind GitHub oder Bitbucket kurz nicht erreichbar, behält dein Pull Request seine Freigaben, und du bekommst sie nicht ein zweites Mal gemeldet.",
-        "es": "Cuando no se puede llegar a GitHub o Bitbucket por un momento, tu pull request conserva sus aprobaciones y no te las avisa otra vez.",
-        "ru": "Если GitHub или Bitbucket ненадолго недоступны, одобрения вашего pull request остаются на месте, и о них не сообщают второй раз.",
-        "ja": "GitHub や Bitbucket に一時的につながらないときも、プルリクエストの承認は残り、同じ承認が二度知らされることもありません。",
-        "zh-Hans": "GitHub 或 Bitbucket 暂时连不上时，拉取请求的批准会保留，也不会再通知你一次。"
-      }
-    },
     {
       "kind": "new",
       "title": {
-        "en": "Before / After without typing addresses",
-        "tr": "Önce / Sonra artık adres istemiyor",
-        "de": "Vorher / Nachher ohne Adressen einzutippen",
-        "es": "Antes / Después sin escribir direcciones",
-        "ru": "«До / После» без ввода адресов",
-        "ja": "ビフォー / アフターでアドレスの入力が不要に",
-        "zh-Hans": "前后对比不用再输入地址"
+        "en": "Refresh a canvas with ⌘R",
+        "tr": "Tuvali ⌘R ile yenile",
+        "de": "Canvas mit ⌘R neu laden",
+        "es": "Actualiza un lienzo con ⌘R",
+        "ru": "Обновляйте холст по ⌘R",
+        "ja": "⌘Rでキャンバスを再読み込み",
+        "zh-Hans": "按 ⌘R 刷新画布"
       },
       "body": {
-        "en": "Turn it on for a project and the agent working on a card picks the pages it's about to change. You see them before and after when you review the card.",
-        "tr": "Projede açman yeter. Hangi sayfaların çekileceğini kartı yapan ajan seçer, sen incelerken önceki ve sonraki hallerini görürsün.",
-        "de": "Für ein Projekt einschalten genügt. Der Agent der Karte wählt die Seiten, die er ändern wird, und beim Prüfen siehst du sie vorher und nachher.",
-        "es": "Basta con activarlo en un proyecto. El agente de la tarjeta elige las páginas que va a cambiar y, al revisarla, las ves antes y después.",
-        "ru": "Достаточно включить это в проекте. Агент сам выберет страницы, которые изменит, а при проверке карточки вы увидите их до и после.",
-        "ja": "プロジェクトでオンにするだけです。カードのエージェントが変えるページを自分で選び、レビューのときに前と後を見比べられます。",
-        "zh-Hans": "在项目里打开就行。处理卡片的智能体会自己选出要修改的页面，审查卡片时就能看到前后的样子。"
+        "en": "Press ⌘R (Ctrl+R on Windows and Linux) to load the page again. Your picks and notes stay as they are.",
+        "tr": "⌘R'ye (Windows ve Linux'ta Ctrl+R) basınca sayfa baştan yüklenir. Seçimlerin ve notların yerinde kalır.",
+        "de": "Mit ⌘R (Strg+R unter Windows und Linux) lädst du die Seite neu. Deine Auswahl und Notizen bleiben.",
+        "es": "Pulsa ⌘R (Ctrl+R en Windows y Linux) para volver a cargar la página. Lo que elegiste y tus notas se quedan.",
+        "ru": "Нажмите ⌘R (Ctrl+R в Windows и Linux), и страница загрузится заново. Ваш выбор и заметки останутся.",
+        "ja": "⌘R（WindowsとLinuxではCtrl+R）でページを読み込み直せます。選んだ内容とメモはそのまま残ります。",
+        "zh-Hans": "按 ⌘R（Windows 和 Linux 上为 Ctrl+R）即可重新加载页面，你的选择和备注都会保留。"
       }
     }
   ]

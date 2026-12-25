@@ -79,6 +79,12 @@ export function closeChord(event: KeyboardEvent): boolean {
   return isMac ? event.metaKey && !event.ctrlKey && !event.shiftKey : event.ctrlKey && !event.metaKey;
 }
 
+/** ⌘R on macOS, Ctrl+R elsewhere: the canvas shown is read again. */
+export function reloadChord(event: KeyboardEvent): boolean {
+  if (event.code !== "KeyR" || event.altKey || event.shiftKey) return false;
+  return isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+}
+
 /** The terminal keys' modifiers, for `keys()`: `mod+Shift+T` reads `Ctrl+Shift+T`. */
 export const TERMINAL_MOD = isMac ? "mod" : "mod+Shift";
 

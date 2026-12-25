@@ -228,6 +228,18 @@ async function again(each: Tab, at: number): Promise<void> {
   }
 }
 
+let reloads = 0;
+
+/** ⌘R: the page of the canvas shown is read again from its file, scrolled where it was. What is
+ * picked and written beside it stays. One whose file couldn't be read is tried again. */
+export function reload(): void {
+  const each = tab.value;
+  if (!each) return;
+  if (!each.page) return void again(each, each.at);
+  each.ready = false;
+  each.src = `${each.page.url}?${each.page.stamp}-${++reloads}`;
+}
+
 /** The pages open, looked at every so often while the window shows: one whose file changed is read again. */
 const LOOK_MS = 1500;
 const FRESH_MS = 6000;
@@ -349,7 +361,7 @@ function mark(): void {
 /** Presses in the canvas shown, as its frame tells them: the user is at it, not only its page's script. */
 export const pressed = ref(0);
 
-export type FrameKey = "escape" | "send" | "toggle" | "close";
+export type FrameKey = "escape" | "send" | "toggle" | "close" | "reload";
 
 /** The keyboard is in the canvas shown: a key it tells of was pressed there, not made up while the
  * user types beside it. */
@@ -381,7 +393,7 @@ export function heard(event: MessageEvent): { key: FrameKey } | { question: stri
     if (typeof said.url === "string" && /^https?:\/\//i.test(said.url)) link.value = said.url.slice(0, 2000);
     return null;
   }
-  if (said.t === "key") return said.key === "escape" || said.key === "send" || said.key === "toggle" || said.key === "close" ? { key: said.key } : null;
+  if (said.t === "key") return said.key === "escape" || said.key === "send" || said.key === "toggle" || said.key === "close" || said.key === "reload" ? { key: said.key } : null;
   if (said.t !== "pick") return null;
   const view = viewOf(each);
   const question = each.questions.find((one) => one.id === said.q);

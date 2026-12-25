@@ -153,6 +153,7 @@
     else if (command && event.key === "Enter") key = "send";
     else if (command && event.shiftKey && event.code === "KeyL") key = "toggle";
     else if (command && !event.altKey && event.code === "KeyW") key = "close";
+    else if (command && !event.altKey && !event.shiftKey && event.code === "KeyR") key = "reload";
     if (!key) return;
     if (key !== "escape") event.preventDefault();
     if (!event.repeat) say({ t: "key", key });

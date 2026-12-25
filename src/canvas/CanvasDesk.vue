@@ -4,12 +4,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import Icon from "../components/Icon.vue";
 import { waitsOnUser } from "../lib/canvas";
 import { t } from "../lib/i18n";
-import { closeChord, isMac, keys } from "../lib/platform";
+import { closeChord, isMac, keys, reloadChord } from "../lib/platform";
 import { api, snapshot } from "../lib/store";
 import MailAsk from "../window/mail/MailAsk.vue";
 import CanvasDecisions from "./CanvasDecisions.vue";
 import CanvasList from "./CanvasList.vue";
-import { asking, atFrame, current, drawn, drop, failed, goTo, heard, holdFrame, link, listing, pickTab, shell, show, shut, tab, tabs, viewOf, type FrameKey, type Tab } from "./desk";
+import { asking, atFrame, current, drawn, drop, failed, goTo, heard, holdFrame, link, listing, pickTab, reload, shell, show, shut, tab, tabs, viewOf, type FrameKey, type Tab } from "./desk";
 
 /**
  * The canvases themselves, in their floating window (CanvasWin) or their own (CanvasApp): a page an
@@ -67,6 +67,7 @@ function onFrameKey(key: FrameKey): void {
   // keys send. On the button itself, the Space of a word being typed would press it.
   else if (key === "send") decisions.value?.take();
   else if (key === "toggle") shell.hide();
+  else if (key === "reload") reload();
   else if (current.value !== null) shut(current.value);
 }
 
@@ -93,6 +94,9 @@ function onKey(event: KeyboardEvent): void {
     if (event.repeat) return;
     asking.value = null;
     shell.hide();
+  } else if (reloadChord(event)) {
+    event.preventDefault();
+    if (!event.repeat) reload();
   } else if (closeChord(event)) {
     event.preventDefault();
     if (event.repeat) return;

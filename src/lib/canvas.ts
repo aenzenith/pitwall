@@ -63,6 +63,8 @@ type Here = {
   place(): number | null;
   /** ⌘W: the canvas shown closes, the window with the last one. */
   close(): void;
+  /** ⌘R: the page of the canvas shown is read again. */
+  reload(): void;
 };
 let here: Here | null = null;
 /** Asked for before it was there. */
