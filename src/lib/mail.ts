@@ -285,12 +285,14 @@ export function openForward(body: MailBody, quote: string): void {
 
 /** The mail as it goes: the text written, then (a reply's, a forward's) the original's words quoted
  * in Markdown under a line naming who wrote them and when. On a send, the account's signature goes
- * between the two, below `-- `, where the core finds it and puts none of its own. A draft keeps the
- * quote and no signature. The composer itself keeps the text alone, so a send taken back comes back
+ * between the two, below `-- `, where the core finds it and puts none of its own; so it does in a
+ * draft opened again, whose text holds its quote (`signedOver`). A draft keeps the quote and no
+ * signature. The composer itself keeps the text alone, so a send taken back comes back
  * as it was written. The draft's own fields (its `draftId`, its `messageId`) go back as they came. */
 export function composed(box: Composer, sending: boolean): MailDraft {
   const quote = box.quote;
-  if (!quote?.text.trim()) return { ...box.draft };
+  const signature = sending ? (accountView(box.draft.account)?.signature.trim() ?? "") : "";
+  if (!quote?.text.trim()) return { ...box.draft, markdown: signature ? signedOver(box.draft.markdown, signature) : box.draft.markdown };
   const head = t(box.draft.forward ? "mail.compose.forwardHead" : "mail.compose.quoteHead", { name: quote.from, when: fullWhen(quote.date) });
   // Two spaces end each quoted line: the HTML part keeps its line breaks.
   const quoted = quote.text
@@ -298,12 +300,47 @@ export function composed(box: Composer, sending: boolean): MailDraft {
     .split("\n")
     .map((line) => (line.trim() ? `> ${line.replace(/\s+$/, "")}  ` : ">"))
     .join("\n");
-  const signature = sending ? (accountView(box.draft.account)?.signature.trim() ?? "") : "";
   const parts = [box.draft.markdown.replace(/\s+$/, "")];
   if (signature) parts.push(`-- \n${signature}`);
   parts.push(`${head}\n\n${quoted}`);
   return { ...box.draft, markdown: parts.filter(Boolean).join("\n\n") };
 }
+
+/** A text that ends with the quote `composed` put under it (its line naming who wrote, then quoted
+ * lines alone), with the signature over that line; any other text, or one signed there already, as
+ * it is: the core signs it at its end. */
+function signedOver(markdown: string, signature: string): string {
+  const lines = markdown.trimEnd().split("\n");
+  let head = lines.length - 1;
+  while (head >= 0 && (!lines[head].trim() || lines[head].startsWith(">"))) head -= 1;
+  const heads: Key[] = ["mail.compose.quoteHead", "mail.compose.forwardHead"];
+  if (head < 0 || head === lines.length - 1 || !heads.some((key) => headOf(key).test(lines[head]))) return markdown;
+  const above = lines.slice(0, head).join("\n").trimEnd();
+  if (signedIn(above, signature)) return markdown;
+  return [above, `-- \n${signature}`, lines.slice(head).join("\n")].filter(Boolean).join("\n\n");
+}
+
+/** The line over a quote, whoever wrote it and whenever. */
+function headOf(key: Key): RegExp {
+  const words = t(key, { name: "\0", when: "\0" }).split("\0");
+  return new RegExp(`^${words.map((each) => each.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`);
+}
+
+/** The signature stands in the text below its `-- ` already, told by its letters and digits alone:
+ * the editor writes the marks around them its own way (`_Ada_` as `*Ada*`, an address as a link, the
+ * `-- ` as `\--` or into a heading). The core tells it the same way (compose.rs, `signed`). */
+function signedIn(text: string, signature: string): boolean {
+  const lines = unescaped(text).split("\n");
+  const said = letters(unescaped(signature));
+  if (!said) return `\n${lines.join("\n")}`.includes(`\n--\n${unescaped(signature)}`);
+  return lines.some((line, at) => /^(--|#+ --( .*)?)$/.test(line) && letters(lines.slice(at).join("\n")).startsWith(said));
+}
+
+/** A text's words without what the editor writes them with: its `\`, the spaces at a line's end. */
+const unescaped = (text: string): string => text.replace(/\\/g, "").replace(/[^\S\n]+$/gm, "");
+
+/** A text's letters and digits, a link's words alone counted. */
+const letters = (text: string): string => text.replace(/\[([^[\]]*)\]\([^()]*\)/g, "$1").replace(/[^\p{L}\p{N}]/gu, "");
 
 /** What was typed into an address line, as chips: the addresses that are whole go in, the rest stays
  * typed. False when something typed isn't an address. */

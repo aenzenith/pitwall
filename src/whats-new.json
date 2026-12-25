@@ -128,6 +128,27 @@
       }
     },
     {
+      "kind": "fix",
+      "title": {
+        "en": "Misplaced signatures in mail drafts, fixed",
+        "tr": "Posta taslaklarında imzanın yanlış yere gelmesi düzeltildi",
+        "de": "Falsch platzierte Signatur in Mail-Entwürfen behoben",
+        "es": "Corregida la firma fuera de sitio en los borradores",
+        "ru": "Исправлено место подписи в черновиках писем",
+        "ja": "メールの下書きで署名の位置がずれる問題を修正",
+        "zh-Hans": "修复邮件草稿中签名位置不对"
+      },
+      "body": {
+        "en": "Open a draft again and send it: your signature now stands above the mail you're answering, not under it. A sent mail no longer shows up twice in Sent.",
+        "tr": "Bir taslağı yeniden açıp gönderdiğinde imzan yanıtladığın postanın altında değil, üstünde durur. Gönderdiğin posta da Gönderilenler'de iki kez görünmez.",
+        "de": "Öffnest du einen Entwurf wieder und sendest ihn, steht deine Signatur jetzt über der Mail, auf die du antwortest, nicht darunter. Gesendete Mails stehen nicht mehr doppelt unter Gesendet.",
+        "es": "Si abres de nuevo un borrador y lo envías, tu firma queda encima del correo que respondes, no debajo. Un correo enviado ya no sale dos veces en Enviados.",
+        "ru": "Откройте черновик снова и отправьте: подпись теперь стоит над письмом, на которое вы отвечаете, а не под ним. Письма больше не двоятся в «Отправленных».",
+        "ja": "下書きを開き直して送ると、署名は返信元のメールの下ではなく上に入ります。送ったメールが送信済みに二重に並ぶこともなくなりました。",
+        "zh-Hans": "重新打开草稿并发送时，签名会放在你回复的邮件上方，而不是下方。发出的邮件不再在“已发送”里出现两次。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "Before / After without typing addresses",

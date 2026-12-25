@@ -26,12 +26,12 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("./checkpoint", () => ({ pageAsked: vi.fn() }));
 vi.mock("./day", () => ({ clock: vi.fn(), dayName: vi.fn() }));
 vi.mock("./fileEdit", async () => ({ beside: { count: (await import("vue")).ref(0), settle: null } }));
-vi.mock("./i18n", async () => ({ language: (await import("vue")).ref("en"), t: (key: string) => key }));
+vi.mock("./i18n", async () => ({ language: (await import("vue")).ref("en"), t: (key: string, params?: Record<string, string>) => (key === "mail.compose.quoteHead" ? `On ${params?.when}, ${params?.name} wrote:` : key) }));
 vi.mock("./mailHtml", () => ({ mailText: vi.fn() }));
 vi.mock("./store", async () => ({ api, snapshot: (await import("vue")).ref(null) }));
 
 import { beside } from "./fileEdit";
-import { composer, hasWords, keepDraft, outbox, quitAsk, unkept, type Composer } from "./mail";
+import { composed, composer, hasWords, keepDraft, mailView, outbox, quitAsk, unkept, type Composer } from "./mail";
 
 function written(markdown: string, to = ""): Composer {
   const draft = { nonce: "n", account: "acc", to: [], cc: [], bcc: [], subject: "", markdown, attachments: [] };
@@ -74,6 +74,40 @@ describe("a composer saved as a draft", () => {
     expect(await keeping).toBe(false);
     expect(box.typed.to).toBe("alice@");
     expect(hasWords(box) && unkept(box)).toBe(true);
+  });
+});
+
+describe("a draft opened again", () => {
+  const quote = "On 24 Dec 2026, Bob wrote:\n\n> Are you in?  \n>\n> Bob";
+  const sent = (markdown: string) => composed(written(markdown), true).markdown;
+  const sign = (signature: string) => {
+    mailView.value = { accounts: [{ id: "acc", signature }] } as typeof mailView.value;
+  };
+  beforeEach(() => sign("Ada\nAcme"));
+
+  it("is signed over the quote it holds, once", () => {
+    const signed = `I am.\n\n-- \nAda\nAcme\n\n${quote}`;
+    expect(sent(`I am.\n\n${quote}`)).toBe(signed);
+    // A send taken back holds the signature already, and the editor writes its line another way.
+    expect(sent(signed)).toBe(signed);
+    const edited = signed.replace("-- \n", "\\--\n");
+    expect(sent(edited)).toBe(edited);
+  });
+
+  it.each([
+    ["_Ada_", "\\--\n*Ada*"],
+    ["Ada\n* one\n* two", "\\--\nAda\n\n- one\n- two"],
+    ["Ada <ada@acme.com>", "\\--\nAda [ada@acme.com](mailto:ada@acme.com)"],
+    ["Ada\n---\nAcme", "## -- Ada\n\nAcme"],
+  ])("knows the signature %j as the editor writes it", (signature, edited) => {
+    sign(signature);
+    expect(sent(`I am.\n\n${edited}\n\n${quote}`)).toBe(`I am.\n\n${edited}\n\n${quote}`);
+    expect(sent(`I am.\n\n-- \nBob\n\n${quote}`)).toContain(`\n\n-- \n${signature}\n\n${quote}`);
+  });
+
+  it("is left to the core to sign when it doesn't end with that quote", () => {
+    for (const text of ["I am.", "As the song goes:\n\n> la la", `I am.\n\n${quote}\n\nSee above.`]) expect(sent(text)).toBe(text);
+    expect(composed(written(`I am.\n\n${quote}`), false).markdown).toBe(`I am.\n\n${quote}`);
   });
 });
 

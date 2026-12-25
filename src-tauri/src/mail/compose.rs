@@ -1,6 +1,7 @@
 //! A message made from what the composer holds: Markdown as HTML and as plain text
 //! (multipart/alternative), the signature below it, the answered thread's headers, attachments.
 
+use std::sync::LazyLock;
 use std::time::SystemTime;
 
 use lettre::address::Envelope;
@@ -8,6 +9,7 @@ use lettre::message::header::ContentType;
 use lettre::message::{Attachment as Part, Mailbox, MultiPart};
 use lettre::{Address, Message};
 use mail_parser::{AddressList, MessageParser};
+use regex::Regex;
 
 use super::{bare_id, hex, names, random_bytes, Addr, Problem};
 
@@ -63,10 +65,32 @@ fn lf(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// The signature already stands at the text's end, below its `-- ` or as its last lines.
+/// A link as Markdown writes it, its words apart.
+static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[([^\[\]]*)\]\([^()]*\)").unwrap());
+/// A signature's `-- `, as it is or as the composer's editor writes it into a heading.
+static SIGN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(--|#+ --( .*)?)$").unwrap());
+
+/// A text's letters and digits, a link's words alone counted.
+fn letters(text: &str) -> String {
+    LINK.replace_all(text, "$1").chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// The signature already stands at the text's end or below its `-- `. There it is told by its
+/// letters and digits alone: the composer's editor writes the marks around them its own way
+/// (`_Ada_` as `*Ada*`, an address as a link, the `-- ` as `\--`). The page tells it the same way
+/// (lib/mail `signedIn`).
 fn signed(body: &str, signature: &str) -> bool {
-    let body = body.trim_end();
-    body.ends_with(signature) || body.contains(&format!("-- \n{signature}"))
+    let plain = |text: &str| text.lines().map(|line| line.trim_end().replace('\\', "")).collect::<Vec<_>>().join("\n");
+    let (body, signature) = (plain(body.trim_end()), plain(signature));
+    if body.ends_with(&signature) {
+        return true;
+    }
+    let said = letters(&signature);
+    if said.is_empty() {
+        return format!("\n{body}").contains(&format!("\n--\n{signature}"));
+    }
+    let lines: Vec<&str> = body.lines().collect();
+    (0..lines.len()).any(|at| SIGN.is_match(lines[at]) && letters(&lines[at..].join("\n")).starts_with(&said))
 }
 
 /// The HTML part's page around what the Markdown made.
@@ -242,6 +266,28 @@ pub(super) fn addrs(list: Option<AddressList>) -> Vec<Addr> {
     .unwrap_or_default()
 }
 
+/// A signature's `-- ` right under a line of words, as another app may write it, would make that
+/// line a heading in Markdown: an empty line goes between them. Code between fences stays as it is.
+fn parted(text: &str) -> String {
+    let mut lines: Vec<&str> = Vec::new();
+    // The mark and the length of the fence the lines stand in.
+    let mut code: Option<(char, usize)> = None;
+    for line in text.split('\n') {
+        let mark = line.trim_start().chars().next().filter(|c| matches!(c, '`' | '~'));
+        let fence = mark.map(|mark| (mark, line.trim_start().chars().take_while(|c| *c == mark).count())).filter(|(_, many)| *many >= 3);
+        match (code, fence) {
+            (None, _) => code = fence,
+            (Some((open, least)), Some((mark, many))) if mark == open && many >= least => code = None,
+            _ => {}
+        }
+        if code.is_none() && line == "-- " && lines.last().is_some_and(|above| !above.trim().is_empty()) {
+            lines.push("");
+        }
+        lines.push(line);
+    }
+    lines.join("\n")
+}
+
 pub fn parse_draft(raw: &[u8]) -> Option<Parsed> {
     let message = MessageParser::new().parse(raw)?;
     let plain = message.text_body().find(|part| part.is_content_type("text", "plain")).and_then(|part| part.text());
@@ -254,7 +300,7 @@ pub fn parse_draft(raw: &[u8]) -> Option<Parsed> {
         cc: addrs(message.cc()),
         bcc: addrs(message.bcc()),
         subject: message.subject().unwrap_or("").to_string(),
-        markdown: markdown.strip_suffix('\n').unwrap_or(&markdown).to_string(),
+        markdown: parted(markdown.strip_suffix('\n').unwrap_or(&markdown)),
         in_reply_to: message.in_reply_to().and_then(|list| list.first().map(|id| bare_id(id).to_string())),
         references: message.references().map(|list| list.iter().map(|id| bare_id(id).to_string()).collect()).unwrap_or_default(),
         attachments: super::imap::files_of(&message).into_iter().map(|(part, data)| Attachment { name: names::safe_file_name(&part.name), mime: part.mime, data }).collect(),
@@ -313,5 +359,33 @@ mod tests {
         // The plain part is the Markdown as typed, the signature below it.
         let plain = message.body_text(0).unwrap().replace("\r\n", "\n");
         assert!(plain.contains("<script>alert(1)</script>") && plain.trim_end().ends_with("-- \nAda"), "{plain}");
+    }
+
+    /// A draft another app wrote, opened and sent: no line of it becomes a heading for the `-- `
+    /// under it, and a signature it holds isn't put a second time, edited here or not.
+    #[test]
+    fn a_draft_with_a_signature_goes_as_it_was_written() {
+        let parsed = parse_draft(b"From: ada@acme.com\r\nSubject: Plan\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello Bob\r\n-- \r\nAda\r\n").unwrap();
+        assert_eq!(parsed.markdown, "Hello Bob\n\n-- \nAda");
+        assert!(!markdown_html(&parsed.markdown).contains("<h"), "{}", markdown_html(&parsed.markdown));
+
+        let code = "```\nfoo\n-- \nbar\n```";
+        assert_eq!(parted(code), code);
+
+        // Each signature, and the lines the editor makes of its `-- ` and it.
+        for (signature, edited) in [
+            ("Ada", "-- \nAda"),
+            ("Ada", "\\--\nAda"),
+            ("_Ada_", "\\--\n*Ada*"),
+            ("Ada\n* one\n* two", "\\--\nAda\n\n- one\n- two"),
+            ("Ada <ada@acme.com>", "\\--\nAda [ada@acme.com](mailto:ada@acme.com)"),
+            ("Ada\n---\nAcme", "## -- Ada\n\nAcme"),
+        ] {
+            let body = format!("Hello Bob\n\n{edited}\n\n> hi");
+            let sent = build(&Outgoing { markdown: body.clone(), signature: signature.to_string(), ..outgoing() }, false).unwrap();
+            let message = MessageParser::new().parse(&sent.bytes).unwrap();
+            assert_eq!(message.body_text(0).unwrap().replace("\r\n", "\n").trim_end(), body, "{signature}");
+        }
+        assert!(!signed("Hello Bob\n\n-- \nBob", "Ada") && !signed("Hello Bob, Ada here\n\n> hi", "Ada"));
     }
 }

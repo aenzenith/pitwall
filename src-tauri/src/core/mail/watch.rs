@@ -278,6 +278,15 @@ impl Core {
         }
     }
 
+    /// `mail_append` of a message that may be in the folder already (one whose first APPEND ended
+    /// without its answer): appended only once a look for its Message-ID found none.
+    pub(super) fn mail_append_missing(&self, account: &str, folder: &str, built: &engine::compose::Built) -> Result<(), Problem> {
+        if self.mail_work(account, |imap| imap.find(folder, &built.message_id))?.is_some() {
+            return Ok(());
+        }
+        self.mail_append(account, folder, built, false).map(|_| ())
+    }
+
     /// A folder found made anew (its UIDVALIDITY changed): what is held of it named other
     /// messages, and goes; the watcher reads the INBOX again as it next looks at it.
     pub(super) fn mail_drop_folder(&self, account: &str, folder: &str) {

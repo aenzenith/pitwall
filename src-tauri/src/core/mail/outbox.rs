@@ -812,7 +812,7 @@ impl Core {
             if self.mail_account_on(&copy.account).is_err() {
                 continue;
             }
-            if self.mail_append(&copy.account, &copy.folder, &copy.built, false).is_err() {
+            if self.mail_append_missing(&copy.account, &copy.folder, &copy.built).is_err() {
                 copy.tries += 1;
                 if copy.tries < SENT_TRIES {
                     left.push(copy);

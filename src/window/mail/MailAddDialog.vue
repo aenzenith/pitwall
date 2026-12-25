@@ -137,6 +137,12 @@ const smtp = ref<{ host: string; port: string; security: MailServer["security"] 
 const note = ref<MailPreset["note"] | null>(null);
 const addressInput = ref<HTMLInputElement | null>(null);
 let presetAsk = 0;
+/** The servers as they were last filled in here: once they differ, they were typed by hand, and the
+ * address no longer changes them. */
+let filled = servers();
+function servers(): string {
+  return JSON.stringify([imap.value, smtp.value]);
+}
 /** Whose servers the form holds: IMAP's own (from the address), or Google's or Microsoft's, taken
  * over IMAP by a build without their sign-in. */
 const road = ref<MailProvider>("imap");
@@ -148,6 +154,7 @@ function takeRoad(id: MailProvider): void {
   road.value = id;
   imap.value = { host: "", port: "993", security: "tls" };
   smtp.value = { host: "", port: "465", security: "tls" };
+  filled = servers();
   note.value = null;
   void preset(id === "google" ? "@gmail.com" : id === "microsoft" ? "@outlook.com" : undefined);
 }
@@ -178,8 +185,10 @@ async function preset(of?: string): Promise<void> {
     if (mine !== presetAsk || gone) return;
     if (of === undefined && road.value !== "imap" && found.provider !== road.value) return;
     note.value = found.note ?? null;
+    if (servers() !== filled) return;
     if (found.imap) imap.value = { host: found.imap.host, port: String(found.imap.port), security: found.imap.security };
     if (found.smtp) smtp.value = { host: found.smtp.host, port: String(found.smtp.port), security: found.smtp.security };
+    filled = servers();
   } catch {
     // No preset: the servers are typed by hand.
   }
