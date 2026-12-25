@@ -62,6 +62,14 @@ export type QueuedMessage = {
   uuid: string;
   text: string;
   priority: "next" | "now" | "later";
+  /** Its pictures, shown on its row and in its editor (page memory only). */
+  images: { mediaType: string; data: string }[];
+  /** What else goes with it: its documents, and its pictures whose data was left out. */
+  attached: number;
+  /** How many of `attached` are pictures whose data was left out, until it is had. */
+  omitted: number;
+  /** A `!` run's output goes with it, which the window never sees. */
+  carried: boolean;
   /** Whatever goes with it can be sent again from the page (its pictures' data, no document and
    * no `!` run's output), so a double-click may edit it. */
   editable?: boolean;

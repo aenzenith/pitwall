@@ -15,7 +15,7 @@ import { computed, markRaw, reactive, ref, shallowReactive, watch } from "vue";
 import { panelAway, revealTab } from "../panel";
 import { api, panelPlaces, snapshot } from "../store";
 import type { TerminalView } from "../types";
-import { draftOf, forgetDraft } from "./composer";
+import { draftOf, forgetDraft, newKey } from "./composer";
 import { startChat } from "./open";
 import { turnOutcome } from "./outcome";
 import { CHAT_ATTACH, CHAT_CONTEXT, type ChatAttach, type ChatContext, type ComposerApi, type PlanMode, type PlanNotes, type QueuedMessage } from "./ui";
@@ -349,12 +349,12 @@ type Inner = {
   fetching: Promise<void> | null;
   /** The ids TaskCreate gave, for TaskUpdate (the Task* to-do tools). */
   taskList: Map<string, TodoItem>;
-  /** Pictures of queued messages, until they come out of the queue (page memory only). */
-  pendingUsers: Map<string, { images: { mediaType: string; data: string }[]; documents: number; omitted: number }>;
   /** The queued messages this page asked the CLI to give back to be edited, until it answered
    * (`askBack`): the core's word that it did (`withdrawn`), which may come first, leaves their rows
    * to be held. */
   askingBack: Set<string>;
+  /** Those of them the CLI said it gave back, its answer still to come: held whatever comes of it. */
+  givenBack: Set<string>;
   /** A `!` run ended since the last message: the core puts what it printed before the next one's
    * text, which the window never sees, so that message can't be sent again whole. */
   carried: boolean;
@@ -405,8 +405,8 @@ function freshInner(): Inner {
     counted: new Set(),
     fetching: null,
     taskList: new Map(),
-    pendingUsers: new Map(),
     askingBack: new Set(),
+    givenBack: new Set(),
     carried: false,
     turnError: null,
   };
@@ -573,12 +573,12 @@ function ended(exit: ChatExit): void {
 }
 
 /** The process is gone: nothing waits on the user, nothing it held runs on, and what waited in its
- * queue will never run. A message held to be edited isn't lost: its words go into the composer. */
+ * queue will never run. A message held to be edited, or asked back to be, isn't lost: it goes into
+ * the composer. */
 function closeOut(model: ChatModel, inner: Inner): void {
   model.pending = [];
-  for (const each of model.queued) if (each.held !== undefined) keepInDraft(model.id, each.held);
+  for (const each of model.queued) if (each.held !== undefined || inner.askingBack.has(each.uuid)) keepInDraft(model.id, each.held ?? each.text, each.images);
   model.queued = [];
-  inner.pendingUsers.clear();
   settleAll(model, inner, "exited");
 }
 
@@ -750,6 +750,9 @@ function apply(model: ChatModel, inner: Inner, frame: ChatFrame, live: boolean):
       const uuid = str((frame as { command_uuid?: unknown }).command_uuid);
       const state = str((frame as { state?: unknown }).state);
       if (!uuid || state === "queued") return;
+      // Given back, not begun: told before the CLI answers the edit or the × that asked for it. Read
+      // as begun, a message being edited went into the conversation as if it had been sent.
+      if (state === "cancelled") return takenBack(model, inner, [uuid]);
       unqueue(model, inner, uuid, live ? Date.now() : null);
       return;
     }
@@ -798,8 +801,9 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
       // Sent while a turn runs (now, or at that point of the frames read again): it waits in the
       // CLI's queue until its lifecycle says it began.
       if ((model.state === "running" || model.state === "requires_action") && priority !== "now" && !inner.users.has(uuid)) {
-        if (!model.queued.some((each) => each.uuid === uuid)) model.queued.push({ uuid, text, priority, editable: !documents && !carried });
-        inner.pendingUsers.set(uuid, { images, documents, omitted });
+        if (model.queued.some((each) => each.uuid === uuid)) return;
+        const row = push(model.queued, { uuid, text, priority, images: images.map((image) => markRaw(image)), attached: documents, omitted, carried, editable: !documents && !carried } as QueuedMessage);
+        if (omitted) fetchPictures(model.id, row);
         return;
       }
       addUser(model, inner, { uuid, text, images, attached: documents, omitted, time: live ? Date.now() : null });
@@ -853,7 +857,6 @@ function unsent(model: ChatModel, inner: Inner, frame: { [key: string]: unknown 
       }
       inner.users.delete(uuid);
     }
-    inner.pendingUsers.delete(uuid);
   }
   model.queued = model.queued.filter((each) => !uuids.includes(each.uuid));
   const text = str(frame.text) ?? "";
@@ -867,11 +870,13 @@ function unsent(model: ChatModel, inner: Inner, frame: { [key: string]: unknown 
  * the core says to every window and to one that reads the chat again: out of the queue, but for
  * one this page holds to be edited, or asked back to be. */
 function withdrawn(model: ChatModel, inner: Inner, frame: { [key: string]: unknown }): void {
-  const uuids = Array.isArray(frame.uuids) ? frame.uuids.filter((each): each is string => typeof each === "string") : [];
-  const gone = model.queued.filter((each) => uuids.includes(each.uuid) && each.held === undefined && !inner.askingBack.has(each.uuid)).map((each) => each.uuid);
-  if (!gone.length) return;
-  model.queued = model.queued.filter((each) => !gone.includes(each.uuid));
-  for (const uuid of gone) inner.pendingUsers.delete(uuid);
+  takenBack(model, inner, Array.isArray(frame.uuids) ? frame.uuids.filter((each): each is string => typeof each === "string") : []);
+}
+
+function takenBack(model: ChatModel, inner: Inner, uuids: string[]): void {
+  for (const uuid of uuids) if (inner.askingBack.has(uuid)) inner.givenBack.add(uuid);
+  const stays = (each: QueuedMessage) => !uuids.includes(each.uuid) || each.held !== undefined || inner.askingBack.has(each.uuid);
+  if (!model.queued.every(stays)) model.queued = model.queued.filter(stays);
 }
 
 /** A queued message began (or was taken into the turn): out of the queue, into the conversation. */
@@ -880,9 +885,7 @@ function unqueue(model: ChatModel, inner: Inner, uuid: string, time: number | nu
   // One held to be edited is out of the CLI's queue: nothing the CLI says of it moves it.
   if (at < 0 || model.queued[at].held !== undefined) return;
   const [queued] = model.queued.splice(at, 1);
-  const extra = inner.pendingUsers.get(uuid);
-  inner.pendingUsers.delete(uuid);
-  addUser(model, inner, { uuid, text: queued.text, images: extra?.images ?? [], attached: extra?.documents ?? 0, omitted: extra?.omitted ?? 0, time });
+  addUser(model, inner, { uuid, text: queued.text, images: queued.images, attached: queued.attached, omitted: queued.omitted, time });
 }
 
 /** Messages the core says it took out of the queue (an interrupt that cancelled them, a cancel). */
@@ -890,8 +893,6 @@ export function dropQueued(id: number, uuids: string[]): void {
   const model = models.get(id);
   if (!model) return;
   model.queued = model.queued.filter((each) => !uuids.includes(each.uuid));
-  const inner = inners.get(id);
-  for (const uuid of uuids) inner?.pendingUsers.delete(uuid);
 }
 
 /** A queued message is being asked back from the CLI to be edited (`askedBack` once it answered).
@@ -904,7 +905,10 @@ export function askBack(id: number, uuid: string): boolean {
 }
 
 export function askedBack(id: number, uuid: string): void {
-  inners.get(id)?.askingBack.delete(uuid);
+  const inner = inners.get(id);
+  inner?.askingBack.delete(uuid);
+  // The answer never came, but the CLI no longer has the message: it is the user's to send.
+  if (inner?.givenBack.delete(uuid)) holdQueued(id, uuid);
 }
 
 /** A queued message the CLI gave back to be edited (`cancel_async_message` said `cancelled`): it
@@ -927,20 +931,21 @@ export function editHeld(id: number, uuid: string, text: string): void {
  * own words when null), its pictures and its priority. */
 export function releaseHeld(id: number, uuid: string, text: string | null): ChatOutgoing | null {
   const model = models.get(id);
-  const inner = inners.get(id);
   const row = model?.queued.find((each) => each.uuid === uuid);
-  if (!model || !inner || !row || row.held === undefined) return null;
+  if (!model || !row || row.held === undefined) return null;
   model.queued = model.queued.filter((each) => each.uuid !== uuid);
-  const extra = inner.pendingUsers.get(uuid);
-  inner.pendingUsers.delete(uuid);
-  return { text: text ?? row.text, images: extra?.images ?? [], documents: [], priority: row.priority, pasted: false };
+  return { text: text ?? row.text, images: row.images, documents: [], priority: row.priority, pasted: false };
 }
 
-/** Words that didn't go back in the composer before what it holds, as `unsent` puts them, unless
- * it holds them already. */
-export function keepInDraft(id: number, text: string): void {
-  if (!text.trim()) return;
+/** Words that didn't go back in the composer before what it holds, as `unsent` puts them, and their
+ * pictures, unless it holds them already. */
+export function keepInDraft(id: number, text: string, images: QueuedMessage["images"] = []): void {
   const draft = draftOf(id);
+  for (const image of images) {
+    if (draft.attachments.some((each) => each.kind === "image" && each.data === image.data)) continue;
+    draft.attachments.push({ kind: "image", key: newKey(), mediaType: image.mediaType, data: image.data, name: "image", scaled: false });
+  }
+  if (!text.trim()) return;
   if (draft.text.includes(text)) return;
   draft.text = draft.text.trim() ? `${text}\n\n${draft.text}` : text;
 }
@@ -975,9 +980,9 @@ function addUser(model: ChatModel, inner: Inner, from: { uuid: string | null; te
 
 /** The messages of each chat whose pictures are asked for next, together: a log is read once for
  * all the messages a page of turns brought. */
-const unpictured = new Map<number, UserEntry[]>();
+const unpictured = new Map<number, (UserEntry | QueuedMessage)[]>();
 
-function fetchPictures(id: number, entry: UserEntry): void {
+function fetchPictures(id: number, entry: UserEntry | QueuedMessage): void {
   const waiting = unpictured.get(id);
   if (waiting) {
     waiting.push(entry);
@@ -998,6 +1003,7 @@ function fetchPictures(id: number, entry: UserEntry): void {
       each.images = images.map((image) => markRaw(image));
       each.attached -= each.omitted;
       each.omitted = 0;
+      if ("editable" in each) each.editable = !each.attached && !each.carried;
     }
   });
 }

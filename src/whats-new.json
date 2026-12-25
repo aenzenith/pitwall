@@ -21,6 +21,27 @@
         "ja": "カードのCUタグをクリックすると、ブラウザではなくPitwallでタスクが開きます。カードの編集画面にも、タスクを開くボタンがあります。",
         "zh-Hans": "点击卡片上的 CU 标签，任务会直接在 Pitwall 里打开，不再跳到浏览器。编辑卡片时也有按钮可以打开它。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Queued messages wait while you edit them",
+        "tr": "Sıradaki mesaj düzenlenirken bekliyor",
+        "de": "Wartende Nachrichten bleiben beim Bearbeiten stehen",
+        "es": "Los mensajes en cola esperan mientras los editas",
+        "ru": "Сообщение в очереди ждёт, пока вы его правите",
+        "ja": "待機中のメッセージは編集が終わるまで待ちます",
+        "zh-Hans": "编辑排队消息时，它会等你改完"
+      },
+      "body": {
+        "en": "In a chat, a queued message you're editing goes only once you're done with it. Its pictures now show too, in the queue and while you edit.",
+        "tr": "Sohbette sıradaki bir mesajı düzenlerken mesaj sen bitirene kadar gitmiyor. Eklediğin görseller de artık hem sırada hem düzenlerken görünüyor.",
+        "de": "Bearbeitest du im Chat eine wartende Nachricht, geht sie erst raus, wenn du fertig bist. Auch ihre Bilder siehst du jetzt, in der Warteschlange und beim Bearbeiten.",
+        "es": "En un chat, el mensaje en cola que estás editando no sale hasta que terminas. Ahora también ves sus imágenes, en la cola y mientras lo editas.",
+        "ru": "В чате сообщение из очереди не уйдёт, пока вы не закончите его править. Его картинки теперь тоже видны: и в очереди, и во время правки.",
+        "ja": "チャットで待機中のメッセージを編集している間は、書き終えるまで送信されません。添付した画像も、待機中と編集中の両方で見えるようになりました。",
+        "zh-Hans": "在聊天里编辑排队中的消息时，改完之前它不会发出。消息里的图片现在也看得到了，排队时和编辑时都会显示。"
+      }
     }
   ]
 }

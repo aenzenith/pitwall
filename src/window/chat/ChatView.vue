@@ -1489,11 +1489,11 @@ async function cancelQueued(uuid: string): Promise<void> {
 async function editQueued(uuid: string): Promise<void> {
   const chat = id.value;
   if (!askBack(chat, uuid)) return;
-  const text = model.value.queued.find((each) => each.uuid === uuid)?.text ?? "";
+  const row = model.value.queued.find((each) => each.uuid === uuid);
   try {
     const reply = await api.chatControl<{ cancelled?: unknown } | null>(chat, { kind: "cancelQueued", message: uuid });
     // Out of the queue with nowhere to stand (the process ended meanwhile): its words are kept.
-    if (reply?.cancelled === true && !holdQueued(chat, uuid)) keepInDraft(chat, text);
+    if (reply?.cancelled === true && !holdQueued(chat, uuid)) keepInDraft(chat, row?.text ?? "", row?.images);
   } catch (error) {
     fail(error);
   } finally {
@@ -1502,11 +1502,11 @@ async function editQueued(uuid: string): Promise<void> {
 }
 
 /** A held message goes again, edited or as it was: behind the turn under way, else starting one.
- * Words that couldn't go are put back in the composer. */
+ * Words and pictures that couldn't go are put back in the composer. */
 async function releaseQueued(uuid: string, text: string | null): Promise<void> {
   const chat = id.value;
   const message = releaseHeld(chat, uuid, text);
-  if (message && !(await send(message))) keepInDraft(chat, message.text);
+  if (message && !(await send(message))) keepInDraft(chat, message.text, message.images);
 }
 
 /** The cards whose answer is on its way (a second click waits for the first). */

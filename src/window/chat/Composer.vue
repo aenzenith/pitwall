@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 
 import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
@@ -1413,7 +1413,21 @@ function slotSettle(el: Element): void {
 }
 
 /** A press on a queued message's own button, not on its words. */
-const onQx = (event: Event) => event.target instanceof Element && !!event.target.closest(".qx, .qe");
+const onQx = (event: Event) => event.target instanceof Element && !!event.target.closest(".qx, .qe, .qshot");
+
+/** The pictures a queued message's row shows at most; the rest are a count that opens them. */
+const ROW_SHOTS = 3;
+/** The queued message whose pictures are shown large, as they were when one was clicked: they stay
+ * up should the message go meanwhile. */
+const queuedShot = shallowRef<{ uuid: string; n: number; shots: Shot[] } | null>(null);
+const pictureSrc = (image: { mediaType: string; data: string }): string => `data:${image.mediaType};base64,${image.data}`;
+function showQueued(each: QueuedMessage, n: number): void {
+  queuedShot.value = { uuid: each.uuid, n, shots: each.images.map((image, i) => ({ n: i + 1, src: pictureSrc(image) })) };
+}
+function queuedThumb(n: number): HTMLElement | null {
+  const uuid = queuedShot.value?.uuid;
+  return uuid ? (root.value?.querySelector<HTMLElement>(`[data-qshot="${CSS.escape(`${uuid}:${n}`)}"] img`) ?? null) : null;
+}
 
 /** A double-click edits a queued message, without the word it would select flashing first. One
  * whose attachments can't go again is left as it is, its words as selectable as any. */
@@ -1461,8 +1475,8 @@ function heldInput(each: QueuedMessage, event: Event): void {
  * back to the field. */
 function releaseQueued(each: QueuedMessage, asIs: boolean): void {
   const text = each.held?.trim();
-  if (!asIs && !text) return;
-  emit("releaseQueued", each.uuid, asIs ? null : text!);
+  if (!asIs && !text && !each.images.length) return;
+  emit("releaseQueued", each.uuid, asIs ? null : (text ?? ""));
   field.value?.focus();
 }
 
@@ -1542,12 +1556,15 @@ onBeforeUnmount(() => {
             <!-- Taken back from the CLI's queue to be edited: an edited message's editor (ChatTurn),
                  where its row stood. -->
             <div v-if="each.held !== undefined" data-h="pane" data-plain data-cut="7 7 7 7" class="qedit">
+              <div v-if="each.images.length" class="qshots">
+                <button v-for="(image, at) in each.images" :key="at" type="button" class="qshot" :data-qshot="`${each.uuid}:${at + 1}`" :title="t('board.image', { n: at + 1 })" :aria-label="t('board.image', { n: at + 1 })" @mousedown.prevent @click="showQueued(each, at + 1)"><img :src="pictureSrc(image)" alt="" draggable="false" /></button>
+              </div>
               <textarea :data-held="each.uuid" class="selectable" rows="3" :value="each.held" :aria-label="t('chatInput.queue.edit')" @input="heldInput(each, $event)" @keydown="heldKey(each, $event)"></textarea>
               <div class="qfoot">
                 <span class="qhint">{{ t("chatInput.queue.hint", { keys: isMac ? "⌘↩" : "Ctrl+Enter" }) }}</span>
                 <span class="qgrow"></span>
                 <button type="button" data-h="btn" data-ghostbtn class="qbtn" @click="releaseQueued(each, true)">{{ t("common.cancel") }}</button>
-                <button type="button" data-h="btn" data-primary class="qbtn primary" :disabled="!each.held.trim()" @click="releaseQueued(each, false)">{{ t("chatInput.queue.save") }}</button>
+                <button type="button" data-h="btn" data-primary class="qbtn primary" :disabled="!each.held.trim() && !each.images.length" @click="releaseQueued(each, false)">{{ t("chatInput.queue.save") }}</button>
               </div>
             </div>
             <div
@@ -1561,6 +1578,11 @@ onBeforeUnmount(() => {
             >
               <span v-if="onKit" class="qn">{{ i + 1 }}</span>
               <span v-if="!onKit || each.priority !== 'next'" class="qtag">{{ t(each.priority === "now" ? "chatInput.queue.now" : each.priority === "later" ? "chatInput.queue.later" : "chatInput.queue") }}</span>
+              <span v-if="each.images.length" class="qshots">
+                <button v-for="(image, at) in each.images.slice(0, ROW_SHOTS)" :key="at" type="button" class="qshot" :data-qshot="`${each.uuid}:${at + 1}`" :title="t('board.image', { n: at + 1 })" :aria-label="t('board.image', { n: at + 1 })" @mousedown.prevent @click="showQueued(each, at + 1)"><img :src="pictureSrc(image)" alt="" draggable="false" /></button>
+                <button v-if="each.images.length > ROW_SHOTS" type="button" class="qshot more" :title="t('board.image', { n: ROW_SHOTS + 1 })" :aria-label="t('board.image', { n: ROW_SHOTS + 1 })" @mousedown.prevent @click="showQueued(each, ROW_SHOTS + 1)">+{{ each.images.length - ROW_SHOTS }}</button>
+              </span>
+              <span v-if="each.attached" class="qtag">{{ t("chat.user.attached", { count: each.attached }) }}</span>
               <span class="qtext selectable" @copy="copyQueued">{{ each.text }}</span>
               <button v-if="onKit && each.editable && !disabled" class="qe" type="button" data-h="btn" data-quiet :title="t('chatInput.queue.edit')" :aria-label="t('chatInput.queue.edit')" @click="editQueuedRow(each)"><Icon name="pencil" :size="12" /></button>
               <button class="qx" type="button" data-h="btn" data-quiet :title="t('chatInput.queue.cancel')" :aria-label="t('chatInput.queue.cancel')" @click="emit('cancelQueued', each.uuid)"><Icon name="close" :size="12" /></button>
@@ -1569,6 +1591,7 @@ onBeforeUnmount(() => {
         </TransitionGroup>
       </div>
     </Collapse>
+    <ImageLightbox v-if="queuedShot" :images="queuedShot.shots" :start="queuedShot.n" :thumb="queuedThumb" @close="queuedShot = null" />
 
     <!-- The speech model, offered at the first press without it and fetched here (SMK). -->
     <div v-if="card" data-h="pane" data-plain data-cut="7 7 7 7" class="vcard" role="group" :aria-label="t('chatInput.voice.card.title')">
@@ -1936,6 +1959,61 @@ onBeforeUnmount(() => {
 .qx:hover {
   background: var(--bg-icon-hover);
   color: var(--text-strong);
+}
+
+/* A queued message's pictures: small on its row, larger over the words in its editor. */
+.qshots {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.qshot {
+  box-sizing: border-box;
+  height: 20px;
+  min-width: 20px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.qshot.more {
+  padding: 0 4px;
+}
+
+.qshot:hover {
+  border-color: var(--text-muted);
+  color: var(--text-strong);
+}
+
+.qshot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.qrow .qshot:not(.more) {
+  width: 20px;
+}
+
+.qedit .qshots {
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 112px;
+  padding: 10px 12px 0;
+  overflow-y: auto;
+}
+
+.qedit .qshot {
+  width: 48px;
+  height: 48px;
 }
 
 /* A queued message being edited: an edited message's editor (ChatTurn's `.edit-box`). */
@@ -2939,7 +3017,7 @@ button.chip-btn:hover:not(:disabled) {
   mask-image: linear-gradient(to left, transparent 0 20px, #000 32px);
 }
 
-:root.h-gl :is(.cthumb, .mark.mention, .mark.skill, .pasted) {
+:root.h-gl :is(.cthumb, .qshot, .mark.mention, .mark.skill, .pasted) {
   border-radius: 0;
 }
 
@@ -3063,6 +3141,15 @@ button.chip-btn:hover:not(:disabled) {
 
 :root:is([data-surface="main"], [data-surface="terminals"]) .qtext {
   color: var(--soft);
+}
+
+:root:is([data-surface="main"], [data-surface="terminals"]) .qrow .qshot {
+  height: 24px;
+  min-width: 24px;
+}
+
+:root:is([data-surface="main"], [data-surface="terminals"]) .qrow .qshot:not(.more) {
+  width: 24px;
 }
 
 :root:is([data-surface="main"], [data-surface="terminals"]) :is(.qx, .qe) {
