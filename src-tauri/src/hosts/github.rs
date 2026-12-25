@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::{enc, get, text_of, time_of, Ask, Auth, Found, Pr, Problem, Repo, Run, RunState, Step, StepState};
+use super::{enc, get, pr_or_kept, text_of, time_of, Ask, Auth, Found, Pr, Problem, Repo, Run, RunState, Step, StepState};
 
 pub const API: &str = "https://api.github.com";
 const GH_LIMIT: Duration = Duration::from_secs(10);
@@ -122,10 +122,12 @@ impl Client<'_> {
     }
 
     /// The branch's runs and its pull request; the asks come from `asks`, across the account.
-    pub fn read(&mut self, repo: &Repo, branch: &str) -> Result<Found, Problem> {
+    ///
+    /// `run_only`: its run alone, the pull request asked for nothing.
+    pub fn read(&mut self, repo: &Repo, branch: &str, run_only: bool) -> Result<Found, Problem> {
         let run = self.run(repo, branch)?;
-        let pr = self.pr(repo, branch)?;
-        Ok(Found { pr, run, asks: Vec::new() })
+        let (pr, pr_read) = if run_only { (None, false) } else { pr_or_kept(self.pr(repo, branch))? };
+        Ok(Found { pr, pr_read, run, asks: Vec::new() })
     }
 
     fn pr(&mut self, repo: &Repo, branch: &str) -> Result<Option<Pr>, Problem> {
@@ -134,7 +136,11 @@ impl Client<'_> {
             return Ok(None);
         };
         let id = found.get("number").and_then(Value::as_u64).ok_or(Problem::Answer)?;
-        let reviews = self.json(&format!("{}/pulls/{id}/reviews?per_page=100", Self::base(repo))).unwrap_or(Value::Null);
+        // A token that may not read them leaves the pull request without verdicts.
+        let reviews = match self.json(&format!("{}/pulls/{id}/reviews?per_page=100", Self::base(repo))) {
+            Err(problem) if problem.passing() => return Err(problem),
+            reviews => reviews.unwrap_or(Value::Null),
+        };
         // Each reviewer's latest verdict.
         let mut last: HashMap<String, String> = HashMap::new();
         for review in reviews.as_array().into_iter().flatten() {

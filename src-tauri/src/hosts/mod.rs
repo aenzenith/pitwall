@@ -151,6 +151,12 @@ impl Problem {
             Problem::NoGh => "noGh",
         }
     }
+
+    /// One that passes by itself: what was asked is to be asked again, never taken for an answer
+    /// that says nothing.
+    pub fn passing(self) -> bool {
+        matches!(self, Problem::Limited(_) | Problem::Server | Problem::Network | Problem::Timeout)
+    }
 }
 
 /// How a request shows who asks: Bitbucket's API token with its Atlassian e-mail, GitHub's
@@ -444,13 +450,89 @@ pub struct Ask {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Found {
     pub pr: Option<Pr>,
+    /// Whether the pull request was read; else the one read before stays.
+    pub pr_read: bool,
     pub run: Option<Run>,
     pub asks: Vec<Ask>,
+}
+
+/// The pull request of a read, and whether it was read: what passes by itself on it alone leaves
+/// the one read before, and hides neither the run nor the reviews asked. A limit ends the read, as
+/// it holds the whole host back.
+fn pr_or_kept(read: Result<Option<Pr>, Problem>) -> Result<(Option<Pr>, bool), Problem> {
+    match read {
+        Err(problem) if problem.passing() && !matches!(problem, Problem::Limited(_)) => Ok((None, false)),
+        read => read.map(|pr| (pr, true)),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A host that answers `status` to a path holding `asked`, and to any other the first of
+    /// `answers` whose piece the path holds: its address.
+    fn host_that_refuses(asked: &'static str, status: &'static str, answers: &'static [(&'static str, &'static str)]) -> String {
+        use std::io::{BufRead, BufReader, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut lines = BufReader::new(&stream).lines().map_while(Result::ok);
+                let path = lines.next().unwrap_or_default();
+                lines.by_ref().take_while(|line| !line.is_empty()).for_each(drop);
+                let answer = answers.iter().find(|(piece, _)| path.contains(piece)).map_or("{}", |(_, answer)| answer);
+                let (status, body) = if path.contains(asked) { (status, "{}") } else { ("200 OK", answer) };
+                let _ = write!(&stream, "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        address
+    }
+
+    /// A pull request read without its verdicts would lose its approvals, and the next good read
+    /// tell them as new ones: what passes by itself leaves the one read before, a limit ends the
+    /// read, and the run and the reviews asked show all the same. A token that may not read them
+    /// still gets the pull request.
+    #[test]
+    fn verdicts_that_could_not_be_read_are_never_none() {
+        let seen = |found: Found| (found.pr_read, found.pr.map(|pr| (pr.id, pr.approvals)), found.run.map(|run| run.state), found.asks.len());
+        let github = |status| {
+            let api = host_that_refuses(
+                "/reviews",
+                status,
+                &[
+                    ("/pulls", r#"[{"number":7,"title":"Fix","head":{"ref":"main"},"base":{"ref":"dev"}}]"#),
+                    ("/jobs", r#"{"jobs":[]}"#),
+                    ("/runs", r#"{"workflow_runs":[{"id":1,"head_branch":"main","head_sha":"abc","status":"completed","conclusion":"failure"}]}"#),
+                ],
+            );
+            let repo = Repo { host: Host::Github, owner: "me".into(), name: "app".into() };
+            github::Client { api: &api, token: "t", cache: &mut github::Cache::default() }.read(&repo, "main", false).map(seen)
+        };
+        // Bitbucket's list left the participants out, so the pull request itself is asked.
+        let bitbucket = |status| {
+            let api = host_that_refuses(
+                "/pullrequests/7",
+                status,
+                &[
+                    ("reviewers.uuid", r#"{"values":[{"id":9,"title":"Look"}]}"#),
+                    ("/pullrequests?", r#"{"values":[{"id":7,"title":"Fix","source":{"branch":{"name":"main"}}}]}"#),
+                    ("/steps/", r#"{"values":[{"name":"test","started_on":"2026-12-25T08:00:00Z","state":{"name":"COMPLETED","result":{"name":"FAILED"}}}]}"#),
+                    ("/pipelines", r#"{"values":[{"uuid":"p1","target":{"ref_name":"main"},"state":{"name":"COMPLETED","result":{"name":"FAILED"}}}]}"#),
+                ],
+            );
+            let repo = Repo { host: Host::Bitbucket, owner: "me".into(), name: "app".into() };
+            bitbucket::Client { api: &api, email: "e", token: "t" }.read(&repo, "main", Some("me"), false, &mut bitbucket::Cache::default()).map(seen)
+        };
+        let failed = Some(RunState::Failed);
+        assert!(matches!(github("429 Too Many Requests"), Err(Problem::Limited(_))), "GitHub, limited");
+        assert_eq!(github("503 Service Unavailable"), Ok((false, None, failed, 0)));
+        assert_eq!(github("403 Forbidden"), Ok((true, Some((7, 0)), failed, 0)));
+        assert!(matches!(bitbucket("429 Too Many Requests"), Err(Problem::Limited(_))), "Bitbucket, limited");
+        assert_eq!(bitbucket("503 Service Unavailable"), Ok((false, None, failed, 1)));
+        assert_eq!(bitbucket("403 Forbidden"), Ok((true, Some((7, 0)), failed, 1)));
+    }
 
     /// A remote becomes a repository only on the two hosts and only with plain names: nothing of
     /// it can step out of its place in an address the core builds from it.

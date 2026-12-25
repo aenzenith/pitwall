@@ -407,20 +407,21 @@ impl Core {
         }
         let targets = self.hosts_targets(hot);
         let read: HashSet<String> = targets.iter().map(|target| target.path.clone()).collect();
-        let (stored, bb_api, gh_api, until) = {
+        let (stored, bb_api, gh_api) = {
             let state = self.hosts.state();
-            (state.stored.clone(), state.bb_api.clone(), state.gh_api.clone(), state.until.clone())
+            (state.stored.clone(), state.bb_api.clone(), state.gh_api.clone())
         };
-        let now = now_ms();
-        let waits = |host: Host| until.get(&host).is_some_and(|at| *at > now);
+        // Until when the host is held back (a 429), as it stands now: one that came earlier in this
+        // round holds the projects after it too.
+        let waits = |host: Host| self.hosts.state().until.get(&host).copied().filter(|at| *at > now_ms());
         let reviews = |host: Host| self.host_settings(host).reviews;
 
         // GitHub: one token from `gh` for the round, and the asks across the account once.
         let github = targets.iter().any(|target| target.repo.host == Host::Github);
         let mut gh_token: Result<String, Problem> = Err(Problem::Off);
         let mut gh_asks: Option<HashMap<String, Vec<Ask>>> = None;
-        if github && waits(Host::Github) {
-            gh_token = Err(Problem::Limited(until[&Host::Github]));
+        if let (true, Some(at)) = (github, waits(Host::Github)) {
+            gh_token = Err(Problem::Limited(at));
         } else if github {
             gh_token = github::gh_token();
             if let Ok(token) = &gh_token {
@@ -437,26 +438,22 @@ impl Core {
 
         // Each project goes to the windows as soon as it is read.
         for target in targets {
-            let result = {
+            let result = if let Some(at) = waits(target.repo.host) {
+                Err(Problem::Limited(at))
+            } else {
                 let mut guard = self.hosts.caches();
                 let caches = &mut *guard;
                 match target.repo.host {
-                    Host::Bitbucket if waits(Host::Bitbucket) => Err(Problem::Limited(until[&Host::Bitbucket])),
                     Host::Bitbucket => {
                         let client = bitbucket::Client { api: &bb_api, email: &stored.email, token: &stored.token };
                         let me = (!target.run_only && reviews(Host::Bitbucket) && !stored.uuid.is_empty()).then_some(stored.uuid.as_str());
                         let cache = caches.bitbucket.entry(format!("{}/{}", target.repo.owner, target.repo.name)).or_default();
-                        client.read(&target.repo, &target.branch, me, cache).map(|mut found| {
-                            if target.run_only {
-                                found.pr = None;
-                            }
-                            found
-                        })
+                        client.read(&target.repo, &target.branch, me, target.run_only, cache)
                     }
                     Host::Github => match &gh_token {
                         Ok(token) => {
                             let mut client = github::Client { api: &gh_api, token, cache: &mut caches.github };
-                            client.read(&target.repo, &target.branch).map(|mut found| {
+                            client.read(&target.repo, &target.branch, target.run_only).map(|mut found| {
                                 let key = format!("{}/{}", target.repo.owner, target.repo.name).to_ascii_lowercase();
                                 found.asks = gh_asks.as_ref().and_then(|asks| asks.get(&key).cloned()).unwrap_or_default();
                                 found
@@ -537,8 +534,9 @@ impl Core {
             let view = match result {
                 Ok(found) => {
                     let kept = before.as_ref().filter(|_| same_branch);
-                    // A hot round reads the run alone; a GitHub round whose search failed keeps the asks.
-                    let pr = if target.run_only { kept.and_then(|kept| kept.view.pr.clone()) } else { found.pr };
+                    // A hot round reads the run alone, and so does one whose pull request couldn't be
+                    // read; a GitHub round whose search failed keeps the asks.
+                    let pr = if found.pr_read { found.pr } else { kept.and_then(|kept| kept.view.pr.clone()) };
                     let asks = if target.run_only || (target.repo.host == Host::Github && !asked_github) { kept.map(|kept| kept.view.asks.clone()).unwrap_or_default() } else { found.asks };
                     CodeView { path: target.path.clone(), host: target.repo.host, branch: target.branch.clone(), pr, run: found.run, asks, problem: None, hidden: false }
                 }
@@ -1048,5 +1046,51 @@ mod tests {
 
         core.bitbucket_save(&Stored::default()).unwrap();
         assert!(!file.exists(), "disconnected, the file goes");
+    }
+
+    /// While a pull request's verdicts can't be read, the branch's run still shows and tells, the
+    /// pull request stays as it was, and its approvals are told once, not again when they are back.
+    #[test]
+    fn a_pull_request_that_could_not_be_read_hides_no_run_and_is_told_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let told = Arc::new(Mutex::new(Vec::<String>::new()));
+        let heard = Arc::clone(&told);
+        let core = Core::new(
+            CoreConfig {
+                registry_dir: tmp.path().join("registry"),
+                claude_dir: tmp.path().join("claude"),
+                codex_home: tmp.path().join("codex"),
+                antigravity_home: tmp.path().join("antigravity"),
+                settings_file: tmp.path().join("config").join("settings.json"),
+                claude_settings: tmp.path().join("claude").join("settings.json"),
+                legacy_registries: Vec::new(),
+                title: "Pitwall".into(),
+            },
+            Arc::new(move |event| {
+                if let CoreEvent::Notify { body, .. } = event {
+                    heard.lock().unwrap().push(body);
+                }
+            }),
+        );
+        // Nothing is asked of a real host.
+        core.hosts.state().bb_api = "http://127.0.0.1:9".into();
+        core.lock().settings.integrations.bitbucket.notify = crate::settings::HostNotify { failed: true, green: false, review: true, done: true };
+        let repo = Repo { host: Host::Bitbucket, owner: "me".into(), name: "app".into() };
+        let take = |path: &str, approvals: Option<u32>, run: (&str, RunState)| {
+            let pr = approvals.map(|approvals| Pr { id: 7, title: "Fix".into(), from: "main".into(), to: "dev".into(), approvals, changes: 0, draft: false });
+            let run = hosts::Run { label: "CI".into(), number: 1, state: run.1, started: 0, ended: Some(1), previous: None, steps: Vec::new(), commit: "abc".into(), id: run.0.into() };
+            let found = hosts::Found { pr_read: pr.is_some(), pr, run: Some(run), asks: Vec::new() };
+            core.hosts_take(Target { path: path.into(), name: "app".into(), repo: repo.clone(), branch: "main".into(), run_only: false }, Ok(found), false);
+            let view = core.lock().code[path].view.clone();
+            (view.pr.map(|pr| pr.approvals), view.run.map(|run| run.state), std::mem::take(&mut *told.lock().unwrap()).len())
+        };
+
+        assert_eq!(take("/p/app", Some(0), ("1", RunState::Ok)), (Some(0), Some(RunState::Ok), 0));
+        assert_eq!(take("/p/app", Some(1), ("1", RunState::Ok)), (Some(1), Some(RunState::Ok), 1), "approved");
+        assert_eq!(take("/p/app", None, ("2", RunState::Failed)), (Some(1), Some(RunState::Failed), 1), "the red run is told");
+        assert_eq!(take("/p/app", Some(1), ("2", RunState::Failed)), (Some(1), Some(RunState::Failed), 0), "nothing is told twice");
+        // A first read: the run shows with no pull request, whose approvals are no news later.
+        assert_eq!(take("/p/new", None, ("1", RunState::Failed)), (None, Some(RunState::Failed), 0));
+        assert_eq!(take("/p/new", Some(2), ("1", RunState::Failed)), (Some(2), Some(RunState::Failed), 0));
     }
 }

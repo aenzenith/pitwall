@@ -170,6 +170,27 @@
       }
     },
     {
+      "kind": "fix",
+      "title": {
+        "en": "Approvals that vanished from the checkpoint, fixed",
+        "tr": "Kontrol noktasında kaybolan onaylar düzeltildi",
+        "de": "Verschwundene Freigaben am Checkpoint behoben",
+        "es": "Corregidas las aprobaciones que desaparecían del punto de control",
+        "ru": "Исправлено исчезновение одобрений на контрольной точке",
+        "ja": "チェックポイントから承認が消える問題を修正",
+        "zh-Hans": "修复检查点里的批准消失"
+      },
+      "body": {
+        "en": "When GitHub or Bitbucket can't be reached for a moment, your pull request keeps its approvals, and you aren't told about them a second time.",
+        "tr": "GitHub ya da Bitbucket'a kısa süre ulaşılamadığında pull request'inin onayları yerinde kalır, aynı onay sana ikinci kez bildirilmez.",
+        "de": "Sind GitHub oder Bitbucket kurz nicht erreichbar, behält dein Pull Request seine Freigaben, und du bekommst sie nicht ein zweites Mal gemeldet.",
+        "es": "Cuando no se puede llegar a GitHub o Bitbucket por un momento, tu pull request conserva sus aprobaciones y no te las avisa otra vez.",
+        "ru": "Если GitHub или Bitbucket ненадолго недоступны, одобрения вашего pull request остаются на месте, и о них не сообщают второй раз.",
+        "ja": "GitHub や Bitbucket に一時的につながらないときも、プルリクエストの承認は残り、同じ承認が二度知らされることもありません。",
+        "zh-Hans": "GitHub 或 Bitbucket 暂时连不上时，拉取请求的批准会保留，也不会再通知你一次。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "Before / After without typing addresses",

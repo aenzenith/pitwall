@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::{enc, get, text_of, time_of, Ask, Auth, Found, Pr, Problem, Repo, Run, RunState, Step, StepState};
+use super::{enc, get, pr_or_kept, text_of, time_of, Ask, Auth, Found, Pr, Problem, Repo, Run, RunState, Step, StepState};
 
 pub const API: &str = "https://api.bitbucket.org/2.0";
 
@@ -78,14 +78,20 @@ impl Client<'_> {
     }
 
     /// The branch's pull request, its newest pipeline and, with `me`, the reviews asked of the user.
-    pub fn read(&self, repo: &Repo, branch: &str, me: Option<&str>, cache: &mut Cache) -> Result<Found, Problem> {
+    ///
+    /// `run_only`: its run alone, the pull request asked for nothing.
+    pub fn read(&self, repo: &Repo, branch: &str, me: Option<&str>, run_only: bool, cache: &mut Cache) -> Result<Found, Problem> {
         let run = self.run(repo, branch, cache)?;
-        let pr = if quotable(branch) { self.pr(repo, branch)? } else { None };
+        let (pr, pr_read) = match run_only {
+            true => (None, false),
+            false if quotable(branch) => pr_or_kept(self.pr(repo, branch))?,
+            false => (None, true),
+        };
         let asks = match me {
             Some(me) if quotable(me) => self.asks(repo, me)?,
             _ => Vec::new(),
         };
-        Ok(Found { pr, run, asks })
+        Ok(Found { pr, pr_read, run, asks })
     }
 
     fn pr(&self, repo: &Repo, branch: &str) -> Result<Option<Pr>, Problem> {
@@ -96,7 +102,14 @@ impl Client<'_> {
         };
         let id = found.get("id").and_then(Value::as_u64).ok_or(Problem::Answer)?;
         // A list that left the participants out: the pull request itself has them.
-        let whole = if found.get("participants").is_some() { found.clone() } else { self.json(&format!("{}/pullrequests/{id}", Self::base(repo))).unwrap_or_else(|_| found.clone()) };
+        let whole = if found.get("participants").is_some() {
+            found.clone()
+        } else {
+            match self.json(&format!("{}/pullrequests/{id}", Self::base(repo))) {
+                Err(problem) if problem.passing() => return Err(problem),
+                whole => whole.unwrap_or_else(|_| found.clone()),
+            }
+        };
         let (approvals, changes) = verdicts(&whole);
         Ok(Some(Pr {
             id,
