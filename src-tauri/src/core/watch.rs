@@ -554,9 +554,9 @@ impl Core {
     }
 
     /// Each listed project whose branch has an upstream is fetched from it (`git::fetch`), one
-    /// at a time and off the caller's thread, while Settings › Projects says so; those fetched
-    /// are read again after, so the commits that came in show as the branch's `behind`. A round
-    /// still going when the next is due is let be.
+    /// at a time and off the caller's thread, while Settings › Projects says so; what came in is
+    /// read as its refs move, so it shows as the branch's `behind`. A round still going when the
+    /// next is due is let be.
     pub(super) fn fetch_remotes(self: &Arc<Self>) {
         let paths: Vec<String> = {
             let inner = self.lock();
@@ -573,7 +573,9 @@ impl Core {
         thread::spawn(move || {
             let fetched: Vec<String> = paths.into_iter().filter(|path| git::fetch(path)).collect();
             core.fetch_busy.store(false, Ordering::SeqCst);
-            core.refresh_git(fetched);
+            // A repository's own refs are watched (`git_dirs`): what came in is read as it lands. A
+            // linked work tree's are in the main repository, which nothing watches for it.
+            core.refresh_git(fetched.into_iter().filter(|path| Path::new(path).join(".git").is_file()).collect());
         });
     }
 
