@@ -23,6 +23,27 @@
       }
     },
     {
+      "kind": "fix",
+      "title": {
+        "en": "Mixed-up words while a session wakes, fixed",
+        "tr": "Uyanan oturuma yazılanların karışması düzeltildi",
+        "de": "Durcheinandergeratener Text beim Aufwachen behoben",
+        "es": "Corregido el texto desordenado al despertar una sesión",
+        "ru": "Исправлена путаница в тексте, пока сессия просыпается",
+        "ja": "セッションの復帰中に入力した文字が入れ替わる問題を修正",
+        "zh-Hans": "修复会话醒来时输入的文字错乱"
+      },
+      "body": {
+        "en": "Keep typing while a resting terminal wakes: your words arrive in the order you typed them.",
+        "tr": "Dinlenen bir terminal uyanırken yazmayı sürdürebilirsin, yazdıkların sırasını bozmadan gider.",
+        "de": "Tipp ruhig weiter, während ein ruhendes Terminal aufwacht: Dein Text kommt in der richtigen Reihenfolge an.",
+        "es": "Sigue escribiendo mientras despierta un terminal en reposo: tus palabras llegan en el orden en que las escribiste.",
+        "ru": "Можно печатать дальше, пока спящий терминал просыпается: слова дойдут в том порядке, в каком вы их набрали.",
+        "ja": "休んでいたターミナルが目を覚ますあいだも、そのまま入力を続けられます。文字は打った順に届きます。",
+        "zh-Hans": "休息中的终端醒来时你可以继续输入，文字会按你输入的顺序送达。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "Before / After without typing addresses",

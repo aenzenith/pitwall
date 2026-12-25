@@ -248,7 +248,8 @@ impl Core {
             let mut reads = self.reads_now();
             let sent = matches!(self.judge_in(id, &mut reads, lap), Ok(Way::Paste)) && self.first_told(id, &reads) && self.first_enter(id, keys);
             if !sent {
-                self.first_show(id, self.first_jobs().get(&id).map(|job| job.stand));
+                let stand = self.first_jobs().get(&id).map(|job| job.stand);
+                self.first_show(id, stand);
             }
             return false;
         }

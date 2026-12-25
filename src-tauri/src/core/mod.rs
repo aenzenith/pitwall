@@ -440,15 +440,18 @@ pub struct Core {
     inner: Mutex<Inner>,
     /// Project terminals' processes; apart from `inner` so typing never waits on it.
     terminals: Mutex<HashMap<u64, terminal::Session>>,
-    /// The chat tabs (`chat.rs`), by terminal id; never held while one of them is
-    /// (`ChatTab::shared` is a leaf).
+    /// The chat tabs (`chat.rs`), by terminal id; never taken while one of them is held
+    /// (`ChatTab::shared`), which may be taken while this is.
     chat_tabs: Mutex<HashMap<u64, Arc<chat::ChatTab>>>,
     /// The panel's tabs the window draws now (`set_tabs_shown`); a leaf, held for a look only.
     shown: Arc<terminal::Shown>,
-    /// The tabs whose agent's session rests (`rest.rs`); a leaf, read where the running sessions
-    /// are.
-    rests: Mutex<HashMap<u64, rest::Rest>>,
-    /// The first jobs typed into their tabs (`first_job.rs`), by tab; a leaf.
+    /// The tabs whose agent's session rests (`rest.rs`), read where the running sessions are. A
+    /// rest's start looks at the phones' connections under it, and a phone's keys are written under
+    /// it (`terminals`, `inner`): never taken while one of those is held.
+    rests: Arc<Mutex<HashMap<u64, rest::Rest>>>,
+    /// The first jobs typed into their tabs (`first_job.rs`), by tab. One is written into its tab
+    /// under it (`terminals`, `inner`), so that no key of the user's comes between: never taken
+    /// while one of those is held.
     first_jobs: Mutex<HashMap<u64, first_job::FirstJob>>,
     /// First jobs are typed, not given on the command line: Windows, and the tests of it.
     first_typed: AtomicBool,
@@ -638,7 +641,7 @@ impl Core {
             chat_tabs: Mutex::new(HashMap::new()),
             shown: Arc::default(),
             holds,
-            rests: Mutex::new(HashMap::new()),
+            rests: Arc::default(),
             first_jobs: Mutex::new(HashMap::new()),
             first_typed: AtomicBool::new(cfg!(windows)),
             activity: Mutex::new(activity::Recorder::default()),

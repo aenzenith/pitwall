@@ -67,7 +67,10 @@ pub(super) struct Rest {
     /// When its new process was first seen.
     up: Option<Instant>,
     /// What was typed while it woke, in the pieces it came in.
-    held: Vec<String>,
+    held: VecDeque<String>,
+    /// It is up and being given what was held: it rests no more, and what is typed meanwhile still
+    /// goes behind that.
+    handing: bool,
 }
 
 /// An idle session in a tab, as the weighing found it.
@@ -208,7 +211,7 @@ impl Core {
     /// The sessions that rest, with when they went idle: they stand idle in the scan
     /// (`claude_state::stand_idle`).
     pub(super) fn resting_sessions(&self) -> HashMap<String, u64> {
-        self.rests().values().map(|rest| (rest.session.clone(), rest.since)).collect()
+        self.rests().values().filter(|rest| !rest.handing).map(|rest| (rest.session.clone(), rest.since)).collect()
     }
 
     /// Tab `id`'s session rests or wakes.
@@ -259,7 +262,8 @@ impl Core {
                 ended: Some(Instant::now()),
                 waking: None,
                 up: None,
-                held: Vec::new(),
+                held: VecDeque::new(),
+                handing: false,
             },
         );
         self.show_rest(id, Some(RestState::Resting));
@@ -418,7 +422,8 @@ impl Core {
                 ended: None,
                 waking: None,
                 up: None,
-                held: Vec::new(),
+                held: VecDeque::new(),
+                handing: false,
             },
         );
         drop(rests);
@@ -467,7 +472,7 @@ impl Core {
                         rest.ending = Some((pid, asked, true));
                     }
                 }
-                if let Some((_, typed)) = rest.waking {
+                if let Some((_, typed)) = rest.waking.filter(|_| !rest.handing) {
                     if !typed && rest.ended.is_some_and(|ended| ended.elapsed() >= SHELL_SETTLES) {
                         rest.waking = Some((Instant::now(), true));
                         type_line.push((tab, rest.agent, rest.session.clone()));
@@ -507,31 +512,48 @@ impl Core {
                 (ready, late)
             };
             if ready || late {
-                let held = self.rests().remove(&tab).map(|rest| rest.held).unwrap_or_default();
-                self.show_rest(tab, None);
                 if ready {
-                    self.hand_held(tab, held);
+                    self.hand_held(tab);
+                } else {
+                    self.rests().remove(&tab);
                 }
+                self.show_rest(tab, None);
             }
         }
     }
 
     /// What was typed while tab `id`'s session woke, written to it in the pieces it came in, a
-    /// moment apart: Claude Code reads a piece with a Return in it as a paste, not as Enter.
-    fn hand_held(&self, id: u64, held: Vec<String>) {
-        if held.is_empty() {
-            return;
-        }
-        let Some(input) = self.terminal_input(id) else {
+    /// moment apart: Claude Code reads a piece with a Return in it as a paste, not as Enter. What
+    /// is typed until the last of it went is held behind it (`rest_typed`), else a key typed
+    /// meanwhile would land in the middle of the words before it.
+    fn hand_held(&self, id: u64) {
+        let input = self.terminal_input(id);
+        let mut rests = self.rests();
+        let Some(rest) = rests.get_mut(&id) else {
             return;
         };
-        thread::spawn(move || {
-            for piece in held {
-                if input.send(piece).is_err() {
-                    return;
+        let Some(input) = input.filter(|_| !rest.held.is_empty()) else {
+            rests.remove(&id);
+            return;
+        };
+        rest.handing = true;
+        drop(rests);
+        let rests = Arc::clone(&self.rests);
+        thread::spawn(move || loop {
+            let piece = {
+                let mut rests = rests.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let piece = rests.get_mut(&id).filter(|rest| rest.handing).and_then(|rest| rest.held.pop_front());
+                if piece.is_none() && rests.get(&id).is_some_and(|rest| rest.handing) {
+                    rests.remove(&id);
                 }
-                thread::sleep(Duration::from_millis(30));
-            }
+                piece
+            };
+            let Some(piece) = piece else {
+                return;
+            };
+            // Its terminal is gone: the next look finds the rest let go, or lets it go.
+            let _ = input.send(piece);
+            thread::sleep(Duration::from_millis(30));
         });
     }
 
@@ -562,8 +584,12 @@ impl Core {
             }
             // Enter alone as the first key only wakes it; after other keys it is theirs.
             let held: usize = rest.held.iter().map(String::len).sum();
-            if !(rest.held.is_empty() && only_enter(data)) && held + data.len() <= HELD_MAX {
-                rest.held.push(data.to_string());
+            let wakes_only = rest.held.is_empty() && !rest.handing && only_enter(data);
+            if !wakes_only && held + data.len() <= HELD_MAX {
+                rest.held.push_back(data.to_string());
+            }
+            if rest.handing {
+                return true;
             }
         }
         self.wake_rest(id);
@@ -746,6 +772,33 @@ mod tests {
         wait("the woken agent never ran", Box::new(|| agent_under(shell, Some(first)).is_some()));
         wait("the tab never stopped resting", Box::new(|| core.lock().terminal_list.iter().find(|view| view.id == tab).unwrap().rest.is_none()));
         wait("the agent was never given the message", Box::new(|| shown(tab).contains("AGENT-42-GOT hello")));
+
+        // What is typed as the held keys are being given goes behind them, never among them.
+        let run = core.read_running().unwrap().remove(session).unwrap();
+        core.rests().insert(
+            tab,
+            Rest {
+                agent: Agent::Claude,
+                session: session.into(),
+                shell,
+                cwd: None,
+                started_at: None,
+                since: 0,
+                ending: None,
+                ended: Some(Instant::now()),
+                waking: Some((Instant::now(), true)),
+                up: Some(Instant::now()),
+                held: "abcdefghijklmnopqrst".chars().map(String::from).collect(),
+                handing: false,
+            },
+        );
+        assert!(process::process_alive(run.pid));
+        core.hand_held(tab);
+        for key in ["u", "v", "w", "\r"] {
+            core.write_terminal(tab, key);
+        }
+        wait("the agent was given the keys out of order", Box::new(|| shown(tab).contains("AGENT-42-GOT abcdefghijklmnopqrstuvw")));
+        wait("the last key given, something still holds the tab", Box::new(|| !core.resting(tab)));
         core.close_terminal(tab);
     }
 }
