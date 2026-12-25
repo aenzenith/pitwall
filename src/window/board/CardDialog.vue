@@ -15,11 +15,12 @@ import { language, t } from "../../lib/i18n";
 import { mailOn, mailPick } from "../../lib/mail";
 import { createNoteEditor, type NoteBlock, type NoteEditor, type SlashAt } from "../../lib/noteEditor";
 import { stamp } from "../../lib/period";
+import { noteSaves } from "../../lib/cardNote";
 import { composing, keys, primary } from "../../lib/platform";
 import { partOf } from "../../lib/agentParts";
 import { agentKey } from "../../lib/format";
 import { choiceFor, modeLabel, modelLabel, projectAgent } from "../../lib/start";
-import { api, snapshot } from "../../lib/store";
+import { api, board, snapshot } from "../../lib/store";
 import type { Card } from "../../lib/types";
 import NoteBlockMenu, { type BlockItem } from "./NoteBlockMenu.vue";
 import ClickUpMark from "../settings/ClickUpMark.vue";
@@ -393,6 +394,9 @@ onBeforeUnmount(() => {
 const pasteKeys = keys("mod+V");
 const saveKeys = keys("mod+Enter");
 
+/** The note's saves: what an agent adds to it meanwhile is kept. */
+const saves = noteSaves(initial.note);
+
 async function submit(): Promise<void> {
   if (saving.value) return;
   const title = draft.value.title.trim();
@@ -422,7 +426,11 @@ async function submit(): Promise<void> {
     const images = taken(text);
     let saved = props.card?.id ?? null;
     if (props.card) {
-      if (title !== props.card.title || text !== props.card.note || images.length) await api.boardEdit(props.card.id, title, text, images);
+      const { id, title: was, note: old } = props.card;
+      if (title !== was || text !== old || images.length) {
+        await api.boardEdit(id, title, saves.next(text, board.value?.find((card) => card.id === id)?.note ?? initial.note), images);
+        saves.saved();
+      }
       // Its task, bound or let go: nothing of the card but that.
       if (cuChanged.value) await (task.value ? clickup.link(props.card.id, task.value.id) : clickup.unlink(props.card.id));
     } else if (task.value) emit("added", await clickup.add(path, title, text, images, task.value.id));

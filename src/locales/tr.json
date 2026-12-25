@@ -4062,6 +4062,7 @@
   "chat.notice.failed": "Bu işlem gerçekleşmedi.",
   "chat.notice.failedWhy": "İşlem gerçekleşmedi: {why}",
   "chat.notice.unanswered": "Oturum yanıt vermedi. Terminalde devam edebilirsin.",
+  "chat.notice.attachAgain": "Bu mesaja eklediğin dosya yeniden gönderilemiyor. Dosyayı buraya ekledikten sonra mesajı gönderebilirsin.",
   "chat.remote.gone.ended": "Sohbetin süreci yeniden başladığı için Remote Control kapandı. Telefon düğmesinden yeniden açabilirsin.",
   "chat.remote.gone.exited": "Sohbetin süreci sona erdiği için Remote Control kapandı. Telefon düğmesinden yeniden açabilirsin.",
   "chat.remote.gone.failed": "Remote Control bağlantısı koptu ve kapandı. Telefon düğmesinden yeniden açabilirsin.",

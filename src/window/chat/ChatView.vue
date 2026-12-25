@@ -1,8 +1,12 @@
 <script lang="ts">
+import { shallowReactive } from "vue";
+
 /** Where a conversation scrolled away from its end was left: the turn at the view's top (its key)
  * and how far above that top the turn begins. By the chat's own state, in memory only; a view
  * shown again draws from that turn on and stands where it stood. */
 const places = new WeakMap<object, { key: string; offset: number }>();
+/** What a chat just opened from another says over its composer, by its id, until its view takes it. */
+const opening = shallowReactive(new Map<number, string>());
 </script>
 
 <script setup lang="ts">
@@ -47,7 +51,7 @@ import {
 } from "../../lib/chat/store";
 import { parseCommand, skillNames } from "../../lib/chat/commands";
 import { noteInfo, takeHandOff } from "../../lib/chat/draft";
-import { outgoing, scrub } from "../../lib/chat/composer";
+import { draftOf, newKey, outgoing, scrub } from "../../lib/chat/composer";
 import { EXAMPLES_MOST, chatExamples, keepFirstExamples, setExamples } from "../../lib/chat/examples";
 import { planTitle, startsIn } from "../../lib/chat/plan";
 import { CHAT_PLAN, CHAT_ROW, refusedAnswer, type ChatDialogOpen, type ChatMessageRef, type ComposerApi, type PlanMode, type TerminalRef } from "../../lib/chat/ui";
@@ -1292,6 +1296,15 @@ onBeforeUnmount(() => window.removeEventListener("keydown", escCard, true));
 /* ---------- the composer and what it asks for ---------- */
 
 const notice = ref<{ text: string; terminal?: boolean } | null>(null);
+watch(
+  () => opening.get(id.value),
+  (text) => {
+    if (!text) return;
+    notice.value = { text };
+    opening.delete(id.value);
+  },
+  { immediate: true },
+);
 const confirmTerminal = ref<string | null>(null);
 const dialog = ref<ChatDialogOpen | null>(null);
 const long = shallowRef<{ title: string; text: string } | null>(null);
@@ -1544,10 +1557,11 @@ function copy(text: string): void {
 }
 
 /** A new chat on this session: `at` the last entry it keeps (undefined: all of it, null: none),
- * with `draft` waiting in its composer or `prompt` sent once it is ready. */
-async function fork(at: string | null | undefined, draft: string | null = null, prompt: string | null = null): Promise<void> {
+ * with `draft` waiting in its composer or `prompt` sent once it is ready, `images` with either;
+ * `why` stands over its composer. */
+async function fork(at: string | null | undefined, draft: string | null = null, prompt: string | null = null, images: ChatOutgoing["images"] = [], why: string | null = null): Promise<void> {
   const from = session.value;
-  const outgoing: ChatOutgoing | null = prompt ? { text: prompt, images: [], documents: [], priority: "next", pasted: false } : null;
+  const outgoing: ChatOutgoing | null = prompt ? { text: prompt, images, documents: [], priority: "next", pasted: false } : null;
   const opened = await startChat(path.value, {
     agent: agent.value,
     fork: from && at !== null ? (at ? { session: from, at } : { session: from }) : null,
@@ -1558,14 +1572,21 @@ async function fork(at: string | null | undefined, draft: string | null = null, 
     notice.value = { text: t("chat.notice.failed") };
     return;
   }
-  if (draft) draftFor(opened.view.id, draft);
+  if (draft) {
+    draftOf(opened.view.id).attachments.push(...images.map((image) => ({ kind: "image" as const, key: newKey(), ...image, name: "image", scaled: false })));
+    draftFor(opened.view.id, draft);
+  }
+  if (why) opening.set(opened.view.id, why);
   revealTab(opened.view.path, opened.view.id);
 }
 
-/** Edit and resend: a new chat forked just before the message, the new words its prompt. */
+/** Edit and resend: a new chat forked just before the message, the new words its prompt, with the
+ * message's pictures. One that held what can't go again (a PDF, a picture not had) isn't sent
+ * without it: its words and pictures wait in the new chat's composer, which says why. */
 function editResend(user: UserEntry, text: string): void {
   if (!user.uuid) return;
-  void fork(chainBefore(id.value, user.uuid), null, text);
+  const whole = !user.attached;
+  void fork(chainBefore(id.value, user.uuid), whole ? null : text, whole ? text : null, sentImages(user), whole ? null : t("chat.notice.attachAgain"));
 }
 
 /** Fork from here: a new chat that keeps the conversation through this message's turn. */
@@ -1603,8 +1624,13 @@ async function bookmark(user: UserEntry): Promise<void> {
   }
 }
 
-function resend(text: string): void {
-  void send({ text, images: [], documents: [], priority: "next", pasted: false });
+/** A message's pictures, to go with it again. A document's data never comes back to the page. */
+function sentImages(user: UserEntry): ChatOutgoing["images"] {
+  return user.images.map(({ mediaType, data }) => ({ mediaType, data }));
+}
+
+function resend(user: UserEntry): void {
+  void send({ text: user.text, images: sentImages(user), documents: [], priority: "next", pasted: false });
 }
 
 /** The user's messages, for the rewind and fork dialogs. */

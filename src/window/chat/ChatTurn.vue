@@ -66,7 +66,7 @@ const emit = defineEmits<{
   rewind: [user: UserEntry];
   fork: [user: UserEntry];
   bookmark: [user: UserEntry];
-  resend: [text: string];
+  resend: [user: UserEntry];
   /** A picture shown large in the chat's lightbox (ChatView), all the chat's pictures with it. */
   picture: [key: string];
 }>();
@@ -574,7 +574,7 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
             </div>
             <div v-if="item.entry.text" class="error-text selectable" data-find>{{ item.entry.text }}</div>
             <div class="error-actions" data-nofind>
-              <button v-if="turn.user && turn.last" type="button" data-h="btn" data-ghostbtn class="control" @click="emit('resend', turn.user.text)">{{ t("chat.error.retry") }}</button>
+              <button v-if="turn.user && turn.last" type="button" data-h="btn" data-ghostbtn class="control" @click="emit('resend', turn.user)">{{ t("chat.error.retry") }}</button>
               <button v-if="item.entry.text" type="button" data-h="btn" data-ghostbtn class="control" @click="emit('copy', item.entry.text)">{{ t("chat.action.copy") }}</button>
             </div>
           </div>

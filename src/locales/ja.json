@@ -3944,6 +3944,7 @@
   "chat.notice.failed": "うまくいきませんでした。",
   "chat.notice.failedWhy": "うまくいきませんでした: {why}",
   "chat.notice.unanswered": "セッションが応答しませんでした。ターミナルで続けることができます。",
+  "chat.notice.attachAgain": "このメッセージに添付したファイルは、もう一度送ることができません。ここで追加し直してから送信してください。",
   "chat.remote.gone.ended": "チャットのプロセスが再起動したため、Remote Control はオフになりました。電話ボタンからもう一度オンにできます。",
   "chat.remote.gone.exited": "チャットのプロセスが終了したため、Remote Control はオフになりました。電話ボタンからもう一度オンにできます。",
   "chat.remote.gone.failed": "Remote Control の接続が切れ、オフになりました。電話ボタンからもう一度オンにできます。",

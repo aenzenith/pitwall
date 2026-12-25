@@ -4103,6 +4103,7 @@
   "chat.notice.failed": "Das hat nicht geklappt.",
   "chat.notice.failedWhy": "Das hat nicht geklappt: {why}",
   "chat.notice.unanswered": "Die Sitzung hat nicht geantwortet. Du kannst im Terminal weitermachen.",
+  "chat.notice.attachAgain": "Ein Anhang dieser Nachricht lässt sich nicht noch einmal mitschicken. Füge ihn hier wieder an und sende die Nachricht dann ab.",
   "chat.remote.gone.ended": "Remote Control ist aus, weil der Prozess des Chats neu gestartet wurde. Über die Telefon-Schaltfläche kannst du es wieder einschalten.",
   "chat.remote.gone.exited": "Remote Control ist aus, weil der Prozess des Chats beendet wurde. Über die Telefon-Schaltfläche kannst du es wieder einschalten.",
   "chat.remote.gone.failed": "Die Verbindung von Remote Control ist abgebrochen und wurde beendet. Über die Telefon-Schaltfläche kannst du es wieder einschalten.",

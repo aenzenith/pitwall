@@ -107,6 +107,27 @@
       }
     },
     {
+      "kind": "fix",
+      "title": {
+        "en": "Lost pictures, files and notes, fixed",
+        "tr": "Kaybolan görseller, dosyalar ve notlar düzeltildi",
+        "de": "Verlorene Bilder, Dateien und Notizen behoben",
+        "es": "Corregidas las imágenes, archivos y notas que se perdían",
+        "ru": "Исправлена потеря картинок, файлов и заметок",
+        "ja": "画像、ファイル、メモが失われる問題を修正",
+        "zh-Hans": "修复图片、文件和备注丢失"
+      },
+      "body": {
+        "en": "Trying a chat message again sends its pictures too. If you edit one that had a PDF, it waits for you to add the file again. What an agent writes on a card while you edit it is kept.",
+        "tr": "Sohbette bir mesajı yeniden denediğinde görselleri de gider. PDF'li bir mesajı düzenlersen, dosyayı yeniden eklemen için bekler. Kartı düzenlerken ajanın eklediği not da silinmez.",
+        "de": "Eine wiederholte Chat-Nachricht nimmt ihre Bilder mit. Bearbeitest du eine mit PDF, wartet sie, bis du die Datei wieder anhängst. Was ein Agent auf eine Karte schreibt, während du sie bearbeitest, bleibt erhalten.",
+        "es": "Al reintentar un mensaje del chat también van sus imágenes. Si editas uno que llevaba un PDF, espera a que vuelvas a añadir el archivo. Y se conserva lo que un agente escribe en una tarjeta mientras la editas.",
+        "ru": "При повторной отправке сообщения в чате уходят и картинки. Если изменить сообщение с PDF, оно подождёт, пока вы снова добавите файл. А то, что агент дописал в карточку, пока вы её правите, не пропадает.",
+        "ja": "チャットのメッセージを再試行すると画像も送られます。PDF 付きのメッセージを編集したときは、ファイルを付け直すまで送られずに待ちます。カードの編集中にエージェントが書き足したメモも残ります。",
+        "zh-Hans": "重试对话消息时会带上图片。编辑带有 PDF 的消息时，它会等你重新添加文件后再发送。你编辑卡片时智能体写下的备注也会保留。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "Before / After without typing addresses",
