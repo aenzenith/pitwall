@@ -480,6 +480,8 @@ function onKey(event: KeyboardEvent): void {
     if (total) select((index.value - 1 + total) % total);
   } else if (event.key === "Enter") {
     event.preventDefault();
+    // A Return held down is one Return: its repeats would answer a command's "run?" by themselves.
+    if (event.repeat) return;
     const item = current.value;
     if (!item) return;
     const mod = primary(event);

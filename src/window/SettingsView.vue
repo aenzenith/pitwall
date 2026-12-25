@@ -20,7 +20,7 @@ import { OPEN_LABELS, OPEN_TARGETS, type OpenFrom } from "../lib/open";
 import { desk, deskGivesKeys, shortcutShown, useDesk } from "../lib/desk";
 import { isLinux, isMac, isWindows, keys, shortcutModifiers } from "../lib/platform";
 import { FUEL_IN_BAR } from "../lib/barWords";
-import { recordingEnded, recordingStarts } from "../lib/shortcutRecording";
+import { dropRecording, recordingEnded, recordingStarts } from "../lib/shortcutRecording";
 import { canvasHost } from "../lib/invoke";
 import { api, now, snapshot, update } from "../lib/store";
 import { tabKey } from "../lib/tabs";
@@ -242,6 +242,8 @@ function turnTab(): void {
   });
 }
 watch(tab, turnTab);
+// The tabs are only hidden: a shortcut being recorded in one would go on taking every key.
+watch(tab, dropRecording);
 
 /* ---------- the projects folder ---------- */
 
