@@ -1117,7 +1117,8 @@ impl Core {
     /// which hosts a panel: the whole of them, in the place of what that window said before;
     /// what another window shows stays shown. What is held for a tab no window showed goes to
     /// the window at once (its own thread sends it, woken here).
-    pub fn set_tabs_shown(&self, window: &str, ids: Vec<u64>) {
+    pub fn set_tabs_shown(self: &Arc<Self>, window: &str, ids: Vec<u64>) {
+        self.chats_seen(&ids);
         let ids: HashSet<u64> = ids.into_iter().collect();
         let new: Vec<u64> = {
             let mut shown = self.shown.ids();

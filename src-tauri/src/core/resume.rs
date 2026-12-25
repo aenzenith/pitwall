@@ -55,6 +55,10 @@ struct OpenTab {
     /// alone, as no record before it has it.
     #[serde(skip_serializing_if = "Option::is_none")]
     stood: Option<ChatStood>,
+    /// A chat that slept, with no process: it comes back so; written only when so, as no record
+    /// before it has it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    asleep: bool,
     /// It ran on in its holder, a process of its own (`hold.rs`), when Pitwall quit: the next
     /// start takes it back from the holder whatever Settings says of the rest, and this record
     /// keeps only its place among the panes (and its session, for a holder gone by then).
@@ -230,6 +234,7 @@ impl Core {
                     pinned: tab.pinned,
                     read_only: tab.read_only,
                     stood: tab.stood.clone(),
+                    asleep: tab.asleep,
                     held: tab.held.clone(),
                     taken: None,
                     away: false,
@@ -449,7 +454,7 @@ impl Core {
         let account = self.account_back_for(&launch, tab.account.as_deref());
         let chat = tab.kind.as_deref() == Some(super::chat::CHAT);
         let open = || match (&launch, chat) {
-            (Launch::Resume { .. }, true) => self.chat_back(path, &launch, tab.name.clone(), tab.name.is_some(), &account, tab.stood.as_ref()),
+            (Launch::Resume { .. }, true) => self.chat_back(path, &launch, tab.name.clone(), tab.name.is_some(), &account, tab.stood.as_ref(), tab.asleep),
             _ => self.open_terminal_with(path, &launch, tab.name.clone(), tab.name.is_some(), None, false, Some(&account)),
         };
         let id = match &launch {

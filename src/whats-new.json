@@ -2,6 +2,27 @@
   "since": "1.50.0",
   "notes": [
     {
+      "kind": "fix",
+      "title": {
+        "en": "Restarting Pitwall no longer wakes every chat",
+        "tr": "Yeniden başlatınca bütün sohbetlerin uyanması düzeltildi",
+        "de": "Ein Neustart weckt nicht mehr alle Chats",
+        "es": "Al reiniciar ya no se despiertan todos los chats",
+        "ru": "Перезапуск больше не будит все чаты",
+        "ja": "再起動ですべてのチャットが目を覚ます問題を修正",
+        "zh-Hans": "修复重启后所有对话都被唤醒的问题"
+      },
+      "body": {
+        "en": "Chats that were resting come back resting after an update or a quit, and wake when you open them. With many chats open, your computer stays fast and keeps its memory.",
+        "tr": "Dinlenen sohbetler güncellemeden ya da çıkıştan sonra dinlenerek geri gelir, sekmesini açınca uyanır. Çok sohbetin varsa bilgisayarın yavaşlamaz, belleği de dolmaz.",
+        "de": "Ruhende Chats ruhen nach einem Update oder dem Beenden weiter und wachen auf, wenn du sie öffnest. Auch mit vielen Chats bleibt dein Rechner schnell und der Speicher frei.",
+        "es": "Los chats en reposo siguen en reposo tras una actualización o al volver a abrir Pitwall, y despiertan cuando los abres. Aunque tengas muchos, el ordenador va igual de rápido.",
+        "ru": "Чаты, которые спали, после обновления или выхода так и спят и просыпаются, когда вы их открываете. Даже если чатов много, компьютер не тормозит и память не забивается.",
+        "ja": "休んでいたチャットは、アップデートや終了のあとも休んだまま戻り、開いたときに目を覚まします。チャットがたくさんあっても、パソコンが重くなりません。",
+        "zh-Hans": "休息中的对话在更新或退出之后依然休息，打开时才会醒来。对话再多，电脑也不会变慢，内存也不会被占满。"
+      }
+    },
+    {
       "kind": "new",
       "title": {
         "en": "Before / After without typing addresses",

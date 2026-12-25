@@ -727,7 +727,7 @@ impl Core {
     }
 
     /// The tabs the phones watch count as shown, so that what is held for them goes out.
-    fn phone_shown(&self) {
+    fn phone_shown(self: &Arc<Self>) {
         let ids: Vec<u64> = {
             let conns = self.door.shared.conns();
             conns.iter().flat_map(|conn| conn.watched_tabs()).collect::<HashSet<u64>>().into_iter().collect()

@@ -1560,3 +1560,55 @@ fn a_chat_asleep_moves_without_waking_and_wakes_with_its_new_account() {
     assert!(starts(&log)[1].contains(&format!("--resume {session}")), "{:?}", starts(&log));
     core.dispose();
 }
+
+/// Chats asleep at an update's restart come back asleep: no process starts for one until its tab is
+/// shown or a message comes to it, and that message goes to its own session in the mode the chat
+/// stood in. A process for each would hold gigabytes for chats nobody looks at, and one in the
+/// settings' mode could run commands unasked.
+#[test]
+fn a_chat_asleep_comes_back_asleep_and_wakes_in_the_mode_it_stood_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, sink) = heard();
+    let core = core_in(tmp.path(), sink);
+    let (path, log, _) = quiet_project(tmp.path(), &core);
+    NAP.with(|nap| *nap.borrow_mut() = Some((Duration::from_millis(400), Duration::from_millis(40))));
+    let ids: Vec<u64> = (0..2).map(|_| ready_chat(&core, &path, ChatOpen::default())).collect();
+    core.chat_control(ids[0], &ChatControl::SetMode { mode: "plan".into() }).unwrap();
+    for id in &ids {
+        core.chat_send(*id, ChatOutgoing::text("go on".into())).unwrap();
+        logged(tmp.path(), &session_of(&core, *id));
+    }
+    core.lock().settings.chat.mode = "auto".into();
+    core.save_settings();
+    wait_for("their sleep", || ids.iter().all(|id| asleep(&core, *id)));
+    let sessions: Vec<String> = ids.iter().map(|id| session_of(&core, *id)).collect();
+    let before = starts(&log).len();
+    core.save_restore("9.9.9", false).unwrap();
+    core.dispose();
+    NAP.with(|nap| *nap.borrow_mut() = None);
+
+    let (_, sink) = heard();
+    let next = core_in(tmp.path(), sink);
+    next.reattach_holders();
+    let restored = next.restore();
+    next.resume_start(restored.is_some());
+    next.discovery_over();
+    let of = |session: &str| next.snapshot().projects[0].terminals.iter().find(|view| view.chat.as_ref().and_then(|chat| chat.session.as_deref()) == Some(session)).map(|view| view.id).unwrap();
+    let (told, looked) = (of(&sessions[0]), of(&sessions[1]));
+    thread::sleep(Duration::from_millis(500));
+    assert_eq!(starts(&log).len(), before, "a chat nobody looks at was given a process");
+    assert!(asleep(&next, told) && asleep(&next, looked));
+    assert_eq!(next.chat_stood(told).unwrap().mode, "plan");
+
+    let said = log_of(&log).matches("user ").count();
+    next.chat_send(told, ChatOutgoing::text("and now".into())).unwrap();
+    wait_for("the message", || log_of(&log).matches("user ").count() > said);
+    let line = starts(&log).pop().unwrap();
+    assert!(line.contains(&format!("--resume {}", sessions[0])) && line.contains("--permission-mode plan "), "{line}");
+    assert_eq!(starts(&log).len(), before + 1);
+
+    next.set_tabs_shown("main", vec![looked]);
+    wait_for("the one shown", || is_ready(&next, looked));
+    assert!(starts(&log).pop().unwrap().contains(&format!("--resume {}", sessions[1])));
+    next.dispose();
+}

@@ -178,6 +178,18 @@ enum Rest {
     Waking,
 }
 
+/// Why a chat's process starts (`Core::start_chat`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Begin {
+    /// A new tab's, or the user's restart: the tab is told of the start.
+    Fresh,
+    /// That of a chat asleep, whose tab is told nothing of it.
+    Wake,
+    /// The first one of a chat put back asleep (`Core::chat_back`): nothing of its process was seen
+    /// in this Pitwall yet, so the tab is told as of a fresh one's.
+    First,
+}
+
 /// How a chat stands as its session moves to another account (`chat_move`): asleep, it only takes
 /// the account; exited, it starts again with it; at rest with a process, it falls asleep and wakes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -996,6 +1008,9 @@ pub struct Made<'a> {
     /// What its first process is asked once it is up, before any message (`Core::chat_woken`): the
     /// mode a chat put back stood in, and what else of it no start is given (`ChatStood`).
     kept: Vec<ChatControl>,
+    /// It was asleep when Pitwall ended: its tab comes back so, with no process until it is shown
+    /// or something needs it.
+    asleep: bool,
 }
 
 /// What `chat_buffer` gives a window that comes back (`wire.ts` `ChatBuffer`).
@@ -1392,14 +1407,16 @@ impl Core {
             unasked,
             pilot,
             kept: Vec::new(),
+            asleep: false,
         })
     }
 
     /// Makes the tab and starts its process on `session`, the earlier turns (`past`) its first
     /// frame and the first message held until the process is ready. Nothing stays of a tab whose
-    /// process didn't start.
+    /// process didn't start. One that was asleep (`Made::asleep`) gets no process yet.
     fn make_chat(self: &Arc<Self>, made: Made, session: ChatSession, past: history::Past) -> Result<TerminalView, String> {
         let session_id = session.id().to_string();
+        let state = if made.asleep { ChatState::Idle } else { ChatState::Starting };
         let view = {
             let mut inner = self.lock();
             inner.next_run += 1;
@@ -1412,7 +1429,7 @@ impl Core {
                 path: made.path.to_string(),
                 name,
                 kind: CHAT.into(),
-                chat: Some(ChatView { session: Some(session_id.clone()), state: ChatState::Starting, title: None, remote: false, agent: made.agent }),
+                chat: Some(ChatView { session: Some(session_id.clone()), state, title: None, remote: false, agent: made.agent }),
                 shell: None,
                 elevated: false,
                 renamed: made.renamed,
@@ -1444,7 +1461,7 @@ impl Core {
             worktree: made.worktree,
             program: made.program,
             nap: nap(),
-            shared: Mutex::new(Shared { kept: made.kept, ..Shared::new(session_id.clone(), sent) }),
+            shared: Mutex::new(Shared { kept: made.kept, state, rest: if made.asleep { Rest::Asleep } else { Rest::Awake }, ..Shared::new(session_id.clone(), sent) }),
             changed: Condvar::new(),
             out,
             older: OnceLock::new(),
@@ -1473,29 +1490,38 @@ impl Core {
         }
         self.chats().insert(view.id, Arc::clone(&tab));
 
-        if let Err(error) = self.start_chat(&tab, session, false) {
-            self.chats().remove(&view.id);
-            self.lock().terminal_list.retain(|known| known.id != view.id);
-            self.notify();
-            return Err(error);
+        if !made.asleep {
+            if let Err(error) = self.start_chat(&tab, session, Begin::Fresh) {
+                self.chats().remove(&view.id);
+                self.lock().terminal_list.retain(|known| known.id != view.id);
+                self.notify();
+                return Err(error);
+            }
         }
         // Its session is this tab's: nothing opens it again while its Claude may run here.
         self.sessions_cache().reopened.insert(session_id, view.id);
         watch_rest(&tab);
+        if made.asleep {
+            // Its session stands among the running ones from here on, as before the restart.
+            self.tab_gone(None);
+            self.chat_changed(&tab, true);
+        }
         self.notify();
         Ok(view)
     }
 
     /// Starts the tab's process on `session` in a holder of its own (`core/hold.rs`): its writer,
-    /// the holder's reader, the frames' reader, and the `initialize` request. `wake`: for a chat
-    /// asleep, whose tab is told nothing of the start (it stays idle) and whose last turn, over
-    /// long ago, is never gone on with; a tab closed or taken out of its sleep meanwhile starts
-    /// none.
-    fn start_chat(self: &Arc<Self>, tab: &Arc<ChatTab>, session: ChatSession, wake: bool) -> Result<(), String> {
+    /// the holder's reader, the frames' reader, and the `initialize` request. `Begin::Wake`: for a
+    /// chat asleep, whose tab is told nothing of the start (it stays idle). The last turn of one
+    /// asleep (`Begin::First` too), over long ago, is never gone on with, and a tab closed or taken
+    /// out of its sleep meanwhile starts none.
+    fn start_chat(self: &Arc<Self>, tab: &Arc<ChatTab>, session: ChatSession, begin: Begin) -> Result<(), String> {
+        let wake = begin == Begin::Wake;
+        let slept = begin != Begin::Fresh;
         let told = {
             let inner = self.lock();
             let chat = &inner.settings.chat;
-            Told { suggestions: chat.suggestions, hook_rows: chat.hook_rows, go_on: chat.continue_interrupted && !wake }
+            Told { suggestions: chat.suggestions, hook_rows: chat.hook_rows, go_on: chat.continue_interrupted && !slept }
         };
         let (command, setup) = tab.chat().command(self, tab, &session, &told)?;
         // A holder of its own where this system has one (CONTRACT.md §11): the process runs on
@@ -1512,7 +1538,7 @@ impl Core {
 
         let generation = {
             let mut shared = tab.lock();
-            if wake && (shared.gone || shared.rest != Rest::Waking || shared.running) {
+            if slept && (shared.gone || shared.rest != Rest::Waking || shared.running) {
                 drop(shared);
                 held.end(Duration::ZERO);
                 return Ok(());
@@ -1530,7 +1556,7 @@ impl Core {
             shared.covered = 0;
             shared.checked = 0;
             shared.running = true;
-            shared.woken = wake;
+            shared.woken = slept;
             shared.ready = false;
             shared.closing = false;
             shared.wire_lost = false;
@@ -2250,9 +2276,9 @@ impl Core {
     /// elsewhere since, a start that failed) leaves the tab `exited` with its reason, what was
     /// held for it handed back.
     fn chat_wake(self: &Arc<Self>, tab: &Arc<ChatTab>) {
-        let (session, mine) = {
+        let (session, mine, begin) = {
             let shared = tab.lock();
-            (shared.session.clone(), shared.pid.filter(|_| shared.running))
+            (shared.session.clone(), shared.pid.filter(|_| shared.running), if shared.generation == 0 { Begin::First } else { Begin::Wake })
         };
         // What stands for it, or its own process: neither is another's.
         let own = |lineage: &[u32]| lineage.contains(&resting_pid(tab.id)) || mine.is_some_and(|pid| lineage.contains(&pid));
@@ -2264,7 +2290,7 @@ impl Core {
         } else if matches!(self.liveness_of(tab.agent, &session), Liveness::Running { lineage, .. } if !own(&lineage)) {
             Some((ChatExitReason::Elsewhere, None))
         } else {
-            self.start_chat(tab, self.session_now(tab, &session), true).err().map(|error| (ChatExitReason::StartFailed, Some(error)))
+            self.start_chat(tab, self.session_now(tab, &session), begin).err().map(|error| (ChatExitReason::StartFailed, Some(error)))
         };
         let Some((reason, why)) = failed else {
             return;
@@ -2310,8 +2336,9 @@ impl Core {
         let deadline = Instant::now() + REPLY_WAIT;
         let mut shared = tab.lock();
         loop {
-            if shared.rest == Rest::Awake {
-                return if shared.running && shared.ready { Ok(()) } else { Err(not_running()) };
+            // A chat put back asleep is awake as its first process starts, before it is ready.
+            if shared.rest == Rest::Awake && (shared.ready || !shared.running) {
+                return if shared.running { Ok(()) } else { Err(not_running()) };
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
@@ -2440,6 +2467,25 @@ impl Core {
         let chats = self.chats();
         for tab in ids.iter().filter_map(|id| chats.get(id)) {
             let _ = tab.out.send(Out::Shown);
+        }
+    }
+
+    /// The chats among `ids`, all a window shows now, that were put back asleep and had no process
+    /// in this Pitwall yet start theirs: only it tells the window the chat's mode, its model and
+    /// what it may do.
+    pub(super) fn chats_seen(self: &Arc<Self>, ids: &[u64]) {
+        let first: Vec<Arc<ChatTab>> = {
+            let chats = self.chats();
+            ids.iter().filter_map(|id| chats.get(id)).cloned().collect()
+        };
+        for tab in first {
+            let on = self.agent_on(tab.agent);
+            let mut shared = tab.lock();
+            if on && !shared.gone && shared.generation == 0 && shared.rest == Rest::Asleep {
+                shared.rest = Rest::Waking;
+                drop(shared);
+                self.chat_rouse(&tab);
+            }
         }
     }
 
@@ -2810,7 +2856,7 @@ impl Core {
             return elsewhere();
         }
         let start = || {
-            self.start_chat(&tab, self.session_now(&tab, &session), false)?;
+            self.start_chat(&tab, self.session_now(&tab, &session), Begin::Fresh)?;
             self.chat_view(id).ok_or_else(gone)
         };
         match self.open_once(&session, start) {
@@ -3490,7 +3536,10 @@ impl Core {
         let until = match shim {
             Some(_) => match held.log_last() {
                 Some(until) => until,
-                None => return ended(&held),
+                None => {
+                    self.lock().terminal_list.retain(|known| known.id != view.id);
+                    return ended(&held);
+                }
             },
             None => 0,
         };
@@ -3576,8 +3625,10 @@ impl Core {
     /// launch opens in the terminal. `stood`: the mode, the model and the effort the chat goes on
     /// with, in a terminal those of them its agent's start has a word for
     /// (`ChatAgent::stood_in_terminal`); none (a record before it): the project's start and the
-    /// settings' mode.
-    pub(super) fn chat_back(self: &Arc<Self>, path: &str, launch: &Launch, name: Option<String>, renamed: bool, account: &str, stood: Option<&ChatStood>) -> Result<TerminalView, String> {
+    /// settings' mode. `asleep`: it slept, and comes back so (`Made::asleep`), but for an agent that
+    /// names its chats itself, whose name and earlier turns only its process tells.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn chat_back(self: &Arc<Self>, path: &str, launch: &Launch, name: Option<String>, renamed: bool, account: &str, stood: Option<&ChatStood>, asleep: bool) -> Result<TerminalView, String> {
         let in_terminal = |launch: &Launch| self.open_terminal_with(path, launch, name.clone(), renamed, None, false, Some(account));
         let Launch::Resume { agent, session, start } = launch else {
             return in_terminal(launch);
@@ -3595,6 +3646,7 @@ impl Core {
         if start.is_some_and(|start| start.codex.mode.read_only()) && made.codex.mode.writes() {
             made.codex.mode = CodexChatMode::ReadOnly;
         }
+        made.asleep = asleep && !chat.names_itself();
         self.make_chat(made, ChatSession::Resume(session.to_string()), chat.past(&log, None))
     }
 
@@ -3613,7 +3665,8 @@ impl Core {
                     let working = matches!(shared.state, ChatState::Running | ChatState::RequiresAction);
                     let hold = shared.hold.as_ref().filter(|hold| hold.detached && shared.running).map(|hold| hold.id.clone());
                     let stood = tab.chat().stood(tab, &shared);
-                    (tab.id, shared.sent, ChatRecord { agent: tab.agent, session: shared.session.clone(), working, read_only, stood, hold })
+                    let asleep = !shared.running && shared.rest == Rest::Asleep;
+                    (tab.id, shared.sent, ChatRecord { agent: tab.agent, session: shared.session.clone(), working, read_only, stood, asleep, hold })
                 })
             })
             .collect();
@@ -3817,6 +3870,8 @@ pub(super) struct ChatRecord {
     /// A Codex chat that writes nothing (Read-only, Plan): it comes back so.
     pub read_only: bool,
     pub stood: ChatStood,
+    /// It sleeps, with no process: it comes back so.
+    pub asleep: bool,
     /// Its holder's id, while its process runs in a holder of its own (`Tab::hold`).
     pub hold: Option<String>,
 }

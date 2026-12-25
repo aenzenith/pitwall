@@ -166,6 +166,10 @@ pub(super) struct Tab {
     /// alone, as no record before it has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) stood: Option<ChatStood>,
+    /// A chat that slept, with no process: it comes back so; written only when so, as no record
+    /// before it has it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) asleep: bool,
     /// That session was at work, or (without one) a command was running.
     cut: bool,
     cols: u16,
@@ -354,6 +358,7 @@ impl Core {
                         pinned: view.pinned,
                         read_only: chat.read_only,
                         stood: Some(chat.stood),
+                        asleep: chat.asleep,
                         cut: chat.working,
                         cols: 0,
                         rows: 0,
@@ -380,6 +385,7 @@ impl Core {
                     pinned: view.pinned,
                     read_only: session.is_some() && agent.module().again(state.codex.read_only()).is_some(),
                     stood: None,
+                    asleep: false,
                     cut: session.map_or(running, |(_, busy, _)| *busy),
                     cols: state.cols,
                     rows: state.rows,
@@ -549,7 +555,7 @@ impl Core {
             let account = self.account_back_for(&launch, tab.account.as_deref());
             let chat = tab.kind.as_deref() == Some(super::chat::CHAT);
             let open = || match (&launch, chat) {
-                (Launch::Resume { .. }, true) => self.chat_back(&tab.path, &launch, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account, tab.stood.as_ref()),
+                (Launch::Resume { .. }, true) => self.chat_back(&tab.path, &launch, (!name.is_empty()).then(|| name.clone()), tab.renamed, &account, tab.stood.as_ref(), tab.asleep),
                 _ => self.open_terminal_with(&tab.path, &launch, (!name.is_empty()).then_some(name.clone()), tab.renamed, size, false, Some(&account)),
             };
             let id = match &session {
@@ -637,7 +643,7 @@ mod tests {
 
     #[cfg(unix)]
     fn tab(path: &str, session: Option<&str>) -> Tab {
-        Tab { id: 0, path: path.into(), name: "zsh".into(), renamed: false, session: session.map(str::to_string), agent: Agent::Claude.into(), shell: None, account: None, kind: None, pinned: false, read_only: false, stood: None, cut: false, cols: 80, rows: 24, scrollback: "old output\r\n".into(), held: None, hold: None }
+        Tab { id: 0, path: path.into(), name: "zsh".into(), renamed: false, session: session.map(str::to_string), agent: Agent::Claude.into(), shell: None, account: None, kind: None, pinned: false, read_only: false, stood: None, asleep: false, cut: false, cols: 80, rows: 24, scrollback: "old output\r\n".into(), held: None, hold: None }
     }
 
     fn write(core: &Core, at: u64, servers: Vec<String>, tabs: Vec<Tab>) {
