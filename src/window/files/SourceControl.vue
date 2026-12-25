@@ -204,6 +204,7 @@ const branch = computed(() => props.project.git);
             v-for="change in changes"
             :key="change.path"
             data-h="row"
+            data-press
             :aria-selected="change.path === files.active"
             :class="['change', TONE[change.mark], { on: change.path === files.active }]"
             :title="change.path"
@@ -249,6 +250,7 @@ const branch = computed(() => props.project.git);
             v-for="(line, i) in lines"
             :key="line.kind === 'work' ? 'work' : line.commit.id"
             data-h="row"
+            data-press
             :aria-selected="line.kind === 'commit' && files.active === `commit:${line.commit.id}`"
             :class="['commit', { on: line.kind === 'commit' && files.active === `commit:${line.commit.id}`, work: line.kind === 'work' }]"
             :title="line.kind === 'commit' ? `${line.commit.subject}\n${line.commit.author} · ${clock.full.format(new Date(line.commit.time * 1000))} · ${line.commit.id.slice(0, 7)}` : undefined"

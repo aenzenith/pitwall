@@ -25,7 +25,7 @@ function turn(row: IntegrationRow, event: Event): void {
 
 <template>
   <div class="agent-list" data-h="list" role="tablist" aria-orientation="vertical" :aria-label="t('settings.integrations')" @change.stop>
-    <div v-for="row in items" :key="row.id" data-h="row" :class="['agent-row', { on: picked === row.id, faded: row.faded }]" @click="emit('pick', row.id)">
+    <div v-for="row in items" :key="row.id" data-h="row" data-press :class="['agent-row', { on: picked === row.id, faded: row.faded }]" @click="emit('pick', row.id)">
       <button type="button" role="tab" class="agent-pick" :aria-selected="picked === row.id" :tabindex="picked === row.id ? 0 : -1" @keydown="onKey($event, row)">
         <span class="agent-mark"><component :is="row.mark" :size="20" /></span>
         <span class="agent-text">

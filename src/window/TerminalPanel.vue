@@ -3309,6 +3309,7 @@ defineExpose({ openTerminal, closeShown });
           v-for="term in rowTabs"
           :key="term.id"
           data-h="row"
+          data-press
           :class="['tab', { on: active?.id === term.id, pinned: term.pinned }, tabDrag.tabClass(term.id)]"
           :style="tabDrag.tabStyle(term.id)"
           :data-tab-id="term.id"

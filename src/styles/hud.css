@@ -161,7 +161,7 @@ html.h-gl input[role="switch"][data-h="switch"]::before {
    corner, the CSS draws its top alone. */
 :where(html:not(.h-gl)) :where([data-hframe]) { background: none; box-shadow: inset 0 1px 0 var(--glass-edge); }
 :where(html:not(.h-gl)) :where([data-hframe])::before { content: none; }
-:where(html:not(.h-gl)) :where([data-h=row]:hover) { background: var(--fill); border-radius: 6px; }
+:where(html:not(.h-gl)) :where([data-h=row]:is(button, a[href], label, summary, [tabindex], [data-press], [role=button], [role=option], [role=tab], [role=radio], [role=checkbox], [role=treeitem], [role^=menuitem]):hover) { background: var(--fill); border-radius: 6px; }
 :where(html:not(.h-gl)) :where([data-h=row].on), :where(html:not(.h-gl)) :where([data-h=row][aria-selected=true]), :where(html:not(.h-gl)) :where([data-h=row][aria-current=page]), :where(html:not(.h-gl)) :where([data-h=row][data-on="1"]) { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); border-radius: 6px; }
 :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row].on), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row][aria-selected=true]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row][aria-current=page]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=row][data-on="1"]) { background: rgba(20,24,32,.07); box-shadow: inset 0 0 0 1px rgba(20,24,32,.1); }
 :where(html:not(.h-gl)) :where([data-h=row][data-state])::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 1px; background: var(--tone, transparent); }
@@ -192,7 +192,7 @@ html.h-gl input[role="switch"][data-h="switch"]::before {
 :where(html:not(.h-gl)) :where([data-h=screen]) { background: var(--screen, #06080c); box-shadow: inset 0 0 0 1px var(--screen-edge, rgba(255,255,255,.05)), inset 0 0 48px rgba(0,0,0,.45); }
 :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=screen]) { background: var(--screen, #f7f6f3); box-shadow: inset 0 0 0 1px var(--screen-edge, rgba(20,24,32,.1)); }
 :where(html:not(.h-gl)) :where([data-h=card]) { border-radius: 7px; box-shadow: inset 0 0 0 1px var(--glass-edge); background: var(--fill); }
-:where(html:not(.h-gl)) :where([data-h=card]:hover) { box-shadow: inset 0 0 0 1px var(--soft); }
+:where(html:not(.h-gl)) :where([data-h=card]:is(button, a[href], label, summary, [tabindex], [data-press], [role=button], [role=option], [role=tab], [role=radio], [role=checkbox], [role=treeitem], [role^=menuitem]):hover) { box-shadow: inset 0 0 0 1px var(--soft); }
 :where(html:not(.h-gl)) :where([data-h=card].on), :where(html:not(.h-gl)) :where([data-h=card][aria-selected=true]), :where(html:not(.h-gl)) :where([data-h=card][aria-pressed=true]) { box-shadow: inset 0 0 0 1px var(--strong); }
 :where(html:not(.h-gl)) :where([data-h=btn][data-sel].on), :where(html:not(.h-gl)) :where([data-h=btn][data-sel][aria-pressed=true]), :where(html:not(.h-gl)) :where([data-h=btn][data-sel][aria-selected=true]), :where(html:not(.h-gl)) :where([data-h=btn][data-sel="1"]) { box-shadow: inset 0 0 0 1px var(--strong); background: rgba(255,255,255,.1); }
 :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel].on), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel][aria-pressed=true]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel][aria-selected=true]), :where(html[data-theme="light"]:not(.h-gl)) :where([data-h=btn][data-sel="1"]) { background: rgba(20,24,32,.08); }

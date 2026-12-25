@@ -57,7 +57,7 @@ function when(at: number): string {
         <section v-for="group in groups" :key="group.key" :aria-label="group.name">
           <h3>{{ group.name }}</h3>
           <div data-h="list">
-            <div v-for="view in group.rows" :key="view.id" data-h="row" :class="['entry', { gone: gone.has(view.id) }]">
+            <div v-for="view in group.rows" :key="view.id" data-h="row" data-press :class="['entry', { gone: gone.has(view.id) }]">
               <button type="button" class="pick" :title="tip(view)" @click="emit('canvas', view.id)">
                 <AgentMark :agent="view.agent" :size="12" />
                 <span class="name">{{ view.title }}</span>

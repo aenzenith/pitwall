@@ -1656,7 +1656,30 @@ void main(){
   /* ---------- what answers the pointer and the keys ---------- */
 
   function chain(n) { const out = []; for (; n && n !== document; n = n.parentElement) if (n.dataset && n.dataset.h) out.push(n); return out; }
-  addEventListener("pointerover", (e) => { hover.clear(); for (const n of chain(e.target)) hover.add(n); for (const n of hover) { const it = S.get(n); if (it && it.sweep >= 1) it.sweep = 0; } dirty = 3; }, true);
+  // What lights when pointed at is what a click acts on, never the plate round it: a card or a row
+  // only when it is pressed itself (a control by its tag, its role or its tabindex; data-press names
+  // one that has none of them), a box to type in only without buttons in it, a seg never (its
+  // choices light). What holds controls of its own lights still, no light crossing it, and nothing
+  // crosses twice while the pointer moves about inside it.
+  const PRESSED = "button, a[href], label, summary, [tabindex], [data-press], [role=button], [role=option], [role=tab], [role=radio], [role=checkbox], [role=treeitem], [role^=menuitem]";
+  const BUTTONS = "button, a[href], select, [role=button], [data-h=btn], [data-h=seg]";
+  const CONTROLS = BUTTONS + ", input, textarea, [data-h=switch], [data-h=check], [data-h=field]";
+  const lights = (n) => {
+    const k = n.dataset.h;
+    if (k === "row" || k === "card") return n.matches(PRESSED);
+    return k === "field" ? !n.querySelector(BUTTONS) : k !== "seg";
+  };
+  addEventListener("pointerover", (e) => {
+    const was = new Set(hover);
+    hover.clear();
+    for (const n of chain(e.target)) {
+      if (!lights(n)) continue;
+      hover.add(n);
+      const it = S.get(n);
+      if (it && !was.has(n) && it.sweep >= 1 && !n.querySelector(CONTROLS)) it.sweep = 0;
+    }
+    dirty = 3;
+  }, true);
   document.addEventListener("pointerleave", () => { hover.clear(); pointer.x = pointer.y = 0; dirty = 3; });
   addEventListener("pointermove", (e) => {
     const L = host ? host.lens() : { x: 0, y: 0, w: W, h: H };
@@ -2321,7 +2344,7 @@ void main(){
           break;
         }
         case "seg": {
-          h.put(4, cx, cy, R.w / 2, R.h / 2 - 0.5, I, 0.7 * A * ent, it.hover * 0.3, 0, 0, sIdx, 0, 0, 6, 0.012, 1, 0, 6, clip);
+          h.put(4, cx, cy, R.w / 2, R.h / 2 - 0.5, I, 0.7 * A * ent, 0, 0, 0, sIdx, 0, 0, 6, 0.012, 1, 0, 6, clip);
           const L2 = it.lock;
           if (L2 && L2.el) h.put(4, L2.rx + L2.rw / 2, cy, L2.rw / 2 - 2, R.h / 2 - 3, T.lock, 0.9 * A * ent, 0.6, 0, 0, sIdx, 0, 0, 6, 0.10, 1, 0, 4, clip);
           break;

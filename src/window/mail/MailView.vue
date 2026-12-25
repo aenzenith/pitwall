@@ -1594,7 +1594,7 @@ onBeforeUnmount(() => {
           <template v-if="digest.asks.length">
             <div class="dg section-label">{{ t("mail.digest.asks") }}</div>
             <div class="dlist" data-h="list">
-              <div v-for="row in digest.asks" :key="row.id" class="drow" data-h="row" data-tick="2" @click="digestOpen(row.id)">
+              <div v-for="row in digest.asks" :key="row.id" class="drow" data-h="row" data-press data-tick="2" @click="digestOpen(row.id)">
                 <span class="dt"
                   ><b>{{ digestWho(row.id) }}</b><span>{{ row.line }}</span></span
                 >
@@ -1605,7 +1605,7 @@ onBeforeUnmount(() => {
           <template v-if="digest.info.length">
             <div class="dg section-label">{{ t("mail.digest.info") }}</div>
             <div class="dlist" data-h="list">
-              <div v-for="row in digest.info" :key="row.id" class="drow" data-h="row" data-tick="2" @click="digestOpen(row.id)">
+              <div v-for="row in digest.info" :key="row.id" class="drow" data-h="row" data-press data-tick="2" @click="digestOpen(row.id)">
                 <span class="dt"
                   ><b>{{ digestWho(row.id) }}</b><span>{{ row.line }}</span></span
                 >

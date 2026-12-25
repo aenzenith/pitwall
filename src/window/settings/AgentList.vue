@@ -78,7 +78,7 @@ function confirmOff(): void {
 
 <template>
   <div class="agent-list" data-h="list" role="tablist" aria-orientation="vertical" :aria-label="t('settings.agents')" @change.stop>
-    <div v-for="info in agents" :key="info.id" data-h="row" :class="['agent-row', { on: picked === info.id, faded: !info.found }]" @click="emit('pick', info.id)">
+    <div v-for="info in agents" :key="info.id" data-h="row" data-press :class="['agent-row', { on: picked === info.id, faded: !info.found }]" @click="emit('pick', info.id)">
       <button type="button" role="tab" class="agent-pick" :aria-selected="picked === info.id" :tabindex="picked === info.id ? 0 : -1" @keydown="onKey($event, info)">
         <span class="agent-mark"><AgentMark :agent="info.id" :size="20" /></span>
         <span class="agent-text">

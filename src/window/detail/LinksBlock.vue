@@ -84,7 +84,7 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
       <button type="button" class="k-btn k-add" data-h="btn" data-ghostbtn data-cut="3" @click="openLink(null)">{{ t("detail.add") }}</button>
     </div>
     <p v-if="!links.length" class="empty-commands">{{ t("detail.noLinks") }}</p>
-    <div v-for="(l, i) in links" :key="`${i}:${l.url}`" class="link-row" data-h="row" data-tick="0" @contextmenu="linkMenu(i, $event)">
+    <div v-for="(l, i) in links" :key="`${i}:${l.url}`" class="link-row" data-h="row" data-press data-tick="0" @contextmenu="linkMenu(i, $event)">
       <button type="button" class="link-open" :title="l.url" @click="api.openUrl(l.url)">
         <span class="link-icon"><Icon name="link" :size="13" /></span>
         <span class="link-name">{{ l.name }}</span>

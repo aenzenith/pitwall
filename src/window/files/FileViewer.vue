@@ -454,6 +454,7 @@ defineExpose({
           v-for="file in files.tabs"
           :key="file"
           data-h="row"
+          data-press
           :class="['tab', { on: file === active }]"
           :title="commitOf(file) ? subjectOf(commitOf(file)!) : file"
           @mousedown.left="onTabDown($event, file)"
