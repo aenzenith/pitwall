@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.51.2](https://github.com/aenzenith/pitwall/compare/v1.51.1...v1.51.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **phone:** a turn marked as seen on a paired phone stops waiting here too ([7ba5b88](https://github.com/aenzenith/pitwall/commit/7ba5b889f9ebcf9314b2c093ed158a76ffacb778))
+
+
+### Improvements
+
+* **phone:** a paired phone is told when Delta is at work ([f5b938a](https://github.com/aenzenith/pitwall/commit/f5b938a5dee878124219a6af9dd32e581c94c10e))
+
 ## [1.51.1](https://github.com/aenzenith/pitwall/compare/v1.51.0...v1.51.1) (2026-12-25)
 
 
