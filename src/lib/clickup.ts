@@ -47,12 +47,26 @@ export type CreateOptions = { note: boolean; images: boolean; assign: boolean; s
  * one a card holds), `whole` when every task made since was read. */
 export type ClickUpCheck = { bound: boolean; tasks: TaskRow[]; whole: boolean };
 
-/** A bound card's task as its row shows it, read as it opens and never kept. */
-export type TaskDetails = { status: string; due: number | null; priority: number | null; comments: Array<{ who: string; at: number | null; text: string }> };
+/** So many of so many done: the subtasks, or a checklist by its name. */
+export type Progress = { name: string; done: number; of: number };
+
+/** A bound card's task as its row shows it, read as it opens and never kept: `last` its newest
+ * comment, `changed` its words when they changed since the card took them (`print` their
+ * fingerprint, for "Keep the card's"). */
+export type TaskDetails = {
+  status: string;
+  due: number | null;
+  priority: number | null;
+  subtasks: Progress;
+  checklists: Progress[];
+  last: { who: string; at: number | null; text: string } | null;
+  changed: { print: string; name: string; text: string } | null;
+};
 
 /** Why a ClickUp command failed: `kind` is the core's fixed reason (`clickup.error.<kind>`), `until`
- * a rate limit's end (ms), `text` the board's own words when the card itself was refused. */
-export type ClickUpFailure = { kind: string; until?: number; text?: string };
+ * a rate limit's end (ms), `text` the board's own words when the card itself was refused, `theirs`
+ * the text ClickUp has now where one was changed there meanwhile (`clash`). */
+export type ClickUpFailure = { kind: string; until?: number; text?: string; theirs?: string };
 
 export const clickup = {
   view: () => invoke<ClickUpView>("clickup_view"),
@@ -77,6 +91,10 @@ export const clickup = {
   checkPick: (card: string, task: string) => invoke("clickup_check_pick", { card, task }),
   attach: (card: string) => invoke("clickup_attach", { card }),
   details: (card: string) => invoke<TaskDetails>("clickup_details", { card }),
+  /** The card's title and note taken anew from its task, or the card's kept as they are. */
+  takeWords: (card: string) => invoke("clickup_words_take", { card }),
+  keepWords: (card: string, print: string) => invoke("clickup_words_keep", { card, print }),
+  setNews: (on: boolean) => invoke("clickup_set_news", { on }),
   /** The list a team's projects that have none of their own work with, or none (`updateTeamClickUp`). */
   team: (id: string, bound: ProjectClickUp | null) => invoke("team_clickup", { id, clickup: bound }),
 };
@@ -186,7 +204,7 @@ export function failureOf(reason: unknown): ClickUpFailure {
   return { kind: "network", text: typeof reason === "string" ? reason : undefined };
 }
 
-const KINDS = new Set(["off", "token", "team", "limit", "notFound", "status", "refused", "server", "timeout", "network", "answer", "noList", "onBoard", "link", "save", "image"]);
+const KINDS = new Set(["off", "token", "team", "limit", "notFound", "status", "refused", "server", "timeout", "network", "answer", "noList", "onBoard", "link", "save", "image", "plan", "nested", "unsure", "file", "tooBig", "clash", "draft", "draftBusy", "draftTimeout"]);
 
 /** A failure's words: the board's own when the card was refused, else the reason's fixed text. */
 export function failureText(reason: unknown): string {

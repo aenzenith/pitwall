@@ -10,8 +10,9 @@
 //! What Delta reads of the integrations (ClickUp, the calendar, the mail) goes through a gate of its
 //! own (`read_source`): each source only while Settings › Asistan's switch for it is on and the
 //! integration itself is on; else the tool reads nothing and answers with a fixed sentence. It
-//! makes cards of a task or a mail (`clickup_card`, `mail_card`, the board's kind of act) and
-//! nothing else: no status is written to ClickUp for it, no mail is sent, moved or marked.
+//! makes cards of a task or a mail (`clickup_card`, `mail_card`, the board's kind of act), and
+//! writes to the task a card holds only what the user ticked (`clickup_tools.rs`, `ALWAYS_ASKED`):
+//! nothing there is deleted, and no mail is sent, moved or marked.
 
 use std::collections::{HashMap, HashSet};
 
@@ -71,7 +72,7 @@ enum Source {
 /// The integration tool `name` reads, its cards too; none for the others.
 fn read_source(name: &str) -> Option<Source> {
     match name {
-        "clickup_tasks" | "clickup_task" | "clickup_card" | "clickup_create" => Some(Source::ClickUp),
+        "clickup_tasks" | "clickup_task" | "clickup_card" | "clickup_create" | "clickup_read" | "clickup_comment" | "clickup_subtask" | "clickup_check" | "clickup_set" => Some(Source::ClickUp),
         "calendar_events" => Some(Source::Calendar),
         "mail_list" | "mail_read" | "mail_card" => Some(Source::Mail),
         _ => None,
@@ -180,9 +181,9 @@ struct Red {
 }
 
 /// The acts that always come to the user on Delta's card, whatever their kind's row says short of
-/// off: a line added to Delta's own instructions stays with every conversation after it, and a
-/// task opened in ClickUp is there for everyone who sees the list.
-const ALWAYS_ASKED: [&str; 2] = ["remember", "clickup_create"];
+/// off: a line added to Delta's own instructions stays with every conversation after it, and
+/// what is written to ClickUp is there for everyone who sees the list.
+const ALWAYS_ASKED: [&str; 6] = ["remember", "clickup_create", "clickup_comment", "clickup_subtask", "clickup_check", "clickup_set"];
 /// The most days `day_summary` tells of at once.
 const SUMMARY_DAYS: usize = 7;
 /// The longest line `remember` adds.
@@ -433,6 +434,10 @@ impl Core {
             "clickup_card" => self.pilot_clickup_card(args, &still),
             "clickup_create" => match self.pilot_project(args) {
                 Ok(project) => self.radio_clickup_create(agent, &project, Some(session), args, true, &still),
+                Err(outcome) => outcome,
+            },
+            "clickup_read" | "clickup_comment" | "clickup_subtask" | "clickup_check" | "clickup_set" => match self.pilot_project(args) {
+                Ok(project) => self.radio_clickup_work(&project, name, args, &|| still().or_else(|| self.pilot_read_off(Source::ClickUp))),
                 Err(outcome) => outcome,
             },
             "calendar_events" => self.pilot_calendar(args),
@@ -748,6 +753,7 @@ impl Core {
             // What the act will run with, made sure of now, so the card shows it as it will run.
             let made = match (tool.name, &project) {
                 ("checkpoint_give", Some(project)) => self.give_args(project, &args),
+                ("clickup_comment" | "clickup_subtask" | "clickup_check" | "clickup_set", Some(project)) => self.clickup_bound_args(&project.path, &args),
                 ("remember", _) => remember_line(&args).map(|line| serde_json::json!({ "line": line })),
                 _ => Ok(args.clone()),
             };
@@ -868,6 +874,25 @@ impl Core {
                     parts.push(if with_images { format!("its {images} images attached") } else { "without its images".to_string() });
                 }
                 parts.push(if assign { "assigned to you" } else { "assigned to no one" }.to_string());
+                Ok(parts.join(" · "))
+            }
+            "clickup_comment" | "clickup_subtask" | "clickup_check" | "clickup_set" => {
+                // What people will read is shown whole, never cut; an id by the name it has.
+                let mut parts = vec![tool.to_string()];
+                parts.extend(self.clickup_work_detail(&project.map(|project| project.path.clone()).unwrap_or_default(), args)?);
+                for key in ["name", "text", "status"] {
+                    if let Some(words) = text(args, key) {
+                        if words.chars().count() > DETAIL_WHOLE {
+                            return Err(format!("`{key}` is too long to show the user whole on the card: say it in {DETAIL_WHOLE} characters at most."));
+                        }
+                        parts.push(format!("{key}: \"{}\"", written_out(words)));
+                    }
+                }
+                for key in ["done", "mine"] {
+                    if let Some(on) = args.get(key).and_then(Value::as_bool) {
+                        parts.push(format!("{key}: {on}"));
+                    }
+                }
                 Ok(parts.join(" · "))
             }
             _ => detail_of(tool, args),

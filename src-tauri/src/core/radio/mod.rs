@@ -32,6 +32,7 @@ use crate::mcp::{self, receive, same_secret, send, Call, Endpoint, Hello, Reply,
 
 mod board_tools;
 mod canvas_tools;
+mod clickup_tools;
 mod lap_tools;
 mod pilot_tools;
 mod tab_tools;

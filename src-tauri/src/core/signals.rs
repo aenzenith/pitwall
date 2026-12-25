@@ -87,6 +87,9 @@ pub enum SignalKind {
     /// sender's name (else address), `path` the project it is bound to (empty when none) and
     /// `name` that project's name, else "Posta". Its banner names the sender and the subject.
     MailNew,
+    /// Someone commented on the ClickUp task of a card (`clickup/news.rs`); `detail` is the card's
+    /// title. Its banner names who wrote, never the words. Never to the phone.
+    TaskComment,
     /// An agent put a canvas up for the user's decisions (`canvas.rs`); `detail` is its title. Never
     /// to the phone, which can't show it.
     CanvasReady,
@@ -285,6 +288,8 @@ fn decide(settings: &Settings, signal: &Signal, quiet: bool, again: bool) -> Ver
         // Posta's notify setting decided it before it came (`mail/watch.rs`).
         MailNew => (true, Some(&sounds.mail_new)),
         CanvasReady => (own.canvas, None),
+        // Settings › Integrations › ClickUp's own switch decided it before it came.
+        TaskComment => (true, None),
         PhoneActed => (true, None),
         // The user started the shift: its one notice has no switch of its own.
         NightDone => (true, None),
@@ -350,8 +355,8 @@ fn banner(signal: &Signal, paused: bool) -> Option<Banner> {
         FuelHigh | CardReview | Update => return None,
         // Worded by the checkpoint itself (`signal_with`), and by Posta (`signal_mail`).
         RunFailed | RunGreen | ReviewAsked | PrDone | MailNew => return None,
-        // Worded with its canvas's own id (`signal_canvas`).
-        CanvasReady => return None,
+        // Worded with its canvas's own id (`signal_canvas`), and its card's (`signal_task`).
+        CanvasReady | TaskComment => return None,
         // Worded by the phone's door (`signal_phone`).
         PhoneActed => return None,
         // Worded by the shift (`night_tell`).
@@ -377,7 +382,7 @@ fn miss(list: &mut Vec<Missed>, entry: Missed) {
     let same = |known: &Missed| {
         known.kind == entry.kind
             && (known.kind != SignalKind::FuelHigh || known.agent == entry.agent)
-            && (!(known.kind.is_laps() || known.kind == SignalKind::CanvasReady) || known.detail == entry.detail)
+            && (!(known.kind.is_laps() || matches!(known.kind, SignalKind::CanvasReady | SignalKind::TaskComment)) || known.detail == entry.detail)
     };
     list.retain(|known| !(same_path(&known.path, &entry.path) && (same(known) || (known.kind.waits() && entry.kind.waits()))));
     list.insert(0, entry);
@@ -570,6 +575,13 @@ impl Core {
     pub(super) fn signal_mail(&self, signal: Signal, item: &str, title: String, body: String) {
         let id = format!("{BANNER}{}:{}{DETAIL}{item}", signal.kind.id(), signal.path);
         self.tell(vec![(Some(Banner { id, title, body }), signal)], true);
+    }
+
+    /// A comment on card `card`'s task (`clickup/news.rs`): its banner's id is the card's, so that a
+    /// click opens its task.
+    pub(super) fn signal_task(&self, signal: Signal, card: &str, body: String) {
+        let id = format!("{BANNER}{}:{}{DETAIL}{card}", signal.kind.id(), signal.path);
+        self.tell(vec![(Some(Banner { id, title: signal.name.clone(), body }), signal)], false);
     }
 
     /// An agent put a canvas up (`canvas.rs`): its banner's body the title it gave, its id the
@@ -915,7 +927,7 @@ impl Core {
         };
         self.notify();
         // A mail's line names its sender, which opens nothing: the page comes up.
-        let detail = entry.detail.as_deref().filter(|_| entry.kind != SignalKind::MailNew);
+        let detail = entry.detail.as_deref().filter(|_| !matches!(entry.kind, SignalKind::MailNew | SignalKind::TaskComment));
         self.open_signal(entry.kind, &entry.path, detail, entry.agent);
     }
 
@@ -978,6 +990,8 @@ impl Core {
             MailNew => self.emit(CoreEvent::RevealMail(detail.map(str::to_string))),
             // Its banner's detail is the canvas's id; a missed line's, its title, which finds none.
             CanvasReady => self.emit(CoreEvent::RevealCanvas(detail.and_then(|detail| self.canvas_named(path, detail)))),
+            // Its banner's detail is the card's id; a missed line's opens the board.
+            TaskComment => self.emit(CoreEvent::RevealTask(detail.map(str::to_string))),
             // Settings › Telefon, where the phone is seen and cut off.
             PhoneActed => self.emit(CoreEvent::RevealPage("phone")),
             // The window, with the shift's summary over it.
@@ -990,7 +1004,8 @@ impl Core {
 mod tests {
     use super::*;
 
-    const KINDS: [SignalKind; 21] = [
+    const KINDS: [SignalKind; 22] = [
+        SignalKind::TaskComment,
         SignalKind::NightDone,
         SignalKind::CanvasReady,
         SignalKind::ClaudeAsking,

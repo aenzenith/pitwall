@@ -18,6 +18,8 @@ const NOTE_MAX: usize = 4_000;
 const PROMPT_MAX: usize = 8_000;
 /// A tab's name (`terminal::TAB_NAME_MAX`).
 const NAME_MAX: usize = crate::core::terminal::TAB_NAME_MAX;
+/// A comment on a ClickUp task (`radio/clickup_tools.rs`).
+const COMMENT_MAX: usize = 4_000;
 
 /// An argument the user may correct: its name, whether it takes lines, its room.
 type Field = (&'static str, bool, usize);
@@ -31,6 +33,7 @@ const FIELDS: &[(&str, &[Field])] = &[
     ("tab_rename", &[("name", false, NAME_MAX)]),
     ("board_add", &[("title", false, TITLE_MAX), ("note", true, NOTE_MAX)]),
     ("board_edit", &[("title", false, TITLE_MAX), ("note", true, NOTE_MAX)]),
+    ("clickup_comment", &[("text", true, COMMENT_MAX)]),
 ];
 
 /// One argument of an act the user may correct on the card, with its words now.

@@ -213,6 +213,53 @@ fn clickup_reads_no_description_and_nothing_past_the_bound_lists() {
     assert!(requests.recv_timeout(WAIT).unwrap().starts_with("GET /task/86c2fr7wd"));
 }
 
+/// What an agent writes to a card's task is there for everyone at once: nothing is, whatever the
+/// board's row says, that the user didn't tick on Delta's card; and over the radio, its switch on,
+/// only the task of a card of the caller's own project is reached, a subtask or a comment only
+/// where it was found under that very task. A refused call writes nothing.
+#[test]
+fn a_cards_task_is_written_to_only_where_it_is_let() {
+    let pad = paddock(true);
+    let (alpha, beta) = (pad.project("alpha"), pad.project("beta"));
+    let (api, requests) = clickup(TASKS, TASK);
+    held(&pad, &alpha, &api);
+    delta(&pad, all(true), true);
+    assert!(!run(&pad, "clickup_tasks", json!({})).error);
+    assert!(!run(&pad, "clickup_card", json!({ "project": "alpha", "task": "86c2fr7wd" })).error);
+    let card = pad.core.board_state()[0].id.clone();
+    let wrote = |requests: &Receiver<String>| requests.try_iter().filter(|request| !request.starts_with("GET ")).collect::<Vec<_>>();
+
+    let acts = [
+        ("clickup_comment", json!({ "project": "alpha", "card": card, "text": "Bitti." })),
+        ("clickup_subtask", json!({ "project": "alpha", "card": card, "name": "Yeni" })),
+        ("clickup_check", json!({ "project": "alpha", "card": card, "name": "Yeni" })),
+        ("clickup_set", json!({ "project": "alpha", "card": card, "status": "to do" })),
+    ];
+    for (tool, args) in &acts {
+        let reply = pad.core.pilot_run(Agent::Claude, tool, SESSION, args, false).0;
+        assert!(reply.error && reply.text.contains("propose card"), "{tool}: {}", reply.text);
+    }
+    let long = json!({ "title": "Yorum?", "actions": [{ "tool": "clickup_comment", "project": "alpha", "args": { "card": card, "text": "a".repeat(700) }, "label": "Yorum" }] });
+    assert!(run(&pad, "propose", long).error, "a comment was offered that the card can't show whole");
+
+    let words = json!({ "card": card, "text": "Bitti." });
+    assert!(pad.call(&alpha, "clickup_comment", words.clone()).text.contains("switched this tool off"));
+    for tool in ["clickup_read", "clickup_comment", "clickup_subtask"] {
+        pad.core.radio_tool(tool, true).unwrap();
+        assert!(pad.call(&beta, tool, json!({ "card": card, "text": "Bitti.", "name": "Yeni" })).text.contains("no such card"), "{tool}");
+    }
+    assert!(pad.call(&alpha, "clickup_comment", json!({ "card": card, "subtask": "86c2zzzzz", "text": "Bitti." })).text.contains("isn't a subtask"));
+    assert!(pad.call(&alpha, "clickup_comment", json!({ "card": card, "reply_to": "458", "text": "Bitti." })).text.contains("latest comments"));
+    // Delta's card showed another task than the card holds by now.
+    let shown = json!({ "project": "alpha", "card": card, "text": "Bitti.", "bound": "86c2other" });
+    assert!(pad.core.pilot_run(Agent::Claude, "clickup_comment", SESSION, &shown, true).0.text.contains("another ClickUp task"));
+    assert_eq!(wrote(&requests), Vec::<String>::new());
+
+    assert!(!pad.call(&alpha, "clickup_comment", words).error);
+    let went = wrote(&requests);
+    assert!(went.len() == 1 && went[0].starts_with("POST /task/86c2fr7wd/comment "), "{went:?}");
+}
+
 /// A task moved out of the bound list since Delta listed it isn't Delta's any more: its
 /// description is handed to no one and no card is made of it.
 #[test]

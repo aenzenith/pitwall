@@ -959,7 +959,7 @@ function onNoteArea(event: MouseEvent): void {
 <style scoped>
 /* ClickUp's row: the search under the agent's, its results under it, the task's id once bound. */
 .cu-find {
-  flex: 0 1 340px;
+  flex: 0 0 260px;
   min-width: 0;
   height: 26px !important;
   padding: 0 9px;

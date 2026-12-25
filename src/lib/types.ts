@@ -351,7 +351,7 @@ export type Settings = {
   /** The list's teams, in the order they are drawn; changed through the `team*` commands only. */
   teams?: Team[];
   /** Settings › Integrations' switches (lib/clickup); changed through their own commands only. */
-  integrations?: { clickup?: { on?: boolean }; calendar?: CalendarSettings; bitbucket?: HostSettings; github?: HostSettings; mail?: MailSettings };
+  integrations?: { clickup?: { on?: boolean; news?: boolean }; calendar?: CalendarSettings; bitbucket?: HostSettings; github?: HostSettings; mail?: MailSettings };
   /** Delta, the assistant (Settings › Asistan, core/assistant.rs); changed through `assistant_set`
    * alone. This Mac's own. None from an older core. */
   assistant?: AssistantSettings;
@@ -1197,6 +1197,8 @@ export type CardClickUp = {
   priority?: number | null;
   /** The card's images (by number) the task opened from it didn't take yet. */
   attachLeft?: number[];
+  /** The fingerprint of the task's words as the card took them. */
+  words?: string | null;
 };
 
 /** A task being opened from a card: the list it goes to, the name and status it went with, when,
@@ -1338,6 +1340,7 @@ export type SignalKind =
   /** Posta's (core/mail): a new mail Settings › Integrations › Posta says to tell of; `detail` is
    * its sender's name. */
   | "mail-new"
+  | "task-comment"
   /** An agent put a canvas up (core/canvas.rs); `detail` is its title. */
   | "canvas-ready";
 

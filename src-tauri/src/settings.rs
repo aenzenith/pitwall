@@ -449,11 +449,14 @@ impl Default for CalendarSettings {
 #[serde(rename_all = "camelCase", default)]
 pub struct IntegrationSwitch {
     pub on: bool,
+    /// A new comment on a task a card is bound to is told of (`core/clickup/news.rs`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub news: bool,
 }
 
 impl Default for IntegrationSwitch {
     fn default() -> Self {
-        Self { on: true }
+        Self { on: true, news: false }
     }
 }
 

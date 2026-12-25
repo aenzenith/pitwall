@@ -69,6 +69,13 @@ const headLine = computed(() => {
 /** ClickUp can be asked (on, a token kept): a project's choices open and one can be bound. */
 const ready = computed(() => clickupReady(snapshot.value));
 
+/** "Tell me of new comments" on the tasks of the board's cards. */
+const news = computed(() => snapshot.value?.settings.integrations?.clickup?.news === true);
+
+function setNews(event: Event): void {
+  void clickup.setNews((event.target as HTMLInputElement).checked);
+}
+
 /** The lists, read ahead while this shows and ClickUp can be asked: once read, they stand until
  * Settings closes. A failure is told by the project's pick, which asks again. */
 function readAhead(): void {
@@ -256,6 +263,11 @@ function cancelChange(): void {
   </template>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
 
+  <label v-if="ready" data-h="row" class="news">
+    <span class="news-text">{{ t("clickup.news") }}<small>{{ t("clickup.newsHint") }}</small></span>
+    <input type="checkbox" role="switch" data-h="switch" :checked="news" @change="setNews" />
+  </label>
+
   <template v-if="state === 'ok' || state === 'bad' || state === 'off'">
     <div class="part-head">
       <span class="section-label part-label">{{ teams.length ? t("clickup.linkedAll") : t("clickup.projects") }}</span>
@@ -315,6 +327,28 @@ function cancelChange(): void {
 
 <style scoped src="./settings.css"></style>
 <style scoped>
+/* The switch for new comments: its words, and what it does under them. */
+.news {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 10px -10px 0;
+  padding: 9px 10px;
+}
+
+.news-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.news-text small {
+  font-size: 12px;
+  color: var(--text-subtle);
+}
+
 /* As an agent's head (AgentHead): the mark, the name, a line of how it stands. */
 .agent-head {
   display: flex;

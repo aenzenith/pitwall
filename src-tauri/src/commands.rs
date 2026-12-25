@@ -1454,7 +1454,7 @@ pub fn phone_topic(state: State<'_, AppState>) -> String {
 /// A ClickUp command run off the main thread; one that didn't come back fails as a lost line.
 async fn clickup_blocking<T: Send + 'static>(app: AppHandle, run: impl FnOnce(&std::sync::Arc<crate::core::Core>) -> Result<T, ClickUpFailure> + Send + 'static) -> Result<T, ClickUpFailure> {
     let core = std::sync::Arc::clone(&app.state::<AppState>().core);
-    tauri::async_runtime::spawn_blocking(move || run(&core)).await.unwrap_or(Err(ClickUpFailure { kind: "network", until: None, text: None }))
+    tauri::async_runtime::spawn_blocking(move || run(&core)).await.unwrap_or(Err(ClickUpFailure { kind: "network", until: None, text: None, theirs: None }))
 }
 
 /// Settings › Integrations › ClickUp: the token's head only, never the token.
@@ -1582,6 +1582,133 @@ pub async fn clickup_attach(app: AppHandle, card: String) -> Result<(), ClickUpF
 #[tauri::command]
 pub async fn clickup_details(app: AppHandle, card: String) -> Result<crate::core::TaskDetails, ClickUpFailure> {
     clickup_blocking(app, move |core| core.clickup_details(&card)).await
+}
+
+/* ---------- a card's task, whole (`core/clickup/task.rs`) ---------- */
+
+/// The task window's task, as ClickUp has it now.
+#[tauri::command]
+pub async fn clickup_view_task(app: AppHandle, task: String) -> Result<crate::core::TaskView, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_view_task(&task)).await
+}
+
+/// What a task of this list can be given.
+#[tauri::command]
+pub async fn clickup_choices(app: AppHandle, list: String, space: String) -> Result<crate::core::TaskChoices, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_choices(&list, &space)).await
+}
+
+/// One change of a task; the task as it stands after it, when it could be read.
+#[tauri::command]
+pub async fn clickup_change(app: AppHandle, task: String, change: crate::core::TaskChange) -> Result<Option<crate::core::TaskView>, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_change(&task, change)).await
+}
+
+/// A new subtask.
+#[tauri::command]
+pub async fn clickup_subtask_add(app: AppHandle, task: String, name: String) -> Result<Option<crate::core::TaskView>, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_subtask_add(&task, &name)).await
+}
+
+/// A subtask deleted in ClickUp, asked first by the window.
+#[tauri::command]
+pub async fn clickup_subtask_delete(app: AppHandle, task: String, subtask: String) -> Result<Option<crate::core::TaskView>, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_subtask_delete(&task, &subtask)).await
+}
+
+/// One change of a task's checklists.
+#[tauri::command]
+pub async fn clickup_check_change(app: AppHandle, task: String, change: crate::core::CheckChange) -> Result<Option<crate::core::TaskView>, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_check_change(&task, change)).await
+}
+
+/// A page of a task's comments.
+#[tauri::command]
+pub async fn clickup_talk(app: AppHandle, task: String, before: Option<crate::core::TalkFrom>) -> Result<crate::core::Talk, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_talk(&task, before)).await
+}
+
+/// A comment's replies.
+#[tauri::command]
+pub async fn clickup_replies(app: AppHandle, comment: String) -> Result<Vec<crate::core::Said>, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_replies(&comment)).await
+}
+
+/// A comment, or a reply to one.
+#[tauri::command]
+pub async fn clickup_say(app: AppHandle, task: String, under: Option<String>, text: String, named: Vec<crate::core::Person>) -> Result<(), ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_say(&task, under.as_deref(), &text, &named)).await
+}
+
+/// The account's own comment written anew.
+#[tauri::command]
+pub async fn clickup_said_edit(app: AppHandle, comment: String, text: String, named: Vec<crate::core::Person>) -> Result<(), ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_said_edit(&comment, &text, &named)).await
+}
+
+/// The account's own comment deleted.
+#[tauri::command]
+pub async fn clickup_said_delete(app: AppHandle, comment: String) -> Result<(), ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_said_delete(&comment)).await
+}
+
+/// A comment given to someone, done or not.
+#[tauri::command]
+pub async fn clickup_said_resolve(app: AppHandle, comment: String, on: bool) -> Result<(), ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_said_resolve(&comment, on)).await
+}
+
+/// Files picked in the system's dialog, sent to a task; none when nothing was picked.
+#[tauri::command]
+pub async fn clickup_files_pick(app: AppHandle, task: String) -> Result<Option<crate::core::TaskView>, ClickUpFailure> {
+    let dialogs = app.clone();
+    clickup_blocking(app, move |core| {
+        let picked = dialogs.dialog().file().set_title(t!("core.dialog.clickupFiles")).blocking_pick_files().unwrap_or_default();
+        let files: Vec<std::path::PathBuf> = picked.into_iter().filter_map(|file| file.into_path().ok()).collect();
+        if files.is_empty() { Ok(None) } else { core.clickup_files_add(&task, &files) }
+    })
+    .await
+}
+
+/// A task's picture, for the window to draw.
+#[tauri::command]
+pub async fn clickup_file_show(app: AppHandle, url: String) -> Result<String, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_file_show(&url)).await
+}
+
+/// A task's file, in the browser.
+#[tauri::command]
+pub async fn clickup_file_open(app: AppHandle, url: String) -> Result<(), ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_file_open(&url)).await
+}
+
+/// The card's words taken anew from its task.
+#[tauri::command]
+pub async fn clickup_words_take(app: AppHandle, card: String) -> Result<(), ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_words_take(&card)).await
+}
+
+/// A comment drafted by the card's agent; never sent by itself.
+#[tauri::command]
+pub async fn clickup_draft(app: AppHandle, task: String, card: Option<String>, words: String) -> Result<String, ClickUpFailure> {
+    clickup_blocking(app, move |core| core.clickup_draft(&task, card.as_deref(), &words)).await
+}
+
+#[tauri::command]
+pub fn clickup_draft_cancel(state: State<'_, AppState>) {
+    state.core.mail_agent_cancel();
+}
+
+/// "Kart kalsın": the card keeps its words, the task's being known.
+#[tauri::command]
+pub fn clickup_words_keep(state: State<'_, AppState>, card: String, print: String) {
+    state.core.clickup_words_keep(&card, &print);
+}
+
+/// "Yeni yorumları haber ver".
+#[tauri::command]
+pub fn clickup_set_news(state: State<'_, AppState>, on: bool) {
+    state.core.clickup_set_news(on);
 }
 
 /* ---------- notifications: quiet, what was missed, muted projects ---------- */

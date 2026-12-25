@@ -109,7 +109,7 @@ pub use mail::{AccountPatch, Contact, Digest, ImapForm, MailAccountView, MailBod
 pub use hosts::{CodeView, HostsSummary, HostsView, RunLog};
 pub use calendar::CalendarView;
 pub use captures::{CaptureMeans, CaptureSent, CaptureTry, CaptureView, Which as CaptureWhich};
-pub use clickup::{ClickUpCheck, ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, TaskDetails, TaskPicked, TaskRow};
+pub use clickup::{CheckChange, ClickUpCheck, ClickUpFailure, ClickUpSummary, ClickUpView, ListPlace, ListStatuses, Person, Said, Talk, TalkFrom, TaskChange, TaskChoices, TaskDetails, TaskPicked, TaskRow, TaskView};
 pub use chat::{ChatBuffer, ChatInterruptReceipt, ChatOlder, ChatOpen};
 pub use assistant::{AccountUses, AssistantCost, AssistantPast, AssistantView, CardEdit};
 pub(crate) use restore::write_private;
@@ -226,6 +226,9 @@ pub enum CoreEvent {
     MailOutbox(Vec<mail::OutboxView>),
     /// Show the Posta page, with this mail open when there is one (a click on its banner).
     RevealMail(Option<String>),
+    /// Show the board with this card's ClickUp task open, or the board alone (a click on the banner
+    /// of a comment on it, `clickup/news.rs`).
+    RevealTask(Option<String>),
     /// Bring the canvases up, on this canvas when there is one (a click on its banner).
     RevealCanvas(Option<String>),
     /// An agent put this canvas up: it opens by itself, the keyboard and Pitwall's place among the
@@ -805,6 +808,8 @@ impl Core {
         self.captures_tick();
         // The ClickUp statuses of the cards that moved are written, off this thread (`clickup.rs`).
         self.clickup_tick();
+        // New comments on its tasks, when the user wants to hear of them, off this thread.
+        self.clickup_news_tick(tick);
         // The calendar's meetings are read again, off this thread (`calendar.rs`).
         self.calendar_tick(tick);
         // Bitbucket's and GitHub's runs, pull requests and reviews are read, off this thread (`hosts.rs`).

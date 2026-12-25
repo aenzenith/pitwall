@@ -275,6 +275,12 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
             tray::show_main(app);
             let _ = app.emit("reveal-mail", serde_json::json!({ "id": id }));
         }
+        // A click on the banner of a task's comment: the board, that card's task open; held for the
+        // main window's page until it listens, as a page is.
+        CoreEvent::RevealTask(card) => {
+            tray::show_main(app);
+            let _ = app.emit("reveal-task", serde_json::json!({ "card": card }));
+        }
         // A click on a canvas's banner: that canvas, up.
         CoreEvent::RevealCanvas(id) => canvas::open(app, id.as_deref()),
         CoreEvent::CanvasUp(id) => canvas::come_up(app, &id),
@@ -978,6 +984,26 @@ pub fn run() {
             commands::clickup_check_pick,
             commands::clickup_attach,
             commands::clickup_details,
+            commands::clickup_set_news,
+            commands::clickup_view_task,
+            commands::clickup_choices,
+            commands::clickup_change,
+            commands::clickup_subtask_add,
+            commands::clickup_subtask_delete,
+            commands::clickup_check_change,
+            commands::clickup_talk,
+            commands::clickup_replies,
+            commands::clickup_say,
+            commands::clickup_said_edit,
+            commands::clickup_said_delete,
+            commands::clickup_said_resolve,
+            commands::clickup_files_pick,
+            commands::clickup_file_show,
+            commands::clickup_file_open,
+            commands::clickup_words_take,
+            commands::clickup_words_keep,
+            commands::clickup_draft,
+            commands::clickup_draft_cancel,
             commands::phone_topic,
             commands::quiet_start,
             commands::quiet_end,

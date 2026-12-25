@@ -114,6 +114,7 @@ const LINES: Record<SignalKind, Key | AgentKey> = {
   "review-asked": "missed.reviewAsked",
   "pr-done": "missed.prDone",
   "mail-new": "missed.mailNew",
+  "task-comment": "missed.taskComment",
   "canvas-ready": "missed.canvasReady",
   update: "missed.update",
 };

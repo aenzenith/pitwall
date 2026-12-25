@@ -48,6 +48,7 @@ import AssistantBar from "./assistant/AssistantBar.vue";
 import { askDeltaAbout, callDelta, closeDelta, deltaAsked, deltaOn } from "../lib/assistant";
 import { DELTA_ASKED, type DeltaAsked } from "../lib/deltaAsk";
 import { openFirst } from "./overview/walk";
+import { listenTask, taskAsked } from "../lib/clickupTask";
 import { listenMail, mailFresh, mailOn } from "../lib/mail";
 import { checkpointCount, checkpointPick, hostsOn, pageAsked, runCall } from "../lib/checkpoint";
 import { lazy, warm } from "../lib/lazy";
@@ -87,6 +88,7 @@ const TeamNameDialog = lazy(() => import("./team/TeamNameDialog.vue"));
 const TeamDeleteDialog = lazy(() => import("./team/TeamDeleteDialog.vue"));
 const StartChatDialog = lazy(() => import("./chat/StartChatDialog.vue"));
 const NightSummary = lazy(() => import("./NightSummary.vue"));
+const TaskWindow = lazy(() => import("./board/task/TaskWindow.vue"));
 const RunCall = lazy(() => import("./checkpoint/RunCall.vue"));
 
 const filter = ref<Filter>("all");
@@ -137,6 +139,7 @@ onBeforeUnmount(() => {
  * window's life. */
 onMounted(() => {
   void listenMail();
+  void listenTask();
 });
 
 /** The sidebar's pages and Settings, read ahead a few seconds after the window came up (its first
@@ -1628,6 +1631,8 @@ function server(project: Project): string {
     <!-- What came of a night shift: once the window is up after it, and when it is asked for again. -->
     <NightSummary v-if="over && nightShown" :shift="over" @board="showNightBoard" @close="closeNight" />
     <RunCall v-if="runCall" :key="runCall" :path="runCall" @close="runCall = null" />
+    <!-- A card's ClickUp task, over whichever page opened it (the board, a session's details). -->
+    <TaskWindow v-if="taskAsked" :ask="taskAsked" @close="taskAsked = null" />
   </div>
 </template>
 

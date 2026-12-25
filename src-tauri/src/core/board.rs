@@ -128,7 +128,7 @@ pub enum ImageKind {
 
 impl ImageKind {
     /// What `bytes` are, by how they start; None for anything else.
-    fn of(bytes: &[u8]) -> Option<Self> {
+    pub(super) fn of(bytes: &[u8]) -> Option<Self> {
         match bytes {
             [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, ..] => Some(Self::Png),
             [0xFF, 0xD8, 0xFF, ..] => Some(Self::Jpeg),
@@ -406,6 +406,10 @@ pub struct CardClickUp {
     /// dene" sends them (`clickup_attach`). The task is never opened again for them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attach_left: Vec<u32>,
+    /// The fingerprint of the task's name and description as the card last took them or was told to
+    /// keep its own (`clickup::task::words_print`): another one, and the task changed since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
 }
 
 /// A priority as ClickUp numbers them, 1 to 4; anything else is none.

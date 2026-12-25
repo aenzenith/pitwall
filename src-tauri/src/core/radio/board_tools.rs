@@ -88,6 +88,9 @@ fn flags(card: &Card, session: Option<&str>) -> Vec<String> {
     if session.is_some_and(|session| card.session.as_deref() == Some(session)) {
         flags.push("yours".to_string());
     }
+    if card.clickup.is_some() {
+        flags.push("holds a ClickUp task".to_string());
+    }
     match card.schedule {
         Some(schedule) if schedule.line => flags.push("waits its turn after a refill".to_string()),
         Some(schedule) if schedule.refill => flags.push(format!("waits for {}'s refill, {}", schedule.start.agent.name(), when(schedule.at))),

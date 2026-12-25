@@ -49,6 +49,7 @@ import ClickUpCreate from "./board/ClickUpCreate.vue";
 import ClickUpPicker from "./board/ClickUpPicker.vue";
 import ClickUpMark from "./settings/ClickUpMark.vue";
 import { canOpenTask, clickup, clickupOf, clickupReady } from "../lib/clickup";
+import { taskAsked } from "../lib/clickupTask";
 import { boardGiveFor } from "../lib/checkpoint";
 import GivePanel from "./board/GivePanel.vue";
 import NightView from "./board/NightView.vue";
@@ -690,7 +691,8 @@ function cardMenu(at: MenuPoint, id: string): void {
     { text: t("board.move"), enabled: !busy.value[id], items: columns.map((column) => ({ text: t(columnLabel(column, agentsOn.value)), action: () => moveToEnd(id, column) })) },
     // Its text, to paste into a session by hand: the card stays where it is.
     { text: t("board.copyText"), action: () => void api.copyText(cardText(card)) },
-    // Its ClickUp task: the card stays as it is, bound to none.
+    // Its ClickUp task, in its own window; unlinked, the card stays as it is, bound to none.
+    ...(card.clickup && clickupReady(snapshot.value) ? [{ text: t("clickup.openTask"), action: () => (taskAsked.value = { task: card.clickup!.id, card: id }) }] : []),
     ...(card.clickup ? [{ text: t("clickup.unlink"), action: () => void clickup.unlink(id) }] : []),
     // A new task in its project's ClickUp list, for it alone or for "Up next"'s cards bound to none.
     ...(taskProject(card) && canOpenTask(card) ? [{ text: t("clickup.create.menu"), action: () => openTask(id) }] : []),

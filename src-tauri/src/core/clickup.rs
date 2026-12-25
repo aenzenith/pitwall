@@ -25,6 +25,9 @@
 //! it; the cards keep their tasks. A 429 holds every request back until ClickUp's
 //! `X-RateLimit-Reset`. A request fails with a fixed reason (`Problem`), never ClickUp's own text.
 //!
+//! Its other files: `task.rs`, a task seen and changed whole in the task window; `words.rs`, a
+//! comment's words; `news.rs`, the comments told of.
+//!
 //! A status is written in the background, off every lock: a card that changed column is queued
 //! with the task it was bound to then and its stamp (`board_told` → `clickup_moved`), and the
 //! core's tick hands the queue to a thread of its own (`clickup_tick`). A card linked, unlinked or
@@ -45,6 +48,13 @@ use super::restore::write_private;
 use super::*;
 use crate::settings::{is_clickup_id, ColumnStatuses, ProjectClickUp};
 
+mod news;
+mod task;
+mod words;
+
+pub use task::{CheckChange, Said, SubTask, Talk, TalkFrom, TaskChange, TaskChoices, TaskView};
+pub use words::Person;
+
 const FILE: &str = "clickup.json";
 const API: &str = "https://api.clickup.com/api/v2";
 /// A task's page in ClickUp's app, its id after it.
@@ -59,8 +69,7 @@ const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 const CREATE_TRIES: u32 = 3;
 /// "Listeye bak" looks at the tasks made this long before the request went, and after it.
 const CHECK_BEFORE_MS: u64 = 60_000;
-/// The comments a card's row shows, and how much of each.
-const COMMENTS_SHOWN: usize = 5;
+/// How much of a task's last comment a card's row shows.
 const COMMENT_CHARS: usize = 600;
 /// The longest status a task is opened with.
 const STATUS_MAX: usize = 100;
@@ -136,13 +145,23 @@ struct State {
     /// that isn't one of them, so it never looks past the bound lists (`clickup_pilot_task`).
     /// Memory only.
     bound: HashMap<String, HashSet<String>>,
+    /// The names of the tasks last seen whole, for the one a subtask is under. Memory only.
+    names: HashMap<String, String>,
+    /// The workspace turned a subtask of a subtask down: none is offered any more.
+    flat: bool,
+    /// Each list's statuses, people and tags, and when they were read (`clickup_choices`).
+    choices: HashMap<String, (Instant, task::TaskChoices)>,
+    /// The account's own comments among those read: only these are edited or deleted.
+    own: HashSet<String>,
+    /// Each followed task's latest comment told of or seen (`news.rs`), ms.
+    heard: HashMap<String, u64>,
 }
 
 impl State {
     /// A file that isn't there or doesn't parse is no token.
     fn load(file: &Path) -> Self {
         let stored: Stored = fs::read_to_string(file).ok().and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default();
-        Self { stored, api: API.into(), until: 0, known: HashMap::new(), bound: HashMap::new() }
+        Self { stored, api: API.into(), until: 0, known: HashMap::new(), bound: HashMap::new(), names: HashMap::new(), flat: false, choices: HashMap::new(), own: HashSet::new(), heard: HashMap::new() }
     }
 }
 
@@ -183,15 +202,22 @@ struct Queue {
 pub(super) struct ClickUp {
     state: Mutex<State>,
     queue: Mutex<Queue>,
+    /// Held while a task's status is written, the board's or the task window's: one at a time, so
+    /// that the latest word is the one that stays. Taken before any other lock, never under one.
+    turn: Mutex<()>,
 }
 
 impl ClickUp {
     pub(super) fn load(settings_file: &Path) -> Self {
-        Self { state: Mutex::new(State::load(&settings_file.with_file_name(FILE))), queue: Mutex::new(Queue::default()) }
+        Self { state: Mutex::new(State::load(&settings_file.with_file_name(FILE))), queue: Mutex::new(Queue::default()), turn: Mutex::new(()) }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn turn(&self) -> MutexGuard<'_, ()> {
+        self.turn.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn queue(&self) -> MutexGuard<'_, Queue> {
@@ -244,6 +270,15 @@ pub(super) enum Problem {
     Link,
     /// An image the card holds whose file couldn't be read.
     Image,
+    /// The workspace's plan takes no more of what was asked (points, custom fields).
+    Plan,
+    /// The workspace takes no subtask under a subtask.
+    Nested,
+    /// Something new was sent and no clear answer came: it may be there.
+    Unsure,
+    /// A file that couldn't be read, or that isn't one of ClickUp's.
+    File,
+    TooBig,
 }
 
 impl Problem {
@@ -265,6 +300,11 @@ impl Problem {
             Problem::OnBoard => "onBoard",
             Problem::Link => "link",
             Problem::Image => "image",
+            Problem::Plan => "plan",
+            Problem::Nested => "nested",
+            Problem::Unsure => "unsure",
+            Problem::File => "file",
+            Problem::TooBig => "tooBig",
         }
     }
 
@@ -273,7 +313,7 @@ impl Problem {
             Problem::Limited(at) => Some(at),
             _ => None,
         };
-        ClickUpFailure { kind: self.code(), until, text: None }
+        ClickUpFailure { kind: self.code(), until, text: None, theirs: None }
     }
 }
 
@@ -287,6 +327,16 @@ pub struct ClickUpFailure {
     pub until: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// A clash's: the text the task has in ClickUp now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<String>,
+}
+
+impl ClickUpFailure {
+    /// A text changed in ClickUp while the user wrote over it: nothing was written.
+    fn clash(theirs: String) -> Self {
+        Self { kind: "clash", until: None, text: None, theirs: Some(theirs) }
+    }
 }
 
 impl From<Problem> for ClickUpFailure {
@@ -377,15 +427,34 @@ pub struct ClickUpCheck {
     pub whole: bool,
 }
 
-/// A bound card's task as its row shows it, read as the row opens (`clickup_details`): its status,
-/// due date, priority and last comments. Never kept.
+/// A bound card's task as its row shows it, read as the row opens (`clickup_details`). Never kept.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskDetails {
     pub status: String,
     pub due: Option<u64>,
     pub priority: Option<u8>,
-    pub comments: Vec<TaskComment>,
+    pub subtasks: Progress,
+    pub checklists: Vec<Progress>,
+    pub last: Option<TaskComment>,
+    /// The task's words, when they changed since the card took them.
+    pub changed: Option<TaskWords>,
+}
+
+/// So many of so many done: a checklist's by its name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Progress {
+    pub name: String,
+    pub done: usize,
+    pub of: usize,
+}
+
+/// A task's name and description, and their fingerprint (`task::words_print`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TaskWords {
+    pub print: String,
+    pub name: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -431,15 +500,17 @@ enum Method {
     Get,
     Put(Value),
     Post(Value),
+    Delete,
     /// A file sent as `multipart/form-data` in the field ClickUp takes an attachment in.
     Upload { name: String, mime: &'static str, bytes: Vec<u8> },
 }
 
 /// A multipart body of one file in field `attachment`, and its content type. The boundary is
-/// made of the moment and the file's length, and the name is ASCII letters, digits, `-` and `.`.
+/// made of the moment and the file's length; what would end the name's quotes, or the line, is out
+/// of it.
 fn multipart(name: &str, mime: &str, bytes: &[u8]) -> (String, Vec<u8>) {
     let boundary = format!("----PitwallBoundary{:x}{:x}", now_ms(), bytes.len());
-    let name: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.')).collect();
+    let name: String = name.chars().filter(|c| !c.is_control() && !matches!(c, '"' | '\\' | '/')).collect();
     let mut body = Vec::with_capacity(bytes.len() + 256);
     body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"attachment\"; filename=\"{name}\"\r\nContent-Type: {mime}\r\n\r\n").as_bytes());
     body.extend_from_slice(bytes);
@@ -460,6 +531,7 @@ fn call(api: &str, token: &str, path: &str, method: Method) -> Result<Value, Pro
         Method::Get => agent.get(&url).header("authorization", authorization).header("accept", "application/json").call(),
         Method::Put(body) => agent.put(&url).header("authorization", authorization).header("accept", "application/json").header("content-type", "application/json").send(body.to_string()),
         Method::Post(body) => agent.post(&url).header("authorization", authorization).header("accept", "application/json").header("content-type", "application/json").send(body.to_string()),
+        Method::Delete => agent.delete(&url).header("authorization", authorization).header("accept", "application/json").call(),
         Method::Upload { name, mime, bytes } => {
             let (kind, body) = multipart(&name, mime, &bytes);
             agent.post(&url).header("authorization", authorization).header("accept", "application/json").header("content-type", kind).send(&body[..])
@@ -473,6 +545,10 @@ fn call(api: &str, token: &str, path: &str, method: Method) -> Result<Value, Pro
     match answer.status().as_u16() {
         200..=299 => {
             let body = answer.body_mut().with_config().limit(REPLY_BYTES).read_to_string().map_err(|_| Problem::Network)?;
+            // A deletion answers nothing (204).
+            if body.trim().is_empty() {
+                return Ok(Value::Null);
+            }
             serde_json::from_str(&body).map_err(|_| Problem::Answer)
         }
         // A 401 is a token turned down, unless its code says a workspace wasn't given to it.
@@ -501,8 +577,14 @@ fn error_code(answer: &mut ureq::http::Response<ureq::Body>) -> String {
 /// What ClickUp's error code names, as its list of them has it
 /// (https://developer.clickup.com/docs/common_errors): a token it doesn't know ("Token not found",
 /// "Authorization Header Required") or a workspace the token wasn't given ("Team not
-/// authorized"). Any other code names neither.
+/// authorized"); or, as its answers were seen to have it, a status the list doesn't have and a
+/// plan's end (points, custom fields). Any other code names none of them.
 fn coded(code: &str) -> Option<Problem> {
+    match code {
+        "ITEM_114" => return Some(Problem::Status),
+        "POINTS_099" | "FIELD_033" => return Some(Problem::Plan),
+        _ => {}
+    }
     let number: u16 = code.strip_prefix("OAUTH_")?.parse().ok()?;
     match number {
         17 | 19 | 21 | 25 | 77 => Some(Problem::Token),
@@ -700,6 +782,11 @@ impl Core {
         if next.token != state.stored.token {
             state.known.clear();
             state.bound.clear();
+            state.names.clear();
+            state.choices.clear();
+            state.own.clear();
+            state.heard.clear();
+            state.flat = false;
         }
         state.stored = next;
         Ok(true)
@@ -851,7 +938,7 @@ impl Core {
         let teams = ask("/team")?;
         let user = parse_user(&user).ok_or(Problem::Answer)?;
         let stored = Stored { token: token.to_string(), user: Some(user), teams: parse_teams(&teams), refused: false };
-        self.clickup_keep(|_| Some(stored)).map_err(|_| ClickUpFailure { kind: "save", until: None, text: None })?;
+        self.clickup_keep(|_| Some(stored)).map_err(|_| ClickUpFailure { kind: "save", until: None, text: None, theirs: None })?;
         let turned = {
             let mut inner = self.lock();
             let on = &mut inner.settings.integrations.clickup.on;
@@ -1146,10 +1233,10 @@ impl Core {
             let (task, note) = self.clickup_read_task(id)?;
             allowed(&task)?;
             let title = if task.name.is_empty() { format!("CU-{}", task.id) } else { task.name.clone() };
-            let bond = CardClickUp { id: task.id.clone(), list: task.list, list_name: task.list_name, status: task.status, due: task.due, priority: task.priority, ..CardClickUp::default() };
+            let bond = CardClickUp { id: task.id.clone(), list: task.list, list_name: task.list_name, status: task.status, due: task.due, priority: task.priority, words: Some(task::words_print(&task.name, &note)), ..CardClickUp::default() };
             match self.board_add_with(path, &title, &note, &[], None, Some(bond)) {
                 Ok(card) => cards.push(card),
-                Err(text) => return Err(ClickUpFailure { kind: "card", until: None, text: Some(text) }),
+                Err(text) => return Err(ClickUpFailure { kind: "card", until: None, text: Some(text), theirs: None }),
             }
         }
         Ok(cards)
@@ -1165,7 +1252,7 @@ impl Core {
             return Err(Problem::OnBoard.into());
         }
         let bond = self.clickup_bond(task)?;
-        self.board_add_with(path, title, note, images, None, Some(bond)).map_err(|text| ClickUpFailure { kind: "card", until: None, text: Some(text) })
+        self.board_add_with(path, title, note, images, None, Some(bond)).map_err(|text| ClickUpFailure { kind: "card", until: None, text: Some(text), theirs: None })
     }
 
     /// Card `card` bound to task `task` from its dialog: nothing of the card changes but that.
@@ -1180,7 +1267,7 @@ impl Core {
             return Err(Problem::OnBoard.into());
         }
         let Some(found) = board.cards.iter_mut().find(|found| found.id == card) else {
-            return Err(ClickUpFailure { kind: "card", until: None, text: Some(t!("core.clickup.error.noCard")) });
+            return Err(ClickUpFailure { kind: "card", until: None, text: Some(t!("core.clickup.error.noCard")), theirs: None });
         };
         if found.clickup.as_ref().is_some_and(|held| held.id == task) {
             return Ok(());
@@ -1278,6 +1365,7 @@ impl Core {
     /// Makes the writes waiting, one after another, until none is left.
     pub(super) fn clickup_flush(&self) {
         loop {
+            let _turn = self.clickup.turn();
             let write = {
                 let mut queue = self.clickup.queue();
                 match queue.writes.pop_front() {
@@ -1775,7 +1863,7 @@ impl Core {
         }
         let opening = self.board().cards.iter().find(|found| found.id == card && found.clickup.is_none()).and_then(|found| found.clickup_opening.clone()).filter(|opening| opening.state == OpeningState::Unsure);
         let Some(opening) = opening else {
-            return Err(ClickUpFailure { kind: "card", until: None, text: Some(t!("core.clickup.error.noCard")) });
+            return Err(ClickUpFailure { kind: "card", until: None, text: Some(t!("core.clickup.error.noCard")), theirs: None });
         };
         let found = parse_task(&self.clickup_call(&format!("/task/{task}"), Method::Get)?).ok_or(Problem::Answer)?;
         if found.name.trim() != opening.name.trim() {
@@ -1788,45 +1876,44 @@ impl Core {
         Ok(())
     }
 
-    /// A bound card's task as its row shows it (`GET /task/{id}`, `GET /task/{id}/comment`): its
-    /// status, due date and priority, noted on the card, and its last comments, handed to the
-    /// window and never kept.
+    /// A bound card's task as its row shows it: its status, due date and priority, noted on the
+    /// card, how far its subtasks and checklists are, its last comment, and its words when they are
+    /// others than the card took (`CardClickUp::words`). Handed to the window and never kept.
     pub fn clickup_details(&self, card: &str) -> Result<TaskDetails, ClickUpFailure> {
         let Some(id) = self.board().cards.iter().find(|found| found.id == card).and_then(|found| Some(found.clickup.as_ref()?.id.clone())) else {
             return Err(Problem::NotFound.into());
         };
-        if !is_clickup_id(&id) {
-            return Err(Problem::Link.into());
-        }
-        // Its description isn't asked for: what the card took of it once stays as it was.
-        let task = parse_task(&self.clickup_call(&format!("/task/{id}"), Method::Get)?).ok_or(Problem::Answer)?;
-        self.clickup_know(std::slice::from_ref(&task));
-        let answer = self.clickup_call(&format!("/task/{id}/comment"), Method::Get)?;
-        let mut comments: Vec<TaskComment> = answer
-            .get("comments")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|comment| {
-                let text: String = text_of(comment.get("comment_text")).chars().take(COMMENT_CHARS).collect();
-                (!text.is_empty()).then(|| TaskComment { who: text_of(comment.get("user").and_then(|user| user.get("username"))), at: ms_of(comment, "date"), text })
-            })
-            .collect();
-        comments.sort_by_key(|comment| std::cmp::Reverse(comment.at));
-        comments.truncate(COMMENTS_SHOWN);
-        {
+        let task = self.clickup_view_task(&id)?;
+        let done = |status: &StatusInfo| matches!(status.kind.as_str(), "done" | "closed");
+        let last = self.clickup_call(&format!("/task/{id}/comment"), Method::Get)?.get("comments").and_then(Value::as_array).into_iter().flatten().max_by_key(|comment| ms_of(comment, "date")).map(|comment| TaskComment {
+            who: text_of(comment.get("user").and_then(|user| user.get("username"))),
+            at: ms_of(comment, "date"),
+            text: text_of(comment.get("comment_text")).chars().take(COMMENT_CHARS).collect(),
+        });
+        let print = task::words_print(&task.name, &task.description);
+        let changed = {
             let mut board = self.board();
-            if let Some(bond) = board.cards.iter_mut().find(|found| found.id == card).and_then(|found| found.clickup.as_mut()).filter(|bond| bond.id == id) {
-                let status = if task.status.is_empty() { bond.status.clone() } else { task.status.clone() };
-                if (bond.status.as_str(), bond.due, bond.priority) != (status.as_str(), task.due, task.priority) {
-                    bond.status = status;
-                    bond.due = task.due;
-                    bond.priority = task.priority;
+            let held = board.cards.iter_mut().find(|found| found.id == card).and_then(|found| found.clickup.as_mut()).filter(|bond| bond.id == id);
+            match held.map(|bond| (bond.words.clone(), bond)) {
+                Some((Some(known), _)) => known != print,
+                // A card bound before its words were noted, or by hand: these are the ones it knows.
+                Some((None, bond)) => {
+                    bond.words = Some(print.clone());
                     self.board_changed(board);
+                    false
                 }
+                None => false,
             }
-        }
-        Ok(TaskDetails { status: task.status, due: task.due, priority: task.priority, comments })
+        };
+        Ok(TaskDetails {
+            status: task.status.name,
+            due: task.due,
+            priority: task.priority,
+            subtasks: Progress { name: String::new(), done: task.subtasks.iter().filter(|sub| done(&sub.status)).count(), of: task.subtasks.len() },
+            checklists: task.checklists.iter().map(|list| Progress { name: list.name.clone(), done: list.items.iter().filter(|item| item.done).count(), of: list.items.len() }).collect(),
+            last,
+            changed: changed.then_some(TaskWords { print, name: task.name, text: task.description }),
+        })
     }
 
     /// A test's ClickUp at `api`, with `token` kept as if connected, and `until` as a 429 left it.
@@ -1856,12 +1943,12 @@ mod tests {
     use super::*;
     use crate::settings::ProjectSettings;
 
-    const WAIT: Duration = Duration::from_secs(10);
+    pub(super) const WAIT: Duration = Duration::from_secs(10);
     /// Long enough for a request that was made to arrive.
     const QUIET: Duration = Duration::from_millis(400);
-    const TOKEN: &str = "pk_84120377_SECRETPARTOFTHETOKEN";
+    pub(super) const TOKEN: &str = "pk_84120377_SECRETPARTOFTHETOKEN";
 
-    fn core_in(tmp: &Path) -> Arc<Core> {
+    pub(super) fn core_in(tmp: &Path) -> Arc<Core> {
         Core::new(
             CoreConfig {
                 registry_dir: tmp.join("registry"),
@@ -1880,7 +1967,7 @@ mod tests {
     /// A listener on 127.0.0.1 that answers each request with the next of `replies` (the last one
     /// again once they run out: its status, its extra head lines, its body) and hands over what it
     /// was sent, head and body as they came.
-    fn listener(replies: Vec<(u16, &'static str, &'static str)>) -> (String, Receiver<String>) {
+    pub(super) fn listener(replies: Vec<(u16, &'static str, &'static str)>) -> (String, Receiver<String>) {
         let socket = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", socket.local_addr().unwrap());
         let (heard, requests) = channel();
