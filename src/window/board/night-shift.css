@@ -70,7 +70,7 @@
   min-height: 0;
   display: flex;
   gap: 12px;
-  padding: 10px 12px 12px;
+  padding: 24px 12px 12px;
 }
 
 @media (max-width: 1400px) {
