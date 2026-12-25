@@ -5,7 +5,8 @@
 // iframe that runs no script (`MAIL_SANDBOX`) under a policy of its own (`MAIL_CSP`: pictures and
 // fonts from data URLs alone). The core fetches what "Göster" asks for and hands data URLs back
 // (`mail_images`), which take the addresses' places here. A link opens only on a click, in the
-// browser: it targets a new window, which the core turns into `open_url`.
+// browser: it targets a new window, which the core turns into `open_url`, on macOS by the mail's
+// own links, told to it as the mail is shown (`mailLinks`, `mail_links`).
 
 import DOMPurify from "dompurify";
 
@@ -242,6 +243,12 @@ export function cleanMail(html: string, swap: Record<string, string> = {}): { ht
   } finally {
     run = null;
   }
+}
+
+/** A cleaned mail's links, each once, as the browser reads them: what a click on one asks for. */
+export function mailLinks(cleaned: HTMLElement): string[] {
+  const links = [...cleaned.querySelectorAll<HTMLAnchorElement | HTMLAreaElement>("a[href], area[href]")];
+  return [...new Set(links.map((link) => link.href))];
 }
 
 /** The ground the frame's page stands on before the mail's own styles: a sheet of paper, as mail

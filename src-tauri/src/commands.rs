@@ -3225,6 +3225,13 @@ pub async fn mail_images(app: AppHandle, id: String, urls: Vec<String>) -> Resul
     mail_off_thread(app, move |core| core.mail_images(&id, &urls)).await
 }
 
+/// The links of the mail on screen (none as it is let go), which a click on one is told by on
+/// macOS (`mail/links.rs`).
+#[tauri::command]
+pub fn mail_links(urls: Vec<String>) {
+    crate::mail::links::show(&urls);
+}
+
 /// An attachment saved where the user picks in the system's dialog, under a name made safe: the
 /// file's name, none when the dialog was cancelled. The page never names a path.
 #[tauri::command]

@@ -5,10 +5,10 @@
 // its addresses opening in the browser on a click. Both stay selectable, as text is. Nothing of it
 // is kept once the mail is let go. What is blocked goes up to the read pane, whose actions row asks
 // about it, so nothing over the paper comes and goes.
-import { computed, watch } from "vue";
+import { computed, onBeforeUnmount, watch } from "vue";
 
 import { t } from "../../lib/i18n";
-import { MAIL_SANDBOX, cleanMail, mailSrcdoc, textRuns } from "../../lib/mailHtml";
+import { MAIL_SANDBOX, cleanMail, mailLinks, mailSrcdoc, textRuns } from "../../lib/mailHtml";
 import { api } from "../../lib/store";
 
 const props = defineProps<{ html?: string; text?: string; swap: Record<string, string> }>();
@@ -17,7 +17,7 @@ const emit = defineEmits<{ blocked: [addresses: string[]] }>();
 const view = computed(() => {
   if (!props.html) return null;
   const cleaned = cleanMail(props.html, props.swap);
-  return { srcdoc: mailSrcdoc(cleaned.html), blocked: cleaned.blocked };
+  return { srcdoc: mailSrcdoc(cleaned.html), blocked: cleaned.blocked, links: mailLinks(cleaned.html) };
 });
 
 watch(
@@ -25,6 +25,14 @@ watch(
   (blocked) => emit("blocked", blocked),
   { immediate: true },
 );
+
+// The core opens only a link the mail on screen holds.
+watch(
+  () => view.value?.links ?? [],
+  (links) => void api.mailLinks(links),
+  { immediate: true },
+);
+onBeforeUnmount(() => void api.mailLinks([]));
 
 const runs = computed(() => (props.html || !props.text ? [] : textRuns(props.text)));
 </script>

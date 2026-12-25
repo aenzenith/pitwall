@@ -858,6 +858,8 @@ export const api = {
   mailOpen: (id: string) => invoke<MailBody>("mail_open", { id }),
   /** The remote images the mail's HTML names, as data URLs, by their addresses. */
   mailImages: (id: string, urls: string[]) => invoke<Record<string, string>>("mail_images", { id, urls }),
+  /** The links of the mail on screen, none as it is let go: a click on one opens the browser. */
+  mailLinks: (urls: string[]) => invoke("mail_links", { urls }),
   /** The system's save dialog for an attachment: the saved file's name, or null when cancelled. */
   mailAttachmentSave: (id: string, index: number) => invoke<string | null>("mail_attachment_save", { id, index }),
   mailAttachmentReveal: () => invoke("mail_attachment_reveal"),

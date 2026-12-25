@@ -79,6 +79,15 @@ fn own_page(url: &tauri::Url, dev: Option<&tauri::Url>, canvases: bool) -> bool 
     }
 }
 
+/// A mail's link, clicked: opened in the browser (or the mail app) through `open_url`.
+fn open_outside<R: Runtime>(app: &AppHandle<R>, url: &tauri::Url) {
+    if matches!(url.scheme(), "http" | "https" | "mailto") {
+        if let Some(state) = app.try_state::<crate::AppState>() {
+            let _ = state.core.open_url(url.as_str());
+        }
+    }
+}
+
 /// The window `label`, made now from its `tauri.conf.json` entry if it doesn't exist yet. Only
 /// for showing it: code that merely hides or looks at a window uses `get_webview_window`.
 pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<WebviewWindow<R>> {
@@ -111,6 +120,7 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
     let build = || {
         let dev = dev.clone();
         let opener = app.clone();
+        let clicked = app.clone();
         let main = label == MAIN;
         let canvases = label == crate::canvas::HOST;
         WebviewWindowBuilder::from_config(app, &config).and_then(|builder| {
@@ -126,15 +136,23 @@ pub fn get_or_create<R: Runtime>(app: &AppHandle<R>, label: &str) -> Option<Webv
             #[cfg(target_os = "linux")]
             let builder = if label == SWITCHER { builder.initialization_script(format!("window.__PITWALL_GLASS__ = {};", crate::desk::glass())) } else { builder };
             builder
-                .on_navigation(move |url| own_page(url, dev.as_ref(), canvases))
+                .on_navigation(move |url| {
+                    if own_page(url, dev.as_ref(), canvases) {
+                        return true;
+                    }
+                    // macOS asks this before it asks for a link's new window (below), and a no
+                    // here ends the click: a link of the mail being read is opened from here.
+                    if cfg!(target_os = "macos") && main && crate::mail::links::is_shown(url.as_str()) {
+                        open_outside(&clicked, url);
+                    }
+                    false
+                })
                 // No page makes a window. A link in a mail's body asks for one (its frame runs no
                 // script, so only a click on it does): the main window's goes to the browser
                 // through `open_url`, as any web address does.
                 .on_new_window(move |url, _| {
-                    if main && matches!(url.scheme(), "http" | "https" | "mailto") {
-                        if let Some(state) = opener.try_state::<crate::AppState>() {
-                            let _ = state.core.open_url(url.as_str());
-                        }
+                    if main {
+                        open_outside(&opener, &url);
                     }
                     tauri::webview::NewWindowResponse::Deny
                 })

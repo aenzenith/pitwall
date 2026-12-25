@@ -8,6 +8,7 @@ pub mod classify;
 pub mod compose;
 pub mod imap;
 pub mod images;
+pub mod links;
 pub mod names;
 pub mod oauth;
 pub mod presets;

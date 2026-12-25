@@ -4,7 +4,7 @@
 // script and send no form, and its frame must stay under its own policy and sandbox.
 import { describe, expect, it } from "vitest";
 
-import { MAIL_CSP, MAIL_SANDBOX, cleanMail, mailSrcdoc } from "./mailHtml";
+import { MAIL_CSP, MAIL_SANDBOX, cleanMail, mailLinks, mailSrcdoc } from "./mailHtml";
 
 /** Every way a mail's HTML fetches a picture or a style from the network. */
 const FETCHES = `<html><head>
@@ -103,6 +103,12 @@ describe("the frame a mail is drawn in", () => {
     expect(first?.getAttribute("http-equiv")).toBe("Content-Security-Policy");
     expect(first?.getAttribute("content")).toBe("default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:");
     expect(MAIL_CSP).toBe("default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:");
+  });
+
+  it("names the links a click may open, and no other address of the mail", () => {
+    const html = `<a href=" https://example.test/a?b=1&amp;c=[2] ">a</a><a href="https://example.test/a?b=1&c=[2]">again</a><map><area href="mailto:a@example.test"></map>
+      <a href="javascript:alert(1)">x</a><a href="file:///etc/passwd">y</a><a href="/on/its/site">z</a><img src="https://example.test/p.png">`;
+    expect(mailLinks(cleanMail(html).html)).toEqual(["https://example.test/a?b=1&c=[2]", "mailto:a@example.test"]);
   });
 
   it("runs no script and is of no origin the page shares", () => {

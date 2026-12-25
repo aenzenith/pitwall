@@ -21,6 +21,27 @@
         "ja": "⌘R（WindowsとLinuxではCtrl+R）でページを読み込み直せます。選んだ内容とメモはそのまま残ります。",
         "zh-Hans": "按 ⌘R（Windows 和 Linux 上为 Ctrl+R）即可重新加载页面，你的选择和备注都会保留。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Links in mails open in the browser again",
+        "tr": "Maildeki linklerin tarayıcıda açılmaması düzeltildi",
+        "de": "Links in Mails öffnen sich wieder im Browser",
+        "es": "Los enlaces de los correos vuelven a abrirse en el navegador",
+        "ru": "Ссылки из писем снова открываются в браузере",
+        "ja": "メール内のリンクがブラウザで開かない問題を修正",
+        "zh-Hans": "修复邮件中的链接无法在浏览器中打开的问题"
+      },
+      "body": {
+        "en": "On a Mac, clicking a link in a mail did nothing. Now it opens in your browser.",
+        "tr": "Mac'te maildeki bir linke tıklayınca hiçbir şey olmuyordu. Artık tarayıcında açılıyor.",
+        "de": "Auf dem Mac passierte beim Klick auf einen Link in einer Mail nichts. Jetzt öffnet er sich in deinem Browser.",
+        "es": "En el Mac, al hacer clic en un enlace de un correo no pasaba nada. Ahora se abre en tu navegador.",
+        "ru": "На Mac щелчок по ссылке в письме ничего не делал. Теперь она открывается в браузере.",
+        "ja": "Macでは、メール内のリンクをクリックしても何も起きませんでした。これからはブラウザで開きます。",
+        "zh-Hans": "在 Mac 上点击邮件里的链接没有任何反应，现在会在浏览器中打开。"
+      }
     }
   ]
 }

@@ -1100,6 +1100,7 @@ pub fn run() {
             commands::mail_list_more,
             commands::mail_open,
             commands::mail_images,
+            commands::mail_links,
             commands::mail_attachment_save,
             commands::mail_attachment_reveal,
             commands::mail_mark,
