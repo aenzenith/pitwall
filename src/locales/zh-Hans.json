@@ -5043,6 +5043,10 @@
   "overview.call.allowOnce": "允许一次",
   "overview.call.allowOnceNote": "只允许一次时，命令会再检查一遍。",
   "overview.call.allowAlwaysTitle": "在项目的 .claude/settings.local.json 中为此命令添加一条规则。",
+  "overview.call.pathHead": "沙盒未开放此路径",
+  "overview.call.pathSession": "本次会话允许",
+  "overview.call.pathNote": "命令将可以读取并修改它。",
+  "overview.call.pathAlwaysTitle": "在 Claude 自己的设置中为此路径添加规则，对所有项目生效。",
   "overview.call.askPermission": "等待授权 · {tool}",
   "overview.call.askQuestion": "提问 · {header}",
   "overview.call.moreFiles": {

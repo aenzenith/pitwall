@@ -5619,6 +5619,10 @@
   "overview.call.allowOnce": "Разрешить один раз",
   "overview.call.allowOnceNote": "Разовое разрешение проверяется снова.",
   "overview.call.allowAlwaysTitle": "Добавит правило для этой команды в .claude/settings.local.json проекта.",
+  "overview.call.pathHead": "Песочница держит этот путь закрытым",
+  "overview.call.pathSession": "Разрешить в этой сессии",
+  "overview.call.pathNote": "Команды смогут читать и менять его.",
+  "overview.call.pathAlwaysTitle": "Добавит правило для этого пути в настройки самого Claude, для всех проектов.",
   "overview.call.askPermission": "Нужно разрешение · {tool}",
   "overview.call.askQuestion": "Вопрос · {header}",
   "overview.call.moreFiles": {

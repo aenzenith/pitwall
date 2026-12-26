@@ -1,35 +1,38 @@
 <script setup lang="ts">
 /**
- * What auto mode blocked, in the Overview's call under what the agent last said (Y1, the user's
- * pick, 15 Dec): the command as the terminal shows it, why, and the two ways to allow it that
- * Claude Code offers there (lib/blockedOffer), the second only where it offers one. `sent`: the one
- * on its way; both wait meanwhile.
+ * What Claude Code offers after a turn, in the Overview's call under what the agent last said (Y1,
+ * the user's picks, 15 and 27 Dec): the command auto mode blocked or the path its sandbox keeps
+ * closed, as the terminal shows it, why, and the answers it offers there (lib/blockedOffer), each
+ * only where it offers it. `sent`: the one on its way; all wait meanwhile.
  */
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import type { BlockedOffer } from "../../lib/blockedOffer";
+import type { Answer, Offer } from "../../lib/blockedOffer";
 import { t } from "../../lib/i18n";
 
-defineProps<{ offer: BlockedOffer; sent: "once" | "always" | null }>();
-const emit = defineEmits<{ allow: [which: "once" | "always"] }>();
+defineProps<{ offer: Offer; sent: Answer | null }>();
+const emit = defineEmits<{ allow: [which: Answer] }>();
 </script>
 
 <template>
-  <section class="offer" data-h="pane" data-plain data-cut="7 7 7 7" data-warm=".04 .12 .5 150" data-warm-tone="warn" :aria-label="t('overview.call.blockedHead')">
+  <section class="offer" data-h="pane" data-plain data-cut="7 7 7 7" data-warm=".04 .12 .5 150" data-warm-tone="warn" :aria-label="t(offer.kind === 'path' ? 'overview.call.pathHead' : 'overview.call.blockedHead')">
     <div class="oh">
       <Icon name="shield" :size="13" class="oi" />
-      <span class="ot">{{ t("overview.call.blockedHead") }}</span>
-      <span class="or" lang="en" :title="offer.reason">{{ offer.reason }}</span>
+      <span class="ot">{{ t(offer.kind === "path" ? "overview.call.pathHead" : "overview.call.blockedHead") }}</span>
+      <span class="or" :lang="offer.kind === 'path' ? undefined : 'en'" :title="offer.reason">{{ offer.reason }}</span>
     </div>
-    <pre class="oc selectable">{{ offer.command }}</pre>
+    <pre class="oc selectable">{{ offer.kind === "path" ? offer.path : offer.command }}</pre>
     <div class="oa">
       <button type="button" class="ob cl" data-h="btn" data-primary data-tone="claude" :disabled="sent !== null" :aria-busy="sent === 'once'" @click="emit('allow', 'once')">
-        <Spinner v-if="sent === 'once'" :size="11" />{{ t("overview.call.allowOnce") }}<kbd>1</kbd>
+        <Spinner v-if="sent === 'once'" :size="11" />{{ t(offer.kind === "path" ? "overview.call.pathSession" : "overview.call.allowOnce") }}<kbd>1</kbd>
       </button>
-      <button v-if="offer.always" type="button" class="ob" data-h="btn" :disabled="sent !== null" :aria-busy="sent === 'always'" :title="t('overview.call.allowAlwaysTitle')" @click="emit('allow', 'always')">
+      <button v-if="offer.always" type="button" class="ob" data-h="btn" :disabled="sent !== null" :aria-busy="sent === 'always'" :title="t(offer.kind === 'path' ? 'overview.call.pathAlwaysTitle' : 'overview.call.allowAlwaysTitle')" @click="emit('allow', 'always')">
         <Spinner v-if="sent === 'always'" :size="11" />{{ t("chatInput.perm.always") }}<kbd>2</kbd>
       </button>
-      <span class="on">{{ t("overview.call.allowOnceNote") }}</span>
+      <button v-if="offer.kind === 'path' && offer.deny" type="button" class="ob" data-h="btn" :disabled="sent !== null" :aria-busy="sent === 'deny'" @click="emit('allow', 'deny')">
+        <Spinner v-if="sent === 'deny'" :size="11" />{{ t("chatInput.perm.denyNow") }}<kbd>3</kbd>
+      </button>
+      <span v-if="offer.kind === 'command' || offer.writes" class="on">{{ t(offer.kind === "path" ? "overview.call.pathNote" : "overview.call.allowOnceNote") }}</span>
     </div>
   </section>
 </template>

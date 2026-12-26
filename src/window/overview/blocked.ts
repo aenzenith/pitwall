@@ -1,5 +1,6 @@
-// Auto mode's offer (lib/blockedOffer) on the Overview: in the call of a session whose turn finished
-// or whose card is in review (OverviewCall, BlockedOffer), allowed there by the offer's own keys,
+// Claude Code's offers after a turn (lib/blockedOffer: a command auto mode blocked, a path its sandbox
+// keeps closed) on the Overview: in the call of a session whose turn finished
+// or whose card is in review (OverviewCall, BlockedOffer), answered there by the offer's own keys,
 // written into the tab as typed; and on the road, whose light says "Blocked" instead of "Finished"
 // while one stands (lib/night/paint). Both read the tab's own screen, the one the page holds, and
 // keep nothing of it.
@@ -7,7 +8,7 @@
 import { onBeforeUnmount, ref, shallowRef, watch, type Ref } from "vue";
 
 import { partOf } from "../../lib/agentParts";
-import { blockedSessions, readBlockedOffer, type BlockedOffer } from "../../lib/blockedOffer";
+import { blockedSessions, keysOf, readOffer, type Answer, type Offer } from "../../lib/blockedOffer";
 import { lanes } from "../../lib/overview";
 import { panelMeasure } from "../../lib/panel";
 import { api } from "../../lib/store";
@@ -28,18 +29,18 @@ export function offerTab(session: string | null): number | null {
   return view && view.kind !== "chat" && !view.elevated && !view.rest ? view.id : null;
 }
 
-function read(id: number | null): BlockedOffer | null {
+function read(id: number | null): Offer | null {
   const screen = id === null ? null : screenOf(id);
-  return screen ? readBlockedOffer(screen.lines) : null;
+  return screen ? readOffer(screen.lines) : null;
 }
 
-const same = (a: BlockedOffer | null, b: BlockedOffer | null): boolean => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: Offer | null, b: Offer | null): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** A tab's offer as its screen shows it, and its two answers: `sent`, the one on its way; `taken`,
- * once it took the offer off the screen (a new turn began). */
-export function useBlockedOffer(id: () => number | null): { offer: Ref<BlockedOffer | null>; sent: Ref<"once" | "always" | null>; taken: Ref<boolean>; allow: (which: "once" | "always") => void } {
-  const offer = shallowRef<BlockedOffer | null>(null);
-  const sent = ref<"once" | "always" | null>(null);
+/** A tab's offer as its screen shows it, and its answers: `sent`, the one on its way; `taken`, once
+ * allowing took it off the screen (a new turn began). Denied, it only goes: the call stays. */
+export function useBlockedOffer(id: () => number | null): { offer: Ref<Offer | null>; sent: Ref<Answer | null>; taken: Ref<boolean>; allow: (which: Answer) => void } {
+  const offer = shallowRef<Offer | null>(null);
+  const sent = ref<Answer | null>(null);
   const taken = ref(false);
   let stop: (() => void) | null = null;
   let frame = 0;
@@ -53,8 +54,20 @@ export function useBlockedOffer(id: () => number | null): { offer: Ref<BlockedOf
     if (sent.value) {
       // Answered: what is shown stays until the answer is known to be taken, or not.
       window.clearTimeout(goneTimer);
-      goneTimer = found ? undefined : window.setTimeout(() => (taken.value = true), GONE_MS);
+      goneTimer = found ? undefined : window.setTimeout(gone, GONE_MS);
     } else if (!same(offer.value, found)) offer.value = found;
+  }
+
+  function gone(): void {
+    if (sent.value !== "deny") {
+      taken.value = true;
+      return;
+    }
+    // Another path the same turn was refused may be asked about next.
+    window.clearTimeout(retryTimer);
+    goneTimer = undefined;
+    sent.value = null;
+    reread();
   }
 
   function letGo(): void {
@@ -86,10 +99,10 @@ export function useBlockedOffer(id: () => number | null): { offer: Ref<BlockedOf
 
   /** The offer's keys into the tab, only while the very offer shown still stands on its screen:
    * looked at again before each. */
-  function allow(which: "once" | "always"): void {
+  function allow(which: Answer): void {
     const tab = id();
     const shown = offer.value;
-    const keys = shown?.[which];
+    const keys = shown && keysOf(shown, which);
     if (tab === null || !keys || sent.value) return;
     const stands = (): boolean => id() === tab && same(shown, read(tab));
     const press = (at: number): void => {

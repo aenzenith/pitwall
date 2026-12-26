@@ -2,6 +2,27 @@
   "since": "1.51.2",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Answer Claude's sandbox from the Overview",
+        "tr": "Sandbox izni artık Genel bakıştan veriliyor",
+        "de": "Claudes Sandbox in der Übersicht antworten",
+        "es": "Responde al sandbox de Claude desde el Resumen",
+        "ru": "Отвечайте песочнице Claude прямо в «Обзоре»",
+        "ja": "Claudeのサンドボックスに概要から答えられます",
+        "zh-Hans": "在概览中回应 Claude 的沙盒"
+      },
+      "body": {
+        "en": "When Claude stops because a path is closed to its sandbox, the call shows which one. Allow it for the session or always, or say no, without opening the terminal.",
+        "tr": "Claude, sandbox'ına kapalı bir yol yüzünden durunca çağrı hangi yol olduğunu gösteriyor. Terminali açmadan o oturum için ya da hep izin verebilir, istersen reddedebilirsin.",
+        "de": "Hält Claude an, weil ein Pfad für seine Sandbox geschlossen ist, zeigt der Ruf, welcher. Erlaube ihn für die Sitzung oder immer, oder lehne ab, ohne das Terminal zu öffnen.",
+        "es": "Si Claude se detiene porque una ruta está cerrada para su sandbox, la llamada te dice cuál. Permítela en esa sesión o siempre, o recházala, sin abrir el terminal.",
+        "ru": "Если Claude остановился, потому что путь закрыт для его песочницы, вызов покажет какой. Разрешите его на сессию или навсегда либо откажите, не открывая терминал.",
+        "ja": "閉じたパスのせいでClaudeが止まると、呼び出しにそのパスが表示されます。ターミナルを開かずに、このセッションだけ許可、常に許可、拒否を選べます。",
+        "zh-Hans": "Claude 因为沙盒未开放某个路径而停下时，呼叫会告诉你是哪个路径。不用打开终端，就能选择本次会话允许、始终允许或拒绝。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "Late keys from your phone stay out of the shell",

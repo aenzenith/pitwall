@@ -5334,6 +5334,10 @@
   "overview.call.allowOnce": "Permitir una vez",
   "overview.call.allowOnceNote": "Si lo permites una vez, se revisa de nuevo.",
   "overview.call.allowAlwaysTitle": "Añade una regla para este comando en el .claude/settings.local.json del proyecto.",
+  "overview.call.pathHead": "El sandbox mantiene cerrada esta ruta",
+  "overview.call.pathSession": "Permitir en esta sesión",
+  "overview.call.pathNote": "Los comandos podrían leerla y cambiarla.",
+  "overview.call.pathAlwaysTitle": "Añade una regla para esta ruta en los ajustes de Claude, para todos los proyectos.",
   "overview.call.askPermission": "Pide permiso · {tool}",
   "overview.call.askQuestion": "Pregunta · {header}",
   "overview.call.moreFiles": {

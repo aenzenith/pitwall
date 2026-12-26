@@ -5188,6 +5188,10 @@
   "overview.call.allowOnce": "Bir kez izin ver",
   "overview.call.allowOnceNote": "Bir kezlik izinde komut yeniden denetlenir.",
   "overview.call.allowAlwaysTitle": "Bu komutun izni projenin .claude/settings.local.json dosyasına yazılır.",
+  "overview.call.pathHead": "Sandbox bu yolu kapalı tutuyor",
+  "overview.call.pathSession": "Bu oturumda izin ver",
+  "overview.call.pathNote": "Komutlar bu yolu okuyup değiştirebilir.",
+  "overview.call.pathAlwaysTitle": "Bu yolun izni bütün projeler için Claude'un kendi ayarlarına yazılır.",
   "overview.call.askPermission": "İzin istiyor · {tool}",
   "overview.call.askQuestion": "Soru · {header}",
   "overview.call.moreFiles": {

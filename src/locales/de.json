@@ -5234,6 +5234,10 @@
   "overview.call.allowOnce": "Einmal erlauben",
   "overview.call.allowOnceNote": "Einmal erlaubt, wird der Befehl erneut geprüft.",
   "overview.call.allowAlwaysTitle": "Trägt eine Regel für diesen Befehl in .claude/settings.local.json des Projekts ein.",
+  "overview.call.pathHead": "Sandbox hält diesen Pfad geschlossen",
+  "overview.call.pathSession": "Für diese Sitzung erlauben",
+  "overview.call.pathNote": "Befehle könnten ihn lesen und ändern.",
+  "overview.call.pathAlwaysTitle": "Trägt eine Regel für diesen Pfad in Claudes eigene Einstellungen ein, für alle Projekte.",
   "overview.call.askPermission": "Braucht Erlaubnis · {tool}",
   "overview.call.askQuestion": "Frage · {header}",
   "overview.call.moreFiles": {

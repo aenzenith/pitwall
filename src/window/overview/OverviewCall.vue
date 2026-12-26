@@ -63,8 +63,9 @@ import { drafts, drawings, keyOf, nameBy, place, step, stepped } from "./walk";
  *   (`send_to_tabs`), the call closing once it went; Open in the terminal (T) and Show changes. A
  *   session in no tab of Pitwall's takes no reply here: it is brought up where it runs. Opened, its
  *   turn is seen (its light on the road goes out). A command auto mode blocked, while its terminal
- *   offers to allow it, stands under what was said with the offer's two answers (1, 2), the call
- *   closing once one was taken (BlockedOffer; a card in review's call too);
+ *   offers to allow it, and a path its sandbox keeps closed stand under what was said with the
+ *   offer's answers (1, 2; 3 denies a path), the call closing once one was allowed (BlockedOffer; a
+ *   card in review's call too);
  * - a card in review: what its agent last said, the files Git sees changed in its project (the
  *   Files window's own `explorer_status`), and Move to Done, Give again (the Board's move into the
  *   agent's column), Show changes (the Files window on Source control) and the card on the Board.
@@ -568,7 +569,8 @@ onBeforeUnmount(() => {
 
 /** ⌘W closes the call and nothing behind it; ⌘T takes no keyboard to the panel while it is up. A
  * finished session's: R opens its reply box, T its terminal, while no field has the keyboard; 1 and
- * 2 allow what auto mode blocked, while that shows (a card in review's call too). */
+ * 2 allow what auto mode blocked or a path its sandbox keeps closed, 3 denies that path, while that
+ * shows (a card in review's call too). */
 function onKey(event: KeyboardEvent): void {
   if (closeChord(event)) {
     event.preventDefault();
@@ -582,9 +584,9 @@ function onKey(event: KeyboardEvent): void {
   } else if ((props.call.kind === "finished" || blocked.value) && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat && !(event.target instanceof Element && event.target.closest("input, textarea"))) {
     const key = event.key.toLowerCase();
     // Never while a second look's findings show in its place: what isn't on screen isn't allowed.
-    if (blocked.value && !(eyeShown.value && eye.answered) && (key === "1" || key === "2")) {
+    if (blocked.value && !(eyeShown.value && eye.answered) && (key === "1" || key === "2" || key === "3")) {
       event.preventDefault();
-      allow(key === "1" ? "once" : "always");
+      allow(key === "1" ? "once" : key === "2" ? "always" : "deny");
     } else if (props.call.kind !== "finished") return;
     else if (key === "r" && canReply.value) {
       event.preventDefault();
@@ -775,7 +777,7 @@ function openCanvas(): void {
   dismiss();
 }
 
-/* ---------- what auto mode blocked: allowed from here ---------- */
+/* ---------- what auto mode blocked, a path the sandbox keeps closed: answered from here ---------- */
 
 const {
   offer: blocked,

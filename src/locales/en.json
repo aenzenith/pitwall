@@ -5235,6 +5235,10 @@
   "overview.call.allowOnce": "Allow once",
   "overview.call.allowOnceNote": "Allowed once, the command is checked again.",
   "overview.call.allowAlwaysTitle": "Adds a rule for this command to the project's .claude/settings.local.json.",
+  "overview.call.pathHead": "Sandbox keeps this path closed",
+  "overview.call.pathSession": "Allow for this session",
+  "overview.call.pathNote": "Commands could read and change it.",
+  "overview.call.pathAlwaysTitle": "Adds a rule for this path to Claude's own settings, for every project.",
   "overview.call.askPermission": "Needs permission · {tool}",
   "overview.call.askQuestion": "Question · {header}",
   "overview.call.moreFiles": {
