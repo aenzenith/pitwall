@@ -19,7 +19,7 @@ export type StartPart = { model?: string; mode?: string };
 
 /** The icon a mode is drawn with, by the chat's chip's own (`MODE_ICONS` in lib/chat/ui): a mode
  * that writes nothing takes the one of a mode that asks nothing (`dontAsk`, a ban). */
-export type ModeIcon = "default" | "plan" | "acceptEdits" | "dontAsk";
+export type ModeIcon = "default" | "plan" | "acceptEdits" | "dontAsk" | "asks";
 
 /** Its fuel as the Fuel payload carries it: Claude's is the payload itself, another's its part. */
 export type FuelPart = AgentFuel;
@@ -137,8 +137,15 @@ export type AgentPart = {
   chatModeKey(mode: string): Key | null;
   /** A card of its chat may be allowed with its change edited first ("Edit first"). */
   cardEdits: boolean;
+  /** A No to its card may carry the user's words; none: it answers at once. */
+  tellsNo: boolean;
+  /** A message of the user's keeps its id when its chat is opened again: it can be bookmarked. */
+  bookmarks: boolean;
   /** Why its chat runs no `!` line (it would skip the steps the agent asks about); none: it runs one. */
   noShell: Key | null;
+  /** What a message of its chat carries beside pictures and PDFs: text files too, as their words in
+   * it, and the base64 a file and all of them together may take; none: the composer's own limits. */
+  files: { each: number; all: number } | null;
   /** Its auto mode draws an offer over its input once it blocked a command (lib/blockedOffer). */
   blockedOffer: boolean;
   /** Its accounts' claude.ai sign-in ends, as its CLI says (accounts' `login_end`). */
@@ -191,7 +198,7 @@ function five(limits: UsageState | undefined, ids: string[], now: number): numbe
   return at !== null && at > now ? at : null;
 }
 
-const AGY_MODES: Record<string, Key> = { normal: "start.mode.normal", asks: "start.agyMode.asks", plan: "start.mode.plan" };
+const AGY_MODES: Record<string, Key> = { normal: "start.mode.normal", edits: "start.mode.acceptEdits", asks: "start.agyMode.asks", plan: "start.mode.plan" };
 /** A Codex chat's modes in its own words: it asks before each write and command by default, and
  * auto writes in the project, asking to go outside it. */
 const CODEX_CHAT_KEYS: Record<string, Key> = {
@@ -314,7 +321,10 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
     chatModes: null,
     chatModeKey: () => null,
     cardEdits: true,
+    tellsNo: true,
+    bookmarks: true,
     noShell: null,
+    files: null,
     blockedOffer: true,
     signInEnds: true,
     heard: false,
@@ -408,7 +418,10 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
     chatModes: CODEX_CHAT_MODES,
     chatModeKey: (mode) => CODEX_CHAT_KEYS[mode] ?? null,
     cardEdits: true,
+    tellsNo: false,
+    bookmarks: true,
     noShell: null,
+    files: null,
     blockedOffer: false,
     signInEnds: false,
     heard: true,
@@ -454,7 +467,8 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
         working: "sessions.card.working.antigravity",
       },
     },
-    ownCards: {},
+    // What its chat asks before (`chat/acp.rs`): a command, a change of a file.
+    ownCards: { Bash: "chatInput.card.command.antigravity", Edit: "chatInput.card.patch.antigravity", Write: "chatInput.card.patch.antigravity" },
     ownPlaces: null,
     pdfRefused: null,
     toldBy: "antigravity",
@@ -466,7 +480,7 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
     monoModels: false,
     modelWeeks: false,
     modeKey: (mode) => AGY_MODES[mode] ?? "start.mode.normal",
-    modeIcon: (mode) => (mode === "plan" ? "plan" : "default"),
+    modeIcon: (mode) => (mode === "plan" ? "plan" : mode === "edits" ? "acceptEdits" : mode === "asks" ? "asks" : "default"),
     // Its limits are what `agy usage` says (the core's antigravity_usage.rs); no tokens are counted
     // and no accounts kept.
     fuel: (fuel) => antigravityFuelOf(fuel),
@@ -492,7 +506,13 @@ export const AGENT_PARTS: Record<Agent, AgentPart> = {
     chatModeKey: (mode) => AGY_MODES[mode] ?? null,
     // ACP allows a change only as the agent proposed it.
     cardEdits: false,
+    // ACP's No has no room for words: the core sends them as the next message.
+    tellsNo: true,
+    // `agy` gives its messages of the user's no id.
+    bookmarks: false,
     noShell: "chatInput.notice.antigravityShell",
+    // Under what the core takes in one message (`acp::MESSAGE_BYTES`), its words beside them.
+    files: { each: 20 * 1024 * 1024, all: 22 * 1024 * 1024 },
     blockedOffer: false,
     signInEnds: false,
     heard: false,

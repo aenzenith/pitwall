@@ -344,8 +344,8 @@ impl Conn {
             return;
         };
         let light: Vec<Value>;
-        let frames = if frames.iter().any(has_pictures) {
-            light = frames.iter().cloned().map(without_pictures).collect();
+        let frames = if frames.iter().any(|frame| has_pictures(frame) || has_output(frame)) {
+            light = frames.iter().cloned().map(|frame| without_output(without_pictures(frame))).collect();
             &light[..]
         } else {
             frames
@@ -1205,18 +1205,48 @@ fn handle(core: &Arc<Core>, conn: &Arc<Conn>, bytes: &[u8]) {
     conn.reply(id, result);
 }
 
-/// Whether `frame` echoes a message with its images' data in it.
+/// Whether `frame` holds pictures' or documents' data: a message's echo with its images, or a
+/// message's blocks, a tool's result (a picture Codex drew, a file Claude read) among them.
 fn has_pictures(frame: &Value) -> bool {
-    frame.get("kind").and_then(Value::as_str) == Some("sent") && frame.pointer("/message/images").and_then(Value::as_array).is_some_and(|images| !images.is_empty())
+    fn media(content: &Value) -> bool {
+        content.as_array().into_iter().flatten().any(|block| match block.get("type").and_then(Value::as_str) {
+            Some("image" | "document") => block.pointer("/source/data").is_some_and(|data| !data.is_null()),
+            Some("tool_result") => block.get("content").is_some_and(media),
+            _ => false,
+        })
+    }
+    let sent = frame.get("kind").and_then(Value::as_str) == Some("sent") && frame.pointer("/message/images").and_then(Value::as_array).is_some_and(|images| !images.is_empty());
+    sent || frame.pointer("/message/content").is_some_and(media)
 }
 
-/// Such a frame as a phone gets it: how many images the message had, never their data, which would
-/// fill the phone's queue (`QUEUE_MAX`) and cut its line.
-fn without_pictures(mut frame: Value) -> Value {
+/// Such a frame as a phone gets it: how many pictures it had, never their data, which would fill
+/// the phone's queue (`QUEUE_MAX`) and cut its line, and stays on this Mac.
+pub(super) fn without_pictures(mut frame: Value) -> Value {
     if has_pictures(&frame) {
         for image in frame.pointer_mut("/message/images").and_then(Value::as_array_mut).into_iter().flatten() {
             *image = json!({ "mediaType": image.get("mediaType"), "data": null, "omitted": true });
         }
+        if let Some(content) = frame.pointer_mut("/message/content") {
+            crate::chat::wire::drop_media(content);
+        }
+        // A Read's own account of its call holds the picture again.
+        if let Some(frame) = frame.as_object_mut() {
+            frame.remove("tool_use_result");
+        }
+    }
+    frame
+}
+
+/// Whether `frame` is a piece of a running command's output (`output_key` in `core/chat.rs`).
+fn has_output(frame: &Value) -> bool {
+    frame.get("type").and_then(Value::as_str) == Some("tool_progress") && frame.get("output").is_some_and(Value::is_string)
+}
+
+/// Such a frame as a phone gets it: without the output, which a command that never stops talking
+/// would fill the phone's queue with (`QUEUE_MAX`). Its result holds it.
+fn without_output(mut frame: Value) -> Value {
+    if has_output(&frame) {
+        frame["output"] = Value::Null;
     }
     frame
 }
@@ -1411,5 +1441,9 @@ pub(super) mod tests {
         assert!(has_pictures(&sent));
         let light = without_pictures(sent);
         assert_eq!(light["message"], json!({ "text": "look", "images": [{ "mediaType": "image/jpeg", "data": null, "omitted": true }] }));
+        // Nor a picture the agent drew or read, in a tool's result.
+        let drawn = json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "i", "content": [{ "type": "text", "text": "/tmp/a.png" }, { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "BBBB" } }] }] } });
+        let light = without_pictures(drawn).to_string();
+        assert!(!light.contains("BBBB") && light.contains("/tmp/a.png"));
     }
 }

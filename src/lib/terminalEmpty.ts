@@ -9,11 +9,11 @@
 
 import { computed, ref, watch } from "vue";
 
-import { agentOn } from "./agents";
+import { agentOn, agentsFor } from "./agents";
 import { opensChat } from "./chat/open";
 import { api, snapshot } from "./store";
 import type { ChatOutgoing } from "./chat/wire";
-import { AGENT_IDS, type Agent, type AgentStartChoice, type ChatStartChoice, type PastSession, type ShellChoice } from "./types";
+import { AGENT_IDS, type Agent, type AgentStartChoice, type AntigravityChatStartChoice, type ChatStartChoice, type CodexChatStartChoice, type PastSession, type ShellChoice } from "./types";
 
 export type EmptyKind = "shell" | "chat" | Agent;
 
@@ -21,17 +21,21 @@ export type EmptyKind = "shell" | "chat" | Agent;
  * chat, then each agent's tab. */
 export const EMPTY_KINDS: EmptyKind[] = ["shell", "chat", ...AGENT_IDS];
 
-/** The agent the box's Sohbet starts a chat of. */
-export const BOX_CHAT: Agent = "claude";
+/** The word the settings keep the box's chat by: `chat`, Claude's; another agent's with its id
+ * before it (`codex-chat`), as the radio names a chat to open. */
+const chatWord = (agent: Agent): string => (agent === "claude" ? "chat" : `${agent}-chat`);
+function chatWordAgent(word: unknown): Agent | null {
+  return AGENT_IDS.find((agent) => chatWord(agent) === word) ?? null;
+}
 
 /** A kind that is an agent's tab. */
 export function isAgentKind(kind: EmptyKind): kind is Agent {
   return (AGENT_IDS as readonly string[]).includes(kind);
 }
 
-/** The agent a kind starts: its tab's, the chat's; none for a shell. */
+/** The agent a kind starts: its tab's, the one picked for the chat; none for a shell. */
 export function kindAgent(kind: EmptyKind): Agent | null {
-  return kind === "shell" ? null : kind === "chat" ? BOX_CHAT : kind;
+  return kind === "shell" ? null : kind === "chat" ? emptyChat.value : kind;
 }
 
 /** What the box asks the panel to open: the kind, the text typed (blank: it opens empty), the
@@ -45,21 +49,24 @@ export type EmptyStart = {
   start: AgentStartChoice | null;
   shell: ShellChoice | null;
   images?: string[];
-  chat?: { message: ChatOutgoing | null; later: string | null; start: ChatStartChoice | null; exact: boolean };
+  chat?: { agent: Agent; message: ChatOutgoing | null; later: string | null; start: ChatStartChoice | CodexChatStartChoice | AntigravityChatStartChoice | null; exact: boolean };
 };
 
 function isKind(value: unknown): value is EmptyKind {
   return typeof value === "string" && (EMPTY_KINDS as string[]).includes(value);
 }
 
-/** A chat and Claude's tab need Claude on, Codex's tab Codex; a shell is always there. */
+/** An agent's tab needs it on, a chat any agent that has one; a shell is always there. */
 export function kindOn(kind: EmptyKind): boolean {
+  if (kind === "chat") return agentsFor("chat").length > 0;
   const agent = kindAgent(kind);
   return agent === null || agentOn(agent);
 }
 
 /** Picked here and not yet heard back from the core (or never, where it can't keep it). */
-const pickedNow = ref<EmptyKind | null>(null);
+const pickedNow = ref<string | null>(null);
+/** The agent last picked for the chat here, while another kind is picked. */
+const pickedChat = ref<Agent | null>(null);
 
 watch(
   () => snapshot.value?.settings.terminalStart,
@@ -68,11 +75,21 @@ watch(
   },
 );
 
+const keptWord = computed(() => pickedNow.value ?? snapshot.value?.settings.terminalStart ?? null);
+
+/** The agent the box's Sohbet starts a chat of: the last one picked while it is on, else the first
+ * that has a chat (Claude, while it is on). */
+export const emptyChat = computed<Agent>(() => {
+  const able = agentsFor("chat");
+  const wanted = chatWordAgent(keptWord.value) ?? pickedChat.value;
+  return wanted && able.includes(wanted) ? wanted : (able[0] ?? "claude");
+});
+
 /** The kind the box shows picked: the last one picked while it is on, a shell when that one's
  * agent is off; before any pick, Claude's tab or a chat as "Claude açılınca" says, a shell while
  * Claude is off. */
 export const emptyPick = computed<EmptyKind>(() => {
-  const kept = pickedNow.value ?? snapshot.value?.settings.terminalStart;
+  const kept = chatWordAgent(keptWord.value) ? "chat" : keptWord.value;
   if (isKind(kept)) return kindOn(kept) ? kept : "shell";
   if (agentOn("claude")) return opensChat() ? "chat" : "claude";
   return "shell";
@@ -80,8 +97,19 @@ export const emptyPick = computed<EmptyKind>(() => {
 
 export function pickEmpty(kind: EmptyKind): void {
   if (kind === emptyPick.value) return;
-  pickedNow.value = kind;
-  void api.setTerminalStart(kind).catch(() => undefined);
+  if (emptyPick.value === "chat") pickedChat.value = emptyChat.value;
+  keepPick(kind === "chat" ? chatWord(emptyChat.value) : kind);
+}
+
+/** The chat's agent picked: the box's chat is one of `agent`'s from now on. */
+export function pickEmptyChat(agent: Agent): void {
+  pickedChat.value = agent;
+  keepPick(chatWord(agent));
+}
+
+function keepPick(word: string): void {
+  pickedNow.value = word;
+  void api.setTerminalStart(word).catch(() => undefined);
 }
 
 /** What is typed in each box, by its key (the project's path; an empty pane's adds its key). */

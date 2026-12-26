@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRe
 
 import Icon from "../../components/Icon.vue";
 import StatusIcon from "../../components/StatusIcon.vue";
-import { agentOn } from "../../lib/agents";
+import { agentsFor } from "../../lib/agents";
 import { attachToChat, useChatLink } from "../../lib/chat/filesLink";
 import { absolutePath, changesOf, closeFiles, closeShownTab, COMMIT_TAB, followGit, forgetFiles, minimizeFiles, openFile, peekFiles, raiseFiles, refreshFiles, toggleFolder, under, type FilesWin, type Rect } from "../../lib/explorer";
 import { dirtyFiles, duplicate, followDisk, parentOf, startTreeEdit, type Buffer } from "../../lib/fileEdit";
@@ -186,7 +186,7 @@ function itemMenu(at: MenuPoint, file: string, dir: boolean, head: MenuEntry[] =
   }
   if (entries.length) entries.push("separator");
   if (!dir) entries.push({ text: t("common.openInEditor"), action: () => void api.openReference(path, file, 1, null, true) });
-  if (!dir && agentOn("claude")) entries.push({ text: t("chatSurface.files.attach"), action: () => attachToChat(path, file) });
+  if (!dir && agentsFor("chat").length) entries.push({ text: t("chatSurface.files.attach"), action: () => attachToChat(path, file) });
   entries.push({ text: revealLabel.value, action: () => void api.explorerReveal(path, file) });
   entries.push("separator", { text: t("files.copyPath"), action: () => void api.copyText(absolutePath(path, file)) }, { text: t("files.copyRelative"), action: () => void api.copyText(file) });
   if (tree) {

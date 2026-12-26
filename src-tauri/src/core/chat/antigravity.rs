@@ -11,7 +11,7 @@ use std::process::Command;
 
 use super::*;
 use crate::agent::antigravity::{Antigravity, AntigravityMode, AntigravityStart, Slug};
-use crate::chat::acp::{Opening, Profile, Setup as AcpSetup};
+use crate::chat::acp::{step_of, Opening, Profile, Setup as AcpSetup};
 use crate::chat::Setup;
 use crate::settings::ChatSettings;
 
@@ -21,7 +21,7 @@ impl ChatAgent for Antigravity {
     }
 
     fn opens_here(&self, chat: &ChatSettings) -> bool {
-        crate::agent::antigravity::CHAT && chat.opens_antigravity_chat()
+        chat.opens_antigravity_chat()
     }
 
     fn own(&self, open: ChatOpen) -> ChatOpen {
@@ -34,7 +34,7 @@ impl ChatAgent for Antigravity {
             other => other.and_then(Result::ok),
         };
         let mode = match mode.map(|mode| AntigravityMode::parse(mode).ok_or(mode)) {
-            Some(Err(_)) => return Err("An Antigravity chat's `mode` is one of: normal, asks, plan.".into()),
+            Some(Err(_)) => return Err("An Antigravity chat's `mode` is one of: normal, edits, asks, plan.".into()),
             other => other.and_then(Result::ok),
         };
         let start = own.agent_starts.antigravity;
@@ -77,11 +77,37 @@ impl ChatAgent for Antigravity {
         }
     }
 
-    /// `agy acp`, behind the shim: a new conversation or one loaded again, never a fork, which ACP
-    /// has no word for. A model is given only while `agy models` lists it, as a terminal's is.
+    fn asks_for_older(&self) -> bool {
+        true
+    }
+
+    /// A page of the turns the shim holds back (`pitwall_older`), from the cursor it gave: how many
+    /// of them come before it. A chat asleep is woken for it.
+    fn older(&self, core: &Arc<Core>, tab: &Arc<ChatTab>, cursor: &Value) -> Result<ChatOlder, String> {
+        let cursor = cursor.as_str().filter(|cursor| cursor.parse::<usize>().is_ok()).ok_or_else(refused)?;
+        let reply = core.chat_needing(tab, || {
+            let generation = {
+                let shared = tab.lock();
+                if !shared.running || !shared.ready {
+                    return Err(not_running());
+                }
+                shared.generation
+            };
+            core.chat_request(tab, generation, json!({ "subtype": "pitwall_older", "cursor": cursor }))
+        })?;
+        let mut frames = reply.get("frames").and_then(Value::as_array).cloned().unwrap_or_default();
+        keep_pictures(&mut tab.lock().pictures, &mut frames);
+        let older = reply.get("older").filter(|older| !older.is_null()).cloned();
+        Ok(ChatOlder { frames, older })
+    }
+
+    /// `agy acp`, behind the shim: a new conversation, one loaded again or a copy of one (which only
+    /// reads it, so one held elsewhere may be copied). A model is given only while `agy models`
+    /// lists it, as a terminal's is.
     fn command(&self, core: &Core, tab: &ChatTab, session: &ChatSession, _told: &Told) -> Result<(Command, Option<Setup>), String> {
-        if matches!(session, ChatSession::Fork { .. }) {
-            return Err(t!("chatCore.antigravity.unserved"));
+        // A copy through one message is made only where `agy` can cut: never the whole instead.
+        if matches!(session, ChatSession::Fork { at: Some(at), .. } if step_of(at).is_none()) {
+            return Err(refused());
         }
         let setup = acp_setup(core, tab, session);
         if let Some(model) = setup.model.as_deref() {
@@ -94,7 +120,7 @@ impl ChatAgent for Antigravity {
             may_load(core, tab, id)?;
             core.antigravity_note_mode(id, &start_of(AntigravityStart { model: None, mode: mode_of(&setup.mode) }));
         }
-        Ok((crate::chat::acp::command(&tab.program, &setup.profile, &setup.cwd), Some(Setup::Acp(setup))))
+        Ok((crate::chat::acp::command(&tab.program, &setup.profile, &setup.cwd), Some(Setup::Acp(Box::new(setup)))))
     }
 
     fn has_shim(&self) -> bool {
@@ -102,7 +128,7 @@ impl ChatAgent for Antigravity {
     }
 
     fn shim(&self, tab: &ChatTab, session: &ChatSession) -> Option<Setup> {
-        Some(Setup::Acp(setup_of(tab, session, None)))
+        Some(Setup::Acp(Box::new(setup_of(tab, session, None))))
     }
 
     fn starts_as_it_stood(&self) -> bool {
@@ -114,13 +140,9 @@ impl ChatAgent for Antigravity {
         true
     }
 
-    /// ACP's prompt takes text and images alone.
-    /// It reads no document, and a message bigger than its shim takes in one (`acp::too_large`)
-    /// is refused before anything of it is sent.
+    /// A message bigger than its shim takes in one (`acp::too_large`) is refused before anything of
+    /// it is sent.
     fn turns_down(&self, message: &ChatOutgoing) -> Option<String> {
-        if !message.documents.is_empty() {
-            return Some(t!("chatCore.antigravity.documents"));
-        }
         crate::chat::acp::too_large(message).then(|| t!("chatCore.antigravity.tooLarge"))
     }
 
@@ -142,12 +164,12 @@ impl ChatAgent for Antigravity {
     }
 
     /// Its mode (one of `AntigravityMode`'s words), the model, a queued message taken back, the file
-    /// suggestions, the MCP servers' state and the settings as `request_body` builds them; anything
+    /// suggestions, the MCP servers' state, how full its context is and the settings as `request_body` builds them; anything
     /// else (effort among them: the model's id carries it) is no Antigravity chat's.
     fn control(&self, control: &ChatControl, known: &Known, _dry_runs: &HashSet<String>) -> Result<Value, String> {
         match control {
             ChatControl::SetMode { mode } => AntigravityMode::parse(mode).map(|mode| json!({ "subtype": "set_permission_mode", "mode": mode.word() })).ok_or_else(refused),
-            ChatControl::SetModel { .. } | ChatControl::CancelQueued { .. } | ChatControl::FileSuggestions { .. } | ChatControl::McpStatus | ChatControl::Settings => {
+            ChatControl::SetModel { .. } | ChatControl::CancelQueued { .. } | ChatControl::FileSuggestions { .. } | ChatControl::McpStatus | ChatControl::Settings | ChatControl::ContextUsage => {
                 control::request_body(control, known, &HashSet::new())
             }
             _ => Err(t!("chatCore.antigravity.unserved")),
@@ -172,6 +194,17 @@ impl ChatAgent for Antigravity {
         }
     }
 
+    /// A plan's yes, or a mode `agy` fell to: the conversation goes on in it, however it is opened.
+    fn mode_heard(&self, core: &Core, tab: &ChatTab, mode: &str) {
+        self.mode_picked(core, tab, mode);
+    }
+
+    /// Folders beside the project's go in as the conversation is loaded again with them, which the
+    /// shim does (`register_repo_root`).
+    fn takes_folders(&self) -> bool {
+        true
+    }
+
     /// The conversation `agy` named: the mode it runs in is written down for it.
     fn session_told(&self, core: &Core, tab: &ChatTab, session: &str) {
         let mode = mode_now(tab, &tab.lock());
@@ -185,11 +218,11 @@ impl ChatAgent for Antigravity {
 
     /// A model is one `agy` may list, given only while it does (`command`).
     fn stand(&self, made: &mut Made, stood: &ChatStood) {
-        made.antigravity = AntigravityStart { model: stood.model.as_deref().and_then(Slug::parse), mode: AntigravityMode::parse(&stood.mode).unwrap_or_default() };
+        made.antigravity = AntigravityStart { model: stood.model.as_deref().and_then(Slug::parse), mode: mode_of(&stood.mode) };
     }
 
     fn stood_in_terminal(&self, stood: &ChatStood) -> Option<Start> {
-        Some(start_of(AntigravityStart { model: None, mode: AntigravityMode::parse(&stood.mode).unwrap_or_default() }))
+        Some(start_of(AntigravityStart { model: None, mode: mode_of(&stood.mode) }))
     }
 
     /// In its mode now; its model as it was started, which the terminal looks up in `agy`'s list.
@@ -217,8 +250,9 @@ fn start_of(start: AntigravityStart) -> Start {
     whole
 }
 
+/// The mode a record names; one this Pitwall doesn't know asks before each step.
 fn mode_of(word: &str) -> AntigravityMode {
-    AntigravityMode::parse(word).unwrap_or_default()
+    AntigravityMode::parse(word).unwrap_or(AntigravityMode::Asks)
 }
 
 /// Whether chat `tab` may load conversation `session` again, asked right before each load: never
@@ -261,7 +295,8 @@ fn setup_of(tab: &ChatTab, session: &ChatSession, kept: Option<AntigravityMode>)
     let shared = tab.lock();
     let opening = match session {
         ChatSession::Resume(id) => Opening::Load(id.clone()),
-        _ => Opening::New,
+        ChatSession::Fork { from, at, .. } => Opening::Fork { from: from.clone(), at: at.as_deref().and_then(step_of) },
+        ChatSession::New(_) => Opening::New,
     };
     let (model, _) = switched(&shared);
     let mode = match shared.info.as_ref().and_then(|info| info.permission_mode.as_deref()).and_then(AntigravityMode::parse) {

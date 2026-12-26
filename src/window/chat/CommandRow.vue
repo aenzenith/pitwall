@@ -4,7 +4,9 @@ import { computed, ref } from "vue";
 import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import type { CommandEntry } from "../../lib/chat/store";
+import { isShimInfo } from "../../lib/chat/agent";
+import { peekChat, type CommandEntry } from "../../lib/chat/store";
+import { commandExtras, field } from "../../lib/chat/cards";
 import { exitMeta, uncheckedWhy } from "../../lib/chat/tools";
 import type { ChatAnswer, ChatPending } from "../../lib/chat/wire";
 import { language, t } from "../../lib/i18n";
@@ -39,6 +41,12 @@ const running = computed(() => props.command.state === "running");
 /** Failed when it ran and went wrong; one auto mode refused unchecked never ran. */
 const failed = computed(() => props.command.state === "failed" && !props.command.unchecked);
 const waiting = computed(() => !!props.pending);
+/** The card asks for this very command and nothing beside it: its buttons alone say enough under
+ * the row. Any other card is drawn whole. */
+const exact = computed(() => {
+  const request = props.pending?.request;
+  return request?.subtype === "can_use_tool" && field(request.input ?? {}, "command") === props.command.command && !commandExtras(request);
+});
 
 function seconds(ms: number): string {
   const value = ms / 1000;
@@ -75,9 +83,9 @@ const whole = computed(() => !!props.command.description || props.command.comman
 const busy = ref<"background" | "stop" | "output" | null>(null);
 
 /** A foreground call that has run two seconds can go to the background (one waiting for its
- * permission hasn't started). */
+ * permission hasn't started). Claude Code's alone: no agent behind a shim moves one there. */
 const canBackground = computed(
-  () => running.value && !waiting.value && !!props.command.tool && !props.command.background && !!props.command.started && props.now - props.command.started >= 2000,
+  () => !isShimInfo(peekChat(props.id)?.info) && running.value && !waiting.value && !!props.command.tool && !props.command.background && !!props.command.started && props.now - props.command.started >= 2000,
 );
 const canStop = computed(() => running.value && (!!props.command.background || !!props.command.run));
 
@@ -135,9 +143,9 @@ async function latest(): Promise<void> {
     </button>
     <Collapse :show="bare || open">
       <div class="body">
-        <div v-if="bare && whole" class="full selectable" data-find><span class="sigil">{{ command.run ? "!" : "$" }}</span> {{ command.command }}</div>
+        <div v-if="(bare && whole) || (pending && exact)" class="full selectable" data-find><span class="sigil">{{ command.run ? "!" : "$" }}</span> {{ command.command }}</div>
         <div v-if="pending" class="card" @click.stop>
-          <ChatCard :id="id" :path="path" :pending="pending" :more="0" :compact="true" @answer="(answer) => emit('answer', pending!, answer)" />
+          <ChatCard :id="id" :path="path" :pending="pending" :more="0" :compact="exact" @answer="(answer) => emit('answer', pending!, answer)" />
         </div>
         <!-- Opened under a tool's row (bare), the row says why above it. -->
         <div v-if="command.unchecked && !bare" class="why selectable" data-find>

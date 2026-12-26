@@ -368,7 +368,7 @@ impl Core {
             let sent: Vec<u64> = told.iter().map(|tell| tell.tab).collect();
             inner.assistant.watch.told.retain(|tell| !sent.contains(&tell.tab));
         }
-        let message = ChatOutgoing { text: told_text(&told), images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false };
+        let message = ChatOutgoing { text: told_text(&told), images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false, words: None, mode: None };
         // A word that can't go is dropped: nothing of a tab is logged.
         let _ = self.chat_send(tab, message);
         true

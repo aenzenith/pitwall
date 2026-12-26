@@ -4,7 +4,7 @@ import { computed, nextTick, ref } from "vue";
 import { composing } from "../../lib/platform";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { alwaysOffer, changeFields, field, inputText, lineDiff, mcpArguments, mcpOf, patchChanges, placeKey } from "../../lib/chat/cards";
+import { alwaysOffer, changeFields, commandExtras, field, inputText, lineDiff, mcpArguments, mcpOf, patchChanges, placeKey } from "../../lib/chat/cards";
 import { relativePath } from "../../lib/chat/composer";
 import type { CanUseToolRequest, ChatAnswer, PermissionDestination } from "../../lib/chat/wire";
 import { partOf } from "../../lib/agentParts";
@@ -34,9 +34,12 @@ const offer = computed(() => {
   return props.compact && made && !made.places.includes("session") ? null : made;
 });
 const strict = computed(() => !!props.request.requires_user_interaction);
-/** A Codex chat's card: its "no" takes no words (Codex is told only that it was declined). */
+/** Its digits only point: the CLI's own dialog starts such a request on its no. */
+const points = computed(() => strict.value || !!props.request.default_to_no);
 /** The card is the shim's (a Codex chat's): its answers are the shim's. */
 const codex = computed(() => partOf(agentOf(props.request.agent)).shimChat);
+/** Its "no" may carry words (Codex is told only that it was declined). */
+const tells = computed(() => partOf(agentOf(props.request.agent)).tellsNo);
 /** Its agent takes a change edited before it is allowed. */
 const takesEdits = computed(() => partOf(agentOf(props.request.agent)).cardEdits);
 /** A Codex chat's file changes (`ApplyPatch`), each file with its lines. */
@@ -80,8 +83,16 @@ const headline = computed(() => {
   }
   return "";
 });
-const showInput = ref(false);
-const inputJson = computed(() => (showInput.value ? inputText(input.value) : ""));
+// Open, and long, where the agent puts all it asks about in the input alone (several files at once,
+// a file taken away): no yes is given to something not shown.
+const showInput = ref(!takesEdits.value);
+const inputJson = computed(() => (showInput.value ? inputText(input.value, takesEdits.value ? undefined : 400_000) : ""));
+
+/** What a command's yes allows beside it, as it was asked. */
+const extras = computed(() => {
+  const rest = commandExtras(props.request);
+  return rest ? inputText(rest, 400_000) : "";
+});
 
 const bashNote = computed(() => (tool.value === "Bash" ? field(input.value, "description") : ""));
 /** The request's own description, unless it only says again what the card shows (a Write's
@@ -139,7 +150,7 @@ function choose(choice: Choice): void {
     const destination = props.compact ? "session" : place.value;
     return send({ kind: "allow", input: editedInput(), always: { suggestions: offer.value.suggestions, destination } }, "always");
   }
-  if (props.compact || codex.value) return send({ kind: "deny", message: "", interrupt: false }, "no");
+  if (props.compact || !tells.value) return send({ kind: "deny", message: "", interrupt: false }, "no");
   telling.value = true;
   void nextTick(() => tellField.value?.focus());
 }
@@ -192,9 +203,11 @@ function key(event: KeyboardEvent): boolean {
   }
   if (event.metaKey || event.ctrlKey || event.altKey) return false;
   const digit = Number(event.key);
+  // A key still held from before this card answers nothing.
+  if (event.repeat && (digit || (event.key === "Enter" && !(target instanceof HTMLButtonElement)))) return true;
   if (Number.isInteger(digit) && digit >= 1 && digit <= choices.value.length) {
     const choice = choices.value[digit - 1];
-    if (strict.value) active.value = choice;
+    if (points.value) active.value = choice;
     else choose(choice);
     return true;
   }
@@ -247,6 +260,7 @@ defineExpose({ key, again });
     <template v-if="tool === 'Bash'">
       <pre class="cc-code selectable">{{ field(input, "command") }}</pre>
       <p v-if="bashNote" class="cc-note selectable">{{ bashNote }}</p>
+      <pre v-if="extras" class="cc-code small selectable">{{ extras }}</pre>
     </template>
 
     <template v-else-if="tool === 'Edit' || tool === 'Write'">
@@ -352,7 +366,7 @@ defineExpose({ key, again });
         <Spinner v-if="sent === 'always'" :size="11" /><span v-else class="cc-k">2</span>{{ alwaysLabel }}
       </button>
       <button :class="['cc-btn', { on: active === 'no' }]" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="choose('no')">
-        <Spinner v-if="sent === 'no'" :size="11" /><span v-else class="cc-k">{{ choices.length }}</span>{{ t(codex ? "chatInput.perm.denyNow" : "chatInput.perm.deny") }}
+        <Spinner v-if="sent === 'no'" :size="11" /><span v-else class="cc-k">{{ choices.length }}</span>{{ t(tells ? "chatInput.perm.deny" : "chatInput.perm.denyNow") }}
       </button>
       <span class="cc-gap"></span>
       <button class="cc-btn quiet" type="button" data-h="btn" data-quiet :disabled="!!sent" :title="t(agentKey('chatInput.perm.stopTitle', agentOf(request.agent)))" @click="stop">
@@ -380,7 +394,7 @@ defineExpose({ key, again });
     </div>
 
     <div v-if="telling" class="cc-tell">
-      <input ref="tellField" v-model="message" data-h="field" class="cc-input" type="text" :placeholder="t('chatInput.perm.tell')" :aria-label="t('chatInput.perm.tell')" :disabled="!!sent" />
+      <input ref="tellField" v-model="message" data-h="field" class="cc-input" type="text" :placeholder="t(agentKey('chatInput.perm.tell', agentOf(request.agent)))" :aria-label="t(agentKey('chatInput.perm.tell', agentOf(request.agent)))" :disabled="!!sent" />
       <button class="cc-btn" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="sendNo"><Spinner v-if="sent === 'no'" :size="11" />{{ t("chatInput.perm.denySend") }}</button>
     </div>
   </template>

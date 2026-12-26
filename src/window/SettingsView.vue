@@ -27,7 +27,7 @@ import { tabKey } from "../lib/tabs";
 import { IDLES, motionIn } from "../lib/night/rest";
 import { groundIn, resolveLook, resolvedTheme } from "../lib/theme";
 import { DOUBLE_CLICKS, doubleClickAgent, readTerminal, type DoubleClick, type TerminalSettings } from "../lib/terminalSettings";
-import { agentOn, agents } from "../lib/agents";
+import { agentCan, agentOn, agents } from "../lib/agents";
 import type { Agent, AgentDetail, ExtensionStatus, Ground, Look, OpenTarget, RoadMotion, SessionsAtQuit, Settings, Theme } from "../lib/types";
 import BackupSection from "./backup/BackupSection.vue";
 import NotificationsPage from "./settings/NotificationsPage.vue";
@@ -624,7 +624,7 @@ async function setChatOpen(choice: "terminal" | "chat"): Promise<void> {
 
 /** "Codex açılınca" (K4): the same choice for Codex's buttons and its ended sessions, apart from
  * Claude's, Terminal until the user picks Sohbet. Listed while Codex is on. */
-const codexChatOn = computed(() => agentOn("codex"));
+const codexChatOn = computed(() => agentOn("codex") && agentCan("codex", "chat"));
 const codexOpenPicked = ref<"terminal" | "chat" | null>(null);
 watch(
   () => snapshot.value?.settings.chat?.codexOpen,
@@ -645,8 +645,8 @@ async function setCodexOpen(choice: "terminal" | "chat"): Promise<void> {
 }
 
 /** "Antigravity açılınca": the same choice for Antigravity's buttons and its ended sessions,
- * Terminal until the user picks Sohbet. Listed while Antigravity is on. */
-const antigravityChatOn = computed(() => agentOn("antigravity"));
+ * Terminal until the user picks Sohbet. Listed while Antigravity is on and has a chat. */
+const antigravityChatOn = computed(() => agentOn("antigravity") && agentCan("antigravity", "chat"));
 const antigravityOpenPicked = ref<"terminal" | "chat" | null>(null);
 watch(
   () => snapshot.value?.settings.chat?.antigravityOpen,

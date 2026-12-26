@@ -12,7 +12,7 @@
 
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
 
-import { alwaysOffer, field, mcpArguments, mcpOf, placeKey } from "../../lib/chat/cards";
+import { alwaysOffer, commandExtras, field, mcpArguments, mcpOf, ownWords, placeKey } from "../../lib/chat/cards";
 import { relativePath } from "../../lib/chat/composer";
 import type { CanUseToolRequest, ChatAnswer, ChatPending } from "../../lib/chat/wire";
 import { agentKey } from "../../lib/format";
@@ -57,8 +57,10 @@ export type Ask = {
   multi: boolean;
   /** The row the keys start on. */
   start: number;
-  /** Digits only point: a click or Return answers (`requires_user_interaction`). */
+  /** The keys only point: a click answers (`requires_user_interaction`). */
   strict: boolean;
+  /** Digits only point, Return answers (`default_to_no`). */
+  points?: boolean;
   /** What Esc does, in words. */
   esc: string;
   /** The send button's words (a multiple choice, a form of several questions); null: none. */
@@ -159,6 +161,15 @@ function permissionTarget(request: CanUseToolRequest, path: string): string {
   return "";
 }
 
+/** Whether the rows here show all a chat's card asks for: a shim's request for file changes, more
+ * access or a tool Pitwall has no view of is answered in the chat, which shows it whole. */
+export function shownHere(request: CanUseToolRequest): boolean {
+  if (request.tool_name === "ExitPlanMode") return false;
+  if (!partOf(agentOf(request.agent)).shimChat || request.tool_name === "AskUserQuestion" || mcpOf(request)) return true;
+  if (request.tool_name === "Bash") return !!field(request.input ?? {}, "command") && !commandExtras(request);
+  return ["Edit", "Write", "WebFetch", "WebSearch"].includes(request.tool_name) && !!permissionTarget(request, "");
+}
+
 /** A chat's first card waiting on the user (a permission or a question), and its answers. */
 export function useChatAsk(asked: { pending: () => ChatPending | null; path: () => string; answer: (pending: ChatPending, given: ChatAnswer) => Promise<void> }): AskSource {
   const sent = ref(false);
@@ -236,6 +247,7 @@ export function useChatAsk(asked: { pending: () => ChatPending | null; path: () 
     const mcp = mcpOf(r);
     // A card of Codex's chat, behind the shim: its "always" and its words are the shim's.
     const codex = partOf(agentOf(r.agent)).shimChat;
+    const tells = partOf(agentOf(r.agent)).tellsNo;
     const tool = r.display_name || (mcp ? `${mcp.server} · ${mcp.tool}` : r.tool_name);
     const offer = alwaysOffer(r);
     const input = r.input && typeof r.input === "object" ? r.input : {};
@@ -253,7 +265,7 @@ export function useChatAsk(asked: { pending: () => ChatPending | null; path: () 
       const label = offer.mode === "acceptEdits" ? t("chatInput.perm.alwaysEdits") : offer.mode ? t("chatInput.perm.alwaysMode", { mode: t(MODE_KEYS[offer.mode] ?? "chatInput.mode.default") }) : t("chatInput.perm.always");
       rows.push({ key: "always", n: 2, label, description: [...offer.rules, ...offer.directories.map((dir) => relativePath(dir, asked.path()))].join(", "), input: null, deny: false, checked: null, chosen: false });
     }
-    rows.push({ key: "no", n: rows.length + 1, label: t(codex ? "chatInput.perm.denyNow" : "chatInput.perm.deny"), description: "", input: codex ? null : "tell", deny: true, checked: null, chosen: false });
+    rows.push({ key: "no", n: rows.length + 1, label: t(tells ? "chatInput.perm.deny" : "chatInput.perm.denyNow"), description: "", input: tells ? "tell" : null, deny: true, checked: null, chosen: false });
     return {
       id: pending.requestId,
       head: permissionHead(tool),
@@ -265,6 +277,7 @@ export function useChatAsk(asked: { pending: () => ChatPending | null; path: () 
       multi: false,
       start: r.default_to_no ? rows.length - 1 : 0,
       strict: !!r.requires_user_interaction,
+      points: !!r.default_to_no,
       esc: t("chatInput.perm.stop"),
       submit: null,
       ready: false,
@@ -273,7 +286,7 @@ export function useChatAsk(asked: { pending: () => ChatPending | null; path: () 
       next: null,
       answered: false,
       draft: "",
-      hint: () => t("chatInput.perm.tell"),
+      hint: () => t(agentKey("chatInput.perm.tell", agentOf(r.agent))),
     };
   });
 
@@ -289,7 +302,8 @@ export function useChatAsk(asked: { pending: () => ChatPending | null; path: () 
   /** Every question's answer, sent together as the CLI takes them (QuestionCard: `submit`). */
   function sendAnswers(): void {
     if (!ready.value) return;
-    send({ kind: "allow", input: { answers: Object.fromEntries(questions.value.map((q, at) => [q.question, answerOf(at)])) } });
+    const answers = Object.fromEntries(questions.value.map((q, at) => [q.question, answerOf(at)]));
+    send({ kind: "allow", input: { answers, ...(request.value ? ownWords(request.value, questions.value, (at) => drafts[at] ?? "") : {}) } });
   }
 
   /** On to the first question after this one still without an answer (none: it stays). */

@@ -51,6 +51,8 @@ const SNAPSHOT: u64 = 1;
 const NOTE_MAX: usize = 1 << 20;
 /// JSON-RPC's code for a method the client doesn't serve.
 const NO_METHOD: i64 = -32601;
+/// ACP's code for a session asked of an agent nobody signed in to.
+const NO_SIGN_IN: i64 = -32000;
 /// What a shim keeps of the turns the window was shown, for a window that comes back after a
 /// reattach: at most `HISTORY_TURNS` turns and this many bytes, the oldest let go first. It lives in
 /// the checkpoint alone, which the holder keeps in its memory.
@@ -62,10 +64,10 @@ const PROMPT_BYTES: usize = pitwall_hold::wire::LINE_CAP - (1 << 20);
 pub const MESSAGE_BYTES: usize = 24 << 20;
 /// The most the messages waiting for the next turn hold together (`later`); one more is refused.
 const QUEUE_BYTES: usize = 24 << 20;
-/// The most a snapshot holds, so that the checkpoint (with the core's part and its envelope) fits
-/// what the holder takes in one message (`JOIN_CAP`). One bigger sheds what only a window that
+/// The most a snapshot takes on its way to the holder (`sent_size`: a text inside a text), so that
+/// the checkpoint with the core's part and its envelope fits one message (`JOIN_CAP`). One bigger sheds what only a window that
 /// comes back needs (`shed`), else isn't kept.
-const SNAPSHOT_BYTES: usize = 40 << 20;
+pub(super) const SNAPSHOT_BYTES: usize = 48 << 20;
 /// The most of a conversation's past a load holds as it replays (its latest turns), so that a long
 /// one never outgrows a checkpoint taken while it loads.
 const PAST_BYTES: usize = 8 << 20;
@@ -93,21 +95,63 @@ pub struct Profile {
     /// What a replayed message of the user's begins with that the agent put there itself (a
     /// mode's own command): left out of the past.
     pub prefixes: Vec<String>,
+    /// The calls the agent names itself that the window has a row of its own for.
+    pub tools: Vec<(String, Drawn)>,
+    /// The version its server is taken from on (`agentInfo.version`); none: any.
+    pub oldest: Option<[u64; 3]>,
+    /// Pitwall's word for the mode a chat falls back to when the agent doesn't offer the one asked,
+    /// one that asks more; none: such a chat doesn't start. Planning never falls back.
+    pub careful: Option<String>,
+    /// The word of the mode that plans first, whose plan waits for the user's yes at its turn's end.
+    pub planning: Option<String>,
+    /// The folder the agent keeps a conversation's own papers in is `…/<papers>/<session>/`, and
+    /// the field of a written paper's input that says it waits for the user's word.
+    pub papers: Option<String>,
+    pub waits_field: Option<[String; 2]>,
+    /// What the agent is told once the user approved its plan.
+    pub approved: String,
+}
+
+/// How the window draws a call the agent names itself, by the fields of its input.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Drawn {
+    /// A search of the web: its words.
+    Search { query: String },
+    /// A helper started: what it is, what it was told and its kind.
+    Helper { note: String, prompt: String, kind: String },
+    /// The steps of the work: the list, each one's words and where it stands.
+    Steps { list: String, title: String, status: String },
+    /// Questions for the user: the list, each one's words, its choices and whether it takes several.
+    Questions { list: String, question: String, options: String, many: String },
 }
 
 impl Profile {
-    /// Antigravity's (`agy acp`): its Normal is the agent's `auto`, Asks its `default` (which asks
-    /// before edits and commands), Plan its `plan`; a model's id names its thinking level too.
+    /// Antigravity's (`agy acp`): its Normal is the agent's `auto`, Edits its `accept-edits` (which
+    /// asks before commands alone), Asks its `default` (which asks before edits and commands), Plan
+    /// its `plan`; a model's id names its thinking level too.
     pub fn antigravity() -> Self {
         Self {
             agent: "antigravity".into(),
             args: vec!["acp".into()],
-            modes: vec![("normal".into(), "auto".into()), ("asks".into(), "default".into()), ("plan".into(), "plan".into())],
+            modes: vec![("normal".into(), "auto".into()), ("edits".into(), "accept-edits".into()), ("asks".into(), "default".into()), ("plan".into(), "plan".into())],
             model_option: None,
             command_field: Some("CommandLine".into()),
             note_field: Some("toolSummary".into()),
             mcp_fields: Some(["ServerName".into(), "ToolName".into(), "Arguments".into()]),
             prefixes: vec!["/plan".into()],
+            tools: vec![
+                ("search_web".into(), Drawn::Search { query: "query".into() }),
+                ("invoke_subagent".into(), Drawn::Helper { note: "Role".into(), prompt: "Prompt".into(), kind: "TypeName".into() }),
+                ("update_steps".into(), Drawn::Steps { list: "steps".into(), title: "title".into(), status: "status".into() }),
+                ("ask_question".into(), Drawn::Questions { list: "questions".into(), question: "question".into(), options: "options".into(), many: "is_multi_select".into() }),
+            ],
+            // The first version seen asking before it writes a file in `default` (FACTS §12).
+            oldest: Some([1, 6, 4]),
+            careful: Some("asks".into()),
+            planning: Some("plan".into()),
+            papers: Some("brain".into()),
+            waits_field: Some(["ArtifactMetadata".into(), "RequestFeedback".into()]),
+            approved: "Approved. Go ahead with the plan.".into(),
         }
     }
 
@@ -119,6 +163,18 @@ impl Profile {
     /// Pitwall's word for the agent's mode `id`.
     pub fn word_of(&self, id: &str) -> Option<&str> {
         self.modes.iter().find(|(_, known)| known == id).map(|(word, _)| word.as_str())
+    }
+
+    /// Whether the server's `version` is one Pitwall takes (`oldest`).
+    fn takes_version(&self, version: Option<&str>) -> bool {
+        let Some(oldest) = self.oldest else {
+            return true;
+        };
+        let Some(version) = version else {
+            return false;
+        };
+        let mut parts = version.split(['.', '-', '+']).map(|part| part.parse::<u64>().unwrap_or(0));
+        [parts.next().unwrap_or(0), parts.next().unwrap_or(0), parts.next().unwrap_or(0)] >= oldest
     }
 
     /// The mode a chat runs in where nothing names one.
@@ -139,6 +195,9 @@ pub enum Opening {
     New,
     /// One going on, replayed by the agent as it is loaded.
     Load(String),
+    /// A copy of `from`, through the turn of its message `at` (the agent's own id for it, `step_of`)
+    /// or whole: made by the agent, then loaded as one going on is.
+    Fork { from: String, at: Option<String> },
 }
 
 /// What the shim starts with.
@@ -169,12 +228,21 @@ pub enum Out {
 #[serde(tag = "call")]
 enum Call {
     Initialize,
+    /// A copy of a conversation, loaded once it is made.
+    Fork,
     Open,
+    /// The conversation loaded again to work in the folder `folder` too, for the core's `request`.
+    Folder { folder: String, request: String },
     /// The mode set to `id`, for the core's request `request` when it asked.
     Mode { id: String, request: Option<String> },
     Model { id: String, request: Option<String> },
-    /// A turn with the messages `uuids`.
-    Prompt { uuids: Vec<String> },
+    /// A turn with the messages `uuids`; `steer`: given to the turn under way, which goes on under
+    /// this request.
+    Prompt {
+        uuids: Vec<String>,
+        #[serde(default)]
+        steer: bool,
+    },
 }
 
 /// A message of the user's for the agent: its content blocks as ACP takes them.
@@ -182,14 +250,63 @@ enum Call {
 struct Message {
     uuid: String,
     blocks: Vec<Value>,
+    /// It joins the turn under way, else it waits for that turn's end.
+    #[serde(default)]
+    steer: bool,
+    /// Pitwall's own (a plan's yes): no message of the user's, never echoed or given back.
+    #[serde(default)]
+    hidden: bool,
 }
 
-/// A permission the agent asked for, open as a card: its request's id and the two options taken.
+/// Messages given to the turn under way, until the agent says it took them (`prompt_ended`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Card {
-    rpc: Value,
-    allow: Option<String>,
-    reject: Option<String>,
+struct Steer {
+    id: u64,
+    messages: Vec<Message>,
+}
+
+/// What the agent, or the shim at a planning turn's end, asked the user, open as a card.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+enum Card {
+    /// A permission: its request's id and the two options taken.
+    Permission { rpc: Value, allow: Option<String>, reject: Option<String> },
+    /// Questions: its request's id, the call that asked and each question's field.
+    Questions { rpc: Value, call: String, fields: Vec<Field> },
+    /// A form of an MCP server's: its request's id.
+    Form { rpc: Value },
+    /// The plan of the turn that ended, with that turn's frames' uuid: nothing of the agent's waits.
+    Plan { turn: Value },
+}
+
+impl Card {
+    /// The agent's request it answers.
+    fn rpc(&self) -> Option<&Value> {
+        match self {
+            Self::Permission { rpc, .. } | Self::Questions { rpc, .. } | Self::Form { rpc } => Some(rpc),
+            Self::Plan { .. } => None,
+        }
+    }
+
+    /// What the agent is told when the card closes unanswered.
+    fn cancelled(&self) -> Option<Out> {
+        let result = match self {
+            Self::Permission { .. } => json!({ "outcome": { "outcome": "cancelled" } }),
+            Self::Questions { .. } | Self::Form { .. } => json!({ "action": "cancel" }),
+            Self::Plan { .. } => return None,
+        };
+        Some(Shim::reply_agent(self.rpc()?.clone(), result))
+    }
+}
+
+/// A question of the agent's form: its key there, its words, its choices (each one's value and
+/// words), whether it takes several, and the key of its free answer.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Field {
+    key: String,
+    question: String,
+    options: Vec<(String, String)>,
+    many: bool,
+    other: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -221,6 +338,18 @@ struct Past {
     /// The user's words of the message being replayed.
     user: Option<Vec<String>>,
     said: Option<(String, Kind, String)>,
+    /// The agent's latest message in the turn being replayed, by its own id (`Shim::step`).
+    #[serde(default)]
+    step: Option<String>,
+    /// The turns before those, while they fit `PAST_BYTES` with them: given a page at a time as the
+    /// window asks (`pitwall_older`), and in no checkpoint.
+    #[serde(skip)]
+    older: VecDeque<Vec<Value>>,
+    #[serde(skip)]
+    older_bytes: usize,
+    /// How many turns before those were let go.
+    #[serde(skip)]
+    older_gone: usize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -234,6 +363,9 @@ pub struct Shim {
     /// The agent loads a conversation (`loadSession`), takes pictures.
     load: bool,
     images: bool,
+    /// It takes documents (`embeddedContext`).
+    #[serde(default)]
+    documents: bool,
     session: Option<String>,
     /// The session is open and set as it was asked: the core's `initialize` may be answered.
     ready: bool,
@@ -241,6 +373,12 @@ pub struct Shim {
     setting: u32,
     /// The conversation's replay is under way (`session/load` unanswered).
     loading: bool,
+    /// The conversation is being loaded again for a folder more: what it replays is shown already.
+    #[serde(default)]
+    reloading: bool,
+    /// The folders beside the project's that the user added.
+    #[serde(default)]
+    folders: Vec<String>,
     #[serde(default)]
     past: Past,
     models: Vec<(String, String)>,
@@ -262,9 +400,36 @@ pub struct Shim {
     /// The `session/prompt` under way, and the turn's id for its frames.
     prompt: Option<u64>,
     turn: Option<String>,
+    /// The messages given to that turn that the agent hasn't taken yet.
+    #[serde(default)]
+    steering: Option<Steer>,
+    /// The agent's latest message in the turn, by its own id: what a fork is cut after (`uuid_now`).
+    #[serde(default)]
+    step: Option<String>,
+    /// The plan the turn wrote, as it last stood.
+    #[serde(default)]
+    plan: Option<String>,
+    /// The file it wrote it in.
+    #[serde(default)]
+    plan_at: String,
+    /// How many messages of the agent's this turn was shown: each piece of one gets an id.
+    #[serde(default)]
+    pieces: u64,
+    /// The user's answers to the agent's questions, by the call that asked, until its end.
+    #[serde(default)]
+    answered: HashMap<String, Value>,
     /// The core's interrupt, answered as the turn ends.
     stopping: Option<String>,
+    /// The messages that interrupt took out of the queue, named in its answer.
+    #[serde(default)]
+    dropped: Vec<String>,
+    /// The turn under way was told to end (a No, a Stop): nothing more is given to it.
+    #[serde(default)]
+    cancelling: bool,
     later: VecDeque<Message>,
+    /// What `!` lines carried with a command of the agent's, for the next message.
+    #[serde(default)]
+    carried: Vec<String>,
     /// The open cards, each by an id no other card of this chat had (`card_id`: the shim's own
     /// nonce, which a snapshot keeps, and a count).
     cards: HashMap<String, Card>,
@@ -288,6 +453,9 @@ pub struct Shim {
     kept: VecDeque<Vec<Value>>,
     #[serde(default)]
     going: Vec<Value>,
+    /// How big that turn's frames are: past `KEPT_BYTES` none of them is kept.
+    #[serde(default)]
+    going_bytes: usize,
 }
 
 impl Shim {
@@ -301,10 +469,13 @@ impl Shim {
             version: None,
             load: false,
             images: false,
+            documents: false,
             session: None,
             ready: false,
             setting: 0,
             loading: false,
+            reloading: false,
+            folders: Vec::new(),
             past: Past::default(),
             models: Vec::new(),
             model,
@@ -317,8 +488,17 @@ impl Shim {
             commands: Vec::new(),
             prompt: None,
             turn: None,
+            steering: None,
+            step: None,
+            plan: None,
+            plan_at: String::new(),
+            pieces: 0,
+            answered: HashMap::new(),
             stopping: None,
+            dropped: Vec::new(),
+            cancelling: false,
             later: VecDeque::new(),
+            carried: Vec::new(),
             cards: HashMap::new(),
             nonce: new_uuid().chars().filter(char::is_ascii_hexdigit).take(12).collect(),
             cards_made: 0,
@@ -332,6 +512,7 @@ impl Shim {
             seq: 0,
             kept: VecDeque::new(),
             going: Vec::new(),
+            going_bytes: 0,
         }
     }
 
@@ -350,15 +531,16 @@ impl Shim {
     /// needs (`shed`), and whether it did; none when even that is too big.
     fn bounded(&self) -> Option<(Value, bool)> {
         let mut snapshot = self.snapshot();
-        if serde_json::to_vec(&snapshot).map_or(usize::MAX, |bytes| bytes.len()) <= SNAPSHOT_BYTES {
+        if sent_size(&snapshot) <= SNAPSHOT_BYTES {
             return Some((snapshot, false));
         }
         shed(&mut snapshot);
-        (serde_json::to_vec(&snapshot).map_or(usize::MAX, |bytes| bytes.len()) <= SNAPSHOT_BYTES).then_some((snapshot, true))
+        (sent_size(&snapshot) <= SNAPSHOT_BYTES).then_some((snapshot, true))
     }
 
-    /// The shim `snapshot` was taken of, with `setup` but for what it opens: the session it has,
-    /// once it has one. None when the snapshot isn't one this version reads.
+    /// The shim `snapshot` was taken of, with `setup` but for what it opens (the session it has, once
+    /// it has one) and the mode and model it was last asked to run in, which the user may have picked
+    /// since the chat began. None when the snapshot isn't one this version reads.
     pub fn restore(setup: Setup, snapshot: Value) -> Option<Self> {
         if snapshot.get("v").and_then(Value::as_u64) != Some(SNAPSHOT) {
             return None;
@@ -371,35 +553,53 @@ impl Shim {
             Some(session) => Opening::Load(session.clone()),
             None => shim.setup.opening.clone(),
         };
-        shim.setup = Setup { opening, ..setup };
+        shim.setup = Setup { opening, mode: shim.setup.mode.clone(), model: shim.setup.model.clone(), ..setup };
         Some(shim)
     }
 
     /// A shim brought back to a window that holds nothing: the message under way comes whole at
     /// its end, and the calls under way are shown again, so what comes of them has its row.
     fn back(&mut self) -> Vec<Out> {
+        let turn = self.uuid_now();
+        let mut out = Vec::new();
         if let Some(said) = self.said.as_mut() {
             said.unseen = true;
+            // Its stream is over for the core, which held it as going on.
+            out.push(stream(json!({ "type": "message_stop" })));
         }
-        let turn = self.turn_id();
-        let mut out = Vec::new();
-        // The turns it was shown come first, the one under way with its calls drawn so far (while
-        // it is no bigger than all of them may be).
-        let going = if size_of(&self.going) <= KEPT_BYTES { self.going.as_slice() } else { &[] };
-        if self.setup.history && (!self.kept.is_empty() || !going.is_empty()) {
-            let frames: Vec<Value> = self.kept.iter().flatten().chain(going).cloned().collect();
+        // The turns it was shown come first, the one under way with its calls drawn so far.
+        if self.setup.history && (!self.kept.is_empty() || !self.going.is_empty()) {
+            let frames: Vec<Value> = self.kept.iter().flatten().chain(&self.going).cloned().collect();
             out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": frames, "older": null })));
-            return out;
+            if !self.going.is_empty() {
+                self.waiting(&mut out);
+                return out;
+            }
         }
         let mut open: Vec<(&String, &String)> = self.drawn.iter().filter(|(id, _)| !self.done.contains(*id)).collect();
         open.sort();
         for (id, name) in open {
             if let Some(call) = self.tools.get(id) {
-                let input = tool_of(&self.setup.profile, call).map_or_else(|| json!({}), |(_, input)| input);
+                let input = tool_of(&self.setup.profile, call, false).map_or_else(|| json!({}), |(_, input)| input);
                 out.push(Out::Core(tool_use(&turn, id, name, input)));
             }
         }
+        self.waiting(&mut out);
         out
+    }
+
+    /// The messages the agent hasn't taken yet, as the core shows one it sent (`sent`): the window
+    /// that comes back lists them as waiting, and the echo of each takes it off that list.
+    fn waiting(&self, out: &mut Vec<Out>) {
+        let given = self.steering.iter().flat_map(|steer| &steer.messages).map(|message| (message, false));
+        for (message, queued) in given.chain(self.later.iter().map(|message| (message, true))).filter(|(message, _)| !message.hidden) {
+            let of = |kind: &str| message.blocks.iter().filter(move |block| block.get("type").and_then(Value::as_str) == Some(kind)).collect::<Vec<_>>();
+            let text = of("text").iter().filter_map(|block| block.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n");
+            let images: Vec<Value> = of("image").iter().map(|image| json!({ "mediaType": image.get("mimeType"), "data": null, "omitted": true })).collect();
+            let documents: Vec<Value> = of("resource").iter().map(|each| json!({ "name": attachment_name(each.pointer("/resource/uri").and_then(Value::as_str).unwrap_or_default()) })).collect();
+            let priority = if message.steer { "next" } else { "later" };
+            out.push(Out::Core(json!({ "type": "pitwall", "kind": "sent", "uuid": message.uuid, "queued": queued, "message": { "text": text, "images": images, "documents": documents, "priority": priority } })));
+        }
     }
 
     /// What the window is shown, kept for one that comes back (`back`): a message, its calls and
@@ -411,14 +611,25 @@ impl Shim {
             Out::Agent(_) => None,
         }) {
             match frame.get("type").and_then(Value::as_str) {
-                Some("user" | "assistant") => self.going.push(frame.clone()),
+                Some("user" | "assistant") => self.goes(frame),
                 Some("result") => {
-                    self.going.push(frame.clone());
+                    self.goes(frame);
                     let turn = std::mem::take(&mut self.going);
+                    self.going_bytes = 0;
                     self.kept_turn(turn);
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// A frame of the turn under way, kept while that turn is no bigger than all of them may be.
+    fn goes(&mut self, frame: &Value) {
+        self.going_bytes += frame.to_string().len();
+        if self.going_bytes > KEPT_BYTES {
+            self.going = Vec::new();
+        } else {
+            self.going.push(frame.clone());
         }
     }
 
@@ -454,10 +665,22 @@ impl Shim {
                 };
                 self.next = id + 1;
                 if let Some(call) = note.and_then(|note| serde_json::from_slice::<Call>(note).ok()) {
-                    if let Call::Prompt { uuids } = &call {
-                        self.later.retain(|message| !uuids.contains(&message.uuid));
-                        self.prompt = Some(id);
-                        self.turn = Some(new_uuid());
+                    if let Call::Prompt { uuids, steer } = &call {
+                        let (messages, later): (VecDeque<Message>, VecDeque<Message>) = std::mem::take(&mut self.later).into_iter().partition(|message| uuids.contains(&message.uuid));
+                        let mut messages = Vec::from(messages);
+                        self.later = later;
+                        if *steer && self.prompt.is_some() {
+                            // Of messages that came after the checkpoint the line alone has the words.
+                            if messages.is_empty() {
+                                let blocks = line.pointer("/params/prompt").and_then(Value::as_array).cloned().unwrap_or_default();
+                                messages = vec![Message { uuid: uuids.first().cloned().unwrap_or_else(new_uuid), blocks, steer: true, hidden: false }];
+                            }
+                            self.steering = Some(Steer { id, messages });
+                        } else {
+                            let messages = self.given(uuids, messages, &line);
+                            self.prompt = Some(id);
+                            self.begun(&messages, &mut out);
+                        }
                     }
                     self.calls.insert(id, call);
                 }
@@ -472,6 +695,30 @@ impl Shim {
             _ => {}
         }
         out
+    }
+
+    /// The messages `uuids` of a prompt's `line`: those still waiting here (`known`), and of the ones
+    /// that came after the checkpoint what the line alone holds, each beginning with its words.
+    fn given(&self, uuids: &[String], known: Vec<Message>, line: &Value) -> Vec<Message> {
+        let missing: Vec<&String> = uuids.iter().filter(|uuid| !known.iter().any(|message| message.uuid == **uuid)).collect();
+        if missing.is_empty() {
+            return known;
+        }
+        let held: usize = known.iter().map(|message| message.blocks.len()).sum();
+        let blocks = line.pointer("/params/prompt").and_then(Value::as_array).into_iter().flatten().skip(held);
+        let mut messages: Vec<Message> = Vec::new();
+        for block in blocks {
+            let words = block.get("type").and_then(Value::as_str) == Some("text");
+            let full = messages.len() == missing.len();
+            match messages.last_mut() {
+                Some(message) if !words || full => message.blocks.push(block.clone()),
+                _ => {
+                    let hidden = block.get("text").and_then(Value::as_str) == Some(self.setup.profile.approved.as_str());
+                    messages.push(Message { uuid: missing[messages.len()].clone(), blocks: vec![block.clone()], steer: false, hidden });
+                }
+            }
+        }
+        known.into_iter().chain(messages).collect()
     }
 
     /* ---------- what goes out ---------- */
@@ -514,14 +761,25 @@ impl Shim {
         }
     }
 
-    /// Pitwall's word for the mode the agent runs in now: its own as the profile names it, else
-    /// the one asked for.
+    /// Pitwall's word for the mode the chat runs in: the one the agent was asked for and took. One it
+    /// went to by itself is none of the user's: it is set back (`mode_kept`), and never told.
     fn mode_word(&self) -> String {
-        self.current.as_deref().and_then(|id| self.setup.profile.word_of(id)).unwrap_or(&self.setup.mode).to_string()
+        self.asked.as_deref().and_then(|id| self.setup.profile.word_of(id)).unwrap_or(&self.setup.mode).to_string()
     }
 
-    fn turn_id(&self) -> Value {
-        json!(self.turn)
+    /// The uuid of the agent's frames now: made of its latest message's own id, so that a fork cut
+    /// after one of them names it to the agent (`step_of`). None before the turn's first message: a
+    /// fork can't be cut there.
+    fn uuid_now(&self) -> Value {
+        json!(self.step.as_deref().and_then(uuid_of))
+    }
+
+    /// A turn of its own begins.
+    fn turn_begins(&mut self) {
+        self.turn = Some(new_uuid());
+        self.step = None;
+        self.plan = None;
+        self.pieces = 0;
     }
 
     /* ---------- from the core ---------- */
@@ -553,7 +811,7 @@ impl Shim {
                     self.finish(&mut out);
                     return out;
                 }
-                let params = json!({ "protocolVersion": PROTOCOL, "clientCapabilities": {}, "clientInfo": { "name": "pitwall", "title": "Pitwall", "version": self.setup.version } });
+                let params = json!({ "protocolVersion": PROTOCOL, "clientCapabilities": { "elicitation": { "form": {} } }, "clientInfo": { "name": "pitwall", "title": "Pitwall", "version": self.setup.version } });
                 vec![self.rpc("initialize", params, Call::Initialize)]
             }
             "interrupt" => {
@@ -563,10 +821,16 @@ impl Shim {
                     Vec::new()
                 };
                 let (Some(session), Some(_)) = (self.session.clone(), self.prompt) else {
+                    // A plan's yes that hasn't gone yet doesn't go.
+                    self.later.retain(|message| !message.hidden);
                     let queued: Vec<&str> = self.later.iter().map(|message| message.uuid.as_str()).collect();
-                    return vec![Self::reply_core(&request, json!({ "still_queued": queued, "cancelled": cancelled }))];
+                    let mut out = vec![Self::reply_core(&request, json!({ "still_queued": queued, "cancelled": cancelled }))];
+                    self.settled(&mut out);
+                    return out;
                 };
                 let mut out = vec![Self::notify("session/cancel", json!({ "sessionId": session }))];
+                self.cancelling = true;
+                self.dropped.extend(cancelled);
                 self.cards_cancelled(&mut out);
                 if let Some(earlier) = self.stopping.replace(request) {
                     out.push(Self::reply_core(&earlier, json!({ "still_queued": [], "cancelled": [] })));
@@ -579,31 +843,66 @@ impl Shim {
                     return unserved(self);
                 };
                 match self.session.clone() {
-                    Some(session) if self.modes.is_empty() || self.modes.contains(&id) => {
-                        vec![self.rpc("session/set_mode", json!({ "sessionId": session, "modeId": id }), Call::Mode { id, request: Some(request) })]
-                    }
                     // Not open yet: it opens in that mode.
-                    None => {
+                    _ if self.asked.is_none() => {
                         self.setup.mode = word.to_string();
                         vec![Self::reply_core(&request, json!({}))]
                     }
-                    Some(_) => unserved(self),
+                    Some(session) if self.modes.is_empty() || self.modes.contains(&id) => {
+                        vec![self.rpc("session/set_mode", json!({ "sessionId": session, "modeId": id }), Call::Mode { id, request: Some(request) })]
+                    }
+                    _ => unserved(self),
                 }
             }
             "set_model" => {
                 let model = body.get("model").and_then(Value::as_str).unwrap_or_default().to_string();
-                if model.is_empty() || model == "default" || self.model.as_deref() == Some(model.as_str()) {
+                // One picked before and not answered yet may still move it off the model it has.
+                let moving = self.calls.values().any(|call| matches!(call, Call::Model { .. }));
+                if model.is_empty() || model == "default" || (!moving && self.model.as_deref() == Some(model.as_str())) {
                     return vec![Self::reply_core(&request, json!({}))];
                 }
                 let known = self.models.iter().any(|(id, _)| *id == model);
                 match self.session.clone() {
-                    Some(session) if known => vec![self.set_model(&session, model, Some(request))],
-                    None => {
+                    _ if self.asked.is_none() => {
+                        self.setup.model = Some(model.clone());
                         self.model = Some(model);
                         vec![Self::reply_core(&request, json!({}))]
                     }
-                    Some(_) => unserved(self),
+                    Some(session) if known => vec![self.set_model(&session, model, Some(request))],
+                    _ => unserved(self),
                 }
+            }
+            "get_context_usage" => {
+                let (used, window) = (self.used.unwrap_or(0), self.window.unwrap_or(0));
+                let share = if window > 0 { used as f64 * 100.0 / window as f64 } else { 0.0 };
+                vec![Self::reply_core(&request, json!({ "totalTokens": used, "maxTokens": window, "percentage": share, "categories": [], "model": self.model }))]
+            }
+            // The conversation loaded again in the project's folder and this one: the agent takes a
+            // folder with a load alone, never while a turn goes.
+            "register_repo_root" => {
+                let folder = body.get("directory").and_then(Value::as_str).unwrap_or_default().to_string();
+                let Some(session) = self.session.clone().filter(|_| self.may_prompt() && self.load && !folder.is_empty()) else {
+                    return vec![Self::fail_core(&request, &self.setup.profile.say("folderBusy"))];
+                };
+                if self.folders.contains(&folder) {
+                    return vec![Self::reply_core(&request, json!({}))];
+                }
+                let folders: Vec<&String> = self.folders.iter().chain([&folder]).collect();
+                let params = json!({ "sessionId": session, "cwd": self.setup.cwd, "mcpServers": [], "additionalDirectories": folders });
+                self.reloading = true;
+                vec![self.rpc("session/load", params, Call::Folder { folder, request })]
+            }
+            // A page of the conversation's earlier turns, before the one `cursor` counts to from
+            // its first.
+            "pitwall_older" => {
+                let Some(end) = body.get("cursor").and_then(Value::as_str).and_then(|cursor| cursor.parse::<usize>().ok()) else {
+                    return unserved(self);
+                };
+                let gone = self.past.older_gone;
+                let end = end.saturating_sub(gone).min(self.past.older.len());
+                let start = end.saturating_sub(HISTORY_TURNS);
+                let frames: Vec<Value> = self.past.older.range(start..end).flatten().cloned().collect();
+                vec![Self::reply_core(&request, json!({ "frames": frames, "older": older_of(gone, gone + start) }))]
             }
             "get_settings" => vec![Self::reply_core(&request, json!({ "applied": { "effort": null, "model": self.model } }))],
             "cancel_async_message" => {
@@ -629,35 +928,58 @@ impl Shim {
     fn message(&mut self, frame: &Value) -> Vec<Out> {
         let uuid = frame.get("uuid").and_then(Value::as_str).map_or_else(new_uuid, str::to_string);
         let mut texts: Vec<String> = Vec::new();
-        let mut pictures: Vec<Value> = Vec::new();
+        let mut attached: Vec<Value> = Vec::new();
+        let mut untaken = false;
         for block in frame.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
             match block.get("type").and_then(Value::as_str) {
                 Some("text") => texts.push(block.get("text").and_then(Value::as_str).unwrap_or_default().to_string()),
-                Some("image") if self.images => {
-                    let source = block.get("source");
-                    let kind = source.and_then(|source| source.get("media_type")).and_then(Value::as_str);
-                    let data = source.and_then(|source| source.get("data")).and_then(Value::as_str);
-                    if let (Some(kind), Some(data)) = (kind, data) {
-                        pictures.push(json!({ "type": "image", "mimeType": kind, "data": data }));
+                Some(what @ ("image" | "document")) => {
+                    let source = |key: &str| block.get("source").and_then(|source| source.get(key)).and_then(Value::as_str);
+                    let (Some(kind), Some(data)) = (source("media_type"), source("data")) else {
+                        continue;
+                    };
+                    if what == "image" {
+                        untaken |= !self.images;
+                        attached.push(json!({ "type": "image", "mimeType": kind, "data": data }));
+                    } else {
+                        untaken |= !self.documents;
+                        let name = block.get("title").and_then(Value::as_str).unwrap_or("document");
+                        attached.push(json!({ "type": "resource", "resource": { "uri": attachment_uri(name), "mimeType": kind, "blob": data } }));
                     }
                 }
                 _ => {}
             }
+        }
+        // A command of the agent's stands first in its message, alone: what `!` lines carried goes
+        // with the next one.
+        let command = texts.iter().find(|text| !super::wire::is_carry(text)).is_some_and(|text| text.starts_with('/'));
+        if command {
+            self.carried.extend(texts.extract_if(.., |text| super::wire::is_carry(text)));
+        } else if !texts.is_empty() {
+            texts.splice(0..0, std::mem::take(&mut self.carried));
         }
         let text = texts.join("\n");
         let mut blocks = Vec::new();
         if !text.is_empty() {
             blocks.push(json!({ "type": "text", "text": text }));
         }
-        blocks.extend(pictures);
+        blocks.extend(attached);
         if blocks.is_empty() {
             return Vec::new();
         }
-        let message = Message { uuid, blocks };
+        // What the agent runs itself (`/compact`) isn't put into a turn under way: it waits.
+        let steer = frame.get("priority").and_then(Value::as_str).is_some_and(|priority| priority != "later") && !text.starts_with('/');
+        let message = Message { uuid, blocks, steer, hidden: false };
         let mut out = Vec::new();
         let size = message_size(&message);
-        if self.stopped || size > MESSAGE_BYTES {
-            let why = if self.stopped { "modeLost" } else { "tooLarge" };
+        if self.stopped || untaken || size > MESSAGE_BYTES {
+            let why = if self.stopped {
+                "modeLost"
+            } else if untaken {
+                "attachments"
+            } else {
+                "tooLarge"
+            };
             self.give_back(vec![message], why, &mut out);
             return out;
         }
@@ -667,6 +989,7 @@ impl Shim {
                 return out;
             }
             self.later.push_back(message);
+            self.steer_on(&mut out);
             return out;
         }
         self.start(vec![message], &mut out);
@@ -679,11 +1002,92 @@ impl Shim {
         self.ready
             && self.init.is_none()
             && self.prompt.is_none()
-            && !self.stopped
+            && self.steering.is_none()
+            && self.set()
+    }
+
+    /// The agent runs as it was asked, and nothing that changes that waits for its word.
+    fn set(&self) -> bool {
+        !self.stopped
             && self.session.is_some()
             && self.asked.is_some()
             && self.current == self.asked
-            && !self.calls.values().any(|call| matches!(call, Call::Mode { .. } | Call::Model { .. }))
+            && !self.calls.values().any(|call| matches!(call, Call::Mode { .. } | Call::Model { .. } | Call::Folder { .. }))
+    }
+
+    /// What was sent for the turn under way is given to it: the agent takes a prompt while a turn
+    /// goes, and goes on under that one. Not while a card waits (it refuses it then), nor while it
+    /// stops, nor before it took what was given last; what can't go now goes later, at the latest as
+    /// the next turn.
+    fn steer_on(&mut self, out: &mut Vec<Out>) {
+        if !self.ready || self.prompt.is_none() || self.steering.is_some() || self.stopping.is_some() || self.cancelling || !self.cards.is_empty() || !self.set() {
+            return;
+        }
+        let Some(session) = self.session.clone() else {
+            return;
+        };
+        let (mut messages, mut bytes) = (Vec::new(), 0);
+        while let Some(at) = self.later.iter().position(|message| message.steer) {
+            let more = message_size(&self.later[at]);
+            if !messages.is_empty() && bytes + more > PROMPT_BYTES {
+                break;
+            }
+            bytes += more;
+            messages.extend(self.later.remove(at));
+        }
+        if messages.is_empty() {
+            return;
+        }
+        let blocks: Vec<Value> = messages.iter().flat_map(|message| message.blocks.clone()).collect();
+        let uuids = messages.iter().map(|message| message.uuid.clone()).collect();
+        out.push(self.rpc("session/prompt", json!({ "sessionId": session, "prompt": blocks }), Call::Prompt { uuids, steer: true }));
+        self.steering = Some(Steer { id: self.next - 1, messages });
+    }
+
+    /// The agent took what was given to the turn under way (`turn_goes`), or it begins a turn of its
+    /// own, the one before having just ended: the turn is that request's from now on.
+    fn steered(&mut self, turn_goes: bool, out: &mut Vec<Out>) {
+        let Some(steer) = self.steering.take() else {
+            return;
+        };
+        self.said_end(out);
+        self.prompt = Some(steer.id);
+        if !turn_goes {
+            self.turn_begins();
+        }
+        out.extend(steer.messages.iter().filter(|message| !message.hidden).map(echo));
+        if self.cards.is_empty() {
+            self.set_state("running", out);
+        }
+    }
+
+    /// The agent's word on prompt `id`: the turn it belongs to ended. A turn given more messages
+    /// ends its first prompt as it takes them; one it wouldn't take waits for the turn's end.
+    fn prompt_ended(&mut self, id: u64, result: Option<&Value>, error: Option<&Value>) -> Vec<Out> {
+        let mut out = Vec::new();
+        if self.steering.as_ref().is_some_and(|steer| steer.id == id) {
+            if error.is_some() {
+                for mut message in self.steering.take().map(|steer| steer.messages).unwrap_or_default().into_iter().rev() {
+                    message.steer = false;
+                    self.later.push_front(message);
+                }
+            } else {
+                self.steered(true, &mut out);
+                self.turn_over(result, None, &mut out);
+            }
+        } else if self.prompt == Some(id) {
+            if self.steering.is_some() {
+                let goes = result.is_some_and(|result| result.get("stopReason").and_then(Value::as_str) == Some("end_turn"));
+                if !goes {
+                    self.turn_over(result, error, &mut out);
+                }
+                self.steered(goes, &mut out);
+                self.steer_on(&mut out);
+            } else {
+                self.turn_over(result, error, &mut out);
+            }
+        }
+        out
     }
 
     /// What waits goes as the next turn, once a prompt may go.
@@ -691,13 +1095,21 @@ impl Shim {
         if self.may_prompt() && !self.later.is_empty() {
             let waiting: Vec<Message> = self.later.drain(..).collect();
             self.start(waiting, out);
+        } else {
+            self.steer_on(out);
         }
     }
 
     /// Messages the agent never got, handed back to the window with the reason (`why`, one of the
     /// profile's sentences): their words go back to the composer.
-    fn give_back(&self, messages: Vec<Message>, why: &str, out: &mut Vec<Out>) {
+    fn give_back(&self, mut messages: Vec<Message>, why: &str, out: &mut Vec<Out>) {
+        messages.retain(|message| !message.hidden);
         out.push(Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": why, "text": self.setup.profile.say(why) })));
+        Self::unsent(&messages, out);
+    }
+
+    /// The window is told that `messages` never went: their words go back to the composer.
+    fn unsent(messages: &[Message], out: &mut Vec<Out>) {
         if messages.is_empty() {
             return;
         }
@@ -741,6 +1153,7 @@ impl Shim {
         if !starting || !waiting.is_empty() {
             self.give_back(waiting, "modeLost", out);
         }
+        self.settled(out);
     }
 
     /// A turn with `messages`, one prompt of their blocks, each echoed as the agent took it: of
@@ -766,16 +1179,37 @@ impl Shim {
         }
         let blocks: Vec<Value> = messages.iter().flat_map(|message| message.blocks.clone()).collect();
         let uuids = messages.iter().map(|message| message.uuid.clone()).collect();
-        out.push(self.rpc("session/prompt", json!({ "sessionId": session, "prompt": blocks }), Call::Prompt { uuids }));
+        out.push(self.rpc("session/prompt", json!({ "sessionId": session, "prompt": blocks }), Call::Prompt { uuids, steer: false }));
         self.again = false;
         self.prompt = Some(self.next - 1);
-        self.turn = Some(new_uuid());
-        out.extend(messages.iter().map(echo));
+        self.begun(&messages, out);
+    }
+
+    /// The turn of `messages` begins: a plan still waiting is over, each message is echoed as the
+    /// agent took it, and the chat is at work.
+    fn begun(&mut self, messages: &[Message], out: &mut Vec<Out>) {
+        self.plan_set_aside(messages.iter().any(|message| message.hidden), out);
+        self.turn_begins();
+        out.extend(messages.iter().filter(|message| !message.hidden).map(echo));
         self.set_state("running", out);
     }
 
-    /// The user's answer to a card (`control::answer_body`): the option once or the one that
-    /// refuses, as the agent offered them; a Stop ends the turn too.
+    /// A plan still waiting for its yes when another turn starts is set aside: its card closes, and
+    /// its row no longer waits, nor says it was approved, unless that turn is the one its yes began
+    /// (`approved`: read from the holder's log). A yes to it that comes late finds no card.
+    fn plan_set_aside(&mut self, approved: bool, out: &mut Vec<Out>) {
+        let plans: Vec<String> = self.cards.iter().filter(|(_, card)| matches!(card, Card::Plan { .. })).map(|(id, _)| id.clone()).collect();
+        for id in plans {
+            if let Some(Card::Plan { turn }) = self.cards.remove(&id) {
+                out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": id })));
+                out.push(Out::Core(tool_result(&turn, &id, "", !approved, Value::Null)));
+            }
+        }
+    }
+
+    /// The user's answer to a card (`control::answer_body`), as the agent takes it: of a permission
+    /// the option once or the one that refuses, as it offered them. A Stop ends the turn too, and so
+    /// does a permission's No.
     fn answer(&mut self, frame: &Value) -> Vec<Out> {
         let Some(response) = frame.get("response") else {
             return Vec::new();
@@ -788,19 +1222,102 @@ impl Shim {
         let ok = response.get("subtype").and_then(Value::as_str) == Some("success");
         let allow = ok && body.get("behavior").and_then(Value::as_str) == Some("allow");
         let stop = body.get("interrupt").and_then(Value::as_bool) == Some(true);
-        let picked = if allow { card.allow } else { card.reject.filter(|_| ok && !stop) };
-        let outcome = match picked {
-            Some(option) => json!({ "outcome": "selected", "optionId": option }),
-            None => json!({ "outcome": "cancelled" }),
-        };
-        let mut out = vec![Self::reply_agent(card.rpc, json!({ "outcome": outcome }))];
-        // A No, as a Stop, ends the turn under way: nothing else of it runs, and its other cards
-        // close.
-        if !allow {
-            self.cancel_turn(&mut out);
+        let mut out = Vec::new();
+        match card {
+            Card::Permission { rpc, allow: once, reject } => {
+                let picked = if allow { once } else { reject.filter(|_| ok && !stop) };
+                let outcome = match picked {
+                    Some(option) => json!({ "outcome": "selected", "optionId": option }),
+                    None => json!({ "outcome": "cancelled" }),
+                };
+                out.push(Self::reply_agent(rpc, json!({ "outcome": outcome })));
+                // Nothing else of the turn runs, and its other cards close; what the user wrote with
+                // the No is the next message, since the agent's answer has no room for words.
+                if !allow {
+                    self.cancel_turn(&mut out);
+                    self.words_of_no(ok && !stop, &body);
+                }
+            }
+            Card::Questions { rpc, call, fields } => {
+                let given = body.pointer("/updatedInput/answers").cloned().unwrap_or(Value::Null);
+                let notes = body.pointer("/updatedInput/annotations").cloned().unwrap_or(Value::Null);
+                let result = if allow {
+                    json!({ "action": "accept", "content": content_of(&fields, &given, &notes) })
+                } else {
+                    json!({ "action": if ok && !stop { "decline" } else { "cancel" } })
+                };
+                if allow {
+                    self.answered.insert(call, given);
+                }
+                out.push(Self::reply_agent(rpc, result));
+                if stop {
+                    self.cancel_turn(&mut out);
+                }
+            }
+            Card::Form { rpc } => {
+                let action = body.get("action").and_then(Value::as_str).filter(|_| ok).unwrap_or("cancel");
+                let mut result = json!({ "action": action });
+                if action == "accept" {
+                    result["content"] = body.get("content").cloned().unwrap_or_else(|| json!({}));
+                }
+                out.push(Self::reply_agent(rpc, result));
+            }
+            Card::Plan { turn } => {
+                self.plan_answered(&id, &turn, allow, stop, &body, &mut out);
+                return out;
+            }
         }
         self.settled(&mut out);
+        self.steer_on(&mut out);
         out
+    }
+
+    /// The user's word on a plan: its row says what came of it. A yes sets the mode picked, and once
+    /// the agent runs in it tells it to go ahead; a no's words are the next message.
+    fn plan_answered(&mut self, id: &str, turn: &Value, allow: bool, stop: bool, body: &Value, out: &mut Vec<Out>) {
+        out.push(Out::Core(tool_result(turn, id, "", !allow, Value::Null)));
+        if !allow {
+            out.push(self.system("permission_denied", json!({ "tool_use_id": id })));
+        }
+        if allow {
+            let updates = body.get("updatedPermissions").and_then(Value::as_array);
+            let picked = updates.into_iter().flatten().find(|update| update.get("type").and_then(Value::as_str) == Some("setMode")).and_then(|update| update.get("mode")).and_then(Value::as_str);
+            let word = match picked {
+                Some("auto") => "normal",
+                Some("acceptEdits") => "edits",
+                _ => "asks",
+            };
+            let Some(mode) = self.offered(word) else {
+                self.settled(out);
+                return;
+            };
+            self.set_state("running", out);
+            self.later.push_back(Message { uuid: new_uuid(), blocks: vec![json!({ "type": "text", "text": self.setup.profile.approved })], steer: false, hidden: true });
+            if let Some(session) = self.session.clone() {
+                out.push(self.rpc("session/set_mode", json!({ "sessionId": session, "modeId": mode }), Call::Mode { id: mode, request: None }));
+            }
+            return;
+        }
+        self.words_of_no(!stop, body);
+        self.go_on(out);
+        self.settled(out);
+    }
+
+    /// The words the user wrote with a No, as their next message; none for a Stop, nor where there
+    /// are none but the core's own (`chatCore.denied`).
+    fn words_of_no(&mut self, said: bool, body: &Value) {
+        let words = body.get("message").and_then(Value::as_str).map(str::trim).filter(|words| said && !words.is_empty() && *words != t!("chatCore.denied"));
+        if let Some(words) = words {
+            self.later.push_front(Message { uuid: new_uuid(), blocks: vec![json!({ "type": "text", "text": words })], steer: false, hidden: false });
+        }
+    }
+
+    /// The agent's id for Pitwall's mode `word`, or for the one that asks more (`careful`), as the
+    /// agent offers them; planning alone never gives way to another.
+    fn offered(&self, word: &str) -> Option<String> {
+        let profile = &self.setup.profile;
+        let id = |word: &str| profile.mode_id(word).filter(|id| self.modes.is_empty() || self.modes.iter().any(|mode| mode == id)).map(str::to_string);
+        id(word).or_else(|| profile.careful.as_deref().filter(|_| profile.mode_id(word).is_some() && profile.planning.as_deref() != Some(word)).and_then(id))
     }
 
     /// The turn under way, if the agent didn't end it already, is cancelled, and every card still
@@ -808,6 +1325,7 @@ impl Shim {
     fn cancel_turn(&mut self, out: &mut Vec<Out>) {
         if let Some(session) = self.session.clone().filter(|_| self.prompt.is_some()) {
             out.push(Self::notify("session/cancel", json!({ "sessionId": session })));
+            self.cancelling = true;
             self.cards_cancelled(out);
         }
     }
@@ -818,7 +1336,7 @@ impl Shim {
         let mut cards: Vec<(String, Card)> = self.cards.drain().collect();
         cards.sort_by(|a, b| (a.0.len(), &a.0).cmp(&(b.0.len(), &b.0)));
         for (id, card) in cards {
-            out.push(Self::reply_agent(card.rpc, json!({ "outcome": { "outcome": "cancelled" } })));
+            out.extend(card.cancelled());
             out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": id })));
         }
     }
@@ -840,6 +1358,16 @@ impl Shim {
         let method = line.get("method").and_then(Value::as_str).map(str::to_string);
         let id = line.get("id").cloned().filter(|id| !id.is_null());
         let params = line.get("params").cloned().unwrap_or(Value::Null);
+        // What is said or asked of another conversation is none of this chat's: nothing of it is
+        // shown, and nothing it asks is allowed.
+        let of = params.get("sessionId").and_then(Value::as_str);
+        if method.is_some() && of.is_some() && self.session.is_some() && of != self.session.as_deref() {
+            let answer = match method.as_deref() {
+                Some("session/request_permission") => json!({ "outcome": { "outcome": "cancelled" } }),
+                _ => json!({ "action": "cancel" }),
+            };
+            return id.map(|id| Self::reply_agent(id, answer)).into_iter().collect();
+        }
         match (method, id) {
             (Some(method), Some(id)) => self.request(&method, id, params),
             (Some(method), None) if method == "session/update" => self.update(&params),
@@ -848,7 +1376,11 @@ impl Shim {
                 let Some(call) = id.as_u64().and_then(|id| self.calls.remove(&id)) else {
                     return Vec::new();
                 };
-                match line.get("error").filter(|error| !error.is_null()) {
+                let error = line.get("error").filter(|error| !error.is_null());
+                if let (Call::Prompt { .. }, Some(id)) = (&call, id.as_u64()) {
+                    return self.prompt_ended(id, line.get("result"), error);
+                }
+                match error {
                     Some(error) => self.refused(call, error),
                     None => self.replied(call, line.get("result").cloned().unwrap_or(Value::Null)),
                 }
@@ -868,6 +1400,11 @@ impl Shim {
                 self.version = result.pointer("/agentInfo/version").and_then(Value::as_str).map(str::to_string);
                 self.load = result.pointer("/agentCapabilities/loadSession").and_then(Value::as_bool) == Some(true);
                 self.images = result.pointer("/agentCapabilities/promptCapabilities/image").and_then(Value::as_bool) == Some(true);
+                self.documents = result.pointer("/agentCapabilities/promptCapabilities/embeddedContext").and_then(Value::as_bool) == Some(true);
+                if !self.setup.profile.takes_version(self.version.as_deref()) {
+                    self.failed("old", &mut out);
+                    return out;
+                }
                 let cwd = self.setup.cwd.clone();
                 match self.setup.opening.clone() {
                     Opening::New => out.push(self.rpc("session/new", json!({ "cwd": cwd, "mcpServers": [] }), Call::Open)),
@@ -876,7 +1413,47 @@ impl Shim {
                         self.session = Some(session.clone());
                         out.push(self.rpc("session/load", json!({ "sessionId": session, "cwd": cwd, "mcpServers": [] }), Call::Open));
                     }
-                    Opening::Load(_) => self.failed("noSession", &mut out),
+                    Opening::Fork { from, at } if self.load => {
+                        let mut params = json!({ "sessionId": from, "cwd": cwd, "mcpServers": [] });
+                        // Where to cut it goes in the field `agy` reads it from, JetBrains' own.
+                        if let Some(at) = at {
+                            params["_meta"] = json!({ "jetbrains": { "air": { "fork": { "messageId": at } } } });
+                        }
+                        out.push(self.rpc("session/fork", params, Call::Fork));
+                    }
+                    Opening::Load(_) | Opening::Fork { .. } => self.failed("noSession", &mut out),
+                }
+            }
+            // The copy is loaded as any conversation is, for the turns it kept.
+            Call::Fork => {
+                let Some(session) = result.get("sessionId").and_then(Value::as_str).map(str::to_string) else {
+                    self.failed("noSession", &mut out);
+                    return out;
+                };
+                self.setup.opening = Opening::Load(session.clone());
+                self.session = Some(session.clone());
+                self.loading = true;
+                out.push(self.rpc("session/load", json!({ "sessionId": session, "cwd": self.setup.cwd, "mcpServers": [] }), Call::Open));
+            }
+            // A load puts the session back into the agent's own mode and model: both are set again
+            // before anything more goes.
+            Call::Folder { folder, request } => {
+                self.reloading = false;
+                self.folders.push(folder);
+                out.push(Self::reply_core(&request, json!({})));
+                self.current = result.pointer("/modes/currentModeId").and_then(Value::as_str).map(str::to_string);
+                // One the user picked while it loaded counts, not the one before it.
+                let latest = |of: fn(&Call) -> Option<&String>| self.calls.iter().filter_map(|(id, call)| Some((id, of(call)?))).max_by_key(|(id, _)| **id).map(|(_, picked)| picked.clone());
+                let mode = latest(|call| if let Call::Mode { id, .. } = call { Some(id) } else { None });
+                let picked = latest(|call| if let Call::Model { id, .. } = call { Some(id) } else { None }).or_else(|| self.model.clone());
+                if let Some(now) = result.pointer("/models/currentModelId").and_then(Value::as_str) {
+                    self.model = Some(now.to_string());
+                }
+                if let (Some(session), Some(asked)) = (self.session.clone(), mode.or_else(|| self.asked.clone())) {
+                    out.push(self.rpc("session/set_mode", json!({ "sessionId": session, "modeId": asked }), Call::Mode { id: asked, request: None }));
+                    if let Some(model) = picked.filter(|model| self.models.iter().any(|(id, _)| id == model)) {
+                        out.push(self.set_model(&session, model, None));
+                    }
                 }
             }
             Call::Open => {
@@ -884,7 +1461,7 @@ impl Shim {
                 // A session loaded is the one asked for, whatever the answer names.
                 let loaded = match &self.setup.opening {
                     Opening::Load(id) => Some(id.clone()),
-                    Opening::New => None,
+                    Opening::New | Opening::Fork { .. } => None,
                 };
                 let Some(session) = loaded.or_else(|| result.get("sessionId").and_then(Value::as_str).map(str::to_string)).or_else(|| self.session.clone()) else {
                     self.failed("noSession", &mut out);
@@ -899,10 +1476,13 @@ impl Shim {
                 // Neither a new session nor one loaded keeps a mode or a model: the mode is set
                 // again, and a model picked, whatever the agent says it runs, and no prompt goes
                 // before it took them. One it doesn't offer, or won't take, starts no chat.
-                let Some(id) = self.setup.profile.mode_id(&self.setup.mode).map(str::to_string).filter(|id| self.modes.is_empty() || self.modes.contains(id)) else {
+                let Some(id) = self.offered(&self.setup.mode) else {
                     self.failed("mode", &mut out);
                     return out;
                 };
+                if self.setup.profile.mode_id(&self.setup.mode) != Some(id.as_str()) {
+                    out.push(Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "modeFell", "text": self.setup.profile.say("modeFell") })));
+                }
                 self.setting += 1;
                 self.asked = Some(id.clone());
                 out.push(self.rpc("session/set_mode", json!({ "sessionId": session, "modeId": id }), Call::Mode { id, request: None }));
@@ -936,7 +1516,8 @@ impl Shim {
                 self.settle_setting(request, &mut out);
                 self.go_on(&mut out);
             }
-            Call::Prompt { .. } => self.turn_over(Some(&result), None, &mut out),
+            // Told apart by its id (`prompt_ended`).
+            Call::Prompt { .. } => {}
         }
         out
     }
@@ -945,12 +1526,27 @@ impl Shim {
         let mut out = Vec::new();
         match call {
             Call::Initialize => self.failed("protocol", &mut out),
-            Call::Open => {
+            Call::Open | Call::Fork => {
                 self.loading = false;
-                self.failed("noSession", &mut out);
+                let why = if error.get("code").and_then(Value::as_i64) == Some(NO_SIGN_IN) { "signIn" } else { "noSession" };
+                self.failed(why, &mut out);
             }
-            // The session stays as the agent has it; what the window asked for is refused.
-            Call::Mode { request: Some(request), .. } | Call::Model { request: Some(request), .. } => {
+            // The conversation stays loaded as it was.
+            Call::Folder { request, .. } => {
+                self.reloading = false;
+                out.push(Self::fail_core(&request, &self.setup.profile.say("unserved")));
+                self.go_on(&mut out);
+            }
+            // The session stays as the agent has it; what the window asked for is refused. What waited
+            // was to run in the mode picked, never in the one before: it goes back to the window.
+            Call::Mode { request: Some(request), .. } => {
+                out.push(Self::fail_core(&request, &self.setup.profile.say("unserved")));
+                let (hidden, waiting): (VecDeque<Message>, VecDeque<Message>) = self.later.drain(..).partition(|message| message.hidden);
+                self.later = hidden;
+                Self::unsent(&Vec::from(waiting), &mut out);
+                self.go_on(&mut out);
+            }
+            Call::Model { request: Some(request), .. } => {
                 out.push(Self::fail_core(&request, &self.setup.profile.say("unserved")));
                 self.go_on(&mut out);
             }
@@ -958,8 +1554,14 @@ impl Shim {
             // A mode set again after the agent left it, refused, stops the chat.
             Call::Mode { request: None, .. } if self.ready => self.stop(&mut out),
             Call::Mode { request: None, .. } => self.failed("mode", &mut out),
+            // The conversation loaded again runs on the agent's own model: the user is told.
+            Call::Model { request: None, .. } if self.ready => {
+                out.push(Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "modelFell", "text": self.setup.profile.say("modelFell") })));
+                out.push(self.system("init", json!({ "model": self.model, "permissionMode": self.mode_word(), "cwd": self.setup.cwd, "tools": [], "mcp_servers": [] })));
+                self.go_on(&mut out);
+            }
             Call::Model { request: None, .. } => self.failed("model", &mut out),
-            Call::Prompt { .. } => self.turn_over(None, Some(error), &mut out),
+            Call::Prompt { .. } => {}
         }
         out
     }
@@ -1021,7 +1623,8 @@ impl Shim {
         let past = self.past_turns();
         if self.setup.history && !past.is_empty() {
             let frames: Vec<Value> = past.iter().flatten().cloned().collect();
-            out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": frames, "older": null })));
+            let gone = self.past.older_gone;
+            out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": frames, "older": older_of(gone, gone + self.past.older.len()) })));
         }
         // Kept for a window that comes back, whichever process showed them.
         for turn in past {
@@ -1029,9 +1632,10 @@ impl Shim {
         }
         let models: Vec<Value> = self.models.iter().map(|(id, name)| json!({ "value": id, "displayName": if name.is_empty() { id } else { name }, "description": null, "supportsEffort": false, "supportedEffortLevels": [] })).collect();
         let mode = self.mode_word();
+        let modes: Vec<&str> = self.setup.profile.modes.iter().filter(|(_, id)| self.modes.is_empty() || self.modes.contains(id)).map(|(word, _)| word.as_str()).collect();
         out.push(Self::reply_core(
             &request,
-            json!({ "claude_code_version": self.version, "commands": self.commands, "agents": [], "models": models, "current_permission_mode": mode, "capabilities": ["acp", self.setup.profile.agent] }),
+            json!({ "claude_code_version": self.version, "commands": self.commands, "agents": [], "models": models, "modes": modes, "current_permission_mode": mode, "capabilities": ["acp", self.setup.profile.agent] }),
         ));
         out.push(self.system("init", json!({ "model": self.model, "permissionMode": mode, "cwd": self.setup.cwd, "tools": [], "mcp_servers": [] })));
         if let Some(title) = self.title.clone() {
@@ -1042,10 +1646,13 @@ impl Shim {
 
     /// The open card of the agent's request `id`, by the id and its type (`7` and `"7"` are two).
     fn card_of(&self, id: &Value) -> Option<String> {
-        self.cards.iter().find(|(_, card)| card.rpc == *id).map(|(card, _)| card.clone())
+        self.cards.iter().find(|(_, card)| card.rpc() == Some(id)).map(|(card, _)| card.clone())
     }
 
     fn request(&mut self, method: &str, id: Value, params: Value) -> Vec<Out> {
+        if method == "elicitation/create" {
+            return self.asked_for(id, &params);
+        }
         if method != "session/request_permission" {
             return vec![Out::Agent(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": NO_METHOD, "message": "Method not found" } }))];
         }
@@ -1065,13 +1672,46 @@ impl Shim {
             self.settled(&mut out);
             return out;
         }
-        self.cards_made += 1;
-        let card = format!("acp-{}-{}", self.nonce, self.cards_made);
+        let card = self.card_id();
         let call_id = call.get("toolCallId").and_then(Value::as_str).unwrap_or_default().to_string();
         let (name, input) = tool.unwrap_or_else(|| (call.get("title").and_then(Value::as_str).unwrap_or("tool").to_string(), json!({})));
         let tool_use_id = if call_id.is_empty() { card.clone() } else { call_id };
-        self.cards.insert(card.clone(), Card { rpc: id, allow, reject });
+        self.cards.insert(card.clone(), Card::Permission { rpc: id, allow, reject });
         out.push(Out::Core(json!({ "type": "control_request", "request_id": card, "request": { "subtype": "can_use_tool", "tool_name": name, "input": input, "tool_use_id": tool_use_id, "agent": self.setup.profile.agent } })));
+        self.set_state("requires_action", &mut out);
+        out
+    }
+
+    fn card_id(&mut self) -> String {
+        self.cards_made += 1;
+        format!("acp-{}-{}", self.nonce, self.cards_made)
+    }
+
+    /// The agent asks for words of the user's (`elicitation/create`): its own questions as the
+    /// window's question card, a form of an MCP server's as a form; anything but a form is declined,
+    /// and so is a second one under an id still open.
+    fn asked_for(&mut self, id: Value, params: &Value) -> Vec<Out> {
+        let mut out = Vec::new();
+        let schema = params.get("requestedSchema").cloned().unwrap_or(Value::Null);
+        if params.get("mode").and_then(Value::as_str).unwrap_or("form") != "form" || !schema.is_object() || self.card_of(&id).is_some() {
+            return vec![Self::reply_agent(id, json!({ "action": "decline" }))];
+        }
+        self.said_end(&mut out);
+        let card = self.card_id();
+        let call = params.get("toolCallId").and_then(Value::as_str).unwrap_or_default().to_string();
+        let own = self.drawn.get(&call).is_some_and(|name| name == QUESTIONS);
+        let request = match fields_of(&schema).filter(|_| own) {
+            Some(fields) => {
+                let questions: Vec<Value> = fields.iter().map(|field| json!({ "question": field.question, "header": "", "options": field.options.iter().map(|(_, label)| json!({ "label": label })).collect::<Vec<_>>(), "multiSelect": field.many })).collect();
+                self.cards.insert(card.clone(), Card::Questions { rpc: id, call: call.clone(), fields });
+                json!({ "subtype": "can_use_tool", "tool_name": QUESTIONS, "input": { "questions": questions }, "tool_use_id": call, "agent": self.setup.profile.agent })
+            }
+            None => {
+                self.cards.insert(card.clone(), Card::Form { rpc: id });
+                json!({ "subtype": "elicitation", "mcp_server_name": null, "message": params.get("message"), "mode": "form", "requested_schema": schema, "agent": self.setup.profile.agent })
+            }
+        };
+        out.push(Out::Core(json!({ "type": "control_request", "request_id": card, "request": request })));
         self.set_state("requires_action", &mut out);
         out
     }
@@ -1084,11 +1724,24 @@ impl Shim {
             self.replayed(kind, &update);
             return out;
         }
+        if self.reloading && matches!(kind, "user_message_chunk" | "agent_message_chunk" | "agent_thought_chunk" | "tool_call" | "tool_call_update" | "plan" | "current_mode_update") {
+            return out;
+        }
         match kind {
             "agent_message_chunk" => self.chunk(&update, Kind::Text, &mut out),
             "agent_thought_chunk" => self.chunk(&update, Kind::Thinking, &mut out),
             "tool_call" | "tool_call_update" => {
                 self.tool_heard(&update, false, &mut out);
+            }
+            // The steps of the work, as the agent keeps them.
+            "plan" => {
+                let steps = steps_of(update.get("entries"), "content", "status");
+                if !steps.is_empty() {
+                    self.said_end(&mut out);
+                    let (turn, id) = (self.uuid_now(), format!("steps-{}", new_uuid()));
+                    out.push(Out::Core(tool_use(&turn, &id, STEPS, json!({ "todos": steps }))));
+                    out.push(Out::Core(tool_result(&turn, &id, "", false, Value::Null)));
+                }
             }
             "available_commands_update" => {
                 self.commands = update
@@ -1111,9 +1764,6 @@ impl Shim {
             }
             "current_mode_update" => {
                 self.current = update.get("currentModeId").and_then(Value::as_str).map(str::to_string);
-                if self.ready && self.init.is_none() {
-                    out.push(self.system("status", json!({ "status": null, "permissionMode": self.mode_word() })));
-                }
                 self.mode_kept(&mut out);
             }
             "config_option_update" => self.took_options(update.get("configOptions")),
@@ -1146,8 +1796,13 @@ impl Shim {
         if self.said.as_ref().is_some_and(|said| said.key != key || said.kind != kind) {
             self.said_end(out);
         }
+        if uuid_of(&key).is_some() {
+            self.step = Some(key.clone());
+        }
         if self.said.is_none() {
-            let id = if key.is_empty() { format!("acp-{}", new_uuid()) } else { format!("{}-{key}", self.turn.as_deref().unwrap_or("turn")) };
+            // A message that goes on after a call or the user's words is another piece of it.
+            self.pieces += 1;
+            let id = if key.is_empty() { format!("acp-{}", new_uuid()) } else { format!("{}-{key}-{}", self.turn.as_deref().unwrap_or("turn"), self.pieces) };
             let block = match kind {
                 Kind::Text => json!({ "type": "text", "text": "" }),
                 Kind::Thinking => json!({ "type": "thinking", "thinking": "" }),
@@ -1186,7 +1841,7 @@ impl Shim {
         if let Some(used) = self.used.filter(|_| said.kind == Kind::Text) {
             message["usage"] = json!({ "input_tokens": used, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0 });
         }
-        out.push(Out::Core(json!({ "type": "assistant", "uuid": self.turn, "message": message, "parent_tool_use_id": null })));
+        out.push(Out::Core(json!({ "type": "assistant", "uuid": self.uuid_now(), "message": message, "parent_tool_use_id": null })));
     }
 
     /// A call as it stands now (`tool_call`, `tool_call_update`, a permission's `toolCall`): its
@@ -1205,8 +1860,43 @@ impl Shim {
         let call = call.clone();
         let status = call.get("status").and_then(Value::as_str).unwrap_or_default();
         let ended = matches!(status, "completed" | "failed");
-        let tool = tool_of(&self.setup.profile, &call);
-        let turn = self.turn_id();
+        let tool = tool_of(&self.setup.profile, &call, asked);
+        // A paper of the conversation's own: its row, if it has one, comes once it is written (one
+        // the user was asked about has its row already, and is the plan all the same).
+        let shown = self.drawn.contains_key(&id);
+        if !asked && !self.done.contains(&id) && is_paper(&self.setup.profile, &call, self.session.as_deref()) {
+            if !ended && !shown {
+                return tool;
+            }
+            // A later change of the plan's own file is the plan as it stands now, whatever it says of
+            // waiting: the card never shows an older one.
+            let paper = paper_of(&self.setup.profile, &call, self.session.as_deref());
+            let paper = if matches!(paper, Some(Paper::Plan(_))) { paper } else { self.plan_changed(&call).or(paper) };
+            match paper {
+                Some(Paper::Plan(text)) => {
+                    self.plan = Some(text);
+                    self.plan_at = place_of(&call);
+                    if !shown {
+                        self.tools.remove(&id);
+                        self.done.insert(id.clone());
+                        self.drawn.insert(id, "ExitPlanMode".into());
+                        return tool;
+                    }
+                }
+                Some(Paper::Steps(steps)) if !shown => {
+                    self.said_end(out);
+                    let turn = self.uuid_now();
+                    out.push(Out::Core(tool_use(&turn, &id, STEPS, json!({ "todos": steps }))));
+                    out.push(Out::Core(tool_result(&turn, &id, "", false, Value::Null)));
+                    self.tools.remove(&id);
+                    self.done.insert(id.clone());
+                    self.drawn.insert(id, STEPS.into());
+                    return tool;
+                }
+                Some(Paper::Steps(_)) | None => {}
+            }
+        }
+        let turn = self.uuid_now();
         if !self.drawn.contains_key(&id) {
             let ready = asked || ended || call.get("kind").and_then(Value::as_str) != Some("edit") || diff_of(&call).is_some();
             if let Some((name, input)) = tool.clone().filter(|_| ready) {
@@ -1218,11 +1908,29 @@ impl Shim {
         if ended && !self.done.contains(&id) {
             if let Some(name) = self.drawn.get(&id).cloned() {
                 self.said_end(out);
-                out.push(Out::Core(result_of(&turn, &id, &name, &call)));
+                let mut result = result_of(&turn, &id, &name, &call);
+                if let Some(answers) = self.answered.remove(&id) {
+                    result["tool_use_result"] = json!({ "answers": answers });
+                }
+                out.push(Out::Core(result));
+                self.tools.remove(&id);
                 self.done.insert(id);
             }
         }
         tool
+    }
+
+    /// The turn's plan with `call`'s change of its file in it; none for any other call.
+    fn plan_changed(&self, call: &Value) -> Option<Paper> {
+        let plan = self.plan.as_deref()?;
+        if place_of(call) != self.plan_at || call.get("status").and_then(Value::as_str) != Some("completed") {
+            return None;
+        }
+        let (_, old, new) = diff_of(call)?;
+        Some(Paper::Plan(match old.filter(|old| !old.is_empty() && plan.contains(old.as_str())) {
+            Some(old) => plan.replacen(&old, &new, 1),
+            None => new,
+        }))
     }
 
     /// The prompt ended (`result`) or failed (`error`): every stream, card and call of it closes,
@@ -1236,7 +1944,7 @@ impl Shim {
         for card in cards {
             out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": card })));
         }
-        let turn = self.turn_id();
+        let turn = self.uuid_now();
         let mut open: Vec<(String, String)> = self.drawn.iter().filter(|(id, _)| !self.done.contains(*id)).map(|(id, name)| (id.clone(), name.clone())).collect();
         open.sort();
         for (id, _) in open {
@@ -1245,6 +1953,12 @@ impl Shim {
         self.tools.clear();
         self.drawn.clear();
         self.done.clear();
+        self.answered.clear();
+        // The plan it wrote is a row of the chat's, as Claude's is, under what it said.
+        let plan = self.plan.take().map(|plan| (format!("{}-plan-{}", self.setup.profile.agent, new_uuid()), plan));
+        if let Some((id, plan)) = &plan {
+            out.push(Out::Core(tool_use(&turn, id, "ExitPlanMode", json!({ "plan": plan }))));
+        }
         if cancelled {
             out.push(Out::Core(json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": "[Request interrupted by user]" }] }, "parent_tool_use_id": null })));
         }
@@ -1277,14 +1991,26 @@ impl Shim {
             let model = self.model.clone().unwrap_or_else(|| self.setup.profile.agent.clone());
             frame["modelUsage"] = json!({ model: { "contextWindow": window } });
         }
+        // A turn that planned waits for the user's yes to it; anywhere else (it was stopped, the mode
+        // changed, a message waits) the row shows the plan, neither approved nor declined.
+        let waits = plan.is_some() && reason == "end_turn" && !failed && self.later.is_empty() && self.steering.is_none() && self.setup.profile.planning.as_deref() == Some(self.mode_word().as_str());
+        if let Some((id, _)) = plan.as_ref().filter(|_| !waits) {
+            out.push(Out::Core(tool_result(&turn, id, "", true, Value::Null)));
+        }
         out.push(Out::Core(frame));
         self.prompt = None;
         self.turn = None;
+        self.cancelling = false;
         if let Some(request) = self.stopping.take() {
             let queued: Vec<&str> = self.later.iter().map(|message| message.uuid.as_str()).collect();
-            out.push(Self::reply_core(&request, json!({ "still_queued": queued, "cancelled": [] })));
+            out.push(Self::reply_core(&request, json!({ "still_queued": queued, "cancelled": std::mem::take(&mut self.dropped) })));
         }
         self.set_state("idle", out);
+        if let Some((card, plan)) = plan.filter(|_| waits) {
+            self.cards.insert(card.clone(), Card::Plan { turn });
+            out.push(Out::Core(json!({ "type": "control_request", "request_id": card, "request": { "subtype": "can_use_tool", "tool_name": "ExitPlanMode", "input": { "plan": plan }, "tool_use_id": card, "agent": self.setup.profile.agent } })));
+            self.set_state("requires_action", out);
+        }
         self.go_on(out);
     }
 
@@ -1298,7 +2024,14 @@ impl Shim {
             "user_message_chunk" => {
                 self.past_said();
                 let text = update.pointer("/content/text").and_then(Value::as_str).unwrap_or_default();
+                // Each piece is a message of its own (several may have gone in one turn), but for a
+                // mode's prefix, which comes before the words it stands for.
+                if self.past.user.as_ref().is_some_and(|user| !user.is_empty()) {
+                    self.past_user();
+                    self.past.user = Some(Vec::new());
+                }
                 if self.past.user.is_none() {
+                    self.past.step = None;
                     self.past.turns.push(Vec::new());
                     self.past_bounded(0);
                 }
@@ -1312,6 +2045,9 @@ impl Shim {
                 self.past_user();
                 let text = update.pointer("/content/text").and_then(Value::as_str).unwrap_or_default();
                 let key = update.get("messageId").and_then(Value::as_str).unwrap_or_default().to_string();
+                if uuid_of(&key).is_some() {
+                    self.past.step = Some(key.clone());
+                }
                 if self.past.said.as_ref().is_some_and(|(known, _, _)| *known != key) {
                     self.past_said();
                 }
@@ -1324,8 +2060,17 @@ impl Shim {
                 self.past_user();
                 self.past_said();
                 let id = update.get("toolCallId").and_then(Value::as_str).unwrap_or_default();
-                if let Some((name, input)) = tool_of(&self.setup.profile, update) {
-                    let turn = json!(null);
+                let turn = json!(self.past.step.as_deref().and_then(uuid_of));
+                let drawn = match paper_of(&self.setup.profile, update, None) {
+                    Some(Paper::Plan(plan)) => Some(("ExitPlanMode".to_string(), json!({ "plan": plan }))),
+                    Some(Paper::Steps(steps)) => Some((STEPS.to_string(), json!({ "todos": steps }))),
+                    None => None,
+                };
+                if let Some((name, input)) = drawn {
+                    let plan = name != STEPS;
+                    self.past_push(tool_use(&turn, id, &name, input));
+                    self.past_push(tool_result(&turn, id, "", plan, Value::Null));
+                } else if let Some((name, input)) = tool_of(&self.setup.profile, update, false) {
                     self.past_push(tool_use(&turn, id, &name, input));
                     self.past_push(result_of(&turn, id, &name, update));
                 }
@@ -1355,7 +2100,17 @@ impl Shim {
     fn past_bounded(&mut self, more: usize) -> bool {
         while self.past.turns.len() > HISTORY_TURNS || (self.past.turns.len() > 1 && self.past.bytes + more > PAST_BYTES) {
             let gone = self.past.turns.remove(0);
-            self.past.bytes = self.past.bytes.saturating_sub(size_of(&gone));
+            let bytes = size_of(&gone);
+            self.past.bytes = self.past.bytes.saturating_sub(bytes);
+            self.past.older_bytes += bytes;
+            self.past.older.push_back(gone);
+            while self.past.older_bytes > PAST_BYTES {
+                let Some(gone) = self.past.older.pop_front() else {
+                    break;
+                };
+                self.past.older_bytes = self.past.older_bytes.saturating_sub(size_of(&gone));
+                self.past.older_gone += 1;
+            }
         }
         self.past.bytes + more <= PAST_BYTES
     }
@@ -1367,7 +2122,8 @@ impl Shim {
         };
         // After a mode's prefix comes the space that parted it from the words.
         let text = parts.concat().trim_start().to_string();
-        if text.is_empty() {
+        // Nor what Pitwall itself told the agent once the user approved its plan.
+        if text.is_empty() || text == self.setup.profile.approved {
             return;
         }
         let frame = json!({ "type": "user", "uuid": new_uuid(), "message": { "role": "user", "content": [{ "type": "text", "text": text }] }, "parent_tool_use_id": null });
@@ -1379,7 +2135,8 @@ impl Shim {
             return;
         };
         let id = if key.is_empty() { format!("acp-{}", new_uuid()) } else { format!("past-{key}") };
-        let frame = json!({ "type": "assistant", "uuid": null, "message": { "id": id, "role": "assistant", "content": [{ "type": "text", "text": text }] }, "parent_tool_use_id": null });
+        let uuid = uuid_of(&key);
+        let frame = json!({ "type": "assistant", "uuid": uuid, "message": { "id": id, "role": "assistant", "content": [{ "type": "text", "text": text }] }, "parent_tool_use_id": null });
         self.past_push(frame);
     }
 
@@ -1399,6 +2156,11 @@ impl Shim {
 /// How big `frames` are as lines.
 fn size_of(frames: &[Value]) -> usize {
     frames.iter().map(|frame| frame.to_string().len()).sum()
+}
+
+/// How big a snapshot is as the text the holder is sent, quoted inside its message.
+pub(super) fn sent_size(snapshot: &Value) -> usize {
+    serde_json::to_vec(snapshot).map_or(usize::MAX, |bytes| bytes.len() + bytes.iter().filter(|byte| matches!(byte, b'"' | b'\\')).count())
 }
 
 /// How big a message's blocks are in a prompt's line.
@@ -1428,12 +2190,208 @@ fn shed(snapshot: &mut Value) {
     }
 }
 
-/// Whether a message would be refused by an ACP chat for its size (`MESSAGE_BYTES`): its text and
-/// pictures as the shim puts them into a prompt.
+/// The tool names the window draws the user's questions and the work's steps by.
+const QUESTIONS: &str = "AskUserQuestion";
+const STEPS: &str = "TodoWrite";
+
+/// The uuid of the frames of the agent's message `id`, made of the number its id ends with: the
+/// window names it back where a fork is cut (`step_of`). None for an id of another shape.
+fn uuid_of(id: &str) -> Option<String> {
+    let step: u64 = id.strip_prefix(STEP)?.parse().ok().filter(|step| *step < 1 << 48)?;
+    Some(format!("{STEP_UUID}{step:012x}"))
+}
+
+/// The agent's id of the message whose frames' uuid is `uuid`, when `uuid_of` made it.
+pub fn step_of(uuid: &str) -> Option<String> {
+    let step = u64::from_str_radix(uuid.strip_prefix(STEP_UUID).filter(|step| step.len() == 12)?, 16).ok()?;
+    Some(format!("{STEP}{step}"))
+}
+
+/// What a message's own id begins with, and the uuids made of them.
+const STEP: &str = "step-";
+const STEP_UUID: &str = "ac9f0a3e-57e9-4000-8000-";
+
+/// A `history` frame's or a page's `older`: how many turns come before it, and that count from the
+/// conversation's first as the cursor; none once it holds the first there is.
+fn older_of(gone: usize, before: usize) -> Value {
+    if before <= gone {
+        return Value::Null;
+    }
+    json!({ "cursor": before.to_string(), "turns": before - gone })
+}
+
+/// The address an attached document goes under: its name, no file's place.
+fn attachment_uri(name: &str) -> String {
+    let name: String = name
+        .bytes()
+        .map(|byte| if byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_') { char::from(byte).to_string() } else { format!("%{byte:02X}") })
+        .collect();
+    format!("attachment:///{name}")
+}
+
+/// The name an attached document's address holds.
+fn attachment_name(uri: &str) -> String {
+    let name = uri.rsplit('/').next().unwrap_or_default().as_bytes();
+    let (mut bytes, mut at) = (Vec::new(), 0);
+    while at < name.len() {
+        let code = (name[at] == b'%').then(|| name.get(at + 1..at + 3)).flatten().and_then(|code| std::str::from_utf8(code).ok()).and_then(|code| u8::from_str_radix(code, 16).ok());
+        bytes.push(code.unwrap_or(name[at]));
+        at += if code.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// The questions of a form that holds nothing but choices, each with its free answer beside it
+/// (`<key>_other`); none for any other form, and for one whose questions or choices the user's
+/// answers, which name them by their words, couldn't tell apart.
+fn fields_of(schema: &Value) -> Option<Vec<Field>> {
+    let properties = schema.get("properties").and_then(Value::as_object)?;
+    let choices = |of: Option<&Value>| -> Option<Vec<(String, String)>> {
+        of?.as_array()?.iter().map(|choice| Some((choice.get("const")?.as_str()?.to_string(), choice.get("title").and_then(Value::as_str).or_else(|| choice.get("const")?.as_str())?.to_string()))).collect()
+    };
+    let mut fields: Vec<Field> = Vec::new();
+    for (key, property) in properties {
+        let many = property.get("type").and_then(Value::as_str) == Some("array");
+        let options = if many { choices(property.pointer("/items/anyOf")) } else { choices(property.get("oneOf")) };
+        match options {
+            Some(options) if !options.is_empty() => {
+                let question = property.get("title").and_then(Value::as_str).unwrap_or(key).to_string();
+                let repeats = |at: usize| options[..at].iter().any(|(_, label)| *label == options[at].1);
+                // Nor may one choice's words begin another's list ("A", "B" and "A, B").
+                let begins = options.iter().any(|(_, label)| options.iter().any(|(_, other)| other.strip_prefix(label.as_str()).is_some_and(|rest| rest.starts_with(", "))));
+                if fields.iter().any(|field| field.question == question) || (0..options.len()).any(repeats) || begins {
+                    return None;
+                }
+                fields.push(Field { key: key.clone(), question, options, many, other: None });
+            }
+            _ => {
+                let of = key.strip_suffix("_other").and_then(|of| fields.iter_mut().find(|field| field.key == of))?;
+                of.other = Some(key.clone());
+            }
+        }
+    }
+    (!fields.is_empty()).then_some(fields)
+}
+
+/// The form's content for the window's `answers` (by question: the labels picked and the user's own
+/// words, parted by commas). `notes` says apart which words are the user's own (each question's
+/// `notes`), so that none of them is taken for a label.
+fn content_of(fields: &[Field], answers: &Value, notes: &Value) -> Value {
+    let mut content = serde_json::Map::new();
+    for field in fields {
+        let Some(mut rest) = answers.get(&field.question).and_then(Value::as_str).map(str::trim).filter(|answer| !answer.is_empty()) else {
+            continue;
+        };
+        let mut picked: Vec<Value> = Vec::new();
+        let own = notes.get(&field.question).and_then(|note| note.get("notes")).and_then(Value::as_str).map(str::trim).filter(|own| !own.is_empty());
+        if let (Some(other), Some(own)) = (field.other.as_ref(), own) {
+            if let Some(labels) = rest.strip_suffix(own).filter(|labels| labels.is_empty() || labels.ends_with(", ")) {
+                content.insert(other.clone(), json!(own));
+                rest = labels.trim_end_matches(", ");
+                if rest.is_empty() {
+                    continue;
+                }
+            }
+        }
+        // One choice is one of the labels whole, or words of the user's own.
+        if let Some(other) = field.other.as_ref().filter(|_| !field.many && !field.options.iter().any(|(_, label)| label == rest)) {
+            content.insert(other.clone(), json!(rest));
+            continue;
+        }
+        // The labels stand first, each whole: the longest that fits, since one may hold a comma.
+        while let Some((value, label)) = field.options.iter().filter(|(value, label)| !picked.iter().any(|known| known == value) && rest.strip_prefix(label.as_str()).is_some_and(|after| after.is_empty() || after.starts_with(", "))).max_by_key(|(_, label)| label.len()) {
+            picked.push(json!(value));
+            rest = rest[label.len()..].strip_prefix(", ").unwrap_or_default();
+            if !field.many {
+                break;
+            }
+        }
+        if field.many {
+            if !picked.is_empty() {
+                content.insert(field.key.clone(), Value::Array(picked));
+            }
+        } else if let Some(value) = picked.pop() {
+            content.insert(field.key.clone(), value);
+        }
+        if let Some(other) = field.other.as_ref().filter(|_| !rest.is_empty()) {
+            content.insert(other.clone(), json!(rest));
+        }
+    }
+    Value::Object(content)
+}
+
+/// The steps of `list` as the window's list holds them, by the fields `title` and `status`.
+fn steps_of(list: Option<&Value>, title: &str, status: &str) -> Vec<Value> {
+    list.and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|step| {
+            let words = step.get(title).and_then(Value::as_str)?;
+            let stands = match step.get(status).and_then(Value::as_str).unwrap_or_default() {
+                "" | "pending" => "pending",
+                "in_progress" => "in_progress",
+                _ => "completed",
+            };
+            Some(json!({ "content": words, "status": stands, "activeForm": words }))
+        })
+        .collect()
+}
+
+/// A paper the agent keeps for the conversation: a plan that waits for the user's word, or a list
+/// of steps.
+enum Paper {
+    Plan(String),
+    Steps(Vec<Value>),
+}
+
+/// Whether call writes one of the papers of conversation `session` (`Profile::papers`), or of any
+/// where none is named: a copy's past holds those of the conversation it was made of.
+fn is_paper(profile: &Profile, call: &Value, session: Option<&str>) -> bool {
+    let Some(folder) = profile.papers.as_deref() else {
+        return false;
+    };
+    let of = session;
+    let place = place_of(call).replace('\\', "/");
+    let mut parts = place.rsplit('/');
+    let (name, session, holds) = (parts.next(), parts.next(), parts.next());
+    call.get("kind").and_then(Value::as_str) == Some("edit") && name.is_some_and(|name| name.ends_with(".md")) && session.is_some_and(crate::start::is_uuid) && of.is_none_or(|of| session == Some(of)) && holds == Some(folder) && !diffs_of(call).any(|(path, _, _)| path != place_of(call))
+}
+
+/// The paper a finished call wrote: a plan by the field that says it waits, a list by its boxes.
+fn paper_of(profile: &Profile, call: &Value, session: Option<&str>) -> Option<Paper> {
+    if !is_paper(profile, call, session) || call.get("status").and_then(Value::as_str) != Some("completed") {
+        return None;
+    }
+    let (_, _, text) = diff_of(call)?;
+    let waits = profile.waits_field.as_ref().is_some_and(|[about, field]| call.get("rawInput").and_then(|raw| raw.get(about)).and_then(|about| about.get(field)).and_then(Value::as_bool) == Some(true));
+    let steps: Vec<Value> = text
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim_start().strip_prefix(['-', '*'])?.trim_start().strip_prefix('[')?;
+            let (mark, words) = line.split_once(']')?;
+            let status = match mark {
+                "x" | "X" => "completed",
+                "/" | "~" => "in_progress",
+                " " | "" => "pending",
+                _ => return None,
+            };
+            let words = words.trim();
+            (!words.is_empty()).then(|| json!({ "content": words, "status": status, "activeForm": words }))
+        })
+        .collect();
+    if waits && !text.trim().is_empty() {
+        return Some(Paper::Plan(text));
+    }
+    (!steps.is_empty()).then_some(Paper::Steps(steps))
+}
+
+/// Whether a message would be refused by an ACP chat for its size (`MESSAGE_BYTES`): its text,
+/// pictures and documents as the shim puts them into a prompt.
 pub fn too_large(message: &super::wire::ChatOutgoing) -> bool {
     let text = json!({ "type": "text", "text": message.text }).to_string().len() + 1;
     let pictures: usize = message.images.iter().map(|image| image.data.len() + image.media_type.len() + 48).sum();
-    text + pictures > MESSAGE_BYTES
+    let documents: usize = message.documents.iter().map(|document| document.data.len() + 3 * document.name.len() + 128).sum();
+    text + pictures + documents > MESSAGE_BYTES
 }
 
 /// A stream event of the turn's (`--include-partial-messages`).
@@ -1448,6 +2406,10 @@ fn echo(message: &Message) -> Out {
         .iter()
         .map(|block| match block.get("type").and_then(Value::as_str) {
             Some("image") => json!({ "type": "image", "source": { "type": "base64", "media_type": block.get("mimeType"), "data": null }, "omitted": true }),
+            Some("resource") => {
+                let resource = |key: &str| block.get("resource").and_then(|resource| resource.get(key)).and_then(Value::as_str).unwrap_or_default();
+                json!({ "type": "document", "title": attachment_name(resource("uri")), "source": { "type": "base64", "media_type": resource("mimeType"), "data": null }, "omitted": true })
+            }
             _ => json!({ "type": "text", "text": block.get("text") }),
         })
         .collect();
@@ -1469,33 +2431,106 @@ fn tool_result(turn: &Value, id: &str, text: &str, error: bool, data: Value) -> 
 
 /// A call's change of a file: its path, the text before it (none: a new file) and after it.
 fn diff_of(call: &Value) -> Option<(String, Option<String>, String)> {
-    let diff = call.get("content").and_then(Value::as_array)?.iter().find(|part| part.get("type").and_then(Value::as_str) == Some("diff"))?;
-    let path = diff.get("path").and_then(Value::as_str)?.to_string();
-    let old = diff.get("oldText").and_then(Value::as_str).map(str::to_string);
-    let new = diff.get("newText").and_then(Value::as_str).unwrap_or_default().to_string();
-    Some((path, old, new))
+    diffs_of(call).next()
+}
+
+/// Every change of a file a call makes, as `diff_of` gives the first.
+fn diffs_of(call: &Value) -> impl Iterator<Item = (String, Option<String>, String)> + '_ {
+    call.get("content").and_then(Value::as_array).into_iter().flatten().filter(|part| part.get("type").and_then(Value::as_str) == Some("diff")).filter_map(|diff| {
+        let path = diff.get("path").and_then(Value::as_str)?.to_string();
+        let old = diff.get("oldText").and_then(Value::as_str).map(str::to_string);
+        let new = diff.get("newText").and_then(Value::as_str).unwrap_or_default().to_string();
+        Some((path, old, new))
+    })
+}
+
+/// The places a call names.
+fn places_of(call: &Value) -> impl Iterator<Item = &str> {
+    call.get("locations").and_then(Value::as_array).into_iter().flatten().filter_map(|place| place.get("path").and_then(Value::as_str))
+}
+
+/// A call by its own name, with all it was given: its input, the places it names and each change it
+/// makes, texts cut at `most`.
+fn whole_of(call: &Value, kind: &str, title: &str, raw: Value, most: usize) -> (String, Value) {
+    let named = |name: &&str| !name.is_empty();
+    let name = call.get("name").and_then(Value::as_str).filter(named).unwrap_or(kind).to_string();
+    let mut input = raw.as_object().cloned().unwrap_or_default();
+    if input.is_empty() && !title.is_empty() {
+        input.insert("title".into(), json!(title));
+    }
+    let places: Vec<&str> = places_of(call).collect();
+    if !places.is_empty() {
+        input.insert("paths".into(), json!(places));
+    }
+    let changes: Vec<Value> = diffs_of(call)
+        .map(|(path, old, new)| {
+            let (old, new) = changed(old.as_deref().unwrap_or_default(), &new);
+            json!({ "path": path, "old": head(&old, most), "new": head(&new, most) })
+        })
+        .collect();
+    if !changes.is_empty() {
+        input.insert("changes".into(), json!(changes));
+    }
+    (name, Value::Object(input))
 }
 
 /// The first place a call names, else its title.
 fn place_of(call: &Value) -> String {
-    call.get("locations").and_then(Value::as_array).and_then(|places| places.first()).and_then(|place| place.get("path")).and_then(Value::as_str).or_else(|| call.get("title").and_then(Value::as_str)).unwrap_or_default().to_string()
+    places_of(call).next().or_else(|| call.get("title").and_then(Value::as_str)).unwrap_or_default().to_string()
 }
 
 /// A call as the window draws one: an edit is a `Write` or an `Edit` with its change, a read a
 /// `Read`, a command a `Bash` with its line (the profile's field, else its title) and note, an MCP
 /// tool `mcp__server__tool`, a search a `Grep`, a fetch a `WebFetch`, anything else by its name.
-/// The agent's thinking has none.
-fn tool_of(profile: &Profile, call: &Value) -> Option<(String, Value)> {
+/// The agent's thinking has none. What the user is `asked` about is shown whole, and a call such a
+/// row would show only a part of (several changes, a file deleted or moved, a fetch or a search with
+/// more than its words) is shown by its own name with all of it.
+fn tool_of(profile: &Profile, call: &Value, asked: bool) -> Option<(String, Value)> {
+    let most = if asked { usize::MAX } else { OUTPUT_MAX };
     let raw = call.get("rawInput").cloned().unwrap_or(Value::Null);
     let title = call.get("title").and_then(Value::as_str).unwrap_or_default().to_string();
     let field = |name: &Option<String>| name.as_deref().and_then(|name| raw.get(name)).and_then(Value::as_str).map(str::to_string);
-    match call.get("kind").and_then(Value::as_str).unwrap_or("other") {
+    let own = call.get("name").and_then(Value::as_str).and_then(|name| profile.tools.iter().find(|(known, _)| known == name));
+    if let Some((_, drawn)) = own.filter(|_| raw.is_object()) {
+        let text = |field: &str| raw.get(field).and_then(Value::as_str).unwrap_or_default();
+        return Some(match drawn {
+            Drawn::Search { query } => ("WebSearch".into(), json!({ "query": text(query) })),
+            Drawn::Helper { note, prompt, kind } => ("Task".into(), json!({ "description": text(note), "prompt": text(prompt), "subagent_type": text(kind) })),
+            Drawn::Steps { list, title, status } => (STEPS.into(), json!({ "todos": steps_of(raw.get(list), title, status) })),
+            Drawn::Questions { list, question, options, many } => {
+                let questions: Vec<Value> = raw
+                    .get(list)
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .map(|each| {
+                        let options: Vec<Value> = each.get(options).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(|label| json!({ "label": label })).collect();
+                        json!({ "question": each.get(question), "header": "", "options": options, "multiSelect": each.get(many).and_then(Value::as_bool) == Some(true) })
+                    })
+                    .collect();
+                (QUESTIONS.into(), json!({ "questions": questions }))
+            }
+        });
+    }
+    let kind = call.get("kind").and_then(Value::as_str).unwrap_or("other");
+    let filled = raw.as_object().is_some_and(|raw| !raw.is_empty());
+    let whole = match kind {
+        "edit" => diffs_of(call).count() > 1 || (asked && diff_of(call).is_none()),
+        "delete" | "move" => true,
+        "read" => asked && places_of(call).count() > 1,
+        "search" | "fetch" => asked && filled,
+        _ => false,
+    };
+    if whole {
+        return Some(whole_of(call, kind, &title, raw, most));
+    }
+    match kind {
         "think" => None,
-        "edit" | "delete" | "move" => Some(match diff_of(call) {
-            Some((path, None, new)) => ("Write".into(), json!({ "file_path": path, "content": head(&new, OUTPUT_MAX) })),
+        "edit" => Some(match diff_of(call) {
+            Some((path, None, new)) => ("Write".into(), json!({ "file_path": path, "content": head(&new, most) })),
             Some((path, Some(old), new)) => {
                 let (old, new) = changed(&old, &new);
-                ("Edit".into(), json!({ "file_path": path, "old_string": head(&old, OUTPUT_MAX), "new_string": head(&new, OUTPUT_MAX) }))
+                ("Edit".into(), json!({ "file_path": path, "old_string": head(&old, most), "new_string": head(&new, most) }))
             }
             None => ("Edit".into(), json!({ "file_path": place_of(call) })),
         }),
@@ -1511,7 +2546,21 @@ fn tool_of(profile: &Profile, call: &Value) -> Option<(String, Value)> {
                     return Some((format!("mcp__{server}__{tool}"), arguments));
                 }
             }
-            let mut input = json!({ "command": field(&profile.command_field).unwrap_or(title) });
+            let line = field(&profile.command_field).filter(|line| !line.trim().is_empty());
+            // A command asked about without its line is no command to say yes to: all there is of
+            // it is shown, by its own name.
+            if asked && line.is_none() && profile.command_field.is_some() {
+                return Some(whole_of(call, kind, &title, raw, most));
+            }
+            let mut input = json!({ "command": line.unwrap_or(title) });
+            // Whatever else is asked beside it (a folder, say) is shown with it; its timers aren't.
+            for (name, value) in raw.as_object().into_iter().flatten().filter(|_| asked) {
+                let known = [&profile.command_field, &profile.note_field].into_iter().flatten().any(|field| field == name);
+                let empty = value.is_null() || value.is_number() || value.as_str().is_some_and(|text| text.trim().is_empty());
+                if !known && !empty && name != "command" && name != "description" {
+                    input[name] = value.clone();
+                }
+            }
             if let Some(note) = field(&profile.note_field) {
                 input["description"] = json!(note);
             }

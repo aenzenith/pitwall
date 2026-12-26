@@ -12,7 +12,7 @@ import HoverTip from "../components/HoverTip.vue";
 import Icon from "../components/Icon.vue";
 import ProjectPicker from "../components/ProjectPicker.vue";
 import { moveChoice } from "../lib/accountMove";
-import { agentOn, agentsFor } from "../lib/agents";
+import { agentCan, agentOn, agentsFor } from "../lib/agents";
 import { handOff } from "../lib/chat/draft";
 import { chatSettings, startChat } from "../lib/chat/open";
 import type { ChatAgent } from "../lib/chat/wire";
@@ -140,7 +140,7 @@ import { doubleClickAgent, terminalSettings } from "../lib/terminalSettings";
 import { attach, findKey, finds, findStep, fitView, focusView, lent, measure, openFind, paneKeys, showTabs, tabAccountLabel, terminalTip } from "../lib/terminals";
 import type { EmptyStart } from "../lib/terminalEmpty";
 import { agentOf, isAgent } from "../lib/types";
-import type { Agent, AgentStartChoice, ChatStartChoice, Project, SessionRow, ShellChoice, TerminalShells, TerminalView } from "../lib/types";
+import type { Agent, AgentStartChoice, AnyChatStart, Project, SessionRow, ShellChoice, TerminalShells, TerminalView } from "../lib/types";
 import { foldInto, growFrom, letKitGo, swapBox } from "../lib/winMotion";
 import AddMenu from "./AddMenu.vue";
 import CanvasButton from "./CanvasButton.vue";
@@ -1292,12 +1292,12 @@ async function openTerminal(
 
 /** A new chat tab (the "+" menu's Yeni sohbet, an empty pane's button, the empty panel's box):
  * opened as every chat is, through `startChat` (lib/chat/open: the trust question first), placed
- * as a new tab is; `start` and `prompt`, the box's, the prompt sent once the chat is ready (the
+ * as a new tab is; `start` (none: as the project's settings say) and `prompt`, the box's, the prompt sent once the chat is ready (the
  * chat box's message as its composer made it); `later`, a line of the box's the chat runs once
  * ready (lib/chat/draft); `exact`, the box's mode was picked. True once a tab opened. */
 async function openChat(
   where: Place | null = null,
-  start: AgentStartChoice | ChatStartChoice | null = null,
+  start: AnyChatStart | null = null,
   prompt: string | ChatOutgoing | null = null,
   later: string | null = null,
   exact = false,
@@ -1311,7 +1311,7 @@ async function openChat(
       await new Promise((resolve) => setTimeout(resolve, COLLAPSE_MS + 60));
     }
     const sent = typeof prompt === "string" ? { text: prompt, images: [], documents: [], priority: "next" as const, pasted: false } : prompt;
-    const opened = await startChat(props.project.path, { agent, start: partOf(agent).chatTakesStart ? start : null, prompt: sent, exact });
+    const opened = await startChat(props.project.path, { agent, start, prompt: sent, exact });
     if (!opened) return false;
     if (opened.kind !== "tab") {
       notice.value = opened.kind;
@@ -1345,7 +1345,7 @@ function launchEmpty(request: EmptyStart, where: Place | null = null): Promise<b
   const chat = request.chat;
   const opened =
     request.kind === "chat"
-      ? openChat(where, chat ? chat.start : request.start, chat?.message ?? prompt, chat?.later ?? null, chat?.exact ?? false)
+      ? openChat(where, chat ? chat.start : request.start, chat?.message ?? prompt, chat?.later ?? null, chat?.exact ?? false, chat?.agent ?? "claude")
       : request.kind === "shell"
         ? openTerminal(false, null, where, request.shell, null, prompt)
         : openTerminal(true, request.start ?? ownStart(request.kind), where, null, null, prompt, request.images ?? []);
@@ -1480,7 +1480,7 @@ function ownStart(agent: Agent): AgentStartChoice | null {
  * off. While Settings › Terminal says "Sohbet" for it ("… açılınca"), a chat of it. */
 function openAgent(agent: Agent | null = null, account: string | null = null): void {
   const which = agent ?? agentsFor("tab")[0] ?? "claude";
-  if (partOf(which).opensChat(chatSettings.value)) return void openChatTab(which, null, null, account);
+  if (partOf(which).opensChat(chatSettings.value) && agentCan(which, "chat")) return void openChatTab(which, null, null, account);
   void openTerminal(true, ownStart(which), null, null, account);
 }
 

@@ -9,18 +9,28 @@
  * (dialogs/shared: `draftAsk`, `draftTake`): what they pick is how the chat it opens starts,
  * `open_chat`'s start, of `start.rs`'s lists alone. What a box can't do before there is a chat (a
  * dialog of the chat's, a `!` line, a command Claude Code answers) opens the chat and is done
- * there once it is ready (`handOff`, taken by ChatView). Everything here is the page's memory.
+ * there once it is ready (`handOff`, taken by ChatView). The chat is one of any agent that has one
+ * (lib/terminalEmpty: `emptyChat`), its box offering that agent's models and modes. Everything here
+ * is the page's memory.
  */
+import { partOf } from "../agentParts";
 import { modelLabel, modelsOf } from "../start";
+import type { Agent } from "../types";
+import { infoAgent, offeredModes } from "./agent";
 import type { Route } from "./commands";
 import type { ChatControl, ChatEffort, ChatInfo, ChatModelInfo, ChatPermissionMode } from "./wire";
 
-/** How a box's chat starts, as its chips show it: the model (none: Claude Code's own), the mode,
- * the effort (none: Claude Code's own). */
+/** How a box's chat starts, as its chips show it: the model (none: the agent's own), the mode,
+ * the effort (none: the agent's own). */
 export type DraftStart = { model: string | null; mode: ChatPermissionMode; effort: ChatEffort | null };
 
-/** The modes a chat starts in (`ChatMode::at_start`): never `dontAsk`, its menu's alone. */
+/** The modes a Claude chat starts in (`ChatMode::at_start`): never `dontAsk`, its menu's alone. */
 export const START_MODES: ChatPermissionMode[] = ["default", "acceptEdits", "plan", "auto"];
+
+/** Whether a chat of `agent` starts in `mode`: another agent's in any of its own. */
+function startsInMode(agent: Agent, mode: string): boolean {
+  return (partOf(agent).chatModes ?? START_MODES).includes(mode);
+}
 
 /* ---------- a box's id ---------- */
 
@@ -44,7 +54,7 @@ export function isDraft(id: number): boolean {
 /* ---------- its start, for the chips' menus ---------- */
 
 /** A box as its menus reach it: its start as shown, and a pick of theirs. */
-export type DraftBox = { start: () => DraftStart; models: () => ChatModelInfo[]; set: (next: Partial<DraftStart>) => void };
+export type DraftBox = { agent: () => Agent; start: () => DraftStart; models: () => ChatModelInfo[]; set: (next: Partial<DraftStart>) => void };
 const boxes = new Map<number, DraftBox>();
 
 export function registerDraft(id: number, box: DraftBox | null): void {
@@ -52,11 +62,13 @@ export function registerDraft(id: number, box: DraftBox | null): void {
   else boxes.delete(id);
 }
 
-/** Of a model's value, the alias a start takes: null for Claude Code's own (`default`),
+/** Of a model's value, the word a start of `agent` takes: null for the agent's own (`default`),
  * undefined for one no start takes. */
-export function startModel(value: string): string | null | undefined {
+export function startModel(agent: Agent, value: string): string | null | undefined {
   if (value === "default") return null;
-  return modelsOf("claude").includes(value) ? value : undefined;
+  if (modelsOf(agent).includes(value)) return value;
+  // An agent behind a shim takes any model its last chat listed.
+  return partOf(agent).shimChat && infos.get(agent)?.any.models?.some((row) => row.value === value) ? value : undefined;
 }
 
 /** A chip menu's question, answered from the box: the models it offers, its model and effort. */
@@ -77,13 +89,13 @@ export function draftTake(id: number, control: ChatControl): boolean {
   if (!box) return false;
   switch (control.kind) {
     case "setModel": {
-      const model = startModel(control.model);
+      const model = startModel(box.agent(), control.model);
       if (model === undefined) return false;
       box.set({ model });
       return true;
     }
     case "setMode":
-      if (!START_MODES.includes(control.mode)) return false;
+      if (!startsInMode(box.agent(), control.mode)) return false;
       box.set({ mode: control.mode });
       return true;
     case "setEffort":
@@ -96,14 +108,15 @@ export function draftTake(id: number, control: ChatControl): boolean {
 
 /** Whether a box does `route` itself (its chips' menus and what they set, Settings, a refusal);
  * anything else opens the chat and is done there. */
-export function draftTakes(route: Exclude<Route, { kind: "send" }>): boolean {
+export function draftTakes(id: number, route: Exclude<Route, { kind: "send" }>): boolean {
+  const agent = boxes.get(id)?.agent() ?? "claude";
   switch (route.kind) {
     case "dialog":
       return route.open.kind === "model" || route.open.kind === "mode";
     case "control": {
       const control = route.control;
-      if (control.kind === "setModel") return startModel(control.model) !== undefined;
-      if (control.kind === "setMode") return START_MODES.includes(control.mode);
+      if (control.kind === "setModel") return startModel(agent, control.model) !== undefined;
+      if (control.kind === "setMode") return startsInMode(agent, control.mode);
       return control.kind === "setEffort";
     }
     case "settings":
@@ -116,31 +129,48 @@ export function draftTakes(route: Exclude<Route, { kind: "send" }>): boolean {
 
 /* ---------- what the CLI said, for a box ---------- */
 
-/** The latest of each project's chats, and the latest of any: what a box offers before its chat is
- * there (the project's commands, skills and agents; the account's models). */
-const infos = new Map<string, ChatInfo>();
-let anyInfo: ChatInfo | null = null;
+/** By agent, the latest of each project's chats, and the latest of any: what a box offers before
+ * its chat is there (the project's commands, skills and agents; the account's models). */
+const infos = new Map<Agent, { byPath: Map<string, ChatInfo>; any: ChatInfo }>();
 
 export function noteInfo(path: string, info: ChatInfo): void {
-  infos.set(path, info);
-  anyInfo = info;
+  const agent = infoAgent(info);
+  const byPath = infos.get(agent)?.byPath ?? new Map<string, ChatInfo>();
+  byPath.set(path, info);
+  infos.set(agent, { byPath, any: info });
 }
 
-const NO_INFO: ChatInfo = { commands: [], agents: [], models: [], outputStyles: [], capabilities: [] };
+const infoOf = (agent: Agent, path: string): ChatInfo | null => infos.get(agent)?.byPath.get(path) ?? null;
 
-/** The models a box offers: the CLI's of those a start takes, else the start's own list. */
-export function draftModels(path: string): ChatModelInfo[] {
-  const told = (infos.get(path) ?? anyInfo)?.models ?? [];
-  const taken = told.filter((row) => startModel(row.value) !== undefined);
-  if (taken.length) return taken;
-  return [{ value: "default", displayName: modelLabel("claude", null) }, ...modelsOf("claude").map((model) => ({ value: model, displayName: modelLabel("claude", model) }))];
+const NO_INFO: ChatInfo = { commands: [], agents: [], models: [], outputStyles: [], capabilities: [] };
+/** How each agent's process names itself (`infoAgent`), for a box none of whose chats has yet. */
+const NAMED: Record<Agent, string[]> = { claude: [], codex: ["codex"], antigravity: ["acp", "antigravity"] };
+
+/** `mode` as a chat of `agent` starts in: one of the agent's own as it is, offered by its last
+ * process or not (the chat asks its own, and starts in no other), another agent's word the first
+ * offered. */
+export function draftMode(agent: Agent, mode: string): ChatPermissionMode {
+  const own = partOf(agent).chatModes;
+  if (!own) return mode as ChatPermissionMode;
+  const offered = offeredModes(own, infos.get(agent)?.any ?? null);
+  return (own.includes(mode) ? mode : offered[0]) as ChatPermissionMode;
+}
+
+/** The models a box offers: the CLI's of those a start takes, else the start's own list; the
+ * agent's own choice always among them. */
+export function draftModels(agent: Agent, path: string): ChatModelInfo[] {
+  const own: ChatModelInfo = { value: "default", displayName: modelLabel(agent, null) };
+  const told = (infoOf(agent, path) ?? infos.get(agent)?.any)?.models ?? [];
+  const taken = told.filter((row) => startModel(agent, row.value) !== undefined);
+  if (taken.length) return taken.some((row) => row.value === "default") ? taken : [own, ...taken];
+  return [own, ...modelsOf(agent).map((model) => ({ value: model, displayName: modelLabel(agent, model) }))];
 }
 
 /** What a box's composer is told of its chat to be: the project's last chat's commands, skills and
  * agents, the models it offers, and its start's model and mode. */
-export function draftInfo(path: string, start: DraftStart): ChatInfo {
-  const own = infos.get(path) ?? NO_INFO;
-  return { ...own, models: draftModels(path), model: start.model ?? undefined, permissionMode: start.mode };
+export function draftInfo(agent: Agent, path: string, start: DraftStart): ChatInfo {
+  const own = infoOf(agent, path) ?? { ...NO_INFO, modes: infos.get(agent)?.any.modes, capabilities: NAMED[agent] };
+  return { ...own, models: draftModels(agent, path), model: start.model ?? undefined, permissionMode: start.mode };
 }
 
 /* ---------- what goes on in the chat ---------- */

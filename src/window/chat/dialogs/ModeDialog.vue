@@ -5,8 +5,7 @@ import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
 import { useReturnFocus } from "../../../lib/dialogFocus";
 import { t, type Key } from "../../../lib/i18n";
-import { partOf } from "../../../lib/agentParts";
-import { infoAgent } from "../../../lib/chat/agent";
+import { ACP_MODES, infoAgent, offeredModes } from "../../../lib/chat/agent";
 import { modelOf } from "../../../lib/chat/commands";
 import { isDraft, START_MODES } from "../../../lib/chat/draft";
 import { peekChat } from "../../../lib/chat/store";
@@ -48,17 +47,18 @@ const CODEX: Mode[] = [
   { id: "plan", name: "chatDialog.mode.plan", note: "chatDialog.mode.planNote.codex" },
   { id: "readOnly", name: "chatDialog.mode.readOnly", note: "chatDialog.mode.readOnlyNote" },
 ];
-/** An Antigravity chat's three, its terminal's (`chat/acp.rs`): its own way, asking before each
- * step, planning first. */
+/** An Antigravity chat's four, its terminal's (`chat/acp.rs`): its own way, editing files unasked,
+ * asking before each step, planning first. */
 const ANTIGRAVITY: Mode[] = [
   { id: "normal", name: "start.mode.normal", note: "chatDialog.mode.normalNote.antigravity" },
+  { id: "edits", name: "chatDialog.mode.acceptEdits", note: "chatDialog.mode.acceptEditsNote.antigravity" },
   { id: "asks", name: "start.agyMode.asks", note: "chatDialog.mode.asksNote.antigravity" },
   { id: "plan", name: "chatDialog.mode.plan", note: "chatDialog.mode.planNote.antigravity" },
 ];
 const agent = infoAgent(props.info);
 const codex = agent !== "claude";
-/** A mode's icon: Antigravity's words are drawn as its terminal's chip draws them. */
-const iconOf = (mode: ChatPermissionMode) => MODE_ICONS[agent === "antigravity" ? partOf("antigravity").modeIcon(mode) : (mode as keyof typeof MODE_ICONS)] ?? MODE_ICONS.default;
+/** A mode's icon, the composer's chip's own. */
+const iconOf = (mode: ChatPermissionMode) => MODE_ICONS[mode as keyof typeof MODE_ICONS] ?? MODE_ICONS.default;
 
 const menu = ref<HTMLElement | null>(null);
 const listEl = ref<HTMLElement | null>(null);
@@ -76,8 +76,10 @@ const place = useChipMenu({
   close,
 });
 
-/** The empty panel's chat box offers the modes a chat starts in (lib/chat/draft). */
-const modes = agent === "antigravity" ? ANTIGRAVITY : codex ? CODEX : isDraft(props.id) ? ALL.filter((mode) => START_MODES.includes(mode.id)) : ALL;
+/** The empty panel's chat box offers the modes a chat starts in (lib/chat/draft); an Antigravity
+ * chat those its process offered. */
+const offered = offeredModes(ACP_MODES, props.info);
+const modes = agent === "antigravity" ? ANTIGRAVITY.filter((mode) => offered.includes(mode.id)) : codex ? CODEX : isDraft(props.id) ? ALL.filter((mode) => START_MODES.includes(mode.id)) : ALL;
 
 /** The chat's model as it runs now (a switch made here, else the last turn's, else the CLI's
  * default): auto is off only where its row says so. */

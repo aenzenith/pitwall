@@ -2275,10 +2275,10 @@ impl StartChoice {
     }
 
     /// An Antigravity chat's start: its model a slug (`agy models` checks it as the chat starts),
-    /// its mode one of the three words.
+    /// its mode one of the four words, one it doesn't know the one that asks.
     fn antigravity_chat(&self) -> crate::agent::antigravity::AntigravityStart {
         use crate::agent::antigravity::{AntigravityMode, AntigravityStart, Slug};
-        AntigravityStart { model: self.model.as_deref().and_then(Slug::parse), mode: self.mode.as_deref().and_then(AntigravityMode::parse).unwrap_or_default() }
+        AntigravityStart { model: self.model.as_deref().and_then(Slug::parse), mode: self.mode.as_deref().map(|mode| AntigravityMode::parse(mode).unwrap_or(AntigravityMode::Asks)).unwrap_or_default() }
     }
 }
 
@@ -2653,7 +2653,7 @@ pub struct ForkChoice {
 }
 
 /// A chat tab in the project at `path` (`Core::open_chat`): a new session, one going on
-/// (`session`) or forked (`fork`); fails with `untrusted` before the project's first chat was
+/// (`session`) or forked (`fork`), a new one standing as the chat of session `like` does; fails with `untrusted` before the project's first chat was
 /// allowed and `elsewhere` while the session runs elsewhere. `exact`: `start`'s mode was picked
 /// (the empty panel's chat box), so Normal isn't the settings' mode for a new chat. `agent`:
 /// `codex` for a Codex chat (else `start`'s agent; Claude without either). It starts a process:
@@ -2668,6 +2668,7 @@ pub async fn open_chat(
     account: Option<String>,
     session: Option<String>,
     fork: Option<ForkChoice>,
+    like: Option<String>,
     prompt: Option<crate::chat::wire::ChatOutgoing>,
     worktree: Option<bool>,
     exact: Option<bool>,
@@ -2683,6 +2684,7 @@ pub async fn open_chat(
         account,
         session,
         fork: fork.map(|fork| (fork.session, fork.at)),
+        like,
         prompt,
         worktree: worktree.unwrap_or(false),
         exact: exact.unwrap_or(false),

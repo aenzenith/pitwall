@@ -5,14 +5,15 @@ import { composing } from "../lib/platform";
 import AgentMark from "../components/AgentMark.vue";
 import Icon from "../components/Icon.vue";
 import Spinner from "../components/Spinner.vue";
-import { agentName, agentOf, agentOn } from "../lib/agents";
+import { agentName, agentOf, agentOn, agentsFor } from "../lib/agents";
 import type { Shot } from "../lib/cardImages";
 import { draftOf as composerDraft, readImage, takenFiles, type Draft } from "../lib/chat/composer";
-import { draftId, draftInfo, draftModels, draftTake, registerDraft, type DraftStart } from "../lib/chat/draft";
+import { draftId, draftInfo, draftMode, draftModels, draftTake, registerDraft, type DraftStart } from "../lib/chat/draft";
 import { chatSettings, startChat } from "../lib/chat/open";
 import { contextFor } from "../lib/chat/store";
 import { MODE_ICONS, type ChatDialogOpen, type ComposerApi, type TerminalRef } from "../lib/chat/ui";
 import type { ChatControl, ChatOutgoing } from "../lib/chat/wire";
+import { agentKey } from "../lib/format";
 import { t, type Key } from "../lib/i18n";
 import { useNativeMenu, type MenuEntry } from "../lib/nativeMenu";
 import { markOpened } from "../lib/sessionsMeta";
@@ -20,8 +21,8 @@ import { NO_SHELLS, adminRows, shellRows, type ShellRow } from "../lib/shells";
 import { partOf } from "../lib/agentParts";
 import { modeLabel, modelLabel, modelsOf, modesOf, projectChoiceOf } from "../lib/start";
 import { snapshot } from "../lib/store";
-import { BOX_CHAT, draftOf, EMPTY_KINDS, emptyPick, imagesOf, isAgentKind, keepDraft, keepImages, kindAgent, kindOn, lastSeen, pickEmpty, type BoxImage, type EmptyKind, type EmptyStart } from "../lib/terminalEmpty";
-import type { Agent, AgentStartChoice, ChatStartChoice, PastSession, Project, ShellChoice, TerminalShells } from "../lib/types";
+import { draftOf, EMPTY_KINDS, emptyChat, emptyPick, imagesOf, isAgentKind, keepDraft, keepImages, kindAgent, kindOn, lastSeen, pickEmpty, pickEmptyChat, type BoxImage, type EmptyKind, type EmptyStart } from "../lib/terminalEmpty";
+import type { Agent, AgentStartChoice, AntigravityChatStartChoice, ChatStartChoice, CodexChatStartChoice, PastSession, Project, ShellChoice, TerminalShells } from "../lib/types";
 import ImageLightbox from "./board/ImageLightbox.vue";
 import ChatIcon from "./chat/ChatIcon.vue";
 import Composer from "./chat/Composer.vue";
@@ -81,7 +82,7 @@ function label(kind: EmptyKind): string {
 /** The box's placeholder: a shell's and a chat's, else its agent's. */
 function placeholderOf(kind: EmptyKind): Key {
   if (kind === "shell") return "terminal.empty.placeholder.shell";
-  if (kind === "chat") return "terminal.empty.placeholder.chat";
+  if (kind === "chat") return agentKey("terminal.empty.placeholder.chat", emptyChat.value);
   return partOf(kind).words.placeholder;
 }
 
@@ -276,16 +277,21 @@ function modeMenu(event: MouseEvent): void {
 const chatId = computed(() => draftId(props.draftKey));
 const composer = ref<(InstanceType<typeof Composer> & ComposerApi) | null>(null);
 
-/** What the chat's chips picked, by box; the rest is how the project's chat starts: its model, and
+/** What the chat's chips picked, by agent and box; the rest is how the project's chat starts: its model, and
  * its mode where it names one, else the chat settings' (as the core starts one, `with_mode`). */
-const chatPicks = reactive(new Map<number, Partial<DraftStart>>());
+const chatPicks = reactive(new Map<string, Partial<DraftStart>>());
+const picksKey = computed(() => `${emptyChat.value} ${chatId.value}`);
 const chatDefault = computed<DraftStart>(() => {
-  const own = projectChoiceOf(props.project, BOX_CHAT);
+  const agent = emptyChat.value;
+  const own = projectChoiceOf(props.project, agent);
+  // Codex's: read-only where the project says so, else the mode last picked in a Codex chat.
+  if (agent === "codex") return { model: own.model, mode: draftMode(agent, own.mode === "readOnly" ? "readOnly" : (snapshot.value?.settings.chat?.codexMode ?? "default")), effort: null };
+  if (agent !== "claude") return { model: own.model, mode: draftMode(agent, own.mode), effort: null };
   const mode = own.mode === "plan" ? "plan" : own.mode === "acceptEdits" ? "acceptEdits" : chatSettings.value.mode;
   return { model: own.model, mode, effort: null };
 });
-const chatStart = computed<DraftStart>(() => ({ ...chatDefault.value, ...chatPicks.get(chatId.value) }));
-const chatInfo = computed(() => draftInfo(props.project.path, chatStart.value));
+const chatStart = computed<DraftStart>(() => ({ ...chatDefault.value, ...chatPicks.get(picksKey.value) }));
+const chatInfo = computed(() => draftInfo(emptyChat.value, props.project.path, chatStart.value));
 /** The project's other tabs, which the composer offers as context (as a chat's own does). */
 const chatTerminals = computed<TerminalRef[]>(() => {
   const project = snapshot.value?.projects.find((each) => each.path === props.project.path);
@@ -298,9 +304,10 @@ watch(
   (id, before) => {
     if (before !== undefined) registerDraft(before, null);
     registerDraft(id, {
+      agent: () => emptyChat.value,
       start: () => chatStart.value,
-      models: () => draftModels(props.project.path),
-      set: (next) => void chatPicks.set(id, { ...chatPicks.get(id), ...next }),
+      models: () => draftModels(emptyChat.value, props.project.path),
+      set: (next) => void chatPicks.set(picksKey.value, { ...chatPicks.get(picksKey.value), ...next }),
     });
   },
   { immediate: true },
@@ -308,6 +315,14 @@ watch(
 
 /** The model's or the mode's menu over its chip, as a chat's. */
 const chatMenu = ref<ChatDialogOpen | null>(null);
+watch(emptyChat, () => (chatMenu.value = null));
+
+/** The agents the chat may be one of: its chip shows only while there is a choice. */
+const chatAgents = computed(() => agentsFor("chat"));
+function chatAgentMenu(event: MouseEvent): void {
+  const entries: MenuEntry[] = chatAgents.value.map((agent) => ({ text: agentName(agent), checked: agent === emptyChat.value, action: () => pickEmptyChat(agent) }));
+  void menu.popup(under(event), entries).then(() => nextTick(focusBox));
+}
 function chatDialog(open: ChatDialogOpen): void {
   if (open.kind !== "model" && open.kind !== "mode") return;
   chatMenu.value = !open.arg && chatMenu.value?.kind === open.kind ? null : open;
@@ -319,10 +334,12 @@ function chatControl(control: ChatControl, then?: ChatOutgoing): void {
 }
 
 /** The start the chat is asked for: none while nothing was picked (the core starts it as shown). */
-function chatChoice(): ChatStartChoice | null {
-  const picks = chatPicks.get(chatId.value);
+function chatChoice(): NonNullable<EmptyStart["chat"]>["start"] {
+  const picks = chatPicks.get(picksKey.value);
   if (!picks || !Object.keys(picks).length) return null;
   const start = chatStart.value;
+  if (emptyChat.value === "codex") return { agent: "codex", model: start.model, mode: start.mode as CodexChatStartChoice["mode"], effort: start.effort as ChatStartChoice["effort"] };
+  if (emptyChat.value === "antigravity") return { agent: "antigravity", model: start.model, mode: start.mode as AntigravityChatStartChoice["mode"] };
   return { model: start.model, mode: start.mode as ChatStartChoice["mode"], effort: start.effort as ChatStartChoice["effort"] };
 }
 
@@ -334,6 +351,7 @@ function chatChoice(): ChatStartChoice | null {
 async function openChatWith(message: ChatOutgoing | null, later: string | null): Promise<void> {
   if (blocked.value) return;
   const id = chatId.value;
+  const picks = picksKey.value;
   const held = heldOf(id);
   busy.value = true;
   // The composer empties right after this returns to it: the draft comes back on the next tick.
@@ -347,10 +365,10 @@ async function openChatWith(message: ChatOutgoing | null, later: string | null):
       text: "",
       start: null,
       shell: null,
-      chat: { message, later, start: chatChoice(), exact: chatPicks.get(id)?.mode !== undefined },
+      chat: { agent: emptyChat.value, message, later, start: chatChoice(), exact: chatPicks.get(picks)?.mode !== undefined },
     });
     if (opened) {
-      chatPicks.delete(id);
+      chatPicks.delete(picks);
       // Only what this send put back: anything else in it (a stash the composer gave back) stays.
       setTimeout(() => {
         const now = composerDraft(id);
@@ -483,7 +501,7 @@ const last = ref<PastSession | null>(null);
 /** The history is still being read and nothing of it was seen before: a spinner in the row. */
 const lastLoading = ref(false);
 
-/** Its agent's: Claude's for a chat or Claude's tab, Codex's; none for a shell. */
+/** Its agent's: the tab's, the chat's; none for a shell. */
 const lastAgent = computed(() => kindAgent(picked.value));
 
 let asked = 0;
@@ -523,7 +541,7 @@ async function resume(): Promise<void> {
   try {
     const agent = agentOf(session.agent);
     // The chat's own session goes on in a chat; any other where its agent's tab would.
-    if (picked.value === "chat" && agent === lastAgent.value) await startChat(props.project.path, { session: session.id });
+    if (picked.value === "chat" && agent === lastAgent.value) await startChat(props.project.path, { agent, session: session.id });
     else await partOf(agent).calls.resume(props.project.path, session.id);
     void markOpened(session.id);
   } catch {
@@ -623,14 +641,31 @@ defineExpose({ focus: focusBox });
           :effort="chatStart.effort"
           :context-share="null"
           :disabled="blocked && !busy"
-          :placeholder="t('terminal.empty.placeholder.chat')"
+          :agent="emptyChat"
+          :placeholder="t(placeholderOf('chat'))"
           @send="(message) => openChatWith(message, null)"
           @shell="(line) => openChatWith(null, `!${line}`)"
           @later="(line) => openChatWith(null, line)"
           @dialog="chatDialog"
           @control="chatControl"
           @settings="emit('settings')"
-        />
+        >
+          <template #lead="{ narrow }">
+            <button
+              v-if="chatAgents.length > 1"
+              type="button"
+              data-h="btn"
+              data-ghostbtn
+              class="chip-btn"
+              :title="narrow ? agentName(emptyChat) : t('chatInput.agent.title')"
+              :aria-label="narrow ? agentName(emptyChat) : undefined"
+              @click="chatAgentMenu"
+            >
+              <AgentMark :agent="emptyChat" :size="13" />
+              <span v-if="!narrow" class="lbl">{{ agentName(emptyChat) }}</span>
+            </button>
+          </template>
+        </Composer>
         <ModelDialog v-if="chatMenu?.kind === 'model'" :id="chatId" :path="project.path" :session="null" :info="chatInfo" state="idle" :arg="chatMenu.arg" @close="chatMenu = null" />
         <ModeDialog v-else-if="chatMenu?.kind === 'mode'" :id="chatId" :path="project.path" :session="null" :info="chatInfo" state="idle" :arg="chatMenu.arg" @close="chatMenu = null" />
       </div>

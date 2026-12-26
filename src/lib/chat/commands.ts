@@ -8,6 +8,7 @@
 
 import { fuzzy } from "../fuzzy";
 import { CODEX_MODES, isAcpInfo, isCodexInfo } from "./agent";
+import { familiesOf, memberOf } from "./modelFamilies";
 import { t, type Key } from "../i18n";
 import type { ChatDialogKind, ChatDialogOpen } from "./ui";
 import type { ChatCommand, ChatControl, ChatEffort, ChatInfo, ChatModelInfo, ChatPermissionMode } from "./wire";
@@ -89,17 +90,30 @@ const OWN: { name: string; key: Key; hint?: Key; needs?: boolean }[] = [
 ];
 
 /** What a Codex chat's menu offers of the window's own, beside the commands its shim lists
- * (`/compact`, `/review`): the model's menu, the MCP servers' state, plan mode. */
+ * (`/compact`, `/review`): the model's menu, the MCP servers' state, plan mode, a fork from an
+ * earlier message (the rewind dialog's part that is theirs too). */
 const CODEX_OWN: { name: string; key: Key; hint?: Key }[] = [
   { name: "model", key: "chatInput.cmd.model" },
+  { name: "context", key: "chatInput.cmd.context" },
   { name: "mcp", key: "chatInput.cmd.mcp" },
   { name: "plan", key: "chatInput.cmd.plan.codex", hint: "chatInput.hint.plan" },
+  { name: "fork", key: "chatInput.cmd.fork" },
 ];
 
-/** An ACP chat's own (Antigravity's): its model and plan mode, beside what its agent lists. */
+/** The commands Codex's shim lists, in the window's words. */
+const CODEX_LISTED: Record<string, { key: Key; hint?: Key }> = {
+  compact: { key: "chatInput.cmd.compact.codex" },
+  review: { key: "chatInput.cmd.review.codex", hint: "chatInput.hint.review" },
+};
+
+/** An ACP chat's own (Antigravity's): its model, plan mode and a fork from an earlier message,
+ * beside what its agent lists. */
 const ACP_OWN: { name: string; key: Key; hint?: Key }[] = [
   { name: "model", key: "chatInput.cmd.model" },
+  { name: "context", key: "chatInput.cmd.context" },
   { name: "plan", key: "chatInput.cmd.plan.antigravity", hint: "chatInput.hint.plan" },
+  { name: "add-dir", key: "chatInput.cmd.addDir.antigravity" },
+  { name: "fork", key: "chatInput.cmd.fork" },
 ];
 
 /** Only Claude Code's terminal UI has these (inventory part 2, §10): typed in a chat, the session
@@ -189,15 +203,27 @@ export function menuCommands(info: ChatInfo | null): MenuCommand[] {
   const skills = new Set(info?.skills ?? []);
   const listed = listedNames(info);
   const out: MenuCommand[] = [];
+  const order = SECTIONS.map((section) => section.id);
+  const sorted = () => out.sort((a, b) => order.indexOf(a.section) - order.indexOf(b.section) || a.name.localeCompare(b.name));
   if (isCodexInfo(info) || isAcpInfo(info)) {
     const own = isAcpInfo(info) ? ACP_OWN : CODEX_OWN;
     for (const command of info?.commands ?? []) {
-      out.push({ name: command.name, description: (command.description ?? "").split("\n")[0], hint: command.argumentHint ?? "", needs: false, aliases: [], section: "builtin", via: "send" });
+      const told = isCodexInfo(info) && command.builtin ? CODEX_LISTED[command.name] : undefined;
+      out.push({
+        name: command.name,
+        description: told ? t(told.key) : (command.description ?? "").split("\n")[0],
+        hint: told?.hint ? t(told.hint) : (command.argumentHint ?? ""),
+        needs: false,
+        aliases: [],
+        // Codex's skills under their own heading.
+        section: isCodexInfo(info) ? sectionOf(command, skills) : "builtin",
+        via: "send",
+      });
     }
     for (const each of own) {
       if (!listed.has(each.name)) out.push({ name: each.name, description: t(each.key), hint: each.hint ? t(each.hint) : "", needs: false, aliases: [], section: "builtin", via: each.name === "plan" ? "send" : "dialog" });
     }
-    return out.sort((a, b) => a.name.localeCompare(b.name));
+    return sorted();
   }
   for (const command of info?.commands ?? []) {
     if (!command.name || command.name.startsWith("__") || HIDDEN.has(command.name)) continue;
@@ -219,8 +245,7 @@ export function menuCommands(info: ChatInfo | null): MenuCommand[] {
     if (listed.has(name)) continue;
     out.push({ name, description: t("chatInput.cmd.terminal"), hint: "", needs: false, aliases: [], section: "builtin", via: "terminal" });
   }
-  const order = SECTIONS.map((section) => section.id);
-  return out.sort((a, b) => order.indexOf(a.section) - order.indexOf(b.section) || a.name.localeCompare(b.name));
+  return sorted();
 }
 
 /** The menu's commands that match what was typed after `/`, best first: the name or an alias
@@ -337,6 +362,9 @@ export function routeCommand(name: string, rest: string, ctx: RouteContext): Rou
   return { kind: "send" };
 }
 
+/** What leads to a fork in a chat whose agent takes no file back: the names Claude Code has for it. */
+const FORKS = new Set(["fork", "branch"]);
+
 /** Where `/name rest` goes in a Codex chat: the model, the effort, plan mode, a rename and the MCP
  * servers' state as in Claude's; what its shim lists (`/compact`, `/review`) and anything not known
  * as text; a dialog or a terminal's command of Claude Code's is no Codex chat's. */
@@ -357,6 +385,8 @@ function routeCodex(name: string, rest: string, ctx: RouteContext, dialog: (kind
     }
     case "mcp":
       return dialog("mcp");
+    case "context":
+      return dialog("context");
     case "rename":
       return rest ? { kind: "control", control: { kind: "rename", title: rest } } : { kind: "send" };
     case "config":
@@ -364,20 +394,30 @@ function routeCodex(name: string, rest: string, ctx: RouteContext, dialog: (kind
       return rest ? { kind: "send" } : { kind: "settings" };
   }
   if (listedNames(ctx.info).has(name)) return { kind: "send" };
+  if (FORKS.has(name)) return { kind: "dialog", open: { kind: "rewind" } };
   if (DIALOGS[name] || TERMINAL.has(name) || name === "add-dir" || name === "cd") return { kind: "refused", key: "chatInput.notice.codexNo" };
   return { kind: "send" };
 }
 
 /** Where `/name rest` goes in an ACP chat (Antigravity's): the model and plan mode as in Codex's;
  * what its agent lists (`available_commands_update`) and anything not known as text; a dialog or
- * a terminal's command of Claude Code's, an effort, a rename or the MCP servers' state is no ACP
- * chat's. */
+ * a terminal's command of Claude Code's, a rename or the MCP servers' state is no ACP chat's. An
+ * effort is the model of the same family at that level (modelFamilies). */
 function routeAcp(name: string, rest: string, ctx: RouteContext, dialog: (kind: ChatDialogKind) => Route): Route {
   switch (name) {
     case "model": {
       const picked = rest ? (ctx.info?.models ?? []).find((model) => model.value === rest || model.displayName === rest) : null;
       return picked ? { kind: "control", control: { kind: "setModel", model: picked.value } } : dialog("model");
     }
+    case "effort": {
+      if (!rest) return dialog("model");
+      const own = memberOf(familiesOf(ctx.info?.models ?? []), ctx.model);
+      const level = rest.toLowerCase();
+      const member = own?.family.members.find((each) => each.level === (level === "extra" ? "xhigh" : level));
+      return member ? { kind: "control", control: { kind: "setModel", model: member.model.value } } : dialog("model");
+    }
+    case "context":
+      return dialog("context");
     case "plan": {
       const control: ChatControl = { kind: "setMode", mode: "plan" };
       return rest ? { kind: "control", control, then: rest } : { kind: "control", control };
@@ -385,9 +425,12 @@ function routeAcp(name: string, rest: string, ctx: RouteContext, dialog: (kind: 
     case "config":
     case "settings":
       return rest ? { kind: "send" } : { kind: "settings" };
+    case "add-dir":
+      return { kind: "pickDir" };
   }
   if (listedNames(ctx.info).has(name)) return { kind: "send" };
-  if (DIALOGS[name] || TERMINAL.has(name) || ["add-dir", "cd", "effort", "rename", "mcp"].includes(name)) return { kind: "refused", key: "chatInput.notice.antigravityNo" };
+  if (FORKS.has(name)) return { kind: "dialog", open: { kind: "rewind" } };
+  if (DIALOGS[name] || TERMINAL.has(name) || ["cd", "rename", "mcp"].includes(name)) return { kind: "refused", key: "chatInput.notice.antigravityNo" };
   return { kind: "send" };
 }
 
@@ -408,7 +451,7 @@ export function skillNames(info: ChatInfo | null): Set<string> {
  * message's start it is drawn as one. */
 export function isKnownCommand(name: string, info: ChatInfo | null): boolean {
   if (isCodexInfo(info)) return listedNames(info).has(name) || CODEX_OWN.some((own) => own.name === name) || name === "effort" || name === "rename";
-  if (isAcpInfo(info)) return listedNames(info).has(name) || ACP_OWN.some((own) => own.name === name);
+  if (isAcpInfo(info)) return listedNames(info).has(name) || ACP_OWN.some((own) => own.name === name) || name === "effort";
   return listedNames(info).has(name) || !!DIALOGS[name] || TERMINAL.has(name) || name === "add-dir" || name === "config";
 }
 

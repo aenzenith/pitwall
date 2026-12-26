@@ -14,8 +14,8 @@ export type ChatExitReason = "closed" | "error" | "notFound" | "startFailed" | "
 
 export type ChatPermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "dontAsk" | CodexChatMode | AcpChatMode;
 /** An ACP chat's modes (Antigravity's, `chat/acp.rs`'s profile), its terminal's words: its own,
- * asking before each step, planning first. */
-export type AcpChatMode = "normal" | "asks" | "plan";
+ * editing files unasked, asking before each step, planning first. */
+export type AcpChatMode = "normal" | "edits" | "asks" | "plan";
 /** A Codex chat's modes (`start::CodexChatMode`): read-only, asks before each write and command
  * (`default`), writes in the project and asks to go outside it (`auto`), plan. Never full access. */
 export type CodexChatMode = "readOnly" | "default" | "auto" | "plan";
@@ -55,6 +55,9 @@ export type ChatInfo = {
   apiProvider?: string;
   /** The initialize reply's and the latest init's capabilities, together. */
   capabilities: string[];
+  /** The modes the process offers, by their words (an ACP agent's); none named: every one its
+   * agent has. */
+  modes?: string[];
   /** From the latest `system/init`: */
   skills?: string[];
   tools?: string[];
@@ -136,7 +139,12 @@ export type RateLimitFrame = Base & {
   rate_limit_info: { status: string; resetsAt?: number; rateLimitType?: string; utilization?: number };
 };
 export type ConversationResetFrame = Base & { type: "conversation_reset"; new_conversation_id?: string; trigger?: string };
-export type ToolProgressFrame = Base & { type: "tool_progress"; tool_use_id: string; tool_name: string; elapsed_time_seconds?: number; task_id?: string };
+export type ToolProgressFrame = Base & { type: "tool_progress"; tool_use_id: string; tool_name: string; elapsed_time_seconds?: number; task_id?: string;
+  /** A Codex chat's (`chat/codex.rs`): a piece of a running command's output, what an MCP tool says
+   * of how far it is. */
+  output?: string | null;
+  message?: string;
+};
 
 /** A request of the CLI's the user answers (a card). */
 export type CanUseToolRequest = {
@@ -153,6 +161,11 @@ export type CanUseToolRequest = {
   description?: string;
   default_to_no?: boolean;
   suppress_always_allow_rule?: boolean;
+  /** The turn doesn't wait for the answer, as for a call auto mode blocked in a turn that ended:
+   * the card stays, and holds nothing up. */
+  non_blocking?: boolean;
+  /** Auto mode's safety check gave no verdict on it: an allow covers this call alone. */
+  auto_mode_unchecked?: boolean;
   /** Where "always" may be kept, when the request names them (a Codex chat's: `session` for the
    * chat alone, `userSettings` for Codex's own rules); else every place. */
   places?: PermissionDestination[];
@@ -172,9 +185,12 @@ export type ElicitationRequest = {
   message: string;
   mode?: "form" | "url";
   url?: string;
-  requested_schema?: { type?: string; properties?: Record<string, { type?: string; title?: string; description?: string; enum?: string[]; default?: unknown }>; required?: string[] };
+  requested_schema?: { type?: string; properties?: Record<string, FormSpec>; required?: string[] };
   title?: string;
 };
+type FormChoice = { const?: string; title?: string };
+/** A field of such a form: one of a list as bare words (`enum`) or titled (`oneOf`), several of one (`array`). */
+export type FormSpec = { type?: string; title?: string; description?: string; enum?: string[]; enumNames?: string[]; oneOf?: FormChoice[]; items?: { enum?: string[]; anyOf?: FormChoice[]; oneOf?: FormChoice[] }; minItems?: number; maxItems?: number; default?: unknown };
 export type UserDialogRequest = { subtype: "request_user_dialog"; dialog_kind: string; payload: unknown; tool_use_id?: string };
 export type CliRequest = CanUseToolRequest | ElicitationRequest | UserDialogRequest;
 export type ControlRequestFrame = { type: "control_request"; request_id: string; request: CliRequest };
@@ -245,6 +261,11 @@ export type ChatOutgoing = {
   documents: { mediaType: "application/pdf"; data: string; name: string }[];
   priority: "next" | "now" | "later";
   pasted: boolean;
+  /** A Codex chat's: the words the user typed, where a skill may be named, never what was pasted. */
+  words?: string;
+  /** A Codex chat's message taken back from the queue and sent again: the mode it was first sent
+   * in, which it never runs looser than. */
+  mode?: string;
 };
 
 export type ChatAnswer =

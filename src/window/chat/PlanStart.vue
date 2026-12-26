@@ -3,8 +3,8 @@ import { computed, ref } from "vue";
 
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
-import { CODEX_PLAN_MODES, planAutoOn, planIsCodex, planModeOf } from "../../lib/chat/plan";
-import { MODE_ICONS, PLAN_MODES, type PlanMode } from "../../lib/chat/ui";
+import { planAgent, planAutoOn, planIcon, planModeOf, planModes } from "../../lib/chat/plan";
+import type { PlanMode } from "../../lib/chat/ui";
 import { t } from "../../lib/i18n";
 import ChatIcon from "./ChatIcon.vue";
 import PlanModeMenu from "./PlanModeMenu.vue";
@@ -21,10 +21,10 @@ const split = ref<HTMLElement | null>(null);
 const open = ref(false);
 
 const autoOn = computed(() => planAutoOn(props.id));
-/** A Codex chat's plan starts in Codex's own two modes, in no colour of Claude's. */
-const codex = computed(() => planIsCodex(props.id));
-const modes = computed(() => (codex.value ? CODEX_PLAN_MODES : PLAN_MODES));
-const tone = computed(() => (codex.value ? undefined : "claude"));
+/** Another agent's plan starts in its own modes, in no colour of Claude's. */
+const agent = computed(() => planAgent(props.id));
+const modes = computed(() => planModes(props.id));
+const tone = computed(() => (agent.value === "claude" ? "claude" : undefined));
 const mode = computed<PlanMode>(() => planModeOf(props.id, props.mode));
 
 function pick(picked: PlanMode): void {
@@ -37,7 +37,7 @@ function pick(picked: PlanMode): void {
   <span ref="split" class="split">
     <button type="button" data-h="btn" data-primary :data-tone="tone" class="cc-btn primary main" :disabled="disabled || sending" @click="emit('start', mode)">
       <Spinner v-if="sending" :size="11" />
-      <ChatIcon v-else :name="MODE_ICONS[mode]" :size="13" />
+      <ChatIcon v-else :name="planIcon(agent, mode)" :size="13" />
       <span class="word">{{ label ?? t("chatInput.plan.start") }}</span>
     </button>
     <button
@@ -53,7 +53,7 @@ function pick(picked: PlanMode): void {
     >
       <Icon name="chevron-down" :size="13" :class="['turn', { up: open }]" />
     </button>
-    <PlanModeMenu v-if="open" :anchor="split" :modes="modes" :mode="mode" :auto-on="autoOn" :codex="codex" @pick="pick" @close="open = false" />
+    <PlanModeMenu v-if="open" :anchor="split" :modes="modes" :mode="mode" :auto-on="autoOn" :agent="agent" @pick="pick" @close="open = false" />
   </span>
 </template>
 

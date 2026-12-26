@@ -946,6 +946,26 @@ fn a_chat_starts_again_on_the_session_it_holds() {
     core.dispose();
 }
 
+/// A copy of a chat (a message edited and sent again) runs as the chat it is of stands: one that
+/// plans never becomes one that writes. A start the user named for the copy is the copy's.
+#[test]
+fn a_copy_of_a_chat_keeps_the_mode_it_stands_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, sink) = heard();
+    let core = core_in(tmp.path(), sink);
+    let (path, _, _) = quiet_project(tmp.path(), &core);
+    let id = ready_chat(&core, &path, ChatOpen::default());
+    core.chat_control(id, &ChatControl::SetMode { mode: "plan".into() }).unwrap();
+    let from = session_of(&core, id);
+    logged(tmp.path(), &from);
+    let copy = ready_chat(&core, &path, ChatOpen { fork: Some((from.clone(), None)), ..ChatOpen::default() });
+    assert_eq!(core.chat_stood(copy).unwrap().mode, "plan");
+    let named = ChatOpen { fork: Some((from, None)), start: Some(ChatStart::of(None, Some("acceptEdits"), None)), exact: true, ..ChatOpen::default() };
+    let named = ready_chat(&core, &path, named);
+    assert_eq!(core.chat_stood(named).unwrap().mode, "acceptEdits");
+    core.dispose();
+}
+
 /// Test 7's other half, a session doubled or lost: after a `/clear` the chat holds the session
 /// its process goes on under (a record names it, nothing else opens it), and a chat never starts
 /// again on a session another tab where Claude may run it holds.

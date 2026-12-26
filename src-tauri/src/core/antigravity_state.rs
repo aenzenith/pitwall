@@ -141,6 +141,9 @@ impl Core {
             return;
         }
         let now = crate::registry::now_ms();
+        // Read, changed and written as one: a tab and a chat may both write.
+        static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _writing = WRITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut modes = self.read_modes();
         if mode == AntigravityMode::Normal {
             if modes.remove(session).is_some() {

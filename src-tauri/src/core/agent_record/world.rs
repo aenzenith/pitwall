@@ -123,7 +123,7 @@ fi
 /// what a chat's shim asks, and in a tab it ends at once.
 const AGY_CLI: &str = r#"
 case "$1 $2" in
-  "--version ") echo "1.6.1" ;;
+  "--version ") echo "1.6.4" ;;
   "mcp list") echo "NAME  TYPE  STATUS  COMMAND/URL" ;;
   "models ") printf 'gemini-3.5-flash\tGemini 3.5 Flash\n' ;;
   "conversations list") printf '%s  12 KB  2026-12-20 10:00  idle  A look\n' '@ANTIGRAVITY@' ;;
@@ -133,7 +133,7 @@ case "$1 $2" in
       id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
       [ -n "$id" ] || continue
       case "$line" in
-        *'"method":"initialize"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}},"agentInfo":{"name":"agy","version":"1.6.1"}}}\n' "$id" ;;
+        *'"method":"initialize"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true}},"agentInfo":{"name":"agy","version":"1.6.4"}}}\n' "$id" ;;
         *'"method":"session/new"'*)
           printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"0b1c2d3e-4f50-4617-8293-a4b5c6d7e8f9","modes":{"currentModeId":"auto","availableModes":[{"id":"auto","name":"Auto"},{"id":"default","name":"Default"},{"id":"plan","name":"Plan"}]},"models":{"currentModelId":"gemini-3.5-pro","availableModels":[{"modelId":"gemini-3.5-pro","name":"Gemini 3.5 Pro"},{"modelId":"gemini-3.5-flash","name":"Gemini 3.5 Flash"}]}}}\n' "$id"
           : > "$dir/done"

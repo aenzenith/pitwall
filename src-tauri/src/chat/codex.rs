@@ -39,6 +39,8 @@ use crate::start::{new_uuid, CodexChatMode};
 const HISTORY_TURNS: u32 = 40;
 /// The most of a command's output a tool row is given.
 const OUTPUT_MAX: usize = 64 * 1024;
+/// The most a tool's row says of how far an MCP tool is, in characters.
+const PROGRESS_CHARS: usize = 120;
 /// Who answers what Codex asks: the user, on the chat's cards. Left out, a Codex from 0.180.0 on
 /// has a model of its own answer in the user's place.
 const REVIEWER: &str = "user";
@@ -47,7 +49,10 @@ const IMPLEMENT: &str = "Implement the plan.";
 /// The efforts the window knows (`ChatEffort` in `src/lib/chat/wire.ts`) of Codex's own.
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// The slash commands a Codex chat runs itself, beside the window's own.
-const COMMANDS: [(&str, &str); 2] = [("compact", "Summarize the conversation to free context"), ("review", "Review the changes not committed yet")];
+const COMMANDS: [(&str, &str); 2] = [("compact", "Summarize the conversation to free context"), ("review", "Review the changes not committed yet, a branch, a commit or what you say")];
+/// The words a skill of the same name never takes: the commands above, and those the window
+/// answers itself (`routeCodex` in `src/lib/chat/commands.ts`).
+const TAKEN: [&str; 10] = ["compact", "review", "model", "effort", "plan", "mcp", "context", "rename", "config", "settings"];
 
 /// A thread's title as Codex's own terminal asks for it (`tui/src/app/thread_title.rs` and
 /// `temporary_structured_request.rs`, 0.174.0): the model it asks when Codex lists it, the longest
@@ -64,9 +69,20 @@ const TICK: Duration = Duration::from_secs(5);
 /// next (CONTRACT.md §11).
 pub const CHECKPOINT_EVERY: u64 = 256;
 
+/// How long a chat's opening waits for the folder's skills.
+const SKILLS_WAIT: Duration = Duration::from_secs(3);
+/// How long a message that may name a skill waits for them, where Codex took longer than that.
+const HELD_WAIT: Duration = Duration::from_secs(20);
+
+/// What the messages of one request may weigh together, and those that wait: under the holder's
+/// line (`LINE_CAP` in `core/hold.rs`), which would refuse it whole, and what a checkpoint may hold.
+const BATCH_BYTES: usize = 40 << 20;
+
 /// The id of the request for a thread's past after a reattach (`Shim::ask_back`): past any id a
 /// shim gives its own requests, so that it never stands for one the last Pitwall sent.
 const BACK_ID: u64 = 1 << 52;
+/// The id of the request for the folder's skills after a reattach, as `BACK_ID`.
+const SKILLS_BACK_ID: u64 = BACK_ID + 1;
 /// The version of the shim's snapshot (`Shim::snapshot`): one of another is none this one reads.
 const SNAPSHOT: u64 = 1;
 /// The most a note holds (`NOTE_CAP`, CONTRACT.md §8): a request whose note would be larger goes
@@ -168,7 +184,12 @@ enum Call {
     },
     /// The mode, model or effort picked since the last turn, given to the thread before a review
     /// (`review/start` takes none of its own and runs with the thread's), and that review.
-    Review { applied: Applied, review: Value },
+    Review {
+        applied: Applied,
+        review: Value,
+        #[serde(default)]
+        uuid: Option<String>,
+    },
     /// Messages added to the turn under way.
     Steer { messages: Vec<Message> },
     Interrupt { request: String, cancelled: Vec<String> },
@@ -183,7 +204,18 @@ enum Call {
     PilotConfig,
     TitleThread { version: u64 },
     TitleTurn { version: u64, thread: String },
-    Ignore,
+    /// A review under way, by the message that asked for it.
+    Ignore {
+        #[serde(default)]
+        uuid: Option<String>,
+    },
+    /// The user's own `/compact`: what it compacts says so (`compacting`).
+    Compact {
+        #[serde(default)]
+        uuid: Option<String>,
+    },
+    /// The skills of the chat's folder.
+    Skills,
     /// Nothing waits for it: its answer and its failure are let go.
     Quiet,
     /// The thread's past asked again after a reattach, cut where the window was (`wire_back`).
@@ -210,12 +242,34 @@ struct Message {
     title: Option<String>,
     /// Pitwall's own (a plan's yes): no message of the user's, never echoed or given back.
     quiet: bool,
+    /// A command of Codex's typed alone: it runs by itself once no turn is under way, never as
+    /// words given to one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    run: Option<Run>,
+    /// The mode picked as it was sent: it never runs in one that lets Codex do more (`runs_in`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mode: Option<CodexChatMode>,
+    /// What the user typed of it, where alone a skill is named (`skill_items`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    words: Option<String>,
+}
+
+/// What Codex runs itself (`Shim::command`): `/compact`, and `/review` with what it looks at.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+enum Run {
+    Compact,
+    Review(Value),
 }
 
 impl Message {
+    /// How much of a request's line it takes.
+    fn weight(&self) -> usize {
+        self.input.iter().map(|input| input.to_string().len() + 1).sum()
+    }
+
     fn text(uuid: String, text: &str, quiet: bool) -> Self {
         let about = (!quiet).then(|| plain(text)).flatten();
-        Self { uuid, input: vec![json!({ "type": "text", "text": text, "text_elements": [] })], text: text.to_string(), title: about.as_deref().and_then(message_title), about, quiet }
+        Self { uuid, input: vec![json!({ "type": "text", "text": text, "text_elements": [] })], text: text.to_string(), title: about.as_deref().and_then(message_title), about, quiet, run: None, mode: None, words: None }
     }
 }
 
@@ -224,7 +278,14 @@ impl Message {
 enum Card {
     Command { rpc: Value, amendment: Option<Value>, session: bool },
     Patch { rpc: Value, session: bool },
-    Question { rpc: Value, ids: Vec<(String, String)> },
+    /// Codex's questions, each by its words with its id; `free` when the turn doesn't wait for them
+    /// (`isBlocking` false): they stay past its end, until answered or taken back.
+    Question {
+        rpc: Value,
+        ids: Vec<(String, String)>,
+        #[serde(default)]
+        free: bool,
+    },
     /// An MCP server's form, or with `tool` Codex's own approval of an MCP tool's call, drawn as
     /// a tool's card (`mcp_approval`). An older Pitwall given such a card back takes every answer
     /// to it for a cancel: nothing is allowed, and Codex asks again.
@@ -334,6 +395,15 @@ enum Stream {
     Thinking,
 }
 
+/// A skill Codex lists for the chat's folder: named in a message as `/name`, it goes with it as
+/// Codex takes one (`skill_items`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Skill {
+    name: String,
+    path: String,
+    about: String,
+}
+
 /// How far the window was shown the thread, for its past a reattach asks of Codex again to stop
 /// there (`cut`): what came after it comes again from the holder's log.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -421,11 +491,30 @@ pub struct Shim {
     /// the chat's turn ending closes none of them (`helper_heard`).
     #[serde(default)]
     helpers: HashMap<String, String>,
+    /// The helper's turn each of those cards came in: what its Stop ends.
+    #[serde(default)]
+    helper_turns: HashMap<String, String>,
     /// A file change's changes, by item, for its card.
     changes: HashMap<String, Value>,
+    /// Those of the helpers' threads among them, each with its thread: the chat's turn ending lets
+    /// none of them go.
+    #[serde(default)]
+    helper_changes: HashMap<String, String>,
+    /// What `!` lines carried with a command Codex runs itself (`Shim::command`), which takes no
+    /// words: it goes with the next message.
+    #[serde(default)]
+    carried: Vec<String>,
     streams: HashMap<String, (Stream, usize)>,
     plan: Option<String>,
     window: Option<u64>,
+    /// How much of that window the thread holds, as Codex last counted it.
+    #[serde(default)]
+    used: Option<u64>,
+    /// The turn under way compacts at the user's own `/compact`.
+    #[serde(default)]
+    compacting: bool,
+    #[serde(default)]
+    skills: Vec<Skill>,
     /// Each MCP server's name, state and, for one that failed to start, Codex's reason.
     servers: Vec<(String, String, Option<String>)>,
     todos: u64,
@@ -441,6 +530,17 @@ pub struct Shim {
     /// The thread's past asked after a reattach, and what waits for it.
     #[serde(skip)]
     back: Option<Back>,
+    /// What the `/review` on its way in looks at, found before the shim's lock was taken.
+    #[serde(skip)]
+    review: Option<Value>,
+    /// The folder's skills were asked as the chat opened and aren't known yet: its first message
+    /// may name one, so the chat isn't ready before them (for `SKILLS_WAIT` at most).
+    #[serde(skip)]
+    skills_since: Option<Instant>,
+    /// A message that may name a skill waits for the folder's skills since then (`HELD_WAIT` at
+    /// most).
+    #[serde(skip)]
+    held_since: Option<Instant>,
 }
 
 impl Shim {
@@ -448,6 +548,9 @@ impl Shim {
         let mode = setup.mode;
         let (model, effort) = (setup.model.clone(), setup.effort.clone());
         Self {
+            review: None,
+            skills_since: None,
+            held_since: None,
             setup,
             next: 1,
             calls: HashMap::new(),
@@ -480,10 +583,16 @@ impl Shim {
             later: VecDeque::new(),
             cards: HashMap::new(),
             helpers: HashMap::new(),
+            helper_turns: HashMap::new(),
             changes: HashMap::new(),
+            helper_changes: HashMap::new(),
+            carried: Vec::new(),
             streams: HashMap::new(),
             plan: None,
             window: None,
+            used: None,
+            compacting: false,
+            skills: Vec::new(),
             servers: Vec::new(),
             todos: 0,
             state: "idle",
@@ -502,6 +611,7 @@ impl Shim {
         let mut snapshot = serde_json::to_value(self).unwrap_or(Value::Null);
         if let Some(snapshot) = snapshot.as_object_mut() {
             snapshot.insert("v".into(), json!(SNAPSHOT));
+            snapshot.insert("held".into(), json!(self.held_since.is_some()));
         }
         snapshot
     }
@@ -512,12 +622,18 @@ impl Shim {
         if snapshot.get("v").and_then(Value::as_u64) != Some(SNAPSHOT) {
             return None;
         }
+        let held = snapshot.get("held").and_then(Value::as_bool);
         let mut shim: Self = serde_json::from_value(snapshot).ok()?;
         let opening = match &shim.thread {
             Some(thread) => Opening::Resume(thread.clone()),
             None => shim.setup.opening.clone(),
         };
         shim.setup = Setup { opening, ..setup };
+        // It waited for the folder's skills, which are asked again. Only then: held for no reason, a
+        // start the log already has would be made a second time after the replay.
+        if held.unwrap_or(!shim.waiting.is_empty()) {
+            shim.held_since = Some(Instant::now());
+        }
         Some(shim)
     }
 
@@ -603,13 +719,15 @@ impl Shim {
         let taken: Vec<&str> = match call {
             Call::Start { messages, .. } | Call::Steer { messages } => messages.iter().map(|message| message.uuid.as_str()).collect(),
             Call::Interrupt { cancelled, .. } => cancelled.iter().map(String::as_str).collect(),
+            Call::Review { uuid, .. } | Call::Ignore { uuid } | Call::Compact { uuid } => uuid.iter().map(String::as_str).collect(),
             _ => Vec::new(),
         };
         self.waiting.retain(|message| !taken.contains(&message.uuid.as_str()));
         self.later.retain(|message| !taken.contains(&message.uuid.as_str()));
         match call {
-            Call::Start { .. } | Call::Review { .. } | Call::Ignore if self.turn.is_none() => {
+            Call::Start { .. } | Call::Review { .. } | Call::Ignore { .. } | Call::Compact { .. } if self.turn.is_none() => {
                 self.starting = true;
+                self.compacting = matches!(call, Call::Compact { .. });
                 self.plan = None;
             }
             Call::Name { version, .. } | Call::Answer { how: Reply::Rename { version, .. }, .. } => {
@@ -617,6 +735,23 @@ impl Shim {
                 self.naming = true;
             }
             _ => {}
+        }
+    }
+
+    /// The messages no turn took yet, for a window that came back holding none of them: those on
+    /// their way to Codex, then those waiting, each under its own id, so that it can still be taken
+    /// back.
+    fn unanswered(&self, out: &mut Vec<Out>) {
+        let mut calls: Vec<(&u64, &Call)> = self.calls.iter().collect();
+        calls.sort_by_key(|(id, _)| **id);
+        let going = calls.into_iter().flat_map(|(_, call)| match call {
+            Call::Start { messages, .. } | Call::Steer { messages } => messages.as_slice(),
+            _ => &[],
+        });
+        let next = going.map(|message| (message, "next", false)).chain(self.waiting.iter().map(|message| (message, "next", true)));
+        for (message, priority, queued) in next.chain(self.later.iter().map(|message| (message, "later", true))).filter(|(message, ..)| !message.quiet) {
+            let images: Vec<Value> = message.input.iter().filter(|input| input.get("type").and_then(Value::as_str) == Some("image")).map(|_| json!({ "mediaType": "image/png", "data": null, "omitted": true })).collect();
+            out.push(Out::Core(json!({ "type": "pitwall", "kind": "sent", "uuid": message.uuid, "queued": queued, "message": { "text": message.text, "words": message.words, "mode": message.mode, "images": images, "documents": [], "priority": priority } })));
         }
     }
 
@@ -750,7 +885,12 @@ impl Shim {
                 self.later.retain(|message| message.uuid != uuid);
                 self.waiting.retain(|message| message.uuid != uuid);
                 let cancelled = self.later.len() + self.waiting.len() != before;
-                vec![Self::reply_core(&request, json!({ "cancelled": cancelled }))]
+                let mut out = vec![Self::reply_core(&request, json!({ "cancelled": cancelled }))];
+                // Nothing waits for the folder's skills any more: what stood behind it goes on.
+                if cancelled && self.waiting.is_empty() {
+                    self.skills_known(&mut out);
+                }
+                out
             }
             "file_suggestions" => {
                 let query = body.get("query").and_then(Value::as_str).unwrap_or_default().to_string();
@@ -765,6 +905,12 @@ impl Shim {
                 };
                 let params = json!({ "threadId": thread, "cursor": cursor, "limit": HISTORY_TURNS, "sortDirection": "desc", "itemsView": "full" });
                 vec![self.rpc("thread/turns/list", params, Call::Older { request })]
+            }
+            "get_context_usage" => {
+                let used = self.used.unwrap_or(0);
+                let share = self.window.filter(|window| *window > 0).map_or(0, |window| (used.saturating_mul(100) / window).min(100));
+                let model = self.model.clone().or_else(|| self.applied.model.clone());
+                vec![Self::reply_core(&request, json!({ "totalTokens": used, "maxTokens": self.window, "percentage": share, "categories": [], "model": model }))]
             }
             "mcp_status" => {
                 let servers: Vec<Value> = self
@@ -805,16 +951,52 @@ impl Shim {
                 _ => {}
             }
         }
+        // A command Codex runs itself takes no words: what `!` lines carried goes with the next message.
+        let own: Vec<String> = texts.iter().filter(|text| !super::wire::is_carry(text)).cloned().collect();
+        let run = match own.as_slice() {
+            [line] if input.is_empty() => self.run_of(line),
+            _ => None,
+        };
+        if run.is_some() {
+            self.carried.extend(texts.into_iter().filter(|text| super::wire::is_carry(text)));
+            texts = own.clone();
+        } else {
+            texts.splice(0..0, std::mem::take(&mut self.carried));
+        }
         let text = texts.join("\n");
         if !text.is_empty() {
             input.insert(0, json!({ "type": "text", "text": text, "text_elements": [] }));
         }
-        let about = plain(&texts.iter().filter(|text| !text.starts_with("<bash-input>") && !text.starts_with("<bash-stdout>")).cloned().collect::<Vec<_>>().join("\n"));
-        let message = Message { uuid, input, text, title: about.as_deref().and_then(message_title), about, quiet: false };
-        let priority = frame.get("priority").and_then(Value::as_str).unwrap_or("next");
+        let words = frame.get("words").and_then(Value::as_str).map(str::to_string);
+        let named = words.as_deref().unwrap_or_default();
+        input.extend(skill_items(named, &self.skills));
+        // The folder's skills aren't known yet, and it may name one: it waits for them.
+        let held = run.is_none() && self.calls.values().any(|call| matches!(call, Call::Skills)) && names(named).iter().any(|name| !TAKEN.contains(name) && !self.skills.iter().any(|skill| skill.name == *name));
+        let about = plain(&own.join("\n"));
+        let first = frame.get("mode").and_then(Value::as_str).and_then(CodexChatMode::parse);
+        let message = Message { uuid, input, text, title: about.as_deref().and_then(message_title), about, quiet: false, run, mode: Some(first.map_or(self.mode, |first| self.mode.stricter(first))), words };
         let mut out = Vec::new();
+        let held = held || (self.turn.is_none() && !self.starting && !self.waiting.is_empty());
+        // A turn keeps the mode it started in: what is sent after another was picked waits for the
+        // next one, never run in the mode the user left. A command runs between turns.
+        let priority = frame.get("priority").and_then(Value::as_str).unwrap_or("next");
+        let later = priority == "later" || message.run.is_some() || (self.turn.is_some() && self.mode_moved(self.runs_in(&message)));
+        // More than a checkpoint could hold never waits: it goes back to the composer.
+        let waits = held || self.starting || (self.turn.is_some() && later);
+        let more: usize = self.unsettled().map(Message::weight).sum();
+        if (waits || more > 0) && more + message.weight() > BATCH_BYTES {
+            out.push(Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "queueFull", "text": t!("chatCore.codex.queueFull") })));
+            out.push(Out::Core(json!({ "type": "pitwall", "kind": "unsent", "uuids": [message.uuid], "text": own.join("\n") })));
+            self.carried.extend(texts.into_iter().filter(|text| super::wire::is_carry(text)));
+            return out;
+        }
+        if held {
+            self.held_since.get_or_insert_with(Instant::now);
+            self.waiting.push(message);
+            return out;
+        }
         if self.turn.is_some() || self.starting {
-            if priority == "later" {
+            if later {
                 self.later.push_back(message);
             } else if let (Some(thread), Some(turn), false) = (self.thread.clone(), self.turn.clone(), self.starting) {
                 let params = json!({ "threadId": thread, "expectedTurnId": turn, "input": message.input });
@@ -824,49 +1006,115 @@ impl Shim {
             }
             return out;
         }
-        if blocks.len() == 1 && message.input.len() == 1 {
-            if let Some(command) = self.command(&message) {
-                return command;
-            }
-        }
-        self.start(vec![message], &mut out);
+        self.go_on(VecDeque::from([message]), &mut out);
         out
     }
 
-    /// `/compact` and `/review [what]`, typed alone: Codex runs them itself.
-    fn command(&mut self, message: &Message) -> Option<Vec<Out>> {
-        let thread = self.thread.clone()?;
-        let line = message.text.trim();
+    /// The messages no turn answered for yet: on their way to Codex, or waiting.
+    fn unsettled(&self) -> impl Iterator<Item = &Message> {
+        let going = self.calls.values().flat_map(|call| match call {
+            Call::Start { messages, .. } | Call::Steer { messages } => messages.as_slice(),
+            _ => &[],
+        });
+        going.chain(&self.waiting).chain(&self.later)
+    }
+
+    /// The folder's skills came, or aren't waited for any longer: what waited for them goes on, with
+    /// those it names.
+    fn skills_known(&mut self, out: &mut Vec<Out>) {
+        if self.held_since.take().is_none() {
+            return;
+        }
+        for message in self.waiting.iter_mut().chain(&mut self.later) {
+            for skill in skill_items(message.words.as_deref().unwrap_or_default(), &self.skills) {
+                if !message.input.contains(&skill) {
+                    message.input.push(skill);
+                }
+            }
+        }
+        // While a turn's request is unanswered, its answer lets them go (`replied`).
+        if !self.calls.values().any(|call| matches!(call, Call::Start { .. })) {
+            self.flush(out);
+        }
+    }
+
+    /// The mode `message` runs in: the one picked now, unless it was sent in one that lets Codex do
+    /// less.
+    fn runs_in(&self, message: &Message) -> CodexChatMode {
+        message.mode.map_or(self.mode, |mode| self.mode.stricter(mode))
+    }
+
+    /// Whether `mode` isn't the one the turn under way runs in.
+    fn mode_moved(&self, mode: CodexChatMode) -> bool {
+        self.applied.approval.as_deref() != Some(self.approval(mode)) || self.applied.writes != Some(self.writes(mode)) || self.applied.plan != (mode == CodexChatMode::Plan)
+    }
+
+    /// The first of `next` that go in one turn start it, a command alone; the rest wait for its end.
+    /// What waited for a turn's end already goes before them.
+    fn go_on(&mut self, next: VecDeque<Message>, out: &mut Vec<Out>) {
+        let mut next: VecDeque<Message> = self.later.drain(..).chain(next).collect();
+        if next.front().is_some_and(|first| first.run.is_some()) {
+            if let Some(command) = next.pop_front() {
+                self.later = next;
+                self.command(&command, out);
+            }
+            return;
+        }
+        // Those sent in another mode wait for a turn of their own.
+        let mode = next.front().map(|first| self.runs_in(first));
+        let apart = next.iter().position(|message| Some(self.runs_in(message)) != mode).map(|at| next.split_off(at));
+        let batch = batch_of(&mut next);
+        next.extend(apart.into_iter().flatten());
+        self.later = next;
+        if !batch.is_empty() {
+            self.start(batch, out);
+        }
+    }
+
+    /// The command `text` is, when it is one alone.
+    fn run_of(&mut self, text: &str) -> Option<Run> {
+        let line = text.trim();
         let (name, rest) = line.strip_prefix('/')?.split_once(char::is_whitespace).map_or((line.trim_start_matches('/'), ""), |(name, rest)| (name, rest.trim()));
-        let request = match name {
-            "compact" if rest.is_empty() => self.rpc("thread/compact/start", json!({ "threadId": thread }), Call::Ignore),
-            "review" => {
-                let target = if rest.is_empty() { json!({ "type": "uncommittedChanges" }) } else { json!({ "type": "custom", "instructions": rest }) };
+        match name {
+            "compact" if rest.is_empty() => Some(Run::Compact),
+            "review" => Some(Run::Review(self.review.take().unwrap_or_else(|| review_target(&self.setup.cwd, rest)))),
+            _ => None,
+        }
+    }
+
+    /// `/compact` and `/review [what]` (`review_target`), typed alone: Codex runs them itself.
+    fn command(&mut self, message: &Message, out: &mut Vec<Out>) {
+        let (Some(thread), Some(run)) = (self.thread.clone(), message.run.clone()) else {
+            return;
+        };
+        let uuid = Some(message.uuid.clone());
+        let compacting = matches!(run, Run::Compact);
+        let request = match run {
+            Run::Compact => self.rpc("thread/compact/start", json!({ "threadId": thread }), Call::Compact { uuid }),
+            Run::Review(target) => {
                 let review = json!({ "threadId": thread, "target": target, "delivery": "inline" });
-                let (mut overrides, applied) = self.overrides();
+                let (mut overrides, applied) = self.overrides(self.runs_in(message));
                 // A null (the effort left to Codex) changes nothing of the thread's.
                 overrides.retain(|_, value| !value.is_null());
                 if overrides.is_empty() {
-                    self.rpc("review/start", review, Call::Ignore)
+                    self.rpc("review/start", review, Call::Ignore { uuid })
                 } else {
                     let mut params = Map::new();
                     params.insert("threadId".into(), json!(thread));
                     params.extend(overrides);
-                    self.rpc("thread/settings/update", Value::Object(params), Call::Review { applied, review })
+                    self.rpc("thread/settings/update", Value::Object(params), Call::Review { applied, review, uuid })
                 }
             }
-            _ => return None,
         };
-        let mut out = Vec::new();
-        self.plan_set_aside(&mut out);
+        self.plan_set_aside(out);
         self.starting = true;
+        self.compacting = compacting;
         out.extend([request, replay(message)]);
-        Some(out)
     }
 
     /// What the next turn runs with that Codex wasn't given yet, as `turn/start` and
     /// `thread/settings/update` take it, and what Codex runs with once it took that.
-    fn overrides(&self) -> (Map<String, Value>, Applied) {
+    fn overrides(&self, mode: CodexChatMode) -> (Map<String, Value>, Applied) {
         let mut params = Map::new();
         let mut now = self.applied.clone();
         let model = self.model.clone().or_else(|| self.applied.model.clone());
@@ -878,17 +1126,17 @@ impl Shim {
             params.insert("effort".into(), json!(self.effort));
             now.effort = self.effort.clone();
         }
-        let approval = self.approval().to_string();
+        let approval = self.approval(mode).to_string();
         if self.applied.approval.as_deref() != Some(approval.as_str()) {
             params.insert("approvalPolicy".into(), json!(approval));
             now.approval = Some(approval);
         }
-        let writes = self.writes();
+        let writes = self.writes(mode);
         if self.applied.writes != Some(writes) {
             params.insert("sandboxPolicy".into(), if writes { self.workspace.clone().unwrap_or_else(workspace_write) } else { json!({ "type": "readOnly", "networkAccess": false }) });
             now.writes = Some(writes);
         }
-        let plan = self.mode == CodexChatMode::Plan;
+        let plan = mode == CodexChatMode::Plan;
         if plan != self.applied.plan || (plan && (now.model != self.applied.model || now.effort != self.applied.effort)) {
             if let Some(model) = model {
                 params.insert("collaborationMode".into(), json!({ "mode": if plan { "plan" } else { "default" }, "settings": { "model": model, "reasoning_effort": self.effort, "developer_instructions": null } }));
@@ -905,7 +1153,7 @@ impl Shim {
             return;
         };
         let input: Vec<Value> = messages.iter().flat_map(|message| message.input.clone()).collect();
-        let (overrides, applied) = self.overrides();
+        let (overrides, applied) = self.overrides(messages.first().map_or(self.mode, |first| self.runs_in(first)));
         let mut params = Map::new();
         params.insert("threadId".into(), json!(thread));
         params.insert("input".into(), Value::Array(input));
@@ -946,7 +1194,8 @@ impl Shim {
         let updates = body.get("updatedPermissions").and_then(Value::as_array).cloned().unwrap_or_default();
         let place = updates.iter().find(|update| update.get("type").and_then(Value::as_str) == Some("addRules")).and_then(|update| update.get("destination")).and_then(Value::as_str).map(str::to_string);
         let refused = if stop { "cancel" } else { "decline" };
-        self.helpers.remove(&id);
+        let helper = self.helpers.remove(&id);
+        let helper = helper.map(|thread| (thread, self.helper_turns.remove(&id)));
         let mut out = Vec::new();
         match card {
             Card::Command { rpc, amendment, session } => {
@@ -969,7 +1218,7 @@ impl Shim {
                 };
                 out.push(Out::Codex(json!({ "id": rpc, "result": { "decision": decision } })));
             }
-            Card::Question { rpc, ids } => {
+            Card::Question { rpc, ids, .. } => {
                 let given = body.pointer("/updatedInput/answers").and_then(Value::as_object).cloned().unwrap_or_default();
                 let mut answers = Map::new();
                 if allow {
@@ -993,7 +1242,7 @@ impl Shim {
                 };
                 out.push(Out::Codex(json!({ "id": rpc, "result": { "action": action, "content": null, "_meta": meta } })));
                 if stop {
-                    self.end_turn(&mut out);
+                    self.end_turn(helper, &mut out);
                 }
             }
             Card::Elicitation { rpc, tool: None } => {
@@ -1005,7 +1254,7 @@ impl Shim {
                 let granted = if allow { permissions } else { json!({}) };
                 out.push(Out::Codex(json!({ "id": rpc, "result": { "permissions": granted, "scope": "turn" } })));
                 if stop {
-                    self.end_turn(&mut out);
+                    self.end_turn(helper, &mut out);
                 }
             }
             Card::Plan { turn } => {
@@ -1022,12 +1271,12 @@ impl Shim {
                     };
                     out.push(self.system("status", json!({ "status": null, "permissionMode": self.mode.word() })));
                     self.start(vec![Message::text(new_uuid(), IMPLEMENT, true)], &mut out);
-                } else if let Some(words) = body.get("message").and_then(Value::as_str).map(str::trim).filter(|words| !words.is_empty() && !stop) {
+                } else if let Some(words) = body.get("message").and_then(Value::as_str).map(str::trim).filter(|words| !words.is_empty() && *words != t!("chatCore.denied") && !stop) {
                     let message = Message::text(new_uuid(), words, false);
                     out.push(replay(&message));
                     self.start(vec![message], &mut out);
                 } else {
-                    self.set_state("idle", &mut out);
+                    self.cards_settled(&mut out);
                 }
                 return out;
             }
@@ -1037,8 +1286,15 @@ impl Shim {
     }
 
     /// A card's Stop where Codex's answer to the card turns down the call alone: the turn is
-    /// interrupted too. A command's and a file change's `cancel` ends it by itself.
-    fn end_turn(&mut self, out: &mut Vec<Out>) {
+    /// interrupted too, the helper's (its thread and turn) when the card was one's. A command's and
+    /// a file change's `cancel` ends it by itself.
+    fn end_turn(&mut self, helper: Option<(String, Option<String>)>, out: &mut Vec<Out>) {
+        if let Some((thread, turn)) = helper {
+            if let Some(turn) = turn {
+                out.push(self.rpc("turn/interrupt", json!({ "threadId": thread, "turnId": turn }), Call::Quiet));
+            }
+            return;
+        }
         let (Some(thread), Some(turn)) = (self.thread.clone(), self.turn.clone()) else {
             return;
         };
@@ -1049,7 +1305,7 @@ impl Shim {
     /// No card left open: the turn under way runs on, and with none (an MCP server's form that
     /// came between turns) nothing waits any more.
     fn cards_settled(&mut self, out: &mut Vec<Out>) {
-        if !self.cards.is_empty() {
+        if self.blocked() {
             return;
         }
         if self.turn.is_some() {
@@ -1057,6 +1313,11 @@ impl Shim {
         } else if !self.starting {
             self.set_state("idle", out);
         }
+    }
+
+    /// Whether a card the turn waits on is open.
+    fn blocked(&self) -> bool {
+        self.cards.values().any(|card| !matches!(card, Card::Question { free: true, .. }))
     }
 
     /* ---------- from Codex ---------- */
@@ -1077,10 +1338,14 @@ impl Shim {
             (Some(method), None) if apart => self.title_heard(&method, &params),
             (Some(method), Some(id)) => {
                 if let Some(thread) = helper {
+                    if let Some(turn) = params.get("turnId").and_then(Value::as_str) {
+                        self.helper_turns.insert(card_of(&id), turn.to_string());
+                    }
                     self.helpers.insert(card_of(&id), thread);
                 }
                 let out = self.request(&method, id, params);
                 self.helpers.retain(|card, _| self.cards.contains_key(card));
+                self.helper_turns.retain(|card, _| self.cards.contains_key(card));
                 out
             }
             (Some(method), None) => match helper {
@@ -1104,7 +1369,7 @@ impl Shim {
     /// no app or plugin.
     fn open_thread(&mut self, others: Option<Map<String, Value>>) -> Out {
         let opening = self.setup.opening.clone();
-        let mut params = json!({ "cwd": self.setup.cwd, "approvalPolicy": self.approval(), "approvalsReviewer": REVIEWER, "sandbox": if self.writes() { "workspace-write" } else { "read-only" } });
+        let mut params = json!({ "cwd": self.setup.cwd, "approvalPolicy": self.approval(self.mode), "approvalsReviewer": REVIEWER, "sandbox": if self.writes(self.mode) { "workspace-write" } else { "read-only" } });
         if let Some(pilot) = &self.setup.pilot {
             let mut servers = others.unwrap_or_default();
             servers.insert(crate::mcp::SERVER_NAME.to_string(), pilot.server.clone());
@@ -1147,6 +1412,8 @@ impl Shim {
                     out.push(self.rpc("config/read", json!({ "includeLayers": false, "cwd": self.setup.cwd }), Call::PilotConfig));
                 } else {
                     out.push(self.open_thread(None));
+                    self.skills_since = Some(Instant::now());
+                    out.push(self.ask_skills());
                 }
             }
             Call::PilotConfig => {
@@ -1297,11 +1564,24 @@ impl Shim {
                 }
             }
             // The thread took the review's settings: the review runs in them.
-            Call::Review { applied, review } => {
+            Call::Review { applied, review, uuid } => {
                 self.applied = applied;
-                out.push(self.rpc("review/start", review, Call::Ignore));
+                out.push(self.rpc("review/start", review, Call::Ignore { uuid }));
             }
-            Call::Ignore | Call::Quiet => {}
+            Call::Skills => {
+                let skills = skills_of(&result);
+                if skills != self.skills {
+                    self.skills = skills;
+                    // Before the core's `initialize` is answered they go with that answer.
+                    if self.init.is_none() {
+                        out.push(self.system("commands_changed", json!({ "commands": self.commands() })));
+                    }
+                }
+                self.skills_since = None;
+                self.finish(&mut out);
+                self.skills_known(&mut out);
+            }
+            Call::Ignore { .. } | Call::Compact { .. } | Call::Quiet => {}
         }
         out
     }
@@ -1405,6 +1685,13 @@ impl Shim {
         if self.back.as_ref().is_some_and(|back| back.since.elapsed() >= BACK_WAIT) {
             self.let_back(&mut out);
         }
+        if self.skills_since.is_some_and(|since| since.elapsed() >= SKILLS_WAIT) {
+            self.skills_since = None;
+            self.finish(&mut out);
+        }
+        if self.held_since.is_some_and(|since| since.elapsed() >= HELD_WAIT) {
+            self.skills_known(&mut out);
+        }
         if let Some(version) = self.asking.as_ref().filter(|asking| asking.since.elapsed() >= TITLE_WAIT).map(|asking| asking.version) {
             self.title_given_up(version, &mut out);
         }
@@ -1497,10 +1784,17 @@ impl Shim {
                     self.title_given_up(version, &mut out);
                 }
             }
+            // A Codex that lists no skills: the chat goes on with those it knew.
+            Call::Skills => {
+                self.skills_since = None;
+                self.finish(&mut out);
+                self.skills_known(&mut out);
+            }
             Call::Quiet => {}
             // A review whose settings the thread refused doesn't run in the old ones.
-            Call::Ignore | Call::Review { .. } => {
+            Call::Ignore { .. } | Call::Compact { .. } | Call::Review { .. } => {
                 self.starting = false;
+                self.compacting = false;
                 self.stop_answered(&mut out);
                 out.push(Out::Core(json!({ "type": "pitwall", "kind": "error", "reason": "codex", "text": text })));
                 // What was sent behind the command goes on without it.
@@ -1512,24 +1806,24 @@ impl Shim {
 
     /// The approval policy the thread's turns ask for: Delta's never asks (`Pilot`), a chat's as
     /// its mode says.
-    fn approval(&self) -> &'static str {
+    fn approval(&self, mode: CodexChatMode) -> &'static str {
         if self.setup.pilot.is_some() {
             "never"
         } else {
-            self.mode.approval()
+            mode.approval()
         }
     }
 
     /// Whether the thread's turns may write: Delta's never, a chat's as its mode says.
-    fn writes(&self) -> bool {
-        self.setup.pilot.is_none() && self.mode.writes()
+    fn writes(&self, mode: CodexChatMode) -> bool {
+        self.setup.pilot.is_none() && mode.writes()
     }
 
     /// The core's `initialize` is answered once the thread and the models are known: with what
     /// the window reads of a Claude process's (`ChatInfo::of_initialize`), the thread's past
     /// before it and its `init` after.
     fn finish(&mut self, out: &mut Vec<Out>) {
-        if !self.ready || self.models.is_none() || self.turns_due {
+        if !self.ready || self.models.is_none() || self.turns_due || self.skills_since.is_some() {
             return;
         }
         let Some(request) = self.init.take() else {
@@ -1539,16 +1833,36 @@ impl Shim {
             out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": std::mem::take(&mut self.history), "older": older_of(self.older.take()) })));
         }
         let models: Vec<Value> = self.models.iter().flatten().filter(|model| model.get("hidden").and_then(Value::as_bool) != Some(true)).filter_map(model_info).collect();
-        let commands: Vec<Value> = COMMANDS.iter().map(|(name, description)| json!({ "name": name, "description": description, "builtin": true })).collect();
         out.push(Self::reply_core(
             &request,
-            json!({ "claude_code_version": self.version, "commands": commands, "agents": [], "models": models, "current_permission_mode": self.mode.word(), "capabilities": ["codex"] }),
+            json!({ "claude_code_version": self.version, "commands": self.commands(), "agents": [], "models": models, "current_permission_mode": self.mode.word(), "capabilities": ["codex"] }),
         ));
         let model = self.model.clone().or_else(|| self.applied.model.clone());
         out.push(self.system("init", json!({ "model": model, "permissionMode": self.mode.word(), "cwd": self.setup.cwd, "tools": [], "mcp_servers": [] })));
         if let Some(title) = self.title.clone() {
             out.push(self.system("session_title_changed", json!({ "title": title })));
         }
+    }
+
+    /// What the chat's slash menu offers of Codex's: its own commands, then the folder's skills.
+    fn commands(&self) -> Vec<Value> {
+        let own = COMMANDS.iter().map(|(name, description)| json!({ "name": name, "description": description, "builtin": true }));
+        own.chain(self.skills.iter().map(|skill| json!({ "name": skill.name, "description": skill.about }))).collect()
+    }
+
+    /// The folder's skills asked again after a reattach: they may have changed meanwhile, or the
+    /// snapshot may be of a Pitwall that asked for none.
+    fn ask_skills_back(&mut self) -> Option<Out> {
+        if self.thread.is_none() || self.setup.pilot.is_some() {
+            return None;
+        }
+        self.calls.insert(SKILLS_BACK_ID, Call::Skills);
+        Some(Out::Codex(json!({ "id": SKILLS_BACK_ID, "method": "skills/list", "params": { "cwds": [self.setup.cwd] } })))
+    }
+
+    fn ask_skills(&mut self) -> Out {
+        let cwd = self.setup.cwd.clone();
+        self.rpc("skills/list", json!({ "cwds": [cwd] }), Call::Skills)
     }
 
     /// An interrupt that came while the turn started goes to Codex once the turn has its id;
@@ -1575,23 +1889,31 @@ impl Shim {
     }
 
     /// What waited for the turn's id goes into it; what waited for its end starts the next. Nothing
-    /// goes into a turn being stopped: it waits for that turn's end.
+    /// goes into a turn being stopped: it waits for that turn's end; nor before the folder's skills
+    /// are known, while a message waits for them.
     fn flush(&mut self, out: &mut Vec<Out>) {
-        if self.starting || (self.stopping && self.turn.is_some()) {
+        if self.starting || (self.stopping && self.turn.is_some()) || self.held_since.is_some() {
             return;
         }
         let waiting = std::mem::take(&mut self.waiting);
         match (self.thread.clone(), self.turn.clone()) {
-            (Some(thread), Some(turn)) if !waiting.is_empty() => {
-                let input: Vec<Value> = waiting.iter().flat_map(|message| message.input.clone()).collect();
-                out.push(self.rpc("turn/steer", json!({ "threadId": thread, "expectedTurnId": turn, "input": input }), Call::Steer { messages: waiting }));
+            // Another mode was picked while the turn started, or a command stands among them, which
+            // runs between turns: they wait for the next one.
+            (Some(thread), Some(turn)) => {
+                let mut waiting = VecDeque::from(waiting);
+                if let Some(at) = waiting.iter().position(|message| message.run.is_some() || self.mode_moved(self.runs_in(message))) {
+                    waiting.split_off(at).into_iter().rev().for_each(|message| self.later.push_front(message));
+                }
+                while !waiting.is_empty() {
+                    let messages = batch_of(&mut waiting);
+                    let input: Vec<Value> = messages.iter().flat_map(|message| message.input.clone()).collect();
+                    out.push(self.rpc("turn/steer", json!({ "threadId": thread, "expectedTurnId": turn, "input": input }), Call::Steer { messages }));
+                }
             }
             (_, None) => {
-                let mut next = waiting;
+                let mut next = VecDeque::from(waiting);
                 next.extend(self.later.drain(..));
-                if !next.is_empty() {
-                    self.start(next, out);
-                }
+                self.go_on(next, out);
             }
             _ => {}
         }
@@ -1605,7 +1927,33 @@ impl Shim {
                 let decisions = params.get("availableDecisions").and_then(Value::as_array).cloned().unwrap_or_default();
                 let amendment = decisions.iter().find_map(|decision| decision.pointer("/acceptWithExecpolicyAmendment/execpolicy_amendment").cloned()).or_else(|| params.get("proposedExecpolicyAmendment").cloned().filter(|_| decisions.is_empty()));
                 let session = decisions.is_empty() || decisions.iter().any(|decision| decision.as_str() == Some("acceptForSession"));
-                let mut request = json!({ "subtype": "can_use_tool", "tool_name": "Bash", "input": { "command": command_of(&params) }, "tool_use_id": params.get("itemId") });
+                // An answer Codex doesn't offer is never given it, so a request with no plain yes is
+                // turned down, and the chat says so.
+                let offered = |word: &str| decisions.is_empty() || decisions.iter().any(|decision| decision.as_str() == Some(word));
+                if !offered("accept") {
+                    let no = if offered("decline") { "decline" } else { "cancel" };
+                    let text = t!("chatCore.codex.unserved");
+                    return vec![Out::Codex(json!({ "id": id, "result": { "decision": no } })), self.system("informational", json!({ "level": "warning", "content": text }))];
+                }
+                // What the yes allows beside the command: shown with it, all of it.
+                let mut input = json!({ "command": command_of(&params) });
+                if let Some(kind) = params.get("kind").and_then(Value::as_str).filter(|kind| *kind != "command") {
+                    input["kind"] = json!(kind);
+                }
+                if let Some(cwd) = params.get("cwd").and_then(Value::as_str).filter(|cwd| *cwd != self.setup.cwd) {
+                    input["cwd"] = json!(cwd);
+                }
+                for (key, asked) in [("network", "networkApprovalContext"), ("permissions", "additionalPermissions")] {
+                    if let Some(asked) = params.get(asked).filter(|asked| !asked.is_null()) {
+                        input[key] = asked.clone();
+                    }
+                }
+                let mut request = json!({ "subtype": "can_use_tool", "tool_name": "Bash", "input": input });
+                // One of several approvals of the same command's row asks about a part of it: the
+                // card is its own, never that row's.
+                if params.get("approvalId").is_none_or(Value::is_null) {
+                    request["tool_use_id"] = json!(params.get("itemId"));
+                }
                 if let Some(reason) = params.get("reason").and_then(Value::as_str) {
                     request["decision_reason"] = json!(reason);
                 }
@@ -1626,7 +1974,11 @@ impl Shim {
             }
             "item/fileChange/requestApproval" => {
                 let item = params.get("itemId").and_then(Value::as_str).unwrap_or_default();
-                let changes = self.changes.get(item).cloned().unwrap_or_else(|| json!([]));
+                // Changes the card couldn't show are never allowed.
+                let Some(changes) = self.changes.get(item).filter(|changes| changes.as_array().is_some_and(|changes| !changes.is_empty())).cloned() else {
+                    let text = t!("chatCore.codex.unserved");
+                    return vec![Out::Codex(json!({ "id": id, "result": { "decision": "decline" } })), self.system("informational", json!({ "level": "warning", "content": text }))];
+                };
                 let mut request = json!({ "subtype": "can_use_tool", "tool_name": "ApplyPatch", "input": { "changes": changes }, "tool_use_id": item, "permission_suggestions": [{ "type": "addRules", "behavior": "allow", "rules": [{ "toolName": "Edit" }], "destination": "session" }], "places": ["session"] });
                 if let Some(reason) = params.get("reason").and_then(Value::as_str) {
                     request["decision_reason"] = json!(reason);
@@ -1635,21 +1987,33 @@ impl Shim {
                 request
             }
             "item/tool/requestUserInput" => {
-                let mut ids = Vec::new();
+                let mut ids: Vec<(String, String)> = Vec::new();
+                let free = params.get("isBlocking").and_then(Value::as_bool) == Some(false);
                 let questions: Vec<Value> = params
                     .get("questions")
                     .and_then(Value::as_array)
                     .into_iter()
                     .flatten()
                     .map(|question| {
-                        let text = question.get("question").and_then(Value::as_str).unwrap_or_default().to_string();
+                        // Answers come back by the question's words: two that read the same are told apart.
+                        let asked = question.get("question").and_then(Value::as_str).unwrap_or_default();
+                        let mut text = asked.to_string();
+                        let mut nth = 1;
+                        while ids.iter().any(|(known, _)| *known == text) {
+                            nth += 1;
+                            text = format!("{asked} ({nth})");
+                        }
                         ids.push((text.clone(), question.get("id").and_then(Value::as_str).unwrap_or_default().to_string()));
                         let options: Vec<Value> = question.get("options").and_then(Value::as_array).into_iter().flatten().map(|option| json!({ "label": option.get("label"), "description": option.get("description") })).collect();
                         json!({ "question": text, "header": question.get("header"), "options": options, "multiSelect": false })
                     })
                     .collect();
-                self.cards.insert(card.clone(), Card::Question { rpc: id, ids });
-                json!({ "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": { "questions": questions }, "tool_use_id": params.get("itemId") })
+                self.cards.insert(card.clone(), Card::Question { rpc: id, ids, free });
+                let mut request = json!({ "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": { "questions": questions }, "tool_use_id": params.get("itemId") });
+                if free {
+                    request["non_blocking"] = json!(true);
+                }
+                request
             }
             "mcpServer/elicitation/request" => match mcp_approval(&params, self.setup.pilot.is_none()) {
                 Some((request, keeps)) => {
@@ -1679,8 +2043,14 @@ impl Shim {
         // The card is Codex's: its "no" takes no words, and "always" goes to the places it names.
         let mut request = request;
         request["agent"] = json!("codex");
+        // A helper's outlives the chat's turn, in the core as here.
+        if let Some(thread) = self.helpers.get(&card) {
+            request["agent_id"] = json!(thread);
+        }
         out.push(Out::Core(json!({ "type": "control_request", "request_id": card, "request": request })));
-        self.set_state("requires_action", &mut out);
+        if self.blocked() {
+            self.set_state("requires_action", &mut out);
+        }
         out
     }
 
@@ -1692,21 +2062,35 @@ impl Shim {
             "item/started" if params.pointer("/item/type").and_then(Value::as_str) == Some("fileChange") => {
                 if let (Some(item), Some(changes)) = (params.pointer("/item/id").and_then(Value::as_str), params.pointer("/item/changes")) {
                     self.changes.insert(item.to_string(), changes.clone());
+                    self.helper_changes.insert(item.to_string(), thread.to_string());
                 }
                 Vec::new()
             }
             "item/completed" => {
                 if let Some(item) = params.pointer("/item/id").and_then(Value::as_str) {
                     self.changes.remove(item);
+                    self.helper_changes.remove(item);
                 }
                 Vec::new()
             }
-            "item/fileChange/patchUpdated" | "serverRequest/resolved" => self.notification(method, params),
+            "item/fileChange/patchUpdated" => {
+                if let Some(item) = params.get("itemId").and_then(Value::as_str) {
+                    self.helper_changes.insert(item.to_string(), thread.to_string());
+                }
+                self.notification(method, params)
+            }
+            "serverRequest/resolved" => self.notification(method, params),
             "turn/completed" | "thread/closed" => {
-                let gone: Vec<String> = self.helpers.iter().filter(|(_, of)| *of == thread).map(|(card, _)| card.clone()).collect();
+                let gone: Vec<String> = self.helpers.iter().filter(|(_, of)| *of == thread).map(|(card, _)| card.clone()).filter(|card| method == "thread/closed" || !matches!(self.cards.get(card), Some(Card::Question { free: true, .. }))).collect();
                 let mut out = Vec::new();
+                let items: Vec<String> = self.helper_changes.iter().filter(|(_, of)| *of == thread).map(|(item, _)| item.clone()).collect();
+                for item in items {
+                    self.helper_changes.remove(&item);
+                    self.changes.remove(&item);
+                }
                 for card in gone {
                     self.helpers.remove(&card);
+                    self.helper_turns.remove(&card);
                     if self.cards.remove(&card).is_some() {
                         out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": card })));
                         self.cards_settled(&mut out);
@@ -1724,8 +2108,10 @@ impl Shim {
             "turn/started" => {
                 self.starting = false;
                 self.turn = params.pointer("/turn/id").and_then(Value::as_str).map(str::to_string);
-                self.set_state(if self.cards.is_empty() { "running" } else { "requires_action" }, &mut out);
-                if !self.stop_due(&mut out) {
+                self.set_state(if self.blocked() { "requires_action" } else { "running" }, &mut out);
+                // What the turn runs in is known with its request's answer, which lets the rest go.
+                let answered = !self.calls.values().any(|call| matches!(call, Call::Start { .. }));
+                if !self.stop_due(&mut out) && answered {
                     self.flush(&mut out);
                 }
             }
@@ -1740,6 +2126,28 @@ impl Shim {
                 let turn = params.get("turnId").and_then(Value::as_str).unwrap_or_default().to_string();
                 if let Some(item) = params.get("item") {
                     self.item_completed(item, &turn, &mut out);
+                }
+            }
+            // A command's output as it comes: the core keeps the latest of it alone, until its result
+            // (`OUTPUT_LIVE` in `core/chat.rs`), and the shim none.
+            "item/commandExecution/outputDelta" => {
+                if let (Some(item), Some(delta)) = (params.get("itemId").and_then(Value::as_str), params.get("delta").and_then(Value::as_str)) {
+                    out.push(Out::Core(json!({ "type": "tool_progress", "tool_use_id": item, "tool_name": "Bash", "output": super::wire::strip_ansi(tail(delta, OUTPUT_MAX)) })));
+                }
+            }
+            // What an MCP tool says of how far it is.
+            "item/mcpToolCall/progress" => {
+                if let (Some(item), Some(message)) = (params.get("itemId").and_then(Value::as_str), params.get("message").and_then(Value::as_str).and_then(plain)) {
+                    let message: String = message.chars().take(PROGRESS_CHARS).collect();
+                    out.push(Out::Core(json!({ "type": "tool_progress", "tool_use_id": item, "tool_name": "mcp", "message": message })));
+                }
+            }
+            "skills/changed" if self.setup.pilot.is_none() => out.push(self.ask_skills()),
+            // Codex went on with another model than the one asked for.
+            "model/rerouted" => {
+                if let (Some(from), Some(to)) = (params.get("fromModel").and_then(Value::as_str), params.get("toModel").and_then(Value::as_str)) {
+                    let text = t!("chatCore.codex.rerouted", from = self.model_name(from), to = self.model_name(to));
+                    out.push(self.system("informational", json!({ "level": "warning", "content": text })));
                 }
             }
             "item/agentMessage/delta" => self.delta(&params, Stream::Text, &mut out),
@@ -1783,6 +2191,9 @@ impl Shim {
             "thread/tokenUsage/updated" => {
                 if let Some(window) = params.pointer("/tokenUsage/modelContextWindow").and_then(Value::as_u64) {
                     self.window = Some(window);
+                }
+                if let Some(used) = params.pointer("/tokenUsage/last/totalTokens").and_then(Value::as_u64) {
+                    self.used = Some(used);
                 }
                 if let Some(last) = params.pointer("/tokenUsage/last") {
                     let number = |key: &str| last.get(key).and_then(Value::as_u64).unwrap_or(0);
@@ -1839,6 +2250,12 @@ impl Shim {
         out
     }
 
+    /// The name Codex lists the model `id` by, else the id.
+    fn model_name(&self, id: &str) -> String {
+        let listed = self.models.iter().flatten().find(|model| ["id", "model"].iter().any(|key| model.get(key).and_then(Value::as_str) == Some(id)));
+        listed.and_then(|model| model.get("displayName")).and_then(Value::as_str).unwrap_or(id).to_string()
+    }
+
     /// The turn ended: what streams is closed, its cards are gone, the result told; a plan it
     /// proposed is a row of the chat's (an `ExitPlanMode` call, as Claude's), which in plan mode
     /// waits for its yes, and what was queued for its end starts.
@@ -1852,8 +2269,9 @@ impl Shim {
             out.push(stream(json!({ "type": "content_block_stop", "index": 0 })));
             out.push(stream(json!({ "type": "message_stop" })));
         }
-        // A helper's card stays: its thread runs on, and waits for the answer.
-        let (kept, gone): (HashMap<_, _>, HashMap<_, _>) = std::mem::take(&mut self.cards).into_iter().partition(|(card, _)| self.helpers.contains_key(card));
+        // A helper's card stays: its thread runs on, and waits for the answer. So do questions the
+        // turn didn't wait for.
+        let (kept, gone): (HashMap<_, _>, HashMap<_, _>) = std::mem::take(&mut self.cards).into_iter().partition(|(id, card)| self.helpers.contains_key(id) || matches!(card, Card::Question { free: true, .. }));
         self.cards = kept;
         for (card, was) in gone {
             out.push(Out::Core(json!({ "type": "control_cancel_request", "request_id": card })));
@@ -1862,7 +2280,8 @@ impl Shim {
                 out.push(Out::Core(tool_result(&turn, &card, "", true, Value::Null)));
             }
         }
-        self.changes.clear();
+        self.changes.retain(|item, _| self.helper_changes.contains_key(item));
+        self.compacting = false;
         self.begun.clear();
         if let Some(turn) = turn_id.as_str() {
             self.shown_in(turn).whole = true;
@@ -1901,7 +2320,7 @@ impl Shim {
             result["modelUsage"] = json!({ model: { "contextWindow": window } });
         }
         out.push(Out::Core(result));
-        self.set_state(if self.cards.is_empty() { "idle" } else { "requires_action" }, out);
+        self.set_state(if self.blocked() { "requires_action" } else { "idle" }, out);
         match plan {
             Some((card, plan)) if status == "completed" && self.mode == CodexChatMode::Plan && self.later.is_empty() => {
                 self.cards.insert(card.clone(), Card::Plan { turn: turn_id });
@@ -1970,7 +2389,7 @@ impl Shim {
                 self.written = true;
                 self.name_thread(out);
             }
-            "contextCompaction" => out.push(self.system("compact_boundary", json!({ "compact_metadata": { "trigger": "manual" } }))),
+            "contextCompaction" => out.push(self.system("compact_boundary", json!({ "compact_metadata": { "trigger": if self.compacting { "manual" } else { "auto" } } }))),
             "exitedReviewMode" => {
                 if let Some(frame) = said(item, &turn) {
                     out.push(Out::Core(frame));
@@ -1979,6 +2398,10 @@ impl Shim {
             _ => {
                 if kind == "fileChange" {
                     self.changes.remove(&id);
+                }
+                // What a search looked for, or the picture's prompt, is known only once it is done.
+                if matches!(kind, "webSearch" | "imageGeneration") {
+                    out.extend(tool_uses(item, &turn).into_iter().map(Out::Core));
                 }
                 out.extend(tool_results(item, &turn).into_iter().map(Out::Core));
             }
@@ -2038,16 +2461,68 @@ fn tool_result(turn: &Value, id: &str, text: &str, error: bool, data: Value) -> 
     frame
 }
 
-/// What a command item ran, as it reads: Codex's own words for it when it parsed one command,
-/// else the line it ran.
+/// What a command item ran, or a request asks to run: the line itself, out of the shell Codex runs
+/// it through, never Codex's own reading of it, which may leave a part out.
 fn command_of(item: &Value) -> String {
-    let actions = item.get("commandActions").and_then(Value::as_array);
-    match actions.map(Vec::as_slice) {
-        Some([one]) => one.get("command").and_then(Value::as_str).map(str::to_string),
-        _ => None,
+    if let Some(line) = item.get("command").and_then(Value::as_str).filter(|line| !line.is_empty()) {
+        return unwrapped(line).unwrap_or_else(|| line.to_string());
     }
-    .or_else(|| item.get("command").and_then(Value::as_str).map(str::to_string))
-    .unwrap_or_default()
+    let actions: Vec<&str> = item.get("commandActions").and_then(Value::as_array).into_iter().flatten().filter_map(|action| action.get("command").and_then(Value::as_str)).collect();
+    actions.join("\n")
+}
+
+/// The script of a line that is one of the system's shells given it alone (`/bin/zsh -lc 'npm
+/// test'`); none for any other line (a program of the project's by a shell's name is no shell), or
+/// one whose quoting leaves anything to the shell.
+fn unwrapped(line: &str) -> Option<String> {
+    let (shell, rest) = line.split_once(' ')?;
+    let (folder, name) = shell.rsplit_once('/')?;
+    if !["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"].contains(&folder) || !matches!(Some(name), Some("sh" | "bash" | "zsh" | "dash" | "ksh" | "fish")) {
+        return None;
+    }
+    let mut word = rest.strip_prefix("-lc ").or_else(|| rest.strip_prefix("-c "))?.chars();
+    let mut script = String::new();
+    while let Some(next) = word.next() {
+        match next {
+            '\'' => loop {
+                match word.next()? {
+                    '\'' => break,
+                    inner => script.push(inner),
+                }
+            },
+            '"' => loop {
+                match word.next()? {
+                    '"' => break,
+                    '\\' => match word.next()? {
+                        escaped @ ('$' | '`' | '"' | '\\') => script.push(escaped),
+                        '\n' => {}
+                        other => script.extend(['\\', other]),
+                    },
+                    '$' | '`' => return None,
+                    inner => script.push(inner),
+                }
+            },
+            '\\' => script.push(word.next()?),
+            plain if plain.is_alphanumeric() || "_-./:@%+=,".contains(plain) => script.push(plain),
+            _ => return None,
+        }
+    }
+    (!script.is_empty()).then_some(script)
+}
+
+/// The messages at the front of `next` that one request may carry: up to a command, and as many as
+/// fit the holder's line (`BATCH_BYTES`), one at least.
+fn batch_of(next: &mut VecDeque<Message>) -> Vec<Message> {
+    let mut batch = Vec::new();
+    let mut weight = 0;
+    while let Some(message) = next.front().filter(|message| message.run.is_none()) {
+        weight += message.weight();
+        if !batch.is_empty() && weight > BATCH_BYTES {
+            break;
+        }
+        batch.extend(next.pop_front());
+    }
+    batch
 }
 
 /// The last `max` bytes of `text`, on a character's edge.
@@ -2063,8 +2538,9 @@ fn tail(text: &str, max: usize) -> &str {
 }
 
 /// The calls an item stands for: a command is a `Bash`, a file change one `Edit` or `Write` per
-/// file, an MCP tool `mcp__server__tool`, a subagent an `Agent`, a search a `WebSearch`, a picture
-/// looked at a `Read`.
+/// file, an MCP tool `mcp__server__tool`, a subagent an `Agent`, a search a `WebSearch`, a page it
+/// opened or looked through a `WebFetch`, a picture looked at a `Read`, one it drew an
+/// `ImageGeneration`.
 fn tool_uses(item: &Value, turn: &Value) -> Vec<Value> {
     let id = item.get("id").and_then(Value::as_str).unwrap_or_default();
     let text = |key: &str| item.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -2089,7 +2565,20 @@ fn tool_uses(item: &Value, turn: &Value) -> Vec<Value> {
             let description: String = prompt.lines().next().unwrap_or_default().chars().take(120).collect();
             vec![tool_use(turn, id, "Agent", json!({ "description": description, "prompt": prompt, "subagent_type": item.get("model") }))]
         }
-        "webSearch" => vec![tool_use(turn, id, "WebSearch", json!({ "query": text("query") }))],
+        "webSearch" => {
+            let said = |key: &str| item.pointer(&format!("/action/{key}")).and_then(Value::as_str).filter(|said| !said.is_empty());
+            let (name, input) = match (item.pointer("/action/type").and_then(Value::as_str), said("url")) {
+                (Some("openPage"), Some(url)) => ("WebFetch", json!({ "url": url })),
+                (Some("findInPage"), Some(url)) => ("WebFetch", json!({ "url": url, "pattern": said("pattern") })),
+                _ => {
+                    let queries: Vec<&str> = item.pointer("/action/queries").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+                    let query = said("query").map(str::to_string).or_else(|| (!queries.is_empty()).then(|| queries.join(", "))).unwrap_or_else(|| text("query"));
+                    ("WebSearch", json!({ "query": query }))
+                }
+            };
+            vec![tool_use(turn, id, name, input)]
+        }
+        "imageGeneration" => vec![tool_use(turn, id, "ImageGeneration", json!({ "prompt": text("revisedPrompt") }))],
         "imageView" => vec![tool_use(turn, id, "Read", json!({ "file_path": text("path") }))],
         _ => Vec::new(),
     }
@@ -2140,9 +2629,125 @@ fn tool_results(item: &Value, turn: &Value) -> Vec<Value> {
             let failed = item.get("status").and_then(Value::as_str) == Some("failed");
             vec![tool_result(turn, id, "", failed, Value::Null)]
         }
+        // The picture itself, and where Codex saved it.
+        "imageGeneration" => {
+            let failed = item.get("failure").is_some_and(|failure| !failure.is_null()) || item.get("status").and_then(Value::as_str) == Some("failed");
+            let mut result = tool_result(turn, id, "", failed, Value::Null);
+            let mut content = Vec::new();
+            if let Some(path) = item.get("savedPath").and_then(Value::as_str) {
+                content.push(json!({ "type": "text", "text": path }));
+            }
+            if let Some(data) = item.get("result").and_then(Value::as_str).filter(|data| !data.is_empty()) {
+                content.push(json!({ "type": "image", "source": { "type": "base64", "media_type": picture_type(data), "data": data } }));
+            }
+            result["message"]["content"][0]["content"] = Value::Array(content);
+            vec![result]
+        }
         "webSearch" | "imageView" => vec![tool_result(turn, id, "", false, Value::Null)],
         _ => Vec::new(),
     }
+}
+
+/// The kind of the picture `data` holds (base64), by how its bytes begin.
+fn picture_type(data: &str) -> &'static str {
+    match data {
+        data if data.starts_with("/9j/") => "image/jpeg",
+        data if data.starts_with("UklGR") => "image/webp",
+        _ => "image/png",
+    }
+}
+
+/// What stands after `/review` in a message that is that command alone.
+fn review_asked(frame: &Value) -> Option<String> {
+    let own: Vec<&Value> = frame.pointer("/message/content")?.as_array()?.iter().filter(|block| !block.get("text").and_then(Value::as_str).is_some_and(super::wire::is_carry)).collect();
+    let [block] = own.as_slice() else {
+        return None;
+    };
+    let rest = block.get("text")?.as_str()?.trim().strip_prefix("/review")?;
+    (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim().to_string())
+}
+
+/// What `/review` with `rest` after it looks at: what isn't committed yet, a commit of the
+/// project's by its id, what the branch at hand changed from another by its name, else what the
+/// user's own words say.
+fn review_target(cwd: &str, rest: &str) -> Value {
+    if rest.is_empty() {
+        return json!({ "type": "uncommittedChanges" });
+    }
+    let git = |args: &[&str]| {
+        let output = crate::process::output_within(crate::git::read_command(cwd).args(args), crate::git::LOOKUP_LIMIT).ok()?;
+        output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
+    };
+    if !rest.contains(char::is_whitespace) && !rest.starts_with('-') {
+        if (7..=40).contains(&rest.len()) && rest.chars().all(|c| c.is_ascii_hexdigit()) {
+            if let Some(sha) = git(&["rev-parse", "--verify", "--quiet", &format!("{rest}^{{commit}}")]).filter(|sha| !sha.is_empty()) {
+                return json!({ "type": "commit", "sha": sha, "title": null });
+            }
+        }
+        if ["heads", "remotes"].iter().any(|kind| git(&["show-ref", "--verify", "--quiet", &format!("refs/{kind}/{rest}")]).is_some()) {
+            return json!({ "type": "baseBranch", "branch": rest });
+        }
+    }
+    json!({ "type": "custom", "instructions": rest })
+}
+
+/// The skills of a `skills/list` answer the chat can offer: those switched on, whose name can be
+/// typed as a slash word and is no command's, each name once (Codex lists the nearest first).
+fn skills_of(result: &Value) -> Vec<Skill> {
+    let mut skills: Vec<Skill> = Vec::new();
+    let listed = result.get("data").and_then(Value::as_array).into_iter().flatten().filter_map(|entry| entry.get("skills").and_then(Value::as_array)).flatten();
+    for skill in listed.filter(|skill| skill.get("enabled").and_then(Value::as_bool) != Some(false)) {
+        let word = |at: &str| skill.pointer(at).and_then(Value::as_str).filter(|word| !word.trim().is_empty());
+        let (Some(name), Some(path)) = (word("/name"), word("/path")) else {
+            continue;
+        };
+        if TAKEN.contains(&name) || !name.chars().all(in_name) || skills.iter().any(|known| known.name == name) {
+            continue;
+        }
+        let about = word("/interface/shortDescription").or_else(|| word("/shortDescription")).or_else(|| word("/description")).unwrap_or_default();
+        skills.push(Skill { name: name.to_string(), path: path.to_string(), about: super::wire::strip_ansi(about).lines().next().unwrap_or_default().chars().take(300).collect() });
+    }
+    skills
+}
+
+/// A character of a slash word's name (`SLASH_WORD` in `src/lib/chat/composer.ts`).
+fn in_name(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '-' | ':')
+}
+
+/// The skills `text` names as slash words, each once, as the message's input takes them: what the
+/// composer draws as a skill (`skillMarks` in `src/lib/chat/composer.ts`) is what goes. `text` is
+/// what the user typed alone (`ChatOutgoing::words`).
+fn skill_items(text: &str, skills: &[Skill]) -> Vec<Value> {
+    let mut named: Vec<&Skill> = Vec::new();
+    for word in names(text) {
+        if let Some(skill) = skills.iter().find(|skill| skill.name == word) {
+            if !named.contains(&skill) {
+                named.push(skill);
+            }
+        }
+    }
+    named.iter().map(|skill| json!({ "type": "skill", "name": skill.name, "path": skill.path })).collect()
+}
+
+/// The words of `text` that stand as a slash command does.
+fn names(text: &str) -> Vec<&str> {
+    let mut words = Vec::new();
+    for (at, _) in text.match_indices('/') {
+        if !text[..at].chars().next_back().is_none_or(|before| before.is_whitespace() || matches!(before, '(' | '[')) {
+            continue;
+        }
+        let rest = &text[at + 1..];
+        let word = rest[..rest.find(|c| !in_name(c)).unwrap_or(rest.len())].trim_end_matches(':');
+        let after = rest[word.len()..].chars().next();
+        if !after.is_none_or(|after| after.is_whitespace() || ".,;:!?)]\"'’”".contains(after)) {
+            continue;
+        }
+        if !word.is_empty() {
+            words.push(word);
+        }
+    }
+    words
 }
 
 /// The hunks of a file change as the window draws an edit (`structuredPatch`): a new file every
@@ -2230,6 +2835,8 @@ fn older_of(cursor: Option<String>) -> Value {
 fn past_turn(turn: &Value) -> Vec<Value> {
     let id = turn.get("id").cloned().unwrap_or(Value::Null);
     let mut frames = Vec::new();
+    // A turn without a message of the user's is their own `/compact`.
+    let asked = turn.get("items").and_then(Value::as_array).into_iter().flatten().any(|item| item.get("type").and_then(Value::as_str) == Some("userMessage"));
     for item in turn.get("items").and_then(Value::as_array).into_iter().flatten() {
         match item.get("type").and_then(Value::as_str).unwrap_or_default() {
             "userMessage" => {
@@ -2264,10 +2871,15 @@ fn past_turn(turn: &Value) -> Vec<Value> {
                     frames.push(tool_use(&id, &call, "ExitPlanMode", json!({ "plan": plan })));
                 }
             }
-            "contextCompaction" => frames.push(json!({ "type": "system", "subtype": "compact_boundary", "compact_metadata": { "trigger": "auto" } })),
+            "contextCompaction" => frames.push(json!({ "type": "system", "subtype": "compact_boundary", "compact_metadata": { "trigger": if asked { "auto" } else { "manual" } } })),
             _ => {
                 frames.extend(tool_uses(item, &id));
-                frames.extend(tool_results(item, &id));
+                let mut results = tool_results(item, &id);
+                // A picture it drew is shown as it is drawn; the past says where it was saved.
+                for content in results.iter_mut().filter_map(|frame| frame.pointer_mut("/message/content")) {
+                    super::wire::drop_media(content);
+                }
+                frames.extend(results);
             }
         }
     }
@@ -2355,11 +2967,9 @@ fn workspace_write() -> Value {
 }
 
 /// The card a request of Codex's is in the window, by the request's id.
+/// As JSON writes the id, so that `7` and `"7"` are two cards.
 fn card_of(id: &Value) -> String {
-    match id {
-        Value::String(id) => format!("codex-{id}"),
-        other => format!("codex-{other}"),
-    }
+    format!("codex-{id}")
 }
 
 /* ---------- a reattach ---------- */
@@ -2370,7 +2980,7 @@ fn card_of(id: &Value) -> String {
 /// past) or a plan (its row comes at the turn's end).
 fn drawn(item: &Value) -> bool {
     match item.get("type").and_then(Value::as_str).unwrap_or_default() {
-        "agentMessage" | "contextCompaction" | "commandExecution" | "fileChange" | "mcpToolCall" | "dynamicToolCall" | "webSearch" | "imageView" => true,
+        "agentMessage" | "contextCompaction" | "commandExecution" | "fileChange" | "mcpToolCall" | "dynamicToolCall" | "webSearch" | "imageView" | "imageGeneration" => true,
         "collabAgentToolCall" => item.get("tool").and_then(Value::as_str) == Some("spawnAgent"),
         "exitedReviewMode" => said(item, &Value::Null).is_some(),
         _ => false,
@@ -2557,6 +3167,7 @@ impl Codex {
         if sent || wired.due() {
             wired.mark();
         }
+        wired.reached();
     }
 
     /// A line the shim wrote to Codex and its note, the log's entry `seq`: the echo of what it just
@@ -2564,11 +3175,21 @@ impl Codex {
     pub fn written(&self, line: &[u8], note: Option<&[u8]>, seq: u64) {
         let mut wired = lock(&self.wired);
         wired.shim.seq = wired.shim.seq.max(seq);
+        wired.asked_before(line, note);
         let out = wired.shim.written(line, note);
         wired.send(out);
         if wired.due() {
             wired.mark();
         }
+        wired.reached();
+    }
+
+    /// The log's entry `seq` was read, whatever it was: a replay ends once it reached the entry the
+    /// holder's log ended at as the core attached.
+    pub fn seen(&self, seq: u64) {
+        let mut wired = lock(&self.wired);
+        wired.shim.seq = wired.shim.seq.max(seq);
+        wired.reached();
     }
 
     /// A checkpoint is marked now (a quit that leaves Codex running): nothing once Codex ended.
@@ -2590,6 +3211,7 @@ impl Codex {
         wired.send(out);
         wired.core = None;
         wired.codex = None;
+        wired.replay = None;
     }
 }
 
@@ -2601,6 +3223,18 @@ struct Wired {
     core: Option<mpsc::Sender<Value>>,
     /// The seq of the last checkpoint marked.
     marked: u64,
+    replay: Option<Replay>,
+}
+
+/// A reattach's replay under way, until the shim read the holder's log through `until`, the entry
+/// it ended at as the core attached: the lines the shim would write to Codex meanwhile, each with
+/// its note, held, since the log may hold them written already (a crash before the checkpoint after
+/// them), and the core's lines, read once the replay is over, with what a `/review` among them
+/// looks at.
+struct Replay {
+    until: u64,
+    held: Vec<(Value, Option<Vec<u8>>)>,
+    core: Vec<(String, Option<Value>)>,
 }
 
 impl Wired {
@@ -2612,7 +3246,9 @@ impl Wired {
                 Out::Codex(line) => {
                     let request = line.get("method").and(line.get("id")).and_then(Value::as_u64);
                     let note = request.and_then(|id| self.shim.calls.get(&id)).and_then(note_of);
-                    if let Some(codex) = &self.codex {
+                    if let Some(replay) = self.replay.as_mut() {
+                        replay.held.push((line, note));
+                    } else if let Some(codex) = &self.codex {
                         let _ = codex.send(ToCodex { line: line.to_string(), note });
                     }
                 }
@@ -2625,6 +3261,122 @@ impl Wired {
         }
     }
 
+    /// During a replay, a line the log holds: written already, so the one the shim held for it isn't
+    /// again. The log's own id for a request stands: another held under it gets a new one, and where
+    /// the log's turn took other messages than the held one would, those left over wait on.
+    fn asked_before(&mut self, line: &[u8], note: Option<&[u8]>) {
+        let (Some(replay), Ok(written)) = (self.replay.as_mut(), serde_json::from_slice::<Value>(line)) else {
+            return;
+        };
+        let request = written.get("method").and(written.get("id")).and_then(Value::as_u64);
+        let Some(id) = request else {
+            if let Some(at) = replay.held.iter().position(|(held, _)| *held == written) {
+                replay.held.remove(at);
+            }
+            return;
+        };
+        let shim = &mut self.shim;
+        if id >= BACK_ID {
+            return;
+        }
+        let own = replay.held.iter().position(|(held, _)| held.get("method") == written.get("method") && held.get("params") == written.get("params")).map(|at| replay.held.remove(at).0);
+        let mut call = own.as_ref().and_then(|own| own.get("id")).and_then(Value::as_u64).and_then(|own| shim.calls.remove(&own));
+        if own.is_none() && id < shim.next && replay.held.iter().any(|(held, _)| held.get("id") == written.get("id")) {
+            call = note.and_then(|note| call_of(note, &written));
+            if let Some(Call::Start { messages, .. } | Call::Steer { messages }) = &call {
+                let taken: Vec<String> = messages.iter().map(|message| message.uuid.clone()).collect();
+                let calls = &mut shim.calls;
+                let mut left = Vec::new();
+                replay.held.retain(|(held, _)| {
+                    let Some(held) = held.get("method").and(held.get("id")).and_then(Value::as_u64) else {
+                        return true;
+                    };
+                    match calls.remove(&held) {
+                        Some(Call::Start { messages, .. } | Call::Steer { messages }) => {
+                            left.extend(messages.into_iter().filter(|message| !message.quiet && !taken.contains(&message.uuid)));
+                            false
+                        }
+                        other => {
+                            calls.extend(other.map(|other| (held, other)));
+                            true
+                        }
+                    }
+                });
+                left.into_iter().rev().for_each(|message| shim.later.push_front(message));
+            }
+            if let Some(call) = &call {
+                shim.sent(call);
+            }
+        }
+        // One the shim never made nor holds is `Shim::written`'s: its call comes back from its note.
+        if call.is_none() && id >= shim.next {
+            return;
+        }
+        shim.next = shim.next.max(id + 1);
+        for (held, _) in &mut replay.held {
+            if held.get("method").is_some() && held.get("id").and_then(Value::as_u64) == Some(id) {
+                let moved = shim.next;
+                shim.next += 1;
+                held["id"] = json!(moved);
+                if let Some(other) = shim.calls.remove(&id) {
+                    shim.calls.insert(moved, other);
+                }
+            }
+        }
+        if let Some(call) = call {
+            shim.calls.insert(id, call);
+        }
+    }
+
+    /// The replay reached the entry it runs to: what it held goes to Codex, in order, the window is
+    /// told of the messages that still wait, then the core's lines that came meanwhile are read, and
+    /// a checkpoint says so.
+    fn reached(&mut self) {
+        let Some(replay) = self.replay.take_if(|replay| self.shim.seq >= replay.until) else {
+            return;
+        };
+        if let Some(codex) = &self.codex {
+            for (line, note) in replay.held {
+                let _ = codex.send(ToCodex { line: line.to_string(), note });
+            }
+        }
+        let mut out = Vec::new();
+        self.shim.unanswered(&mut out);
+        self.send(out);
+        for (line, review) in replay.core {
+            if !self.core_line(line, review) {
+                break;
+            }
+        }
+        self.mark();
+    }
+
+    /// A line the core wrote: what the shim makes of it, then a checkpoint, since what the user did
+    /// is no line of the log. False once what it wrote can't be read: nothing more of it is.
+    fn core_line(&mut self, line: String, review: Option<Value>) -> bool {
+        // Through to the writer after what the lines before it made.
+        if line == super::FENCE {
+            if let Some(codex) = &self.codex {
+                let _ = codex.send(ToCodex { line, note: None });
+            }
+            return true;
+        }
+        match reader::line(line.as_bytes(), false) {
+            Ok(Some(frame)) => {
+                self.shim.review = review;
+                let out = self.shim.heard_core(frame);
+                self.send(out);
+                self.mark();
+                true
+            }
+            Ok(None) => true,
+            Err(_) => {
+                self.codex = None;
+                false
+            }
+        }
+    }
+
     /// The log ran `CHECKPOINT_EVERY` past the last checkpoint.
     fn due(&self) -> bool {
         self.shim.seq >= self.marked + CHECKPOINT_EVERY
@@ -2632,14 +3384,18 @@ impl Wired {
 
     /// Tells the core, after every frame made of the log's entries through the latest it was
     /// given, the shim as it is: what the core keeps as the holder's checkpoint covering that
-    /// entry (`{"type":"pitwall","kind":"checkpoint","seq":…,"shim":…}`).
+    /// entry (`{"type":"pitwall","kind":"checkpoint","seq":…,"shim":…}`): never while a replay goes.
     fn mark(&mut self) {
-        if self.core.is_none() {
+        if self.core.is_none() || self.replay.is_some() {
             return;
         }
         self.marked = self.shim.seq;
-        let marker = json!({ "type": "pitwall", "kind": "checkpoint", "seq": self.shim.seq, "shim": self.shim.snapshot() });
-        self.send(vec![Out::Core(marker)]);
+        let snapshot = self.shim.snapshot();
+        // One bigger would end the holder's connection: the last one stands.
+        if super::acp::sent_size(&snapshot) > super::acp::SNAPSHOT_BYTES {
+            return;
+        }
+        self.send(vec![Out::Core(json!({ "type": "pitwall", "kind": "checkpoint", "seq": self.shim.seq, "shim": snapshot }))]);
     }
 }
 
@@ -2652,24 +3408,37 @@ fn lock(wired: &Mutex<Wired>) -> std::sync::MutexGuard<'_, Wired> {
 /// core closing its side closes Codex's stdin (Codex ends at its end); Codex's stdout ending
 /// (`Codex::ended`) closes the core's.
 pub fn wire(setup: Setup, to_codex: mpsc::Sender<ToCodex>) -> Wire {
-    wire_shim(Shim::new(setup), Vec::new(), to_codex)
+    wire_shim(Shim::new(setup), Vec::new(), None, to_codex)
 }
 
 /// A shim brought back from a checkpoint's snapshot (`Shim::snapshot`), for a Codex chat whose
-/// holder outlived the Pitwall that started it. None when the snapshot isn't one this version reads.
-pub fn wire_back(setup: Setup, shim: Value, to_codex: mpsc::Sender<ToCodex>) -> Option<Wire> {
+/// holder outlived the Pitwall that started it, its log ending at its entry `until` as the core
+/// attached: what comes of the entries after the checkpoint through it is a replay. None when the
+/// snapshot isn't one this version reads.
+pub fn wire_back(setup: Setup, shim: Value, until: u64, to_codex: mpsc::Sender<ToCodex>) -> Option<Wire> {
     let mut shim = Shim::restore(setup, shim)?;
-    let asked = shim.ask_back();
-    Some(wire_shim(shim, asked, to_codex))
+    let mut asked = shim.ask_back();
+    asked.extend(shim.ask_skills_back());
+    let replay = (until > shim.seq).then(|| Replay { until, held: Vec::new(), core: Vec::new() });
+    if replay.is_none() {
+        shim.unanswered(&mut asked);
+    }
+    Some(wire_shim(shim, asked, replay, to_codex))
 }
 
 /// `wire` for `shim`, which says `first` before anything else.
-fn wire_shim(shim: Shim, first: Vec<Out>, to_codex: mpsc::Sender<ToCodex>) -> Wire {
+fn wire_shim(shim: Shim, first: Vec<Out>, replay: Option<Replay>, to_codex: mpsc::Sender<ToCodex>) -> Wire {
     let (input, core_lines) = mpsc::channel::<String>();
     let (to_core, output) = mpsc::channel();
     let marked = shim.seq;
-    let wired = Arc::new(Mutex::new(Wired { shim, codex: Some(to_codex), core: Some(to_core), marked }));
-    lock(&wired).send(first);
+    let cwd = shim.setup.cwd.clone();
+    let wired = Arc::new(Mutex::new(Wired { shim, codex: Some(to_codex), core: Some(to_core), marked, replay: None }));
+    {
+        // What it says first goes at once: no line of the log's to be told from.
+        let mut wired = lock(&wired);
+        wired.send(first);
+        wired.replay = replay;
+    }
     {
         let wired = Arc::clone(&wired);
         thread::spawn(move || loop {
@@ -2690,23 +3459,16 @@ fn wire_shim(shim: Shim, first: Vec<Out>, to_codex: mpsc::Sender<ToCodex>) -> Wi
         let wired = Arc::clone(&wired);
         thread::spawn(move || {
             for line in core_lines {
-                // Through to the writer after what the lines before it made.
-                if line == super::FENCE {
-                    if let Some(codex) = &lock(&wired).codex {
-                        let _ = codex.send(ToCodex { line, note: None });
-                    }
+                // Git is asked before the lock is taken: what Codex says meanwhile goes on.
+                let review = line.contains("/review").then(|| reader::line(line.as_bytes(), false).ok().flatten()).flatten().and_then(|frame| review_asked(&frame)).map(|rest| review_target(&cwd, &rest));
+                let mut wired = lock(&wired);
+                // While a replay goes, what the core writes waits for its end.
+                if let Some(replay) = wired.replay.as_mut() {
+                    replay.core.push((line, review));
                     continue;
                 }
-                match reader::line(line.as_bytes(), false) {
-                    Ok(Some(frame)) => {
-                        let mut wired = lock(&wired);
-                        let out = wired.shim.heard_core(frame);
-                        wired.send(out);
-                        // What the user did is no line of the log: the shim after it is kept at once.
-                        wired.mark();
-                    }
-                    Ok(None) => {}
-                    Err(_) => break,
+                if !wired.core_line(line, review) {
+                    break;
                 }
             }
             lock(&wired).codex = None;

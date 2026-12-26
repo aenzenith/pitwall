@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from "vue";
 import Spinner from "../../../components/Spinner.vue";
 import { tokenText } from "../../../lib/day";
 import { t, type Key } from "../../../lib/i18n";
+import { peekChat } from "../../../lib/chat/store";
 import DialogFrame from "./DialogFrame.vue";
 import NotAnswered from "./NotAnswered.vue";
 import { modelName, projectName, share, useAsk, type DialogProps } from "./shared";
@@ -11,7 +12,8 @@ import { modelName, projectName, share, useAsk, type DialogProps } from "./share
 /**
  * What the context holds (B6, `get_context_usage`): the model and its window, a bar of what fills
  * it, each category with its tokens and its share of the window, the tools held back until needed
- * apart, and when Claude Code compacts by itself. `/compact` is offered as the text it is: put in
+ * apart, and when Claude Code compacts by itself. An agent behind a shim (Codex, Antigravity) tells
+ * the total alone: the bar is one piece then, and no list stands under it. `/compact` is offered as the text it is: put in
  * the composer, sent by the user.
  */
 const props = defineProps<DialogProps>();
@@ -97,10 +99,15 @@ const deferred = computed(() => categories.value.filter((c) => c.isDeferred || c
 
 const total = computed(() => usage.value.value?.totalTokens ?? used.value.reduce((sum, c) => sum + c.tokens, 0));
 
+/** The bar's pieces: what is in it, or the total where nothing says what makes it up. */
+const pieces = computed(() => (used.value.length ? used.value : total.value ? [{ key: "total", tokens: total.value, colour: "var(--data-1)" }] : []));
+const listed = computed(() => categories.value.length > 0);
+
 const sub = computed(() => {
   const value = usage.value.value;
   if (!value) return projectName(props.path);
-  const model = modelName(props.info, value.model);
+  const model = modelName(props.info, value.model ?? peekChat(props.id)?.model ?? props.info?.model);
+  if (!model) return projectName(props.path);
   return span.value ? t("chatDialog.context.window", { model, tokens: tokenText(span.value) }) : model;
 });
 
@@ -133,12 +140,12 @@ function insertCompact(): void {
       </div>
 
       <div class="bar" role="img" :aria-label="t('chatDialog.context.used', { tokens: tokenText(total), window: tokenText(span) })">
-        <span v-for="c in used" :key="c.key" class="piece" :style="{ width: width(c.tokens), background: c.colour }"></span>
+        <span v-for="c in pieces" :key="c.key" class="piece" :style="{ width: width(c.tokens), background: c.colour }"></span>
         <span class="room"></span>
         <span v-if="buffer?.tokens" class="buffer" :style="{ width: width(buffer.tokens) }"></span>
       </div>
 
-      <div class="scroll">
+      <div v-if="listed" class="scroll">
         <ul class="legend">
           <li v-for="c in used" :key="c.key" class="item">
             <span class="swatch" :style="{ background: c.colour }"></span>

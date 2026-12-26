@@ -4,6 +4,7 @@ import { computed, reactive, ref } from "vue";
 import { composing } from "../../lib/platform";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
+import { formOptions, type FormOption } from "../../lib/chat/cards";
 import type { ChatAnswer, ElicitationRequest } from "../../lib/chat/wire";
 import { t } from "../../lib/i18n";
 import { api } from "../../lib/store";
@@ -13,10 +14,10 @@ import { api } from "../../lib/store";
  * its `requested_schema` (text, number, yes/no, one of a list; required ones marked) or, in `url`
  * mode, an address the user opens in the browser, by a click only. Accept, decline or cancel.
  */
-const props = defineProps<{ request: ElicitationRequest }>();
+const props = defineProps<{ request: ElicitationRequest; /** The colour of its button: Claude's for Claude. */ tone?: string }>();
 const emit = defineEmits<{ answer: [answer: ChatAnswer]; refocus: [] }>();
 
-type Field = { name: string; label: string; description: string; kind: "text" | "number" | "integer" | "boolean" | "enum"; options: string[]; required: boolean };
+type Field = { name: string; label: string; description: string; kind: "text" | "number" | "integer" | "boolean" | "enum" | "many"; options: FormOption[]; required: boolean; least: number; most: number };
 
 const isUrl = computed(() => props.request.mode === "url");
 
@@ -24,23 +25,26 @@ const fields = computed<Field[]>(() => {
   const schema = props.request.requested_schema;
   const required = new Set(Array.isArray(schema?.required) ? schema.required : []);
   return Object.entries(schema?.properties ?? {}).map(([name, spec]) => {
-    const options = Array.isArray(spec?.enum) ? spec.enum.map(String) : [];
-    const kind: Field["kind"] = options.length ? "enum" : spec?.type === "boolean" ? "boolean" : spec?.type === "number" ? "number" : spec?.type === "integer" ? "integer" : "text";
-    return { name, label: spec?.title || name, description: spec?.description ?? "", kind, options, required: required.has(name) };
+    const options = formOptions(spec);
+    const kind: Field["kind"] = options.length ? (spec?.type === "array" ? "many" : "enum") : spec?.type === "boolean" ? "boolean" : spec?.type === "number" ? "number" : spec?.type === "integer" ? "integer" : "text";
+    return { name, label: spec?.title || name, description: spec?.description ?? "", kind, options, required: required.has(name), least: Math.max(spec?.minItems ?? 0, required.has(name) ? 1 : 0), most: spec?.maxItems ?? Infinity };
   });
 });
 
 // A number field's model comes back as a number (Vue's v-model on type=number).
 const texts = reactive<Record<string, string | number>>({});
 const flags = reactive<Record<string, boolean>>({});
+const lists = reactive<Record<string, string[]>>({});
 for (const each of fields.value) {
   const given = props.request.requested_schema?.properties?.[each.name]?.default;
   if (each.kind === "boolean") flags[each.name] = given === true;
+  else if (each.kind === "many") lists[each.name] = Array.isArray(given) ? given.map(String).filter((one) => each.options.some((option) => option.value === one)) : [];
   else texts[each.name] = given === undefined || given === null ? "" : String(given);
 }
 
 function problem(each: Field): boolean {
   if (each.kind === "boolean") return false;
+  if (each.kind === "many") return (lists[each.name].length > 0 || each.required) && (lists[each.name].length < each.least || lists[each.name].length > each.most);
   const text = String(texts[each.name] ?? "").trim();
   if (!text) return each.required;
   if (each.kind === "number") return !Number.isFinite(Number(text));
@@ -55,7 +59,9 @@ function content(): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const each of fields.value) {
     if (each.kind === "boolean") out[each.name] = flags[each.name] === true;
-    else {
+    else if (each.kind === "many") {
+      if (lists[each.name].length) out[each.name] = each.options.map((option) => option.value).filter((value) => lists[each.name].includes(value));
+    } else {
       const text = String(texts[each.name] ?? "").trim();
       if (!text) continue;
       out[each.name] = each.kind === "number" || each.kind === "integer" ? Number(text) : text;
@@ -115,12 +121,19 @@ defineExpose({ key, again });
         <input v-model="flags[each.name]" type="checkbox" role="switch" data-h="switch" :disabled="!!sent" />
         <span class="name">{{ each.label }}</span>
       </label>
+      <div v-else-if="each.kind === 'many'" class="many" role="group" :aria-label="each.label">
+        <span class="name">{{ each.label }}<span v-if="each.required" class="req" :title="t('chatInput.elicit.required')"> *</span></span>
+        <label v-for="option in each.options" :key="option.value" class="check">
+          <input v-model="lists[each.name]" type="checkbox" role="switch" data-h="switch" :value="option.value" :disabled="!!sent" />
+          <span>{{ option.label }}</span>
+        </label>
+      </div>
       <template v-else>
         <label class="name" :for="`el-${each.name}`">{{ each.label }}<span v-if="each.required" class="req" :title="t('chatInput.elicit.required')"> *</span></label>
         <select v-if="each.kind === 'enum'" :id="`el-${each.name}`" v-model="texts[each.name]" data-h="field" class="cc-select" :disabled="!!sent">
           <option v-if="!each.required" value="">{{ t("chatInput.elicit.none") }}</option>
           <option v-else value="" disabled>{{ t("chatInput.elicit.choose") }}</option>
-          <option v-for="option in each.options" :key="option" :value="option">{{ option }}</option>
+          <option v-for="option in each.options" :key="option.value" :value="option.value">{{ option.label }}</option>
         </select>
         <input
           v-else
@@ -139,7 +152,7 @@ defineExpose({ key, again });
   </form>
 
   <div class="cc-actions">
-    <button class="cc-btn primary" type="button" data-h="btn" data-primary data-tone="claude" :disabled="!!sent || (!isUrl && !valid)" @click="send('accept')">
+    <button class="cc-btn primary" type="button" data-h="btn" data-primary :data-tone="tone" :disabled="!!sent || (!isUrl && !valid)" @click="send('accept')">
       <Spinner v-if="sent === 'accept'" :size="11" />{{ isUrl ? t("chatInput.elicit.done") : t("chatInput.elicit.accept") }}
     </button>
     <button class="cc-btn" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="send('decline')"><Spinner v-if="sent === 'decline'" :size="11" />{{ t("chatInput.elicit.decline") }}</button>
@@ -190,6 +203,12 @@ defineExpose({ key, again });
 
 .req {
   color: var(--claude-text);
+}
+
+.many {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .check {

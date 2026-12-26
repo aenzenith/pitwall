@@ -19,18 +19,20 @@ import { projectSettings } from "../projectSettings";
 import { api, panelPlace, snapshot } from "../store";
 import { partOf } from "../agentParts";
 import { agentOf } from "../types";
-import type { AgentStartChoice, ChatStartChoice, CodexChatStartChoice, TerminalOpened } from "../types";
+import type { AnyChatStart, TerminalOpened } from "../types";
 import { CHAT_DEFAULTS, voiceDelayOf, type ChatAgent, type ChatOutgoing, type ChatSettings } from "./wire";
 
 export type StartChatOptions = {
-  /** A Codex chat (its app server behind the core's shim); Claude's without it. */
+  /** The agent the chat talks to; Claude's without it. */
   agent?: ChatAgent;
-  start?: AgentStartChoice | ChatStartChoice | CodexChatStartChoice | null;
+  start?: AnyChatStart | null;
   /** `start`'s mode was picked (the empty panel's chat box): Normal stays Normal. */
   exact?: boolean;
   account?: string | null;
   session?: string | null;
   fork?: { session: string; at?: string } | null;
+  /** A new chat that stands (its mode, its model) as the one holding this session does. */
+  like?: string | null;
   prompt?: ChatOutgoing | null;
   worktree?: boolean;
 };

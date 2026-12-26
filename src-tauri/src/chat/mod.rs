@@ -28,8 +28,8 @@ pub const FENCE: &str = "\u{1e}fence";
 /// What a chat's shim starts from: Codex's app server's, or an ACP agent's (`acp.rs`).
 #[derive(Debug, Clone)]
 pub enum Setup {
-    Codex(codex::Setup),
-    Acp(acp::Setup),
+    Codex(Box<codex::Setup>),
+    Acp(Box<acp::Setup>),
 }
 
 impl Setup {
@@ -37,8 +37,8 @@ impl Setup {
     /// holder).
     pub fn with_history(self) -> Self {
         match self {
-            Self::Codex(setup) => Self::Codex(codex::Setup { history: true, ..setup }),
-            Self::Acp(setup) => Self::Acp(acp::Setup { history: true, ..setup }),
+            Self::Codex(setup) => Self::Codex(Box::new(codex::Setup { history: true, ..*setup })),
+            Self::Acp(setup) => Self::Acp(Box::new(acp::Setup { history: true, ..*setup })),
         }
     }
 }
@@ -72,10 +72,10 @@ impl Side {
         }
     }
 
-    /// The holder's log's entry `seq` was read, whatever it held: where an ACP chat's replay ends.
+    /// The holder's log's entry `seq` was read, whatever it held: where a shim's replay ends.
     pub fn seen(&self, seq: u64) {
         match self {
-            Self::Codex(_) => {}
+            Self::Codex(side) => side.seen(seq),
             Self::Acp(side) => side.seen(seq),
         }
     }
@@ -103,11 +103,11 @@ pub use codex::ToCodex as ToAgent;
 pub fn wire(setup: Setup, to_agent: std::sync::mpsc::Sender<ToAgent>) -> Wire {
     match setup {
         Setup::Codex(setup) => {
-            let wire = codex::wire(setup, to_agent);
+            let wire = codex::wire(*setup, to_agent);
             Wire { input: wire.input, output: wire.output, side: Side::Codex(wire.codex) }
         }
         Setup::Acp(setup) => {
-            let wire = acp::wire(setup, to_agent);
+            let wire = acp::wire(*setup, to_agent);
             Wire { input: wire.input, output: wire.output, side: Side::Acp(wire.acp) }
         }
     }
@@ -117,8 +117,8 @@ pub fn wire(setup: Setup, to_agent: std::sync::mpsc::Sender<ToAgent>) -> Wire {
 /// `until` as the core attached; none when it isn't one this version reads.
 pub fn wire_back(setup: Setup, shim: serde_json::Value, until: u64, to_agent: std::sync::mpsc::Sender<ToAgent>) -> Option<Wire> {
     match setup {
-        Setup::Codex(setup) => codex::wire_back(setup, shim, to_agent).map(|wire| Wire { input: wire.input, output: wire.output, side: Side::Codex(wire.codex) }),
-        Setup::Acp(setup) => acp::wire_back(setup, shim, until, to_agent).map(|wire| Wire { input: wire.input, output: wire.output, side: Side::Acp(wire.acp) }),
+        Setup::Codex(setup) => codex::wire_back(*setup, shim, until, to_agent).map(|wire| Wire { input: wire.input, output: wire.output, side: Side::Codex(wire.codex) }),
+        Setup::Acp(setup) => acp::wire_back(*setup, shim, until, to_agent).map(|wire| Wire { input: wire.input, output: wire.output, side: Side::Acp(wire.acp) }),
     }
 }
 

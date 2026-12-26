@@ -194,7 +194,7 @@ impl Core {
             Ok(Way::Lines) => return result(Some(SendSkip::Ended), false),
             Ok(Way::Chat) => {
                 let images = vec![OutImage { media_type: kind.mime().into(), data: BASE64.encode(bytes) }];
-                let message = ChatOutgoing { text, images, documents: Vec::new(), priority: "next".into(), pasted: false };
+                let message = ChatOutgoing { text, images, documents: Vec::new(), priority: "next".into(), pasted: false, words: None, mode: None };
                 return result(self.chat_send(id, message).err().map(|_| SendSkip::Failed), false);
             }
             Ok(Way::Paste) => {}
@@ -278,7 +278,7 @@ impl Core {
                     None
                 }
                 Ok(Way::Chat) => {
-                    let message = ChatOutgoing { text: text.to_string(), images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false };
+                    let message = ChatOutgoing { text: text.to_string(), images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false, words: None, mode: None };
                     self.chat_send(id, message).err().map(|_| SendSkip::Failed)
                 }
                 Err(skip) => Some(skip),

@@ -4,6 +4,8 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
 import { t, type Key } from "../../../lib/i18n";
+import { partOf } from "../../../lib/agentParts";
+import { infoAgent } from "../../../lib/chat/agent";
 import { api } from "../../../lib/store";
 import type { ChatMessageRef } from "../../../lib/chat/ui";
 import DialogFrame from "./DialogFrame.vue";
@@ -15,10 +17,14 @@ import { errorText, projectName, shownPath, useListNav, when, type DialogProps }
  * code back as it was there ("Kodu buraya geri al"), to go on from it in a new chat ("Konuşmayı
  * buradan çatalla", the `fork` event with its uuid), or both. Putting code back asks the CLI
  * first what it would change (`rewind_files` with `dry_run`) and lists it; only the user's yes
- * sends the real one, and what it did is said. Nothing changes a file before that yes.
+ * sends the real one, and what it did is said. Nothing changes a file before that yes. A chat whose
+ * agent puts no file back (Codex's, Antigravity's) has the fork alone: a message picked is forked from.
  */
 const props = defineProps<DialogProps & { messages: ChatMessageRef[] }>();
 const emit = defineEmits<{ close: []; fork: [at: string | null] }>();
+
+const rewinds = computed(() => partOf(infoAgent(props.info)).rewinds);
+const title = computed(() => t(rewinds.value ? "chatDialog.rewind.title" : "chatDialog.rewind.fork"));
 
 type Dry = { canRewind?: boolean; error?: string; filesChanged?: string[]; insertions?: number; deletions?: number };
 type Done = { canRewind?: boolean; error?: string; skippedLinks?: number };
@@ -60,6 +66,7 @@ function focusSoon(el: () => HTMLElement | null): void {
 
 function pick(message: ChatMessageRef): void {
   picked.value = message;
+  if (!rewinds.value) return forkOnly();
   failed.value = null;
   step.value = "choose";
   choices.move(0);
@@ -124,7 +131,7 @@ async function rewind(): Promise<void> {
   }
 }
 
-/** Nothing to put back, and both were asked for: the fork alone is left. */
+/** The fork alone: nothing to put back while both were asked for, or an agent that puts nothing back. */
 function forkOnly(): void {
   const message = picked.value;
   if (!message) return;
@@ -166,11 +173,11 @@ const choiceId = (i: number) => `chat-rewind-choice-${props.id}-${i}`;
 </script>
 
 <template>
-  <DialogFrame ref="frame" :title="t('chatDialog.rewind.title')" :sub="projectName(path)" :width="520" :hold="busy && step === 'check'" @close="emit('close')" @key="onKey">
+  <DialogFrame ref="frame" :title="title" :sub="projectName(path)" :width="520" :hold="busy && step === 'check'" @close="emit('close')" @key="onKey">
     <!-- 1. Which message. -->
     <template v-if="step === 'list'">
       <p v-if="!ordered.length" class="state">{{ t("chatDialog.rewind.empty") }}</p>
-      <div v-else ref="listEl" class="scroll list" role="listbox" tabindex="0" data-focus :aria-label="t('chatDialog.rewind.title')" :aria-activedescendant="rowId(rows.active.value)">
+      <div v-else ref="listEl" class="scroll list" role="listbox" tabindex="0" data-focus :aria-label="title" :aria-activedescendant="rowId(rows.active.value)">
         <div
           v-for="(message, i) in ordered"
           :id="rowId(i)"
@@ -188,7 +195,7 @@ const choiceId = (i: number) => `chat-rewind-choice-${props.id}-${i}`;
           <span class="text">
             <span class="name said" :title="message.text">{{ firstLine(message.text) }}</span>
           </span>
-          <span v-if="message.changed" class="tag">{{ t("chatDialog.rewind.changed", { count: message.changed }) }}</span>
+          <span v-if="rewinds && message.changed" class="tag">{{ t("chatDialog.rewind.changed", { count: message.changed }) }}</span>
           <span v-if="message.time !== null" class="meta">{{ when(message.time) }}</span>
           <Icon name="chevron" :size="13" class="chevron" />
         </div>

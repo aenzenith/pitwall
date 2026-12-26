@@ -3,6 +3,7 @@ import { emitTo } from "@tauri-apps/api/event";
 import { messageText, outgoing, type Attachment } from "./chat/composer";
 import type { ChatOutgoing } from "./chat/wire";
 import { api, snapshot } from "./store";
+import type { Agent } from "./types";
 
 /**
  * Asking Delta from anywhere (core/assistant.rs): the bar's own way of sending (window/assistant/
@@ -40,14 +41,26 @@ export function deltaFile(name: string, text: string): string {
 const FILE_BLOCK = /(?:^|\n\n)<file name="([^"<>\n]*)">\n([\s\S]*?)\n<\/file>(?=\n\n|$)/g;
 
 /** A message's words without the text files it carries (`deltaFile`), and those files by their
- * name and their lines. */
-export function deltaFiles(text: string): { text: string; files: { name: string; lines: number }[] } {
-  const files: { name: string; lines: number }[] = [];
-  const rest = text.replace(FILE_BLOCK, (_, name: string, body: string) => {
-    files.push({ name, lines: body.split("\n").length });
+ * name, their lines and the block each stands in. */
+export function deltaFiles(text: string): { text: string; files: { name: string; lines: number; block: string }[] } {
+  const files: { name: string; lines: number; block: string }[] = [];
+  const rest = text.replace(FILE_BLOCK, (block: string, name: string, body: string) => {
+    files.push({ name, lines: body.split("\n").length, block: block.trimStart() });
     return "";
   });
   return { text: files.length ? rest.trim() : text, files };
+}
+
+/** What a message sent again says in the user's own words (`ChatOutgoing.words`), for a Codex chat:
+ * only there may a skill be named, never in what was pasted. `was` is the message as it was sent,
+ * with the words typed for it; one whose words aren't known (a log's, one Codex held) names the
+ * skill it begins with, if any. Edited, it keeps those of its skills still in it. */
+export function typedWords(agent: Agent, text: string, was: { text: string; words?: string } | null = null): Pick<ChatOutgoing, "words"> {
+  if (agent !== "codex") return {};
+  if (was?.words === undefined) return { words: /^\s*\/\S+(?=\s|$)/.exec(text)?.[0] ?? "" };
+  if (text === was.text) return { words: was.words };
+  if (was.words === was.text) return { words: text };
+  return { words: was.words.split(/\s+/).filter((word) => word.startsWith("/") && text.includes(word)).join(" ") };
 }
 
 /** The main window's bar hears a question asked elsewhere (`DeltaAsked`): its talk opens on the

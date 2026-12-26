@@ -45,9 +45,16 @@ export function isShimInfo(info: ChatInfo | null | undefined): boolean {
   return isCodexInfo(info) || isAcpInfo(info);
 }
 
-/** An ACP chat's modes, the words of its terminal's start: its agent's own, asking before each
- * step, planning first. */
-export const ACP_MODES = ["normal", "asks", "plan"] as const;
+/** An ACP chat's modes, the words of its terminal's start: its agent's own, editing files unasked,
+ * asking before each step, planning first. */
+export const ACP_MODES = ["normal", "edits", "asks", "plan"] as const;
+
+/** The modes the chat that said `info` can be in, in its menu's and Shift+Tab's order: those of
+ * `own` (its agent's, `AgentPart::chatModes`) its process offered; all of them when it named none. */
+export function offeredModes(own: readonly string[], info: ChatInfo | null | undefined): readonly string[] {
+  const offered = own.filter((mode) => info?.modes?.includes(mode));
+  return offered.length ? offered : own;
+}
 
 /** A Codex chat's modes in the order its menu lists them and Shift+Tab goes through them. */
 export const CODEX_MODES = ["default", "auto", "plan", "readOnly"] as const;

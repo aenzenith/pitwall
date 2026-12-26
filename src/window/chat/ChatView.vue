@@ -24,6 +24,8 @@ import { startChat } from "../../lib/chat/open";
 import {
   askBack,
   askedBack,
+  blocks,
+  cardsOf,
   chainBefore,
   chainNow,
   chatModel,
@@ -65,6 +67,7 @@ import { KIT } from "../../lib/hud/kit";
 import { canLift } from "../../lib/hud/lift";
 import { FIND_LIMIT, findOptions, finds, hostChat, type ChatHost } from "../../lib/terminals";
 import { partOf } from "../../lib/agentParts";
+import { typedWords } from "../../lib/deltaAsk";
 import type { TerminalView } from "../../lib/types";
 import ImageLightbox from "../board/ImageLightbox.vue";
 import TerminalFind from "../TerminalFind.vue";
@@ -409,7 +412,7 @@ const tasksByTool = computed(() => {
 });
 
 /** The cards waiting on the user, and the tool calls they are about. */
-const cards = computed(() => model.value.pending);
+const cards = computed(() => cardsOf(model.value));
 const pendingByTool = computed(() => {
   const map = new Map<string, ChatPending>();
   for (const each of cards.value) {
@@ -628,7 +631,7 @@ const WORKING = { phase: "working", text: "" } as const;
 const silent = computed(() => tick.value - model.value.lastFrame > 60_000);
 /* `turn`: one of the three words a turn goes back and forth between, which share one width. */
 const phase = computed(() => {
-  if (!busy.value || cards.value.length) return null;
+  if (!busy.value || cards.value.some(blocks)) return null;
   const m = model.value;
   const working = m.commands.some((each) => each.state === "running" && !each.background) || m.tasks.some((each) => each.state === "running" && !each.background);
   if (silent.value && !working) return { text: t("chat.status.silent"), stuck: true, turn: false };
@@ -1505,8 +1508,10 @@ async function editQueued(uuid: string): Promise<void> {
  * Words and pictures that couldn't go are put back in the composer. */
 async function releaseQueued(uuid: string, text: string | null): Promise<void> {
   const chat = id.value;
-  const message = releaseHeld(chat, uuid, text);
-  if (message && !(await send(message))) keepInDraft(chat, message.text, message.images);
+  const released = releaseHeld(chat, uuid, text);
+  if (!released) return;
+  const { was, ...message } = released;
+  if (!(await send({ ...message, ...typedWords(agent.value, message.text, was), ...(agent.value === "codex" && was.mode ? { mode: was.mode } : {}) }))) keepInDraft(chat, message.text, message.images);
 }
 
 /** The cards whose answer is on its way (a second click waits for the first). */
@@ -1559,12 +1564,14 @@ function copy(text: string): void {
 /** A new chat on this session: `at` the last entry it keeps (undefined: all of it, null: none),
  * with `draft` waiting in its composer or `prompt` sent once it is ready, `images` with either;
  * `why` stands over its composer. */
-async function fork(at: string | null | undefined, draft: string | null = null, prompt: string | null = null, images: ChatOutgoing["images"] = [], why: string | null = null): Promise<void> {
+async function fork(at: string | null | undefined, draft: string | null = null, prompt: string | null = null, images: ChatOutgoing["images"] = [], why: string | null = null, was: { text: string; words?: string } | null = null): Promise<void> {
   const from = session.value;
-  const outgoing: ChatOutgoing | null = prompt ? { text: prompt, images, documents: [], priority: "next", pasted: false } : null;
+  const outgoing: ChatOutgoing | null = prompt ? { text: prompt, images, documents: [], priority: "next", pasted: false, ...typedWords(agent.value, prompt, was) } : null;
   const opened = await startChat(path.value, {
     agent: agent.value,
     fork: from && at !== null ? (at ? { session: from, at } : { session: from }) : null,
+    // Nothing of the conversation kept: a new one, in the mode and on the model of this chat.
+    like: at === null ? from : null,
     prompt: outgoing,
   });
   if (opened?.kind !== "tab") {
@@ -1580,13 +1587,33 @@ async function fork(at: string | null | undefined, draft: string | null = null, 
   revealTab(opened.view.path, opened.view.id);
 }
 
+/** The conversation's place just before message `uuid`, for a fork there: null only when nothing
+ * stands before it. The chat may hold its latest turns alone: the pages before the message are read
+ * first. False (and said) when they couldn't be, or the chat shown changed meanwhile. */
+async function placeBefore(uuid: string): Promise<string | null | undefined | false> {
+  const chat = id.value;
+  let at = chainBefore(chat, uuid);
+  while (at === null && chatModel(chat).older) {
+    const read = await loadOlder(chat);
+    if (id.value !== chat) return false;
+    if (!read) {
+      notice.value = { text: t("chat.notice.failed") };
+      return false;
+    }
+    at = chainBefore(chat, uuid);
+  }
+  return at;
+}
+
 /** Edit and resend: a new chat forked just before the message, the new words its prompt, with the
  * message's pictures. One that held what can't go again (a PDF, a picture not had) isn't sent
  * without it: its words and pictures wait in the new chat's composer, which says why. */
-function editResend(user: UserEntry, text: string): void {
+async function editResend(user: UserEntry, text: string): Promise<void> {
   if (!user.uuid) return;
   const whole = !user.attached;
-  void fork(chainBefore(id.value, user.uuid), whole ? null : text, whole ? text : null, sentImages(user), whole ? null : t("chat.notice.attachAgain"));
+  const at = await placeBefore(user.uuid);
+  if (at === false) return;
+  void fork(at, whole ? null : text, whole ? text : null, sentImages(user), whole ? null : t("chat.notice.attachAgain"), user);
 }
 
 /** Fork from here: a new chat that keeps the conversation through this message's turn. */
@@ -1597,13 +1624,14 @@ function forkAfter(user: UserEntry): void {
 }
 
 /** The dialogs' fork (rewind's "in a new chat"): before that message, its words in the composer. */
-function forkFromDialog(at: string | null): void {
+async function forkFromDialog(at: string | null): Promise<void> {
   if (at === null) {
     void fork(undefined);
     return;
   }
   const user = all.value.find((entry): entry is UserEntry => entry.kind === "user" && entry.uuid === at);
-  void fork(chainBefore(id.value, at), user?.text ?? null);
+  const place = await placeBefore(at);
+  if (place !== false) void fork(place, user?.text ?? null);
 }
 
 async function resume(other: string): Promise<void> {
@@ -1630,7 +1658,7 @@ function sentImages(user: UserEntry): ChatOutgoing["images"] {
 }
 
 function resend(user: UserEntry): void {
-  void send({ text: user.text, images: sentImages(user), documents: [], priority: "next", pasted: false });
+  void send({ text: user.text, images: sentImages(user), documents: [], priority: "next", pasted: false, ...typedWords(agent.value, user.text, user) });
 }
 
 /** The user's messages, for the rewind and fork dialogs. */
@@ -1893,6 +1921,7 @@ function closeLimit() {
 const retryText = computed(() => {
   const retry = model.value.retry;
   if (!retry) return null;
+  if (retry.resetsAt) return t("chat.retry.limit", { time: clock(retry.resetsAt * 1000) });
   return retry.attempt && retry.max ? t("chat.retry.count", { attempt: retry.attempt, max: retry.max }) : t("chat.retry.plain");
 });
 
@@ -1979,6 +2008,7 @@ const retryText = computed(() => {
             :running="turn.last && busy"
             :can-fork="!!session"
             :can-rewind="partOf(agent).rewinds"
+            :can-mark="partOf(agent).bookmarks"
             @toggle="toggle"
             @long="(title, text) => (long = { title, text })"
             @copy="copy"
@@ -2127,7 +2157,7 @@ const retryText = computed(() => {
           </Collapse>
           <ChatCard v-if="cards.length && !planCard" :id="id" :key="cards[0].requestId" class="pin" :path="path" :pending="cards[0]" :more="cards.length - 1" :compact="false" :behind="btwOpen" @answer="(given) => answer(cards[0], given)" @terminal="toTerminal" />
           <!-- Claude's plan folded away: it waits here, opened again or approved as it is. -->
-          <div v-if="planBarShown" ref="planBar" data-h="pane" data-plain data-cut="7 7 7 7" data-warm=".04 .12 .45 150" data-warm-tone="claude" class="plan-bar pin">
+          <div v-if="planBarShown" ref="planBar" data-h="pane" data-plain data-cut="7 7 7 7" data-warm=".04 .12 .45 150" :data-warm-tone="agent === 'claude' ? 'claude' : undefined" class="plan-bar pin">
             <ChatIcon name="plan" :size="14" class="plan-bar-icon" />
             <div class="plan-bar-q">
               <b>{{ t(agentKey("chatInput.plan.waiting", agent)) }}</b>

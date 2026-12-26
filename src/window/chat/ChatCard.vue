@@ -3,12 +3,13 @@ import { computed, onMounted, ref, watch } from "vue";
 
 import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
+import { infoAgent } from "../../lib/chat/agent";
 import { mcpOf } from "../../lib/chat/cards";
+import { peekChat } from "../../lib/chat/store";
 import { refusedAnswer, type ChatCardEmits, type ChatCardProps } from "../../lib/chat/ui";
 import type { CanUseToolRequest, ChatAnswer, ElicitationRequest } from "../../lib/chat/wire";
 import { agentKey } from "../../lib/format";
 import { t } from "../../lib/i18n";
-import { agentOf } from "../../lib/types";
 import { partOf } from "../../lib/agentParts";
 import ElicitForm from "./ElicitForm.vue";
 import PermissionCard from "./PermissionCard.vue";
@@ -40,6 +41,11 @@ const questions = computed(() => {
   return Array.isArray(list) ? list.length : 0;
 });
 
+/** The agent that asks: the request's own word (a shim's), else the chat's. */
+const agent = computed(() => tool.value?.agent ?? infoAgent(peekChat(props.id)?.info));
+/** Claude's colour is its cards' alone. */
+const tone = computed(() => (agent.value === "claude" ? "claude" : undefined));
+
 const title = computed(() => {
   switch (kind.value) {
     case "permission": {
@@ -47,12 +53,11 @@ const title = computed(() => {
       const mcp = mcpOf(request);
       const name = request.display_name || (mcp ? `${mcp.server} · ${mcp.tool}` : request.tool_name);
       // A shim's own, named in words; an MCP tool's by its name, as Claude's are.
-      const agent = agentOf(request.agent);
-      const own = partOf(agent).ownCards[request.tool_name];
-      return own ? t(own) : t(agentKey("chatInput.card.permission", agent), { tool: name });
+      const own = partOf(agent.value).ownCards[request.tool_name];
+      return own ? t(own) : t(agentKey("chatInput.card.permission", agent.value), { tool: name });
     }
     case "question":
-      return t("chatInput.card.question", { count: Math.max(1, questions.value) });
+      return t(agentKey("chatInput.card.question", agent.value), { count: Math.max(1, questions.value) });
     case "elicit":
       return t("chatInput.card.elicit", { server: elicitation.value?.mcp_server_name ?? "MCP" });
     default:
@@ -132,7 +137,7 @@ function refocus(): void {
     data-plain
     data-cut="7 7 7 7"
     :data-warm="kind === 'permission' || kind === 'question' ? '.04 .12 .5 150' : undefined"
-    data-warm-tone="claude"
+    :data-warm-tone="tone"
     :class="['cc', kind, { folded }]" tabindex="-1" :aria-label="title" @keydown="onKey">
     <button class="cc-head" type="button" :aria-expanded="!folded" @click="folded = !folded">
       <Icon :name="icon" :size="14" class="cc-icon" />
@@ -143,12 +148,12 @@ function refocus(): void {
     <Collapse :show="!folded" keep :fit="kind === 'question'">
       <div class="cc-body">
         <PermissionCard v-if="kind === 'permission' && tool" :id="id" :key="`p${pending.requestId}`" ref="inner" :path="path" :request="tool" :compact="false" @answer="answer" @refocus="refocus" />
-        <QuestionCard v-else-if="kind === 'question' && tool" :key="`q${pending.requestId}`" ref="inner" :request="tool" @answer="answer" @refocus="refocus" />
-        <ElicitForm v-else-if="kind === 'elicit' && elicitation" :key="`e${pending.requestId}`" ref="inner" :request="elicitation" @answer="answer" @refocus="refocus" />
+        <QuestionCard v-else-if="kind === 'question' && tool" :key="`q${pending.requestId}`" ref="inner" :tone="tone" :request="tool" @answer="answer" @refocus="refocus" />
+        <ElicitForm v-else-if="kind === 'elicit' && elicitation" :key="`e${pending.requestId}`" ref="inner" :tone="tone" :request="elicitation" @answer="answer" @refocus="refocus" />
         <template v-else>
           <p class="cc-text">{{ t("chatInput.card.dialogText") }}</p>
           <div class="cc-actions">
-            <button type="button" data-h="btn" data-primary data-tone="claude" class="cc-btn primary" @click="emit('terminal')"><Icon name="terminal" :size="12" />{{ t("chat.exit.terminal") }}</button>
+            <button type="button" data-h="btn" data-primary :data-tone="tone" class="cc-btn primary" @click="emit('terminal')"><Icon name="terminal" :size="12" />{{ t("chat.exit.terminal") }}</button>
           </div>
         </template>
       </div>

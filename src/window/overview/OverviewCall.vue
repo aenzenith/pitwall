@@ -9,7 +9,7 @@ import Markdown from "../../components/Markdown.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agentOf } from "../../lib/agents";
 import { chatSettings } from "../../lib/chat/open";
-import { chatModel, loadChat } from "../../lib/chat/store";
+import { cardsOf, chatModel, loadChat } from "../../lib/chat/store";
 import { decidingSessions, showCanvas } from "../../lib/canvas";
 import { captures, connectCaptures, type CaptureView, type Mark } from "../../lib/beforeAfter";
 import type { ChatAnswer, ChatPending } from "../../lib/chat/wire";
@@ -33,7 +33,7 @@ import { attach, fitView, giveBack, lend, lent, measure } from "../../lib/termin
 import { partOf } from "../../lib/agentParts";
 import type { Agent, Card, SessionRow } from "../../lib/types";
 import { asks, reveal, reviewOnBoard, sessionTab, type Call } from "./acts";
-import { useChatAsk, useScreenAsk } from "./askCall";
+import { shownHere, useChatAsk, useScreenAsk } from "./askCall";
 import { offerTab, useBlockedOffer } from "./blocked";
 import BeforeAfter from "./BeforeAfter.vue";
 import BlockedOffer from "./BlockedOffer.vue";
@@ -255,13 +255,13 @@ const waits = computed(() => {
 
 /** A chat's model, for a chat's tab: what waits on the user is in it. */
 const chat = computed(() => (tab.value?.kind === "chat" ? chatModel(tab.value.id) : null));
-/** The chat's first card waiting on the user (a later one comes up once it is answered). */
-const chatAsk = computed<ChatPending | null>(() => chat.value?.pending[0] ?? null);
+/** The chat's first card waiting on the user, those its turn waits for first (a later one comes up once it is answered). */
+const chatAsk = computed<ChatPending | null>(() => (chat.value ? (cardsOf(chat.value)[0] ?? null) : null));
 /** A chat's wait the call doesn't draw, opened in the panel: Claude's plan (a screen of its own in
- * the chat), an MCP server's form, a dialog of the CLI's. */
+ * the chat), an MCP server's form, a dialog of the CLI's, a request its rows couldn't show whole. */
 const chatElsewhere = computed(() => {
   const request = chatAsk.value?.request;
-  return !!request && (request.subtype !== "can_use_tool" || request.tool_name === "ExitPlanMode");
+  return !!request && (request.subtype !== "can_use_tool" || !shownHere(request));
 });
 /** The chat has been read, so that what waits in it is known. */
 const chatRead = ref(false);

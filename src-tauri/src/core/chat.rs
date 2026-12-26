@@ -64,6 +64,9 @@ pub(super) const ELSEWHERE: &str = "elsewhere";
 /// in bytes of the frames' JSON text, which is what they take there (`Held::frame`).
 const BUFFER_BYTES: usize = 16 * 1024 * 1024;
 const BUFFER_FRAMES: usize = 5_000;
+/// The most of it a running command's output takes, the latest of it: bytes and frames.
+const OUTPUT_LIVE: usize = 128 * 1024;
+const OUTPUT_LIVE_FRAMES: usize = 300;
 /// How long frames gather before they go to the window as one event.
 const BATCH: Duration = Duration::from_millis(16);
 /// How long a request of the core's waits for its reply; a later one is ignored.
@@ -224,7 +227,8 @@ struct Held {
     /// A tool's output: the first to go when the buffer is full.
     tool: bool,
     /// A partial message's, by its thread and message (`stream_of`): they go once its stream
-    /// ended, as its `assistant` frames hold it whole.
+    /// ended, as its `assistant` frames hold it whole. A running command's output, by its call
+    /// (`output_key`): it goes as the call's result comes.
     stream: Option<String>,
     /// The session's earlier turns: the last to go.
     history: bool,
@@ -278,6 +282,8 @@ pub struct Shared {
     running: bool,
     /// It answered `initialize`: messages go to it, not into `held`.
     ready: bool,
+    /// A Codex chat's commands told before it was ready.
+    early: Option<Value>,
     held: Vec<Waiting>,
     /// It is being ended: its end is no failure.
     closing: bool,
@@ -373,6 +379,7 @@ impl Shared {
             generation: 0,
             running: false,
             ready: false,
+            early: None,
             held: Vec::new(),
             closing: false,
             wire_lost: false,
@@ -491,6 +498,38 @@ impl Shared {
         Ok(false)
     }
 
+    /// The frames held under any of `keys` (`Held::stream`) go.
+    fn forget_streams(&mut self, keys: &[String]) {
+        let mut freed = 0;
+        self.frames.retain(|held| {
+            let ours = held.stream.as_ref().is_some_and(|key| keys.contains(key));
+            if ours {
+                freed += held.weight;
+            }
+            !ours
+        });
+        self.weight -= freed;
+    }
+
+    /// A running command's output held under `key` in its bounds, the oldest pieces let go first: a
+    /// command that never stops talking pushes no turn out of the buffer.
+    fn trim_output(&mut self, key: Option<&String>) {
+        let (mut count, mut weight) = self.frames.iter().filter(|held| held.stream.as_ref() == key).fold((0, 0), |(count, weight), held| (count + 1, weight + held.weight));
+        while count > 1 && (count > OUTPUT_LIVE_FRAMES || weight > OUTPUT_LIVE) {
+            let Some(held) = self.frames.iter().position(|held| held.stream.as_ref() == key).and_then(|at| self.frames.remove(at)) else {
+                return;
+            };
+            count -= 1;
+            weight -= held.weight;
+            self.weight -= held.weight;
+        }
+    }
+
+    /// The card the turn waits on: one Claude goes on without (`non_blocking`) holds up nothing.
+    fn blocking(&self) -> Option<&Pending> {
+        self.pending.iter().find(|pending| !waits_alone(&pending.request))
+    }
+
     /// Stops the tab's `!` runs: their groups get SIGKILL (their threads tell their ends).
     fn stop_shells(&self) {
         for pid in self.shells.values() {
@@ -534,7 +573,20 @@ impl ChatTab {
         let held = lighter.as_ref().unwrap_or(&live);
         let kind = held.get("type").and_then(Value::as_str).unwrap_or_default();
         let tool = kind == "user" && tool_output(held);
-        let (stream, ended) = if kind == "stream_event" { stream_of(shared, held) } else { (None, false) };
+        let mut live_output = false;
+        let (stream, ended) = match kind {
+            "stream_event" => stream_of(shared, held),
+            "tool_progress" => {
+                live_output = held.get("output").is_some_and(Value::is_string);
+                (held.get("tool_use_id").and_then(Value::as_str).filter(|_| live_output).map(output_key), false)
+            }
+            _ => (None, false),
+        };
+        // A command's result holds its output: the pieces of it go.
+        if tool {
+            let done: Vec<String> = held.pointer("/message/content").and_then(Value::as_array).into_iter().flatten().filter_map(|block| block.get("tool_use_id").and_then(Value::as_str)).map(output_key).collect();
+            shared.forget_streams(&done);
+        }
         let history = kind == "pitwall" && held.get("kind").and_then(Value::as_str) == Some("history");
         // Copied into a block of its own size: the text grows by doubling, and the shrink that ends
         // `to_raw_value` leaves the block as large as it grew (half as much again, measured).
@@ -546,16 +598,11 @@ impl ChatTab {
         let weight = frame.get().len();
         shared.weight += weight;
         shared.frames.push_back(Held { n: shared.seq, frame, weight, tool, stream: stream.clone(), history });
+        if live_output {
+            shared.trim_output(stream.as_ref());
+        }
         if let Some(key) = stream.filter(|_| ended) {
-            let mut freed = 0;
-            shared.frames.retain(|held| {
-                let ours = held.stream.as_ref() == Some(&key);
-                if ours {
-                    freed += held.weight;
-                }
-                !ours
-            });
-            shared.weight -= freed;
+            shared.forget_streams(&[key]);
         }
         while shared.frames.len() > BUFFER_FRAMES || (shared.weight > BUFFER_BYTES && shared.frames.len() > 1) {
             let at = shared.frames.iter().position(|held| held.tool).or_else(|| shared.frames.iter().position(|held| !held.history)).unwrap_or(0);
@@ -566,10 +613,10 @@ impl ChatTab {
     }
 
     /// The cards still open close: at the end of a turn those of the turn, a background
-    /// subagent's (`agent_id`) staying owed; at the process's end (`all`) every one. Whether any
-    /// closed.
+    /// subagent's (`agent_id`) and one the turn went on without (`waits_alone`) staying owed; at the
+    /// process's end (`all`) every one. Whether any closed.
     fn close_pending(&self, shared: &mut Shared, all: bool) -> bool {
-        let (closed, owed): (Vec<Pending>, Vec<Pending>) = shared.pending.drain(..).partition(|pending| all || !of_subagent(&pending.request));
+        let (closed, owed): (Vec<Pending>, Vec<Pending>) = shared.pending.drain(..).partition(|pending| all || !(of_subagent(&pending.request) || waits_alone(&pending.request)));
         shared.pending = owed;
         for pending in &closed {
             self.push(shared, own("answered", json!({ "requestId": pending.id })));
@@ -715,6 +762,17 @@ fn lasting(control: &ChatControl) -> bool {
 /// A request a subagent asks (its `agent_id`): a background one's outlives its turn.
 fn of_subagent(request: &Value) -> bool {
     request.get("agent_id").and_then(Value::as_str).is_some_and(|id| !id.is_empty())
+}
+
+/// A request the turn doesn't wait for (`non_blocking`), as for a call auto mode blocked in a turn
+/// that ended: its card stays until it is answered or withdrawn.
+fn waits_alone(request: &Value) -> bool {
+    request.get("non_blocking").and_then(Value::as_bool) == Some(true)
+}
+
+/// What the pieces of a running command's output are held under.
+fn output_key(tool: &str) -> String {
+    format!("output/{tool}")
 }
 
 /// The message a stream frame is part of, by its thread (`parent_tool_use_id`) and the id its
@@ -978,6 +1036,9 @@ pub struct ChatOpen {
     pub session: Option<String>,
     /// A session to fork, and the entry it is cut after.
     pub fork: Option<(String, Option<String>)>,
+    /// A new session that stands as the chat holding this one does (its first message sent again
+    /// with other words), where no start is named.
+    pub like: Option<String>,
     /// The first message, sent once the process is ready.
     pub prompt: Option<ChatOutgoing>,
     /// In a git worktree of Pitwall's naming.
@@ -1169,7 +1230,7 @@ impl Core {
     pub(super) fn chat_asks(&self, id: u64) -> Option<bool> {
         let tab = self.chat(id)?;
         let shared = tab.lock();
-        Some(shared.state == ChatState::RequiresAction || !shared.pending.is_empty())
+        Some(shared.state == ChatState::RequiresAction || shared.blocking().is_some())
     }
 
     /// A tab is open: a terminal's shell or a chat (the board's cards).
@@ -1289,11 +1350,12 @@ impl Core {
     /// Code can't tell of fails too. Opened again once only, whoever asks (`open_once`).
     pub(super) fn open_chat_as(self: &Arc<Self>, path: &str, open: ChatOpen, program: PathBuf, name: Option<String>, renamed: bool, unasked: bool) -> Result<TerminalView, String> {
         let chat = open.agent.module().chat();
-        let ChatOpen { agent, start, codex, antigravity, account, session, fork, prompt, worktree, exact, pilot } = chat.own(open);
+        let named = open.start.is_some() || open.codex.is_some() || open.antigravity.is_some();
+        let ChatOpen { agent, start, codex, antigravity, account, session, fork, like, prompt, worktree, exact, pilot } = chat.own(open);
         // A session one account alone keeps goes on with that one, unless one is named.
         let of = fork.as_ref().map(|(from, _)| from).or(session.as_ref()).filter(|id| is_uuid(id));
         let account = account.or_else(|| of.and_then(|id| agent.module().kept_by(self, id)));
-        let made = self.chat_made(path, agent, (start.map(|start| (start, exact)), codex.map(|start| (start, exact)), antigravity), account.as_deref(), program, prompt, worktree, name, renamed, unasked, pilot)?;
+        let mut made = self.chat_made(path, agent, (start.map(|start| (start, exact)), codex.map(|start| (start, exact)), antigravity), account.as_deref(), program, prompt, worktree, name, renamed, unasked, pilot)?;
 
         match (session, fork) {
             (_, Some((from, at))) => {
@@ -1302,6 +1364,11 @@ impl Core {
                 }
                 let (log, _) = chat.written(self, None, path, &from, false).ok_or_else(|| t!("chatCore.error.noLog"))?;
                 let past = chat.past(&log, at.as_deref());
+                // The copy of a conversation open in a chat goes on as that chat stands, unless the
+                // user named a start for it: one that asks or plans never becomes one that doesn't.
+                if let Some(stood) = self.chat_holding(&from).filter(|_| !named).and_then(|view| self.chat_stood(view.id)) {
+                    chat.stand(&mut made, &stood);
+                }
                 self.make_chat(made, ChatSession::Fork { from, at, id: new_uuid() }, past)
             }
             (Some(session), None) => {
@@ -1329,7 +1396,12 @@ impl Core {
                     }
                 }
             }
-            (None, None) => self.make_chat(made, ChatSession::New(new_uuid()), history::Past::default()),
+            (None, None) => {
+                if let Some(stood) = like.filter(|_| !named).and_then(|like| self.chat_holding(&like)).and_then(|view| self.chat_stood(view.id)) {
+                    chat.stand(&mut made, &stood);
+                }
+                self.make_chat(made, ChatSession::New(new_uuid()), history::Past::default())
+            }
         }
     }
 
@@ -1751,11 +1823,14 @@ impl Core {
             Ok(info)
         });
         match known {
-            Ok(info) => {
+            Ok(mut info) => {
                 {
                     let mut shared = tab.lock();
                     if shared.generation != generation || !shared.running {
                         return;
+                    }
+                    if let Some(early) = shared.early.take() {
+                        info.take(&early);
                     }
                     shared.ready = true;
                     if shared.rest == Rest::Waking {
@@ -1788,6 +1863,10 @@ impl Core {
                     }
                 }
                 self.chat_changed(tab, true);
+                // The mode it opened in, which may not be the one asked for (one its agent hasn't).
+                if let Some(mode) = info.permission_mode {
+                    tab.chat().mode_heard(self, tab, &mode);
+                }
             }
             Err(error) => {
                 {
@@ -1900,9 +1979,11 @@ impl Core {
     /// passed on as it came, made fit for the window (`wire::sanitize`); an untitled session named
     /// once a message's turn began (`chat_name`). Always reads on.
     fn chat_frame(self: &Arc<Self>, tab: &Arc<ChatTab>, generation: u64, mut frame: Value, seq: u64) -> bool {
+        let mut moved: Option<String> = None;
         let (mut state, mut title, mut adopted, mut name, mut remote) = (false, false, None, None, false);
         // Delta's conversation reset in place (`/clear`): what belonged to the one before goes.
         let mut cleared = false;
+        let mut lost = false;
         // What a Claude chat's CLI said of the account's limits, for the Fuel page (`usage::hear`).
         let mut heard = None;
         {
@@ -1987,6 +2068,12 @@ impl Core {
                 }
             }
             note_work(&mut shared, &kind, &subtype, &frame);
+            // A shim's commands that come before its process is known go in with it
+            // (`chat_initialize`): its skills are listed while it starts.
+            if subtype == "commands_changed" && !shared.ready && shared.codex.is_some() {
+                shared.early = Some(frame);
+                return true;
+            }
             if unsaid(&shared, &kind, &subtype) {
                 return true;
             }
@@ -2062,7 +2149,9 @@ impl Core {
                     tab.push(&mut shared, frame);
                 }
                 ("system", "init" | "status" | "commands_changed") => {
+                    let before = shared.info.as_ref().and_then(|info| info.permission_mode.clone());
                     let changed = shared.info.as_mut().is_some_and(|info| info.take(&frame));
+                    moved = shared.info.as_ref().and_then(|info| info.permission_mode.clone()).filter(|mode| before.as_ref() != Some(mode));
                     tab.push(&mut shared, frame);
                     if changed {
                         let info = shared.info.clone();
@@ -2083,6 +2172,11 @@ impl Core {
                     // The turn is over: no card of it is still open, but a background subagent's.
                     state |= tab.close_pending(&mut shared, false);
                 }
+                // Its agent won't run it in the user's mode: the chat ends, to be started again in it.
+                ("pitwall", _) if frame.get("reason").and_then(Value::as_str) == Some("modeLost") => {
+                    tab.push(&mut shared, frame);
+                    lost = shared.running && shared.ready;
+                }
                 ("rate_limit_event", _) => {
                     heard = tab.chat().fuel_heard(&frame, now_ms() as i64);
                     wire::sanitize(&mut frame);
@@ -2093,6 +2187,14 @@ impl Core {
                     tab.push(&mut shared, frame);
                 }
             }
+        }
+        if let Some(mode) = moved {
+            tab.chat().mode_heard(self, tab, &mode);
+        }
+        if lost {
+            // Not on this thread, which reads the process to its end.
+            let tab = Arc::clone(tab);
+            std::thread::spawn(move || end_process(&tab, true));
         }
         if cleared {
             self.assistant_reset(tab.id);
@@ -3516,7 +3618,7 @@ impl Core {
             codex: CodexChatStart::of(meta.codex_model.as_deref(), meta.codex_mode.as_deref(), meta.codex_effort.as_deref()),
             antigravity: AntigravityStart {
                 model: meta.antigravity_model.as_deref().and_then(Slug::parse),
-                mode: meta.antigravity_mode.as_deref().and_then(AntigravityMode::parse).unwrap_or_default(),
+                mode: meta.antigravity_mode.as_deref().map(|mode| AntigravityMode::parse(mode).unwrap_or(AntigravityMode::Asks)).unwrap_or_default(),
             },
             origin: ChatSession::Resume(session.clone()),
             worktree: meta.worktree.clone(),
@@ -3699,7 +3801,7 @@ impl Core {
                 if (!shared.running && !shared.resting()) || shared.gone {
                     return None;
                 }
-                let phase = match shared.pending.first() {
+                let phase = match shared.blocking() {
                     Some(card) => {
                         let (kind, tool) = card_kind(&card.request);
                         TruthPhase::Waiting { turn: Turn { kind, at: card.at }, tool }
@@ -3715,7 +3817,7 @@ impl Core {
                     return None;
                 }
                 // Between turns, with no card open: what its CLI still runs in its background.
-                let background = (shared.pending.is_empty() && shared.state == ChatState::Idle && !shared.background.is_empty())
+                let background = (shared.blocking().is_none() && shared.state == ChatState::Idle && !shared.background.is_empty())
                     .then(|| (shared.background.len() as u32, shared.finished.unwrap_or(shared.since)));
                 Some(ChatTruth { session: shared.session.clone(), agent: tab.agent, path: tab.path.clone(), phase, title: shared.title.clone(), interrupted: shared.interrupted, background })
             })
@@ -3786,8 +3888,8 @@ impl Core {
             session: shared.session.clone(),
             pid: shared.pid,
             ended: shared.gone || (shared.state == ChatState::Exited && !shared.resting()),
-            busy: matches!(shared.state, ChatState::Running | ChatState::RequiresAction) || !shared.pending.is_empty(),
-            working: matches!(shared.state, ChatState::Starting | ChatState::Running) && shared.pending.is_empty(),
+            busy: matches!(shared.state, ChatState::Running | ChatState::RequiresAction) || shared.blocking().is_some(),
+            working: matches!(shared.state, ChatState::Starting | ChatState::Running) && shared.blocking().is_none(),
             path: tab.path.clone(),
         })
     }

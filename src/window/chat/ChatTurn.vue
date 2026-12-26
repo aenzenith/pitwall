@@ -14,6 +14,7 @@ import Icon from "../../components/Icon.vue";
 import type { Shot } from "../../lib/cardImages";
 import { skillSegments } from "../../lib/chat/composer";
 import { accountById, accountName } from "../../lib/accounts";
+import { deltaFiles } from "../../lib/deltaAsk";
 import { KIT } from "../../lib/hud/kit";
 import type { ChangeEntry, ChatEntry, CommandEntry, ResultEntry, TaskEntry, ToolEntry, UserEntry } from "../../lib/chat/store";
 import { compactNumber, exitMeta, QUIET_TOOLS, VERBS } from "../../lib/chat/tools";
@@ -56,6 +57,8 @@ const props = defineProps<{
   /** Its files can be put back as they were before a message (Claude's checkpoints; a Codex chat
    * has none). */
   canRewind?: boolean;
+  /** Its messages can be bookmarked (`AgentPart::bookmarks`). */
+  canMark?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -209,22 +212,25 @@ const groupRunning = (tools: ToolEntry[]) => tools.some((tool) => !tool.result &
  * time in a column of its own at its top right and its pictures small cards under the words. */
 const onKit = ["main", "terminals"].includes(document.documentElement.dataset.surface ?? "");
 
+/** Its words, and the text files sent inside it (Composer's `takeText`) as files. */
+const said = computed(() => deltaFiles(props.turn.user?.text ?? ""));
+
 const LONG_LINES = 14;
 const LONG_CHARS = 1600;
 const userLong = computed(() => {
-  const text = props.turn.user?.text ?? "";
+  const { text } = said.value;
   return text.length > LONG_CHARS || text.split("\n").length > LONG_LINES;
 });
 /** A slash command sent as typed: drawn as a command, not as words. */
 const userCommand = computed(() => {
-  const text = props.turn.user?.text ?? "";
+  const { text } = said.value;
   return /^\/[\w:.-]+(\s|$)/.test(text) && !text.includes("\n") && text.length < 200;
 });
-const userShell = computed(() => (props.turn.user?.text ?? "").startsWith("!"));
+const userShell = computed(() => said.value.text.startsWith("!"));
 /** Its words, the skills it names apart (the user's word, 16 Nov): those the CLI lists and those
  * Claude took up in this turn (a chat whose list hasn't come yet). */
 const userParts = computed(() => {
-  const text = props.turn.user?.text ?? "";
+  const { text } = said.value;
   if (!text.includes("/") || userShell.value) return [{ text, kind: "plain" as const }];
   let skills = props.skills;
   for (const entry of props.turn.items) {
@@ -353,7 +359,7 @@ const editing = ref<string | null>(null);
 const editor = ref<HTMLTextAreaElement | null>(null);
 
 function startEdit(): void {
-  editing.value = props.turn.user?.text ?? "";
+  editing.value = said.value.text;
   void nextTick(() => {
     editor.value?.focus();
     editor.value?.setSelectionRange(editor.value.value.length, editor.value.value.length);
@@ -362,7 +368,8 @@ function startEdit(): void {
 
 function sendEdit(): void {
   const user = props.turn.user;
-  const text = editing.value?.trim();
+  // The words were edited; the files inside the message go again as they are.
+  const text = [editing.value?.trim() ?? "", ...said.value.files.map((file) => file.block)].filter(Boolean).join("\n\n");
   if (!user || !text) return;
   editing.value = null;
   emit("edit", user, text);
@@ -449,7 +456,7 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
             <ChatIcon name="fork" :size="13" />
           </button>
           <button
-            v-if="turn.user.uuid && canFork"
+            v-if="turn.user.uuid && canFork && canMark !== false"
             type="button"
             :class="['act', { on: bookmarked }]"
             :aria-pressed="bookmarked"
@@ -470,7 +477,7 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
           <span v-else-if="bookmarked && !onKit" class="mark" :title="t('chat.bookmarked')"><ChatIcon name="bookmark-on" :size="11" /></span>
           <!-- Its pictures as the composer showed them (the user's word, 15 Nov): small chips over a line;
                M1's small cards under the words. -->
-          <div v-if="pictures.length" :class="['shots', { alone: !turn.user.text }]">
+          <div v-if="pictures.length || said.files.length" :class="['shots', { alone: !said.text }]">
             <button
               v-for="picture in pictures"
               :key="picture.n"
@@ -485,9 +492,14 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
               <span class="sname">{{ t("board.image", { n: picture.n }) }}</span>
               <span v-if="shotSizes[picture.n]" class="smeta">{{ shotSizes[picture.n] }}</span>
             </button>
+            <span v-for="(file, i) in said.files" :key="`file-${i}`" :data-h="onKit ? 'card' : undefined" :data-cut="onKit ? '4' : undefined" class="shot file" :title="file.name">
+              <Icon name="list" :size="13" />
+              <span class="sname">{{ file.name }}</span>
+              <span class="smeta">{{ t("assistant.attach.lines", { count: file.lines }) }}</span>
+            </span>
           </div>
           <div v-if="turn.user.attached" class="attached" data-nofind>{{ t("chat.user.attached", { count: turn.user.attached }) }}</div>
-          <div :class="['text', 'selectable', { clamp: userLong, none: !turn.user.text }]" data-find><template v-for="(part, i) in userParts" :key="i"><span v-if="part.kind === 'skill'" class="skill">{{ part.text }}</span><template v-else>{{ part.text }}</template></template></div>
+          <div :class="['text', 'selectable', { clamp: userLong, none: !said.text }]" data-find><template v-for="(part, i) in userParts" :key="i"><span v-if="part.kind === 'skill'" class="skill">{{ part.text }}</span><template v-else>{{ part.text }}</template></template></div>
           <button v-if="userLong" type="button" class="link" data-nofind @click="emit('long', t('chat.user.title'), turn.user.text)">{{ t("chat.showAll") }}</button>
         </div>
         <div v-if="clockShown && !onKit" class="when">{{ clock(turn.user.time) }}</div>
@@ -813,6 +825,10 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
   font-size: 12px;
   line-height: 1;
   color: var(--text);
+}
+
+.shot.file {
+  padding-left: 8px;
 }
 
 .sthumb {
@@ -1440,6 +1456,10 @@ const taskOf = (tool: ToolEntry) => props.tasks.get(tool.id);
   border-radius: 0;
   background: transparent;
   color: var(--ink);
+}
+
+:root:is([data-surface="main"], [data-surface="terminals"]) .shot.file {
+  padding-left: 11px;
 }
 
 :root:is([data-surface="main"], [data-surface="terminals"]):not(.h-gl) .shot {

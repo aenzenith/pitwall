@@ -12,9 +12,13 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, markRaw, reactive, ref, shallowReactive, watch } from "vue";
 
+import { agentsFor } from "../agents";
 import { panelAway, revealTab } from "../panel";
 import { api, panelPlaces, snapshot } from "../store";
 import type { TerminalView } from "../types";
+import { t } from "../i18n";
+import { isCodexInfo, isShimInfo } from "./agent";
+import { modelOf } from "./commands";
 import { draftOf, forgetDraft, newKey } from "./composer";
 import { startChat } from "./open";
 import { turnOutcome } from "./outcome";
@@ -39,6 +43,7 @@ import {
   type ControlRequestFrame,
   type ResultFrame,
   type StreamEventFrame,
+  type ToolProgressFrame,
   type UserFrame,
 } from "./wire";
 
@@ -50,6 +55,8 @@ export type UserEntry = {
   key: string;
   uuid: string | null;
   text: string;
+  /** The words of it the user typed (`ChatOutgoing.words`), where they are known. */
+  words?: string;
   /** Its pictures, drawn small: sent from this page (`sent`), or asked of the core for a message
    * that came without them (`fetchPictures`). */
   images: { mediaType: string; data: string }[];
@@ -82,9 +89,13 @@ export type ToolEntry = {
   ended: number | null;
   /** Seconds the CLI says the tool has run (`tool_progress`). */
   elapsed: number | null;
+  /** What an MCP tool last said of how far it is, while it runs. */
+  progress: string | null;
   denied: boolean;
   /** Auto mode refused it without its safety check's verdict, and why (`auto_mode_unchecked`). */
   unchecked: string | null;
+  /** The frame it came whole in, by which the CLI may take it back. */
+  uuid: string | null;
   history: boolean;
 };
 export type ResultEntry = {
@@ -224,7 +235,16 @@ export const limitClosed = ref<string | null>(null);
 export function limitKey(limit: RateLimit): string {
   return `${limit.status}|${limit.type ?? ""}|${limit.resetsAt ?? ""}`;
 }
-export type Retry = { attempt: number | null; max: number | null; delay: number | null; status: number | null; error: string | null; at: number };
+export type Retry = {
+  attempt: number | null;
+  max: number | null;
+  delay: number | null;
+  status: number | null;
+  error: string | null;
+  /** When the usage limit it waits for refills (Unix seconds), if that is why. */
+  resetsAt: number | null;
+  at: number;
+};
 
 /** A side question (`/btw`) and what came of it. */
 export type SideQuestion = { n: number; question: string; answer: string | null; none: boolean; failed: string | null; busy: boolean };
@@ -632,6 +652,16 @@ function isCard(subtype: unknown): boolean {
   return typeof subtype === "string" && CARD_KINDS.has(subtype);
 }
 
+/** Whether the turn waits for the answer of the card `pending` (`non_blocking`: it goes on). */
+export function blocks(pending: ChatPending): boolean {
+  return !(pending.request.subtype === "can_use_tool" && pending.request.non_blocking);
+}
+
+/** The cards waiting on the user, the ones the turn waits for first. */
+export function cardsOf(model: ChatModel): ChatPending[] {
+  return [...model.pending.filter(blocks), ...model.pending.filter((each) => !blocks(each))];
+}
+
 function setState(model: ChatModel, state: ChatState): void {
   if (model.state === state) return;
   const busy = state === "running" || state === "requires_action";
@@ -639,8 +669,9 @@ function setState(model: ChatModel, state: ChatState): void {
   if (!busy) model.turnStarted = null;
   if (state === "running") model.suggestion = null;
   if (state === "idle") {
-    // "Turn over, nothing owed": nothing can wait on the user any more.
-    model.pending = [];
+    // "Turn over, nothing owed": nothing can wait on the user any more,
+    // but a card the turn went on without.
+    model.pending = model.pending.filter((each) => !blocks(each));
     model.status = null;
     model.retry = null;
   }
@@ -729,10 +760,14 @@ function apply(model: ChatModel, inner: Inner, frame: ChatFrame, live: boolean):
       return;
     }
     case "tool_progress": {
-      const id = str((frame as { tool_use_id?: unknown }).tool_use_id);
+      const { tool_use_id: id, output, message, elapsed_time_seconds } = frame as ToolProgressFrame;
       const tool = id ? inner.tools.get(id) : undefined;
-      const elapsed = num((frame as { elapsed_time_seconds?: unknown }).elapsed_time_seconds);
+      const elapsed = num(elapsed_time_seconds);
       if (tool && elapsed !== null) tool.elapsed = elapsed;
+      if (tool && str(message)) tool.progress = message!;
+      // Its result brings the output whole; until then the last of it is kept.
+      const command = id && str(output) ? inner.commands.get(id) : undefined;
+      if (command?.state === "running") command.stdout = (command.stdout + output).slice(-LIVE_KEEP);
       return;
     }
     case "control_request": {
@@ -788,6 +823,7 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
       const message = record(frame.message);
       if (!uuid || !message) return;
       const text = str(message.text) ?? "";
+      const words = str(message.words) ?? undefined;
       const all = Array.isArray(message.images) ? (message.images as { mediaType: string; data: string | null }[]) : [];
       const images = all.filter((each): each is { mediaType: string; data: string } => !!each && typeof each.data === "string");
       // Read again from the buffer, a picture comes without its data (the core holds it apart): it
@@ -796,17 +832,20 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
       const documents = (Array.isArray(message.documents) ? message.documents.length : 0) + omitted;
       const priority = (str(message.priority) ?? "next") as QueuedMessage["priority"];
       model.suggestion = null;
-      const carried = inner.carried;
-      inner.carried = false;
+      // A command a shim's agent runs itself leaves what `!` lines carried to the next message.
+      const defers = !all.length && (isCodexInfo(model.info) ? /^\s*\/(compact\s*$|review(\s|$))/.test(text) : isShimInfo(model.info) && text.startsWith("/"));
+      const carried = inner.carried && !defers;
+      if (!defers) inner.carried = false;
       // Sent while a turn runs (now, or at that point of the frames read again): it waits in the
       // CLI's queue until its lifecycle says it began.
-      if ((model.state === "running" || model.state === "requires_action") && priority !== "now" && !inner.users.has(uuid)) {
+      // `queued`: a shim taken back says it waits, whatever the turn does.
+      if ((frame.queued === true || model.state === "running" || model.state === "requires_action") && priority !== "now" && !inner.users.has(uuid)) {
         if (model.queued.some((each) => each.uuid === uuid)) return;
-        const row = push(model.queued, { uuid, text, priority, images: images.map((image) => markRaw(image)), attached: documents, omitted, carried, editable: !documents && !carried } as QueuedMessage);
+        const row = push(model.queued, { uuid, text, words, mode: str(message.mode) ?? model.mode ?? undefined, priority, images: images.map((image) => markRaw(image)), attached: documents, omitted, carried, editable: !documents && !carried } as QueuedMessage);
         if (omitted) fetchPictures(model.id, row);
         return;
       }
-      addUser(model, inner, { uuid, text, images, attached: documents, omitted, time: live ? Date.now() : null });
+      addUser(model, inner, { uuid, text, words, images, attached: documents, omitted, time: live ? Date.now() : null });
       if (live && model.turnStarted === null) model.turnStarted = Date.now();
       return;
     }
@@ -848,9 +887,14 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
  * their words back in the composer, unless it holds them already (the buffer read again). */
 function unsent(model: ChatModel, inner: Inner, frame: { [key: string]: unknown }): void {
   const uuids = Array.isArray(frame.uuids) ? frame.uuids.filter((each): each is string => typeof each === "string") : [];
+  // Their pictures go back with their words.
+  const pictures = [...uuids.flatMap((uuid) => inner.users.get(uuid)?.images ?? []), ...model.queued.filter((each) => uuids.includes(each.uuid)).flatMap((each) => each.images)];
+  if (pictures.length) keepInDraft(model.id, "", pictures);
+  let documents = false;
   for (const uuid of uuids) {
     const entry = inner.users.get(uuid);
     if (entry) {
+      documents ||= entry.attached > (entry.omitted ?? 0);
       for (const list of [model.entries, model.history]) {
         const at = list.indexOf(entry);
         if (at >= 0) list.splice(at, 1);
@@ -858,6 +902,10 @@ function unsent(model: ChatModel, inner: Inner, frame: { [key: string]: unknown 
       inner.users.delete(uuid);
     }
   }
+  const back = model.queued.filter((each) => uuids.includes(each.uuid));
+  // What `!` lines carried to it goes with the next message, and a document sent with it is gone.
+  if (back.some((each) => each.carried)) inner.carried = true;
+  if (documents || back.some((each) => each.attached > each.omitted)) push(target(model, inner), { kind: "notice", key: nextKey(inner, "n"), level: "warning", text: t("chat.notice.attachAgain") } as NoticeEntry);
   model.queued = model.queued.filter((each) => !uuids.includes(each.uuid));
   const text = str(frame.text) ?? "";
   if (!text) return;
@@ -885,7 +933,7 @@ function unqueue(model: ChatModel, inner: Inner, uuid: string, time: number | nu
   // One held to be edited is out of the CLI's queue: nothing the CLI says of it moves it.
   if (at < 0 || model.queued[at].held !== undefined) return;
   const [queued] = model.queued.splice(at, 1);
-  addUser(model, inner, { uuid, text: queued.text, images: queued.images, attached: queued.attached, omitted: queued.omitted, time });
+  addUser(model, inner, { uuid, text: queued.text, words: queued.words, images: queued.images, attached: queued.attached, omitted: queued.omitted, time });
 }
 
 /** Messages the core says it took out of the queue (an interrupt that cancelled them, a cancel). */
@@ -929,12 +977,12 @@ export function editHeld(id: number, uuid: string, text: string): void {
 
 /** A held message let go: out of the queue, and the message to send in its place, with `text` (its
  * own words when null), its pictures and its priority. */
-export function releaseHeld(id: number, uuid: string, text: string | null): ChatOutgoing | null {
+export function releaseHeld(id: number, uuid: string, text: string | null): (ChatOutgoing & { was: { text: string; words?: string; mode?: string } }) | null {
   const model = models.get(id);
   const row = model?.queued.find((each) => each.uuid === uuid);
   if (!model || !row || row.held === undefined) return null;
   model.queued = model.queued.filter((each) => each.uuid !== uuid);
-  return { text: text ?? row.text, images: row.images, documents: [], priority: row.priority, pasted: false };
+  return { text: text ?? row.text, images: row.images, documents: [], priority: row.priority, pasted: false, was: { text: row.text, words: row.words, mode: row.mode } };
 }
 
 /** Words that didn't go back in the composer before what it holds, as `unsent` puts them, and their
@@ -950,7 +998,7 @@ export function keepInDraft(id: number, text: string, images: QueuedMessage["ima
   draft.text = draft.text.trim() ? `${text}\n\n${draft.text}` : text;
 }
 
-function addUser(model: ChatModel, inner: Inner, from: { uuid: string | null; text: string; images: UserEntry["images"]; attached: number; omitted?: number; time: number | null }): UserEntry | null {
+function addUser(model: ChatModel, inner: Inner, from: { uuid: string | null; text: string; words?: string; images: UserEntry["images"]; attached: number; omitted?: number; time: number | null }): UserEntry | null {
   if (from.uuid) {
     const known = inner.users.get(from.uuid);
     if (known) {
@@ -964,6 +1012,7 @@ function addUser(model: ChatModel, inner: Inner, from: { uuid: string | null; te
     key: nextKey(inner, "u"),
     uuid: from.uuid,
     text: from.text,
+    words: from.words,
     images: from.images,
     attached: from.attached,
     omitted: from.omitted ?? 0,
@@ -1116,6 +1165,7 @@ function assistant(model: ChatModel, inner: Inner, frame: AssistantFrame): void 
       const tool = known ?? addTool(model, inner, use.id, use.name, use.input ?? {}, false);
       // Not streamed: it began when its frame was written (a buffer read later says so too).
       if (!known && !inner.inHistory && time !== null) tool.started = time;
+      tool.uuid = frame.uuid ?? null;
       tool.name = use.name ?? tool.name;
       tool.input = use.input ?? {};
       tool.partial = "";
@@ -1155,7 +1205,16 @@ function removeStreamed(model: ChatModel, inner: Inner, id: string, kind: "text"
 /** `supersedes`: earlier frames the CLI takes back (a refusal's fallback, a tool call it couldn't read). */
 function drop(model: ChatModel, uuids: string[]): void {
   const gone = new Set(uuids);
-  model.entries = model.entries.filter((entry) => !("uuid" in entry && entry.uuid && gone.has(entry.uuid)));
+  const calls = new Set<string>();
+  model.entries = model.entries.filter((entry) => {
+    if (!("uuid" in entry && entry.uuid && gone.has(entry.uuid))) return true;
+    if (entry.kind === "tool") calls.add(entry.id);
+    return false;
+  });
+  if (!calls.size) return;
+  // A call taken back never ran: its rows in the lists over the composer go with it.
+  model.commands = model.commands.filter((each) => !each.tool || !calls.has(each.tool));
+  model.changes = model.changes.filter((each) => !calls.has(each.tool));
 }
 
 function addTool(model: ChatModel, inner: Inner, id: string, name: string, input: Record<string, unknown>, streaming: boolean): ToolEntry {
@@ -1171,8 +1230,10 @@ function addTool(model: ChatModel, inner: Inner, id: string, name: string, input
     started: inner.inHistory ? null : Date.now(),
     ended: null,
     elapsed: null,
+    progress: null,
     denied: false,
     unchecked: null,
+    uuid: null,
     history: inner.inHistory,
   } as ToolEntry);
   inner.tools.set(id, tool);
@@ -1460,7 +1521,8 @@ function cliOnly(text: string): boolean {
   let rest = text;
   while (rest) {
     const open = /^<([a-z][a-z-]*)(?:\s[^>]*)?>/.exec(rest);
-    if (!open) return false;
+    // A text file sent with a message is the user's (`deltaFile`).
+    if (!open || open[1] === "file") return false;
     const close = rest.indexOf(`</${open[1]}>`, open[0].length);
     if (close < 0) return false;
     rest = rest.slice(close + open[1].length + 3).trimStart();
@@ -1840,7 +1902,15 @@ function system(model: ChatModel, inner: Inner, frame: { subtype: string; [key: 
     }
     case "api_retry":
       if (!live) return;
-      model.retry = { attempt: num(frame.attempt), max: num(frame.max_retries), delay: num(frame.retry_delay_ms), status: num(frame.error_status), error: str(frame.error), at: Date.now() };
+      model.retry = {
+        attempt: num(frame.attempt),
+        max: num(frame.max_retries),
+        delay: num(frame.retry_delay_ms),
+        status: num(frame.error_status),
+        error: str(frame.error),
+        resetsAt: num(record(frame.usage_limit)?.resets_at),
+        at: Date.now(),
+      };
       return;
     case "task_started":
       return taskStarted(model, inner, frame);
@@ -1892,6 +1962,29 @@ function system(model: ChatModel, inner: Inner, frame: { subtype: string; [key: 
       if (!text?.trim()) return;
       const level = str(frame.level) === "warning" ? "warning" : "info";
       push(target(model, inner), { kind: "notice", key: nextKey(inner, "n"), level, text: text.replace(/\x1b\[[0-9;]*m/g, "") } as NoticeEntry);
+      return;
+    }
+    // The model turned the request down and the CLI asked another: what was begun is taken back.
+    case "model_refusal_fallback": {
+      if (Array.isArray(frame.retracted_message_uuids)) drop(model, frame.retracted_message_uuids.filter((uuid): uuid is string => typeof uuid === "string"));
+      const fallback = str(frame.fallback_model);
+      if (!fallback) return;
+      // `local`: a subagent's or a side question's request alone; the session keeps its model.
+      if (frame.scope !== "local") model.model = fallback;
+      const name = (value: string) => modelOf(model.info, value)?.displayName ?? value;
+      push(target(model, inner), { kind: "notice", key: nextKey(inner, "n"), level: "warning", text: t("chat.notice.refusedOver", { model: name(str(frame.original_model) ?? ""), next: name(fallback) }) } as NoticeEntry);
+      return;
+    }
+    case "model_refusal_no_fallback": {
+      // The refusal itself came as Claude's message, with its own card: then nothing more to say.
+      if (inner.turnError !== null) return;
+      const text = str(frame.content);
+      if (text?.trim()) push(target(model, inner), { kind: "notice", key: nextKey(inner, "n"), level: "warning", text } as NoticeEntry);
+      return;
+    }
+    // The disk is full: what the CLI didn't write of the conversation won't be there again.
+    case "session_writes_lost": {
+      if (Array.isArray(frame.lost) && frame.lost.includes("transcript")) push(target(model, inner), { kind: "notice", key: nextKey(inner, "n"), level: "warning", text: t("chat.notice.writesLost") } as NoticeEntry);
       return;
     }
     case "local_command_output": {
@@ -2060,6 +2153,10 @@ function shell(model: ChatModel, inner: Inner, frame: Record<string, unknown>): 
   }
 }
 
+/** How much of a running command's output the page keeps, the last of it (`OUTPUT_MAX` in the
+ * core's `chat/codex.rs`, what its result brings). */
+const LIVE_KEEP = 64 * 1024;
+
 /** How much of a `!` run's output the page keeps (the core keeps its own bound too). */
 const SHELL_KEEP = 512 * 1024;
 
@@ -2154,7 +2251,8 @@ async function onAttach(attach: ChatAttach): Promise<void> {
   let id = lastUsed.get(attach.project);
   if (id === undefined || !chats.some((view) => view.id === id)) id = chats[chats.length - 1]?.id;
   if (id === undefined) {
-    const opened = await startChat(attach.project);
+    // None open: one of the first agent that has a chat.
+    const opened = await startChat(attach.project, { agent: agentsFor("chat")[0] });
     if (opened?.kind !== "tab") return;
     id = opened.view.id;
   }

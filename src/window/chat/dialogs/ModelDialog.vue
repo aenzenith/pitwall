@@ -5,8 +5,9 @@ import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
 import { t, type Key } from "../../../lib/i18n";
 import { useReturnFocus } from "../../../lib/dialogFocus";
-import { isShimInfo } from "../../../lib/chat/agent";
+import { isAcpInfo, isShimInfo } from "../../../lib/chat/agent";
 import { isDraft } from "../../../lib/chat/draft";
+import { familiesOf, memberOf, nearestMember, type Level } from "../../../lib/chat/modelFamilies";
 import { noteControl, peekChat } from "../../../lib/chat/store";
 import type { ChatEffort, ChatModelInfo } from "../../../lib/chat/wire";
 import NotAnswered from "./NotAnswered.vue";
@@ -24,7 +25,8 @@ const teleportTo = useTeleportTarget();
  * the user's pick, 13 Dec: the HUD's own gauge, not a hand-drawn slider), and thinking off or
  * on with its default budget where the model can do without (`set_max_thinking_tokens`), and
  * Claude Code's Ultracode at the foot (`apply_flag_settings {ultracode}`). No fast mode (the
- * user's word).
+ * user's word). An ACP agent (Antigravity) lists a model a level: a row is a family of them, the
+ * meter its levels, and each pick the whole slug (lib/chat/modelFamilies).
  */
 const props = defineProps<DialogProps>();
 const emit = defineEmits<{ close: [] }>();
@@ -81,14 +83,23 @@ function onKey(event: KeyboardEvent): void {
   }
 }
 
-const models = computed<Row[]>(() => {
+const all = computed<Row[]>(() => {
   const fresh = listed.value.value?.models;
   return Array.isArray(fresh) && fresh.length ? fresh : (props.info?.models ?? []);
 });
 
 /** Picked here; until then the one the CLI says it runs. */
 const chosen = ref<string | null>(null);
-const current = computed(() => chosen.value ?? modelRow(models.value, settings.value.value?.applied?.model ?? props.info?.model)?.value ?? null);
+const current = computed(() => chosen.value ?? modelRow(all.value, settings.value.value?.applied?.model ?? props.info?.model)?.value ?? null);
+/** An ACP chat's models by family; none for an agent that lists a model and its levels apart. */
+const families = isAcpInfo(props.info) ? computed(() => familiesOf(all.value)) : null;
+const member = computed(() => (families ? memberOf(families.value, current.value) : null));
+/** The menu's rows: the models, or their families, each as the member a click on it picks (the
+ * one the chat runs for its own family, so its row is the checked one). */
+const models = computed<Row[]>(() => {
+  if (!families) return all.value;
+  return families.value.map((family) => ({ ...nearestMember(family, member.value?.level ?? null), displayName: family.name }));
+});
 const currentRow = computed(() => models.value.find((row) => row.value === current.value) ?? null);
 
 /** The thing under way: `model:<value>`, `effort:<level>`, `thinking` or `ultracode`. */
@@ -131,7 +142,8 @@ watch(
 
 /* ---------- effort ---------- */
 
-const EFFORTS: Record<ChatEffort, Key> = {
+const EFFORTS: Record<Level | "auto", Key> = {
+  none: "chatDialog.effort.none",
   auto: "chatDialog.effort.auto",
   low: "chatDialog.effort.low",
   medium: "chatDialog.effort.medium",
@@ -141,22 +153,23 @@ const EFFORTS: Record<ChatEffort, Key> = {
 };
 
 const effortSet = ref<string | null>(null);
-const effort = computed(() => effortSet.value ?? settings.value.value?.applied?.effort ?? null);
+const effort = computed(() => member.value?.level ?? effortSet.value ?? settings.value.value?.applied?.effort ?? null);
 // The chip names the effort beside the model (frames never tell of it): what the CLI says, once.
 watch(
   () => settings.value.value?.applied?.effort,
   (said) => {
-    if (typeof said === "string" && said in EFFORTS && !peekChat(props.id)?.effort) noteControl(props.id, { kind: "setEffort", level: said as ChatEffort });
+    if (!families && typeof said === "string" && said in EFFORTS && !peekChat(props.id)?.effort) noteControl(props.id, { kind: "setEffort", level: said as ChatEffort });
   },
 );
 /** The slider's stops: the model's own levels (Auto, the CLI's choice, is where none is set). */
-const levels = computed<ChatEffort[]>(() => {
+const levels = computed<Level[]>(() => {
+  if (families) return member.value?.family.members.map((each) => each.level) ?? [];
   const row = currentRow.value;
   if (!row?.supportsEffort) return [];
-  return (row.supportedEffortLevels ?? []).filter((level): level is ChatEffort => level in EFFORTS && level !== "auto");
+  return (row.supportedEffortLevels ?? []).filter((level): level is Exclude<ChatEffort, "auto"> => level in EFFORTS && level !== "auto");
 });
-const stop = computed(() => levels.value.indexOf(effort.value as ChatEffort));
-const effortName = computed(() => t(EFFORTS[(effort.value && effort.value in EFFORTS ? effort.value : "auto") as ChatEffort]));
+const stop = computed(() => levels.value.indexOf(effort.value as Level));
+const effortName = computed(() => t(EFFORTS[(effort.value && effort.value in EFFORTS ? effort.value : "auto") as Level | "auto"]));
 /** The segment the pointer is on (-1: none): the meter marks it and its name shows in the set
  * level's place until a moment after the pointer leaves the row. */
 const hovered = ref(-1);
@@ -191,7 +204,7 @@ const pointed = computed(() => (hovered.value >= 0 && hovered.value < levels.val
 const near = computed(() => (pointed.value !== stop.value ? pointed.value : -1));
 const shownName = computed(() => (pointed.value >= 0 ? t(EFFORTS[levels.value[pointed.value]]) : effortName.value));
 /** Every name the level can show, so its place keeps the widest one's width. */
-const effortSizers = computed(() => [...levels.value, "auto" as ChatEffort].map((level) => t(EFFORTS[level])));
+const effortSizers = computed(() => (families ? levels.value : [...levels.value, "auto" as const]).map((level) => t(EFFORTS[level])));
 
 /** ←/→ on the slider: a level down or up. */
 function onSliderKey(event: KeyboardEvent): void {
@@ -203,16 +216,20 @@ function onSliderKey(event: KeyboardEvent): void {
   if (next) void setEffort(next);
 }
 
-async function setEffort(level: ChatEffort): Promise<void> {
+async function setEffort(level: Level): Promise<void> {
   if (busy.value || level === effort.value) return;
+  // Of a family, the model that thinks at that level; else the model's own effort.
+  const model = member.value?.family.members.find((each) => each.level === level)?.model.value;
+  if (!model && level === "none") return;
   busy.value = `effort:${level}`;
   actionError.value = null;
-  const error = await send(props.id, { kind: "setEffort", level });
+  const error = await send(props.id, model ? { kind: "setModel", model } : { kind: "setEffort", level: level as ChatEffort });
   busy.value = null;
   if (error) actionError.value = error;
+  else if (model) chosen.value = model;
   else {
     effortSet.value = level;
-    noteControl(props.id, { kind: "setEffort", level });
+    noteControl(props.id, { kind: "setEffort", level: level as ChatEffort });
   }
 }
 

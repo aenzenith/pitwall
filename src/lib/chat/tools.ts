@@ -107,6 +107,7 @@ export const VERBS: Record<string, Key> = {
   LS: "chat.tool.glob",
   WebFetch: "chat.tool.fetch",
   WebSearch: "chat.tool.webSearch",
+  ImageGeneration: "chat.tool.image",
   Skill: "chat.tool.skill",
   Agent: "chat.tool.agent",
   Task: "chat.tool.agent",
@@ -138,7 +139,7 @@ function callLook(tool: ToolEntry, project: string, change?: ChangeEntry, comman
   const base: ToolLook = { icon: "tool", verb: t(VERBS[name] ?? "chat.tool.used"), arg: "", mono: true, meta: null, tone: null, quiet: QUIET_TOOLS.has(name), hint: null };
   if (name.startsWith("mcp__")) {
     const [, server = "", ...rest] = name.split("__");
-    return { ...base, icon: "plug", verb: server, arg: rest.join("__"), mono: false, meta: failed ? t("chat.tool.failed") : null, tone: failed ? "error" : null, quiet: false };
+    return { ...base, icon: "plug", verb: server, arg: rest.join("__"), mono: false, meta: failed ? t("chat.tool.failed") : !tool.result && tool.ended === null ? tool.progress : null, tone: failed ? "error" : null, quiet: false };
   }
   switch (name) {
     case "Read": {
@@ -180,9 +181,11 @@ function callLook(tool: ToolEntry, project: string, change?: ChangeEntry, comman
     case "LS":
       return { ...base, icon: "search", arg: s(input.pattern) || relPath(project, s(input.path)) };
     case "WebFetch":
-      return { ...base, icon: "globe", arg: s(input.url) };
+      return { ...base, icon: "globe", arg: [s(input.url), s(input.pattern)].filter(Boolean).join("  ") };
     case "WebSearch":
       return { ...base, icon: "globe", arg: s(input.query), mono: false };
+    case "ImageGeneration":
+      return { ...base, icon: "pencil", arg: firstLine(s(input.prompt)), mono: false, meta: failed ? t("chat.tool.failed") : null, tone: failed ? "error" : null };
     case "Skill":
       return { ...base, icon: "spark", arg: s(input.skill) || s(input.command) || s(input.name) };
     case "Agent":

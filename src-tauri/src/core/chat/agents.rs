@@ -147,6 +147,9 @@ pub trait ChatAgent: Sync {
     /// The user picked `mode` in chat `tab` of it.
     fn mode_picked(&self, _core: &Core, _tab: &ChatTab, _mode: &str) {}
 
+    /// Chat `tab` of it goes on in `mode` by its process's word.
+    fn mode_heard(&self, _core: &Core, _tab: &ChatTab, _mode: &str) {}
+
     /// The agent named the session of chat `tab` (`SessionId::Told`): it is `session` from now on.
     fn session_told(&self, _core: &Core, _tab: &ChatTab, _session: &str) {}
 

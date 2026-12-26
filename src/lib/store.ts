@@ -47,8 +47,7 @@ import type {
   AssistantSettings,
   AgentStartChoice,
   CardEdit,
-  ChatStartChoice,
-  CodexChatStartChoice,
+  AnyChatStart,
   SyncReport,
   TerminalLayout,
   TerminalOpened,
@@ -459,10 +458,11 @@ export const api = {
     opts: {
       /** None for an agent whose start goes without its name (Claude's, lib/agentParts `bare`). */
       agent?: Agent;
-      start?: AgentStartChoice | ChatStartChoice | CodexChatStartChoice | null;
+      start?: AnyChatStart | null;
       account?: string | null;
       session?: string | null;
       fork?: { session: string; at?: string } | null;
+      like?: string | null;
       prompt?: ChatOutgoing | null;
       worktree?: boolean;
       /** `start`'s mode was picked: Normal stays Normal (the empty panel's chat box). */
@@ -476,6 +476,7 @@ export const api = {
       account: opts.account ?? undefined,
       session: opts.session ?? undefined,
       fork: opts.fork ?? undefined,
+      like: opts.like ?? undefined,
       prompt: opts.prompt ?? undefined,
       worktree: opts.worktree ?? undefined,
       exact: opts.exact || undefined,
@@ -605,7 +606,7 @@ export const api = {
   /** The terminal panel's project column shown or hidden, kept for the next start. */
   setProjectsColumn: (on: boolean) => invoke("set_projects_column", { on }),
   /** What the empty terminal panel's box has picked last, kept for the next start. */
-  setTerminalStart: (kind: "shell" | "chat" | Agent) => invoke("set_terminal_start", { kind }),
+  setTerminalStart: (kind: string) => invoke("set_terminal_start", { kind }),
   /** The list's "Only favourites and open". */
   setFavouritesOnly: (on: boolean) => invoke("set_favourites_only", { on }),
   setShortcut: (keys: string) => invoke("set_shortcut", { keys }),

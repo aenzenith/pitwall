@@ -33,6 +33,14 @@ pub struct ChatOutgoing {
     pub priority: String,
     #[serde(default)]
     pub pasted: bool,
+    /// The words the user typed themselves, of a Codex chat's message: the only place a skill is
+    /// named for it (`codex::skill_items`), never what was pasted or came in a file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+    /// The mode a Codex chat's message was first sent in, when it was taken back from the queue and
+    /// goes again: it never runs in one that lets Codex do more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
 }
 
 fn next() -> String {
@@ -58,7 +66,7 @@ pub struct OutDocument {
 impl ChatOutgoing {
     /// A message of text alone (a board card's prompt).
     pub fn text(text: String) -> Self {
-        Self { text, images: Vec::new(), documents: Vec::new(), priority: next(), pasted: false }
+        Self { text, images: Vec::new(), documents: Vec::new(), priority: next(), pasted: false, words: None, mode: None }
     }
 
     /// Refused: text over `TEXT_MAX` characters, an image over `IMAGE_BASE64_MAX` of base64 or of
@@ -118,6 +126,11 @@ impl ShellCarry {
     }
 }
 
+/// Whether a message's text block is what a `!` line carries (`ShellCarry::blocks`).
+pub fn is_carry(text: &str) -> bool {
+    text.starts_with("<bash-input>") || text.starts_with("<bash-stdout>")
+}
+
 /// The user's message as the CLI reads it on stdin: the uuid the core minted, a human's origin,
 /// the priority, and its content: what `!` lines carry first, then the text, then the images and
 /// documents. Pasted text is marked so where it stands (`inline_pastes`), Claude Code's way of
@@ -149,6 +162,12 @@ pub fn user_message(message: &ChatOutgoing, uuid: &str, carried: &[ShellCarry]) 
     });
     if message.pasted && !message.text.is_empty() {
         line["inline_pastes"] = json!([message.text]);
+    }
+    if let Some(words) = &message.words {
+        line["words"] = json!(words);
+    }
+    if let Some(mode) = &message.mode {
+        line["mode"] = json!(mode);
     }
     line
 }
@@ -511,6 +530,9 @@ pub struct ChatInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub api_provider: Option<String>,
     pub capabilities: Vec<String>,
+    /// The modes this process can go on in, where they are fewer than its agent has: none, all.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub modes: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skills: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -572,6 +594,7 @@ impl ChatInfo {
             subscription_type: account_field("subscriptionType"),
             api_provider: account_field("apiProvider"),
             capabilities: names(fields, "capabilities").unwrap_or_default(),
+            modes: names(fields, "modes").unwrap_or_default(),
             remote_available: field(fields, "remote_control_available"),
             ..Self::default()
         }

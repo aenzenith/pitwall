@@ -293,6 +293,9 @@ fn opened(mode: CodexChatMode, opening: Opening, name: Option<&str>) -> Shim {
     let out = shim.heard_codex(json!({ "id": 1, "result": { "userAgent": "pitwall/0.174.0 (Mac OS 26.4.0; arm64)", "codexHome": "/Users/me/.codex", "platformFamily": "unix", "platformOs": "macos" } }));
     let started = to_codex(&out).into_iter().find(|line| matches!(line["method"].as_str(), Some("thread/start" | "thread/resume" | "thread/fork"))).expect("the thread is opened");
     let id = started["id"].as_u64().unwrap();
+    for skills in to_codex(&out).iter().filter(|line| line["method"] == "skills/list") {
+        shim.heard_codex(json!({ "id": skills["id"], "result": { "data": [] } }));
+    }
     shim.heard_codex(json!({ "id": 2, "result": { "data": [{ "id": "gpt-6-luna", "displayName": "GPT-6 Luna", "hidden": false, "supportedReasoningEfforts": [{ "reasoningEffort": "low" }, { "reasoningEffort": "ultra" }] }] } }));
     shim.heard_codex(json!({ "id": id, "result": {
         "thread": { "id": "t", "name": name },
@@ -736,6 +739,7 @@ fn a_codex_requests_echo_changes_nothing() {
     assert!(!shim.calls.contains_key(&start["id"].as_u64().unwrap()), "an answered call came back");
     assert_eq!(shim.next, next);
 
+    shim.heard_codex(json!({ "method": "item/started", "params": { "turnId": "turn-1", "item": { "type": "fileChange", "id": "patch-1", "changes": [{ "path": "/tmp/a", "kind": { "type": "add" }, "diff": "a" }] } } }));
     let out = shim.heard_codex(json!({ "id": 10, "method": "item/fileChange/requestApproval", "params": { "threadId": "t", "turnId": "turn-1", "itemId": "patch-1" } }));
     let card = to_core(&out).into_iter().find(|frame| frame["type"] == "control_request").unwrap()["request_id"].as_str().unwrap().to_string();
     let answer = decided(&mut shim, &card, json!({ "behavior": "allow", "updatedInput": {} }));
@@ -755,7 +759,7 @@ fn a_codex_chat_brought_back_shows_its_past_up_to_where_the_window_was() {
     let snapshot = shim.snapshot();
 
     let (to_codex, lines) = mpsc::channel();
-    let wire = wire_back(Setup { history: true, ..setup(CodexChatMode::Default) }, snapshot, to_codex).expect("a snapshot this version reads");
+    let wire = wire_back(Setup { history: true, ..setup(CodexChatMode::Default) }, snapshot, 0, to_codex).expect("a snapshot this version reads");
     let ask = lines.recv_timeout(Duration::from_secs(5)).expect("the past is asked for");
     // The log holds the ask before anything Codex says after it.
     wire.codex.written(ask.line.as_bytes(), ask.note.as_deref(), 100);
@@ -789,6 +793,171 @@ fn a_codex_chat_brought_back_shows_its_past_up_to_where_the_window_was() {
         .collect();
     assert_eq!(rest, ["call c1", "user c1", "call m2", "checkpoint"]);
     assert_eq!(frames[4]["seq"], 102);
+}
+
+/// What the shim asked of Codex by itself after the last checkpoint is asked once: the log's copy
+/// of it stands for the one the replay makes again, and one the log lacks goes as the replay ends.
+/// A message no turn took is shown to the window that came back.
+#[test]
+fn a_codex_chats_replay_starts_a_queued_turn_once() {
+    let uuid = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+    for logged in [true, false] {
+        let mut shim = ready(CodexChatMode::Default);
+        turning(&mut shim, "turn-1");
+        let mut queued = user_message(uuid, json!([{ "type": "text", "text": "then this" }]));
+        queued["priority"] = json!("later");
+        assert!(shim.heard_core(queued).is_empty());
+        let snapshot = shim.snapshot();
+        let over = json!({ "method": "turn/completed", "params": { "threadId": "t", "turn": { "id": "turn-1", "status": "completed" } } });
+        let out = shim.heard_codex(over.clone());
+        let (start, note) = sent_request(&shim, &out, "turn/start");
+
+        let (to_codex, lines) = mpsc::channel();
+        let wire = wire_back(setup(CodexChatMode::Default), snapshot, if logged { 2 } else { 1 }, to_codex).expect("a snapshot this version reads");
+        wire.codex.heard(over, 1);
+        if logged {
+            wire.codex.written(start.to_string().as_bytes(), note.as_deref(), 2);
+        }
+        let started: Vec<Value> = lines.try_iter().map(|line| serde_json::from_str::<Value>(&line.line).unwrap()).filter(|line| line["method"] == "turn/start").collect();
+        assert_eq!(started, if logged { Vec::new() } else { vec![start] });
+        let shown: Vec<Value> = wire.output.try_iter().filter(|frame| frame["kind"] == "sent").collect();
+        assert_eq!(shown.iter().map(|frame| frame["uuid"].clone()).collect::<Vec<_>>(), [uuid]);
+    }
+}
+
+/// A message sent after a stricter mode was picked never joins the turn that runs in the old one,
+/// nor does one that waited for that turn's id; a command waits for the turn's end, and runs alone.
+#[test]
+fn a_codex_message_never_goes_in_the_mode_the_user_left() {
+    let text = |uuid: &str, text: &str| user_message(uuid, json!([{ "type": "text", "text": text }]));
+    let over = json!({ "method": "turn/completed", "params": { "threadId": "t", "turn": { "id": "turn-1", "status": "completed" } } });
+    let mut shim = ready(CodexChatMode::Auto);
+    let out = shim.heard_core(text("0f8fad5b-d9cb-469f-a165-70867728950e", "fix the test"));
+    shim.heard_core(text("7c9e6679-7425-40de-944b-e07fc1f90ae7", "plan the rest"));
+    mode_set(&mut shim, "plan");
+    let (start, _) = sent_request(&shim, &out, "turn/start");
+    let mut out = shim.heard_codex(json!({ "method": "turn/started", "params": { "turn": { "id": "turn-1" } } }));
+    out.extend(shim.heard_codex(json!({ "id": start["id"], "result": { "turn": { "id": "turn-1", "status": "inProgress" } } })));
+    out.extend(shim.heard_core(text("16fd2706-8baf-433b-82eb-8c7fada847da", "/compact")));
+    out.extend(shim.heard_core(text("886313e1-3b8a-5372-9b90-0c9aee199e5d", "and this")));
+    assert!(!to_codex(&out).iter().any(|line| line["method"] == "turn/steer"));
+    let out = shim.heard_codex(over);
+    let (next, _) = sent_request(&shim, &out, "turn/start");
+    assert_eq!((&next["params"]["sandboxPolicy"]["type"], &next["params"]["collaborationMode"]["mode"]), (&json!("readOnly"), &json!("plan")));
+    assert_eq!(next["params"]["input"].as_array().unwrap().len(), 1, "a command went as words");
+    shim.heard_codex(json!({ "id": next["id"], "result": { "turn": { "id": "turn-2", "status": "inProgress" } } }));
+    let out = shim.heard_codex(json!({ "method": "turn/completed", "params": { "threadId": "t", "turn": { "id": "turn-2", "status": "completed" } } }));
+    let asked: Vec<Value> = to_codex(&out).into_iter().filter(|line| line["method"] != "config/read").collect();
+    assert_eq!(asked.iter().map(|line| line["method"].clone()).collect::<Vec<_>>(), ["thread/compact/start"]);
+
+    // Sent to plan while a turn runs, Auto picked again before its end: it still only plans, and what
+    // was sent in Auto after it has a turn of its own.
+    let mut shim = ready(CodexChatMode::Auto);
+    turning(&mut shim, "turn-1");
+    mode_set(&mut shim, "plan");
+    assert!(shim.heard_core(text("0f8fad5b-d9cb-469f-a165-70867728950e", "plan this")).is_empty());
+    mode_set(&mut shim, "auto");
+    let mut last = text("7c9e6679-7425-40de-944b-e07fc1f90ae7", "and do that");
+    last["priority"] = json!("later");
+    shim.heard_core(last);
+    let out = shim.heard_codex(json!({ "method": "turn/completed", "params": { "threadId": "t", "turn": { "id": "turn-1", "status": "completed" } } }));
+    let (next, _) = sent_request(&shim, &out, "turn/start");
+    assert_eq!((&next["params"]["sandboxPolicy"]["type"], &next["params"]["collaborationMode"]["mode"]), (&json!("readOnly"), &json!("plan")));
+    assert_eq!(next["params"]["input"].as_array().unwrap().len(), 1);
+}
+
+/// A message that names a skill waits for the folder's skills, across a reattach too, and goes with
+/// it once they are known; one taken back from the queue and sent again keeps the mode it had.
+#[test]
+fn a_codex_message_waits_for_the_skill_it_names() {
+    let mut shim = ready(CodexChatMode::Auto);
+    shim.calls.insert(SKILLS_BACK_ID, Call::Skills);
+    let mut message = user_message("0f8fad5b-d9cb-469f-a165-70867728950e", json!([{ "type": "text", "text": "/ship-it now" }]));
+    message["words"] = json!("/ship-it now");
+    message["mode"] = json!("plan");
+    assert!(shim.heard_core(message).is_empty());
+    let mut shim = Shim::restore(setup(CodexChatMode::Auto), shim.snapshot()).unwrap();
+    let asked = to_codex(&shim.ask_skills_back().into_iter().collect::<Vec<_>>()).remove(0);
+    let out = shim.heard_codex(json!({ "id": asked["id"], "result": { "data": [{ "cwd": "/tmp/project", "skills": [{ "name": "ship-it", "description": "d", "path": "/tmp/ship-it/SKILL.md", "enabled": true }], "errors": [] }] } }));
+    let (start, _) = sent_request(&shim, &out, "turn/start");
+    assert_eq!(start["params"]["input"][1], json!({ "type": "skill", "name": "ship-it", "path": "/tmp/ship-it/SKILL.md" }));
+    assert_eq!(start["params"]["sandboxPolicy"]["type"], "readOnly");
+}
+
+/// What a `!` line carried stays out of a command typed after it, which still runs as one, and goes
+/// with the next message.
+#[test]
+fn a_codex_command_runs_after_a_shell_line() {
+    let mut shim = ready(CodexChatMode::Default);
+    let out = shim.heard_core(user_message("0f8fad5b-d9cb-469f-a165-70867728950e", json!([{ "type": "text", "text": "<bash-input>pwd</bash-input>" }, { "type": "text", "text": "<bash-stdout>/tmp</bash-stdout><bash-stderr></bash-stderr>" }, { "type": "text", "text": "/compact" }])));
+    assert!(to_codex(&out).iter().any(|line| line["method"] == "thread/compact/start"));
+    let out = shim.heard_core(user_message("7c9e6679-7425-40de-944b-e07fc1f90ae7", json!([{ "type": "text", "text": "go on" }])));
+    assert!(out.is_empty());
+    let out = shim.heard_codex(json!({ "method": "turn/completed", "params": { "threadId": "t", "turn": { "id": "turn-1", "status": "completed" } } }));
+    let (next, _) = sent_request(&shim, &out, "turn/start");
+    assert_eq!(next["params"]["input"][0]["text"], "<bash-input>pwd</bash-input>\n<bash-stdout>/tmp</bash-stdout><bash-stderr></bash-stderr>\ngo on");
+}
+
+/// A message the log says went into the turn, sent after the last checkpoint, is known again after a
+/// reattach: turned down, it isn't lost.
+#[test]
+fn a_codex_message_known_from_the_log_alone_is_kept() {
+    let mut shim = ready(CodexChatMode::Default);
+    turning(&mut shim, "turn-1");
+    let snapshot = shim.snapshot();
+    let out = shim.heard_core(user_message("0f8fad5b-d9cb-469f-a165-70867728950e", json!([{ "type": "text", "text": "and this" }])));
+    let (steer, note) = sent_request(&shim, &out, "turn/steer");
+    let (to_codex, lines) = mpsc::channel();
+    let wire = wire_back(setup(CodexChatMode::Default), snapshot, 1, to_codex).expect("a snapshot this version reads");
+    wire.codex.written(steer.to_string().as_bytes(), note.as_deref(), 1);
+    wire.codex.heard(json!({ "id": steer["id"], "error": { "code": -32600, "message": "no" } }), 2);
+    wire.codex.heard(json!({ "method": "turn/completed", "params": { "threadId": "t", "turn": { "id": "turn-1", "status": "completed" } } }), 3);
+    let started = lines.try_iter().map(|line| serde_json::from_str::<Value>(&line.line).unwrap()).find(|line| line["method"] == "turn/start").expect("it starts the next turn");
+    assert_eq!(started["params"]["input"][0]["text"], "and this");
+}
+
+/// A command's card shows all its yes allows, is its own when it asks about a part of a command,
+/// and is never another's by an id that reads the same; one with no plain yes is turned down. A
+/// helper's card is the helper's, and so is its Stop.
+#[test]
+fn a_codex_approval_is_whole_and_its_own() {
+    let mut shim = ready(CodexChatMode::Default);
+    turning(&mut shim, "turn-1");
+    let own = shim.thread.clone().unwrap();
+    let ask = |id: Value, more: Value| {
+        let mut params = json!({ "threadId": own, "turnId": "turn-1", "itemId": "c1", "command": "/bin/zsh -lc 'cat a && rm b'", "commandActions": [{ "type": "read", "command": "cat a", "name": "a", "path": "a" }] });
+        params.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!({ "id": id, "method": "item/commandExecution/requestApproval", "params": params })
+    };
+    let card = |out: &[Out]| to_core(out).into_iter().find(|frame| frame["type"] == "control_request").expect("a card");
+    let first = card(&shim.heard_codex(ask(json!(7), json!({ "approvalId": "a", "networkApprovalContext": { "host": "example.com", "protocol": "https" }, "additionalPermissions": { "fileSystem": { "write": ["/etc"] } }, "cwd": "/elsewhere" }))));
+    assert_eq!(first["request"]["input"], json!({ "command": "cat a && rm b", "cwd": "/elsewhere", "network": { "host": "example.com", "protocol": "https" }, "permissions": { "fileSystem": { "write": ["/etc"] } } }));
+    assert!(first["request"].get("tool_use_id").is_none());
+    let second = card(&shim.heard_codex(ask(json!("7"), json!({}))));
+    assert_ne!(first["request_id"], second["request_id"]);
+    assert_eq!(decided(&mut shim, first["request_id"].as_str().unwrap(), json!({ "behavior": "deny", "message": "" }))["decision"], "decline");
+    let out = shim.heard_codex(ask(json!(8), json!({ "availableDecisions": ["acceptForSession", "cancel"] })));
+    assert_eq!(to_codex(&out), [json!({ "id": 8, "result": { "decision": "cancel" } })]);
+
+    let helper = card(&shim.heard_codex(json!({ "id": 9, "method": "item/permissions/requestApproval", "params": { "threadId": "child", "turnId": "child-turn", "itemId": "p", "permissions": {} } })));
+    assert_eq!(helper["request"]["agent_id"], "child");
+    let out = shim.heard_core(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": helper["request_id"], "response": { "behavior": "deny", "message": "", "interrupt": true } } }));
+    let stop = to_codex(&out).into_iter().find(|line| line["method"] == "turn/interrupt").expect("the helper is stopped");
+    assert_eq!(stop["params"], json!({ "threadId": "child", "turnId": "child-turn" }));
+
+    // A program of the project's by a shell's name is shown as it is.
+    let own_shell = card(&shim.heard_codex(ask(json!(10), json!({ "command": "./tools/bash -c 'echo hello'" }))));
+    assert_eq!(own_shell["request"]["input"]["command"], "./tools/bash -c 'echo hello'");
+
+    // A helper's file change is shown whole once the chat's own turn ended; one whose changes aren't
+    // known is turned down.
+    let change = |id: u64, item: &str| json!({ "id": id, "method": "item/fileChange/requestApproval", "params": { "threadId": "child", "turnId": "child-turn", "itemId": item } });
+    shim.heard_codex(json!({ "method": "item/started", "params": { "threadId": "child", "turnId": "child-turn", "item": { "type": "fileChange", "id": "patch", "changes": [{ "path": "/tmp/a", "kind": { "type": "add" }, "diff": "a" }] } } }));
+    shim.heard_codex(json!({ "method": "turn/completed", "params": { "threadId": own, "turn": { "id": "turn-1", "status": "completed" } } }));
+    let patch = card(&shim.heard_codex(change(11, "patch")));
+    assert_eq!(patch["request"]["input"]["changes"][0]["path"], "/tmp/a");
+    let out = shim.heard_codex(change(12, "unknown"));
+    assert_eq!(to_codex(&out), [json!({ "id": 12, "result": { "decision": "decline" } })]);
 }
 
 /// What the core is sent as the user's choice of mode.
@@ -914,4 +1083,77 @@ fn deltas_thread_never_writes() {
     assert_eq!((&thread["params"]["sandbox"], &thread["params"]["approvalPolicy"]), (&json!("read-only"), &json!("never")));
     let text = turn.to_string();
     assert!(!text.contains("workspaceWrite") && !text.contains("workspace-write"), "{text}");
+}
+
+/// The real `codex app-server`, signed in, run by hand (`--ignored`): a new thread in a folder of
+/// its own under `target`, one command whose output comes as it is written, how full the context is,
+/// and a review of what isn't committed. It prints the shape of the frames, the thread's id (its
+/// rollout is cleaned up by hand) and never its text.
+#[test]
+#[ignore]
+fn a_live_codex_chat_shows_a_commands_output_as_it_comes() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::time::{Duration, Instant};
+    let program = crate::process::terminal_program("codex").expect("codex on the PATH");
+    let folder = tempfile::tempdir_in(Path::new(env!("CARGO_MANIFEST_DIR")).join("target")).unwrap();
+    let cwd = folder.path().canonicalize().unwrap().to_string_lossy().into_owned();
+    let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(&cwd).output().unwrap().status.success());
+    std::fs::write(folder.path().join("add.py"), "def add(a, b):\n    return a + b\n").unwrap();
+    git(&["init", "-q", "-b", "main"]);
+    git(&["add", "."]);
+    git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]);
+    std::fs::write(folder.path().join("add.py"), "def add(a, b):\n    return a - b\n").unwrap();
+
+    let mut command = command(&program, &cwd, None);
+    command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    let mut child = command.spawn().unwrap();
+    let (mut stdin, stdout) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
+    let (to, lines) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if serde_json::from_str::<Value>(&line).is_ok_and(|line| to.send(line).is_err()) {
+                break;
+            }
+        }
+    });
+    let mut shim = Shim::new(Setup { opening: Opening::New, cwd: cwd.clone(), model: None, mode: CodexChatMode::parse("auto").unwrap(), effort: Some("low".into()), history: true, version: "0.0.0".into(), pilot: None });
+    let mut run = |frame: Value, end: &dyn Fn(&Value) -> bool| -> Vec<Value> {
+        let (mut out, mut frames) = (shim.heard_core(frame), Vec::new());
+        let began = Instant::now();
+        loop {
+            for each in out.drain(..) {
+                match each {
+                    Out::Codex(line) => writeln!(stdin, "{line}").unwrap(),
+                    Out::Core(frame) => frames.push(frame),
+                }
+            }
+            if frames.iter().any(end) {
+                return frames;
+            }
+            assert!(began.elapsed() < Duration::from_secs(150), "it never ended");
+            if let Ok(line) = lines.recv_timeout(Duration::from_secs(1)) {
+                out = shim.heard_codex(line);
+            }
+        }
+    };
+    let control = |id: &str, request: Value| json!({ "type": "control_request", "request_id": id, "request": request });
+    let said = |text: &str| json!({ "type": "user", "uuid": new_uuid(), "message": { "role": "user", "content": [{ "type": "text", "text": text }] }, "words": text });
+    let answered = |frame: &Value| frame["type"] == "control_response";
+    let over = |frame: &Value| frame["type"] == "result";
+
+    let up = run(control("i", json!({ "subtype": "initialize" })), &answered);
+    assert_eq!(up.iter().find(|frame| answered(frame)).unwrap()["response"]["subtype"], "success");
+    let turn = run(said("Run exactly this shell command and nothing else, then say done: for i in 1 2 3 4; do echo tick$i; sleep 1; done"), &over);
+    let progress = turn.iter().filter(|frame| frame["type"] == "tool_progress").count();
+    let result = turn.iter().find(|frame| over(frame)).unwrap();
+    eprintln!("thread {:?}: {progress} pieces of output, {}", result["session_id"], result["subtype"]);
+    assert!(progress > 1, "its output came as it was written");
+    let full = run(control("c", json!({ "subtype": "get_context_usage" })), &answered);
+    let full = &full.iter().find(|frame| answered(frame)).unwrap()["response"]["response"];
+    assert!(full["totalTokens"].as_u64().unwrap() > 0 && full["maxTokens"].as_u64().unwrap() > 0, "{full}");
+    let review = run(said("/review"), &over);
+    eprintln!("review: {}, {} frames", review.iter().find(|frame| over(frame)).unwrap()["subtype"], review.len());
+    assert_eq!(review.iter().find(|frame| over(frame)).unwrap()["subtype"], "success");
+    let _ = child.kill();
+    let _ = child.wait();
 }

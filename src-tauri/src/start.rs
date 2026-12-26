@@ -183,7 +183,8 @@ impl ChatMode {
 /// (Codex's `untrusted`, the default), writing in the project by itself and asking to step out of
 /// it (Codex's own `on-request`), or planning first (Codex's plan mode, read-only). Never full
 /// access: no word of this list names it, so nothing a window or a file says can reach it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum CodexChatMode {
     ReadOnly,
     #[default]
@@ -227,6 +228,17 @@ impl CodexChatMode {
     /// reads only.
     pub fn writes(self) -> bool {
         matches!(self, Self::Default | Self::Auto)
+    }
+
+    /// The one of the two that lets Codex do less by itself.
+    pub fn stricter(self, other: Self) -> Self {
+        let reach = |mode: Self| match mode {
+            Self::Plan => 0,
+            Self::ReadOnly => 1,
+            Self::Default => 2,
+            Self::Auto => 3,
+        };
+        if reach(other) < reach(self) { other } else { self }
     }
 }
 

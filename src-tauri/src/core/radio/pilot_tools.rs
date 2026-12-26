@@ -1443,7 +1443,7 @@ impl Core {
         if self.lock().assistant.epoch != epoch {
             return Ok(());
         }
-        let message = crate::chat::wire::ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false };
+        let message = crate::chat::wire::ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false, words: None, mode: None };
         self.chat_send(tab, message).map(|_| ())
     }
 

@@ -61,6 +61,10 @@ export type ChatDialogEmits = {
 export type QueuedMessage = {
   uuid: string;
   text: string;
+  /** The words of it the user typed (`ChatOutgoing.words`), where they are known. */
+  words?: string;
+  /** The mode it was sent in. */
+  mode?: string;
   priority: "next" | "now" | "later";
   /** Its pictures, shown on its row and in its editor (page memory only). */
   images: { mediaType: string; data: string }[];
@@ -185,7 +189,7 @@ export type ChatContext = { project: string; path: string; startLine?: number; e
 
 /** Each permission mode's icon, on the composer's chip and beside its name in the mode's menu
  * (the user's word, 14 Nov: a narrow composer shows the chips by their icons alone). */
-export const MODE_ICONS = { default: "shield", acceptEdits: "pencil", plan: "plan", auto: "zap", dontAsk: "ban", readOnly: "eye" } as const;
+export const MODE_ICONS = { default: "shield", acceptEdits: "pencil", plan: "plan", auto: "zap", dontAsk: "ban", readOnly: "eye", edits: "pencil", asks: "question" } as const;
 
 /** What a tool's row in the conversation needs to draw what it did when it opens (a command's
  * output and buttons, a subagent's state): the chat's id and the clock that ticks while something

@@ -13,7 +13,7 @@
 import { emitTo } from "@tauri-apps/api/event";
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 
-import { agentOn } from "../agents";
+import { agentsFor } from "../agents";
 import { COMMIT_TAB, peekFiles, type FilesWin } from "../explorer";
 import { t } from "../i18n";
 import { useNativeMenu } from "../nativeMenu";
@@ -101,7 +101,7 @@ export function useChatLink(win: FilesWin, root: Ref<HTMLElement | null>): { key
   }
 
   const context = computed<ChatContext>(() => {
-    if (!win.open || !file.value || !agentOn("claude")) return null;
+    if (!win.open || !file.value || !agentsFor("chat").length) return null;
     return { project: win.path, path: file.value, ...(lines.value ? { startLine: lines.value.start, endLine: lines.value.end } : {}) };
   });
 
@@ -133,7 +133,7 @@ export function useChatLink(win: FilesWin, root: Ref<HTMLElement | null>): { key
   /** ⌥K, as Claude Code's own editor extension has it: the file shown, with its lines picked. */
   function key(event: KeyboardEvent): boolean {
     if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.code !== "KeyK") return false;
-    if ((event.target as HTMLElement).closest("input, textarea") || !file.value || !agentOn("claude")) return false;
+    if ((event.target as HTMLElement).closest("input, textarea") || !file.value || !agentsFor("chat").length) return false;
     event.preventDefault();
     read();
     attachToChat(win.path, file.value, lines.value);
@@ -142,10 +142,10 @@ export function useChatLink(win: FilesWin, root: Ref<HTMLElement | null>): { key
 
   const native = useNativeMenu();
 
-  /** A right-click on the code's text, while Claude is on: "Sohbete ekle" (the lines picked, else
+  /** A right-click on the code's text, while an agent with a chat is on: "Sohbete ekle" (the lines picked, else
    * the line clicked's file) and, with text picked, Copy. Elsewhere the window's own menus answer. */
   function menu(event: MouseEvent): void {
-    if (event.defaultPrevented || !agentOn("claude") || !file.value) return;
+    if (event.defaultPrevented || !agentsFor("chat").length || !file.value) return;
     if (!(event.target as HTMLElement).closest(".code-view .lines")) return;
     event.preventDefault();
     read();

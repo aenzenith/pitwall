@@ -379,8 +379,12 @@ fn overlaid(tool: &str, original: &Value, edited: Option<&Map<String, Value>>) -
 }
 
 /// Whether the allow `body` (`answer_body`'s) changes the input card `request` asked about: the
-/// user edited what it does before allowing it.
+/// user edited what it does before allowing it. A question's answer is no change: it goes in the
+/// input's own fields (`editable`), and there is no other way to give it.
 pub fn edits_input(request: &Value, body: &Value) -> bool {
+    if request.get("tool_name").and_then(Value::as_str) == Some("AskUserQuestion") {
+        return false;
+    }
     let asked = request.get("input").cloned().unwrap_or_else(|| json!({}));
     body.get("behavior").and_then(Value::as_str) == Some("allow") && body.get("updatedInput").is_some_and(|given| *given != asked)
 }
@@ -400,7 +404,9 @@ pub fn answer_body(request: &Value, answer: &ChatAnswer) -> Result<Value, String
             let updated_input = overlaid(tool, &original, input.as_ref())?;
             let mut updates: Vec<Value> = Vec::new();
             if let Some(always) = always {
-                if request.get("suppress_always_allow_rule").and_then(Value::as_bool) == Some(true) || !DESTINATIONS.contains(&always.destination.as_str()) {
+                // An allow of a call auto mode couldn't check covers that call alone.
+                let once = ["suppress_always_allow_rule", "auto_mode_unchecked"].iter().any(|key| request.get(key).and_then(Value::as_bool) == Some(true));
+                if once || !DESTINATIONS.contains(&always.destination.as_str()) {
                     return Err(refused());
                 }
                 let suggested = request.get("permission_suggestions").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -489,6 +495,10 @@ mod tests {
         assert!(edits_input(&request, &allow(Some(json!({ "content": "bye" })))));
         let deny = answer_body(&request, &ChatAnswer::Deny { message: String::new(), interrupt: false }).unwrap();
         assert!(!edits_input(&request, &deny));
+        // A question's answers go in its input: no change of what a tool does, and no other tool's.
+        let answers = json!({ "behavior": "allow", "updatedInput": { "answers": { "q": "a" } } });
+        assert!(!edits_input(&json!({ "tool_name": "AskUserQuestion", "input": {} }), &answers));
+        assert!(edits_input(&json!({ "tool_name": "Bash", "input": {} }), &answers));
     }
 
     const MESSAGE: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -562,6 +572,10 @@ mod tests {
         let mut suppressed = request.clone();
         suppressed["suppress_always_allow_rule"] = Value::Bool(true);
         assert!(answer_body(&suppressed, &allow(None, Some((vec![0], "session")))).is_err());
+        // Nor for a call auto mode couldn't check: that allow is for it alone.
+        let mut unchecked = request.clone();
+        unchecked["auto_mode_unchecked"] = Value::Bool(true);
+        assert!(answer_body(&unchecked, &allow(None, Some((vec![0], "session")))).is_err());
         // A suggested mode goes to this session alone: in a settings file it would be its default.
         let write = json!({
             "subtype": "can_use_tool",

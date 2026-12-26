@@ -42,6 +42,11 @@ fn log_part(mut frames: Vec<Value>, skip: usize) -> (Vec<Value>, Option<usize>) 
     (part, next.map(|end| all - end))
 }
 
+/// A page of a chat's frames as a phone gets them: no picture's data among them.
+fn light<F: serde::Serialize>(frames: Vec<F>) -> Vec<Value> {
+    frames.into_iter().filter_map(|frame| serde_json::to_value(frame).ok()).map(super::conn::without_pictures).collect()
+}
+
 /// What a phone gives back for the page before the one it got: the frames the chat holds still
 /// (`{"held": n}`), else its log's own cursor, else nothing (the conversation's start).
 fn held_cursor(rest: Option<u64>, log: Option<Value>) -> Option<Value> {
@@ -275,8 +280,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 // Where the Mac is reached now: the phone keeps them beside its QR's.
                 "hosts": super::reach(settings.lan, settings.tailscale),
                 // What it takes of the phone's answers: 1, every answer the window's own gives
-                // (a chat card's whole, a terminal dialog's every seen choice and free words).
-                "asks": 1,
+                // (a chat card's whole, a terminal dialog's every seen choice and free words); 2, a
+                // multiple choice's own words apart too (`annotations`).
+                "asks": 2,
                 // It takes images with a chat's message and into an agent's terminal
                 // (`chat.send`'s `images`, `tab.image`).
                 "images": 1,
@@ -346,7 +352,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             if let Some((tab, now)) = &tab {
                 if now.view.kind == "chat" {
                     let buffer = core.chat_buffer(*tab, u64::MAX).map_err(|error| failed("gone", error))?;
-                    chat = json!({ "tab": tab, "pending": buffer.pending });
+                    chat = json!({ "tab": tab, "pending": buffer.pending, "modes": buffer.info.map(|info| info.modes).unwrap_or_default() });
                 } else if wait.row.kind != "finished" && now.dialog {
                     // Only while `wait.answer` would take its answer (`now.dialog` there too).
                     if let Some(found) = core.phone_dialog(*tab, wait.row.kind != "question") {
@@ -488,7 +494,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                     Ok(text)
                 }
             })?;
-            let message = ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false };
+            let message = ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false, words: None, mode: None };
             let tab = core.assistant_send(message).map_err(|error| failed("refused", error))?;
             Ok(json!({ "tab": tab }))
         }
@@ -745,7 +751,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             core.phone_shown();
             core.phone_marks();
             let cursor = held_cursor(page.rest, page.log);
-            Ok(json!({ "frames": buffer.frames, "seq": buffer.seq, "state": buffer.state, "info": buffer.info, "pending": buffer.pending, "title": row.name, "agent": Agent::of_chat(&row.kind).unwrap_or_default().id(), "cursor": cursor, "turnBegan": buffer.turn_began }))
+            Ok(json!({ "frames": light(buffer.frames), "seq": buffer.seq, "state": buffer.state, "info": buffer.info, "pending": buffer.pending, "title": row.name, "agent": Agent::of_chat(&row.kind).unwrap_or_default().id(), "cursor": cursor, "turnBegan": buffer.turn_began }))
         }
         "chat.older" => {
             let (tab, row) = core.phone_tab(args)?;
@@ -754,7 +760,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             if let Some(before) = cursor.get("held") {
                 let before = before.as_u64().ok_or_else(|| fail("bad"))?;
                 let page = core.chat_page(tab, Some(before), CHAT_PAGE, CHAT_FRAME_MAX).map_err(|error| failed("gone", error))?;
-                return Ok(json!({ "frames": page.buffer.frames, "cursor": held_cursor(page.rest, page.log) }));
+                return Ok(json!({ "frames": light(page.buffer.frames), "cursor": held_cursor(page.rest, page.log) }));
             }
             // A chat asleep would be woken for turns its agent is asked for.
             let asked = Agent::of_chat(&row.kind).is_some_and(|agent| agent.module().chat().asks_for_older());
@@ -773,7 +779,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
                 Some(skip) => Some(json!({ "log": log, "skip": skip })),
                 None => older.older.and_then(|older| older.get("cursor").cloned()),
             };
-            Ok(json!({ "frames": frames, "cursor": cursor }))
+            Ok(json!({ "frames": light(frames), "cursor": cursor }))
         }
         "tab.write" => {
             let (tab, row) = core.phone_tab(args)?;
@@ -915,7 +921,7 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             let (idle, max) = core.phone_grant_limits();
             conn.live_grant(tab, idle, max).map_err(fail)?;
             let images = images.iter().map(|data| chat_image(data)).collect::<Result<Vec<_>, _>>()?;
-            let message = ChatOutgoing { text: text.to_string(), images, documents: Vec::new(), priority: "next".into(), pasted: false };
+            let message = ChatOutgoing { text: text.to_string(), images, documents: Vec::new(), priority: "next".into(), pasted: false, words: None, mode: None };
             core.chat_send(tab, message).map_err(|error| failed("refused", error))?;
             // Only a message the chat took counts against the grant's idle minutes.
             let _ = conn.grant_holds(tab, idle, max);
@@ -1004,16 +1010,20 @@ fn phone_chat_answer(args: &Value, request: Option<&Value>) -> Result<crate::cha
     }
 }
 
-/// A question's answers as the phone writes them: `answers` alone, each one a question the request
-/// asked, answered in one line of plain words.
+/// A question's answers as the phone writes them: `answers`, each one a question the request asked,
+/// answered in one line of plain words, and with them only a multiple choice's own words apart
+/// (`annotations`, `{question: {notes}}`, as the window's card gives them to a shim).
 fn phone_answers(request: &Value, input: &serde_json::Map<String, Value>) -> bool {
     let asked: Vec<&str> = request.pointer("/input/questions").and_then(Value::as_array).map(|list| list.iter().filter_map(|each| each.get("question").and_then(Value::as_str)).collect()).unwrap_or_default();
     let Some(answers) = input.get("answers").and_then(Value::as_object) else {
         return false;
     };
-    input.len() == 1
-        && !answers.is_empty()
-        && answers.iter().all(|(question, words)| asked.contains(&question.as_str()) && words.as_str().is_some_and(|words| !words.trim().is_empty() && words.chars().count() <= 2000 && !words.chars().any(char::is_control)))
+    let plain = |words: &Value| words.as_str().is_some_and(|words| !words.trim().is_empty() && words.chars().count() <= 2000 && !words.chars().any(char::is_control));
+    let notes = match input.get("annotations") {
+        None => true,
+        Some(notes) => notes.as_object().is_some_and(|notes| notes.iter().all(|(question, note)| answers.contains_key(question) && note.as_object().is_some_and(|note| note.len() == 1 && note.get("notes").is_some_and(plain)))),
+    };
+    input.keys().all(|key| key == "answers" || key == "annotations") && notes && !answers.is_empty() && answers.iter().all(|(question, words)| asked.contains(&question.as_str()) && plain(words))
 }
 
 /// The chat's card still open under `request`, the request as the CLI sent it.
@@ -1192,6 +1202,12 @@ mod tests {
         assert_eq!(answer(question.clone(), json!({ "kind": "allow", "input": { "answers": { "Which list?": "x".repeat(2001) } } })), Err("barred"));
         assert_eq!(answer(question.clone(), json!({ "kind": "allow", "input": { "answers": { "Which list?": 3 } } })), Err("barred"));
         assert_eq!(answer(question.clone(), json!({ "kind": "allow", "input": { "answers": { "Which list?": "Drafts" }, "questions": [] } })), Err("barred"));
+        // A multiple choice's own words apart, to a question answered alone and in plain words.
+        let noted = |notes: Value| json!({ "kind": "allow", "input": { "answers": { "Which list?": "Drafts, mine" }, "annotations": notes } });
+        assert_eq!(answer(question.clone(), noted(json!({ "Which list?": { "notes": "mine" } }))), Ok(()));
+        assert_eq!(answer(question.clone(), noted(json!({ "Another?": { "notes": "mine" } }))), Err("barred"));
+        assert_eq!(answer(question.clone(), noted(json!({ "Which list?": { "notes": "a\u{1b}[2J" } }))), Err("barred"));
+        assert_eq!(answer(question.clone(), noted(json!({ "Which list?": { "notes": "mine", "preview": "x" } }))), Err("barred"));
         assert_eq!(answer(question, json!({ "kind": "deny", "message": "", "interrupt": false })), Ok(()));
         // A form's answer goes to a form alone; a dialog of Claude Code's own is the Mac's.
         let form = Some(json!({ "subtype": "elicitation", "mcp_server_name": "clickup", "message": "Which list?" }));

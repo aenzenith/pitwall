@@ -56,10 +56,14 @@ import {
   type VoiceProblem,
 } from "../../lib/chat/voice";
 import { draftTakes, isDraft } from "../../lib/chat/draft";
+import { isAcpInfo, offeredModes } from "../../lib/chat/agent";
+import { familiesOf, memberOf } from "../../lib/chat/modelFamilies";
 import { MODE_ICONS, type ComposerApi, type ComposerEmits, type ComposerProps, type QueuedMessage, type TerminalRef } from "../../lib/chat/ui";
 import { voiceDelayOf } from "../../lib/chat/wire";
 import type { Shot } from "../../lib/cardImages";
+import { takeText } from "../../lib/deltaAttach";
 import { sizeText } from "../../lib/explorer";
+import { agentKey } from "../../lib/format";
 import { modelName, percentText } from "../../lib/fuel";
 import { fuzzy } from "../../lib/fuzzy";
 import { language, t, type Key } from "../../lib/i18n";
@@ -72,6 +76,7 @@ import MentionMenu, { type MentionItem } from "./MentionMenu.vue";
 import SlashMenu from "./SlashMenu.vue";
 import VoiceWave from "./VoiceWave.vue";
 import { partOf } from "../../lib/agentParts";
+import { modelLabel as startModelLabel } from "../../lib/start";
 import { agentOf } from "../../lib/types";
 
 /**
@@ -278,7 +283,7 @@ const argHint = computed(() => {
 /** The suggested next prompt (V26): shown in the empty field, taken with Tab, never sent by Enter. */
 const ghost = computed(() => (props.settings.suggestions && props.suggestion && !draft.value.text && !draft.value.attachments.length && !running.value ? props.suggestion : null));
 
-const placeholder = computed(() => ghost.value ?? props.placeholder ?? t(running.value ? "chatInput.placeholder.queue" : "chatInput.placeholder"));
+const placeholder = computed(() => ghost.value ?? props.placeholder ?? (running.value ? t("chatInput.placeholder.queue") : t(agentKey("chatInput.placeholder", agentOf(props.agent)))));
 
 /* ---------- the `/` menu ---------- */
 
@@ -422,6 +427,23 @@ function closeMenus(): void {
 const reading = ref(0);
 const opened = ref<string | null>(null);
 const IMAGES_MAX = 20;
+const MB = 1024 * 1024;
+
+const isTextFile = (text: string): boolean => text.startsWith('<file name="');
+
+/** The agent's own limits for files (`AgentPart::files`): whether one of `data` still fits. */
+function fits(name: string, data: string): boolean {
+  const files = partOf(agentOf(props.agent)).files;
+  if (!files) return true;
+  if (data.length > files.each) {
+    say(t("assistant.attach.tooLarge", { name }));
+    return false;
+  }
+  const held = draft.value.attachments.reduce((sum, each) => sum + (each.kind === "pasted" ? 0 : each.data.length), 0);
+  if (held + data.length <= files.all) return true;
+  say(t("chatInput.notice.messageFull", { name, size: `${Math.round(files.all / MB)} MB` }));
+  return false;
+}
 
 async function addFile(file: File): Promise<void> {
   if (file.type === "application/pdf") {
@@ -433,9 +455,21 @@ async function addFile(file: File): Promise<void> {
     reading.value++;
     try {
       const data = await readPdf(file);
+      if (!fits(file.name || "document.pdf", data)) return;
       draft.value.attachments.push({ kind: "pdf", key: newKey(), data, name: file.name || "document.pdf" });
     } catch {
       say(t("chatInput.notice.pdfTooLarge"));
+    } finally {
+      reading.value--;
+    }
+    return;
+  }
+  if (partOf(agentOf(props.agent)).files && !file.type.startsWith("image/")) {
+    reading.value++;
+    try {
+      const taken = await takeText(file, () => draft.value.text.length + pastedLength.value, "chatInput.notice.fileKinds");
+      if ("refused" in taken) say(taken.refused);
+      else draft.value.attachments.push(taken.attachment);
     } finally {
       reading.value--;
     }
@@ -448,6 +482,7 @@ async function addFile(file: File): Promise<void> {
   reading.value++;
   try {
     const image = await readImage(file);
+    if (!fits(file.name || "image", image.data)) return;
     draft.value.attachments.push({ kind: "image", key: newKey(), mediaType: image.mediaType, data: image.data, name: file.name || "image", scaled: image.scaled });
   } catch {
     say(t("chatInput.notice.imageFailed"));
@@ -471,7 +506,7 @@ const openedText = computed(() => {
 const pastedLength = computed(() => draft.value.attachments.reduce((sum, each) => sum + (each.kind === "pasted" ? each.text.length + 2 : 0), 0));
 
 function onPaste(event: ClipboardEvent): void {
-  const files = takenFiles(event.clipboardData);
+  const files = takenFiles(event.clipboardData, !!partOf(agentOf(props.agent)).files);
   if (files.length) {
     event.preventDefault();
     for (const file of files) void addFile(file);
@@ -507,7 +542,7 @@ function onDragOver(event: DragEvent): void {
 
 function onDrop(event: DragEvent): void {
   dropping.value = false;
-  const files = takenFiles(event.dataTransfer);
+  const files = takenFiles(event.dataTransfer, !!partOf(agentOf(props.agent)).files);
   if (!files.length) return;
   event.preventDefault();
   for (const file of files) void addFile(file);
@@ -601,7 +636,7 @@ function clearAfterSend(keepAttachments: boolean): void {
 
 function runRoute(route: Exclude<Route, { kind: "send" }>, typed: string): void {
   // The empty panel's box, a chat to be: what only a chat does goes on in the one it opens.
-  if (isDraft(props.id) && !draftTakes(route)) {
+  if (isDraft(props.id) && !draftTakes(props.id, route)) {
     emit("later", typed);
     remember(typed);
     clearAfterSend(true);
@@ -674,8 +709,13 @@ function submit(priority: "next" | "now"): void {
     say(t("chatInput.notice.tooLong", { max: TEXT_MAX.toLocaleString(language.value) }));
     return;
   }
+  // The empty panel's box may have turned to an agent that reads no PDF since one was added.
+  const pdfRefused = partOf(agentOf(props.agent)).pdfRefused;
+  const pdf = pdfRefused ? kept.attachments.find((each) => each.kind === "pdf") : undefined;
+  if (pdfRefused && pdf) return say(t(pdfRefused, { name: pdf.name ?? "document.pdf" }));
   const held = { text: typed, mentions: [...kept.mentions], attachments: [...kept.attachments] };
-  emit("send", outgoing(text, kept.attachments, running.value ? priority : "next"), () => putBack(kept, held));
+  const words = agentOf(props.agent) === "codex" ? { words: typed } : {};
+  emit("send", { ...outgoing(text, kept.attachments, running.value ? priority : "next"), ...words }, () => putBack(kept, held));
   remember(typed);
   clearAfterSend(false);
 }
@@ -747,7 +787,8 @@ function recallDown(el: HTMLTextAreaElement): boolean {
 }
 
 function cycleMode(): void {
-  emit("control", { kind: "setMode", mode: nextMode(props.mode, model.value, partOf(agentOf(props.agent)).chatModes ?? false) });
+  const own = partOf(agentOf(props.agent)).chatModes;
+  emit("control", { kind: "setMode", mode: nextMode(props.mode, model.value, own ? offeredModes(own, props.info) : false) });
 }
 
 /** Ctrl+S: the draft put aside, or the one put aside back. */
@@ -800,7 +841,8 @@ function onKey(event: KeyboardEvent): void {
       if (running.value) return stop(event, () => emit("interrupt"));
       if (!hasContent.value) {
         const now = Date.now();
-        // Esc twice on an empty composer: the rewind picker, as in the CLI (V181).
+        // Esc twice on an empty composer: the rewind picker, as in the CLI (V181); where the
+        // agent rewinds nothing, that dialog is a fork from an earlier message.
         if (now - lastEsc < 700) {
           lastEsc = 0;
           emit("dialog", { kind: "rewind" });
@@ -833,8 +875,12 @@ function stop(event: KeyboardEvent, then?: () => void): void {
 
 /* ---------- the chips ---------- */
 
+/** An ACP agent's model: its family and the level it is of it (lib/chat/modelFamilies). */
+const family = computed(() => (isAcpInfo(props.info) ? memberOf(familiesOf(props.info?.models ?? []), model.value?.value ?? props.model) : null));
+
 const modelLabel = computed(() => {
   const found = model.value;
+  if (family.value) return family.value.family.name;
   if (props.model) {
     if (found && found.value !== "default" && found.displayName) return found.displayName;
     if (found?.resolvedModel) return modelName(found.resolvedModel);
@@ -844,7 +890,7 @@ const modelLabel = computed(() => {
   // before the CLI has told of its models at all does the chip say "Model"; the empty panel's box
   // then says Claude Code picks it, as its start does.
   if (found?.resolvedModel) return modelName(found.resolvedModel);
-  return t(isDraft(props.id) ? "start.model.auto" : "chatInput.model.unknown");
+  return isDraft(props.id) ? startModelLabel(agentOf(props.agent), null) : t("chatInput.model.unknown");
 });
 
 const MODES: Record<string, Key> = {
@@ -865,6 +911,7 @@ const modeLabel = computed(() => {
 const modeIcon = computed(() => MODE_ICONS[(props.mode ?? "default") as keyof typeof MODE_ICONS] ?? MODE_ICONS.default);
 
 const EFFORTS: Record<string, Key> = {
+  none: "chatInput.effort.none",
   low: "chatInput.effort.low",
   medium: "chatInput.effort.medium",
   high: "chatInput.effort.high",
@@ -875,6 +922,7 @@ const EFFORTS: Record<string, Key> = {
 /** The effort beside the model in its pill, once the chat knows it and it is a level of the
  * model's (Auto, the CLI's own choice, goes unsaid). */
 const effortText = computed(() => {
+  if (family.value) return t(EFFORTS[family.value.level]);
   const level = props.effort;
   if (!level || level === "auto" || !EFFORTS[level] || model.value?.supportsEffort === false) return "";
   return t(EFFORTS[level]);
@@ -1676,7 +1724,7 @@ onBeforeUnmount(() => {
               </span>
               <span v-else data-h="btn" :class="['chip', { on: opened === each.key }]">
                 <button class="cbody" type="button" :aria-expanded="opened === each.key" @click="opened = opened === each.key ? null : each.key">
-                  <Icon :name="each.name ? 'terminal' : 'copy'" :size="12" class="cic" />
+                  <Icon :name="isTextFile(each.text) ? 'file' : each.name ? 'terminal' : 'copy'" :size="12" class="cic" />
                   <span class="cname">{{ each.name ?? t("chatInput.pasted") }}</span>
                   <span class="cmeta">{{ t("chatInput.pasted.lines", { count: each.lines }) }}</span>
                 </button>
@@ -1709,7 +1757,7 @@ onBeforeUnmount(() => {
           :placeholder="placeholder"
           :disabled="disabled"
           :readonly="takeRow"
-          :aria-label="t('chatInput.field')"
+          :aria-label="t(agentKey('chatInput.field', agentOf(agent)))"
           role="combobox"
           aria-autocomplete="list"
           :aria-expanded="!!menuOpen"
@@ -1751,6 +1799,8 @@ onBeforeUnmount(() => {
       </div>
 
       <div ref="chipsRow" :class="['chips', { narrow }]">
+        <!-- The empty panel's box puts the agent the chat talks to first. -->
+        <slot name="lead" :narrow="narrow"></slot>
         <button ref="clip" class="chip-btn icon" type="button" data-h="btn" data-ghostbtn :disabled="disabled" :title="t('chatInput.attach')" :aria-label="t('chatInput.attach')" @click="attachMenu?.show(clip!)" @keydown.enter.prevent="attachMenu?.show(clip!, true)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
         </button>

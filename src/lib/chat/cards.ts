@@ -6,7 +6,7 @@
 import type { Key } from "../i18n";
 import { agentOf } from "../types";
 import { partOf } from "../agentParts";
-import type { CanUseToolRequest, PermissionDestination } from "./wire";
+import type { CanUseToolRequest, FormSpec, PermissionDestination } from "./wire";
 
 /** Where a rule can be kept, as the card offers them: this project for me, shared with the team,
  * every project, this session alone. */
@@ -32,7 +32,8 @@ export type AlwaysOffer = {
  * denies, asks, replaces or removes is never offered.
  */
 export function alwaysOffer(request: CanUseToolRequest): AlwaysOffer | null {
-  if (request.suppress_always_allow_rule) return null;
+  // An allow of a call auto mode couldn't check covers that call alone.
+  if (request.suppress_always_allow_rule || request.auto_mode_unchecked) return null;
   // A Codex chat's card names where "always" may be kept: the chat alone, or Codex's own rules.
   const named = Array.isArray(request.places) ? request.places.filter((place) => RULE_PLACES.includes(place)) : null;
   const ruleOffer = (offer: AlwaysOffer | null): AlwaysOffer | null => {
@@ -152,7 +153,9 @@ export function lineDiff(before: string, after: string): DiffRow[] {
   const midB = b.slice(head, b.length - tail);
   const rows: DiffRow[] = a.slice(0, head).map((text) => ({ kind: "ctx", text }));
   if (midA.length * midB.length > DIFF_CELLS) {
-    rows.push(...midA.map((text) => ({ kind: "del" as const, text })), ...midB.map((text) => ({ kind: "add" as const, text })));
+    // One at a time: a change this large may hold more lines than a call takes arguments.
+    for (const text of midA) rows.push({ kind: "del", text });
+    for (const text of midB) rows.push({ kind: "add", text });
   } else {
     // Longest common subsequence, walked from the front.
     const n = midA.length;
@@ -170,8 +173,16 @@ export function lineDiff(before: string, after: string): DiffRow[] {
       else rows.push({ kind: "add", text: midB[j++] });
     }
   }
-  rows.push(...a.slice(a.length - tail).map((text) => ({ kind: "ctx" as const, text })));
+  for (const text of a.slice(a.length - tail)) rows.push({ kind: "ctx", text });
   return rows;
+}
+
+/** What a command's request asks beside the command itself (a shim's: another folder, more access, a
+ * place on the network), or null: its card shows it whole, and no short form of it may be allowed. */
+export function commandExtras(request: CanUseToolRequest): Record<string, unknown> | null {
+  if (request.tool_name !== "Bash" || !partOf(agentOf(request.agent)).shimChat) return null;
+  const { command: _, description: __, ...rest } = request.input && typeof request.input === "object" ? request.input : {};
+  return Object.keys(rest).length ? rest : null;
 }
 
 /** An MCP tool's name (`mcp__server__tool`) as its server and its tool, or null. */
@@ -240,4 +251,24 @@ export function field(input: Record<string, unknown> | undefined, key: string): 
 export function changeFields(tool: string, takesEdits: boolean): { shown: "new_string" | "content" | null; editable: "new_string" | "content" | null } {
   const shown = tool === "Edit" ? "new_string" : tool === "Write" ? "content" : null;
   return { shown, editable: takesEdits ? shown : null };
+}
+
+/** A multiple choice's own words apart from the choices picked, for a shim, which gives each to its
+ * agent in a field of its own: said beside the answer they are joined into, so that none of them is
+ * taken for a choice. Claude's CLI gets the answer alone. */
+export function ownWords(request: CanUseToolRequest, questions: { question: string; multi: boolean }[], words: (at: number) => string): { annotations?: Record<string, { notes: string }> } {
+  if (!partOf(agentOf(request.agent)).shimChat) return {};
+  const own = questions.flatMap((question, at) => (question.multi && words(at).trim() ? [[question.question, { notes: words(at).trim() }] as const] : []));
+  return own.length ? { annotations: Object.fromEntries(own) } : {};
+}
+
+export type FormOption = { value: string; label: string };
+/** What a form's field may be picked from: bare words (`enum`), titled choices (`oneOf`), or those
+ * of a list several may be picked of (`items`). None: a field to type in. */
+export function formOptions(spec: FormSpec | undefined): FormOption[] {
+  const from = spec?.type === "array" ? spec.items : spec;
+  if (Array.isArray(from?.enum)) return from.enum.map((value, at) => ({ value: String(value), label: String(spec?.enumNames?.[at] ?? value) }));
+  const titled = from?.oneOf ?? spec?.items?.anyOf;
+  if (!Array.isArray(titled)) return [];
+  return titled.flatMap((each) => (each && each.const !== undefined ? [{ value: String(each.const), label: String(each.title ?? each.const) }] : []));
 }

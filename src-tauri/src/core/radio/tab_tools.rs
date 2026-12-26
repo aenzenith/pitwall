@@ -453,7 +453,7 @@ impl Core {
         let (tab_agent, chat) = match (Agent::of_tab(kind), Agent::of_chat(kind)) {
             (Some(agent), _) => (agent, false),
             (None, Some(agent)) => (agent, true),
-            (None, None) => return refused("`kind` is one of: claude, codex, antigravity, chat, codex-chat. No shell tab is opened over the radio."),
+            (None, None) => return refused("`kind` is one of: claude, codex, antigravity, chat, codex-chat, antigravity-chat. No shell tab is opened over the radio."),
         };
         if !self.agent_on(tab_agent) {
             return refused(format!("{} is off in Pitwall: no tab of it is opened.", tab_agent.name()));
@@ -512,7 +512,7 @@ impl Core {
                 Ok(open) => open,
                 Err(why) => return refused(why),
             };
-            let prompt = prompt.map(|text| ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false });
+            let prompt = prompt.map(|text| ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false, words: None, mode: None });
             chat_program_of(tab_agent).and_then(|program| self.open_chat_as(path, ChatOpen { account, prompt, ..open }, program, name, renamed, true))
         } else {
             let mut start = self.lock().settings.project(path).start_with(tab_agent);

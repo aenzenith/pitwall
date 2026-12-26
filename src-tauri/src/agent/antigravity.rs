@@ -12,12 +12,6 @@ use serde_json::{Map, Value};
 use super::{Agent, AgentModule, Caps, Profile, SessionId};
 use crate::start::Start;
 
-/// Whether Antigravity is offered in Sohbet, through its ACP server (`agy acp`, `chat/acp.rs`): not
-/// in the app yet. `agy` 1.6.2 was seen writing a file in its asking mode without asking; it opens
-/// once a live run shows its permissions come (`a_live` in `chat/acp/tests.rs`). The tests keep the
-/// chat's code checked meanwhile.
-pub const CHAT: bool = cfg!(test);
-
 pub const PROFILE: Profile = Profile {
     id: "antigravity",
     name: "Antigravity",
@@ -31,7 +25,7 @@ pub const PROFILE: Profile = Profile {
     told_by: Some("antigravity"),
     // Asked of `agy` itself (`Caps::asks_models`).
     models: &[],
-    modes: &["normal", "asks", "plan"],
+    modes: &["normal", "edits", "asks", "plan"],
     chat_kind: "antigravity-chat",
     session_id: SessionId::Told,
     marks: false,
@@ -42,7 +36,7 @@ pub const PROFILE: Profile = Profile {
     status_app: Some("antigravity"),
     status_done: true,
     // Its limits are what `agy usage` says (`antigravity_usage.rs`); no tokens (no source of them
-    // is clean yet), no accounts of Pitwall's, no chat yet (`CHAT`), none of Delta's, no run in the background (`agy -p` can't be held to
+    // is clean yet), no accounts of Pitwall's, none of Delta's, no run in the background (`agy -p` can't be held to
     // read-only tools), and its dialogs aren't read off the screen: the tab itself is shown for
     // them.
     caps: Caps {
@@ -57,7 +51,7 @@ pub const PROFILE: Profile = Profile {
         accounts: false,
         radio: true,
         vscode: false,
-        chat: CHAT,
+        chat: true,
         assistant: false,
         background: false,
         asks_models: true,
@@ -192,22 +186,25 @@ impl Serialize for Slug {
 }
 
 /// The mode an Antigravity session starts in: `agy`'s own (`auto` unless its settings say
-/// otherwise), the one that asks before each step, or planning first.
+/// otherwise), the one that edits by itself and asks before a command, the one that asks before each
+/// step, or planning first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum AntigravityMode {
     #[default]
     Normal,
+    Edits,
     Asks,
     Plan,
 }
 
 impl AntigravityMode {
-    pub const ALL: [Self; 3] = [Self::Normal, Self::Asks, Self::Plan];
+    pub const ALL: [Self; 4] = [Self::Normal, Self::Edits, Self::Asks, Self::Plan];
 
     /// The window's word for it.
     pub fn word(self) -> &'static str {
         match self {
             Self::Normal => "normal",
+            Self::Edits => "edits",
             Self::Asks => "asks",
             Self::Plan => "plan",
         }
@@ -221,6 +218,7 @@ impl AntigravityMode {
     fn args(self) -> &'static [&'static str] {
         match self {
             Self::Normal => &[],
+            Self::Edits => &["--mode", "accept-edits"],
             Self::Asks => &ASKS_WORDS,
             Self::Plan => &["--mode", "plan"],
         }
@@ -401,6 +399,7 @@ mod tests {
         assert_eq!(line(start(None, AntigravityMode::Normal)), "agy --no-server");
         assert_eq!(line(start(Some("gemini-4-hydrogen-low"), AntigravityMode::Asks)), "agy --no-server --model gemini-4-hydrogen-low --settings '{\"agentMode\":\"\"}'");
         assert_eq!(line(start(None, AntigravityMode::Plan)), "agy --no-server --mode plan");
+        assert_eq!(line(start(None, AntigravityMode::Edits)), "agy --no-server --mode accept-edits");
         let again = |mode| Antigravity.resume_words(id, Some(start(Some("gemini-4-hydrogen-low"), mode))).join(" ");
         assert_eq!(again(AntigravityMode::Asks), format!("agy --no-server --settings '{{\"agentMode\":\"\"}}' --conversation {id}"));
         assert_eq!(again(AntigravityMode::Plan), format!("agy --no-server --mode plan --conversation {id}"));

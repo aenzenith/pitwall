@@ -81,7 +81,7 @@ function choose(row: AskRow, from: "key" | "click" = "click"): void {
     telling.value = row.key;
     return focusField(row);
   }
-  if (from === "key" && props.ask.strict) return;
+  if (from === "key" && (props.ask.strict || props.ask.points)) return;
   emit("pick", row, "");
 }
 
@@ -139,7 +139,9 @@ function onKey(event: KeyboardEvent): void {
   } else {
     const digit = /^[1-9]$/.test(event.key) ? Number(event.key) : 0;
     const picked = digit ? props.ask.rows.find((each) => each.n === digit) : undefined;
-    if (picked) choose(picked, "key");
+    // A key still held from what stood here before answers nothing.
+    if (event.repeat && (digit || event.key === "Enter")) used = true;
+    else if (picked) choose(picked, "key");
     else if (event.key === "ArrowDown" || event.key === "ArrowUp") move(event.key === "ArrowDown" ? 1 : -1);
     else if (event.key === "Enter" && row && !(target instanceof HTMLButtonElement)) {
       if (!row.input && onward()) {
@@ -147,7 +149,7 @@ function onKey(event: KeyboardEvent): void {
       } else if (props.ask.multi && !row.input) emit("toggle", row);
       else if (row.input === "tell" && telling.value === row.key) send(row);
       else if (row.input === "tell" || row.input === "free") choose(row);
-      else if (!props.sent) emit("pick", row, "");
+      else if (!props.sent && !props.ask.strict) emit("pick", row, "");
     } else if (event.key === " " && props.ask.multi && row && !row.input && !(target instanceof HTMLButtonElement)) emit("toggle", row);
     else if (event.key === "Escape") {
       if (telling.value) telling.value = null;

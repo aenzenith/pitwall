@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch }
 
 import { composing } from "../../lib/platform";
 import Spinner from "../../components/Spinner.vue";
+import { ownWords } from "../../lib/chat/cards";
 import type { CanUseToolRequest, ChatAnswer } from "../../lib/chat/wire";
 import { t } from "../../lib/i18n";
 
@@ -12,7 +13,7 @@ import { t } from "../../lib/i18n";
  * an option's preview beside the list when one came. The answer is the CLI's: `answers` by
  * question, a multiple choice's labels joined with ", ", "Other" as its words.
  */
-const props = defineProps<{ request: CanUseToolRequest }>();
+const props = defineProps<{ request: CanUseToolRequest; /** The colour of its button: Claude's for Claude. */ tone?: string }>();
 const emit = defineEmits<{ answer: [answer: ChatAnswer]; refocus: [] }>();
 
 type Option = { label: string; description: string; preview: string };
@@ -117,7 +118,7 @@ function submit(): void {
   if (!complete.value || sent.value) return;
   sent.value = "answer";
   const answers = Object.fromEntries(questions.value.map((question, at) => [question.question, answerOf(at)]));
-  emit("answer", { kind: "allow", input: { answers } });
+  emit("answer", { kind: "allow", input: { answers, ...ownWords(props.request, questions.value, (at) => (otherOn[at] ? (other[at] ?? "") : "")) } });
 }
 
 function decline(): void {
@@ -281,7 +282,7 @@ defineExpose({ key, again });
   </div>
 
   <div class="cc-actions">
-    <button class="cc-btn primary" type="button" data-h="btn" data-primary data-tone="claude" :disabled="!complete || !!sent" @click="submit">
+    <button class="cc-btn primary" type="button" data-h="btn" data-primary :data-tone="tone" :disabled="!complete || !!sent" @click="submit">
       <Spinner v-if="sent === 'answer'" :size="11" />{{ t("chatInput.question.send") }}
     </button>
     <button class="cc-btn" type="button" data-h="btn" data-ghostbtn :disabled="!!sent" @click="decline">

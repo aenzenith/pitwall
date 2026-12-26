@@ -6,7 +6,7 @@ import ClaudeDot from "../components/ClaudeDot.vue";
 import Highlight from "../components/Highlight.vue";
 import Icon from "../components/Icon.vue";
 import Spinner from "../components/Spinner.vue";
-import { agentOn, agentsOn, multiAgent } from "../lib/agents";
+import { agentCan, agentOn, agentsOn, multiAgent } from "../lib/agents";
 import { startChat } from "../lib/chat/open";
 import { clock, dayName } from "../lib/day";
 import { fuzzy } from "../lib/fuzzy";
@@ -202,10 +202,9 @@ async function open(id: string): Promise<Resumed | null> {
   }
 }
 
-/** A past session of an agent that is on, not open now: it can go on in a chat (Claude's or
- * Codex's own). */
+/** A past session of an agent that is on and has a chat, not open now: it can go on in one. */
 function chattable(session: PastSession): boolean {
-  return agentOn(session.agent) && !live.value.has(session.id);
+  return agentOn(session.agent) && agentCan(session.agent, "chat") && !live.value.has(session.id);
 }
 
 /** "Sohbette aç": the session in a chat in a new tab (lib/chat/open asks what it must first);

@@ -4,6 +4,69 @@
     {
       "kind": "new",
       "title": {
+        "en": "Chat with Antigravity",
+        "tr": "Antigravity ile sohbet",
+        "de": "Mit Antigravity chatten",
+        "es": "Chatea con Antigravity",
+        "ru": "Чат с Antigravity",
+        "ja": "Antigravity とチャット",
+        "zh-Hans": "与 Antigravity 对话"
+      },
+      "body": {
+        "en": "Talk to Antigravity in Pitwall's own chat, as you do with Claude and Codex. Its permissions and questions come as cards, and its plan waits for your yes.",
+        "tr": "Antigravity ile de Claude ve Codex'le olduğu gibi Pitwall'ın kendi sohbetinde konuşabilirsin. İzinleri ve soruları kart olarak gelir, planı da senin onayını bekler.",
+        "de": "Sprich mit Antigravity in Pitwalls eigenem Chat, wie mit Claude und Codex. Freigaben und Fragen kommen als Karten, und sein Plan wartet auf dein Ja.",
+        "es": "Habla con Antigravity en el chat de Pitwall, igual que con Claude y Codex. Sus permisos y preguntas llegan como tarjetas y su plan espera tu visto bueno.",
+        "ru": "Говорите с Antigravity в чате Pitwall, как с Claude и Codex. Разрешения и вопросы приходят карточками, а план ждёт вашего согласия.",
+        "ja": "Claude や Codex と同じように、Pitwall のチャットで Antigravity と話せます。許可や質問はカードで届き、プランはあなたの承認を待ちます。",
+        "zh-Hans": "像和 Claude、Codex 一样，在 Pitwall 自己的对话里与 Antigravity 交流。许可和提问以卡片出现，计划会等你点头。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "More in Codex's chat",
+        "tr": "Codex sohbeti daha becerikli",
+        "de": "Mehr im Codex-Chat",
+        "es": "Más en el chat de Codex",
+        "ru": "Больше возможностей в чате Codex",
+        "ja": "Codex のチャットが充実",
+        "zh-Hans": "Codex 对话功能更全"
+      },
+      "body": {
+        "en": "Watch a command's output while it runs, find your Codex skills in the / menu, and use /review on a branch, a commit or anything you describe.",
+        "tr": "Çalışan komutun çıktısını anında görüyorsun, Codex becerilerini / menüsünde buluyorsun. /review ile bir dalı, bir commit'i ya da tarif ettiğin herhangi bir şeyi inceletebilirsin.",
+        "de": "Sieh die Ausgabe eines Befehls, während er läuft, finde deine Codex-Skills im /-Menü und lass mit /review einen Branch, einen Commit oder was du beschreibst prüfen.",
+        "es": "Mira la salida de un comando mientras se ejecuta, encuentra tus skills de Codex en el menú / y usa /review con una rama, un commit o lo que describas.",
+        "ru": "Вывод команды виден, пока она работает, навыки Codex есть в меню /, а /review проверит ветку, коммит или то, что вы опишете.",
+        "ja": "実行中のコマンドの出力がその場で見え、Codex のスキルは / メニューから選べます。/review ではブランチやコミット、言葉で伝えた内容を確認してもらえます。",
+        "zh-Hans": "命令运行时就能看到输出，Codex 技能也出现在 / 菜单里。用 /review 可以检查分支、提交或你描述的任何内容。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "The chat tells you why it waits",
+        "tr": "Sohbet neden beklediğini söylüyor",
+        "de": "Der Chat sagt, worauf er wartet",
+        "es": "El chat te dice por qué espera",
+        "ru": "Чат говорит, чего он ждёт",
+        "ja": "チャットが待っている理由を表示",
+        "zh-Hans": "对话会告诉你它在等什么"
+      },
+      "body": {
+        "en": "When Claude hits its usage limit, the chat says when it refills. It also tells you when Claude or Codex carries on with another model.",
+        "tr": "Claude kullanım sınırına takılınca sohbet sınırın ne zaman yenileneceğini yazıyor. Claude ya da Codex başka bir modelle devam ederse onu da söylüyor.",
+        "de": "Stößt Claude an sein Nutzungslimit, sagt der Chat, wann es wieder aufgefüllt ist. Er sagt auch, wenn Claude oder Codex mit einem anderen Modell weitermacht.",
+        "es": "Si Claude llega a su límite de uso, el chat dice cuándo se renueva. También avisa cuando Claude o Codex sigue con otro modelo.",
+        "ru": "Когда Claude упирается в лимит, чат говорит, когда он пополнится. Он сообщает и о том, что Claude или Codex продолжает с другой моделью.",
+        "ja": "Claude が使用上限に達すると、いつ回復するかがチャットに出ます。Claude や Codex が別のモデルで続けるときも知らせます。",
+        "zh-Hans": "Claude 达到用量上限时，对话会写明何时恢复。Claude 或 Codex 换用其他模型继续时也会告诉你。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Answer Claude's sandbox from the Overview",
         "tr": "Sandbox izni artık Genel bakıştan veriliyor",
         "de": "Claudes Sandbox in der Übersicht antworten",

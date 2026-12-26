@@ -4,7 +4,7 @@
 
 import { lineCount, newKey, readImage, readPdf, TEXT_MAX, type Attachment } from "./chat/composer";
 import { deltaFile } from "./deltaAsk";
-import { language, t } from "./i18n";
+import { language, t, type Key } from "./i18n";
 import type { Agent } from "./types";
 import { partOf } from "./agentParts";
 
@@ -78,14 +78,22 @@ export async function takeFile(file: File, holds: () => Holds): Promise<Taken> {
     }
     return { attachment };
   }
-  if (!textLike(file)) return refused(t("assistant.attach.unsupported", { name }));
+  return takeText(file, () => holds().text, "assistant.attach.unsupported");
+}
+
+/** A text file as its words inside the message (`deltaFile`), its length checked against what the
+ * message holds (`held`); `unsupported` says that a file isn't one. Delta's bar and the chats whose
+ * agent takes text files (Composer) read it the same way. */
+export async function takeText(file: File, held: () => number, unsupported: Key): Promise<Taken> {
+  const name = file.name || "file";
+  if (!textLike(file)) return refused(t(unsupported, { name }));
   const max = TEXT_MAX.toLocaleString(language.value);
   // A file of more bytes than four times the limit holds more characters than it, whatever they are.
   if (file.size > TEXT_MAX * 4) return refused(t("assistant.attach.tooLong", { name, max }));
   const text = await readText(file);
-  if (text === null) return refused(t("assistant.attach.unsupported", { name }));
+  if (text === null) return refused(t(unsupported, { name }));
   if (text.length > TEXT_MAX) return refused(t("assistant.attach.tooLong", { name, max }));
   const block = deltaFile(name, text);
-  if (holds().text + block.length + 2 > TEXT_MAX) return refused(t("assistant.attach.full", { name, max }));
+  if (held() + block.length + 2 > TEXT_MAX) return refused(t("assistant.attach.full", { name, max }));
   return { attachment: { kind: "pasted", key: newKey(), text: block, lines: lineCount(text.replace(/\n+$/, "")), name } };
 }

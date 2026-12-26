@@ -85,7 +85,7 @@ impl ChatAgent for Codex {
         if setup.model.as_deref() == tab.codex.model.as_ref().map(CodexModel::id) {
             setup.model = core.codex_listed(tab.codex.model, home.as_deref()).map(|model| model.id().to_string());
         }
-        Ok((crate::chat::codex::command(&tab.program, &setup.cwd, home.as_deref()), Some(Setup::Codex(setup))))
+        Ok((crate::chat::codex::command(&tab.program, &setup.cwd, home.as_deref()), Some(Setup::Codex(Box::new(setup)))))
     }
 
     fn has_shim(&self) -> bool {
@@ -93,7 +93,7 @@ impl ChatAgent for Codex {
     }
 
     fn shim(&self, tab: &ChatTab, session: &ChatSession) -> Option<Setup> {
-        Some(Setup::Codex(codex_setup(tab, session)))
+        Some(Setup::Codex(Box::new(codex_setup(tab, session))))
     }
 
     fn starts_as_it_stood(&self) -> bool {
@@ -174,12 +174,12 @@ pub(super) fn codex_with_mode(start: CodexChatStart, mode: CodexChatMode) -> Cod
 
 /// A control of the window's as a Codex chat's shim takes it: its mode one of Codex's words
 /// (`CodexChatMode`), the model, the effort, a rename, a queued message taken back, the file
-/// suggestions, the MCP servers' state and the settings as `request_body` builds them; anything
-/// else is no Codex chat's.
+/// suggestions, the MCP servers' state, what the context holds and the settings as `request_body`
+/// builds them; anything else is no Codex chat's.
 fn codex_body(control: &ChatControl, known: &Known) -> Result<Value, String> {
     match control {
         ChatControl::SetMode { mode } => CodexChatMode::parse(mode).map(|mode| json!({ "subtype": "set_permission_mode", "mode": mode.word() })).ok_or_else(refused),
-        ChatControl::SetModel { .. } | ChatControl::SetEffort { .. } | ChatControl::Rename { .. } | ChatControl::CancelQueued { .. } | ChatControl::FileSuggestions { .. } | ChatControl::McpStatus | ChatControl::Settings => {
+        ChatControl::SetModel { .. } | ChatControl::SetEffort { .. } | ChatControl::Rename { .. } | ChatControl::CancelQueued { .. } | ChatControl::FileSuggestions { .. } | ChatControl::McpStatus | ChatControl::ContextUsage | ChatControl::Settings => {
             control::request_body(control, known, &HashSet::new())
         }
         _ => Err(t!("chatCore.codex.unserved")),

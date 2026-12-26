@@ -1603,10 +1603,10 @@ fn sessions_at_quit_or_end<'de, D: serde::Deserializer<'de>>(deserializer: D) ->
     Ok(value.as_str().filter(|choice| SESSIONS_AT_QUIT.contains(choice)).unwrap_or(SESSIONS_AT_QUIT[0]).to_string())
 }
 
-/// What the empty terminal panel's box can open (`Settings::terminal_start`): a shell, a chat or
-/// an agent Pitwall starts in a tab.
+/// What the empty terminal panel's box can open (`Settings::terminal_start`): a shell, an
+/// agent's chat (`Profile::chat_kind`) or an agent Pitwall starts in a tab.
 pub fn is_terminal_start(kind: &str) -> bool {
-    matches!(kind, "shell" | "chat") || Agent::parse(kind).is_some_and(|agent| agent.caps().start)
+    kind == "shell" || Agent::of_chat(kind).is_some() || Agent::parse(kind).is_some_and(|agent| agent.caps().start)
 }
 
 /// The empty terminal panel's pick as a file has it: a shell, a chat, one of the agents, or a

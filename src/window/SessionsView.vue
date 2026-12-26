@@ -24,7 +24,7 @@ import Icon from "../components/Icon.vue";
 import PeriodPicker from "../components/PeriodPicker.vue";
 import ProjectPicker from "../components/ProjectPicker.vue";
 import Spinner from "../components/Spinner.vue";
-import { agentInfo, agentName, agentOn, agentsOn, multiAgent } from "../lib/agents";
+import { agentCan, agentInfo, agentName, agentOn, agentsOn, multiAgent } from "../lib/agents";
 import { opensChat, startChat } from "../lib/chat/open";
 import { clock } from "../lib/day";
 import { agentKey, agentsTab, agoDays } from "../lib/format";
@@ -410,10 +410,10 @@ async function bringUp(id: string): Promise<void> {
   pending.value = null;
 }
 
-/** A Claude session of a listed project that runs nowhere can go on in a chat: ended, or its process
+/** A session of a listed project that runs nowhere can go on in a chat of its agent's: ended, or its process
  * gone while its row isn't ended yet (`running` not true; the core opens it again, `liveness`). */
 function chattable(row: SessionRow): boolean {
-  return row.path !== null && agentOn(row.agent) && (row.phase === "ended" || row.running !== true);
+  return row.path !== null && agentOn(row.agent) && agentCan(row.agent, "chat") && (row.phase === "ended" || row.running !== true);
 }
 
 /** The session whose chat is on its way. */

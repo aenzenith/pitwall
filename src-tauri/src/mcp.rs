@@ -384,7 +384,7 @@ pub const TOOLS: &[Tool] = &[
                 },
                 "agent": { "type": "string", "enum": ["claude", "codex", "antigravity"], "description": "The agent it gives the prompt to. Yours when left out. Antigravity runs only in a tab." },
                 "model": { "type": "string", "description": "Claude: fable, opus, sonnet or haiku. Codex: a model's id as Codex lists it, such as gpt-6.3-astra. Antigravity: a model as `agy models` lists it. default: the agent's own choice. The project's when left out." },
-                "mode": { "type": "string", "enum": ["normal", "plan", "acceptEdits", "readOnly", "asks"], "description": "Claude: normal, plan or acceptEdits. Codex: normal or readOnly. Antigravity: normal, asks or plan. The project's when left out." },
+                "mode": { "type": "string", "enum": ["normal", "plan", "acceptEdits", "readOnly", "asks", "edits"], "description": "Claude: normal, plan or acceptEdits. Codex: normal or readOnly. Antigravity: normal, edits, asks or plan. The project's when left out." },
                 "where": { "type": "string", "enum": ["tab", "background"], "description": "In a tab of Pitwall's, where it may ask for permissions (the default), or in the background, read-only." },
                 "carry": { "type": "boolean", "description": "The last run's result goes into the next run's prompt." },
                 "ends_after": { "type": "integer", "minimum": 0, "description": "It switches itself off after this many runs. 0, or left out: no end." },
@@ -427,7 +427,7 @@ pub const TOOLS: &[Tool] = &[
                 },
                 "agent": { "type": "string", "enum": ["claude", "codex", "antigravity"] },
                 "model": { "type": "string", "description": "As lap_add takes it." },
-                "mode": { "type": "string", "enum": ["normal", "plan", "acceptEdits", "readOnly", "asks"] },
+                "mode": { "type": "string", "enum": ["normal", "plan", "acceptEdits", "readOnly", "asks", "edits"] },
                 "where": { "type": "string", "enum": ["tab", "background"] },
                 "carry": { "type": "boolean" },
                 "ends_after": { "type": "integer", "minimum": 0, "description": "How many runs before it switches itself off. 0 takes the end off." },
@@ -504,7 +504,7 @@ pub const TOOLS: &[Tool] = &[
         default_on: false,
         arguments: || {
             json!({
-                "kind": { "type": "string", "enum": ["claude", "codex", "antigravity", "chat", "codex-chat"], "description": "claude, codex or antigravity: an agent in a terminal tab; chat: a Claude chat; codex-chat: a Codex chat." },
+                "kind": { "type": "string", "enum": ["claude", "codex", "antigravity", "chat", "codex-chat", "antigravity-chat"], "description": "claude, codex or antigravity: an agent in a terminal tab; chat: a Claude chat; codex-chat: a Codex chat; antigravity-chat: an Antigravity chat." },
                 "prompt": { "type": "string", "description": "Its first job." },
                 "model": {
                     "type": "string",
@@ -512,7 +512,7 @@ pub const TOOLS: &[Tool] = &[
                 },
                 "mode": {
                     "type": "string",
-                    "description": "Claude: normal, plan or acceptEdits. A chat: normal, plan, acceptEdits or auto. Codex: normal or readOnly. Antigravity (and an Antigravity chat): normal, asks (asks before each step) or plan. A Codex chat: readOnly, default (asks before each write and command), auto (writes in the project, asks to go outside it) or plan. The project's own when left out; a chat whose project names none starts in the mode the user set or last picked.",
+                    "description": "Claude: normal, plan or acceptEdits. A chat: normal, plan, acceptEdits or auto. Codex: normal or readOnly. Antigravity (and an Antigravity chat): normal, edits (edits files, asks before a command), asks (asks before each step) or plan. A Codex chat: readOnly, default (asks before each write and command), auto (writes in the project, asks to go outside it) or plan. The project's own when left out; a chat whose project names none starts in the mode the user set or last picked.",
                 },
                 "name": { "type": "string", "description": "The tab's name. It takes its session's when left out." },
                 "account": {

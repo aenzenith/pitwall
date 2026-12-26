@@ -11,7 +11,7 @@ import { assistantSettings, assistantView, closeDelta, delta, deltaOn, type Delt
 import type { Shot } from "../../lib/cardImages";
 import { refusedAnswer } from "../../lib/chat/ui";
 import type { Attachment } from "../../lib/chat/composer";
-import { chatModel, forgetChat, keepHearing, loadChat, type ChatEntry, type ToolEntry } from "../../lib/chat/store";
+import { cardsOf, chatModel, forgetChat, keepHearing, loadChat, type ChatEntry, type ToolEntry } from "../../lib/chat/store";
 import { cancelTake, DELTA_TAKE, voiceUsable } from "../../lib/chat/voice";
 import { useVoiceInput, type VoiceAction } from "../../lib/chat/voiceInput";
 import type { ChatAnswer, ChatPending } from "../../lib/chat/wire";
@@ -855,7 +855,7 @@ const going = computed(() => {
   return null;
 });
 
-const pending = computed<ChatPending | null>(() => model.value?.pending[0] ?? null);
+const pending = computed<ChatPending | null>(() => (model.value && cardsOf(model.value)[0]) ?? null);
 const proposal = computed(() => view.value.proposal);
 const talkShown = computed(() => delta.open && (pastShown.value || rows.value.length > 0 || !!proposal.value || !!pending.value || watched.value.length > 0 || delta.waiting || sending.value || !!failed.value));
 

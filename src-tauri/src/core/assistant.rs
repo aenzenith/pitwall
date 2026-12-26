@@ -956,7 +956,7 @@ impl Core {
         let core = Arc::clone(self);
         thread::spawn(move || {
             let text = format!("{BRIEF_MARK} {at}\n{}", t!("assistant.brief.message"));
-            let message = crate::chat::wire::ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false };
+            let message = crate::chat::wire::ChatOutgoing { text, images: Vec::new(), documents: Vec::new(), priority: "next".into(), pasted: false, words: None, mode: None };
             if let Err(error) = core.assistant_send(message) {
                 eprintln!("[pitwall] delta brief: {error}");
             }

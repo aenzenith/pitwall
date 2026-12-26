@@ -288,9 +288,10 @@ export async function readPdf(file: Blob): Promise<string> {
   return data;
 }
 
-/** The files a paste or a drop carries that the composer takes. */
-export function takenFiles(data: DataTransfer | null): File[] {
-  return Array.from(data?.files ?? []).filter((file) => file.type.startsWith("image/") || file.type === "application/pdf");
+/** The files a paste or a drop carries that the composer takes: every one where the agent takes
+ * text files too (`any`; what isn't one is refused by name). */
+export function takenFiles(data: DataTransfer | null, any = false): File[] {
+  return Array.from(data?.files ?? []).filter((file) => any || file.type.startsWith("image/") || file.type === "application/pdf");
 }
 
 /* ---------- the `@` menu's files ---------- */

@@ -382,7 +382,10 @@ export type Settings = {
   /** Where a project opens from each place, unless it chose its own. Read leniently (lib/open). */
   open?: Partial<OpenSettings>;
   /** The chat's preferences (Settings › Claude › Sohbet); read leniently (CHAT_DEFAULTS). */
-  chat?: Partial<ChatSettings>;
+  chat?: Partial<ChatSettings> & {
+    /** The mode last picked in a Codex chat, which a new one starts in; the core writes it. */
+    codexMode?: string;
+  };
   /** The coding agents, this Mac's own; changed through their own commands only. */
   agents?: AgentsSettings;
 };
@@ -1734,6 +1737,11 @@ export type ChatStartChoice = { model: string | null; mode: "default" | "acceptE
 /** A Codex chat's start (`start::CodexChatStart`): a model of Codex's list, one of its four modes,
  * an effort. */
 export type CodexChatStartChoice = { agent: "codex"; model: string | null; mode: "readOnly" | "default" | "auto" | "plan"; effort: "low" | "medium" | "high" | "xhigh" | "max" | null };
+/** An Antigravity chat's start (`AntigravityStart`): a slug `agy models` lists, one of its modes;
+ * its thinking level is the model's own. */
+export type AntigravityChatStartChoice = { agent: "antigravity"; model: string | null; mode: "normal" | "edits" | "asks" | "plan" };
+/** How a new chat starts, as its box or its agent's button says it. */
+export type AnyChatStart = AgentStartChoice | ChatStartChoice | CodexChatStartChoice | AntigravityChatStartChoice;
 
 /** A card told to wait: when it is given (ms), whether that moment is the 5-hour session's
  * refill (it then follows the reading), and what was chosen for it. `line`: its refill came while

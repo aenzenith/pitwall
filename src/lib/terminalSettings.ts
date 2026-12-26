@@ -7,7 +7,7 @@
  */
 import { computed } from "vue";
 
-import { agentOn } from "./agents";
+import { agentCan, agentOn } from "./agents";
 import { chatSettings } from "./chat/open";
 import { snapshot } from "./store";
 import { partOf } from "./agentParts";
@@ -51,7 +51,7 @@ export function doubleClickAgent(choice: DoubleClick): Agent | null {
 }
 
 /** An ended session of `agent` clicked (the terminals' history, the Sessions page, the Today page,
- * a card) opens in a chat: "Claude açılınca" (or "Codex açılınca") says Sohbet and the agent is on. */
+ * a card) opens in a chat: "Claude açılınca" (or "Codex açılınca") says Sohbet and the agent is on and has a chat. */
 export function sessionsOpenInChat(agent: Agent = "claude"): boolean {
-  return partOf(agent).opensChat(chatSettings.value) && agentOn(agent);
+  return partOf(agent).opensChat(chatSettings.value) && agentOn(agent) && agentCan(agent, "chat");
 }
